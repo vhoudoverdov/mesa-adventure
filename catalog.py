@@ -1,7 +1,7 @@
-"""Field Catalog & 3D Virtual Taxidermy Trophy Viewer for mesa-adventure.
+"""Catch Book & 3D Specimen Viewer for mesa-adventure.
 
-Renders any caught (or undiscovered silhouette) fish specimen live in 3D mounted on
-a carved wooden lodge plaque using the same 2x2 Unicode quadrant TrueColor rasterizer.
+Renders any caught (or undiscovered silhouette) fish live in 3D on a wooden showcase
+display using the same 2x2 Unicode quadrant TrueColor rasterizer.
 """
 from __future__ import annotations
 
@@ -16,12 +16,12 @@ from world import BIOME_DISPLAY_NAMES, MeshBuilder, PointLight
 
 
 class CatalogViewer:
-    """Interactive state and live 3D virtual taxidermy renderer for the Field Catalog."""
+    """Interactive state and live 3D specimen renderer for the Catch Book."""
 
     def __init__(self) -> None:
         self.open: bool = False
         self.selected_idx: int = 0
-        self.show_shiny_variant: bool = True  # automatically shows shiny mount when unlocked
+        self.show_shiny_variant: bool = True  # automatically shows shiny variant when unlocked
         self.spin_angle: float = 0.0
         self.manual_yaw_offset: float = 0.0
 
@@ -41,7 +41,7 @@ class CatalogViewer:
         if manual_spin != 0.0:
             self.manual_yaw_offset += manual_spin * 2.1 * dt
 
-    def _build_trophy_scene(
+    def _build_showcase_scene(
         self,
         species: FishSpecies,
         discovered: bool,
@@ -53,7 +53,7 @@ class CatalogViewer:
         # Gentle showcase oscillation around front view + user manual orbit
         yaw = math.sin(self.spin_angle) * 0.42 + self.manual_yaw_offset
 
-        # Carved wooden virtual-taxidermy wall plaque (shifted slightly right so left sidebar doesn't cover it!)
+        # Carved wooden Catch Book display board (shifted slightly right so left sidebar doesn't cover it!)
         px, py, pz = 0.65, 0.20, 0.0
         c, s = math.cos(yaw), math.sin(yaw)
 
@@ -66,12 +66,12 @@ class CatalogViewer:
         mb.add_box(*loc(0.0, 0.0, -0.32), 2.75, 1.56, 0.14, trim_col, yaw=yaw, emissive=0.25 if display_shiny else 0.0)
         mb.add_box(*loc(0.0, 0.0, -0.22), 2.45, 1.30, 0.14, face_col, yaw=yaw)
 
-        # Brass mounting peg & lower brass nameplate bar on the plaque
+        # Brass stand peg & lower brass nameplate bar on the display
         mb.add_box(*loc(0.0, 0.0, -0.06), 0.24, 0.20, 0.26, (186, 154, 72), yaw=yaw)
         plate_col = (242, 206, 92) if discovered else (88, 96, 114)
         mb.add_box(*loc(0.0, -0.48, -0.13), 1.15, 0.18, 0.06, plate_col, yaw=yaw, emissive=0.25 if display_shiny else 0.0)
 
-        # Mounted 3D blocky fish specimen sitting cleanly in front of the plaque!
+        # 3D blocky fish specimen displayed cleanly in front of the board!
         fx, fy, fz = loc(0.0, 0.06, 0.22)
         fish_scale = 1.05 if species.body_shape != "titan" else 0.90
         build_fish_mesh(
@@ -88,7 +88,7 @@ class CatalogViewer:
             silhouette=not discovered,
         )
 
-        # Orbiting prismatic sparkle cubes for Shiny virtual-taxidermy mounts!
+        # Orbiting prismatic sparkle cubes for Shiny Catch Book entries!
         if discovered and display_shiny:
             for i in range(6):
                 ang = time_s * 2.4 + i * (math.pi / 3.0)
@@ -119,7 +119,7 @@ class CatalogViewer:
         quadrant_mode: bool,
         time_s: float,
     ) -> np.ndarray:
-        """Render the 3D virtual taxidermy showcase into an RGB pixel buffer."""
+        """Render the 3D Catch Book specimen showcase into an RGB pixel buffer."""
         sub_w = cols * 2 if quadrant_mode else cols
         sub_h = rows * 2
         aspect = 1.75 if quadrant_mode else 1.0
@@ -129,7 +129,7 @@ class CatalogViewer:
         discovered = rec.discovered
         display_shiny = discovered and rec.has_shiny and self.show_shiny_variant
 
-        tv, tc, te = self._build_trophy_scene(sp, discovered, display_shiny, time_s)
+        tv, tc, te = self._build_showcase_scene(sp, discovered, display_shiny, time_s)
 
         # Warm cabin-lodge studio lighting tailored to showcase 3D fish colors crisply
         atmo = Atmosphere(
@@ -184,7 +184,7 @@ class CatalogViewer:
         xp_bar = "#" * xp_fill + "-" * (10 - xp_fill)
 
         top_text = (
-            f" FIELD CATALOG & VIRTUAL TAXIDERMY | FISHING LV.{prof.level} [{xp_bar}] "
+            f" CATCH BOOK | FISHING LV.{prof.level} [{xp_bar}] "
             f"{prof.xp}/{prof.next_level_xp} XP | SPECIES: {discovered_total}/{len(FISH_CATALOG)} "
             f"| SHINIES: {shiny_total}/{len(FISH_CATALOG)} | SHINY ODDS: {stats['shiny_chance']*100:.1f}%"
         )
@@ -195,7 +195,7 @@ class CatalogViewer:
         list_r = 3
         out.append(
             f"\x1b[{list_r};2H\x1b[48;2;18;22;34m\x1b[38;2;232;196;112m"
-            f"{' SPECIMEN ROSTER':<{side_w}}\x1b[0m"
+            f"{' CATCH BOOK ENTRIES':<{side_w}}\x1b[0m"
         )
         cur_r = list_r + 1
         last_biome = ""
@@ -246,7 +246,7 @@ class CatalogViewer:
         pref_str = "/".join(sp.preferred_phases) if sp.preferred_phases else "ANY TIME"
         if rec.discovered:
             shiny_tag = (
-                " [*SHINY MOUNT*]"
+                " [*SHINY*]"
                 if (rec.has_shiny and self.show_shiny_variant)
                 else (" [SHINY UNLOCKED - Tab]" if rec.has_shiny else "")
             )
@@ -257,9 +257,9 @@ class CatalogViewer:
             )
             l3 = f" \"{sp.lore}\""
         else:
-            l1 = " ??? (Undiscovered Specimen)"
+            l1 = " ??? (Undiscovered Entry)"
             l2 = f" {RARITY_LABELS[sp.rarity]} | HABITAT: {BIOME_DISPLAY_NAMES[sp.biome]} | ACTIVE: {pref_str}"
-            l3 = " Cast your line [F] in this zone's waters to discover and mount this specimen."
+            l3 = " Cast your line [F] in this zone's waters to log this catch in your Catch Book."
 
         out.append(
             f"\x1b[{card_r};{card_c}H\x1b[48;2;20;24;36m"
@@ -275,8 +275,8 @@ class CatalogViewer:
         )
 
         bot_text = (
-            " [Up/Down or W/S] Browse Specimen  [Left/Right] Spin 3D Mount  "
-            "[Tab] Toggle Shiny/Normal  [P] Save Trophy PNG  [C / Esc] Return to World"
+            " [Up/Down or W/S] Browse Entries  [Left/Right] Spin 3D Preview  "
+            "[Tab] Toggle Shiny/Normal  [P] Save Catch PNG  [C / Esc] Return to World"
         )
         out.append(
             f"\x1b[{total_rows};1H\x1b[48;2;16;20;30m\x1b[38;2;176;186;204m{bot_text[:cols]:<{cols}}\x1b[0m"

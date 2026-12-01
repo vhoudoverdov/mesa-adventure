@@ -35,9 +35,9 @@ HELP_LINES = [
     "  Shift                Sprint",
     "  Space                Jump (or Reel In when a fish bites!)",
     "  F                    Cast fishing line near water / Reel in",
-    "  C                    Open Field Catalog & 3D Virtual Taxidermy",
-    "  Left / Right (Q/E)   Smoothly orbit camera yaw (or spin trophy)",
-    "  Up / Down            Tilt camera elevation (or browse catalog)",
+    "  C                    Open Catch Book (3D fish journal)",
+    "  Left / Right (Q/E)   Smoothly orbit camera yaw (or spin 3D preview)",
+    "  Up / Down            Tilt camera elevation (or browse Catch Book)",
     "  + / -                Zoom camera in / out",
     "  V                    Cycle camera (3rd-Person / 1st-Person / Isometric)",
     "  1 / 2 / 3            Fast-travel: Mesa / Emerald Valley / Alpine Snow",
@@ -226,7 +226,7 @@ class MesaAdventureGame:
         )
 
     def render_rgb(self, cols: int, rows: int) -> np.ndarray:
-        """Render either the live 3D virtual taxidermy catalog or the 3D overworld."""
+        """Render either the live 3D Catch Book or the 3D overworld."""
         if self.catalog.open:
             rgb = self.catalog.render_rgb(
                 self.rasterizer,
@@ -294,7 +294,7 @@ class MesaAdventureGame:
         top_bar = f"\x1b[1;1H\x1b[48;2;16;20;30m\x1b[38;2;236;228;214m{top_text[:cols]:<{cols}}\x1b[0m"
 
         bot_text = (
-            " [WASD] Move  [Space] Jump/Reel  [F] Fish  [C] Catalog  [Left/Right] Orbit  "
+            " [WASD] Move  [Space] Jump/Reel  [F] Fish  [C] Catch Book  [Left/Right] Orbit  "
             "[V] Cam  [1-3] Biome  [N/T] Sky  [P] Snap  [?] Help  [Esc] Quit"
         )
         bot_bar = f"\x1b[{total_rows};1H\x1b[48;2;16;20;30m\x1b[38;2;176;186;204m{bot_text[:cols]:<{cols}}\x1b[0m"
@@ -365,7 +365,7 @@ class MesaAdventureGame:
                             self.catalog.toggle_shiny_display()
                         elif act == "SNAPSHOT" and self.last_rgb is not None:
                             stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-                            save_png(f"mesa-trophy-{stamp}.png", self.last_rgb, self.quadrant_mode)
+                            save_png(f"mesa-catch-{stamp}.png", self.last_rgb, self.quadrant_mode)
                     else:
                         if act == "FISH":
                             self._handle_fish_button()
@@ -498,9 +498,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Initial camera mode (default: third_person)",
     )
     p.add_argument(
+        "--catch-book",
         "--catalog",
+        dest="catalog",
         action="store_true",
-        help="Open directly in the Field Catalog & 3D Virtual Taxidermy viewer",
+        help="Open directly in the Catch Book (3D fish journal)",
     )
     p.add_argument(
         "--no-save",

@@ -2,7 +2,7 @@
 
 A blocky, flat-shaded **24-bit TrueColor 3D terminal exploration & fishing sandbox** rendered natively inside your terminal using **2×2 Unicode Quadrant Sub-Cells** (`▘▝▖▗▚▞▛▜▙▟▀▄▌▐█`) and a pure Python + NumPy software Z-buffer rasterizer.
 
-Start at sunset on the rim of a **Red-Rock Mesa Canyon**, cross the canyon bridge beneath a towering sandstone arch, cast a fishing line into turquoise canyon waters, and roam seamlessly across three connected biomes while building your **Field Catalog & 3D Virtual Taxidermy** collection.
+Start at sunset on the rim of a **Red-Rock Mesa Canyon**, cross the canyon bridge beneath a towering sandstone arch, cast a fishing line into turquoise canyon waters, and roam seamlessly across three connected biomes while filling out your **Catch Book**.
 
 ## Features
 
@@ -14,9 +14,9 @@ Start at sunset on the rim of a **Red-Rock Mesa Canyon**, cross the canyon bridg
   - 12 distinct zone-specific blocky fish species (4 per biome, from *Common* to *Mythic*), with time-of-day preferences (*Sunset*, *Night*, *Dawn*).
   - Skill level progression (`Lv. 1` → `10+`) that speeds up bites, widens the chill catch window, boosts specimen size rolls, and increases **Rare** and **★ Shiny** odds.
   - Full 3D in-world fishing visuals: blocky rod, arching line, bobbing red-and-white bobber, splash & `!` bite alert, and celebratory leaping fish.
-- **Field Catalog & 3D Virtual Taxidermy (`C`):**
+- **Catch Book (`C`):**
   - Persistent local save (`~/.mesa-adventure/save.json`) tracking landmarks, Fishing XP/level, catch counts, personal-best sizes (`cm`), and **★ Shiny** unlocks.
-  - Live **rotating 3D blocky mounted specimens on carved wooden trophy plaques** (with golden trim & orbiting sparkles for Shiny catches, and mysterious 3D silhouettes for undiscovered species).
+  - Live **rotating 3D blocky fish showcase** for every discovered species (with golden trim & orbiting sparkles for Shiny catches, and mysterious 3D silhouettes for undiscovered entries).
 - **Responsive Terminal Controls & 3 Camera Modes (`V`):** Closer **Third-Person Follow-Cam** (default), **First-Person**, and `ls3d`-style **Isometric Diorama**.
 - **Live Day/Night Cycle & Dynamic Lighting:** Smooth sky gradients, 3D-projected sun/moon & twinkling stars, and flickering campfire / shrine point lights.
 - **Zero Compiled Dependencies:** Pure Python 3.10+ and NumPy (`numpy>=1.24`).
@@ -60,10 +60,10 @@ mesa-adventure --headless --snapshot mesa.png --biome mesa --time 17.5
 | `Shift` | Sprint |
 | `Space` | Jump (or Reel In during a fish bite!) |
 | `F` | Cast fishing line near water / Reel in |
-| `C` | Open Field Catalog & 3D Virtual Taxidermy viewer |
-| `Tab` *(in Catalog)* | Toggle Normal vs **★ Shiny** 3D trophy mount |
-| `←` / `→` (or `Q` / `E`) | Orbit camera yaw (or spin 3D trophy plaque in Catalog) |
-| `↑` / `↓` | Tilt camera pitch (or browse specimens in Catalog) |
+| `C` | Open Catch Book (3D fish journal) |
+| `Tab` *(in Catch Book)* | Toggle Normal vs **★ Shiny** 3D preview |
+| `←` / `→` (or `Q` / `E`) | Orbit camera yaw (or spin 3D preview in Catch Book) |
+| `↑` / `↓` | Tilt camera pitch (or browse entries in Catch Book) |
 | `+` / `-` | Zoom camera in / out |
 | `V` | Cycle camera (`3rd-Person` → `1st-Person` → `Isometric`) |
 | `1` / `2` / `3` | Fast-travel (`Red-Rock Mesa` / `Emerald Valley` / `Alpine Snow`) |
