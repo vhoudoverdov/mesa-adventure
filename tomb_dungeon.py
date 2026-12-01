@@ -15,6 +15,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from combat import Monster, spawn_monster
 from mining import OreDeposit
 from world_data import CircleCollider
 
@@ -121,6 +122,7 @@ class TombRoomSpec:
     center_feature: str  # "none" | "mosaic" | "obelisk" | "idol_altar" | "oasis_pool" | "sarcophagus"
     puzzle_slot: str
     ore_deposits: list[OreDeposit] = field(default_factory=list)
+    monsters: list[Monster] = field(default_factory=list)
     visited: bool = False
 
     def door_world_pos(self, direction: str) -> tuple[float, float]:
@@ -359,6 +361,41 @@ class TombDungeon:
                 if _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.0):
                     rubble.append((round(ox, 2), round(oz, 2), round(rng.uniform(0.62, 0.88), 2), round(rng.uniform(-40, 40), 1)))
 
+            # Spawn room Monsters (Room 0 is a safe entry vestibule; deeper rooms hold passive & aggressive Skeletons!)
+            rm_monsters: list[Monster] = []
+            if rid != 0:
+                spawn_slots = [
+                    (-hx * 0.42, hz * 0.36),
+                    (hx * 0.42, -hz * 0.36),
+                    (hx * 0.36, hz * 0.40),
+                    (-hx * 0.36, -hz * 0.40),
+                ]
+                rng.shuffle(spawn_slots)
+                if archetype == "sun_sanctum":
+                    n_mon = 2
+                elif rng.random() < 0.78:
+                    n_mon = 2 if depth >= 4 and rng.random() < 0.45 else 1
+                else:
+                    n_mon = 0
+
+                for m_i in range(min(n_mon, len(spawn_slots))):
+                    mx, mz = spawn_slots[m_i]
+                    if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                        continue
+                    temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
+                    rm_monsters.append(
+                        spawn_monster(
+                            species_id="skeleton",
+                            monster_id=f"tomb_r{rid:02d}_skel_{m_i}",
+                            x=round(mx, 2),
+                            z=round(mz, 2),
+                            y=0.0,
+                            temperament=temp,
+                            facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                            seed=seed + rid * 31 + m_i,
+                        )
+                    )
+
             rooms.append(
                 TombRoomSpec(
                     room_id=rid,
@@ -376,6 +413,7 @@ class TombDungeon:
                     center_feature=center_feat,
                     puzzle_slot=puzzle_slot,
                     ore_deposits=ore_list,
+                    monsters=rm_monsters,
                     visited=(rid == 0),
                 )
             )

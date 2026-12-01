@@ -11,6 +11,7 @@ Engine-agnostic game logic is cleanly decoupled from Ursina 3D visuals so new pr
 - `tomb_dungeon.py` & `tomb_zone.py` — 25-room procedural roguelike **Sunken Sun Tomb** dungeon generator & dynamic single-room renderer: every room has 1–4 bidirectional cardinal doorways (`N`/`S`/`E`/`W`), Indiana Jones architectural archetypes (Vestibule, Pillared Hall, Sun-Disk Mosaic Court, Golden Obelisk Vault, Pharaoh's Crypt, Subterranean Oasis, and the deepest Grand Sun-Idol Sanctum), puzzle hooks, flickering torches, and rich ore veins.
 - `fishing.py` & `fishing_visuals.py` — 12 zone-specific fish species (`Common` → `Mythic`, time-of-day affinity, skill-level scaling, **★ Shiny** odds) and chill bite/catch mechanics.
 - `mining.py` & `mining_visuals.py` — 12 zone & dungeon minerals/gemstones across Copper, Silver, Gold, Quartz, Amethyst, and Ancient Sunstone deposits, with pickaxe chipping, fracture strike timing, regenerating veins, and **★ Pristine** variants.
+- `combat.py` & `combat_visuals.py` — Extendable abstract `Weapon` (`ShortSword`, 1–5 damage) and `Monster` (`Skeleton`, 5 HP, passive or aggressive temperament) architecture with 3D sword swings, cartoony skeleton rigs, overhead HP bars, and floating damage popups.
 - `world_scene.py` & `atmosphere.py` — Crisp native HD single-draw-call flat-shaded GPU terrain & water, real-time 2048×2048 directional shadow map, gradient sky dome, sculpted circular sun & cratered moon, multi-puff cumulus clouds, twinkling stars, flickering campfire `PointLight`s, alpine snowfall, and player-pitched camps.
 - `player_ctrl.py` — Articulated blocky explorer and horizon-locked 3-mode camera rig (keyboard + right-mouse drag + scroll zoom, with indoor room-bound clamping).
 - `catch_book.py` — Native clickable + keyboard **Catch Book** with **Fishing** & **Mining** tabs and a live rotating 3D showcase stage for every specimen.
@@ -50,6 +51,7 @@ python main.py --tomb
 | `W` / `A` / `S` / `D` | Move explorer relative to camera |
 | `Shift` | Sprint |
 | `Space` | Jump (or Reel In / Strike Ore during a timing window!) |
+| `Left-Click` / `J` | Attack with equipped weapon (`Short Sword`, 1–5 dmg) |
 | `F` | Contextual Action: **Fish** near water / **Mine** ore deposit / **Enter or Exit** Sunken Sun Tomb |
 | `B` | Pitch an Explorer Camp (tent, lantern, campfire) on clear dry land |
 | `C` | Open **Catch Book** (`1` = Fishing tab, `2` = Mining tab) |

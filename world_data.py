@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from combat import Monster, spawn_monster
 from mining import OreDeposit
 
 
@@ -211,6 +212,7 @@ class WorldData:
         self.campfires: list[tuple[float, float, float]] = []
         self.shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]] = []
         self.ore_deposits: list[OreDeposit] = []
+        self.monsters: list[Monster] = []
         self._register_layout()
 
     def _register_layout(self) -> None:
@@ -330,6 +332,27 @@ class WorldData:
                 )
             )
             self.colliders.append(CircleCollider(ox, oz, 0.82 * sc))
+
+        # 5. OVERWORLD MONSTERS (mix of passive wanderers & aggressive ruin guardians)
+        overworld_monsters = [
+            ("skeleton", "mesa_skel_passive", 5.2, 7.4, "passive", 150.0, 101),
+            ("skeleton", "mesa_skel_guard", 12.2, 4.6, "aggressive", 195.0, 202),
+            ("skeleton", "pass_skel_passive", -11.5, 42.0, "passive", 40.0, 303),
+        ]
+        for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
+            my = float(sample_terrain_height(mx, mz))
+            self.monsters.append(
+                spawn_monster(
+                    species_id=sp_id,
+                    monster_id=mid,
+                    x=mx,
+                    z=mz,
+                    y=my,
+                    temperament=temp,
+                    facing_deg=fdeg,
+                    seed=mseed,
+                )
+            )
 
     def is_near_tomb_entrance(self, px: float, pz: float) -> bool:
         ex, ez, er = TOMB_EXTERIOR_PORTAL

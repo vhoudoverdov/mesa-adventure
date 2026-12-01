@@ -35,6 +35,8 @@ py-modules = [
     "fishing_visuals",
     "mining",
     "mining_visuals",
+    "combat",
+    "combat_visuals",
     "catch_book",
     "mmo_sim",
     "mmo_visuals",
