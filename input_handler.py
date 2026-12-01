@@ -127,6 +127,8 @@ class InputHandler:
                         events.append(mapped)
                 elif ch == "\x1b":
                     events.append("ESC")
+                elif ch == "\t":
+                    events.append("TAB")
                 elif ch == " ":
                     events.append("SPACE")
                 elif ch in ("\r", "\n"):
@@ -154,6 +156,9 @@ class InputHandler:
                 elif data[i] == "\x1b":
                     events.append("ESC")
                     i += 1
+                elif data[i] == "\t":
+                    events.append("TAB")
+                    i += 1
                 elif data[i] == " ":
                     events.append("SPACE")
                     i += 1
@@ -175,12 +180,26 @@ class InputHandler:
             low = ev.lower() if len(ev) == 1 else ev
             if ev == "ESC":
                 state.actions.append("QUIT")
+            elif ev == "TAB":
+                state.actions.append("TAB")
             elif ev == "SPACE":
                 state.jump_pressed = True
             elif low in ("w", "a", "s", "d", "q", "e"):
                 self._hold_until[low.upper()] = now + hold_dur
+                if low == "w":
+                    state.actions.append("NAV_UP")
+                elif low == "s":
+                    state.actions.append("NAV_DOWN")
             elif ev in ("LEFT", "RIGHT", "UP", "DOWN"):
                 self._hold_until[ev] = now + hold_dur
+                if ev == "UP":
+                    state.actions.append("NAV_UP")
+                elif ev == "DOWN":
+                    state.actions.append("NAV_DOWN")
+            elif low == "f":
+                state.actions.append("FISH")
+            elif low == "c":
+                state.actions.append("TOGGLE_CATALOG")
             elif low == "v":
                 state.actions.append("CYCLE_CAM")
             elif low in ("1", "2", "3"):

@@ -44,4 +44,15 @@ dependencies = [
 mesa-adventure = "main:main"
 
 [tool.setuptools]
-py-modules = ["main", "world", "player", "rasterizer", "renderer", "input_handler"]
+py-modules = [
+    "main",
+    "world",
+    "player",
+    "rasterizer",
+    "renderer",
+    "input_handler",
+    "professions",
+    "save_data",
+    "fishing",
+    "catalog",
+]
