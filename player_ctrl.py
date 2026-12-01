@@ -1,0 +1,352 @@
+"""Ursina 3D blocky explorer character, movement physics, and smooth multi-mode camera rig."""
+from __future__ import annotations
+
+import math
+
+from ursina import Entity, Vec3, camera, color, held_keys, mouse
+from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+from world_data import FAST_TRAVEL_SPOTS, WorldData
+
+
+def _wrap_deg(a: float) -> float:
+    return (a + 180.0) % 360.0 - 180.0
+
+
+class ExplorerController:
+    """Articulated blocky explorer with smooth walk/sprint/jump physics and terrain shadow."""
+
+    def __init__(self, world: WorldData, start_biome: str = "mesa") -> None:
+        self.world = world
+        spot = FAST_TRAVEL_SPOTS.get(start_biome, FAST_TRAVEL_SPOTS["mesa"])
+
+        self.x: float = spot.x
+        self.y: float = 0.0
+        self.z: float = spot.z
+        self.vx: float = 0.0
+        self.vy: float = 0.0
+        self.vz: float = 0.0
+        self.facing_deg: float = spot.facing_deg
+        self.grounded: bool = True
+        self.in_water: bool = False
+        self.ground_y: float = 0.0
+        self.walk_phase: float = 0.0
+        self.speed_ratio: float = 0.0
+
+        # Build Ursina 3D articulated explorer rig
+        self.root = Entity()
+        self.body_pivot = Entity(parent=self.root)
+
+        def part(pos, scale, rgb, parent=None):
+            return Entity(
+                parent=parent or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+
+        # Articulated leg & arm pivots for crisp stride swing
+        self.leg_l_piv = Entity(parent=self.body_pivot, position=(-0.14, 0.50, 0.0))
+        part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_l_piv)
+
+        self.leg_r_piv = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
+        part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_r_piv)
+
+        # Teal cloak / torso
+        part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), (38, 198, 218))
+
+        # Swinging arms
+        self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.36, 0.96, 0.0))
+        part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), (32, 168, 192), parent=self.arm_l_piv)
+
+        self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.36, 0.96, 0.0))
+        part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), (32, 168, 192), parent=self.arm_r_piv)
+
+        # Warm amber adventurer backpack on back (-Z in local facing +Z frame)
+        part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), (244, 174, 54))
+
+        # Coral scarf
+        part((0.0, 1.09, 0.0), (0.48, 0.14, 0.40), (246, 86, 86))
+
+        # Head + western mesa wide-brim explorer hat
+        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), (246, 208, 174))
+        part((0.0, 1.54, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
+        part((0.0, 1.65, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
+
+        # Soft ground-projected contact shadow directly beneath feet (helps judge jumps!)
+        self.contact_shadow = Entity(
+            model="cube",
+            scale=(0.86, 0.03, 0.86),
+            color=color.rgba32(12, 16, 24, 115),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self.teleport(spot.x, spot.z, spot.facing_deg)
+
+    def set_visible(self, vis: bool) -> None:
+        self.root.enabled = vis
+        self.contact_shadow.enabled = vis
+
+    def teleport(self, x: float, z: float, facing_deg: float) -> None:
+        self.x = x
+        self.z = z
+        gy, in_w = self.world.sample_ground(x, z)
+        self.y = gy
+        self.ground_y = gy
+        self.vx = self.vy = self.vz = 0.0
+        self.grounded = True
+        self.in_water = in_w
+        self.facing_deg = facing_deg
+        self._sync_transforms()
+
+    def update_physics(
+        self,
+        dt: float,
+        move_fwd: float,
+        move_right: float,
+        cam_yaw_deg: float,
+        sprint: bool,
+        jump: bool,
+    ) -> None:
+        dt = min(dt, 0.05)
+
+        # Camera looks along (+sin(yaw), +cos(yaw)) in Ursina (+Z = North)
+        rad = math.radians(cam_yaw_deg)
+        fwd_x, fwd_z = math.sin(rad), math.cos(rad)
+        right_x, right_z = math.cos(rad), -math.sin(rad)
+
+        wish_x = fwd_x * move_fwd + right_x * move_right
+        wish_z = fwd_z * move_fwd + right_z * move_right
+        wlen = math.hypot(wish_x, wish_z)
+        if wlen > 1e-4:
+            wish_x /= wlen
+            wish_z /= wlen
+
+        base_speed = 7.2 if sprint else 4.5
+        if self.in_water:
+            base_speed *= 0.65
+
+        accel = 16.0 if self.grounded else 6.5
+        blend = 1.0 - math.exp(-accel * dt)
+        self.vx += (wish_x * base_speed - self.vx) * blend
+        self.vz += (wish_z * base_speed - self.vz) * blend
+
+        if jump and self.grounded:
+            self.vy = 6.9
+            self.grounded = False
+
+        self.vy -= 18.0 * dt
+
+        nx = self.x + self.vx * dt
+        nz = self.z + self.vz * dt
+        nx, nz = self.world.resolve_collisions(nx, nz)
+
+        ngy, nw = self.world.sample_ground(nx, nz)
+        if ngy > self.y + 0.72:
+            gx_only, _ = self.world.sample_ground(nx, self.z)
+            gz_only, _ = self.world.sample_ground(self.x, nz)
+            if gx_only <= self.y + 0.72:
+                nz = self.z
+                self.vz = 0.0
+                ngy, nw = self.world.sample_ground(nx, nz)
+            elif gz_only <= self.y + 0.72:
+                nx = self.x
+                self.vx = 0.0
+                ngy, nw = self.world.sample_ground(nx, nz)
+            else:
+                nx, nz = self.x, self.z
+                self.vx = self.vz = 0.0
+                ngy, nw = self.world.sample_ground(nx, nz)
+
+        self.x = nx
+        self.z = nz
+        self.ground_y = ngy
+        self.in_water = nw
+
+        self.y += self.vy * dt
+        if self.y <= ngy:
+            self.y = ngy
+            if self.vy < 0.0:
+                self.vy = 0.0
+            self.grounded = True
+        else:
+            if self.grounded and self.vy <= 0.0 and (self.y - ngy) < 0.45:
+                self.y = ngy
+            else:
+                self.grounded = False
+
+        h_spd = math.hypot(self.vx, self.vz)
+        self.speed_ratio = min(1.0, h_spd / 6.5)
+        if h_spd > 0.25:
+            target_deg = math.degrees(math.atan2(self.vx, self.vz))
+            diff = _wrap_deg(target_deg - self.facing_deg)
+            self.facing_deg = _wrap_deg(self.facing_deg + diff * (1.0 - math.exp(-13.0 * dt)))
+            if self.grounded:
+                self.walk_phase += dt * (4.8 + h_spd * 1.45)
+        else:
+            self.walk_phase *= math.exp(-6.0 * dt)
+
+        self._sync_transforms()
+
+    def _sync_transforms(self) -> None:
+        self.root.position = (self.x, self.y, self.z)
+        self.root.rotation_y = self.facing_deg
+
+        swing = math.sin(self.walk_phase) * 32.0 * self.speed_ratio if self.grounded else 18.0
+        bob = abs(math.sin(self.walk_phase)) * 0.06 * self.speed_ratio if self.grounded else 0.0
+
+        self.body_pivot.y = bob
+        self.leg_l_piv.rotation_x = swing
+        self.leg_r_piv.rotation_x = -swing
+        self.arm_l_piv.rotation_x = -swing * 0.85
+        self.arm_r_piv.rotation_x = swing * 0.85
+
+        jump_h = max(0.0, self.y - self.ground_y)
+        sc = max(0.40, 1.0 - jump_h * 0.20)
+        self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
+        self.contact_shadow.rotation_y = self.facing_deg
+        self.contact_shadow.scale = (0.86 * sc, 0.03, 0.86 * sc)
+
+
+class CameraRig:
+    """Smooth exponential-damped camera supporting 3rd-Person, 1st-Person, and Isometric modes."""
+
+    MODES = ("third_person", "first_person", "isometric")
+    MODE_LABELS = {
+        "third_person": "3RD-PERSON",
+        "first_person": "1ST-PERSON",
+        "isometric": "ISOMETRIC",
+    }
+
+    def __init__(self, yaw_deg: float = -14.0, mode: str = "third_person") -> None:
+        self.mode_idx: int = self.MODES.index(mode) if mode in self.MODES else 0
+        self.yaw_deg: float = yaw_deg
+        self.target_yaw_deg: float = yaw_deg
+        self.pitch_deg: float = self._default_pitch()
+        self.target_pitch_deg: float = self.pitch_deg
+        self.zoom: float = 1.0
+        self.target_zoom: float = 1.0
+
+        self.focus = Vec3(0, 0, 0)
+        self._initialized = False
+
+    @property
+    def mode(self) -> str:
+        return self.MODES[self.mode_idx]
+
+    @property
+    def mode_label(self) -> str:
+        return self.MODE_LABELS[self.mode]
+
+    def _default_pitch(self) -> float:
+        if self.mode == "first_person":
+            return 4.0
+        if self.mode == "isometric":
+            return 34.0
+        return 14.5
+
+    def cycle_mode(self) -> str:
+        self.mode_idx = (self.mode_idx + 1) % len(self.MODES)
+        self.target_pitch_deg = self._default_pitch()
+        return self.mode_label
+
+    def snap_to(self, player: ExplorerController, yaw_deg: float | None = None) -> None:
+        if yaw_deg is not None:
+            self.yaw_deg = self.target_yaw_deg = yaw_deg
+        self.pitch_deg = self.target_pitch_deg = self._default_pitch()
+        self.zoom = self.target_zoom
+        self.focus = Vec3(player.x, player.y, player.z)
+        self._initialized = True
+
+    def _pitch_bounds(self) -> tuple[float, float]:
+        if self.mode == "first_person":
+            return (-28.0, 38.0)
+        if self.mode == "isometric":
+            return (22.0, 56.0)
+        # Tight, grounded 3rd-person arc: never clips ground, never flips overhead!
+        return (8.0, 42.0)
+
+    def orbit(self, dyaw_deg: float, dpitch_deg: float = 0.0) -> None:
+        self.target_yaw_deg += dyaw_deg
+        min_p, max_p = self._pitch_bounds()
+        self.target_pitch_deg = max(min_p, min(max_p, self.target_pitch_deg + dpitch_deg))
+
+    def adjust_zoom(self, factor: float) -> None:
+        self.target_zoom = max(0.65, min(1.75, self.target_zoom * factor))
+
+    def update(self, dt: float, player: ExplorerController, world: WorldData, allow_input: bool = True) -> None:
+        dt = min(dt, 0.05)
+        if not self._initialized:
+            self.snap_to(player)
+
+        if allow_input:
+            yaw_in = (1.0 if (held_keys["right arrow"] or held_keys["e"]) else 0.0) - (
+                1.0 if (held_keys["left arrow"] or held_keys["q"]) else 0.0
+            )
+            pitch_in = (1.0 if held_keys["up arrow"] else 0.0) - (1.0 if held_keys["down arrow"] else 0.0)
+            if yaw_in != 0.0 or pitch_in != 0.0:
+                self.orbit(yaw_in * 88.0 * dt, pitch_in * 44.0 * dt)
+
+            # Smooth right-mouse-button drag orbit (clamped to same strict horizon-locked bounds)
+            if mouse.right:
+                self.orbit(mouse.velocity[0] * 200.0, -mouse.velocity[1] * 140.0)
+
+        min_p, max_p = self._pitch_bounds()
+        self.target_pitch_deg = max(min_p, min(max_p, self.target_pitch_deg))
+
+        k_ang = 1.0 - math.exp(-12.0 * dt)
+        k_pos = 1.0 - math.exp(-10.0 * dt)
+        self.yaw_deg += (self.target_yaw_deg - self.yaw_deg) * k_ang
+        self.pitch_deg = max(min_p, min(max_p, self.pitch_deg + (self.target_pitch_deg - self.pitch_deg) * k_ang))
+        self.zoom += (self.target_zoom - self.zoom) * k_ang
+
+        target_f = Vec3(player.x, player.y, player.z)
+        self.focus += (target_f - self.focus) * k_pos
+
+        yaw_r = math.radians(self.yaw_deg)
+        pitch_r = math.radians(self.pitch_deg)
+
+        if self.mode == "first_person":
+            camera.fov = 72
+            camera.position = Vec3(self.focus.x, self.focus.y + 1.48, self.focus.z)
+            # Explicit (pitch, yaw, 0) guarantees zero camera roll and zero inversion!
+            camera.rotation = (self.pitch_deg, self.yaw_deg, 0.0)
+            player.set_visible(False)
+            return
+
+        player.set_visible(True)
+        if self.mode == "isometric":
+            camera.fov = 48
+            dist = 20.5 / self.zoom
+            horiz = dist * math.cos(pitch_r)
+            pos = Vec3(
+                self.focus.x - horiz * math.sin(yaw_r),
+                self.focus.y + 0.8 + dist * math.sin(pitch_r),
+                self.focus.z - horiz * math.cos(yaw_r),
+            )
+            camera.position = pos
+            look_p = math.degrees(math.atan2(pos.y - (self.focus.y + 0.55), max(0.1, horiz)))
+            camera.rotation = (look_p, self.yaw_deg, 0.0)
+            return
+
+        # Grounded, horizon-locked third-person follow-cam (strictly roll = 0.0, never banks or inverts!)
+        camera.fov = 64
+        dist = 5.9 / self.zoom
+        horiz = dist * math.cos(pitch_r)
+        pos_x = self.focus.x - horiz * math.sin(yaw_r)
+        pos_z = self.focus.z - horiz * math.cos(yaw_r)
+        pos_y = self.focus.y + 1.55 + dist * math.sin(pitch_r)
+
+        cam_gy, _ = world.sample_ground(pos_x, pos_z)
+        pos_y = max(pos_y, cam_gy + 0.95)
+
+        camera.position = Vec3(pos_x, pos_y, pos_z)
+        # Aim cleanly at a point slightly ahead of the explorer using explicit pitch/yaw with roll locked to 0.0!
+        aim_y = self.focus.y + 1.05
+        aim_horiz = horiz + 3.2
+        look_pitch = math.degrees(math.atan2(pos_y - aim_y, max(0.5, aim_horiz)))
+        look_pitch = max(-12.0, min(48.0, look_pitch))
+        camera.rotation = (look_pitch, self.yaw_deg, 0.0)
