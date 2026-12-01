@@ -16,6 +16,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from mining import OreDeposit
+
 
 WORLD_BOUND = 128.0
 WATER_LEVEL_MESA = -0.88
@@ -107,7 +109,13 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "mesa": "RED-ROCK MESA",
     "valley": "EMERALD VALLEY",
     "alpine": "ALPINE PEAKS",
+    "tomb": "SUNKEN SUN TOMB",
 }
+
+# Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
+TOMB_EXTERIOR_CENTER = (12.5, 11.8)       # center of carved temple facade
+TOMB_EXTERIOR_PORTAL = (12.5, 9.2, 2.75)  # (x, z, trigger_radius) right in front of doorway steps
+TOMB_RETURN_SPAWN = (12.5, 7.6, 180.0)    # (x, z, facing_deg facing South out of the temple)
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
@@ -202,6 +210,7 @@ class WorldData:
         self.landmarks: list[Landmark] = []
         self.campfires: list[tuple[float, float, float]] = []
         self.shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]] = []
+        self.ore_deposits: list[OreDeposit] = []
         self._register_layout()
 
     def _register_layout(self) -> None:
@@ -223,6 +232,16 @@ class WorldData:
         self.colliders.append(CircleCollider(6.4, 2.0, 0.55))
         self.colliders.append(CircleCollider(8.1, 2.8, 0.48))
         self.landmarks.append(Landmark("mesa_camp", "Mesa Outpost Camp", "mesa", 6.4, 2.0, 3.4))
+
+        # Sunken Sun Tomb (Indiana Jones-styled carved sandstone temple in Red-Rock Mesa!)
+        tx, tz = TOMB_EXTERIOR_CENTER
+        ty = float(sample_terrain_height(tx, tz))
+        self.colliders.append(CircleCollider(tx - 2.6, tz - 1.2, 1.15))
+        self.colliders.append(CircleCollider(tx + 2.6, tz - 1.2, 1.15))
+        self.colliders.append(CircleCollider(tx, tz + 1.8, 3.2))
+        self.shrine_lights.append((tx - 2.2, ty + 2.4, tz - 2.2, (1.0, 0.62, 0.20)))
+        self.shrine_lights.append((tx + 2.2, ty + 2.4, tz - 2.2, (1.0, 0.62, 0.20)))
+        self.landmarks.append(Landmark("sun_tomb", "Sunken Sun Tomb", "mesa", tx, tz - 2.2, 4.8))
 
         # Borderland Waypost 1: Red-Rock Foothills Pass (midway Mesa -> Emerald Valley!)
         c1y = float(sample_terrain_height(-3.0, 42.0))
@@ -269,6 +288,53 @@ class WorldData:
         self.colliders.append(CircleCollider(shx, shz, 0.90))
         self.shrine_lights.append((shx, shy + 1.5, shz, (0.35, 0.95, 1.0)))
         self.landmarks.append(Landmark("alpine_shrine", "Frostglow Shrine", "alpine", shx, shz, 4.0))
+
+        # 4. OVERWORLD ORE DEPOSITS (Copper, Silver, Gold, Quartz, Amethyst across all 3 biomes!)
+        overworld_nodes = [
+            # Red-Rock Mesa (several easy-to-spot nodes near spawn, arch, camp & tomb approach)
+            ("mesa_copper_1", "copper", "mesa", 5.6, -3.2, 1.02, 18.0),
+            ("mesa_quartz_1", "quartz", "mesa", 8.8, 5.6, 1.00, -24.0),
+            ("mesa_copper_2", "copper", "mesa", -7.2, 5.4, 1.08, 42.0),
+            ("mesa_silver_1", "silver", "mesa", -5.2, 13.6, 1.04, -15.0),
+            ("mesa_gold_1", "gold", "mesa", 16.8, 3.4, 1.05, 30.0),
+            ("mesa_quartz_2", "quartz", "mesa", 4.6, 18.5, 1.10, 62.0),
+            # Foothill Borderlands
+            ("pass_copper_1", "copper", "mesa", -8.6, 39.5, 1.06, -35.0),
+            ("pass_silver_1", "silver", "alpine", 38.2, 31.5, 1.08, 20.0),
+            # Emerald Pine Valley
+            ("valley_copper_1", "copper", "valley", vx + 3.4, vz - 6.8, 1.04, 12.0),
+            ("valley_quartz_1", "quartz", "valley", vx + 5.6, vz + 2.8, 1.02, -40.0),
+            ("valley_silver_1", "silver", "valley", vx - 9.2, vz + 4.2, 1.08, 28.0),
+            ("valley_copper_2", "copper", "valley", vx + 10.4, vz + 9.2, 1.12, -18.0),
+            # Alpine Snow Peaks
+            ("alpine_quartz_1", "quartz", "alpine", ax - 8.4, az - 5.2, 1.06, 22.0),
+            ("alpine_silver_1", "silver", "alpine", ax + 6.8, az - 4.4, 1.08, -26.0),
+            ("alpine_amethyst_1", "amethyst", "alpine", ax + 7.2, az + 6.4, 1.12, 35.0),
+            ("alpine_amethyst_2", "amethyst", "alpine", ax - 6.4, az + 8.6, 1.06, -52.0),
+        ]
+        for dep_id, dep_type, biome_id, ox, oz, sc, rot in overworld_nodes:
+            oy = float(sample_terrain_height(ox, oz))
+            wy = float(sample_water_level(ox, oz))
+            if oy < wy + 0.08:
+                oy = wy + 0.12
+            self.ore_deposits.append(
+                OreDeposit(
+                    id=dep_id,
+                    deposit_type=dep_type,
+                    biome=biome_id,
+                    x=ox,
+                    y=oy,
+                    z=oz,
+                    scale=sc,
+                    rot_deg=rot,
+                )
+            )
+            self.colliders.append(CircleCollider(ox, oz, 0.82 * sc))
+
+    def is_near_tomb_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = TOMB_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
 
     def add_collider(self, x: float, z: float, radius: float) -> None:
         self.colliders.append(CircleCollider(x, z, radius))

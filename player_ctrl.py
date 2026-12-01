@@ -343,6 +343,14 @@ class CameraRig:
         cam_gy, _ = world.sample_ground(pos_x, pos_z)
         pos_y = max(pos_y, cam_gy + 0.95)
 
+        # Keep camera cleanly inside interior dungeon walls & ceiling when indoors!
+        bounds = getattr(world, "camera_bounds", None)
+        if bounds is not None:
+            min_x, max_x, min_z, max_z, max_y = bounds
+            pos_x = max(min_x, min(max_x, pos_x))
+            pos_z = max(min_z, min(max_z, pos_z))
+            pos_y = min(max_y, pos_y)
+
         camera.position = Vec3(pos_x, pos_y, pos_z)
         # Aim cleanly at a point slightly ahead of the explorer using explicit pitch/yaw with roll locked to 0.0!
         aim_y = self.focus.y + 1.05

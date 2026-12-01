@@ -13,8 +13,11 @@ from ursina import Color, Entity, Mesh, Vec3, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from atmosphere import SkyState
+from mining import MiningSession
+from mining_visuals import OreDepositNodeVisual
 from world_data import (
     ALPINE_CENTER,
+    TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
     WATER_LEVEL_ALPINE,
     WATER_LEVEL_MESA,
@@ -140,6 +143,8 @@ class WorldScene:
         self._clouds: list[tuple[Entity, float, list[Entity], list[Entity]]] = []
         self._snowflakes: list[tuple[Entity, float, float, float]] = []
         self._player_camp_roots: list[Entity] = []
+        self._ore_visuals: list[OreDepositNodeVisual] = []
+        self._tomb_flames: list[tuple[Entity, Entity, float]] = []
 
         self._populate_props()
         self._build_ambient_effects()
@@ -604,6 +609,9 @@ class WorldScene:
         cy_camp = float(sample_terrain_height(8.1, 2.8))
         self._box((8.1, cy_camp + 0.32, 2.8), (0.72, 0.64, 0.72), (152, 98, 56), rot_y=20)
 
+        # Monumental Indiana Jones-styled Sunken Sun Tomb facade carved into Red-Rock Mesa
+        self._build_tomb_facade()
+
         # Diverse desert cacti (varying sizes 0.55x..1.65x, 4 green hues, occasional blooms!)
         rng = np.random.default_rng(101)
         fixed_cacti = [
@@ -618,7 +626,7 @@ class WorldScene:
         for k in range(42):
             cx = float(rng.uniform(-44.0, 44.0))
             cz = float(rng.uniform(-36.0, 38.0))
-            if math.hypot(cx - 2.3, cz + 1.2) < 6.0:
+            if math.hypot(cx - 2.3, cz + 1.2) < 6.0 or math.hypot(cx - TOMB_EXTERIOR_CENTER[0], cz - (TOMB_EXTERIOR_CENTER[1] - 1.5)) < 7.5:
                 continue
             sc = float(rng.uniform(0.55, 1.65))
             bi = int(rng.integers(0, 3)) if rng.random() < 0.38 else -1
@@ -628,11 +636,13 @@ class WorldScene:
         for k in range(52):
             sx = float(rng.uniform(-42.0, 44.0))
             sz = float(rng.uniform(-32.0, 44.0))
+            if math.hypot(sx - TOMB_EXTERIOR_CENTER[0], sz - (TOMB_EXTERIOR_CENTER[1] - 1.5)) < 6.5:
+                continue
             self._add_desert_shrub(sx, sz, sc=float(rng.uniform(0.65, 1.55)), variant=k)
 
         for rx, rz in [
-            (4.2, 3.4), (-4.2, 5.2), (1.4, 1.2), (-6.0, -5.2), (9.0, 5.0),
-            (-9.5, 22.0), (8.5, 25.0), (18.0, 14.0), (28.0, 18.0), (-12.0, 34.0),
+            (4.2, 3.4), (-4.2, 5.2), (1.4, 1.2), (-6.0, -5.2), (10.5, 2.6),
+            (-9.5, 22.0), (8.5, 25.0), (19.5, 14.5), (28.0, 18.0), (-12.0, 34.0),
         ]:
             ry = float(sample_terrain_height(rx, rz))
             if ry > WATER_LEVEL_MESA + 0.2:
@@ -644,7 +654,7 @@ class WorldScene:
         # =====================================================================
         for cx, cz in [(0.0, 22.0), (-1.5, 32.0), (-3.5, 52.0), (-4.5, 64.0)]:
             self._add_cairn(cx, cz)
-        for cx, cz in [(16.0, 10.0), (28.0, 18.0), (54.0, 36.0), (66.0, 44.0)]:
+        for cx, cz in [(20.5, 11.5), (28.0, 18.0), (54.0, 36.0), (66.0, 44.0)]:
             self._add_cairn(cx, cz)
         for cx, cz in [(18.0, 74.0), (38.0, 68.0), (58.0, 62.0)]:
             self._add_cairn(cx, cz)
@@ -760,6 +770,61 @@ class WorldScene:
         for idx, (fx, fy, fz) in enumerate(self.data.campfires):
             self._add_campfire(fx, fy, fz, phase=idx * 2.1)
 
+        # Build all overworld Ore Deposits (Copper, Silver, Gold, Quartz, Amethyst)
+        for dep in self.data.ore_deposits:
+            self._ore_visuals.append(OreDepositNodeVisual(dep, parent=self.root))
+
+    def _build_tomb_facade(self) -> None:
+        """Build the Petra / Indiana Jones-styled Sunken Sun Tomb entrance carved into Red-Rock Mesa."""
+        tx, tz = TOMB_EXTERIOR_CENTER
+        ty = float(sample_terrain_height(tx, tz - 1.8)) - 0.12
+        piv = Entity(parent=self.root, position=(tx, ty, tz))
+
+        rock_red = (168, 78, 56)
+        sand_dark = (146, 96, 62)
+        sand_mid = (188, 128, 78)
+        sand_light = (218, 162, 98)
+        gold_carved = (242, 192, 62)
+
+        # Red-rock mesa cliff mound backing & framing the carved sandstone facade
+        self._box((0.0, 3.6, 2.2), (11.2, 8.2, 5.4), rock_red, parent=piv)
+        self._box((-5.2, 2.4, 0.8), (3.4, 5.8, 4.4), (156, 72, 52), rot_y=14, parent=piv)
+        self._box((5.2, 2.4, 0.8), (3.4, 5.8, 4.4), (156, 72, 52), rot_y=-14, parent=piv)
+        self._box((0.0, 7.6, 2.4), (8.4, 1.4, 4.2), (192, 96, 64), parent=piv)
+
+        # Stepped temple courtyard apron & sandstone stairs leading into the doorway
+        self._box((0.0, 0.08, -2.5), (6.6, 0.28, 2.6), sand_dark, parent=piv)
+        self._box((0.0, 0.26, -1.7), (5.2, 0.26, 1.4), sand_mid, parent=piv)
+
+        # Monumental carved facade flanking walls + 4 fluted sandstone pillars
+        self._box((-2.9, 2.6, -0.6), (2.4, 5.2, 1.4), sand_mid, parent=piv)
+        self._box((2.9, 2.6, -0.6), (2.4, 5.2, 1.4), sand_mid, parent=piv)
+        for px in (-3.6, -1.7, 1.7, 3.6):
+            self._box((px, 0.42, -1.35), (0.86, 0.56, 0.86), sand_dark, parent=piv)
+            self._box((px, 2.65, -1.35), (0.62, 4.1, 0.62), sand_light, parent=piv)
+            self._box((px, 4.82, -1.35), (0.92, 0.42, 0.92), sand_dark, parent=piv)
+
+        # Tiered ziggurat lintel & Indiana Jones carved golden Sun-Disk frieze
+        self._box((0.0, 5.15, -1.1), (8.6, 0.72, 1.8), sand_dark, parent=piv)
+        self._box((0.0, 5.85, -0.95), (6.8, 0.78, 1.6), sand_mid, parent=piv)
+        self._box((0.0, 6.55, -0.85), (4.6, 0.72, 1.4), sand_light, parent=piv)
+        # Golden Sun-Disk emblem above the portal
+        self._box((0.0, 5.85, -1.80), (1.35, 1.35, 0.22), gold_carved, rot_z=45, parent=piv, emissive=True)
+        self._box((0.0, 5.85, -1.86), (0.64, 0.64, 0.24), sand_dark, parent=piv)
+        self._box((0.0, 5.85, -1.90), (0.34, 0.34, 0.26), (255, 234, 128), parent=piv, emissive=True)
+
+        # Deep shadowed temple doorway & faint warm interior torchlight beckoning from within
+        self._box((0.0, 2.20, -0.78), (2.5, 4.0, 0.50), (18, 12, 14), parent=piv, emissive=True)
+        self._box((0.0, 1.85, -0.52), (1.7, 2.8, 0.16), (92, 46, 22), parent=piv, emissive=True)
+
+        # Twin stone entrance braziers with flickering fire
+        for idx, bx in enumerate((-2.35, 2.35)):
+            self._box((bx, 0.62, -2.35), (0.86, 1.18, 0.86), sand_dark, parent=piv)
+            self._box((bx, 1.32, -2.35), (1.06, 0.24, 1.06), (78, 60, 48), parent=piv)
+            outer = self._box((bx, 1.72, -2.35), (0.42, 0.56, 0.42), (255, 138, 36), parent=piv, emissive=True)
+            inner = self._box((bx, 1.78, -2.35), (0.24, 0.36, 0.24), (255, 232, 124), parent=piv, emissive=True)
+            self._tomb_flames.append((outer, inner, idx * 2.1))
+
     def _build_ambient_effects(self) -> None:
         # Sculpted multi-puff cumulus cloud fleet drifting across the expansive sky!
         rng = np.random.default_rng(77)
@@ -788,8 +853,30 @@ class WorldScene:
             )
             self._snowflakes.append((fl, sx, sz, ph))
 
-    def update(self, dt: float, time_s: float, sky: SkyState | None = None) -> None:
+    def update(
+        self,
+        dt: float,
+        time_s: float,
+        sky: SkyState | None = None,
+        mining_session: MiningSession | None = None,
+    ) -> None:
         self.water_entity.y = self._water_base_y + math.sin(time_s * 1.9) * 0.025
+
+        for outer_f, inner_f, ph in self._tomb_flames:
+            f1 = 0.86 + 0.22 * math.sin(time_s * 10.2 + ph)
+            f2 = 0.84 + 0.24 * math.cos(time_s * 12.8 + ph)
+            outer_f.scale_y = 0.56 * f1
+            outer_f.rotation_y = time_s * 60.0 + ph * 18.0
+            inner_f.scale_y = 0.36 * f2
+            inner_f.rotation_y = -time_s * 82.0
+
+        strike_dep = (
+            mining_session.target_deposit
+            if (mining_session is not None and mining_session.state == MiningSession.STRIKE)
+            else None
+        )
+        for ovis in self._ore_visuals:
+            ovis.sync(time_s, is_striking_target=(ovis.deposit is strike_dep))
 
         for outer_f, inner_f, embers, _, ph in self._campfire_fx:
             f1 = 0.88 + 0.18 * math.sin(time_s * 9.5 + ph)

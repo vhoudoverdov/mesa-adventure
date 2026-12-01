@@ -1,10 +1,10 @@
-"""mesa-adventure: Blocky low-poly 3D exploration & fishing sandbox powered by Ursina Engine.
+"""mesa-adventure: Blocky low-poly 3D exploration, fishing, mining & dungeon sandbox powered by Ursina Engine.
 
 Usage examples:
-    python main.py                                    # launch at Red-Rock Mesa sunset (Retro 360p pixel filter)
+    python main.py                                    # launch at Red-Rock Mesa sunset in crisp native HD
     python main.py --biome valley --time 11.5         # start in Emerald Valley at noon
-    python main.py --biome alpine --pixel-mode hd     # start in Alpine Peaks at native HD
-    python main.py --biome mesa --time 22.0           # starlit canyon night with dynamic campfire glow
+    python main.py --biome alpine --time 22.0         # start in Alpine Peaks under starlight
+    python main.py --tomb                             # launch directly inside the Sunken Sun Tomb
 """
 from __future__ import annotations
 
@@ -19,11 +19,20 @@ from atmosphere import AtmosphereController
 from catch_book import CatchBookUI
 from fishing import FISH_CATALOG, FishingSession, find_cast_target
 from fishing_visuals import FishingVisuals
+from mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
+from mining_visuals import MiningVisuals
 from mmo_sim import MMOSimulator
 from mmo_visuals import MMOVisuals
 from player_ctrl import CameraRig, ExplorerController
 from save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
-from world_data import BIOME_DISPLAY_NAMES, FAST_TRAVEL_SPOTS, WorldData, dominant_biome
+from tomb_zone import TOMB_ENTRY_SPAWN, TombScene, TombWorldData
+from world_data import (
+    BIOME_DISPLAY_NAMES,
+    FAST_TRAVEL_SPOTS,
+    TOMB_RETURN_SPAWN,
+    WorldData,
+    dominant_biome,
+)
 from world_scene import WorldScene
 
 
@@ -40,14 +49,14 @@ TIME_SPEEDS = [
     (0.0, "PAUSED"),
 ]
 
-HELP_TEXT = """MESA-ADVENTURE (Ursina Edition) — Controls
+HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
 
   W / A / S / D          Walk / roam relative to camera
   Shift                  Sprint
-  Space                  Jump (or Reel In during a fish bite!)
-  F                      Cast fishing line near water / Reel in
+  Space                  Jump (or Reel In / Strike Ore during a window!)
+  F                      Contextual Action: Fish / Mine Ore / Enter or Exit Tomb
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
-  C                      Open Catch Book (3D fish journal)
+  C                      Open Catch Book (3D Fishing & Mining journal)
   Y / M                  Wave to nearby explorers / Toggle MMO chat box
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
@@ -55,17 +64,9 @@ HELP_TEXT = """MESA-ADVENTURE (Ursina Edition) — Controls
   V                      Cycle camera (3rd-Person / 1st-Person / Isometric)
   1 / 2 / 3              Fast-travel: Red-Rock Mesa / Emerald Valley / Alpine Snow
   N / T                  Cycle sky preset / Toggle day-night clock speed
-  X                      Cycle pixel shader (Retro 360p / Crisp 540p / Native HD)
   P                      Save PNG screenshot
   H / ?                  Toggle HUD / Help overlay
   Esc                    Close overlay or quit cleanly"""
-
-
-def _compass_label(cam_yaw_deg: float) -> str:
-    # In Ursina +Z is North (yaw=0), +X is East (yaw=+90)
-    deg = cam_yaw_deg % 360.0
-    dirs = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
-    return dirs[int((deg + 22.5) // 45) % 8]
 
 
 def _format_clock(hour_f: float) -> str:
@@ -83,10 +84,9 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
 
 
 class MesaUrsinaApp:
-    """Top-level Ursina game coordinator tying together world, explorer, fishing, Catch Book, and HUD."""
+    """Top-level Ursina game coordinator tying together overworld, Tomb zone, explorer, Fishing, Mining, Catch Book, and HUD."""
 
     def __init__(self, args: argparse.Namespace) -> None:
-        # Enforce one uniform, crisp high-resolution monospace font across every UI element
         Text.default_font = "VeraMono.ttf"
         Text.default_resolution = 1080 * Text.size * 2
 
@@ -94,15 +94,16 @@ class MesaUrsinaApp:
         self.save_path: Path | None = None if args.no_save else DEFAULT_SAVE_PATH
         self.profile = load_profile(self.save_path)
         self.profile.get_profession("fishing")
+        self.profile.get_profession("mining")
 
-        # 1. Core world data + GPU 3D scene + atmosphere
+        # 1. Overworld + Sunken Sun Tomb interior zone + atmosphere (always crisp native HD!)
         self.world_data = WorldData()
         self.world_scene = WorldScene(self.world_data)
-        self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
+        self.tomb_data = TombWorldData()
+        self.tomb_scene = TombScene(self.tomb_data)
+        self.current_zone: str = "overworld"  # "overworld" | "tomb"
 
-        mode_map = {"retro": 0, "crisp": 1, "hd": 2}
-        self.atmo.pixel_mode_idx = mode_map.get(args.pixel_mode, 0)
-        self.atmo.apply_pixel_mode()
+        self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
         # 2. Explorer + Multi-mode camera
         spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["mesa"])
@@ -110,9 +111,11 @@ class MesaUrsinaApp:
         self.cam_rig = CameraRig(yaw_deg=spot.cam_yaw_deg, mode=args.camera)
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
 
-        # 3. Modular Fishing Profession + 3D Catch Book + Simulated MMO Commons
+        # 3. Modular Professions (Fishing + Mining) + 3D Catch Book + Simulated MMO Commons
         self.fishing = FishingSession()
         self.fishing_vis = FishingVisuals()
+        self.mining = MiningSession()
+        self.mining_vis = MiningVisuals()
         self.catch_book = CatchBookUI(self.profile)
         self.mmo = MMOSimulator(self.world_data)
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -136,39 +139,53 @@ class MesaUrsinaApp:
         self._hud_refresh_accum: float = 0.0
         self._build_hud()
 
-        if args.catch_book:
+        if getattr(args, "tomb", False):
+            self.enter_tomb()
+        elif args.catch_book:
             self.toggle_catch_book()
+
+    @property
+    def active_world(self):
+        return self.tomb_data if self.current_zone == "tomb" else self.world_data
+
+    @property
+    def active_deposits(self):
+        return self.tomb_data.ore_deposits if self.current_zone == "tomb" else self.world_data.ore_deposits
+
+    @property
+    def is_profession_busy(self) -> bool:
+        return self.fishing.is_active or self.mining.is_active
 
     def _build_hud(self) -> None:
         self.hud_root = Entity(parent=camera.ui)
 
-        # Top status bar (deterministic fixed UI bins: bg=10, text=30 -> zero Z-fighting or alpha occlusion!)
+        # Top status bar
         _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.472), scale=(2.0, 0.056), color=color.rgba32(14, 18, 28, 232)), 10)
-        self.top_text = _ui_layer(Text(parent=self.hud_root, text="", position=(-0.86, 0.484), scale=0.80, color=color.rgb32(238, 230, 216), use_tags=False), 30)
+        self.top_text = _ui_layer(Text(parent=self.hud_root, text="", position=(-0.86, 0.484), scale=0.78, color=color.rgb32(238, 230, 216), use_tags=False), 30)
 
         # Bottom controls bar
         _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, -0.472), scale=(2.0, 0.056), color=color.rgba32(14, 18, 28, 232)), 10)
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump/Reel  [F] Fish  [B] Camp  [C] Catch Book  [Y] Wave  [M] Chat  [V] Cam  [1-3] Biome  [N/T] Sky  [X] Pixel",
+                text="[WASD] Move  [Space] Jump/Action  [F] Fish / Mine / Tomb  [B] Camp  [C] Catch Book  [Y] Wave  [M] Chat  [V] Cam  [1-3] Biome  [N/T] Sky",
                 position=(-0.86, -0.460),
-                scale=0.70,
+                scale=0.69,
                 color=color.rgb32(176, 188, 206),
                 use_tags=False,
             ),
             30,
         )
 
-        # Center-top Toast / Fishing Bite Banner
-        self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.39), scale=(1.04, 0.058), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
+        # Center-top Toast / Active Fishing / Active Mining Banner
+        self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.39), scale=(1.08, 0.058), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
         self.banner_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0, 0.39), scale=0.92, color=color.rgb32(255, 224, 118), use_tags=False, enabled=False), 34)
 
-        # Bottom-right fishing proximity hint pill
-        self.fish_hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.72, -0.40), scale=(0.32, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
-        self.fish_hint_text = _ui_layer(Text(parent=self.hud_root, text="[F] Cast Fishing Line", origin=(0, 0), position=(0.72, -0.40), scale=0.78, color=color.rgb32(148, 232, 255), use_tags=False, enabled=False), 34)
+        # Bottom-right contextual proximity hint pill (Fish / Mine Ore / Enter or Exit Tomb)
+        self.hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.68, -0.40), scale=(0.40, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
+        self.hint_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0.68, -0.40), scale=0.76, color=color.rgb32(148, 232, 255), use_tags=False, enabled=False), 34)
 
-        # Help overlay box (rendered strictly in front of HUD & nameplates)
+        # Help overlay box
         self.help_root = Entity(parent=camera.ui, enabled=False)
         _ui_layer(Entity(parent=self.help_root, model="quad", position=(0, 0.0), scale=(1.18, 0.74), color=color.rgba32(14, 18, 30, 244)), 50)
         _ui_layer(Text(parent=self.help_root, text=HELP_TEXT, position=(-0.54, 0.32), scale=0.82, color=color.rgb32(230, 236, 246), use_tags=False), 52)
@@ -182,8 +199,49 @@ class MesaUrsinaApp:
         self.banner_bg.color = color.rgba32(34, 26, 46, 232)
         self.toast_until = self.elapsed + duration
 
+    def enter_tomb(self) -> None:
+        """Transition cleanly from the Red-Rock Mesa overworld into the dedicated Sunken Sun Tomb zone."""
+        self.fishing.cancel()
+        self.mining.cancel()
+        self.current_zone = "tomb"
+
+        self.world_scene.root.enabled = False
+        self.mmo_vis.set_world_visible(False)
+        self.atmo.set_outdoor_enabled(False)
+        self.tomb_scene.set_active(True)
+
+        self.player.world = self.tomb_data
+        sx, sz, sf = TOMB_ENTRY_SPAWN
+        self.player.teleport(sx, sz, sf)
+        self.cam_rig.snap_to(self.player, yaw_deg=sf)
+
+        if "sun_tomb" not in self.profile.discovered_landmarks:
+            self.profile.discovered_landmarks.add("sun_tomb")
+            self.persist()
+        self.set_toast("Entered Sunken Sun Tomb — mine gleaming ore veins [F]!", 3.6)
+
+    def exit_tomb(self) -> None:
+        """Return cleanly from the Sunken Sun Tomb back to the Red-Rock Mesa exterior doorway."""
+        self.mining.cancel()
+        self.current_zone = "overworld"
+
+        self.tomb_scene.set_active(False)
+        self.world_scene.root.enabled = True
+        self.atmo.set_outdoor_enabled(True)
+        self.mmo_vis.set_world_visible(True)
+        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
+
+        self.player.world = self.world_data
+        rx, rz, rf = TOMB_RETURN_SPAWN
+        self.player.teleport(rx, rz, rf)
+        self.cam_rig.snap_to(self.player, yaw_deg=rf)
+        self.set_toast("Emerged into Red-Rock Mesa", 2.6)
+
     def fast_travel(self, biome_key: str) -> None:
         self.fishing.cancel()
+        self.mining.cancel()
+        if self.current_zone == "tomb":
+            self.exit_tomb()
         spot = FAST_TRAVEL_SPOTS[biome_key]
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
@@ -191,17 +249,18 @@ class MesaUrsinaApp:
 
     def toggle_catch_book(self) -> None:
         self.fishing.cancel()
+        self.mining.cancel()
         self.show_help = False
         self.help_root.enabled = False
         if self.catch_book.is_open:
             self.catch_book.close_book()
             self.hud_root.enabled = self.show_hud
-            self.mmo_vis.set_visible(self.show_hud)
-            self.atmo.apply_pixel_mode(force_hd=False)
+            self.atmo.set_outdoor_enabled(self.current_zone == "overworld")
+            self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
         else:
             self.hud_root.enabled = False
             self.mmo_vis.set_visible(False)
-            self.atmo.apply_pixel_mode(force_hd=False)
+            self.atmo.apply_studio_lighting()
             self.catch_book.open_book()
 
     def _handle_fish_button(self) -> None:
@@ -231,10 +290,71 @@ class MesaUrsinaApp:
             elif msg:
                 self.set_toast(msg, 2.2)
 
-    def try_pitch_camp(self) -> bool:
-        """Attempt to pitch a permanent 3D camp ~2.7 units ahead of the explorer."""
+    def _handle_mine_button(self) -> None:
+        if not self.mining.is_active:
+            ok, msg = self.mining.try_start(
+                self.player.x,
+                self.player.z,
+                self.active_deposits,
+                self.profile,
+            )
+            if ok:
+                self.player.facing_deg = self.mining.mine_deg
+                self.player.vx = 0.0
+                self.player.vz = 0.0
+            self.set_toast(msg, 2.4)
+        else:
+            msg, res = self.mining.attempt_strike(self.profile)
+            if res is not None:
+                self.persist()
+                self.set_toast(msg, 4.2)
+                self.mmo.notify_local_player_mine(
+                    self.player.x,
+                    self.player.z,
+                    res.mineral.name,
+                    res.carats,
+                    res.is_shiny,
+                    res.mineral.rarity,
+                    in_tomb=(self.current_zone == "tomb"),
+                )
+            elif msg:
+                self.set_toast(msg, 2.2)
+
+    def _handle_contextual_action(self) -> None:
+        """Execute [F] contextually: active reel/strike -> Tomb doorway -> Ore deposit -> Water."""
         if self.fishing.is_active:
-            self.set_toast("Finish fishing before pitching camp!", 2.2)
+            self._handle_fish_button()
+            return
+        if self.mining.is_active:
+            self._handle_mine_button()
+            return
+
+        if self.current_zone == "tomb":
+            if self.tomb_data.is_near_exit(self.player.x, self.player.z):
+                self.exit_tomb()
+                return
+            self._handle_mine_button()
+            return
+
+        # Overworld priority: Tomb Entrance -> Nearby Ore Deposit -> Nearby Water
+        if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
+            self.enter_tomb()
+            return
+        if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=True) is not None:
+            self._handle_mine_button()
+            return
+        if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
+            self._handle_fish_button()
+            return
+        self.set_toast("Walk near water to Fish, an Ore Deposit to Mine, or the Sunken Sun Tomb doorway [F]", 2.8)
+
+    def try_pitch_camp(self) -> bool:
+        """Attempt to pitch a permanent 3D camp ~2.85 units ahead of the explorer."""
+        if self.current_zone == "tomb":
+            self.set_toast("Can't pitch a camp inside the Sunken Sun Tomb!", 2.4)
+            return False
+        if self.is_profession_busy:
+            self.set_toast("Finish your current activity before pitching camp!", 2.2)
             return False
 
         rad = math.radians(self.player.facing_deg)
@@ -247,7 +367,6 @@ class MesaUrsinaApp:
             self.set_toast(reason, 2.6)
             return False
 
-        # Orient tent & campfire facing back toward the explorer who pitched it
         camp_yaw = (self.player.facing_deg + 180.0) % 360.0
         fx, fy, fz = self.world_scene.spawn_player_camp(cx, cy, cz, yaw_deg=camp_yaw)
         self.atmo.add_campfire_light(fx, fy, fz)
@@ -259,6 +378,8 @@ class MesaUrsinaApp:
         return True
 
     def _check_landmarks(self) -> None:
+        if self.current_zone != "overworld":
+            return
         px, pz = self.player.x, self.player.z
         for lm in self.world_data.landmarks:
             if lm.id in self.profile.discovered_landmarks:
@@ -276,7 +397,7 @@ class MesaUrsinaApp:
         from panda3d.core import Filename
 
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        out_p = Path(custom_path).resolve() if custom_path else Path(f"mesa-ursina-{stamp}.png").resolve()
+        out_p = Path(custom_path).resolve() if custom_path else Path(f"mesa-{stamp}.png").resolve()
         application.base.screenshot(namePrefix=Filename.from_os_specific(str(out_p)), defaultFilename=False)
         return out_p
 
@@ -302,6 +423,10 @@ class MesaUrsinaApp:
                 self.catch_book.move_selection(-1)
             elif key in ("down arrow", "s"):
                 self.catch_book.move_selection(1)
+            elif key == "1":
+                self.catch_book.set_tab("fishing")
+            elif key == "2":
+                self.catch_book.set_tab("mining")
             elif key == "tab":
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
@@ -323,21 +448,26 @@ class MesaUrsinaApp:
             return
 
         if key == "f":
-            self._handle_fish_button()
+            self._handle_contextual_action()
         elif key == "b":
             self.try_pitch_camp()
         elif key == "y":
-            wave_msg = self.mmo.notify_local_player_wave(self.player.x, self.player.z)
-            if not self.fishing.is_active and self.player.grounded:
-                self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
-            self.set_toast(wave_msg, 2.2)
+            if self.current_zone == "tomb":
+                self.set_toast("Your echo rings softly through the ancient sandstone hall...", 2.2)
+            else:
+                wave_msg = self.mmo.notify_local_player_wave(self.player.x, self.player.z)
+                if not self.is_profession_busy and self.player.grounded:
+                    self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
+                self.set_toast(wave_msg, 2.2)
         elif key == "m":
             vis = self.mmo_vis.toggle_chat_box()
             self.set_toast("MMO Chat: Shown" if vis else "MMO Chat: Hidden", 1.8)
         elif key == "space":
             if self.fishing.state == FishingSession.BITE:
                 self._handle_fish_button()
-            elif not self.fishing.is_active:
+            elif self.mining.state == MiningSession.STRIKE:
+                self._handle_mine_button()
+            elif not self.is_profession_busy:
                 self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
         elif key == "v":
             lbl = self.cam_rig.cycle_mode()
@@ -359,9 +489,6 @@ class MesaUrsinaApp:
         elif key == "t":
             self.time_speed_idx = (self.time_speed_idx + 1) % len(TIME_SPEEDS)
             self.set_toast(f"Day/Night Cycle: {TIME_SPEEDS[self.time_speed_idx][1]}")
-        elif key == "x":
-            lbl = self.atmo.cycle_pixel_mode()
-            self.set_toast(f"Render Style: {lbl}")
         elif key in ("+", "=", "scroll up"):
             self.cam_rig.adjust_zoom(1.12)
         elif key in ("-", "_", "scroll down"):
@@ -370,15 +497,45 @@ class MesaUrsinaApp:
             out_p = self.save_screenshot()
             self.set_toast(f"Saved screenshot: {out_p.name}")
 
+    def _compute_contextual_hint(self) -> tuple[str, tuple[int, int, int], tuple[int, int, int]] | None:
+        """Return (label, text_rgb, bg_rgb) for the closest interactable object, or None."""
+        if self.is_profession_busy or self.show_help:
+            return None
+
+        if self.current_zone == "tomb":
+            if self.tomb_data.is_near_exit(self.player.x, self.player.z):
+                return "[F] Exit to Red-Rock Mesa", (255, 224, 134), (48, 32, 18)
+            dep = find_nearby_deposit(self.player.x, self.player.z, self.tomb_data.ore_deposits, include_depleted=False)
+            if dep is not None:
+                return f"[F] Mine {dep.label}", (255, 214, 122), (46, 30, 18)
+            return None
+
+        if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
+            return "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)
+
+        dep = find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=False)
+        if dep is not None:
+            return f"[F] Mine {dep.label}", (255, 206, 128), (44, 28, 18)
+
+        if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
+            return "[F] Cast Fishing Line", (148, 232, 255), (18, 36, 54)
+
+        return None
+
     def update(self) -> None:
         dt = max(1e-4, min(0.05, utime.dt))
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
 
+        # Always regenerate ore deposits smoothly across both overworld and tomb
+        tick_deposits(self.world_data.ore_deposits, dt)
+        tick_deposits(self.tomb_data.ore_deposits, dt)
+
         if self.catch_book.is_open:
             from ursina import scene
 
             scene.fog_density = 0.0
+            self.atmo.apply_studio_lighting()
             self.catch_book.update(dt, self.elapsed)
             return
 
@@ -394,49 +551,69 @@ class MesaUrsinaApp:
 
             if self.fishing.state in (FishingSession.WAITING, FishingSession.BITE) and (abs(move_f) > 0.1 or abs(move_r) > 0.1):
                 self.fishing.cancel()
+            if self.mining.state in (MiningSession.CHIPPING, MiningSession.STRIKE) and (abs(move_f) > 0.1 or abs(move_r) > 0.1):
+                self.mining.cancel()
 
             fish_msg = self.fishing.update(dt)
             if fish_msg:
                 self.set_toast(fish_msg, 2.8)
+            mine_msg = self.mining.update(dt)
+            if mine_msg:
+                self.set_toast(mine_msg, 2.8)
 
+            busy = self.is_profession_busy
             self.player.update_physics(
                 dt=dt,
-                move_fwd=0.0 if self.fishing.is_active else move_f,
-                move_right=0.0 if self.fishing.is_active else move_r,
+                move_fwd=0.0 if busy else move_f,
+                move_right=0.0 if busy else move_r,
                 cam_yaw_deg=self.cam_rig.yaw_deg,
                 sprint=sprint,
-                jump=False,  # edge-triggered in handle_input("space")
+                jump=False,
             )
-            self.cam_rig.update(dt, self.player, self.world_data, allow_input=True)
+            self.cam_rig.update(dt, self.player, self.active_world, allow_input=True)
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
+            self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
             self._check_landmarks()
 
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
-        self.world_scene.update(dt, self.elapsed, sky=sky)
-        self.mmo.update(dt, self.player.x, self.player.z, sky.phase_name)
-        self.mmo_vis.update(self.elapsed, ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open))
+        if self.current_zone == "tomb":
+            self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
+        else:
+            self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining)
+            self.mmo.update(dt, self.player.x, self.player.z, sky.phase_name)
+            self.mmo_vis.update(
+                self.elapsed,
+                ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open),
+            )
 
-        # Update HUD readouts (only rebuild TextNodes when text actually changes — prevents font atlas thrashing!)
+        # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
         if self.show_hud:
             self._hud_refresh_accum += dt
             if self._hud_refresh_accum >= 0.20 or not self.top_text.text:
                 self._hud_refresh_accum = 0.0
-                biome = BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                zone_lbl = (
+                    BIOME_DISPLAY_NAMES["tomb"]
+                    if self.current_zone == "tomb"
+                    else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                )
                 clk = _format_clock(self.time_of_day)
                 spd_lbl = TIME_SPEEDS[self.time_speed_idx][1]
                 fish_prof = self.profile.get_profession("fishing")
+                mine_prof = self.profile.get_profession("mining")
                 fish_found = sum(1 for f in FISH_CATALOG if self.profile.get_record(f.id).discovered)
-                online_n = len(self.mmo.players) + 1
+                mine_found = sum(1 for m in MINERAL_CATALOG if self.profile.get_record(m.id).discovered)
+                time_part = "TORCHLIT SANCTUM" if self.current_zone == "tomb" else f"{clk} {sky.phase_name} ({spd_lbl})"
                 new_top = (
-                    f"mesa-adventure  |  {biome}  |  {clk} {sky.phase_name} ({spd_lbl})  "
-                    f"|  ONLINE: {online_n}  |  FISH LV.{fish_prof.level} ({fish_found}/{len(FISH_CATALOG)})  "
+                    f"mesa-adventure  |  {zone_lbl}  |  {time_part}  "
+                    f"|  FISH LV.{fish_prof.level} ({fish_found}/{len(FISH_CATALOG)})  "
+                    f"|  MINE LV.{mine_prof.level} ({mine_found}/{len(MINERAL_CATALOG)})  "
                     f"|  LANDMARKS {len(self.profile.discovered_landmarks)}/{len(self.world_data.landmarks)}  "
-                    f"|  {self.atmo.pixel_mode_label}  |  {self.fps_ema:4.0f} FPS"
+                    f"|  {self.fps_ema:4.0f} FPS"
                 )
                 if self.top_text.text != new_top:
                     self.top_text.text = new_top
 
-            # Active fishing prompt or toast banner
+            # Active Fishing / Mining prompt or toast banner
             if self.fishing.state == FishingSession.BITE:
                 rem = max(0.0, self.fishing.bite_window - self.fishing.timer)
                 bars = max(1, int(round((rem / max(0.1, self.fishing.bite_window)) * 10)))
@@ -457,6 +634,26 @@ class MesaUrsinaApp:
                 self.banner_bg.color = color.rgba32(18, 28, 46, 232)
                 self.banner_bg.enabled = True
                 self.banner_text.enabled = True
+            elif self.mining.state == MiningSession.STRIKE:
+                rem = max(0.0, self.mining.strike_window - self.mining.timer)
+                bars = max(1, int(round((rem / max(0.1, self.mining.strike_window)) * 10)))
+                meter = "#" * bars + "-" * (10 - bars)
+                new_b = f"!! VEIN CRACKING !!   PRESS [SPACE] OR [F] TO STRIKE!   [{meter}]"
+                if self.banner_text.text != new_b:
+                    self.banner_text.text = new_b
+                self.banner_text.color = color.rgb32(255, 218, 86)
+                self.banner_bg.color = color.rgba32(54, 32, 18, 242)
+                self.banner_bg.enabled = True
+                self.banner_text.enabled = True
+            elif self.mining.state == MiningSession.CHIPPING and self.mining.target_deposit is not None:
+                dots = "." * (1 + int(self.mining.timer * 2.5) % 3)
+                new_b = f"MINING {self.mining.target_deposit.label.upper()}{dots:<3}   ([WASD] or [F] cancel)"
+                if self.banner_text.text != new_b:
+                    self.banner_text.text = new_b
+                self.banner_text.color = color.rgb32(255, 204, 134)
+                self.banner_bg.color = color.rgba32(42, 26, 18, 234)
+                self.banner_bg.enabled = True
+                self.banner_text.enabled = True
             elif self.elapsed < self.toast_until and self.banner_text.text:
                 self.banner_bg.enabled = True
                 self.banner_text.enabled = True
@@ -464,24 +661,29 @@ class MesaUrsinaApp:
                 self.banner_bg.enabled = False
                 self.banner_text.enabled = False
 
-            near_water = (
-                not self.fishing.is_active
-                and not self.show_help
-                and find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None
-            )
-            self.fish_hint_bg.enabled = near_water
-            self.fish_hint_text.enabled = near_water
+            hint = self._compute_contextual_hint()
+            if hint is not None:
+                h_lbl, t_rgb, b_rgb = hint
+                if self.hint_text.text != h_lbl:
+                    self.hint_text.text = h_lbl
+                self.hint_text.color = color.rgb32(*t_rgb)
+                self.hint_bg.color = color.rgba32(b_rgb[0], b_rgb[1], b_rgb[2], 234)
+                self.hint_bg.enabled = True
+                self.hint_text.enabled = True
+            else:
+                self.hint_bg.enabled = False
+                self.hint_text.enabled = False
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="mesa-adventure",
-        description="Blocky low-poly GPU-accelerated 3D exploration & fishing sandbox built with Ursina.",
+        description="Blocky low-poly GPU-accelerated 3D exploration, fishing, mining & tomb sandbox built with Ursina.",
     )
     p.add_argument("--biome", choices=("mesa", "valley", "alpine"), default="mesa")
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
     p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")
-    p.add_argument("--pixel-mode", choices=("retro", "crisp", "hd"), default="retro", help="Retro pixelation shader preset")
+    p.add_argument("--tomb", action="store_true", help="Launch directly inside the Sunken Sun Tomb")
     p.add_argument("--catch-book", action="store_true", help="Open directly in the 3D Catch Book")
     p.add_argument("--no-save", action="store_true", help="Do not load or overwrite save.json")
     return p
@@ -501,13 +703,11 @@ def main(argv: list[str] | None = None) -> int:
     window.entity_counter.enabled = False
     window.collider_counter.enabled = False
 
-    # Enforce one uniform, high-resolution crisp monospace font across every UI element!
     Text.default_font = "VeraMono.ttf"
     Text.default_resolution = 1080 * Text.size * 2
 
     game = MesaUrsinaApp(args)
 
-    # Ursina looks for module-level `update` and `input` callbacks
     globals()["update"] = game.update
     globals()["input"] = game.handle_input
 
