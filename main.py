@@ -137,6 +137,7 @@ class MesaUrsinaApp:
 
         # 5. Crisp native Ursina HUD (camera.ui)
         self._hud_refresh_accum: float = 0.0
+        self._hint_refresh_accum: float = 0.0
         self._build_hud()
 
         if getattr(args, "tomb", False):
@@ -579,11 +580,13 @@ class MesaUrsinaApp:
         if self.current_zone == "tomb":
             self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
         else:
-            self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining)
+            ppos = (self.player.x, self.player.z)
+            self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining, player_pos=ppos)
             self.mmo.update(dt, self.player.x, self.player.z, sky.phase_name)
             self.mmo_vis.update(
                 self.elapsed,
                 ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open),
+                player_pos=ppos,
             )
 
         # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
@@ -661,18 +664,22 @@ class MesaUrsinaApp:
                 self.banner_bg.enabled = False
                 self.banner_text.enabled = False
 
-            hint = self._compute_contextual_hint()
-            if hint is not None:
-                h_lbl, t_rgb, b_rgb = hint
-                if self.hint_text.text != h_lbl:
-                    self.hint_text.text = h_lbl
-                self.hint_text.color = color.rgb32(*t_rgb)
-                self.hint_bg.color = color.rgba32(b_rgb[0], b_rgb[1], b_rgb[2], 234)
-                self.hint_bg.enabled = True
-                self.hint_text.enabled = True
-            else:
-                self.hint_bg.enabled = False
-                self.hint_text.enabled = False
+            self._hint_refresh_accum += dt
+            if self._hint_refresh_accum >= 0.10:
+                self._hint_refresh_accum = 0.0
+                hint = self._compute_contextual_hint()
+                if hint is not None:
+                    h_lbl, t_rgb, b_rgb = hint
+                    if self.hint_text.text != h_lbl:
+                        self.hint_text.text = h_lbl
+                    self.hint_text.color = color.rgb32(*t_rgb)
+                    self.hint_bg.color = color.rgba32(b_rgb[0], b_rgb[1], b_rgb[2], 234)
+                    if not self.hint_bg.enabled:
+                        self.hint_bg.enabled = True
+                        self.hint_text.enabled = True
+                elif self.hint_bg.enabled:
+                    self.hint_bg.enabled = False
+                    self.hint_text.enabled = False
 
 
 def build_parser() -> argparse.ArgumentParser:

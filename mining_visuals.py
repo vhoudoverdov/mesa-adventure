@@ -3,10 +3,35 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 from ursina import Entity, Mesh, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from mining import DEPOSIT_TYPES, MineralSpec, MiningSession, OreDeposit
+
+
+def _batch_node_parts(holder: Entity, emissive: bool = False) -> None:
+    """Combine child primitives of an ore node into 1 batched GeomNode with NaN-safe flat normals."""
+    if not holder.children:
+        return
+    mesh = holder.combine(auto_destroy=True)
+    if mesh is None or not mesh.vertices:
+        return
+    if not emissive:
+        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
+        n_tris = len(verts) // 3
+        tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
+        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
+        lens = np.linalg.norm(n, axis=1, keepdims=True)
+        n = n / np.maximum(lens, 1e-6)
+        norms = np.repeat(n, 3, axis=0)
+        mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
+        mesh.generate()
+        holder.shader = lit_with_shadows_shader
+    else:
+        holder.shader = unlit_shader
+        holder.unlit = True
+    holder.double_sided = True
 
 
 def _crystal_spire_mesh(sides: int = 6, radius: float = 0.28, body_h: float = 0.72, tip_h: float = 0.34) -> Mesh:
@@ -171,7 +196,7 @@ def create_mineral_entity(
 
 
 class OreDepositNodeVisual:
-    """3D rock outcrop + glistening ore veins/crystals representing one OreDeposit in the world or tomb."""
+    """2-draw-call batched 3D rock outcrop + glistening ore veins/crystals representing one OreDeposit."""
 
     def __init__(self, deposit: OreDeposit, parent: Entity) -> None:
         self.deposit = deposit
@@ -180,8 +205,8 @@ class OreDepositNodeVisual:
 
         self.root = Entity(parent=parent, position=(deposit.x, deposit.y, deposit.z), rotation_y=deposit.rot_deg)
 
-        # Base host rock boulder cluster
-        self._rock_parts: list[Entity] = []
+        # 1. Batched host rock boulder cluster (1 GeomNode)
+        self.rock_group = Entity(parent=self.root)
         r0 = info.rock_rgb
         r_dark = (max(20, r0[0] - 18), max(20, r0[1] - 18), max(20, r0[2] - 18))
         for pos, bsc, rot, rgb in (
@@ -189,25 +214,21 @@ class OreDepositNodeVisual:
             ((0.46 * sc, 0.24 * sc, 0.22 * sc), (0.72 * sc, 0.54 * sc, 0.68 * sc), (-8, 35, 10), r_dark),
             ((-0.44 * sc, 0.22 * sc, -0.18 * sc), (0.68 * sc, 0.50 * sc, 0.64 * sc), (10, -24, -12), r_dark),
         ):
-            self._rock_parts.append(
-                Entity(
-                    parent=self.root,
-                    model="cube",
-                    position=pos,
-                    scale=bsc,
-                    rotation=rot,
-                    color=color.rgb32(*rgb),
-                    shader=lit_with_shadows_shader,
-                )
+            Entity(
+                parent=self.rock_group,
+                model="cube",
+                position=pos,
+                scale=bsc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
             )
+        _batch_node_parts(self.rock_group, emissive=False)
 
-        # Protruding ore veins / crystal spires (hidden while depleted!)
+        # 2. Batched protruding ore veins / crystal spires (1 GeomNode, hidden while depleted!)
         self.vein_group = Entity(parent=self.root)
-        self._vein_parts: list[Entity] = []
         self._base_vein_rgb = info.vein_rgb
         self._glow_rgb = info.glow_rgb
-        sh = unlit_shader if info.emissive_vein else lit_with_shadows_shader
-        unl = info.emissive_vein
+        self._was_striking: bool = False
 
         if info.crystal_style in ("spire", "geode", "relic"):
             spires = (
@@ -218,20 +239,15 @@ class OreDepositNodeVisual:
                 ((-0.18 * sc, 0.42 * sc, 0.34 * sc), (0.52 * sc, 0.58 * sc, 0.52 * sc), (22, -18, 16)),
             )
             for pos, ssc, rot in spires:
-                e = Entity(
+                Entity(
                     parent=self.vein_group,
                     model=_crystal_spire_mesh(sides=6, radius=0.22, body_h=0.56, tip_h=0.28),
                     position=pos,
                     scale=ssc,
                     rotation=rot,
-                    color=color.rgb32(*info.vein_rgb),
-                    shader=sh,
-                    unlit=unl,
-                    double_sided=True,
+                    color=color.white,
                 )
-                self._vein_parts.append(e)
         else:
-            # Metallic chunks/seams (Copper / Silver / Gold) protruding cleanly on all sides
             nuggets = (
                 ((0.04 * sc, 0.78 * sc, 0.02 * sc), (0.46 * sc, 0.30 * sc, 0.42 * sc), (12, 24, -10)),
                 ((0.52 * sc, 0.48 * sc, 0.16 * sc), (0.36 * sc, 0.32 * sc, 0.34 * sc), (18, 40, -16)),
@@ -240,45 +256,38 @@ class OreDepositNodeVisual:
                 ((-0.16 * sc, 0.42 * sc, -0.50 * sc), (0.32 * sc, 0.26 * sc, 0.30 * sc), (-18, -15, 14)),
             )
             for pos, nsc, rot in nuggets:
-                e = Entity(
+                Entity(
                     parent=self.vein_group,
                     model="cube",
                     position=pos,
                     scale=nsc,
                     rotation=rot,
-                    color=color.rgb32(*info.vein_rgb),
-                    shader=sh,
-                    unlit=unl,
+                    color=color.white,
                 )
-                self._vein_parts.append(e)
+        _batch_node_parts(self.vein_group, emissive=info.emissive_vein)
+        self.vein_group.color = color.rgb32(*info.vein_rgb)
 
     def sync(self, time_s: float, is_striking_target: bool = False) -> None:
         dep = self.deposit
-        self.vein_group.enabled = not dep.is_depleted
-        if dep.is_depleted:
+        show_veins = not dep.is_depleted
+        if self.vein_group.enabled != show_veins:
+            self.vein_group.enabled = show_veins
+        if not show_veins:
             return
 
         if is_striking_target:
-            # Bright rhythmic fracture flash during the strike window!
+            self._was_striking = True
             pulse = 0.5 + 0.5 * math.sin(time_s * 18.0)
-            col = color.rgb32(
+            self.vein_group.scale = 1.0 + 0.08 * pulse
+            self.vein_group.color = color.rgb32(
                 int(self._base_vein_rgb[0] * (1.0 - pulse) + 255 * pulse),
                 int(self._base_vein_rgb[1] * (1.0 - pulse) + 246 * pulse),
                 int(self._base_vein_rgb[2] * (1.0 - pulse) + 172 * pulse),
             )
-            self.vein_group.scale = 1.0 + 0.08 * pulse
-            for vp in self._vein_parts:
-                vp.color = col
-        else:
-            # Gentle ambient mineral glint
-            glint = 0.5 + 0.5 * math.sin(time_s * 2.4 + dep.x * 0.7 + dep.z * 0.5)
-            r = int(self._base_vein_rgb[0] * (0.88 + 0.12 * glint) + self._glow_rgb[0] * 0.12 * glint)
-            g = int(self._base_vein_rgb[1] * (0.88 + 0.12 * glint) + self._glow_rgb[1] * 0.12 * glint)
-            b = int(self._base_vein_rgb[2] * (0.88 + 0.12 * glint) + self._glow_rgb[2] * 0.12 * glint)
-            col = color.rgb32(min(255, r), min(255, g), min(255, b))
+        elif self._was_striking:
+            self._was_striking = False
             self.vein_group.scale = 1.0
-            for vp in self._vein_parts:
-                vp.color = col
+            self.vein_group.color = color.rgb32(*self._base_vein_rgb)
 
 
 class MiningVisuals:
