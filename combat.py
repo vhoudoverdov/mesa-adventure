@@ -61,6 +61,11 @@ class Weapon(ABC):
         return 0.26
 
     @property
+    def first_person_swing_scale(self) -> float:
+        """Visual-only stretch of the swing animation in first person so the weapon stays readable."""
+        return 1.5
+
+    @property
     def cooldown(self) -> float:
         return 0.38
 
