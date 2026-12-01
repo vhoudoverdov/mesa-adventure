@@ -423,6 +423,10 @@ class MesaUrsinaApp:
             return
 
         if self.current_zone == "tomb":
+            if self.tomb_scene.active_world.is_near_return_portal(self.player.x, self.player.z):
+                self._transition_tomb_room(0, entry_dir="S")
+                self.set_toast("Return Portal activated — warped back to Room 01 (Sunlit Vestibule)!", 3.2)
+                return
             near_door = self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z)
             if near_door is not None:
                 direction, target_id = near_door
@@ -616,6 +620,8 @@ class MesaUrsinaApp:
             return None
 
         if self.current_zone == "tomb":
+            if self.tomb_scene.active_world.is_near_return_portal(self.player.x, self.player.z):
+                return "[F] Return Portal -> Entrance (Room 01)", (148, 244, 255), (18, 38, 52)
             near_door = self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z)
             if near_door is not None:
                 direction, target_id = near_door

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import atmosphere
 from atmosphere import sample_sky_state
-from combat import CombatController, Monster, ShortSword, Skeleton, Weapon, spawn_monster
+from combat import CombatController, LootChest, Monster, ShortSword, Skeleton, Weapon, spawn_monster
 from fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
 from mining import (
     DEPOSIT_TYPES,
@@ -368,6 +368,33 @@ class TestMesaUrsinaCore(unittest.TestCase):
         dungeon = TombDungeon.generate(num_rooms=25, seed=42)
         self.assertEqual(len(dungeon.get_room(0).monsters), 0)
         self.assertGreaterEqual(sum(len(r.monsters) for r in dungeon.rooms), 15)
+
+        # Final Sun Sanctum room has a breakable 1-HP Metal Loot Chest + Return Portal to Room 0!
+        sanctum = next(r for r in dungeon.rooms if r.archetype == "sun_sanctum")
+        self.assertIsNotNone(sanctum.return_portal_pos)
+        sw = TombRoomWorldData(sanctum)
+        self.assertTrue(sw.is_near_return_portal(*sanctum.return_portal_pos))
+        self.assertFalse(sw.is_near_return_portal(99.0, 99.0))
+
+        chests = [m for m in sanctum.monsters if isinstance(m, LootChest)]
+        self.assertEqual(len(chests), 1)
+        chest = chests[0]
+        self.assertEqual(chest.max_hp, 1)
+        self.assertEqual(chest.temperament, "passive")
+        init_xy = (chest.x, chest.z)
+        self.assertEqual(chest.update_ai(0.05, chest.x, chest.z - 1.0, sw), 0)
+        self.assertEqual((chest.x, chest.z), init_xy)  # never moves!
+
+        # One sword hit shatters the chest and drops a burst of random treasure items onto the floor
+        combat.cooldown_timer = 0.0
+        evs = combat.try_attack(chest.x, chest.y, chest.z - 1.4, 0.0, [chest], rng=rng)
+        self.assertTrue(any(e.kind == "kill" for e in evs))
+        self.assertFalse(chest.alive)
+        self.assertGreaterEqual(len(chest.dropped_loot), 8)
+        for _ in range(60):
+            chest.update_ai(0.05, chest.x, chest.z - 1.4, sw)
+        self.assertTrue(all(item.landed for item in chest.dropped_loot))
+        self.assertFalse(chest.removed)  # remains visible with scattered loot on floor!
 
 
 if __name__ == "__main__":

@@ -131,6 +131,7 @@ class TombRoomSpec:
     puzzle_slot: str
     ore_deposits: list[OreDeposit] = field(default_factory=list)
     monsters: list[Monster] = field(default_factory=list)
+    return_portal_pos: tuple[float, float] | None = None
     visited: bool = False
 
     def door_world_pos(self, direction: str) -> tuple[float, float]:
@@ -320,7 +321,13 @@ class TombDungeon:
 
             # Symmetrical fluted sandstone pillars safely clear of all door walkways
             pillars: list[tuple[float, float]] = []
-            if archetype in ("entry_vestibule", "sun_sanctum", "pillared_hall"):
+            if archetype == "sun_sanctum":
+                # Keep N/S/E/W axes around the Golden Sun Idol wide open for the Loot Chest & Return Portal!
+                for px in (-6.8, 6.8):
+                    for pz in (-5.8, 5.8):
+                        if _is_clear_of_doors(px, pz, hx, hz, rm_doors, clearance=3.1):
+                            pillars.append((round(px, 2), round(pz, 2)))
+            elif archetype in ("entry_vestibule", "pillared_hall"):
                 px_off = min(5.4, hx - 4.4)
                 pz_vals = (-4.4, 4.4) if hz < 11.0 else (-4.8, 0.0, 4.8)
                 for px in (-px_off, px_off):
@@ -423,6 +430,54 @@ class TombDungeon:
                         )
                     )
 
+            # Final Room (Sanctum of the Sun Idol): spawn a breakable Metal Loot Chest + Return Portal to Room 0!
+            return_portal_pos: tuple[float, float] | None = None
+            if archetype == "sun_sanctum":
+                # Pick two prominent clear spotlight spots on non-door axes first (with clean diagonal fallbacks)
+                preferred_spots: list[tuple[float, float]] = []
+                for d_key, pt in (
+                    ("N", (0.0, 5.4)),
+                    ("S", (0.0, -5.4)),
+                    ("E", (5.4, 0.0)),
+                    ("W", (-5.4, 0.0)),
+                ):
+                    if d_key not in rm_doors:
+                        preferred_spots.append(pt)
+                preferred_spots.extend([(-7.4, 0.0), (7.4, 0.0), (0.0, 5.8), (0.0, -5.8)])
+
+                chosen_spots: list[tuple[float, float]] = []
+                for sx, sz in preferred_spots:
+                    if not _is_clear_of_doors(sx, sz, hx, hz, rm_doors, clearance=3.2):
+                        continue
+                    if any((sx - px) ** 2 + (sz - pz) ** 2 < 2.6 ** 2 for px, pz in pillars):
+                        continue
+                    if any((sx - bx) ** 2 + (sz - bz) ** 2 < 2.2 ** 2 for bx, bz in braziers):
+                        continue
+                    if any((sx - cx) ** 2 + (sz - cz) ** 2 < 4.0 ** 2 for cx, cz in chosen_spots):
+                        continue
+                    chosen_spots.append((sx, sz))
+                    if len(chosen_spots) == 2:
+                        break
+
+                chest_x, chest_z = chosen_spots[0] if len(chosen_spots) >= 1 else (0.0, 5.4)
+                portal_x, portal_z = chosen_spots[1] if len(chosen_spots) >= 2 else (-5.6, 0.0)
+                return_portal_pos = (round(portal_x, 2), round(portal_z, 2))
+
+                # Face the chest toward the Golden Sun Idol / room center
+                chest_yaw = math.degrees(math.atan2(-chest_x, -chest_z))
+                rm_monsters.append(
+                    spawn_monster(
+                        species_id="loot_chest",
+                        monster_id=f"tomb_r{rid:02d}_loot_chest",
+                        x=round(chest_x, 2),
+                        z=round(chest_z, 2),
+                        y=0.0,
+                        temperament="passive",
+                        facing_deg=round(chest_yaw, 1),
+                        seed=seed + rid * 97,
+                    )
+                )
+
             gx, gz = coords[rid]
             rooms.append(
                 TombRoomSpec(
@@ -444,6 +499,7 @@ class TombDungeon:
                     puzzle_slot=puzzle_slot,
                     ore_deposits=ore_list,
                     monsters=rm_monsters,
+                    return_portal_pos=return_portal_pos,
                     visited=(rid == 0),
                 )
             )
@@ -523,3 +579,10 @@ class TombRoomWorldData:
                 best_d2 = d2
                 best = (direction, target_id)
         return best
+
+    def is_near_return_portal(self, px: float, pz: float, trigger_radius: float = 2.4) -> bool:
+        """Return True if this room has a Return Portal and the explorer is standing within activation range."""
+        if self.spec.return_portal_pos is None:
+            return False
+        rx, rz = self.spec.return_portal_pos
+        return ((px - rx) ** 2 + (pz - rz) ** 2) <= (trigger_radius * trigger_radius)

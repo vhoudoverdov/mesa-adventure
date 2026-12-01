@@ -56,6 +56,8 @@ class TombScene:
         self._torch_flames: list[tuple[Entity, Entity, float]] = []
         self._ore_visuals: list[OreDepositNodeVisual] = []
         self._idol_entity: Entity | None = None
+        self._portal_rings: list[Entity] = []
+        self._portal_sparks: list[tuple[Entity, float, float, float]] = []
 
         self.load_room(0)
 
@@ -67,6 +69,8 @@ class TombScene:
         self._torch_flames.clear()
         self._ore_visuals.clear()
         self._idol_entity = None
+        self._portal_rings.clear()
+        self._portal_sparks.clear()
 
         self.current_room_id = room_id
         self.active_spec = self.dungeon.get_room(room_id)
@@ -234,8 +238,10 @@ class TombScene:
             inner = self._box(self._room_root, (bx, 1.64, bz), (0.22, 0.36, 0.22), (255, 234, 128), emissive=True)
             self._torch_flames.append((outer, inner, 8.0 + idx * 1.7))
 
-        # 5. Archetype-Specific Centerpiece Architecture!
+        # 5. Archetype-Specific Centerpiece Architecture + Return Portal (in final Sanctum!)
         self._build_centerpiece(spec, lit_b, unlit_b, sand_dark, sand_warm, sand_trim, gold_inlay)
+        if spec.return_portal_pos is not None:
+            self._build_return_portal(spec.return_portal_pos, lit_b, unlit_b, sand_dark, sand_trim, gold_inlay)
 
         # 6. Weathered corner temple rubble & hanging cavern vines
         for rx, rz, rsc, rrot in spec.rubble_coords:
@@ -292,6 +298,72 @@ class TombScene:
             self._box(self._idol_entity, (-0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
             self._box(self._idol_entity, (0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
 
+    def _build_return_portal(
+        self,
+        portal_pos: tuple[float, float],
+        lit_b: Entity,
+        unlit_b: Entity,
+        sand_dark: tuple[int, int, int],
+        sand_trim: tuple[int, int, int],
+        gold_inlay: tuple[int, int, int],
+    ) -> None:
+        """Build an Indiana Jones ancient sandstone Return Portal with a swirling cyan-sapphire vortex."""
+        px, pz = portal_pos
+        yaw = math.degrees(math.atan2(-px, -pz))
+        piv_lit = Entity(parent=lit_b, position=(px, 0.0, pz), rotation_y=yaw)
+        piv_unlit = Entity(parent=unlit_b, position=(px, 0.0, pz), rotation_y=yaw)
+        piv_anim = Entity(parent=self._room_root, position=(px, 0.0, pz), rotation_y=yaw)
+
+        # Stepped sandstone portal base & carved twin obelisk pillars + lintel
+        self._box(piv_lit, (0.0, 0.12, 0.0), (2.7, 0.24, 1.4), sand_dark)
+        self._box(piv_lit, (-1.10, 1.55, 0.0), (0.48, 2.9, 0.56), sand_trim)
+        self._box(piv_lit, (1.10, 1.55, 0.0), (0.48, 2.9, 0.56), sand_trim)
+        self._box(piv_lit, (0.0, 3.12, 0.0), (2.85, 0.46, 0.68), sand_dark)
+        self._box(piv_unlit, (0.0, 3.16, 0.36), (0.72, 0.28, 0.12), gold_inlay, emissive=True)
+        self._box(piv_unlit, (0.0, 3.16, -0.36), (0.72, 0.28, 0.12), gold_inlay, emissive=True)
+
+        # Swirling animated cyan/sapphire arcane energy core
+        outer_v = Entity(
+            parent=piv_anim,
+            model="cube",
+            position=(0.0, 1.58, 0.0),
+            scale=(1.55, 2.35, 0.12),
+            color=color.rgba32(46, 198, 248, 175),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        mid_ring = Entity(
+            parent=piv_anim,
+            model="cube",
+            position=(0.0, 1.58, 0.0),
+            scale=(1.05, 1.05, 0.18),
+            rotation=(0, 0, 45),
+            color=color.rgba32(132, 244, 255, 220),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        inner_core = Entity(
+            parent=piv_anim,
+            model="cube",
+            position=(0.0, 1.58, 0.0),
+            scale=(0.54, 0.54, 0.24),
+            color=color.rgb32(236, 252, 255),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._portal_rings.extend([outer_v, mid_ring, inner_core])
+
+        for i in range(6):
+            sp = Entity(
+                parent=piv_anim,
+                model="cube",
+                scale=0.11,
+                color=color.rgb32(142, 248, 255) if i % 2 == 0 else color.rgb32(255, 232, 118),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._portal_sparks.append((sp, i * (math.pi / 3.0), 0.72 + (i % 2) * 0.24, 0.55 + i * 0.35))
+
     def set_active(self, active: bool) -> None:
         if self.root.enabled != active:
             self.root.enabled = active
@@ -324,6 +396,20 @@ class TombScene:
         if self._idol_entity is not None:
             self._idol_entity.y = 2.08 + math.sin(time_s * 2.2) * 0.05
             self._idol_entity.rotation_y = time_s * 28.0
+
+        if len(self._portal_rings) == 3:
+            outer_v, mid_ring, inner_core = self._portal_rings
+            pulse = 1.0 + 0.07 * math.sin(time_s * 4.2)
+            outer_v.scale_x = 1.55 * pulse
+            mid_ring.rotation_z = time_s * 85.0
+            inner_core.rotation_z = -time_s * 130.0
+            for sp, ph, rad_s, y_off in self._portal_sparks:
+                ang = time_s * 2.4 + ph
+                sp.position = (
+                    math.cos(ang) * rad_s,
+                    1.55 + math.sin(ang * 1.5 + y_off) * 0.85,
+                    math.sin(ang) * 0.32,
+                )
 
         strike_dep = (
             mining_session.target_deposit
