@@ -22,7 +22,8 @@ from mining import (
 from mmo_sim import MMOSimulator
 from professions import PlayerProfile
 from save_data import load_profile, save_profile
-from tomb_dungeon import DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
+from map_ui import format_overworld_coords, format_tomb_coords
+from tomb_dungeon import DIR_OFFSETS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
 from world_data import (
     ALPINE_CENTER,
     FAST_TRAVEL_SPOTS,
@@ -249,15 +250,35 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertEqual(r0.doors.get("S"), OVERWORLD_EXIT_ID)
             self.assertGreaterEqual(len(r0.doors), 2)
 
-            # Every room has 1-4 doors and every interior door is strictly bidirectional
+            # Every room has unique 2D grid coords (gx, gz), 1-4 doors, and spatially adjacent bidirectional edges!
+            seen_coords: set[tuple[int, int]] = set()
+            self.assertEqual((r0.grid_x, r0.grid_z), (0, 0))
             for rm in dungeon.rooms:
+                self.assertNotIn((rm.grid_x, rm.grid_z), seen_coords)
+                self.assertNotEqual((rm.grid_x, rm.grid_z), (0, -1))  # reserved outside exit!
+                seen_coords.add((rm.grid_x, rm.grid_z))
                 self.assertTrue(1 <= len(rm.doors) <= 4)
                 for d, tgt in rm.doors.items():
                     if tgt == OVERWORLD_EXIT_ID:
                         self.assertEqual(rm.room_id, 0)
                         continue
                     opp = DIR_OPPOSITE[d]
-                    self.assertEqual(dungeon.get_room(tgt).doors.get(opp), rm.room_id)
+                    tgt_rm = dungeon.get_room(tgt)
+                    self.assertEqual(tgt_rm.doors.get(opp), rm.room_id)
+                    ox, oz = DIR_OFFSETS[d]
+                    self.assertEqual((rm.grid_x + ox, rm.grid_z + oz), (tgt_rm.grid_x, tgt_rm.grid_z))
+
+            # Fog of war: initially ONLY Room 0 is explored!
+            self.assertEqual(len(dungeon.explored_rooms()), 1)
+            self.assertEqual(dungeon.explored_rooms()[0].room_id, 0)
+
+            # Coordinate formatters produce clear bug-reportable strings
+            ow_s = format_overworld_coords(12.5, 0.8, -4.2, 90.0)
+            self.assertIn("+12.5", ow_s)
+            self.assertIn("E", ow_s)
+            tb_s = format_tomb_coords(r0, 0.0, 0.0, -8.5, seed)
+            self.assertIn("GRID (+0,+0)", tb_s)
+            self.assertIn(f"SEED {seed}", tb_s)
 
             # BFS from Room 0 reaches all 25/25 rooms (100% connected!)
             seen = {0}

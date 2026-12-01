@@ -21,6 +21,7 @@ from combat import CombatController
 from combat_visuals import CombatVisualManager
 from fishing import FISH_CATALOG, FishingSession, find_cast_target
 from fishing_visuals import FishingVisuals
+from map_ui import FullMapOverlay, TombBlockMiniMap, format_overworld_coords, format_tomb_coords
 from mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from mining_visuals import MiningVisuals
 from mmo_sim import MMOSimulator
@@ -60,6 +61,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg)
   F                      Contextual Action: Fish / Mine Ore / Enter or Exit Tomb
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
+  Tab                    Toggle Full Map (Explored Tomb Block Map / Overworld Map)
   C                      Open Catch Book (3D Fishing & Mining journal)
   Y / M                  Wave to nearby explorers / Toggle MMO chat box
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
@@ -123,6 +125,7 @@ class MesaUrsinaApp:
         self.combat = CombatController()
         self.combat_vis = CombatVisualManager()
         self.catch_book = CatchBookUI(self.profile)
+        self.full_map = FullMapOverlay()
         self.mmo = MMOSimulator(self.world_data)
         self.mmo_vis = MMOVisuals(self.mmo)
 
@@ -179,26 +182,29 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [B] Camp  [C] Catch Book  [Y] Wave  [M] Chat  [V] Cam  [1-3] Biome",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [Tab] Map  [B] Camp  [C] Catch Book  [M] Chat  [V] Cam  [1-3] Biome",
                 position=(-0.86, -0.460),
-                scale=0.69,
+                scale=0.67,
                 color=color.rgb32(176, 188, 206),
                 use_tags=False,
             ),
             30,
         )
 
-        # Center-top Toast / Active Fishing / Active Mining Banner
-        self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.39), scale=(1.08, 0.058), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
-        self.banner_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0, 0.39), scale=0.92, color=color.rgb32(255, 224, 118), use_tags=False, enabled=False), 34)
+        # Top-left live Coordinate Readout pill (for spatial orientation & exact bug coordinates!)
+        self.coord_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(-0.58, 0.422), scale=(0.60, 0.036), color=color.rgba32(14, 18, 28, 214)), 12)
+        self.coord_text = _ui_layer(Text(parent=self.hud_root, text="", position=(-0.865, 0.431), scale=0.62, color=color.rgb32(174, 218, 246), use_tags=False), 30)
+
+        # Center-top Toast / Active Fishing / Active Mining Banner (strictly below coord pill -> zero overlap!)
+        self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.368), scale=(1.08, 0.054), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
+        self.banner_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0, 0.368), scale=0.90, color=color.rgb32(255, 224, 118), use_tags=False, enabled=False), 34)
 
         # Bottom-right contextual proximity hint pill (Fish / Mine Ore / Enter or Exit Tomb / Tomb Door)
         self.hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.64, -0.40), scale=(0.48, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
         self.hint_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0.64, -0.40), scale=0.72, color=color.rgb32(148, 232, 255), use_tags=False, enabled=False), 34)
 
-        # Bottom-left compact Tomb Room Compass card (sits cleanly where hidden MMO chat normally lives!)
-        self.tomb_card_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(-0.60, -0.355), scale=(0.56, 0.125), color=color.rgba32(18, 14, 16, 228), enabled=False), 12)
-        self.tomb_card_text = _ui_layer(Text(parent=self.hud_root, text="", position=(-0.86, -0.308), scale=0.66, color=color.rgb32(246, 214, 134), use_tags=False, enabled=False), 30)
+        # Bottom-left live fog-of-war Tomb Block Mini-Map (shown only inside the Tomb!)
+        self.tomb_minimap = TombBlockMiniMap(parent=self.hud_root)
 
         # Help overlay box
         self.help_root = Entity(parent=camera.ui, enabled=False)
@@ -250,25 +256,7 @@ class MesaUrsinaApp:
             self.set_toast(f"Room {spec.room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}: {spec.name} (Depth {spec.depth})", 2.6)
 
     def _refresh_tomb_card(self) -> None:
-        spec = self.tomb_scene.active_spec
-        total = len(self.tomb_dungeon.rooms)
-        door_parts: list[str] = []
-        for d in ("N", "S", "E", "W"):
-            if d not in spec.doors:
-                continue
-            tid = spec.doors[d]
-            if tid == OVERWORLD_EXIT_ID:
-                door_parts.append(f"[{d}:EXIT]")
-            else:
-                tgt = self.tomb_dungeon.get_room(tid)
-                door_parts.append(f"[{d}:#{tid + 1:02d}]" if tgt.visited else f"[{d}:?]")
-        txt = (
-            f"ROOM {spec.room_id + 1:02d}/{total}  (DEPTH {spec.depth} | VISITED {self.tomb_dungeon.visited_count}/{total})\n"
-            f"{spec.name}\n"
-            f"DOORS: {' '.join(door_parts)}"
-        )
-        if self.tomb_card_text.text != txt:
-            self.tomb_card_text.text = txt
+        self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id)
 
     def exit_tomb(self) -> None:
         """Return cleanly from the Sunken Sun Tomb back to the Red-Rock Mesa exterior doorway."""
@@ -277,8 +265,7 @@ class MesaUrsinaApp:
         self.current_zone = "overworld"
 
         self.tomb_scene.set_active(False)
-        self.tomb_card_bg.enabled = False
-        self.tomb_card_text.enabled = False
+        self.tomb_minimap.set_visible(False)
         self.world_scene.root.enabled = True
         self.atmo.set_outdoor_enabled(True)
         self.mmo_vis.set_world_visible(True)
@@ -300,9 +287,39 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
         self.set_toast(f"Fast-traveled to {spot.label}")
 
+    def toggle_full_map(self) -> None:
+        if self.full_map.is_open:
+            self.full_map.close_map()
+            self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
+            self.combat_vis.set_ui_visible(self.show_hud)
+        else:
+            self.show_help = False
+            self.help_root.enabled = False
+            self.mmo_vis.set_visible(False)
+            self.combat_vis.set_ui_visible(False)
+            if self.current_zone == "tomb":
+                self.full_map.open_tomb_map(
+                    self.tomb_dungeon,
+                    self.tomb_scene.current_room_id,
+                    self.player.x,
+                    self.player.y,
+                    self.player.z,
+                )
+            else:
+                self.full_map.open_overworld_map(
+                    self.world_data,
+                    self.profile,
+                    self.player.x,
+                    self.player.y,
+                    self.player.z,
+                    self.player.facing_deg,
+                )
+
     def toggle_catch_book(self) -> None:
         self.fishing.cancel()
         self.mining.cancel()
+        if self.full_map.is_open:
+            self.full_map.close_map()
         self.show_help = False
         self.help_root.enabled = False
         if self.catch_book.is_open:
@@ -487,6 +504,9 @@ class MesaUrsinaApp:
             if self.catch_book.is_open:
                 self.toggle_catch_book()
                 return
+            if self.full_map.is_open:
+                self.toggle_full_map()
+                return
             if self.show_help:
                 self.show_help = False
                 self.help_root.enabled = False
@@ -513,6 +533,16 @@ class MesaUrsinaApp:
             elif key == "p":
                 p = self.save_screenshot()
                 print(f"Saved Catch Book screenshot: {p}")
+            return
+
+        if key == "tab":
+            self.toggle_full_map()
+            return
+
+        if self.full_map.is_open:
+            if key == "p":
+                out_p = self.save_screenshot()
+                self.set_toast(f"Saved screenshot: {out_p.name}")
             return
 
         if key in ("?", "/"):
@@ -582,7 +612,7 @@ class MesaUrsinaApp:
 
     def _compute_contextual_hint(self) -> tuple[str, tuple[int, int, int], tuple[int, int, int]] | None:
         """Return (label, text_rgb, bg_rgb) for the closest interactable object, or None."""
-        if self.is_profession_busy or self.show_help:
+        if self.is_profession_busy or self.show_help or self.full_map.is_open:
             return None
 
         if self.current_zone == "tomb":
@@ -638,7 +668,7 @@ class MesaUrsinaApp:
         if rate > 0.0:
             self.time_of_day = (self.time_of_day + dt * rate) % 24.0
 
-        if not self.show_help:
+        if not self.show_help and not self.full_map.is_open:
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
             move_r = (1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0)
             sprint = bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
@@ -712,7 +742,7 @@ class MesaUrsinaApp:
             self.mmo.update(dt, self.player.x, self.player.z, sky.phase_name)
             self.mmo_vis.update(
                 self.elapsed,
-                ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open),
+                ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open),
                 player_pos=ppos,
             )
 
@@ -747,10 +777,26 @@ class MesaUrsinaApp:
                 if self.top_text.text != new_top:
                     self.top_text.text = new_top
 
-            show_tomb_card = self.current_zone == "tomb" and not self.show_help
-            if self.tomb_card_bg.enabled != show_tomb_card:
-                self.tomb_card_bg.enabled = show_tomb_card
-                self.tomb_card_text.enabled = show_tomb_card
+                if self.current_zone == "tomb":
+                    new_coord = format_tomb_coords(
+                        self.tomb_scene.active_spec,
+                        self.player.x,
+                        self.player.y,
+                        self.player.z,
+                        self.tomb_dungeon.seed,
+                    )
+                else:
+                    new_coord = format_overworld_coords(
+                        self.player.x,
+                        self.player.y,
+                        self.player.z,
+                        self.player.facing_deg,
+                    )
+                if self.coord_text.text != new_coord:
+                    self.coord_text.text = new_coord
+
+            show_tomb_map = self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open
+            self.tomb_minimap.set_visible(show_tomb_map)
 
             # Active Fishing / Mining prompt or toast banner
             if self.fishing.state == FishingSession.BITE:
