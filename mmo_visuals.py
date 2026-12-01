@@ -323,6 +323,12 @@ class MMOVisuals:
         self.ui_root.enabled = visible
         self.chat_root.enabled = visible and self.show_chat_box
 
+    def set_world_visible(self, visible: bool) -> None:
+        """Toggle 3D overworld wanderer bodies (hidden when local player enters an interior zone)."""
+        self.world_root.enabled = visible
+        if not visible:
+            self.set_visible(False)
+
     def toggle_chat_box(self) -> bool:
         self.show_chat_box = not self.show_chat_box
         self.chat_root.enabled = self.show_chat_box and self.ui_root.enabled

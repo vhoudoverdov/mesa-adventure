@@ -1,5 +1,5 @@
 """Day/night + gradual biome-blended atmosphere, gradient sky dome, directional shadows,
-dynamic point lights, and optional retro pixel-grid post-processing shader.
+and dynamic point lights (always rendered in crisp native HD).
 """
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from ursina import AmbientLight, DirectionalLight, Entity, Mesh, PointLight, Shader, Vec2, Vec3, camera, color, scene
+from ursina import AmbientLight, DirectionalLight, Entity, Mesh, PointLight, Vec2, Vec3, color, scene
 from ursina.shaders import unlit_shader
 
 from world_data import biome_weights
@@ -197,45 +197,15 @@ def _disc_mesh(sides: int = 24, radius: float = 1.0) -> Mesh:
     return Mesh(vertices=verts, triangles=tris, mode="triangle")
 
 
-def create_retro_pixel_shader() -> Shader:
-    """Post-process screen-space pixelation shader preserving the chunky retro aesthetic."""
-    return Shader(
-        name="retro_pixel_shader",
-        fragment="""
-#version 430
-
-uniform sampler2D tex;
-uniform vec2 pixel_grid;
-in vec2 uv;
-out vec4 color;
-
-void main() {
-    vec2 snapped = (floor(uv * pixel_grid) + 0.5) / pixel_grid;
-    vec3 rgb = texture(tex, snapped).rgb;
-    color = vec4(rgb, 1.0);
-}
-""",
-        default_input={"pixel_grid": Vec2(360, 202)},
-    )
-
-
-PIXEL_MODES: list[tuple[str, tuple[int, int] | None]] = [
-    ("RETRO 360p", (360, 202)),
-    ("CRISP 540p", (540, 304)),
-    ("NATIVE HD", None),
-]
-
-
 class AtmosphereController:
-    """Manages Ursina sky dome, sun/moon disc, stars, directional shadows, biome-blended fog, and retro filter."""
+    """Manages Ursina sky dome, sculpted sun/moon discs, stars, directional shadows, and biome-blended fog."""
 
     def __init__(
         self,
         campfire_coords: list[tuple[float, float, float]],
         shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]],
     ) -> None:
-        self.pixel_mode_idx: int = 0
-        self.pixel_shader = create_retro_pixel_shader()
+        self._outdoor_enabled: bool = True
 
         # Smoothly damped live biome weights so lighting glides organically (even across fast-travel!)
         self._wm: float = 1.0
@@ -372,7 +342,27 @@ class AtmosphereController:
             pl.attenuation = (1.0, 0.09, 0.02)
             self._beacon_lights.append((pl, lrgb))
 
-        self.apply_pixel_mode()
+    def set_outdoor_enabled(self, enabled: bool) -> None:
+        """Enable or mute outdoor sky, sun/moon discs, stars, and overworld lights (for interior dungeon zones)."""
+        self._outdoor_enabled = enabled
+        self.sky_dome.enabled = enabled
+        self.sun_light._light.setShadowCaster(enabled, 2048, 2048) if enabled else self.sun_light._light.setShadowCaster(False)
+        if not enabled:
+            self.sun_group.enabled = False
+            self.moon_group.enabled = False
+            self.star_pivot.enabled = False
+            for pl, _ in self._campfire_lights:
+                pl.color = color.rgb32(0, 0, 0)
+            for pl, _ in self._beacon_lights:
+                pl.color = color.rgb32(0, 0, 0)
+
+    def apply_studio_lighting(self) -> None:
+        """Apply clean warm museum key light for the 3D Catch Book studio (works from night or indoors)."""
+        self.sun_light._light.setShadowCaster(False)
+        self.sun_light.position = Vec3(-3.0, 4.0, -5.0)
+        self.sun_light.look_at(Vec3(0.0, 0.0, 0.0))
+        self.sun_light.color = color.rgb32(252, 240, 218)
+        self.ambient_light.color = color.rgb32(128, 134, 148)
 
     def add_campfire_light(self, fx: float, fy: float, fz: float, phase: float | None = None) -> None:
         """Dynamically add a flickering campfire PointLight (used for world & player-pitched camps)."""
@@ -413,26 +403,9 @@ class AtmosphereController:
         dome = Entity(model=mesh, shader=unlit_shader, unlit=True, double_sided=True, fog=False)
         return dome, mesh, elevs
 
-    @property
-    def pixel_mode_label(self) -> str:
-        return PIXEL_MODES[self.pixel_mode_idx][0]
-
-    def cycle_pixel_mode(self) -> str:
-        self.pixel_mode_idx = (self.pixel_mode_idx + 1) % len(PIXEL_MODES)
-        self.apply_pixel_mode()
-        return self.pixel_mode_label
-
-    def apply_pixel_mode(self, force_hd: bool = False) -> None:
-        _, grid = PIXEL_MODES[self.pixel_mode_idx]
-        if force_hd or grid is None:
-            if camera.shader is not None:
-                camera.shader = None
-        else:
-            if camera.shader is not self.pixel_shader:
-                camera.shader = self.pixel_shader
-            camera.set_shader_input("pixel_grid", Vec2(grid[0], grid[1]))
-
     def update(self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016) -> SkyState:
+        if not self._outdoor_enabled:
+            return sample_sky_state(time_of_day, self._wm, self._wv, self._wa)
         twm, twv, twa = biome_weights(anchor_pos.x, anchor_pos.z)
         if not self._weights_init:
             self._wm, self._wv, self._wa = float(twm), float(twv), float(twa)

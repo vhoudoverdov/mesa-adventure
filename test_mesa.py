@@ -6,12 +6,32 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import atmosphere
 from atmosphere import sample_sky_state
 from fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
+from mining import (
+    DEPOSIT_TYPES,
+    MINERAL_CATALOG,
+    MiningSession,
+    find_nearby_deposit,
+    mining_stats_for_level,
+    roll_mineral_yield,
+    tick_deposits,
+)
 from mmo_sim import MMOSimulator
 from professions import PlayerProfile
 from save_data import load_profile, save_profile
-from world_data import ALPINE_CENTER, FAST_TRAVEL_SPOTS, MESA_CENTER, VALLEY_CENTER, WorldData, biome_weights, dominant_biome
+from tomb_zone import TOMB_ENTRY_SPAWN, TOMB_EXIT_PORTAL, TOMB_HALF_X, TombWorldData
+from world_data import (
+    ALPINE_CENTER,
+    FAST_TRAVEL_SPOTS,
+    MESA_CENTER,
+    TOMB_EXTERIOR_PORTAL,
+    VALLEY_CENTER,
+    WorldData,
+    biome_weights,
+    dominant_biome,
+)
 
 
 class TestMesaUrsinaCore(unittest.TestCase):
@@ -170,6 +190,77 @@ class TestMesaUrsinaCore(unittest.TestCase):
             loaded = load_profile(p)
             self.assertEqual(len(loaded.player_camps), 1)
             self.assertAlmostEqual(loaded.player_camps[0]["x"], 12.0)
+
+    def test_mining_deposits_and_extraction_flow(self) -> None:
+        # Overworld contains copper, silver, gold, quartz, and amethyst deposits
+        overworld_types = {d.deposit_type for d in self.world.ore_deposits}
+        self.assertTrue({"copper", "silver", "gold", "quartz", "amethyst"}.issubset(overworld_types))
+        self.assertEqual(len(MINERAL_CATALOG), 12)
+        self.assertIn("sunstone", DEPOSIT_TYPES)
+
+        s1 = mining_stats_for_level(1)
+        s8 = mining_stats_for_level(8)
+        self.assertLess(s8["chip_mult"], s1["chip_mult"])
+        self.assertGreater(s8["shiny_chance"], s1["shiny_chance"])
+
+        rng = random.Random(21)
+        m, ct, _ = roll_mineral_yield("copper", "mesa", 3, rng=rng)
+        self.assertGreaterEqual(ct, m.min_ct)
+        self.assertLessEqual(ct, m.max_ct)
+
+        dep = self.world.ore_deposits[0]
+        self.assertIs(find_nearby_deposit(dep.x + 1.1, dep.z, self.world.ore_deposits), dep)
+
+        profile = PlayerProfile()
+        sess = MiningSession()
+        ok, _ = sess.try_start(dep.x + 1.1, dep.z, self.world.ore_deposits, profile, rng=rng)
+        self.assertTrue(ok)
+        self.assertEqual(sess.state, MiningSession.CHIPPING)
+
+        strike_msg = sess.update(sess.chip_duration + 0.1)
+        self.assertIsNotNone(strike_msg)
+        self.assertEqual(sess.state, MiningSession.STRIKE)
+
+        msg, res = sess.attempt_strike(profile)
+        self.assertIsNotNone(res)
+        self.assertIn("Mined", msg)
+        self.assertTrue(dep.is_depleted)
+        self.assertEqual(profile.get_profession("mining").total_catches, 1)
+        self.assertTrue(profile.get_record(res.mineral.id).discovered)
+
+        # Regenerating deposit cooldown brings the node back online
+        tick_deposits(self.world.ore_deposits, MiningSession.RESPAWN_SECONDS + 1.0)
+        self.assertFalse(dep.is_depleted)
+
+    def test_tomb_zone_portal_layout_and_ore(self) -> None:
+        ex, ez, _ = TOMB_EXTERIOR_PORTAL
+        self.assertTrue(self.world.is_near_tomb_entrance(ex, ez))
+        self.assertFalse(self.world.is_near_tomb_entrance(0.0, 0.0))
+
+        tomb = TombWorldData()
+        self.assertTrue(tomb.is_near_exit(TOMB_EXIT_PORTAL[0], TOMB_EXIT_PORTAL[1]))
+        self.assertFalse(tomb.is_near_exit(0.0, 5.0))
+
+        # Floor vs raised north Golden Idol dais
+        y_center, in_w = tomb.sample_ground(0.0, 0.0)
+        y_dais, _ = tomb.sample_ground(0.0, 10.2)
+        self.assertFalse(in_w)
+        self.assertAlmostEqual(y_center, 0.0)
+        self.assertGreater(y_dais, 0.5)
+
+        # Wall clamping keeps explorer strictly inside stone walls
+        cx, _ = tomb.resolve_collisions(99.0, 0.0)
+        self.assertLess(cx, TOMB_HALF_X)
+
+        # Tomb contains rich gold, silver, quartz, and sunstone deposits
+        tomb_types = {d.deposit_type for d in tomb.ore_deposits}
+        self.assertEqual(tomb_types, {"gold", "silver", "quartz", "sunstone"})
+        self.assertIsNotNone(tomb.camera_bounds)
+        self.assertEqual(TOMB_ENTRY_SPAWN[0], 0.0)
+
+    def test_crisp_hd_only_no_pixel_presets(self) -> None:
+        self.assertFalse(hasattr(atmosphere, "PIXEL_MODES"))
+        self.assertFalse(hasattr(atmosphere, "create_retro_pixel_shader"))
 
 
 if __name__ == "__main__":

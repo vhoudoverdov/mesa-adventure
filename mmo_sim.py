@@ -408,6 +408,38 @@ class MMOSimulator:
                 self._say(sp, self.rng.choice(_CAMP_REACT_LINES), duration=4.2, to_log=True)
                 reacted += 1
 
+    def notify_local_player_mine(
+        self,
+        px: float,
+        pz: float,
+        mineral_name: str,
+        carats: float,
+        is_shiny: bool,
+        rarity: str,
+        in_tomb: bool = False,
+    ) -> None:
+        """Announce a local player's mineral extraction in chat and let nearby explorers cheer outdoors."""
+        shiny_s = "*PRISTINE* " if is_shiny else ""
+        loc_tag = " in Sunken Sun Tomb" if in_tomb else ""
+        self.push_chat(
+            ChatMessage(
+                sender="System",
+                biome="world",
+                text=f"You mined {shiny_s}{mineral_name} ({carats:.1f} ct){loc_tag}!",
+                rgb=(255, 224, 108) if is_shiny else (246, 186, 102),
+                is_system=True,
+            )
+        )
+        if in_tomb:
+            return
+        exciting = is_shiny or rarity in ("rare", "mythic")
+        cheered = 0
+        for sp in self.players:
+            if math.hypot(sp.x - px, sp.z - pz) < 15.0 and (exciting or self.rng.random() < 0.45):
+                if cheered < 2:
+                    self._say(sp, self.rng.choice(_CHEER_LINES), duration=4.0, to_log=True)
+                    cheered += 1
+
     def update(self, dt: float, local_px: float, local_pz: float, phase_name: str) -> None:
         dt = min(dt, 0.05)
         self.elapsed += dt
