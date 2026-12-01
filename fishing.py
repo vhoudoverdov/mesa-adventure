@@ -3,7 +3,7 @@
 Provides:
 - 12 zone-specific blocky fish species across Red-Rock Mesa, Emerald Valley, and Alpine Peaks
 - Skill-scaled chill bite/catch mechanics (bite speed, reaction window, rarity weights, shiny odds)
-- Reusable 3D blocky fish geometry builder (used both for in-world catches and 3D virtual taxidermy)
+- Reusable 3D blocky fish geometry builder (used both for in-world catches and the 3D Catch Book)
 - In-world 3D rod, arching line, bobbing red/white bobber, splash particles, and catch leap animation
 """
 from __future__ import annotations

@@ -158,7 +158,7 @@ class TestMesaAdventure(unittest.TestCase):
         self.assertEqual(profile.get_profession("fishing").total_catches, 1)
         self.assertTrue(profile.get_record(res.species.id).discovered)
 
-    def test_catalog_virtual_taxidermy_renders_all_states(self) -> None:
+    def test_catch_book_renders_all_states(self) -> None:
         profile = PlayerProfile()
         profile.get_record(FISH_CATALOG[0].id).record_catch(24.2, False, "mesa")
         profile.get_record(FISH_CATALOG[3].id).record_catch(76.4, True, "mesa")
@@ -171,7 +171,7 @@ class TestMesaAdventure(unittest.TestCase):
             self.assertEqual(rgb.shape, (48, 160, 3))
             self.assertGreater(rast.last_drawn_tris, 10)
             hud = viewer.format_overlay(profile, 120, 36)
-            self.assertIn("FIELD CATALOG", hud)
+            self.assertIn("CATCH BOOK", hud)
 
     def test_headless_png_snapshot_cli(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
