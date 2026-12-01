@@ -1,0 +1,457 @@
+"""Engine-agnostic roguelike 25-room dungeon graph & room data for the Sunken Sun Tomb.
+
+Generates a guaranteed-connected graph of 25 Indiana Jones-styled tomb rooms:
+  - Each room has 1 to 4 cardinal doors (`N`, `S`, `E`, `W`) connected bidirectionally
+    to other rooms in the dungeon (so walking North enters the next room from the South).
+  - Room 0 is always the Sunlit Entry Vestibule whose South (`S`) doorway exits back
+    to Red-Rock Mesa.
+  - The deepest room from the entrance is always the Grand Sanctum of the Sun Idol.
+  - Includes clean architectural hooks (`archetype`, `center_feature`, `puzzle_slot`,
+    `ore_deposits`) so room-specific puzzles, traps, and encounters plug straight in later.
+"""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+
+from mining import OreDeposit
+from world_data import CircleCollider
+
+
+OVERWORLD_EXIT_ID = -1
+CARDINAL_DIRS: tuple[str, ...] = ("N", "S", "E", "W")
+DIR_OPPOSITE: dict[str, str] = {"N": "S", "S": "N", "E": "W", "W": "E"}
+DIR_LABELS: dict[str, str] = {"N": "North", "S": "South", "E": "East", "W": "West"}
+DIR_FACING_INWARD_DEG: dict[str, float] = {
+    # Facing direction when ENTERING a room through its `entry_dir` doorway
+    "S": 0.0,     # entered from South wall -> face North (+Z)
+    "N": 180.0,   # entered from North wall -> face South (-Z)
+    "W": 90.0,    # entered from West wall  -> face East (+X)
+    "E": -90.0,   # entered from East wall  -> face West (-X)
+}
+
+# Subtle warm sandstone palette variants (dark, mid, warm) keeping a cohesive Indiana Jones theme
+_TOMB_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((104, 76, 54), (138, 102, 70), (164, 122, 82)),  # classic golden sandstone
+    ((112, 72, 56), (148, 96, 70), (176, 118, 84)),   # terracotta mesa stone
+    ((96, 78, 58),  (128, 106, 78), (156, 130, 94)),  # weathered desert limestone
+    ((94, 70, 54),  (124, 92, 66),  (150, 112, 78)),  # deep bronze crypt sandstone
+)
+
+_ARCHETYPES: tuple[str, ...] = (
+    "pillared_hall",
+    "sunken_mosaic",
+    "obelisk_chamber",
+    "catacomb_vault",
+    "oasis_grotto",
+)
+
+_PUZZLE_SLOTS: tuple[str, ...] = (
+    "none",
+    "pressure_plates",
+    "mirror_beam",
+    "glyph_lock",
+    "rolling_boulder",
+    "treasure_chest",
+)
+
+_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Sunlit Vestibule",),
+    "sun_sanctum": ("Sanctum of the Sun Idol",),
+    "pillared_hall": (
+        "Hall of Whispering Pillars",
+        "Colonnade of the Scarab",
+        "Gallery of Ancient Kings",
+        "Walk of Fallen Columns",
+        "Corridor of Golden Rays",
+        "Chamber of Sandstone Pillars",
+    ),
+    "sunken_mosaic": (
+        "Sun-Disk Mosaic Court",
+        "Chamber of the Solar Wheel",
+        "Mosaic Hall of Ra",
+        "Amber Tile Rotunda",
+        "Sunken Compass Chamber",
+        "Court of the Desert Sun",
+    ),
+    "obelisk_chamber": (
+        "Vault of the Golden Obelisk",
+        "Spire of the Sun-Priest",
+        "Obelisk Crossing",
+        "Monolith Antechamber",
+        "Pillar of Lost Glyphs",
+        "Sun-Needle Sanctuary",
+    ),
+    "catacomb_vault": (
+        "Pharaoh's Crypt",
+        "Dusty Sarcophagus Vault",
+        "Relic Keeper's Tomb",
+        "Silent Catacomb",
+        "Sealed Treasure Crypt",
+        "Hall of Sealed Urns",
+    ),
+    "oasis_grotto": (
+        "Subterranean Oasis",
+        "Whispering Cistern",
+        "Crystal Spring Chamber",
+        "Sunken Basin Grotto",
+        "Emerald Water Shrine",
+        "Mirage Pool Chamber",
+    ),
+}
+
+
+@dataclass
+class TombRoomSpec:
+    """Complete architectural blueprint for one room in the 25-room Sunken Sun Tomb."""
+
+    room_id: int
+    name: str
+    archetype: str
+    depth: int
+    half_x: float
+    half_z: float
+    ceil_y: float
+    doors: dict[str, int]  # "N"|"S"|"E"|"W" -> target room_id (or OVERWORLD_EXIT_ID)
+    palette: tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]
+    pillar_coords: tuple[tuple[float, float], ...]
+    brazier_coords: tuple[tuple[float, float], ...]
+    rubble_coords: tuple[tuple[float, float, float, float], ...]  # (x, z, scale, rot_deg)
+    center_feature: str  # "none" | "mosaic" | "obelisk" | "idol_altar" | "oasis_pool" | "sarcophagus"
+    puzzle_slot: str
+    ore_deposits: list[OreDeposit] = field(default_factory=list)
+    visited: bool = False
+
+    def door_world_pos(self, direction: str) -> tuple[float, float]:
+        """Return the floor center (x, z) directly in front of the requested wall doorway."""
+        if direction == "N":
+            return (0.0, self.half_z - 0.7)
+        if direction == "S":
+            return (0.0, -self.half_z + 0.7)
+        if direction == "E":
+            return (self.half_x - 0.7, 0.0)
+        return (-self.half_x + 0.7, 0.0)
+
+    def spawn_for_entry(self, entry_dir: str) -> tuple[float, float, float]:
+        """Return (x, z, facing_deg) safely inside the room just in front of `entry_dir`."""
+        inset = 2.15
+        facing = DIR_FACING_INWARD_DEG[entry_dir]
+        if entry_dir == "S":
+            return (0.0, -self.half_z + inset, facing)
+        if entry_dir == "N":
+            return (0.0, self.half_z - inset, facing)
+        if entry_dir == "W":
+            return (-self.half_x + inset, 0.0, facing)
+        return (self.half_x - inset, 0.0, facing)
+
+
+def _is_clear_of_doors(x: float, z: float, spec_hx: float, spec_hz: float, doors: dict[str, int], clearance: float = 3.2) -> bool:
+    """Ensure no pillar, brazier, or ore deposit blocks any doorway walkway."""
+    for d in doors:
+        if d == "N":
+            dx, dz = 0.0, spec_hz - 1.2
+        elif d == "S":
+            dx, dz = 0.0, -spec_hz + 1.2
+        elif d == "E":
+            dx, dz = spec_hx - 1.2, 0.0
+        else:
+            dx, dz = -spec_hx + 1.2, 0.0
+        if (x - dx) ** 2 + (z - dz) ** 2 < clearance * clearance:
+            return False
+    return True
+
+
+class TombDungeon:
+    """Connected roguelike dungeon of 25 themed tomb rooms with 1-4 bidirectional doors each."""
+
+    def __init__(self, rooms: list[TombRoomSpec], seed: int) -> None:
+        self.rooms: list[TombRoomSpec] = rooms
+        self.seed: int = seed
+
+    def get_room(self, room_id: int) -> TombRoomSpec:
+        return self.rooms[room_id]
+
+    @property
+    def all_deposits(self) -> list[OreDeposit]:
+        out: list[OreDeposit] = []
+        for rm in self.rooms:
+            out.extend(rm.ore_deposits)
+        return out
+
+    @property
+    def visited_count(self) -> int:
+        return sum(1 for rm in self.rooms if rm.visited)
+
+    @classmethod
+    def generate(cls, num_rooms: int = 25, seed: int | None = None) -> TombDungeon:
+        """Procedurally generate a guaranteed-connected graph of `num_rooms` (default 25) tomb rooms."""
+        if seed is None:
+            seed = random.SystemRandom().randint(1, 999_999)
+        rng = random.Random(seed)
+        n = max(2, int(num_rooms))
+
+        # 1. Initialize doorway port maps (Room 0 reserves South for Overworld Exit)
+        doors_map: list[dict[str, int]] = [{} for _ in range(n)]
+        doors_map[0]["S"] = OVERWORLD_EXIT_ID
+
+        # 2. Build a randomized spanning tree connecting all N rooms via opposite cardinal doors
+        connected: list[int] = [0]
+        unconnected: list[int] = list(range(1, n))
+        rng.shuffle(unconnected)
+
+        for v in unconnected:
+            # Favor branching naturally while keeping rooms under 4 doors
+            candidates = [u for u in connected if len(doors_map[u]) < 4]
+            # Slight preference for rooms with 1-2 doors so the dungeon forms interesting branches
+            weights = [3.0 if len(doors_map[u]) <= 1 else (2.0 if len(doors_map[u]) == 2 else 0.7) for u in candidates]
+            u = rng.choices(candidates, weights=weights, k=1)[0]
+            free_dirs = [d for d in CARDINAL_DIRS if d not in doors_map[u]]
+            d = rng.choice(free_dirs)
+            opp = DIR_OPPOSITE[d]
+            doors_map[u][d] = v
+            doors_map[v][opp] = u
+            connected.append(v)
+
+        # 3. Add extra random loop edges so most rooms have 2-3 doors (with some 1-door vaults & 4-door hubs)
+        target_extra = int(n * 0.48)
+        attempts = 0
+        added = 0
+        while added < target_extra and attempts < n * 25:
+            attempts += 1
+            u = rng.randrange(0, n)
+            v = rng.randrange(0, n)
+            if u == v or v in doors_map[u].values():
+                continue
+            if len(doors_map[u]) >= 4 or len(doors_map[v]) >= 4:
+                continue
+            valid_dirs = [
+                d for d in CARDINAL_DIRS
+                if d not in doors_map[u] and DIR_OPPOSITE[d] not in doors_map[v]
+            ]
+            if not valid_dirs:
+                continue
+            d = rng.choice(valid_dirs)
+            doors_map[u][d] = v
+            doors_map[v][DIR_OPPOSITE[d]] = u
+            added += 1
+
+        # 4. Compute BFS depth from Room 0 to pick the deepest chamber as the Grand Sun Sanctum
+        depths = [-1] * n
+        depths[0] = 0
+        queue = [0]
+        head = 0
+        while head < len(queue):
+            cur = queue[head]
+            head += 1
+            for nxt in doors_map[cur].values():
+                if nxt >= 0 and depths[nxt] == -1:
+                    depths[nxt] = depths[cur] + 1
+                    queue.append(nxt)
+
+        deepest_id = max(range(1, n), key=lambda rid: (depths[rid], -len(doors_map[rid])))
+
+        # 5. Construct rich themed RoomSpecs for all 25 rooms
+        rooms: list[TombRoomSpec] = []
+        name_counts: dict[str, int] = {}
+
+        for rid in range(n):
+            rm_doors = doors_map[rid]
+            depth = depths[rid]
+
+            if rid == 0:
+                archetype = "entry_vestibule"
+                hx, hz, cy = 10.6, 10.6, 7.2
+                center_feat = "mosaic"
+                puzzle_slot = "none"
+            elif rid == deepest_id:
+                archetype = "sun_sanctum"
+                hx, hz, cy = 11.4, 11.8, 7.6
+                center_feat = "idol_altar"
+                puzzle_slot = "treasure_chest"
+            else:
+                archetype = _ARCHETYPES[(rid + rng.randrange(len(_ARCHETYPES))) % len(_ARCHETYPES)]
+                hx = round(rng.uniform(9.4, 11.8), 1)
+                hz = round(rng.uniform(9.4, 11.8), 1)
+                cy = round(rng.uniform(6.8, 7.6), 1)
+                center_map = {
+                    "pillared_hall": "mosaic",
+                    "sunken_mosaic": "mosaic",
+                    "obelisk_chamber": "obelisk",
+                    "catacomb_vault": "sarcophagus",
+                    "oasis_grotto": "oasis_pool",
+                }
+                center_feat = center_map[archetype]
+                puzzle_slot = rng.choice(_PUZZLE_SLOTS)
+
+            base_name = rng.choice(_TITLE_PARTS[archetype])
+            name_counts[base_name] = name_counts.get(base_name, 0) + 1
+            title = base_name if name_counts[base_name] == 1 else f"{base_name} {name_counts[base_name]}"
+            palette = _TOMB_PALETTES[rid % len(_TOMB_PALETTES)]
+
+            # Symmetrical fluted sandstone pillars safely clear of all door walkways
+            pillars: list[tuple[float, float]] = []
+            if archetype in ("entry_vestibule", "sun_sanctum", "pillared_hall"):
+                px_off = min(5.4, hx - 4.4)
+                pz_vals = (-4.4, 4.4) if hz < 11.0 else (-4.8, 0.0, 4.8)
+                for px in (-px_off, px_off):
+                    for pz in pz_vals:
+                        if _is_clear_of_doors(px, pz, hx, hz, rm_doors, clearance=3.1):
+                            pillars.append((round(px, 2), round(pz, 2)))
+            else:
+                px_off = min(5.2, hx - 4.0)
+                pz_off = min(5.2, hz - 4.0)
+                for px in (-px_off, px_off):
+                    for pz in (-pz_off, pz_off):
+                        if _is_clear_of_doors(px, pz, hx, hz, rm_doors, clearance=3.1):
+                            pillars.append((round(px, 2), round(pz, 2)))
+
+            # Warm glowing corner / flanking braziers
+            braziers: list[tuple[float, float]] = []
+            if archetype == "sun_sanctum":
+                braziers = [(-3.0, 2.8), (3.0, 2.8), (-3.0, -2.8), (3.0, -2.8)]
+            else:
+                bx_off = min(3.4, hx - 5.6)
+                bz_off = min(3.4, hz - 5.6)
+                b_candidates = [(-bx_off, -bz_off), (bx_off, bz_off)] if rid % 2 == 0 else [(-bx_off, bz_off), (bx_off, -bz_off)]
+                for bx, bz in b_candidates:
+                    if _is_clear_of_doors(bx, bz, hx, hz, rm_doors, clearance=3.0):
+                        braziers.append((round(bx, 2), round(bz, 2)))
+
+            # Corner ore deposits (1-3 per room; deeper rooms favor Gold & Ancient Sunstone!)
+            corner_slots = [
+                (-hx + 2.2, -hz + 2.2),
+                (hx - 2.2, -hz + 2.2),
+                (-hx + 2.2, hz - 2.2),
+                (hx - 2.2, hz - 2.2),
+            ]
+            rng.shuffle(corner_slots)
+            n_ore = 3 if archetype == "sun_sanctum" else (2 if len(rm_doors) <= 2 else rng.choice((1, 2)))
+            ore_list: list[OreDeposit] = []
+            for k in range(min(n_ore, len(corner_slots))):
+                ox, oz = corner_slots[k]
+                if not _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.2):
+                    continue
+                if archetype == "sun_sanctum":
+                    dep_type = ("sunstone", "gold", "sunstone")[k % 3]
+                elif depth >= 4:
+                    dep_type = rng.choices(["gold", "sunstone", "silver", "quartz"], weights=[38, 28, 20, 14], k=1)[0]
+                elif depth >= 2:
+                    dep_type = rng.choices(["gold", "silver", "quartz", "copper", "sunstone"], weights=[30, 28, 22, 10, 10], k=1)[0]
+                else:
+                    dep_type = rng.choices(["copper", "quartz", "silver", "gold"], weights=[30, 30, 24, 16], k=1)[0]
+                ore_list.append(
+                    OreDeposit(
+                        id=f"tomb_r{rid:02d}_ore_{k}",
+                        deposit_type=dep_type,
+                        biome="tomb",
+                        x=round(ox, 2),
+                        y=0.0,
+                        z=round(oz, 2),
+                        scale=round(rng.uniform(0.95, 1.14), 2),
+                        rot_deg=round(rng.uniform(-45.0, 45.0), 1),
+                    )
+                )
+
+            # Decorative weathered stone rubble in unused corners
+            rubble: list[tuple[float, float, float, float]] = []
+            for ox, oz in corner_slots[n_ore:]:
+                if _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.0):
+                    rubble.append((round(ox, 2), round(oz, 2), round(rng.uniform(0.62, 0.88), 2), round(rng.uniform(-40, 40), 1)))
+
+            rooms.append(
+                TombRoomSpec(
+                    room_id=rid,
+                    name=title,
+                    archetype=archetype,
+                    depth=depth,
+                    half_x=hx,
+                    half_z=hz,
+                    ceil_y=cy,
+                    doors=rm_doors,
+                    palette=palette,
+                    pillar_coords=tuple(pillars),
+                    brazier_coords=tuple(braziers),
+                    rubble_coords=tuple(rubble),
+                    center_feature=center_feat,
+                    puzzle_slot=puzzle_slot,
+                    ore_deposits=ore_list,
+                    visited=(rid == 0),
+                )
+            )
+
+        return cls(rooms=rooms, seed=seed)
+
+
+class TombRoomWorldData:
+    """Engine-agnostic ground, collision, doorway trigger, and camera-bounds adapter for one active TombRoomSpec."""
+
+    def __init__(self, spec: TombRoomSpec) -> None:
+        self.spec = spec
+        self.colliders: list[CircleCollider] = []
+        self.ore_deposits: list[OreDeposit] = spec.ore_deposits
+        self.camera_bounds: tuple[float, float, float, float, float] = (
+            -spec.half_x + 0.65,
+            spec.half_x - 0.65,
+            -spec.half_z + 0.65,
+            spec.half_z - 0.65,
+            spec.ceil_y - 0.65,
+        )
+        self._build_colliders()
+
+    def _build_colliders(self) -> None:
+        s = self.spec
+        for px, pz in s.pillar_coords:
+            self.colliders.append(CircleCollider(px, pz, 0.88))
+        for bx, bz in s.brazier_coords:
+            self.colliders.append(CircleCollider(bx, bz, 0.55))
+        for dep in s.ore_deposits:
+            self.colliders.append(CircleCollider(dep.x, dep.z, 0.82 * dep.scale))
+        if s.center_feature == "obelisk":
+            self.colliders.append(CircleCollider(0.0, 0.0, 1.25))
+        elif s.center_feature == "idol_altar":
+            self.colliders.append(CircleCollider(0.0, 0.0, 1.10))
+        elif s.center_feature == "sarcophagus":
+            self.colliders.append(CircleCollider(0.0, 0.0, 1.35))
+
+    def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
+        """Return (floor_y, is_in_water) inside the active room."""
+        feat = self.spec.center_feature
+        if feat == "idol_altar":
+            if abs(x) <= 2.3 and abs(z) <= 2.3:
+                return 0.56, False
+            if abs(x) <= 3.3 and abs(z) <= 3.3:
+                return 0.28, False
+        elif feat == "oasis_pool":
+            if x * x + z * z <= 2.4 * 2.4:
+                return -0.22, True
+        return 0.0, False
+
+    def resolve_collisions(self, x: float, z: float, player_radius: float = 0.35) -> tuple[float, float]:
+        """Clamp explorer inside room walls and push cleanly out of pillars, centerpieces, and ore veins."""
+        hx, hz = self.spec.half_x, self.spec.half_z
+        x = max(-hx + player_radius + 0.25, min(hx - player_radius - 0.25, x))
+        z = max(-hz + player_radius + 0.25, min(hz - player_radius - 0.25, z))
+        for col in self.colliders:
+            dx = x - col.x
+            dz = z - col.z
+            min_d = col.radius + player_radius
+            d2 = dx * dx + dz * dz
+            if d2 < min_d * min_d:
+                d = math.sqrt(d2) if d2 > 1e-8 else 1e-4
+                push = min_d - d
+                x += (dx / d) * push
+                z += (dz / d) * push
+        return x, z
+
+    def find_nearby_door(self, px: float, pz: float, trigger_radius: float = 2.45) -> tuple[str, int] | None:
+        """Return `(direction, target_room_id)` if explorer is standing near one of this room's doors."""
+        best: tuple[str, int] | None = None
+        best_d2 = trigger_radius * trigger_radius
+        for direction, target_id in self.spec.doors.items():
+            dx_w, dz_w = self.spec.door_world_pos(direction)
+            d2 = (px - dx_w) ** 2 + (pz - dz_w) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = (direction, target_id)
+        return best

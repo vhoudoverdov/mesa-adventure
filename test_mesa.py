@@ -21,7 +21,7 @@ from mining import (
 from mmo_sim import MMOSimulator
 from professions import PlayerProfile
 from save_data import load_profile, save_profile
-from tomb_zone import TOMB_ENTRY_SPAWN, TOMB_EXIT_PORTAL, TOMB_HALF_X, TombWorldData
+from tomb_dungeon import DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
 from world_data import (
     ALPINE_CENTER,
     FAST_TRAVEL_SPOTS,
@@ -237,26 +237,50 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(self.world.is_near_tomb_entrance(ex, ez))
         self.assertFalse(self.world.is_near_tomb_entrance(0.0, 0.0))
 
-        tomb = TombWorldData()
-        self.assertTrue(tomb.is_near_exit(TOMB_EXIT_PORTAL[0], TOMB_EXIT_PORTAL[1]))
-        self.assertFalse(tomb.is_near_exit(0.0, 5.0))
+        # Test 25-room roguelike dungeon graph invariants across multiple seeds
+        for seed in (42, 101, 777):
+            dungeon = TombDungeon.generate(num_rooms=25, seed=seed)
+            self.assertEqual(len(dungeon.rooms), 25)
 
-        # Floor vs raised north Golden Idol dais
-        y_center, in_w = tomb.sample_ground(0.0, 0.0)
-        y_dais, _ = tomb.sample_ground(0.0, 10.2)
-        self.assertFalse(in_w)
-        self.assertAlmostEqual(y_center, 0.0)
-        self.assertGreater(y_dais, 0.5)
+            # Room 0 is Entry Vestibule with South overworld exit
+            r0 = dungeon.get_room(0)
+            self.assertEqual(r0.archetype, "entry_vestibule")
+            self.assertEqual(r0.doors.get("S"), OVERWORLD_EXIT_ID)
+            self.assertGreaterEqual(len(r0.doors), 2)
 
-        # Wall clamping keeps explorer strictly inside stone walls
-        cx, _ = tomb.resolve_collisions(99.0, 0.0)
-        self.assertLess(cx, TOMB_HALF_X)
+            # Every room has 1-4 doors and every interior door is strictly bidirectional
+            for rm in dungeon.rooms:
+                self.assertTrue(1 <= len(rm.doors) <= 4)
+                for d, tgt in rm.doors.items():
+                    if tgt == OVERWORLD_EXIT_ID:
+                        self.assertEqual(rm.room_id, 0)
+                        continue
+                    opp = DIR_OPPOSITE[d]
+                    self.assertEqual(dungeon.get_room(tgt).doors.get(opp), rm.room_id)
 
-        # Tomb contains rich gold, silver, quartz, and sunstone deposits
-        tomb_types = {d.deposit_type for d in tomb.ore_deposits}
-        self.assertEqual(tomb_types, {"gold", "silver", "quartz", "sunstone"})
-        self.assertIsNotNone(tomb.camera_bounds)
-        self.assertEqual(TOMB_ENTRY_SPAWN[0], 0.0)
+            # BFS from Room 0 reaches all 25/25 rooms (100% connected!)
+            seen = {0}
+            stack = [0]
+            while stack:
+                cur = stack.pop()
+                for tgt in dungeon.get_room(cur).doors.values():
+                    if tgt >= 0 and tgt not in seen:
+                        seen.add(tgt)
+                        stack.append(tgt)
+            self.assertEqual(len(seen), 25)
+
+            # Deepest room is the Grand Sun Sanctum with rich ore deposits
+            sanctums = [rm for rm in dungeon.rooms if rm.archetype == "sun_sanctum"]
+            self.assertEqual(len(sanctums), 1)
+            self.assertGreaterEqual(len(dungeon.all_deposits), 25)
+
+            # Room physics/collision/door trigger adapter works cleanly
+            rw = TombRoomWorldData(r0)
+            sx, sz = r0.door_world_pos("S")
+            self.assertEqual(rw.find_nearby_door(sx, sz), ("S", OVERWORLD_EXIT_ID))
+            cx, _ = rw.resolve_collisions(99.0, 0.0)
+            self.assertLess(cx, r0.half_x)
+            self.assertIsNotNone(rw.camera_bounds)
 
     def test_crisp_hd_only_no_pixel_presets(self) -> None:
         self.assertFalse(hasattr(atmosphere, "PIXEL_MODES"))
