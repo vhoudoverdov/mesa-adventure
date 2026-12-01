@@ -213,17 +213,18 @@ class AtmosphereController:
         self._wa: float = 0.0
         self._weights_init: bool = False
 
-        # Directional Sun/Moon with real-time shadow mapping
+        # Directional Sun/Moon with real-time shadow mapping (tight 48x48 frustum + 1024x1024 for sharp, fast 60 FPS shadows!)
         self.sun_pivot = Entity()
         self.sun_light = DirectionalLight(parent=self.sun_pivot, shadows=True)
-        self.sun_light.shadow_map_resolution = Vec2(2048, 2048)
-        self.sun_light._light.get_lens().set_film_size(68, 68)
-        self.sun_light._light.get_lens().set_near_far(-50, 95)
+        self.sun_light.shadow_map_resolution = Vec2(1024, 1024)
+        self.sun_light._light.get_lens().set_film_size(48, 48)
+        self.sun_light._light.get_lens().set_near_far(-40, 80)
 
         self.ambient_light = AmbientLight()
 
-        # Large gradient sky hemisphere following camera
+        # Large gradient sky hemisphere following camera (dirty-checked so it never rebuilds unnecessarily!)
         self.sky_dome, self._sky_mesh, self._sky_elevs = self._create_sky_dome()
+        self._last_sky_key: tuple[int, int, int, int] | None = None
 
         # Sculpted multi-layered Sun (smooth 24-gon core + inner corona + wide atmospheric bloom!)
         self.sun_group = Entity()
@@ -304,9 +305,8 @@ class AtmosphereController:
                 fog=False,
             )
 
-        # Twinkling 3D blocky star dome
+        # Single-draw-call batched 3D star dome (1 GeomNode instead of 110!)
         self.star_pivot = Entity()
-        self._star_entities: list[tuple[Entity, float]] = []
         rng = np.random.default_rng(1337)
         for _ in range(110):
             az = float(rng.uniform(0.0, 2.0 * math.pi))
@@ -316,44 +316,46 @@ class AtmosphereController:
             sy = r * math.sin(el)
             sz = r * math.cos(el) * math.cos(az)
             sz_c = float(rng.uniform(0.85, 1.65))
-            st = Entity(
+            Entity(
                 parent=self.star_pivot,
                 model="cube",
                 position=(sx, sy, sz),
                 scale=sz_c,
-                color=color.rgba32(226, 238, 255, 0),
-                shader=unlit_shader,
-                unlit=True,
-                fog=False,
+                color=color.rgb32(226, 238, 255),
             )
-            self._star_entities.append((st, float(rng.uniform(0.0, 6.28))))
+        self.star_pivot.combine(auto_destroy=True)
+        self.star_pivot.shader = unlit_shader
+        self.star_pivot.unlit = True
+        self.star_pivot.fog = False
+        self.star_pivot.enabled = False
+        self._last_star_alpha: int = -1
 
-        # Dynamic GPU PointLights for campfires & beacons
-        self._campfire_lights: list[tuple[PointLight, float]] = []
+        # Dynamic GPU PointLights for campfires & beacons (distance-culled in update!)
+        self._campfire_lights: list[tuple[PointLight, tuple[float, float], float]] = []
         for idx, (fx, fy, fz) in enumerate(campfire_coords):
             self.add_campfire_light(fx, fy, fz, phase=idx * 1.9)
 
-        self._beacon_lights: list[tuple[PointLight, tuple[float, float, float]]] = []
+        self._beacon_lights: list[tuple[PointLight, tuple[float, float], tuple[float, float, float]]] = []
         for lx, ly, lz, lrgb in shrine_lights:
             pl = PointLight(
                 position=(lx, ly, lz),
                 color=color.rgb32(int(lrgb[0] * 255), int(lrgb[1] * 255), int(lrgb[2] * 255)),
             )
             pl.attenuation = (1.0, 0.09, 0.02)
-            self._beacon_lights.append((pl, lrgb))
+            self._beacon_lights.append((pl, (lx, lz), lrgb))
 
     def set_outdoor_enabled(self, enabled: bool) -> None:
         """Enable or mute outdoor sky, sun/moon discs, stars, and overworld lights (for interior dungeon zones)."""
         self._outdoor_enabled = enabled
         self.sky_dome.enabled = enabled
-        self.sun_light._light.setShadowCaster(enabled, 2048, 2048) if enabled else self.sun_light._light.setShadowCaster(False)
+        self.sun_light._light.setShadowCaster(enabled, 1024, 1024) if enabled else self.sun_light._light.setShadowCaster(False)
         if not enabled:
             self.sun_group.enabled = False
             self.moon_group.enabled = False
             self.star_pivot.enabled = False
-            for pl, _ in self._campfire_lights:
+            for pl, _, _ in self._campfire_lights:
                 pl.color = color.rgb32(0, 0, 0)
-            for pl, _ in self._beacon_lights:
+            for pl, _, _ in self._beacon_lights:
                 pl.color = color.rgb32(0, 0, 0)
 
     def apply_studio_lighting(self) -> None:
@@ -369,7 +371,7 @@ class AtmosphereController:
         pl = PointLight(position=(fx, fy + 1.15, fz), color=color.rgb32(255, 152, 58))
         pl.attenuation = (1.0, 0.08, 0.018)
         ph = phase if phase is not None else len(self._campfire_lights) * 1.7
-        self._campfire_lights.append((pl, ph))
+        self._campfire_lights.append((pl, (fx, fz), ph))
 
     def _create_sky_dome(self) -> tuple[Entity, Mesh, list[float]]:
         """Build an inside-out low-poly sky sphere whose vertex colors smoothly update with time + biome."""
@@ -423,23 +425,31 @@ class AtmosphereController:
         self.star_pivot.position = anchor_pos
         self.sun_pivot.position = anchor_pos
 
-        # Update sky dome vertex colors smoothly
-        z0, m0, h0 = st.zenith, st.mid_sky, st.horizon
-        cols = []
-        for el in self._sky_elevs:
-            if el < 0.35:
-                u = el / 0.35
-                r = h0[0] * (1.0 - u) + m0[0] * u
-                g = h0[1] * (1.0 - u) + m0[1] * u
-                b = h0[2] * (1.0 - u) + m0[2] * u
-            else:
-                u = (el - 0.35) / 0.65
-                r = m0[0] * (1.0 - u) + z0[0] * u
-                g = m0[1] * (1.0 - u) + z0[1] * u
-                b = m0[2] * (1.0 - u) + z0[2] * u
-            cols.append(color.rgb32(int(r), int(g), int(b)))
-        self._sky_mesh.colors = cols
-        self._sky_mesh.generate()
+        # Update sky dome vertex colors ONLY when time/biome visibly changes (avoids 60Hz Mesh.generate() stall!)
+        sky_key = (
+            int(round(time_of_day * 40.0)),
+            int(round(self._wm * 40.0)),
+            int(round(self._wv * 40.0)),
+            int(round(self._wa * 40.0)),
+        )
+        if sky_key != self._last_sky_key:
+            self._last_sky_key = sky_key
+            z0, m0, h0 = st.zenith, st.mid_sky, st.horizon
+            cols = []
+            for el in self._sky_elevs:
+                if el < 0.35:
+                    u = el / 0.35
+                    r = h0[0] * (1.0 - u) + m0[0] * u
+                    g = h0[1] * (1.0 - u) + m0[1] * u
+                    b = h0[2] * (1.0 - u) + m0[2] * u
+                else:
+                    u = (el - 0.35) / 0.65
+                    r = m0[0] * (1.0 - u) + z0[0] * u
+                    g = m0[1] * (1.0 - u) + z0[1] * u
+                    b = m0[2] * (1.0 - u) + z0[2] * u
+                cols.append(color.rgb32(int(r), int(g), int(b)))
+            self._sky_mesh.colors = cols
+            self._sky_mesh.generate()
 
         # Position sculpted Sun (day/dawn/sunset) & cratered Moon (night/twilight) cleanly!
         sdir = Vec3(*st.sun_dir)
@@ -485,17 +495,22 @@ class AtmosphereController:
         scene.fog_color = color.rgb32(int(st.fog_rgb[0]), int(st.fog_rgb[1]), int(st.fog_rgb[2]))
         scene.fog_density = st.fog_range
 
-        # Twinkling stars
+        # Batched single-draw-call star dome with gentle sky twinkle
         show_stars = st.star_alpha > 0.04
         self.star_pivot.enabled = show_stars
         if show_stars:
-            for ent, ph in self._star_entities:
-                tw = 0.65 + 0.35 * math.sin(time_s * 2.6 + ph)
-                a = int(255 * st.star_alpha * tw)
-                ent.color = color.rgba32(226, 238, 255, a)
+            tw = 0.84 + 0.16 * math.sin(time_s * 1.9)
+            a = int(255 * st.star_alpha * tw)
+            if abs(a - self._last_star_alpha) >= 4:
+                self._last_star_alpha = a
+                self.star_pivot.color = color.rgba32(226, 238, 255, a)
 
-        # Flickering dynamic campfire & shrine point lights
-        for pl, ph in self._campfire_lights:
+        # Flickering dynamic campfire & shrine point lights (distance-culled beyond 48 units!)
+        ax, az = anchor_pos.x, anchor_pos.z
+        for pl, (fx, fz), ph in self._campfire_lights:
+            if (fx - ax) ** 2 + (fz - az) ** 2 > 48.0 * 48.0:
+                pl.color = color.rgb32(0, 0, 0)
+                continue
             inten = (0.35 + 0.95 * st.night_amount) * (1.0 + 0.16 * math.sin(time_s * 10.5 + ph))
             pl.color = color.rgb32(
                 min(255, int(255 * inten)),
@@ -503,7 +518,10 @@ class AtmosphereController:
                 min(255, int(52 * inten)),
             )
 
-        for pl, (lr, lg, lb) in self._beacon_lights:
+        for pl, (lx, lz), (lr, lg, lb) in self._beacon_lights:
+            if (lx - ax) ** 2 + (lz - az) ** 2 > 52.0 * 52.0:
+                pl.color = color.rgb32(0, 0, 0)
+                continue
             inten = 0.45 + 0.75 * st.night_amount
             pl.color = color.rgb32(
                 min(255, int(lr * 255 * inten)),

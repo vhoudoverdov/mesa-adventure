@@ -25,6 +25,7 @@ py-modules = [
     "main",
     "world_data",
     "world_scene",
+    "tomb_dungeon",
     "tomb_zone",
     "atmosphere",
     "player_ctrl",

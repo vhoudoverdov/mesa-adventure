@@ -25,7 +25,8 @@ from mmo_sim import MMOSimulator
 from mmo_visuals import MMOVisuals
 from player_ctrl import CameraRig, ExplorerController
 from save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
-from tomb_zone import TOMB_ENTRY_SPAWN, TombScene, TombWorldData
+from tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon
+from tomb_zone import TombScene
 from world_data import (
     BIOME_DISPLAY_NAMES,
     FAST_TRAVEL_SPOTS,
@@ -96,11 +97,11 @@ class MesaUrsinaApp:
         self.profile.get_profession("fishing")
         self.profile.get_profession("mining")
 
-        # 1. Overworld + Sunken Sun Tomb interior zone + atmosphere (always crisp native HD!)
+        # 1. Overworld + 25-Room Roguelike Sunken Sun Tomb dungeon + atmosphere (crisp native HD!)
         self.world_data = WorldData()
         self.world_scene = WorldScene(self.world_data)
-        self.tomb_data = TombWorldData()
-        self.tomb_scene = TombScene(self.tomb_data)
+        self.tomb_dungeon = TombDungeon.generate(num_rooms=25, seed=getattr(args, "tomb_seed", None))
+        self.tomb_scene = TombScene(self.tomb_dungeon)
         self.current_zone: str = "overworld"  # "overworld" | "tomb"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
@@ -137,6 +138,7 @@ class MesaUrsinaApp:
 
         # 5. Crisp native Ursina HUD (camera.ui)
         self._hud_refresh_accum: float = 0.0
+        self._hint_refresh_accum: float = 0.0
         self._build_hud()
 
         if getattr(args, "tomb", False):
@@ -146,11 +148,11 @@ class MesaUrsinaApp:
 
     @property
     def active_world(self):
-        return self.tomb_data if self.current_zone == "tomb" else self.world_data
+        return self.tomb_scene.active_world if self.current_zone == "tomb" else self.world_data
 
     @property
     def active_deposits(self):
-        return self.tomb_data.ore_deposits if self.current_zone == "tomb" else self.world_data.ore_deposits
+        return self.tomb_scene.active_spec.ore_deposits if self.current_zone == "tomb" else self.world_data.ore_deposits
 
     @property
     def is_profession_busy(self) -> bool:
@@ -181,9 +183,13 @@ class MesaUrsinaApp:
         self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.39), scale=(1.08, 0.058), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
         self.banner_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0, 0.39), scale=0.92, color=color.rgb32(255, 224, 118), use_tags=False, enabled=False), 34)
 
-        # Bottom-right contextual proximity hint pill (Fish / Mine Ore / Enter or Exit Tomb)
-        self.hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.68, -0.40), scale=(0.40, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
-        self.hint_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0.68, -0.40), scale=0.76, color=color.rgb32(148, 232, 255), use_tags=False, enabled=False), 34)
+        # Bottom-right contextual proximity hint pill (Fish / Mine Ore / Enter or Exit Tomb / Tomb Door)
+        self.hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.64, -0.40), scale=(0.48, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
+        self.hint_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0.64, -0.40), scale=0.72, color=color.rgb32(148, 232, 255), use_tags=False, enabled=False), 34)
+
+        # Bottom-left compact Tomb Room Compass card (sits cleanly where hidden MMO chat normally lives!)
+        self.tomb_card_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(-0.60, -0.355), scale=(0.56, 0.125), color=color.rgba32(18, 14, 16, 228), enabled=False), 12)
+        self.tomb_card_text = _ui_layer(Text(parent=self.hud_root, text="", position=(-0.86, -0.308), scale=0.66, color=color.rgb32(246, 214, 134), use_tags=False, enabled=False), 30)
 
         # Help overlay box
         self.help_root = Entity(parent=camera.ui, enabled=False)
@@ -199,8 +205,8 @@ class MesaUrsinaApp:
         self.banner_bg.color = color.rgba32(34, 26, 46, 232)
         self.toast_until = self.elapsed + duration
 
-    def enter_tomb(self) -> None:
-        """Transition cleanly from the Red-Rock Mesa overworld into the dedicated Sunken Sun Tomb zone."""
+    def enter_tomb(self, room_id: int = 0, entry_dir: str = "S") -> None:
+        """Transition cleanly from the Red-Rock Mesa overworld into the 25-room Sunken Sun Tomb."""
         self.fishing.cancel()
         self.mining.cancel()
         self.current_zone = "tomb"
@@ -210,15 +216,49 @@ class MesaUrsinaApp:
         self.atmo.set_outdoor_enabled(False)
         self.tomb_scene.set_active(True)
 
-        self.player.world = self.tomb_data
-        sx, sz, sf = TOMB_ENTRY_SPAWN
-        self.player.teleport(sx, sz, sf)
-        self.cam_rig.snap_to(self.player, yaw_deg=sf)
+        self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
 
         if "sun_tomb" not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add("sun_tomb")
             self.persist()
-        self.set_toast("Entered Sunken Sun Tomb — mine gleaming ore veins [F]!", 3.6)
+
+    def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
+        """Swap active tomb chamber geometry, teleport explorer to matching doorway, and update compass HUD."""
+        self.mining.cancel()
+        room_world = self.tomb_scene.load_room(room_id)
+        spec = self.tomb_scene.active_spec
+
+        self.player.world = room_world
+        sx, sz, sf = spec.spawn_for_entry(entry_dir)
+        self.player.teleport(sx, sz, sf)
+        self.cam_rig.snap_to(self.player, yaw_deg=sf)
+        self._refresh_tomb_card()
+
+        if announce_entry:
+            self.set_toast(f"Entered Sunken Sun Tomb — {len(self.tomb_dungeon.rooms)} Chambers to Explore!", 3.4)
+        else:
+            self.set_toast(f"Room {spec.room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}: {spec.name} (Depth {spec.depth})", 2.6)
+
+    def _refresh_tomb_card(self) -> None:
+        spec = self.tomb_scene.active_spec
+        total = len(self.tomb_dungeon.rooms)
+        door_parts: list[str] = []
+        for d in ("N", "S", "E", "W"):
+            if d not in spec.doors:
+                continue
+            tid = spec.doors[d]
+            if tid == OVERWORLD_EXIT_ID:
+                door_parts.append(f"[{d}:EXIT]")
+            else:
+                tgt = self.tomb_dungeon.get_room(tid)
+                door_parts.append(f"[{d}:#{tid + 1:02d}]" if tgt.visited else f"[{d}:?]")
+        txt = (
+            f"ROOM {spec.room_id + 1:02d}/{total}  (DEPTH {spec.depth} | VISITED {self.tomb_dungeon.visited_count}/{total})\n"
+            f"{spec.name}\n"
+            f"DOORS: {' '.join(door_parts)}"
+        )
+        if self.tomb_card_text.text != txt:
+            self.tomb_card_text.text = txt
 
     def exit_tomb(self) -> None:
         """Return cleanly from the Sunken Sun Tomb back to the Red-Rock Mesa exterior doorway."""
@@ -226,6 +266,8 @@ class MesaUrsinaApp:
         self.current_zone = "overworld"
 
         self.tomb_scene.set_active(False)
+        self.tomb_card_bg.enabled = False
+        self.tomb_card_text.enabled = False
         self.world_scene.root.enabled = True
         self.atmo.set_outdoor_enabled(True)
         self.mmo_vis.set_world_visible(True)
@@ -330,8 +372,13 @@ class MesaUrsinaApp:
             return
 
         if self.current_zone == "tomb":
-            if self.tomb_data.is_near_exit(self.player.x, self.player.z):
-                self.exit_tomb()
+            near_door = self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z)
+            if near_door is not None:
+                direction, target_id = near_door
+                if target_id == OVERWORLD_EXIT_ID:
+                    self.exit_tomb()
+                else:
+                    self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
                 return
             self._handle_mine_button()
             return
@@ -503,9 +550,20 @@ class MesaUrsinaApp:
             return None
 
         if self.current_zone == "tomb":
-            if self.tomb_data.is_near_exit(self.player.x, self.player.z):
-                return "[F] Exit to Red-Rock Mesa", (255, 224, 134), (48, 32, 18)
-            dep = find_nearby_deposit(self.player.x, self.player.z, self.tomb_data.ore_deposits, include_depleted=False)
+            near_door = self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z)
+            if near_door is not None:
+                direction, target_id = near_door
+                if target_id == OVERWORLD_EXIT_ID:
+                    return "[F] Exit to Red-Rock Mesa", (255, 224, 134), (48, 32, 18)
+                tgt = self.tomb_dungeon.get_room(target_id)
+                dest_lbl = f"Room {target_id + 1:02d}" if tgt.visited else "Unexplored"
+                return f"[F] {DIR_LABELS[direction]} Door -> {dest_lbl}", (166, 242, 224), (24, 38, 36)
+            dep = find_nearby_deposit(
+                self.player.x,
+                self.player.z,
+                self.tomb_scene.active_spec.ore_deposits,
+                include_depleted=False,
+            )
             if dep is not None:
                 return f"[F] Mine {dep.label}", (255, 214, 122), (46, 30, 18)
             return None
@@ -527,9 +585,9 @@ class MesaUrsinaApp:
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
 
-        # Always regenerate ore deposits smoothly across both overworld and tomb
+        # Always regenerate ore deposits smoothly across both overworld and all 25 tomb rooms
         tick_deposits(self.world_data.ore_deposits, dt)
-        tick_deposits(self.tomb_data.ore_deposits, dt)
+        tick_deposits(self.tomb_dungeon.all_deposits, dt)
 
         if self.catch_book.is_open:
             from ursina import scene
@@ -579,11 +637,13 @@ class MesaUrsinaApp:
         if self.current_zone == "tomb":
             self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
         else:
-            self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining)
+            ppos = (self.player.x, self.player.z)
+            self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining, player_pos=ppos)
             self.mmo.update(dt, self.player.x, self.player.z, sky.phase_name)
             self.mmo_vis.update(
                 self.elapsed,
                 ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open),
+                player_pos=ppos,
             )
 
         # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
@@ -602,7 +662,11 @@ class MesaUrsinaApp:
                 mine_prof = self.profile.get_profession("mining")
                 fish_found = sum(1 for f in FISH_CATALOG if self.profile.get_record(f.id).discovered)
                 mine_found = sum(1 for m in MINERAL_CATALOG if self.profile.get_record(m.id).discovered)
-                time_part = "TORCHLIT SANCTUM" if self.current_zone == "tomb" else f"{clk} {sky.phase_name} ({spd_lbl})"
+                time_part = (
+                    f"ROOM {self.tomb_scene.current_room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}"
+                    if self.current_zone == "tomb"
+                    else f"{clk} {sky.phase_name} ({spd_lbl})"
+                )
                 new_top = (
                     f"mesa-adventure  |  {zone_lbl}  |  {time_part}  "
                     f"|  FISH LV.{fish_prof.level} ({fish_found}/{len(FISH_CATALOG)})  "
@@ -612,6 +676,11 @@ class MesaUrsinaApp:
                 )
                 if self.top_text.text != new_top:
                     self.top_text.text = new_top
+
+            show_tomb_card = self.current_zone == "tomb" and not self.show_help
+            if self.tomb_card_bg.enabled != show_tomb_card:
+                self.tomb_card_bg.enabled = show_tomb_card
+                self.tomb_card_text.enabled = show_tomb_card
 
             # Active Fishing / Mining prompt or toast banner
             if self.fishing.state == FishingSession.BITE:
@@ -661,18 +730,22 @@ class MesaUrsinaApp:
                 self.banner_bg.enabled = False
                 self.banner_text.enabled = False
 
-            hint = self._compute_contextual_hint()
-            if hint is not None:
-                h_lbl, t_rgb, b_rgb = hint
-                if self.hint_text.text != h_lbl:
-                    self.hint_text.text = h_lbl
-                self.hint_text.color = color.rgb32(*t_rgb)
-                self.hint_bg.color = color.rgba32(b_rgb[0], b_rgb[1], b_rgb[2], 234)
-                self.hint_bg.enabled = True
-                self.hint_text.enabled = True
-            else:
-                self.hint_bg.enabled = False
-                self.hint_text.enabled = False
+            self._hint_refresh_accum += dt
+            if self._hint_refresh_accum >= 0.10:
+                self._hint_refresh_accum = 0.0
+                hint = self._compute_contextual_hint()
+                if hint is not None:
+                    h_lbl, t_rgb, b_rgb = hint
+                    if self.hint_text.text != h_lbl:
+                        self.hint_text.text = h_lbl
+                    self.hint_text.color = color.rgb32(*t_rgb)
+                    self.hint_bg.color = color.rgba32(b_rgb[0], b_rgb[1], b_rgb[2], 234)
+                    if not self.hint_bg.enabled:
+                        self.hint_bg.enabled = True
+                        self.hint_text.enabled = True
+                elif self.hint_bg.enabled:
+                    self.hint_bg.enabled = False
+                    self.hint_text.enabled = False
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -683,7 +756,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--biome", choices=("mesa", "valley", "alpine"), default="mesa")
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
     p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")
-    p.add_argument("--tomb", action="store_true", help="Launch directly inside the Sunken Sun Tomb")
+    p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
+    p.add_argument("--tomb-seed", type=int, default=None, help="Optional RNG seed for the 25-room roguelike tomb layout")
     p.add_argument("--catch-book", action="store_true", help="Open directly in the 3D Catch Book")
     p.add_argument("--no-save", action="store_true", help="Do not load or overwrite save.json")
     return p

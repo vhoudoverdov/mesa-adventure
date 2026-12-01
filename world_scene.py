@@ -29,8 +29,19 @@ from world_data import (
 )
 
 
+CHUNK_SIZE = 42.0
+CHUNK_VIEW_RADIUS = 64.0
+TERRAIN_VIEW_RADIUS = 96.0
+
+
+def _set_enabled(ent: Entity, vis: bool) -> None:
+    """Only invoke Ursina's expensive .enabled setter when visibility actually changes."""
+    if ent.enabled != vis:
+        ent.enabled = vis
+
+
 def _flat_cone_mesh(sides: int = 6, radius: float = 1.0, height: float = 1.5) -> Mesh:
-    """Create a crisp flat-shaded low-poly cone mesh for faceted pine trees."""
+    """Create a crisp flat-shaded low-poly cone mesh matching Panda3D's native cube winding."""
     verts: list[Vec3] = []
     normals: list[Vec3] = []
     apex = Vec3(0.0, height, 0.0)
@@ -41,16 +52,15 @@ def _flat_cone_mesh(sides: int = 6, radius: float = 1.0, height: float = 1.5) ->
     for i in range(sides):
         a = ring[i]
         b = ring[(i + 1) % sides]
-        e1 = apex - a
-        e2 = b - a
-        n = e1.cross(e2).normalized()
-        verts.extend([a, apex, b])
+        # Match Ursina/Panda3D cube winding where cross(v2 - v0, v1 - v0) points outward!
+        n = (apex - a).cross(b - a).normalized()
+        verts.extend([a, b, apex])
         normals.extend([n, n, n])
     return Mesh(vertices=verts, normals=normals, mode="triangle")
 
 
 def _faceted_ellipsoid_mesh(rx: float = 1.0, ry: float = 0.85, rz: float = 1.0, segs: int = 8, rings: int = 5) -> Mesh:
-    """Create a crisp flat-shaded low-poly rounded puff (used for cumulus clouds & broadleaf crowns)."""
+    """Create a crisp flat-shaded low-poly rounded puff matching Panda3D's native cube winding."""
     grid: list[list[Vec3]] = []
     for r in range(rings + 1):
         phi = -math.pi * 0.5 + (r / rings) * math.pi
@@ -72,13 +82,11 @@ def _faceted_ellipsoid_mesh(rx: float = 1.0, ry: float = 0.85, rz: float = 1.0, 
             p01 = grid[r + 1][s]
             p11 = grid[r + 1][ns]
             for tri in ((p00, p01, p10), (p10, p01, p11)):
-                e1 = tri[1] - tri[0]
-                e2 = tri[2] - tri[0]
-                n = e1.cross(e2)
+                # Orient so cross(v2 - v0, v1 - v0) points strictly outward (matching cube winding!)
+                n = (tri[2] - tri[0]).cross(tri[1] - tri[0])
                 if n.length() < 1e-5:
                     continue
                 n = n.normalized()
-                # Orient normal strictly outward from origin
                 center = (tri[0] + tri[1] + tri[2]) / 3.0
                 if n.dot(center) < 0:
                     tri = (tri[0], tri[2], tri[1])
@@ -86,6 +94,30 @@ def _faceted_ellipsoid_mesh(rx: float = 1.0, ry: float = 0.85, rz: float = 1.0, 
                 verts.extend(tri)
                 normals.extend([n, n, n])
     return Mesh(vertices=verts, normals=normals, mode="triangle")
+
+
+def _batch_static_bucket(bucket: Entity, emissive: bool = False) -> None:
+    """Combine all static child props in a spatial chunk into 1 single GPU draw call with flat normals."""
+    if not bucket.children:
+        return
+    mesh = bucket.combine(auto_destroy=True)
+    if mesh is None or not mesh.vertices:
+        return
+    if not emissive:
+        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
+        n_tris = len(verts) // 3
+        tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
+        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
+        lens = np.linalg.norm(n, axis=1, keepdims=True)
+        n = n / np.maximum(lens, 1e-6)
+        norms = np.repeat(n, 3, axis=0)
+        mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
+        mesh.generate()
+        bucket.shader = lit_with_shadows_shader
+    else:
+        bucket.shader = unlit_shader
+        bucket.unlit = True
+    bucket.double_sided = True
 
 
 # Rich pine & spruce color palettes (lower tier, upper tier)
@@ -134,137 +166,187 @@ class WorldScene:
         self.data = world_data
         self.root = Entity()
 
-        self.terrain_entity = self._build_terrain_mesh()
-        self.water_entity = self._build_water_mesh()
-        self._water_base_y = self.water_entity.y
+        # Spatial chunks for active biome / region streaming (distant biomes cost 0 draw calls!)
+        self._terrain_chunks: list[tuple[Entity, float, float]] = self._build_terrain_chunks()
+        self._water_chunks: list[tuple[Entity, float, float]] = self._build_water_chunks()
+        self._prop_chunks: dict[tuple[int, int], tuple[Entity, Entity, Entity, float, float]] = {}
 
-        self._campfire_fx: list[tuple[Entity, Entity, list[Entity], tuple[float, float, float], float]] = []
-        # Each cumulus cloud stores (pivot_entity, drift_speed, upper_puffs, under_puffs)
-        self._clouds: list[tuple[Entity, float, list[Entity], list[Entity]]] = []
+        self._campfire_fx: list[tuple[Entity, Entity, Entity, list[Entity], tuple[float, float, float], float]] = []
+        # Each batched cumulus cloud stores (pivot_entity, drift_speed, upper_batch, under_batch)
+        self._clouds: list[tuple[Entity, float, Entity, Entity]] = []
+        self._last_cloud_phase: str | None = None
+        self._snow_root = Entity(parent=self.root, enabled=False)
         self._snowflakes: list[tuple[Entity, float, float, float]] = []
-        self._player_camp_roots: list[Entity] = []
+        self._player_camp_roots: list[tuple[Entity, float, float]] = []
         self._ore_visuals: list[OreDepositNodeVisual] = []
+        self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
 
         self._populate_props()
+        self._bake_static_chunks()
         self._build_ambient_effects()
 
-    def _build_terrain_mesh(self) -> Entity:
-        """Build one single GPU-batched flat-shaded terrain mesh across [-132, 132]^2 (~34k triangles, 1 draw call)."""
-        grid_n = 132
-        xs = np.linspace(-132.0, 132.0, grid_n, dtype=np.float32)
-        zs = np.linspace(-132.0, 132.0, grid_n, dtype=np.float32)
-        X, Z = np.meshgrid(xs, zs)
-        Y = sample_terrain_height(X, Z).astype(np.float32)
-        WY = sample_water_level(X, Z).astype(np.float32)
-        WM, WV, WA = biome_weights(X, Z)
+    def _static_parent(self, x: float, z: float, emissive: bool = False) -> Entity:
+        """Return the spatial chunk bucket for static geometry at world (x, z)."""
+        gx = int(math.floor(x / CHUNK_SIZE))
+        gz = int(math.floor(z / CHUNK_SIZE))
+        key = (gx, gz)
+        if key not in self._prop_chunks:
+            chunk_root = Entity(parent=self.root)
+            lit_b = Entity(parent=chunk_root)
+            unlit_b = Entity(parent=chunk_root)
+            cx = (gx + 0.5) * CHUNK_SIZE
+            cz = (gz + 0.5) * CHUNK_SIZE
+            self._prop_chunks[key] = (chunk_root, lit_b, unlit_b, cx, cz)
+        _, lit_b, unlit_b, _, _ = self._prop_chunks[key]
+        return unlit_b if emissive else lit_b
 
-        p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
-        p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
-        p01 = np.stack([X[1:, :-1], Y[1:, :-1], Z[1:, :-1]], axis=-1)
-        p11 = np.stack([X[1:, 1:], Y[1:, 1:], Z[1:, 1:]], axis=-1)
+    def _bake_static_chunks(self) -> None:
+        """Combine every spatial chunk's static props into 1-2 batched GPU meshes."""
+        for _, lit_b, unlit_b, _, _ in self._prop_chunks.values():
+            _batch_static_bucket(lit_b, emissive=False)
+            _batch_static_bucket(unlit_b, emissive=True)
 
-        t1 = np.stack([p00, p01, p10], axis=2).reshape(-1, 3, 3)
-        t2 = np.stack([p10, p01, p11], axis=2).reshape(-1, 3, 3)
-        tris = np.concatenate([t1, t2], axis=0)
+    def _build_terrain_chunks(self) -> list[tuple[Entity, float, float]]:
+        """Build 4x4 flat-shaded terrain chunks across [-132, 132]^2 so distant biomes cull cleanly."""
+        chunks: list[tuple[Entity, float, float]] = []
+        n_div = 4
+        span = 264.0 / n_div
+        sub_n = 34
+        for cz_i in range(n_div):
+            for cx_i in range(n_div):
+                x0 = -132.0 + cx_i * span
+                x1 = x0 + span
+                z0 = -132.0 + cz_i * span
+                z1 = z0 + span
+                xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
+                zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
+                X, Z = np.meshgrid(xs, zs)
+                Y = sample_terrain_height(X, Z).astype(np.float32)
+                WY = sample_water_level(X, Z).astype(np.float32)
+                WM, WV, WA = biome_weights(X, Z)
 
-        e1 = tris[:, 1] - tris[:, 0]
-        e2 = tris[:, 2] - tris[:, 0]
-        n = np.cross(e1, e2)
-        n_len = np.linalg.norm(n, axis=1, keepdims=True) + 1e-6
-        n = n / n_len
-        n = np.where(n[:, 1:2] < 0, -n, n)
+                p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
+                p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
+                p01 = np.stack([X[1:, :-1], Y[1:, :-1], Z[1:, :-1]], axis=-1)
+                p11 = np.stack([X[1:, 1:], Y[1:, 1:], Z[1:, 1:]], axis=-1)
 
-        cell_wm = (0.25 * (WM[:-1, :-1] + WM[:-1, 1:] + WM[1:, :-1] + WM[1:, 1:])).reshape(-1)
-        cell_wv = (0.25 * (WV[:-1, :-1] + WV[:-1, 1:] + WV[1:, :-1] + WV[1:, 1:])).reshape(-1)
-        cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
-        cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
+                t1 = np.stack([p00, p01, p10], axis=2).reshape(-1, 3, 3)
+                t2 = np.stack([p10, p01, p11], axis=2).reshape(-1, 3, 3)
+                tris = np.concatenate([t1, t2], axis=0)
 
-        gi, gj = np.meshgrid(np.arange(grid_n - 1), np.arange(grid_n - 1))
-        parity = (((gi + gj) & 1) == 0).reshape(-1)
+                e1 = tris[:, 1] - tris[:, 0]
+                e2 = tris[:, 2] - tris[:, 0]
+                n = np.cross(e1, e2)
+                n_len = np.linalg.norm(n, axis=1, keepdims=True) + 1e-6
+                n = n / n_len
+                n = np.where(n[:, 1:2] < 0, -n, n)
 
-        wm = np.concatenate([cell_wm, cell_wm])
-        wv = np.concatenate([cell_wv, cell_wv])
-        wa = np.concatenate([cell_wa, cell_wa])
-        wy = np.concatenate([cell_wy, cell_wy])
-        par = np.concatenate([parity, parity])
+                cell_wm = (0.25 * (WM[:-1, :-1] + WM[:-1, 1:] + WM[1:, :-1] + WM[1:, 1:])).reshape(-1)
+                cell_wv = (0.25 * (WV[:-1, :-1] + WV[:-1, 1:] + WV[1:, :-1] + WV[1:, 1:])).reshape(-1)
+                cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
+                cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
-        avg_y = tris[:, :, 1].mean(axis=1)
-        steep = n[:, 1] < 0.72
-        shore = avg_y < wy + 0.24
+                gi, gj = np.meshgrid(np.arange(sub_n - 1), np.arange(sub_n - 1))
+                parity = (((gi + gj) & 1) == 0).reshape(-1)
 
-        c_mesa = np.where(par[:, None], np.array([224.0, 134.0, 78.0]), np.array([210.0, 120.0, 68.0]))
-        c_mesa = np.where(shore[:, None], np.array([208.0, 160.0, 104.0]), c_mesa)
-        c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
-        c_mesa = np.where((avg_y > 2.2)[:, None], np.array([196.0, 86.0, 62.0]), c_mesa)
+                wm = np.concatenate([cell_wm, cell_wm])
+                wv = np.concatenate([cell_wv, cell_wv])
+                wa = np.concatenate([cell_wa, cell_wa])
+                wy = np.concatenate([cell_wy, cell_wy])
+                par = np.concatenate([parity, parity])
 
-        c_val = np.where(par[:, None], np.array([72.0, 184.0, 108.0]), np.array([60.0, 166.0, 96.0]))
-        c_val = np.where(shore[:, None], np.array([194.0, 178.0, 134.0]), c_val)
-        c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
-        c_val = np.where((avg_y > 2.8)[:, None], np.array([232.0, 240.0, 250.0]), c_val)
+                avg_y = tris[:, :, 1].mean(axis=1)
+                steep = n[:, 1] < 0.72
+                shore = avg_y < wy + 0.24
 
-        c_alp = np.where(par[:, None], np.array([234.0, 244.0, 255.0]), np.array([216.0, 230.0, 248.0]))
-        c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
+                c_mesa = np.where(par[:, None], np.array([224.0, 134.0, 78.0]), np.array([210.0, 120.0, 68.0]))
+                c_mesa = np.where(shore[:, None], np.array([208.0, 160.0, 104.0]), c_mesa)
+                c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
+                c_mesa = np.where((avg_y > 2.2)[:, None], np.array([196.0, 86.0, 62.0]), c_mesa)
 
-        tri_rgb = (c_mesa * wm[:, None] + c_val * wv[:, None] + c_alp * wa[:, None]) / 255.0
+                c_val = np.where(par[:, None], np.array([72.0, 184.0, 108.0]), np.array([60.0, 166.0, 96.0]))
+                c_val = np.where(shore[:, None], np.array([194.0, 178.0, 134.0]), c_val)
+                c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
+                c_val = np.where((avg_y > 2.8)[:, None], np.array([232.0, 240.0, 250.0]), c_val)
 
-        verts_flat = tris.reshape(-1, 3)
-        norms_flat = np.repeat(n, 3, axis=0)
-        cols_flat = np.repeat(tri_rgb, 3, axis=0)
+                c_alp = np.where(par[:, None], np.array([234.0, 244.0, 255.0]), np.array([216.0, 230.0, 248.0]))
+                c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
 
-        mesh = Mesh(
-            vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
-            normals=[Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms_flat],
-            colors=[Color(float(c[0]), float(c[1]), float(c[2]), 1.0) for c in cols_flat],
-            mode="triangle",
-            static=True,
-        )
-        return Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+                tri_rgb = (c_mesa * wm[:, None] + c_val * wv[:, None] + c_alp * wa[:, None]) / 255.0
 
-    def _build_water_mesh(self) -> Entity:
-        """Build one translucent shimmering water mesh spanning all rivers & alpine basins."""
-        grid_n = 112
-        xs = np.linspace(-120.0, 120.0, grid_n, dtype=np.float32)
-        zs = np.linspace(-120.0, 120.0, grid_n, dtype=np.float32)
-        X, Z = np.meshgrid(xs, zs)
-        Y = sample_terrain_height(X, Z).astype(np.float32)
-        WY = sample_water_level(X, Z).astype(np.float32)
-        _, _, WA = biome_weights(X, Z)
+                verts_flat = tris.reshape(-1, 3)
+                norms_flat = np.repeat(n, 3, axis=0)
+                cols_flat = np.repeat(tri_rgb, 3, axis=0)
 
-        cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
-        cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
-        wet = cell_min_y < cell_wy + 0.08
-        wj, wi = np.where(wet)
+                mesh = Mesh(
+                    vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
+                    normals=[Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms_flat],
+                    colors=[Color(float(c[0]), float(c[1]), float(c[2]), 1.0) for c in cols_flat],
+                    mode="triangle",
+                    static=True,
+                )
+                ent = Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+                chunks.append((ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1)))
+        return chunks
 
-        wy_v = cell_wy[wj, wi]
-        p00 = np.stack([X[wj, wi], wy_v, Z[wj, wi]], axis=-1)
-        p10 = np.stack([X[wj, wi + 1], wy_v, Z[wj, wi + 1]], axis=-1)
-        p01 = np.stack([X[wj + 1, wi], wy_v, Z[wj + 1, wi]], axis=-1)
-        p11 = np.stack([X[wj + 1, wi + 1], wy_v, Z[wj + 1, wi + 1]], axis=-1)
-
-        t1 = np.stack([p00, p01, p10], axis=1)
-        t2 = np.stack([p10, p01, p11], axis=1)
-        tris = np.concatenate([t1, t2], axis=0)
-
-        par = (((wi + wj) & 1) == 0)
-        par_all = np.concatenate([par, par])
-        wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
-        w_base = np.where(par_all[:, None], np.array([44.0, 192.0, 224.0]), np.array([34.0, 174.0, 208.0]))
-        w_ice = np.where(par_all[:, None], np.array([134.0, 218.0, 248.0]), np.array([114.0, 202.0, 238.0]))
-        tri_rgb = (w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]) / 255.0
-
-        verts_flat = tris.reshape(-1, 3)
-        cols_flat = np.repeat(tri_rgb, 3, axis=0)
+    def _build_water_chunks(self) -> list[tuple[Entity, float, float]]:
+        """Build spatially chunked translucent shimmering water meshes."""
+        chunks: list[tuple[Entity, float, float]] = []
+        n_div = 4
+        span = 240.0 / n_div
+        sub_n = 29
         up_n = Vec3(0.0, 1.0, 0.0)
+        for cz_i in range(n_div):
+            for cx_i in range(n_div):
+                x0 = -120.0 + cx_i * span
+                x1 = x0 + span
+                z0 = -120.0 + cz_i * span
+                z1 = z0 + span
+                xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
+                zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
+                X, Z = np.meshgrid(xs, zs)
+                Y = sample_terrain_height(X, Z).astype(np.float32)
+                WY = sample_water_level(X, Z).astype(np.float32)
+                _, _, WA = biome_weights(X, Z)
 
-        mesh = Mesh(
-            vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
-            normals=[up_n] * len(verts_flat),
-            colors=[Color(float(c[0]), float(c[1]), float(c[2]), 0.86) for c in cols_flat],
-            mode="triangle",
-            static=True,
-        )
-        return Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+                cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
+                cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
+                wet = cell_min_y < cell_wy + 0.08
+                wj, wi = np.where(wet)
+                if len(wj) == 0:
+                    continue
+
+                wy_v = cell_wy[wj, wi]
+                p00 = np.stack([X[wj, wi], wy_v, Z[wj, wi]], axis=-1)
+                p10 = np.stack([X[wj, wi + 1], wy_v, Z[wj, wi + 1]], axis=-1)
+                p01 = np.stack([X[wj + 1, wi], wy_v, Z[wj + 1, wi]], axis=-1)
+                p11 = np.stack([X[wj + 1, wi + 1], wy_v, Z[wj + 1, wi + 1]], axis=-1)
+
+                t1 = np.stack([p00, p01, p10], axis=1)
+                t2 = np.stack([p10, p01, p11], axis=1)
+                tris = np.concatenate([t1, t2], axis=0)
+
+                par = (((wi + wj) & 1) == 0)
+                par_all = np.concatenate([par, par])
+                wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
+                w_base = np.where(par_all[:, None], np.array([44.0, 192.0, 224.0]), np.array([34.0, 174.0, 208.0]))
+                w_ice = np.where(par_all[:, None], np.array([134.0, 218.0, 248.0]), np.array([114.0, 202.0, 238.0]))
+                tri_rgb = (w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]) / 255.0
+
+                verts_flat = tris.reshape(-1, 3)
+                cols_flat = np.repeat(tri_rgb, 3, axis=0)
+
+                mesh = Mesh(
+                    vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
+                    normals=[up_n] * len(verts_flat),
+                    colors=[Color(float(c[0]), float(c[1]), float(c[2]), 0.86) for c in cols_flat],
+                    mode="triangle",
+                    static=True,
+                )
+                ent = Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+                chunks.append((ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1)))
+        return chunks
 
     def _box(
         self,
@@ -277,8 +359,9 @@ class WorldScene:
         rot_x: float = 0.0,
         rot_z: float = 0.0,
     ) -> Entity:
+        target_parent = parent if parent is not None else self._static_parent(pos[0], pos[2], emissive=emissive)
         return Entity(
-            parent=parent or self.root,
+            parent=target_parent,
             model="cube",
             position=pos,
             scale=scale,
@@ -301,7 +384,7 @@ class WorldScene:
         if by < float(sample_water_level(cx, cz)) + 0.14:
             return
         c_main, c_arm = _CACTUS_PALETTES[palette_idx % len(_CACTUS_PALETTES)]
-        piv = Entity(parent=self.root, position=(cx, by, cz), rotation_y=rot_deg)
+        piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, by, cz), rotation_y=rot_deg)
         self._box((0, 0.85 * sc, 0), (0.30 * sc, 1.70 * sc, 0.30 * sc), c_main, parent=piv)
         self._box((0.32 * sc, 0.92 * sc, 0), (0.38 * sc, 0.22 * sc, 0.24 * sc), c_arm, parent=piv)
         self._box((0.45 * sc, 1.20 * sc, 0), (0.24 * sc, 0.58 * sc, 0.24 * sc), c_main, parent=piv)
@@ -310,7 +393,7 @@ class WorldScene:
             self._box((-0.42 * sc, 0.98 * sc, 0), (0.24 * sc, 0.52 * sc, 0.24 * sc), c_main, parent=piv)
         if bloom_idx >= 0:
             bcol = _BLOSSOM_COLORS[bloom_idx % len(_BLOSSOM_COLORS)]
-            self._box((0, 1.75 * sc, 0), (0.18 * sc, 0.14 * sc, 0.18 * sc), bcol, parent=piv, emissive=True)
+            self._box((cx, by + 1.75 * sc, cz), (0.18 * sc, 0.14 * sc, 0.18 * sc), bcol, rot_y=rot_deg, emissive=True)
         self.data.add_collider(cx, cz, 0.28 * sc)
 
     def _add_desert_shrub(self, sx: float, sz: float, sc: float, variant: int) -> None:
@@ -324,7 +407,7 @@ class WorldScene:
             (72, 134, 96),    # blue-green agave
             (142, 114, 68),   # dry canyon scrub
         ][variant % 4]
-        piv = Entity(parent=self.root, position=(sx, sy, sz), rotation_y=(variant * 37) % 360)
+        piv = Entity(parent=self._static_parent(sx, sz, emissive=False), position=(sx, sy, sz), rotation_y=(variant * 37) % 360)
         Entity(
             parent=piv,
             model=_faceted_ellipsoid_mesh(0.42 * sc, 0.26 * sc, 0.38 * sc, segs=6, rings=3),
@@ -349,7 +432,7 @@ class WorldScene:
             (116, 224, 248),  # alpine frostbells
         ]
         pcol = petal_cols[variant % len(petal_cols)]
-        piv = Entity(parent=self.root, position=(fx, fy, fz))
+        piv = Entity(parent=self._static_parent(fx, fz, emissive=False), position=(fx, fy, fz))
         for k, (ox, oz) in enumerate(((-0.22, -0.14), (0.18, 0.12), (-0.06, 0.24))):
             self._box((ox * sc, 0.10 * sc, oz * sc), (0.06 * sc, 0.20 * sc, 0.06 * sc), (54, 142, 72), parent=piv)
             self._box((ox * sc, 0.22 * sc, oz * sc), (0.14 * sc, 0.10 * sc, 0.14 * sc), pcol, parent=piv)
@@ -373,7 +456,7 @@ class WorldScene:
             c1, c2 = _PINE_PALETTES[palette_idx % len(_PINE_PALETTES)]
             trunk_c = (116, 76, 48) if palette_idx % 2 == 0 else (96, 62, 42)
 
-        piv = Entity(parent=self.root, position=(tx, ty, tz), rotation_y=(palette_idx * 47) % 360)
+        piv = Entity(parent=self._static_parent(tx, tz, emissive=False), position=(tx, ty, tz), rotation_y=(palette_idx * 47) % 360)
         self._box((0, 0.36 * sc, 0), (0.24 * sc, 0.74 * sc, 0.24 * sc), trunk_c, parent=piv)
 
         Entity(
@@ -409,7 +492,7 @@ class WorldScene:
         if ty < float(sample_water_level(tx, tz)) + 0.16:
             return
         c_main, c_hi = _BROADLEAF_PALETTES[palette_idx % len(_BROADLEAF_PALETTES)]
-        piv = Entity(parent=self.root, position=(tx, ty, tz), rotation_y=(palette_idx * 53) % 360)
+        piv = Entity(parent=self._static_parent(tx, tz, emissive=False), position=(tx, ty, tz), rotation_y=(palette_idx * 53) % 360)
         self._box((0, 0.65 * sc, 0), (0.28 * sc, 1.32 * sc, 0.28 * sc), (112, 74, 48), parent=piv)
 
         # Three overlapping faceted foliage puffs for a lush organic crown
@@ -464,7 +547,7 @@ class WorldScene:
             self._box((0, 0.9, 0), (0.10, 0.10, 0.10), (255, 196, 72), parent=piv, emissive=True)
             for _ in range(3)
         ]
-        self._campfire_fx.append((outer_f, inner_f, embers, (fx, fy, fz), phase))
+        self._campfire_fx.append((piv, outer_f, inner_f, embers, (fx, fy, fz), phase))
 
     def spawn_player_camp(self, cx: float, cy: float, cz: float, yaw_deg: float = 0.0) -> tuple[float, float, float]:
         """Build a cozy interactive player-pitched Explorer Camp (A-frame tent, lantern, campfire, log).
@@ -507,12 +590,13 @@ class WorldScene:
         tz_w = cz - math.cos(rad) * 0.55
         self.data.add_collider(tx_w, tz_w, 1.15)
         self.data.add_collider(fx, fz, 0.58)
-        self._player_camp_roots.append(piv)
+        self._player_camp_roots.append((piv, cx, cz))
         return fx, fy, fz
 
     def _add_cabin(self, cx: float, cz: float, rot_deg: float = 0.0) -> None:
         cy = float(sample_terrain_height(cx, cz))
-        piv = Entity(parent=self.root, position=(cx, cy, cz), rotation_y=rot_deg)
+        piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz), rotation_y=rot_deg)
+        piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz), rotation_y=rot_deg)
         self._box((0, 0.05, 0), (2.55, 0.10, 2.25), (74, 80, 92), parent=piv)
         self._box((0, 0.74, 0), (2.15, 1.32, 1.80), (144, 94, 58), parent=piv)
         self._box((0, 1.50, 0), (2.50, 0.24, 2.15), (98, 66, 48), parent=piv)
@@ -520,34 +604,28 @@ class WorldScene:
         self._box((0, 1.96, 0), (1.68, 0.22, 0.96), (124, 86, 62), parent=piv)
         self._box((0.65, 1.98, 0.35), (0.36, 0.86, 0.36), (108, 114, 126), parent=piv)
         self._box((-0.38, 0.52, -0.92), (0.46, 0.84, 0.08), (86, 52, 34), parent=piv)
-        self._box((0.44, 0.80, -0.92), (0.44, 0.42, 0.08), (255, 206, 86), parent=piv, emissive=True)
-        self._box((1.09, 0.80, 0.0), (0.08, 0.44, 0.48), (255, 206, 86), parent=piv, emissive=True)
+        self._box((0.44, 0.80, -0.92), (0.44, 0.42, 0.08), (255, 206, 86), parent=piv_u, emissive=True)
+        self._box((1.09, 0.80, 0.0), (0.08, 0.44, 0.48), (255, 206, 86), parent=piv_u, emissive=True)
 
     def _add_cumulus_cloud(self, cx: float, cy: float, cz: float, sc: float, speed: float, seed_i: int) -> None:
-        """Build a sculpted multi-puff low-poly cumulus cloud with distinct crown & underbelly puffs."""
+        """Build a batched 2-draw-call sculpted multi-puff cumulus cloud (upper crown + underbelly)."""
         piv = Entity(parent=self.root, position=(cx, cy, cz), rotation_y=(seed_i * 29) % 360)
-        up_puffs: list[Entity] = []
-        under_puffs: list[Entity] = []
+        under_batch = Entity(parent=piv)
+        up_batch = Entity(parent=piv)
 
-        # Wide misty flat-ish cloud base puffs
         base_specs = [
             (-1.9, -0.35, 0.1, 2.2, 0.68, 1.55),
             (0.0, -0.40, -0.1, 2.7, 0.72, 1.75),
             (2.0, -0.32, 0.2, 2.1, 0.65, 1.45),
         ]
         for px, py, pz, rx, ry, rz in base_specs:
-            ent = Entity(
-                parent=piv,
-                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=8, rings=4),
+            Entity(
+                parent=under_batch,
+                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=7, rings=3),
                 position=(px * sc, py * sc, pz * sc),
-                color=color.rgba32(214, 212, 224, 224),
-                shader=unlit_shader,
-                unlit=True,
-                double_sided=True,
+                color=color.white,
             )
-            under_puffs.append(ent)
 
-        # Towering sunlit cumulus crown domes
         top_specs = [
             (-1.4, 0.32, -0.1, 1.55, 1.05, 1.25),
             (0.25, 0.68, 0.1, 1.85, 1.38, 1.45),
@@ -555,18 +633,19 @@ class WorldScene:
             (-0.35, 0.24, 0.75, 1.35, 0.85, 1.05),
         ]
         for px, py, pz, rx, ry, rz in top_specs:
-            ent = Entity(
-                parent=piv,
-                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=8, rings=4),
+            Entity(
+                parent=up_batch,
+                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=7, rings=3),
                 position=(px * sc, py * sc, pz * sc),
-                color=color.rgba32(248, 244, 246, 232),
-                shader=unlit_shader,
-                unlit=True,
-                double_sided=True,
+                color=color.white,
             )
-            up_puffs.append(ent)
 
-        self._clouds.append((piv, speed, up_puffs, under_puffs))
+        _batch_static_bucket(under_batch, emissive=True)
+        _batch_static_bucket(up_batch, emissive=True)
+        under_batch.color = color.rgba32(214, 212, 224, 224)
+        up_batch.color = color.rgba32(248, 244, 246, 232)
+
+        self._clouds.append((piv, speed, up_batch, under_batch))
 
     def _populate_props(self) -> None:
         # =====================================================================
@@ -590,7 +669,7 @@ class WorldScene:
         # Towering Sandstone Arch (z = 12.0)
         ax, az = 0.6, 12.0
         ay = float(sample_terrain_height(ax, az)) - 0.45
-        arch_piv = Entity(parent=self.root, position=(ax, ay, az), rotation_y=6)
+        arch_piv = Entity(parent=self._static_parent(ax, az, emissive=False), position=(ax, ay, az), rotation_y=6)
         self._box((-2.2, 1.80, 0), (1.08, 3.9, 1.18), (192, 92, 60), parent=arch_piv)
         self._box((2.2, 1.80, 0), (1.08, 3.9, 1.18), (192, 92, 60), parent=arch_piv)
         self._box((0, 3.82, 0), (5.8, 0.92, 1.24), (224, 118, 74), parent=arch_piv)
@@ -778,7 +857,9 @@ class WorldScene:
         """Build the Petra / Indiana Jones-styled Sunken Sun Tomb entrance carved into Red-Rock Mesa."""
         tx, tz = TOMB_EXTERIOR_CENTER
         ty = float(sample_terrain_height(tx, tz - 1.8)) - 0.12
-        piv = Entity(parent=self.root, position=(tx, ty, tz))
+        piv = Entity(parent=self._static_parent(tx, tz, emissive=False), position=(tx, ty, tz))
+        piv_u = Entity(parent=self._static_parent(tx, tz, emissive=True), position=(tx, ty, tz))
+        self._tomb_flame_root.position = (tx, ty, tz)
 
         rock_red = (168, 78, 56)
         sand_dark = (146, 96, 62)
@@ -809,20 +890,20 @@ class WorldScene:
         self._box((0.0, 5.85, -0.95), (6.8, 0.78, 1.6), sand_mid, parent=piv)
         self._box((0.0, 6.55, -0.85), (4.6, 0.72, 1.4), sand_light, parent=piv)
         # Golden Sun-Disk emblem above the portal
-        self._box((0.0, 5.85, -1.80), (1.35, 1.35, 0.22), gold_carved, rot_z=45, parent=piv, emissive=True)
+        self._box((0.0, 5.85, -1.80), (1.35, 1.35, 0.22), gold_carved, rot_z=45, parent=piv_u, emissive=True)
         self._box((0.0, 5.85, -1.86), (0.64, 0.64, 0.24), sand_dark, parent=piv)
-        self._box((0.0, 5.85, -1.90), (0.34, 0.34, 0.26), (255, 234, 128), parent=piv, emissive=True)
+        self._box((0.0, 5.85, -1.90), (0.34, 0.34, 0.26), (255, 234, 128), parent=piv_u, emissive=True)
 
         # Deep shadowed temple doorway & faint warm interior torchlight beckoning from within
-        self._box((0.0, 2.20, -0.78), (2.5, 4.0, 0.50), (18, 12, 14), parent=piv, emissive=True)
-        self._box((0.0, 1.85, -0.52), (1.7, 2.8, 0.16), (92, 46, 22), parent=piv, emissive=True)
+        self._box((0.0, 2.20, -0.78), (2.5, 4.0, 0.50), (18, 12, 14), parent=piv_u, emissive=True)
+        self._box((0.0, 1.85, -0.52), (1.7, 2.8, 0.16), (92, 46, 22), parent=piv_u, emissive=True)
 
         # Twin stone entrance braziers with flickering fire
         for idx, bx in enumerate((-2.35, 2.35)):
             self._box((bx, 0.62, -2.35), (0.86, 1.18, 0.86), sand_dark, parent=piv)
             self._box((bx, 1.32, -2.35), (1.06, 0.24, 1.06), (78, 60, 48), parent=piv)
-            outer = self._box((bx, 1.72, -2.35), (0.42, 0.56, 0.42), (255, 138, 36), parent=piv, emissive=True)
-            inner = self._box((bx, 1.78, -2.35), (0.24, 0.36, 0.24), (255, 232, 124), parent=piv, emissive=True)
+            outer = self._box((bx, 1.72, -2.35), (0.42, 0.56, 0.42), (255, 138, 36), parent=self._tomb_flame_root, emissive=True)
+            inner = self._box((bx, 1.78, -2.35), (0.24, 0.36, 0.24), (255, 232, 124), parent=self._tomb_flame_root, emissive=True)
             self._tomb_flames.append((outer, inner, idx * 2.1))
 
     def _build_ambient_effects(self) -> None:
@@ -836,14 +917,14 @@ class WorldScene:
             spd = 0.35 + (idx % 5) * 0.08
             self._add_cumulus_cloud(cx, cy, cz, sc=sc, speed=spd, seed_i=idx)
 
-        # Drifting blocky snowflakes across Alpine Peaks
+        # Drifting blocky snowflakes across Alpine Peaks (parented to self._snow_root so culled outside Alpine!)
         ax, az = ALPINE_CENTER
-        for _ in range(44):
+        for _ in range(36):
             sx = float(rng.uniform(ax - 24.0, ax + 26.0))
             sz = float(rng.uniform(az - 22.0, az + 24.0))
             ph = float(rng.uniform(0.0, 10.0))
             fl = Entity(
-                parent=self.root,
+                parent=self._snow_root,
                 model="cube",
                 position=(sx, 6.0, sz),
                 scale=0.11,
@@ -859,26 +940,60 @@ class WorldScene:
         time_s: float,
         sky: SkyState | None = None,
         mining_session: MiningSession | None = None,
+        player_pos: tuple[float, float] = (0.0, 0.0),
     ) -> None:
-        self.water_entity.y = self._water_base_y + math.sin(time_s * 1.9) * 0.025
+        px, pz = player_pos
+        prop_r2 = CHUNK_VIEW_RADIUS * CHUNK_VIEW_RADIUS
+        terr_r2 = TERRAIN_VIEW_RADIUS * TERRAIN_VIEW_RADIUS
 
-        for outer_f, inner_f, ph in self._tomb_flames:
-            f1 = 0.86 + 0.22 * math.sin(time_s * 10.2 + ph)
-            f2 = 0.84 + 0.24 * math.cos(time_s * 12.8 + ph)
-            outer_f.scale_y = 0.56 * f1
-            outer_f.rotation_y = time_s * 60.0 + ph * 18.0
-            inner_f.scale_y = 0.36 * f2
-            inner_f.rotation_y = -time_s * 82.0
+        # 1. Stream active biome/region chunks only (distant biomes cost 0 draw calls!)
+        for ent, cx, cz in self._terrain_chunks:
+            _set_enabled(ent, ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2)
 
+        wy_off = math.sin(time_s * 1.9) * 0.025
+        for ent, cx, cz in self._water_chunks:
+            vis = ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2
+            _set_enabled(ent, vis)
+            if vis:
+                ent.y = wy_off
+
+        for chunk_root, _, _, cx, cz in self._prop_chunks.values():
+            _set_enabled(chunk_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= prop_r2)
+
+        for camp_root, cx, cz in self._player_camp_roots:
+            _set_enabled(camp_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= (82.0 * 82.0))
+
+        # 2. Cull & animate Tomb exterior braziers
+        tomb_near = ((TOMB_EXTERIOR_CENTER[0] - px) ** 2 + (TOMB_EXTERIOR_CENTER[1] - pz) ** 2) <= prop_r2
+        _set_enabled(self._tomb_flame_root, tomb_near)
+        if tomb_near:
+            for outer_f, inner_f, ph in self._tomb_flames:
+                f1 = 0.86 + 0.22 * math.sin(time_s * 10.2 + ph)
+                f2 = 0.84 + 0.24 * math.cos(time_s * 12.8 + ph)
+                outer_f.scale_y = 0.56 * f1
+                outer_f.rotation_y = time_s * 60.0 + ph * 18.0
+                inner_f.scale_y = 0.36 * f2
+                inner_f.rotation_y = -time_s * 82.0
+
+        # 3. Cull & sync Ore Deposits
         strike_dep = (
             mining_session.target_deposit
             if (mining_session is not None and mining_session.state == MiningSession.STRIKE)
             else None
         )
         for ovis in self._ore_visuals:
-            ovis.sync(time_s, is_striking_target=(ovis.deposit is strike_dep))
+            dep = ovis.deposit
+            near = ((dep.x - px) ** 2 + (dep.z - pz) ** 2) <= prop_r2
+            _set_enabled(ovis.root, near)
+            if near:
+                ovis.sync(time_s, is_striking_target=(dep is strike_dep))
 
-        for outer_f, inner_f, embers, _, ph in self._campfire_fx:
+        # 4. Cull & animate Campfires
+        for piv, outer_f, inner_f, embers, (fx, _, fz), ph in self._campfire_fx:
+            near = ((fx - px) ** 2 + (fz - pz) ** 2) <= prop_r2
+            _set_enabled(piv, near)
+            if not near:
+                continue
             f1 = 0.88 + 0.18 * math.sin(time_s * 9.5 + ph)
             f2 = 0.88 + 0.22 * math.cos(time_s * 12.2 + ph)
             outer_f.scale_y = 0.52 * f1
@@ -895,34 +1010,38 @@ class WorldScene:
                     0.22 * math.cos(time_s * 2.7 + i * 1.8),
                 )
 
-        # Compute atmospheric tint for cumulus crowns & underbellies (blush peach at sunset, indigo at night!)
-        if sky is not None:
-            if sky.phase_name in ("SUNSET", "DAWN"):
+        # 5. Drift batched cumulus clouds (only re-tint when sky phase actually changes!)
+        phase = sky.phase_name if sky is not None else "DEFAULT"
+        tint_dirty = phase != self._last_cloud_phase
+        if tint_dirty:
+            self._last_cloud_phase = phase
+            if phase in ("SUNSET", "DAWN"):
                 top_c = color.rgba32(255, 212, 168, 232)
                 bot_c = color.rgba32(176, 108, 134, 224)
-            elif sky.phase_name == "NIGHT":
+            elif phase == "NIGHT":
                 top_c = color.rgba32(118, 136, 178, 200)
                 bot_c = color.rgba32(58, 70, 108, 192)
             else:
                 top_c = color.rgba32(252, 252, 255, 236)
                 bot_c = color.rgba32(198, 214, 234, 226)
-        else:
-            top_c = color.rgba32(248, 244, 246, 232)
-            bot_c = color.rgba32(204, 204, 218, 224)
 
-        for cl, spd, up_puffs, under_puffs in self._clouds:
+        for cl, spd, up_batch, under_batch in self._clouds:
             cl.x += spd * dt
             if cl.x > 130.0:
                 cl.x = -130.0
-            for p in up_puffs:
-                p.color = top_c
-            for p in under_puffs:
-                p.color = bot_c
+            _set_enabled(cl, ((cl.x - px) ** 2 + (cl.z - pz) ** 2) <= (125.0 * 125.0))
+            if tint_dirty:
+                up_batch.color = top_c
+                under_batch.color = bot_c
 
-        for fl, bx, bz, ph in self._snowflakes:
-            fall = ((time_s * 0.28 + ph) % 1.0)
-            fl.position = (
-                bx + math.sin(time_s * 1.4 + ph) * 0.7,
-                10.5 * (1.0 - fall) - 0.5,
-                bz + math.cos(time_s * 1.1 + ph) * 0.6,
-            )
+        # 6. Enable & animate Alpine Snowflakes ONLY when near Alpine Peaks!
+        near_alpine = ((ALPINE_CENTER[0] - px) ** 2 + (ALPINE_CENTER[1] - pz) ** 2) <= (60.0 * 60.0)
+        _set_enabled(self._snow_root, near_alpine)
+        if near_alpine:
+            for fl, bx, bz, ph in self._snowflakes:
+                fall = (time_s * 0.28 + ph) % 1.0
+                fl.position = (
+                    bx + math.sin(time_s * 1.4 + ph) * 0.7,
+                    10.5 * (1.0 - fall) - 0.5,
+                    bz + math.cos(time_s * 1.1 + ph) * 0.6,
+                )

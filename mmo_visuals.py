@@ -334,11 +334,32 @@ class MMOVisuals:
         self.chat_root.enabled = self.show_chat_box and self.ui_root.enabled
         return self.show_chat_box
 
-    def update(self, time_s: float, ui_visible: bool) -> None:
-        self.ui_root.enabled = ui_visible
-        self.chat_root.enabled = ui_visible and self.show_chat_box
+    def update(self, time_s: float, ui_visible: bool, player_pos: tuple[float, float] | None = None) -> None:
+        if self.ui_root.enabled != ui_visible:
+            self.ui_root.enabled = ui_visible
+        show_chat = ui_visible and self.show_chat_box
+        if self.chat_root.enabled != show_chat:
+            self.chat_root.enabled = show_chat
 
+        px, pz = player_pos if player_pos is not None else (0.0, 0.0)
         for w in self.wanderers:
+            if player_pos is not None:
+                dx = w.sp.x - px
+                dz = w.sp.z - pz
+                in_range = (dx * dx + dz * dz) <= (62.0 * 62.0)
+                if not in_range:
+                    if w.root.enabled:
+                        w.root.enabled = False
+                        w.shadow.enabled = False
+                        w.fish_root.enabled = False
+                        w.name_bg.enabled = False
+                        w.name_text.enabled = False
+                        w.bubble_bg.enabled = False
+                        w.bubble_text.enabled = False
+                    continue
+                if not w.root.enabled:
+                    w.root.enabled = True
+                    w.shadow.enabled = True
             w.update(time_s, self.sim.elapsed, show_ui=ui_visible)
 
         if self.chat_root.enabled:
