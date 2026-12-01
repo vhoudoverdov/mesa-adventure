@@ -8,6 +8,7 @@ from pathlib import Path
 
 import atmosphere
 from atmosphere import sample_sky_state
+from combat import CombatController, Monster, ShortSword, Skeleton, Weapon, spawn_monster
 from fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
 from mining import (
     DEPOSIT_TYPES,
@@ -285,6 +286,67 @@ class TestMesaUrsinaCore(unittest.TestCase):
     def test_crisp_hd_only_no_pixel_presets(self) -> None:
         self.assertFalse(hasattr(atmosphere, "PIXEL_MODES"))
         self.assertFalse(hasattr(atmosphere, "create_retro_pixel_shader"))
+
+    def test_weapons_monsters_passive_aggressive_and_combat_kill(self) -> None:
+        # Abstract Weapon & ShortSword damage range [1, 5] + arc contact check
+        sword = ShortSword()
+        self.assertIsInstance(sword, Weapon)
+        rng = random.Random(99)
+        rolls = {sword.roll_damage(rng) for _ in range(120)}
+        self.assertEqual(rolls, {1, 2, 3, 4, 5})
+        self.assertTrue(sword.can_hit(0.0, 0.0, 0.0, 0.0, 2.0))       # directly ahead (+Z)
+        self.assertFalse(sword.can_hit(0.0, 0.0, 0.0, 0.0, -2.2))     # behind explorer
+        self.assertFalse(sword.can_hit(0.0, 0.0, 0.0, 0.0, 8.0))      # out of reach
+
+        # Passive Skeleton ignores player standing nearby until provoked
+        passive_sk = spawn_monster("skeleton", "test_passive", 12.0, -4.0, temperament="passive", seed=1)
+        self.assertIsInstance(passive_sk, Monster)
+        self.assertIsInstance(passive_sk, Skeleton)
+        self.assertEqual(passive_sk.max_hp, 5)
+        self.assertEqual(passive_sk.hp, 5)
+
+        dmg_from_passive = passive_sk.update_ai(0.05, 12.0, -5.0, self.world)
+        self.assertFalse(passive_sk.engaged)
+        self.assertEqual(dmg_from_passive, 0)
+
+        # Aggressive Skeleton engages immediately when player enters sight range
+        aggro_sk = spawn_monster("skeleton", "test_aggro", 12.0, -4.0, temperament="aggressive", seed=2)
+        aggro_sk.update_ai(0.05, 12.0, -8.0, self.world)
+        self.assertTrue(aggro_sk.engaged)
+
+        # CombatController swings Short Sword, provokes passive Skeleton, and kills it when HP hits 0
+        combat = CombatController(weapon=sword)
+        killed = False
+        for _ in range(10):
+            combat.cooldown_timer = 0.0
+            evs = combat.try_attack(
+                passive_sk.x,
+                passive_sk.y,
+                passive_sk.z - 1.4,
+                0.0,
+                [passive_sk],
+                rng=rng,
+            )
+            self.assertTrue(any(e.kind in ("hit", "kill") for e in evs))
+            self.assertTrue(passive_sk.engaged)
+            if any(e.kind == "kill" for e in evs):
+                killed = True
+                break
+        self.assertTrue(killed)
+        self.assertFalse(passive_sk.alive)
+        self.assertEqual(passive_sk.hp, 0)
+        self.assertEqual(combat.total_defeated, 1)
+
+        # Death topple timer cleanly marks defeated monster as removed
+        for _ in range(30):
+            passive_sk.update_ai(0.05, 0.0, 0.0, self.world)
+        self.assertTrue(passive_sk.removed)
+
+        # Overworld & Tomb rooms contain Skeleton spawns (while Room 0 stays safe)
+        self.assertGreaterEqual(len(self.world.monsters), 2)
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        self.assertEqual(len(dungeon.get_room(0).monsters), 0)
+        self.assertGreaterEqual(sum(len(r.monsters) for r in dungeon.rooms), 15)
 
 
 if __name__ == "__main__":

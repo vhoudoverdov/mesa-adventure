@@ -17,6 +17,8 @@ from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_
 
 from atmosphere import AtmosphereController
 from catch_book import CatchBookUI
+from combat import CombatController
+from combat_visuals import CombatVisualManager
 from fishing import FISH_CATALOG, FishingSession, find_cast_target
 from fishing_visuals import FishingVisuals
 from mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
@@ -55,6 +57,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   W / A / S / D          Walk / roam relative to camera
   Shift                  Sprint
   Space                  Jump (or Reel In / Strike Ore during a window!)
+  LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg)
   F                      Contextual Action: Fish / Mine Ore / Enter or Exit Tomb
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
   C                      Open Catch Book (3D Fishing & Mining journal)
@@ -112,11 +115,13 @@ class MesaUrsinaApp:
         self.cam_rig = CameraRig(yaw_deg=spot.cam_yaw_deg, mode=args.camera)
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
 
-        # 3. Modular Professions (Fishing + Mining) + 3D Catch Book + Simulated MMO Commons
+        # 3. Modular Professions (Fishing + Mining) + Combat + 3D Catch Book + Simulated MMO Commons
         self.fishing = FishingSession()
         self.fishing_vis = FishingVisuals()
         self.mining = MiningSession()
         self.mining_vis = MiningVisuals()
+        self.combat = CombatController()
+        self.combat_vis = CombatVisualManager()
         self.catch_book = CatchBookUI(self.profile)
         self.mmo = MMOSimulator(self.world_data)
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -155,6 +160,10 @@ class MesaUrsinaApp:
         return self.tomb_scene.active_spec.ore_deposits if self.current_zone == "tomb" else self.world_data.ore_deposits
 
     @property
+    def active_monsters(self):
+        return self.tomb_scene.active_spec.monsters if self.current_zone == "tomb" else self.world_data.monsters
+
+    @property
     def is_profession_busy(self) -> bool:
         return self.fishing.is_active or self.mining.is_active
 
@@ -170,7 +179,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump/Action  [F] Fish / Mine / Tomb  [B] Camp  [C] Catch Book  [Y] Wave  [M] Chat  [V] Cam  [1-3] Biome  [N/T] Sky",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [B] Camp  [C] Catch Book  [Y] Wave  [M] Chat  [V] Cam  [1-3] Biome",
                 position=(-0.86, -0.460),
                 scale=0.69,
                 color=color.rgb32(176, 188, 206),
@@ -225,6 +234,7 @@ class MesaUrsinaApp:
     def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
         """Swap active tomb chamber geometry, teleport explorer to matching doorway, and update compass HUD."""
         self.mining.cancel()
+        self.combat_vis.clear_popups()
         room_world = self.tomb_scene.load_room(room_id)
         spec = self.tomb_scene.active_spec
 
@@ -263,6 +273,7 @@ class MesaUrsinaApp:
     def exit_tomb(self) -> None:
         """Return cleanly from the Sunken Sun Tomb back to the Red-Rock Mesa exterior doorway."""
         self.mining.cancel()
+        self.combat_vis.clear_popups()
         self.current_zone = "overworld"
 
         self.tomb_scene.set_active(False)
@@ -299,9 +310,13 @@ class MesaUrsinaApp:
             self.hud_root.enabled = self.show_hud
             self.atmo.set_outdoor_enabled(self.current_zone == "overworld")
             self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
+            self.combat_vis.world_root.enabled = True
+            self.combat_vis.set_ui_visible(self.show_hud)
         else:
             self.hud_root.enabled = False
             self.mmo_vis.set_visible(False)
+            self.combat_vis.world_root.enabled = False
+            self.combat_vis.set_ui_visible(False)
             self.atmo.apply_studio_lighting()
             self.catch_book.open_book()
 
@@ -361,6 +376,25 @@ class MesaUrsinaApp:
                 )
             elif msg:
                 self.set_toast(msg, 2.2)
+
+    def _handle_attack_button(self) -> None:
+        """Swing the explorer's currently equipped weapon (Short Sword) at enemies in front."""
+        if self.fishing.is_active:
+            self.fishing.cancel()
+        if self.mining.is_active:
+            self.mining.cancel()
+
+        events = self.combat.try_attack(
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            self.player.facing_deg,
+            self.active_monsters,
+        )
+        self.combat_vis.trigger_events(events)
+        for ev in events:
+            if ev.kind in ("hit", "kill") and ev.message:
+                self.set_toast(ev.message, 2.2)
 
     def _handle_contextual_action(self) -> None:
         """Execute [F] contextually: active reel/strike -> Tomb doorway -> Ore deposit -> Water."""
@@ -496,6 +530,8 @@ class MesaUrsinaApp:
 
         if key == "f":
             self._handle_contextual_action()
+        elif key in ("j", "left mouse down"):
+            self._handle_attack_button()
         elif key == "b":
             self.try_pitch_camp()
         elif key == "y":
@@ -631,6 +667,40 @@ class MesaUrsinaApp:
             self.cam_rig.update(dt, self.player, self.active_world, allow_input=True)
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
+
+            combat_events = self.combat.update(
+                dt,
+                self.player.x,
+                self.player.y,
+                self.player.z,
+                self.active_monsters,
+                self.active_world,
+            )
+            self.combat_vis.trigger_events(combat_events)
+            for ev in combat_events:
+                if ev.kind == "player_ko":
+                    if self.current_zone == "tomb":
+                        self._transition_tomb_room(0, entry_dir="S")
+                    else:
+                        spot = FAST_TRAVEL_SPOTS["mesa"]
+                        self.player.teleport(spot.x, spot.z, spot.facing_deg)
+                        self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+                    self.set_toast(ev.message, 3.2)
+                elif ev.kind == "player_hurt":
+                    self.set_toast(ev.message, 1.8)
+
+            self.combat_vis.update(
+                dt,
+                self.elapsed,
+                self.combat,
+                self.active_monsters,
+                self.player.x,
+                self.player.y,
+                self.player.z,
+                self.player.facing_deg,
+                show_sword=(not self.is_profession_busy and self.cam_rig.mode != "first_person"),
+                show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
+            )
             self._check_landmarks()
 
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
@@ -667,11 +737,11 @@ class MesaUrsinaApp:
                     if self.current_zone == "tomb"
                     else f"{clk} {sky.phase_name} ({spd_lbl})"
                 )
+                w = self.combat.weapon
                 new_top = (
                     f"mesa-adventure  |  {zone_lbl}  |  {time_part}  "
-                    f"|  FISH LV.{fish_prof.level} ({fish_found}/{len(FISH_CATALOG)})  "
-                    f"|  MINE LV.{mine_prof.level} ({mine_found}/{len(MINERAL_CATALOG)})  "
-                    f"|  LANDMARKS {len(self.profile.discovered_landmarks)}/{len(self.world_data.landmarks)}  "
+                    f"|  HP {self.combat.hp}/{self.combat.max_hp}  |  {w.name.upper()} ({w.min_damage}-{w.max_damage})  "
+                    f"|  FISH LV.{fish_prof.level}  |  MINE LV.{mine_prof.level}  "
                     f"|  {self.fps_ema:4.0f} FPS"
                 )
                 if self.top_text.text != new_top:
