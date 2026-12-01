@@ -273,7 +273,7 @@ class TombBlockMiniMap:
                 tgt = dungeon.get_room(tid)
                 door_parts.append(f"{d}:#{tid + 1:02d}" if tgt.visited else f"{d}:?")
 
-        foot_s = f"#{spec.room_id + 1:02d} ({spec.grid_x:+d},{spec.grid_z:+d}) {spec.name[:20]}\nDOORS: {' '.join(door_parts)}"
+        foot_s = f"#{spec.room_id + 1:02d} {spec.name[:24]}\nDOORS: {' '.join(door_parts)}"
         if self._footer.text != foot_s:
             self._footer.text = foot_s
 

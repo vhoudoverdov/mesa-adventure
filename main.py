@@ -21,7 +21,7 @@ from combat import CombatController
 from combat_visuals import CombatVisualManager
 from fishing import FISH_CATALOG, FishingSession, find_cast_target
 from fishing_visuals import FishingVisuals
-from map_ui import FullMapOverlay, TombBlockMiniMap, format_overworld_coords, format_tomb_coords
+from map_ui import FullMapOverlay, TombBlockMiniMap
 from mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from mining_visuals import MiningVisuals
 from mmo_sim import MMOSimulator
@@ -191,13 +191,9 @@ class MesaUrsinaApp:
             30,
         )
 
-        # Top-left live Coordinate Readout pill (for spatial orientation & exact bug coordinates!)
-        self.coord_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(-0.58, 0.422), scale=(0.60, 0.036), color=color.rgba32(14, 18, 28, 214)), 12)
-        self.coord_text = _ui_layer(Text(parent=self.hud_root, text="", position=(-0.865, 0.431), scale=0.62, color=color.rgb32(174, 218, 246), use_tags=False), 30)
-
-        # Center-top Toast / Active Fishing / Active Mining Banner (strictly below coord pill -> zero overlap!)
-        self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.368), scale=(1.08, 0.054), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
-        self.banner_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0, 0.368), scale=0.90, color=color.rgb32(255, 224, 118), use_tags=False, enabled=False), 34)
+        # Center-top Toast / Active Fishing / Active Mining Banner
+        self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.39), scale=(1.08, 0.058), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
+        self.banner_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0, 0.39), scale=0.92, color=color.rgb32(255, 224, 118), use_tags=False, enabled=False), 34)
 
         # Bottom-right contextual proximity hint pill (Fish / Mine Ore / Enter or Exit Tomb / Tomb Door)
         self.hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.64, -0.40), scale=(0.48, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
@@ -782,24 +778,6 @@ class MesaUrsinaApp:
                 )
                 if self.top_text.text != new_top:
                     self.top_text.text = new_top
-
-                if self.current_zone == "tomb":
-                    new_coord = format_tomb_coords(
-                        self.tomb_scene.active_spec,
-                        self.player.x,
-                        self.player.y,
-                        self.player.z,
-                        self.tomb_dungeon.seed,
-                    )
-                else:
-                    new_coord = format_overworld_coords(
-                        self.player.x,
-                        self.player.y,
-                        self.player.z,
-                        self.player.facing_deg,
-                    )
-                if self.coord_text.text != new_coord:
-                    self.coord_text.text = new_coord
 
             show_tomb_map = self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open
             self.tomb_minimap.set_visible(show_tomb_map)
