@@ -533,6 +533,9 @@ class CombatVisualManager:
         )
 
         # Impact sparks on sword contact
+        self._sword_in_camera: bool = False
+        self._fp_swing_t: float | None = None
+        self._was_swinging: bool = False
         self._sparks = [
             Entity(
                 parent=self.world_root,
@@ -554,6 +557,12 @@ class CombatVisualManager:
 
     def set_ui_visible(self, vis: bool) -> None:
         _set_enabled(self.ui_root, vis)
+
+    def set_world_visible(self, vis: bool) -> None:
+        """Toggle all 3D combat visuals, including the camera-parented first-person weapon."""
+        _set_enabled(self.world_root, vis)
+        if not vis:
+            _set_enabled(self.sword_pivot, False)
 
     def clear_monsters(self) -> None:
         for vis in self._monster_visuals.values():
@@ -601,6 +610,86 @@ class CombatVisualManager:
                 )
                 self._popups.append(_DamagePopup(text_entity=t, world_pos=Vec3(ev.x, ev.y + 0.35, ev.z)))
 
+    def _update_third_person_sword(
+        self,
+        time_s: float,
+        combat: CombatController,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+    ) -> None:
+        rad = math.radians(facing_deg)
+        right_x, right_z = math.cos(rad), -math.sin(rad)
+        fwd_x, fwd_z = math.sin(rad), math.cos(rad)
+        if combat.is_swinging:
+            prog = combat.swing_progress
+            # Crisp 160-degree horizontal-diagonal slash across the explorer's front!
+            sweep_yaw = -78.0 + 162.0 * (1.0 - (1.0 - prog) ** 2)
+            self.sword_pivot.position = Vec3(
+                px + right_x * 0.28 + fwd_x * 0.38,
+                py + 0.92,
+                pz + right_z * 0.28 + fwd_z * 0.38,
+            )
+            self.sword_pivot.rotation = (8.0 - 18.0 * prog, facing_deg + sweep_yaw, 18.0)
+            _set_enabled(self.slash_arc, True)
+        else:
+            # Carried casually at right hand, pointing gently forward-down
+            bob = math.sin(time_s * 3.0) * 0.03
+            self.sword_pivot.position = Vec3(
+                px + right_x * 0.42 + fwd_x * 0.16,
+                py + 0.72 + bob,
+                pz + right_z * 0.42 + fwd_z * 0.16,
+            )
+            self.sword_pivot.rotation = (34.0, facing_deg + 10.0, 0.0)
+            _set_enabled(self.slash_arc, False)
+
+    def _update_first_person_sword(self, dt: float, time_s: float, combat: CombatController) -> None:
+        """Render the sword as a camera-attached viewmodel with a stretched, view-filling swing.
+
+        The gameplay swing (`weapon.swing_duration`) is far too brief to read in first person, so the
+        animation is slowed visually by `weapon.first_person_swing_scale` and swept across the screen.
+        Hit detection is unaffected; it still uses the weapon's real swing timing.
+        """
+        if not self._sword_in_camera:
+            self.sword_pivot.parent = camera
+            self._sword_in_camera = True
+
+        weapon = combat.weapon
+        if combat.is_swinging and not self._was_swinging:
+            self._fp_swing_t = 0.0
+        self._was_swinging = combat.is_swinging
+
+        swing_w = 0.0
+        q = 0.0
+        if self._fp_swing_t is not None:
+            self._fp_swing_t += dt
+            dur = weapon.swing_duration * weapon.first_person_swing_scale
+            p = self._fp_swing_t / max(1e-4, dur)
+            if p >= 1.0:
+                self._fp_swing_t = None
+            else:
+                q = 1.0 - (1.0 - p) ** 2  # same ease-out as the third-person slash
+                # Blend in from the resting pose, then back out again so there's no pop
+                swing_w = max(0.0, min(1.0, p / 0.18, (1.0 - p) / 0.25))
+
+        # Resting pose: blade raised at the lower right of the view
+        bob = math.sin(time_s * 2.6) * 0.012
+        idle = (0.50, -0.52 + bob, 0.88, -52.0, -12.0, 12.0)
+        # Slash pose: wind up high on the right, chop diagonally down across to the left
+        sw = (
+            0.55 - 0.85 * q,
+            -0.38 - 0.16 * q,
+            0.86 + 0.07 * math.sin(math.pi * q),
+            -58.0 + 46.0 * q,
+            52.0 - 108.0 * q,
+            30.0 - 54.0 * q,
+        )
+        pose = [i + (s - i) * swing_w for i, s in zip(idle, sw)]
+        self.sword_pivot.position = Vec3(pose[0], pose[1], pose[2])
+        self.sword_pivot.rotation = (pose[3], pose[4], pose[5])
+        _set_enabled(self.slash_arc, self._fp_swing_t is not None and swing_w > 0.35)
+
     def update(
         self,
         dt: float,
@@ -613,6 +702,7 @@ class CombatVisualManager:
         facing_deg: float,
         show_sword: bool = True,
         show_ui: bool = True,
+        first_person: bool = False,
     ) -> None:
         # 1. Sync active zone monster visuals (spawn new / remove stale)
         active_ids = {m.id for m in monsters if not m.removed}
@@ -631,30 +721,15 @@ class CombatVisualManager:
         # 2. Update Player's 3D Short Sword & Slash Arc
         _set_enabled(self.sword_pivot, show_sword)
         if show_sword:
-            rad = math.radians(facing_deg)
-            right_x, right_z = math.cos(rad), -math.sin(rad)
-            fwd_x, fwd_z = math.sin(rad), math.cos(rad)
-            if combat.is_swinging:
-                prog = combat.swing_progress
-                # Crisp 160-degree horizontal-diagonal slash across the explorer's front!
-                sweep_yaw = -78.0 + 162.0 * (1.0 - (1.0 - prog) ** 2)
-                self.sword_pivot.position = Vec3(
-                    px + right_x * 0.28 + fwd_x * 0.38,
-                    py + 0.92,
-                    pz + right_z * 0.28 + fwd_z * 0.38,
-                )
-                self.sword_pivot.rotation = (8.0 - 18.0 * prog, facing_deg + sweep_yaw, 18.0)
-                _set_enabled(self.slash_arc, True)
+            if first_person:
+                self._update_first_person_sword(dt, time_s, combat)
             else:
-                # Carried casually at right hand, pointing gently forward-down
-                bob = math.sin(time_s * 3.0) * 0.03
-                self.sword_pivot.position = Vec3(
-                    px + right_x * 0.42 + fwd_x * 0.16,
-                    py + 0.72 + bob,
-                    pz + right_z * 0.42 + fwd_z * 0.16,
-                )
-                self.sword_pivot.rotation = (34.0, facing_deg + 10.0, 0.0)
-                _set_enabled(self.slash_arc, False)
+                self._fp_swing_t = None
+                self._was_swinging = False
+                if self._sword_in_camera:
+                    self.sword_pivot.parent = self.world_root
+                    self._sword_in_camera = False
+                self._update_third_person_sword(time_s, combat, px, py, pz, facing_deg)
 
         # 3. Impact spark burst
         if self._spark_timer > 0.0:

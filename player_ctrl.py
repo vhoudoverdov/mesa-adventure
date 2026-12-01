@@ -13,6 +13,43 @@ def _wrap_deg(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
 
 
+INDOOR_ISO_DIST = 9.0
+INDOOR_ISO_MAX_PITCH_DEG = 30.0
+
+
+def indoor_isometric_pose(
+    focus: tuple[float, float, float],
+    yaw_deg: float,
+    pitch_deg: float,
+    zoom: float,
+    bounds: tuple[float, float, float, float, float],
+) -> tuple[tuple[float, float, float], float, float]:
+    """Isometric camera placement for enclosed rooms. Returns `(position, look_pitch_deg, look_yaw_deg)`.
+
+    The outdoor isometric camera sits ~20 units out and ~11 units up, which puts it above a tomb's
+    ceiling. Indoors we use a shorter, flatter orbit, clamp the camera inside the room's walls and
+    below the ceiling, then re-aim at the explorer from the clamped position so they stay centered.
+    """
+    min_x, max_x, min_z, max_z, max_y = bounds
+    fx, fy, fz = focus
+    dist = INDOOR_ISO_DIST / max(0.85, zoom)
+    pitch_r = math.radians(min(pitch_deg, INDOOR_ISO_MAX_PITCH_DEG))
+    yaw_r = math.radians(yaw_deg)
+    horiz = dist * math.cos(pitch_r)
+
+    px = max(min_x, min(max_x, fx - horiz * math.sin(yaw_r)))
+    pz = max(min_z, min(max_z, fz - horiz * math.cos(yaw_r)))
+    py = min(max_y, fy + 0.8 + dist * math.sin(pitch_r))
+
+    aim_y = fy + 0.9
+    h = math.hypot(fx - px, fz - pz)
+    # If a wall squeezed the camera close to the explorer, keep the view angle from going near-vertical.
+    py = min(py, aim_y + max(h, 0.5) * 1.43)
+    look_yaw = math.degrees(math.atan2(fx - px, fz - pz)) if h > 0.05 else yaw_deg
+    look_pitch = math.degrees(math.atan2(py - aim_y, max(h, 0.1)))
+    return (px, py, pz), look_pitch, look_yaw
+
+
 class ExplorerController:
     """Articulated blocky explorer with smooth walk/sprint/jump physics and terrain shadow."""
 
@@ -320,6 +357,17 @@ class CameraRig:
         player.set_visible(True)
         if self.mode == "isometric":
             camera.fov = 48
+            bounds = getattr(world, "camera_bounds", None)
+            if bounds is not None:
+                # Indoor zones: keep the camera inside the room (below the ceiling, within the walls) and
+                # always aim at the explorer so they are never hidden by the roof slab.
+                pos, look_p, look_yaw = indoor_isometric_pose(
+                    (self.focus.x, self.focus.y, self.focus.z), self.yaw_deg, self.pitch_deg, self.zoom, bounds
+                )
+                camera.position = Vec3(*pos)
+                camera.rotation = (look_p, look_yaw, 0.0)
+                return
+
             dist = 20.5 / self.zoom
             horiz = dist * math.cos(pitch_r)
             pos = Vec3(

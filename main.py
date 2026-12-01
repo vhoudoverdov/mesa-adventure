@@ -323,12 +323,12 @@ class MesaUrsinaApp:
             self.hud_root.enabled = self.show_hud
             self.atmo.set_outdoor_enabled(self.current_zone == "overworld")
             self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
-            self.combat_vis.world_root.enabled = True
+            self.combat_vis.set_world_visible(True)
             self.combat_vis.set_ui_visible(self.show_hud)
         else:
             self.hud_root.enabled = False
             self.mmo_vis.set_visible(False)
-            self.combat_vis.world_root.enabled = False
+            self.combat_vis.set_world_visible(False)
             self.combat_vis.set_ui_visible(False)
             self.atmo.apply_studio_lighting()
             self.catch_book.open_book()
@@ -396,6 +396,10 @@ class MesaUrsinaApp:
             self.fishing.cancel()
         if self.mining.is_active:
             self.mining.cancel()
+
+        if self.cam_rig.mode == "first_person":
+            # In first person the crosshair is the aim: strike where the camera is looking
+            self.player.facing_deg = self.cam_rig.yaw_deg
 
         events = self.combat.try_attack(
             self.player.x,
@@ -730,7 +734,8 @@ class MesaUrsinaApp:
                 self.player.y,
                 self.player.z,
                 self.player.facing_deg,
-                show_sword=(not self.is_profession_busy and self.cam_rig.mode != "first_person"),
+                show_sword=(not self.is_profession_busy),
+                first_person=(self.cam_rig.mode == "first_person"),
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
             )
             self._check_landmarks()

@@ -23,6 +23,7 @@ from mmo_sim import MMOSimulator
 from professions import PlayerProfile
 from save_data import load_profile, save_profile
 from map_ui import format_overworld_coords, format_tomb_coords
+from player_ctrl import indoor_isometric_pose
 from tomb_dungeon import DIR_OFFSETS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
 from world_data import (
     ALPINE_CENTER,
@@ -395,6 +396,27 @@ class TestMesaUrsinaCore(unittest.TestCase):
             chest.update_ai(0.05, chest.x, chest.z - 1.4, sw)
         self.assertTrue(all(item.landed for item in chest.dropped_loot))
         self.assertFalse(chest.removed)  # remains visible with scattered loot on floor!
+
+    def test_first_person_swing_scale_and_indoor_isometric_camera(self) -> None:
+        # ShortSword exposes first_person_swing_scale > 1.0 for extended first-person readability
+        sword = ShortSword()
+        self.assertGreater(sword.first_person_swing_scale, 1.0)
+
+        # Indoor isometric camera stays strictly inside tomb walls and below ceiling from every corner
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        rw = TombRoomWorldData(dungeon.get_room(0))
+        min_x, max_x, min_z, max_z, max_y = rw.camera_bounds
+
+        for fx, fz in ((0.0, 0.0), (min_x + 0.5, min_z + 0.5), (max_x - 0.5, max_z - 0.5)):
+            for yaw in (0.0, 45.0, 135.0, -90.0):
+                (cx, cy, cz), look_p, _ = indoor_isometric_pose((fx, 0.0, fz), yaw, 34.0, 1.0, rw.camera_bounds)
+                self.assertGreaterEqual(cx, min_x)
+                self.assertLessEqual(cx, max_x)
+                self.assertGreaterEqual(cz, min_z)
+                self.assertLessEqual(cz, max_z)
+                self.assertLessEqual(cy, max_y)
+                self.assertGreater(look_p, 5.0)
+                self.assertLess(look_p, 70.0)
 
 
 if __name__ == "__main__":
