@@ -24,6 +24,12 @@ OVERWORLD_EXIT_ID = -1
 CARDINAL_DIRS: tuple[str, ...] = ("N", "S", "E", "W")
 DIR_OPPOSITE: dict[str, str] = {"N": "S", "S": "N", "E": "W", "W": "E"}
 DIR_LABELS: dict[str, str] = {"N": "North", "S": "South", "E": "East", "W": "West"}
+DIR_OFFSETS: dict[str, tuple[int, int]] = {
+    "N": (0, 1),
+    "S": (0, -1),
+    "E": (1, 0),
+    "W": (-1, 0),
+}
 DIR_FACING_INWARD_DEG: dict[str, float] = {
     # Facing direction when ENTERING a room through its `entry_dir` doorway
     "S": 0.0,     # entered from South wall -> face North (+Z)
@@ -108,6 +114,8 @@ class TombRoomSpec:
     """Complete architectural blueprint for one room in the 25-room Sunken Sun Tomb."""
 
     room_id: int
+    grid_x: int
+    grid_z: int
     name: str
     archetype: str
     depth: int
@@ -170,9 +178,16 @@ class TombDungeon:
     def __init__(self, rooms: list[TombRoomSpec], seed: int) -> None:
         self.rooms: list[TombRoomSpec] = rooms
         self.seed: int = seed
+        self._by_grid: dict[tuple[int, int], TombRoomSpec] = {(r.grid_x, r.grid_z): r for r in rooms}
 
     def get_room(self, room_id: int) -> TombRoomSpec:
         return self.rooms[room_id]
+
+    def room_at_grid(self, gx: int, gz: int) -> TombRoomSpec | None:
+        return self._by_grid.get((gx, gz))
+
+    def explored_rooms(self) -> list[TombRoomSpec]:
+        return [r for r in self.rooms if r.visited]
 
     @property
     def all_deposits(self) -> list[OreDeposit]:
@@ -187,56 +202,68 @@ class TombDungeon:
 
     @classmethod
     def generate(cls, num_rooms: int = 25, seed: int | None = None) -> TombDungeon:
-        """Procedurally generate a guaranteed-connected graph of `num_rooms` (default 25) tomb rooms."""
+        """Procedurally generate a 2D grid-embedded connected dungeon of `num_rooms` (default 25) rooms.
+
+        Every doorway strictly connects two spatially adjacent grid blocks `(gx, gz) + DIR_OFFSETS[d]`,
+        so walking N/S/E/W maps 1-to-1 onto a coherent roguelike block map with honest backtracking!
+        """
         if seed is None:
             seed = random.SystemRandom().randint(1, 999_999)
         rng = random.Random(seed)
         n = max(2, int(num_rooms))
 
-        # 1. Initialize doorway port maps (Room 0 reserves South for Overworld Exit)
+        # 1. Embed Room 0 at grid (0, 0) with South (0, -1) reserved as the Overworld Exit
+        coords: list[tuple[int, int]] = [(0, 0)]
+        coord_to_id: dict[tuple[int, int], int] = {(0, 0): 0}
         doors_map: list[dict[str, int]] = [{} for _ in range(n)]
         doors_map[0]["S"] = OVERWORLD_EXIT_ID
+        reserved_outside = (0, -1)
 
-        # 2. Build a randomized spanning tree connecting all N rooms via opposite cardinal doors
-        connected: list[int] = [0]
-        unconnected: list[int] = list(range(1, n))
-        rng.shuffle(unconnected)
+        # 2. Grow a connected N-block 2D dungeon polyomino via randomized branching frontier
+        for rid in range(1, n):
+            candidates: list[tuple[int, str, int, int]] = []
+            weights: list[float] = []
+            for u, (ux, uz) in enumerate(coords):
+                if len(doors_map[u]) >= 4:
+                    continue
+                for d in CARDINAL_DIRS:
+                    if d in doors_map[u]:
+                        continue
+                    ox, oz = DIR_OFFSETS[d]
+                    nx, nz = ux + ox, uz + oz
+                    if (nx, nz) == reserved_outside or (nx, nz) in coord_to_id:
+                        continue
+                    # Count already-occupied neighbors (favor branching corridors over one solid blob)
+                    adj_n = sum(
+                        1 for ad in CARDINAL_DIRS
+                        if (nx + DIR_OFFSETS[ad][0], nz + DIR_OFFSETS[ad][1]) in coord_to_id
+                    )
+                    w = 3.2 if adj_n == 1 else (1.4 if adj_n == 2 else 0.45)
+                    # Gently encourage north/sideways growth while keeping the map compact
+                    if abs(nx) <= 4 and -1 <= nz <= 7:
+                        w *= 1.6
+                    candidates.append((u, d, nx, nz))
+                    weights.append(w)
 
-        for v in unconnected:
-            # Favor branching naturally while keeping rooms under 4 doors
-            candidates = [u for u in connected if len(doors_map[u]) < 4]
-            # Slight preference for rooms with 1-2 doors so the dungeon forms interesting branches
-            weights = [3.0 if len(doors_map[u]) <= 1 else (2.0 if len(doors_map[u]) == 2 else 0.7) for u in candidates]
-            u = rng.choices(candidates, weights=weights, k=1)[0]
-            free_dirs = [d for d in CARDINAL_DIRS if d not in doors_map[u]]
-            d = rng.choice(free_dirs)
-            opp = DIR_OPPOSITE[d]
-            doors_map[u][d] = v
-            doors_map[v][opp] = u
-            connected.append(v)
+            u, d, nx, nz = rng.choices(candidates, weights=weights, k=1)[0]
+            coords.append((nx, nz))
+            coord_to_id[(nx, nz)] = rid
+            doors_map[u][d] = rid
+            doors_map[rid][DIR_OPPOSITE[d]] = u
 
-        # 3. Add extra random loop edges so most rooms have 2-3 doors (with some 1-door vaults & 4-door hubs)
-        target_extra = int(n * 0.48)
-        attempts = 0
-        added = 0
-        while added < target_extra and attempts < n * 25:
-            attempts += 1
-            u = rng.randrange(0, n)
-            v = rng.randrange(0, n)
-            if u == v or v in doors_map[u].values():
-                continue
-            if len(doors_map[u]) >= 4 or len(doors_map[v]) >= 4:
-                continue
-            valid_dirs = [
-                d for d in CARDINAL_DIRS
-                if d not in doors_map[u] and DIR_OPPOSITE[d] not in doors_map[v]
-            ]
-            if not valid_dirs:
-                continue
-            d = rng.choice(valid_dirs)
-            doors_map[u][d] = v
-            doors_map[v][DIR_OPPOSITE[d]] = u
-            added += 1
+        # 3. Add extra loop doors between spatially adjacent grid blocks (~40% of remaining pairs)
+        adj_pairs: list[tuple[int, str, int]] = []
+        for u, (ux, uz) in enumerate(coords):
+            for d in ("N", "E"):  # check each undirected adjacent pair once
+                ox, oz = DIR_OFFSETS[d]
+                v = coord_to_id.get((ux + ox, uz + oz))
+                if v is not None and d not in doors_map[u]:
+                    adj_pairs.append((u, d, v))
+        rng.shuffle(adj_pairs)
+        for u, d, v in adj_pairs:
+            if len(doors_map[u]) < 4 and len(doors_map[v]) < 4 and rng.random() < 0.42:
+                doors_map[u][d] = v
+                doors_map[v][DIR_OPPOSITE[d]] = u
 
         # 4. Compute BFS depth from Room 0 to pick the deepest chamber as the Grand Sun Sanctum
         depths = [-1] * n
@@ -396,9 +423,12 @@ class TombDungeon:
                         )
                     )
 
+            gx, gz = coords[rid]
             rooms.append(
                 TombRoomSpec(
                     room_id=rid,
+                    grid_x=gx,
+                    grid_z=gz,
                     name=title,
                     archetype=archetype,
                     depth=depth,
