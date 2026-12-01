@@ -1,8 +1,7 @@
-"""Modular profession & discovery catalog framework for mesa-adventure.
+"""Modular, engine-agnostic profession & Catch Book framework for mesa-adventure.
 
-Designed so Fishing is the first plug-in profession and future discovery professions
-(Foraging, Rockhounding, Birdwatching, etc.) reuse the exact same XP curve, catalog
-records, rarity tiers, and JSON persistence layer.
+Future discovery professions (Foraging, Rockhounding, Birdwatching, etc.) plug into
+this same XP curve, SpecimenRecord schema, and JSON PlayerProfile persistence layer.
 """
 from __future__ import annotations
 
@@ -20,10 +19,10 @@ RARITY_LABELS = {
 }
 
 RARITY_RGB: dict[str, tuple[int, int, int]] = {
-    "common": (196, 206, 220),
-    "uncommon": (98, 224, 146),
-    "rare": (108, 184, 255),
-    "mythic": (236, 134, 255),
+    "common": (204, 214, 228),
+    "uncommon": (98, 228, 148),
+    "rare": (108, 188, 255),
+    "mythic": (238, 136, 255),
 }
 
 RARITY_XP: dict[str, int] = {
@@ -85,7 +84,7 @@ class ProfessionProgress:
 
 @dataclass
 class SpecimenRecord:
-    """Persistent discovery record for one catalogable specimen (fish, mineral, flora, etc.)."""
+    """Persistent Catch Book record for one discoverable species."""
 
     species_id: str
     count: int = 0
@@ -136,11 +135,12 @@ class SpecimenRecord:
 
 @dataclass
 class PlayerProfile:
-    """Top-level persistent player progression across landmarks and all professions."""
+    """Top-level persistent player progression across landmarks, camps, and all professions."""
 
     discovered_landmarks: set[str] = field(default_factory=set)
     professions: dict[str, ProfessionProgress] = field(default_factory=dict)
     catalog: dict[str, SpecimenRecord] = field(default_factory=dict)
+    player_camps: list[dict[str, float]] = field(default_factory=list)
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -158,6 +158,7 @@ class PlayerProfile:
             "discovered_landmarks": sorted(self.discovered_landmarks),
             "professions": {k: v.to_dict() for k, v in self.professions.items()},
             "catalog": {k: v.to_dict() for k, v in self.catalog.items() if v.discovered},
+            "player_camps": list(self.player_camps),
         }
 
     @classmethod
@@ -172,4 +173,13 @@ class PlayerProfile:
                 rec = SpecimenRecord.from_dict(v)
                 if rec.species_id:
                     prof.catalog[rec.species_id] = rec
+        for c in data.get("player_camps", []):
+            if isinstance(c, dict) and "x" in c and "z" in c:
+                prof.player_camps.append(
+                    {
+                        "x": float(c["x"]),
+                        "z": float(c["z"]),
+                        "yaw_deg": float(c.get("yaw_deg", 0.0)),
+                    }
+                )
         return prof

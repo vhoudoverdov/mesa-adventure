@@ -1,0 +1,541 @@
+"""Day/night + gradual biome-blended atmosphere, gradient sky dome, directional shadows,
+dynamic point lights, and optional retro pixel-grid post-processing shader.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+from ursina import AmbientLight, DirectionalLight, Entity, Mesh, PointLight, Shader, Vec2, Vec3, camera, color, scene
+from ursina.shaders import unlit_shader
+
+from world_data import biome_weights
+
+
+@dataclass
+class SkyState:
+    zenith: tuple[float, float, float]
+    mid_sky: tuple[float, float, float]
+    horizon: tuple[float, float, float]
+    sun_dir: tuple[float, float, float]  # unit vector pointing TOWARD sun/moon (+Z = North)
+    sun_rgb: tuple[float, float, float]
+    ambient_rgb: tuple[float, float, float]
+    fog_rgb: tuple[float, float, float]
+    fog_range: tuple[float, float]
+    star_alpha: float
+    night_amount: float
+    phase_name: str
+
+
+# (hour, zenith_255, mid_255, horizon_255, sun_01, amb_01, fog_255, star_a, night_amt)
+_SKY_KEYS = [
+    (0.0,  (10, 14, 34),  (18, 24, 52),   (28, 36, 68),   (0.36, 0.44, 0.72), (0.22, 0.26, 0.42), (24, 30, 56),   1.00, 1.00),
+    (5.2,  (16, 18, 44),  (42, 34, 72),   (96, 60, 82),   (0.48, 0.44, 0.66), (0.26, 0.26, 0.40), (74, 56, 78),   0.65, 0.80),
+    (6.8,  (44, 62, 118), (162, 102, 112),(250, 182, 112),(0.98, 0.78, 0.60), (0.42, 0.36, 0.44), (208, 152, 116),0.05, 0.20),
+    (11.5, (38, 104, 198),(98, 162, 232), (188, 218, 242),(1.00, 0.96, 0.90), (0.48, 0.50, 0.56), (176, 198, 218),0.00, 0.00),
+    (15.5, (36, 84, 168), (112, 144, 206),(218, 196, 168),(1.00, 0.90, 0.76), (0.44, 0.44, 0.48), (196, 178, 156),0.00, 0.05),
+    (17.5, (28, 22, 58),  (138, 62, 96),  (252, 168, 88), (1.00, 0.76, 0.56), (0.38, 0.30, 0.42), (196, 114, 98), 0.14, 0.45),
+    (19.3, (16, 16, 44),  (58, 36, 78),   (138, 68, 86),  (0.54, 0.42, 0.64), (0.26, 0.25, 0.42), (96, 58, 78),   0.70, 0.85),
+    (21.2, (10, 14, 34),  (18, 24, 52),   (28, 36, 68),   (0.36, 0.44, 0.72), (0.22, 0.26, 0.42), (24, 30, 56),   1.00, 1.00),
+    (24.0, (10, 14, 34),  (18, 24, 52),   (28, 36, 68),   (0.36, 0.44, 0.72), (0.22, 0.26, 0.42), (24, 30, 56),   1.00, 1.00),
+]
+
+# Per-biome gradual atmospheric color multipliers & fog distances:
+#   Mesa: warm desert amber sun, dusty rose horizon, open sunny visibility
+#   Valley: balanced crisp sky, fresh misty green-blue valley haze
+#   Alpine: cool glacial sunlight, sapphire-lavender shadows, crisp snow mist
+_BIOME_MODS = {
+    "mesa": {
+        "sky": (1.06, 0.96, 0.88),
+        "sun": (1.06, 0.96, 0.86),
+        "amb": (1.05, 0.95, 0.90),
+        "fog": (1.08, 0.94, 0.86),
+        "fog_range": (48.0, 155.0),
+    },
+    "valley": {
+        "sky": (0.94, 1.04, 1.04),
+        "sun": (0.98, 1.03, 0.99),
+        "amb": (0.94, 1.04, 1.00),
+        "fog": (0.90, 1.04, 1.04),
+        "fog_range": (42.0, 138.0),
+    },
+    "alpine": {
+        "sky": (0.88, 0.98, 1.15),
+        "sun": (0.90, 0.99, 1.14),
+        "amb": (0.88, 0.98, 1.18),
+        "fog": (0.90, 1.02, 1.16),
+        "fog_range": (34.0, 118.0),
+    },
+}
+
+
+def _mul3(base: tuple[float, float, float], mod: tuple[float, float, float], cap: float) -> tuple[float, float, float]:
+    return (
+        max(0.0, min(cap, base[0] * mod[0])),
+        max(0.0, min(cap, base[1] * mod[1])),
+        max(0.0, min(cap, base[2] * mod[2])),
+    )
+
+
+def sample_sky_state(
+    time_of_day: float,
+    w_mesa: float = 1.0,
+    w_valley: float = 0.0,
+    w_alpine: float = 0.0,
+) -> SkyState:
+    """Pure math sky & directional light interpolation blended smoothly over time AND biome weights."""
+    h = time_of_day % 24.0
+    k0, k1 = _SKY_KEYS[0], _SKY_KEYS[-1]
+    for i in range(len(_SKY_KEYS) - 1):
+        if _SKY_KEYS[i][0] <= h <= _SKY_KEYS[i + 1][0]:
+            k0, k1 = _SKY_KEYS[i], _SKY_KEYS[i + 1]
+            break
+    t = (h - k0[0]) / max(1e-5, k1[0] - k0[0])
+
+    def l3(a, b):
+        return (
+            a[0] * (1.0 - t) + b[0] * t,
+            a[1] * (1.0 - t) + b[1] * t,
+            a[2] * (1.0 - t) + b[2] * t,
+        )
+
+    zenith = l3(k0[1], k1[1])
+    mid_sky = l3(k0[2], k1[2])
+    horizon = l3(k0[3], k1[3])
+    sun_rgb = l3(k0[4], k1[4])
+    amb_rgb = l3(k0[5], k1[5])
+    fog_rgb = l3(k0[6], k1[6])
+    star_a = k0[7] * (1.0 - t) + k1[7] * t
+    night_amt = k0[8] * (1.0 - t) + k1[8] * t
+
+    # Normalize biome weights & compute smooth biome atmospheric modulation
+    wtot = w_mesa + w_valley + w_alpine
+    if wtot <= 1e-6:
+        wm, wv, wa = 1.0, 0.0, 0.0
+    else:
+        wm, wv, wa = w_mesa / wtot, w_valley / wtot, w_alpine / wtot
+
+    def bblend(field: str) -> tuple[float, float, float]:
+        mm = _BIOME_MODS["mesa"][field]
+        mv = _BIOME_MODS["valley"][field]
+        ma = _BIOME_MODS["alpine"][field]
+        return (
+            mm[0] * wm + mv[0] * wv + ma[0] * wa,
+            mm[1] * wm + mv[1] * wv + ma[1] * wa,
+            mm[2] * wm + mv[2] * wv + ma[2] * wa,
+        )
+
+    sky_mod = bblend("sky")
+    sun_mod = bblend("sun")
+    amb_mod = bblend("amb")
+    fog_mod = bblend("fog")
+
+    zenith = _mul3(zenith, sky_mod, 255.0)
+    mid_sky = _mul3(mid_sky, sky_mod, 255.0)
+    horizon = _mul3(horizon, fog_mod, 255.0)
+    sun_rgb = _mul3(sun_rgb, sun_mod, 1.0)
+    amb_rgb = _mul3(amb_rgb, amb_mod, 1.0)
+    fog_rgb = _mul3(fog_rgb, fog_mod, 255.0)
+
+    f0_m, f1_m = _BIOME_MODS["mesa"]["fog_range"]
+    f0_v, f1_v = _BIOME_MODS["valley"]["fog_range"]
+    f0_a, f1_a = _BIOME_MODS["alpine"]["fog_range"]
+    fog_range = (
+        f0_m * wm + f0_v * wv + f0_a * wa,
+        f1_m * wm + f1_v * wv + f1_a * wa,
+    )
+
+    if 5.5 <= h <= 19.2:
+        day_t = (h - 6.0) / 12.0
+        elev = max(0.11, math.sin(max(0.04, min(math.pi - 0.04, day_t * math.pi))) * 0.84 + 0.08)
+        azim = math.pi * 0.52 - day_t * math.pi * 0.62
+        sx = math.sin(azim) * math.cos(elev)
+        sy = math.sin(elev)
+        sz = math.cos(azim) * math.cos(elev)
+        ln = math.sqrt(sx * sx + sy * sy + sz * sz) + 1e-6
+        sun_dir = (sx / ln, sy / ln, sz / ln)
+    else:
+        sx, sy, sz = -0.22, 0.44, 0.87
+        ln = math.sqrt(sx * sx + sy * sy + sz * sz)
+        sun_dir = (sx / ln, sy / ln, sz / ln)
+
+    if 5.5 <= h < 8.5:
+        phase = "DAWN"
+    elif 8.5 <= h < 16.0:
+        phase = "DAY"
+    elif 16.0 <= h < 19.3:
+        phase = "SUNSET"
+    else:
+        phase = "NIGHT"
+
+    return SkyState(
+        zenith=zenith,
+        mid_sky=mid_sky,
+        horizon=horizon,
+        sun_dir=sun_dir,
+        sun_rgb=sun_rgb,
+        ambient_rgb=amb_rgb,
+        fog_rgb=fog_rgb,
+        fog_range=fog_range,
+        star_alpha=star_a,
+        night_amount=night_amt,
+        phase_name=phase,
+    )
+
+
+def _disc_mesh(sides: int = 24, radius: float = 1.0) -> Mesh:
+    """Create a smooth radial polygon disc in the XY plane facing -Z/+Z (for sun, moon, craters, coronas)."""
+    verts: list[Vec3] = [Vec3(0.0, 0.0, 0.0)]
+    tris: list[int] = []
+    for i in range(sides):
+        ang = (2.0 * math.pi * i) / sides
+        verts.append(Vec3(math.cos(ang) * radius, math.sin(ang) * radius, 0.0))
+    for i in range(sides):
+        nxt = 1 + ((i + 1) % sides)
+        tris.extend([0, 1 + i, nxt])
+    return Mesh(vertices=verts, triangles=tris, mode="triangle")
+
+
+def create_retro_pixel_shader() -> Shader:
+    """Post-process screen-space pixelation shader preserving the chunky retro aesthetic."""
+    return Shader(
+        name="retro_pixel_shader",
+        fragment="""
+#version 430
+
+uniform sampler2D tex;
+uniform vec2 pixel_grid;
+in vec2 uv;
+out vec4 color;
+
+void main() {
+    vec2 snapped = (floor(uv * pixel_grid) + 0.5) / pixel_grid;
+    vec3 rgb = texture(tex, snapped).rgb;
+    color = vec4(rgb, 1.0);
+}
+""",
+        default_input={"pixel_grid": Vec2(360, 202)},
+    )
+
+
+PIXEL_MODES: list[tuple[str, tuple[int, int] | None]] = [
+    ("RETRO 360p", (360, 202)),
+    ("CRISP 540p", (540, 304)),
+    ("NATIVE HD", None),
+]
+
+
+class AtmosphereController:
+    """Manages Ursina sky dome, sun/moon disc, stars, directional shadows, biome-blended fog, and retro filter."""
+
+    def __init__(
+        self,
+        campfire_coords: list[tuple[float, float, float]],
+        shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]],
+    ) -> None:
+        self.pixel_mode_idx: int = 0
+        self.pixel_shader = create_retro_pixel_shader()
+
+        # Smoothly damped live biome weights so lighting glides organically (even across fast-travel!)
+        self._wm: float = 1.0
+        self._wv: float = 0.0
+        self._wa: float = 0.0
+        self._weights_init: bool = False
+
+        # Directional Sun/Moon with real-time shadow mapping
+        self.sun_pivot = Entity()
+        self.sun_light = DirectionalLight(parent=self.sun_pivot, shadows=True)
+        self.sun_light.shadow_map_resolution = Vec2(2048, 2048)
+        self.sun_light._light.get_lens().set_film_size(68, 68)
+        self.sun_light._light.get_lens().set_near_far(-50, 95)
+
+        self.ambient_light = AmbientLight()
+
+        # Large gradient sky hemisphere following camera
+        self.sky_dome, self._sky_mesh, self._sky_elevs = self._create_sky_dome()
+
+        # Sculpted multi-layered Sun (smooth 24-gon core + inner corona + wide atmospheric bloom!)
+        self.sun_group = Entity()
+        self.sun_outer_halo = Entity(
+            parent=self.sun_group,
+            model=_disc_mesh(sides=24, radius=1.0),
+            position=(0, 0, 1.2),
+            scale=25.0,
+            color=color.rgba32(255, 162, 76, 62),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+            fog=False,
+        )
+        self.sun_inner_corona = Entity(
+            parent=self.sun_group,
+            model=_disc_mesh(sides=24, radius=1.0),
+            position=(0, 0, 0.6),
+            scale=13.5,
+            color=color.rgba32(255, 214, 128, 128),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+            fog=False,
+        )
+        self.sun_disc = Entity(
+            parent=self.sun_group,
+            model=_disc_mesh(sides=24, radius=1.0),
+            position=(0, 0, 0.0),
+            scale=8.2,
+            color=color.rgb32(255, 246, 206),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+            fog=False,
+        )
+
+        # Sculpted cratered Moon (smooth 24-gon pale silver disc + maria craters + sapphire aureole!)
+        self.moon_group = Entity(enabled=False)
+        self.moon_halo = Entity(
+            parent=self.moon_group,
+            model=_disc_mesh(sides=24, radius=1.0),
+            position=(0, 0, 1.0),
+            scale=14.5,
+            color=color.rgba32(138, 174, 244, 68),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+            fog=False,
+        )
+        self.moon_disc = Entity(
+            parent=self.moon_group,
+            model=_disc_mesh(sides=24, radius=1.0),
+            position=(0, 0, 0.0),
+            scale=6.4,
+            color=color.rgb32(232, 240, 255),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+            fog=False,
+        )
+        # Subtle lunar craters / maria patches on the moon face
+        for cx, cy, cr, shade in (
+            (-1.9, 1.6, 1.65, (182, 196, 224)),
+            (1.8, -0.8, 1.95, (176, 190, 218)),
+            (-0.6, -2.1, 1.15, (188, 200, 228)),
+            (2.2, 2.0, 0.95, (186, 198, 226)),
+        ):
+            Entity(
+                parent=self.moon_group,
+                model=_disc_mesh(sides=16, radius=1.0),
+                position=(cx, cy, -0.18),
+                scale=cr,
+                color=color.rgb32(*shade),
+                shader=unlit_shader,
+                unlit=True,
+                double_sided=True,
+                fog=False,
+            )
+
+        # Twinkling 3D blocky star dome
+        self.star_pivot = Entity()
+        self._star_entities: list[tuple[Entity, float]] = []
+        rng = np.random.default_rng(1337)
+        for _ in range(110):
+            az = float(rng.uniform(0.0, 2.0 * math.pi))
+            el = float(rng.uniform(0.16, 1.35))
+            r = 188.0
+            sx = r * math.cos(el) * math.sin(az)
+            sy = r * math.sin(el)
+            sz = r * math.cos(el) * math.cos(az)
+            sz_c = float(rng.uniform(0.85, 1.65))
+            st = Entity(
+                parent=self.star_pivot,
+                model="cube",
+                position=(sx, sy, sz),
+                scale=sz_c,
+                color=color.rgba32(226, 238, 255, 0),
+                shader=unlit_shader,
+                unlit=True,
+                fog=False,
+            )
+            self._star_entities.append((st, float(rng.uniform(0.0, 6.28))))
+
+        # Dynamic GPU PointLights for campfires & beacons
+        self._campfire_lights: list[tuple[PointLight, float]] = []
+        for idx, (fx, fy, fz) in enumerate(campfire_coords):
+            self.add_campfire_light(fx, fy, fz, phase=idx * 1.9)
+
+        self._beacon_lights: list[tuple[PointLight, tuple[float, float, float]]] = []
+        for lx, ly, lz, lrgb in shrine_lights:
+            pl = PointLight(
+                position=(lx, ly, lz),
+                color=color.rgb32(int(lrgb[0] * 255), int(lrgb[1] * 255), int(lrgb[2] * 255)),
+            )
+            pl.attenuation = (1.0, 0.09, 0.02)
+            self._beacon_lights.append((pl, lrgb))
+
+        self.apply_pixel_mode()
+
+    def add_campfire_light(self, fx: float, fy: float, fz: float, phase: float | None = None) -> None:
+        """Dynamically add a flickering campfire PointLight (used for world & player-pitched camps)."""
+        pl = PointLight(position=(fx, fy + 1.15, fz), color=color.rgb32(255, 152, 58))
+        pl.attenuation = (1.0, 0.08, 0.018)
+        ph = phase if phase is not None else len(self._campfire_lights) * 1.7
+        self._campfire_lights.append((pl, ph))
+
+    def _create_sky_dome(self) -> tuple[Entity, Mesh, list[float]]:
+        """Build an inside-out low-poly sky sphere whose vertex colors smoothly update with time + biome."""
+        rings = 10
+        segs = 20
+        radius = 215.0
+        verts: list[Vec3] = []
+        elevs: list[float] = []
+        tris: list[int] = []
+
+        for r in range(rings + 1):
+            phi = -0.15 + (r / rings) * (math.pi * 0.5 + 0.15)
+            y = math.sin(phi) * radius
+            cr = math.cos(phi) * radius
+            el_norm = max(0.0, min(1.0, phi / 0.58))
+            for s in range(segs):
+                theta = (s / segs) * 2.0 * math.pi
+                verts.append(Vec3(math.sin(theta) * cr, y, math.cos(theta) * cr))
+                elevs.append(el_norm)
+
+        for r in range(rings):
+            for s in range(segs):
+                ns = (s + 1) % segs
+                a = r * segs + s
+                b = r * segs + ns
+                c = (r + 1) * segs + s
+                d = (r + 1) * segs + ns
+                tris.extend([a, b, d, a, d, c])
+
+        mesh = Mesh(vertices=verts, triangles=tris, colors=[color.rgb32(30, 30, 60)] * len(verts), mode="triangle")
+        dome = Entity(model=mesh, shader=unlit_shader, unlit=True, double_sided=True, fog=False)
+        return dome, mesh, elevs
+
+    @property
+    def pixel_mode_label(self) -> str:
+        return PIXEL_MODES[self.pixel_mode_idx][0]
+
+    def cycle_pixel_mode(self) -> str:
+        self.pixel_mode_idx = (self.pixel_mode_idx + 1) % len(PIXEL_MODES)
+        self.apply_pixel_mode()
+        return self.pixel_mode_label
+
+    def apply_pixel_mode(self, force_hd: bool = False) -> None:
+        _, grid = PIXEL_MODES[self.pixel_mode_idx]
+        if force_hd or grid is None:
+            if camera.shader is not None:
+                camera.shader = None
+        else:
+            if camera.shader is not self.pixel_shader:
+                camera.shader = self.pixel_shader
+            camera.set_shader_input("pixel_grid", Vec2(grid[0], grid[1]))
+
+    def update(self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016) -> SkyState:
+        twm, twv, twa = biome_weights(anchor_pos.x, anchor_pos.z)
+        if not self._weights_init:
+            self._wm, self._wv, self._wa = float(twm), float(twv), float(twa)
+            self._weights_init = True
+        else:
+            # Gentle temporal damping (~1.2s glide) makes lighting shifts feel silky & atmospheric
+            k = 1.0 - math.exp(-1.8 * min(0.05, max(0.001, dt)))
+            self._wm += (float(twm) - self._wm) * k
+            self._wv += (float(twv) - self._wv) * k
+            self._wa += (float(twa) - self._wa) * k
+
+        st = sample_sky_state(time_of_day, self._wm, self._wv, self._wa)
+
+        self.sky_dome.position = anchor_pos
+        self.star_pivot.position = anchor_pos
+        self.sun_pivot.position = anchor_pos
+
+        # Update sky dome vertex colors smoothly
+        z0, m0, h0 = st.zenith, st.mid_sky, st.horizon
+        cols = []
+        for el in self._sky_elevs:
+            if el < 0.35:
+                u = el / 0.35
+                r = h0[0] * (1.0 - u) + m0[0] * u
+                g = h0[1] * (1.0 - u) + m0[1] * u
+                b = h0[2] * (1.0 - u) + m0[2] * u
+            else:
+                u = (el - 0.35) / 0.65
+                r = m0[0] * (1.0 - u) + z0[0] * u
+                g = m0[1] * (1.0 - u) + z0[1] * u
+                b = m0[2] * (1.0 - u) + z0[2] * u
+            cols.append(color.rgb32(int(r), int(g), int(b)))
+        self._sky_mesh.colors = cols
+        self._sky_mesh.generate()
+
+        # Position sculpted Sun (day/dawn/sunset) & cratered Moon (night/twilight) cleanly!
+        sdir = Vec3(*st.sun_dir)
+        is_day_sun = st.night_amount < 0.72
+        self.sun_group.enabled = is_day_sun
+        if is_day_sun:
+            self.sun_group.position = anchor_pos + sdir * 184.0
+            self.sun_group.look_at(anchor_pos)
+            pulse = 1.0 + 0.045 * math.sin(time_s * 1.8)
+            sunset_boost = 1.25 if st.phase_name in ("SUNSET", "DAWN") else 0.92
+            self.sun_inner_corona.scale = 13.5 * pulse * sunset_boost
+            self.sun_outer_halo.scale = 26.0 * pulse * sunset_boost
+            if st.phase_name in ("SUNSET", "DAWN"):
+                self.sun_disc.color = color.rgb32(255, 236, 178)
+                self.sun_inner_corona.color = color.rgba32(255, 178, 86, 138)
+                self.sun_outer_halo.color = color.rgba32(252, 118, 72, 72)
+            else:
+                self.sun_disc.color = color.rgb32(255, 250, 224)
+                self.sun_inner_corona.color = color.rgba32(255, 236, 172, 110)
+                self.sun_outer_halo.color = color.rgba32(255, 224, 152, 52)
+
+        show_moon = st.night_amount >= 0.40
+        self.moon_group.enabled = show_moon
+        if show_moon:
+            # Moon arcs high in the northern twilight/night sky
+            mdir = sdir if st.night_amount >= 0.65 else Vec3(-0.34, 0.36, 0.87).normalized()
+            self.moon_group.position = anchor_pos + mdir * 182.0
+            self.moon_group.look_at(anchor_pos)
+            m_alpha = int(255 * min(1.0, (st.night_amount - 0.35) / 0.45))
+            self.moon_disc.color = color.rgba32(232, 240, 255, m_alpha)
+            self.moon_halo.color = color.rgba32(138, 174, 244, int(72 * (m_alpha / 255.0)))
+
+        self.sun_light.position = sdir * 32.0
+        self.sun_light.look_at(Vec3(0, 0, 0))
+        self.sun_light.color = color.rgb32(int(st.sun_rgb[0] * 255), int(st.sun_rgb[1] * 255), int(st.sun_rgb[2] * 255))
+        self.ambient_light.color = color.rgb32(
+            int(st.ambient_rgb[0] * 255),
+            int(st.ambient_rgb[1] * 255),
+            int(st.ambient_rgb[2] * 255),
+        )
+
+        # Gradual biome-blended atmospheric distance fog
+        scene.fog_color = color.rgb32(int(st.fog_rgb[0]), int(st.fog_rgb[1]), int(st.fog_rgb[2]))
+        scene.fog_density = st.fog_range
+
+        # Twinkling stars
+        show_stars = st.star_alpha > 0.04
+        self.star_pivot.enabled = show_stars
+        if show_stars:
+            for ent, ph in self._star_entities:
+                tw = 0.65 + 0.35 * math.sin(time_s * 2.6 + ph)
+                a = int(255 * st.star_alpha * tw)
+                ent.color = color.rgba32(226, 238, 255, a)
+
+        # Flickering dynamic campfire & shrine point lights
+        for pl, ph in self._campfire_lights:
+            inten = (0.35 + 0.95 * st.night_amount) * (1.0 + 0.16 * math.sin(time_s * 10.5 + ph))
+            pl.color = color.rgb32(
+                min(255, int(255 * inten)),
+                min(255, int(146 * inten)),
+                min(255, int(52 * inten)),
+            )
+
+        for pl, (lr, lg, lb) in self._beacon_lights:
+            inten = 0.45 + 0.75 * st.night_amount
+            pl.color = color.rgb32(
+                min(255, int(lr * 255 * inten)),
+                min(255, int(lg * 255 * inten)),
+                min(255, int(lb * 255 * inten)),
+            )
+
+        return st

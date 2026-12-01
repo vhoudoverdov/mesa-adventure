@@ -4,39 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mesa-adventure"
-version = "0.1.0"
-description = "A blocky 24-bit TrueColor 3D terminal exploration sandbox set across a red-rock mesa canyon, emerald pine valley, and alpine snow peaks"
+version = "0.2.0"
+description = "A blocky, low-poly GPU-accelerated 3D exploration & fishing sandbox built with Python and Ursina Engine"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [
     { name = "vhoudoverdov" },
 ]
-keywords = [
-    "cli",
-    "tui",
-    "terminal",
-    "3d",
-    "game",
-    "voxel",
-    "ansi",
-    "adventure",
-]
-classifiers = [
-    "Development Status :: 3 - Alpha",
-    "Environment :: Console",
-    "Intended Audience :: End Users/Desktop",
-    "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
-    "Programming Language :: Python :: 3.13",
-    "Topic :: Games/Entertainment",
-    "Topic :: Terminals",
-]
 dependencies = [
+    "ursina>=7.0.0",
     "numpy>=1.24",
 ]
 
@@ -46,13 +23,15 @@ mesa-adventure = "main:main"
 [tool.setuptools]
 py-modules = [
     "main",
-    "world",
-    "player",
-    "rasterizer",
-    "renderer",
-    "input_handler",
+    "world_data",
+    "world_scene",
+    "atmosphere",
+    "player_ctrl",
     "professions",
     "save_data",
     "fishing",
-    "catalog",
+    "fishing_visuals",
+    "catch_book",
+    "mmo_sim",
+    "mmo_visuals",
 ]

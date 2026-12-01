@@ -1,0 +1,841 @@
+"""GPU-accelerated Ursina 3D expansive multi-biome world builder:
+- Single-draw-call flat-shaded terrain & water
+- Sculpted multi-puff cumulus clouds tinted dynamically by time of day
+- Diverse multi-color, multi-size trees, broadleaf canopies, blooming cacti, shrubs & wildflowers
+- Interactive 3D player-pitched Explorer Camps (A-frame tent, lantern, animated campfire, sitting log)
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from ursina import Color, Entity, Mesh, Vec3, color
+from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+from atmosphere import SkyState
+from world_data import (
+    ALPINE_CENTER,
+    VALLEY_CENTER,
+    WATER_LEVEL_ALPINE,
+    WATER_LEVEL_MESA,
+    WATER_LEVEL_VALLEY,
+    WorldData,
+    biome_weights,
+    sample_terrain_height,
+    sample_water_level,
+)
+
+
+def _flat_cone_mesh(sides: int = 6, radius: float = 1.0, height: float = 1.5) -> Mesh:
+    """Create a crisp flat-shaded low-poly cone mesh for faceted pine trees."""
+    verts: list[Vec3] = []
+    normals: list[Vec3] = []
+    apex = Vec3(0.0, height, 0.0)
+    ring = [
+        Vec3(radius * math.cos(2.0 * math.pi * i / sides), 0.0, radius * math.sin(2.0 * math.pi * i / sides))
+        for i in range(sides)
+    ]
+    for i in range(sides):
+        a = ring[i]
+        b = ring[(i + 1) % sides]
+        e1 = apex - a
+        e2 = b - a
+        n = e1.cross(e2).normalized()
+        verts.extend([a, apex, b])
+        normals.extend([n, n, n])
+    return Mesh(vertices=verts, normals=normals, mode="triangle")
+
+
+def _faceted_ellipsoid_mesh(rx: float = 1.0, ry: float = 0.85, rz: float = 1.0, segs: int = 8, rings: int = 5) -> Mesh:
+    """Create a crisp flat-shaded low-poly rounded puff (used for cumulus clouds & broadleaf crowns)."""
+    grid: list[list[Vec3]] = []
+    for r in range(rings + 1):
+        phi = -math.pi * 0.5 + (r / rings) * math.pi
+        y = math.sin(phi) * ry
+        cr = math.cos(phi)
+        row: list[Vec3] = []
+        for s in range(segs):
+            th = (s / segs) * 2.0 * math.pi
+            row.append(Vec3(math.cos(th) * cr * rx, y, math.sin(th) * cr * rz))
+        grid.append(row)
+
+    verts: list[Vec3] = []
+    normals: list[Vec3] = []
+    for r in range(rings):
+        for s in range(segs):
+            ns = (s + 1) % segs
+            p00 = grid[r][s]
+            p10 = grid[r][ns]
+            p01 = grid[r + 1][s]
+            p11 = grid[r + 1][ns]
+            for tri in ((p00, p01, p10), (p10, p01, p11)):
+                e1 = tri[1] - tri[0]
+                e2 = tri[2] - tri[0]
+                n = e1.cross(e2)
+                if n.length() < 1e-5:
+                    continue
+                n = n.normalized()
+                # Orient normal strictly outward from origin
+                center = (tri[0] + tri[1] + tri[2]) / 3.0
+                if n.dot(center) < 0:
+                    tri = (tri[0], tri[2], tri[1])
+                    n = -n
+                verts.extend(tri)
+                normals.extend([n, n, n])
+    return Mesh(vertices=verts, normals=normals, mode="triangle")
+
+
+# Rich pine & spruce color palettes (lower tier, upper tier)
+_PINE_PALETTES = [
+    ((26, 108, 68), (44, 148, 90)),    # classic emerald pine
+    ((32, 124, 92), (58, 168, 122)),   # sunlit spruce jade
+    ((28, 92, 98), (48, 134, 138)),    # blue-spruce teal
+    ((64, 114, 54), (96, 152, 72)),    # warm olive foothill pine
+    ((20, 82, 56), (34, 118, 78)),     # deep old-growth pine
+]
+
+_SNOW_PINE_PALETTES = [
+    ((30, 96, 78), (232, 244, 255)),   # frost spruce + fresh snow
+    ((34, 88, 104), (218, 236, 252)),  # alpine blue spruce + powder
+    ((24, 78, 64), (240, 248, 255)),   # deep pine + bright snow cap
+]
+
+# Autumn & meadow broadleaf canopy palettes (main crown, highlight crown)
+_BROADLEAF_PALETTES = [
+    ((218, 138, 46), (242, 182, 68)),  # golden aspen / autumn gold
+    ((194, 82, 52), (226, 116, 66)),   # russet canyon maple
+    ((82, 166, 74), (118, 198, 92)),   # bright meadow birch
+    ((136, 168, 72), (176, 202, 96)),  # sunlit olive-lime oak
+    ((166, 98, 62), (204, 134, 74)),   # warm copper foothill oak
+]
+
+# Desert cactus greens & blossom accents
+_CACTUS_PALETTES = [
+    ((54, 146, 80), (46, 130, 70)),    # classic saguaro green
+    ((74, 158, 96), (62, 140, 84)),    # sunlit jade cactus
+    ((82, 134, 72), (68, 118, 60)),    # dry olive desert cactus
+    ((58, 144, 108), (46, 126, 94)),   # sage-teal canyon cactus
+]
+
+_BLOSSOM_COLORS = [
+    (252, 116, 128),  # coral cactus bloom
+    (255, 212, 74),   # golden desert bloom
+    (238, 124, 218),  # magenta prickly-pear flower
+]
+
+
+class WorldScene:
+    """Constructs and animates the expansive Ursina 3D world backed by WorldData."""
+
+    def __init__(self, world_data: WorldData) -> None:
+        self.data = world_data
+        self.root = Entity()
+
+        self.terrain_entity = self._build_terrain_mesh()
+        self.water_entity = self._build_water_mesh()
+        self._water_base_y = self.water_entity.y
+
+        self._campfire_fx: list[tuple[Entity, Entity, list[Entity], tuple[float, float, float], float]] = []
+        # Each cumulus cloud stores (pivot_entity, drift_speed, upper_puffs, under_puffs)
+        self._clouds: list[tuple[Entity, float, list[Entity], list[Entity]]] = []
+        self._snowflakes: list[tuple[Entity, float, float, float]] = []
+        self._player_camp_roots: list[Entity] = []
+
+        self._populate_props()
+        self._build_ambient_effects()
+
+    def _build_terrain_mesh(self) -> Entity:
+        """Build one single GPU-batched flat-shaded terrain mesh across [-132, 132]^2 (~34k triangles, 1 draw call)."""
+        grid_n = 132
+        xs = np.linspace(-132.0, 132.0, grid_n, dtype=np.float32)
+        zs = np.linspace(-132.0, 132.0, grid_n, dtype=np.float32)
+        X, Z = np.meshgrid(xs, zs)
+        Y = sample_terrain_height(X, Z).astype(np.float32)
+        WY = sample_water_level(X, Z).astype(np.float32)
+        WM, WV, WA = biome_weights(X, Z)
+
+        p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
+        p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
+        p01 = np.stack([X[1:, :-1], Y[1:, :-1], Z[1:, :-1]], axis=-1)
+        p11 = np.stack([X[1:, 1:], Y[1:, 1:], Z[1:, 1:]], axis=-1)
+
+        t1 = np.stack([p00, p01, p10], axis=2).reshape(-1, 3, 3)
+        t2 = np.stack([p10, p01, p11], axis=2).reshape(-1, 3, 3)
+        tris = np.concatenate([t1, t2], axis=0)
+
+        e1 = tris[:, 1] - tris[:, 0]
+        e2 = tris[:, 2] - tris[:, 0]
+        n = np.cross(e1, e2)
+        n_len = np.linalg.norm(n, axis=1, keepdims=True) + 1e-6
+        n = n / n_len
+        n = np.where(n[:, 1:2] < 0, -n, n)
+
+        cell_wm = (0.25 * (WM[:-1, :-1] + WM[:-1, 1:] + WM[1:, :-1] + WM[1:, 1:])).reshape(-1)
+        cell_wv = (0.25 * (WV[:-1, :-1] + WV[:-1, 1:] + WV[1:, :-1] + WV[1:, 1:])).reshape(-1)
+        cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
+        cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
+
+        gi, gj = np.meshgrid(np.arange(grid_n - 1), np.arange(grid_n - 1))
+        parity = (((gi + gj) & 1) == 0).reshape(-1)
+
+        wm = np.concatenate([cell_wm, cell_wm])
+        wv = np.concatenate([cell_wv, cell_wv])
+        wa = np.concatenate([cell_wa, cell_wa])
+        wy = np.concatenate([cell_wy, cell_wy])
+        par = np.concatenate([parity, parity])
+
+        avg_y = tris[:, :, 1].mean(axis=1)
+        steep = n[:, 1] < 0.72
+        shore = avg_y < wy + 0.24
+
+        c_mesa = np.where(par[:, None], np.array([224.0, 134.0, 78.0]), np.array([210.0, 120.0, 68.0]))
+        c_mesa = np.where(shore[:, None], np.array([208.0, 160.0, 104.0]), c_mesa)
+        c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
+        c_mesa = np.where((avg_y > 2.2)[:, None], np.array([196.0, 86.0, 62.0]), c_mesa)
+
+        c_val = np.where(par[:, None], np.array([72.0, 184.0, 108.0]), np.array([60.0, 166.0, 96.0]))
+        c_val = np.where(shore[:, None], np.array([194.0, 178.0, 134.0]), c_val)
+        c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
+        c_val = np.where((avg_y > 2.8)[:, None], np.array([232.0, 240.0, 250.0]), c_val)
+
+        c_alp = np.where(par[:, None], np.array([234.0, 244.0, 255.0]), np.array([216.0, 230.0, 248.0]))
+        c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
+
+        tri_rgb = (c_mesa * wm[:, None] + c_val * wv[:, None] + c_alp * wa[:, None]) / 255.0
+
+        verts_flat = tris.reshape(-1, 3)
+        norms_flat = np.repeat(n, 3, axis=0)
+        cols_flat = np.repeat(tri_rgb, 3, axis=0)
+
+        mesh = Mesh(
+            vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
+            normals=[Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms_flat],
+            colors=[Color(float(c[0]), float(c[1]), float(c[2]), 1.0) for c in cols_flat],
+            mode="triangle",
+            static=True,
+        )
+        return Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+
+    def _build_water_mesh(self) -> Entity:
+        """Build one translucent shimmering water mesh spanning all rivers & alpine basins."""
+        grid_n = 112
+        xs = np.linspace(-120.0, 120.0, grid_n, dtype=np.float32)
+        zs = np.linspace(-120.0, 120.0, grid_n, dtype=np.float32)
+        X, Z = np.meshgrid(xs, zs)
+        Y = sample_terrain_height(X, Z).astype(np.float32)
+        WY = sample_water_level(X, Z).astype(np.float32)
+        _, _, WA = biome_weights(X, Z)
+
+        cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
+        cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
+        wet = cell_min_y < cell_wy + 0.08
+        wj, wi = np.where(wet)
+
+        wy_v = cell_wy[wj, wi]
+        p00 = np.stack([X[wj, wi], wy_v, Z[wj, wi]], axis=-1)
+        p10 = np.stack([X[wj, wi + 1], wy_v, Z[wj, wi + 1]], axis=-1)
+        p01 = np.stack([X[wj + 1, wi], wy_v, Z[wj + 1, wi]], axis=-1)
+        p11 = np.stack([X[wj + 1, wi + 1], wy_v, Z[wj + 1, wi + 1]], axis=-1)
+
+        t1 = np.stack([p00, p01, p10], axis=1)
+        t2 = np.stack([p10, p01, p11], axis=1)
+        tris = np.concatenate([t1, t2], axis=0)
+
+        par = (((wi + wj) & 1) == 0)
+        par_all = np.concatenate([par, par])
+        wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
+        w_base = np.where(par_all[:, None], np.array([44.0, 192.0, 224.0]), np.array([34.0, 174.0, 208.0]))
+        w_ice = np.where(par_all[:, None], np.array([134.0, 218.0, 248.0]), np.array([114.0, 202.0, 238.0]))
+        tri_rgb = (w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]) / 255.0
+
+        verts_flat = tris.reshape(-1, 3)
+        cols_flat = np.repeat(tri_rgb, 3, axis=0)
+        up_n = Vec3(0.0, 1.0, 0.0)
+
+        mesh = Mesh(
+            vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
+            normals=[up_n] * len(verts_flat),
+            colors=[Color(float(c[0]), float(c[1]), float(c[2]), 0.86) for c in cols_flat],
+            mode="triangle",
+            static=True,
+        )
+        return Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+
+    def _box(
+        self,
+        pos: tuple[float, float, float],
+        scale: tuple[float, float, float],
+        rgb: tuple[int, int, int],
+        rot_y: float = 0.0,
+        parent: Entity | None = None,
+        emissive: bool = False,
+        rot_x: float = 0.0,
+        rot_z: float = 0.0,
+    ) -> Entity:
+        return Entity(
+            parent=parent or self.root,
+            model="cube",
+            position=pos,
+            scale=scale,
+            rotation=(rot_x, rot_y, rot_z),
+            color=color.rgb32(*rgb),
+            shader=unlit_shader if emissive else lit_with_shadows_shader,
+            unlit=emissive,
+        )
+
+    def _add_cactus(
+        self,
+        cx: float,
+        cz: float,
+        sc: float = 1.0,
+        rot_deg: float = 0.0,
+        palette_idx: int = 0,
+        bloom_idx: int = -1,
+    ) -> None:
+        by = float(sample_terrain_height(cx, cz))
+        if by < float(sample_water_level(cx, cz)) + 0.14:
+            return
+        c_main, c_arm = _CACTUS_PALETTES[palette_idx % len(_CACTUS_PALETTES)]
+        piv = Entity(parent=self.root, position=(cx, by, cz), rotation_y=rot_deg)
+        self._box((0, 0.85 * sc, 0), (0.30 * sc, 1.70 * sc, 0.30 * sc), c_main, parent=piv)
+        self._box((0.32 * sc, 0.92 * sc, 0), (0.38 * sc, 0.22 * sc, 0.24 * sc), c_arm, parent=piv)
+        self._box((0.45 * sc, 1.20 * sc, 0), (0.24 * sc, 0.58 * sc, 0.24 * sc), c_main, parent=piv)
+        if sc >= 0.72:
+            self._box((-0.30 * sc, 0.72 * sc, 0), (0.36 * sc, 0.22 * sc, 0.24 * sc), c_arm, parent=piv)
+            self._box((-0.42 * sc, 0.98 * sc, 0), (0.24 * sc, 0.52 * sc, 0.24 * sc), c_main, parent=piv)
+        if bloom_idx >= 0:
+            bcol = _BLOSSOM_COLORS[bloom_idx % len(_BLOSSOM_COLORS)]
+            self._box((0, 1.75 * sc, 0), (0.18 * sc, 0.14 * sc, 0.18 * sc), bcol, parent=piv, emissive=True)
+        self.data.add_collider(cx, cz, 0.28 * sc)
+
+    def _add_desert_shrub(self, sx: float, sz: float, sc: float, variant: int) -> None:
+        """Non-colliding low desert sagebrush / agave / flowering scrub tuft."""
+        sy = float(sample_terrain_height(sx, sz))
+        if sy < float(sample_water_level(sx, sz)) + 0.14:
+            return
+        pal = [
+            (108, 146, 98),   # dusty sagebrush
+            (176, 152, 74),   # golden desert grass
+            (72, 134, 96),    # blue-green agave
+            (142, 114, 68),   # dry canyon scrub
+        ][variant % 4]
+        piv = Entity(parent=self.root, position=(sx, sy, sz), rotation_y=(variant * 37) % 360)
+        Entity(
+            parent=piv,
+            model=_faceted_ellipsoid_mesh(0.42 * sc, 0.26 * sc, 0.38 * sc, segs=6, rings=3),
+            position=(0, 0.18 * sc, 0),
+            color=color.rgb32(*pal),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        if variant % 3 == 0:
+            bcol = _BLOSSOM_COLORS[variant % len(_BLOSSOM_COLORS)]
+            self._box((0.10 * sc, 0.38 * sc, 0.06 * sc), (0.12 * sc, 0.10 * sc, 0.12 * sc), bcol, parent=piv)
+
+    def _add_wildflowers(self, fx: float, fz: float, sc: float, variant: int) -> None:
+        """Delicate clusters of meadow wildflowers or alpine frost-berries (no collision)."""
+        fy = float(sample_terrain_height(fx, fz))
+        if fy < float(sample_water_level(fx, fz)) + 0.12:
+            return
+        petal_cols = [
+            (252, 218, 78),   # golden buttercups
+            (184, 138, 250),  # valley lavender
+            (248, 118, 132),  # meadow poppies
+            (116, 224, 248),  # alpine frostbells
+        ]
+        pcol = petal_cols[variant % len(petal_cols)]
+        piv = Entity(parent=self.root, position=(fx, fy, fz))
+        for k, (ox, oz) in enumerate(((-0.22, -0.14), (0.18, 0.12), (-0.06, 0.24))):
+            self._box((ox * sc, 0.10 * sc, oz * sc), (0.06 * sc, 0.20 * sc, 0.06 * sc), (54, 142, 72), parent=piv)
+            self._box((ox * sc, 0.22 * sc, oz * sc), (0.14 * sc, 0.10 * sc, 0.14 * sc), pcol, parent=piv)
+
+    def _add_pine(
+        self,
+        tx: float,
+        tz: float,
+        sc: float = 1.0,
+        snow: bool = False,
+        palette_idx: int = 0,
+        tall_tiers: bool = False,
+    ) -> None:
+        ty = float(sample_terrain_height(tx, tz))
+        if ty < float(sample_water_level(tx, tz)) + 0.14:
+            return
+        if snow:
+            c1, c2 = _SNOW_PINE_PALETTES[palette_idx % len(_SNOW_PINE_PALETTES)]
+            trunk_c = (98, 68, 48)
+        else:
+            c1, c2 = _PINE_PALETTES[palette_idx % len(_PINE_PALETTES)]
+            trunk_c = (116, 76, 48) if palette_idx % 2 == 0 else (96, 62, 42)
+
+        piv = Entity(parent=self.root, position=(tx, ty, tz), rotation_y=(palette_idx * 47) % 360)
+        self._box((0, 0.36 * sc, 0), (0.24 * sc, 0.74 * sc, 0.24 * sc), trunk_c, parent=piv)
+
+        Entity(
+            parent=piv,
+            model=_flat_cone_mesh(sides=6, radius=0.90 * sc, height=1.34 * sc),
+            position=(0, 0.56 * sc, 0),
+            color=color.rgb32(*c1),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        Entity(
+            parent=piv,
+            model=_flat_cone_mesh(sides=6, radius=0.66 * sc, height=1.12 * sc),
+            position=(0, 1.26 * sc, 0),
+            color=color.rgb32(*c2 if not tall_tiers else c1),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        if tall_tiers:
+            Entity(
+                parent=piv,
+                model=_flat_cone_mesh(sides=6, radius=0.45 * sc, height=0.92 * sc),
+                position=(0, 1.92 * sc, 0),
+                color=color.rgb32(*c2),
+                shader=lit_with_shadows_shader,
+                double_sided=True,
+            )
+        self.data.add_collider(tx, tz, 0.30 * sc)
+
+    def _add_broadleaf_tree(self, tx: float, tz: float, sc: float = 1.0, palette_idx: int = 0) -> None:
+        """Sculpted multi-cluster deciduous / autumn tree with warm seasonal canopy colors."""
+        ty = float(sample_terrain_height(tx, tz))
+        if ty < float(sample_water_level(tx, tz)) + 0.16:
+            return
+        c_main, c_hi = _BROADLEAF_PALETTES[palette_idx % len(_BROADLEAF_PALETTES)]
+        piv = Entity(parent=self.root, position=(tx, ty, tz), rotation_y=(palette_idx * 53) % 360)
+        self._box((0, 0.65 * sc, 0), (0.28 * sc, 1.32 * sc, 0.28 * sc), (112, 74, 48), parent=piv)
+
+        # Three overlapping faceted foliage puffs for a lush organic crown
+        Entity(
+            parent=piv,
+            model=_faceted_ellipsoid_mesh(0.95 * sc, 0.72 * sc, 0.90 * sc, segs=7, rings=4),
+            position=(0.0, 1.65 * sc, 0.0),
+            color=color.rgb32(*c_main),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        Entity(
+            parent=piv,
+            model=_faceted_ellipsoid_mesh(0.72 * sc, 0.58 * sc, 0.68 * sc, segs=7, rings=4),
+            position=(0.45 * sc, 1.92 * sc, 0.25 * sc),
+            color=color.rgb32(*c_hi),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        Entity(
+            parent=piv,
+            model=_faceted_ellipsoid_mesh(0.66 * sc, 0.52 * sc, 0.66 * sc, segs=7, rings=4),
+            position=(-0.42 * sc, 1.78 * sc, -0.22 * sc),
+            color=color.rgb32(*c_main),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        self.data.add_collider(tx, tz, 0.34 * sc)
+
+    def _add_cairn(self, cx: float, cz: float) -> None:
+        cy = float(sample_terrain_height(cx, cz))
+        if cy < float(sample_water_level(cx, cz)) + 0.14:
+            return
+        self._box((cx, cy + 0.24, cz), (0.85, 0.48, 0.85), (144, 134, 128), rot_y=12)
+        self._box((cx, cy + 0.66, cz), (0.58, 0.38, 0.58), (158, 148, 140), rot_y=36)
+        self._box((cx, cy + 1.00, cz), (0.34, 0.30, 0.34), (174, 166, 158), rot_y=18)
+        self.data.add_collider(cx, cz, 0.48)
+
+    def _add_campfire(self, fx: float, fy: float, fz: float, phase: float, with_log: bool = True) -> None:
+        piv = Entity(parent=self.root, position=(fx, fy, fz))
+        for a in range(6):
+            ang = a * math.pi / 3.0
+            self._box((0.50 * math.cos(ang), 0.11, 0.50 * math.sin(ang)), (0.24, 0.20, 0.24), (118, 122, 134), math.degrees(ang), parent=piv)
+        self._box((0, 0.12, 0), (0.72, 0.14, 0.16), (108, 66, 42), 28, parent=piv)
+        self._box((0, 0.12, 0), (0.72, 0.14, 0.16), (96, 58, 36), -46, parent=piv)
+        if with_log:
+            self._box((-1.35, 0.18, -0.75), (1.25, 0.30, 0.34), (118, 76, 48), 32, parent=piv)
+
+        outer_f = self._box((0, 0.38, 0), (0.42, 0.52, 0.42), (255, 118, 32), parent=piv, emissive=True)
+        inner_f = self._box((0, 0.62, 0), (0.25, 0.40, 0.25), (255, 224, 78), parent=piv, emissive=True)
+        embers = [
+            self._box((0, 0.9, 0), (0.10, 0.10, 0.10), (255, 196, 72), parent=piv, emissive=True)
+            for _ in range(3)
+        ]
+        self._campfire_fx.append((outer_f, inner_f, embers, (fx, fy, fz), phase))
+
+    def spawn_player_camp(self, cx: float, cy: float, cz: float, yaw_deg: float = 0.0) -> tuple[float, float, float]:
+        """Build a cozy interactive player-pitched Explorer Camp (A-frame tent, lantern, campfire, log).
+
+        Returns the world `(fx, fy, fz)` coordinates of the new campfire so AtmosphereController
+        can attach a dynamic flickering PointLight.
+        """
+        piv = Entity(parent=self.root, position=(cx, cy, cz), rotation_y=yaw_deg)
+
+        # Cozy A-frame canvas tent positioned slightly back inside the camp footprint (-Z local)
+        tent = Entity(parent=piv, position=(0.0, 0.0, -0.55))
+        # Ground tarp & rolled teal sleeping bedroll inside
+        self._box((0.0, 0.04, 0.0), (1.72, 0.08, 2.05), (92, 74, 58), parent=tent)
+        self._box((-0.24, 0.14, -0.05), (0.64, 0.14, 1.45), (56, 178, 194), parent=tent)
+        self._box((-0.24, 0.20, -0.64), (0.58, 0.16, 0.28), (236, 224, 196), parent=tent)
+
+        # Left & right sloped A-frame canvas panels meeting cleanly at the ridgepole!
+        self._box((-0.44, 0.68, 0.0), (0.09, 1.56, 2.04), (238, 222, 186), rot_z=34, parent=tent)
+        self._box((0.44, 0.68, 0.0), (0.09, 1.56, 2.04), (226, 208, 172), rot_z=-34, parent=tent)
+        # Back triangular-ish wall closure & wooden ridgepole + front poles
+        self._box((0.0, 0.56, -0.98), (1.16, 1.06, 0.08), (212, 122, 74), parent=tent)
+        self._box((0.0, 1.32, 0.0), (0.10, 0.10, 2.18), (124, 78, 48), parent=tent)
+        self._box((0.0, 0.66, 1.02), (0.08, 1.34, 0.08), (124, 78, 48), parent=tent)
+        # Warm glowing camp lantern hung under the front ridge!
+        self._box((0.0, 1.12, 0.92), (0.18, 0.24, 0.18), (255, 214, 88), parent=tent, emissive=True)
+
+        # Wooden supply crate + sitting log beside the fire
+        self._box((1.18, 0.24, -0.35), (0.52, 0.48, 0.52), (146, 94, 56), rot_y=16, parent=piv)
+        self._box((-1.10, 0.18, 0.72), (1.18, 0.30, 0.34), (118, 76, 48), rot_y=-24, parent=piv)
+
+        # Compute world position of campfire in front of tent (+1.10 local Z)
+        rad = math.radians(yaw_deg)
+        fx = cx + math.sin(rad) * 1.12
+        fz = cz + math.cos(rad) * 1.12
+        fy = float(sample_terrain_height(fx, fz))
+        self._add_campfire(fx, fy, fz, phase=len(self._campfire_fx) * 1.7, with_log=False)
+
+        # Register solid colliders so players & wanderers walk cleanly around the tent & fire
+        tx_w = cx - math.sin(rad) * 0.55
+        tz_w = cz - math.cos(rad) * 0.55
+        self.data.add_collider(tx_w, tz_w, 1.15)
+        self.data.add_collider(fx, fz, 0.58)
+        self._player_camp_roots.append(piv)
+        return fx, fy, fz
+
+    def _add_cabin(self, cx: float, cz: float, rot_deg: float = 0.0) -> None:
+        cy = float(sample_terrain_height(cx, cz))
+        piv = Entity(parent=self.root, position=(cx, cy, cz), rotation_y=rot_deg)
+        self._box((0, 0.05, 0), (2.55, 0.10, 2.25), (74, 80, 92), parent=piv)
+        self._box((0, 0.74, 0), (2.15, 1.32, 1.80), (144, 94, 58), parent=piv)
+        self._box((0, 1.50, 0), (2.50, 0.24, 2.15), (98, 66, 48), parent=piv)
+        self._box((0, 1.74, 0), (2.10, 0.24, 1.60), (112, 76, 56), parent=piv)
+        self._box((0, 1.96, 0), (1.68, 0.22, 0.96), (124, 86, 62), parent=piv)
+        self._box((0.65, 1.98, 0.35), (0.36, 0.86, 0.36), (108, 114, 126), parent=piv)
+        self._box((-0.38, 0.52, -0.92), (0.46, 0.84, 0.08), (86, 52, 34), parent=piv)
+        self._box((0.44, 0.80, -0.92), (0.44, 0.42, 0.08), (255, 206, 86), parent=piv, emissive=True)
+        self._box((1.09, 0.80, 0.0), (0.08, 0.44, 0.48), (255, 206, 86), parent=piv, emissive=True)
+
+    def _add_cumulus_cloud(self, cx: float, cy: float, cz: float, sc: float, speed: float, seed_i: int) -> None:
+        """Build a sculpted multi-puff low-poly cumulus cloud with distinct crown & underbelly puffs."""
+        piv = Entity(parent=self.root, position=(cx, cy, cz), rotation_y=(seed_i * 29) % 360)
+        up_puffs: list[Entity] = []
+        under_puffs: list[Entity] = []
+
+        # Wide misty flat-ish cloud base puffs
+        base_specs = [
+            (-1.9, -0.35, 0.1, 2.2, 0.68, 1.55),
+            (0.0, -0.40, -0.1, 2.7, 0.72, 1.75),
+            (2.0, -0.32, 0.2, 2.1, 0.65, 1.45),
+        ]
+        for px, py, pz, rx, ry, rz in base_specs:
+            ent = Entity(
+                parent=piv,
+                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=8, rings=4),
+                position=(px * sc, py * sc, pz * sc),
+                color=color.rgba32(214, 212, 224, 224),
+                shader=unlit_shader,
+                unlit=True,
+                double_sided=True,
+            )
+            under_puffs.append(ent)
+
+        # Towering sunlit cumulus crown domes
+        top_specs = [
+            (-1.4, 0.32, -0.1, 1.55, 1.05, 1.25),
+            (0.25, 0.68, 0.1, 1.85, 1.38, 1.45),
+            (1.65, 0.28, -0.05, 1.40, 0.96, 1.20),
+            (-0.35, 0.24, 0.75, 1.35, 0.85, 1.05),
+        ]
+        for px, py, pz, rx, ry, rz in top_specs:
+            ent = Entity(
+                parent=piv,
+                model=_faceted_ellipsoid_mesh(rx * sc, ry * sc, rz * sc, segs=8, rings=4),
+                position=(px * sc, py * sc, pz * sc),
+                color=color.rgba32(248, 244, 246, 232),
+                shader=unlit_shader,
+                unlit=True,
+                double_sided=True,
+            )
+            up_puffs.append(ent)
+
+        self._clouds.append((piv, speed, up_puffs, under_puffs))
+
+    def _populate_props(self) -> None:
+        # =====================================================================
+        # 1. RED-ROCK MESA CANYON (South-Central: around (0, 2))
+        # =====================================================================
+        buttes = [
+            (-13.5, 19.0, 6.2, 5.2, 4.8, (166, 74, 58)),
+            (14.5, 17.5, 6.6, 4.8, 4.8, (176, 82, 58)),
+            (-19.0, -9.5, 7.2, 5.4, 5.8, (168, 78, 56)),
+            (21.0, -14.0, 7.8, 5.6, 5.6, (172, 80, 56)),
+            (-28.0, 28.0, 8.2, 6.4, 6.2, (162, 72, 54)),
+            (26.0, 4.0, 7.0, 5.0, 5.4, (178, 84, 60)),
+            (0.0, -28.0, 9.5, 6.8, 6.5, (166, 76, 56)),
+        ]
+        for bx, bz, sx, sy, sz, col in buttes:
+            by = float(sample_terrain_height(bx, bz)) - 0.8
+            self._box((bx, by + sy * 0.5, bz), (sx, sy, sz), col, rot_y=12)
+            self._box((bx, by + sy + 0.35, bz), (sx * 0.72, 0.80, sz * 0.72), (206, 102, 68), rot_y=12)
+            self.data.add_collider(bx, bz, max(sx, sz) * 0.46)
+
+        # Towering Sandstone Arch (z = 12.0)
+        ax, az = 0.6, 12.0
+        ay = float(sample_terrain_height(ax, az)) - 0.45
+        arch_piv = Entity(parent=self.root, position=(ax, ay, az), rotation_y=6)
+        self._box((-2.2, 1.80, 0), (1.08, 3.9, 1.18), (192, 92, 60), parent=arch_piv)
+        self._box((2.2, 1.80, 0), (1.08, 3.9, 1.18), (192, 92, 60), parent=arch_piv)
+        self._box((0, 3.82, 0), (5.8, 0.92, 1.24), (224, 118, 74), parent=arch_piv)
+
+        # Wooden Canyon Crossing Bridge
+        bz = 3.6
+        bx = -1.2 - 2.3 * math.sin(bz * 0.19) - 0.06 * bz
+        bridge_y = WATER_LEVEL_MESA + 0.54
+        for k in range(-4, 5):
+            sag = -0.16 * (1.0 - (k / 4.2) ** 2)
+            self._box((bx + k * 0.45, bridge_y + sag, bz), (0.39, 0.10, 1.24), (158, 104, 62))
+        for side in (-0.56, 0.56):
+            for end in (-1.75, 1.75):
+                self._box((bx + end, bridge_y + 0.32, bz + side), (0.12, 0.66, 0.12), (124, 78, 48))
+
+        cy_camp = float(sample_terrain_height(8.1, 2.8))
+        self._box((8.1, cy_camp + 0.32, 2.8), (0.72, 0.64, 0.72), (152, 98, 56), rot_y=20)
+
+        # Diverse desert cacti (varying sizes 0.55x..1.65x, 4 green hues, occasional blooms!)
+        rng = np.random.default_rng(101)
+        fixed_cacti = [
+            (5.4, 1.0, 1.25, 18, 0, 0), (4.8, 5.8, 0.85, -24, 1, -1), (-5.8, 2.6, 1.38, 34, 2, 1),
+            (-6.4, 7.2, 1.15, -12, 3, -1), (7.2, 6.5, 0.68, 45, 1, 2), (4.1, -2.4, 0.95, -28, 0, -1),
+            (-4.6, -0.8, 1.48, 12, 2, 0), (-7.8, -3.2, 1.10, 24, 3, -1), (8.8, -3.8, 1.22, -18, 0, 1),
+            (2.8, -6.2, 0.74, 40, 1, -1), (-3.8, 13.5, 1.30, -35, 3, 2), (6.0, 13.0, 0.92, 6, 2, -1),
+        ]
+        for cx, cz, sc, rot_d, pi, bi in fixed_cacti:
+            self._add_cactus(cx, cz, sc=sc, rot_deg=rot_d, palette_idx=pi, bloom_idx=bi)
+
+        for k in range(42):
+            cx = float(rng.uniform(-44.0, 44.0))
+            cz = float(rng.uniform(-36.0, 38.0))
+            if math.hypot(cx - 2.3, cz + 1.2) < 6.0:
+                continue
+            sc = float(rng.uniform(0.55, 1.65))
+            bi = int(rng.integers(0, 3)) if rng.random() < 0.38 else -1
+            self._add_cactus(cx, cz, sc=sc, rot_deg=float(rng.uniform(-60, 60)), palette_idx=k, bloom_idx=bi)
+
+        # Desert sagebrush & golden scrub tufts
+        for k in range(52):
+            sx = float(rng.uniform(-42.0, 44.0))
+            sz = float(rng.uniform(-32.0, 44.0))
+            self._add_desert_shrub(sx, sz, sc=float(rng.uniform(0.65, 1.55)), variant=k)
+
+        for rx, rz in [
+            (4.2, 3.4), (-4.2, 5.2), (1.4, 1.2), (-6.0, -5.2), (9.0, 5.0),
+            (-9.5, 22.0), (8.5, 25.0), (18.0, 14.0), (28.0, 18.0), (-12.0, 34.0),
+        ]:
+            ry = float(sample_terrain_height(rx, rz))
+            if ry > WATER_LEVEL_MESA + 0.2:
+                self._box((rx, ry + 0.28, rz), (1.05, 0.60, 0.88), (176, 94, 64), rot_y=24)
+                self.data.add_collider(rx, rz, 0.56)
+
+        # =====================================================================
+        # 2. SCENIC TRANSITIONAL BORDERLANDS (Cairns + Mixed Foothill Trees)
+        # =====================================================================
+        for cx, cz in [(0.0, 22.0), (-1.5, 32.0), (-3.5, 52.0), (-4.5, 64.0)]:
+            self._add_cairn(cx, cz)
+        for cx, cz in [(16.0, 10.0), (28.0, 18.0), (54.0, 36.0), (66.0, 44.0)]:
+            self._add_cairn(cx, cz)
+        for cx, cz in [(18.0, 74.0), (38.0, 68.0), (58.0, 62.0)]:
+            self._add_cairn(cx, cz)
+
+        # Transitional pines & warm autumn broadleaf trees across the Mesa -> Valley & Alpine foothills
+        for k in range(30):
+            tx = float(rng.uniform(-24.0, 34.0))
+            tz = float(rng.uniform(34.0, 66.0))
+            sc = float(rng.uniform(0.65, 1.75))
+            if k % 3 == 0:
+                self._add_broadleaf_tree(tx, tz, sc=sc * 0.9, palette_idx=k)
+            else:
+                self._add_pine(tx, tz, sc=sc, snow=False, palette_idx=k, tall_tiers=(sc > 1.35))
+
+        for k in range(26):
+            tx = float(rng.uniform(32.0, 66.0))
+            tz = float(rng.uniform(22.0, 70.0))
+            sc = float(rng.uniform(0.70, 1.85))
+            self._add_pine(tx, tz, sc=sc, snow=(tx > 48.0), palette_idx=k, tall_tiers=(sc > 1.35))
+
+        # =====================================================================
+        # 3. EMERALD PINE VALLEY (Far North: around (-6, 82))
+        # =====================================================================
+        vx, vz = VALLEY_CENTER
+        vbz = vz - 1.5
+        vbx = vx - 1.0 - 2.4 * math.sin(((vbz - vz) + 2.0) * 0.20)
+        vby = WATER_LEVEL_VALLEY + 0.36
+        for k in range(-3, 4):
+            arch = 0.24 * (1.0 - (k / 3.4) ** 2)
+            self._box((vbx + k * 0.46, vby + arch, vbz), (0.40, 0.10, 1.20), (164, 112, 68))
+        for side in (-0.54, 0.54):
+            for end in (-1.35, 1.35):
+                self._box((vbx + end, vby + 0.30, vbz + side), (0.12, 0.62, 0.12), (132, 86, 52))
+
+        self._add_cabin(vx - 5.4, vz - 0.5, rot_deg=-20)
+
+        wtx, wtz = vx + 7.4, vz + 6.8
+        wty = float(sample_terrain_height(wtx, wtz))
+        self._box((wtx, wty + 1.25, wtz), (1.65, 2.6, 1.65), (148, 156, 172), rot_y=14)
+        self._box((wtx, wty + 2.65, wtz), (1.92, 0.34, 1.92), (168, 176, 192), rot_y=14)
+        self._box((wtx, wty + 3.04, wtz), (0.50, 0.48, 0.50), (255, 196, 68), rot_y=14, emissive=True)
+
+        valley_trees = [
+            (-7.8, -4.0, 1.35, 0, False), (-8.5, 2.5, 1.65, 1, False), (-3.8, 4.2, 0.85, 2, True),
+            (4.8, -4.5, 1.15, 0, True), (7.2, -0.2, 1.80, 4, False), (3.4, 1.2, 0.72, 3, False),
+            (-6.5, -7.5, 1.25, 1, True), (8.8, 4.0, 1.45, 2, False), (-1.2, 7.0, 1.95, 0, False),
+            (-11.0, -1.5, 1.40, 3, True), (12.0, 1.0, 1.20, 4, False), (-5.5, 8.5, 1.55, 1, False),
+        ]
+        for dx, dz, sc, pi, is_broad in valley_trees:
+            if is_broad:
+                self._add_broadleaf_tree(vx + dx, vz + dz, sc=sc, palette_idx=pi)
+            else:
+                self._add_pine(vx + dx, vz + dz, sc=sc, snow=False, palette_idx=pi, tall_tiers=(sc > 1.4))
+
+        for k in range(44):
+            px = vx + float(rng.uniform(-36.0, 36.0))
+            pz = vz + float(rng.uniform(-22.0, 30.0))
+            if math.hypot(px - (vx - 5.4), pz - (vz - 0.5)) < 4.5 or math.hypot(px - wtx, pz - wtz) < 3.5:
+                continue
+            sc = float(rng.uniform(0.62, 2.02))
+            if k % 3 == 0:
+                self._add_broadleaf_tree(px, pz, sc=sc * 0.88, palette_idx=k)
+            else:
+                self._add_pine(px, pz, sc=sc, snow=False, palette_idx=k, tall_tiers=(sc > 1.4))
+
+        # Valley wildflower patches
+        for k in range(42):
+            fx = vx + float(rng.uniform(-28.0, 28.0))
+            fz = vz + float(rng.uniform(-18.0, 22.0))
+            self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.45)), variant=k % 3)
+
+        # =====================================================================
+        # 4. ALPINE SNOW PEAKS (Far East-NE: around (82, 54))
+        # =====================================================================
+        ax, az = ALPINE_CENTER
+        dock_y = WATER_LEVEL_ALPINE + 0.16
+        for k in range(5):
+            self._box((ax - 5.4 + k * 0.48, dock_y, az - 1.5), (0.42, 0.10, 1.14), (132, 88, 56))
+        for end in (ax - 5.3, ax - 3.6):
+            for side in (-0.48, 0.48):
+                self._box((end, dock_y + 0.18, az - 1.5 + side), (0.12, 0.48, 0.12), (108, 70, 44))
+
+        shx, shz = ax + 3.2, az + 4.5
+        shy = float(sample_terrain_height(shx, shz))
+        self._box((shx, shy + 0.18, shz), (2.2, 0.36, 2.2), (124, 138, 162))
+        self._box((shx, shy + 1.25, shz), (0.96, 2.0, 0.58), (102, 122, 152))
+        self._box((shx, shy + 1.35, shz), (0.48, 0.78, 0.64), (88, 244, 255), emissive=True)
+
+        alpine_pines = [
+            (-7.5, -4.5, 1.45, 0), (-6.8, 3.2, 1.85, 1), (-0.5, 5.0, 1.25, 2),
+            (4.5, -0.5, 0.78, 0), (2.2, -5.5, 1.55, 1), (-8.8, -8.5, 0.95, 2),
+            (-9.5, 0.0, 1.30, 0), (6.5, 3.5, 1.95, 1), (0.5, -9.0, 0.72, 2),
+            (7.0, -4.0, 1.40, 0), (-2.5, 9.0, 1.75, 1),
+        ]
+        for dx, dz, sc, pi in alpine_pines:
+            self._add_pine(ax + dx, az + dz, sc=sc, snow=True, palette_idx=pi, tall_tiers=(sc > 1.4))
+
+        for k in range(38):
+            px = ax + float(rng.uniform(-26.0, 34.0))
+            pz = az + float(rng.uniform(-24.0, 32.0))
+            if math.hypot(px - (ax - 3.8), pz - (az - 7.0)) < 4.5 or math.hypot(px - shx, pz - shz) < 3.5:
+                continue
+            sc = float(rng.uniform(0.60, 2.05))
+            self._add_pine(px, pz, sc=sc, snow=True, palette_idx=k, tall_tiers=(sc > 1.42))
+
+        # Alpine frostbells & winter berry shrubs
+        for k in range(28):
+            fx = ax + float(rng.uniform(-20.0, 22.0))
+            fz = az + float(rng.uniform(-18.0, 20.0))
+            self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.35)), variant=3)
+
+        # Build all pre-existing world campfires registered in WorldData
+        for idx, (fx, fy, fz) in enumerate(self.data.campfires):
+            self._add_campfire(fx, fy, fz, phase=idx * 2.1)
+
+    def _build_ambient_effects(self) -> None:
+        # Sculpted multi-puff cumulus cloud fleet drifting across the expansive sky!
+        rng = np.random.default_rng(77)
+        for idx in range(18):
+            cx = float(rng.uniform(-115.0, 115.0))
+            cz = float(rng.uniform(-75.0, 125.0))
+            cy = float(rng.uniform(17.5, 25.0))
+            sc = float(rng.uniform(0.95, 1.85))
+            spd = 0.35 + (idx % 5) * 0.08
+            self._add_cumulus_cloud(cx, cy, cz, sc=sc, speed=spd, seed_i=idx)
+
+        # Drifting blocky snowflakes across Alpine Peaks
+        ax, az = ALPINE_CENTER
+        for _ in range(44):
+            sx = float(rng.uniform(ax - 24.0, ax + 26.0))
+            sz = float(rng.uniform(az - 22.0, az + 24.0))
+            ph = float(rng.uniform(0.0, 10.0))
+            fl = Entity(
+                parent=self.root,
+                model="cube",
+                position=(sx, 6.0, sz),
+                scale=0.11,
+                color=color.rgba32(235, 246, 255, 220),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._snowflakes.append((fl, sx, sz, ph))
+
+    def update(self, dt: float, time_s: float, sky: SkyState | None = None) -> None:
+        self.water_entity.y = self._water_base_y + math.sin(time_s * 1.9) * 0.025
+
+        for outer_f, inner_f, embers, _, ph in self._campfire_fx:
+            f1 = 0.88 + 0.18 * math.sin(time_s * 9.5 + ph)
+            f2 = 0.88 + 0.22 * math.cos(time_s * 12.2 + ph)
+            outer_f.scale_y = 0.52 * f1
+            outer_f.y = 0.26 * f1 + 0.12
+            outer_f.rotation_y = time_s * 55.0
+            inner_f.scale_y = 0.40 * f2
+            inner_f.y = 0.35 * f2 + 0.24
+            inner_f.rotation_y = -time_s * 80.0
+            for i, emb in enumerate(embers):
+                cyc = (time_s * 0.72 + i * 0.33 + ph) % 1.0
+                emb.position = (
+                    0.22 * math.sin(time_s * 3.1 + i * 2.1),
+                    0.75 + cyc * 1.35,
+                    0.22 * math.cos(time_s * 2.7 + i * 1.8),
+                )
+
+        # Compute atmospheric tint for cumulus crowns & underbellies (blush peach at sunset, indigo at night!)
+        if sky is not None:
+            if sky.phase_name in ("SUNSET", "DAWN"):
+                top_c = color.rgba32(255, 212, 168, 232)
+                bot_c = color.rgba32(176, 108, 134, 224)
+            elif sky.phase_name == "NIGHT":
+                top_c = color.rgba32(118, 136, 178, 200)
+                bot_c = color.rgba32(58, 70, 108, 192)
+            else:
+                top_c = color.rgba32(252, 252, 255, 236)
+                bot_c = color.rgba32(198, 214, 234, 226)
+        else:
+            top_c = color.rgba32(248, 244, 246, 232)
+            bot_c = color.rgba32(204, 204, 218, 224)
+
+        for cl, spd, up_puffs, under_puffs in self._clouds:
+            cl.x += spd * dt
+            if cl.x > 130.0:
+                cl.x = -130.0
+            for p in up_puffs:
+                p.color = top_c
+            for p in under_puffs:
+                p.color = bot_c
+
+        for fl, bx, bz, ph in self._snowflakes:
+            fall = ((time_s * 0.28 + ph) % 1.0)
+            fl.position = (
+                bx + math.sin(time_s * 1.4 + ph) * 0.7,
+                10.5 * (1.0 - fall) - 0.5,
+                bz + math.cos(time_s * 1.1 + ph) * 0.6,
+            )

@@ -7,7 +7,6 @@ venv/
 dist/
 build/
 .pytest_cache/
-mesa-adventure-*.png
-snapshot*.png
+*.png
 .DS_Store
 Thumbs.db

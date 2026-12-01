@@ -1,109 +1,73 @@
-"""Automated tests and headless smoke verification for mesa-adventure."""
+"""Automated unit tests for mesa-adventure core modules."""
 from __future__ import annotations
 
-import math
 import random
 import tempfile
 import unittest
 from pathlib import Path
 
-import numpy as np
-
-from catalog import CatalogViewer
+from atmosphere import sample_sky_state
 from fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
-from main import MesaAdventureGame, build_parser, main
-from player import Player
-from professions import PlayerProfile, ProfessionProgress
-from rasterizer import Rasterizer, compute_atmosphere
-from renderer import compose_terminal_frame, solve_quadrant_cells
+from mmo_sim import MMOSimulator
+from professions import PlayerProfile
 from save_data import load_profile, save_profile
-from world import FAST_TRAVEL_SPOTS, World, biome_weights, dominant_biome
+from world_data import ALPINE_CENTER, FAST_TRAVEL_SPOTS, MESA_CENTER, VALLEY_CENTER, WorldData, biome_weights, dominant_biome
 
 
-class TestMesaAdventure(unittest.TestCase):
+class TestMesaUrsinaCore(unittest.TestCase):
     def setUp(self) -> None:
-        self.world = World()
+        self.world = WorldData()
 
     def test_biome_regions_and_blending(self) -> None:
-        self.assertEqual(dominant_biome(0.0, 0.0), "mesa")
-        self.assertEqual(dominant_biome(-2.0, -28.0), "valley")
-        self.assertEqual(dominant_biome(28.0, -22.0), "alpine")
+        self.assertEqual(dominant_biome(*MESA_CENTER), "mesa")
+        self.assertEqual(dominant_biome(*VALLEY_CENTER), "valley")
+        self.assertEqual(dominant_biome(*ALPINE_CENTER), "alpine")
 
-        for x, z in [(0.0, 0.0), (12.0, -14.0), (-5.0, -25.0), (26.0, -20.0)]:
+        # Midpoint borderland between Mesa & Valley blends smoothly (neither biome at 100%)
+        wm_mid, wv_mid, _ = biome_weights(-3.0, 42.0)
+        self.assertGreater(wm_mid, 0.20)
+        self.assertGreater(wv_mid, 0.20)
+
+        for x, z in [(0.0, 0.0), (-3.0, 42.0), (42.0, 28.0), (80.0, 52.0)]:
             wm, wv, wa = biome_weights(x, z)
             self.assertAlmostEqual(float(wm + wv + wa), 1.0, places=5)
 
-    def test_bridge_decks_support_player_above_water(self) -> None:
+    def test_bridges_keep_player_above_water(self) -> None:
         self.assertGreaterEqual(len(self.world.bridges), 3)
         for br in self.world.bridges:
             gy, in_water = self.world.sample_ground(br.cx, br.cz)
-            self.assertFalse(in_water, f"Bridge at ({br.cx}, {br.cz}) should keep player dry")
+            self.assertFalse(in_water)
             self.assertGreater(gy, -0.8)
 
-    def test_player_walk_jump_and_landing(self) -> None:
-        p = Player("mesa")
-        spot = FAST_TRAVEL_SPOTS["mesa"]
-        p.teleport(spot.x, spot.z, spot.facing_yaw, self.world)
-        start_y = p.y
-        self.assertTrue(p.grounded)
-
-        p.update(0.03, 0.0, 0.0, spot.cam_yaw, False, True, self.world)
-        self.assertFalse(p.grounded)
-        self.assertGreater(p.y, start_y)
-
-        for _ in range(80):
-            p.update(0.02, 1.0, 0.0, spot.cam_yaw, False, False, self.world)
-        self.assertTrue(p.grounded)
-        self.assertGreater(math.hypot(p.x - spot.x, p.z - spot.z), 0.5)
-
-    def test_day_night_atmosphere_extremes(self) -> None:
-        night = compute_atmosphere(22.5)
-        noon = compute_atmosphere(12.0)
-        sunset = compute_atmosphere(17.5)
+    def test_sky_day_night_states(self) -> None:
+        night = sample_sky_state(22.5)
+        noon = sample_sky_state(12.0)
+        sunset = sample_sky_state(17.5)
+        self.assertEqual(sunset.phase_name, "SUNSET")
+        self.assertEqual(noon.phase_name, "DAY")
+        self.assertEqual(night.phase_name, "NIGHT")
         self.assertGreater(night.star_alpha, 0.8)
         self.assertEqual(noon.star_alpha, 0.0)
-        self.assertEqual(sunset.phase_name, "SUNSET")
-        self.assertGreater(night.night_amount, noon.night_amount)
 
-    def test_rasterizer_all_cameras_and_biomes(self) -> None:
-        for biome in ("mesa", "valley", "alpine"):
-            for cam_mode in ("third_person", "first_person", "isometric"):
-                args = build_parser().parse_args(
-                    ["--biome", biome, "--camera", cam_mode, "--time", "17.5", "--no-save"]
-                )
-                game = MesaAdventureGame(args)
-                rgb = game.render_rgb(80, 24)
-                self.assertEqual(rgb.shape, (48, 160, 3))
-                self.assertEqual(rgb.dtype, np.uint8)
-                self.assertGreater(game.rasterizer.last_drawn_tris, 0)
+        # Biome atmospheric tinting shifts gradually from warm Mesa -> cool Alpine
+        mesa_noon = sample_sky_state(12.0, 1.0, 0.0, 0.0)
+        mid_noon = sample_sky_state(12.0, 0.5, 0.0, 0.5)
+        alpine_noon = sample_sky_state(12.0, 0.0, 0.0, 1.0)
+        self.assertGreater(mesa_noon.sun_rgb[0], alpine_noon.sun_rgb[0])   # Mesa sun is warmer red
+        self.assertGreater(alpine_noon.sun_rgb[2], mesa_noon.sun_rgb[2])   # Alpine sun is cooler blue
+        self.assertTrue(alpine_noon.sun_rgb[0] < mid_noon.sun_rgb[0] < mesa_noon.sun_rgb[0])
 
-    def test_quadrant_solver_and_ansi_composer(self) -> None:
-        args = build_parser().parse_args(["--biome", "mesa", "--time", "22.0", "--no-save"])
-        game = MesaAdventureGame(args)
-        rgb = game.render_rgb(60, 20)
-        chars, fg, bg = solve_quadrant_cells(rgb)
-        self.assertEqual(chars.shape, (20, 60))
-        self.assertEqual(fg.shape, (20, 60, 3))
-        self.assertEqual(bg.shape, (20, 60, 3))
-
-        ansi = compose_terminal_frame(rgb, quadrant_mode=True)
-        self.assertIn("\x1b[38;2;", ansi)
-        self.assertIn("\x1b[48;2;", ansi)
-
-    def test_professions_xp_leveling_and_json_save_roundtrip(self) -> None:
+    def test_professions_and_save_roundtrip(self) -> None:
         prof = PlayerProfile()
         fish = prof.get_profession("fishing")
-        self.assertEqual(fish.level, 1)
-        leveled = fish.add_xp(500)
-        self.assertTrue(leveled)
+        self.assertTrue(fish.add_xp(450))
         self.assertGreaterEqual(fish.level, 3)
 
         rec = prof.get_record("mirage_koi")
-        is_new, is_pb = rec.record_catch(64.5, True, "mesa")
+        is_new, is_pb = rec.record_catch(71.2, True, "mesa")
         self.assertTrue(is_new)
         self.assertFalse(is_pb)
         self.assertTrue(rec.has_shiny)
-
         prof.discovered_landmarks.add("arch")
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -111,77 +75,101 @@ class TestMesaAdventure(unittest.TestCase):
             self.assertTrue(save_profile(prof, p))
             loaded = load_profile(p)
             self.assertEqual(loaded.get_profession("fishing").level, fish.level)
-            self.assertEqual(loaded.get_record("mirage_koi").best_cm, 64.5)
+            self.assertEqual(loaded.get_record("mirage_koi").best_cm, 71.2)
             self.assertTrue(loaded.get_record("mirage_koi").has_shiny)
             self.assertIn("arch", loaded.discovered_landmarks)
 
-    def test_fishing_skill_scaling_and_catch_flow(self) -> None:
+    def test_fishing_cast_bite_catch_flow(self) -> None:
         s1 = fishing_stats_for_level(1)
         s8 = fishing_stats_for_level(8)
         self.assertLess(s8["wait_mult"], s1["wait_mult"])
-        self.assertGreater(s8["window_bonus_s"], s1["window_bonus_s"])
         self.assertGreater(s8["shiny_chance"], s1["shiny_chance"])
 
-        # Zone-specific fish rolls stay within biome
-        rng = random.Random(42)
+        rng = random.Random(11)
         for biome in ("mesa", "valley", "alpine"):
-            sp, sz, _ = roll_fish_catch(biome, "SUNSET", 3, rng=rng)
+            sp, sz, _ = roll_fish_catch(biome, "SUNSET", 4, rng=rng)
             self.assertEqual(sp.biome, biome)
             self.assertGreaterEqual(sz, sp.min_cm)
             self.assertLessEqual(sz, sp.max_cm)
 
-        # Full cast -> bite -> catch flow near Mesa river
         spot = FAST_TRAVEL_SPOTS["mesa"]
-        target = find_cast_target(spot.x, spot.z, spot.facing_yaw, self.world)
-        self.assertIsNotNone(target)
+        self.assertIsNotNone(find_cast_target(spot.x, spot.z, spot.facing_deg, self.world))
 
         profile = PlayerProfile()
-        session = FishingSession()
-        ok, _ = session.try_cast(spot.x, spot.z, spot.facing_yaw, self.world, "SUNSET", profile, rng=rng)
+        sess = FishingSession()
+        ok, _ = sess.try_cast(spot.x, spot.z, spot.facing_deg, self.world, "SUNSET", profile, rng=rng)
         self.assertTrue(ok)
-        self.assertEqual(session.state, FishingSession.WAITING)
+        self.assertEqual(sess.state, FishingSession.WAITING)
 
-        # Fast-forward past wait duration to trigger bite
-        bite_msg = session.update(session.wait_duration + 0.1)
+        bite_msg = sess.update(sess.wait_duration + 0.1)
         self.assertIsNotNone(bite_msg)
-        self.assertEqual(session.state, FishingSession.BITE)
+        self.assertEqual(sess.state, FishingSession.BITE)
 
-        # Build 3D fishing mesh during bite
-        fv, fc, fe = session.build_3d_mesh(spot.x, 0.5, spot.z, 1.2)
-        self.assertGreater(len(fv), 20)
-
-        # Reel in fish!
-        catch_msg, res = session.attempt_reel(profile)
+        msg, res = sess.attempt_reel(profile)
         self.assertIsNotNone(res)
-        self.assertIn("Caught", catch_msg)
-        self.assertEqual(session.state, FishingSession.CAUGHT)
+        self.assertIn("Caught", msg)
         self.assertEqual(profile.get_profession("fishing").total_catches, 1)
         self.assertTrue(profile.get_record(res.species.id).discovered)
+        self.assertEqual(len(FISH_CATALOG), 12)
 
-    def test_catch_book_renders_all_states(self) -> None:
-        profile = PlayerProfile()
-        profile.get_record(FISH_CATALOG[0].id).record_catch(24.2, False, "mesa")
-        profile.get_record(FISH_CATALOG[3].id).record_catch(76.4, True, "mesa")
+    def test_mmo_simulator_wandering_fishing_and_reactions(self) -> None:
+        sim = MMOSimulator(self.world, seed=123)
+        self.assertGreaterEqual(len(sim.players), 8)
+        biomes = {p.profile.home_biome for p in sim.players}
+        self.assertEqual(biomes, {"mesa", "valley", "alpine"})
 
-        viewer = CatalogViewer()
-        rast = Rasterizer()
-        for idx in (0, 1, 3):  # normal caught, undiscovered silhouette, shiny caught
-            viewer.selected_idx = idx
-            rgb = viewer.render_rgb(rast, profile, 80, 24, True, 2.5)
-            self.assertEqual(rgb.shape, (48, 160, 3))
-            self.assertGreater(rast.last_drawn_tris, 10)
-            hud = viewer.format_overlay(profile, 120, 36)
-            self.assertIn("CATCH BOOK", hud)
+        # Step simulation over 15 seconds so roamers move & anglers catch fish
+        init_pos = (sim.players[1].x, sim.players[1].z)
+        for _ in range(300):
+            sim.update(0.05, 2.3, -1.2, "SUNSET")
+        moved = abs(sim.players[1].x - init_pos[0]) + abs(sim.players[1].z - init_pos[1])
+        self.assertGreater(moved, 1.0)
 
-    def test_headless_png_snapshot_cli(self) -> None:
+        # Waving near Mesa logs our wave & triggers nearby replies in overhead speech bubbles
+        sim.notify_local_player_wave(2.3, -1.2)
+        self.assertTrue(any(m.sender == "You" for m in sim.chat_log))
+        speaking = [p for p in sim.players if p.speech_text and p.speech_until > sim.elapsed]
+        self.assertGreaterEqual(len(speaking), 1)
+
+        # Catching a mythic shiny triggers cheers from nearby wanderers
+        sim.notify_local_player_catch(2.3, -1.2, FISH_CATALOG[3], 78.4, True)
+        self.assertTrue(any("Mirage Koi" in m.text for m in sim.chat_log))
+
+    def test_camp_validation_and_persistence(self) -> None:
+        # Rejects water (canyon riverbed at x=-1.2, z=0.0)
+        ok_w, msg_w, _ = self.world.validate_camp_spot(-1.2, 0.0)
+        self.assertFalse(ok_w)
+        self.assertIn("water", msg_w.lower())
+
+        # Rejects bridge deck
+        br = self.world.bridges[0]
+        ok_b, msg_b, _ = self.world.validate_camp_spot(br.cx, br.cz)
+        self.assertFalse(ok_b)
+        self.assertIn("bridge", msg_b.lower())
+
+        # Rejects colliding with an existing world object (Mesa Outpost campfire at 6.4, 2.0)
+        ok_o, msg_o, _ = self.world.validate_camp_spot(6.8, 2.2)
+        self.assertFalse(ok_o)
+        self.assertIn("object", msg_o.lower())
+
+        # Rejects colliding with another player on clear dry land (x=12.0, z=-4.0)
+        ok_p, msg_p, _ = self.world.validate_camp_spot(12.0, -4.0, player_positions=[(12.5, -4.0)])
+        self.assertFalse(ok_p)
+        self.assertIn("explorer", msg_p.lower())
+
+        # Accepts open dry land when clear of objects & players
+        ok_good, _, _ = self.world.validate_camp_spot(12.0, -4.0, player_positions=[(0.0, 0.0)])
+        self.assertTrue(ok_good)
+
+        # Persists player_camps cleanly in save.json
+        prof = PlayerProfile()
+        prof.player_camps.append({"x": 12.0, "z": -4.0, "yaw_deg": 45.0})
         with tempfile.TemporaryDirectory() as tmp:
-            out_png = Path(tmp) / "test_snap.png"
-            rc = main(["--headless", "--snapshot", str(out_png), "--cols", "80", "--rows", "24"])
-            self.assertEqual(rc, 0)
-            self.assertTrue(out_png.exists())
-            data = out_png.read_bytes()
-            self.assertTrue(data.startswith(b"\x89PNG\r\n\x1a\n"))
-            self.assertGreater(len(data), 1000)
+            p = Path(tmp) / "save.json"
+            self.assertTrue(save_profile(prof, p))
+            loaded = load_profile(p)
+            self.assertEqual(len(loaded.player_camps), 1)
+            self.assertAlmostEqual(loaded.player_camps[0]["x"], 12.0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,549 @@
+"""Engine-agnostic simulated MMO player roster, roaming/fishing AI, and reactive chat system.
+
+Gives mesa-adventure the cozy feel of a living multiplayer world: other explorers
+roam scenic trails, gather around campfires, cast fishing lines off bridges and docks,
+celebrate rare/shiny catches, and chat via floating overhead bubbles + a zone chat feed.
+"""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+
+from fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
+from world_data import ALPINE_CENTER, BIOME_DISPLAY_NAMES, VALLEY_CENTER, WorldData, dominant_biome
+
+
+@dataclass(frozen=True)
+class ChatMessage:
+    sender: str
+    biome: str
+    text: str
+    rgb: tuple[int, int, int] = (232, 238, 248)
+    is_system: bool = False
+
+
+@dataclass(frozen=True)
+class WandererProfile:
+    handle: str
+    home_biome: str
+    fishing_level: int
+    cloak_rgb: tuple[int, int, int]
+    scarf_rgb: tuple[int, int, int]
+    pack_rgb: tuple[int, int, int]
+    hat_rgb: tuple[int, int, int]
+    role: str  # "angler" | "roamer" | "camper"
+    waypoints: tuple[tuple[float, float], ...]
+    fishing_spot: tuple[float, float, float] | None = None  # (x, z, facing_deg)
+    personality: str = "chill"  # "chill" | "hype" | "zen"
+
+
+_VX, _VZ = VALLEY_CENTER
+_AX, _AZ = ALPINE_CENTER
+
+WANDERER_ROSTER: tuple[WandererProfile, ...] = (
+    # --- Red-Rock Mesa Canyon (immediately visible near spawn, bridge, arch, and campfire!) ---
+    WandererProfile(
+        handle="cactus_jack",
+        home_biome="mesa",
+        fishing_level=4,
+        cloak_rgb=(218, 96, 74),
+        scarf_rgb=(252, 214, 92),
+        pack_rgb=(128, 84, 52),
+        hat_rgb=(194, 142, 76),
+        role="angler",
+        waypoints=((-2.8, 3.6), (-3.8, 2.6), (-2.2, 3.6)),
+        fishing_spot=(-2.6, 3.6, 0.0),
+        personality="chill",
+    ),
+    WandererProfile(
+        handle="mesa_milo",
+        home_biome="mesa",
+        fishing_level=2,
+        cloak_rgb=(132, 114, 236),
+        scarf_rgb=(92, 234, 224),
+        pack_rgb=(232, 146, 64),
+        hat_rgb=(112, 72, 46),
+        role="roamer",
+        waypoints=((3.4, 2.8), (1.8, 8.2), (0.6, 12.2), (5.0, 9.2), (6.0, 3.6)),
+        personality="hype",
+    ),
+    WandererProfile(
+        handle="sunset_sam",
+        home_biome="mesa",
+        fishing_level=6,
+        cloak_rgb=(238, 166, 62),
+        scarf_rgb=(232, 82, 116),
+        pack_rgb=(88, 132, 168),
+        hat_rgb=(156, 98, 56),
+        role="camper",
+        waypoints=((5.4, 1.4), (7.0, 1.2), (5.8, 2.8), (4.2, 2.2)),
+        fishing_spot=(2.4, 4.6, -75.0),
+        personality="zen",
+    ),
+    # --- Scenic Borderlands Trailblazer (hikes the Red-Rock Trail Camp pass between Mesa & Valley!) ---
+    WandererProfile(
+        handle="canyon_kay",
+        home_biome="mesa",
+        fishing_level=5,
+        cloak_rgb=(208, 128, 82),
+        scarf_rgb=(112, 228, 152),
+        pack_rgb=(96, 114, 152),
+        hat_rgb=(134, 86, 52),
+        role="roamer",
+        waypoints=((-2.0, 36.0), (-2.2, 43.0), (-4.0, 50.0), (-1.2, 41.0)),
+        personality="zen",
+    ),
+    # --- Emerald Pine Valley (Far North: around (-6, 82)) ---
+    WandererProfile(
+        handle="trout_wizard",
+        home_biome="valley",
+        fishing_level=8,
+        cloak_rgb=(68, 178, 112),
+        scarf_rgb=(246, 206, 84),
+        pack_rgb=(142, 92, 58),
+        hat_rgb=(74, 106, 152),
+        role="angler",
+        waypoints=((_VX - 1.8, _VZ - 1.5), (_VX - 3.2, _VZ - 3.0), (_VX - 0.8, _VZ - 1.5)),
+        fishing_spot=(_VX - 1.2, _VZ - 1.5, 180.0),
+        personality="zen",
+    ),
+    WandererProfile(
+        handle="pine_lofi",
+        home_biome="valley",
+        fishing_level=3,
+        cloak_rgb=(228, 114, 168),
+        scarf_rgb=(242, 236, 218),
+        pack_rgb=(92, 174, 156),
+        hat_rgb=(132, 88, 62),
+        role="roamer",
+        waypoints=((_VX - 3.4, _VZ - 3.6), (_VX - 2.2, _VZ - 0.2), (_VX + 2.4, _VZ + 0.4), (_VX + 4.8, _VZ + 4.2)),
+        personality="chill",
+    ),
+    WandererProfile(
+        handle="shiny_hunter99",
+        home_biome="valley",
+        fishing_level=9,
+        cloak_rgb=(86, 146, 244),
+        scarf_rgb=(255, 128, 232),
+        pack_rgb=(252, 212, 82),
+        hat_rgb=(54, 62, 88),
+        role="angler",
+        waypoints=((_VX + 2.8, _VZ - 4.6), (_VX + 3.4, _VZ - 2.8)),
+        fishing_spot=(_VX + 2.2, _VZ - 4.2, -68.0),
+        personality="hype",
+    ),
+    # --- Alpine Snow Peaks (Far East-NE: around (82, 54)) ---
+    WandererProfile(
+        handle="dock_gremlin",
+        home_biome="alpine",
+        fishing_level=7,
+        cloak_rgb=(104, 212, 236),
+        scarf_rgb=(248, 106, 82),
+        pack_rgb=(162, 108, 68),
+        hat_rgb=(188, 112, 62),
+        role="angler",
+        waypoints=((_AX - 4.4, _AZ - 1.5), (_AX - 5.6, _AZ - 2.4)),
+        fishing_spot=(_AX - 3.8, _AZ - 1.5, 88.0),
+        personality="hype",
+    ),
+    WandererProfile(
+        handle="frost_pip",
+        home_biome="alpine",
+        fishing_level=5,
+        cloak_rgb=(176, 134, 244),
+        scarf_rgb=(124, 244, 252),
+        pack_rgb=(236, 174, 72),
+        hat_rgb=(228, 236, 248),
+        role="roamer",
+        waypoints=((_AX - 2.5, _AZ - 5.5), (_AX + 1.4, _AZ + 0.8), (_AX + 2.4, _AZ + 3.0), (_AX - 1.8, _AZ + 2.6)),
+        personality="zen",
+    ),
+)
+
+
+_IDLE_LINES = {
+    "mesa": [
+        "this canyon sunset hits different",
+        "anyone catch a mirage koi yet?",
+        "sunburst gar supposedly loves sunset",
+        "the campfire over there is so cozy",
+        "might hike north through the arch soon",
+        "loving these blocky mesas",
+    ],
+    "valley": [
+        "pinewood cabin vibes are immaculate",
+        "waiting for night to hunt moonlight carp",
+        "bridge fishing > everything",
+        "climbed up to the watchtower earlier",
+        "emerald bass keep nibbling my line",
+    ],
+    "alpine": [
+        "brrr worth it for aurora sturgeon tho",
+        "that glowing shrine is so cool",
+        "crystal loach loves this frozen pond",
+        "snowflakes + fishing = peak zen",
+        "best dock in the whole game",
+    ],
+}
+
+_FISH_WAIT_LINES = [
+    "c'mon big bite...",
+    "patience... patience...",
+    "ooo bobber moved?!",
+    "just vibing by the water",
+    "manifesting a shiny rn",
+    "one more cast then i explore",
+]
+
+_GREET_LINES = [
+    "hey there!",
+    "yo! nice hat",
+    "good luck out there!",
+    "hey! catching anything good?",
+    "welcome to the zone!",
+]
+
+_CHEER_LINES = [
+    "grats!!",
+    "no way!! nice catch!",
+    "gg!!",
+    "huge!! put it in the catch book!",
+    "sheesh!!",
+]
+
+_WAVE_REPLY_LINES = [
+    "o/",
+    "hey!!",
+    "what's up!",
+    "happy exploring!",
+    "tight lines!",
+]
+
+_CAMP_REACT_LINES = [
+    "cozy camp spot!",
+    "mind if i warm up by your fire?",
+    "nice tent setup!",
+    "looks super peaceful here!",
+]
+
+
+def _wrap_deg(a: float) -> float:
+    return (a + 180.0) % 360.0 - 180.0
+
+
+@dataclass
+class SimulatedPlayer:
+    profile: WandererProfile
+    x: float
+    y: float
+    z: float
+    vy: float = 0.0
+    ground_y: float = 0.0
+    facing_deg: float = 0.0
+    walk_phase: float = 0.0
+    speed_ratio: float = 0.0
+    grounded: bool = True
+
+    state: str = "idle"  # "roam" | "idle" | "fish_wait" | "fish_bite" | "fish_caught"
+    state_timer: float = 0.0
+    state_duration: float = 3.0
+    wp_idx: int = 0
+
+    # Fishing state for this simulated player
+    bobber_x: float = 0.0
+    bobber_y: float = 0.0
+    bobber_z: float = 0.0
+    cast_deg: float = 0.0
+    last_catch: tuple[FishSpecies, float, bool] | None = None
+
+    # Overhead speech bubble
+    speech_text: str = ""
+    speech_until: float = 0.0
+    greet_cooldown: float = 0.0
+    chat_cooldown: float = 4.0
+
+
+class MMOSimulator:
+    """Drives all ambient simulated MMO explorers and maintains the live zone chat log."""
+
+    def __init__(self, world: WorldData, seed: int = 42) -> None:
+        self.world = world
+        self.rng = random.Random(seed)
+        self.players: list[SimulatedPlayer] = []
+        self.chat_log: list[ChatMessage] = []
+        self.elapsed: float = 0.0
+        self._max_log = 7
+
+        self._spawn_roster()
+        self.push_chat(
+            ChatMessage(
+                sender="System",
+                biome="world",
+                text=f"Mesa Commons ({len(self.players) + 1} online). Press [Y] to wave!",
+                rgb=(146, 224, 252),
+                is_system=True,
+            )
+        )
+
+    def _spawn_roster(self) -> None:
+        for idx, prof in enumerate(WANDERER_ROSTER):
+            if prof.role == "angler" and prof.fishing_spot is not None:
+                sx, sz, sdeg = prof.fishing_spot
+                init_state = "fish_wait"
+            else:
+                sx, sz = prof.waypoints[0]
+                sdeg = self.rng.uniform(-180.0, 180.0)
+                init_state = "roam" if prof.role == "roamer" else "idle"
+
+            gy, _ = self.world.sample_ground(sx, sz)
+            sp = SimulatedPlayer(
+                profile=prof,
+                x=sx,
+                y=gy,
+                z=sz,
+                ground_y=gy,
+                facing_deg=sdeg,
+                state=init_state,
+                state_duration=self.rng.uniform(2.5, 6.5),
+                chat_cooldown=self.rng.uniform(2.5, 9.0) + idx * 1.1,
+            )
+            if init_state == "fish_wait":
+                self._start_fishing(sp)
+            self.players.append(sp)
+
+    def push_chat(self, msg: ChatMessage) -> None:
+        self.chat_log.append(msg)
+        if len(self.chat_log) > self._max_log:
+            self.chat_log = self.chat_log[-self._max_log :]
+
+    def _say(self, sp: SimulatedPlayer, text: str, duration: float = 4.6, to_log: bool = True) -> None:
+        sp.speech_text = text
+        sp.speech_until = self.elapsed + duration
+        if to_log:
+            b_name = BIOME_DISPLAY_NAMES[dominant_biome(sp.x, sp.z)].split()[0].title()
+            self.push_chat(ChatMessage(sender=sp.profile.handle, biome=b_name, text=text, rgb=(234, 240, 250)))
+
+    def _start_fishing(self, sp: SimulatedPlayer) -> bool:
+        target = find_cast_target(sp.x, sp.z, sp.facing_deg, self.world)
+        if target is None and sp.profile.fishing_spot is not None:
+            fx, fz, fdeg = sp.profile.fishing_spot
+            target = find_cast_target(fx, fz, fdeg, self.world)
+            if target is not None:
+                sp.facing_deg = fdeg
+        if target is None:
+            sp.state = "idle"
+            sp.state_timer = 0.0
+            sp.state_duration = 3.0
+            return False
+
+        bx, by, bz = target
+        sp.bobber_x, sp.bobber_y, sp.bobber_z = bx, by, bz
+        sp.cast_deg = math.degrees(math.atan2(bx - sp.x, bz - sp.z))
+        sp.facing_deg = sp.cast_deg
+        sp.state = "fish_wait"
+        sp.state_timer = 0.0
+        sp.state_duration = self.rng.uniform(4.5, 9.5)
+        return True
+
+    def notify_local_player_wave(self, px: float, pz: float) -> str:
+        """Called when the local player presses [Y] to wave/say hi; nearby wanderers react!"""
+        b_name = BIOME_DISPLAY_NAMES[dominant_biome(px, pz)].split()[0].title()
+        self.push_chat(ChatMessage(sender="You", biome=b_name, text="waves! o/", rgb=(124, 242, 184)))
+
+        replied = 0
+        for sp in self.players:
+            dist = math.hypot(sp.x - px, sp.z - pz)
+            if dist < 14.0:
+                # Turn toward player, do a happy little hop, and reply!
+                if sp.state not in ("fish_wait", "fish_bite"):
+                    sp.facing_deg = math.degrees(math.atan2(px - sp.x, pz - sp.z))
+                    if sp.grounded:
+                        sp.vy = 5.4
+                        sp.grounded = False
+                if replied < 2:
+                    self._say(sp, self.rng.choice(_WAVE_REPLY_LINES), duration=3.8, to_log=True)
+                    replied += 1
+        return "You waved to nearby explorers!"
+
+    def notify_local_player_catch(self, px: float, pz: float, species: FishSpecies, size_cm: float, is_shiny: bool) -> None:
+        """Announce the local player's catch in chat and let nearby simulated players cheer!"""
+        shiny_s = "*SHINY* " if is_shiny else ""
+        self.push_chat(
+            ChatMessage(
+                sender="System",
+                biome="world",
+                text=f"You caught a {shiny_s}{species.name} ({size_cm:.1f} cm)!",
+                rgb=(255, 224, 108) if is_shiny else (142, 232, 194),
+                is_system=True,
+            )
+        )
+        # Nearby wanderers react to Rare, Mythic, or Shiny catches (or 50% on any catch)
+        exciting = is_shiny or species.rarity in ("rare", "mythic")
+        cheered = 0
+        for sp in self.players:
+            if math.hypot(sp.x - px, sp.z - pz) < 15.0 and (exciting or self.rng.random() < 0.45):
+                if cheered < 2:
+                    self._say(sp, self.rng.choice(_CHEER_LINES), duration=4.0, to_log=True)
+                    if sp.grounded and sp.state not in ("fish_wait", "fish_bite"):
+                        sp.vy = 5.6
+                        sp.grounded = False
+                    cheered += 1
+
+    def notify_local_player_camp(self, cx: float, cz: float) -> None:
+        """Announce a newly pitched player camp and let nearby wanderers react."""
+        b_name = BIOME_DISPLAY_NAMES[dominant_biome(cx, cz)].title()
+        self.push_chat(
+            ChatMessage(
+                sender="System",
+                biome="world",
+                text=f"You pitched a camp in {b_name}!",
+                rgb=(255, 204, 118),
+                is_system=True,
+            )
+        )
+        reacted = 0
+        for sp in self.players:
+            if math.hypot(sp.x - cx, sp.z - cz) < 16.0 and reacted < 2:
+                self._say(sp, self.rng.choice(_CAMP_REACT_LINES), duration=4.2, to_log=True)
+                reacted += 1
+
+    def update(self, dt: float, local_px: float, local_pz: float, phase_name: str) -> None:
+        dt = min(dt, 0.05)
+        self.elapsed += dt
+
+        for sp in self.players:
+            sp.state_timer += dt
+            sp.greet_cooldown = max(0.0, sp.greet_cooldown - dt)
+            sp.chat_cooldown = max(0.0, sp.chat_cooldown - dt)
+
+            dist_to_local = math.hypot(sp.x - local_px, sp.z - local_pz)
+
+            # Vertical hop physics
+            sp.vy -= 17.5 * dt
+            sp.y += sp.vy * dt
+            gy, _ = self.world.sample_ground(sp.x, sp.z)
+            sp.ground_y = gy
+            if sp.y <= gy:
+                sp.y = gy
+                sp.vy = 0.0
+                sp.grounded = True
+
+            # Friendly proximity greeting when the local player walks right up to a wanderer!
+            if dist_to_local < 4.8 and sp.greet_cooldown <= 0.0 and self.elapsed > sp.speech_until:
+                sp.greet_cooldown = self.rng.uniform(22.0, 38.0)
+                self._say(sp, self.rng.choice(_GREET_LINES), duration=4.0, to_log=True)
+
+            # Behavior state transitions
+            if sp.state == "roam":
+                tx, tz = sp.profile.waypoints[sp.wp_idx]
+                dx, dz = tx - sp.x, tz - sp.z
+                d = math.hypot(dx, dz)
+                if d < 0.55:
+                    sp.wp_idx = (sp.wp_idx + 1) % len(sp.profile.waypoints)
+                    sp.speed_ratio = 0.0
+                    # Anglers/campers sometimes stop to fish, roamers pause to look around
+                    if sp.profile.fishing_spot is not None and self.rng.random() < 0.45:
+                        sp.x, sp.z = sp.profile.fishing_spot[0], sp.profile.fishing_spot[1]
+                        sp.facing_deg = sp.profile.fishing_spot[2]
+                        self._start_fishing(sp)
+                    else:
+                        sp.state = "idle"
+                        sp.state_timer = 0.0
+                        sp.state_duration = self.rng.uniform(2.5, 5.5)
+                else:
+                    spd = 2.6 if sp.profile.personality == "zen" else 3.3
+                    nx = sp.x + (dx / d) * spd * dt
+                    nz = sp.z + (dz / d) * spd * dt
+                    nx, nz = self.world.resolve_collisions(nx, nz, player_radius=0.32)
+                    ngy, _ = self.world.sample_ground(nx, nz)
+                    if ngy <= sp.y + 0.85:
+                        sp.x, sp.z = nx, nz
+                        if sp.grounded:
+                            sp.y = ngy
+                    else:
+                        # Skip obstructed waypoint cleanly
+                        sp.wp_idx = (sp.wp_idx + 1) % len(sp.profile.waypoints)
+
+                    target_deg = math.degrees(math.atan2(dx, dz))
+                    sp.facing_deg = _wrap_deg(sp.facing_deg + _wrap_deg(target_deg - sp.facing_deg) * (1.0 - math.exp(-9.0 * dt)))
+                    sp.speed_ratio = min(1.0, spd / 4.2)
+                    sp.walk_phase += dt * (4.5 + spd * 1.4)
+
+                    # Occasional playful MMO bunny-hop while roaming!
+                    if sp.grounded and self.rng.random() < 0.004:
+                        sp.vy = 5.4
+                        sp.grounded = False
+
+            elif sp.state == "idle":
+                sp.speed_ratio *= math.exp(-6.0 * dt)
+                sp.walk_phase *= math.exp(-6.0 * dt)
+                if sp.state_timer >= sp.state_duration:
+                    if sp.profile.role == "angler" and sp.profile.fishing_spot is not None and self.rng.random() < 0.72:
+                        sp.x, sp.z = sp.profile.fishing_spot[0], sp.profile.fishing_spot[1]
+                        sp.facing_deg = sp.profile.fishing_spot[2]
+                        self._start_fishing(sp)
+                    else:
+                        sp.state = "roam"
+                        sp.state_timer = 0.0
+
+            elif sp.state == "fish_wait":
+                sp.speed_ratio = 0.0
+                if sp.state_timer >= sp.state_duration:
+                    sp.state = "fish_bite"
+                    sp.state_timer = 0.0
+                    sp.state_duration = 1.15
+
+            elif sp.state == "fish_bite":
+                if sp.state_timer >= sp.state_duration:
+                    biome = dominant_biome(sp.bobber_x, sp.bobber_z)
+                    species, size_cm, is_shiny = roll_fish_catch(
+                        biome, phase_name, sp.profile.fishing_level, rng=self.rng
+                    )
+                    sp.last_catch = (species, size_cm, is_shiny)
+                    sp.state = "fish_caught"
+                    sp.state_timer = 0.0
+                    sp.state_duration = 2.4
+
+                    if is_shiny or species.rarity in ("rare", "mythic"):
+                        shiny_tag = "*SHINY* " if is_shiny else ""
+                        if dist_to_local < 36.0 or is_shiny:
+                            self.push_chat(
+                                ChatMessage(
+                                    sender="System",
+                                    biome="world",
+                                    text=f"{sp.profile.handle} caught a {shiny_tag}{species.name} ({size_cm:.1f} cm)!",
+                                    rgb=(255, 224, 108) if is_shiny else (164, 210, 255),
+                                    is_system=True,
+                                )
+                            )
+                        if dist_to_local < 22.0:
+                            shout = (
+                                f"NO WAY!! SHINY {species.name.upper()}!!"
+                                if is_shiny
+                                else f"whoa! {size_cm:.0f}cm {species.name}!"
+                            )
+                            self._say(sp, shout, duration=4.4, to_log=True)
+                        if sp.grounded:
+                            sp.vy = 5.8
+                            sp.grounded = False
+
+            elif sp.state == "fish_caught":
+                if sp.state_timer >= sp.state_duration:
+                    sp.last_catch = None
+                    if sp.profile.role == "angler" and self.rng.random() < 0.80:
+                        self._start_fishing(sp)
+                    else:
+                        sp.state = "roam"
+                        sp.state_timer = 0.0
+
+            # Organic ambient chatter (only log to chat if in same/nearby biome so chat feels lively, not spammy!)
+            if sp.chat_cooldown <= 0.0 and self.elapsed > sp.speech_until:
+                sp.chat_cooldown = self.rng.uniform(11.0, 24.0)
+                if dist_to_local < 28.0:
+                    if sp.state == "fish_wait" and self.rng.random() < 0.65:
+                        line = self.rng.choice(_FISH_WAIT_LINES)
+                    else:
+                        b = dominant_biome(sp.x, sp.z)
+                        line = self.rng.choice(_IDLE_LINES.get(b, _IDLE_LINES["mesa"]))
+                    self._say(sp, line, duration=4.5, to_log=True)

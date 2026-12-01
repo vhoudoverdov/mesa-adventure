@@ -1,4 +1,4 @@
-"""Lightweight JSON save/load persistence for mesa-adventure progression."""
+"""Lightweight atomic JSON save/load persistence for mesa-adventure."""
 from __future__ import annotations
 
 import json
