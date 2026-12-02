@@ -3,6 +3,12 @@ name: Deploy Explorer's Guide (GitHub Pages)
 on:
   push:
     branches: ["main"]
+    paths:
+      - "assets/monsters/**"
+      - "assets/weapons/**"
+      - "assets/magic/**"
+      - "wiki/**"
+      - ".github/workflows/deploy-wiki.yml"
   workflow_dispatch:
 
 permissions:
