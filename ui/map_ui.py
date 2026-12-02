@@ -5,17 +5,24 @@ only rebuilds block quads on room change or map open so gameplay stays locked at
 """
 from __future__ import annotations
 
-from ursina import Entity, Text, camera, color, destroy
+import numpy as np
+from panda3d.core import Texture as PandaTexture
+from ursina import Entity, Mesh, Text, Texture, Vec2, Vec3, camera, color, destroy
 
 from assets.professions.core import PlayerProfile
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
     ALPINE_CENTER,
+    BIOME_DISPLAY_NAMES,
     MESA_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
     WORLD_BOUND,
     WorldData,
+    biome_weights,
+    dominant_biome,
+    sample_terrain_height,
+    sample_water_level,
 )
 
 
@@ -30,6 +37,33 @@ def compass_dir(yaw_deg: float) -> str:
     """Return 8-way cardinal heading label for Ursina yaw (0 deg = +Z North, +90 = +X East)."""
     dirs = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
     return dirs[int(((yaw_deg % 360.0) + 22.5) // 45) % 8]
+
+
+def heading_arrow_rotation_z(yaw_deg: float) -> float:
+    """Return Ursina camera.ui `rotation_z` (clockwise deg) matching world yaw (0=North/Up, 90=East/Right)."""
+    return float(yaw_deg % 360.0)
+
+
+def cycle_overworld_map_mode(current_mode: str) -> str:
+    """Cycle overworld map display state on [M]: off -> full -> minimap -> off."""
+    order = ("off", "full", "minimap")
+    try:
+        idx = order.index(current_mode)
+    except ValueError:
+        return "full"
+    return order[(idx + 1) % len(order)]
+
+
+def _create_arrow_mesh() -> Mesh:
+    """Create a crisp 2D compass chevron/arrow mesh pointing UP (+Y = North) at rotation_z=0."""
+    verts = [
+        Vec3(0.0, 0.56, 0.0),     # 0: sharp front tip
+        Vec3(0.40, -0.44, 0.0),   # 1: right wing
+        Vec3(0.0, -0.20, 0.0),    # 2: notched tail center
+        Vec3(-0.40, -0.44, 0.0),  # 3: left wing
+    ]
+    tris = [0, 1, 2, 0, 2, 3]
+    return Mesh(vertices=verts, triangles=tris, mode="triangle")
 
 
 def format_overworld_coords(x: float, y: float, z: float, yaw_deg: float) -> str:
@@ -56,17 +90,19 @@ def _render_tomb_grid_blocks(
     box_h: float,
     bin_base: int,
     show_labels: bool = False,
-) -> list[Entity]:
+    facing_deg: float = 0.0,
+    has_compass: bool = False,
+) -> tuple[list[Entity], Entity | None]:
     """Render ONLY explored (visited) tomb rooms as a clean block-based grid with doorway connectors.
 
-    Unexplored rooms remain strictly hidden (fog of war), while explored rooms display
-    subtle doorway stubs on walls that lead to an unexplored neighbor so backtracking and
-    frontier exploration feel intuitive.
+    Returns `(created_entities, player_arrow_entity)` so callers can rotate the live facing arrow
+    every frame without rebuilding the block grid.
     """
     created: list[Entity] = []
+    player_arrow: Entity | None = None
     explored = dungeon.explored_rooms()
     if not explored:
-        return created
+        return created, None
 
     min_gx = min(r.grid_x for r in explored)
     max_gx = max(r.grid_x for r in explored)
@@ -174,18 +210,36 @@ def _render_tomb_grid_blocks(
         created.append(blk)
 
         if is_cur:
-            # Crisp player center pip inside current room block
-            pip = _ui_layer(
-                Entity(
-                    parent=parent,
-                    model="quad",
-                    position=(rx, ry),
-                    scale=(cell_sz * 0.34, cell_sz * 0.34),
-                    color=color.rgb32(28, 22, 18),
-                ),
-                bin_base + 4,
-            )
-            created.append(pip)
+            if has_compass:
+                # Crisp rotating directional arrow inside the current room block once Tomb Compass is obtained
+                arrow_sc = cell_sz * (0.68 if not show_labels else 0.56)
+                arrow_y = ry if not show_labels else ry - cell_sz * 0.14
+                player_arrow = _ui_layer(
+                    Entity(
+                        parent=parent,
+                        model=_create_arrow_mesh(),
+                        position=(rx, arrow_y),
+                        scale=(arrow_sc, arrow_sc, 1.0),
+                        rotation_z=heading_arrow_rotation_z(facing_deg),
+                        color=color.rgb32(28, 20, 18),
+                        double_sided=True,
+                    ),
+                    bin_base + 5,
+                )
+                created.append(player_arrow)
+            else:
+                # Classic directionless player center pip before finding the Tomb Compass
+                pip = _ui_layer(
+                    Entity(
+                        parent=parent,
+                        model="quad",
+                        position=(rx, ry if not show_labels else ry - cell_sz * 0.14),
+                        scale=(cell_sz * 0.34, cell_sz * 0.34),
+                        color=color.rgb32(28, 22, 18),
+                    ),
+                    bin_base + 4,
+                )
+                created.append(pip)
 
         if show_labels:
             lbl = "EX" if is_exit else f"{rm.room_id + 1:02d}"
@@ -204,7 +258,7 @@ def _render_tomb_grid_blocks(
             )
             created.append(t)
 
-    return created
+    return created, player_arrow
 
 
 class TombBlockMiniMap:
@@ -246,19 +300,112 @@ class TombBlockMiniMap:
         )
         self._grid_holder = Entity(parent=self.root)
         self._grid_entities: list[Entity] = []
+        self._player_arrow: Entity | None = None
+        self._last_facing_deg: float = 0.0
+        self._last_hdg_str: str = ""
+        self._has_compass: bool = False
+
+        # Compact Compass Rose in top-right corner of the minimap panel (hidden until Tomb Compass is obtained!)
+        self._compass_root = Entity(parent=self.root, enabled=False)
+        cx_c, cy_c = -0.515, -0.155
+        _ui_layer(
+            Entity(
+                parent=self._compass_root,
+                model="quad",
+                position=(cx_c, cy_c),
+                scale=(0.072, 0.072),
+                color=color.rgba32(28, 24, 34, 236),
+            ),
+            24,
+        )
+        # Subtle compass crosshairs
+        _ui_layer(
+            Entity(parent=self._compass_root, model="quad", position=(cx_c, cy_c), scale=(0.048, 0.002), color=color.rgba32(118, 128, 152, 140)),
+            25,
+        )
+        _ui_layer(
+            Entity(parent=self._compass_root, model="quad", position=(cx_c, cy_c), scale=(0.002, 0.048), color=color.rgba32(118, 128, 152, 140)),
+            25,
+        )
+        # Cardinal letters around the dial (N highlighted in warm gold-red)
+        for lbl, ox, oy, rgb in (
+            ("N", 0.0, 0.029, (255, 118, 86)),
+            ("S", 0.0, -0.029, (168, 178, 198)),
+            ("E", 0.029, 0.0, (168, 178, 198)),
+            ("W", -0.029, 0.0, (168, 178, 198)),
+        ):
+            _ui_layer(
+                Text(
+                    parent=self._compass_root,
+                    text=lbl,
+                    origin=(0, 0),
+                    position=(cx_c + ox, cy_c + oy),
+                    scale=0.38,
+                    color=color.rgb32(*rgb),
+                    use_tags=False,
+                ),
+                31,
+            )
+        # Live rotating compass needle showing player's exact facing direction
+        self._compass_needle = _ui_layer(
+            Entity(
+                parent=self._compass_root,
+                model=_create_arrow_mesh(),
+                position=(cx_c, cy_c),
+                scale=(0.030, 0.030, 1.0),
+                rotation_z=0.0,
+                color=color.rgb32(255, 214, 86),
+                double_sided=True,
+            ),
+            32,
+        )
+        self._heading_text = _ui_layer(
+            Text(
+                parent=self._compass_root,
+                text="N",
+                origin=(0, 0),
+                position=(cx_c, cy_c - 0.048),
+                scale=0.46,
+                color=color.rgb32(255, 224, 126),
+                use_tags=False,
+            ),
+            31,
+        )
 
     def set_visible(self, vis: bool) -> None:
         if self.root.enabled != vis:
             self.root.enabled = vis
 
-    def refresh(self, dungeon: TombDungeon, current_room_id: int) -> None:
+    def update_heading(self, facing_deg: float) -> None:
+        """Rotate both the minimap compass needle and the in-room player arrow smoothly when compass is unlocked."""
+        self._last_facing_deg = facing_deg
+        if not self._has_compass:
+            return
+        rot_z = heading_arrow_rotation_z(facing_deg)
+        self._compass_needle.rotation_z = rot_z
+        if self._player_arrow is not None:
+            self._player_arrow.rotation_z = rot_z
+        hdg = compass_dir(facing_deg)
+        if self._last_hdg_str != hdg:
+            self._last_hdg_str = hdg
+            self._heading_text.text = hdg
+
+    def refresh(self, dungeon: TombDungeon, current_room_id: int, facing_deg: float | None = None) -> None:
         for e in self._grid_entities:
             destroy(e)
         self._grid_entities.clear()
+        self._player_arrow = None
+
+        if facing_deg is not None:
+            self._last_facing_deg = facing_deg
+
+        self._has_compass = bool(dungeon.has_compass)
+        if self._compass_root.enabled != self._has_compass:
+            self._compass_root.enabled = self._has_compass
 
         spec = dungeon.get_room(current_room_id)
         total = len(dungeon.rooms)
-        title_s = f"TOMB MAP ({dungeon.visited_count}/{total})  [Tab] Full"
+        title_s = f"TOMB MAP ({dungeon.visited_count}/{total})  [M]"
         if self._title.text != title_s:
             self._title.text = title_s
 
@@ -277,17 +424,20 @@ class TombBlockMiniMap:
         if self._footer.text != foot_s:
             self._footer.text = foot_s
 
-        self._grid_entities = _render_tomb_grid_blocks(
+        self._grid_entities, self._player_arrow = _render_tomb_grid_blocks(
             parent=self._grid_holder,
             dungeon=dungeon,
             current_room_id=current_room_id,
-            center_x=-0.67,
+            center_x=-0.70 if self._has_compass else -0.67,
             center_y=-0.240,
-            box_w=0.35,
-            box_h=0.22,
+            box_w=0.29 if self._has_compass else 0.35,
+            box_h=0.21,
             bin_base=16,
             show_labels=False,
+            facing_deg=self._last_facing_deg,
+            has_compass=self._has_compass,
         )
+        self.update_heading(self._last_facing_deg)
 
 
 class FullMapOverlay:
@@ -354,22 +504,42 @@ class FullMapOverlay:
         self.root.enabled = False
         self._clear_content()
 
-    def open_tomb_map(self, dungeon: TombDungeon, current_room_id: int, px: float, py: float, pz: float) -> None:
+    def open_tomb_map(
+        self,
+        dungeon: TombDungeon,
+        current_room_id: int,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float = 0.0,
+    ) -> None:
         self.is_open = True
         self.root.enabled = True
         self._clear_content()
 
         spec = dungeon.get_room(current_room_id)
         total = len(dungeon.rooms)
+        has_compass = bool(dungeon.has_compass)
         self.header.text = f"SUNKEN SUN TOMB — EXPLORED BLOCK MAP  ({dungeon.visited_count}/{total} CHAMBERS DISCOVERED)"
-        self.coord_line.text = (
-            f"ROOM #{spec.room_id + 1:02d}: {spec.name} (Depth {spec.depth})  |  "
-            f"{format_tomb_coords(spec, px, py, pz, dungeon.seed)}"
-        )
-        self.legend.text = (
-            "[GOLD] You   [GREEN 'EX'] Entrance/Exit (0,0)   [TAN] Explored Room   "
-            "[CYAN NUB] Unexplored Door   [Tab / Esc] Close"
-        )
+        if has_compass:
+            hdg = compass_dir(facing_deg)
+            self.coord_line.text = (
+                f"ROOM #{spec.room_id + 1:02d}: {spec.name} (Depth {spec.depth})  |  FACING: {hdg}  |  "
+                f"{format_tomb_coords(spec, px, py, pz, dungeon.seed)}"
+            )
+            self.legend.text = (
+                "[GOLD ARROW] You + Heading   [GREEN 'EX'] Exit (0,0)   [TAN] Explored   "
+                "[CYAN NUB] Unexplored Door   [M / Esc] Close"
+            )
+        else:
+            self.coord_line.text = (
+                f"ROOM #{spec.room_id + 1:02d}: {spec.name} (Depth {spec.depth})  |  COMPASS: UNFOUND  |  "
+                f"{format_tomb_coords(spec, px, py, pz, dungeon.seed)}"
+            )
+            self.legend.text = (
+                "[GOLD] You (Find Compass Chest for heading)   [GREEN 'EX'] Exit (0,0)   "
+                "[CYAN NUB] Unexplored Door   [M / Esc] Close"
+            )
 
         # Crisp dark map canvas inside overlay
         canvas = _ui_layer(
@@ -384,7 +554,7 @@ class FullMapOverlay:
         )
         self._content_entities.append(canvas)
 
-        blocks = _render_tomb_grid_blocks(
+        blocks, _ = _render_tomb_grid_blocks(
             parent=self._content_holder,
             dungeon=dungeon,
             current_room_id=current_room_id,
@@ -394,6 +564,8 @@ class FullMapOverlay:
             box_h=0.52,
             bin_base=54,
             show_labels=True,
+            facing_deg=facing_deg,
+            has_compass=has_compass,
         )
         self._content_entities.extend(blocks)
 
@@ -413,8 +585,8 @@ class FullMapOverlay:
         self.header.text = "MESA-ADVENTURE — OVERWORLD COORDINATE MAP  (X: -128..+128, Z: -128..+128)"
         self.coord_line.text = f"CURRENT POSITION: {format_overworld_coords(px, py, pz, yaw_deg)}"
         self.legend.text = (
-            "[YELLOW] You   [ORANGE] Sunken Sun Tomb   [GREEN] Player Camps   "
-            "[CYAN] Landmarks   [Tab / Esc] Close"
+            "[YELLOW ARROW] You + Heading   [ORANGE] Sunken Sun Tomb   [GREEN] Player Camps   "
+            "[CYAN] Landmarks   [M] Minimap   [Esc] Close"
         )
 
         map_w, map_h = 0.62, 0.56
@@ -494,11 +666,19 @@ class FullMapOverlay:
                 )
             )
 
-        # Player live position pin
+        # Player live directional arrow pin
         umx, umy = w2m(px, pz)
         self._content_entities.append(
             _ui_layer(
-                Entity(parent=self._content_holder, model="quad", position=(umx, umy), scale=(0.018, 0.018), color=color.rgb32(255, 234, 86)),
+                Entity(
+                    parent=self._content_holder,
+                    model=_create_arrow_mesh(),
+                    position=(umx, umy),
+                    scale=(0.026, 0.026, 1.0),
+                    rotation_z=heading_arrow_rotation_z(yaw_deg),
+                    color=color.rgb32(255, 234, 86),
+                    double_sided=True,
+                ),
                 60,
             )
         )
@@ -508,3 +688,244 @@ class FullMapOverlay:
                 61,
             )
         )
+
+
+def _build_overworld_map_texture(size: int = 256) -> Texture:
+    """Build a crisp top-down biome + terrain + water RGBA texture once for the WoW-style local minimap."""
+    xs = np.linspace(-WORLD_BOUND, WORLD_BOUND, size, dtype=np.float32)
+    zs = np.linspace(-WORLD_BOUND, WORLD_BOUND, size, dtype=np.float32)
+    gx, gz = np.meshgrid(xs, zs)  # row 0 = South (-WORLD_BOUND), row size-1 = North (+WORLD_BOUND)
+
+    h = sample_terrain_height(gx, gz)
+    w = sample_water_level(gx, gz)
+    wm, wv, wa = biome_weights(gx, gz)
+
+    # Rich, readable biome map colors with subtle elevation relief shading
+    shade = np.clip(0.84 + h * 0.028, 0.72, 1.20)
+    r = (wm * 212.0 + wv * 76.0 + wa * 204.0) * shade
+    g = (wm * 116.0 + wv * 164.0 + wa * 222.0) * shade
+    b = (wm * 72.0 + wv * 86.0 + wa * 242.0) * shade
+
+    # Crisp shoreline sand rim & bright turquoise rivers/lakes
+    in_water = h < (w - 0.04)
+    shore = (~in_water) & (h < (w + 0.36))
+    r = np.where(shore, r * 0.45 + 214.0 * 0.55, r)
+    g = np.where(shore, g * 0.45 + 194.0 * 0.55, g)
+    b = np.where(shore, b * 0.45 + 136.0 * 0.55, b)
+
+    depth = np.clip(w - h, 0.0, 2.5)
+    r = np.where(in_water, 38.0 - depth * 6.0, r)
+    g = np.where(in_water, 146.0 - depth * 18.0, g)
+    b = np.where(in_water, 198.0 - depth * 14.0, b)
+
+    rgba = np.empty((size, size, 4), dtype=np.uint8)
+    rgba[..., 0] = np.clip(r, 0, 255).astype(np.uint8)
+    rgba[..., 1] = np.clip(g, 0, 255).astype(np.uint8)
+    rgba[..., 2] = np.clip(b, 0, 255).astype(np.uint8)
+    rgba[..., 3] = 255
+
+    ptex = PandaTexture("overworld_minimap_tex")
+    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
+    ptex.setRamImageAs(rgba.tobytes(), "RGBA")
+    ptex.setWrapU(PandaTexture.WM_clamp)
+    ptex.setWrapV(PandaTexture.WM_clamp)
+    ptex.setMagfilter(PandaTexture.FT_linear)
+    ptex.setMinfilter(PandaTexture.FT_linear)
+    return Texture(ptex)
+
+
+class OverworldMiniMap:
+    """Persistent top-left WoW-style local-area overworld minimap with always-on compass & live blips."""
+
+    def __init__(self, parent: Entity, view_radius: float = 38.0) -> None:
+        self.view_radius: float = view_radius
+        self.root = Entity(parent=parent, enabled=False)
+        self._map_tex: Texture | None = None
+
+        cx, cy = -0.715, 0.255
+        self._cx = cx
+        self._cy = cy
+        self._map_sz = 0.255
+
+        # Sleek dark outer frame + warm gold inner border
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy),
+                scale=(0.315, 0.335),
+                color=color.rgba32(14, 17, 26, 232),
+            ),
+            12,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy - 0.004),
+                scale=(self._map_sz + 0.012, self._map_sz + 0.012),
+                color=color.rgba32(186, 152, 92, 220),
+            ),
+            14,
+        )
+
+        # Scrolling local terrain + water viewport
+        self._terrain_quad = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(cx, cy - 0.004),
+                scale=(self._map_sz, self._map_sz),
+                color=color.white,
+            ),
+            16,
+        )
+
+        # Header (biome + heading) & compact footer hint
+        self._header = _ui_layer(
+            Text(
+                parent=self.root,
+                text="RED-ROCK MESA  [N]",
+                origin=(0, 0),
+                position=(cx, cy + 0.146),
+                scale=0.52,
+                color=color.rgb32(246, 222, 146),
+                use_tags=False,
+            ),
+            30,
+        )
+        self._footer = _ui_layer(
+            Text(
+                parent=self.root,
+                text="[M] Hide Minimap",
+                origin=(0, 0),
+                position=(cx, cy - 0.150),
+                scale=0.46,
+                color=color.rgb32(174, 188, 208),
+                use_tags=False,
+            ),
+            30,
+        )
+
+        # Always-on World Compass cardinal markers along the minimap rim
+        rim = self._map_sz * 0.455
+        for lbl, ox, oy, rgb in (
+            ("N", 0.0, rim, (255, 112, 82)),
+            ("S", 0.0, -rim, (226, 232, 244)),
+            ("E", rim, 0.0, (226, 232, 244)),
+            ("W", -rim, 0.0, (226, 232, 244)),
+        ):
+            _ui_layer(
+                Text(
+                    parent=self.root,
+                    text=lbl,
+                    origin=(0, 0),
+                    position=(cx + ox, cy - 0.004 + oy),
+                    scale=0.44,
+                    color=color.rgb32(*rgb),
+                    use_tags=False,
+                ),
+                29,
+            )
+
+        # Pooled local blip quads (reused every frame for zero allocations!)
+        self._blip_pool: list[Entity] = [
+            _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(cx, cy),
+                    scale=(0.009, 0.009),
+                    color=color.white,
+                    enabled=False,
+                ),
+                22,
+            )
+            for _ in range(36)
+        ]
+
+        # Live rotating player directional arrow dead center
+        self._player_arrow = _ui_layer(
+            Entity(
+                parent=self.root,
+                model=_create_arrow_mesh(),
+                position=(cx, cy - 0.004),
+                scale=(0.024, 0.024, 1.0),
+                rotation_z=0.0,
+                color=color.rgb32(255, 238, 92),
+                double_sided=True,
+            ),
+            28,
+        )
+        self._last_header: str = ""
+
+    def set_visible(self, vis: bool) -> None:
+        if vis and self._map_tex is None:
+            self._map_tex = _build_overworld_map_texture(256)
+            self._terrain_quad.texture = self._map_tex
+        if self.root.enabled != vis:
+            self.root.enabled = vis
+
+    def update(
+        self,
+        world: WorldData,
+        profile: PlayerProfile,
+        px: float,
+        pz: float,
+        facing_deg: float,
+    ) -> None:
+        if not self.root.enabled:
+            return
+
+        # 1. Scroll local terrain window centered live on (px, pz)
+        span_uv = (2.0 * self.view_radius) / (2.0 * WORLD_BOUND)
+        pu = (px + WORLD_BOUND) / (2.0 * WORLD_BOUND)
+        pv = (pz + WORLD_BOUND) / (2.0 * WORLD_BOUND)
+        self._terrain_quad.texture_scale = Vec2(span_uv, span_uv)
+        self._terrain_quad.texture_offset = Vec2(pu - 0.5 * span_uv, pv - 0.5 * span_uv)
+
+        # 2. Rotate center player arrow & refresh biome/heading label
+        self._player_arrow.rotation_z = heading_arrow_rotation_z(facing_deg)
+        bname = BIOME_DISPLAY_NAMES[dominant_biome(px, pz)]
+        hdg = compass_dir(facing_deg)
+        hdr = f"{bname}  [{hdg}]"
+        if self._last_header != hdr:
+            self._last_header = hdr
+            self._header.text = hdr
+
+        # 3. Populate pooled nearby blips (landmarks, camps, ore deposits, monsters)
+        blips: list[tuple[float, float, float, tuple[int, int, int]]] = []
+        r = self.view_radius
+        cy_map = self._cy - 0.004
+        half_sz = self._map_sz * 0.5
+
+        def add_blip(wx: float, wz: float, sz: float, rgb: tuple[int, int, int]) -> None:
+            dx = (wx - px) / r
+            dz = (wz - pz) / r
+            if abs(dx) <= 0.92 and abs(dz) <= 0.92:
+                blips.append((self._cx + dx * half_sz, cy_map + dz * half_sz, sz, rgb))
+
+        for lm in world.landmarks:
+            is_tomb = lm.id == "sun_tomb"
+            add_blip(lm.x, lm.z, 0.012 if is_tomb else 0.009, (255, 164, 58) if is_tomb else (106, 224, 246))
+        for camp in profile.player_camps:
+            add_blip(camp["x"], camp["z"], 0.010, (96, 236, 132))
+        for dep in world.ore_deposits:
+            if not dep.is_depleted:
+                add_blip(dep.x, dep.z, 0.007, (238, 204, 118))
+        for m in world.monsters:
+            if not m.alive or m.removed:
+                continue
+            angry = m.temperament == "aggressive" or m.engaged
+            add_blip(m.x, m.z, 0.009, (255, 78, 66) if angry else (255, 214, 86))
+
+        for idx, ent in enumerate(self._blip_pool):
+            if idx < len(blips):
+                bx, by, bsz, rgb = blips[idx]
+                if not ent.enabled:
+                    ent.enabled = True
+                ent.position = (bx, by)
+                ent.scale = (bsz, bsz)
+                ent.color = color.rgb32(*rgb)
+            elif ent.enabled:
+                ent.enabled = False
