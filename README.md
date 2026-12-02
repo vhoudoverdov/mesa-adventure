@@ -8,7 +8,7 @@ The [interactive wiki](https://vhoudoverdov.github.io/mesa-adventure/) lets you 
 
 ## Current Features
 
-The game provides a number of constructs like Monsters, Professions (mining, fishing, etc.), Dungeons, and more.  These constructs can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
+The game provides a number of constructs like **Monsters**, **Biomes**, **Professions** (mining, fishing, etc.), **Dungeons**, and more.  These constructs can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
 
  * **Biomes**
     * Emerald Valley
