@@ -15,6 +15,12 @@ def _wrap_deg(a: float) -> float:
 class Monster(ABC):
     """Abstract base class for non-playable monsters (passive or aggressive)."""
 
+    family: str = "generic"
+    indoor_allowed: bool = True
+    aquatic: bool = False
+    can_cast_magic: bool = False
+    native_biomes: tuple[str, ...] = ()
+
     def __init__(
         self,
         monster_id: str,
@@ -231,7 +237,8 @@ class Monster(ABC):
         nz = self.z + self.vz * dt
         nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
         gy, in_water = world.sample_ground(nx, nz)
-        if in_water or abs(gy - self.y) > 0.95:
+        blocked_by_water = (not in_water) if self.aquatic else in_water
+        if blocked_by_water or abs(gy - self.y) > 0.95:
             nx, nz = self.x, self.z
             self.vx *= -0.25
             self.vz *= -0.25
@@ -248,3 +255,37 @@ class Monster(ABC):
             self.walk_phase *= math.exp(-6.0 * dt)
 
         return damage_to_player
+
+
+# =============================================================================
+# THIN 1-LEVEL MONSTER TAXONOMY (Monster -> Undead / Beast / Humanoid / Aquatic)
+# =============================================================================
+
+class Undead(Monster):
+    """Risen undead creatures (`Skeleton`, `Zombie`, `Mage`): thrive indoors and outdoors."""
+
+    family: str = "undead"
+    indoor_allowed: bool = True
+
+
+class Beast(Monster):
+    """Wild outdoor fauna (`Badger`, future wolves/boars): outdoors-only, non-magical by default."""
+
+    family: str = "beast"
+    indoor_allowed: bool = False
+    can_cast_magic: bool = False
+
+
+class Humanoid(Monster):
+    """Intelligent humanoid foes (future bandits, cultists, goblins)."""
+
+    family: str = "humanoid"
+    indoor_allowed: bool = True
+
+
+class Aquatic(Monster):
+    """Water-dwelling creatures (future river/lake monsters): swim in water, never indoors."""
+
+    family: str = "aquatic"
+    indoor_allowed: bool = False
+    aquatic: bool = True

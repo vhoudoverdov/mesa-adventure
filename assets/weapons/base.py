@@ -1,13 +1,19 @@
-"""Engine-agnostic physical Weapons system for mesa-adventure.
+"""Engine-agnostic Weapons system with a thin 1-level taxonomy for mesa-adventure.
 
-Add new physical weapons (Mace, Bow, Whip, SunBlade) by subclassing `Weapon`
-and registering an instance in `WEAPON_CATALOG`.
+Hierarchy:
+  - `Weapon` (ABC)
+    - `MeleeWeapon` (`ShortSword`, `Trident`, ...)
+    - `RangedWeapon` (future bows, slings, crossbows)
+    - `MagicWeapon` (future wands, staves, tomes — `damage_type = "magic"`)
+
+Add new weapons by subclassing the appropriate category and registering an instance in `WEAPON_CATALOG`.
 """
 from __future__ import annotations
 
 import math
 import random
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 
 
 def _wrap_deg(a: float) -> float:
@@ -15,7 +21,7 @@ def _wrap_deg(a: float) -> float:
 
 
 class Weapon(ABC):
-    """Abstract base class for all physical player weapons."""
+    """Abstract base class for all weapons (melee, ranged, or magic)."""
 
     @property
     @abstractmethod
@@ -36,6 +42,10 @@ class Weapon(ABC):
     @abstractmethod
     def max_damage(self) -> int:
         ...
+
+    @property
+    def category(self) -> str:
+        return "melee"
 
     @property
     def damage_type(self) -> str:
@@ -93,7 +103,55 @@ class Weapon(ABC):
         return diff <= self.arc_half_deg
 
 
-class ShortSword(Weapon):
+class MeleeWeapon(Weapon):
+    """Close-quarters physical weapon (swords, tridents, maces, axes)."""
+
+    @property
+    def category(self) -> str:
+        return "melee"
+
+    @property
+    def damage_type(self) -> str:
+        return "physical"
+
+
+class RangedWeapon(Weapon):
+    """Physical ranged weapon (bows, crossbows, thrown spears)."""
+
+    @property
+    def category(self) -> str:
+        return "ranged"
+
+    @property
+    def damage_type(self) -> str:
+        return "physical"
+
+    @property
+    def reach(self) -> float:
+        return 12.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 14.0
+
+
+class MagicWeapon(Weapon):
+    """Arcane weapon (staves, wands, tomes) dealing magic damage."""
+
+    @property
+    def category(self) -> str:
+        return "magic"
+
+    @property
+    def damage_type(self) -> str:
+        return "magic"
+
+    @property
+    def reach(self) -> float:
+        return 12.5
+
+
+class ShortSword(MeleeWeapon):
     """Classic explorer's short sword: brisk swing dealing 1 to 5 damage per hit."""
 
     @property
@@ -133,6 +191,56 @@ class ShortSword(Weapon):
         return 3.4
 
 
+class Trident(MeleeWeapon):
+    """Sharp three-pronged polearm with longer reach and crisp thrusting damage."""
+
+    @property
+    def id(self) -> str:
+        return "trident"
+
+    @property
+    def name(self) -> str:
+        return "Trident"
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 4
+
+    @property
+    def reach(self) -> float:
+        return 3.15
+
+    @property
+    def arc_half_deg(self) -> float:
+        return 62.0
+
+    @property
+    def swing_duration(self) -> float:
+        return 0.30
+
+    @property
+    def cooldown(self) -> float:
+        return 0.50
+
+    @property
+    def knockback(self) -> float:
+        return 3.8
+
+
+@dataclass(frozen=True)
+class Shield:
+    """Defensive off-hand shield that reduces incoming frontal physical damage."""
+
+    id: str = "iron_rimmed_shield"
+    name: str = "Iron-Rimmed Shield"
+    block_reduction: int = 1
+
+
 WEAPON_CATALOG: dict[str, Weapon] = {
     "short_sword": ShortSword(),
+    "trident": Trident(),
 }

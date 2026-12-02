@@ -39,6 +39,8 @@ _LOOT_KINDS: tuple[str, ...] = (
 class LootChest(Monster):
     """Breakable metal treasure chest: 1 HP, passive, immobile, bursts with random loot when shattered."""
 
+    family: str = "destructible"
+
     def __init__(
         self,
         monster_id: str,

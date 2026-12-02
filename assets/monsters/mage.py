@@ -4,11 +4,13 @@ from __future__ import annotations
 import math
 
 from assets.magic import MagicAttack, MagicBolt, SpellSlot
-from assets.monsters.base import Monster, _wrap_deg
+from assets.monsters.base import Undead, _wrap_deg
 
 
-class Mage(Monster):
+class Mage(Undead):
     """Crowned, purple-caped skeletal spellcaster that casts ranged `MagicAttack`s with per-spell charges."""
+
+    can_cast_magic: bool = True
 
     def __init__(
         self,

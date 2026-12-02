@@ -1,10 +1,10 @@
 """Zombie monster definition."""
 from __future__ import annotations
 
-from assets.monsters.base import Monster
+from assets.monsters.base import Undead
 
 
-class Zombie(Monster):
+class Zombie(Undead):
     """Shambling, ghoulish undead brute: slower than a Skeleton, but tougher with 10 HP."""
 
     @property

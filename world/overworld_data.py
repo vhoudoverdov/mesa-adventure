@@ -340,6 +340,9 @@ class WorldData:
             ("zombie", "mesa_zombie_passive", -6.8, 10.5, "passive", 130.0, 250),
             ("mage", "mesa_mage_guard", 15.5, 11.2, "aggressive", -135.0, 275),
             ("skeleton", "pass_skel_passive", -11.5, 42.0, "passive", 40.0, 303),
+            # Grassy Emerald Valley (outdoors-only Badgers armed with Trident & Shield)
+            ("badger", "valley_badger_passive", vx + 6.5, vz - 3.5, "passive", 155.0, 404),
+            ("badger", "valley_badger_guard", vx - 8.0, vz + 8.5, "aggressive", 25.0, 405),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

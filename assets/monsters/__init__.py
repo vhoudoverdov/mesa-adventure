@@ -7,7 +7,8 @@ To add a new monster:
 """
 from __future__ import annotations
 
-from assets.monsters.base import Monster
+from assets.monsters.badger import Badger
+from assets.monsters.base import Aquatic, Beast, Humanoid, Monster, Undead
 from assets.monsters.loot_chest import LootChest, LootDropItem
 from assets.monsters.mage import Mage
 from assets.monsters.skeleton import Skeleton
@@ -17,6 +18,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "skeleton": Skeleton,
     "zombie": Zombie,
     "mage": Mage,
+    "badger": Badger,
     "loot_chest": LootChest,
 }
 
@@ -46,9 +48,14 @@ def spawn_monster(
 
 __all__ = [
     "Monster",
+    "Undead",
+    "Beast",
+    "Humanoid",
+    "Aquatic",
     "Skeleton",
     "Zombie",
     "Mage",
+    "Badger",
     "LootChest",
     "LootDropItem",
     "MONSTER_TYPES",
