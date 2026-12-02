@@ -20,10 +20,10 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
     * The Sunken Tomb
 
 ## Screenshots
-![mesa-screenshot-1](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-150204.png)
-![mesa-screenshot-2](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-150246.png)
-![mesa-screenshot-3](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-152234.png)
-![mesa-screenshot-4](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-155145.png)
+![mesa-screenshot-1](gif/mesa-20261201-150204.png)
+![mesa-screenshot-2](gif/mesa-20261201-150246.png)
+![mesa-screenshot-3](gif/mesa-20261201-152234.png)
+![mesa-screenshot-4](gif/mesa-20261201-155145.png)
 
 ## Architecture (Extendible Python Ecosystem)
 
