@@ -236,6 +236,8 @@ class MesaUrsinaApp:
     def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
         """Swap active tomb chamber geometry, teleport explorer to matching doorway, and update compass HUD."""
         self.mining.cancel()
+        self.combat.clear_projectiles()
+        self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
         room_world = self.tomb_scene.load_room(room_id)
         spec = self.tomb_scene.active_spec
@@ -257,6 +259,8 @@ class MesaUrsinaApp:
     def exit_tomb(self) -> None:
         """Return cleanly from the Sunken Sun Tomb back to the Red-Rock Mesa exterior doorway."""
         self.mining.cancel()
+        self.combat.clear_projectiles()
+        self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
         self.current_zone = "overworld"
 
@@ -276,6 +280,8 @@ class MesaUrsinaApp:
     def fast_travel(self, biome_key: str) -> None:
         self.fishing.cancel()
         self.mining.cancel()
+        self.combat.clear_projectiles()
+        self.combat_vis.clear_projectiles()
         if self.current_zone == "tomb":
             self.exit_tomb()
         spot = FAST_TRAVEL_SPOTS[biome_key]
