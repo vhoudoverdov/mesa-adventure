@@ -4,7 +4,7 @@ A blocky, flat-shaded 3D adventure game built in Python with **Ursina Engine (Pa
 
 This project is designed so that anyone can create content and contribute to the game, either manually or through agentic coding.
 
-The [interactive wik](https://vhoudoverdov.github.io/mesa-adventure/) lets you browse all monster assets in 3D!
+The [interactive wiki](https://vhoudoverdov.github.io/mesa-adventure/) lets you browse all monster assets in 3D!
 
 ## Current Features
 
