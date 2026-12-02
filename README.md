@@ -9,12 +9,15 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
  * **Biomes**
     * Emerald Valley
     * Red Rock Mesa
+    * Golden Prairie
     * Alpine Peaks
+    * Boreal Taiga
  * **Monsters**
     * Skeleton
     * Skeleton Mage
     * Zombie
     * Badger
+    * Bear
  * **Weapons & Magic**
     * Short Sword & Trident (`assets/weapons/`)
     * Magic Bolt (`assets/magic/`)
