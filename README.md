@@ -1,6 +1,7 @@
 # mesa-adventure
 
-A blocky, flat-shaded **crisp HD GPU-accelerated 3D exploration, fishing, mining & dungeon sandbox** built in Python with **Ursina Engine (Panda3D)**—featuring real-time shadows, shimmering water, sculpted sun/moon & cumulus clouds, diverse multi-color flora, player-pitched camps, dynamic campfires, an Indiana Jones–inspired desert tomb zone, and simulated MMO wanderers at 60+ FPS.
+A blocky, flat-shaded 3D adventure game built in Python with Ursina Engine (Panda3D). Built to be extendable and friendly so that others can add new game mechanics and assets easily.
+The game provides a number of constructs like Monsters, Professions (mining, fishing, etc.), and more.  These constructs can be extended by others to create new types of objects in the world, including new zones and entirely new mechanics.
 
 ## Architecture (Extendible Python Ecosystem)
 
