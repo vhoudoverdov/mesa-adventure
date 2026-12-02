@@ -14,7 +14,7 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
     * Skeleton
     * Skeleton Mage
     * Zombie
-    * Badger (outdoors-only in Emerald Valley, armed with Trident & Shield)
+    * Badger
  * **Weapons & Magic**
     * Short Sword & Trident (`assets/weapons/`)
     * Magic Bolt (`assets/magic/`)
