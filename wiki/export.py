@@ -279,7 +279,11 @@ def _install_ursina_shim() -> None:
 
     ursina_mod.Entity = _ShimEntity  # type: ignore[attr-defined]
     ursina_mod.Text = _ShimText  # type: ignore[attr-defined]
+    ursina_mod.Vec2 = _ShimVec3  # type: ignore[attr-defined]
     ursina_mod.Vec3 = _ShimVec3  # type: ignore[attr-defined]
+    ursina_mod.Mesh = _ShimEntity  # type: ignore[attr-defined]
+    ursina_mod.AmbientLight = _ShimEntity  # type: ignore[attr-defined]
+    ursina_mod.DirectionalLight = _ShimEntity  # type: ignore[attr-defined]
     ursina_mod.color = _ShimColor  # type: ignore[attr-defined]
     ursina_mod.scene = _ShimEntity(name="scene")  # type: ignore[attr-defined]
     ursina_mod.camera = _ShimEntity(name="camera")  # type: ignore[attr-defined]
@@ -488,6 +492,302 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
     }
 
 
+# ---------------------------------------------------------------------------
+# Biome metadata & miniature 3D diorama builders
+# ---------------------------------------------------------------------------
+
+_BIOME_META: dict[str, dict[str, Any]] = {
+    "mesa": {
+        "climate": "Arid Canyon",
+        "region": "South-Central",
+        "tagline": "Sun-baked red sandstone cliffs, turquoise canyon river, saguaro cacti, and the Sunken Sun Tomb.",
+        "palette": [(224, 134, 78), (168, 76, 52), (54, 146, 80), (62, 182, 198)],
+    },
+    "valley": {
+        "climate": "Temperate Forest",
+        "region": "Far North",
+        "tagline": "Lush emerald meadows, towering spruce and pine groves, winding streams, and cozy timber cabins.",
+        "palette": [(72, 184, 108), (32, 124, 92), (194, 178, 134), (118, 198, 92)],
+    },
+    "alpine": {
+        "climate": "Glacial Peaks",
+        "region": "Far Northeast",
+        "tagline": "Crisp snow-draped summits, frozen lake docks, blue frost-spruces, and the luminous Frostglow Shrine.",
+        "palette": [(234, 244, 255), (114, 132, 160), (96, 212, 242), (34, 88, 104)],
+    },
+    "taiga": {
+        "climate": "Subarctic Boreal",
+        "region": "Far Southeast",
+        "tagline": "Snow-dusted mossy forest floor, Frostpine Creek crossings, dense old-growth pines, and roaming bears.",
+        "palette": [(220, 232, 240), (64, 124, 80), (30, 96, 78), (138, 96, 64)],
+    },
+    "prairie": {
+        "climate": "Sunny Grassland",
+        "region": "Central Borderlands",
+        "tagline": "Wide rolling wheat-gold and sage hills dotted with wildflowers, autumn oaks, and pioneer covered wagons.",
+        "palette": [(196, 184, 86), (154, 176, 82), (242, 182, 68), (244, 236, 218)],
+    },
+    "dwarven": {
+        "climate": "Mountain Crags",
+        "region": "Southwest Range",
+        "tagline": "Terraced granite and ironstone ridges, timber mineheads, rail yards, and rich crystal ore veins.",
+        "palette": [(122, 124, 132), (146, 126, 108), (76, 80, 90), (238, 178, 72)],
+    },
+}
+
+
+def _diorama_part(
+    model: str,
+    pos: tuple[float, float, float],
+    scale: tuple[float, float, float],
+    rgb: tuple[int, int, int],
+    rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    unlit: bool = False,
+    alpha: float = 1.0,
+) -> dict[str, Any]:
+    node: dict[str, Any] = {
+        "p": _round_vec(pos),
+        "r": _round_vec(rot),
+        "s": _round_vec(scale),
+        "m": model,
+        "c": [round(rgb[0] / 255.0, 4), round(rgb[1] / 255.0, 4), round(rgb[2] / 255.0, 4), round(alpha, 4)],
+    }
+    if unlit:
+        node["u"] = True
+    return node
+
+
+def _add_pine(parts: list[dict[str, Any]], x: float, y: float, z: float, h: float, low_rgb: tuple[int, int, int], top_rgb: tuple[int, int, int]) -> None:
+    parts.append(_diorama_part("cylinder", (x, y + h * 0.2, z), (0.14, h * 0.4, 0.14), (104, 72, 48)))
+    parts.append(_diorama_part("cone", (x, y + h * 0.52, z), (h * 0.56, h * 0.52, h * 0.56), low_rgb))
+    parts.append(_diorama_part("cone", (x, y + h * 0.80, z), (h * 0.42, h * 0.46, h * 0.42), top_rgb))
+    parts.append(_diorama_part("cone", (x, y + h * 1.02, z), (h * 0.26, h * 0.34, h * 0.26), top_rgb))
+
+
+def _add_campfire(parts: list[dict[str, Any]], x: float, y: float, z: float) -> None:
+    parts.append(_diorama_part("cube", (x, y + 0.04, z), (0.34, 0.08, 0.10), (96, 62, 38), rot=(0, 28, 0)))
+    parts.append(_diorama_part("cube", (x, y + 0.04, z), (0.34, 0.08, 0.10), (86, 54, 34), rot=(0, -32, 0)))
+    parts.append(_diorama_part("cone", (x, y + 0.17, z), (0.18, 0.26, 0.18), (255, 138, 42), unlit=True))
+    parts.append(_diorama_part("cone", (x, y + 0.15, z), (0.10, 0.18, 0.10), (255, 224, 96), unlit=True))
+
+
+def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
+    """Construct a compact 3D diorama slice capturing each biome's signature palette & landmarks."""
+    parts: list[dict[str, Any]] = []
+
+    if biome_id == "mesa":
+        # Layered red-rock island base + canyon riverbed
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (146, 66, 46)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.55, 0.16, 2.55), (210, 120, 68)))
+        # Stepped mesa butte on back-left
+        parts.append(_diorama_part("cube", (-0.62, 0.56, -0.58), (1.15, 0.40, 1.10), (186, 86, 56)))
+        parts.append(_diorama_part("cube", (-0.68, 0.88, -0.64), (0.82, 0.28, 0.78), (206, 98, 64)))
+        # Turquoise canyon river channel on front-right
+        parts.append(_diorama_part("cube", (0.68, 0.36, 0.52), (0.95, 0.08, 1.45), (56, 178, 194), alpha=0.88))
+        # Iconic Sandstone Arch
+        parts.append(_diorama_part("cube", (-0.18, 0.72, 0.24), (0.24, 0.72, 0.26), (194, 94, 58)))
+        parts.append(_diorama_part("cube", (0.56, 0.72, 0.02), (0.24, 0.72, 0.26), (194, 94, 58)))
+        parts.append(_diorama_part("cube", (0.19, 1.12, 0.13), (1.06, 0.22, 0.28), (216, 118, 72), rot=(0, 16, 0)))
+        # Saguaro cactus with blossoms
+        parts.append(_diorama_part("cube", (-0.82, 0.68, 0.58), (0.14, 0.62, 0.14), (54, 146, 80)))
+        parts.append(_diorama_part("cube", (-0.96, 0.70, 0.58), (0.18, 0.10, 0.10), (46, 130, 70)))
+        parts.append(_diorama_part("cube", (-1.02, 0.82, 0.58), (0.10, 0.22, 0.10), (54, 146, 80)))
+        parts.append(_diorama_part("cube", (-0.68, 0.76, 0.58), (0.16, 0.10, 0.10), (46, 130, 70)))
+        parts.append(_diorama_part("cube", (-0.62, 0.86, 0.58), (0.10, 0.18, 0.10), (54, 146, 80)))
+        parts.append(_diorama_part("cube", (-0.82, 1.02, 0.58), (0.10, 0.08, 0.10), (252, 116, 128), unlit=True))
+        # Campfire + copper ore rock
+        _add_campfire(parts, 0.14, 0.38, 0.76)
+        parts.append(_diorama_part("cube", (0.86, 0.46, -0.72), (0.34, 0.24, 0.30), (144, 78, 56), rot=(0, 22, 0)))
+        parts.append(_diorama_part("cube", (0.88, 0.56, -0.70), (0.16, 0.12, 0.16), (224, 134, 62), unlit=True))
+
+    elif biome_id == "valley":
+        # Emerald meadow base + gentle hill + stream
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (96, 78, 60)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (72, 184, 108)))
+        parts.append(_diorama_part("cube", (-0.52, 0.44, -0.52), (1.32, 0.18, 1.24), (60, 166, 96)))
+        # Winding stream + sandy bank
+        parts.append(_diorama_part("cube", (0.62, 0.36, 0.22), (0.66, 0.08, 2.30), (66, 174, 214), rot=(0, -14, 0), alpha=0.88))
+        # Pinewood Cabin
+        parts.append(_diorama_part("cube", (-0.42, 0.76, -0.34), (0.76, 0.48, 0.64), (138, 92, 56)))
+        parts.append(_diorama_part("cone", (-0.42, 1.18, -0.34), (1.02, 0.42, 0.90), (84, 52, 36), rot=(0, 45, 0)))
+        parts.append(_diorama_part("cube", (-0.42, 0.72, -0.01), (0.18, 0.22, 0.04), (255, 206, 96), unlit=True))
+        # Emerald pine grove
+        _add_pine(parts, 0.86, 0.38, -0.76, 1.12, (26, 108, 68), (44, 148, 90))
+        _add_pine(parts, -0.96, 0.38, 0.56, 0.96, (32, 124, 92), (58, 168, 122))
+        _add_pine(parts, 0.08, 0.38, -0.96, 0.88, (20, 82, 56), (34, 118, 78))
+        # Campfire + bright meadow flowers
+        _add_campfire(parts, -0.22, 0.38, 0.56)
+        for fx, fz, col in ((0.18, 0.82, (255, 214, 78)), (-0.72, 0.92, (246, 128, 152)), (0.98, 0.66, (162, 224, 255))):
+            parts.append(_diorama_part("cube", (fx, 0.42, fz), (0.08, 0.08, 0.08), col, unlit=True))
+
+    elif biome_id == "alpine":
+        # Slate granite base + snowfield + frozen lake
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (96, 112, 138)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (234, 244, 255)))
+        # Jagged alpine snow peak
+        parts.append(_diorama_part("cone", (-0.64, 0.98, -0.64), (1.38, 1.24, 1.38), (114, 132, 160), rot=(0, 20, 0)))
+        parts.append(_diorama_part("cone", (-0.64, 1.32, -0.64), (0.82, 0.64, 0.82), (240, 248, 255), rot=(0, 20, 0)))
+        # Frozen lake corner + wooden dock
+        parts.append(_diorama_part("cube", (0.58, 0.36, 0.58), (1.28, 0.08, 1.28), (124, 210, 242), alpha=0.90))
+        parts.append(_diorama_part("cube", (0.14, 0.44, 0.64), (0.58, 0.07, 0.28), (126, 86, 56)))
+        # Frostglow Shrine (stone pedestal + glowing cyan crystal)
+        parts.append(_diorama_part("cube", (0.64, 0.48, -0.54), (0.48, 0.22, 0.48), (132, 148, 174)))
+        parts.append(_diorama_part("cone", (0.64, 0.88, -0.54), (0.26, 0.60, 0.26), (92, 238, 255), unlit=True))
+        # Snow-capped spruces
+        _add_pine(parts, -0.88, 0.38, 0.52, 1.02, (30, 96, 78), (232, 244, 255))
+        _add_pine(parts, 0.04, 0.38, -0.92, 0.86, (34, 88, 104), (218, 236, 252))
+
+    elif biome_id == "taiga":
+        # Patchwork snow & mossy forest ground
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (86, 102, 114)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (64, 124, 80)))
+        parts.append(_diorama_part("cube", (-0.54, 0.34, -0.48), (1.36, 0.12, 1.38), (220, 232, 240)))
+        parts.append(_diorama_part("cube", (0.68, 0.34, 0.68), (1.06, 0.12, 1.04), (200, 216, 228)))
+        # Frostpine Creek + footbridge
+        parts.append(_diorama_part("cube", (0.34, 0.37, 0.0), (0.48, 0.07, 2.48), (74, 152, 176), alpha=0.88))
+        parts.append(_diorama_part("cube", (0.34, 0.46, 0.18), (0.76, 0.07, 0.34), (132, 92, 58)))
+        # Trapper's Log Lodge
+        parts.append(_diorama_part("cube", (-0.64, 0.64, -0.52), (0.74, 0.46, 0.58), (112, 76, 48)))
+        parts.append(_diorama_part("cone", (-0.64, 1.04, -0.52), (0.98, 0.38, 0.84), (226, 238, 248), rot=(0, 45, 0)))
+        parts.append(_diorama_part("cube", (-0.64, 0.62, -0.22), (0.16, 0.18, 0.04), (255, 192, 82), unlit=True))
+        # Dense boreal pines
+        _add_pine(parts, 0.92, 0.38, -0.78, 1.18, (24, 78, 64), (240, 248, 255))
+        _add_pine(parts, 0.86, 0.38, 0.72, 0.92, (20, 82, 56), (44, 148, 90))
+        _add_pine(parts, -0.92, 0.38, 0.66, 1.04, (30, 96, 78), (220, 232, 240))
+        _add_campfire(parts, -0.34, 0.38, 0.52)
+
+    elif biome_id == "prairie":
+        # Rolling wheat-gold & sage swells
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (124, 96, 62)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (196, 184, 86)))
+        parts.append(_diorama_part("cube", (-0.48, 0.38, -0.44), (1.36, 0.14, 1.32), (154, 176, 82)))
+        parts.append(_diorama_part("cube", (0.64, 0.36, 0.56), (1.08, 0.10, 1.02), (182, 170, 76)))
+        # Covered Wagon (Pioneer's Rest!)
+        parts.append(_diorama_part("cube", (0.28, 0.58, -0.18), (0.86, 0.22, 0.48), (132, 86, 52), rot=(0, -18, 0)))
+        parts.append(_diorama_part("cylinder", (0.28, 0.80, -0.18), (0.48, 0.82, 0.48), (244, 236, 218), rot=(0, -18, 90)))
+        for wx, wz in ((0.02, 0.06), (0.54, -0.10), (-0.08, -0.34), (0.44, -0.50)):
+            parts.append(_diorama_part("cylinder", (wx, 0.48, wz), (0.22, 0.06, 0.22), (88, 58, 36), rot=(90, -18, 0)))
+        # Autumn golden oak / aspen trees
+        parts.append(_diorama_part("cylinder", (-0.82, 0.64, -0.66), (0.14, 0.46, 0.14), (112, 76, 48)))
+        parts.append(_diorama_part("sphere", (-0.82, 1.02, -0.66), (0.72, 0.56, 0.72), (218, 138, 46)))
+        parts.append(_diorama_part("sphere", (-0.64, 1.14, -0.56), (0.46, 0.38, 0.46), (242, 182, 68)))
+        _add_campfire(parts, -0.36, 0.38, 0.54)
+        for fx, fz, col in ((0.84, 0.64, (255, 212, 74)), (-0.84, 0.74, (238, 124, 218)), (0.12, 0.88, (252, 116, 128))):
+            parts.append(_diorama_part("cube", (fx, 0.42, fz), (0.09, 0.09, 0.09), col, unlit=True))
+
+    elif biome_id == "dwarven":
+        # Terraced granite-slate & ironstone crags
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (76, 80, 90)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (122, 124, 132)))
+        parts.append(_diorama_part("cube", (-0.42, 0.52, -0.58), (1.56, 0.32, 1.24), (106, 110, 118)))
+        parts.append(_diorama_part("cube", (0.64, 0.38, 0.46), (1.02, 0.14, 1.08), (146, 126, 108)))
+        # Ironpeak Minehead Timber Arch + Dark Cavern Portal + Lantern
+        parts.append(_diorama_part("cube", (-0.42, 0.94, -0.52), (0.72, 0.64, 0.42), (34, 36, 44)))
+        parts.append(_diorama_part("cube", (-0.82, 0.96, -0.28), (0.16, 0.72, 0.16), (118, 78, 46)))
+        parts.append(_diorama_part("cube", (-0.02, 0.96, -0.28), (0.16, 0.72, 0.16), (118, 78, 46)))
+        parts.append(_diorama_part("cube", (-0.42, 1.32, -0.28), (1.04, 0.16, 0.20), (132, 88, 52)))
+        parts.append(_diorama_part("cube", (-0.42, 1.18, -0.26), (0.12, 0.14, 0.12), (255, 198, 78), unlit=True))
+        # Minecart rails leading out
+        parts.append(_diorama_part("cube", (-0.58, 0.40, 0.46), (0.06, 0.04, 1.36), (156, 166, 178)))
+        parts.append(_diorama_part("cube", (-0.26, 0.40, 0.46), (0.06, 0.04, 1.36), (156, 166, 178)))
+        for rz in (0.05, 0.32, 0.59, 0.86):
+            parts.append(_diorama_part("cube", (-0.42, 0.39, rz), (0.48, 0.03, 0.08), (104, 72, 46)))
+        # Rich ore crystal clusters (Amethyst & Gold!)
+        parts.append(_diorama_part("cube", (0.78, 0.56, -0.44), (0.34, 0.26, 0.30), (88, 92, 102)))
+        parts.append(_diorama_part("cone", (0.78, 0.78, -0.44), (0.16, 0.34, 0.16), (194, 114, 248), unlit=True))
+        parts.append(_diorama_part("cube", (0.64, 0.52, 0.68), (0.30, 0.22, 0.28), (94, 96, 106)))
+        parts.append(_diorama_part("cube", (0.66, 0.64, 0.68), (0.14, 0.14, 0.14), (248, 202, 74), unlit=True))
+        _add_campfire(parts, 0.14, 0.38, 0.56)
+
+    else:
+        # Generic fallback diorama for any future biome added to FAST_TRAVEL_SPOTS
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (100, 92, 84)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (146, 164, 122)))
+        _add_campfire(parts, 0.0, 0.38, 0.0)
+
+    root = {
+        "p": [0.0, 0.0, 0.0],
+        "r": [0.0, 0.0, 0.0],
+        "s": [1.0, 1.0, 1.0],
+        "ch": parts,
+    }
+    return root, len(parts)
+
+
+def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Auto-discover all overworld biomes from `world.overworld_data` & `world.atmosphere`."""
+    from world.atmosphere import _BIOME_MODS, sample_sky_state
+    from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData, dominant_biome
+
+    world = WorldData()
+
+    # Map spawned monsters & native_biomes -> biome_id
+    biome_monster_ids: dict[str, set[str]] = {bid: set() for bid in FAST_TRAVEL_SPOTS}
+    for m in world.monsters:
+        bid = dominant_biome(m.x, m.z)
+        if bid in biome_monster_ids:
+            biome_monster_ids[bid].add(m.species_id)
+    for m_entry in monsters_payload:
+        for nb in m_entry.get("traits", {}).get("native_biomes", []):
+            if nb in biome_monster_ids:
+                biome_monster_ids[nb].add(m_entry["id"])
+
+    # Map landmarks & ore deposits -> biome_id
+    biome_landmarks: dict[str, list[dict[str, Any]]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
+    for lm in world.landmarks:
+        if lm.biome in biome_landmarks:
+            biome_landmarks[lm.biome].append({"id": lm.id, "name": lm.name})
+
+    biome_ores: dict[str, list[str]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
+    for dep in world.ore_deposits:
+        if dep.biome in biome_ores and dep.deposit_type not in biome_ores[dep.biome]:
+            biome_ores[dep.biome].append(dep.deposit_type)
+
+    monster_name_map = {m["id"]: m["name"] for m in monsters_payload}
+
+    biomes: list[dict[str, Any]] = []
+    for biome_id, spot in FAST_TRAVEL_SPOTS.items():
+        meta = _BIOME_META.get(biome_id, {})
+        mod = _BIOME_MODS.get(biome_id, {})
+        fog_range = mod.get("fog_range", (40.0, 130.0))
+
+        # Sample midday sky state for this biome
+        weight_kw = {f"w_{k}": (1.0 if k == biome_id else 0.0) for k in ("mesa", "valley", "alpine", "taiga", "prairie", "dwarven")}
+        sky = sample_sky_state(12.0, **weight_kw)
+
+        diorama_model, part_count = _build_biome_diorama(biome_id)
+        palette = meta.get("palette", [(160, 150, 140)])
+
+        native_monsters = [
+            {"id": mid, "name": monster_name_map.get(mid, mid)}
+            for mid in sorted(biome_monster_ids.get(biome_id, set()))
+        ]
+
+        biomes.append({
+            "id": biome_id,
+            "name": spot.label,
+            "fast_travel_key": spot.key,
+            "climate": meta.get("climate", "Overworld Zone"),
+            "region": meta.get("region", "Overworld"),
+            "description": meta.get("tagline", f"Explore the {spot.label} biome of Mesa Adventure."),
+            "coordinates": {"x": round(spot.x, 1), "z": round(spot.z, 1)},
+            "landmarks": biome_landmarks.get(biome_id, []),
+            "ores": biome_ores.get(biome_id, []),
+            "monsters": native_monsters,
+            "atmosphere": {
+                "sky_zenith": [round(c) for c in sky.zenith],
+                "sky_horizon": [round(c) for c in sky.horizon],
+                "fog_near": round(float(fog_range[0]), 1),
+                "fog_far": round(float(fog_range[1]), 1),
+            },
+            "palette": [list(rgb) for rgb in palette],
+            "part_count": part_count,
+            "model": diorama_model,
+        })
+
+    return biomes
+
+
 def export_bestiary(output_path: Path) -> dict[str, Any]:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
@@ -506,14 +806,18 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         fam = entry["family"]
         family_counts[fam] = family_counts.get(fam, 0) + 1
 
+    biomes = _extract_biomes(monsters)
+
     payload = {
         "project": "mesa-adventure",
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "summary": {
             "total_monsters": len(monsters),
+            "total_biomes": len(biomes),
             "families": family_counts,
         },
         "monsters": monsters,
+        "biomes": biomes,
     }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -522,7 +826,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export mesa-adventure Bestiary data & 3D models to JSON.")
+    parser = argparse.ArgumentParser(description="Export mesa-adventure Bestiary & Biomes data + 3D models to JSON.")
     parser.add_argument(
         "--out",
         type=Path,
@@ -532,10 +836,13 @@ def main() -> None:
     args = parser.parse_args()
 
     payload = export_bestiary(args.out)
-    total = payload["summary"]["total_monsters"]
-    print(f"Exported {total} monsters to {args.out}")
+    total_m = payload["summary"]["total_monsters"]
+    total_b = payload["summary"]["total_biomes"]
+    print(f"Exported {total_m} monsters and {total_b} biomes to {args.out}")
     for m in payload["monsters"]:
-        print(f"  - {m['name']} ({m['id']}, family={m['family']}, HP={m['stats']['max_hp']}, parts={m['part_count']})")
+        print(f"  [Monster] {m['name']} ({m['id']}, family={m['family']}, HP={m['stats']['max_hp']}, parts={m['part_count']})")
+    for b in payload["biomes"]:
+        print(f"  [Biome]   {b['name']} ({b['id']}, key={b['fast_travel_key']}, landmarks={len(b['landmarks'])}, ores={len(b['ores'])}, parts={b['part_count']})")
 
 
 if __name__ == "__main__":

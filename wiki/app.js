@@ -5,11 +5,14 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 // State
 // ---------------------------------------------------------------------------
 let allMonsters = [];
+let allBiomes = [];
 let statMaxes = {};
+let activeTab = "monsters"; // "monsters" | "biomes"
 let activeFamily = "all";
 let searchQuery = "";
 let sortMode = "default";
-let selectedId = null;
+let selectedMonsterId = null;
+let selectedBiomeId = null;
 
 // ---------------------------------------------------------------------------
 // Three.js 3D Viewer
@@ -151,11 +154,11 @@ function clearModelAnchor() {
   }
 }
 
-function loadMonsterModel(monster) {
+function load3DModel(modelTree, { isDiorama = false, skyColors = null } = {}) {
   clearModelAnchor();
-  if (!monster || !monster.model) return;
+  if (!modelTree) return;
 
-  const built = buildThreeNode(monster.model);
+  const built = buildThreeNode(modelTree);
   modelAnchor.add(built);
 
   // Auto-ground and auto-frame camera based on actual bounding box
@@ -170,17 +173,35 @@ function loadMonsterModel(monster) {
   built.position.x -= center.x;
   built.position.z -= center.z;
 
-  // Scale pedestal slightly to match creature footprint
-  const footprint = Math.max(0.75, Math.hypot(size.x, size.z) * 0.65);
-  pedestal.scale.set(footprint, 1, footprint);
-  pedestalRing.scale.set(footprint, footprint, 1);
+  // Hide circular pedestal for floating biome dioramas; show for monsters
+  pedestal.visible = !isDiorama;
+  pedestalRing.visible = !isDiorama;
+  if (!isDiorama) {
+    const footprint = Math.max(0.75, Math.hypot(size.x, size.z) * 0.65);
+    pedestal.scale.set(footprint, 1, footprint);
+    pedestalRing.scale.set(footprint, footprint, 1);
+  }
+
+  // Subtle biome sky tint behind diorama
+  const viewerShell = canvas.parentElement;
+  if (isDiorama && skyColors) {
+    const [zr, zg, zb] = skyColors.sky_zenith;
+    const [hr, hg, hb] = skyColors.sky_horizon;
+    viewerShell.style.background = `radial-gradient(circle at 50% 34%, rgba(${hr},${hg},${hb},0.34) 0%, rgba(${zr},${zg},${zb},0.28) 52%, #14100e 100%)`;
+  } else {
+    viewerShell.style.background = "";
+  }
 
   const radius = Math.max(size.x, size.y, size.z, 0.8) * 0.5;
-  const dist = Math.max(2.1, radius * 3.4);
-  const targetY = size.y * 0.52;
+  const dist = isDiorama ? Math.max(3.6, radius * 3.1) : Math.max(2.1, radius * 3.4);
+  const targetY = size.y * (isDiorama ? 0.42 : 0.52);
 
   defaultTarget.set(0, targetY, 0);
-  defaultCamPos.set(dist * 0.58, targetY + dist * 0.36, dist * 0.85);
+  defaultCamPos.set(
+    dist * (isDiorama ? 0.72 : 0.58),
+    targetY + dist * (isDiorama ? 0.56 : 0.36),
+    dist * (isDiorama ? 0.78 : 0.85)
+  );
 
   camera.position.copy(defaultCamPos);
   controls.target.copy(defaultTarget);
@@ -347,18 +368,78 @@ function getFilteredMonsters() {
   return list;
 }
 
+function getFilteredBiomes() {
+  const q = searchQuery.trim().toLowerCase();
+  if (!q) return allBiomes;
+  return allBiomes.filter((b) => {
+    const haystack = [
+      b.name,
+      b.id,
+      b.climate,
+      b.region,
+      b.description,
+      ...(b.landmarks || []).map((l) => l.name),
+      ...(b.ores || []),
+      ...(b.monsters || []).map((m) => m.name),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
 function renderRoster() {
   const grid = document.getElementById("monster-grid");
   const empty = document.getElementById("empty-state");
-  const filtered = getFilteredMonsters();
-
   grid.innerHTML = "";
+
+  if (activeTab === "biomes") {
+    const filtered = getFilteredBiomes();
+    empty.classList.toggle("hidden", filtered.length > 0);
+    empty.textContent = "No biomes match your search. Try clearing the search box.";
+
+    for (const b of filtered) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `monster-card${b.id === selectedBiomeId ? " selected" : ""}`;
+      card.setAttribute("role", "listitem");
+
+      const swatches = (b.palette || [])
+        .map(([r, g, bl]) => `<span class="swatch" style="background:rgb(${r},${g},${bl})"></span>`)
+        .join("");
+
+      card.innerHTML = `
+        <div class="card-top">
+          <div>
+            <div class="card-title">${b.name}</div>
+            <div class="card-swatches">${swatches}</div>
+          </div>
+          <span class="key-badge" title="In-game Fast Travel Key">Key ${b.fast_travel_key}</span>
+        </div>
+        <p class="card-desc">${b.description}</p>
+        <div class="card-footer">
+          <div class="mini-stats">
+            <span>Landmarks <strong>${(b.landmarks || []).length}</strong></span>
+            <span>Ores <strong>${(b.ores || []).length}</strong></span>
+            <span>Monsters <strong>${(b.monsters || []).length}</strong></span>
+          </div>
+        </div>
+      `;
+
+      card.addEventListener("click", () => selectBiome(b.id));
+      grid.appendChild(card);
+    }
+    return;
+  }
+
+  const filtered = getFilteredMonsters();
   empty.classList.toggle("hidden", filtered.length > 0);
+  empty.textContent = "No creatures match your current filter. Try clearing the search box.";
 
   for (const m of filtered) {
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `monster-card${m.id === selectedId ? " selected" : ""}`;
+    card.className = `monster-card${m.id === selectedMonsterId ? " selected" : ""}`;
     card.setAttribute("role", "listitem");
 
     const swatches = extractPalette(m.model)
@@ -397,10 +478,41 @@ function renderRoster() {
   }
 }
 
+function setActiveTab(tab, { selectDefault = true } = {}) {
+  activeTab = tab;
+  document.getElementById("tab-monsters").classList.toggle("active", tab === "monsters");
+  document.getElementById("tab-biomes").classList.toggle("active", tab === "biomes");
+
+  document.getElementById("family-filters").classList.toggle("hidden", tab !== "monsters");
+  document.getElementById("sort-select").classList.toggle("hidden", tab !== "monsters");
+  document.getElementById("monster-details-wrap").classList.toggle("hidden", tab !== "monsters");
+  document.getElementById("biome-details-wrap").classList.toggle("hidden", tab !== "biomes");
+
+  const searchInput = document.getElementById("search-input");
+  searchInput.placeholder =
+    tab === "biomes"
+      ? "Search biomes, landmarks, ores, monsters..."
+      : "Search monsters, biomes, weapons...";
+
+  renderRoster();
+  if (selectDefault) {
+    if (tab === "biomes") {
+      const target = selectedBiomeId || allBiomes[0]?.id;
+      if (target) selectBiome(target);
+    } else {
+      const target = selectedMonsterId || allMonsters[0]?.id;
+      if (target) selectMonster(target);
+    }
+  }
+}
+
 function selectMonster(id) {
   const m = allMonsters.find((x) => x.id === id);
   if (!m) return;
-  selectedId = id;
+  if (activeTab !== "monsters") {
+    setActiveTab("monsters", { selectDefault: false });
+  }
+  selectedMonsterId = id;
 
   // Update URL hash without scrolling
   if (window.location.hash !== `#${id}`) {
@@ -408,7 +520,7 @@ function selectMonster(id) {
   }
 
   renderRoster();
-  loadMonsterModel(m);
+  load3DModel(m.model, { isDiorama: false });
 
   // Header & badges
   const famBadge = document.getElementById("viewer-family-badge");
@@ -420,6 +532,7 @@ function selectMonster(id) {
   detailNameEl.textContent = m.name;
   detailNameEl.className = m.default_temperament === "aggressive" ? "name-aggressive" : "name-passive";
   document.getElementById("detail-id").textContent = m.id;
+  document.getElementById("detail-callout-label").textContent = "MAX HP";
   document.getElementById("detail-hp").textContent = m.stats.max_hp;
   document.getElementById("detail-description").textContent =
     m.description || "No field notes recorded yet.";
@@ -497,32 +610,154 @@ function selectMonster(id) {
   equipList.innerHTML = equipRows.join("");
   equipSec.classList.toggle("hidden", equipRows.length === 0);
 
-  // Traits & Biomes
+  // Traits & Biomes (clickable if biome exists in Biomes tab!)
   const traitsEl = document.getElementById("detail-traits");
-  const chips = [];
+  traitsEl.innerHTML = "";
   const biomes = m.traits?.native_biomes || [];
   if (biomes.length > 0) {
-    for (const b of biomes) {
-      chips.push(`<span class="trait-chip biome">🗺️ ${formatBiome(b)}</span>`);
+    for (const bId of biomes) {
+      const knownBiome = allBiomes.find((x) => x.id === bId);
+      const chip = document.createElement(knownBiome ? "button" : "span");
+      if (knownBiome) chip.type = "button";
+      chip.className = `trait-chip biome${knownBiome ? " clickable" : ""}`;
+      chip.textContent = `🗺️ ${knownBiome ? knownBiome.name : formatBiome(bId)}`;
+      if (knownBiome) {
+        chip.title = `View ${knownBiome.name} in Biomes`;
+        chip.addEventListener("click", () => selectBiome(bId));
+      }
+      traitsEl.appendChild(chip);
     }
   } else {
-    chips.push(`<span class="trait-chip">🗺️ Various Biomes</span>`);
+    const chip = document.createElement("span");
+    chip.className = "trait-chip";
+    chip.textContent = "🗺️ Various Biomes";
+    traitsEl.appendChild(chip);
   }
-  chips.push(
-    `<span class="trait-chip">${m.traits?.indoor_allowed ? "🏛️ Indoors & Outdoors" : "🌲 Outdoors Only"}</span>`
-  );
+
+  const indoorChip = document.createElement("span");
+  indoorChip.className = "trait-chip";
+  indoorChip.textContent = m.traits?.indoor_allowed ? "🏛️ Indoors & Outdoors" : "🌲 Outdoors Only";
+  traitsEl.appendChild(indoorChip);
+
   if (m.traits?.can_cast_magic) {
-    chips.push(`<span class="trait-chip magic">✨ Spellcaster</span>`);
+    const magicChip = document.createElement("span");
+    magicChip.className = "trait-chip magic";
+    magicChip.textContent = "✨ Spellcaster";
+    traitsEl.appendChild(magicChip);
   }
   if (m.traits?.aquatic) {
-    chips.push(`<span class="trait-chip biome">🌊 Aquatic</span>`);
+    const aqChip = document.createElement("span");
+    aqChip.className = "trait-chip biome";
+    aqChip.textContent = "🌊 Aquatic";
+    traitsEl.appendChild(aqChip);
   }
-  traitsEl.innerHTML = chips.join("");
+}
+
+function selectBiome(id) {
+  const b = allBiomes.find((x) => x.id === id);
+  if (!b) return;
+  if (activeTab !== "biomes") {
+    setActiveTab("biomes", { selectDefault: false });
+  }
+  selectedBiomeId = id;
+
+  if (window.location.hash !== `#biome:${id}`) {
+    history.replaceState(null, "", `#biome:${id}`);
+  }
+
+  renderRoster();
+  load3DModel(b.model, { isDiorama: true, skyColors: b.atmosphere });
+
+  const famBadge = document.getElementById("viewer-family-badge");
+  famBadge.className = "badge fam-aquatic";
+  famBadge.textContent = b.region;
+
+  document.getElementById("viewer-parts-badge").textContent = `${b.part_count} 3D parts`;
+  const detailNameEl = document.getElementById("detail-name");
+  detailNameEl.textContent = b.name;
+  detailNameEl.className = "";
+  document.getElementById("detail-id").textContent = b.id;
+  document.getElementById("detail-callout-label").textContent = "FAST TRAVEL";
+  document.getElementById("detail-hp").textContent = `Key ${b.fast_travel_key}`;
+  document.getElementById("detail-description").textContent = b.description;
+
+  const tempEl = document.getElementById("detail-temperament");
+  tempEl.className = "temp-pill climate-pill";
+  tempEl.textContent = b.climate;
+
+  // Landmarks
+  const lmEl = document.getElementById("biome-landmarks");
+  const landmarks = b.landmarks || [];
+  lmEl.innerHTML = landmarks.length
+    ? landmarks.map((l) => `<span class="trait-chip">📍 ${l.name}</span>`).join("")
+    : `<span class="trait-chip">Open wilderness</span>`;
+
+  // Native Monsters (clickable -> jumps to Monsters tab!)
+  const monEl = document.getElementById("biome-monsters");
+  monEl.innerHTML = "";
+  const nativeMons = b.monsters || [];
+  if (nativeMons.length > 0) {
+    for (const ref of nativeMons) {
+      const mObj = allMonsters.find((x) => x.id === ref.id);
+      const isAggro = mObj?.default_temperament === "aggressive";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `trait-chip clickable ${isAggro ? "name-aggressive" : "name-passive"}`;
+      btn.textContent = `${ref.name} →`;
+      btn.title = `Inspect ${ref.name} in Monsters`;
+      btn.addEventListener("click", () => selectMonster(ref.id));
+      monEl.appendChild(btn);
+    }
+  } else {
+    const emptyChip = document.createElement("span");
+    emptyChip.className = "trait-chip";
+    emptyChip.textContent = "Peaceful zone (no native spawns)";
+    monEl.appendChild(emptyChip);
+  }
+
+  // Ores
+  const oresEl = document.getElementById("biome-ores");
+  const ores = b.ores || [];
+  oresEl.innerHTML = ores.length
+    ? ores.map((o) => `<span class="trait-chip ore">⛏️ ${formatBiome(o)}</span>`).join("")
+    : `<span class="trait-chip">No surface ore deposits</span>`;
+
+  // Atmosphere & Coordinates
+  const atmoEl = document.getElementById("biome-atmosphere");
+  const atmo = b.atmosphere || {};
+  const [zr, zg, zb] = atmo.sky_zenith || [60, 110, 190];
+  const [hr, hg, hb] = atmo.sky_horizon || [190, 210, 230];
+  atmoEl.innerHTML = `
+    <div class="atmo-box">
+      <span class="stat-label">Coordinates</span>
+      <span class="stat-val">(${b.coordinates?.x ?? 0}, ${b.coordinates?.z ?? 0})</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Visibility</span>
+      <span class="stat-val">${atmo.fog_near ?? 40}–${atmo.fog_far ?? 130}u</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Midday Sky</span>
+      <span class="card-swatches">
+        <span class="swatch" style="background:rgb(${zr},${zg},${zb})" title="Sky Zenith"></span>
+        <span class="swatch" style="background:rgb(${hr},${hg},${hb})" title="Sky Horizon"></span>
+      </span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Biome Palette</span>
+      <span class="card-swatches">
+        ${(b.palette || []).map(([r, g, bl]) => `<span class="swatch" style="background:rgb(${r},${g},${bl})"></span>`).join("")}
+      </span>
+    </div>
+  `;
 }
 
 // ---------------------------------------------------------------------------
 // Wire controls & boot
 // ---------------------------------------------------------------------------
+document.getElementById("tab-monsters").addEventListener("click", () => setActiveTab("monsters"));
+document.getElementById("tab-biomes").addEventListener("click", () => setActiveTab("biomes"));
+
 document.getElementById("search-input").addEventListener("input", (e) => {
   searchQuery = e.target.value;
   renderRoster();
@@ -540,9 +775,11 @@ async function init() {
     const data = await res.json();
 
     allMonsters = data.monsters || [];
+    allBiomes = data.biomes || [];
     statMaxes = computeStatMaxes(allMonsters);
 
     document.getElementById("monster-count-pill").textContent = allMonsters.length;
+    document.getElementById("biome-count-pill").textContent = allBiomes.length;
     document.getElementById("generated-at").textContent = data.generated_at
       ? new Date(data.generated_at).toLocaleString()
       : "—";
@@ -550,10 +787,14 @@ async function init() {
     renderFamilyFilters();
     renderRoster();
 
-    const hashId = window.location.hash.replace(/^#/, "");
-    const initial = allMonsters.find((m) => m.id === hashId) || allMonsters[0];
-    if (initial) {
-      selectMonster(initial.id);
+    const hash = window.location.hash.replace(/^#/, "");
+    if (hash.startsWith("biome:")) {
+      const bid = hash.slice(6);
+      const targetBiome = allBiomes.find((b) => b.id === bid) || allBiomes[0];
+      if (targetBiome) selectBiome(targetBiome.id);
+    } else {
+      const initial = allMonsters.find((m) => m.id === hash) || allMonsters[0];
+      if (initial) selectMonster(initial.id);
     }
   } catch (err) {
     console.error("Failed to load data.json:", err);

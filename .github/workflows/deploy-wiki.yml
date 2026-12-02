@@ -7,6 +7,7 @@ on:
       - "assets/monsters/**"
       - "assets/weapons/**"
       - "assets/magic/**"
+      - "world/**"
       - "wiki/**"
       - ".github/workflows/deploy-wiki.yml"
   workflow_dispatch:
@@ -35,7 +36,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Export Bestiary data & 3D models
+      - name: Install lightweight export dependency
+        run: pip install --quiet numpy
+
+      - name: Export Bestiary & Biomes data + 3D models
         run: python wiki/export.py --out wiki/data.json
 
       - name: Setup Pages

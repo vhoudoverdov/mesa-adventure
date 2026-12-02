@@ -666,6 +666,65 @@ body {
   background: rgba(167, 118, 240, 0.12);
 }
 
+.trait-chip.clickable {
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.trait-chip.clickable:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-gold);
+  color: var(--text);
+}
+
+.trait-chip.ore {
+  border-color: rgba(234, 185, 92, 0.35);
+  color: var(--accent-gold);
+  background: rgba(234, 185, 92, 0.1);
+}
+
+.key-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+  background: rgba(234, 185, 92, 0.12);
+  border: 1px solid rgba(234, 185, 92, 0.32);
+  padding: 2px 7px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.climate-pill {
+  background: rgba(82, 199, 189, 0.14);
+  color: #8ae8df;
+  border: 1px solid rgba(82, 199, 189, 0.34);
+}
+
+.atmo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.atmo-box {
+  background: var(--bg-card);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.78rem;
+}
+
+#monster-details-wrap,
+#biome-details-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
 .empty-state {
   padding: 40px 20px;
   text-align: center;

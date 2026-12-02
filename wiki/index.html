@@ -28,7 +28,12 @@
       </div>
 
       <nav class="section-tabs" aria-label="Guide sections">
-        <button class="tab-btn active" type="button">Bestiary <span id="monster-count-pill" class="count-pill">0</span></button>
+        <button id="tab-monsters" class="tab-btn active" type="button">
+          Monsters <span id="monster-count-pill" class="count-pill">0</span>
+        </button>
+        <button id="tab-biomes" class="tab-btn" type="button">
+          Biomes <span id="biome-count-pill" class="count-pill">0</span>
+        </button>
         <button class="tab-btn disabled" type="button" disabled title="Coming soon once profession taxonomy is generalized">
           Professions <span class="soon-pill">Soon</span>
         </button>
@@ -99,26 +104,48 @@
               </div>
             </div>
             <div class="hp-callout">
-              <span class="hp-label">MAX HP</span>
+              <span id="detail-callout-label" class="hp-label">MAX HP</span>
               <span id="detail-hp" class="hp-value">0</span>
             </div>
           </div>
 
           <p id="detail-description" class="detail-description"></p>
 
-          <div class="detail-section">
-            <h3>Combat &amp; Movement Stats</h3>
-            <div id="detail-stats" class="stats-grid"></div>
+          <!-- Monster-specific sections -->
+          <div id="monster-details-wrap">
+            <div class="detail-section">
+              <h3>Combat &amp; Movement Stats</h3>
+              <div id="detail-stats" class="stats-grid"></div>
+            </div>
+
+            <div id="equipment-section" class="detail-section hidden">
+              <h3>Equipment &amp; Spells</h3>
+              <div id="detail-equipment" class="equipment-list"></div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Habitat &amp; Traits</h3>
+              <div id="detail-traits" class="traits-wrap"></div>
+            </div>
           </div>
 
-          <div id="equipment-section" class="detail-section hidden">
-            <h3>Equipment &amp; Spells</h3>
-            <div id="detail-equipment" class="equipment-list"></div>
-          </div>
+          <!-- Biome-specific sections -->
+          <div id="biome-details-wrap" class="hidden">
+            <div class="detail-section">
+              <h3>Landmarks</h3>
+              <div id="biome-landmarks" class="traits-wrap"></div>
+            </div>
 
-          <div class="detail-section">
-            <h3>Habitat &amp; Traits</h3>
-            <div id="detail-traits" class="traits-wrap"></div>
+            <div class="detail-section">
+              <h3>Native Monsters</h3>
+              <div id="biome-monsters" class="traits-wrap"></div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Minable Ores &amp; Atmosphere</h3>
+              <div id="biome-ores" class="traits-wrap"></div>
+              <div id="biome-atmosphere" class="atmo-grid"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -127,7 +154,7 @@
 
   <footer class="site-footer">
     <p>
-      Generated automatically from <code>assets/monsters/</code> ·
+      Generated automatically from <code>assets/monsters/</code> &amp; <code>world/</code> ·
       Last build: <span id="generated-at">—</span>
     </p>
   </footer>
