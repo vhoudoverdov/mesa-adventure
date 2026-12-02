@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
-from ursina import AmbientLight, DirectionalLight, Entity, Mesh, PointLight, Vec2, Vec3, color, scene
+from ursina import AmbientLight, DirectionalLight, Entity, Mesh, Vec2, Vec3, color, scene
 from ursina.shaders import unlit_shader
 
 from world.overworld_data import biome_weights
@@ -213,10 +213,14 @@ class AtmosphereController:
         self._wa: float = 0.0
         self._weights_init: bool = False
 
-        # Directional Sun/Moon with real-time shadow mapping (tight 48x48 frustum + 1024x1024 for sharp, fast 60 FPS shadows!)
+        # Directional Sun/Moon with real-time shadow mapping.
+        # Pass shadows=False to __init__ so Ursina's delayed update_bounds() does not overwrite our
+        # tight 48x48 frustum, and set high priority so sun_light always owns p3d_LightSource[0].
         self.sun_pivot = Entity()
-        self.sun_light = DirectionalLight(parent=self.sun_pivot, shadows=True)
+        self.sun_light = DirectionalLight(parent=self.sun_pivot, shadows=False)
         self.sun_light.shadow_map_resolution = Vec2(1024, 1024)
+        self.sun_light._light.setPriority(100)
+        self.sun_light._light.setShadowCaster(True, 1024, 1024)
         self.sun_light._light.get_lens().set_film_size(48, 48)
         self.sun_light._light.get_lens().set_near_far(-40, 80)
 
@@ -330,33 +334,25 @@ class AtmosphereController:
         self.star_pivot.enabled = False
         self._last_star_alpha: int = -1
 
-        # Dynamic GPU PointLights for campfires & beacons (distance-culled in update!)
-        self._campfire_lights: list[tuple[PointLight, tuple[float, float], float]] = []
+        # Track campfire positions for smooth, position-only warm night glow (never spawning
+        # global PointLights, which hijack lit_with_shadows_shader's single p3d_LightSource[0]!).
+        self._campfire_positions: list[tuple[float, float, float]] = []
         for idx, (fx, fy, fz) in enumerate(campfire_coords):
             self.add_campfire_light(fx, fy, fz, phase=idx * 1.9)
-
-        self._beacon_lights: list[tuple[PointLight, tuple[float, float], tuple[float, float, float]]] = []
-        for lx, ly, lz, lrgb in shrine_lights:
-            pl = PointLight(
-                position=(lx, ly, lz),
-                color=color.rgb32(int(lrgb[0] * 255), int(lrgb[1] * 255), int(lrgb[2] * 255)),
-            )
-            pl.attenuation = (1.0, 0.09, 0.02)
-            self._beacon_lights.append((pl, (lx, lz), lrgb))
 
     def set_outdoor_enabled(self, enabled: bool) -> None:
         """Enable or mute outdoor sky, sun/moon discs, stars, and overworld lights (for interior dungeon zones)."""
         self._outdoor_enabled = enabled
         self.sky_dome.enabled = enabled
-        self.sun_light._light.setShadowCaster(enabled, 1024, 1024) if enabled else self.sun_light._light.setShadowCaster(False)
-        if not enabled:
+        if enabled:
+            self.sun_light._light.setShadowCaster(True, 1024, 1024)
+            self.sun_light._light.get_lens().set_film_size(48, 48)
+            self.sun_light._light.get_lens().set_near_far(-40, 80)
+        else:
+            self.sun_light._light.setShadowCaster(False)
             self.sun_group.enabled = False
             self.moon_group.enabled = False
             self.star_pivot.enabled = False
-            for pl, _, _ in self._campfire_lights:
-                pl.color = color.rgb32(0, 0, 0)
-            for pl, _, _ in self._beacon_lights:
-                pl.color = color.rgb32(0, 0, 0)
 
     def apply_studio_lighting(self) -> None:
         """Apply clean warm museum key light for the 3D Catch Book studio (works from night or indoors)."""
@@ -367,11 +363,9 @@ class AtmosphereController:
         self.ambient_light.color = color.rgb32(128, 134, 148)
 
     def add_campfire_light(self, fx: float, fy: float, fz: float, phase: float | None = None) -> None:
-        """Dynamically add a flickering campfire PointLight (used for world & player-pitched camps)."""
-        pl = PointLight(position=(fx, fy + 1.15, fz), color=color.rgb32(255, 152, 58))
-        pl.attenuation = (1.0, 0.08, 0.018)
-        ph = phase if phase is not None else len(self._campfire_lights) * 1.7
-        self._campfire_lights.append((pl, (fx, fz), ph))
+        """Register a campfire position for smooth nearby firelight warmth (world & player-pitched camps)."""
+        ph = phase if phase is not None else len(self._campfire_positions) * 1.7
+        self._campfire_positions.append((fx, fz, ph))
 
     def _create_sky_dome(self) -> tuple[Entity, Mesh, list[float]]:
         """Build an inside-out low-poly sky sphere whose vertex colors smoothly update with time + biome."""
@@ -482,9 +476,25 @@ class AtmosphereController:
             self.moon_disc.color = color.rgba32(232, 240, 255, m_alpha)
             self.moon_halo.color = color.rgba32(138, 174, 244, int(72 * (m_alpha / 255.0)))
 
+        # Smooth, position-based campfire warmth when standing close to a fire at twilight/night
+        # (independent of camera angle, and never swaps p3d_LightSource[0]).
+        ax, az = anchor_pos.x, anchor_pos.z
+        warmth = 0.0
+        if st.night_amount > 0.15:
+            for fx, fz, ph in self._campfire_positions:
+                d2 = (fx - ax) ** 2 + (fz - az) ** 2
+                if d2 < 14.0 * 14.0:
+                    falloff = (1.0 - math.sqrt(d2) / 14.0) ** 2
+                    flicker = 0.92 + 0.08 * math.sin(time_s * 9.0 + ph)
+                    warmth = max(warmth, falloff * st.night_amount * flicker * 0.28)
+
+        sun_r = min(1.0, st.sun_rgb[0] + warmth * 0.65)
+        sun_g = min(1.0, st.sun_rgb[1] + warmth * 0.28)
+        sun_b = st.sun_rgb[2] * (1.0 - warmth * 0.18)
+
         self.sun_light.position = sdir * 32.0
         self.sun_light.look_at(Vec3(0, 0, 0))
-        self.sun_light.color = color.rgb32(int(st.sun_rgb[0] * 255), int(st.sun_rgb[1] * 255), int(st.sun_rgb[2] * 255))
+        self.sun_light.color = color.rgb32(int(sun_r * 255), int(sun_g * 255), int(sun_b * 255))
         self.ambient_light.color = color.rgb32(
             int(st.ambient_rgb[0] * 255),
             int(st.ambient_rgb[1] * 255),
@@ -504,29 +514,5 @@ class AtmosphereController:
             if abs(a - self._last_star_alpha) >= 4:
                 self._last_star_alpha = a
                 self.star_pivot.color = color.rgba32(226, 238, 255, a)
-
-        # Flickering dynamic campfire & shrine point lights (distance-culled beyond 48 units!)
-        ax, az = anchor_pos.x, anchor_pos.z
-        for pl, (fx, fz), ph in self._campfire_lights:
-            if (fx - ax) ** 2 + (fz - az) ** 2 > 48.0 * 48.0:
-                pl.color = color.rgb32(0, 0, 0)
-                continue
-            inten = (0.35 + 0.95 * st.night_amount) * (1.0 + 0.16 * math.sin(time_s * 10.5 + ph))
-            pl.color = color.rgb32(
-                min(255, int(255 * inten)),
-                min(255, int(146 * inten)),
-                min(255, int(52 * inten)),
-            )
-
-        for pl, (lx, lz), (lr, lg, lb) in self._beacon_lights:
-            if (lx - ax) ** 2 + (lz - az) ** 2 > 52.0 * 52.0:
-                pl.color = color.rgb32(0, 0, 0)
-                continue
-            inten = 0.45 + 0.75 * st.night_amount
-            pl.color = color.rgb32(
-                min(255, int(lr * 255 * inten)),
-                min(255, int(lg * 255 * inten)),
-                min(255, int(lb * 255 * inten)),
-            )
 
         return st
