@@ -67,6 +67,20 @@ _BIOME_MODS = {
         "fog": (0.90, 1.02, 1.16),
         "fog_range": (34.0, 118.0),
     },
+    "taiga": {
+        "sky": (0.86, 0.97, 1.10),
+        "sun": (0.91, 0.99, 1.08),
+        "amb": (0.86, 0.97, 1.12),
+        "fog": (0.88, 1.00, 1.10),
+        "fog_range": (32.0, 108.0),
+    },
+    "prairie": {
+        "sky": (1.02, 1.01, 0.96),
+        "sun": (1.03, 1.01, 0.92),
+        "amb": (1.01, 1.00, 0.95),
+        "fog": (1.03, 1.00, 0.92),
+        "fog_range": (46.0, 148.0),
+    },
 }
 
 
@@ -83,6 +97,8 @@ def sample_sky_state(
     w_mesa: float = 1.0,
     w_valley: float = 0.0,
     w_alpine: float = 0.0,
+    w_taiga: float = 0.0,
+    w_prairie: float = 0.0,
 ) -> SkyState:
     """Pure math sky & directional light interpolation blended smoothly over time AND biome weights."""
     h = time_of_day % 24.0
@@ -110,20 +126,22 @@ def sample_sky_state(
     night_amt = k0[8] * (1.0 - t) + k1[8] * t
 
     # Normalize biome weights & compute smooth biome atmospheric modulation
-    wtot = w_mesa + w_valley + w_alpine
+    wtot = w_mesa + w_valley + w_alpine + w_taiga + w_prairie
     if wtot <= 1e-6:
-        wm, wv, wa = 1.0, 0.0, 0.0
+        wm, wv, wa, wt, wp = 1.0, 0.0, 0.0, 0.0, 0.0
     else:
-        wm, wv, wa = w_mesa / wtot, w_valley / wtot, w_alpine / wtot
+        wm, wv, wa, wt, wp = w_mesa / wtot, w_valley / wtot, w_alpine / wtot, w_taiga / wtot, w_prairie / wtot
 
     def bblend(field: str) -> tuple[float, float, float]:
         mm = _BIOME_MODS["mesa"][field]
         mv = _BIOME_MODS["valley"][field]
         ma = _BIOME_MODS["alpine"][field]
+        mt = _BIOME_MODS["taiga"][field]
+        mp = _BIOME_MODS["prairie"][field]
         return (
-            mm[0] * wm + mv[0] * wv + ma[0] * wa,
-            mm[1] * wm + mv[1] * wv + ma[1] * wa,
-            mm[2] * wm + mv[2] * wv + ma[2] * wa,
+            mm[0] * wm + mv[0] * wv + ma[0] * wa + mt[0] * wt + mp[0] * wp,
+            mm[1] * wm + mv[1] * wv + ma[1] * wa + mt[1] * wt + mp[1] * wp,
+            mm[2] * wm + mv[2] * wv + ma[2] * wa + mt[2] * wt + mp[2] * wp,
         )
 
     sky_mod = bblend("sky")
@@ -141,9 +159,11 @@ def sample_sky_state(
     f0_m, f1_m = _BIOME_MODS["mesa"]["fog_range"]
     f0_v, f1_v = _BIOME_MODS["valley"]["fog_range"]
     f0_a, f1_a = _BIOME_MODS["alpine"]["fog_range"]
+    f0_t, f1_t = _BIOME_MODS["taiga"]["fog_range"]
+    f0_p, f1_p = _BIOME_MODS["prairie"]["fog_range"]
     fog_range = (
-        f0_m * wm + f0_v * wv + f0_a * wa,
-        f1_m * wm + f1_v * wv + f1_a * wa,
+        f0_m * wm + f0_v * wv + f0_a * wa + f0_t * wt + f0_p * wp,
+        f1_m * wm + f1_v * wv + f1_a * wa + f1_t * wt + f1_p * wp,
     )
 
     if 5.5 <= h <= 19.2:
@@ -211,6 +231,8 @@ class AtmosphereController:
         self._wm: float = 1.0
         self._wv: float = 0.0
         self._wa: float = 0.0
+        self._wt: float = 0.0
+        self._wp: float = 0.0
         self._weights_init: bool = False
 
         # Directional Sun/Moon with real-time shadow mapping.
@@ -228,7 +250,7 @@ class AtmosphereController:
 
         # Large gradient sky hemisphere following camera (dirty-checked so it never rebuilds unnecessarily!)
         self.sky_dome, self._sky_mesh, self._sky_elevs = self._create_sky_dome()
-        self._last_sky_key: tuple[int, int, int, int] | None = None
+        self._last_sky_key: tuple[int, int, int, int, int, int] | None = None
 
         # Sculpted multi-layered Sun (smooth 24-gon core + inner corona + wide atmospheric bloom!)
         self.sun_group = Entity()
@@ -367,6 +389,13 @@ class AtmosphereController:
         ph = phase if phase is not None else len(self._campfire_positions) * 1.7
         self._campfire_positions.append((fx, fz, ph))
 
+    def remove_campfire_light(self, fx: float, fz: float) -> None:
+        """Unregister an expired player campfire's warm night glow."""
+        self._campfire_positions = [
+            entry for entry in self._campfire_positions
+            if not (abs(entry[0] - fx) < 0.05 and abs(entry[1] - fz) < 0.05)
+        ]
+
     def _create_sky_dome(self) -> tuple[Entity, Mesh, list[float]]:
         """Build an inside-out low-poly sky sphere whose vertex colors smoothly update with time + biome."""
         rings = 10
@@ -401,10 +430,10 @@ class AtmosphereController:
 
     def update(self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016) -> SkyState:
         if not self._outdoor_enabled:
-            return sample_sky_state(time_of_day, self._wm, self._wv, self._wa)
-        twm, twv, twa = biome_weights(anchor_pos.x, anchor_pos.z)
+            return sample_sky_state(time_of_day, self._wm, self._wv, self._wa, self._wt, self._wp)
+        twm, twv, twa, twt, twp = biome_weights(anchor_pos.x, anchor_pos.z)
         if not self._weights_init:
-            self._wm, self._wv, self._wa = float(twm), float(twv), float(twa)
+            self._wm, self._wv, self._wa, self._wt, self._wp = float(twm), float(twv), float(twa), float(twt), float(twp)
             self._weights_init = True
         else:
             # Gentle temporal damping (~1.2s glide) makes lighting shifts feel silky & atmospheric
@@ -412,8 +441,10 @@ class AtmosphereController:
             self._wm += (float(twm) - self._wm) * k
             self._wv += (float(twv) - self._wv) * k
             self._wa += (float(twa) - self._wa) * k
+            self._wt += (float(twt) - self._wt) * k
+            self._wp += (float(twp) - self._wp) * k
 
-        st = sample_sky_state(time_of_day, self._wm, self._wv, self._wa)
+        st = sample_sky_state(time_of_day, self._wm, self._wv, self._wa, self._wt, self._wp)
 
         self.sky_dome.position = anchor_pos
         self.star_pivot.position = anchor_pos
@@ -425,6 +456,8 @@ class AtmosphereController:
             int(round(self._wm * 40.0)),
             int(round(self._wv * 40.0)),
             int(round(self._wa * 40.0)),
+            int(round(self._wt * 40.0)),
+            int(round(self._wp * 40.0)),
         )
         if sky_key != self._last_sky_key:
             self._last_sky_key = sky_key

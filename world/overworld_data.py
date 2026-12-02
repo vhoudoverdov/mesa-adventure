@@ -20,15 +20,20 @@ from assets.monsters import Monster, spawn_monster
 from assets.professions.mining import OreDeposit
 
 
-WORLD_BOUND = 128.0
+WORLD_BOUND = 180.0
 WATER_LEVEL_MESA = -0.88
+WATER_LEVEL_PRAIRIE = -0.52
 WATER_LEVEL_VALLEY = -0.38
 WATER_LEVEL_ALPINE = -0.35
+WATER_LEVEL_TAIGA = -0.36
 
-# Biome anchor centers (widely spaced ~80-95 units apart for real overland journeys!)
+# Biome anchor centers: Red-Rock Mesa sits out in the SW, separated from the three cooler
+# northern/eastern biomes (Emerald Valley, Alpine Peaks, Boreal Taiga) by the Golden Prairie!
 MESA_CENTER = (0.0, 2.0)
-VALLEY_CENTER = (-6.0, 82.0)
-ALPINE_CENTER = (82.0, 54.0)
+PRAIRIE_CENTER = (42.0, 52.0)
+VALLEY_CENTER = (-8.0, 124.0)
+ALPINE_CENTER = (118.0, 108.0)
+TAIGA_CENTER = (126.0, 18.0)
 
 
 @dataclass(frozen=True)
@@ -90,8 +95,8 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
         key="2",
         biome_id="valley",
         label="Emerald Valley",
-        x=-3.8,
-        z=76.5,
+        x=VALLEY_CENTER[0] + 2.2,
+        z=VALLEY_CENTER[1] - 5.5,
         facing_deg=-14.0,
         cam_yaw_deg=-12.0,
     ),
@@ -99,17 +104,37 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
         key="3",
         biome_id="alpine",
         label="Alpine Peaks",
-        x=78.2,
-        z=47.0,
+        x=ALPINE_CENTER[0] - 3.8,
+        z=ALPINE_CENTER[1] - 7.0,
         facing_deg=18.0,
         cam_yaw_deg=16.0,
+    ),
+    "taiga": FastTravelSpot(
+        key="4",
+        biome_id="taiga",
+        label="Boreal Taiga",
+        x=TAIGA_CENTER[0] - 3.5,
+        z=TAIGA_CENTER[1] + 6.0,
+        facing_deg=165.0,
+        cam_yaw_deg=165.0,
+    ),
+    "prairie": FastTravelSpot(
+        key="5",
+        biome_id="prairie",
+        label="Golden Prairie",
+        x=PRAIRIE_CENTER[0] - 4.0,
+        z=PRAIRIE_CENTER[1] - 6.0,
+        facing_deg=20.0,
+        cam_yaw_deg=20.0,
     ),
 }
 
 BIOME_DISPLAY_NAMES: dict[str, str] = {
     "mesa": "RED-ROCK MESA",
+    "prairie": "GOLDEN PRAIRIE",
     "valley": "EMERALD VALLEY",
     "alpine": "ALPINE PEAKS",
+    "taiga": "BOREAL TAIGA",
     "tomb": "SUNKEN SUN TOMB",
 }
 
@@ -120,30 +145,40 @@ TOMB_RETURN_SPAWN = (12.5, 7.6, 180.0)    # (x, z, facing_deg facing South out o
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
-    """Smooth, wide-radius continuous biome weights (w_mesa, w_valley, w_alpine) summing to 1."""
+    """Smooth, wide-radius continuous biome weights (w_mesa, w_valley, w_alpine, w_taiga, w_prairie) summing to 1."""
     mx, mz = MESA_CENTER
     vx, vz = VALLEY_CENTER
     ax, az = ALPINE_CENTER
+    tx, tz = TAIGA_CENTER
+    px, pz = PRAIRIE_CENTER
 
-    # Wide ~44-unit radii create gradual ~30-unit scenic transitional borderlands between regions
-    d_mesa = ((x - mx) / 44.0) ** 2 + ((z - mz) / 42.0) ** 2
-    d_valley = ((x - vx) / 46.0) ** 2 + ((z - vz) / 44.0) ** 2
-    d_alpine = ((x - ax) / 45.0) ** 2 + ((z - az) / 44.0) ** 2
+    # Wide radii create smooth scenic transitions; Golden Prairie buffers Mesa from Valley/Alpine/Taiga!
+    d_mesa = ((x - mx) / 42.0) ** 2 + ((z - mz) / 42.0) ** 2
+    d_valley = ((x - vx) / 52.0) ** 2 + ((z - vz) / 50.0) ** 2
+    d_alpine = ((x - ax) / 50.0) ** 2 + ((z - az) / 50.0) ** 2
+    d_taiga = ((x - tx) / 52.0) ** 2 + ((z - tz) / 52.0) ** 2
+    d_prairie = ((x - px) / 56.0) ** 2 + ((z - pz) / 54.0) ** 2
 
     e_m = np.exp(-2.15 * d_mesa)
     e_v = np.exp(-2.15 * d_valley)
     e_a = np.exp(-2.15 * d_alpine)
-    tot = e_m + e_v + e_a + 1e-8
-    return e_m / tot, e_v / tot, e_a / tot
+    e_t = np.exp(-2.15 * d_taiga)
+    e_p = np.exp(-2.00 * d_prairie)
+    tot = e_m + e_v + e_a + e_t + e_p + 1e-8
+    return e_m / tot, e_v / tot, e_a / tot, e_t / tot, e_p / tot
 
 
 def dominant_biome(x: float, z: float) -> str:
-    wm, wv, wa = biome_weights(x, z)
-    if wm >= wv and wm >= wa:
-        return "mesa"
-    if wv >= wa:
-        return "valley"
-    return "alpine"
+    wm, wv, wa, wt, wp = biome_weights(x, z)
+    best = max(
+        (wm, "mesa"),
+        (wv, "valley"),
+        (wa, "alpine"),
+        (wt, "taiga"),
+        (wp, "prairie"),
+        key=lambda pair: pair[0],
+    )
+    return best[1]
 
 
 def _mesa_height(x, z):
@@ -191,15 +226,56 @@ def _alpine_height(x, z):
     return np.round(raw / 0.38) * 0.38
 
 
+def _taiga_height(x, z):
+    """Gentle snow-covered boreal forest hills with a winding chilly creek extending South from Alpine Peaks."""
+    tx, tz = TAIGA_CENTER
+    lx = x - tx
+    lz = z - tz
+    creek_cx = 1.8 + 2.6 * np.sin((lz - 1.5) * 0.16)
+    dist = np.abs(lx - creek_cx)
+    creek = -1.18 * np.exp(-((dist / 1.85) ** 2.3))
+    hills = (
+        0.72 * np.sin(lx * 0.14 - 0.5) * np.cos(lz * 0.15 + 0.3)
+        + 0.34 * np.cos(lx * 0.31 + 0.8) * np.sin(lz * 0.28 - 0.4)
+    )
+    # Gentle northward rise toward Alpine Peaks
+    alpine_slope = np.maximum(0.0, (lz - 14.0) * 0.08)
+    return hills + creek + alpine_slope + 0.42
+
+
+def _prairie_height(x, z):
+    """Wide, gently rolling Oregon-Trail golden grassland hills separating Mesa from the cooler biomes."""
+    px, pz = PRAIRIE_CENTER
+    lx = x - px
+    lz = z - pz
+    swells = (
+        0.58 * np.sin(lx * 0.09 + 0.4) * np.cos(lz * 0.08 - 0.2)
+        + 0.26 * np.sin(lx * 0.20 - 0.7) * np.sin(lz * 0.18 + 0.5)
+    )
+    return swells + 0.24
+
+
 def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
-    """Vectorized continuous terrain elevation across all three connected biomes and borderlands."""
-    wm, wv, wa = biome_weights(x, z)
-    return wm * _mesa_height(x, z) + wv * _valley_height(x, z) + wa * _alpine_height(x, z)
+    """Vectorized continuous terrain elevation across all five connected biomes and borderlands."""
+    wm, wv, wa, wt, wp = biome_weights(x, z)
+    return (
+        wm * _mesa_height(x, z)
+        + wv * _valley_height(x, z)
+        + wa * _alpine_height(x, z)
+        + wt * _taiga_height(x, z)
+        + wp * _prairie_height(x, z)
+    )
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
-    wm, wv, wa = biome_weights(x, z)
-    return wm * WATER_LEVEL_MESA + wv * WATER_LEVEL_VALLEY + wa * WATER_LEVEL_ALPINE
+    wm, wv, wa, wt, wp = biome_weights(x, z)
+    return (
+        wm * WATER_LEVEL_MESA
+        + wv * WATER_LEVEL_VALLEY
+        + wa * WATER_LEVEL_ALPINE
+        + wt * WATER_LEVEL_TAIGA
+        + wp * WATER_LEVEL_PRAIRIE
+    )
 
 
 class WorldData:
@@ -291,7 +367,32 @@ class WorldData:
         self.shrine_lights.append((shx, shy + 1.5, shz, (0.35, 0.95, 1.0)))
         self.landmarks.append(Landmark("alpine_shrine", "Frostglow Shrine", "alpine", shx, shz, 4.0))
 
-        # 4. OVERWORLD ORE DEPOSITS (Copper, Silver, Gold, Quartz, Amethyst across all 3 biomes!)
+        # 3b. BOREAL TAIGA (Far SE, extending gradually South from Alpine Peaks around (86, -34))
+        tx, tz = TAIGA_CENTER
+        t_creek_x = tx + 1.8 + 2.6 * math.sin(-1.5 * 0.16)
+        t_bridge_y = WATER_LEVEL_TAIGA + 0.44
+        self.bridges.append(BridgeDeck(t_creek_x, tz, half_x=2.3, half_z=0.72, base_y=t_bridge_y + 0.05, curve_amp=0.14))
+        self.landmarks.append(Landmark("taiga_crossing", "Frostpine Creek", "taiga", t_creek_x, tz, 3.6))
+
+        # Boreal Trapper's Camp (log cabin + warm campfire)
+        tlx, tlz = tx - 7.5, tz - 5.5
+        self.colliders.append(CircleCollider(tlx, tlz, 1.45))
+        tcf_x, tcf_z = tlx + 2.8, tlz + 1.6
+        tcf_y = float(sample_terrain_height(tcf_x, tcf_z))
+        self.campfires.append((tcf_x, tcf_y, tcf_z))
+        self.colliders.append(CircleCollider(tcf_x, tcf_z, 0.62))
+        self.landmarks.append(Landmark("taiga_lodge", "Boreal Trapper's Camp", "taiga", tlx, tlz, 4.2))
+
+        # 3c. GOLDEN PRAIRIE (Oregon-Trail wildflower grassland separating Mesa from Valley/Alpine/Taiga)
+        prx, prz = PRAIRIE_CENTER
+        self.colliders.append(CircleCollider(prx + 2.5, prz + 2.0, 1.55))
+        pcf_x, pcf_z = prx - 1.2, prz + 0.4
+        pcf_y = float(sample_terrain_height(pcf_x, pcf_z))
+        self.campfires.append((pcf_x, pcf_y, pcf_z))
+        self.colliders.append(CircleCollider(pcf_x, pcf_z, 0.62))
+        self.landmarks.append(Landmark("prairie_wagon", "Pioneer's Rest (Covered Wagon)", "prairie", prx + 2.5, prz + 2.0, 4.6))
+
+        # 4. OVERWORLD ORE DEPOSITS (Copper, Silver, Gold, Quartz, Amethyst across all 5 biomes!)
         overworld_nodes = [
             # Red-Rock Mesa (several easy-to-spot nodes near spawn, arch, camp & tomb approach)
             ("mesa_copper_1", "copper", "mesa", 5.6, -3.2, 1.02, 18.0),
@@ -313,6 +414,10 @@ class WorldData:
             ("alpine_silver_1", "silver", "alpine", ax + 6.8, az - 4.4, 1.08, -26.0),
             ("alpine_amethyst_1", "amethyst", "alpine", ax + 7.2, az + 6.4, 1.12, 35.0),
             ("alpine_amethyst_2", "amethyst", "alpine", ax - 6.4, az + 8.6, 1.06, -52.0),
+            # Boreal Taiga
+            ("taiga_silver_1", "silver", "taiga", tx - 6.2, tz + 6.4, 1.06, 15.0),
+            ("taiga_quartz_1", "quartz", "taiga", tx + 9.4, tz - 4.2, 1.08, -32.0),
+            ("taiga_amethyst_1", "amethyst", "taiga", tx + 7.8, tz + 8.6, 1.04, 48.0),
         ]
         for dep_id, dep_type, biome_id, ox, oz, sc, rot in overworld_nodes:
             oy = float(sample_terrain_height(ox, oz))
@@ -343,6 +448,9 @@ class WorldData:
             # Grassy Emerald Valley (outdoors-only Badgers armed with Trident & Shield)
             ("badger", "valley_badger_passive", vx + 6.5, vz - 3.5, "passive", 155.0, 404),
             ("badger", "valley_badger_guard", vx - 8.0, vz + 8.5, "aggressive", 25.0, 405),
+            # Boreal Taiga (exactly two passive Bears)
+            ("bear", "taiga_bear_1", tx - 5.5, tz + 1.5, "passive", 120.0, 501),
+            ("bear", "taiga_bear_2", tx + 10.5, tz - 8.5, "passive", -60.0, 502),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
@@ -364,8 +472,16 @@ class WorldData:
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 
-    def add_collider(self, x: float, z: float, radius: float) -> None:
-        self.colliders.append(CircleCollider(x, z, radius))
+    def add_collider(self, x: float, z: float, radius: float) -> CircleCollider:
+        col = CircleCollider(x, z, radius)
+        self.colliders.append(col)
+        return col
+
+    def remove_collider(self, col: CircleCollider) -> None:
+        try:
+            self.colliders.remove(col)
+        except ValueError:
+            pass
 
     def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
         """Return (walkable_y, is_in_water) including bridges."""

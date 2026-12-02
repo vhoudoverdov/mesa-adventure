@@ -14,6 +14,7 @@ from assets.monsters import (
     MONSTER_TYPES,
     Aquatic,
     Badger,
+    Bear,
     Beast,
     Humanoid,
     LootChest,
@@ -60,6 +61,8 @@ from world.overworld_data import (
     ALPINE_CENTER,
     FAST_TRAVEL_SPOTS,
     MESA_CENTER,
+    PRAIRIE_CENTER,
+    TAIGA_CENTER,
     TOMB_EXTERIOR_PORTAL,
     VALLEY_CENTER,
     WorldData,
@@ -76,15 +79,32 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(dominant_biome(*MESA_CENTER), "mesa")
         self.assertEqual(dominant_biome(*VALLEY_CENTER), "valley")
         self.assertEqual(dominant_biome(*ALPINE_CENTER), "alpine")
+        self.assertEqual(dominant_biome(*TAIGA_CENTER), "taiga")
+        self.assertEqual(dominant_biome(*PRAIRIE_CENTER), "prairie")
 
-        # Midpoint borderland between Mesa & Valley blends smoothly (neither biome at 100%)
-        wm_mid, wv_mid, _ = biome_weights(-3.0, 42.0)
+        # Golden Prairie sits between Red-Rock Mesa and the three cooler biomes
+        dist_mp = ((MESA_CENTER[0] - PRAIRIE_CENTER[0]) ** 2 + (MESA_CENTER[1] - PRAIRIE_CENTER[1]) ** 2) ** 0.5
+        for cool_center in (VALLEY_CENTER, ALPINE_CENTER, TAIGA_CENTER):
+            dist_mc = ((MESA_CENTER[0] - cool_center[0]) ** 2 + (MESA_CENTER[1] - cool_center[1]) ** 2) ** 0.5
+            self.assertGreater(dist_mc, dist_mp * 1.6)
+
+        # Midpoint borderland between Mesa & Golden Prairie blends smoothly
+        mp_x = 0.5 * (MESA_CENTER[0] + PRAIRIE_CENTER[0])
+        mp_z = 0.5 * (MESA_CENTER[1] + PRAIRIE_CENTER[1])
+        wm_mid, _, _, _, wp_mid = biome_weights(mp_x, mp_z)
         self.assertGreater(wm_mid, 0.20)
-        self.assertGreater(wv_mid, 0.20)
+        self.assertGreater(wp_mid, 0.20)
 
-        for x, z in [(0.0, 0.0), (-3.0, 42.0), (42.0, 28.0), (80.0, 52.0)]:
-            wm, wv, wa = biome_weights(x, z)
-            self.assertAlmostEqual(float(wm + wv + wa), 1.0, places=5)
+        # Midpoint borderland between Alpine Peaks & Boreal Taiga blends smoothly
+        at_x = 0.5 * (ALPINE_CENTER[0] + TAIGA_CENTER[0])
+        at_z = 0.5 * (ALPINE_CENTER[1] + TAIGA_CENTER[1])
+        _, _, wa_at, wt_at, _ = biome_weights(at_x, at_z)
+        self.assertGreater(wa_at, 0.20)
+        self.assertGreater(wt_at, 0.20)
+
+        for x, z in [MESA_CENTER, (mp_x, mp_z), PRAIRIE_CENTER, VALLEY_CENTER, ALPINE_CENTER, (at_x, at_z), TAIGA_CENTER]:
+            wm, wv, wa, wt, wp = biome_weights(x, z)
+            self.assertAlmostEqual(float(wm + wv + wa + wt + wp), 1.0, places=5)
 
     def test_bridges_keep_player_above_water(self) -> None:
         self.assertGreaterEqual(len(self.world.bridges), 3)
@@ -639,6 +659,52 @@ class TestMesaUrsinaCore(unittest.TestCase):
         # Regenerating the Tomb starts fresh without the compass
         d2 = TombDungeon.generate(num_rooms=25, seed=99)
         self.assertFalse(d2.has_compass)
+
+    def test_taiga_biome_and_passive_bears(self) -> None:
+        self.assertIn("taiga", FAST_TRAVEL_SPOTS)
+        self.assertIn("bear", MONSTER_TYPES)
+        self.assertTrue(issubclass(Bear, Beast))
+        self.assertFalse(Bear.indoor_allowed)
+        self.assertEqual(Bear.native_biomes, ("taiga",))
+
+        # Exactly two passive Bears spawn outdoors in the Boreal Taiga on dry land
+        bears = [m for m in self.world.monsters if m.species_id == "bear"]
+        self.assertEqual(len(bears), 2)
+        for b in bears:
+            self.assertIsInstance(b, Bear)
+            self.assertIsInstance(b, Beast)
+            self.assertEqual(b.temperament, "passive")
+            self.assertEqual(dominant_biome(b.x, b.z), "taiga")
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water, f"Bear {b.id} spawned in water!")
+
+        # Bears never spawn inside the Tomb
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
+        self.assertNotIn("bear", tomb_species)
+
+    def test_camp_unattended_decay_after_six_game_hours(self) -> None:
+        prof = PlayerProfile()
+        prof.player_camps.append({"x": 10.0, "z": 10.0, "yaw_deg": 0.0, "unattended_hours": 0.0})
+
+        # While player stays near the camp (<= 18 units), unattended_hours stays 0 and camp never expires
+        self.assertEqual(prof.tick_camps(4.0, 12.0, 12.0, in_overworld=True), [])
+        self.assertEqual(prof.player_camps[0]["unattended_hours"], 0.0)
+
+        # Walking far away for 5.5 in-game hours accumulates unattended time without expiring yet
+        self.assertEqual(prof.tick_camps(5.5, 90.0, 90.0, in_overworld=True), [])
+        self.assertEqual(len(prof.player_camps), 1)
+        self.assertAlmostEqual(prof.player_camps[0]["unattended_hours"], 5.5, places=3)
+
+        # Returning near the camp resets unattended_hours back to 0!
+        self.assertEqual(prof.tick_camps(0.5, 10.0, 15.0, in_overworld=True), [])
+        self.assertEqual(prof.player_camps[0]["unattended_hours"], 0.0)
+
+        # Leaving it unattended for >= 6.0 in-game hours (e.g., far away or inside the Tomb) phases it out!
+        self.assertEqual(prof.tick_camps(3.0, 10.0, 10.0, in_overworld=False), [])
+        expired = prof.tick_camps(3.1, 10.0, 10.0, in_overworld=False)
+        self.assertEqual(len(expired), 1)
+        self.assertEqual(len(prof.player_camps), 0)
 
 
 

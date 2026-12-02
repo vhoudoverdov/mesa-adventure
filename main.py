@@ -69,7 +69,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
   V                      Cycle camera (3rd-Person / 1st-Person / Isometric)
-  1 / 2 / 3              Fast-travel: Red-Rock Mesa / Emerald Valley / Alpine Snow
+  1 / 2 / 3 / 4 / 5      Fast-travel: Mesa / Valley / Alpine / Taiga / Golden Prairie
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
   H / ?                  Toggle HUD / Help overlay
@@ -184,7 +184,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G] Chat  [V] Cam  [1-3] Biome",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G] Chat  [V] Cam  [1-5] Biome",
                 position=(-0.86, -0.460),
                 scale=0.67,
                 color=color.rgb32(176, 188, 206),
@@ -541,7 +541,9 @@ class MesaUrsinaApp:
         fx, fy, fz = self.world_scene.spawn_player_camp(cx, cy, cz, yaw_deg=camp_yaw)
         self.atmo.add_campfire_light(fx, fy, fz)
 
-        self.profile.player_camps.append({"x": round(cx, 2), "z": round(cz, 2), "yaw_deg": round(camp_yaw, 1)})
+        self.profile.player_camps.append(
+            {"x": round(cx, 2), "z": round(cz, 2), "yaw_deg": round(camp_yaw, 1), "unattended_hours": 0.0}
+        )
         self.persist()
         self.mmo.notify_local_player_camp(cx, cz)
         self.set_toast(f"Explorer Camp pitched! ({len(self.profile.player_camps)} camps built)", 3.2)
@@ -663,6 +665,10 @@ class MesaUrsinaApp:
             self.fast_travel("valley")
         elif key == "3":
             self.fast_travel("alpine")
+        elif key == "4":
+            self.fast_travel("taiga")
+        elif key == "5":
+            self.fast_travel("prairie")
         elif key == "n":
             next_idx = 0
             for idx, (hr, _) in enumerate(TIME_PRESETS):
@@ -737,10 +743,25 @@ class MesaUrsinaApp:
             self.catch_book.update(dt, self.elapsed)
             return
 
-        # Advance day/night clock
+        # Advance day/night clock and decay unattended player-pitched camps (expire after 6 in-game hours away)
         rate = TIME_SPEEDS[self.time_speed_idx][0]
         if rate > 0.0:
-            self.time_of_day = (self.time_of_day + dt * rate) % 24.0
+            dt_game_hours = dt * rate
+            self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
+            if self.profile.player_camps:
+                expired_camps = self.profile.tick_camps(
+                    dt_game_hours,
+                    self.player.x,
+                    self.player.z,
+                    in_overworld=(self.current_zone == "overworld"),
+                )
+                if expired_camps:
+                    for ec in expired_camps:
+                        fire_xy = self.world_scene.remove_player_camp(ec["x"], ec["z"])
+                        if fire_xy is not None:
+                            self.atmo.remove_campfire_light(fire_xy[0], fire_xy[1])
+                    self.persist()
+                    self.set_toast("An unattended Explorer Camp burned out and faded away.", 3.0)
 
         if not self.show_help and not self.full_map.is_open:
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
@@ -944,7 +965,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="mesa-adventure",
         description="Blocky low-poly GPU-accelerated 3D exploration, fishing, mining & tomb sandbox built with Ursina.",
     )
-    p.add_argument("--biome", choices=("mesa", "valley", "alpine"), default="mesa")
+    p.add_argument("--biome", choices=("mesa", "valley", "alpine", "taiga", "prairie"), default="mesa")
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
     p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")

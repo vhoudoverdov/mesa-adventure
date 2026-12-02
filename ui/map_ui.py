@@ -15,6 +15,8 @@ from world.overworld_data import (
     ALPINE_CENTER,
     BIOME_DISPLAY_NAMES,
     MESA_CENTER,
+    PRAIRIE_CENTER,
+    TAIGA_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
     WORLD_BOUND,
@@ -582,7 +584,7 @@ class FullMapOverlay:
         self.root.enabled = True
         self._clear_content()
 
-        self.header.text = "MESA-ADVENTURE — OVERWORLD COORDINATE MAP  (X: -128..+128, Z: -128..+128)"
+        self.header.text = f"MESA-ADVENTURE — OVERWORLD COORDINATE MAP  (X: -{int(WORLD_BOUND)}..+{int(WORLD_BOUND)}, Z: -{int(WORLD_BOUND)}..+{int(WORLD_BOUND)})"
         self.coord_line.text = f"CURRENT POSITION: {format_overworld_coords(px, py, pz, yaw_deg)}"
         self.legend.text = (
             "[YELLOW ARROW] You + Heading   [ORANGE] Sunken Sun Tomb   [GREEN] Player Camps   "
@@ -620,8 +622,10 @@ class FullMapOverlay:
         # Biome region markers
         for bname, (bx, bz), bcol in (
             ("RED-ROCK MESA", MESA_CENTER, (224, 118, 76)),
+            ("GOLDEN PRAIRIE", PRAIRIE_CENTER, (226, 202, 92)),
             ("EMERALD VALLEY", VALLEY_CENTER, (74, 186, 108)),
             ("ALPINE PEAKS", ALPINE_CENTER, (168, 218, 252)),
+            ("BOREAL TAIGA", TAIGA_CENTER, (132, 198, 212)),
         ):
             mx, my = w2m(bx, bz)
             self._content_entities.append(
@@ -698,13 +702,21 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
 
     h = sample_terrain_height(gx, gz)
     w = sample_water_level(gx, gz)
-    wm, wv, wa = biome_weights(gx, gz)
+    wm, wv, wa, wt, wp = biome_weights(gx, gz)
 
     # Rich, readable biome map colors with subtle elevation relief shading
     shade = np.clip(0.84 + h * 0.028, 0.72, 1.20)
-    r = (wm * 212.0 + wv * 76.0 + wa * 204.0) * shade
-    g = (wm * 116.0 + wv * 164.0 + wa * 222.0) * shade
-    b = (wm * 72.0 + wv * 86.0 + wa * 242.0) * shade
+    tai_patch = (
+        0.50
+        + 0.30 * np.sin(gx * 0.21 + 0.4) * np.cos(gz * 0.19 - 0.3)
+        + 0.20 * np.sin(gx * 0.47 - gz * 0.41)
+    ) > 0.50
+    tai_r = np.where(tai_patch, 64.0, 210.0)
+    tai_g = np.where(tai_patch, 124.0, 224.0)
+    tai_b = np.where(tai_patch, 80.0, 234.0)
+    r = (wm * 212.0 + wv * 76.0 + wa * 204.0 + wt * tai_r + wp * 196.0) * shade
+    g = (wm * 116.0 + wv * 164.0 + wa * 222.0 + wt * tai_g + wp * 184.0) * shade
+    b = (wm * 72.0 + wv * 86.0 + wa * 242.0 + wt * tai_b + wp * 88.0) * shade
 
     # Crisp shoreline sand rim & bright turquoise rivers/lakes
     in_water = h < (w - 0.04)

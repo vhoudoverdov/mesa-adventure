@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from ursina import Color, Entity, Mesh, Vec3, color
+from ursina import Color, Entity, Mesh, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.atmosphere import SkyState
@@ -17,10 +17,14 @@ from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
 from world.overworld_data import (
     ALPINE_CENTER,
+    FAST_TRAVEL_SPOTS,
+    PRAIRIE_CENTER,
+    TAIGA_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
     WATER_LEVEL_ALPINE,
     WATER_LEVEL_MESA,
+    WATER_LEVEL_TAIGA,
     WATER_LEVEL_VALLEY,
     WorldData,
     biome_weights,
@@ -29,8 +33,8 @@ from world.overworld_data import (
 )
 
 
-CHUNK_SIZE = 42.0
-CHUNK_VIEW_RADIUS = 64.0
+CHUNK_SIZE = 34.0
+CHUNK_VIEW_RADIUS = 58.0
 TERRAIN_VIEW_RADIUS = 96.0
 
 
@@ -178,9 +182,12 @@ class WorldScene:
         self._snow_root = Entity(parent=self.root, enabled=False)
         self._snowflakes: list[tuple[Entity, float, float, float]] = []
         self._player_camp_roots: list[tuple[Entity, float, float]] = []
+        self._player_camp_records: list[tuple[Entity, float, float, Entity, float, float, object, object]] = []
         self._ore_visuals: list[OreDepositNodeVisual] = []
         self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
+        self._cull_accum: float = 1.0
+        self._last_cull_pos: tuple[float, float] = (9999.0, 9999.0)
 
         self._populate_props()
         self._bake_static_chunks()
@@ -208,23 +215,23 @@ class WorldScene:
             _batch_static_bucket(unlit_b, emissive=True)
 
     def _build_terrain_chunks(self) -> list[tuple[Entity, float, float]]:
-        """Build 4x4 flat-shaded terrain chunks across [-132, 132]^2 so distant biomes cull cleanly."""
+        """Build 5x5 flat-shaded terrain chunks across [-184, 184]^2 so distant biomes cull cleanly."""
         chunks: list[tuple[Entity, float, float]] = []
-        n_div = 4
-        span = 264.0 / n_div
-        sub_n = 34
+        n_div = 5
+        span = 368.0 / n_div
+        sub_n = 32
         for cz_i in range(n_div):
             for cx_i in range(n_div):
-                x0 = -132.0 + cx_i * span
+                x0 = -184.0 + cx_i * span
                 x1 = x0 + span
-                z0 = -132.0 + cz_i * span
+                z0 = -184.0 + cz_i * span
                 z1 = z0 + span
                 xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
                 zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                WM, WV, WA = biome_weights(X, Z)
+                WM, WV, WA, WT, WP = biome_weights(X, Z)
 
                 p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
                 p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
@@ -245,6 +252,8 @@ class WorldScene:
                 cell_wm = (0.25 * (WM[:-1, :-1] + WM[:-1, 1:] + WM[1:, :-1] + WM[1:, 1:])).reshape(-1)
                 cell_wv = (0.25 * (WV[:-1, :-1] + WV[:-1, 1:] + WV[1:, :-1] + WV[1:, 1:])).reshape(-1)
                 cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
+                cell_wt = (0.25 * (WT[:-1, :-1] + WT[:-1, 1:] + WT[1:, :-1] + WT[1:, 1:])).reshape(-1)
+                cell_wp = (0.25 * (WP[:-1, :-1] + WP[:-1, 1:] + WP[1:, :-1] + WP[1:, 1:])).reshape(-1)
                 cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
                 gi, gj = np.meshgrid(np.arange(sub_n - 1), np.arange(sub_n - 1))
@@ -253,6 +262,8 @@ class WorldScene:
                 wm = np.concatenate([cell_wm, cell_wm])
                 wv = np.concatenate([cell_wv, cell_wv])
                 wa = np.concatenate([cell_wa, cell_wa])
+                wt = np.concatenate([cell_wt, cell_wt])
+                wp = np.concatenate([cell_wp, cell_wp])
                 wy = np.concatenate([cell_wy, cell_wy])
                 par = np.concatenate([parity, parity])
 
@@ -273,7 +284,34 @@ class WorldScene:
                 c_alp = np.where(par[:, None], np.array([234.0, 244.0, 255.0]), np.array([216.0, 230.0, 248.0]))
                 c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
 
-                tri_rgb = (c_mesa * wm[:, None] + c_val * wv[:, None] + c_alp * wa[:, None]) / 255.0
+                # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
+                avg_x = tris[:, :, 0].mean(axis=1)
+                avg_z = tris[:, :, 2].mean(axis=1)
+                patch_n = (
+                    0.50
+                    + 0.30 * np.sin(avg_x * 0.21 + 0.4) * np.cos(avg_z * 0.19 - 0.3)
+                    + 0.20 * np.sin(avg_x * 0.47 - avg_z * 0.41)
+                )
+                grass_patch = patch_n > 0.50
+                c_tai_snow = np.where(par[:, None], np.array([220.0, 232.0, 240.0]), np.array([200.0, 216.0, 228.0]))
+                c_tai_grass = np.where(par[:, None], np.array([64.0, 124.0, 80.0]), np.array([50.0, 104.0, 68.0]))
+                c_tai = np.where(grass_patch[:, None], c_tai_grass, c_tai_snow)
+                c_tai = np.where(shore[:, None], np.array([138.0, 148.0, 142.0]), c_tai)
+                c_tai = np.where(steep[:, None], np.array([86.0, 102.0, 114.0]), c_tai)
+
+                # Golden Prairie: warm sun-drenched wheat-gold & sage-meadow swells (Oregon Trail!)
+                c_pra_gold = np.where(par[:, None], np.array([196.0, 184.0, 86.0]), np.array([182.0, 170.0, 76.0]))
+                c_pra_sage = np.where(par[:, None], np.array([154.0, 176.0, 82.0]), np.array([140.0, 162.0, 74.0]))
+                c_pra = np.where(grass_patch[:, None], c_pra_sage, c_pra_gold)
+                c_pra = np.where(shore[:, None], np.array([198.0, 178.0, 124.0]), c_pra)
+
+                tri_rgb = (
+                    c_mesa * wm[:, None]
+                    + c_val * wv[:, None]
+                    + c_alp * wa[:, None]
+                    + c_tai * wt[:, None]
+                    + c_pra * wp[:, None]
+                ) / 255.0
 
                 verts_flat = tris.reshape(-1, 3)
                 norms_flat = np.repeat(n, 3, axis=0)
@@ -293,22 +331,23 @@ class WorldScene:
     def _build_water_chunks(self) -> list[tuple[Entity, float, float]]:
         """Build spatially chunked translucent shimmering water meshes."""
         chunks: list[tuple[Entity, float, float]] = []
-        n_div = 4
-        span = 240.0 / n_div
+        n_div = 5
+        span = 368.0 / n_div
         sub_n = 29
         up_n = Vec3(0.0, 1.0, 0.0)
         for cz_i in range(n_div):
             for cx_i in range(n_div):
-                x0 = -120.0 + cx_i * span
+                x0 = -184.0 + cx_i * span
                 x1 = x0 + span
-                z0 = -120.0 + cz_i * span
+                z0 = -184.0 + cz_i * span
                 z1 = z0 + span
                 xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
                 zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                _, _, WA = biome_weights(X, Z)
+                _, _, WA, WT, _ = biome_weights(X, Z)
+                WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
 
                 cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
                 cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
@@ -548,6 +587,7 @@ class WorldScene:
             for _ in range(3)
         ]
         self._campfire_fx.append((piv, outer_f, inner_f, embers, (fx, fy, fz), phase))
+        return piv
 
     def spawn_player_camp(self, cx: float, cy: float, cz: float, yaw_deg: float = 0.0) -> tuple[float, float, float]:
         """Build a cozy interactive player-pitched Explorer Camp (A-frame tent, lantern, campfire, log).
@@ -583,15 +623,31 @@ class WorldScene:
         fx = cx + math.sin(rad) * 1.12
         fz = cz + math.cos(rad) * 1.12
         fy = float(sample_terrain_height(fx, fz))
-        self._add_campfire(fx, fy, fz, phase=len(self._campfire_fx) * 1.7, with_log=False)
+        fire_piv = self._add_campfire(fx, fy, fz, phase=len(self._campfire_fx) * 1.7, with_log=False)
 
         # Register solid colliders so players & wanderers walk cleanly around the tent & fire
         tx_w = cx - math.sin(rad) * 0.55
         tz_w = cz - math.cos(rad) * 0.55
-        self.data.add_collider(tx_w, tz_w, 1.15)
-        self.data.add_collider(fx, fz, 0.58)
+        tent_col = self.data.add_collider(tx_w, tz_w, 1.15)
+        fire_col = self.data.add_collider(fx, fz, 0.58)
         self._player_camp_roots.append((piv, cx, cz))
+        self._player_camp_records.append((piv, cx, cz, fire_piv, fx, fz, tent_col, fire_col))
         return fx, fy, fz
+
+    def remove_player_camp(self, cx: float, cz: float) -> tuple[float, float] | None:
+        """Cleanly remove an expired player-pitched camp's 3D meshes, flames, and colliders."""
+        for idx, rec in enumerate(self._player_camp_records):
+            piv, rcx, rcz, fire_piv, fx, fz, tent_col, fire_col = rec
+            if abs(rcx - cx) < 0.05 and abs(rcz - cz) < 0.05:
+                self._player_camp_records.pop(idx)
+                self._player_camp_roots = [r for r in self._player_camp_roots if r[0] is not piv]
+                self._campfire_fx = [cf for cf in self._campfire_fx if cf[0] is not fire_piv]
+                self.data.remove_collider(tent_col)
+                self.data.remove_collider(fire_col)
+                destroy(piv)
+                destroy(fire_piv)
+                return fx, fz
+        return None
 
     def _add_cabin(self, cx: float, cz: float, rot_deg: float = 0.0) -> None:
         cy = float(sample_terrain_height(cx, cz))
@@ -738,10 +794,10 @@ class WorldScene:
         for cx, cz in [(18.0, 74.0), (38.0, 68.0), (58.0, 62.0)]:
             self._add_cairn(cx, cz)
 
-        # Transitional pines & warm autumn broadleaf trees across the Mesa -> Valley & Alpine foothills
+        # Transitional pines & warm autumn broadleaf trees along the Prairie -> Valley & Prairie -> Alpine foothills
         for k in range(30):
-            tx = float(rng.uniform(-24.0, 34.0))
-            tz = float(rng.uniform(34.0, 66.0))
+            tx = float(rng.uniform(-22.0, 30.0))
+            tz = float(rng.uniform(78.0, 104.0))
             sc = float(rng.uniform(0.65, 1.75))
             if k % 3 == 0:
                 self._add_broadleaf_tree(tx, tz, sc=sc * 0.9, palette_idx=k)
@@ -749,10 +805,10 @@ class WorldScene:
                 self._add_pine(tx, tz, sc=sc, snow=False, palette_idx=k, tall_tiers=(sc > 1.35))
 
         for k in range(26):
-            tx = float(rng.uniform(32.0, 66.0))
-            tz = float(rng.uniform(22.0, 70.0))
+            tx = float(rng.uniform(72.0, 104.0))
+            tz = float(rng.uniform(62.0, 96.0))
             sc = float(rng.uniform(0.70, 1.85))
-            self._add_pine(tx, tz, sc=sc, snow=(tx > 48.0), palette_idx=k, tall_tiers=(sc > 1.35))
+            self._add_pine(tx, tz, sc=sc, snow=(tx > 86.0), palette_idx=k, tall_tiers=(sc > 1.35))
 
         # =====================================================================
         # 3. EMERALD PINE VALLEY (Far North: around (-6, 82))
@@ -845,6 +901,164 @@ class WorldScene:
             fz = az + float(rng.uniform(-18.0, 20.0))
             self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.35)), variant=3)
 
+        # =====================================================================
+        # 5. BOREAL TAIGA (Far SE: snow-covered forest extending South from Alpine Peaks!)
+        # =====================================================================
+        tx, tz = TAIGA_CENTER
+        t_creek_x = tx + 1.8 + 2.6 * math.sin(-1.5 * 0.16)
+        t_bridge_y = WATER_LEVEL_TAIGA + 0.44
+        for k in range(7):
+            u = (k / 6.0) * 2.0 - 1.0
+            by_p = t_bridge_y + 0.14 * max(0.0, 1.0 - u * u)
+            self._box((t_creek_x - 2.1 + k * 0.70, by_p, tz), (0.60, 0.10, 1.36), (118, 80, 50))
+        for side in (-0.64, 0.64):
+            self._box((t_creek_x - 2.0, t_bridge_y + 0.28, tz + side), (0.12, 0.56, 0.12), (96, 64, 40))
+            self._box((t_creek_x + 2.0, t_bridge_y + 0.28, tz + side), (0.12, 0.56, 0.12), (96, 64, 40))
+
+        # Boreal Trapper's Cabin (snow-dusted roof!)
+        tlx, tlz = tx - 7.5, tz - 5.5
+        self._add_cabin(tlx, tlz, rot_deg=24.0)
+        tl_y = float(sample_terrain_height(tlx, tlz))
+        self._box((tlx, tl_y + 2.12, tlz), (1.92, 0.14, 1.24), (232, 242, 252), rot_y=24.0)
+
+        # Gradual Alpine -> Taiga snow-spruce corridor spanning dynamically between ALPINE_CENTER and TAIGA_CENTER
+        for k in range(34):
+            cx_t = float(rng.uniform(min(ax, tx) - 18.0, max(ax, tx) + 20.0))
+            cz_t = float(rng.uniform(tz + 26.0, az - 24.0))
+            sc = float(rng.uniform(0.95, 2.05))
+            self._add_pine(cx_t, cz_t, sc=sc, snow=(k % 3 != 0), palette_idx=k, tall_tiers=(sc > 1.32))
+
+        # Dense snow-and-evergreen Boreal Taiga spruce forest (mix of snow-capped & lush deep-green pines)
+        t_spot = FAST_TRAVEL_SPOTS["taiga"]
+        for k in range(105):
+            px_t = tx + float(rng.uniform(-32.0, 34.0))
+            pz_t = tz + float(rng.uniform(-32.0, 32.0))
+            # Keep clearing around fast-travel spawn, bridge, Trapper's Camp, and Bears
+            if (
+                math.hypot(px_t - t_spot.x, pz_t - t_spot.z) < 4.5
+                or math.hypot(px_t - t_creek_x, pz_t - tz) < 4.2
+                or math.hypot(px_t - tlx, pz_t - tlz) < 4.8
+                or math.hypot(px_t - (tx - 5.5), pz_t - (tz + 1.5)) < 3.6
+                or math.hypot(px_t - (tx + 10.5), pz_t - (tz - 8.5)) < 3.6
+            ):
+                continue
+            sc = float(rng.uniform(0.82, 2.35))
+            # ~55% snow-capped spruce, ~45% lush evergreen boreal pine so the forest feels unmistakably green & snowy
+            is_snowy = (k % 9) < 5
+            self._add_pine(px_t, pz_t, sc=sc, snow=is_snowy, palette_idx=k, tall_tiers=(sc > 1.24))
+
+        # Lush evergreen boreal shrubs, mossy grass tufts, and snow-dusted berry bushes across the Taiga floor
+        for k in range(72):
+            sx = tx + float(rng.uniform(-28.0, 28.0))
+            sz = tz + float(rng.uniform(-28.0, 28.0))
+            sy = float(sample_terrain_height(sx, sz))
+            if sy < float(sample_water_level(sx, sz)) + 0.14:
+                continue
+            rot_s = float(rng.uniform(0.0, 180.0))
+            bsc = float(rng.uniform(0.75, 1.35))
+            if k % 3 == 0:
+                # Low evergreen juniper/spruce shrub with a light snow dusting
+                self._box((sx, sy + 0.20 * bsc, sz), (0.76 * bsc, 0.40 * bsc, 0.72 * bsc), (36, 98, 62), rot_y=rot_s)
+                self._box((sx + 0.14 * bsc, sy + 0.34 * bsc, sz - 0.10 * bsc), (0.48 * bsc, 0.28 * bsc, 0.48 * bsc), (48, 122, 74), rot_y=rot_s + 28.0)
+                if k % 2 == 0:
+                    self._box((sx, sy + 0.42 * bsc, sz), (0.42 * bsc, 0.08 * bsc, 0.38 * bsc), (226, 238, 248), rot_y=rot_s)
+            elif k % 3 == 1:
+                # Boreal grass & fern tuft cluster peeking out of the snow
+                self._box((sx, sy + 0.14 * bsc, sz), (0.58 * bsc, 0.24 * bsc, 0.22 * bsc), (54, 134, 74), rot_y=rot_s)
+                self._box((sx, sy + 0.14 * bsc, sz), (0.22 * bsc, 0.26 * bsc, 0.56 * bsc), (42, 114, 66), rot_y=rot_s + 35.0)
+                self._box((sx + 0.18 * bsc, sy + 0.10 * bsc, sz + 0.12 * bsc), (0.32 * bsc, 0.18 * bsc, 0.32 * bsc), (72, 148, 84), rot_y=rot_s)
+            else:
+                # Winter holly / red-berry boreal bush
+                self._box((sx, sy + 0.22 * bsc, sz), (0.64 * bsc, 0.42 * bsc, 0.60 * bsc), (32, 88, 56), rot_y=rot_s)
+                self._box((sx + 0.18 * bsc, sy + 0.34 * bsc, sz + 0.16 * bsc), (0.10 * bsc, 0.10 * bsc, 0.10 * bsc), (214, 58, 64))
+                self._box((sx - 0.16 * bsc, sy + 0.30 * bsc, sz - 0.14 * bsc), (0.10 * bsc, 0.10 * bsc, 0.10 * bsc), (214, 58, 64))
+
+        # Snow-dusted fallen timber logs, tree stumps & frosted granite boulders
+        for k in range(22):
+            lx = tx + float(rng.uniform(-24.0, 24.0))
+            lz = tz + float(rng.uniform(-24.0, 24.0))
+            ly = float(sample_terrain_height(lx, lz))
+            if ly < float(sample_water_level(lx, lz)) + 0.18:
+                continue
+            rot_l = float(rng.uniform(-180.0, 180.0))
+            if k % 2 == 0:
+                # Fallen mossy & snow-dusted log
+                self._box((lx, ly + 0.18, lz), (1.85, 0.34, 0.38), (88, 56, 38), rot_y=rot_l)
+                self._box((lx + 0.20, ly + 0.36, lz), (0.95, 0.08, 0.30), (232, 242, 250), rot_y=rot_l)
+                self._box((lx - 0.45, ly + 0.35, lz), (0.62, 0.07, 0.28), (58, 122, 72), rot_y=rot_l)
+                self.data.add_collider(lx, lz, 0.65)
+            else:
+                # Frost-capped mossy granite boulder
+                bsc = float(rng.uniform(0.75, 1.35))
+                self._box((lx, ly + 0.32 * bsc, lz), (1.05 * bsc, 0.66 * bsc, 0.92 * bsc), (98, 110, 122), rot_y=rot_l)
+                self._box((lx, ly + 0.66 * bsc, lz), (0.86 * bsc, 0.14 * bsc, 0.76 * bsc), (234, 244, 254), rot_y=rot_l)
+                self.data.add_collider(lx, lz, 0.56 * bsc)
+
+        # Winter frostbells & snowy bushes across the Taiga floor
+        for k in range(28):
+            fx = tx + float(rng.uniform(-24.0, 24.0))
+            fz = tz + float(rng.uniform(-24.0, 24.0))
+            self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.75, 1.30)), variant=3)
+
+        # =====================================================================
+        # 6. GOLDEN PRAIRIE (Oregon-Trail wildflower grassland separating Mesa from cooler biomes!)
+        # =====================================================================
+        prx, prz = PRAIRIE_CENTER
+        wx_w, wz_w = prx + 2.5, prz + 2.0
+        wy_w = float(sample_terrain_height(wx_w, wz_w))
+        wagon_piv = Entity(parent=self._static_parent(wx_w, wz_w, emissive=False), position=(wx_w, wy_w, wz_w), rotation_y=28.0)
+        # Wooden wagon bed, 4 spoked wheels & arched canvas Oregon-Trail hoop-top!
+        self._box((0.0, 0.72, 0.0), (1.75, 0.42, 3.05), (128, 82, 48), parent=wagon_piv)
+        self._box((0.0, 1.05, 0.0), (1.62, 0.28, 2.86), (108, 68, 40), parent=wagon_piv)
+        for wx_o in (-0.94, 0.94):
+            for wz_o in (-0.98, 0.98):
+                self._box((wx_o, 0.48, wz_o), (0.14, 0.92, 0.92), (96, 62, 38), parent=wagon_piv)
+                self._box((wx_o, 0.48, wz_o), (0.18, 0.28, 0.28), (156, 134, 96), parent=wagon_piv)
+        # Canvas covered hoop-top (tiered blocks for classic rounded Conestoga silhouette)
+        self._box((0.0, 1.62, 0.0), (1.72, 0.88, 2.84), (242, 232, 206), parent=wagon_piv)
+        self._box((0.0, 2.12, 0.0), (1.42, 0.36, 2.80), (232, 220, 192), parent=wagon_piv)
+        self._box((0.0, 2.34, 0.0), (0.96, 0.20, 2.74), (222, 208, 178), parent=wagon_piv)
+        # Wooden wagon tongue & supply barrel beside it
+        self._box((0.0, 0.56, 2.15), (0.14, 0.14, 1.45), (112, 72, 44), parent=wagon_piv)
+        self._box((-1.35, 0.34, 0.45), (0.52, 0.68, 0.52), (138, 88, 52), rot_y=15, parent=wagon_piv)
+
+        # Weathered wooden split-rail trail fence posts framing Pioneer's Rest
+        for f_i in range(4):
+            fx_f = prx - 8.5 + f_i * 2.4
+            fz_f = prz - 9.5 + f_i * 0.6
+            fy_f = float(sample_terrain_height(fx_f, fz_f))
+            self._box((fx_f, fy_f + 0.42, fz_f), (0.16, 0.84, 0.16), (112, 78, 50))
+            if f_i < 3:
+                self._box((fx_f + 1.2, fy_f + 0.56, fz_f + 0.3), (2.45, 0.10, 0.10), (124, 88, 58), rot_y=-14)
+                self._box((fx_f + 1.2, fy_f + 0.30, fz_f + 0.3), (2.45, 0.10, 0.10), (118, 82, 54), rot_y=-14)
+
+        # Sweeping Oregon-Trail wildflower fields (goldenrod, poppies, lavender lupine, daisies!)
+        for k in range(115):
+            fx = prx + float(rng.uniform(-44.0, 46.0))
+            fz = prz + float(rng.uniform(-38.0, 42.0))
+            self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.85, 1.65)), variant=k % 3)
+
+        # Golden tall-grass & sagebrush prairie tufts
+        for k in range(68):
+            gx_p = prx + float(rng.uniform(-44.0, 46.0))
+            gz_p = prz + float(rng.uniform(-38.0, 42.0))
+            gy_p = float(sample_terrain_height(gx_p, gz_p))
+            if gy_p < float(sample_water_level(gx_p, gz_p)) + 0.14:
+                continue
+            rot_g = float(rng.uniform(0.0, 180.0))
+            gsc = float(rng.uniform(0.80, 1.40))
+            g_rgb = (188, 174, 78) if k % 2 == 0 else (146, 166, 74)
+            self._box((gx_p, gy_p + 0.18 * gsc, gz_p), (0.56 * gsc, 0.34 * gsc, 0.18 * gsc), g_rgb, rot_y=rot_g)
+            self._box((gx_p, gy_p + 0.18 * gsc, gz_p), (0.18 * gsc, 0.36 * gsc, 0.54 * gsc), (168, 162, 72), rot_y=rot_g + 35.0)
+
+        # Scattered wind-swept golden-oak & cottonwood trees dotting the prairie horizon
+        for k in range(16):
+            tx_p = prx + float(rng.uniform(-40.0, 42.0))
+            tz_p = prz + float(rng.uniform(-34.0, 38.0))
+            if math.hypot(tx_p - wx_w, tz_p - wz_w) < 7.0 or math.hypot(tx_p - (prx - 4.0), tz_p - (prz - 6.0)) < 6.0:
+                continue
+            self._add_broadleaf_tree(tx_p, tz_p, sc=float(rng.uniform(0.85, 1.45)), palette_idx=(0 if k % 2 == 0 else 3))
+
         # Build all pre-existing world campfires registered in WorldData
         for idx, (fx, fy, fz) in enumerate(self.data.campfires):
             self._add_campfire(fx, fy, fz, phase=idx * 2.1)
@@ -917,22 +1131,21 @@ class WorldScene:
             spd = 0.35 + (idx % 5) * 0.08
             self._add_cumulus_cloud(cx, cy, cz, sc=sc, speed=spd, seed_i=idx)
 
-        # Drifting blocky snowflakes across Alpine Peaks (parented to self._snow_root so culled outside Alpine!)
-        ax, az = ALPINE_CENTER
+        # Drifting blocky snowflakes (local offset around player, reused across both Alpine & Taiga!)
         for _ in range(36):
-            sx = float(rng.uniform(ax - 24.0, ax + 26.0))
-            sz = float(rng.uniform(az - 22.0, az + 24.0))
+            ox = float(rng.uniform(-24.0, 24.0))
+            oz = float(rng.uniform(-24.0, 24.0))
             ph = float(rng.uniform(0.0, 10.0))
             fl = Entity(
                 parent=self._snow_root,
                 model="cube",
-                position=(sx, 6.0, sz),
+                position=(ox, 6.0, oz),
                 scale=0.11,
                 color=color.rgba32(235, 246, 255, 220),
                 shader=unlit_shader,
                 unlit=True,
             )
-            self._snowflakes.append((fl, sx, sz, ph))
+            self._snowflakes.append((fl, ox, oz, ph))
 
     def update(
         self,
@@ -946,22 +1159,25 @@ class WorldScene:
         prop_r2 = CHUNK_VIEW_RADIUS * CHUNK_VIEW_RADIUS
         terr_r2 = TERRAIN_VIEW_RADIUS * TERRAIN_VIEW_RADIUS
 
-        # 1. Stream active biome/region chunks only (distant biomes cost 0 draw calls!)
-        for ent, cx, cz in self._terrain_chunks:
-            _set_enabled(ent, ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2)
+        # 1. Stream active biome/region chunks at ~10Hz or when player moves >1 unit (saves CPU!)
+        self._cull_accum += dt
+        moved2 = (px - self._last_cull_pos[0]) ** 2 + (pz - self._last_cull_pos[1]) ** 2
+        if self._cull_accum >= 0.10 or moved2 >= 1.0:
+            self._cull_accum = 0.0
+            self._last_cull_pos = (px, pz)
+            for ent, cx, cz in self._terrain_chunks:
+                _set_enabled(ent, ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2)
+            for ent, cx, cz in self._water_chunks:
+                _set_enabled(ent, ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2)
+            for chunk_root, _, _, cx, cz in self._prop_chunks.values():
+                _set_enabled(chunk_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= prop_r2)
+            for camp_root, cx, cz in self._player_camp_roots:
+                _set_enabled(camp_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= (74.0 * 74.0))
 
         wy_off = math.sin(time_s * 1.9) * 0.025
-        for ent, cx, cz in self._water_chunks:
-            vis = ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2
-            _set_enabled(ent, vis)
-            if vis:
+        for ent, _, _ in self._water_chunks:
+            if ent.enabled:
                 ent.y = wy_off
-
-        for chunk_root, _, _, cx, cz in self._prop_chunks.values():
-            _set_enabled(chunk_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= prop_r2)
-
-        for camp_root, cx, cz in self._player_camp_roots:
-            _set_enabled(camp_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= (82.0 * 82.0))
 
         # 2. Cull & animate Tomb exterior braziers
         tomb_near = ((TOMB_EXTERIOR_CENTER[0] - px) ** 2 + (TOMB_EXTERIOR_CENTER[1] - pz) ** 2) <= prop_r2
@@ -1034,14 +1250,16 @@ class WorldScene:
                 up_batch.color = top_c
                 under_batch.color = bot_c
 
-        # 6. Enable & animate Alpine Snowflakes ONLY when near Alpine Peaks!
-        near_alpine = ((ALPINE_CENTER[0] - px) ** 2 + (ALPINE_CENTER[1] - pz) ** 2) <= (60.0 * 60.0)
-        _set_enabled(self._snow_root, near_alpine)
-        if near_alpine:
-            for fl, bx, bz, ph in self._snowflakes:
+        # 6. Enable & animate Snowflakes ONLY when in snowy biomes (Alpine Peaks or Boreal Taiga!)
+        _, _, wa_p, wt_p, _ = biome_weights(px, pz)
+        in_snow = (float(wa_p) + float(wt_p)) > 0.35
+        _set_enabled(self._snow_root, in_snow)
+        if in_snow:
+            self._snow_root.position = (px, 0.0, pz)
+            for fl, ox, oz, ph in self._snowflakes:
                 fall = (time_s * 0.28 + ph) % 1.0
                 fl.position = (
-                    bx + math.sin(time_s * 1.4 + ph) * 0.7,
+                    ox + math.sin(time_s * 1.4 + ph) * 0.7,
                     10.5 * (1.0 - fall) - 0.5,
-                    bz + math.cos(time_s * 1.1 + ph) * 0.6,
+                    oz + math.cos(time_s * 1.1 + ph) * 0.6,
                 )
