@@ -321,6 +321,11 @@ def _create_loot_item_entity(item: LootDropItem, parent: Entity) -> Entity:
         c_main, c_hi = gem_cols[k]
         box((0.0, 0.04, 0.0), (0.20, 0.20, 0.20), c_main, rot=(35, 45, 35), emissive=True)
         box((0.0, 0.10, 0.0), (0.11, 0.11, 0.11), c_hi, rot=(0, 45, 0), emissive=True)
+    elif k == "compass":
+        # Gleaming golden-cyan ancient Tomb Compass
+        box((0.0, 0.04, 0.0), (0.28, 0.08, 0.28), (248, 202, 62), rot=(0, 45, 0), emissive=True)
+        box((0.0, 0.09, 0.0), (0.20, 0.04, 0.20), (34, 48, 68), rot=(0, 45, 0))
+        box((0.0, 0.12, 0.04), (0.05, 0.04, 0.16), (255, 76, 68), emissive=True)
     elif k == "chalice":
         # Ancient golden temple goblet
         box((0.0, -0.04, 0.0), (0.18, 0.06, 0.18), (226, 174, 48))
@@ -393,13 +398,16 @@ class LootChestVisual:
         )
 
         # Overhead gold label when intact
+        is_compass = isinstance(monster, LootChest) and monster.special_item == "tomb_compass"
+        lbl_txt = "Compass Chest  [Attack to Open]" if is_compass else "Metal Loot Chest  [Attack to Break]"
+        lbl_col = color.rgb32(148, 242, 255) if is_compass else color.rgb32(255, 226, 118)
         self.label_text = _ui_layer(
             Text(
                 parent=ui_root,
-                text="Metal Loot Chest  [Attack to Break]",
+                text=lbl_txt,
                 origin=(0, 0),
                 scale=0.62,
-                color=color.rgb32(255, 226, 118),
+                color=lbl_col,
                 use_tags=False,
                 enabled=False,
             ),

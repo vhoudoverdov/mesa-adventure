@@ -19,9 +19,10 @@ from world.atmosphere import AtmosphereController
 from ui.catch_book import CatchBookUI
 from assets.combat import CombatController
 from assets.combat.visuals import CombatVisualManager
+from assets.monsters import LootChest
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
 from assets.professions.fishing_visuals import FishingVisuals
-from ui.map_ui import FullMapOverlay, TombBlockMiniMap
+from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
@@ -61,9 +62,9 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg)
   F                      Contextual Action: Fish / Mine Ore / Enter or Exit Tomb
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
-  Tab                    Toggle Full Map (Explored Tomb Block Map / Overworld Map)
+  M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing & Mining journal)
-  Y / M                  Wave to nearby explorers / Toggle MMO chat box
+  Y / G                  Wave to nearby explorers / Toggle MMO chat box
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
@@ -142,6 +143,7 @@ class MesaUrsinaApp:
         self.fps_ema: float = 60.0
         self.show_hud: bool = True
         self.show_help: bool = False
+        self.overworld_map_mode: str = "off"  # "off" | "full" | "minimap"
         self.toast_until: float = 0.0
 
         # 5. Crisp native Ursina HUD (camera.ui)
@@ -182,7 +184,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [Tab] Map  [B] Camp  [C] Catch Book  [M] Chat  [V] Cam  [1-3] Biome",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G] Chat  [V] Cam  [1-3] Biome",
                 position=(-0.86, -0.460),
                 scale=0.67,
                 color=color.rgb32(176, 188, 206),
@@ -201,6 +203,8 @@ class MesaUrsinaApp:
 
         # Bottom-left live fog-of-war Tomb Block Mini-Map (shown only inside the Tomb!)
         self.tomb_minimap = TombBlockMiniMap(parent=self.hud_root)
+        # Top-left WoW-style persistent local Overworld Mini-Map (cycled via [M])
+        self.overworld_minimap = OverworldMiniMap(parent=self.hud_root)
 
         # Help overlay box
         self.help_root = Entity(parent=camera.ui, enabled=False)
@@ -223,6 +227,7 @@ class MesaUrsinaApp:
         self.current_zone = "tomb"
 
         self.world_scene.root.enabled = False
+        self.overworld_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
         self.atmo.set_outdoor_enabled(False)
         self.tomb_scene.set_active(True)
@@ -254,7 +259,7 @@ class MesaUrsinaApp:
             self.set_toast(f"Room {spec.room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}: {spec.name} (Depth {spec.depth})", 2.6)
 
     def _refresh_tomb_card(self) -> None:
-        self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id)
+        self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
 
     def exit_tomb(self) -> None:
         """Return cleanly from the Sunken Sun Tomb back to the Red-Rock Mesa exterior doorway."""
@@ -289,9 +294,53 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
         self.set_toast(f"Fast-traveled to {spot.label}")
 
+    def cycle_map_mode(self) -> None:
+        """Cycle map display on [M]/[Tab]: Overworld (off -> full -> minimap -> off), Tomb (full toggle)."""
+        if self.current_zone == "tomb":
+            self.toggle_full_map()
+            return
+
+        next_mode = cycle_overworld_map_mode(self.overworld_map_mode)
+        self.overworld_map_mode = next_mode
+        if next_mode == "full":
+            self.overworld_minimap.set_visible(False)
+            self.show_help = False
+            self.help_root.enabled = False
+            self.mmo_vis.set_visible(False)
+            self.combat_vis.set_ui_visible(False)
+            self.full_map.open_overworld_map(
+                self.world_data,
+                self.profile,
+                self.player.x,
+                self.player.y,
+                self.player.z,
+                self.player.facing_deg,
+            )
+        elif next_mode == "minimap":
+            if self.full_map.is_open:
+                self.full_map.close_map()
+            self.mmo_vis.set_visible(self.show_hud)
+            self.combat_vis.set_ui_visible(self.show_hud)
+            self.overworld_minimap.set_visible(self.show_hud)
+            self.overworld_minimap.update(
+                self.world_data,
+                self.profile,
+                self.player.x,
+                self.player.z,
+                self.player.facing_deg,
+            )
+        else:
+            if self.full_map.is_open:
+                self.full_map.close_map()
+            self.overworld_minimap.set_visible(False)
+            self.mmo_vis.set_visible(self.show_hud)
+            self.combat_vis.set_ui_visible(self.show_hud)
+
     def toggle_full_map(self) -> None:
         if self.full_map.is_open:
             self.full_map.close_map()
+            if self.current_zone == "overworld":
+                self.overworld_map_mode = "off"
             self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
             self.combat_vis.set_ui_visible(self.show_hud)
         else:
@@ -299,6 +348,7 @@ class MesaUrsinaApp:
             self.help_root.enabled = False
             self.mmo_vis.set_visible(False)
             self.combat_vis.set_ui_visible(False)
+            self.overworld_minimap.set_visible(False)
             if self.current_zone == "tomb":
                 self.full_map.open_tomb_map(
                     self.tomb_dungeon,
@@ -306,8 +356,10 @@ class MesaUrsinaApp:
                     self.player.x,
                     self.player.y,
                     self.player.z,
+                    facing_deg=self.player.facing_deg,
                 )
             else:
+                self.overworld_map_mode = "full"
                 self.full_map.open_overworld_map(
                     self.world_data,
                     self.profile,
@@ -415,9 +467,19 @@ class MesaUrsinaApp:
             self.active_monsters,
         )
         self.combat_vis.trigger_events(events)
-        for ev in events:
-            if ev.kind in ("hit", "kill") and ev.message:
-                self.set_toast(ev.message, 2.2)
+        unlocked_compass = False
+        if self.current_zone == "tomb" and not self.tomb_dungeon.has_compass:
+            for m in self.active_monsters:
+                if isinstance(m, LootChest) and m.special_item == "tomb_compass" and not m.alive:
+                    if self.tomb_dungeon.obtain_compass():
+                        unlocked_compass = True
+                        self._refresh_tomb_card()
+                        self.set_toast("Found the Tomb Compass! Your Tomb Map now shows direction!", 3.8)
+                    break
+        if not unlocked_compass:
+            for ev in events:
+                if ev.kind in ("hit", "kill") and ev.message:
+                    self.set_toast(ev.message, 2.2)
 
     def _handle_contextual_action(self) -> None:
         """Execute [F] contextually: active reel/strike -> Tomb doorway -> Ore deposit -> Water."""
@@ -545,8 +607,8 @@ class MesaUrsinaApp:
                 print(f"Saved Catch Book screenshot: {p}")
             return
 
-        if key == "tab":
-            self.toggle_full_map()
+        if key in ("m", "tab"):
+            self.cycle_map_mode()
             return
 
         if self.full_map.is_open:
@@ -582,7 +644,7 @@ class MesaUrsinaApp:
                 if not self.is_profession_busy and self.player.grounded:
                     self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
                 self.set_toast(wave_msg, 2.2)
-        elif key == "m":
+        elif key == "g":
             vis = self.mmo_vis.toggle_chat_box()
             self.set_toast("MMO Chat: Shown" if vis else "MMO Chat: Hidden", 1.8)
         elif key == "space":
@@ -792,6 +854,24 @@ class MesaUrsinaApp:
 
             show_tomb_map = self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open
             self.tomb_minimap.set_visible(show_tomb_map)
+            if show_tomb_map:
+                self.tomb_minimap.update_heading(self.player.facing_deg)
+
+            show_ow_mini = (
+                self.current_zone == "overworld"
+                and self.overworld_map_mode == "minimap"
+                and not self.show_help
+                and not self.full_map.is_open
+            )
+            self.overworld_minimap.set_visible(show_ow_mini)
+            if show_ow_mini:
+                self.overworld_minimap.update(
+                    self.world_data,
+                    self.profile,
+                    self.player.x,
+                    self.player.z,
+                    self.player.facing_deg,
+                )
 
             # Active Fishing / Mining prompt or toast banner
             if self.fishing.state == FishingSession.BITE:

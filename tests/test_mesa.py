@@ -47,7 +47,13 @@ from assets.professions.mining import (
 from assets.npcs.mmo_sim import MMOSimulator
 from assets.professions.core import PlayerProfile
 from core.save_data import load_profile, save_profile
-from ui.map_ui import format_overworld_coords, format_tomb_coords
+from ui.map_ui import (
+    compass_dir,
+    cycle_overworld_map_mode,
+    format_overworld_coords,
+    format_tomb_coords,
+    heading_arrow_rotation_z,
+)
 from core.player import indoor_isometric_pose
 from world.tomb_dungeon import DIR_OFFSETS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
 from world.overworld_data import (
@@ -588,6 +594,51 @@ class TestMesaUrsinaCore(unittest.TestCase):
             dungeon = TombDungeon.generate(num_rooms=25, seed=seed)
             tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
             self.assertNotIn("badger", tomb_species)
+
+    def test_minimap_compass_heading_and_arrow_rotation(self) -> None:
+        self.assertEqual(compass_dir(0.0), "N")
+        self.assertEqual(compass_dir(90.0), "E")
+        self.assertEqual(compass_dir(180.0), "S")
+        self.assertEqual(compass_dir(-90.0), "W")
+        self.assertEqual(compass_dir(45.0), "NE")
+        self.assertEqual(compass_dir(-45.0), "NW")
+
+        self.assertAlmostEqual(heading_arrow_rotation_z(0.0), 0.0)
+        self.assertAlmostEqual(heading_arrow_rotation_z(90.0), 90.0)
+        self.assertAlmostEqual(heading_arrow_rotation_z(-90.0), 270.0)
+        self.assertAlmostEqual(heading_arrow_rotation_z(405.0), 45.0)
+
+        # Overworld [M] map cycle: off -> full -> minimap -> off
+        self.assertEqual(cycle_overworld_map_mode("off"), "full")
+        self.assertEqual(cycle_overworld_map_mode("full"), "minimap")
+        self.assertEqual(cycle_overworld_map_mode("minimap"), "off")
+
+        # Per-dungeon Tomb Compass: starts unowned, placed in one random non-entry/non-sanctum room, resets on regen
+        d1 = TombDungeon.generate(num_rooms=25, seed=42)
+        self.assertFalse(d1.has_compass)
+        self.assertIsNotNone(d1.compass_room_id)
+        self.assertNotEqual(d1.compass_room_id, 0)
+        compass_room = d1.get_room(d1.compass_room_id)
+        self.assertNotEqual(compass_room.archetype, "sun_sanctum")
+        compass_chests = [
+            m for m in compass_room.monsters
+            if isinstance(m, LootChest) and m.special_item == "tomb_compass"
+        ]
+        self.assertEqual(len(compass_chests), 1)
+        cc = compass_chests[0]
+        self.assertEqual(cc.name, "Compass Chest")
+
+        # Breaking the Compass Chest drops a compass item and unlocks the dungeon compass
+        cc.take_damage(1, cc.x, cc.z - 1.0)
+        self.assertFalse(cc.alive)
+        self.assertTrue(any(item.kind == "compass" for item in cc.dropped_loot))
+        self.assertTrue(d1.obtain_compass())
+        self.assertTrue(d1.has_compass)
+        self.assertFalse(d1.obtain_compass())  # already owned
+
+        # Regenerating the Tomb starts fresh without the compass
+        d2 = TombDungeon.generate(num_rooms=25, seed=99)
+        self.assertFalse(d2.has_compass)
 
 
 

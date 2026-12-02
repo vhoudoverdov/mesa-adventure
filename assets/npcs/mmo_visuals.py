@@ -295,7 +295,7 @@ class MMOVisuals:
         _ui_layer(
             Text(
                 parent=self.chat_root,
-                text="MESA COMMONS CHAT  ([Y] Wave  |  [M] Hide)",
+                text="MESA COMMONS CHAT  ([Y] Wave  |  [G] Hide)",
                 position=(-0.865, -0.232),
                 scale=0.64,
                 color=color.rgb32(154, 186, 224),

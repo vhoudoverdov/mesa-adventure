@@ -50,6 +50,7 @@ class LootChest(Monster):
         temperament: str = "passive",
         facing_deg: float = 0.0,
         seed: int = 0,
+        special_item: str | None = None,
     ) -> None:
         super().__init__(
             monster_id=monster_id,
@@ -60,6 +61,7 @@ class LootChest(Monster):
             facing_deg=facing_deg,
             seed=seed,
         )
+        self.special_item: str | None = special_item
         self.dropped_loot: list[LootDropItem] = []
 
     @property
@@ -68,6 +70,8 @@ class LootChest(Monster):
 
     @property
     def name(self) -> str:
+        if self.special_item == "tomb_compass":
+            return "Compass Chest"
         return "Metal Loot Chest"
 
     @property
@@ -102,10 +106,13 @@ class LootChest(Monster):
         self.vx = 0.0
         self.vz = 0.0
         if killed and not self.dropped_loot:
-            n_items = self._rng.randint(8, 11)
-            guaranteed = ["sword", "gold", "ruby", "emerald", "chalice"]
-            kinds = list(guaranteed) + [self._rng.choice(_LOOT_KINDS) for _ in range(max(0, n_items - len(guaranteed)))]
-            self._rng.shuffle(kinds)
+            if self.special_item == "tomb_compass":
+                kinds = ["compass", "gold", "sapphire", "gold"]
+            else:
+                n_items = self._rng.randint(8, 11)
+                guaranteed = ["sword", "gold", "ruby", "emerald", "chalice"]
+                kinds = list(guaranteed) + [self._rng.choice(_LOOT_KINDS) for _ in range(max(0, n_items - len(guaranteed)))]
+                self._rng.shuffle(kinds)
             for idx, kind in enumerate(kinds):
                 base_ang = (2.0 * math.pi * idx) / len(kinds) + self._rng.uniform(-0.28, 0.28)
                 spd = self._rng.uniform(1.65, 3.15)
