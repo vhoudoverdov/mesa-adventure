@@ -11,20 +11,20 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
     * Red Rock Mesa
     * Alpine Peaks
  * **Monsters**
-    * Skeletons
-    * Zombies
-    * Mages (casting ranged Magic Bolts with per-spell charges)
+    * Skeleton
+    * Skeleton Mage
+    * Zombie
  * **Weapons & Magic**
-    * Short Sword (`assets/weapons/`)
-    * Magic Bolt (`assets/magic/`)
+    * Short Sword (ssets/weapons/)
+    * Magic Bolt (ssets/magic/)
  * **Rogue-like dungeons**
     * The Sunken Tomb
 
 ## Screenshots
-![mesa-screenshot-1](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-150204.png)
-![mesa-screenshot-2](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-150246.png)
-![mesa-screenshot-3](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-152234.png)
-![mesa-screenshot-4](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-155145.png)
+![mesa-screenshot-1](screenshots/mesa-20261201-150204.png)
+![mesa-screenshot-2](screenshots/mesa-20261201-150246.png)
+![mesa-screenshot-3](screenshots/mesa-20261201-152234.png)
+![mesa-screenshot-4](screenshots/mesa-20261201-155145.png)
 
 ## Project Structure (Extendable Python Ecosystem)
 
