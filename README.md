@@ -11,7 +11,9 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
     * Red Rock Mesa
     * Alpine Peaks
  * **Monsters**
-    * Skeletons
+    * Skeleton
+    * Skeleton Mage
+    * Zombie
  * **Weapons**
     * Swords
  * **Rogue-like dungeons**
