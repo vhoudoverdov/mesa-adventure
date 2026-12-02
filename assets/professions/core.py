@@ -8,6 +8,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+CAMP_EXPIRE_GAME_HOURS: float = 6.0
+CAMP_ATTEND_RADIUS: float = 18.0
+
 
 RARITY_ORDER = ("common", "uncommon", "rare", "mythic")
 
@@ -152,6 +155,39 @@ class PlayerProfile:
             self.catalog[species_id] = SpecimenRecord(species_id=species_id)
         return self.catalog[species_id]
 
+    def tick_camps(
+        self,
+        dt_game_hours: float,
+        player_x: float,
+        player_z: float,
+        in_overworld: bool = True,
+    ) -> list[dict[str, float]]:
+        """Advance unattended in-game hours on player camps; expire any left alone >= 6 game hours."""
+        if not self.player_camps or dt_game_hours <= 0.0:
+            return []
+
+        attend_r2 = CAMP_ATTEND_RADIUS * CAMP_ATTEND_RADIUS
+        surviving: list[dict[str, float]] = []
+        expired: list[dict[str, float]] = []
+
+        for camp in self.player_camps:
+            dx = player_x - camp["x"]
+            dz = player_z - camp["z"]
+            if in_overworld and (dx * dx + dz * dz) <= attend_r2:
+                camp["unattended_hours"] = 0.0
+                surviving.append(camp)
+            else:
+                uh = float(camp.get("unattended_hours", 0.0)) + dt_game_hours
+                camp["unattended_hours"] = round(uh, 4)
+                if uh >= CAMP_EXPIRE_GAME_HOURS:
+                    expired.append(camp)
+                else:
+                    surviving.append(camp)
+
+        if expired:
+            self.player_camps = surviving
+        return expired
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "version": 1,
@@ -175,11 +211,15 @@ class PlayerProfile:
                     prof.catalog[rec.species_id] = rec
         for c in data.get("player_camps", []):
             if isinstance(c, dict) and "x" in c and "z" in c:
+                uh = max(0.0, float(c.get("unattended_hours", 0.0)))
+                if uh >= CAMP_EXPIRE_GAME_HOURS:
+                    continue
                 prof.player_camps.append(
                     {
                         "x": float(c["x"]),
                         "z": float(c["z"]),
                         "yaw_deg": float(c.get("yaw_deg", 0.0)),
+                        "unattended_hours": uh,
                     }
                 )
         return prof

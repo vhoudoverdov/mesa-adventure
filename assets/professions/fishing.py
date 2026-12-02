@@ -263,7 +263,8 @@ def roll_fish_catch(
 ) -> tuple[FishSpecies, float, bool]:
     """Roll a zone-appropriate fish species, specimen size (cm), and shiny status."""
     r = rng or random
-    pool = [f for f in FISH_CATALOG if f.biome == biome]
+    lookup_biome = "alpine" if biome == "taiga" else ("valley" if biome == "prairie" else biome)
+    pool = [f for f in FISH_CATALOG if f.biome == lookup_biome]
     if not pool:
         pool = list(FISH_CATALOG)
 

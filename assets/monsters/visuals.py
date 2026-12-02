@@ -175,7 +175,7 @@ class SkeletonVisual:
             return
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        in_view = dist2 <= (68.0 * 68.0)
+        in_view = dist2 <= (56.0 * 56.0)
         _set_enabled(self.root, in_view)
         _set_enabled(self.shadow, in_view and m.alive)
         if not in_view:
@@ -620,7 +620,7 @@ class ZombieVisual:
             return
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        in_view = dist2 <= (68.0 * 68.0)
+        in_view = dist2 <= (56.0 * 56.0)
         _set_enabled(self.root, in_view)
         _set_enabled(self.shadow, in_view and m.alive)
         if not in_view:
@@ -904,7 +904,7 @@ class MageVisual:
             return
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        in_view = dist2 <= (68.0 * 68.0)
+        in_view = dist2 <= (56.0 * 56.0)
         _set_enabled(self.root, in_view)
         _set_enabled(self.shadow, in_view and m.alive)
         if not in_view:
@@ -1200,7 +1200,7 @@ class BadgerVisual:
             return
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        in_view = dist2 <= (68.0 * 68.0)
+        in_view = dist2 <= (56.0 * 56.0)
         _set_enabled(self.root, in_view)
         _set_enabled(self.shadow, in_view and m.alive)
         if not in_view:
@@ -1313,11 +1313,246 @@ class BadgerVisual:
         self.label_text.position = (ux, uy + 0.024)
 
 
+class BearVisual:
+    """Chunky, lumbering 3D Taiga Bear (quadruped brown grizzly with snow-dusted shoulders and pale claws)."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        fur_dark = (44, 26, 16)
+        fur_mid = (62, 36, 22)
+        fur_warm = (78, 46, 28)
+        snout_tan = (114, 80, 52)
+        nose_dark = (22, 18, 18)
+        claw = (206, 198, 180)
+
+        def part(pos, sc, rgb=fur_mid, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive and rgb != nose_dark:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Four sturdy bear legs with blocky paws & pale claws
+        self.leg_fl = Entity(parent=self.body_pivot, position=(-0.34, 0.48, 0.42))
+        part((0.0, -0.22, 0.0), (0.26, 0.46, 0.28), fur_dark, par=self.leg_fl)
+        part((0.0, -0.44, 0.06), (0.28, 0.12, 0.34), fur_dark, par=self.leg_fl)
+        part((0.0, -0.46, 0.24), (0.22, 0.06, 0.06), claw, par=self.leg_fl)
+
+        self.leg_fr = Entity(parent=self.body_pivot, position=(0.34, 0.48, 0.42))
+        part((0.0, -0.22, 0.0), (0.26, 0.46, 0.28), fur_dark, par=self.leg_fr)
+        part((0.0, -0.44, 0.06), (0.28, 0.12, 0.34), fur_dark, par=self.leg_fr)
+        part((0.0, -0.46, 0.24), (0.22, 0.06, 0.06), claw, par=self.leg_fr)
+
+        self.leg_bl = Entity(parent=self.body_pivot, position=(-0.34, 0.48, -0.44))
+        part((0.0, -0.22, 0.0), (0.26, 0.46, 0.28), fur_dark, par=self.leg_bl)
+        part((0.0, -0.44, 0.06), (0.28, 0.12, 0.34), fur_dark, par=self.leg_bl)
+
+        self.leg_br = Entity(parent=self.body_pivot, position=(0.34, 0.48, -0.44))
+        part((0.0, -0.22, 0.0), (0.26, 0.46, 0.28), fur_dark, par=self.leg_br)
+        part((0.0, -0.44, 0.06), (0.28, 0.12, 0.34), fur_dark, par=self.leg_br)
+
+        # Massive barrel chest, muscular dark-brown shoulder hump & round stubby tail
+        part((0.0, 0.78, -0.02), (0.94, 0.68, 1.24), fur_mid)
+        part((0.0, 1.02, 0.24), (0.86, 0.34, 0.62), fur_warm)
+        part((0.0, 0.84, -0.68), (0.22, 0.22, 0.18), fur_dark)
+
+        # Broad bear head with lighter tan muzzle, dark nose, rounded ears & expressive eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.96, 0.64))
+        part((0.0, 0.06, 0.16), (0.62, 0.50, 0.52), fur_mid, par=self.head_pivot)
+        part((0.0, -0.02, 0.46), (0.36, 0.28, 0.30), snout_tan, par=self.head_pivot)
+        part((0.0, 0.06, 0.62), (0.16, 0.11, 0.07), nose_dark, par=self.head_pivot)
+        part((-0.24, 0.34, 0.08), (0.15, 0.15, 0.10), fur_dark, par=self.head_pivot)
+        part((0.24, 0.34, 0.08), (0.15, 0.15, 0.10), fur_dark, par=self.head_pivot)
+
+        eye_rgb = (255, 72, 48) if monster.temperament == "aggressive" else (246, 198, 92)
+        self.eye_l = part((-0.17, 0.14, 0.43), (0.065, 0.065, 0.03), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.17, 0.14, 0.43), (0.065, 0.065, 0.03), eye_rgb, par=self.head_pivot, emissive=True)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.28, 0.03, 1.56),
+            color=color.rgba32(12, 14, 22, 118),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self._pop_bits = [
+            Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.18, 0.12, 0.12),
+                color=color.rgb32(*(fur_mid if i % 2 == 0 else fur_warm)),
+                shader=lit_with_shadows_shader,
+                enabled=False,
+            )
+            for i in range(6)
+        ]
+
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.16, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
+            6,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.15, 0.010), color=color.rgb32(236, 198, 78), enabled=False),
+            7,
+        )
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.60,
+                color=color.rgb32(246, 238, 222),
+                use_tags=False,
+                enabled=False,
+            ),
+            8,
+        )
+        self._last_label: str = ""
+        self._was_flashing: bool = False
+        self._was_engaged_eyes: bool = monster.temperament == "aggressive"
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (56.0 * 56.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        angry_eyes = m.temperament == "aggressive" or m.engaged
+        if angry_eyes != self._was_engaged_eyes:
+            self._was_engaged_eyes = angry_eyes
+            ecol = color.rgb32(255, 72, 48) if angry_eyes else color.rgb32(246, 198, 92)
+            self.eye_l.color = ecol
+            self.eye_r.color = ecol
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 112, 98)
+            for part, _ in self._tint_parts:
+                part.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for part, orig_rgb in self._tint_parts:
+                part.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            t_fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.rotation_z = 88.0 * (t_fall * t_fall)
+            self.body_pivot.y = 0.16 * (1.0 - t_fall)
+            for i, bp in enumerate(self._pop_bits):
+                _set_enabled(bp, True)
+                ang = i * (2.0 * math.pi / len(self._pop_bits)) + 0.4
+                tb = min(1.0, m.death_timer / 0.85)
+                bp.position = (
+                    math.cos(ang) * (0.3 + tb * 1.2),
+                    max(0.10, 0.85 + tb * 1.0 - tb * tb * 1.8),
+                    math.sin(ang) * (0.3 + tb * 1.2),
+                )
+                bp.rotation = (tb * 200.0 + i * 40.0, tb * 150.0, tb * 120.0)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Heavy lumbering quadruped gait + rearing paw swipe when attacking
+        swing = math.sin(m.walk_phase) * 26.0 * m.speed_ratio
+        bob = abs(math.sin(m.walk_phase)) * 0.05 * m.speed_ratio
+        self.body_pivot.y = bob
+        self.body_pivot.rotation_z = math.sin(m.walk_phase) * 3.5 * m.speed_ratio
+        self.leg_bl.rotation_x = -swing
+        self.leg_br.rotation_x = swing
+        self.head_pivot.rotation_z = math.sin(time_s * 1.9 + m.home_x) * 3.5
+
+        if m.attack_swing_timer > 0.0:
+            prog = 1.0 - (m.attack_swing_timer / 0.30)
+            rear = math.sin(prog * math.pi)
+            self.body_pivot.rotation_x = -22.0 * rear
+            self.leg_fl.rotation_x = -65.0 * rear
+            self.leg_fr.rotation_x = -65.0 * rear
+        else:
+            self.body_pivot.rotation_x = 0.0
+            self.leg_fl.rotation_x = swing
+            self.leg_fr.rotation_x = -swing
+
+        if not show_ui or dist2 > (24.0 * 24.0):
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.86, m.z))
+        if pos_ui is None:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        ux, uy = pos_ui
+        _set_enabled(self.hp_bg, True)
+        _set_enabled(self.hp_fill, True)
+        _set_enabled(self.label_text, True)
+
+        ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+        self.hp_bg.position = (ux, uy)
+        fill_w = 0.15 * ratio
+        self.hp_fill.scale = (max(0.002, fill_w), 0.010)
+        self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
+        self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
+
+        tag = "AGGRO" if angry_eyes else "PASSIVE"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        if self._last_label != new_lbl:
+            self._last_label = new_lbl
+            self.label_text.text = new_lbl
+        self.label_text.color = color.rgb32(255, 196, 178) if angry_eyes else color.rgb32(236, 236, 224)
+        self.label_text.position = (ux, uy + 0.024)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
     "mage": MageVisual,
     "badger": BadgerVisual,
+    "bear": BearVisual,
     "loot_chest": LootChestVisual,
 }
 
