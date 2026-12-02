@@ -8,7 +8,23 @@ from pathlib import Path
 
 import atmosphere
 from atmosphere import sample_sky_state
-from combat import CombatController, LootChest, Monster, ShortSword, Skeleton, Weapon, spawn_monster
+from combat import (
+    MAGIC_CATALOG,
+    MONSTER_TYPES,
+    CombatController,
+    LootChest,
+    Mage,
+    MagicAttack,
+    MagicBolt,
+    MagicProjectile,
+    Monster,
+    ShortSword,
+    Skeleton,
+    SpellSlot,
+    Weapon,
+    Zombie,
+    spawn_monster,
+)
 from fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
 from mining import (
     DEPOSIT_TYPES,
@@ -417,6 +433,98 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 self.assertLessEqual(cy, max_y)
                 self.assertGreater(look_p, 5.0)
                 self.assertLess(look_p, 70.0)
+
+    def test_zombie_and_mage_monsters_and_magic_bolts(self) -> None:
+        # Both Zombie and Mage extend Monster and are registered in MONSTER_TYPES
+        self.assertIn("zombie", MONSTER_TYPES)
+        self.assertIn("mage", MONSTER_TYPES)
+
+        skel = spawn_monster("skeleton", "cmp_skel", 0.0, 0.0, temperament="aggressive", seed=1)
+        zomb = spawn_monster("zombie", "cmp_zomb", 0.0, 0.0, temperament="passive", seed=2)
+        mage = spawn_monster("mage", "cmp_mage", 0.0, 6.0, temperament="aggressive", seed=3)
+
+        self.assertIsInstance(zomb, Zombie)
+        self.assertIsInstance(zomb, Monster)
+        self.assertGreater(zomb.max_hp, skel.max_hp)
+        self.assertLess(zomb.move_speed, skel.move_speed)
+        self.assertLess(zomb.wander_speed, skel.wander_speed)
+        self.assertEqual(zomb.hp, zomb.max_hp)
+
+        self.assertIsInstance(mage, Mage)
+        self.assertIsInstance(mage, Monster)
+        self.assertGreater(mage.attack_range, skel.attack_range)
+
+        # MagicAttack hierarchy is distinct from physical Weapon and registered in MAGIC_CATALOG
+        self.assertEqual(ShortSword().damage_type, "physical")
+        self.assertIn("magic_bolt", MAGIC_CATALOG)
+        bolt_spell = MAGIC_CATALOG["magic_bolt"]
+        self.assertIsInstance(bolt_spell, MagicAttack)
+        self.assertIsInstance(bolt_spell, MagicBolt)
+        self.assertEqual(bolt_spell.damage_type, "magic")
+        self.assertGreater(bolt_spell.max_uses, 0)
+
+        # SpellSlot enforces per-spell charge limits and optional recharge
+        finite_slot = SpellSlot(bolt_spell, max_uses=2, recharge_seconds=None)
+        self.assertEqual(finite_slot.uses_remaining, 2)
+        p1 = finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0))
+        self.assertEqual(len(p1), 1)
+        self.assertIsInstance(p1[0], MagicProjectile)
+        self.assertEqual(p1[0].spell_id, "magic_bolt")
+        self.assertEqual(p1[0].damage_type, "magic")
+        self.assertEqual(finite_slot.uses_remaining, 1)
+        # Cooldown blocks immediate recast
+        self.assertEqual(finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0)), [])
+        finite_slot.tick(bolt_spell.cooldown + 0.1)
+        p2 = finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0))
+        self.assertEqual(len(p2), 1)
+        self.assertTrue(finite_slot.is_depleted)
+        finite_slot.tick(30.0)
+        self.assertTrue(finite_slot.is_depleted)  # non-recharging slot stays at 0
+        self.assertEqual(finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0)), [])
+
+        # Recharging slot recovers 1 charge after recharge_seconds
+        recharging_slot = SpellSlot(bolt_spell, max_uses=2, recharge_seconds=4.0)
+        recharging_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0))
+        self.assertEqual(recharging_slot.uses_remaining, 1)
+        recharging_slot.tick(4.05)
+        self.assertEqual(recharging_slot.uses_remaining, 2)
+
+        # Mage engages at range, spends a charge from its SpellSlot, and fires a MagicProjectile that damages player
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        rw = TombRoomWorldData(dungeon.get_room(0))
+        combat = CombatController(weapon=ShortSword(), max_hp=20)
+        mage.x, mage.y, mage.z = 0.0, 0.0, 5.0
+        mage.home_x, mage.home_z = 0.0, 5.0
+        initial_uses = mage.spell_slot.uses_remaining
+
+        # First tick fires a MagicProjectile toward the player at (0, 0, -2)
+        combat.update(0.05, 0.0, 0.0, -2.0, [mage], rw)
+        self.assertTrue(mage.engaged)
+        self.assertEqual(mage.spell_slot.uses_remaining, initial_uses - 1)
+        self.assertEqual(len(combat.projectiles), 1)
+        self.assertIsInstance(combat.projectiles[0], MagicProjectile)
+
+        # Step simulation until the projectile hits the player with magic damage_type
+        hit_events = []
+        for _ in range(40):
+            evs = combat.update(0.04, 0.0, 0.0, -2.0, [mage], rw)
+            hit_events.extend(e for e in evs if e.kind == "player_hurt")
+            if hit_events:
+                break
+        self.assertTrue(hit_events)
+        self.assertEqual(hit_events[0].damage_type, "magic")
+        self.assertLess(combat.hp, combat.max_hp)
+
+        # Overworld & Tomb spawn all three monster species (skeleton, zombie, mage) on dry land
+        ow_species = {m.species_id for m in self.world.monsters}
+        self.assertTrue({"skeleton", "zombie", "mage"}.issubset(ow_species))
+        for m in self.world.monsters:
+            _, in_water = self.world.sample_ground(m.x, m.z)
+            self.assertFalse(in_water, f"Overworld monster {m.id} spawned in water!")
+
+        tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
+        self.assertTrue({"skeleton", "zombie", "mage", "loot_chest"}.issubset(tomb_species))
+
 
 
 if __name__ == "__main__":

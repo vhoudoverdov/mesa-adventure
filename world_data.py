@@ -337,6 +337,8 @@ class WorldData:
         overworld_monsters = [
             ("skeleton", "mesa_skel_passive", 5.2, 7.4, "passive", 150.0, 101),
             ("skeleton", "mesa_skel_guard", 12.2, 4.6, "aggressive", 195.0, 202),
+            ("zombie", "mesa_zombie_passive", -6.8, 10.5, "passive", 130.0, 250),
+            ("mage", "mesa_mage_guard", 15.5, 11.2, "aggressive", -135.0, 275),
             ("skeleton", "pass_skel_passive", -11.5, 42.0, "passive", 40.0, 303),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:

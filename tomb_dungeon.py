@@ -395,7 +395,7 @@ class TombDungeon:
                 if _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.0):
                     rubble.append((round(ox, 2), round(oz, 2), round(rng.uniform(0.62, 0.88), 2), round(rng.uniform(-40, 40), 1)))
 
-            # Spawn room Monsters (Room 0 is a safe entry vestibule; deeper rooms hold passive & aggressive Skeletons!)
+            # Spawn room Monsters (Room 0 is a safe entry vestibule; deeper rooms hold Skeletons, Zombies, and Mages!)
             rm_monsters: list[Monster] = []
             if rid != 0:
                 spawn_slots = [
@@ -417,10 +417,18 @@ class TombDungeon:
                     if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
                         continue
                     temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
+                    if archetype == "sun_sanctum":
+                        sp_id = "mage" if m_i == 0 else "zombie"
+                    elif archetype in ("obelisk_chamber", "sunken_mosaic"):
+                        sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.25, 0.45], k=1)[0]
+                    elif archetype in ("catacomb_vault", "oasis_grotto"):
+                        sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.50, 0.20], k=1)[0]
+                    else:
+                        sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.40, 0.35, 0.25], k=1)[0]
                     rm_monsters.append(
                         spawn_monster(
-                            species_id="skeleton",
-                            monster_id=f"tomb_r{rid:02d}_skel_{m_i}",
+                            species_id=sp_id,
+                            monster_id=f"tomb_r{rid:02d}_{sp_id}_{m_i}",
                             x=round(mx, 2),
                             z=round(mz, 2),
                             y=0.0,
