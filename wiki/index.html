@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mesa Adventure — Explorer's Guide & Bestiary</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">⛰️</div>
+        <div>
+          <h1>Mesa Adventure <span class="title-accent">Explorer's Guide</span></h1>
+          <p class="subtitle">Living Bestiary &amp; 3D Field Compendium — auto-synced from game source</p>
+        </div>
+      </div>
+
+      <nav class="section-tabs" aria-label="Guide sections">
+        <button class="tab-btn active" type="button">Bestiary <span id="monster-count-pill" class="count-pill">0</span></button>
+        <button class="tab-btn disabled" type="button" disabled title="Coming soon once profession taxonomy is generalized">
+          Professions <span class="soon-pill">Soon</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Column: Filterable Roster -->
+    <section class="roster-column" aria-label="Monster roster">
+      <div class="controls-bar">
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search monsters, biomes, weapons..."
+            autocomplete="off"
+          />
+        </div>
+        <select id="sort-select" aria-label="Sort monsters">
+          <option value="default">Sort: Registry Order</option>
+          <option value="hp-desc">Sort: Highest HP</option>
+          <option value="dmg-desc">Sort: Highest Damage</option>
+          <option value="speed-desc">Sort: Fastest</option>
+          <option value="name-asc">Sort: Name (A–Z)</option>
+        </select>
+      </div>
+
+      <div id="family-filters" class="filter-pills" role="group" aria-label="Filter by family"></div>
+
+      <div id="monster-grid" class="monster-grid" role="list"></div>
+      <div id="empty-state" class="empty-state hidden">
+        No creatures match your current filter. Try clearing the search box.
+      </div>
+    </section>
+
+    <!-- Right Column: Sticky 3D Viewer & Field Notes -->
+    <aside class="inspector-column" aria-label="Selected monster details">
+      <div class="inspector-card">
+        <div class="viewer-shell">
+          <canvas id="viewer-canvas"></canvas>
+          <div class="viewer-overlay-top">
+            <span id="viewer-family-badge" class="badge">FAMILY</span>
+            <span id="viewer-parts-badge" class="parts-pill">0 parts</span>
+          </div>
+          <div class="viewer-controls">
+            <button id="btn-autorotate" class="viewer-btn active" type="button" title="Toggle turntable spin">
+              ↻ Turntable
+            </button>
+            <button id="btn-wireframe" class="viewer-btn" type="button" title="Toggle wireframe">
+              ◇ Wireframe
+            </button>
+            <button id="btn-reset-cam" class="viewer-btn" type="button" title="Reset camera angle">
+              ⌖ Reset
+            </button>
+          </div>
+          <div class="viewer-hint">Drag to orbit · Scroll to zoom</div>
+        </div>
+
+        <div class="details-body">
+          <div class="details-header">
+            <div>
+              <h2 id="detail-name">Loading...</h2>
+              <div class="detail-meta">
+                <code id="detail-id">species_id</code>
+                <span id="detail-temperament" class="temp-pill">Aggressive</span>
+              </div>
+            </div>
+            <div class="hp-callout">
+              <span class="hp-label">MAX HP</span>
+              <span id="detail-hp" class="hp-value">0</span>
+            </div>
+          </div>
+
+          <p id="detail-description" class="detail-description"></p>
+
+          <div class="detail-section">
+            <h3>Combat &amp; Movement Stats</h3>
+            <div id="detail-stats" class="stats-grid"></div>
+          </div>
+
+          <div id="equipment-section" class="detail-section hidden">
+            <h3>Equipment &amp; Spells</h3>
+            <div id="detail-equipment" class="equipment-list"></div>
+          </div>
+
+          <div class="detail-section">
+            <h3>Habitat &amp; Traits</h3>
+            <div id="detail-traits" class="traits-wrap"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="site-footer">
+    <p>
+      Generated automatically from <code>assets/monsters/</code> ·
+      Last build: <span id="generated-at">—</span>
+    </p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
