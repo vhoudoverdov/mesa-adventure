@@ -2,7 +2,20 @@
 
 A blocky, flat-shaded 3D adventure game built in Python with **Ursina Engine (Panda3D)**. Built to be extendable and friendly so that others can add new game mechanics and assets easily.
 
-The game provides a number of constructs like Monsters, Professions (mining, fishing, etc.), and more.  These constructs can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
+## Current Features
+
+The game provides a number of constructs like Monsters, Professions (mining, fishing, etc.), Dungeons, and more.  These constructs can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
+
+ * **Biomes**
+    * Emerald Valley
+    * Red Rock Mesa
+    * Alpine Peaks
+ * **Monsters**
+    * Skeletons
+ * **Weapons**
+    * Swords
+ * **Rogue-like dungeons**
+    * The Sunken Tomb
 
 ## Architecture (Extendible Python Ecosystem)
 
