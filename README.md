@@ -10,7 +10,7 @@ The [interactive wiki](https://vhoudoverdov.github.io/mesa-adventure/) lets you 
 
 The game provides a number of constructs like **Monsters**, **Biomes**, **Professions** (mining, fishing, etc.), **Dungeons**, and more.  These constructs can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
 
-Dungeons in mesa-adventure are 25-room roguelikes that have a different map each time.  They contain an optional compass that helps you navigate the dungeon, but this compass is located in one of the random rooms.
+Dungeons in mesa-adventure are 25-room roguelikes that have a different map each time.  One of the rooms contains an optional compass that helps you navigate the dungeon.
 
  * **Biomes**
     * Emerald Valley
@@ -29,8 +29,9 @@ Dungeons in mesa-adventure are 25-room roguelikes that have a different map each
  * **Weapons & Magic**
     * Short Sword & Trident
     * Magic Bolt
- * **Rogue-like dungeons**
+ * **Dungeons**
     * The Sunken Tomb
+    * Echoing Caverns
 
 ## Screenshots
 ![mesa-screenshot-1](screenshots/mesa-20261201-150204.png)
