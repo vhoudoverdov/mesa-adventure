@@ -1,10 +1,10 @@
 """Skeleton monster definition."""
 from __future__ import annotations
 
-from assets.monsters.base import Monster
+from assets.monsters.base import Undead
 
 
-class Skeleton(Monster):
+class Skeleton(Undead):
     """Cartoony bony skeleton monster with 5 HP (can be passive or aggressive)."""
 
     @property

@@ -1020,10 +1020,296 @@ class MageVisual:
 
 
 
+class BadgerVisual:
+    """Squat, stocky low-poly 3D Badger carrying a sharp 3-pronged Trident and an Iron-Rimmed Shield."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        fur_gray = (128, 132, 138)
+        fur_light = (168, 172, 176)
+        fur_dark = (42, 44, 50)
+        stripe_white = (242, 242, 236)
+        claw = (212, 206, 190)
+        wood_haft = (118, 76, 44)
+        wood_shield = (138, 92, 54)
+        iron_rim = (104, 114, 128)
+        steel = (216, 228, 242)
+        steel_tip = (244, 248, 255)
+        gold_trim = (224, 178, 66)
+
+        def part(pos, sc, rgb=fur_gray, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive and rgb != fur_dark:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Short, stubby dark badger legs with pale claws
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.21, 0.30, 0.02))
+        part((0.0, -0.14, 0.0), (0.19, 0.28, 0.22), fur_dark, par=self.leg_l)
+        part((0.0, -0.27, 0.07), (0.20, 0.08, 0.26), fur_dark, par=self.leg_l)
+        part((0.0, -0.28, 0.19), (0.16, 0.05, 0.06), claw, par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.21, 0.30, 0.02))
+        part((0.0, -0.14, 0.0), (0.19, 0.28, 0.22), fur_dark, par=self.leg_r)
+        part((0.0, -0.27, 0.07), (0.20, 0.08, 0.26), fur_dark, par=self.leg_r)
+        part((0.0, -0.28, 0.19), (0.16, 0.05, 0.06), claw, par=self.leg_r)
+
+        # Squat, wide grizzled badger body (dark underside + silver-gray hunched back + stubby tail)
+        part((0.0, 0.44, 0.0), (0.64, 0.34, 0.56), fur_dark)
+        part((0.0, 0.62, -0.02), (0.68, 0.30, 0.60), fur_gray)
+        part((0.0, 0.74, -0.04), (0.54, 0.12, 0.48), fur_light)
+        # Stubby fluffy badger tail at the back
+        part((0.0, 0.52, -0.34), (0.20, 0.18, 0.20), fur_gray)
+        part((0.0, 0.54, -0.44), (0.14, 0.14, 0.10), stripe_white)
+
+        # Iconic low-slung striped Badger head (white center stripe + bold black eye masks + snout)
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.74, 0.24))
+        # Main white-base skull + tapered snout
+        part((0.0, 0.14, 0.06), (0.44, 0.34, 0.42), stripe_white, par=self.head_pivot)
+        part((0.0, 0.06, 0.30), (0.26, 0.20, 0.24), stripe_white, par=self.head_pivot)
+        # Bold black/charcoal badger eye-mask stripes down left & right sides of the face
+        part((-0.14, 0.16, 0.14), (0.15, 0.24, 0.34), fur_dark, par=self.head_pivot)
+        part((0.14, 0.16, 0.14), (0.15, 0.24, 0.34), fur_dark, par=self.head_pivot)
+        # Crisp white center forehead blaze standing out between the black masks
+        part((0.0, 0.24, 0.16), (0.13, 0.18, 0.36), stripe_white, par=self.head_pivot)
+        # Dark button nose & lower chin
+        part((0.0, 0.09, 0.43), (0.12, 0.09, 0.06), fur_dark, par=self.head_pivot)
+        part((0.0, -0.02, 0.24), (0.22, 0.06, 0.20), fur_dark, par=self.head_pivot)
+        # Small rounded badger ears (dark with white tips)
+        part((-0.19, 0.33, 0.0), (0.11, 0.12, 0.08), fur_dark, par=self.head_pivot)
+        part((-0.19, 0.39, 0.0), (0.09, 0.05, 0.07), stripe_white, par=self.head_pivot)
+        part((0.19, 0.33, 0.0), (0.11, 0.12, 0.08), fur_dark, par=self.head_pivot)
+        part((0.19, 0.39, 0.0), (0.09, 0.05, 0.07), stripe_white, par=self.head_pivot)
+
+        # Glowing eyes (warm amber when passive, fiery red-orange when aggressive)
+        eye_rgb = (255, 72, 48) if monster.temperament == "aggressive" else (255, 206, 82)
+        self.eye_l = part((-0.13, 0.17, 0.315), (0.055, 0.055, 0.03), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.13, 0.17, 0.315), (0.055, 0.055, 0.03), eye_rgb, par=self.head_pivot, emissive=True)
+
+        # Left stubby paw + sturdy Iron-Rimmed Shield!
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 0.58, 0.12))
+        part((0.0, -0.06, 0.10), (0.16, 0.16, 0.28), fur_dark, par=self.arm_l)
+        self.shield_root = Entity(parent=self.arm_l, position=(-0.10, -0.02, 0.26), rotation=(0, -18, 0))
+        # Wooden plank shield face
+        part((0.0, 0.0, 0.0), (0.48, 0.56, 0.07), wood_shield, par=self.shield_root)
+        # Iron border rim around the shield
+        part((0.0, 0.26, 0.01), (0.52, 0.07, 0.09), iron_rim, par=self.shield_root)
+        part((0.0, -0.26, 0.01), (0.52, 0.07, 0.09), iron_rim, par=self.shield_root)
+        part((-0.23, 0.0, 0.01), (0.07, 0.54, 0.09), iron_rim, par=self.shield_root)
+        part((0.23, 0.0, 0.01), (0.07, 0.54, 0.09), iron_rim, par=self.shield_root)
+        # Central gleaming steel boss
+        part((0.0, 0.0, 0.05), (0.16, 0.16, 0.07), steel, par=self.shield_root)
+
+        # Right stubby paw + sharp 3-pronged Trident Weapon!
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 0.58, 0.12))
+        part((0.0, -0.06, 0.10), (0.16, 0.16, 0.28), fur_dark, par=self.arm_r)
+        self.trident_root = Entity(parent=self.arm_r, position=(0.06, 0.02, 0.20), rotation=(-16, 0, 0))
+        # Long wooden/bronze polearm shaft pointing upward-forward
+        part((0.0, 0.34, 0.0), (0.065, 1.32, 0.065), wood_haft, par=self.trident_root)
+        # Golden-bronze decorative collar & trident crossbar
+        part((0.0, 0.96, 0.0), (0.46, 0.08, 0.08), gold_trim, par=self.trident_root)
+        # Three sharp gleaming steel prongs (tall center tine + flanking outer prongs)
+        part((0.0, 1.24, 0.0), (0.065, 0.52, 0.045), steel, par=self.trident_root)
+        part((0.0, 1.52, 0.0), (0.04, 0.12, 0.035), steel_tip, par=self.trident_root)
+        part((-0.20, 1.16, 0.0), (0.055, 0.38, 0.045), steel, par=self.trident_root, rot=(0, 0, 8))
+        part((-0.22, 1.36, 0.0), (0.035, 0.10, 0.035), steel_tip, par=self.trident_root, rot=(0, 0, 8))
+        part((0.20, 1.16, 0.0), (0.055, 0.38, 0.045), steel, par=self.trident_root, rot=(0, 0, -8))
+        part((0.22, 1.36, 0.0), (0.035, 0.10, 0.035), steel_tip, par=self.trident_root, rot=(0, 0, -8))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.94, 0.03, 0.88),
+            color=color.rgba32(12, 14, 22, 112),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self._pop_bits = [
+            Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.14, 0.10, 0.10),
+                color=color.rgb32(*(fur_gray if i % 2 == 0 else stripe_white)),
+                shader=lit_with_shadows_shader,
+                enabled=False,
+            )
+            for i in range(6)
+        ]
+
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
+            6,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 178, 66), enabled=False),
+            7,
+        )
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.60,
+                color=color.rgb32(246, 238, 222),
+                use_tags=False,
+                enabled=False,
+            ),
+            8,
+        )
+        self._last_label: str = ""
+        self._was_flashing: bool = False
+        self._was_engaged_eyes: bool = monster.temperament == "aggressive"
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (68.0 * 68.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        angry_eyes = m.temperament == "aggressive" or m.engaged
+        if angry_eyes != self._was_engaged_eyes:
+            self._was_engaged_eyes = angry_eyes
+            ecol = color.rgb32(255, 72, 48) if angry_eyes else color.rgb32(255, 206, 82)
+            self.eye_l.color = ecol
+            self.eye_r.color = ecol
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 112, 98)
+            for part, _ in self._tint_parts:
+                part.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for part, orig_rgb in self._tint_parts:
+                part.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            t_fall = min(1.0, m.death_timer / 0.36)
+            self.body_pivot.rotation_x = -88.0 * (t_fall * t_fall)
+            self.body_pivot.rotation_z = 0.0
+            self.body_pivot.y = 0.12 * (1.0 - t_fall)
+            for i, bp in enumerate(self._pop_bits):
+                _set_enabled(bp, True)
+                ang = i * (2.0 * math.pi / len(self._pop_bits)) + 0.4
+                tb = min(1.0, m.death_timer / 0.85)
+                bp.position = (
+                    math.cos(ang) * (0.25 + tb * 1.1),
+                    max(0.08, 0.72 + tb * 0.95 - tb * tb * 1.7),
+                    math.sin(ang) * (0.25 + tb * 1.1),
+                )
+                bp.rotation = (tb * 220.0 + i * 40.0, tb * 160.0, tb * 130.0)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Waddling squat badger gait + defensive shield brace + trident jab on attack!
+        self.body_pivot.rotation_x = 0.0
+        swing = math.sin(m.walk_phase) * 28.0 * m.speed_ratio
+        waddle = math.sin(m.walk_phase) * 5.0 * m.speed_ratio
+        bob = abs(math.sin(m.walk_phase)) * 0.05 * m.speed_ratio
+        self.body_pivot.y = bob
+        self.body_pivot.rotation_z = waddle
+        self.leg_l.rotation_x = swing
+        self.leg_r.rotation_x = -swing
+        self.head_pivot.rotation_z = math.sin(time_s * 2.6 + m.home_x) * 4.0
+
+        # Shield arm braces forward when engaged
+        self.arm_l.rotation_y = 20.0 if m.engaged else 6.0
+        self.arm_l.rotation_x = -6.0 if m.engaged else -swing * 0.25
+
+        # Trident arm thrusts sharply forward during attack swing!
+        if m.attack_swing_timer > 0.0:
+            prog = 1.0 - (m.attack_swing_timer / 0.30)
+            thrust = math.sin(prog * math.pi)
+            self.arm_r.rotation_x = 58.0 * thrust
+            self.arm_r.z = 0.12 + 0.36 * thrust
+        elif m.engaged:
+            self.arm_r.rotation_x = 18.0 + math.sin(m.walk_phase) * 8.0
+            self.arm_r.z = 0.16
+        else:
+            self.arm_r.rotation_x = -swing * 0.35
+            self.arm_r.z = 0.12
+
+        if not show_ui or dist2 > (24.0 * 24.0):
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.88, m.z))
+        if pos_ui is None:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        ux, uy = pos_ui
+        _set_enabled(self.hp_bg, True)
+        _set_enabled(self.hp_fill, True)
+        _set_enabled(self.label_text, True)
+
+        ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+        self.hp_bg.position = (ux, uy)
+        fill_w = 0.14 * ratio
+        self.hp_fill.scale = (max(0.002, fill_w), 0.010)
+        self.hp_fill.position = (ux - (0.14 - fill_w) * 0.5, uy)
+        self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
+
+        tag = "AGGRO" if angry_eyes else "PASSIVE"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        if self._last_label != new_lbl:
+            self._last_label = new_lbl
+            self.label_text.text = new_lbl
+        self.label_text.color = color.rgb32(255, 196, 178) if angry_eyes else color.rgb32(236, 236, 224)
+        self.label_text.position = (ux, uy + 0.024)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
     "mage": MageVisual,
+    "badger": BadgerVisual,
     "loot_chest": LootChestVisual,
 }
 

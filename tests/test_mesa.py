@@ -10,8 +10,30 @@ from world import atmosphere
 from world.atmosphere import sample_sky_state
 from assets.combat import CombatController
 from assets.magic import MAGIC_CATALOG, MagicAttack, MagicBolt, MagicProjectile, SpellSlot
-from assets.monsters import MONSTER_TYPES, LootChest, Mage, Monster, Skeleton, Zombie, spawn_monster
-from assets.weapons import ShortSword, Weapon
+from assets.monsters import (
+    MONSTER_TYPES,
+    Aquatic,
+    Badger,
+    Beast,
+    Humanoid,
+    LootChest,
+    Mage,
+    Monster,
+    Skeleton,
+    Undead,
+    Zombie,
+    spawn_monster,
+)
+from assets.weapons import (
+    WEAPON_CATALOG,
+    MagicWeapon,
+    MeleeWeapon,
+    RangedWeapon,
+    Shield,
+    ShortSword,
+    Trident,
+    Weapon,
+)
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
 from assets.professions.mining import (
     DEPOSIT_TYPES,
@@ -511,6 +533,61 @@ class TestMesaUrsinaCore(unittest.TestCase):
 
         tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
         self.assertTrue({"skeleton", "zombie", "mage", "loot_chest"}.issubset(tomb_species))
+
+    def test_badger_trident_shield_and_grassy_outdoor_spawns(self) -> None:
+        # 1-level Weapon taxonomy: Weapon -> MeleeWeapon / RangedWeapon / MagicWeapon
+        self.assertTrue(issubclass(MeleeWeapon, Weapon))
+        self.assertTrue(issubclass(RangedWeapon, Weapon))
+        self.assertTrue(issubclass(MagicWeapon, Weapon))
+        self.assertIsInstance(ShortSword(), MeleeWeapon)
+        self.assertIn("trident", WEAPON_CATALOG)
+        self.assertIsInstance(WEAPON_CATALOG["trident"], Trident)
+        self.assertIsInstance(WEAPON_CATALOG["trident"], MeleeWeapon)
+        self.assertEqual(WEAPON_CATALOG["trident"].category, "melee")
+        self.assertEqual(WEAPON_CATALOG["trident"].damage_type, "physical")
+
+        # 1-level Monster taxonomy: Monster -> Undead / Beast / Humanoid / Aquatic
+        self.assertTrue(issubclass(Undead, Monster))
+        self.assertTrue(issubclass(Beast, Monster))
+        self.assertTrue(issubclass(Humanoid, Monster))
+        self.assertTrue(issubclass(Aquatic, Monster))
+        self.assertTrue(issubclass(Skeleton, Undead))
+        self.assertTrue(issubclass(Zombie, Undead))
+        self.assertTrue(issubclass(Mage, Undead))
+        self.assertTrue(issubclass(Badger, Beast))
+        self.assertTrue(Aquatic.aquatic)
+
+        self.assertIn("badger", MONSTER_TYPES)
+        badger = spawn_monster("badger", "test_badger", 0.0, 0.0, temperament="passive", facing_deg=0.0, seed=7)
+        self.assertIsInstance(badger, Badger)
+        self.assertIsInstance(badger, Beast)
+        self.assertIsInstance(badger, Monster)
+        self.assertEqual(badger.family, "beast")
+        self.assertIsInstance(badger.weapon, Trident)
+        self.assertIsInstance(badger.shield, Shield)
+        self.assertFalse(badger.can_cast_magic)
+        self.assertFalse(badger.indoor_allowed)
+        self.assertEqual(badger.native_biomes, ("valley",))
+        self.assertEqual(badger.pop_projectiles(), [])
+
+        # Shield softens frontal hits (3 -> 2) while rear hits take full damage (3 -> 3)
+        frontal_dmg, _ = badger.take_damage(3, 0.0, 2.0)  # attacker directly in front (+Z)
+        self.assertEqual(frontal_dmg, 2)
+        rear_dmg, _ = badger.take_damage(3, 0.0, -2.0)    # attacker behind (-Z)
+        self.assertEqual(rear_dmg, 3)
+
+        # Outdoors-only: Badgers spawn on dry land in grassy Emerald Valley, and NEVER inside the Tomb
+        badgers_ow = [m for m in self.world.monsters if m.species_id == "badger"]
+        self.assertGreaterEqual(len(badgers_ow), 1)
+        for b in badgers_ow:
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water, f"Badger {b.id} spawned in water!")
+            self.assertEqual(dominant_biome(b.x, b.z), "valley")
+
+        for seed in (17, 42, 108):
+            dungeon = TombDungeon.generate(num_rooms=25, seed=seed)
+            tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
+            self.assertNotIn("badger", tomb_species)
 
 
 

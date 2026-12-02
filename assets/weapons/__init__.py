@@ -1,4 +1,22 @@
-"""Physical weapons package (`Weapon`, `ShortSword`, `WEAPON_CATALOG`)."""
-from assets.weapons.base import WEAPON_CATALOG, ShortSword, Weapon
+"""Weapons & shields package with 1-level taxonomy (`MeleeWeapon`, `RangedWeapon`, `MagicWeapon`)."""
+from assets.weapons.base import (
+    WEAPON_CATALOG,
+    MagicWeapon,
+    MeleeWeapon,
+    RangedWeapon,
+    Shield,
+    ShortSword,
+    Trident,
+    Weapon,
+)
 
-__all__ = ["Weapon", "ShortSword", "WEAPON_CATALOG"]
+__all__ = [
+    "Weapon",
+    "MeleeWeapon",
+    "RangedWeapon",
+    "MagicWeapon",
+    "ShortSword",
+    "Trident",
+    "Shield",
+    "WEAPON_CATALOG",
+]
