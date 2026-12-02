@@ -33,6 +33,7 @@ from world.tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, Tomb
 from world.tomb_scene import TombScene
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
+    CAVERNS_RETURN_SPAWN,
     FAST_TRAVEL_SPOTS,
     TOMB_RETURN_SPAWN,
     WorldData,
@@ -69,7 +70,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
   V                      Cycle camera (3rd-Person / 1st-Person / Isometric)
-  1 / 2 / 3 / 4 / 5      Fast-travel: Mesa / Valley / Alpine / Taiga / Golden Prairie
+  1 - 6                  Fast-travel: Mesa / Valley / Alpine / Taiga / Prairie / Dwarven Mtns
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
   H / ?                  Toggle HUD / Help overlay
@@ -103,10 +104,18 @@ class MesaUrsinaApp:
         self.profile.get_profession("fishing")
         self.profile.get_profession("mining")
 
-        # 1. Overworld + 25-Room Roguelike Sunken Sun Tomb dungeon + atmosphere (crisp native HD!)
+        # 1. Overworld + 25-Room Roguelike Dungeons (Sunken Sun Tomb & Echoing Caverns) + atmosphere
         self.world_data = WorldData()
         self.world_scene = WorldScene(self.world_data)
-        self.tomb_dungeon = TombDungeon.generate(num_rooms=25, seed=getattr(args, "tomb_seed", None))
+        base_seed = getattr(args, "tomb_seed", None)
+        self.sun_tomb_dungeon = TombDungeon.generate(num_rooms=25, seed=base_seed, theme="sun_tomb")
+        self.caverns_dungeon = TombDungeon.generate(
+            num_rooms=25,
+            seed=(base_seed + 1000) if base_seed is not None else None,
+            theme="echoing_caverns",
+        )
+        self.tomb_dungeon = self.sun_tomb_dungeon
+        self.active_dungeon_theme: str = "sun_tomb"
         self.tomb_scene = TombScene(self.tomb_dungeon)
         self.current_zone: str = "overworld"  # "overworld" | "tomb"
 
@@ -151,8 +160,10 @@ class MesaUrsinaApp:
         self._hint_refresh_accum: float = 0.0
         self._build_hud()
 
-        if getattr(args, "tomb", False):
-            self.enter_tomb()
+        if getattr(args, "caverns", False):
+            self.enter_tomb(theme="echoing_caverns")
+        elif getattr(args, "tomb", False):
+            self.enter_tomb(theme="sun_tomb")
         elif args.catch_book:
             self.toggle_catch_book()
 
@@ -184,7 +195,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G] Chat  [V] Cam  [1-5] Biome",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G] Chat  [V] Cam  [1-6] Biome",
                 position=(-0.86, -0.460),
                 scale=0.67,
                 color=color.rgb32(176, 188, 206),
@@ -220,11 +231,16 @@ class MesaUrsinaApp:
         self.banner_bg.color = color.rgba32(34, 26, 46, 232)
         self.toast_until = self.elapsed + duration
 
-    def enter_tomb(self, room_id: int = 0, entry_dir: str = "S") -> None:
-        """Transition cleanly from the Red-Rock Mesa overworld into the 25-room Sunken Sun Tomb."""
+    def enter_tomb(self, room_id: int = 0, entry_dir: str = "S", theme: str = "sun_tomb") -> None:
+        """Transition cleanly from the overworld into a 25-room dungeon (`sun_tomb` or `echoing_caverns`)."""
         self.fishing.cancel()
         self.mining.cancel()
         self.current_zone = "tomb"
+        self.active_dungeon_theme = theme
+        target_dungeon = self.caverns_dungeon if theme == "echoing_caverns" else self.sun_tomb_dungeon
+        if self.tomb_dungeon is not target_dungeon:
+            self.tomb_dungeon = target_dungeon
+            self.tomb_scene.set_dungeon(target_dungeon)
 
         self.world_scene.root.enabled = False
         self.overworld_minimap.set_visible(False)
@@ -234,8 +250,9 @@ class MesaUrsinaApp:
 
         self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
 
-        if "sun_tomb" not in self.profile.discovered_landmarks:
-            self.profile.discovered_landmarks.add("sun_tomb")
+        lm_key = "dwarven_minehead" if theme == "echoing_caverns" else "sun_tomb"
+        if lm_key not in self.profile.discovered_landmarks:
+            self.profile.discovered_landmarks.add(lm_key)
             self.persist()
 
     def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
@@ -254,7 +271,7 @@ class MesaUrsinaApp:
         self._refresh_tomb_card()
 
         if announce_entry:
-            self.set_toast(f"Entered Sunken Sun Tomb — {len(self.tomb_dungeon.rooms)} Chambers to Explore!", 3.4)
+            self.set_toast(f"Entered {self.tomb_dungeon.display_name} — {len(self.tomb_dungeon.rooms)} Chambers to Explore!", 3.4)
         else:
             self.set_toast(f"Room {spec.room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}: {spec.name} (Depth {spec.depth})", 2.6)
 
@@ -262,7 +279,7 @@ class MesaUrsinaApp:
         self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
 
     def exit_tomb(self) -> None:
-        """Return cleanly from the Sunken Sun Tomb back to the Red-Rock Mesa exterior doorway."""
+        """Return cleanly from the active dungeon back to its exterior overworld entrance."""
         self.mining.cancel()
         self.combat.clear_projectiles()
         self.combat_vis.clear_projectiles()
@@ -277,10 +294,15 @@ class MesaUrsinaApp:
         self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
 
         self.player.world = self.world_data
-        rx, rz, rf = TOMB_RETURN_SPAWN
+        if self.active_dungeon_theme == "echoing_caverns":
+            rx, rz, rf = CAVERNS_RETURN_SPAWN
+            dest_label = "Dwarven Mountains"
+        else:
+            rx, rz, rf = TOMB_RETURN_SPAWN
+            dest_label = "Red-Rock Mesa"
         self.player.teleport(rx, rz, rf)
         self.cam_rig.snap_to(self.player, yaw_deg=rf)
-        self.set_toast("Emerged into Red-Rock Mesa", 2.6)
+        self.set_toast(f"Emerged into {dest_label}", 2.6)
 
     def fast_travel(self, biome_key: str) -> None:
         self.fishing.cancel()
@@ -506,9 +528,12 @@ class MesaUrsinaApp:
             self._handle_mine_button()
             return
 
-        # Overworld priority: Tomb Entrance -> Nearby Ore Deposit -> Nearby Water
+        # Overworld priority: Dungeon Entrance -> Nearby Ore Deposit -> Nearby Water
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
-            self.enter_tomb()
+            self.enter_tomb(theme="sun_tomb")
+            return
+        if self.world_data.is_near_caverns_entrance(self.player.x, self.player.z):
+            self.enter_tomb(theme="echoing_caverns")
             return
         if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=True) is not None:
             self._handle_mine_button()
@@ -669,6 +694,8 @@ class MesaUrsinaApp:
             self.fast_travel("taiga")
         elif key == "5":
             self.fast_travel("prairie")
+        elif key == "6":
+            self.fast_travel("dwarven")
         elif key == "n":
             next_idx = 0
             for idx, (hr, _) in enumerate(TIME_PRESETS):
@@ -700,7 +727,8 @@ class MesaUrsinaApp:
             if near_door is not None:
                 direction, target_id = near_door
                 if target_id == OVERWORLD_EXIT_ID:
-                    return "[F] Exit to Red-Rock Mesa", (255, 224, 134), (48, 32, 18)
+                    exit_dest = "Dwarven Mountains" if self.active_dungeon_theme == "echoing_caverns" else "Red-Rock Mesa"
+                    return f"[F] Exit to {exit_dest}", (255, 224, 134), (48, 32, 18)
                 tgt = self.tomb_dungeon.get_room(target_id)
                 dest_lbl = f"Room {target_id + 1:02d}" if tgt.visited else "Unexplored"
                 return f"[F] {DIR_LABELS[direction]} Door -> {dest_lbl}", (166, 242, 224), (24, 38, 36)
@@ -716,6 +744,9 @@ class MesaUrsinaApp:
 
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
             return "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)
+
+        if self.world_data.is_near_caverns_entrance(self.player.x, self.player.z):
+            return "[F] Enter Echoing Caverns", (142, 232, 255), (20, 34, 52)
 
         dep = find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=False)
         if dep is not None:
@@ -848,7 +879,7 @@ class MesaUrsinaApp:
             if self._hud_refresh_accum >= 0.20 or not self.top_text.text:
                 self._hud_refresh_accum = 0.0
                 zone_lbl = (
-                    BIOME_DISPLAY_NAMES["tomb"]
+                    BIOME_DISPLAY_NAMES["echoing_caverns" if self.active_dungeon_theme == "echoing_caverns" else "tomb"]
                     if self.current_zone == "tomb"
                     else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
                 )
@@ -965,10 +996,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="mesa-adventure",
         description="Blocky low-poly GPU-accelerated 3D exploration, fishing, mining & tomb sandbox built with Ursina.",
     )
-    p.add_argument("--biome", choices=("mesa", "valley", "alpine", "taiga", "prairie"), default="mesa")
+    p.add_argument("--biome", choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven"), default="mesa")
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
     p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
+    p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")
     p.add_argument("--tomb-seed", type=int, default=None, help="Optional RNG seed for the 25-room roguelike tomb layout")
     p.add_argument("--catch-book", action="store_true", help="Open directly in the 3D Catch Book")
     p.add_argument("--no-save", action="store_true", help="Do not load or overwrite save.json")

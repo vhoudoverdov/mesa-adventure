@@ -1547,12 +1547,482 @@ class BearVisual:
         self.label_text.position = (ux, uy + 0.024)
 
 
+class DwarvenMinerVisual:
+    """Stout, bearded blocky Dwarven Miner wearing an iron headlamp helmet and wielding a Pickaxe."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        self.shadow = Entity(
+            parent=world_parent,
+            model="quad",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            rotation_x=90,
+            scale=(0.82, 0.82, 1.0),
+            color=color.rgba32(10, 12, 18, 92),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+        self._was_engaged_eyes: bool = monster.temperament == "aggressive"
+        self._last_label: str = ""
+
+        # Dwarven Miner palette (warm skin, auburn braided beard, steel helmet, leather vest)
+        skin = (232, 184, 148)
+        beard_main = (146, 68, 34)
+        beard_shade = (112, 48, 22)
+        tunic = (68, 86, 114)
+        leather = (118, 74, 44)
+        boot_dark = (58, 42, 32)
+        helmet_iron = (118, 126, 140)
+        helmet_rim = (86, 94, 108)
+        belt_gold = (224, 178, 66)
+        wood_handle = (128, 82, 46)
+        pick_steel = (176, 186, 200)
+        pick_tip = (218, 228, 240)
+
+        def part(pos, sc, rgb=tunic, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Short, sturdy boots & legs
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.42, 0.0))
+        part((0.0, -0.18, 0.0), (0.18, 0.34, 0.20), tunic, par=self.leg_l)
+        part((0.0, -0.36, 0.04), (0.20, 0.14, 0.26), boot_dark, par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.42, 0.0))
+        part((0.0, -0.18, 0.0), (0.18, 0.34, 0.20), tunic, par=self.leg_r)
+        part((0.0, -0.36, 0.04), (0.20, 0.14, 0.26), boot_dark, par=self.leg_r)
+
+        # Broad barrel torso + leather miner's vest + brass belt buckle
+        part((0.0, 0.72, 0.0), (0.58, 0.56, 0.34), tunic)
+        part((0.0, 0.72, 0.02), (0.52, 0.50, 0.36), leather)
+        part((0.0, 0.48, 0.0), (0.60, 0.12, 0.38), boot_dark)
+        part((0.0, 0.48, 0.19), (0.14, 0.12, 0.04), belt_gold)
+
+        # Left arm (sturdy sleeve + glove)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic, par=self.arm_l)
+        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin, par=self.arm_l)
+
+        # Right arm holding a blocky forged-iron Pickaxe!
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic, par=self.arm_r)
+        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin, par=self.arm_r)
+
+        self.pickaxe_pivot = Entity(parent=self.arm_r, position=(0.0, -0.38, 0.16), rotation=(42, 0, 0))
+        # Oak pickaxe handle
+        part((0.0, 0.18, 0.0), (0.07, 0.92, 0.07), wood_handle, par=self.pickaxe_pivot)
+        # Forged steel pickaxe collar & curved dual-point head
+        part((0.0, 0.58, 0.0), (0.12, 0.14, 0.16), pick_steel, par=self.pickaxe_pivot)
+        part((0.0, 0.58, 0.22), (0.08, 0.10, 0.34), pick_steel, par=self.pickaxe_pivot, rot=(14, 0, 0))
+        part((0.0, 0.53, 0.40), (0.07, 0.08, 0.16), pick_tip, par=self.pickaxe_pivot, rot=(28, 0, 0))
+        part((0.0, 0.58, -0.22), (0.08, 0.10, 0.32), pick_steel, par=self.pickaxe_pivot, rot=(-14, 0, 0))
+        part((0.0, 0.53, -0.38), (0.07, 0.08, 0.14), pick_tip, par=self.pickaxe_pivot, rot=(-26, 0, 0))
+
+        # Head + bushy braided beard + riveted iron miner's helmet with glowing headlamp!
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.04, 0.0))
+        part((0.0, 0.20, 0.0), (0.42, 0.38, 0.40), skin, par=self.head_pivot)
+        # Nose
+        part((0.0, 0.17, 0.22), (0.10, 0.09, 0.08), (214, 158, 126), par=self.head_pivot)
+        # Thick braided beard & mustache cascading down the chest
+        part((0.0, 0.08, 0.21), (0.36, 0.12, 0.10), beard_main, par=self.head_pivot)
+        part((0.0, -0.10, 0.20), (0.38, 0.28, 0.12), beard_main, par=self.head_pivot)
+        part((0.0, -0.28, 0.20), (0.28, 0.18, 0.11), beard_shade, par=self.head_pivot)
+        # Iron miner's helmet + rim + glowing warm headlamp
+        part((0.0, 0.38, 0.0), (0.48, 0.18, 0.46), helmet_iron, par=self.head_pivot)
+        part((0.0, 0.30, 0.02), (0.54, 0.08, 0.52), helmet_rim, par=self.head_pivot)
+        part((0.0, 0.38, 0.25), (0.16, 0.12, 0.08), (255, 224, 108), par=self.head_pivot, emissive=True)
+
+        # Eyes (shift red if provoked)
+        self.eye_l = part((-0.10, 0.23, 0.205), (0.06, 0.06, 0.04), (42, 34, 28), par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.10, 0.23, 0.205), (0.06, 0.06, 0.04), (42, 34, 28), par=self.head_pivot, emissive=True)
+
+        # Floating 2D overhead HP bar + name badge
+        self.hp_bg = Entity(parent=ui_parent, model="quad", scale=(0.156, 0.015), color=color.rgba32(14, 14, 20, 220), enabled=False)
+        self.hp_fill = Entity(parent=ui_parent, model="quad", scale=(0.150, 0.010), color=color.rgb32(236, 198, 78), enabled=False)
+        self.label_text = Text(
+            parent=ui_parent,
+            text="",
+            origin=(0, 0),
+            scale=0.66,
+            color=color.rgb32(236, 236, 224),
+            use_tags=False,
+            enabled=False,
+        )
+        for idx, uie in enumerate((self.hp_bg, self.hp_fill, self.label_text)):
+            uie.setBin("fixed", 24 + idx)
+            uie.setDepthTest(False)
+            uie.setDepthWrite(False)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (56.0 * 56.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        angry_eyes = m.temperament == "aggressive" or m.engaged
+        if angry_eyes != self._was_engaged_eyes:
+            self._was_engaged_eyes = angry_eyes
+            ecol = color.rgb32(255, 68, 52) if angry_eyes else color.rgb32(42, 34, 28)
+            self.eye_l.color = ecol
+            self.eye_r.color = ecol
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 118, 102)
+            for ent, _ in self._tint_parts:
+                ent.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for ent, orig_rgb in self._tint_parts:
+                ent.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_x = -88.0 * fall
+            self.body_pivot.y = -0.35 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        speed_ratio = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        if speed_ratio > 0.06:
+            sw = math.sin(m.walk_phase) * 26.0 * speed_ratio
+            self.leg_l.rotation_x = sw
+            self.leg_r.rotation_x = -sw
+            self.arm_l.rotation_x = -sw * 0.65
+            self.arm_r.rotation_x = sw * 0.45 - 12.0
+            self.body_pivot.y = abs(math.sin(m.walk_phase)) * 0.045 * speed_ratio
+        else:
+            idle = math.sin(time_s * 2.2) * 2.4
+            self.leg_l.rotation_x = 0.0
+            self.leg_r.rotation_x = 0.0
+            self.arm_l.rotation_x = idle
+            self.arm_r.rotation_x = -14.0 - idle
+            self.body_pivot.y = 0.0
+
+        if m.attack_swing_timer > 0.0:
+            prog = 1.0 - (m.attack_swing_timer / 0.32)
+            chop = -115.0 * math.sin(prog * math.pi)
+            self.arm_r.rotation_x = chop
+            self.body_pivot.rotation_x = 12.0 * math.sin(prog * math.pi)
+        else:
+            self.body_pivot.rotation_x = 0.0
+
+        if not show_ui or dist2 > (28.0 * 28.0):
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.85, m.z))
+        if pos_ui is None:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        ux, uy = pos_ui
+        _set_enabled(self.hp_bg, True)
+        _set_enabled(self.hp_fill, True)
+        _set_enabled(self.label_text, True)
+
+        ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+        self.hp_bg.position = (ux, uy)
+        fill_w = 0.15 * ratio
+        self.hp_fill.scale = (max(0.002, fill_w), 0.010)
+        self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
+        self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
+
+        tag = "AGGRO" if angry_eyes else "PASSIVE"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        if self._last_label != new_lbl:
+            self._last_label = new_lbl
+            self.label_text.text = new_lbl
+        self.label_text.color = color.rgb32(255, 196, 178) if angry_eyes else color.rgb32(236, 236, 224)
+        self.label_text.position = (ux, uy + 0.024)
+
+
+class ZombieDwarfVisual:
+    """Decayed, corpse-blue Zombie Dwarf wearing a dented miner's helmet and swinging a Pickaxe."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        self.shadow = Entity(
+            parent=world_parent,
+            model="quad",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            rotation_x=90,
+            scale=(0.82, 0.82, 1.0),
+            color=color.rgba32(10, 12, 18, 96),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        # Gross corpse-blue / sickly slate-teal decaying dwarf palette
+        skin_blue = (98, 148, 168)
+        skin_rot = (72, 124, 110)
+        skin_bruise = (82, 92, 134)
+        beard_matted = (64, 72, 78)
+        beard_rot = (52, 68, 62)
+        tunic_torn = (48, 56, 72)
+        leather_rot = (76, 62, 52)
+        boot_dark = (42, 38, 44)
+        helmet_rust = (84, 92, 102)
+        helmet_dent = (64, 70, 80)
+        wood_handle = (94, 68, 46)
+        pick_iron = (138, 148, 162)
+        pick_edge = (182, 198, 212)
+
+        def part(pos, sc, rgb=tunic_torn, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Short, sturdy legs & scuffed boots
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.42, 0.0))
+        part((0.0, -0.18, 0.0), (0.18, 0.34, 0.20), tunic_torn, par=self.leg_l)
+        part((0.0, -0.36, 0.04), (0.20, 0.14, 0.26), boot_dark, par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.42, 0.0))
+        part((0.0, -0.18, 0.0), (0.18, 0.34, 0.20), tunic_torn, par=self.leg_r)
+        part((0.0, -0.36, 0.04), (0.20, 0.14, 0.26), boot_dark, par=self.leg_r)
+
+        # Broad hunched dwarven torso + tattered mining vest + exposed blue-green rot patch
+        part((0.0, 0.72, 0.0), (0.58, 0.56, 0.34), tunic_torn)
+        part((0.0, 0.72, 0.02), (0.50, 0.48, 0.36), leather_rot)
+        part((-0.14, 0.66, 0.20), (0.16, 0.14, 0.04), skin_rot)
+        part((0.0, 0.48, 0.0), (0.60, 0.12, 0.38), boot_dark)
+
+        # Left arm (outstretched zombie-like clawing blue hand)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic_torn, par=self.arm_l)
+        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin_blue, par=self.arm_l)
+        part((0.0, -0.34, 0.11), (0.09, 0.08, 0.05), skin_rot, par=self.arm_l)
+
+        # Right arm wielding a forged Pickaxe
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic_torn, par=self.arm_r)
+        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin_blue, par=self.arm_r)
+
+        self.pickaxe_pivot = Entity(parent=self.arm_r, position=(0.0, -0.38, 0.16), rotation=(44, 0, 0))
+        part((0.0, 0.18, 0.0), (0.07, 0.92, 0.07), wood_handle, par=self.pickaxe_pivot)
+        part((0.0, 0.58, 0.0), (0.12, 0.14, 0.16), pick_iron, par=self.pickaxe_pivot)
+        part((0.0, 0.58, 0.22), (0.08, 0.10, 0.34), pick_iron, par=self.pickaxe_pivot, rot=(14, 0, 0))
+        part((0.0, 0.53, 0.40), (0.07, 0.08, 0.16), pick_edge, par=self.pickaxe_pivot, rot=(28, 0, 0))
+        part((0.0, 0.58, -0.22), (0.08, 0.10, 0.32), pick_iron, par=self.pickaxe_pivot, rot=(-14, 0, 0))
+        part((0.0, 0.53, -0.38), (0.07, 0.08, 0.14), pick_edge, par=self.pickaxe_pivot, rot=(-26, 0, 0))
+
+        # Decaying blue head + blotchy rot spots + scraggly matted beard + crooked miner's helmet
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.04, 0.0))
+        part((0.0, 0.20, 0.0), (0.42, 0.38, 0.40), skin_blue, par=self.head_pivot)
+        part((0.14, 0.24, 0.19), (0.12, 0.10, 0.06), skin_rot, par=self.head_pivot)
+        part((-0.13, 0.14, 0.19), (0.11, 0.09, 0.06), skin_bruise, par=self.head_pivot)
+        part((0.0, 0.17, 0.22), (0.10, 0.09, 0.08), skin_bruise, par=self.head_pivot)
+        # Scraggly matted gray-green beard
+        part((0.0, 0.08, 0.21), (0.36, 0.12, 0.10), beard_matted, par=self.head_pivot)
+        part((0.0, -0.10, 0.20), (0.36, 0.26, 0.12), beard_matted, par=self.head_pivot)
+        part((0.06, -0.26, 0.20), (0.24, 0.16, 0.11), beard_rot, par=self.head_pivot, rot=(0, 0, -6))
+        # Crooked dented iron helmet with eerie pale-teal headlamp
+        part((0.0, 0.38, 0.0), (0.48, 0.18, 0.46), helmet_rust, par=self.head_pivot, rot=(0, 0, 5))
+        part((0.0, 0.30, 0.02), (0.54, 0.08, 0.52), helmet_dent, par=self.head_pivot, rot=(0, 0, 5))
+        part((0.0, 0.38, 0.25), (0.15, 0.11, 0.08), (112, 242, 232), par=self.head_pivot, emissive=True)
+
+        # Always-aggressive glowing crimson undead eyes
+        self.eye_l = part((-0.10, 0.23, 0.205), (0.07, 0.07, 0.04), (255, 58, 48), par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.10, 0.23, 0.205), (0.07, 0.07, 0.04), (255, 58, 48), par=self.head_pivot, emissive=True)
+
+        # Floating 2D overhead HP bar + name badge
+        self.hp_bg = Entity(parent=ui_parent, model="quad", scale=(0.156, 0.015), color=color.rgba32(14, 14, 20, 220), enabled=False)
+        self.hp_fill = Entity(parent=ui_parent, model="quad", scale=(0.150, 0.010), color=color.rgb32(242, 76, 64), enabled=False)
+        self.label_text = Text(
+            parent=ui_parent,
+            text="",
+            origin=(0, 0),
+            scale=0.66,
+            color=color.rgb32(255, 196, 178),
+            use_tags=False,
+            enabled=False,
+        )
+        for idx, uie in enumerate((self.hp_bg, self.hp_fill, self.label_text)):
+            uie.setBin("fixed", 24 + idx)
+            uie.setDepthTest(False)
+            uie.setDepthWrite(False)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (56.0 * 56.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 118, 102)
+            for ent, _ in self._tint_parts:
+                ent.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for ent, orig_rgb in self._tint_parts:
+                ent.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_x = -88.0 * fall
+            self.body_pivot.y = -0.35 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Shuffling undead gait with outstretched left arm and raised pickaxe
+        speed_ratio = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        if speed_ratio > 0.06:
+            sw = math.sin(m.walk_phase) * 24.0 * speed_ratio
+            self.leg_l.rotation_x = sw
+            self.leg_r.rotation_x = -sw
+            self.arm_l.rotation_x = -62.0 + math.sin(m.walk_phase) * 8.0
+            self.arm_r.rotation_x = sw * 0.45 - 24.0
+            self.body_pivot.y = abs(math.sin(m.walk_phase)) * 0.04 * speed_ratio
+            self.body_pivot.rotation_z = math.sin(m.walk_phase) * 4.5
+        else:
+            idle = math.sin(time_s * 2.4) * 3.0
+            self.leg_l.rotation_x = 0.0
+            self.leg_r.rotation_x = 0.0
+            self.arm_l.rotation_x = -54.0 + idle
+            self.arm_r.rotation_x = -22.0 - idle
+            self.body_pivot.y = 0.0
+            self.body_pivot.rotation_z = 2.0
+
+        if m.attack_swing_timer > 0.0:
+            prog = 1.0 - (m.attack_swing_timer / 0.32)
+            chop = -120.0 * math.sin(prog * math.pi)
+            self.arm_r.rotation_x = chop
+            self.body_pivot.rotation_x = 14.0 * math.sin(prog * math.pi)
+        else:
+            self.body_pivot.rotation_x = 6.0  # slight undead hunch
+
+        if not show_ui or dist2 > (28.0 * 28.0):
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.85, m.z))
+        if pos_ui is None:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        ux, uy = pos_ui
+        _set_enabled(self.hp_bg, True)
+        _set_enabled(self.hp_fill, True)
+        _set_enabled(self.label_text, True)
+
+        ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+        self.hp_bg.position = (ux, uy)
+        fill_w = 0.15 * ratio
+        self.hp_fill.scale = (max(0.002, fill_w), 0.010)
+        self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
+        self.hp_fill.color = color.rgb32(242, 76, 64)
+
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+        if self._last_label != new_lbl:
+            self._last_label = new_lbl
+            self.label_text.text = new_lbl
+        self.label_text.position = (ux, uy + 0.024)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
     "mage": MageVisual,
     "badger": BadgerVisual,
     "bear": BearVisual,
+    "dwarven_miner": DwarvenMinerVisual,
+    "zombie_dwarf": ZombieDwarfVisual,
     "loot_chest": LootChestVisual,
 }
 

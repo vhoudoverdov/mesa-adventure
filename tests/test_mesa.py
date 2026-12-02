@@ -16,6 +16,7 @@ from assets.monsters import (
     Badger,
     Bear,
     Beast,
+    DwarvenMiner,
     Humanoid,
     LootChest,
     Mage,
@@ -23,12 +24,14 @@ from assets.monsters import (
     Skeleton,
     Undead,
     Zombie,
+    ZombieDwarf,
     spawn_monster,
 )
 from assets.weapons import (
     WEAPON_CATALOG,
     MagicWeapon,
     MeleeWeapon,
+    Pickaxe,
     RangedWeapon,
     Shield,
     ShortSword,
@@ -59,12 +62,15 @@ from core.player import indoor_isometric_pose
 from world.tomb_dungeon import DIR_OFFSETS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
 from world.overworld_data import (
     ALPINE_CENTER,
+    CAVERNS_EXTERIOR_PORTAL,
+    DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
     MESA_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
     TOMB_EXTERIOR_PORTAL,
     VALLEY_CENTER,
+    WORLD_BOUND,
     WorldData,
     biome_weights,
     dominant_biome,
@@ -81,6 +87,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(dominant_biome(*ALPINE_CENTER), "alpine")
         self.assertEqual(dominant_biome(*TAIGA_CENTER), "taiga")
         self.assertEqual(dominant_biome(*PRAIRIE_CENTER), "prairie")
+        self.assertEqual(dominant_biome(*DWARVEN_CENTER), "dwarven")
 
         # Golden Prairie sits between Red-Rock Mesa and the three cooler biomes
         dist_mp = ((MESA_CENTER[0] - PRAIRIE_CENTER[0]) ** 2 + (MESA_CENTER[1] - PRAIRIE_CENTER[1]) ** 2) ** 0.5
@@ -91,20 +98,27 @@ class TestMesaUrsinaCore(unittest.TestCase):
         # Midpoint borderland between Mesa & Golden Prairie blends smoothly
         mp_x = 0.5 * (MESA_CENTER[0] + PRAIRIE_CENTER[0])
         mp_z = 0.5 * (MESA_CENTER[1] + PRAIRIE_CENTER[1])
-        wm_mid, _, _, _, wp_mid = biome_weights(mp_x, mp_z)
+        wm_mid, _, _, _, wp_mid, _ = biome_weights(mp_x, mp_z)
         self.assertGreater(wm_mid, 0.20)
         self.assertGreater(wp_mid, 0.20)
+
+        # Borderland between Mesa & Dwarven Mountains (SW) blends smoothly (closer to Mesa since Dwarven is ~2x larger!)
+        md_x = MESA_CENTER[0] + 0.40 * (DWARVEN_CENTER[0] - MESA_CENTER[0])
+        md_z = MESA_CENTER[1] + 0.40 * (DWARVEN_CENTER[1] - MESA_CENTER[1])
+        wm_md, _, _, _, _, wd_md = biome_weights(md_x, md_z)
+        self.assertGreater(wm_md, 0.20)
+        self.assertGreater(wd_md, 0.20)
 
         # Midpoint borderland between Alpine Peaks & Boreal Taiga blends smoothly
         at_x = 0.5 * (ALPINE_CENTER[0] + TAIGA_CENTER[0])
         at_z = 0.5 * (ALPINE_CENTER[1] + TAIGA_CENTER[1])
-        _, _, wa_at, wt_at, _ = biome_weights(at_x, at_z)
+        _, _, wa_at, wt_at, _, _ = biome_weights(at_x, at_z)
         self.assertGreater(wa_at, 0.20)
         self.assertGreater(wt_at, 0.20)
 
-        for x, z in [MESA_CENTER, (mp_x, mp_z), PRAIRIE_CENTER, VALLEY_CENTER, ALPINE_CENTER, (at_x, at_z), TAIGA_CENTER]:
-            wm, wv, wa, wt, wp = biome_weights(x, z)
-            self.assertAlmostEqual(float(wm + wv + wa + wt + wp), 1.0, places=5)
+        for x, z in [MESA_CENTER, (mp_x, mp_z), (md_x, md_z), PRAIRIE_CENTER, DWARVEN_CENTER, VALLEY_CENTER, ALPINE_CENTER, (at_x, at_z), TAIGA_CENTER]:
+            wm, wv, wa, wt, wp, wd = biome_weights(x, z)
+            self.assertAlmostEqual(float(wm + wv + wa + wt + wp + wd), 1.0, places=5)
 
     def test_bridges_keep_player_above_water(self) -> None:
         self.assertGreaterEqual(len(self.world.bridges), 3)
@@ -343,10 +357,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
                         stack.append(tgt)
             self.assertEqual(len(seen), 25)
 
-            # Deepest room is the Grand Sun Sanctum with rich ore deposits
+            # Deepest room is the Grand Sun Sanctum; Tomb contains zero ore deposits
             sanctums = [rm for rm in dungeon.rooms if rm.archetype == "sun_sanctum"]
             self.assertEqual(len(sanctums), 1)
-            self.assertGreaterEqual(len(dungeon.all_deposits), 25)
+            self.assertEqual(len(dungeon.all_deposits), 0)
 
             # Room physics/collision/door trigger adapter works cleanly
             rw = TombRoomWorldData(r0)
@@ -706,6 +720,76 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(expired), 1)
         self.assertEqual(len(prof.player_camps), 0)
 
+    def test_dwarven_mountains_miners_pickaxe_and_ore_cleanup(self) -> None:
+        # Pickaxe weapon is registered under MeleeWeapon
+        self.assertIn("pickaxe", WEAPON_CATALOG)
+        self.assertIsInstance(WEAPON_CATALOG["pickaxe"], Pickaxe)
+        self.assertIsInstance(WEAPON_CATALOG["pickaxe"], MeleeWeapon)
+
+        # DwarvenMiner is a Humanoid registered in MONSTER_TYPES
+        self.assertIn("dwarven_miner", MONSTER_TYPES)
+        self.assertTrue(issubclass(DwarvenMiner, Humanoid))
+        self.assertIn("dwarven", FAST_TRAVEL_SPOTS)
+
+        # Dwarven Mountains extends SW of Mesa while leaving outer SW/W/S space inside WORLD_BOUND
+        self.assertLess(DWARVEN_CENTER[0], MESA_CENTER[0] - 40.0)
+        self.assertLess(DWARVEN_CENTER[1], MESA_CENTER[1] - 40.0)
+        self.assertGreater(DWARVEN_CENTER[0], -WORLD_BOUND + 60.0)
+        self.assertGreater(DWARVEN_CENTER[1], -WORLD_BOUND + 60.0)
+
+        # Exactly three passive Dwarven Miners spawn in the Dwarven Mountains holding a Pickaxe
+        miners = [m for m in self.world.monsters if m.species_id == "dwarven_miner"]
+        self.assertEqual(len(miners), 3)
+        for miner in miners:
+            self.assertIsInstance(miner, DwarvenMiner)
+            self.assertIsInstance(miner, Humanoid)
+            self.assertEqual(miner.temperament, "passive")
+            self.assertIsInstance(miner.weapon, Pickaxe)
+            self.assertEqual(dominant_biome(miner.x, miner.z), "dwarven")
+            _, in_water = self.world.sample_ground(miner.x, miner.z)
+            self.assertFalse(in_water, f"DwarvenMiner {miner.id} spawned in water!")
+
+        # Zero ore deposits in Emerald Valley, Golden Prairie, or Sunken Sun Tomb
+        for dep in self.world.ore_deposits:
+            self.assertNotIn(dep.biome, ("valley", "prairie", "tomb"))
+            self.assertNotIn(dominant_biome(dep.x, dep.z), ("valley", "prairie"))
+
+        # Rich ore deposits exist in Dwarven Mountains
+        dwarven_ores = [d for d in self.world.ore_deposits if d.biome == "dwarven"]
+        self.assertGreaterEqual(len(dwarven_ores), 8)
+
+    def test_echoing_caverns_and_zombie_dwarf(self) -> None:
+        # ZombieDwarf is a Humanoid, always aggressive, wielding a Pickaxe
+        self.assertIn("zombie_dwarf", MONSTER_TYPES)
+        self.assertTrue(issubclass(ZombieDwarf, Humanoid))
+        zd = spawn_monster("zombie_dwarf", "zd_test", 0.0, 0.0, temperament="passive", seed=7)
+        self.assertIsInstance(zd, ZombieDwarf)
+        self.assertIsInstance(zd, Humanoid)
+        self.assertEqual(zd.temperament, "aggressive")  # forced always-aggressive
+        self.assertIsInstance(zd.weapon, Pickaxe)
+
+        # Ironpeak Minehead exterior portal triggers cleanly in Dwarven Mountains
+        cx, cz, _ = CAVERNS_EXTERIOR_PORTAL
+        self.assertTrue(self.world.is_near_caverns_entrance(cx, cz))
+        self.assertFalse(self.world.is_near_caverns_entrance(0.0, 0.0))
+
+        # Echoing Caverns is a 25-room dungeon with distinct tileset palettes, Compass Chest, zero ore, and Zombie Dwarves
+        caverns = TombDungeon.generate(num_rooms=25, seed=77, theme="echoing_caverns")
+        sun_tomb = TombDungeon.generate(num_rooms=25, seed=77, theme="sun_tomb")
+        self.assertEqual(len(caverns.rooms), 25)
+        self.assertEqual(caverns.theme, "echoing_caverns")
+        self.assertEqual(caverns.display_name, "Echoing Caverns")
+        self.assertEqual(len(caverns.all_deposits), 0)
+        self.assertIsNotNone(caverns.compass_room_id)
+        self.assertFalse(caverns.has_compass)
+        # Distinct cavern palette from the warm sandstone Sunken Sun Tomb
+        self.assertNotEqual(caverns.get_room(0).palette, sun_tomb.get_room(0).palette)
+
+        cavern_zds = [m for rm in caverns.rooms for m in rm.monsters if m.species_id == "zombie_dwarf"]
+        self.assertGreaterEqual(len(cavern_zds), 10)
+        for m in cavern_zds:
+            self.assertIsInstance(m, ZombieDwarf)
+            self.assertEqual(m.temperament, "aggressive")
 
 
 if __name__ == "__main__":

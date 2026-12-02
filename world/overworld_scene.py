@@ -17,6 +17,7 @@ from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
 from world.overworld_data import (
     ALPINE_CENTER,
+    DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
@@ -231,7 +232,7 @@ class WorldScene:
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                WM, WV, WA, WT, WP = biome_weights(X, Z)
+                WM, WV, WA, WT, WP, WD = biome_weights(X, Z)
 
                 p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
                 p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
@@ -254,6 +255,7 @@ class WorldScene:
                 cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
                 cell_wt = (0.25 * (WT[:-1, :-1] + WT[:-1, 1:] + WT[1:, :-1] + WT[1:, 1:])).reshape(-1)
                 cell_wp = (0.25 * (WP[:-1, :-1] + WP[:-1, 1:] + WP[1:, :-1] + WP[1:, 1:])).reshape(-1)
+                cell_wd = (0.25 * (WD[:-1, :-1] + WD[:-1, 1:] + WD[1:, :-1] + WD[1:, 1:])).reshape(-1)
                 cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
                 gi, gj = np.meshgrid(np.arange(sub_n - 1), np.arange(sub_n - 1))
@@ -264,6 +266,7 @@ class WorldScene:
                 wa = np.concatenate([cell_wa, cell_wa])
                 wt = np.concatenate([cell_wt, cell_wt])
                 wp = np.concatenate([cell_wp, cell_wp])
+                wd = np.concatenate([cell_wd, cell_wd])
                 wy = np.concatenate([cell_wy, cell_wy])
                 par = np.concatenate([parity, parity])
 
@@ -305,12 +308,20 @@ class WorldScene:
                 c_pra = np.where(grass_patch[:, None], c_pra_sage, c_pra_gold)
                 c_pra = np.where(shore[:, None], np.array([198.0, 178.0, 124.0]), c_pra)
 
+                # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
+                c_dwa_stone = np.where(par[:, None], np.array([122.0, 124.0, 132.0]), np.array([106.0, 110.0, 118.0]))
+                c_dwa_gravel = np.where(par[:, None], np.array([146.0, 126.0, 108.0]), np.array([132.0, 112.0, 96.0]))
+                c_dwa = np.where(grass_patch[:, None], c_dwa_gravel, c_dwa_stone)
+                c_dwa = np.where(steep[:, None], np.array([76.0, 80.0, 90.0]), c_dwa)
+                c_dwa = np.where((avg_y > 3.6)[:, None], np.array([156.0, 162.0, 172.0]), c_dwa)
+
                 tri_rgb = (
                     c_mesa * wm[:, None]
                     + c_val * wv[:, None]
                     + c_alp * wa[:, None]
                     + c_tai * wt[:, None]
                     + c_pra * wp[:, None]
+                    + c_dwa * wd[:, None]
                 ) / 255.0
 
                 verts_flat = tris.reshape(-1, 3)
@@ -346,7 +357,7 @@ class WorldScene:
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                _, _, WA, WT, _ = biome_weights(X, Z)
+                _, _, WA, WT, _, _ = biome_weights(X, Z)
                 WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
 
                 cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
@@ -1059,6 +1070,122 @@ class WorldScene:
                 continue
             self._add_broadleaf_tree(tx_p, tz_p, sc=float(rng.uniform(0.85, 1.45)), palette_idx=(0 if k % 2 == 0 else 3))
 
+        # =====================================================================
+        # 7. DWARVEN MOUNTAINS (Expansive SW Mountain Range ~2x Mesa size!)
+        # =====================================================================
+        dx, dz = DWARVEN_CENTER
+        # 7a. Ironpeak Minehead (carved granite cliff + heavy timber tunnel frame + lanterns)
+        mhx, mhz = dx - 8.5, dz - 3.5
+        mhy = float(sample_terrain_height(mhx, mhz))
+        mh_piv = Entity(parent=self._static_parent(mhx, mhz, emissive=False), position=(mhx, mhy, mhz), rotation_y=36.0)
+        mh_u = Entity(parent=self._static_parent(mhx, mhz, emissive=True), position=(mhx, mhy, mhz), rotation_y=36.0)
+        # Mountain cliff mound backing the mine portal
+        self._box((0.0, 2.3, -1.8), (7.6, 5.2, 4.4), (92, 96, 106), parent=mh_piv)
+        self._box((-3.2, 1.8, -0.4), (2.4, 3.8, 2.8), (80, 84, 94), rot_y=12, parent=mh_piv)
+        self._box((3.2, 1.8, -0.4), (2.4, 3.8, 2.8), (80, 84, 94), rot_y=-12, parent=mh_piv)
+        self._box((0.0, 5.0, -2.0), (5.4, 1.2, 3.4), (112, 116, 126), parent=mh_piv)
+        # Heavy oak mine-shaft timber frame
+        self._box((-1.55, 1.45, 0.55), (0.42, 2.95, 0.42), (108, 72, 44), parent=mh_piv)
+        self._box((1.55, 1.45, 0.55), (0.42, 2.95, 0.42), (108, 72, 44), parent=mh_piv)
+        self._box((0.0, 3.02, 0.55), (3.85, 0.44, 0.52), (124, 84, 52), parent=mh_piv)
+        # Recessed dark mine tunnel interior
+        self._box((0.0, 1.40, 0.30), (2.65, 2.75, 0.45), (18, 16, 22), parent=mh_u, emissive=True)
+        # Twin glowing brass mining lanterns hanging on the timber posts
+        for side in (-1.55, 1.55):
+            self._box((side, 2.35, 0.92), (0.28, 0.34, 0.28), (255, 212, 92), parent=mh_u, emissive=True)
+            self._box((side, 2.58, 0.92), (0.34, 0.10, 0.34), (72, 62, 54), parent=mh_piv)
+
+        # 7b. Wooden-Tie & Iron-Rail Minecart Tracks leading out from Ironpeak Minehead
+        def _add_rail_track(x0: float, z0: float, x1: float, z1: float, n_ties: int) -> None:
+            ang = math.degrees(math.atan2(x1 - x0, z1 - z0))
+            length = math.hypot(x1 - x0, z1 - z0)
+            seg_len = length / max(1, n_ties)
+            for ti in range(n_ties):
+                u = (ti + 0.5) / max(1, n_ties)
+                rx = x0 + (x1 - x0) * u
+                rz = z0 + (z1 - z0) * u
+                ry = float(sample_terrain_height(rx, rz))
+                tp = Entity(parent=self._static_parent(rx, rz, emissive=False), position=(rx, ry + 0.05, rz), rotation_y=ang)
+                # Wooden sleeper tie + twin iron rail segments
+                self._box((0.0, 0.0, 0.0), (1.18, 0.07, 0.20), (102, 68, 42), parent=tp)
+                self._box((-0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.08), (138, 146, 158), parent=tp)
+                self._box((0.40, 0.06, 0.0), (0.09, 0.07, seg_len + 0.08), (138, 146, 158), parent=tp)
+
+        _add_rail_track(dx - 6.8, dz - 2.2, dx + 12.5, dz - 7.5, 18)
+        _add_rail_track(dx + 2.0, dz - 4.6, dx + 5.8, dz + 7.2, 11)
+        _add_rail_track(dx - 6.0, dz - 6.0, dx - 16.5, dz - 16.0, 12)
+
+        # 7c. Blocky Iron Minecarts (loaded with glowing copper/gold/quartz ore chunks!)
+        def _add_minecart(mcx: float, mcz: float, rot_deg: float, ore_rgb: tuple[int, int, int]) -> None:
+            mcy = float(sample_terrain_height(mcx, mcz))
+            mp = Entity(parent=self._static_parent(mcx, mcz, emissive=False), position=(mcx, mcy + 0.10, mcz), rotation_y=rot_deg)
+            # Chassis + 4 iron wheels
+            self._box((0.0, 0.22, 0.0), (0.94, 0.14, 1.38), (62, 66, 76), parent=mp)
+            for wx_m in (-0.46, 0.46):
+                for wz_m in (-0.42, 0.42):
+                    self._box((wx_m, 0.16, wz_m), (0.12, 0.30, 0.30), (46, 50, 58), parent=mp)
+            # Riveted iron tub walls
+            self._box((0.0, 0.56, -0.68), (1.06, 0.62, 0.10), (88, 94, 108), parent=mp)
+            self._box((0.0, 0.56, 0.68), (1.06, 0.62, 0.10), (88, 94, 108), parent=mp)
+            self._box((-0.52, 0.56, 0.0), (0.10, 0.62, 1.44), (78, 84, 96), parent=mp)
+            self._box((0.52, 0.56, 0.0), (0.10, 0.62, 1.44), (78, 84, 96), parent=mp)
+            # Heaped rock & sparkling ore chunks inside the minecart
+            self._box((0.0, 0.62, 0.0), (0.86, 0.42, 1.18), (68, 70, 76), parent=mp)
+            self._box((-0.18, 0.88, 0.18), (0.34, 0.26, 0.34), ore_rgb, rot_y=24, parent=mp)
+            self._box((0.20, 0.86, -0.20), (0.30, 0.24, 0.32), ore_rgb, rot_y=-18, parent=mp)
+            self._box((0.02, 0.92, -0.02), (0.26, 0.22, 0.26), (112, 116, 126), rot_y=40, parent=mp)
+            self.data.add_collider(mcx, mcz, 0.82)
+
+        minecart_spots = [
+            (dx - 2.2, dz - 3.5, 106.0, (246, 198, 62)),   # Gold-laden cart near Minehead
+            (dx + 8.6, dz - 6.4, 106.0, (218, 128, 72)),   # Copper-laden cart in Rail Yard
+            (dx + 4.4, dz + 3.2, 18.0, (214, 224, 240)),   # Silver/Quartz cart on north spur
+            (dx - 11.8, dz - 11.5, 45.0, (192, 112, 238)), # Amethyst cart on SW spur
+            (dx + 16.5, dz + 11.5, -32.0, (246, 198, 62)), # Outpost gold cart toward Mesa pass
+        ]
+        for mcx, mcz, mrot, mrgb in minecart_spots:
+            _add_minecart(mcx, mcz, mrot, mrgb)
+
+        # 7d. Craggy Granite Boulders & Mountain Rocks across the expansive 2x-sized region
+        def _add_dwarven_boulder(bx_d: float, bz_d: float, sc: float, rot_deg: float, add_col: bool = False) -> None:
+            by_d = float(sample_terrain_height(bx_d, bz_d))
+            bp = Entity(parent=self._static_parent(bx_d, bz_d, emissive=False), position=(bx_d, by_d, bz_d), rotation_y=rot_deg)
+            c_dark = (82, 86, 96)
+            c_mid = (106, 110, 120)
+            c_light = (132, 136, 146)
+            self._box((0.0, 0.42 * sc, 0.0), (1.35 * sc, 0.88 * sc, 1.18 * sc), c_mid, parent=bp)
+            self._box((0.32 * sc, 0.72 * sc, -0.18 * sc), (0.78 * sc, 0.64 * sc, 0.74 * sc), c_light, rot_y=28, parent=bp)
+            self._box((-0.38 * sc, 0.30 * sc, 0.28 * sc), (0.70 * sc, 0.56 * sc, 0.66 * sc), c_dark, rot_y=-22, parent=bp)
+            if add_col:
+                self.data.add_collider(bx_d, bz_d, 0.72 * sc)
+
+        d_spawn = FAST_TRAVEL_SPOTS["dwarven"]
+        for k in range(65):
+            bx_d = dx + float(rng.uniform(-54.0, 52.0))
+            bz_d = dz + float(rng.uniform(-52.0, 50.0))
+            if (
+                math.hypot(bx_d - mhx, bz_d - mhz) < 7.5
+                or math.hypot(bx_d - d_spawn.x, bz_d - d_spawn.z) < 6.5
+                or math.hypot(bx_d - dx, bz_d - dz) < 5.5
+            ):
+                continue
+            # Keep boulders clear of the 5 minecarts
+            if any(math.hypot(bx_d - mcx, bz_d - mcz) < 3.6 for mcx, mcz, _, _ in minecart_spots):
+                continue
+            sc = float(rng.uniform(0.85, 2.35))
+            _add_dwarven_boulder(bx_d, bz_d, sc=sc, rot_deg=float(rng.uniform(0.0, 180.0)), add_col=(sc >= 1.35))
+
+        # Scattered smaller mountain rocks & ironstone scree clusters
+        for k in range(95):
+            rx_d = dx + float(rng.uniform(-58.0, 54.0))
+            rz_d = dz + float(rng.uniform(-56.0, 54.0))
+            if math.hypot(rx_d - mhx, rz_d - mhz) < 5.0:
+                continue
+            ry_d = float(sample_terrain_height(rx_d, rz_d))
+            rsc = float(rng.uniform(0.42, 0.95))
+            r_rgb = (96, 100, 110) if k % 3 == 0 else ((122, 116, 110) if k % 3 == 1 else (78, 82, 92))
+            self._box((rx_d, ry_d + 0.16 * rsc, rz_d), (0.68 * rsc, 0.36 * rsc, 0.56 * rsc), r_rgb, rot_y=float(rng.uniform(0, 180)))
+
         # Build all pre-existing world campfires registered in WorldData
         for idx, (fx, fy, fz) in enumerate(self.data.campfires):
             self._add_campfire(fx, fy, fz, phase=idx * 2.1)
@@ -1251,7 +1378,7 @@ class WorldScene:
                 under_batch.color = bot_c
 
         # 6. Enable & animate Snowflakes ONLY when in snowy biomes (Alpine Peaks or Boreal Taiga!)
-        _, _, wa_p, wt_p, _ = biome_weights(px, pz)
+        _, _, wa_p, wt_p, _, _ = biome_weights(px, pz)
         in_snow = (float(wa_p) + float(wt_p)) > 0.35
         _set_enabled(self._snow_root, in_snow)
         if in_snow:

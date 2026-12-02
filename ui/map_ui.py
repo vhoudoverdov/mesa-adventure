@@ -14,6 +14,7 @@ from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, Tomb
 from world.overworld_data import (
     ALPINE_CENTER,
     BIOME_DISPLAY_NAMES,
+    DWARVEN_CENTER,
     MESA_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
@@ -407,7 +408,8 @@ class TombBlockMiniMap:
 
         spec = dungeon.get_room(current_room_id)
         total = len(dungeon.rooms)
-        title_s = f"TOMB MAP ({dungeon.visited_count}/{total})  [M]"
+        prefix = "CAVERNS MAP" if dungeon.theme == "echoing_caverns" else "TOMB MAP"
+        title_s = f"{prefix} ({dungeon.visited_count}/{total})  [M]"
         if self._title.text != title_s:
             self._title.text = title_s
 
@@ -522,7 +524,7 @@ class FullMapOverlay:
         spec = dungeon.get_room(current_room_id)
         total = len(dungeon.rooms)
         has_compass = bool(dungeon.has_compass)
-        self.header.text = f"SUNKEN SUN TOMB — EXPLORED BLOCK MAP  ({dungeon.visited_count}/{total} CHAMBERS DISCOVERED)"
+        self.header.text = f"{dungeon.display_name.upper()} — EXPLORED BLOCK MAP  ({dungeon.visited_count}/{total} CHAMBERS DISCOVERED)"
         if has_compass:
             hdg = compass_dir(facing_deg)
             self.coord_line.text = (
@@ -619,24 +621,25 @@ class FullMapOverlay:
             )
         )
 
-        # Biome region markers
-        for bname, (bx, bz), bcol in (
-            ("RED-ROCK MESA", MESA_CENTER, (224, 118, 76)),
-            ("GOLDEN PRAIRIE", PRAIRIE_CENTER, (226, 202, 92)),
-            ("EMERALD VALLEY", VALLEY_CENTER, (74, 186, 108)),
-            ("ALPINE PEAKS", ALPINE_CENTER, (168, 218, 252)),
-            ("BOREAL TAIGA", TAIGA_CENTER, (132, 198, 212)),
+        # Biome region markers (Dwarven Mountains spans ~2x Mesa size!)
+        for bname, (bx, bz), bcol, bsc in (
+            ("RED-ROCK MESA", MESA_CENTER, (224, 118, 76), (0.14, 0.12)),
+            ("DWARVEN MOUNTAINS", DWARVEN_CENTER, (154, 160, 174), (0.20, 0.17)),
+            ("GOLDEN PRAIRIE", PRAIRIE_CENTER, (226, 202, 92), (0.15, 0.13)),
+            ("EMERALD VALLEY", VALLEY_CENTER, (74, 186, 108), (0.14, 0.12)),
+            ("ALPINE PEAKS", ALPINE_CENTER, (168, 218, 252), (0.14, 0.12)),
+            ("BOREAL TAIGA", TAIGA_CENTER, (132, 198, 212), (0.14, 0.12)),
         ):
             mx, my = w2m(bx, bz)
             self._content_entities.append(
                 _ui_layer(
-                    Entity(parent=self._content_holder, model="quad", position=(mx, my), scale=(0.14, 0.12), color=color.rgba32(bcol[0], bcol[1], bcol[2], 62)),
+                    Entity(parent=self._content_holder, model="quad", position=(mx, my), scale=bsc, color=color.rgba32(bcol[0], bcol[1], bcol[2], 62)),
                     54,
                 )
             )
             self._content_entities.append(
                 _ui_layer(
-                    Text(parent=self._content_holder, text=bname, origin=(0, 0), position=(mx, my - 0.042), scale=0.46, color=color.rgb32(*bcol), use_tags=False),
+                    Text(parent=self._content_holder, text=bname, origin=(0, 0), position=(mx, my - bsc[1] * 0.36), scale=0.45, color=color.rgb32(*bcol), use_tags=False),
                     58,
                 )
             )
@@ -702,7 +705,7 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
 
     h = sample_terrain_height(gx, gz)
     w = sample_water_level(gx, gz)
-    wm, wv, wa, wt, wp = biome_weights(gx, gz)
+    wm, wv, wa, wt, wp, wd = biome_weights(gx, gz)
 
     # Rich, readable biome map colors with subtle elevation relief shading
     shade = np.clip(0.84 + h * 0.028, 0.72, 1.20)
@@ -714,9 +717,9 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
     tai_r = np.where(tai_patch, 64.0, 210.0)
     tai_g = np.where(tai_patch, 124.0, 224.0)
     tai_b = np.where(tai_patch, 80.0, 234.0)
-    r = (wm * 212.0 + wv * 76.0 + wa * 204.0 + wt * tai_r + wp * 196.0) * shade
-    g = (wm * 116.0 + wv * 164.0 + wa * 222.0 + wt * tai_g + wp * 184.0) * shade
-    b = (wm * 72.0 + wv * 86.0 + wa * 242.0 + wt * tai_b + wp * 88.0) * shade
+    r = (wm * 212.0 + wv * 76.0 + wa * 204.0 + wt * tai_r + wp * 196.0 + wd * 124.0) * shade
+    g = (wm * 116.0 + wv * 164.0 + wa * 222.0 + wt * tai_g + wp * 184.0 + wd * 126.0) * shade
+    b = (wm * 72.0 + wv * 86.0 + wa * 242.0 + wt * tai_b + wp * 88.0 + wd * 136.0) * shade
 
     # Crisp shoreline sand rim & bright turquoise rivers/lakes
     in_water = h < (w - 0.04)

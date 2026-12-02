@@ -26,14 +26,18 @@ WATER_LEVEL_PRAIRIE = -0.52
 WATER_LEVEL_VALLEY = -0.38
 WATER_LEVEL_ALPINE = -0.35
 WATER_LEVEL_TAIGA = -0.36
+WATER_LEVEL_DWARVEN = -1.15
 
-# Biome anchor centers: Red-Rock Mesa sits out in the SW, separated from the three cooler
-# northern/eastern biomes (Emerald Valley, Alpine Peaks, Boreal Taiga) by the Golden Prairie!
+# Biome anchor centers:
+# - Red-Rock Mesa sits near the center-SW, extending SW into the expansive Dwarven Mountains
+#   (leaving outer SW/W/S space for future zones), and separated from the three cooler
+#   northern/eastern biomes (Emerald Valley, Alpine Peaks, Boreal Taiga) by the Golden Prairie!
 MESA_CENTER = (0.0, 2.0)
 PRAIRIE_CENTER = (42.0, 52.0)
 VALLEY_CENTER = (-8.0, 124.0)
 ALPINE_CENTER = (118.0, 108.0)
 TAIGA_CENTER = (126.0, 18.0)
+DWARVEN_CENTER = (-76.0, -72.0)
 
 
 @dataclass(frozen=True)
@@ -127,6 +131,15 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
         facing_deg=20.0,
         cam_yaw_deg=20.0,
     ),
+    "dwarven": FastTravelSpot(
+        key="6",
+        biome_id="dwarven",
+        label="Dwarven Mountains",
+        x=DWARVEN_CENTER[0] + 6.5,
+        z=DWARVEN_CENTER[1] + 9.0,
+        facing_deg=-145.0,
+        cam_yaw_deg=-145.0,
+    ),
 }
 
 BIOME_DISPLAY_NAMES: dict[str, str] = {
@@ -135,7 +148,9 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "valley": "EMERALD VALLEY",
     "alpine": "ALPINE PEAKS",
     "taiga": "BOREAL TAIGA",
+    "dwarven": "DWARVEN MOUNTAINS",
     "tomb": "SUNKEN SUN TOMB",
+    "echoing_caverns": "ECHOING CAVERNS",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
@@ -143,39 +158,48 @@ TOMB_EXTERIOR_CENTER = (12.5, 11.8)       # center of carved temple facade
 TOMB_EXTERIOR_PORTAL = (12.5, 9.2, 2.75)  # (x, z, trigger_radius) right in front of doorway steps
 TOMB_RETURN_SPAWN = (12.5, 7.6, 180.0)    # (x, z, facing_deg facing South out of the temple)
 
+# Echoing Caverns exterior minehead portal in Dwarven Mountains (Ironpeak Minehead facing NE)
+CAVERNS_EXTERIOR_CENTER = (DWARVEN_CENTER[0] - 8.5, DWARVEN_CENTER[1] - 3.5)
+CAVERNS_EXTERIOR_PORTAL = (DWARVEN_CENTER[0] - 6.8, DWARVEN_CENTER[1] - 1.5, 3.2)
+CAVERNS_RETURN_SPAWN = (DWARVEN_CENTER[0] - 5.2, DWARVEN_CENTER[1] + 0.5, 36.0)
+
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
-    """Smooth, wide-radius continuous biome weights (w_mesa, w_valley, w_alpine, w_taiga, w_prairie) summing to 1."""
+    """Smooth, wide-radius continuous biome weights (w_mesa, w_valley, w_alpine, w_taiga, w_prairie, w_dwarven) summing to 1."""
     mx, mz = MESA_CENTER
     vx, vz = VALLEY_CENTER
     ax, az = ALPINE_CENTER
     tx, tz = TAIGA_CENTER
     px, pz = PRAIRIE_CENTER
+    dx, dz = DWARVEN_CENTER
 
-    # Wide radii create smooth scenic transitions; Golden Prairie buffers Mesa from Valley/Alpine/Taiga!
+    # Wide radii create smooth scenic transitions; Dwarven Mountains spans ~2x the area of Mesa to the SW!
     d_mesa = ((x - mx) / 42.0) ** 2 + ((z - mz) / 42.0) ** 2
     d_valley = ((x - vx) / 52.0) ** 2 + ((z - vz) / 50.0) ** 2
     d_alpine = ((x - ax) / 50.0) ** 2 + ((z - az) / 50.0) ** 2
     d_taiga = ((x - tx) / 52.0) ** 2 + ((z - tz) / 52.0) ** 2
     d_prairie = ((x - px) / 56.0) ** 2 + ((z - pz) / 54.0) ** 2
+    d_dwarven = ((x - dx) / 62.0) ** 2 + ((z - dz) / 60.0) ** 2
 
     e_m = np.exp(-2.15 * d_mesa)
     e_v = np.exp(-2.15 * d_valley)
     e_a = np.exp(-2.15 * d_alpine)
     e_t = np.exp(-2.15 * d_taiga)
     e_p = np.exp(-2.00 * d_prairie)
-    tot = e_m + e_v + e_a + e_t + e_p + 1e-8
-    return e_m / tot, e_v / tot, e_a / tot, e_t / tot, e_p / tot
+    e_d = np.exp(-1.95 * d_dwarven)
+    tot = e_m + e_v + e_a + e_t + e_p + e_d + 1e-8
+    return e_m / tot, e_v / tot, e_a / tot, e_t / tot, e_p / tot, e_d / tot
 
 
 def dominant_biome(x: float, z: float) -> str:
-    wm, wv, wa, wt, wp = biome_weights(x, z)
+    wm, wv, wa, wt, wp, wd = biome_weights(x, z)
     best = max(
         (wm, "mesa"),
         (wv, "valley"),
         (wa, "alpine"),
         (wt, "taiga"),
         (wp, "prairie"),
+        (wd, "dwarven"),
         key=lambda pair: pair[0],
     )
     return best[1]
@@ -255,26 +279,45 @@ def _prairie_height(x, z):
     return swells + 0.24
 
 
+def _dwarven_height(x, z):
+    """Rugged granite mountain range SW of Red-Rock Mesa with stepped mining terraces and outer crags."""
+    dx, dz = DWARVEN_CENTER
+    lx = x - dx
+    lz = z - dz
+    r = np.hypot(lx, lz)
+    # Walkable terraced mining basin in the core, rising into craggy mountain ridges around the outer rim
+    basin_flatten = 1.0 - 0.72 * np.exp(-((r / 20.0) ** 2))
+    ridges = (
+        1.15 * np.sin(lx * 0.11 + 0.5) * np.cos(lz * 0.10 - 0.3)
+        + 0.62 * np.cos(lx * 0.23 - 0.9) * np.sin(lz * 0.21 + 0.7)
+    ) * basin_flatten
+    outer_crags = np.maximum(0.0, (r - 28.0) * 0.14) * (0.65 + 0.45 * np.sin(lx * 0.14 + lz * 0.12) ** 2)
+    raw = ridges + outer_crags + 0.78
+    return np.round(raw / 0.44) * 0.44
+
+
 def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
-    """Vectorized continuous terrain elevation across all five connected biomes and borderlands."""
-    wm, wv, wa, wt, wp = biome_weights(x, z)
+    """Vectorized continuous terrain elevation across all six connected biomes and borderlands."""
+    wm, wv, wa, wt, wp, wd = biome_weights(x, z)
     return (
         wm * _mesa_height(x, z)
         + wv * _valley_height(x, z)
         + wa * _alpine_height(x, z)
         + wt * _taiga_height(x, z)
         + wp * _prairie_height(x, z)
+        + wd * _dwarven_height(x, z)
     )
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
-    wm, wv, wa, wt, wp = biome_weights(x, z)
+    wm, wv, wa, wt, wp, wd = biome_weights(x, z)
     return (
         wm * WATER_LEVEL_MESA
         + wv * WATER_LEVEL_VALLEY
         + wa * WATER_LEVEL_ALPINE
         + wt * WATER_LEVEL_TAIGA
         + wp * WATER_LEVEL_PRAIRIE
+        + wd * WATER_LEVEL_DWARVEN
     )
 
 
@@ -392,23 +435,26 @@ class WorldData:
         self.colliders.append(CircleCollider(pcf_x, pcf_z, 0.62))
         self.landmarks.append(Landmark("prairie_wagon", "Pioneer's Rest (Covered Wagon)", "prairie", prx + 2.5, prz + 2.0, 4.6))
 
-        # 4. OVERWORLD ORE DEPOSITS (Copper, Silver, Gold, Quartz, Amethyst across all 5 biomes!)
+        # 3d. DWARVEN MOUNTAINS (Expansive SW mountain range ~2x Mesa size, inhabited by Dwarven Miners)
+        dx, dz = DWARVEN_CENTER
+        # Dwarven Minehead Timber Arch & Forge Hearth
+        self.colliders.append(CircleCollider(dx - 8.5, dz - 3.5, 2.2))
+        dcf_x, dcf_z = dx - 2.4, dz - 1.2
+        dcf_y = float(sample_terrain_height(dcf_x, dcf_z))
+        self.campfires.append((dcf_x, dcf_y, dcf_z))
+        self.colliders.append(CircleCollider(dcf_x, dcf_z, 0.65))
+        self.landmarks.append(Landmark("dwarven_minehead", "Ironpeak Minehead", "dwarven", dx - 8.5, dz - 3.5, 5.2))
+        self.landmarks.append(Landmark("dwarven_rail_yard", "Dwarven Rail Yard", "dwarven", dx + 10.0, dz - 6.5, 4.8))
+
+        # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         overworld_nodes = [
-            # Red-Rock Mesa (several easy-to-spot nodes near spawn, arch, camp & tomb approach)
+            # Red-Rock Mesa (near spawn, arch, camp & tomb approach)
             ("mesa_copper_1", "copper", "mesa", 5.6, -3.2, 1.02, 18.0),
             ("mesa_quartz_1", "quartz", "mesa", 8.8, 5.6, 1.00, -24.0),
             ("mesa_copper_2", "copper", "mesa", -7.2, 5.4, 1.08, 42.0),
             ("mesa_silver_1", "silver", "mesa", -5.2, 13.6, 1.04, -15.0),
             ("mesa_gold_1", "gold", "mesa", 16.8, 3.4, 1.05, 30.0),
             ("mesa_quartz_2", "quartz", "mesa", 4.6, 18.5, 1.10, 62.0),
-            # Foothill Borderlands
-            ("pass_copper_1", "copper", "mesa", -8.6, 39.5, 1.06, -35.0),
-            ("pass_silver_1", "silver", "alpine", 38.2, 31.5, 1.08, 20.0),
-            # Emerald Pine Valley
-            ("valley_copper_1", "copper", "valley", vx + 3.4, vz - 6.8, 1.04, 12.0),
-            ("valley_quartz_1", "quartz", "valley", vx + 5.6, vz + 2.8, 1.02, -40.0),
-            ("valley_silver_1", "silver", "valley", vx - 9.2, vz + 4.2, 1.08, 28.0),
-            ("valley_copper_2", "copper", "valley", vx + 10.4, vz + 9.2, 1.12, -18.0),
             # Alpine Snow Peaks
             ("alpine_quartz_1", "quartz", "alpine", ax - 8.4, az - 5.2, 1.06, 22.0),
             ("alpine_silver_1", "silver", "alpine", ax + 6.8, az - 4.4, 1.08, -26.0),
@@ -418,6 +464,17 @@ class WorldData:
             ("taiga_silver_1", "silver", "taiga", tx - 6.2, tz + 6.4, 1.06, 15.0),
             ("taiga_quartz_1", "quartz", "taiga", tx + 9.4, tz - 4.2, 1.08, -32.0),
             ("taiga_amethyst_1", "amethyst", "taiga", tx + 7.8, tz + 8.6, 1.04, 48.0),
+            # Dwarven Mountains (abundant veins across the expansive SW mining range!)
+            ("dwarven_copper_1", "copper", "dwarven", dx + 1.8, dz + 5.2, 1.12, 14.0),
+            ("dwarven_silver_1", "silver", "dwarven", dx - 5.2, dz + 7.4, 1.10, -28.0),
+            ("dwarven_gold_1", "gold", "dwarven", dx + 9.4, dz + 2.6, 1.14, 36.0),
+            ("dwarven_quartz_1", "quartz", "dwarven", dx - 12.6, dz + 1.8, 1.08, -18.0),
+            ("dwarven_gold_2", "gold", "dwarven", dx + 14.5, dz - 9.8, 1.16, 48.0),
+            ("dwarven_silver_2", "silver", "dwarven", dx - 16.5, dz - 10.4, 1.12, -42.0),
+            ("dwarven_amethyst_1", "amethyst", "dwarven", dx - 6.8, dz - 18.2, 1.15, 22.0),
+            ("dwarven_copper_2", "copper", "dwarven", dx + 22.0, dz + 16.5, 1.10, -12.0),
+            ("dwarven_sunstone_1", "sunstone", "dwarven", dx - 22.0, dz - 20.5, 1.18, 64.0),
+            ("dwarven_amethyst_2", "amethyst", "dwarven", dx + 6.0, dz - 24.0, 1.12, -35.0),
         ]
         for dep_id, dep_type, biome_id, ox, oz, sc, rot in overworld_nodes:
             oy = float(sample_terrain_height(ox, oz))
@@ -451,6 +508,10 @@ class WorldData:
             # Boreal Taiga (exactly two passive Bears)
             ("bear", "taiga_bear_1", tx - 5.5, tz + 1.5, "passive", 120.0, 501),
             ("bear", "taiga_bear_2", tx + 10.5, tz - 8.5, "passive", -60.0, 502),
+            # Dwarven Mountains (exactly three passive Dwarven Miners wielding Pickaxes)
+            ("dwarven_miner", "dwarven_miner_1", dx - 1.5, dz + 3.0, "passive", 140.0, 601),
+            ("dwarven_miner", "dwarven_miner_2", dx + 10.5, dz - 5.0, "passive", -45.0, 602),
+            ("dwarven_miner", "dwarven_miner_3", dx - 13.5, dz - 11.0, "passive", 55.0, 603),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
@@ -469,6 +530,11 @@ class WorldData:
 
     def is_near_tomb_entrance(self, px: float, pz: float) -> bool:
         ex, ez, er = TOMB_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_caverns_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = CAVERNS_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 

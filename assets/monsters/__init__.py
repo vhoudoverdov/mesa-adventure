@@ -10,10 +10,12 @@ from __future__ import annotations
 from assets.monsters.badger import Badger
 from assets.monsters.base import Aquatic, Beast, Humanoid, Monster, Undead
 from assets.monsters.bear import Bear
+from assets.monsters.dwarven_miner import DwarvenMiner
 from assets.monsters.loot_chest import LootChest, LootDropItem
 from assets.monsters.mage import Mage
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.zombie import Zombie
+from assets.monsters.zombie_dwarf import ZombieDwarf
 
 MONSTER_TYPES: dict[str, type[Monster]] = {
     "skeleton": Skeleton,
@@ -21,6 +23,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "mage": Mage,
     "badger": Badger,
     "bear": Bear,
+    "dwarven_miner": DwarvenMiner,
+    "zombie_dwarf": ZombieDwarf,
     "loot_chest": LootChest,
 }
 
@@ -59,6 +63,8 @@ __all__ = [
     "Mage",
     "Badger",
     "Bear",
+    "DwarvenMiner",
+    "ZombieDwarf",
     "LootChest",
     "LootDropItem",
     "MONSTER_TYPES",
