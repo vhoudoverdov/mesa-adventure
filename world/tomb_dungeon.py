@@ -46,6 +46,14 @@ _TOMB_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[in
     ((94, 70, 54),  (124, 92, 66),  (150, 112, 78)),  # deep bronze crypt sandstone
 )
 
+# Cool subterranean slate, damp basalt, and crystal-shale palettes for the Echoing Caverns
+_CAVERN_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((50, 58, 72),  (74, 84, 102),  (98, 112, 134)),   # deep iron-slate cavern
+    ((44, 60, 68),  (66, 88, 98),   (90, 118, 130)),   # damp glacial shale
+    ((54, 54, 68),  (78, 80, 98),   (104, 108, 128)),  # dark granite mine drift
+    ((46, 62, 62),  (68, 90, 88),   (92, 118, 114)),   # mossy subterranean basalt
+)
+
 _ARCHETYPES: tuple[str, ...] = (
     "pillared_hall",
     "sunken_mosaic",
@@ -108,10 +116,55 @@ _TITLE_PARTS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+_CAVERN_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Echoing Mine Shaft",),
+    "sun_sanctum": ("Heart of the Echoing Deep",),
+    "pillared_hall": (
+        "Timber-Braced Gallery",
+        "Hall of Iron Props",
+        "Echoing Mine Drift",
+        "Deep Shaft Colonnade",
+        "Sunken Haulage Tunnel",
+        "Shored Granite Passage",
+    ),
+    "sunken_mosaic": (
+        "Runed Forge Floor",
+        "Dwarven Rail Crossing",
+        "Basalt Mosaic Vault",
+        "Sunken Anvil Court",
+        "Deep Seam Intersection",
+        "Iron-Flagged Rotunda",
+    ),
+    "obelisk_chamber": (
+        "Luminous Crystal Spire",
+        "Blue-Crystal Cavern",
+        "Glowing Geode Chamber",
+        "Echoing Quartz Monolith",
+        "Shard Pillar Hollow",
+        "Azure Seam Sanctuary",
+    ),
+    "catacomb_vault": (
+        "Forgotten Miners' Crypt",
+        "Collapsed Tool Vault",
+        "Deep Ore-Cart Chamber",
+        "Silent Smelter Vault",
+        "Sealed Dwarven Store",
+        "Crumbling Pickaxe Crypt",
+    ),
+    "oasis_grotto": (
+        "Subterranean Crystal Pool",
+        "Echoing Underground Spring",
+        "Mossy Cavern Grotto",
+        "Cold Sump Cistern",
+        "Dripping Basalt Basin",
+        "Deep Aquifer Hollow",
+    ),
+}
+
 
 @dataclass
 class TombRoomSpec:
-    """Complete architectural blueprint for one room in the 25-room Sunken Sun Tomb."""
+    """Complete architectural blueprint for one room in a 25-room dungeon."""
 
     room_id: int
     grid_x: int
@@ -133,6 +186,7 @@ class TombRoomSpec:
     monsters: list[Monster] = field(default_factory=list)
     return_portal_pos: tuple[float, float] | None = None
     visited: bool = False
+    theme: str = "sun_tomb"
 
     def door_world_pos(self, direction: str) -> tuple[float, float]:
         """Return the floor center (x, z) directly in front of the requested wall doorway."""
@@ -174,14 +228,25 @@ def _is_clear_of_doors(x: float, z: float, spec_hx: float, spec_hz: float, doors
 
 
 class TombDungeon:
-    """Connected roguelike dungeon of 25 themed tomb rooms with 1-4 bidirectional doors each."""
+    """Connected roguelike dungeon of 25 themed rooms (Sunken Sun Tomb or Echoing Caverns)."""
 
-    def __init__(self, rooms: list[TombRoomSpec], seed: int, compass_room_id: int | None = None) -> None:
+    def __init__(
+        self,
+        rooms: list[TombRoomSpec],
+        seed: int,
+        compass_room_id: int | None = None,
+        theme: str = "sun_tomb",
+    ) -> None:
         self.rooms: list[TombRoomSpec] = rooms
         self.seed: int = seed
+        self.theme: str = theme
         self.compass_room_id: int | None = compass_room_id
         self.has_compass: bool = False
         self._by_grid: dict[tuple[int, int], TombRoomSpec] = {(r.grid_x, r.grid_z): r for r in rooms}
+
+    @property
+    def display_name(self) -> str:
+        return "Echoing Caverns" if self.theme == "echoing_caverns" else "Sunken Sun Tomb"
 
     def obtain_compass(self) -> bool:
         """Unlock the per-dungeon Tomb Compass (resets whenever a new TombDungeon is generated)."""
@@ -211,7 +276,7 @@ class TombDungeon:
         return sum(1 for rm in self.rooms if rm.visited)
 
     @classmethod
-    def generate(cls, num_rooms: int = 25, seed: int | None = None) -> TombDungeon:
+    def generate(cls, num_rooms: int = 25, seed: int | None = None, theme: str = "sun_tomb") -> TombDungeon:
         """Procedurally generate a 2D grid-embedded connected dungeon of `num_rooms` (default 25) rooms.
 
         Every doorway strictly connects two spatially adjacent grid blocks `(gx, gz) + DIR_OFFSETS[d]`,
@@ -323,10 +388,12 @@ class TombDungeon:
                 center_feat = center_map[archetype]
                 puzzle_slot = rng.choice(_PUZZLE_SLOTS)
 
-            base_name = rng.choice(_TITLE_PARTS[archetype])
+            title_table = _CAVERN_TITLE_PARTS if theme == "echoing_caverns" else _TITLE_PARTS
+            palette_table = _CAVERN_PALETTES if theme == "echoing_caverns" else _TOMB_PALETTES
+            base_name = rng.choice(title_table[archetype])
             name_counts[base_name] = name_counts.get(base_name, 0) + 1
             title = base_name if name_counts[base_name] == 1 else f"{base_name} {name_counts[base_name]}"
-            palette = _TOMB_PALETTES[rid % len(_TOMB_PALETTES)]
+            palette = palette_table[rid % len(palette_table)]
 
             # Symmetrical fluted sandstone pillars safely clear of all door walkways
             pillars: list[tuple[float, float]] = []
@@ -363,7 +430,7 @@ class TombDungeon:
                     if _is_clear_of_doors(bx, bz, hx, hz, rm_doors, clearance=3.0):
                         braziers.append((round(bx, 2), round(bz, 2)))
 
-            # Corner ore deposits (1-3 per room; deeper rooms favor Gold & Ancient Sunstone!)
+            # No ore deposits inside the Sunken Sun Tomb (mining veins live in rocky overworld biomes!)
             corner_slots = [
                 (-hx + 2.2, -hz + 2.2),
                 (hx - 2.2, -hz + 2.2),
@@ -371,36 +438,11 @@ class TombDungeon:
                 (hx - 2.2, hz - 2.2),
             ]
             rng.shuffle(corner_slots)
-            n_ore = 3 if archetype == "sun_sanctum" else (2 if len(rm_doors) <= 2 else rng.choice((1, 2)))
             ore_list: list[OreDeposit] = []
-            for k in range(min(n_ore, len(corner_slots))):
-                ox, oz = corner_slots[k]
-                if not _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.2):
-                    continue
-                if archetype == "sun_sanctum":
-                    dep_type = ("sunstone", "gold", "sunstone")[k % 3]
-                elif depth >= 4:
-                    dep_type = rng.choices(["gold", "sunstone", "silver", "quartz"], weights=[38, 28, 20, 14], k=1)[0]
-                elif depth >= 2:
-                    dep_type = rng.choices(["gold", "silver", "quartz", "copper", "sunstone"], weights=[30, 28, 22, 10, 10], k=1)[0]
-                else:
-                    dep_type = rng.choices(["copper", "quartz", "silver", "gold"], weights=[30, 30, 24, 16], k=1)[0]
-                ore_list.append(
-                    OreDeposit(
-                        id=f"tomb_r{rid:02d}_ore_{k}",
-                        deposit_type=dep_type,
-                        biome="tomb",
-                        x=round(ox, 2),
-                        y=0.0,
-                        z=round(oz, 2),
-                        scale=round(rng.uniform(0.95, 1.14), 2),
-                        rot_deg=round(rng.uniform(-45.0, 45.0), 1),
-                    )
-                )
 
-            # Decorative weathered stone rubble in unused corners
+            # Decorative weathered stone rubble in 2 room corners
             rubble: list[tuple[float, float, float, float]] = []
-            for ox, oz in corner_slots[n_ore:]:
+            for ox, oz in corner_slots[:2]:
                 if _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.0):
                     rubble.append((round(ox, 2), round(oz, 2), round(rng.uniform(0.62, 0.88), 2), round(rng.uniform(-40, 40), 1)))
 
@@ -425,19 +467,23 @@ class TombDungeon:
                     mx, mz = spawn_slots[m_i]
                     if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
                         continue
-                    temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
-                    if archetype == "sun_sanctum":
-                        sp_id = "mage" if m_i == 0 else "zombie"
-                    elif archetype in ("obelisk_chamber", "sunken_mosaic"):
-                        sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.25, 0.45], k=1)[0]
-                    elif archetype in ("catacomb_vault", "oasis_grotto"):
-                        sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.50, 0.20], k=1)[0]
+                    if theme == "echoing_caverns":
+                        sp_id = "zombie_dwarf"
+                        temp = "aggressive"
                     else:
-                        sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.40, 0.35, 0.25], k=1)[0]
+                        temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
+                        if archetype == "sun_sanctum":
+                            sp_id = "mage" if m_i == 0 else "zombie"
+                        elif archetype in ("obelisk_chamber", "sunken_mosaic"):
+                            sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.25, 0.45], k=1)[0]
+                        elif archetype in ("catacomb_vault", "oasis_grotto"):
+                            sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.50, 0.20], k=1)[0]
+                        else:
+                            sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.40, 0.35, 0.25], k=1)[0]
                     rm_monsters.append(
                         spawn_monster(
                             species_id=sp_id,
-                            monster_id=f"tomb_r{rid:02d}_{sp_id}_{m_i}",
+                            monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
                             x=round(mx, 2),
                             z=round(mz, 2),
                             y=0.0,
@@ -503,6 +549,7 @@ class TombDungeon:
                     grid_z=gz,
                     name=title,
                     archetype=archetype,
+                    theme=theme,
                     depth=depth,
                     half_x=hx,
                     half_z=hz,
@@ -562,7 +609,7 @@ class TombDungeon:
                 )
             )
 
-        return cls(rooms=rooms, seed=seed, compass_room_id=compass_room_id)
+        return cls(rooms=rooms, seed=seed, compass_room_id=compass_room_id, theme=theme)
 
 
 class TombRoomWorldData:

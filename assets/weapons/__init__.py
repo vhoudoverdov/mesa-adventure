@@ -3,6 +3,7 @@ from assets.weapons.base import (
     WEAPON_CATALOG,
     MagicWeapon,
     MeleeWeapon,
+    Pickaxe,
     RangedWeapon,
     Shield,
     ShortSword,
@@ -17,6 +18,7 @@ __all__ = [
     "MagicWeapon",
     "ShortSword",
     "Trident",
+    "Pickaxe",
     "Shield",
     "WEAPON_CATALOG",
 ]

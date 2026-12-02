@@ -231,6 +231,46 @@ class Trident(MeleeWeapon):
         return 3.8
 
 
+class Pickaxe(MeleeWeapon):
+    """Heavy iron-headed miner's pickaxe: sturdy swing for cracking stone and self-defense."""
+
+    @property
+    def id(self) -> str:
+        return "pickaxe"
+
+    @property
+    def name(self) -> str:
+        return "Pickaxe"
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 4
+
+    @property
+    def reach(self) -> float:
+        return 2.55
+
+    @property
+    def arc_half_deg(self) -> float:
+        return 72.0
+
+    @property
+    def swing_duration(self) -> float:
+        return 0.32
+
+    @property
+    def cooldown(self) -> float:
+        return 0.56
+
+    @property
+    def knockback(self) -> float:
+        return 3.6
+
+
 @dataclass(frozen=True)
 class Shield:
     """Defensive off-hand shield that reduces incoming frontal physical damage."""
@@ -243,4 +283,5 @@ class Shield:
 WEAPON_CATALOG: dict[str, Weapon] = {
     "short_sword": ShortSword(),
     "trident": Trident(),
+    "pickaxe": Pickaxe(),
 }

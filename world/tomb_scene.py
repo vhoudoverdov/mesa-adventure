@@ -61,6 +61,11 @@ class TombScene:
 
         self.load_room(0)
 
+    def set_dungeon(self, dungeon: TombDungeon) -> None:
+        """Swap the active 25-room dungeon instance (e.g., Sunken Sun Tomb vs. Echoing Caverns)."""
+        self.dungeon = dungeon
+        self.load_room(0)
+
     def load_room(self, room_id: int) -> TombRoomWorldData:
         """Unload previous room geometry and build the batched 3D scene for `room_id`."""
         if self._room_root is not None:
@@ -113,16 +118,20 @@ class TombScene:
 
     def _build_room_geometry(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
         hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
+        is_cavern = spec.theme == "echoing_caverns"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
-            min(255, sand_warm[0] + 24),
-            min(255, sand_warm[1] + 22),
-            min(255, sand_warm[2] + 14),
+            min(255, sand_warm[0] + (16 if is_cavern else 24)),
+            min(255, sand_warm[1] + (20 if is_cavern else 22)),
+            min(255, sand_warm[2] + (28 if is_cavern else 14)),
         )
-        gold_inlay = (228, 178, 62)
+        gold_inlay = (88, 224, 244) if is_cavern else (228, 178, 62)
+        timber_dark = (88, 62, 42)
+        timber_mid = (114, 78, 50)
 
-        # 1. Stone floor slab + carved checkerboard flagstones
-        self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), (82, 60, 44))
+        # 1. Stone floor slab + carved checkerboard flagstones (damp basalt slate for Caverns, sandstone for Tomb)
+        floor_base = (34, 40, 50) if is_cavern else (82, 60, 44)
+        self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
         nx = int(math.floor(hx / 2.1))
         nz = int(math.floor(hz / 2.1))
         for ix in range(-nx, nx + 1):
@@ -177,23 +186,28 @@ class TombScene:
                 and target_id >= 0
                 and self.dungeon.get_room(target_id).archetype == "sun_sanctum"
             )
-            portal_rgb = (255, 208, 132) if is_exit else ((112, 74, 28) if is_sanctum else (24, 18, 22))
-            glyph_rgb = (255, 224, 108) if (is_exit or is_sanctum) else (106, 226, 198)
+            portal_rgb = (
+                ((168, 218, 246) if is_cavern else (255, 208, 132))
+                if is_exit
+                else (((52, 96, 128) if is_cavern else (112, 74, 28)) if is_sanctum else ((14, 18, 26) if is_cavern else (24, 18, 22)))
+            )
+            glyph_rgb = (118, 242, 255) if is_cavern else ((255, 224, 108) if (is_exit or is_sanctum) else (106, 226, 198))
+            frame_rgb = timber_mid if is_cavern else sand_trim
 
             inward = -sign
             frame_c = sign * (hz - 0.12) if is_ns else sign * (hx - 0.12)
             portal_c = sign * (hz + 0.82) if is_ns else sign * (hx + 0.82)
             if is_ns:
                 self._box(unlit_b, (0.0, door_h * 0.5, portal_c), (door_w, door_h, 0.24), portal_rgb, emissive=True)
-                self._box(lit_b, (-1.68, door_h * 0.5, frame_c), (0.58, door_h, 0.84), sand_trim)
-                self._box(lit_b, (1.68, door_h * 0.5, frame_c), (0.58, door_h, 0.84), sand_trim)
-                self._box(lit_b, (0.0, door_h + 0.30, frame_c), (4.1, 0.62, 0.96), sand_trim)
+                self._box(lit_b, (-1.68, door_h * 0.5, frame_c), (0.58, door_h, 0.84), frame_rgb)
+                self._box(lit_b, (1.68, door_h * 0.5, frame_c), (0.58, door_h, 0.84), frame_rgb)
+                self._box(lit_b, (0.0, door_h + 0.30, frame_c), (4.1, 0.62, 0.96), frame_rgb)
                 self._box(unlit_b, (0.0, door_h + 0.86, frame_c + inward * 0.12), (0.86, 0.42, 0.24), glyph_rgb, emissive=True)
             else:
                 self._box(unlit_b, (portal_c, door_h * 0.5, 0.0), (0.24, door_h, door_w), portal_rgb, emissive=True)
-                self._box(lit_b, (frame_c, door_h * 0.5, -1.68), (0.84, door_h, 0.58), sand_trim)
-                self._box(lit_b, (frame_c, door_h * 0.5, 1.68), (0.84, door_h, 0.58), sand_trim)
-                self._box(lit_b, (frame_c, door_h + 0.30, 0.0), (0.96, 0.62, 4.1), sand_trim)
+                self._box(lit_b, (frame_c, door_h * 0.5, -1.68), (0.84, door_h, 0.58), frame_rgb)
+                self._box(lit_b, (frame_c, door_h * 0.5, 1.68), (0.84, door_h, 0.58), frame_rgb)
+                self._box(lit_b, (frame_c, door_h + 0.30, 0.0), (0.96, 0.62, 4.1), frame_rgb)
                 self._box(unlit_b, (frame_c + inward * 0.12, door_h + 0.86, 0.0), (0.24, 0.42, 0.86), glyph_rgb, emissive=True)
 
         for d in ("N", "S", "E", "W"):
@@ -206,36 +220,50 @@ class TombScene:
             self._box(lit_b, (0.0, band_y, hz - 0.08), (hx * 2.0, 0.32, 0.24), col)
             self._box(lit_b, (0.0, band_y, -hz + 0.08), (hx * 2.0, 0.32, 0.24), col)
 
-        # Ceiling slab & massive carved transverse stone beams
-        self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), (58, 44, 34))
+        # Ceiling slab & massive transverse beams (timber mine beams in Caverns, stone beams in Tomb)
+        ceil_rgb = (28, 34, 44) if is_cavern else (58, 44, 34)
+        beam_rgb = timber_dark if is_cavern else sand_dark
+        self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
         for bz in (-hz * 0.55, 0.0, hz * 0.55):
-            self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), sand_dark)
+            self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
 
-        # 3. Fluted Sandstone Pillars + Animated Torch Sconces
+        # 3. Pillars (Timber-Braced Iron Mine Supports in Caverns vs. Fluted Sandstone Pillars in Tomb) + Sconces
+        flame_outer_rgb = (78, 212, 248) if is_cavern else (255, 144, 42)
+        flame_inner_rgb = (196, 250, 255) if is_cavern else (255, 236, 134)
         for idx, (px, pz) in enumerate(spec.pillar_coords):
-            self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), sand_dark)
-            self._box(lit_b, (px, 0.78, pz), (1.38, 0.24, 1.38), sand_trim)
-            self._box(lit_b, (px, cy * 0.52, pz), (1.08, cy - 1.35, 1.08), sand_warm)
-            self._box(lit_b, (px, cy - 1.05, pz), (1.24, 0.22, 1.24), gold_inlay)
-            self._box(lit_b, (px, cy - 0.45, pz), (1.60, 0.58, 1.60), sand_dark)
+            if is_cavern:
+                self._box(lit_b, (px, 0.34, pz), (1.56, 0.68, 1.56), (48, 54, 66))
+                self._box(lit_b, (px, cy * 0.52, pz), (0.96, cy - 1.25, 0.96), timber_mid)
+                self._box(lit_b, (px, cy * 0.38, pz), (1.14, 0.24, 1.14), (72, 78, 92))
+                self._box(lit_b, (px, cy - 1.05, pz), (1.18, 0.24, 1.18), (72, 78, 92))
+                self._box(lit_b, (px, cy - 0.45, pz), (1.52, 0.58, 1.52), timber_dark)
+                # Glowing crystal cluster jutting from base of mine support
+                self._box(unlit_b, (px + (0.68 if px < 0 else -0.68), 0.78, pz + 0.34), (0.28, 0.66, 0.28), (82, 216, 246), rot=(14, 24, -12), emissive=True)
+            else:
+                self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), sand_dark)
+                self._box(lit_b, (px, 0.78, pz), (1.38, 0.24, 1.38), sand_trim)
+                self._box(lit_b, (px, cy * 0.52, pz), (1.08, cy - 1.35, 1.08), sand_warm)
+                self._box(lit_b, (px, cy - 1.05, pz), (1.24, 0.22, 1.24), gold_inlay)
+                self._box(lit_b, (px, cy - 0.45, pz), (1.60, 0.58, 1.60), sand_dark)
 
-            # Wall-mounted torch sconce facing inward toward room center
+            # Wall-mounted sconce facing inward toward room center
             inward = 0.70 if px < 0 else -0.70
             tx = px + inward
             ty = 2.65
             self._box(lit_b, (px + inward * 0.58, ty - 0.14, pz), (0.44, 0.12, 0.14), (62, 66, 74))
-            self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), (112, 72, 42))
-            outer = self._box(self._room_root, (tx, ty + 0.34, pz), (0.26, 0.42, 0.26), (255, 144, 42), emissive=True)
-            inner = self._box(self._room_root, (tx, ty + 0.38, pz), (0.14, 0.28, 0.14), (255, 236, 134), emissive=True)
+            self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), (86, 94, 108) if is_cavern else (112, 72, 42))
+            outer = self._box(self._room_root, (tx, ty + 0.34, pz), (0.26, 0.42, 0.26), flame_outer_rgb, emissive=True)
+            inner = self._box(self._room_root, (tx, ty + 0.38, pz), (0.14, 0.28, 0.14), flame_inner_rgb, emissive=True)
             self._torch_flames.append((outer, inner, idx * 1.45))
 
-        # 4. Flickering Floor Braziers
+        # 4. Flickering Floor Braziers (Iron Cavern Braziers vs. Desert Sandstone Braziers)
+        ember_rgb = (54, 186, 224) if is_cavern else (218, 84, 34)
         for idx, (bx, bz) in enumerate(spec.brazier_coords):
-            self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), sand_dark)
-            self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), (76, 62, 52))
-            self._box(unlit_b, (bx, 1.30, bz), (0.62, 0.12, 0.62), (218, 84, 34), emissive=True)
-            outer = self._box(self._room_root, (bx, 1.56, bz), (0.40, 0.54, 0.40), (255, 136, 38), emissive=True)
-            inner = self._box(self._room_root, (bx, 1.64, bz), (0.22, 0.36, 0.22), (255, 234, 128), emissive=True)
+            self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), (56, 62, 74) if is_cavern else sand_dark)
+            self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), (72, 78, 92) if is_cavern else (76, 62, 52))
+            self._box(unlit_b, (bx, 1.30, bz), (0.62, 0.12, 0.62), ember_rgb, emissive=True)
+            outer = self._box(self._room_root, (bx, 1.56, bz), (0.40, 0.54, 0.40), flame_outer_rgb, emissive=True)
+            inner = self._box(self._room_root, (bx, 1.64, bz), (0.22, 0.36, 0.22), flame_inner_rgb, emissive=True)
             self._torch_flames.append((outer, inner, 8.0 + idx * 1.7))
 
         # 5. Archetype-Specific Centerpiece Architecture + Return Portal (in final Sanctum!)
@@ -372,17 +400,26 @@ class TombScene:
         if not self.root.enabled:
             return
 
-        # Moody Indiana Jones flickering warm torch key light (keeps all lit entities warm & rich at 60 FPS!)
+        # Moody subterranean lighting (cool crystal-teal for Echoing Caverns, warm torchlight for Sunken Sun Tomb)
         torch_pulse = 0.93 + 0.07 * math.sin(time_s * 9.2) + 0.04 * math.cos(time_s * 14.5)
         sun_light.position = Vec3(2.5, 6.2, 4.5)
         sun_light.look_at(Vec3(0.0, 0.0, 0.0))
-        sun_light.color = color.rgb32(
-            min(255, int(232 * torch_pulse)),
-            min(255, int(162 * torch_pulse)),
-            min(255, int(98 * torch_pulse)),
-        )
-        ambient_light.color = color.rgb32(72, 54, 42)
-        scene.fog_color = color.rgb32(18, 12, 12)
+        if self.dungeon.theme == "echoing_caverns":
+            sun_light.color = color.rgb32(
+                min(255, int(146 * torch_pulse)),
+                min(255, int(202 * torch_pulse)),
+                min(255, int(238 * torch_pulse)),
+            )
+            ambient_light.color = color.rgb32(52, 66, 86)
+            scene.fog_color = color.rgb32(10, 14, 22)
+        else:
+            sun_light.color = color.rgb32(
+                min(255, int(232 * torch_pulse)),
+                min(255, int(162 * torch_pulse)),
+                min(255, int(98 * torch_pulse)),
+            )
+            ambient_light.color = color.rgb32(72, 54, 42)
+            scene.fog_color = color.rgb32(18, 12, 12)
         scene.fog_density = (16.0, 44.0)
 
         for outer, inner, ph in self._torch_flames:
