@@ -2015,6 +2015,413 @@ class ZombieDwarfVisual:
         self.label_text.position = (ux, uy + 0.024)
 
 
+class PenguinVisual:
+    """Small, cute blocky Alpine Peaks penguin with tuxedo plumage, orange beak, and side-to-side waddle."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        self.shadow = Entity(
+            parent=world_parent,
+            model="quad",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            rotation_x=90,
+            scale=(0.48, 0.48, 1.0),
+            color=color.rgba32(10, 14, 24, 74),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+
+        black = (28, 32, 42)
+        white = (242, 246, 252)
+        orange = (246, 152, 42)
+        cheek_gold = (252, 206, 94)
+
+        def part(pos, sc, rgb=black, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Little webbed orange feet
+        self.foot_l = part((-0.11, 0.04, 0.06), (0.12, 0.07, 0.18), orange)
+        self.foot_r = part((0.11, 0.04, 0.06), (0.12, 0.07, 0.18), orange)
+
+        # Plump tuxedo body + snow-white belly + cute tail nub
+        part((0.0, 0.34, 0.0), (0.38, 0.48, 0.32), black)
+        part((0.0, 0.32, 0.14), (0.28, 0.40, 0.08), white)
+        part((0.0, 0.14, -0.18), (0.14, 0.10, 0.12), black, rot=(-20, 0, 0))
+
+        # Flapping side flippers
+        self.flipper_l = Entity(parent=self.body_pivot, position=(-0.21, 0.46, 0.0))
+        part((-0.03, -0.14, 0.0), (0.07, 0.30, 0.14), black, par=self.flipper_l, rot=(0, 0, 12))
+        self.flipper_r = Entity(parent=self.body_pivot, position=(0.21, 0.46, 0.0))
+        part((0.03, -0.14, 0.0), (0.07, 0.30, 0.14), black, par=self.flipper_r, rot=(0, 0, -12))
+
+        # Round penguin head + golden cheek accents + orange beak + bright eyes
+        part((0.0, 0.68, 0.01), (0.30, 0.26, 0.28), black)
+        part((-0.14, 0.63, 0.08), (0.05, 0.09, 0.09), cheek_gold)
+        part((0.14, 0.63, 0.08), (0.05, 0.09, 0.09), cheek_gold)
+        part((0.0, 0.64, 0.19), (0.10, 0.07, 0.14), orange)
+        part((-0.08, 0.71, 0.155), (0.05, 0.05, 0.03), white, emissive=True)
+        part((0.08, 0.71, 0.155), (0.05, 0.05, 0.03), white, emissive=True)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (52.0 * 52.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 130, 118)
+            for ent, _ in self._tint_parts:
+                ent.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for ent, orig_rgb in self._tint_parts:
+                ent.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.40)
+            self.body_pivot.rotation_x = -88.0 * fall
+            self.body_pivot.y = -0.18 * fall
+            return
+
+        speed_ratio = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        if speed_ratio > 0.05:
+            waddle = math.sin(m.walk_phase * 1.35)
+            self.body_pivot.rotation_z = waddle * 11.0 * speed_ratio
+            self.body_pivot.y = abs(waddle) * 0.045 * speed_ratio
+            self.flipper_l.rotation_z = 12.0 + abs(waddle) * 20.0
+            self.flipper_r.rotation_z = -12.0 - abs(waddle) * 20.0
+        else:
+            self.body_pivot.rotation_z = 0.0
+            self.body_pivot.y = 0.0
+            idle_f = math.sin(time_s * 2.6 + m.home_x) * 4.0
+            self.flipper_l.rotation_z = 8.0 + idle_f
+            self.flipper_r.rotation_z = -8.0 - idle_f
+
+
+class ButterflyVisual:
+    """Small, colorful fluttering Golden Prairie butterfly hovering above the wildflowers."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.hover_h: float = float(getattr(monster, "hover_height", 1.1))
+        self.phase: float = (monster.home_x * 1.7 + monster.home_z * 2.3) % 6.28
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y + self.hover_h, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+
+        wing_main, wing_accent = getattr(monster, "wing_colors", ((248, 138, 36), (255, 224, 96)))
+        body_dark = (34, 28, 38)
+
+        # Slender butterfly body
+        Entity(
+            parent=self.body_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.0),
+            scale=(0.05, 0.05, 0.24),
+            color=color.rgb32(*body_dark),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # Hinged left & right colorful wings (forewing + hindwing + bright accent spot)
+        self.wing_l = Entity(parent=self.body_pivot, position=(-0.03, 0.0, 0.0))
+        Entity(parent=self.wing_l, model="cube", position=(-0.15, 0.0, 0.06), scale=(0.28, 0.025, 0.20), color=color.rgb32(*wing_main), shader=unlit_shader, unlit=True)
+        Entity(parent=self.wing_l, model="cube", position=(-0.11, 0.0, -0.09), scale=(0.20, 0.025, 0.14), color=color.rgb32(*wing_main), shader=unlit_shader, unlit=True)
+        Entity(parent=self.wing_l, model="cube", position=(-0.18, 0.014, 0.07), scale=(0.10, 0.015, 0.08), color=color.rgb32(*wing_accent), shader=unlit_shader, unlit=True)
+
+        self.wing_r = Entity(parent=self.body_pivot, position=(0.03, 0.0, 0.0))
+        Entity(parent=self.wing_r, model="cube", position=(0.15, 0.0, 0.06), scale=(0.28, 0.025, 0.20), color=color.rgb32(*wing_main), shader=unlit_shader, unlit=True)
+        Entity(parent=self.wing_r, model="cube", position=(0.11, 0.0, -0.09), scale=(0.20, 0.025, 0.14), color=color.rgb32(*wing_main), shader=unlit_shader, unlit=True)
+        Entity(parent=self.wing_r, model="cube", position=(0.18, 0.014, 0.07), scale=(0.10, 0.015, 0.08), color=color.rgb32(*wing_accent), shader=unlit_shader, unlit=True)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (44.0 * 44.0)
+        _set_enabled(self.root, in_view)
+        if not in_view:
+            return
+
+        bob = math.sin(time_s * 4.2 + self.phase) * 0.22
+        sway_x = math.cos(time_s * 2.1 + self.phase) * 0.16
+        sway_z = math.sin(time_s * 1.9 + self.phase) * 0.16
+        self.root.position = (m.x + sway_x, m.y + self.hover_h + bob, m.z + sway_z)
+        self.root.rotation_y = m.facing_deg
+
+        flap = math.sin(time_s * 16.5 + self.phase) * 48.0
+        self.wing_l.rotation_z = flap
+        self.wing_r.rotation_z = -flap
+
+
+class SquirrelVisual:
+    """Small, bushy-tailed blocky Emerald Valley squirrel that scampers playfully."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        self.shadow = Entity(
+            parent=world_parent,
+            model="quad",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            rotation_x=90,
+            scale=(0.36, 0.44, 1.0),
+            color=color.rgba32(10, 14, 18, 68),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+
+        fur_main = (156, 86, 42)
+        fur_dark = (122, 64, 30)
+        belly = (224, 194, 154)
+        eye_dark = (26, 20, 18)
+
+        def part(pos, sc, rgb=fur_main, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Little scampering paws
+        self.paw_fl = part((-0.09, 0.06, 0.14), (0.07, 0.12, 0.09), fur_dark)
+        self.paw_fr = part((0.09, 0.06, 0.14), (0.07, 0.12, 0.09), fur_dark)
+        self.paw_bl = part((-0.10, 0.07, -0.12), (0.08, 0.14, 0.12), fur_dark)
+        self.paw_br = part((0.10, 0.07, -0.12), (0.08, 0.14, 0.12), fur_dark)
+
+        # Compact chestnut body + pale cream belly
+        part((0.0, 0.19, 0.0), (0.24, 0.20, 0.36), fur_main)
+        part((0.0, 0.13, 0.03), (0.18, 0.10, 0.28), belly)
+
+        # Perky head + pointed ears + dark nose & button eyes
+        part((0.0, 0.30, 0.20), (0.20, 0.18, 0.22), fur_main)
+        part((0.0, 0.28, 0.32), (0.07, 0.05, 0.05), eye_dark)
+        part((-0.07, 0.42, 0.18), (0.05, 0.09, 0.05), fur_dark)
+        part((0.07, 0.42, 0.18), (0.05, 0.09, 0.05), fur_dark)
+        part((-0.10, 0.32, 0.25), (0.03, 0.04, 0.04), eye_dark, emissive=True)
+        part((0.10, 0.32, 0.25), (0.03, 0.04, 0.04), eye_dark, emissive=True)
+
+        # Big fluffy curved upright bushy tail!
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.24, -0.18))
+        part((0.0, 0.14, -0.10), (0.16, 0.26, 0.16), fur_main, par=self.tail_pivot, rot=(-28, 0, 0))
+        part((0.0, 0.34, -0.12), (0.20, 0.24, 0.20), fur_dark, par=self.tail_pivot, rot=(14, 0, 0))
+        part((0.0, 0.44, -0.02), (0.16, 0.14, 0.18), fur_main, par=self.tail_pivot, rot=(36, 0, 0))
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (46.0 * 46.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 130, 118)
+            for ent, _ in self._tint_parts:
+                ent.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for ent, orig_rgb in self._tint_parts:
+                ent.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.35)
+            self.body_pivot.rotation_z = 88.0 * fall
+            self.body_pivot.y = -0.10 * fall
+            return
+
+        speed_ratio = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        if speed_ratio > 0.05:
+            hop = abs(math.sin(m.walk_phase * 1.45))
+            self.body_pivot.y = hop * 0.14 * speed_ratio
+            self.body_pivot.rotation_x = -math.sin(m.walk_phase * 1.45) * 14.0 * speed_ratio
+            self.tail_pivot.rotation_x = math.sin(m.walk_phase * 1.45) * 18.0
+        else:
+            self.body_pivot.y = 0.0
+            self.body_pivot.rotation_x = 0.0
+            self.tail_pivot.rotation_x = math.sin(time_s * 3.8 + m.home_x) * 8.0
+
+
+class StoatVisual:
+    """Small, sleek winter-white Boreal Taiga stoat (ermine) with a jet-black tail tip."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        self.shadow = Entity(
+            parent=world_parent,
+            model="quad",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            rotation_x=90,
+            scale=(0.30, 0.56, 1.0),
+            color=color.rgba32(12, 16, 24, 68),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+
+        fur_white = (244, 246, 250)
+        fur_cream = (228, 232, 238)
+        tail_black = (24, 26, 32)
+        nose_dark = (42, 34, 38)
+
+        def part(pos, sc, rgb=fur_white, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Short nimble snow-white legs
+        part((-0.07, 0.06, 0.20), (0.06, 0.12, 0.08), fur_cream)
+        part((0.07, 0.06, 0.20), (0.06, 0.12, 0.08), fur_cream)
+        part((-0.07, 0.06, -0.18), (0.06, 0.12, 0.09), fur_cream)
+        part((0.07, 0.06, -0.18), (0.06, 0.12, 0.09), fur_cream)
+
+        # Sleek elongated winter-ermine torso
+        part((0.0, 0.16, 0.0), (0.19, 0.16, 0.52), fur_white)
+        part((0.0, 0.22, 0.24), (0.16, 0.16, 0.18), fur_white, rot=(-12, 0, 0))
+
+        # Small alert head + rounded ears + beady black eyes & dark nose
+        part((0.0, 0.28, 0.34), (0.16, 0.14, 0.20), fur_white)
+        part((0.0, 0.26, 0.45), (0.05, 0.04, 0.04), nose_dark)
+        part((-0.06, 0.37, 0.30), (0.05, 0.06, 0.04), fur_cream)
+        part((0.06, 0.37, 0.30), (0.05, 0.06, 0.04), fur_cream)
+        part((-0.08, 0.30, 0.38), (0.03, 0.03, 0.03), tail_black, emissive=True)
+        part((0.08, 0.30, 0.38), (0.03, 0.03, 0.03), tail_black, emissive=True)
+
+        # Long slender white tail with signature jet-black ermine tip!
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.16, -0.26))
+        part((0.0, 0.02, -0.12), (0.07, 0.07, 0.24), fur_white, par=self.tail_pivot, rot=(10, 0, 0))
+        part((0.0, 0.05, -0.28), (0.08, 0.08, 0.14), tail_black, par=self.tail_pivot, rot=(14, 0, 0))
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (46.0 * 46.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 130, 118)
+            for ent, _ in self._tint_parts:
+                ent.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for ent, orig_rgb in self._tint_parts:
+                ent.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.35)
+            self.body_pivot.rotation_z = 88.0 * fall
+            self.body_pivot.y = -0.08 * fall
+            return
+
+        speed_ratio = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        if speed_ratio > 0.05:
+            bound = math.sin(m.walk_phase * 1.55)
+            self.body_pivot.y = abs(bound) * 0.13 * speed_ratio
+            self.body_pivot.rotation_x = -bound * 16.0 * speed_ratio
+            self.tail_pivot.rotation_y = math.cos(m.walk_phase * 1.55) * 16.0
+        else:
+            self.body_pivot.y = 0.0
+            self.body_pivot.rotation_x = 0.0
+            self.tail_pivot.rotation_y = math.sin(time_s * 3.2 + m.home_z) * 8.0
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -2023,6 +2430,10 @@ MONSTER_VISUAL_BUILDERS = {
     "bear": BearVisual,
     "dwarven_miner": DwarvenMinerVisual,
     "zombie_dwarf": ZombieDwarfVisual,
+    "penguin": PenguinVisual,
+    "butterfly": ButterflyVisual,
+    "squirrel": SquirrelVisual,
+    "stoat": StoatVisual,
     "loot_chest": LootChestVisual,
 }
 
