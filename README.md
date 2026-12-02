@@ -2,6 +2,10 @@
 
 A blocky, flat-shaded 3D adventure game built in Python with **Ursina Engine (Panda3D)**. Built to be extendable and friendly so that others can add new game mechanics and assets easily.
 
+This project is designed so that anyone can create content and contribute to the game, either manually or through agentic coding.
+
+The [interactive wik](https://vhoudoverdov.github.io/mesa-adventure/) lets you browse all monster assets in 3D!
+
 ## Current Features
 
 The game provides a number of constructs like Monsters, Professions (mining, fishing, etc.), Dungeons, and more.  These constructs can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
