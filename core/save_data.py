@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from professions import PlayerProfile
+from assets.professions.core import PlayerProfile
 
 
 DEFAULT_SAVE_PATH = Path.home() / ".mesa-adventure" / "save.json"

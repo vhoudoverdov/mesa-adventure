@@ -1,0 +1,246 @@
+"""Engine-agnostic Magic Attacks, MagicProjectiles, and per-spell charge tracking (`SpellSlot`).
+
+Add new spells (Fireball, FrostBolt, ArcaneSpread) by subclassing `MagicAttack`
+and registering an instance in `MAGIC_CATALOG`.
+"""
+from __future__ import annotations
+
+import math
+import random
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+
+@dataclass
+class MagicProjectile:
+    """In-flight magical projectile spawned by a `MagicAttack`."""
+
+    projectile_id: str
+    spell_id: str
+    owner_id: str
+    owner_name: str
+    x: float
+    y: float
+    z: float
+    vx: float
+    vy: float
+    vz: float
+    damage: int = 1
+    damage_type: str = "magic"
+    radius: float = 0.28
+    age: float = 0.0
+    max_age: float = 2.6
+    alive: bool = True
+
+
+class MagicAttack(ABC):
+    """Abstract base class for magical attacks (distinct from physical `Weapon`s, with usage limits)."""
+
+    @property
+    @abstractmethod
+    def id(self) -> str:
+        ...
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        ...
+
+    @property
+    @abstractmethod
+    def min_damage(self) -> int:
+        ...
+
+    @property
+    @abstractmethod
+    def max_damage(self) -> int:
+        ...
+
+    @property
+    def damage_type(self) -> str:
+        return "magic"
+
+    @property
+    def cast_range(self) -> float:
+        return 12.5
+
+    @property
+    def cooldown(self) -> float:
+        return 1.95
+
+    @property
+    def projectile_speed(self) -> float:
+        return 9.5
+
+    @property
+    def projectile_radius(self) -> float:
+        return 0.28
+
+    @property
+    def max_age(self) -> float:
+        return 2.6
+
+    @property
+    def max_uses(self) -> int:
+        """Per-spell charge capacity before requiring recharge or rest."""
+        return 6
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        """Seconds to recover 1 charge when below `max_uses`, or `None` for non-recharging charges."""
+        return 10.0
+
+    def roll_damage(self, rng: random.Random | None = None) -> int:
+        r = rng or random
+        return r.randint(self.min_damage, self.max_damage)
+
+    @abstractmethod
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        """Spawn one or more `MagicProjectile`s aimed from `origin` toward `target`."""
+        ...
+
+
+class MagicBolt(MagicAttack):
+    """Focused arcane bolt: single-target magic projectile with 6 per-spell charges."""
+
+    @property
+    def id(self) -> str:
+        return "magic_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Magic Bolt"
+
+    @property
+    def min_damage(self) -> int:
+        return 1
+
+    @property
+    def max_damage(self) -> int:
+        return 1
+
+    @property
+    def max_uses(self) -> int:
+        return 6
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return 10.0
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        ox, oy, oz = origin
+        tx, ty, tz = target
+        dx, dy, dz = tx - ox, ty - oy, tz - oz
+        dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        inv = 1.0 / max(1e-4, dist)
+        spd = self.projectile_speed
+        return [
+            MagicProjectile(
+                projectile_id=f"{owner_id}_{self.id}_{seq}",
+                spell_id=self.id,
+                owner_id=owner_id,
+                owner_name=owner_name,
+                x=ox,
+                y=oy,
+                z=oz,
+                vx=dx * inv * spd,
+                vy=dy * inv * spd,
+                vz=dz * inv * spd,
+                damage=self.roll_damage(rng=rng),
+                damage_type=self.damage_type,
+                radius=self.projectile_radius,
+                max_age=self.max_age,
+            )
+        ]
+
+
+MAGIC_CATALOG: dict[str, MagicAttack] = {
+    "magic_bolt": MagicBolt(),
+}
+
+
+class SpellSlot:
+    """Tracks per-spell usage charges, cast cooldown, and optional recharge for a `MagicAttack`."""
+
+    def __init__(
+        self,
+        attack: MagicAttack,
+        max_uses: int | None = None,
+        recharge_seconds: float | None = ...,  # type: ignore[assignment]
+    ) -> None:
+        self.attack: MagicAttack = attack
+        self.max_uses: int = max(1, attack.max_uses if max_uses is None else int(max_uses))
+        self.uses_remaining: int = self.max_uses
+        self.recharge_seconds: float | None = (
+            attack.recharge_seconds if recharge_seconds is ... else recharge_seconds
+        )
+        self.cooldown_timer: float = 0.0
+        self.recharge_timer: float = 0.0
+        self._cast_seq: int = 0
+
+    @property
+    def can_cast(self) -> bool:
+        return self.uses_remaining > 0 and self.cooldown_timer <= 0.0
+
+    @property
+    def is_depleted(self) -> bool:
+        return self.uses_remaining <= 0
+
+    def tick(self, dt: float) -> None:
+        dt = max(0.0, dt)
+        if self.cooldown_timer > 0.0:
+            self.cooldown_timer = max(0.0, self.cooldown_timer - dt)
+        if self.uses_remaining < self.max_uses and self.recharge_seconds is not None and self.recharge_seconds > 0.0:
+            self.recharge_timer += dt
+            while self.recharge_timer >= self.recharge_seconds and self.uses_remaining < self.max_uses:
+                self.recharge_timer -= self.recharge_seconds
+                self.uses_remaining += 1
+            if self.uses_remaining >= self.max_uses:
+                self.recharge_timer = 0.0
+
+    def try_cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        if not self.can_cast:
+            return []
+        self.uses_remaining -= 1
+        self.cooldown_timer = self.attack.cooldown
+        self._cast_seq += 1
+        return self.attack.cast(
+            owner_id=owner_id,
+            owner_name=owner_name,
+            origin=origin,
+            target=target,
+            seq=self._cast_seq,
+            rng=rng,
+        )
+
+    def restore(self, amount: int | None = None) -> None:
+        if amount is None:
+            self.uses_remaining = self.max_uses
+            self.recharge_timer = 0.0
+        else:
+            self.uses_remaining = min(self.max_uses, self.uses_remaining + max(0, int(amount)))
+            if self.uses_remaining >= self.max_uses:
+                self.recharge_timer = 0.0

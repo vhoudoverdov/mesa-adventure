@@ -21,24 +21,7 @@ dependencies = [
 mesa-adventure = "main:main"
 
 [tool.setuptools]
-py-modules = [
-    "main",
-    "world_data",
-    "world_scene",
-    "tomb_dungeon",
-    "tomb_zone",
-    "atmosphere",
-    "player_ctrl",
-    "professions",
-    "save_data",
-    "fishing",
-    "fishing_visuals",
-    "mining",
-    "mining_visuals",
-    "combat",
-    "combat_visuals",
-    "map_ui",
-    "catch_book",
-    "mmo_sim",
-    "mmo_visuals",
-]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["assets*", "world*", "core*", "ui*"]

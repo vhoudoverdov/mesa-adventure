@@ -1,0 +1,56 @@
+"""Monsters package & species registry (`MONSTER_TYPES`, `spawn_monster`).
+
+To add a new monster:
+  1. Create a module in `assets/monsters/` subclassing `Monster`.
+  2. Register it in `MONSTER_TYPES` below.
+  3. Add its 3D visual builder in `assets/monsters/visuals.py` (`MONSTER_VISUAL_BUILDERS`).
+"""
+from __future__ import annotations
+
+from assets.monsters.base import Monster
+from assets.monsters.loot_chest import LootChest, LootDropItem
+from assets.monsters.mage import Mage
+from assets.monsters.skeleton import Skeleton
+from assets.monsters.zombie import Zombie
+
+MONSTER_TYPES: dict[str, type[Monster]] = {
+    "skeleton": Skeleton,
+    "zombie": Zombie,
+    "mage": Mage,
+    "loot_chest": LootChest,
+}
+
+
+def spawn_monster(
+    species_id: str,
+    monster_id: str,
+    x: float,
+    z: float,
+    y: float = 0.0,
+    temperament: str = "aggressive",
+    facing_deg: float = 0.0,
+    seed: int = 0,
+) -> Monster:
+    """Factory helper to instantiate any registered monster species by id."""
+    cls = MONSTER_TYPES[species_id]
+    return cls(
+        monster_id=monster_id,
+        x=x,
+        z=z,
+        y=y,
+        temperament=temperament,
+        facing_deg=facing_deg,
+        seed=seed,
+    )
+
+
+__all__ = [
+    "Monster",
+    "Skeleton",
+    "Zombie",
+    "Mage",
+    "LootChest",
+    "LootDropItem",
+    "MONSTER_TYPES",
+    "spawn_monster",
+]

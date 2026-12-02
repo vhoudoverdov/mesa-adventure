@@ -7,7 +7,7 @@ import numpy as np
 from ursina import Entity, Mesh, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from mining import DEPOSIT_TYPES, MineralSpec, MiningSession, OreDeposit
+from assets.professions.mining import DEPOSIT_TYPES, MineralSpec, MiningSession, OreDeposit
 
 
 def _batch_node_parts(holder: Entity, emissive: bool = False) -> None:

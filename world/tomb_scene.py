@@ -12,9 +12,9 @@ import numpy as np
 from ursina import Entity, Vec3, color, destroy, scene
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from mining import MiningSession
-from mining_visuals import OreDepositNodeVisual
-from tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
+from assets.professions.mining import MiningSession
+from assets.professions.mining_visuals import OreDepositNodeVisual
+from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
 
 def _batch_room_bucket(bucket: Entity, emissive: bool = False) -> None:

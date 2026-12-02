@@ -6,27 +6,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import atmosphere
-from atmosphere import sample_sky_state
-from combat import (
-    MAGIC_CATALOG,
-    MONSTER_TYPES,
-    CombatController,
-    LootChest,
-    Mage,
-    MagicAttack,
-    MagicBolt,
-    MagicProjectile,
-    Monster,
-    ShortSword,
-    Skeleton,
-    SpellSlot,
-    Weapon,
-    Zombie,
-    spawn_monster,
-)
-from fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
-from mining import (
+from world import atmosphere
+from world.atmosphere import sample_sky_state
+from assets.combat import CombatController
+from assets.magic import MAGIC_CATALOG, MagicAttack, MagicBolt, MagicProjectile, SpellSlot
+from assets.monsters import MONSTER_TYPES, LootChest, Mage, Monster, Skeleton, Zombie, spawn_monster
+from assets.weapons import ShortSword, Weapon
+from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target, fishing_stats_for_level, roll_fish_catch
+from assets.professions.mining import (
     DEPOSIT_TYPES,
     MINERAL_CATALOG,
     MiningSession,
@@ -35,13 +22,13 @@ from mining import (
     roll_mineral_yield,
     tick_deposits,
 )
-from mmo_sim import MMOSimulator
-from professions import PlayerProfile
-from save_data import load_profile, save_profile
-from map_ui import format_overworld_coords, format_tomb_coords
-from player_ctrl import indoor_isometric_pose
-from tomb_dungeon import DIR_OFFSETS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
-from world_data import (
+from assets.npcs.mmo_sim import MMOSimulator
+from assets.professions.core import PlayerProfile
+from core.save_data import load_profile, save_profile
+from ui.map_ui import format_overworld_coords, format_tomb_coords
+from core.player import indoor_isometric_pose
+from world.tomb_dungeon import DIR_OFFSETS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
+from world.overworld_data import (
     ALPINE_CENTER,
     FAST_TRAVEL_SPOTS,
     MESA_CENTER,

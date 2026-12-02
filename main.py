@@ -15,29 +15,29 @@ from pathlib import Path
 
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, time as utime, window
 
-from atmosphere import AtmosphereController
-from catch_book import CatchBookUI
-from combat import CombatController
-from combat_visuals import CombatVisualManager
-from fishing import FISH_CATALOG, FishingSession, find_cast_target
-from fishing_visuals import FishingVisuals
-from map_ui import FullMapOverlay, TombBlockMiniMap
-from mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
-from mining_visuals import MiningVisuals
-from mmo_sim import MMOSimulator
-from mmo_visuals import MMOVisuals
-from player_ctrl import CameraRig, ExplorerController
-from save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
-from tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon
-from tomb_zone import TombScene
-from world_data import (
+from world.atmosphere import AtmosphereController
+from ui.catch_book import CatchBookUI
+from assets.combat import CombatController
+from assets.combat.visuals import CombatVisualManager
+from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
+from assets.professions.fishing_visuals import FishingVisuals
+from ui.map_ui import FullMapOverlay, TombBlockMiniMap
+from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
+from assets.professions.mining_visuals import MiningVisuals
+from assets.npcs.mmo_sim import MMOSimulator
+from assets.npcs.mmo_visuals import MMOVisuals
+from core.player import CameraRig, ExplorerController
+from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
+from world.tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon
+from world.tomb_scene import TombScene
+from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
     FAST_TRAVEL_SPOTS,
     TOMB_RETURN_SPAWN,
     WorldData,
     dominant_biome,
 )
-from world_scene import WorldScene
+from world.overworld_scene import WorldScene
 
 
 TIME_PRESETS = [

@@ -9,8 +9,8 @@ from panda3d.core import Point2, Point3
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from fishing_visuals import create_fish_entity
-from mmo_sim import MMOSimulator, SimulatedPlayer
+from assets.professions.fishing_visuals import create_fish_entity
+from assets.npcs.mmo_sim import MMOSimulator, SimulatedPlayer
 
 
 def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:

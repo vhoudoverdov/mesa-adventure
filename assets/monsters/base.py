@@ -1,0 +1,250 @@
+"""Abstract `Monster` base class for mesa-adventure."""
+from __future__ import annotations
+
+import math
+import random
+from abc import ABC, abstractmethod
+
+from assets.magic import MagicProjectile
+
+
+def _wrap_deg(a: float) -> float:
+    return (a + 180.0) % 360.0 - 180.0
+
+
+class Monster(ABC):
+    """Abstract base class for non-playable monsters (passive or aggressive)."""
+
+    def __init__(
+        self,
+        monster_id: str,
+        x: float,
+        z: float,
+        y: float = 0.0,
+        temperament: str = "aggressive",
+        facing_deg: float = 0.0,
+        seed: int = 0,
+    ) -> None:
+        if temperament not in ("passive", "aggressive"):
+            raise ValueError(f"Unsupported monster temperament: {temperament!r}")
+
+        self.id: str = monster_id
+        self.temperament: str = temperament
+        self.home_x: float = x
+        self.home_z: float = z
+        self.x: float = x
+        self.y: float = y
+        self.z: float = z
+        self.vx: float = 0.0
+        self.vz: float = 0.0
+        self.facing_deg: float = facing_deg
+
+        self.hp: int = self.max_hp
+        self.engaged: bool = False
+        self.walk_phase: float = 0.0
+        self.speed_ratio: float = 0.0
+
+        self.hit_flash_timer: float = 0.0
+        self.attack_cooldown_timer: float = 0.0
+        self.attack_swing_timer: float = 0.0
+        self.death_timer: float = 0.0
+        self.removed: bool = False
+        self._pending_projectiles: list[MagicProjectile] = []
+
+        self._rng = random.Random(seed ^ hash(monster_id))
+        self._wander_x: float = x
+        self._wander_z: float = z
+        self._wander_wait: float = self._rng.uniform(0.8, 2.6)
+
+    @property
+    @abstractmethod
+    def species_id(self) -> str:
+        ...
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        ...
+
+    @property
+    @abstractmethod
+    def max_hp(self) -> int:
+        ...
+
+    @property
+    def move_speed(self) -> float:
+        return 2.75
+
+    @property
+    def wander_speed(self) -> float:
+        return 1.25
+
+    @property
+    def sight_range(self) -> float:
+        return 11.5
+
+    @property
+    def leash_range(self) -> float:
+        return 20.0
+
+    @property
+    def attack_range(self) -> float:
+        return 1.85
+
+    @property
+    def attack_damage(self) -> int:
+        return 1
+
+    @property
+    def attack_cooldown(self) -> float:
+        return 1.35
+
+    @property
+    def collision_radius(self) -> float:
+        return 0.42
+
+    @property
+    def alive(self) -> bool:
+        return self.hp > 0
+
+    def pop_projectiles(self) -> list[MagicProjectile]:
+        """Drain any newly fired projectiles queued by this monster during its AI tick."""
+        if not self._pending_projectiles:
+            return []
+        out = list(self._pending_projectiles)
+        self._pending_projectiles.clear()
+        return out
+
+    def take_damage(
+        self,
+        amount: int,
+        from_x: float,
+        from_z: float,
+        knockback: float = 3.0,
+    ) -> tuple[int, bool]:
+        """Apply damage, provoke passive monsters into combat, and return `(damage_dealt, killed)`."""
+        if not self.alive:
+            return 0, False
+
+        dmg = max(1, int(amount))
+        actual = min(self.hp, dmg)
+        self.hp -= actual
+        self.engaged = True
+        self.hit_flash_timer = 0.24
+
+        dx = self.x - from_x
+        dz = self.z - from_z
+        dist = math.hypot(dx, dz)
+        if dist > 1e-4:
+            self.vx = (dx / dist) * knockback
+            self.vz = (dz / dist) * knockback
+
+        killed = self.hp <= 0
+        if killed:
+            self.death_timer = 0.0
+            self.speed_ratio = 0.0
+        return actual, killed
+
+    def update_ai(
+        self,
+        dt: float,
+        px: float,
+        pz: float,
+        world,
+        player_alive: bool = True,
+    ) -> int:
+        """Advance monster AI, movement, collisions, and melee strikes. Returns damage dealt to player."""
+        dt = min(dt, 0.05)
+
+        if self.hit_flash_timer > 0.0:
+            self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        if self.attack_cooldown_timer > 0.0:
+            self.attack_cooldown_timer = max(0.0, self.attack_cooldown_timer - dt)
+        if self.attack_swing_timer > 0.0:
+            self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
+
+        if not self.alive:
+            self.death_timer += dt
+            if self.death_timer < 0.30:
+                nx = self.x + self.vx * dt
+                nz = self.z + self.vz * dt
+                nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+                self.x, self.z = nx, nz
+                self.y = world.sample_ground(self.x, self.z)[0]
+                damp = math.exp(-8.0 * dt)
+                self.vx *= damp
+                self.vz *= damp
+            if self.death_timer >= 1.25:
+                self.removed = True
+            return 0
+
+        dx_p = px - self.x
+        dz_p = pz - self.z
+        dist_p = math.hypot(dx_p, dz_p)
+        dist_home = math.hypot(self.x - self.home_x, self.z - self.home_z)
+
+        if player_alive and self.temperament == "aggressive" and dist_p <= self.sight_range:
+            self.engaged = True
+        elif not player_alive or dist_p > self.leash_range or dist_home > self.leash_range * 1.4:
+            self.engaged = False
+
+        damage_to_player = 0
+        wish_x, wish_z = 0.0, 0.0
+        target_speed = 0.0
+
+        if self.engaged and player_alive:
+            if dist_p > 1e-4:
+                self.facing_deg = math.degrees(math.atan2(dx_p, dz_p))
+            if dist_p > self.attack_range * 0.86:
+                wish_x = dx_p / max(1e-4, dist_p)
+                wish_z = dz_p / max(1e-4, dist_p)
+                target_speed = self.move_speed
+            if dist_p <= self.attack_range and self.attack_cooldown_timer <= 0.0:
+                self.attack_cooldown_timer = self.attack_cooldown
+                self.attack_swing_timer = 0.30
+                damage_to_player = self.attack_damage
+        else:
+            wdx = self._wander_x - self.x
+            wdz = self._wander_z - self.z
+            wdist = math.hypot(wdx, wdz)
+            if wdist < 0.65:
+                self._wander_wait -= dt
+                if self._wander_wait <= 0.0:
+                    ang = self._rng.uniform(0.0, 2.0 * math.pi)
+                    rad = self._rng.uniform(1.2, 4.2)
+                    self._wander_x = self.home_x + math.cos(ang) * rad
+                    self._wander_z = self.home_z + math.sin(ang) * rad
+                    self._wander_wait = self._rng.uniform(1.8, 4.5)
+            else:
+                wish_x = wdx / wdist
+                wish_z = wdz / wdist
+                target_speed = self.wander_speed
+                tgt_deg = math.degrees(math.atan2(wish_x, wish_z))
+                diff = _wrap_deg(tgt_deg - self.facing_deg)
+                self.facing_deg = _wrap_deg(self.facing_deg + diff * (1.0 - math.exp(-7.0 * dt)))
+
+        blend = 1.0 - math.exp(-7.5 * dt)
+        self.vx += (wish_x * target_speed - self.vx) * blend
+        self.vz += (wish_z * target_speed - self.vz) * blend
+
+        nx = self.x + self.vx * dt
+        nz = self.z + self.vz * dt
+        nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+        gy, in_water = world.sample_ground(nx, nz)
+        if in_water or abs(gy - self.y) > 0.95:
+            nx, nz = self.x, self.z
+            self.vx *= -0.25
+            self.vz *= -0.25
+            gy = world.sample_ground(nx, nz)[0]
+            if not self.engaged:
+                self._wander_x, self._wander_z = self.home_x, self.home_z
+
+        self.x, self.y, self.z = nx, gy, nz
+        h_spd = math.hypot(self.vx, self.vz)
+        self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))
+        if h_spd > 0.2:
+            self.walk_phase += dt * (4.5 + h_spd * 1.65)
+        else:
+            self.walk_phase *= math.exp(-6.0 * dt)
+
+        return damage_to_player
