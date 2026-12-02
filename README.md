@@ -18,9 +18,11 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
     * Zombie
     * Badger
     * Bear
+    * Dwarf
+    * Zombie Dwarf
  * **Weapons & Magic**
-    * Short Sword & Trident (`assets/weapons/`)
-    * Magic Bolt (`assets/magic/`)
+    * Short Sword & Trident
+    * Magic Bolt
  * **Rogue-like dungeons**
     * The Sunken Tomb
 
