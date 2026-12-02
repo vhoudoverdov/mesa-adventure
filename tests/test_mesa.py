@@ -16,12 +16,17 @@ from assets.monsters import (
     Badger,
     Bear,
     Beast,
+    Butterfly,
+    Critter,
     DwarvenMiner,
     Humanoid,
     LootChest,
     Mage,
     Monster,
+    Penguin,
     Skeleton,
+    Squirrel,
+    Stoat,
     Undead,
     Zombie,
     ZombieDwarf,
@@ -790,6 +795,72 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for m in cavern_zds:
             self.assertIsInstance(m, ZombieDwarf)
             self.assertEqual(m.temperament, "aggressive")
+
+    def test_passive_critters_penguins_and_butterflies(self) -> None:
+        # Critter subclasses Monster, is outdoors-only, and never engages the player
+        self.assertTrue(issubclass(Critter, Monster))
+        self.assertTrue(issubclass(Penguin, Critter))
+        self.assertTrue(issubclass(Butterfly, Critter))
+        self.assertIn("penguin", MONSTER_TYPES)
+        self.assertIn("butterfly", MONSTER_TYPES)
+
+        # Even if instantiated with "aggressive" or poked, critters remain passive & unengaged
+        p_test = spawn_monster("penguin", "p_test", 0.0, 0.0, temperament="aggressive", seed=1)
+        self.assertEqual(p_test.temperament, "passive")
+        self.assertTrue(p_test.never_engages)
+        self.assertEqual(p_test.attack_damage, 0)
+        p_test.take_damage(1, 1.0, 0.0)
+        self.assertFalse(p_test.engaged)
+        dmg = p_test.update_ai(0.05, 0.5, 0.0, self.world, player_alive=True)
+        self.assertEqual(dmg, 0)
+        self.assertFalse(p_test.engaged)
+
+        # All Penguins spawn strictly in Alpine Peaks on dry land
+        penguins = [m for m in self.world.monsters if m.species_id == "penguin"]
+        self.assertGreaterEqual(len(penguins), 4)
+        for p in penguins:
+            self.assertIsInstance(p, Penguin)
+            self.assertEqual(dominant_biome(p.x, p.z), "alpine")
+            _, in_water = self.world.sample_ground(p.x, p.z)
+            self.assertFalse(in_water, f"Penguin {p.id} spawned in water!")
+
+        # All Butterflies spawn strictly in Golden Prairie with multiple distinct wing colors
+        butterflies = [m for m in self.world.monsters if m.species_id == "butterfly"]
+        self.assertGreaterEqual(len(butterflies), 9)
+        wing_colors = set()
+        for b in butterflies:
+            self.assertIsInstance(b, Butterfly)
+            self.assertEqual(dominant_biome(b.x, b.z), "prairie")
+            wing_colors.add(b.wing_colors)
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water, f"Butterfly {b.id} spawned in water!")
+        self.assertGreaterEqual(len(wing_colors), 4)
+
+        # All Squirrels spawn strictly in Emerald Valley on dry land
+        self.assertTrue(issubclass(Squirrel, Critter))
+        self.assertIn("squirrel", MONSTER_TYPES)
+        squirrels = [m for m in self.world.monsters if m.species_id == "squirrel"]
+        self.assertGreaterEqual(len(squirrels), 4)
+        for sq in squirrels:
+            self.assertIsInstance(sq, Squirrel)
+            self.assertEqual(sq.temperament, "passive")
+            self.assertTrue(sq.never_engages)
+            self.assertEqual(dominant_biome(sq.x, sq.z), "valley")
+            _, in_water = self.world.sample_ground(sq.x, sq.z)
+            self.assertFalse(in_water, f"Squirrel {sq.id} spawned in water!")
+
+        # All White Stoats spawn strictly in Boreal Taiga on dry land
+        self.assertTrue(issubclass(Stoat, Critter))
+        self.assertIn("stoat", MONSTER_TYPES)
+        stoats = [m for m in self.world.monsters if m.species_id == "stoat"]
+        self.assertGreaterEqual(len(stoats), 4)
+        for st in stoats:
+            self.assertIsInstance(st, Stoat)
+            self.assertEqual(st.temperament, "passive")
+            self.assertTrue(st.never_engages)
+            self.assertEqual(dominant_biome(st.x, st.z), "taiga")
+            _, in_water = self.world.sample_ground(st.x, st.z)
+            self.assertFalse(in_water, f"Stoat {st.id} spawned in water!")
 
 
 if __name__ == "__main__":

@@ -512,6 +512,41 @@ class WorldData:
             ("dwarven_miner", "dwarven_miner_1", dx - 1.5, dz + 3.0, "passive", 140.0, 601),
             ("dwarven_miner", "dwarven_miner_2", dx + 10.5, dz - 5.0, "passive", -45.0, 602),
             ("dwarven_miner", "dwarven_miner_3", dx - 13.5, dz - 11.0, "passive", 55.0, 603),
+            # Alpine Peaks Critters: small colony of harmless waddling Penguins (Alpine Peaks only!)
+            ("penguin", "alpine_penguin_1", ax - 7.0, az - 5.0, "passive", 35.0, 701),
+            ("penguin", "alpine_penguin_2", ax - 5.2, az - 6.8, "passive", -25.0, 702),
+            ("penguin", "alpine_penguin_3", ax - 2.4, az - 8.2, "passive", 80.0, 703),
+            ("penguin", "alpine_penguin_4", ax + 5.8, az - 3.6, "passive", -120.0, 704),
+            ("penguin", "alpine_penguin_5", ax + 7.2, az - 1.8, "passive", -155.0, 705),
+            # Golden Prairie Critters: small groups of different-colored Butterflies over the wildflowers!
+            # Group 1 (near Pioneer's Rest wildflower patch)
+            ("butterfly", "prairie_bfly_1a", prx - 2.6, prz - 2.2, "passive", 40.0, 800),
+            ("butterfly", "prairie_bfly_1b", prx - 1.0, prz - 3.4, "passive", 125.0, 801),
+            ("butterfly", "prairie_bfly_1c", prx + 0.6, prz - 1.8, "passive", -65.0, 802),
+            # Group 2 (east wildflower meadow)
+            ("butterfly", "prairie_bfly_2a", prx + 11.5, prz + 6.0, "passive", 20.0, 803),
+            ("butterfly", "prairie_bfly_2b", prx + 13.2, prz + 4.8, "passive", -95.0, 804),
+            ("butterfly", "prairie_bfly_2c", prx + 12.0, prz + 8.2, "passive", 150.0, 805),
+            # Group 3 (north rolling golden hills)
+            ("butterfly", "prairie_bfly_3a", prx - 12.5, prz + 12.0, "passive", -30.0, 806),
+            ("butterfly", "prairie_bfly_3b", prx - 10.8, prz + 13.6, "passive", 75.0, 807),
+            ("butterfly", "prairie_bfly_3c", prx - 14.2, prz + 10.4, "passive", 165.0, 808),
+            # Group 4 (southwest sunlit prairie approach)
+            ("butterfly", "prairie_bfly_4a", prx - 10.0, prz - 11.5, "passive", 55.0, 809),
+            ("butterfly", "prairie_bfly_4b", prx - 8.2, prz - 13.0, "passive", -140.0, 810),
+            ("butterfly", "prairie_bfly_4c", prx - 11.6, prz - 9.8, "passive", 15.0, 811),
+            # Emerald Valley Critters: playful bushy-tailed Squirrels (Emerald Valley only!)
+            ("squirrel", "valley_squirrel_1", vx + 3.2, vz - 3.8, "passive", -40.0, 901),
+            ("squirrel", "valley_squirrel_2", vx - 4.8, vz - 6.4, "passive", 65.0, 902),
+            ("squirrel", "valley_squirrel_3", vx + 5.8, vz + 2.4, "passive", -115.0, 903),
+            ("squirrel", "valley_squirrel_4", vx - 8.5, vz + 4.5, "passive", 25.0, 904),
+            ("squirrel", "valley_squirrel_5", vx + 9.2, vz + 7.2, "passive", 160.0, 905),
+            # Boreal Taiga Critters: small winter-white Stoats / Ermines (Boreal Taiga only!)
+            ("stoat", "taiga_stoat_1", tx - 4.2, tz + 3.5, "passive", 145.0, 951),
+            ("stoat", "taiga_stoat_2", tx - 2.4, tz + 8.0, "passive", -60.0, 952),
+            ("stoat", "taiga_stoat_3", tx + 6.4, tz + 4.2, "passive", -135.0, 953),
+            ("stoat", "taiga_stoat_4", tx + 8.5, tz - 2.5, "passive", 50.0, 954),
+            ("stoat", "taiga_stoat_5", tx - 9.0, tz - 1.5, "passive", 95.0, 955),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

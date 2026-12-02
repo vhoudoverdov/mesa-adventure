@@ -19,6 +19,7 @@ class Monster(ABC):
     indoor_allowed: bool = True
     aquatic: bool = False
     can_cast_magic: bool = False
+    never_engages: bool = False
     native_biomes: tuple[str, ...] = ()
 
     def __init__(
@@ -189,7 +190,9 @@ class Monster(ABC):
         dist_p = math.hypot(dx_p, dz_p)
         dist_home = math.hypot(self.x - self.home_x, self.z - self.home_z)
 
-        if player_alive and self.temperament == "aggressive" and dist_p <= self.sight_range:
+        if self.never_engages:
+            self.engaged = False
+        elif player_alive and self.temperament == "aggressive" and dist_p <= self.sight_range:
             self.engaged = True
         elif not player_alive or dist_p > self.leash_range or dist_home > self.leash_range * 1.4:
             self.engaged = False
@@ -289,3 +292,49 @@ class Aquatic(Monster):
     family: str = "aquatic"
     indoor_allowed: bool = False
     aquatic: bool = True
+
+
+class Critter(Monster):
+    """Harmless ambient critters (`Penguin`, `Butterfly`): always passive and never engage the player."""
+
+    family: str = "critter"
+    indoor_allowed: bool = False
+    can_cast_magic: bool = False
+    never_engages: bool = True
+
+    def __init__(
+        self,
+        monster_id: str,
+        x: float,
+        z: float,
+        y: float = 0.0,
+        temperament: str = "passive",
+        facing_deg: float = 0.0,
+        seed: int = 0,
+    ) -> None:
+        # Critters are always passive regardless of caller argument
+        super().__init__(
+            monster_id=monster_id,
+            x=x,
+            z=z,
+            y=y,
+            temperament="passive",
+            facing_deg=facing_deg,
+            seed=seed,
+        )
+
+    @property
+    def attack_damage(self) -> int:
+        return 0
+
+    def take_damage(
+        self,
+        amount: int,
+        from_x: float,
+        from_z: float,
+        knockback: float = 3.0,
+    ) -> tuple[int, bool]:
+        """Critters never turn hostile or retaliate even when bumped or hit."""
+        actual, killed = super().take_damage(amount, from_x, from_z, knockback=knockback)
+        self.engaged = False
+        return actual, killed

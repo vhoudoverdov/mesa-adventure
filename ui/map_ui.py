@@ -929,7 +929,7 @@ class OverworldMiniMap:
             if not dep.is_depleted:
                 add_blip(dep.x, dep.z, 0.007, (238, 204, 118))
         for m in world.monsters:
-            if not m.alive or m.removed:
+            if not m.alive or m.removed or getattr(m, "never_engages", False):
                 continue
             angry = m.temperament == "aggressive" or m.engaged
             add_blip(m.x, m.z, 0.009, (255, 78, 66) if angry else (255, 214, 86))
