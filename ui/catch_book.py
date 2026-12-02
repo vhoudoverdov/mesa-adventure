@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from ursina import Button, Entity, PointLight, Text, Vec3, camera, color, destroy, held_keys, mouse
+from ursina import Button, Entity, Text, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
@@ -55,8 +55,8 @@ class CatchBookUI:
             unlit=True,
             fog=False,
         )
-        self.studio_light = PointLight(parent=self.stage, position=(-1.8, 2.2, -3.2), color=color.rgb32(255, 240, 214))
-        self.studio_light.attenuation = (1.0, 0.04, 0.005)
+        # Studio lighting is driven cleanly by AtmosphereController.apply_studio_lighting()
+        # so no stray PointLight competes for lit_with_shadows_shader's p3d_LightSource[0].
 
         # Rotating collector's display board pivot
         self.board_pivot = Entity(parent=self.stage, position=(0.72, 0.52, 0.0))
