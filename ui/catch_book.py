@@ -11,12 +11,12 @@ import math
 from ursina import Button, Entity, PointLight, Text, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
-from fishing_visuals import create_fish_entity
-from mining import DEPOSIT_TYPES, MINERAL_CATALOG, MineralSpec, mining_stats_for_level
-from mining_visuals import create_mineral_entity
-from professions import RARITY_LABELS, RARITY_RGB, PlayerProfile
-from world_data import BIOME_DISPLAY_NAMES
+from assets.professions.fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
+from assets.professions.fishing_visuals import create_fish_entity
+from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG, MineralSpec, mining_stats_for_level
+from assets.professions.mining_visuals import create_mineral_entity
+from assets.professions.core import RARITY_LABELS, RARITY_RGB, PlayerProfile
+from world.overworld_data import BIOME_DISPLAY_NAMES
 
 
 STUDIO_ORIGIN = Vec3(0.0, -240.0, 0.0)

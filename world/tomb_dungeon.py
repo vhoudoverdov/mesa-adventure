@@ -15,9 +15,9 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from combat import Monster, spawn_monster
-from mining import OreDeposit
-from world_data import CircleCollider
+from assets.monsters import Monster, spawn_monster
+from assets.professions.mining import OreDeposit
+from world.overworld_data import CircleCollider
 
 
 OVERWORLD_EXIT_ID = -1

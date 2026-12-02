@@ -6,7 +6,7 @@ import math
 from ursina import Entity, Vec3, camera, color, held_keys, mouse
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from world_data import FAST_TRAVEL_SPOTS, WorldData
+from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData
 
 
 def _wrap_deg(a: float) -> float:

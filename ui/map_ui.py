@@ -7,9 +7,9 @@ from __future__ import annotations
 
 from ursina import Entity, Text, camera, color, destroy
 
-from professions import PlayerProfile
-from tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
-from world_data import (
+from assets.professions.core import PlayerProfile
+from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
+from world.overworld_data import (
     ALPINE_CENTER,
     MESA_CENTER,
     TOMB_EXTERIOR_CENTER,

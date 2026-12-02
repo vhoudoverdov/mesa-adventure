@@ -10,8 +10,8 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
-from world_data import ALPINE_CENTER, BIOME_DISPLAY_NAMES, VALLEY_CENTER, WorldData, dominant_biome
+from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
+from world.overworld_data import ALPINE_CENTER, BIOME_DISPLAY_NAMES, VALLEY_CENTER, WorldData, dominant_biome
 
 
 @dataclass(frozen=True)

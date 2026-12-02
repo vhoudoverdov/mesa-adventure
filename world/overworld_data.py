@@ -16,8 +16,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from combat import Monster, spawn_monster
-from mining import OreDeposit
+from assets.monsters import Monster, spawn_monster
+from assets.professions.mining import OreDeposit
 
 
 WORLD_BOUND = 128.0

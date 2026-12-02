@@ -13,7 +13,7 @@ import math
 import random
 from dataclasses import dataclass
 
-from professions import RARITY_XP, PlayerProfile
+from assets.professions.core import RARITY_XP, PlayerProfile
 
 
 @dataclass(frozen=True)

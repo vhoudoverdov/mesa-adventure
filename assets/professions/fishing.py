@@ -9,8 +9,8 @@ import math
 import random
 from dataclasses import dataclass
 
-from professions import RARITY_XP, PlayerProfile
-from world_data import WorldData, dominant_biome, sample_terrain_height, sample_water_level
+from assets.professions.core import RARITY_XP, PlayerProfile
+from world.overworld_data import WorldData, dominant_biome, sample_terrain_height, sample_water_level
 
 
 @dataclass(frozen=True)

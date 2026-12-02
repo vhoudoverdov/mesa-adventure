@@ -10,7 +10,7 @@ import numpy as np
 from ursina import AmbientLight, DirectionalLight, Entity, Mesh, PointLight, Vec2, Vec3, color, scene
 from ursina.shaders import unlit_shader
 
-from world_data import biome_weights
+from world.overworld_data import biome_weights
 
 
 @dataclass

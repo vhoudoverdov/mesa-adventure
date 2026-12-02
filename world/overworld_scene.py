@@ -12,10 +12,10 @@ import numpy as np
 from ursina import Color, Entity, Mesh, Vec3, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from atmosphere import SkyState
-from mining import MiningSession
-from mining_visuals import OreDepositNodeVisual
-from world_data import (
+from world.atmosphere import SkyState
+from assets.professions.mining import MiningSession
+from assets.professions.mining_visuals import OreDepositNodeVisual
+from world.overworld_data import (
     ALPINE_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,

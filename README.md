@@ -12,8 +12,11 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
     * Alpine Peaks
  * **Monsters**
     * Skeletons
- * **Weapons**
-    * Swords
+    * Zombies
+    * Mages (casting ranged Magic Bolts with per-spell charges)
+ * **Weapons & Magic**
+    * Short Sword (`assets/weapons/`)
+    * Magic Bolt (`assets/magic/`)
  * **Rogue-like dungeons**
     * The Sunken Tomb
 
@@ -23,21 +26,36 @@ The game provides a number of constructs like Monsters, Professions (mining, fis
 ![mesa-screenshot-3](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-152234.png)
 ![mesa-screenshot-4](https://raw.githubusercontent.com/vhoudoverdov/mesa-adventure/refs/heads/main/screenshots/mesa-20261201-155145.png)
 
-## Architecture (Extendible Python Ecosystem)
+## Project Structure (Extendable Python Ecosystem)
 
-Engine-agnostic game logic is cleanly decoupled from Ursina 3D visuals so new professions and dungeon zones drop straight in:
+Engine-agnostic game logic is cleanly decoupled from Ursina 3D visuals and organized by domain so it is immediately clear where to add or modify monsters, weapons, spells, professions, zones, or UI:
 
-- `professions.py` & `save_data.py` — Generic RPG profession XP/leveling, `SpecimenRecord`, player camp persistence, and atomic JSON persistence (`~/.mesa-adventure/save.json`).
-- `world_data.py` — Continuous expansive 3-biome procedural heightfield (`Red-Rock Mesa`, `Emerald Valley`, `Alpine Peaks`), walkable bridge decks, overworld ore deposits, Sunken Sun Tomb entrance, circular colliders, camp placement validation, and landmarks.
-- `tomb_dungeon.py` & `tomb_zone.py` — 25-room procedural roguelike **Sunken Sun Tomb** dungeon generator & dynamic single-room renderer: every room has 1–4 bidirectional cardinal doorways (`N`/`S`/`E`/`W`), Indiana Jones architectural archetypes (Vestibule, Pillared Hall, Sun-Disk Mosaic Court, Golden Obelisk Vault, Pharaoh's Crypt, Subterranean Oasis, and the deepest Grand Sun-Idol Sanctum), puzzle hooks, flickering torches, and rich ore veins.
-- `fishing.py` & `fishing_visuals.py` — 12 zone-specific fish species (`Common` → `Mythic`, time-of-day affinity, skill-level scaling, **★ Shiny** odds) and chill bite/catch mechanics.
-- `mining.py` & `mining_visuals.py` — 12 zone & dungeon minerals/gemstones across Copper, Silver, Gold, Quartz, Amethyst, and Ancient Sunstone deposits, with pickaxe chipping, fracture strike timing, regenerating veins, and **★ Pristine** variants.
-- `combat.py` & `combat_visuals.py` — Extendable abstract `Weapon` (`ShortSword`, 1–5 damage) and `Monster` (`Skeleton`, 5 HP, passive or aggressive temperament) architecture with 3D sword swings, cartoony skeleton rigs, overhead HP bars, and floating damage popups.
-- `map_ui.py` — Bug-reportable coordinates (`XYZ` + heading outdoors, `GRID (gx,gz) + XYZ + SEED` indoors) shown only on the `[Tab]` Full Map overlay, plus a live bottom-left fog-of-war **Tomb Block Mini-Map** (no coordinates).
-- `world_scene.py` & `atmosphere.py` — Crisp native HD single-draw-call flat-shaded GPU terrain & water, real-time 2048×2048 directional shadow map, gradient sky dome, sculpted circular sun & cratered moon, multi-puff cumulus clouds, twinkling stars, flickering campfire `PointLight`s, alpine snowfall, and player-pitched camps.
-- `player_ctrl.py` — Articulated blocky explorer and horizon-locked 3-mode camera rig (keyboard + right-mouse drag + scroll zoom, with indoor room-bound clamping).
-- `catch_book.py` — Native clickable + keyboard **Catch Book** with **Fishing** & **Mining** tabs and a live rotating 3D showcase stage for every specimen.
-- `mmo_sim.py` & `mmo_visuals.py` — Simulated MMO "Mesa Commons" wanderers across all 3 biomes who roam trails, hop, fish off bridges & docks, cheer catches/finds/camps, wave back (`Y`), and chat via floating overhead speech bubbles + a live zone chat box (`M`).
+```text
+mesa-adventure/
+├── main.py                      # Entry point (`python main.py`)
+├── assets/                      # Extendable game content (logic + 3D visuals)
+│   ├── monsters/                # Monster classes & 3D rigs (add new monsters here!)
+│   │   ├── base.py              # Abstract `Monster` base class
+│   │   ├── skeleton.py          # `Skeleton` (5 HP, melee)
+│   │   ├── zombie.py            # `Zombie` (10 HP, slower shambling brute)
+│   │   ├── mage.py              # `Mage` (jeweled crown, purple cape, ranged caster)
+│   │   ├── loot_chest.py        # Breakable `LootChest` + bouncing `LootDropItem`s
+│   │   └── visuals.py           # 3D monster rigs & `MONSTER_VISUAL_BUILDERS`
+│   ├── weapons/                 # Physical weapons (`Weapon`, `ShortSword`, `WEAPON_CATALOG`)
+│   ├── magic/                   # Magic attacks (`MagicAttack`, `MagicBolt`, `MagicProjectile`, `SpellSlot`, `MAGIC_CATALOG`)
+│   ├── combat/                  # `CombatController`, `CombatEvent`, and `CombatVisualManager`
+│   ├── professions/             # RPG `PlayerProfile`, `fishing` / `fishing_visuals`, `mining` / `mining_visuals`
+│   └── npcs/                    # Simulated MMO wanderers (`mmo_sim.py`, `mmo_visuals.py`)
+├── world/                       # Overworld biomes, sky/lighting, and 25-room roguelike Tomb
+│   ├── overworld_data.py        # Terrain heightfield, biomes, bridges, colliders, overworld spawns
+│   ├── overworld_scene.py       # Chunked 60 FPS flat-shaded 3D overworld renderer
+│   ├── atmosphere.py            # Day/night sky dome, sun/moon/stars, lighting
+│   ├── tomb_dungeon.py          # 25-room grid-embedded roguelike Sunken Sun Tomb generator
+│   └── tomb_scene.py            # Batched 3D Tomb chamber renderer
+├── core/                        # Player movement, 3-mode camera rig (`player.py`), and JSON saves (`save_data.py`)
+├── ui/                          # Fog-of-war Map (`map_ui.py`) and 3D Catch Book (`catch_book.py`)
+└── tests/                       # Unit tests (`python -m unittest discover -s tests -v`)
+```
 
 ## Quick Start
 

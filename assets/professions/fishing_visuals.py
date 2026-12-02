@@ -6,7 +6,7 @@ import math
 from ursina import Entity, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from fishing import FishSpecies, FishingSession
+from assets.professions.fishing import FishSpecies, FishingSession
 
 
 def create_fish_entity(
