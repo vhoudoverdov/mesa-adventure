@@ -120,21 +120,33 @@ class TombScene:
         hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
         is_cavern = spec.theme == "echoing_caverns"
         is_vault = spec.theme == "ancient_vault"
+        is_keep = spec.theme == "shattered_keep"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
-            min(255, sand_warm[0] + (18 if is_vault else (16 if is_cavern else 24))),
-            min(255, sand_warm[1] + (20 if is_vault else (20 if is_cavern else 22))),
-            min(255, sand_warm[2] + (24 if is_vault else (28 if is_cavern else 14))),
+            min(255, sand_warm[0] + (14 if is_keep else (18 if is_vault else (16 if is_cavern else 24)))),
+            min(255, sand_warm[1] + (14 if is_keep else (20 if is_vault else (20 if is_cavern else 22)))),
+            min(255, sand_warm[2] + (14 if is_keep else (24 if is_vault else (28 if is_cavern else 14)))),
         )
-        gold_inlay = (64, 232, 242) if is_vault else ((88, 224, 244) if is_cavern else (228, 178, 62))
+        gold_inlay = (
+            (196, 46, 44)
+            if is_keep
+            else ((64, 232, 242) if is_vault else ((88, 224, 244) if is_cavern else (228, 178, 62)))
+        )
+        keep_iron = (52, 54, 60)
+        keep_banner = (168, 34, 36)
+        keep_banner_dark = (118, 24, 28)
         vault_brass = (146, 112, 66)
         vault_brass_dark = (96, 74, 46)
         vault_amber = (248, 168, 52)
         timber_dark = (88, 62, 42)
         timber_mid = (114, 78, 50)
 
-        # 1. Floor slab + tiled decking (steel-basalt plates + conduits for Vault, slate for Caverns, sandstone for Tomb)
-        floor_base = (24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44))
+        # 1. Floor slab + tiled decking (cracked flagstones for Keep, steel-basalt for Vault, slate for Caverns, sandstone for Tomb)
+        floor_base = (
+            (40, 38, 38)
+            if is_keep
+            else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+        )
         self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
         nx = int(math.floor(hx / 2.1))
         nz = int(math.floor(hz / 2.1))
@@ -142,6 +154,9 @@ class TombScene:
             for iz in range(-nz, nz + 1):
                 fx, fz = ix * 2.1, iz * 2.1
                 if spec.center_feature == "oasis_pool" and fx * fx + fz * fz < 2.2 * 2.2:
+                    continue
+                if is_keep and (ix * 7 + iz * 11 + spec.room_id) % 9 == 0:
+                    # Missing/cracked castle flagstone revealing dark broken subfloor!
                     continue
                 tcol = sand_mid if (ix + iz) % 2 == 0 else (
                     max(20, sand_mid[0] - 16),
@@ -219,12 +234,21 @@ class TombScene:
                 self._box(lit_b, (1.68, door_h * 0.5, frame_c), (0.58, door_h, 0.84), frame_rgb)
                 self._box(lit_b, (0.0, door_h + 0.30, frame_c), (4.1, 0.62, 0.96), frame_rgb)
                 self._box(unlit_b, (0.0, door_h + 0.86, frame_c + inward * 0.12), (0.86, 0.42, 0.24), glyph_rgb, emissive=True)
+                if is_keep:
+                    # Rusted half-raised iron portcullis teeth under the castle arch lintel
+                    for tx in (-1.0, -0.35, 0.35, 1.0):
+                        self._box(lit_b, (tx, door_h - 0.32, frame_c), (0.12, 0.68, 0.14), keep_iron)
+                    self._box(lit_b, (0.0, door_h - 0.18, frame_c), (2.75, 0.12, 0.16), keep_iron)
             else:
                 self._box(unlit_b, (portal_c, door_h * 0.5, 0.0), (0.24, door_h, door_w), portal_rgb, emissive=True)
                 self._box(lit_b, (frame_c, door_h * 0.5, -1.68), (0.84, door_h, 0.58), frame_rgb)
                 self._box(lit_b, (frame_c, door_h * 0.5, 1.68), (0.84, door_h, 0.58), frame_rgb)
                 self._box(lit_b, (frame_c, door_h + 0.30, 0.0), (0.96, 0.62, 4.1), frame_rgb)
                 self._box(unlit_b, (frame_c + inward * 0.12, door_h + 0.86, 0.0), (0.24, 0.42, 0.86), glyph_rgb, emissive=True)
+                if is_keep:
+                    for tz in (-1.0, -0.35, 0.35, 1.0):
+                        self._box(lit_b, (frame_c, door_h - 0.32, tz), (0.14, 0.68, 0.12), keep_iron)
+                    self._box(lit_b, (frame_c, door_h - 0.18, 0.0), (0.16, 0.12, 2.75), keep_iron)
 
         for d in ("N", "S", "E", "W"):
             build_wall(d)
@@ -237,9 +261,9 @@ class TombScene:
             self._box(lit_b, (0.0, band_y, hz - 0.08), (hx * 2.0, 0.32, 0.24), col)
             self._box(lit_b, (0.0, band_y, -hz + 0.08), (hx * 2.0, 0.32, 0.24), col)
 
-        # Ceiling slab & massive transverse beams (riveted girders + conduit tubes in Vault, timber in Caverns, stone in Tomb)
-        ceil_rgb = (22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34))
-        beam_rgb = (44, 48, 58) if is_vault else (timber_dark if is_cavern else sand_dark)
+        # Ceiling slab & massive transverse beams (dark oak rafters in Keep, girders in Vault, timber in Caverns, stone in Tomb)
+        ceil_rgb = (32, 32, 36) if is_keep else ((22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34)))
+        beam_rgb = timber_dark if (is_keep or is_cavern) else ((44, 48, 58) if is_vault else sand_dark)
         self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
         for bz in (-hz * 0.55, 0.0, hz * 0.55):
             self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
@@ -268,6 +292,18 @@ class TombScene:
                 self._box(lit_b, (px, cy - 0.45, pz), (1.52, 0.58, 1.52), timber_dark)
                 # Glowing crystal cluster jutting from base of mine support
                 self._box(unlit_b, (px + (0.68 if px < 0 else -0.68), 0.78, pz + 0.34), (0.28, 0.66, 0.28), (82, 216, 246), rot=(14, 24, -12), emissive=True)
+            elif is_keep:
+                # Weathered castle stone column with cracked base, iron collar, & tattered crimson banner!
+                self._box(lit_b, (px, 0.38, pz), (1.70, 0.76, 1.70), sand_dark)
+                self._box(lit_b, (px, cy * 0.52, pz), (1.14, cy - 1.35, 1.14), sand_warm)
+                self._box(lit_b, (px, cy - 1.10, pz), (1.30, 0.24, 1.30), keep_iron)
+                self._box(lit_b, (px, cy - 0.45, pz), (1.66, 0.60, 1.66), sand_dark)
+                if idx % 2 == 0:
+                    # Tattered crimson castle banner hanging from an iron crossbar on the column
+                    bsign = 1.0 if px < 0 else -1.0
+                    self._box(lit_b, (px + bsign * 0.62, cy - 1.65, pz), (0.12, 0.14, 0.96), keep_iron)
+                    self._box(lit_b, (px + bsign * 0.64, cy - 2.65, pz), (0.06, 1.85, 0.78), keep_banner)
+                    self._box(lit_b, (px + bsign * 0.65, cy - 3.72, pz - 0.18), (0.06, 0.48, 0.34), keep_banner_dark, rot=(0, 0, 5))
             else:
                 self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), sand_dark)
                 self._box(lit_b, (px, 0.78, pz), (1.38, 0.24, 1.38), sand_trim)
@@ -306,6 +342,10 @@ class TombScene:
                 # Fallen rusted alloy plating & broken brass relay box
                 self._box(lit_b, (rx, 0.28 * rsc, rz), (1.15 * rsc, 0.56 * rsc, 0.92 * rsc), (44, 48, 58), rot=(8, rrot, -10))
                 self._box(lit_b, (rx + 0.15, 0.58 * rsc, rz), (0.48 * rsc, 0.18 * rsc, 0.48 * rsc), vault_brass_dark, rot=(0, rrot + 22, 0))
+            elif is_keep:
+                # Fallen cracked castle masonry blocks & shattered battlement chunks
+                self._box(lit_b, (rx, 0.36 * rsc, rz), (1.25 * rsc, 0.72 * rsc, 0.96 * rsc), sand_dark, rot=(8, rrot, -11))
+                self._box(lit_b, (rx + 0.55 * rsc, 0.22 * rsc, rz - 0.35 * rsc), (0.68 * rsc, 0.44 * rsc, 0.62 * rsc), sand_warm, rot=(-12, rrot + 35, 9))
             else:
                 self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
         cable_rgb = (54, 60, 72) if is_vault else (58, 92, 54)
@@ -361,6 +401,13 @@ class TombScene:
                 self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.14, 0.98, 0.98), (146, 112, 66), rot=(45, 0, 0))
                 self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.56, 0.56, 0.56), (64, 236, 248), rot=(45, 45, 0), emissive=True)
                 self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.30, 0.30, 0.30), (255, 224, 118), emissive=True)
+            elif spec.theme == "shattered_keep":
+                # Hovering Shattered War-Crown above the ruined castle dais
+                self._box(self._idol_entity, (0.0, 0.08, 0.0), (0.92, 0.26, 0.92), (226, 178, 54))
+                self._box(self._idol_entity, (0.0, 0.36, -0.38), (0.20, 0.38, 0.14), (246, 206, 78))
+                self._box(self._idol_entity, (-0.36, 0.34, 0.0), (0.14, 0.34, 0.20), (246, 206, 78))
+                self._box(self._idol_entity, (0.36, 0.28, 0.0), (0.14, 0.22, 0.20), (196, 148, 44))  # chipped crown tine
+                self._box(self._idol_entity, (0.0, 0.14, 0.48), (0.22, 0.22, 0.10), (236, 46, 48), emissive=True)
             else:
                 self._box(self._idol_entity, (0.0, 0.0, 0.0), (0.58, 0.76, 0.48), (248, 198, 56))
                 self._box(self._idol_entity, (0.0, 0.52, 0.0), (0.48, 0.46, 0.44), (255, 232, 118))

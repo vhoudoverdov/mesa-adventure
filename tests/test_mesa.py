@@ -1503,6 +1503,41 @@ class TestMesaUrsinaCore(unittest.TestCase):
             for _ in range(2):
                 m.update_ai(0.05, 2.0, 0.0, fresh_world, player_alive=True)
 
+    def test_shattered_keep_ruined_castle_dungeon_and_ogre_guards(self) -> None:
+        import math
+        from world.overworld_data import KEEP_EXTERIOR_CENTER, KEEP_EXTERIOR_PORTAL
+        from world.tomb_dungeon import TombDungeon
+
+        # 1. Exterior portal triggers cleanly in Petrified Badlands
+        kx, kz, _ = KEEP_EXTERIOR_PORTAL
+        self.assertEqual(dominant_biome(kx, kz), "badlands")
+        self.assertTrue(self.world.is_near_keep_entrance(kx, kz))
+        self.assertFalse(self.world.is_near_keep_entrance(0.0, 0.0))
+
+        # 2. Front of Shattered Keep is always guarded by two Ogre warriors on dry land
+        guards = [m for m in self.world.monsters if m.id in ("badlands_keep_guard_l", "badlands_keep_guard_r")]
+        self.assertEqual(len(guards), 2)
+        for g in guards:
+            self.assertEqual(g.species_id, "ogre")
+            self.assertEqual(g.temperament, "aggressive")
+            _, in_water = self.world.sample_ground(g.x, g.z)
+            self.assertFalse(in_water, f"Keep guard {g.id} spawned in water!")
+            dist_to_keep = math.hypot(g.x - KEEP_EXTERIOR_CENTER[0], g.z - KEEP_EXTERIOR_CENTER[1])
+            self.assertLessEqual(dist_to_keep, 8.0)
+
+        # 3. 25-room roguelike dungeon with Compass Chest, zero ore, and Ogres/Ogre Mages/Orcs/Goblins
+        keep = TombDungeon.generate(num_rooms=25, seed=88, theme="shattered_keep")
+        self.assertEqual(len(keep.rooms), 25)
+        self.assertEqual(keep.theme, "shattered_keep")
+        self.assertEqual(keep.display_name, "Shattered Keep")
+        self.assertIsNotNone(keep.compass_room_id)
+        self.assertFalse(keep.has_compass)
+        self.assertEqual(len(keep.all_deposits), 0)
+
+        species_inside = {m.species_id for rm in keep.rooms for m in rm.monsters}
+        for req_sp in ("ogre", "ogre_mage", "orc", "goblin", "loot_chest"):
+            self.assertIn(req_sp, species_inside, f"Shattered Keep missing {req_sp}!")
+
 
 if __name__ == "__main__":
     unittest.main()

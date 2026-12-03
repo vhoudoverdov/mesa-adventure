@@ -39,6 +39,7 @@ from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
     CAVERNS_RETURN_SPAWN,
     FAST_TRAVEL_SPOTS,
+    KEEP_RETURN_SPAWN,
     TOMB_RETURN_SPAWN,
     VAULT_RETURN_SPAWN,
     WorldData,
@@ -127,6 +128,11 @@ class MesaUrsinaApp:
             seed=(base_seed + 2000) if base_seed is not None else None,
             theme="ancient_vault",
         )
+        self.keep_dungeon = TombDungeon.generate(
+            num_rooms=25,
+            seed=(base_seed + 3000) if base_seed is not None else None,
+            theme="shattered_keep",
+        )
         self.tomb_dungeon = self.sun_tomb_dungeon
         self.active_dungeon_theme: str = "sun_tomb"
         self.tomb_scene = TombScene(self.tomb_dungeon)
@@ -180,7 +186,9 @@ class MesaUrsinaApp:
         self._hint_refresh_accum: float = 0.0
         self._build_hud()
 
-        if getattr(args, "vault", False):
+        if getattr(args, "keep", False):
+            self.enter_tomb(theme="shattered_keep")
+        elif getattr(args, "vault", False):
             self.enter_tomb(theme="ancient_vault")
         elif getattr(args, "caverns", False):
             self.enter_tomb(theme="echoing_caverns")
@@ -365,6 +373,8 @@ class MesaUrsinaApp:
             target_dungeon = self.caverns_dungeon
         elif theme == "ancient_vault":
             target_dungeon = self.vault_dungeon
+        elif theme == "shattered_keep":
+            target_dungeon = self.keep_dungeon
         else:
             target_dungeon = self.sun_tomb_dungeon
         if self.tomb_dungeon is not target_dungeon:
@@ -383,7 +393,11 @@ class MesaUrsinaApp:
         lm_key = (
             "dwarven_minehead"
             if theme == "echoing_caverns"
-            else ("caldera_vault" if theme == "ancient_vault" else "sun_tomb")
+            else (
+                "caldera_vault"
+                if theme == "ancient_vault"
+                else ("badlands_keep" if theme == "shattered_keep" else "sun_tomb")
+            )
         )
         if lm_key not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(lm_key)
@@ -435,6 +449,9 @@ class MesaUrsinaApp:
         elif self.active_dungeon_theme == "ancient_vault":
             rx, rz, rf = VAULT_RETURN_SPAWN
             dest_label = "Obsidian Caldera"
+        elif self.active_dungeon_theme == "shattered_keep":
+            rx, rz, rf = KEEP_RETURN_SPAWN
+            dest_label = "Petrified Badlands"
         else:
             rx, rz, rf = TOMB_RETURN_SPAWN
             dest_label = "Red-Rock Mesa"
@@ -711,6 +728,9 @@ class MesaUrsinaApp:
         if self.world_data.is_near_vault_entrance(self.player.x, self.player.z):
             self.enter_tomb(theme="ancient_vault")
             return
+        if self.world_data.is_near_keep_entrance(self.player.x, self.player.z):
+            self.enter_tomb(theme="shattered_keep")
+            return
         if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=True) is not None:
             self._handle_mine_button()
             return
@@ -956,7 +976,11 @@ class MesaUrsinaApp:
                     exit_dest = (
                         "Dwarven Mountains"
                         if self.active_dungeon_theme == "echoing_caverns"
-                        else ("Obsidian Caldera" if self.active_dungeon_theme == "ancient_vault" else "Red-Rock Mesa")
+                        else (
+                            "Obsidian Caldera"
+                            if self.active_dungeon_theme == "ancient_vault"
+                            else ("Petrified Badlands" if self.active_dungeon_theme == "shattered_keep" else "Red-Rock Mesa")
+                        )
                     )
                     return f"[F] Exit to {exit_dest}", (255, 224, 134), (48, 32, 18)
                 tgt = self.tomb_dungeon.get_room(target_id)
@@ -972,6 +996,9 @@ class MesaUrsinaApp:
 
         if self.world_data.is_near_vault_entrance(self.player.x, self.player.z):
             return "[F] Enter Ancient Tech Vault", (102, 240, 248), (18, 34, 44)
+
+        if self.world_data.is_near_keep_entrance(self.player.x, self.player.z):
+            return "[F] Enter Shattered Keep", (246, 178, 128), (48, 28, 24)
 
         return None
 
@@ -997,6 +1024,7 @@ class MesaUrsinaApp:
             self.world_data.is_near_tomb_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_caverns_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_vault_entrance(self.player.x, self.player.z)
+            or self.world_data.is_near_keep_entrance(self.player.x, self.player.z)
         ):
             return None
 
@@ -1155,11 +1183,7 @@ class MesaUrsinaApp:
             if self._hud_refresh_accum >= 0.20 or not self.top_text.text:
                 self._hud_refresh_accum = 0.0
                 zone_lbl = (
-                    BIOME_DISPLAY_NAMES[
-                        "echoing_caverns"
-                        if self.active_dungeon_theme == "echoing_caverns"
-                        else ("ancient_vault" if self.active_dungeon_theme == "ancient_vault" else "tomb")
-                    ]
+                    self.tomb_dungeon.display_name.upper()
                     if self.current_zone == "tomb"
                     else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
                 )
@@ -1291,6 +1315,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
     p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")
     p.add_argument("--vault", action="store_true", help="Launch directly inside the 25-room Ancient Tech Vault")
+    p.add_argument("--keep", action="store_true", help="Launch directly inside the 25-room Shattered Keep")
     p.add_argument("--tomb-seed", type=int, default=None, help="Optional RNG seed for the 25-room roguelike tomb layout")
     p.add_argument("--catch-book", action="store_true", help="Open directly in the 3D Catch Book")
     p.add_argument("--no-save", action="store_true", help="Do not load or overwrite save.json")
