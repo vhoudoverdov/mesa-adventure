@@ -843,6 +843,11 @@ class WorldData:
             ("orc", "caldera_orc_1", cal_x + 2.5, cal_z - 6.5, "aggressive", 15.0, 1261),
             ("orc", "caldera_orc_2", cal_x - 12.0, cal_z + 10.5, "aggressive", 145.0, 1262),
             ("orc", "caldera_orc_3", cal_x + 14.5, cal_z - 12.5, "aggressive", -55.0, 1263),
+            # Petrified Badlands Humanoid Ogres (2x Orc size!) + Red-Caped Ogre Mage buffer
+            ("ogre", "badlands_ogre_1", bad_x + 10.5, bad_z - 8.5, "aggressive", -35.0, 1271),
+            ("ogre", "badlands_ogre_2", bad_x + 14.8, bad_z - 5.2, "aggressive", -70.0, 1272),
+            ("ogre_mage", "badlands_ogre_mage_1", bad_x + 14.2, bad_z - 11.2, "aggressive", -45.0, 1273),
+            ("ogre", "badlands_ogre_3", bad_x - 12.5, bad_z + 9.5, "aggressive", 125.0, 1274),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

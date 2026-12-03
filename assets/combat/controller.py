@@ -195,6 +195,19 @@ class CombatController:
             if m.alive and m.engaged:
                 any_engaged = True
             dmg_in = m.update_ai(dt, px, pz, world, player_alive=(self.hp > 0))
+            if hasattr(m, "try_cast_ally_buff") and m.alive:
+                buffed_allies = m.try_cast_ally_buff(dt, monsters)
+                for ally in buffed_allies:
+                    events.append(
+                        CombatEvent(
+                            kind="buff",
+                            x=ally.x,
+                            y=ally.y + 3.4,
+                            z=ally.z,
+                            target_name=ally.name,
+                            message=f"{m.name} cast Strength Buff on {ally.name} — ENRAGED!",
+                        )
+                    )
             new_bolts = m.pop_projectiles()
             if new_bolts:
                 self.projectiles.extend(new_bolts)

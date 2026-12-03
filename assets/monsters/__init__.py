@@ -21,6 +21,8 @@ from assets.monsters.lizard import Lizard
 from assets.monsters.loot_chest import LootChest, LootDropItem
 from assets.monsters.mage import Mage
 from assets.monsters.mushroom import Mushroom
+from assets.monsters.ogre import Ogre
+from assets.monsters.ogre_mage import OgreMage
 from assets.monsters.orc import Orc
 from assets.monsters.penguin import Penguin
 from assets.monsters.red_salamander import RedSalamander
@@ -43,6 +45,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "red_salamander": RedSalamander,
     "goblin": Goblin,
     "orc": Orc,
+    "ogre": Ogre,
+    "ogre_mage": OgreMage,
     "penguin": Penguin,
     "butterfly": Butterfly,
     "squirrel": Squirrel,
@@ -98,6 +102,8 @@ __all__ = [
     "RedSalamander",
     "Goblin",
     "Orc",
+    "Ogre",
+    "OgreMage",
     "Penguin",
     "Butterfly",
     "Squirrel",
