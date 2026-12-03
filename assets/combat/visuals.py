@@ -21,6 +21,7 @@ from assets.monsters.visuals import (
 
 _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
     "magic_bolt": ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
+    "spore_bolt": ((255, 252, 212), (255, 216, 54), (232, 168, 28)),
 }
 
 

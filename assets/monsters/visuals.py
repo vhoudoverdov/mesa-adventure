@@ -2666,6 +2666,232 @@ class SnakeVisual:
             seg.rotation_y = math.cos(ph - (idx + 1) * 0.85) * 18.0
 
 
+class MushroomVisual:
+    """Short, plump blocky Mushroom Hollow creature with orbiting golden-yellow magic sparkles."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        self.shadow = Entity(
+            parent=world_parent,
+            model="quad",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            rotation_x=90,
+            scale=(0.68, 0.68, 1.0),
+            color=color.rgba32(12, 10, 22, 84),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+        self._was_engaged_eyes: bool = monster.temperament == "aggressive"
+        self._last_label: str = ""
+
+        stalk_cream = (232, 224, 206)
+        stalk_shade = (204, 194, 174)
+        cap_main = (154, 82, 212)
+        cap_top = (178, 104, 232)
+        spot_gold = (255, 228, 118)
+        spark_yellow = (255, 224, 72)
+        spark_bright = (255, 250, 196)
+
+        def part(pos, sc, rgb=stalk_cream, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Stubby little waddling mushroom feet
+        self.foot_l = part((-0.12, 0.07, 0.02), (0.14, 0.14, 0.18), stalk_shade)
+        self.foot_r = part((0.12, 0.07, 0.02), (0.14, 0.14, 0.18), stalk_shade)
+
+        # Short plump cream stalk torso
+        part((0.0, 0.34, 0.0), (0.40, 0.44, 0.38), stalk_cream)
+        part((0.0, 0.56, 0.0), (0.46, 0.10, 0.44), stalk_shade)  # underside gills
+
+        # Wide spotted mushroom cap
+        part((0.0, 0.72, 0.0), (0.82, 0.26, 0.82), cap_main)
+        part((0.0, 0.90, 0.0), (0.58, 0.16, 0.58), cap_top)
+        # Luminous golden cap spots
+        part((-0.24, 0.86, 0.22), (0.14, 0.06, 0.14), spot_gold, emissive=True)
+        part((0.26, 0.86, -0.18), (0.13, 0.06, 0.13), spot_gold, emissive=True)
+        part((0.14, 0.99, 0.14), (0.11, 0.05, 0.11), spot_gold, emissive=True)
+        part((-0.18, 0.99, -0.16), (0.10, 0.05, 0.10), spot_gold, emissive=True)
+
+        # Expressive eyes on the stalk (golden when peaceful, bright red when provoked)
+        self.eye_l = part((-0.09, 0.38, 0.20), (0.07, 0.07, 0.04), (255, 224, 96), emissive=True)
+        self.eye_r = part((0.09, 0.38, 0.20), (0.07, 0.07, 0.04), (255, 224, 96), emissive=True)
+
+        # 4 orbiting golden-yellow magic sparkles around the Mushroom!
+        self.sparkles: list[tuple[Entity, float, float, float]] = []
+        for idx in range(4):
+            sc_s = 0.085 if idx % 2 == 0 else 0.068
+            sp = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(sc_s, sc_s, sc_s),
+                rotation=(45, 45, 0),
+                color=color.rgb32(*(spark_bright if idx % 2 == 0 else spark_yellow)),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.sparkles.append((sp, idx * (math.pi * 0.5), 0.58 + (idx % 2) * 0.14, 0.45 + idx * 0.16))
+
+        # Yellow casting orb flare when launching SporeBolt
+        self.cast_orb = part((0.0, 0.72, 0.52), (0.20, 0.20, 0.20), spark_yellow, emissive=True, rot=(35, 45, 35))
+        self.cast_orb.enabled = False
+
+        # Floating 2D overhead HP bar + name badge
+        self.hp_bg = Entity(parent=ui_parent, model="quad", scale=(0.156, 0.015), color=color.rgba32(14, 14, 20, 220), enabled=False)
+        self.hp_fill = Entity(parent=ui_parent, model="quad", scale=(0.150, 0.010), color=color.rgb32(236, 198, 78), enabled=False)
+        self.label_text = Text(
+            parent=ui_parent,
+            text="",
+            origin=(0, 0),
+            scale=0.66,
+            color=color.rgb32(236, 236, 224),
+            use_tags=False,
+            enabled=False,
+        )
+        for idx, uie in enumerate((self.hp_bg, self.hp_fill, self.label_text)):
+            uie.setBin("fixed", 24 + idx)
+            uie.setDepthTest(False)
+            uie.setDepthWrite(False)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (54.0 * 54.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        angry_eyes = m.temperament == "aggressive" or m.engaged
+        if angry_eyes != self._was_engaged_eyes:
+            self._was_engaged_eyes = angry_eyes
+            ecol = color.rgb32(255, 68, 52) if angry_eyes else color.rgb32(255, 224, 96)
+            self.eye_l.color = ecol
+            self.eye_r.color = ecol
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 118, 102)
+            for ent, _ in self._tint_parts:
+                ent.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for ent, orig_rgb in self._tint_parts:
+                ent.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.rotation_x = -88.0 * fall
+            self.body_pivot.y = -0.22 * fall
+            _set_enabled(self.cast_orb, False)
+            for sp, _, _, _ in self.sparkles:
+                _set_enabled(sp, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Slow bouncy waddle + orbiting golden magic sparkles
+        speed_ratio = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        if speed_ratio > 0.05:
+            w = math.sin(m.walk_phase * 1.3)
+            self.body_pivot.y = abs(w) * 0.07 * speed_ratio
+            self.body_pivot.rotation_z = w * 8.0 * speed_ratio
+        else:
+            self.body_pivot.y = math.sin(time_s * 2.4 + m.home_x) * 0.02
+            self.body_pivot.rotation_z = 0.0
+
+        casting = m.attack_swing_timer > 0.0
+        _set_enabled(self.cast_orb, casting)
+        if casting:
+            self.cast_orb.rotation_y = time_s * 280.0
+            self.body_pivot.scale_y = 1.0 + 0.12 * math.sin((1.0 - m.attack_swing_timer / 0.38) * math.pi)
+        else:
+            self.body_pivot.scale_y = 1.0
+
+        orbit_spd = 3.6 if casting else 1.9
+        for sp, ph, rad, base_y in self.sparkles:
+            _set_enabled(sp, True)
+            ang = time_s * orbit_spd + ph
+            sp.position = (
+                math.cos(ang) * rad,
+                base_y + math.sin(time_s * 3.4 + ph) * 0.16,
+                math.sin(ang) * rad,
+            )
+            sp.rotation_y = time_s * 120.0
+
+        if not show_ui or dist2 > (26.0 * 26.0):
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.32, m.z))
+        if pos_ui is None:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        ux, uy = pos_ui
+        _set_enabled(self.hp_bg, True)
+        _set_enabled(self.hp_fill, True)
+        _set_enabled(self.label_text, True)
+
+        ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+        self.hp_bg.position = (ux, uy)
+        fill_w = 0.15 * ratio
+        self.hp_fill.scale = (max(0.002, fill_w), 0.010)
+        self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
+        self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
+
+        tag = "AGGRO" if angry_eyes else "PASSIVE"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        if self._last_label != new_lbl:
+            self._last_label = new_lbl
+            self.label_text.text = new_lbl
+        self.label_text.color = color.rgb32(255, 196, 178) if angry_eyes else color.rgb32(236, 236, 224)
+        self.label_text.position = (ux, uy + 0.024)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -2674,6 +2900,7 @@ MONSTER_VISUAL_BUILDERS = {
     "bear": BearVisual,
     "dwarven_miner": DwarvenMinerVisual,
     "zombie_dwarf": ZombieDwarfVisual,
+    "mushroom": MushroomVisual,
     "penguin": PenguinVisual,
     "butterfly": ButterflyVisual,
     "squirrel": SquirrelVisual,
