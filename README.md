@@ -4,11 +4,12 @@ A blocky, flat-shaded 3D adventure game built in Python with **Ursina Engine (Pa
 
 This project is designed so that anyone can create content and contribute to the game, either manually or through agentic coding.
 
-The [interactive wiki](https://vhoudoverdov.github.io/mesa-adventure/) lets you browse game assets in 3D!
+## Interactive Explorer's Guide
+The interactive [Explorer's Guide](https://vhoudoverdov.github.io/mesa-adventure/) lets you browse game assets in 3D!  The guide is automatically updated when new assets are added to the game or when existing assets change.
 
 ## Current Features
 
-The game provides a number of constructs like **Monsters**, **Biomes**, **Professions** (mining, fishing, etc.), **Dungeons**, and more.  These constructs can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
+The game provides a number of assets like **Monsters**, **Biomes**, **Professions** (mining, fishing, etc.), **Dungeons**, and more.  These can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
 
 Dungeons in mesa-adventure are 25-room roguelikes that have a different map each time.  One of the rooms contains an optional compass that helps you navigate the dungeon.
 
@@ -25,7 +26,6 @@ Dungeons in mesa-adventure are 25-room roguelikes that have a different map each
     * Badger
     * Bear
     * Dwarf
-    * Zombie Dwarf
  * **Weapons & Magic**
     * Short Sword & Trident
     * Magic Bolt
