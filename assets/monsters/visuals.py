@@ -3923,6 +3923,22 @@ class OgreMageVisual:
         # Chunky ogre ears
         part((-0.50, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
         part((0.50, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
+        # Arcane blue tribal face tattoos (forehead rune, under-eye cheek stripes, & temple bands)
+        tattoo_blue = (36, 108, 212)
+        tattoo_bright = (58, 148, 236)
+        # Forehead vertical center glyph + angled brow chevrons
+        part((0.0, 0.79, 0.452), (0.07, 0.22, 0.025), tattoo_blue, par=self.head_pivot)
+        part((0.0, 0.84, 0.456), (0.15, 0.055, 0.025), tattoo_bright, par=self.head_pivot)
+        part((-0.18, 0.76, 0.452), (0.18, 0.055, 0.025), tattoo_blue, par=self.head_pivot, rot=(0, 0, -18))
+        part((0.18, 0.76, 0.452), (0.18, 0.055, 0.025), tattoo_blue, par=self.head_pivot, rot=(0, 0, 18))
+        # Under-eye cheek war stripes (pair on each cheek)
+        part((-0.26, 0.37, 0.452), (0.20, 0.05, 0.025), tattoo_blue, par=self.head_pivot, rot=(0, 0, 12))
+        part((-0.30, 0.31, 0.452), (0.14, 0.042, 0.025), tattoo_bright, par=self.head_pivot, rot=(0, 0, 12))
+        part((0.26, 0.37, 0.452), (0.20, 0.05, 0.025), tattoo_blue, par=self.head_pivot, rot=(0, 0, -12))
+        part((0.30, 0.31, 0.452), (0.14, 0.042, 0.025), tattoo_bright, par=self.head_pivot, rot=(0, 0, -12))
+        # Side temple markings (visible from 3/4 angles)
+        part((-0.468, 0.70, 0.14), (0.025, 0.06, 0.24), tattoo_blue, par=self.head_pivot, rot=(14, 0, 0))
+        part((0.468, 0.70, 0.14), (0.025, 0.06, 0.24), tattoo_blue, par=self.head_pivot, rot=(14, 0, 0))
 
         self.shadow = Entity(
             parent=world_root,
