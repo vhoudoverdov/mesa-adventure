@@ -228,7 +228,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("Caught", msg)
         self.assertEqual(profile.get_profession("fishing").total_catches, 1)
         self.assertTrue(profile.get_record(res.species.id).discovered)
-        self.assertEqual(len(FISH_CATALOG), 12)
+        self.assertGreaterEqual(len(FISH_CATALOG), 24)
 
     def test_mmo_simulator_wandering_fishing_and_reactions(self) -> None:
         sim = MMOSimulator(self.world, seed=123)
@@ -293,7 +293,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         # Overworld contains copper, silver, gold, quartz, and amethyst deposits
         overworld_types = {d.deposit_type for d in self.world.ore_deposits}
         self.assertTrue({"copper", "silver", "gold", "quartz", "amethyst"}.issubset(overworld_types))
-        self.assertEqual(len(MINERAL_CATALOG), 12)
+        self.assertGreaterEqual(len(MINERAL_CATALOG), 24)
         self.assertIn("sunstone", DEPOSIT_TYPES)
 
         s1 = mining_stats_for_level(1)
@@ -1111,6 +1111,44 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertEqual(dominant_biome(f.x, f.z), "fen")
             _, in_water = self.world.sample_ground(f.x, f.z)
             self.assertFalse(in_water, f"Firefly {f.id} spawned in water!")
+
+    def test_expanded_professions_and_wiki_shiny_variants(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.colors import PaintColor
+        from world.overworld_data import BIOME_DISPLAY_NAMES
+
+        # At least 24 fish species and 24 mineral/ore types, all with unique IDs & valid biomes
+        self.assertGreaterEqual(len(FISH_CATALOG), 24)
+        self.assertGreaterEqual(len(MINERAL_CATALOG), 24)
+        self.assertEqual(len({f.id for f in FISH_CATALOG}), len(FISH_CATALOG))
+        self.assertEqual(len({m.id for m in MINERAL_CATALOG}), len(MINERAL_CATALOG))
+        for f in FISH_CATALOG:
+            self.assertIn(f.biome, BIOME_DISPLAY_NAMES)
+        for m in MINERAL_CATALOG:
+            self.assertIn(m.biome, BIOME_DISPLAY_NAMES)
+
+        # wiki/data.json exports every fish & mineral once, with normal + shiny variant models & PaintColor palettes
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        profs = wiki_data.get("professions", [])
+        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG))
+        self.assertEqual(len({p["id"] for p in profs}), len(profs))
+        valid_enums = {p.name for p in PaintColor}
+        for p in profs:
+            self.assertIn(p["profession"], ("fishing", "mining"))
+            self.assertTrue(p["has_shiny"])
+            self.assertIsNotNone(p["model"])
+            self.assertIsNotNone(p["shiny_model"])
+            self.assertGreater(len(p["palette"]), 0)
+            self.assertGreater(len(p["shiny_palette"]), 0)
+            for sw in p["palette"] + p["shiny_palette"]:
+                self.assertIn(sw["enum"], valid_enums)
+
+        # GitHub Pages workflow automatically triggers on profession & paint color changes
+        wf = (root / ".github" / "workflows" / "deploy-wiki.yml").read_text(encoding="utf-8")
+        self.assertIn("assets/professions/**", wf)
+        self.assertIn("assets/colors.py", wf)
 
 
 if __name__ == "__main__":

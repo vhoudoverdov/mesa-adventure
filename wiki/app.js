@@ -6,13 +6,17 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 // ---------------------------------------------------------------------------
 let allMonsters = [];
 let allBiomes = [];
+let allProfessions = [];
 let statMaxes = {};
-let activeTab = "monsters"; // "monsters" | "biomes"
+let activeTab = "monsters"; // "monsters" | "biomes" | "professions"
 let activeFamily = "all";
+let activeProfFilter = "all"; // "all" | "fishing" | "mining"
 let searchQuery = "";
 let sortMode = "default";
 let selectedMonsterId = null;
 let selectedBiomeId = null;
+let selectedProfId = null;
+let showShinyVariant = false;
 
 // ---------------------------------------------------------------------------
 // Three.js 3D Viewer
@@ -231,6 +235,13 @@ animate();
 const btnAutoRotate = document.getElementById("btn-autorotate");
 const btnWireframe = document.getElementById("btn-wireframe");
 const btnResetCam = document.getElementById("btn-reset-cam");
+const btnShiny = document.getElementById("btn-shiny");
+
+btnShiny.addEventListener("click", () => {
+  if (activeTab !== "professions" || !selectedProfId) return;
+  showShinyVariant = !showShinyVariant;
+  selectProfession(selectedProfId, { keepShiny: true });
+});
 
 btnAutoRotate.addEventListener("click", () => {
   controls.autoRotate = !controls.autoRotate;
@@ -328,6 +339,33 @@ function computeStatMaxes(monsters) {
 // ---------------------------------------------------------------------------
 function renderFamilyFilters() {
   const container = document.getElementById("family-filters");
+  container.innerHTML = "";
+
+  if (activeTab === "professions") {
+    const counts = new Map();
+    for (const p of allProfessions) {
+      counts.set(p.profession, (counts.get(p.profession) || 0) + 1);
+    }
+    const buttons = [
+      { id: "all", label: `All (${allProfessions.length})` },
+      { id: "fishing", label: `🎣 Fishing (${counts.get("fishing") || 0})` },
+      { id: "mining", label: `⛏️ Mining (${counts.get("mining") || 0})` },
+    ];
+    for (const b of buttons) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = `filter-pill${activeProfFilter === b.id ? " active" : ""}`;
+      el.textContent = b.label;
+      el.addEventListener("click", () => {
+        activeProfFilter = b.id;
+        renderFamilyFilters();
+        renderRoster();
+      });
+      container.appendChild(el);
+    }
+    return;
+  }
+
   const families = new Map();
   for (const m of allMonsters) {
     families.set(m.family, (families.get(m.family) || 0) + 1);
@@ -341,7 +379,6 @@ function renderFamilyFilters() {
     })),
   ];
 
-  container.innerHTML = "";
   for (const b of buttons) {
     const el = document.createElement("button");
     el.type = "button";
@@ -408,6 +445,28 @@ function getFilteredBiomes() {
   });
 }
 
+function getFilteredProfessions() {
+  const q = searchQuery.trim().toLowerCase();
+  return allProfessions.filter((p) => {
+    if (activeProfFilter !== "all" && p.profession !== activeProfFilter) return false;
+    if (!q) return true;
+    const haystack = [
+      p.name,
+      p.id,
+      p.profession,
+      p.rarity,
+      p.biome,
+      p.deposit_label || "",
+      p.shape || "",
+      p.description || "",
+      ...(p.palette || []).map((x) => x.name || ""),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
 function renderRoster() {
   const grid = document.getElementById("monster-grid");
   const empty = document.getElementById("empty-state");
@@ -435,6 +494,35 @@ function renderRoster() {
       `;
 
       card.addEventListener("click", () => selectBiome(b.id));
+      grid.appendChild(card);
+    }
+    return;
+  }
+
+  if (activeTab === "professions") {
+    const filtered = getFilteredProfessions();
+    empty.classList.toggle("hidden", filtered.length > 0);
+    empty.textContent = "No specimens match your search. Try clearing the search box.";
+
+    for (const p of filtered) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `monster-card${p.id === selectedProfId ? " selected" : ""}`;
+      card.setAttribute("role", "listitem");
+
+      const profLabel = p.profession === "mining" ? "Mining" : "Fishing";
+      const rarityLabel = p.rarity.charAt(0).toUpperCase() + p.rarity.slice(1);
+      card.innerHTML = `
+        <div class="card-top">
+          <div>
+            <div class="card-title rarity-${p.rarity}" title="${rarityLabel} ${profLabel}">${p.name}</div>
+          </div>
+          <span class="status-dot dot-${p.profession}" data-tooltip="${profLabel} · ${rarityLabel}" aria-label="${profLabel} · ${rarityLabel}"></span>
+        </div>
+        <p class="card-desc">${p.description || "No field notes recorded yet."}</p>
+      `;
+
+      card.addEventListener("click", () => selectProfession(p.id));
       grid.appendChild(card);
     }
     return;
@@ -478,23 +566,32 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   activeTab = tab;
   document.getElementById("tab-monsters").classList.toggle("active", tab === "monsters");
   document.getElementById("tab-biomes").classList.toggle("active", tab === "biomes");
+  document.getElementById("tab-professions").classList.toggle("active", tab === "professions");
 
-  document.getElementById("family-filters").classList.toggle("hidden", tab !== "monsters");
+  document.getElementById("family-filters").classList.toggle("hidden", tab === "biomes");
   document.getElementById("sort-select").classList.toggle("hidden", tab !== "monsters");
   document.getElementById("monster-details-wrap").classList.toggle("hidden", tab !== "monsters");
   document.getElementById("biome-details-wrap").classList.toggle("hidden", tab !== "biomes");
+  document.getElementById("profession-details-wrap").classList.toggle("hidden", tab !== "professions");
+  btnShiny.classList.toggle("hidden", tab !== "professions");
 
   const searchInput = document.getElementById("search-input");
   searchInput.placeholder =
     tab === "biomes"
       ? "Search biomes, landmarks, ores, monsters..."
-      : "Search monsters, biomes, weapons...";
+      : tab === "professions"
+        ? "Search fish, ores, gems, biomes, rarity..."
+        : "Search monsters, biomes, weapons...";
 
+  renderFamilyFilters();
   renderRoster();
   if (selectDefault) {
     if (tab === "biomes") {
       const target = selectedBiomeId || allBiomes[0]?.id;
       if (target) selectBiome(target);
+    } else if (tab === "professions") {
+      const target = selectedProfId || allProfessions[0]?.id;
+      if (target) selectProfession(target);
     } else {
       const target = selectedMonsterId || allMonsters[0]?.id;
       if (target) selectMonster(target);
@@ -764,11 +861,109 @@ function selectBiome(id) {
   `;
 }
 
+function selectProfession(id, { keepShiny = false } = {}) {
+  const p = allProfessions.find((x) => x.id === id);
+  if (!p) return;
+  if (activeTab !== "professions") {
+    setActiveTab("professions", { selectDefault: false });
+  }
+  if (!keepShiny && selectedProfId !== id) {
+    showShinyVariant = false;
+  }
+  selectedProfId = id;
+
+  if (window.location.hash !== `#prof:${id}`) {
+    history.replaceState(null, "", `#prof:${id}`);
+  }
+
+  renderRoster();
+
+  const activeModel = showShinyVariant && p.shiny_model ? p.shiny_model : p.model;
+  const activePalette = showShinyVariant && p.shiny_palette ? p.shiny_palette : p.palette;
+  load3DModel(activeModel, { isDiorama: false });
+
+  btnShiny.classList.remove("hidden");
+  btnShiny.classList.toggle("active", showShinyVariant);
+  btnShiny.textContent = showShinyVariant ? "✨ Shiny: ON" : "✨ Shiny";
+
+  const famBadge = document.getElementById("viewer-family-badge");
+  famBadge.className = `badge ${p.profession === "mining" ? "fam-humanoid" : "fam-aquatic"}`;
+  famBadge.textContent = p.profession === "mining" ? "⛏️ Mining" : "🎣 Fishing";
+
+  document.getElementById("viewer-parts-badge").textContent = `${p.part_count} 3D parts`;
+  const detailNameEl = document.getElementById("detail-name");
+  detailNameEl.textContent = showShinyVariant ? `✨ Shiny ${p.name}` : p.name;
+  detailNameEl.className = `rarity-${p.rarity}`;
+  document.getElementById("detail-id").textContent = p.id;
+  document.getElementById("detail-callout-label").textContent = "XP";
+  document.getElementById("detail-hp").textContent = `+${p.xp}`;
+  document.getElementById("detail-description").textContent =
+    p.description || "No field notes recorded yet.";
+
+  const tempEl = document.getElementById("detail-temperament");
+  tempEl.className = `temp-pill rarity-pill-${p.rarity}`;
+  tempEl.textContent = p.rarity.charAt(0).toUpperCase() + p.rarity.slice(1);
+
+  const paletteSec = document.getElementById("palette-section");
+  const paletteEl = document.getElementById("detail-palette");
+  paletteEl.innerHTML = renderSwatches(activePalette || []);
+  paletteSec.classList.toggle("hidden", !(activePalette && activePalette.length));
+
+  const specsEl = document.getElementById("prof-specs");
+  const extraLabel = p.profession === "mining" ? "Deposit Node" : "Active Time";
+  const extraVal =
+    p.profession === "mining"
+      ? p.deposit_label || formatBiome(p.deposit_type || "ore")
+      : (p.active_phases || ["ANY"]).join(", ");
+  specsEl.innerHTML = `
+    <div class="atmo-box">
+      <span class="stat-label">${p.measure_label || "Size"}</span>
+      <span class="stat-val">${p.min_measure}–${p.max_measure} ${p.measure_unit || ""}</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">${extraLabel}</span>
+      <span class="stat-val">${extraVal}</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Form</span>
+      <span class="stat-val">${formatBiome(p.shape || "specimen")}</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Variant</span>
+      <span class="stat-val">${showShinyVariant ? "✨ Shiny" : "Standard"}</span>
+    </div>
+  `;
+
+  const habEl = document.getElementById("prof-habitat");
+  habEl.innerHTML = "";
+  const knownBiome = allBiomes.find((x) => x.id === p.biome);
+  const chip = document.createElement(knownBiome ? "button" : "span");
+  if (knownBiome) chip.type = "button";
+  chip.className = `trait-chip biome${knownBiome ? " clickable" : ""}`;
+  chip.textContent = `🗺️ ${knownBiome ? knownBiome.name : formatBiome(p.biome)}`;
+  if (knownBiome) {
+    chip.title = `View ${knownBiome.name} in Biomes`;
+    chip.addEventListener("click", () => selectBiome(p.biome));
+  }
+  habEl.appendChild(chip);
+
+  const shinyChip = document.createElement("button");
+  shinyChip.type = "button";
+  shinyChip.className = "trait-chip magic clickable";
+  shinyChip.textContent = showShinyVariant ? "↩ View Standard Model" : "✨ Preview Shiny Variant";
+  shinyChip.addEventListener("click", () => {
+    showShinyVariant = !showShinyVariant;
+    selectProfession(p.id, { keepShiny: true });
+  });
+  habEl.appendChild(shinyChip);
+}
+
 // ---------------------------------------------------------------------------
 // Wire controls & boot
 // ---------------------------------------------------------------------------
 document.getElementById("tab-monsters").addEventListener("click", () => setActiveTab("monsters"));
 document.getElementById("tab-biomes").addEventListener("click", () => setActiveTab("biomes"));
+document.getElementById("tab-professions").addEventListener("click", () => setActiveTab("professions"));
 
 document.getElementById("search-input").addEventListener("input", (e) => {
   searchQuery = e.target.value;
@@ -788,10 +983,12 @@ async function init() {
 
     allMonsters = data.monsters || [];
     allBiomes = data.biomes || [];
+    allProfessions = data.professions || [];
     statMaxes = computeStatMaxes(allMonsters);
 
     document.getElementById("monster-count-pill").textContent = allMonsters.length;
     document.getElementById("biome-count-pill").textContent = allBiomes.length;
+    document.getElementById("prof-count-pill").textContent = allProfessions.length;
     document.getElementById("generated-at").textContent = data.generated_at
       ? new Date(data.generated_at).toLocaleString()
       : "—";
@@ -804,6 +1001,10 @@ async function init() {
       const bid = hash.slice(6);
       const targetBiome = allBiomes.find((b) => b.id === bid) || allBiomes[0];
       if (targetBiome) selectBiome(targetBiome.id);
+    } else if (hash.startsWith("prof:")) {
+      const pid = hash.slice(5);
+      const targetProf = allProfessions.find((p) => p.id === pid) || allProfessions[0];
+      if (targetProf) selectProfession(targetProf.id);
     } else {
       const initial = allMonsters.find((m) => m.id === hash) || allMonsters[0];
       if (initial) selectMonster(initial.id);

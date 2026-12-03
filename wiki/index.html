@@ -40,8 +40,8 @@
         <button id="tab-biomes" class="tab-btn" type="button">
           Biomes <span id="biome-count-pill" class="count-pill">0</span>
         </button>
-        <button class="tab-btn disabled" type="button" disabled title="Coming soon once profession taxonomy is generalized">
-          Professions <span class="soon-pill">Soon</span>
+        <button id="tab-professions" class="tab-btn" type="button">
+          Professions <span id="prof-count-pill" class="count-pill">0</span>
         </button>
       </nav>
     </div>
@@ -95,6 +95,9 @@
             </button>
             <button id="btn-reset-cam" class="viewer-btn" type="button" title="Reset camera angle">
               ⌖ Reset
+            </button>
+            <button id="btn-shiny" class="viewer-btn shiny-btn hidden" type="button" title="Toggle Shiny variant">
+              ✨ Shiny
             </button>
           </div>
           <div class="viewer-hint">Drag to orbit · Scroll to zoom</div>
@@ -155,6 +158,19 @@
               <h3>Minable Ores &amp; Atmosphere</h3>
               <div id="biome-ores" class="traits-wrap"></div>
               <div id="biome-atmosphere" class="atmo-grid"></div>
+            </div>
+          </div>
+
+          <!-- Profession-specific sections -->
+          <div id="profession-details-wrap" class="hidden">
+            <div class="detail-section">
+              <h3>Specimen Details</h3>
+              <div id="prof-specs" class="atmo-grid"></div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Habitat &amp; Source</h3>
+              <div id="prof-habitat" class="traits-wrap"></div>
             </div>
           </div>
         </div>
