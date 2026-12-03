@@ -335,6 +335,38 @@ class GreatSword(MeleeWeapon):
         return 4.4
 
 
+class HugeClub(MeleeWeapon):
+    """Massive iron-studded wooden war club wielded by towering Petrified Badlands Ogres."""
+
+    @property
+    def id(self) -> str:
+        return "huge_club"
+
+    @property
+    def name(self) -> str:
+        return "Huge Club"
+
+    @property
+    def min_damage(self) -> int:
+        return 5
+
+    @property
+    def max_damage(self) -> int:
+        return 9
+
+    @property
+    def reach(self) -> float:
+        return 3.4
+
+    @property
+    def cooldown(self) -> float:
+        return 0.85
+
+    @property
+    def knockback(self) -> float:
+        return 5.2
+
+
 @dataclass(frozen=True)
 class Shield:
     """Defensive off-hand shield that reduces incoming frontal physical damage."""
@@ -350,4 +382,5 @@ WEAPON_CATALOG: dict[str, Weapon] = {
     "pickaxe": Pickaxe(),
     "small_club": SmallClub(),
     "great_sword": GreatSword(),
+    "huge_club": HugeClub(),
 }

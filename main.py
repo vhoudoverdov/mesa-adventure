@@ -1115,6 +1115,8 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                 elif ev.kind == "player_hurt":
                     self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
+                elif ev.kind == "buff":
+                    self.mmo.push_combat(ev.message, rgb=(255, 118, 86))
 
             self.combat_vis.update(
                 dt,

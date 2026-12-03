@@ -2,6 +2,7 @@
 from assets.weapons.base import (
     WEAPON_CATALOG,
     GreatSword,
+    HugeClub,
     MagicWeapon,
     MeleeWeapon,
     Pickaxe,
@@ -23,6 +24,7 @@ __all__ = [
     "Pickaxe",
     "SmallClub",
     "GreatSword",
+    "HugeClub",
     "Shield",
     "WEAPON_CATALOG",
 ]

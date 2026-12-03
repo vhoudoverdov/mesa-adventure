@@ -1427,6 +1427,56 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertGreater(by_id["goblin"]["part_count"], 10)
         self.assertGreater(by_id["orc"]["part_count"], 20)
 
+    def test_badlands_ogres_ogre_mage_and_enrage_buff(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.combat import CombatController
+        from assets.monsters import Humanoid, MONSTER_TYPES, Ogre, OgreMage, spawn_monster
+        from assets.weapons import HugeClub
+
+        # Both Ogre and OgreMage subclass Humanoid and are registered
+        self.assertTrue(issubclass(Ogre, Humanoid))
+        self.assertTrue(issubclass(OgreMage, Humanoid))
+        self.assertIn("ogre", MONSTER_TYPES)
+        self.assertIn("ogre_mage", MONSTER_TYPES)
+
+        ogres = [m for m in self.world.monsters if m.species_id == "ogre"]
+        ogre_mages = [m for m in self.world.monsters if m.species_id == "ogre_mage"]
+        self.assertGreaterEqual(len(ogres), 2)
+        self.assertGreaterEqual(len(ogre_mages), 1)
+        for m in ogres + ogre_mages:
+            self.assertEqual(dominant_biome(m.x, m.z), "badlands")
+            _, in_water = self.world.sample_ground(m.x, m.z)
+            self.assertFalse(in_water, f"{m.id} spawned in water!")
+
+        # Ogre wields HugeClub; Ogre Mage casts Strength Buff that enrages nearby Ogre (+damage, +speed)
+        ogre = spawn_monster("ogre", "test_ogre", 0.0, 0.0, seed=10)
+        mage = spawn_monster("ogre_mage", "test_ogre_mage", 3.0, 0.0, seed=11)
+        self.assertIsInstance(ogre.weapon, HugeClub)
+        self.assertFalse(ogre.is_enraged)
+        base_speed = ogre.move_speed
+
+        combat = CombatController()
+        # Engage the Ogre Mage with a player within sight range -> buffs the nearby Ogre!
+        events = combat.update(0.05, 6.0, 0.0, 0.0, [ogre, mage], self.world)
+        self.assertTrue(ogre.is_enraged)
+        self.assertGreater(ogre.move_speed, base_speed)
+        self.assertGreaterEqual(ogre.attack_damage, ogre.weapon.min_damage + Ogre.ENRAGED_DAMAGE_BONUS)
+        self.assertTrue(any(ev.kind == "buff" for ev in events))
+
+        # Explorer's Guide exports both Ogre and Ogre Mage with Humanoid family & 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in wiki_data["monsters"]}
+        self.assertIn("ogre", by_id)
+        self.assertIn("ogre_mage", by_id)
+        self.assertEqual(by_id["ogre"]["family"], "humanoid")
+        self.assertEqual(by_id["ogre_mage"]["family"], "humanoid")
+        self.assertEqual(by_id["ogre"]["equipment"]["weapon"]["id"], "huge_club")
+        self.assertTrue(by_id["ogre_mage"]["traits"]["can_cast_magic"])
+        self.assertGreater(by_id["ogre"]["part_count"], 25)
+        self.assertGreater(by_id["ogre_mage"]["part_count"], 25)
+
 
 if __name__ == "__main__":
     unittest.main()

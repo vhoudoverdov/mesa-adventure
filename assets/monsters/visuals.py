@@ -3552,6 +3552,499 @@ class OrcVisual:
             _set_enabled(self.label_text, False)
 
 
+class OgreVisual:
+    """Towering beige-skinned Humanoid Ogre (~2x Orc height) with half-closed big white eyes,
+    forged armor, a crimson mohawk, Huge Club, and fiery Enraged visual effects.
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        skin = (212, 184, 148)
+        skin_shade = (184, 154, 118)
+        eye_white = (248, 248, 250)
+        pupil_dark = (26, 22, 26)
+        armor_dark = (58, 62, 72)
+        armor_mid = (88, 94, 108)
+        armor_trim = (176, 134, 64)
+        leather = (86, 56, 36)
+        mohawk_red = (216, 38, 38)
+        mohawk_bright = (244, 68, 52)
+        club_wood = (114, 74, 42)
+        club_dark = (84, 52, 30)
+        ivory = (238, 230, 208)
+
+        def part(pos, sc, rgb, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        # Massive armored legs (~1.36u tall)
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.42, 1.36, 0.0))
+        part((0.0, -0.36, 0.0), (0.48, 0.72, 0.48), skin_shade, par=self.leg_l)
+        part((0.0, -0.88, 0.0), (0.52, 0.50, 0.52), armor_dark, par=self.leg_l)
+        part((0.0, -1.24, 0.10), (0.54, 0.24, 0.68), armor_mid, par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.42, 1.36, 0.0))
+        part((0.0, -0.36, 0.0), (0.48, 0.72, 0.48), skin_shade, par=self.leg_r)
+        part((0.0, -0.88, 0.0), (0.52, 0.50, 0.52), armor_dark, par=self.leg_r)
+        part((0.0, -1.24, 0.10), (0.54, 0.24, 0.68), armor_mid, par=self.leg_r)
+
+        # Hulking barrel torso + heavy forged iron breastplate & war belt
+        part((0.0, 2.08, 0.04), (1.48, 1.40, 1.04), skin)
+        part((0.0, 2.22, 0.02), (1.56, 0.96, 1.16), armor_dark)
+        part((0.0, 2.26, 0.62), (1.12, 0.72, 0.14), armor_mid)
+        part((0.0, 2.26, 0.71), (0.24, 0.60, 0.06), armor_trim)
+        # War belt + loin-armor flap
+        part((0.0, 1.46, 0.04), (1.58, 0.26, 1.12), leather)
+        part((0.0, 1.46, 0.61), (0.34, 0.26, 0.08), armor_trim)
+        part((0.0, 1.18, 0.54), (0.76, 0.38, 0.12), armor_dark)
+
+        # Left arm with massive spiked pauldron & bracer
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.98, 2.66, 0.0))
+        part((-0.04, 0.10, 0.0), (0.58, 0.48, 0.64), armor_mid, par=self.arm_l, rot=(0, 0, 12))
+        part((-0.26, 0.32, 0.0), (0.18, 0.24, 0.18), armor_trim, par=self.arm_l, rot=(0, 0, 24))
+        part((0.0, -0.46, 0.0), (0.44, 0.78, 0.44), skin, par=self.arm_l)
+        part((0.0, -0.92, 0.0), (0.48, 0.36, 0.48), armor_dark, par=self.arm_l)
+        part((0.0, -1.20, 0.06), (0.40, 0.28, 0.40), skin_shade, par=self.arm_l)
+
+        # Right arm wielding a HUGE CLUB
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.98, 2.66, 0.0))
+        part((0.04, 0.10, 0.0), (0.58, 0.48, 0.64), armor_mid, par=self.arm_r, rot=(0, 0, -12))
+        part((0.26, 0.32, 0.0), (0.18, 0.24, 0.18), armor_trim, par=self.arm_r, rot=(0, 0, -24))
+        part((0.0, -0.46, 0.0), (0.44, 0.78, 0.44), skin, par=self.arm_r)
+        part((0.0, -0.92, 0.0), (0.48, 0.36, 0.48), armor_dark, par=self.arm_r)
+        part((0.0, -1.20, 0.06), (0.40, 0.28, 0.40), skin_shade, par=self.arm_r)
+
+        # Huge iron-studded war club (~2.35u long!)
+        self.club_pivot = Entity(parent=self.arm_r, position=(0.0, -1.22, 0.16), rotation=(62, 0, 0))
+        part((0.0, 0.34, 0.0), (0.18, 0.96, 0.18), club_wood, par=self.club_pivot)
+        part((0.0, 1.12, 0.0), (0.38, 0.72, 0.38), club_wood, par=self.club_pivot)
+        part((0.0, 1.72, 0.0), (0.54, 0.78, 0.54), club_dark, par=self.club_pivot)
+        part((0.0, 1.54, 0.0), (0.58, 0.12, 0.58), armor_dark, par=self.club_pivot)
+        part((0.0, 1.92, 0.0), (0.58, 0.12, 0.58), armor_dark, par=self.club_pivot)
+        # Iron studs protruding from club head
+        for sx, sz in ((0.30, 0.0), (-0.30, 0.0), (0.0, 0.30), (0.0, -0.30)):
+            part((sx, 1.74, sz), (0.14, 0.14, 0.14), armor_mid, par=self.club_pivot)
+
+        # Towering Ogre Head: beige skin, BIG HALF-CLOSED WHITE EYES, heavy jaw, & RED MOHAWK
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 2.86, 0.10))
+        part((0.0, 0.48, 0.0), (0.94, 0.90, 0.90), skin, par=self.head_pivot)
+        # Protruding jaw, mouth, & blunt tusks
+        part((0.0, 0.18, 0.12), (0.86, 0.30, 0.80), skin_shade, par=self.head_pivot)
+        part((0.0, 0.22, 0.53), (0.50, 0.09, 0.05), (42, 28, 26), par=self.head_pivot)
+        part((-0.20, 0.30, 0.54), (0.10, 0.18, 0.10), ivory, par=self.head_pivot)
+        part((0.20, 0.30, 0.54), (0.10, 0.18, 0.10), ivory, par=self.head_pivot)
+        # Big white eyes with heavy half-closed drooping upper eyelids!
+        part((-0.24, 0.54, 0.455), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
+        part((0.24, 0.54, 0.455), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
+        part((-0.24, 0.50, 0.485), (0.09, 0.09, 0.03), pupil_dark, par=self.head_pivot)
+        part((0.24, 0.50, 0.485), (0.09, 0.09, 0.03), pupil_dark, par=self.head_pivot)
+        # Half-closed upper eyelids drooping over top ~52% of each big white eye
+        part((-0.24, 0.61, 0.482), (0.27, 0.12, 0.07), skin_shade, par=self.head_pivot, rot=(0, 0, -6))
+        part((0.24, 0.61, 0.482), (0.27, 0.12, 0.07), skin_shade, par=self.head_pivot, rot=(0, 0, 6))
+        # Chunky ogre ears
+        part((-0.52, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
+        part((0.52, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
+        # Bold spiky RED MOHAWK running front-to-back across the crown
+        part((0.0, 1.06, 0.24), (0.18, 0.34, 0.24), mohawk_bright, par=self.head_pivot, rot=(14, 0, 0))
+        part((0.0, 1.14, 0.02), (0.20, 0.44, 0.28), mohawk_red, par=self.head_pivot)
+        part((0.0, 1.08, -0.22), (0.18, 0.38, 0.26), mohawk_bright, par=self.head_pivot, rot=(-12, 0, 0))
+        part((0.0, 0.96, -0.42), (0.16, 0.28, 0.20), mohawk_red, par=self.head_pivot, rot=(-24, 0, 0))
+
+        # Orbiting Enraged crimson aura sparks (hidden unless Ogre Mage buffs this Ogre!)
+        self._rage_sparks = [
+            Entity(
+                parent=self.body_pivot,
+                model="cube",
+                scale=(0.18, 0.18, 0.18),
+                color=color.rgb32(255, 62, 48) if i % 2 == 0 else color.rgb32(255, 148, 52),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=False,
+            )
+            for i in range(4)
+        ]
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(2.05, 0.03, 2.05),
+            color=color.rgba32(12, 14, 22, 125),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.20, 0.017), color=color.rgba32(14, 16, 24, 215), enabled=False),
+            6,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.19, 0.012), color=color.rgb32(236, 78, 66), enabled=False),
+            7,
+        )
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.64,
+                color=color.rgb32(246, 238, 222),
+                use_tags=False,
+                enabled=False,
+            ),
+            8,
+        )
+        self._last_label: str = ""
+        self._last_tint_mode: str = "normal"
+        self._phase: float = (hash(monster.id) % 314) * 0.02
+
+    def destroy_all(self) -> None:
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(e)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dx = m.x - px
+        dz = m.z - pz
+        d2 = dx * dx + dz * dz
+        near = d2 <= (68.0 * 68.0)
+        _set_enabled(self.root, near)
+        _set_enabled(self.shadow, near and m.alive)
+        if not near:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.025, m.z)
+
+        if not m.alive:
+            p = min(1.0, m.death_timer / 0.85)
+            self.body_pivot.rotation_x = p * 88.0
+            self.body_pivot.y = -0.62 * p
+            for spk in self._rage_sparks:
+                _set_enabled(spk, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        enraged = bool(getattr(m, "is_enraged", False))
+        speed = math.hypot(m.vx, m.vz)
+        stride_freq = 9.5 if enraged else 6.4
+        stride = math.sin(time_s * stride_freq + self._phase) * min(1.0, speed / 2.2)
+        self.body_pivot.rotation_x = 4.0 if enraged else 0.0
+        self.body_pivot.y = abs(stride) * 0.09
+        self.leg_l.rotation_x = stride * 28.0
+        self.leg_r.rotation_x = -stride * 28.0
+        self.arm_l.rotation_x = -stride * 24.0
+        if m.attack_swing_timer > 0.0:
+            sw = math.sin((m.attack_swing_timer / 0.28) * math.pi)
+            self.arm_r.rotation_x = -102.0 * sw
+        else:
+            self.arm_r.rotation_x = stride * 22.0 - 12.0
+        self.head_pivot.rotation_y = math.sin(time_s * 1.4 + self._phase) * 7.0
+
+        # Red enraged tint & orbiting rage embers when Strength-Buffed by an Ogre Mage!
+        tint_mode = "flash" if m.hit_flash_timer > 0.0 else ("enraged" if enraged else "normal")
+        if tint_mode != self._last_tint_mode:
+            self._last_tint_mode = tint_mode
+            for ent, rgb in self._parts:
+                if tint_mode == "flash":
+                    ent.color = color.rgb32(255, 118, 108)
+                elif tint_mode == "enraged":
+                    ent.color = color.rgb32(
+                        min(255, int(rgb[0] * 0.85 + 78)),
+                        max(0, int(rgb[1] * 0.68)),
+                        max(0, int(rgb[2] * 0.64)),
+                    )
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        for i, spk in enumerate(self._rage_sparks):
+            _set_enabled(spk, enraged)
+            if enraged:
+                ang = time_s * 4.2 + i * (math.pi * 0.5)
+                spk.position = (
+                    math.cos(ang) * 1.28,
+                    2.65 + math.sin(time_s * 5.0 + i * 1.7) * 0.55,
+                    math.sin(ang) * 1.12,
+                )
+                spk.rotation_y = time_s * 140.0
+
+        ui_near = show_ui and d2 <= (32.0 * 32.0)
+        proj = _world_to_ui(Vec3(m.x, m.y + 4.35, m.z)) if ui_near else None
+        if proj is not None:
+            ux, uy = proj
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+            self.hp_bg.position = (ux, uy)
+            frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            w = 0.19 * frac
+            self.hp_fill.scale_x = max(0.001, w)
+            self.hp_fill.position = (ux - (0.19 - w) * 0.5, uy)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (ENRAGED!)" if enraged else f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            if lbl != self._last_label:
+                self._last_label = lbl
+                self.label_text.text = lbl
+                self.label_text.color = color.rgb32(255, 118, 86) if enraged else color.rgb32(246, 238, 222)
+            self.label_text.position = (ux, uy + 0.025)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class OgreMageVisual:
+    """Towering bald beige-skinned Ogre Mage (~2x Orc height) with big half-closed white eyes,
+    a dramatic crimson cape, shamanic sash, and a glowing rune staff.
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        skin = (212, 184, 148)
+        skin_shade = (184, 154, 118)
+        eye_white = (248, 248, 250)
+        pupil_dark = (26, 22, 26)
+        cape_red = (196, 36, 38)
+        cape_dark = (146, 24, 30)
+        gold_trim = (232, 184, 62)
+        robe_dark = (68, 36, 44)
+        staff_wood = (102, 66, 42)
+        orb_glow = (255, 92, 54)
+        ivory = (238, 230, 208)
+
+        def part(pos, sc, rgb, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        # Massive legs with dark shamanic wraps & sandals
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.40, 1.32, 0.0))
+        part((0.0, -0.44, 0.0), (0.46, 0.84, 0.46), robe_dark, par=self.leg_l)
+        part((0.0, -1.04, 0.0), (0.44, 0.36, 0.44), skin_shade, par=self.leg_l)
+        part((0.0, -1.24, 0.10), (0.50, 0.18, 0.64), (74, 48, 34), par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.40, 1.32, 0.0))
+        part((0.0, -0.44, 0.0), (0.46, 0.84, 0.46), robe_dark, par=self.leg_r)
+        part((0.0, -1.04, 0.0), (0.44, 0.36, 0.44), skin_shade, par=self.leg_r)
+        part((0.0, -1.24, 0.10), (0.50, 0.18, 0.64), (74, 48, 34), par=self.leg_r)
+
+        # Hulking beige torso draped in crimson-and-gold shamanic vestments
+        part((0.0, 2.04, 0.04), (1.42, 1.36, 0.98), skin)
+        # Crimson shamanic sash & shoulder mantle
+        part((0.0, 2.66, 0.0), (1.58, 0.24, 1.08), cape_red)
+        part((0.0, 2.72, 0.52), (0.52, 0.14, 0.10), gold_trim)
+        part((0.0, 2.08, 0.53), (0.42, 1.06, 0.08), cape_dark, rot=(0, 0, 18))
+        part((0.0, 1.44, 0.04), (1.50, 0.24, 1.04), robe_dark)
+        part((0.0, 1.44, 0.56), (0.32, 0.22, 0.08), gold_trim)
+        part((0.0, 1.12, 0.50), (0.70, 0.44, 0.10), cape_red)
+
+        # Dramatic flowing RED CAPE down the back!
+        self.cape_pivot = Entity(parent=self.body_pivot, position=(0.0, 2.64, -0.52), rotation=(8, 0, 0))
+        part((0.0, -0.96, -0.04), (1.48, 1.92, 0.12), cape_red, par=self.cape_pivot)
+        part((0.0, -1.88, -0.05), (1.52, 0.18, 0.13), gold_trim, par=self.cape_pivot)
+        part((-0.72, -0.96, -0.02), (0.14, 1.88, 0.14), cape_dark, par=self.cape_pivot)
+        part((0.72, -0.96, -0.02), (0.14, 1.88, 0.14), cape_dark, par=self.cape_pivot)
+
+        # Left arm with gold cuff
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.94, 2.58, 0.0))
+        part((0.0, -0.46, 0.0), (0.42, 0.88, 0.42), skin, par=self.arm_l)
+        part((0.0, -0.92, 0.0), (0.46, 0.18, 0.46), gold_trim, par=self.arm_l)
+        part((0.0, -1.16, 0.06), (0.38, 0.26, 0.38), skin_shade, par=self.arm_l)
+
+        # Right arm wielding a tall glowing Shaman Staff
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.94, 2.58, 0.0))
+        part((0.0, -0.46, 0.0), (0.42, 0.88, 0.42), skin, par=self.arm_r)
+        part((0.0, -0.92, 0.0), (0.46, 0.18, 0.46), gold_trim, par=self.arm_r)
+        part((0.0, -1.16, 0.06), (0.38, 0.26, 0.38), skin_shade, par=self.arm_r)
+
+        self.staff_pivot = Entity(parent=self.arm_r, position=(0.0, -1.12, 0.16), rotation=(22, 0, 0))
+        part((0.0, 0.46, 0.0), (0.16, 2.85, 0.16), staff_wood, par=self.staff_pivot)
+        part((0.0, 1.86, 0.0), (0.44, 0.14, 0.44), gold_trim, par=self.staff_pivot)
+        self.staff_orb = part((0.0, 2.14, 0.0), (0.40, 0.40, 0.40), orb_glow, par=self.staff_pivot, emissive=True)
+
+        # BALD Ogre Mage Head: smooth beige dome, BIG HALF-CLOSED WHITE EYES, tusks (NO mohawk!)
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 2.82, 0.10))
+        part((0.0, 0.48, 0.0), (0.92, 0.90, 0.88), skin, par=self.head_pivot)
+        # Smooth bald dome crown
+        part((0.0, 0.94, -0.02), (0.74, 0.14, 0.70), skin, par=self.head_pivot)
+        # Jaw & tusks
+        part((0.0, 0.18, 0.12), (0.84, 0.28, 0.78), skin_shade, par=self.head_pivot)
+        part((0.0, 0.22, 0.52), (0.48, 0.08, 0.05), (42, 28, 26), par=self.head_pivot)
+        part((-0.19, 0.30, 0.53), (0.09, 0.16, 0.09), ivory, par=self.head_pivot)
+        part((0.19, 0.30, 0.53), (0.09, 0.16, 0.09), ivory, par=self.head_pivot)
+        # Big white eyes with heavy half-closed drooping upper eyelids
+        part((-0.23, 0.54, 0.445), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
+        part((0.23, 0.54, 0.445), (0.24, 0.20, 0.05), eye_white, par=self.head_pivot)
+        part((-0.23, 0.50, 0.475), (0.09, 0.09, 0.03), pupil_dark, par=self.head_pivot)
+        part((0.23, 0.50, 0.475), (0.09, 0.09, 0.03), pupil_dark, par=self.head_pivot)
+        part((-0.23, 0.61, 0.472), (0.27, 0.12, 0.07), skin_shade, par=self.head_pivot, rot=(0, 0, -5))
+        part((0.23, 0.61, 0.472), (0.27, 0.12, 0.07), skin_shade, par=self.head_pivot, rot=(0, 0, 5))
+        # Chunky ogre ears
+        part((-0.50, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
+        part((0.50, 0.52, -0.04), (0.16, 0.22, 0.14), skin_shade, par=self.head_pivot)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.98, 0.03, 1.98),
+            color=color.rgba32(12, 14, 22, 120),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.20, 0.017), color=color.rgba32(14, 16, 24, 215), enabled=False),
+            6,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.19, 0.012), color=color.rgb32(236, 78, 66), enabled=False),
+            7,
+        )
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.64,
+                color=color.rgb32(246, 238, 222),
+                use_tags=False,
+                enabled=False,
+            ),
+            8,
+        )
+        self._last_label: str = ""
+        self._was_flashing: bool = False
+        self._phase: float = (hash(monster.id) % 314) * 0.02
+
+    def destroy_all(self) -> None:
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(e)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dx = m.x - px
+        dz = m.z - pz
+        d2 = dx * dx + dz * dz
+        near = d2 <= (68.0 * 68.0)
+        _set_enabled(self.root, near)
+        _set_enabled(self.shadow, near and m.alive)
+        if not near:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.025, m.z)
+
+        if not m.alive:
+            p = min(1.0, m.death_timer / 0.85)
+            self.body_pivot.rotation_x = p * 88.0
+            self.body_pivot.y = -0.60 * p
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        speed = math.hypot(m.vx, m.vz)
+        stride = math.sin(time_s * 6.0 + self._phase) * min(1.0, speed / 2.2)
+        self.body_pivot.rotation_x = 0.0
+        self.body_pivot.y = abs(stride) * 0.07
+        self.leg_l.rotation_x = stride * 26.0
+        self.leg_r.rotation_x = -stride * 26.0
+        self.arm_l.rotation_x = -stride * 22.0
+        self.cape_pivot.rotation_x = 8.0 + abs(stride) * 14.0 + math.sin(time_s * 2.4 + self._phase) * 3.0
+
+        buff_cast = float(getattr(m, "buff_cast_anim_timer", 0.0))
+        if buff_cast > 0.0 or m.attack_swing_timer > 0.0:
+            self.arm_r.rotation_x = -78.0
+            orb_sc = 0.56
+        else:
+            self.arm_r.rotation_x = stride * 18.0 - 10.0
+            orb_sc = 0.40 + 0.06 * math.sin(time_s * 4.0 + self._phase)
+        self.staff_orb.scale = (orb_sc, orb_sc, orb_sc)
+        self.staff_orb.rotation_y = time_s * 75.0
+        self.head_pivot.rotation_y = math.sin(time_s * 1.4 + self._phase) * 7.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
+
+        ui_near = show_ui and d2 <= (32.0 * 32.0)
+        proj = _world_to_ui(Vec3(m.x, m.y + 4.25, m.z)) if ui_near else None
+        if proj is not None:
+            ux, uy = proj
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+            self.hp_bg.position = (ux, uy)
+            frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            w = 0.19 * frac
+            self.hp_fill.scale_x = max(0.001, w)
+            self.hp_fill.position = (ux - (0.19 - w) * 0.5, uy)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            if lbl != self._last_label:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            self.label_text.position = (ux, uy + 0.025)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -3564,6 +4057,8 @@ MONSTER_VISUAL_BUILDERS = {
     "red_salamander": RedSalamanderVisual,
     "goblin": GoblinVisual,
     "orc": OrcVisual,
+    "ogre": OgreVisual,
+    "ogre_mage": OgreMageVisual,
     "penguin": PenguinVisual,
     "butterfly": ButterflyVisual,
     "squirrel": SquirrelVisual,
