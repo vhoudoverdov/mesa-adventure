@@ -414,7 +414,7 @@ function renderRoster() {
             <div class="card-title">${b.name}</div>
             <div class="card-swatches">${swatches}</div>
           </div>
-          <span class="key-badge" title="In-game Fast Travel Key">Key ${b.fast_travel_key}</span>
+          <span class="key-badge" title="World Region">${b.region}</span>
         </div>
         <p class="card-desc">${b.description}</p>
         <div class="card-footer">
@@ -677,8 +677,8 @@ function selectBiome(id) {
   detailNameEl.textContent = b.name;
   detailNameEl.className = "";
   document.getElementById("detail-id").textContent = b.id;
-  document.getElementById("detail-callout-label").textContent = "FAST TRAVEL";
-  document.getElementById("detail-hp").textContent = `Key ${b.fast_travel_key}`;
+  document.getElementById("detail-callout-label").textContent = "COORDINATES";
+  document.getElementById("detail-hp").textContent = `${b.coordinates.x}, ${b.coordinates.z}`;
   document.getElementById("detail-description").textContent = b.description;
 
   const tempEl = document.getElementById("detail-temperament");

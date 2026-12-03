@@ -70,7 +70,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
   V                      Cycle camera (3rd-Person / 1st-Person / Isometric)
-  1 - 0 / O              Fast-travel across all 11 biomes (1-9, 0=Hollow, O=Caldera)
+  U                      Open Fast-Travel destination picker (click or Up/Down + Enter)
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
   H / ?                  Toggle HUD / Help overlay
@@ -152,6 +152,9 @@ class MesaUrsinaApp:
         self.fps_ema: float = 60.0
         self.show_hud: bool = True
         self.show_help: bool = False
+        self.show_fast_travel: bool = False
+        self._ft_keys: list[str] = list(FAST_TRAVEL_SPOTS.keys())
+        self._ft_selected: int = 0
         self.overworld_map_mode: str = "off"  # "off" | "full" | "minimap"
         self.toast_until: float = 0.0
 
@@ -195,7 +198,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam  [1-0,O] Biome",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [U] Fast Travel  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam",
                 position=(-0.86, -0.460),
                 scale=0.67,
                 color=color.rgb32(176, 188, 206),
@@ -221,6 +224,94 @@ class MesaUrsinaApp:
         self.help_root = Entity(parent=camera.ui, enabled=False)
         _ui_layer(Entity(parent=self.help_root, model="quad", position=(0, 0.0), scale=(1.18, 0.74), color=color.rgba32(14, 18, 30, 244)), 50)
         _ui_layer(Text(parent=self.help_root, text=HELP_TEXT, position=(-0.54, 0.32), scale=0.82, color=color.rgb32(230, 236, 246), use_tags=False), 52)
+
+        # [U] Fast-Travel destination picker overlay (2-column clickable grid + Up/Down + Enter!)
+        self.fast_travel_root = Entity(parent=camera.ui, enabled=False)
+        _ui_layer(Entity(parent=self.fast_travel_root, model="quad", position=(0, 0.0), scale=(0.94, 0.68), color=color.rgba32(14, 18, 30, 246)), 50)
+        _ui_layer(
+            Text(
+                parent=self.fast_travel_root,
+                text="FAST TRAVEL — SELECT DESTINATION",
+                origin=(0, 0),
+                position=(0.0, 0.285),
+                scale=0.92,
+                color=color.rgb32(252, 220, 126),
+                use_tags=False,
+            ),
+            54,
+        )
+        _ui_layer(
+            Text(
+                parent=self.fast_travel_root,
+                text="Click any biome, or use [W/S / Arrows] + [Enter]   |   [U / Esc] Close",
+                origin=(0, 0),
+                position=(0.0, -0.295),
+                scale=0.66,
+                color=color.rgb32(162, 182, 208),
+                use_tags=False,
+            ),
+            54,
+        )
+        self._ft_row_bgs: list[Entity] = []
+        self._ft_row_txts: list[Text] = []
+        for idx, bkey in enumerate(self._ft_keys):
+            spot = FAST_TRAVEL_SPOTS[bkey]
+            col = idx % 2
+            row = idx // 2
+            bx = -0.215 if col == 0 else 0.215
+            by = 0.205 - row * 0.082
+            bg = _ui_layer(
+                Entity(
+                    parent=self.fast_travel_root,
+                    model="quad",
+                    collider="box",
+                    position=(bx, by),
+                    scale=(0.39, 0.064),
+                    color=color.rgba32(26, 34, 52, 236),
+                    on_click=(lambda k=bkey: self._select_fast_travel(k)),
+                ),
+                52,
+            )
+            txt = _ui_layer(
+                Text(
+                    parent=self.fast_travel_root,
+                    text=spot.label,
+                    origin=(0, 0),
+                    position=(bx, by),
+                    scale=0.78,
+                    color=color.rgb32(226, 234, 246),
+                    use_tags=False,
+                ),
+                55,
+            )
+            self._ft_row_bgs.append(bg)
+            self._ft_row_txts.append(txt)
+        self._refresh_fast_travel_ui()
+
+    def _refresh_fast_travel_ui(self) -> None:
+        for idx, (bg, txt) in enumerate(zip(self._ft_row_bgs, self._ft_row_txts)):
+            if idx == self._ft_selected:
+                bg.color = color.rgba32(58, 92, 134, 246)
+                txt.color = color.rgb32(255, 232, 132)
+            else:
+                bg.color = color.rgba32(26, 34, 52, 236)
+                txt.color = color.rgb32(220, 228, 240)
+
+    def toggle_fast_travel(self) -> None:
+        self.show_fast_travel = not self.show_fast_travel
+        self.fast_travel_root.enabled = self.show_fast_travel
+        if self.show_fast_travel:
+            self.show_help = False
+            self.help_root.enabled = False
+            cur_b = dominant_biome(self.player.x, self.player.z)
+            if cur_b in self._ft_keys:
+                self._ft_selected = self._ft_keys.index(cur_b)
+            self._refresh_fast_travel_ui()
+
+    def _select_fast_travel(self, biome_key: str) -> None:
+        self.show_fast_travel = False
+        self.fast_travel_root.enabled = False
+        self.fast_travel(biome_key)
 
     def persist(self) -> None:
         save_profile(self.profile, self.save_path)
@@ -609,6 +700,9 @@ class MesaUrsinaApp:
             if self.full_map.is_open:
                 self.toggle_full_map()
                 return
+            if self.show_fast_travel:
+                self.toggle_fast_travel()
+                return
             if self.show_help:
                 self.show_help = False
                 self.help_root.enabled = False
@@ -657,6 +751,27 @@ class MesaUrsinaApp:
             self.hud_root.enabled = self.show_hud
             return
 
+        if key == "u":
+            self.toggle_fast_travel()
+            return
+
+        if self.show_fast_travel:
+            if key in ("up arrow", "w"):
+                self._ft_selected = (self._ft_selected - 2) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("down arrow", "s"):
+                self._ft_selected = (self._ft_selected + 2) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("left arrow", "a"):
+                self._ft_selected = (self._ft_selected - 1) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("right arrow", "d"):
+                self._ft_selected = (self._ft_selected + 1) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("enter", "return", "space"):
+                self._select_fast_travel(self._ft_keys[self._ft_selected])
+            return
+
         if self.show_help:
             return
 
@@ -690,28 +805,6 @@ class MesaUrsinaApp:
         elif key == "v":
             lbl = self.cam_rig.cycle_mode()
             self.set_toast(f"Camera: {lbl}")
-        elif key == "1":
-            self.fast_travel("mesa")
-        elif key == "2":
-            self.fast_travel("valley")
-        elif key == "3":
-            self.fast_travel("alpine")
-        elif key == "4":
-            self.fast_travel("taiga")
-        elif key == "5":
-            self.fast_travel("prairie")
-        elif key == "6":
-            self.fast_travel("dwarven")
-        elif key == "7":
-            self.fast_travel("fen")
-        elif key == "8":
-            self.fast_travel("badlands")
-        elif key == "9":
-            self.fast_travel("coast")
-        elif key == "0":
-            self.fast_travel("hollow")
-        elif key == "o":
-            self.fast_travel("caldera")
         elif key == "n":
             next_idx = 0
             for idx, (hr, _) in enumerate(TIME_PRESETS):
@@ -810,7 +903,7 @@ class MesaUrsinaApp:
                     self.persist()
                     self.set_toast("An unattended Explorer Camp burned out and faded away.", 3.0)
 
-        if not self.show_help and not self.full_map.is_open:
+        if not self.show_help and not self.full_map.is_open and not self.show_fast_travel:
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
             move_r = (1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0)
             sprint = bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
