@@ -346,11 +346,20 @@ function renderFamilyFilters() {
     for (const p of allProfessions) {
       counts.set(p.profession, (counts.get(p.profession) || 0) + 1);
     }
+    const profMeta = {
+      fishing: "🎣 Fishing",
+      mining: "⛏️ Mining",
+      herbalism: "🌿 Herbalism",
+    };
+    const orderedProfs = [...new Set(["fishing", "mining", "herbalism", ...counts.keys()])].filter(
+      (k) => (counts.get(k) || 0) > 0
+    );
     const buttons = [
       { id: "all", label: `All (${allProfessions.length})` },
-      { id: "fishing", label: `🎣 Fishing (${counts.get("fishing") || 0})` },
-      { id: "mining", label: `⛏️ Mining (${counts.get("mining") || 0})` },
-      { id: "herbalism", label: `🌿 Herbalism (${counts.get("herbalism") || 0})` },
+      ...orderedProfs.map((k) => ({
+        id: k,
+        label: `${profMeta[k] || formatBiome(k)} (${counts.get(k) || 0})`,
+      })),
     ];
     for (const b of buttons) {
       const el = document.createElement("button");

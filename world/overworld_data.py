@@ -707,13 +707,13 @@ class WorldData:
             ("taiga_herb_1", "wild_blueberry", "taiga", tx - 7.8, tz + 3.2, 1.05, 28.0),
             ("taiga_herb_2", "boreal_juniper", "taiga", tx + 11.4, tz - 6.8, 1.08, -18.0),
             # Dwarven Mountains
-            ("dwarven_herb_1", "korean_rock_fern", "dwarven", dx + 4.8, dz + 7.6, 1.06, 34.0),
+            ("dwarven_herb_1", "rock_fern", "dwarven", dx + 4.8, dz + 7.6, 1.06, 34.0),
             ("dwarven_herb_2", "common_lavender", "dwarven", dx - 11.4, dz - 8.2, 1.04, -26.0),
             # Lantern Fen
             ("fen_herb_1", "swamp_milkweed", "fen", fen_x - 7.2, fen_z - 6.4, 1.05, 16.0),
             ("fen_herb_2", "deadly_nightshade", "fen", fen_x + 9.4, fen_z + 5.2, 1.04, -38.0),
             # Petrified Badlands
-            ("badlands_herb_1", "california_thistle", "badlands", bad_x + 6.8, bad_z - 5.2, 1.06, 20.0),
+            ("badlands_herb_1", "western_thistle", "badlands", bad_x + 6.8, bad_z - 5.2, 1.06, 20.0),
             # Coral Cove
             ("coast_herb_1", "scurvy_cress", "coast", coa_x - 4.8, coa_z + 7.4, 1.02, -14.0),
             # Mushroom Hollow
