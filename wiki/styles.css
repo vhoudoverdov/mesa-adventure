@@ -471,6 +471,25 @@ body {
 .dot-aquatic { background: #52c7bd; box-shadow: 0 0 0 2px rgba(82, 199, 189, 0.25); }
 .dot-destructible { background: #e8844a; box-shadow: 0 0 0 2px rgba(232, 132, 74, 0.25); }
 .dot-generic { background: #c2b8ae; box-shadow: 0 0 0 2px rgba(194, 184, 174, 0.22); }
+.dot-fishing { background: #52c7bd; box-shadow: 0 0 0 2px rgba(82, 199, 189, 0.28); }
+.dot-mining { background: #f0c264; box-shadow: 0 0 0 2px rgba(240, 194, 100, 0.28); }
+
+.rarity-common { color: #f3eadc; }
+.rarity-uncommon { color: #7ee2a0; }
+.rarity-rare { color: #7cc4ff; }
+.rarity-mythic { color: #f5c45e; }
+
+.rarity-pill-common { background: rgba(194, 184, 174, 0.16); color: #dcd2c6; border: 1px solid rgba(194, 184, 174, 0.32); }
+.rarity-pill-uncommon { background: rgba(98, 201, 133, 0.16); color: #8ae6a9; border: 1px solid rgba(98, 201, 133, 0.35); }
+.rarity-pill-rare { background: rgba(92, 168, 245, 0.18); color: #94cbff; border: 1px solid rgba(92, 168, 245, 0.38); }
+.rarity-pill-mythic { background: rgba(240, 194, 100, 0.18); color: #ffd67a; border: 1px solid rgba(240, 194, 100, 0.42); }
+
+.viewer-btn.shiny-btn.active {
+  color: #ffe28a;
+  border-color: rgba(255, 214, 102, 0.72);
+  background: rgba(240, 194, 100, 0.24);
+  box-shadow: 0 0 12px rgba(240, 194, 100, 0.25);
+}
 
 .name-aggressive { color: #ff7b72; }
 .name-passive { color: #7ee2a0; }

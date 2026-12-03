@@ -75,6 +75,37 @@ class _ShimVec3(tuple):
     def z(self) -> float:
         return self[2]
 
+    def __add__(self, other: Any) -> _ShimVec3:
+        return _ShimVec3(self[0] + other[0], self[1] + other[1], self[2] + other[2])
+
+    def __sub__(self, other: Any) -> _ShimVec3:
+        return _ShimVec3(self[0] - other[0], self[1] - other[1], self[2] - other[2])
+
+    def __neg__(self) -> _ShimVec3:
+        return _ShimVec3(-self[0], -self[1], -self[2])
+
+    def __truediv__(self, scalar: float) -> _ShimVec3:
+        return _ShimVec3(self[0] / scalar, self[1] / scalar, self[2] / scalar)
+
+    def cross(self, other: Any) -> _ShimVec3:
+        return _ShimVec3(
+            self[1] * other[2] - self[2] * other[1],
+            self[2] * other[0] - self[0] * other[2],
+            self[0] * other[1] - self[1] * other[0],
+        )
+
+    def dot(self, other: Any) -> float:
+        return self[0] * other[0] + self[1] * other[1] + self[2] * other[2]
+
+    def length(self) -> float:
+        return (self[0] * self[0] + self[1] * self[1] + self[2] * self[2]) ** 0.5
+
+    def normalized(self) -> _ShimVec3:
+        l = self.length()
+        if l < 1e-8:
+            return _ShimVec3(0.0, 1.0, 0.0)
+        return _ShimVec3(self[0] / l, self[1] / l, self[2] / l)
+
 
 class _ShimColor:
     white = (1.0, 1.0, 1.0, 1.0)
@@ -262,6 +293,30 @@ class _ShimText(_ShimEntity):
         super().__init__(**kwargs)
 
 
+class _ShimMesh:
+    """Captures custom procedural crystal spire meshes so Three.js renders them as faceted cones."""
+
+    def __init__(self, vertices: list[Any] | None = None, **_kwargs: Any) -> None:
+        verts = vertices or []
+        if verts:
+            xs = [float(v[0]) for v in verts]
+            ys = [float(v[1]) for v in verts]
+            zs = [float(v[2]) for v in verts]
+            self.size = (
+                max(0.12, max(xs) - min(xs)),
+                max(0.12, max(ys) - min(ys)),
+                max(0.12, max(zs) - min(zs)),
+            )
+            self.center = (
+                (max(xs) + min(xs)) * 0.5,
+                (max(ys) + min(ys)) * 0.5,
+                (max(zs) + min(zs)) * 0.5,
+            )
+        else:
+            self.size = (0.5, 1.0, 0.5)
+            self.center = (0.0, 0.5, 0.0)
+
+
 def _install_ursina_shim() -> None:
     """Install minimal panda3d + ursina shims into sys.modules for headless export."""
     panda3d_mod = types.ModuleType("panda3d")
@@ -281,7 +336,9 @@ def _install_ursina_shim() -> None:
     ursina_mod.Text = _ShimText  # type: ignore[attr-defined]
     ursina_mod.Vec2 = _ShimVec3  # type: ignore[attr-defined]
     ursina_mod.Vec3 = _ShimVec3  # type: ignore[attr-defined]
-    ursina_mod.Mesh = _ShimEntity  # type: ignore[attr-defined]
+    ursina_mod.Mesh = _ShimMesh  # type: ignore[attr-defined]
+    ursina_mod.Texture = _ShimEntity  # type: ignore[attr-defined]
+    ursina_mod.mouse = types.SimpleNamespace(x=0.0, y=0.0, left=False)  # type: ignore[attr-defined]
     ursina_mod.AmbientLight = _ShimEntity  # type: ignore[attr-defined]
     ursina_mod.DirectionalLight = _ShimEntity  # type: ignore[attr-defined]
     ursina_mod.color = _ShimColor  # type: ignore[attr-defined]
@@ -321,17 +378,30 @@ def _serialize_entity(
             serialized_children.append(c_node)
             mesh_count += c_count
 
-    has_mesh = isinstance(ent.model, str) and ent.model != ""
+    is_custom_mesh = isinstance(ent.model, _ShimMesh)
+    has_mesh = (isinstance(ent.model, str) and ent.model != "") or is_custom_mesh
     if not has_mesh and not serialized_children:
         return None, 0
 
+    pos = list(ent._position)
+    scl = list(ent._scale)
+    if is_custom_mesh:
+        cm: _ShimMesh = ent.model
+        # Place a Three.js cone centered at the custom mesh's bounding box
+        pos = [
+            pos[0] + cm.center[0] * scl[0],
+            pos[1] + cm.center[1] * scl[1],
+            pos[2] + cm.center[2] * scl[2],
+        ]
+        scl = [scl[0] * cm.size[0], scl[1] * cm.size[1], scl[2] * cm.size[2]]
+
     node: dict[str, Any] = {
-        "p": _round_vec(ent._position),
+        "p": _round_vec(pos),
         "r": _round_vec(ent._rotation),
-        "s": _round_vec(ent._scale),
+        "s": _round_vec(scl),
     }
     if has_mesh:
-        node["m"] = ent.model
+        node["m"] = "cone" if is_custom_mesh else ent.model
         node["c"] = _round_vec(ent.color)
         if ent.unlit:
             node["u"] = True
@@ -944,6 +1014,75 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
     return biomes
 
 
+def _extract_professions() -> list[dict[str, Any]]:
+    """Auto-discover Fishing & Mining catalogs and build both Normal and Shiny 3D specimen models."""
+    from assets.professions.core import RARITY_XP
+    from assets.professions.fishing import FISH_CATALOG
+    from assets.professions.fishing_visuals import create_fish_entity
+    from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG
+    from assets.professions.mining_visuals import create_mineral_entity
+
+    items: list[dict[str, Any]] = []
+
+    for fish in FISH_CATALOG:
+        n_root, _, _ = create_fish_entity(fish, parent=_ShimEntity(name="f_n"), scale=1.0, is_shiny=False)
+        s_root, _, _ = create_fish_entity(fish, parent=_ShimEntity(name="f_s"), scale=1.0, is_shiny=True)
+        n_tree, n_parts = _serialize_entity(n_root, set())
+        s_tree, _ = _serialize_entity(s_root, set())
+        items.append({
+            "id": fish.id,
+            "name": fish.name,
+            "profession": "fishing",
+            "rarity": fish.rarity,
+            "xp": int(RARITY_XP.get(fish.rarity, 10)),
+            "biome": fish.biome,
+            "description": fish.lore,
+            "measure_label": "Length",
+            "measure_unit": "cm",
+            "min_measure": round(float(fish.min_cm), 1),
+            "max_measure": round(float(fish.max_cm), 1),
+            "shape": fish.body_shape,
+            "active_phases": list(fish.preferred_phases) if fish.preferred_phases else ["ANY"],
+            "has_shiny": True,
+            "palette": _extract_model_palette(n_tree),
+            "shiny_palette": _extract_model_palette(s_tree),
+            "part_count": n_parts,
+            "model": n_tree,
+            "shiny_model": s_tree,
+        })
+
+    for mineral in MINERAL_CATALOG:
+        n_root, _ = create_mineral_entity(mineral, parent=_ShimEntity(name="m_n"), scale=1.0, is_shiny=False)
+        s_root, _ = create_mineral_entity(mineral, parent=_ShimEntity(name="m_s"), scale=1.0, is_shiny=True)
+        n_tree, n_parts = _serialize_entity(n_root, set())
+        s_tree, _ = _serialize_entity(s_root, set())
+        dep_info = DEPOSIT_TYPES.get(mineral.deposit_type)
+        items.append({
+            "id": mineral.id,
+            "name": mineral.name,
+            "profession": "mining",
+            "rarity": mineral.rarity,
+            "xp": int(RARITY_XP.get(mineral.rarity, 10)),
+            "biome": mineral.biome,
+            "description": mineral.lore,
+            "measure_label": "Weight",
+            "measure_unit": "ct",
+            "min_measure": round(float(mineral.min_ct), 1),
+            "max_measure": round(float(mineral.max_ct), 1),
+            "shape": mineral.shape,
+            "deposit_type": mineral.deposit_type,
+            "deposit_label": dep_info.label if dep_info is not None else mineral.deposit_type.title(),
+            "has_shiny": True,
+            "palette": _extract_model_palette(n_tree),
+            "shiny_palette": _extract_model_palette(s_tree),
+            "part_count": n_parts,
+            "model": n_tree,
+            "shiny_model": s_tree,
+        })
+
+    return items
+
+
 def export_bestiary(output_path: Path) -> dict[str, Any]:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
@@ -963,6 +1102,11 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         family_counts[fam] = family_counts.get(fam, 0) + 1
 
     biomes = _extract_biomes(monsters)
+    professions = _extract_professions()
+    prof_counts: dict[str, int] = {}
+    for p in professions:
+        pk = p["profession"]
+        prof_counts[pk] = prof_counts.get(pk, 0) + 1
 
     payload = {
         "project": "mesa-adventure",
@@ -970,10 +1114,13 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         "summary": {
             "total_monsters": len(monsters),
             "total_biomes": len(biomes),
+            "total_professions": len(professions),
             "families": family_counts,
+            "professions": prof_counts,
         },
         "monsters": monsters,
         "biomes": biomes,
+        "professions": professions,
     }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -994,7 +1141,8 @@ def main() -> None:
     payload = export_bestiary(args.out)
     total_m = payload["summary"]["total_monsters"]
     total_b = payload["summary"]["total_biomes"]
-    print(f"Exported {total_m} monsters and {total_b} biomes to {args.out}")
+    total_p = payload["summary"]["total_professions"]
+    print(f"Exported {total_m} monsters, {total_b} biomes, and {total_p} profession specimens to {args.out}")
     for m in payload["monsters"]:
         print(f"  [Monster] {m['name']} ({m['id']}, family={m['family']}, HP={m['stats']['max_hp']}, parts={m['part_count']})")
     for b in payload["biomes"]:
