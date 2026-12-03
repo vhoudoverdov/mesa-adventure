@@ -72,6 +72,13 @@ mesa-adventure/
 
 ## Quick Start
 
+### 1-Click Launch (Download ZIP)
+1. Click **Code → Download ZIP** on GitHub and extract the folder.
+2. Double-click **`Play Mesa Adventure.bat`** (Windows) or **`Play Mesa Adventure.command`** (macOS / Linux).
+   - On the first run, it automatically creates `.venv`, installs dependencies, and launches the game.
+   - Every launch after that opens straight into the game in under a second.
+
+### Manual Setup (CLI)
 ```bash
 python -m venv .venv
 # Windows PowerShell:
