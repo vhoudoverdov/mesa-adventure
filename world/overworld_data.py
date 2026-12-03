@@ -497,11 +497,10 @@ class WorldData:
 
         # 5. OVERWORLD MONSTERS (mix of passive wanderers & aggressive ruin guardians)
         overworld_monsters = [
-            ("skeleton", "mesa_skel_passive", 5.2, 7.4, "passive", 150.0, 101),
-            ("skeleton", "mesa_skel_guard", 12.2, 4.6, "aggressive", 195.0, 202),
+            # Red-Rock Mesa: only skeletons in the immediate vicinity of the Sunken Sun Tomb entrance!
+            ("skeleton", "mesa_skel_guard", 12.2, 6.8, "aggressive", 195.0, 202),
             ("zombie", "mesa_zombie_passive", -6.8, 10.5, "passive", 130.0, 250),
             ("mage", "mesa_mage_guard", 15.5, 11.2, "aggressive", -135.0, 275),
-            ("skeleton", "pass_skel_passive", -11.5, 42.0, "passive", 40.0, 303),
             # Grassy Emerald Valley (outdoors-only Badgers armed with Trident & Shield)
             ("badger", "valley_badger_passive", vx + 6.5, vz - 3.5, "passive", 155.0, 404),
             ("badger", "valley_badger_guard", vx - 8.0, vz + 8.5, "aggressive", 25.0, 405),

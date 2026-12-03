@@ -277,10 +277,11 @@ class MMOVisuals:
         self.world_root = Entity()
         self.ui_root = Entity(parent=camera.ui)
         self.show_chat_box: bool = True
+        self.active_tab: str = "all"  # "all" | "combat"
 
         self.wanderers = [WandererVisual(sp, self.world_root, self.ui_root) for sp in sim.players]
 
-        # Compact translucent bottom-left MMO chat box (strict fixed 2D draw bins!)
+        # Compact translucent bottom-left MMO chat & Combat Log box with clickable [All] / [Combat] tabs!
         self.chat_root = Entity(parent=camera.ui)
         self.chat_bg = _ui_layer(
             Entity(
@@ -292,13 +293,62 @@ class MMOVisuals:
             ),
             12,
         )
+        # Clickable [All] and [Combat] filter tabs along the top of the chat box
+        self.tab_all_bg = _ui_layer(
+            Entity(
+                parent=self.chat_root,
+                model="quad",
+                collider="box",
+                position=(-0.825, -0.236),
+                scale=(0.088, 0.028),
+                color=color.rgba32(46, 72, 108, 240),
+                on_click=lambda: self.set_chat_tab("all"),
+            ),
+            24,
+        )
+        self.tab_all_txt = _ui_layer(
+            Text(
+                parent=self.chat_root,
+                text="All",
+                origin=(0, 0),
+                position=(-0.825, -0.236),
+                scale=0.62,
+                color=color.rgb32(255, 224, 118),
+                use_tags=False,
+            ),
+            30,
+        )
+        self.tab_combat_bg = _ui_layer(
+            Entity(
+                parent=self.chat_root,
+                model="quad",
+                collider="box",
+                position=(-0.715, -0.236),
+                scale=(0.118, 0.028),
+                color=color.rgba32(26, 32, 46, 220),
+                on_click=lambda: self.set_chat_tab("combat"),
+            ),
+            24,
+        )
+        self.tab_combat_txt = _ui_layer(
+            Text(
+                parent=self.chat_root,
+                text="Combat",
+                origin=(0, 0),
+                position=(-0.715, -0.236),
+                scale=0.62,
+                color=color.rgb32(168, 182, 204),
+                use_tags=False,
+            ),
+            30,
+        )
         _ui_layer(
             Text(
                 parent=self.chat_root,
-                text="MESA COMMONS CHAT  ([Y] Wave  |  [G] Hide)",
-                position=(-0.865, -0.232),
-                scale=0.64,
-                color=color.rgb32(154, 186, 224),
+                text="([K] Tab | [Y] Wave | [G] Hide)",
+                position=(-0.642, -0.228),
+                scale=0.58,
+                color=color.rgb32(144, 174, 208),
                 use_tags=False,
             ),
             30,
@@ -310,7 +360,7 @@ class MMOVisuals:
                 Text(
                     parent=self.chat_root,
                     text="",
-                    position=(-0.865, -0.262 - i * 0.0255),
+                    position=(-0.865, -0.264 - i * 0.0252),
                     scale=0.64,
                     color=color.rgb32(230, 238, 248),
                     use_tags=False,
@@ -318,6 +368,25 @@ class MMOVisuals:
                 30,
             )
             self.chat_lines.append(t)
+
+    def set_chat_tab(self, tab: str) -> str:
+        """Switch chat filter tab ('all' | 'combat') and immediately refresh tab styling."""
+        self.active_tab = "combat" if tab == "combat" else "all"
+        is_combat = self.active_tab == "combat"
+        self.tab_all_bg.color = color.rgba32(26, 32, 46, 220) if is_combat else color.rgba32(46, 72, 108, 240)
+        self.tab_all_txt.color = color.rgb32(168, 182, 204) if is_combat else color.rgb32(255, 224, 118)
+        self.tab_combat_bg.color = color.rgba32(96, 40, 40, 240) if is_combat else color.rgba32(26, 32, 46, 220)
+        self.tab_combat_txt.color = color.rgb32(255, 212, 134) if is_combat else color.rgb32(168, 182, 204)
+        self._last_chat_strs = [""] * 6
+        self._refresh_chat_lines()
+        return self.active_tab
+
+    def cycle_chat_tab(self) -> str:
+        return self.set_chat_tab("combat" if self.active_tab == "all" else "all")
+
+    def set_dungeon_layout(self, in_dungeon: bool) -> None:
+        """Shift chat box right when inside a dungeon so it sits cleanly beside the bottom-left Tomb Map."""
+        self.chat_root.x = 0.44 if in_dungeon else 0.0
 
     def set_visible(self, visible: bool) -> None:
         self.ui_root.enabled = visible
@@ -327,12 +396,39 @@ class MMOVisuals:
         """Toggle 3D overworld wanderer bodies (hidden when local player enters an interior zone)."""
         self.world_root.enabled = visible
         if not visible:
-            self.set_visible(False)
+            self.ui_root.enabled = False
 
     def toggle_chat_box(self) -> bool:
         self.show_chat_box = not self.show_chat_box
-        self.chat_root.enabled = self.show_chat_box and self.ui_root.enabled
+        self.chat_root.enabled = self.show_chat_box
         return self.show_chat_box
+
+    def _refresh_chat_lines(self) -> None:
+        recent = self.sim.recent_messages(tab=self.active_tab, limit=6)
+        for idx, txt in enumerate(self.chat_lines):
+            if idx < len(recent):
+                m = recent[idx]
+                if m.channel == "combat":
+                    new_s = f"[Combat] {m.text}"[:62]
+                elif m.is_system:
+                    new_s = f"* {m.text}"[:62]
+                else:
+                    new_s = f"[{m.biome}] {m.sender}: {m.text}"[:62]
+                if self._last_chat_strs[idx] != new_s:
+                    self._last_chat_strs[idx] = new_s
+                    txt.text = new_s
+                    txt.color = color.rgb32(*m.rgb)
+            elif self._last_chat_strs[idx] != "":
+                self._last_chat_strs[idx] = ""
+                txt.text = ""
+
+    def update_chat_only(self, show_chat: bool) -> None:
+        """Keep the Chat / Combat Log box live even when indoors inside a dungeon."""
+        vis = show_chat and self.show_chat_box
+        if self.chat_root.enabled != vis:
+            self.chat_root.enabled = vis
+        if vis:
+            self._refresh_chat_lines()
 
     def update(self, time_s: float, ui_visible: bool, player_pos: tuple[float, float] | None = None) -> None:
         if self.ui_root.enabled != ui_visible:
@@ -363,15 +459,4 @@ class MMOVisuals:
             w.update(time_s, self.sim.elapsed, show_ui=ui_visible)
 
         if self.chat_root.enabled:
-            recent = self.sim.chat_log[-6:]
-            for idx, txt in enumerate(self.chat_lines):
-                if idx < len(recent):
-                    m = recent[idx]
-                    new_s = (f"* {m.text}" if m.is_system else f"[{m.biome}] {m.sender}: {m.text}")[:62]
-                    if self._last_chat_strs[idx] != new_s:
-                        self._last_chat_strs[idx] = new_s
-                        txt.text = new_s
-                        txt.color = color.rgb32(*m.rgb)
-                elif self._last_chat_strs[idx] != "":
-                    self._last_chat_strs[idx] = ""
-                    txt.text = ""
+            self._refresh_chat_lines()

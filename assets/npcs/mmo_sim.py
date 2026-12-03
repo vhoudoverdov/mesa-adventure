@@ -11,7 +11,16 @@ import random
 from dataclasses import dataclass, field
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
-from world.overworld_data import ALPINE_CENTER, BIOME_DISPLAY_NAMES, VALLEY_CENTER, WorldData, dominant_biome
+from world.overworld_data import (
+    ALPINE_CENTER,
+    BIOME_DISPLAY_NAMES,
+    DWARVEN_CENTER,
+    PRAIRIE_CENTER,
+    TAIGA_CENTER,
+    VALLEY_CENTER,
+    WorldData,
+    dominant_biome,
+)
 
 
 @dataclass(frozen=True)
@@ -21,6 +30,7 @@ class ChatMessage:
     text: str
     rgb: tuple[int, int, int] = (232, 238, 248)
     is_system: bool = False
+    channel: str = "general"  # "general" | "combat"
 
 
 @dataclass(frozen=True)
@@ -40,9 +50,12 @@ class WandererProfile:
 
 _VX, _VZ = VALLEY_CENTER
 _AX, _AZ = ALPINE_CENTER
+_TX, _TZ = TAIGA_CENTER
+_PX, _PZ = PRAIRIE_CENTER
+_DX, _DZ = DWARVEN_CENTER
 
 WANDERER_ROSTER: tuple[WandererProfile, ...] = (
-    # --- Red-Rock Mesa Canyon (immediately visible near spawn, bridge, arch, and campfire!) ---
+    # --- Red-Rock Mesa Canyon (2 explorers) ---
     WandererProfile(
         handle="cactus_jack",
         home_biome="mesa",
@@ -68,33 +81,32 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         waypoints=((3.4, 2.8), (1.8, 8.2), (0.6, 12.2), (5.0, 9.2), (6.0, 3.6)),
         personality="hype",
     ),
+    # --- Golden Prairie (2 explorers around Pioneer's Rest & wildflower fields) ---
     WandererProfile(
         handle="sunset_sam",
-        home_biome="mesa",
+        home_biome="prairie",
         fishing_level=6,
         cloak_rgb=(238, 166, 62),
         scarf_rgb=(232, 82, 116),
         pack_rgb=(88, 132, 168),
         hat_rgb=(156, 98, 56),
         role="camper",
-        waypoints=((5.4, 1.4), (7.0, 1.2), (5.8, 2.8), (4.2, 2.2)),
-        fishing_spot=(2.4, 4.6, -75.0),
+        waypoints=((_PX - 2.5, _PZ - 1.5), (_PX + 1.5, _PZ - 3.2), (_PX + 5.2, _PZ + 1.4), (_PX - 1.0, _PZ + 4.0)),
         personality="zen",
     ),
-    # --- Scenic Borderlands Trailblazer (hikes the Red-Rock Trail Camp pass between Mesa & Valley!) ---
     WandererProfile(
-        handle="canyon_kay",
-        home_biome="mesa",
-        fishing_level=5,
-        cloak_rgb=(208, 128, 82),
-        scarf_rgb=(112, 228, 152),
-        pack_rgb=(96, 114, 152),
-        hat_rgb=(134, 86, 52),
+        handle="prairie_wren",
+        home_biome="prairie",
+        fishing_level=4,
+        cloak_rgb=(218, 178, 68),
+        scarf_rgb=(112, 218, 148),
+        pack_rgb=(132, 88, 54),
+        hat_rgb=(184, 134, 68),
         role="roamer",
-        waypoints=((-2.0, 36.0), (-2.2, 43.0), (-4.0, 50.0), (-1.2, 41.0)),
-        personality="zen",
+        waypoints=((_PX + 8.0, _PZ + 5.0), (_PX + 12.5, _PZ - 2.0), (_PX + 4.0, _PZ - 8.5), (_PX - 6.0, _PZ + 6.5)),
+        personality="chill",
     ),
-    # --- Emerald Pine Valley (Far North: around (-6, 82)) ---
+    # --- Emerald Pine Valley (2 explorers) ---
     WandererProfile(
         handle="trout_wizard",
         home_biome="valley",
@@ -109,18 +121,6 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="zen",
     ),
     WandererProfile(
-        handle="pine_lofi",
-        home_biome="valley",
-        fishing_level=3,
-        cloak_rgb=(228, 114, 168),
-        scarf_rgb=(242, 236, 218),
-        pack_rgb=(92, 174, 156),
-        hat_rgb=(132, 88, 62),
-        role="roamer",
-        waypoints=((_VX - 3.4, _VZ - 3.6), (_VX - 2.2, _VZ - 0.2), (_VX + 2.4, _VZ + 0.4), (_VX + 4.8, _VZ + 4.2)),
-        personality="chill",
-    ),
-    WandererProfile(
         handle="shiny_hunter99",
         home_biome="valley",
         fishing_level=9,
@@ -133,7 +133,7 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         fishing_spot=(_VX + 2.2, _VZ - 4.2, -68.0),
         personality="hype",
     ),
-    # --- Alpine Snow Peaks (Far East-NE: around (82, 54)) ---
+    # --- Alpine Snow Peaks (2 explorers) ---
     WandererProfile(
         handle="dock_gremlin",
         home_biome="alpine",
@@ -159,6 +159,44 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         waypoints=((_AX - 2.5, _AZ - 5.5), (_AX + 1.4, _AZ + 0.8), (_AX + 2.4, _AZ + 3.0), (_AX - 1.8, _AZ + 2.6)),
         personality="zen",
     ),
+    # --- Boreal Taiga (2 explorers around Frostpine Creek & Trapper's Camp) ---
+    WandererProfile(
+        handle="pine_lofi",
+        home_biome="taiga",
+        fishing_level=5,
+        cloak_rgb=(228, 114, 168),
+        scarf_rgb=(242, 236, 218),
+        pack_rgb=(92, 174, 156),
+        hat_rgb=(132, 88, 62),
+        role="roamer",
+        waypoints=((_TX - 4.5, _TZ - 3.0), (_TX - 1.5, _TZ + 2.5), (_TX - 6.0, _TZ + 5.0), (_TX - 8.0, _TZ - 2.0)),
+        personality="chill",
+    ),
+    WandererProfile(
+        handle="taiga_tor",
+        home_biome="taiga",
+        fishing_level=6,
+        cloak_rgb=(78, 138, 102),
+        scarf_rgb=(236, 154, 78),
+        pack_rgb=(112, 76, 48),
+        hat_rgb=(72, 84, 96),
+        role="roamer",
+        waypoints=((_TX + 6.5, _TZ - 2.5), (_TX + 8.0, _TZ + 3.5), (_TX + 5.2, _TZ + 7.0), (_TX + 4.8, _TZ - 5.0)),
+        personality="zen",
+    ),
+    # --- Dwarven Mountains (1 explorer prospecting near Ironpeak Minehead & Rail Yard) ---
+    WandererProfile(
+        handle="iron_bram",
+        home_biome="dwarven",
+        fishing_level=3,
+        cloak_rgb=(118, 134, 162),
+        scarf_rgb=(244, 186, 68),
+        pack_rgb=(112, 74, 46),
+        hat_rgb=(92, 98, 112),
+        role="roamer",
+        waypoints=((_DX + 2.5, _DZ + 4.5), (_DX + 8.5, _DZ - 2.5), (_DX + 1.0, _DZ - 5.5), (_DX - 4.5, _DZ + 1.5)),
+        personality="hype",
+    ),
 )
 
 
@@ -171,6 +209,13 @@ _IDLE_LINES = {
         "might hike north through the arch soon",
         "loving these blocky mesas",
     ],
+    "prairie": [
+        "these wildflowers go on forever!",
+        "did you see the butterflies by the wagon?",
+        "pioneer's rest is such a chill camp spot",
+        "great view of the peaks from this meadow",
+        "golden prairie at noon is unbeatable",
+    ],
     "valley": [
         "pinewood cabin vibes are immaculate",
         "waiting for night to hunt moonlight carp",
@@ -181,9 +226,21 @@ _IDLE_LINES = {
     "alpine": [
         "brrr worth it for aurora sturgeon tho",
         "that glowing shrine is so cool",
-        "crystal loach loves this frozen pond",
+        "the penguins here are adorable!",
         "snowflakes + fishing = peak zen",
         "best dock in the whole game",
+    ],
+    "taiga": [
+        "spotted a brown bear near the cabin!",
+        "did a little white stoat just zip past?",
+        "frostpine creek is super peaceful",
+        "love the snowy evergreens out here",
+    ],
+    "dwarven": [
+        "rich gold veins all over these mountains!",
+        "heard zombie dwarves down in the caverns...",
+        "the dwarven miners are super chill",
+        "loaded minecarts everywhere out here",
     ],
 }
 
@@ -273,7 +330,7 @@ class MMOSimulator:
         self.players: list[SimulatedPlayer] = []
         self.chat_log: list[ChatMessage] = []
         self.elapsed: float = 0.0
-        self._max_log = 7
+        self._max_log = 36
 
         self._spawn_roster()
         self.push_chat(
@@ -316,6 +373,25 @@ class MMOSimulator:
         self.chat_log.append(msg)
         if len(self.chat_log) > self._max_log:
             self.chat_log = self.chat_log[-self._max_log :]
+
+    def push_combat(self, text: str, rgb: tuple[int, int, int] = (255, 198, 126)) -> None:
+        """Append a combat log entry (visible in both 'All' and 'Combat' chat tabs)."""
+        self.push_chat(
+            ChatMessage(
+                sender="Combat",
+                biome="Combat",
+                text=text,
+                rgb=rgb,
+                is_system=False,
+                channel="combat",
+            )
+        )
+
+    def recent_messages(self, tab: str = "all", limit: int = 6) -> list[ChatMessage]:
+        """Return up to `limit` most recent chat entries filtered by tab ('all' | 'combat')."""
+        if tab == "combat":
+            return [m for m in self.chat_log if m.channel == "combat"][-limit:]
+        return self.chat_log[-limit:]
 
     def _say(self, sp: SimulatedPlayer, text: str, duration: float = 4.6, to_log: bool = True) -> None:
         sp.speech_text = text
@@ -367,18 +443,18 @@ class MMOSimulator:
         return "You waved to nearby explorers!"
 
     def notify_local_player_catch(self, px: float, pz: float, species: FishSpecies, size_cm: float, is_shiny: bool) -> None:
-        """Announce the local player's catch in chat and let nearby simulated players cheer!"""
-        shiny_s = "*SHINY* " if is_shiny else ""
-        self.push_chat(
-            ChatMessage(
-                sender="System",
-                biome="world",
-                text=f"You caught a {shiny_s}{species.name} ({size_cm:.1f} cm)!",
-                rgb=(255, 224, 108) if is_shiny else (142, 232, 194),
-                is_system=True,
+        """Log local player's catch (no global shiny announcements!) and let nearby explorers cheer."""
+        if not is_shiny:
+            self.push_chat(
+                ChatMessage(
+                    sender="System",
+                    biome="world",
+                    text=f"You caught a {species.name} ({size_cm:.1f} cm)!",
+                    rgb=(142, 232, 194),
+                    is_system=True,
+                )
             )
-        )
-        # Nearby wanderers react to Rare, Mythic, or Shiny catches (or 50% on any catch)
+        # Nearby wanderers react to Rare, Mythic, or Shiny catches (or 45% on any catch)
         exciting = is_shiny or species.rarity in ("rare", "mythic")
         cheered = 0
         for sp in self.players:
@@ -418,18 +494,18 @@ class MMOSimulator:
         rarity: str,
         in_tomb: bool = False,
     ) -> None:
-        """Announce a local player's mineral extraction in chat and let nearby explorers cheer outdoors."""
-        shiny_s = "*PRISTINE* " if is_shiny else ""
-        loc_tag = " in Sunken Sun Tomb" if in_tomb else ""
-        self.push_chat(
-            ChatMessage(
-                sender="System",
-                biome="world",
-                text=f"You mined {shiny_s}{mineral_name} ({carats:.1f} ct){loc_tag}!",
-                rgb=(255, 224, 108) if is_shiny else (246, 186, 102),
-                is_system=True,
+        """Log local player's mineral extraction (no global shiny announcements!) and let nearby explorers cheer."""
+        if not is_shiny:
+            loc_tag = " in Sunken Sun Tomb" if in_tomb else ""
+            self.push_chat(
+                ChatMessage(
+                    sender="System",
+                    biome="world",
+                    text=f"You mined {mineral_name} ({carats:.1f} ct){loc_tag}!",
+                    rgb=(246, 186, 102),
+                    is_system=True,
+                )
             )
-        )
         if in_tomb:
             return
         exciting = is_shiny or rarity in ("rare", "mythic")
@@ -538,24 +614,20 @@ class MMOSimulator:
                     sp.state_duration = 2.4
 
                     if is_shiny or species.rarity in ("rare", "mythic"):
-                        shiny_tag = "*SHINY* " if is_shiny else ""
-                        if dist_to_local < 36.0 or is_shiny:
+                        # Never globally announce shinies; only local nearby excitement
+                        if not is_shiny and dist_to_local < 36.0:
                             self.push_chat(
                                 ChatMessage(
                                     sender="System",
                                     biome="world",
-                                    text=f"{sp.profile.handle} caught a {shiny_tag}{species.name} ({size_cm:.1f} cm)!",
-                                    rgb=(255, 224, 108) if is_shiny else (164, 210, 255),
+                                    text=f"{sp.profile.handle} caught a {species.name} ({size_cm:.1f} cm)!",
+                                    rgb=(164, 210, 255),
                                     is_system=True,
                                 )
                             )
-                        if dist_to_local < 22.0:
-                            shout = (
-                                f"NO WAY!! SHINY {species.name.upper()}!!"
-                                if is_shiny
-                                else f"whoa! {size_cm:.0f}cm {species.name}!"
-                            )
-                            self._say(sp, shout, duration=4.4, to_log=True)
+                        if dist_to_local < 18.0:
+                            shout = f"whoa! {size_cm:.0f}cm {species.name}!"
+                            self._say(sp, shout, duration=4.0, to_log=(not is_shiny))
                         if sp.grounded:
                             sp.vy = 5.8
                             sp.grounded = False
