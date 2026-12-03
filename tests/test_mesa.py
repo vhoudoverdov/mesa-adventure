@@ -1456,6 +1456,9 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(ogre.is_enraged)
         base_speed = ogre.move_speed
 
+        # Unengaged wander tick (player far away) runs cleanly without attribute errors
+        self.assertEqual(mage.update_ai(0.05, 100.0, 100.0, self.world, player_alive=True), 0)
+
         combat = CombatController()
         # Engage the Ogre Mage with a player within sight range -> buffs the nearby Ogre!
         events = combat.update(0.05, 6.0, 0.0, 0.0, [ogre, mage], self.world)
