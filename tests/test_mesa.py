@@ -969,6 +969,45 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(projs), 1)
         self.assertEqual(projs[0].spell_id, "spore_bolt")
 
+    def test_paint_color_enum_and_wiki_palettes(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.colors import PaintColor, nearest_paint, paint_swatch_dict
+
+        # All PaintColor entries have unique display names and valid 0..255 RGB triples
+        names = [p.display_name for p in PaintColor]
+        self.assertEqual(len(names), len(set(names)))
+        for paint in PaintColor:
+            r, g, b = paint.rgb
+            self.assertTrue(0 <= r <= 255 and 0 <= g <= 255 and 0 <= b <= 255)
+            self.assertEqual(nearest_paint(paint.rgb), paint)
+
+        # Spot-check iconic model-paint colors (0..255 and 0..1 inputs)
+        self.assertEqual(nearest_paint((206, 44, 42)), PaintColor.CRIMSON_RED)
+        self.assertEqual(nearest_paint((54, 146, 80)), PaintColor.VIRIDIAN_GREEN)
+        self.assertEqual(nearest_paint((206 / 255.0, 44 / 255.0, 42 / 255.0)), PaintColor.CRIMSON_RED)
+
+        sw = paint_swatch_dict((54, 146, 80))
+        self.assertEqual(sw["name"], "Viridian Green")
+        self.assertEqual(sw["enum"], "VIRIDIAN_GREEN")
+        self.assertEqual(sw["rgb"], [54, 146, 80])
+
+        # Verify wiki/data.json exports named paint palettes for every monster and biome
+        wiki_data = json.loads((Path(__file__).resolve().parent.parent / "wiki" / "data.json").read_text(encoding="utf-8"))
+        valid_enums = {p.name for p in PaintColor}
+        for m in wiki_data["monsters"]:
+            self.assertGreater(len(m.get("palette", [])), 0, f"Monster {m['id']} missing palette")
+            for entry in m["palette"]:
+                self.assertIn(entry["enum"], valid_enums)
+                self.assertTrue(entry["name"])
+                self.assertEqual(len(entry["rgb"]), 3)
+        for b in wiki_data["biomes"]:
+            self.assertGreater(len(b.get("palette", [])), 0, f"Biome {b['id']} missing palette")
+            for entry in b["palette"]:
+                self.assertIn(entry["enum"], valid_enums)
+                self.assertTrue(entry["name"])
+                self.assertEqual(len(entry["rgb"]), 3)
+
 
 if __name__ == "__main__":
     unittest.main()

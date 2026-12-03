@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-03T02:18:20Z",
+  "generated_at": "2026-12-03T03:21:53Z",
   "summary": {
     "total_monsters": 18,
     "total_biomes": 11,
@@ -40,6 +40,44 @@
         "collision_radius": 0.42
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Bone Ivory",
+          "enum": "BONE_IVORY",
+          "rgb": [
+            238,
+            234,
+            220
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            206,
+            200,
+            184
+          ]
+        },
+        {
+          "name": "Warm Ash",
+          "enum": "WARM_ASH",
+          "rgb": [
+            176,
+            170,
+            156
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            26,
+            22,
+            28
+          ]
+        }
+      ],
       "part_count": 26,
       "model": {
         "p": [
@@ -828,6 +866,44 @@
         "collision_radius": 0.42
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Granite Grey",
+          "enum": "GRANITE_GREY",
+          "rgb": [
+            86,
+            106,
+            120
+          ]
+        },
+        {
+          "name": "Iron Slate",
+          "enum": "IRON_SLATE",
+          "rgb": [
+            118,
+            142,
+            152
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            206,
+            198,
+            158
+          ]
+        },
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            62,
+            56,
+            52
+          ]
+        }
+      ],
       "part_count": 38,
       "model": {
         "p": [
@@ -1915,6 +1991,44 @@
           "max_charges": 0
         }
       },
+      "palette": [
+        {
+          "name": "Bone Ivory",
+          "enum": "BONE_IVORY",
+          "rgb": [
+            238,
+            234,
+            220
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            246,
+            198,
+            62
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            206,
+            200,
+            184
+          ]
+        },
+        {
+          "name": "Warm Ash",
+          "enum": "WARM_ASH",
+          "rgb": [
+            176,
+            170,
+            156
+          ]
+        }
+      ],
       "part_count": 43,
       "model": {
         "p": [
@@ -3151,6 +3265,44 @@
           "block_reduction": 1
         }
       },
+      "palette": [
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            42,
+            44,
+            50
+          ]
+        },
+        {
+          "name": "Frost White",
+          "enum": "FROST_WHITE",
+          "rgb": [
+            242,
+            242,
+            236
+          ]
+        },
+        {
+          "name": "Iron Slate",
+          "enum": "IRON_SLATE",
+          "rgb": [
+            104,
+            114,
+            128
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            216,
+            228,
+            242
+          ]
+        }
+      ],
       "part_count": 40,
       "model": {
         "p": [
@@ -4315,6 +4467,44 @@
         "collision_radius": 0.62
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Espresso Pelt",
+          "enum": "ESPRESSO_PELT",
+          "rgb": [
+            44,
+            26,
+            16
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            206,
+            198,
+            180
+          ]
+        },
+        {
+          "name": "Raw Walnut",
+          "enum": "RAW_WALNUT",
+          "rgb": [
+            62,
+            36,
+            22
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            246,
+            198,
+            92
+          ]
+        }
+      ],
       "part_count": 20,
       "model": {
         "p": [
@@ -4971,6 +5161,44 @@
           "reach": 2.55
         }
       },
+      "palette": [
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            68,
+            86,
+            114
+          ]
+        },
+        {
+          "name": "Raw Walnut",
+          "enum": "RAW_WALNUT",
+          "rgb": [
+            58,
+            42,
+            32
+          ]
+        },
+        {
+          "name": "Peach Parchment",
+          "enum": "PEACH_PARCHMENT",
+          "rgb": [
+            232,
+            184,
+            148
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            176,
+            186,
+            200
+          ]
+        }
+      ],
       "part_count": 28,
       "model": {
         "p": [
@@ -5839,6 +6067,44 @@
           "reach": 2.55
         }
       },
+      "palette": [
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            48,
+            56,
+            72
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            42,
+            38,
+            44
+          ]
+        },
+        {
+          "name": "Verdigris Teal",
+          "enum": "VERDIGRIS_TEAL",
+          "rgb": [
+            72,
+            124,
+            110
+          ]
+        },
+        {
+          "name": "Cadet Slate",
+          "enum": "CADET_SLATE",
+          "rgb": [
+            98,
+            148,
+            168
+          ]
+        }
+      ],
       "part_count": 31,
       "model": {
         "p": [
@@ -6780,6 +7046,44 @@
           "max_charges": 0
         }
       },
+      "palette": [
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            255,
+            228,
+            118
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            204,
+            194,
+            174
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            255,
+            224,
+            96
+          ]
+        },
+        {
+          "name": "Pale Sulfur",
+          "enum": "PALE_SULFUR",
+          "rgb": [
+            255,
+            250,
+            196
+          ]
+        }
+      ],
       "part_count": 16,
       "model": {
         "p": [
@@ -7243,6 +7547,44 @@
         "collision_radius": 0.26
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            28,
+            32,
+            42
+          ]
+        },
+        {
+          "name": "Amber Flame",
+          "enum": "AMBER_FLAME",
+          "rgb": [
+            246,
+            152,
+            42
+          ]
+        },
+        {
+          "name": "Frost White",
+          "enum": "FROST_WHITE",
+          "rgb": [
+            242,
+            246,
+            252
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            252,
+            206,
+            94
+          ]
+        }
+      ],
       "part_count": 13,
       "model": {
         "p": [
@@ -7664,6 +8006,35 @@
         "collision_radius": 0.16
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            248,
+            214,
+            58
+          ]
+        },
+        {
+          "name": "Pale Sulfur",
+          "enum": "PALE_SULFUR",
+          "rgb": [
+            255,
+            246,
+            176
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            34,
+            28,
+            38
+          ]
+        }
+      ],
       "part_count": 7,
       "model": {
         "p": [
@@ -7946,6 +8317,44 @@
         "collision_radius": 0.22
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Chestnut Bark",
+          "enum": "CHESTNUT_BARK",
+          "rgb": [
+            122,
+            64,
+            30
+          ]
+        },
+        {
+          "name": "Rust Sienna",
+          "enum": "RUST_SIENNA",
+          "rgb": [
+            156,
+            86,
+            42
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            26,
+            20,
+            18
+          ]
+        },
+        {
+          "name": "Peach Parchment",
+          "enum": "PEACH_PARCHMENT",
+          "rgb": [
+            224,
+            194,
+            154
+          ]
+        }
+      ],
       "part_count": 15,
       "model": {
         "p": [
@@ -8396,6 +8805,44 @@
         "collision_radius": 0.22
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            228,
+            232,
+            238
+          ]
+        },
+        {
+          "name": "Frost White",
+          "enum": "FROST_WHITE",
+          "rgb": [
+            244,
+            246,
+            250
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            24,
+            26,
+            32
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            42,
+            34,
+            38
+          ]
+        }
+      ],
       "part_count": 14,
       "model": {
         "p": [
@@ -8822,6 +9269,44 @@
         "collision_radius": 0.2
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Pine Needle",
+          "enum": "PINE_NEEDLE",
+          "rgb": [
+            52,
+            128,
+            62
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            248,
+            226,
+            92
+          ]
+        },
+        {
+          "name": "Emerald Green",
+          "enum": "EMERALD_GREEN",
+          "rgb": [
+            78,
+            174,
+            82
+          ]
+        },
+        {
+          "name": "Lime Moss",
+          "enum": "LIME_MOSS",
+          "rgb": [
+            182,
+            224,
+            134
+          ]
+        }
+      ],
       "part_count": 6,
       "model": {
         "p": [
@@ -9037,6 +9522,26 @@
         "collision_radius": 0.2
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Rust Sienna",
+          "enum": "RUST_SIENNA",
+          "rgb": [
+            146,
+            78,
+            48
+          ]
+        },
+        {
+          "name": "Copper Ochre",
+          "enum": "COPPER_OCHRE",
+          "rgb": [
+            198,
+            134,
+            74
+          ]
+        }
+      ],
       "part_count": 7,
       "model": {
         "p": [
@@ -9293,6 +9798,35 @@
         "collision_radius": 0.22
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Crimson Red",
+          "enum": "CRIMSON_RED",
+          "rgb": [
+            176,
+            52,
+            40
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            24,
+            24,
+            28
+          ]
+        },
+        {
+          "name": "Scarlet Vermilion",
+          "enum": "SCARLET_VERMILION",
+          "rgb": [
+            228,
+            78,
+            58
+          ]
+        }
+      ],
       "part_count": 11,
       "model": {
         "p": [
@@ -9628,6 +10162,26 @@
         "collision_radius": 0.18
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Ice Wisp",
+          "enum": "ICE_WISP",
+          "rgb": [
+            222,
+            255,
+            252
+          ]
+        },
+        {
+          "name": "Aether Cyan",
+          "enum": "AETHER_CYAN",
+          "rgb": [
+            74,
+            242,
+            232
+          ]
+        }
+      ],
       "part_count": 4,
       "model": {
         "p": [
@@ -9778,6 +10332,44 @@
         "collision_radius": 0.22
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Crimson Red",
+          "enum": "CRIMSON_RED",
+          "rgb": [
+            206,
+            44,
+            42
+          ]
+        },
+        {
+          "name": "Bloodstone Maroon",
+          "enum": "BLOODSTONE_MAROON",
+          "rgb": [
+            154,
+            28,
+            30
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            252,
+            224,
+            88
+          ]
+        },
+        {
+          "name": "Oxblood Umber",
+          "enum": "OXBLOOD_UMBER",
+          "rgb": [
+            64,
+            18,
+            22
+          ]
+        }
+      ],
       "part_count": 9,
       "model": {
         "p": [
@@ -10064,6 +10656,44 @@
         "collision_radius": 0.72
       },
       "equipment": {},
+      "palette": [
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            164,
+            178,
+            198
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            68,
+            76,
+            92
+          ]
+        },
+        {
+          "name": "Granite Grey",
+          "enum": "GRANITE_GREY",
+          "rgb": [
+            98,
+            110,
+            128
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            252,
+            206,
+            62
+          ]
+        }
+      ],
       "part_count": 13,
       "model": {
         "p": [
@@ -10482,30 +11112,48 @@
           202,
           200
         ],
+        "sky_zenith_paint": "Mist Teal",
+        "sky_horizon_paint": "Aged Parchment",
         "fog_near": 48.0,
         "fog_far": 155.0
       },
       "palette": [
-        [
-          224,
-          134,
-          78
-        ],
-        [
-          168,
-          76,
-          52
-        ],
-        [
-          54,
-          146,
-          80
-        ],
-        [
-          62,
-          182,
-          198
-        ]
+        {
+          "name": "Mesa Terracotta",
+          "enum": "MESA_TERRACOTTA",
+          "rgb": [
+            224,
+            134,
+            78
+          ]
+        },
+        {
+          "name": "Rust Sienna",
+          "enum": "RUST_SIENNA",
+          "rgb": [
+            168,
+            76,
+            52
+          ]
+        },
+        {
+          "name": "Viridian Green",
+          "enum": "VIRIDIAN_GREEN",
+          "rgb": [
+            54,
+            146,
+            80
+          ]
+        },
+        {
+          "name": "Turquoise Surf",
+          "enum": "TURQUOISE_SURF",
+          "rgb": [
+            62,
+            182,
+            198
+          ]
+        }
       ],
       "part_count": 20,
       "model": {
@@ -11054,30 +11702,48 @@
           224,
           242
         ],
+        "sky_zenith_paint": "Cadet Slate",
+        "sky_horizon_paint": "Glacial Snow",
         "fog_near": 42.0,
         "fog_far": 138.0
       },
       "palette": [
-        [
-          72,
-          184,
-          108
-        ],
-        [
-          32,
-          124,
-          92
-        ],
-        [
-          194,
-          178,
-          134
-        ],
-        [
-          118,
-          198,
-          92
-        ]
+        {
+          "name": "Emerald Green",
+          "enum": "EMERALD_GREEN",
+          "rgb": [
+            72,
+            184,
+            108
+          ]
+        },
+        {
+          "name": "Deep Cypress",
+          "enum": "DEEP_CYPRESS",
+          "rgb": [
+            32,
+            124,
+            92
+          ]
+        },
+        {
+          "name": "Driftwood Tan",
+          "enum": "DRIFTWOOD_TAN",
+          "rgb": [
+            194,
+            178,
+            134
+          ]
+        },
+        {
+          "name": "Meadow Chartreuse",
+          "enum": "MEADOW_CHARTREUSE",
+          "rgb": [
+            118,
+            198,
+            92
+          ]
+        }
       ],
       "part_count": 26,
       "model": {
@@ -11776,30 +12442,48 @@
           220,
           255
         ],
+        "sky_zenith_paint": "Cadet Slate",
+        "sky_horizon_paint": "Glacial Snow",
         "fog_near": 34.0,
         "fog_far": 118.0
       },
       "palette": [
-        [
-          234,
-          244,
-          255
-        ],
-        [
-          114,
-          132,
-          160
-        ],
-        [
-          96,
-          212,
-          242
-        ],
-        [
-          34,
-          88,
-          104
-        ]
+        {
+          "name": "Frost White",
+          "enum": "FROST_WHITE",
+          "rgb": [
+            234,
+            244,
+            255
+          ]
+        },
+        {
+          "name": "Iron Slate",
+          "enum": "IRON_SLATE",
+          "rgb": [
+            114,
+            132,
+            160
+          ]
+        },
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            96,
+            212,
+            242
+          ]
+        },
+        {
+          "name": "Deep Fjord",
+          "enum": "DEEP_FJORD",
+          "rgb": [
+            34,
+            88,
+            104
+          ]
+        }
       ],
       "part_count": 16,
       "model": {
@@ -12253,30 +12937,48 @@
           215,
           255
         ],
+        "sky_zenith_paint": "Cadet Slate",
+        "sky_horizon_paint": "Glacial Snow",
         "fog_near": 32.0,
         "fog_far": 108.0
       },
       "palette": [
-        [
-          220,
-          232,
-          240
-        ],
-        [
-          64,
-          124,
-          80
-        ],
-        [
-          30,
-          96,
-          78
-        ],
-        [
-          138,
-          96,
-          64
-        ]
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            220,
+            232,
+            240
+          ]
+        },
+        {
+          "name": "Pine Needle",
+          "enum": "PINE_NEEDLE",
+          "rgb": [
+            64,
+            124,
+            80
+          ]
+        },
+        {
+          "name": "Deep Cypress",
+          "enum": "DEEP_CYPRESS",
+          "rgb": [
+            30,
+            96,
+            78
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            138,
+            96,
+            64
+          ]
+        }
       ],
       "part_count": 25,
       "model": {
@@ -12936,30 +13638,48 @@
           215,
           214
         ],
+        "sky_zenith_paint": "Mist Teal",
+        "sky_horizon_paint": "Aged Parchment",
         "fog_near": 46.0,
         "fog_far": 148.0
       },
       "palette": [
-        [
-          196,
-          184,
-          86
-        ],
-        [
-          154,
-          176,
-          82
-        ],
-        [
-          242,
-          182,
-          68
-        ],
-        [
-          244,
-          236,
-          218
-        ]
+        {
+          "name": "Prairie Gold",
+          "enum": "PRAIRIE_GOLD",
+          "rgb": [
+            196,
+            184,
+            86
+          ]
+        },
+        {
+          "name": "Meadow Chartreuse",
+          "enum": "MEADOW_CHARTREUSE",
+          "rgb": [
+            154,
+            176,
+            82
+          ]
+        },
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            242,
+            182,
+            68
+          ]
+        },
+        {
+          "name": "Bone Ivory",
+          "enum": "BONE_IVORY",
+          "rgb": [
+            244,
+            236,
+            218
+          ]
+        }
       ],
       "part_count": 20,
       "model": {
@@ -13512,30 +14232,48 @@
           198,
           223
         ],
+        "sky_zenith_paint": "Mist Teal",
+        "sky_horizon_paint": "Silver Pewter",
         "fog_near": 40.0,
         "fog_far": 128.0
       },
       "palette": [
-        [
-          122,
-          124,
-          132
-        ],
-        [
-          146,
-          126,
-          108
-        ],
-        [
-          76,
-          80,
-          90
-        ],
-        [
-          238,
-          178,
-          72
-        ]
+        {
+          "name": "Iron Slate",
+          "enum": "IRON_SLATE",
+          "rgb": [
+            122,
+            124,
+            132
+          ]
+        },
+        {
+          "name": "Iron Slate",
+          "enum": "IRON_SLATE",
+          "rgb": [
+            146,
+            126,
+            108
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            76,
+            80,
+            90
+          ]
+        },
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            238,
+            178,
+            72
+          ]
+        }
       ],
       "part_count": 23,
       "model": {
@@ -14153,30 +14891,48 @@
           202,
           205
         ],
+        "sky_zenith_paint": "Mist Teal",
+        "sky_horizon_paint": "Silver Pewter",
         "fog_near": 28.0,
         "fog_far": 96.0
       },
       "palette": [
-        [
-          58,
-          116,
-          76
-        ],
-        [
-          68,
-          76,
-          56
-        ],
-        [
-          72,
-          178,
-          174
-        ],
-        [
-          255,
-          214,
-          96
-        ]
+        {
+          "name": "Pine Needle",
+          "enum": "PINE_NEEDLE",
+          "rgb": [
+            58,
+            116,
+            76
+          ]
+        },
+        {
+          "name": "Bog Olive",
+          "enum": "BOG_OLIVE",
+          "rgb": [
+            68,
+            76,
+            56
+          ]
+        },
+        {
+          "name": "Cadet Slate",
+          "enum": "CADET_SLATE",
+          "rgb": [
+            72,
+            178,
+            174
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            255,
+            214,
+            96
+          ]
+        }
       ],
       "part_count": 19,
       "model": {
@@ -14695,30 +15451,48 @@
           207,
           200
         ],
+        "sky_zenith_paint": "Mist Teal",
+        "sky_horizon_paint": "Aged Parchment",
         "fog_near": 44.0,
         "fog_far": 142.0
       },
       "palette": [
-        [
-          196,
-          174,
-          140
-        ],
-        [
-          142,
-          114,
-          92
-        ],
-        [
-          72,
-          216,
-          224
-        ],
-        [
-          226,
-          236,
-          242
-        ]
+        {
+          "name": "Driftwood Tan",
+          "enum": "DRIFTWOOD_TAN",
+          "rgb": [
+            196,
+            174,
+            140
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            142,
+            114,
+            92
+          ]
+        },
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            72,
+            216,
+            224
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            226,
+            236,
+            242
+          ]
+        }
       ],
       "part_count": 13,
       "model": {
@@ -15093,30 +15867,48 @@
           220,
           247
         ],
+        "sky_zenith_paint": "Cadet Slate",
+        "sky_horizon_paint": "Glacial Snow",
         "fog_near": 46.0,
         "fog_far": 152.0
       },
       "palette": [
-        [
-          232,
-          212,
-          154
-        ],
-        [
-          56,
-          198,
-          224
-        ],
-        [
-          216,
-          68,
-          58
-        ],
-        [
-          246,
-          114,
-          128
-        ]
+        {
+          "name": "Sandstone Buff",
+          "enum": "SANDSTONE_BUFF",
+          "rgb": [
+            232,
+            212,
+            154
+          ]
+        },
+        {
+          "name": "Turquoise Surf",
+          "enum": "TURQUOISE_SURF",
+          "rgb": [
+            56,
+            198,
+            224
+          ]
+        },
+        {
+          "name": "Scarlet Vermilion",
+          "enum": "SCARLET_VERMILION",
+          "rgb": [
+            216,
+            68,
+            58
+          ]
+        },
+        {
+          "name": "Coral Rose",
+          "enum": "CORAL_ROSE",
+          "rgb": [
+            246,
+            114,
+            128
+          ]
+        }
       ],
       "part_count": 15,
       "model": {
@@ -15538,30 +16330,48 @@
           181,
           242
         ],
+        "sky_zenith_paint": "Storm Cobalt",
+        "sky_horizon_paint": "Silver Pewter",
         "fog_near": 32.0,
         "fog_far": 108.0
       },
       "palette": [
-        [
-          68,
-          112,
-          118
-        ],
-        [
-          96,
-          78,
-          128
-        ],
-        [
-          68,
-          212,
-          216
-        ],
-        [
-          196,
-          112,
-          255
-        ]
+        {
+          "name": "Mist Teal",
+          "enum": "MIST_TEAL",
+          "rgb": [
+            68,
+            112,
+            118
+          ]
+        },
+        {
+          "name": "Twilight Plum",
+          "enum": "TWILIGHT_PLUM",
+          "rgb": [
+            96,
+            78,
+            128
+          ]
+        },
+        {
+          "name": "Turquoise Surf",
+          "enum": "TURQUOISE_SURF",
+          "rgb": [
+            68,
+            212,
+            216
+          ]
+        },
+        {
+          "name": "Arcane Violet",
+          "enum": "ARCANE_VIOLET",
+          "rgb": [
+            196,
+            112,
+            255
+          ]
+        }
       ],
       "part_count": 21,
       "model": {
@@ -16128,30 +16938,48 @@
           172,
           177
         ],
+        "sky_zenith_paint": "Storm Cobalt",
+        "sky_horizon_paint": "Warm Ash",
         "fog_near": 34.0,
         "fog_far": 112.0
       },
       "palette": [
-        [
-          48,
-          44,
-          54
-        ],
-        [
-          34,
-          28,
-          46
-        ],
-        [
-          248,
-          92,
-          28
-        ],
-        [
-          255,
-          206,
-          68
-        ]
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            48,
+            44,
+            54
+          ]
+        },
+        {
+          "name": "Obsidian Black",
+          "enum": "OBSIDIAN_BLACK",
+          "rgb": [
+            34,
+            28,
+            46
+          ]
+        },
+        {
+          "name": "Magma Orange",
+          "enum": "MAGMA_ORANGE",
+          "rgb": [
+            248,
+            92,
+            28
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            255,
+            206,
+            68
+          ]
+        }
       ],
       "part_count": 13,
       "model": {
