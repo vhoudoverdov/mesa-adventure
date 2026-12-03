@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class Snake(Critter):
-    """Simple crimson-red Lantern Fen snake that slithers along mossy banks: strictly passive."""
+    """Slender crimson-red marsh snake slithering quietly along the mossy banks of Lantern Fen."""
 
     native_biomes: tuple[str, ...] = ("fen",)
 

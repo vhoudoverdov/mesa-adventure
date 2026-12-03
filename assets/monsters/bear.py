@@ -5,7 +5,7 @@ from assets.monsters.base import Beast
 
 
 class Bear(Beast):
-    """Large, sturdy passive Taiga bear: peaceful unless provoked, heavy paw swipes."""
+    """Large, sturdy Boreal Taiga bear—peaceful as it roams the pines, but fierce with heavy paw swipes if provoked."""
 
     native_biomes: tuple[str, ...] = ("taiga",)
 

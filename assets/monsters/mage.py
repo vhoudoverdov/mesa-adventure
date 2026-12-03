@@ -8,7 +8,7 @@ from assets.monsters.base import Undead, _wrap_deg
 
 
 class Mage(Undead):
-    """Crowned, purple-caped skeletal spellcaster that casts ranged `MagicAttack`s with per-spell charges."""
+    """Crowned, purple-caped skeletal spellcaster that keeps its distance and hurls arcane bolts."""
 
     can_cast_magic: bool = True
 

@@ -6,10 +6,7 @@ from assets.weapons import Pickaxe, Weapon
 
 
 class DwarvenMiner(Humanoid):
-    """Stout, bearded dwarven miner inhabiting the southwest mountain range, carrying a Pickaxe.
-
-    Passive by default unless provoked; inherits `Humanoid` taxonomy defaults.
-    """
+    """Stout, bearded dwarven miner working the southwest mountain ridges with a trusty Pickaxe. Peaceful unless provoked."""
 
     native_biomes: tuple[str, ...] = ("dwarven",)
 

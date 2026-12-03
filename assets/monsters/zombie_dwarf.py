@@ -6,10 +6,7 @@ from assets.weapons import Pickaxe, Weapon
 
 
 class ZombieDwarf(Humanoid):
-    """Decayed, blue-skinned undead dwarven miner haunting the Echoing Caverns with a Pickaxe.
-
-    Always aggressive (`temperament` is locked to `"aggressive"`). Subclasses `Humanoid`.
-    """
+    """Decayed, blue-skinned undead dwarven miner haunting the depths of the Echoing Caverns, relentlessly swinging a rusted Pickaxe."""
 
     native_biomes: tuple[str, ...] = ("echoing_caverns",)
 

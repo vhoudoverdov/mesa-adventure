@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class Lizard(Critter):
-    """Small, zippy Petrified Badlands basking lizard: strictly passive ambient critter."""
+    """Zippy Petrified Badlands lizard basking on sun-baked sandstone and fossilized logs."""
 
     native_biomes: tuple[str, ...] = ("badlands",)
 
