@@ -533,6 +533,36 @@ _BIOME_META: dict[str, dict[str, Any]] = {
         "tagline": "Terraced granite and ironstone ridges, timber mineheads, rail yards, and rich crystal ore veins.",
         "palette": [(122, 124, 132), (146, 126, 108), (76, 80, 90), (238, 178, 72)],
     },
+    "fen": {
+        "climate": "Misty Bog",
+        "region": "Northwest Marsh",
+        "tagline": "Boggy cypress marsh with raised wooden boardwalks, warm glowing marsh lanterns, lily pads, frogs, and red snakes.",
+        "palette": [(58, 116, 76), (68, 76, 56), (72, 178, 174), (255, 214, 96)],
+    },
+    "badlands": {
+        "climate": "Arid Steppes",
+        "region": "Western Badlands",
+        "tagline": "Pale fossilized tree stumps, jagged limestone spires, steaming turquoise geysers, and basking desert lizards.",
+        "palette": [(196, 174, 140), (142, 114, 92), (72, 216, 224), (226, 236, 242)],
+    },
+    "coast": {
+        "climate": "Sunny Coastline",
+        "region": "Southern Bay",
+        "tagline": "Warm sandy beaches, turquoise tidepools, a striped coastal lighthouse, wooden fishing pier, shipwreck, and beach crabs.",
+        "palette": [(232, 212, 154), (56, 198, 224), (216, 68, 58), (246, 114, 128)],
+    },
+    "hollow": {
+        "climate": "Twilight Moor",
+        "region": "Southeast Grove",
+        "tagline": "Indigo-violet mossy hills dotted with giant glowing toadstools, runed standing stones, and drifting will-o'-wisps.",
+        "palette": [(68, 112, 118), (96, 78, 128), (68, 212, 216), (196, 112, 255)],
+    },
+    "caldera": {
+        "climate": "Volcanic Crater",
+        "region": "Far Southwest",
+        "tagline": "Stepped obsidian basalt terraces, glowing magma fissures, ancient dwarven forge ruins, and high-tier volcanic veins.",
+        "palette": [(48, 44, 54), (34, 28, 46), (248, 92, 28), (255, 206, 68)],
+    },
 }
 
 
@@ -699,6 +729,108 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (0.66, 0.64, 0.68), (0.14, 0.14, 0.14), (248, 202, 74), unlit=True))
         _add_campfire(parts, 0.14, 0.38, 0.56)
 
+    elif biome_id == "fen":
+        # Boggy peat & mossy marsh island with shallow channel
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (56, 64, 48)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (58, 116, 76)))
+        parts.append(_diorama_part("cube", (0.0, 0.36, 0.0), (0.92, 0.07, 2.50), (64, 168, 162), alpha=0.88))
+        # Raised wooden boardwalk crossing the bog + glowing marsh lanterns
+        parts.append(_diorama_part("cube", (0.0, 0.48, 0.12), (2.10, 0.07, 0.54), (96, 74, 52)))
+        for lx, lz in ((-0.68, -0.18), (0.68, 0.42)):
+            parts.append(_diorama_part("cube", (lx, 0.80, lz), (0.08, 0.64, 0.08), (72, 56, 40)))
+            parts.append(_diorama_part("cube", (lx, 1.02, lz + (0.12 if lz < 0 else -0.12)), (0.16, 0.20, 0.16), (255, 214, 96), unlit=True))
+        # Moss-draped cypress swamp trees
+        for cx, cz, ch in ((-0.88, -0.78, 1.05), (0.88, -0.68, 0.92)):
+            parts.append(_diorama_part("cube", (cx, 0.38 + ch * 0.4, cz), (0.20, ch * 0.8, 0.20), (78, 62, 48)))
+            parts.append(_diorama_part("cube", (cx, 0.38 + ch * 0.92, cz), (0.94, 0.30, 0.94), (54, 108, 68)))
+            parts.append(_diorama_part("cube", (cx - 0.30, 0.38 + ch * 0.62, cz + 0.24), (0.08, 0.40, 0.08), (94, 148, 86)))
+            parts.append(_diorama_part("cube", (cx + 0.28, 0.38 + ch * 0.60, cz - 0.22), (0.08, 0.36, 0.08), (94, 148, 86)))
+        # Floating lily pads & marsh blossom
+        parts.append(_diorama_part("cube", (0.14, 0.41, -0.76), (0.30, 0.03, 0.30), (62, 148, 76), rot=(0, 22, 0)))
+        parts.append(_diorama_part("cube", (0.14, 0.45, -0.76), (0.10, 0.06, 0.10), (248, 178, 214), unlit=True))
+        parts.append(_diorama_part("cube", (-0.12, 0.41, 0.84), (0.28, 0.03, 0.28), (62, 148, 76), rot=(0, -18, 0)))
+
+    elif biome_id == "badlands":
+        # Pale fossilized limestone base & stepped ridges
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (142, 114, 92)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (196, 174, 140)))
+        parts.append(_diorama_part("cube", (-0.64, 0.50, -0.62), (1.12, 0.26, 1.06), (180, 158, 126)))
+        # Steaming turquoise mineral geyser pool + rising steam puffs
+        parts.append(_diorama_part("cube", (0.18, 0.42, 0.22), (1.02, 0.10, 0.92), (214, 198, 166)))
+        parts.append(_diorama_part("cube", (0.18, 0.48, 0.22), (0.72, 0.06, 0.64), (72, 216, 224), unlit=True))
+        parts.append(_diorama_part("cube", (0.12, 0.72, 0.24), (0.24, 0.20, 0.24), (226, 236, 242), rot=(0, 18, 0)))
+        parts.append(_diorama_part("cube", (0.24, 0.98, 0.18), (0.32, 0.24, 0.32), (232, 240, 246), rot=(0, 42, 0)))
+        # Pale petrified tree stumps & fallen fossilized log
+        parts.append(_diorama_part("cube", (-0.72, 0.82, -0.58), (0.28, 0.48, 0.28), (196, 186, 166)))
+        parts.append(_diorama_part("cube", (-0.72, 1.08, -0.58), (0.22, 0.06, 0.22), (162, 134, 114)))
+        parts.append(_diorama_part("cube", (-0.76, 0.50, 0.62), (0.24, 0.22, 0.86), (186, 174, 154), rot=(0, 32, 0)))
+        # Jagged badlands spire & quartz crystal
+        parts.append(_diorama_part("cube", (0.86, 0.92, -0.74), (0.48, 1.08, 0.48), (168, 138, 108), rot=(0, 16, 0)))
+        parts.append(_diorama_part("cube", (0.86, 1.54, -0.74), (0.28, 0.36, 0.28), (198, 174, 140), rot=(0, 30, 0)))
+        parts.append(_diorama_part("cone", (0.86, 0.58, 0.76), (0.18, 0.34, 0.18), (236, 244, 255), unlit=True))
+
+    elif biome_id == "coast":
+        # Sandy beach sloping into a shimmering turquoise bay
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (176, 156, 108)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, -0.42), (2.56, 0.16, 1.72), (232, 212, 154)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.78), (2.56, 0.12, 1.00), (56, 198, 224), alpha=0.88))
+        # Red-and-white striped Coastal Lighthouse + glowing beacon
+        parts.append(_diorama_part("cube", (0.64, 0.46, -0.58), (0.58, 0.18, 0.58), (132, 136, 146)))
+        parts.append(_diorama_part("cube", (0.64, 0.72, -0.58), (0.44, 0.34, 0.44), (238, 240, 244)))
+        parts.append(_diorama_part("cube", (0.64, 1.04, -0.58), (0.38, 0.30, 0.38), (216, 68, 58)))
+        parts.append(_diorama_part("cube", (0.64, 1.32, -0.58), (0.32, 0.26, 0.32), (238, 240, 244)))
+        parts.append(_diorama_part("cube", (0.64, 1.56, -0.58), (0.24, 0.22, 0.24), (255, 236, 132), unlit=True))
+        parts.append(_diorama_part("cone", (0.64, 1.78, -0.58), (0.36, 0.24, 0.36), (196, 56, 48)))
+        # Wooden Fishing Pier jutting into the bay
+        parts.append(_diorama_part("cube", (0.58, 0.44, 0.52), (0.42, 0.06, 1.24), (148, 108, 68)))
+        # Half-buried tilted wooden Shipwreck + snapped mast
+        parts.append(_diorama_part("cube", (-0.72, 0.48, 0.32), (0.52, 0.28, 1.08), (108, 74, 46), rot=(8, 24, -14)))
+        parts.append(_diorama_part("cube", (-0.74, 0.86, 0.28), (0.08, 0.68, 0.08), (94, 64, 40), rot=(0, 24, 10)))
+        # Vibrant coral clusters
+        for cx, cz, col in ((-0.26, 0.94, (246, 114, 128)), (1.02, 0.86, (248, 168, 72)), (-1.04, -0.44, (76, 214, 188))):
+            parts.append(_diorama_part("cube", (cx, 0.44, cz), (0.18, 0.20, 0.18), col))
+
+    elif biome_id == "hollow":
+        # Twilight indigo-teal & violet mossy turf
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (56, 62, 82)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (68, 112, 118)))
+        parts.append(_diorama_part("cube", (-0.52, 0.35, -0.48), (1.32, 0.10, 1.28), (96, 78, 128)))
+        # Giant bioluminescent toadstools (teal, violet & magenta caps!)
+        for mx, mz, mh, cap_rgb, spot_rgb in (
+            (-0.62, -0.52, 0.92, (68, 212, 216), (174, 252, 250)),
+            (0.68, -0.44, 1.08, (162, 92, 236), (236, 188, 255)),
+            (-0.48, 0.68, 0.72, (224, 88, 174), (255, 198, 234)),
+        ):
+            parts.append(_diorama_part("cube", (mx, 0.38 + mh * 0.4, mz), (0.20, mh * 0.8, 0.20), (222, 216, 206)))
+            parts.append(_diorama_part("cube", (mx, 0.38 + mh * 0.86, mz), (0.86, 0.22, 0.86), cap_rgb))
+            parts.append(_diorama_part("cube", (mx, 0.38 + mh * 1.02, mz), (0.58, 0.14, 0.58), cap_rgb))
+            parts.append(_diorama_part("cube", (mx + 0.18, 0.38 + mh * 0.98, mz + 0.14), (0.14, 0.06, 0.14), spot_rgb, unlit=True))
+        # Ancient cyan-runed standing stones + floating Will-o'-Wisp orbs
+        for sx, sz in ((0.64, 0.64), (0.04, 0.88)):
+            parts.append(_diorama_part("cube", (sx, 0.72, sz), (0.22, 0.68, 0.16), (78, 86, 108)))
+            parts.append(_diorama_part("cube", (sx, 0.82, sz), (0.24, 0.10, 0.18), (88, 242, 232), unlit=True))
+        parts.append(_diorama_part("cube", (0.04, 1.04, 0.08), (0.14, 0.14, 0.14), (222, 255, 252), rot=(45, 45, 0), unlit=True))
+        parts.append(_diorama_part("cube", (0.28, 0.92, -0.18), (0.12, 0.12, 0.12), (248, 224, 255), rot=(45, 45, 0), unlit=True))
+
+    elif biome_id == "caldera":
+        # Volcanic charcoal basalt base + stepped obsidian rim
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (34, 28, 42)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (48, 44, 54)))
+        parts.append(_diorama_part("cube", (-0.54, 0.50, -0.58), (1.36, 0.28, 1.18), (62, 46, 52)))
+        # Emberforge Caldera Ruins (volcanic forge hearth + obsidian anvil)
+        parts.append(_diorama_part("cube", (-0.42, 0.84, -0.52), (0.82, 0.48, 0.42), (58, 52, 66)))
+        parts.append(_diorama_part("cube", (-0.42, 0.80, -0.30), (0.46, 0.26, 0.12), (255, 116, 36), unlit=True))
+        parts.append(_diorama_part("cube", (-0.42, 0.72, 0.08), (0.30, 0.22, 0.20), (34, 34, 42)))
+        # Glowing molten magma fissures across the basalt floor
+        parts.append(_diorama_part("cube", (0.44, 0.40, 0.34), (0.22, 0.05, 1.18), (248, 92, 28), rot=(0, 32, 0), unlit=True))
+        parts.append(_diorama_part("cube", (0.44, 0.42, 0.34), (0.10, 0.04, 0.98), (255, 206, 68), rot=(0, 32, 0), unlit=True))
+        parts.append(_diorama_part("cube", (-0.64, 0.40, 0.72), (0.88, 0.05, 0.18), (248, 92, 28), rot=(0, -18, 0), unlit=True))
+        # Jagged obsidian crystal spires + high-tier Amethyst & Gold veins
+        parts.append(_diorama_part("cube", (0.82, 0.92, -0.74), (0.34, 1.08, 0.34), (34, 28, 46), rot=(0, 22, 0)))
+        parts.append(_diorama_part("cube", (0.96, 0.70, -0.58), (0.24, 0.64, 0.24), (54, 40, 74)))
+        parts.append(_diorama_part("cone", (0.84, 0.60, 0.78), (0.18, 0.36, 0.18), (194, 114, 248), unlit=True))
+        parts.append(_diorama_part("cube", (-0.96, 0.50, 0.24), (0.24, 0.20, 0.24), (248, 202, 74), unlit=True))
+
     else:
         # Generic fallback diorama for any future biome added to FAST_TRAVEL_SPOTS
         parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (100, 92, 84)))
@@ -751,9 +883,8 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
         mod = _BIOME_MODS.get(biome_id, {})
         fog_range = mod.get("fog_range", (40.0, 130.0))
 
-        # Sample midday sky state for this biome
-        weight_kw = {f"w_{k}": (1.0 if k == biome_id else 0.0) for k in ("mesa", "valley", "alpine", "taiga", "prairie", "dwarven")}
-        sky = sample_sky_state(12.0, **weight_kw)
+        # Sample midday sky state for this biome across all registered biomes
+        sky = sample_sky_state(12.0, weights_by_biome={biome_id: 1.0})
 
         diorama_model, part_count = _build_biome_diorama(biome_id)
         palette = meta.get("palette", [(160, 150, 140)])
@@ -766,7 +897,6 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
         biomes.append({
             "id": biome_id,
             "name": spot.label,
-            "fast_travel_key": spot.key,
             "climate": meta.get("climate", "Overworld Zone"),
             "region": meta.get("region", "Overworld"),
             "description": meta.get("tagline", f"Explore the {spot.label} biome of Mesa Adventure."),
@@ -842,7 +972,7 @@ def main() -> None:
     for m in payload["monsters"]:
         print(f"  [Monster] {m['name']} ({m['id']}, family={m['family']}, HP={m['stats']['max_hp']}, parts={m['part_count']})")
     for b in payload["biomes"]:
-        print(f"  [Biome]   {b['name']} ({b['id']}, key={b['fast_travel_key']}, landmarks={len(b['landmarks'])}, ores={len(b['ores'])}, parts={b['part_count']})")
+        print(f"  [Biome]   {b['name']} ({b['id']}, landmarks={len(b['landmarks'])}, ores={len(b['ores'])}, parts={b['part_count']})")
 
 
 if __name__ == "__main__":
