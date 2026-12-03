@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mesa Adventure — Explorer's Guide & Bestiary</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
   <link rel="stylesheet" href="styles.css" />
   <script type="importmap">
     {
@@ -102,6 +108,10 @@
                 <code id="detail-id">species_id</code>
                 <span id="detail-temperament" class="temp-pill">Aggressive</span>
               </div>
+              <div id="palette-section" class="detail-palette-row hidden">
+                <span class="palette-label">Paints</span>
+                <div id="detail-palette" class="inspector-swatches"></div>
+              </div>
             </div>
             <div class="hp-callout">
               <span id="detail-callout-label" class="hp-label">MAX HP</span>
@@ -126,11 +136,6 @@
             <div class="detail-section">
               <h3>Habitat &amp; Traits</h3>
               <div id="detail-traits" class="traits-wrap"></div>
-            </div>
-
-            <div id="palette-section" class="detail-section hidden">
-              <h3>Paint Palette</h3>
-              <div id="detail-palette" class="inspector-swatches"></div>
             </div>
           </div>
 
