@@ -1081,6 +1081,37 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(cbt), 1)
         self.assertEqual(cbt[0].channel, "combat")
 
+    def test_lantern_fen_red_salamander_and_firefly(self) -> None:
+        from assets.monsters import Beast, Critter, Firefly, RedSalamander
+
+        self.assertIn("red_salamander", MONSTER_TYPES)
+        self.assertIn("firefly", MONSTER_TYPES)
+        self.assertTrue(issubclass(RedSalamander, Beast))
+        self.assertTrue(issubclass(Firefly, Critter))
+
+        sals = [m for m in self.world.monsters if m.species_id == "red_salamander"]
+        self.assertGreaterEqual(len(sals), 3)
+        for s in sals:
+            self.assertIsInstance(s, RedSalamander)
+            self.assertEqual(s.temperament, "aggressive")
+            self.assertEqual(dominant_biome(s.x, s.z), "fen")
+            _, in_water = self.world.sample_ground(s.x, s.z)
+            self.assertFalse(in_water, f"RedSalamander {s.id} spawned in water!")
+        # Solitary: pairwise spacing between salamanders should be >= 10u
+        for i in range(len(sals)):
+            for j in range(i + 1, len(sals)):
+                d = ((sals[i].x - sals[j].x) ** 2 + (sals[i].z - sals[j].z) ** 2) ** 0.5
+                self.assertGreaterEqual(d, 10.0)
+
+        flies = [m for m in self.world.monsters if m.species_id == "firefly"]
+        self.assertGreaterEqual(len(flies), 6)
+        for f in flies:
+            self.assertIsInstance(f, Firefly)
+            self.assertTrue(f.never_engages)
+            self.assertEqual(dominant_biome(f.x, f.z), "fen")
+            _, in_water = self.world.sample_ground(f.x, f.z)
+            self.assertFalse(in_water, f"Firefly {f.id} spawned in water!")
+
 
 if __name__ == "__main__":
     unittest.main()

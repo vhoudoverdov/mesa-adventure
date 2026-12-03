@@ -1477,6 +1477,9 @@ class WorldScene:
             self._box((fx_c, fy_c + 0.05, fz_c), (0.62, 0.08, 3.2), (248, 92, 28), rot_y=rot_f, emissive=True)
             self._box((fx_c, fy_c + 0.09, fz_c), (0.26, 0.06, 2.6), (255, 206, 68), rot_y=rot_f, emissive=True)
 
+        # Enrich all 11 biomes with additional chunk-batched stationary props (0 extra draw calls!)
+        self._build_extra_biome_props(rng)
+
         # Build all pre-existing world campfires registered in WorldData
         for idx, (fx, fy, fz) in enumerate(self.data.campfires):
             self._add_campfire(fx, fy, fz, phase=idx * 2.1)
@@ -1484,6 +1487,291 @@ class WorldScene:
         # Build all overworld Ore Deposits (Copper, Silver, Gold, Quartz, Amethyst)
         for dep in self.data.ore_deposits:
             self._ore_visuals.append(OreDepositNodeVisual(dep, parent=self.root))
+
+    def _add_barrel_cactus(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0, bloom: bool = True) -> None:
+        """Globular ribbed barrel cactus topped with an optional desert blossom."""
+        y = float(sample_terrain_height(x, z))
+        if y < float(sample_water_level(x, z)) + 0.18:
+            return
+        piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y, z), rotation_y=rot_deg)
+        c_main = (52, 142, 74)
+        c_rib = (38, 118, 62)
+        self._box((0.0, 0.34 * sc, 0.0), (0.68 * sc, 0.66 * sc, 0.68 * sc), c_main, parent=piv)
+        self._box((0.0, 0.34 * sc, 0.0), (0.76 * sc, 0.56 * sc, 0.30 * sc), c_rib, parent=piv)
+        self._box((0.0, 0.34 * sc, 0.0), (0.30 * sc, 0.56 * sc, 0.76 * sc), c_rib, parent=piv)
+        self._box((0.0, 0.66 * sc, 0.0), (0.48 * sc, 0.14 * sc, 0.48 * sc), (64, 158, 82), parent=piv)
+        if bloom:
+            bloom_col = (252, 212, 64) if int(abs(x + z)) % 2 == 0 else (246, 108, 148)
+            self._box((0.0, 0.78 * sc, 0.0), (0.20 * sc, 0.14 * sc, 0.20 * sc), bloom_col, parent=piv)
+
+    def _add_prickly_pear(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
+        """Tiered flat-pad prickly pear cactus with tiny crimson desert pears."""
+        y = float(sample_terrain_height(x, z))
+        if y < float(sample_water_level(x, z)) + 0.18:
+            return
+        piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y, z), rotation_y=rot_deg)
+        pad_a = (62, 154, 82)
+        pad_b = (74, 168, 88)
+        fruit = (224, 58, 78)
+        # Base pad + two branching upper pads + crimson prickly-pear fruits
+        self._box((0.0, 0.28 * sc, 0.0), (0.56 * sc, 0.58 * sc, 0.16 * sc), pad_a, parent=piv)
+        self._box((-0.34 * sc, 0.66 * sc, 0.04 * sc), (0.46 * sc, 0.48 * sc, 0.14 * sc), pad_b, rot_z=22, rot_y=14, parent=piv)
+        self._box((0.32 * sc, 0.62 * sc, -0.04 * sc), (0.44 * sc, 0.46 * sc, 0.14 * sc), pad_a, rot_z=-20, rot_y=-16, parent=piv)
+        self._box((0.04 * sc, 0.96 * sc, 0.06 * sc), (0.38 * sc, 0.40 * sc, 0.13 * sc), pad_b, rot_z=8, rot_y=24, parent=piv)
+        self._box((-0.44 * sc, 0.92 * sc, 0.04 * sc), (0.12 * sc, 0.14 * sc, 0.12 * sc), fruit, parent=piv)
+        self._box((0.40 * sc, 0.88 * sc, -0.04 * sc), (0.12 * sc, 0.14 * sc, 0.12 * sc), fruit, parent=piv)
+        self._box((0.04 * sc, 1.20 * sc, 0.06 * sc), (0.12 * sc, 0.14 * sc, 0.12 * sc), fruit, parent=piv)
+
+    def _add_coastal_ship(
+        self,
+        x: float,
+        z: float,
+        *,
+        rot_y: float = 0.0,
+        half_submerged: bool = False,
+        scale: float = 1.0,
+    ) -> None:
+        """Build a stationary wooden sailing ship (floating or dramatically half-submerged) in Coral Cove."""
+        wy = WATER_LEVEL_COAST
+        rot = (22.0, rot_y, -16.0) if half_submerged else (0.0, rot_y, 0.0)
+        y_base = wy - 0.55 * scale if half_submerged else wy - 0.12 * scale
+        piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y_base, z), rotation=rot)
+        piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, y_base, z), rotation=rot)
+
+        hull_dark = (88, 58, 36) if half_submerged else (106, 68, 42)
+        hull_mid = (118, 80, 50) if half_submerged else (138, 94, 58)
+        trim_col = (168, 128, 72)
+        sail_col = (212, 206, 188) if half_submerged else (244, 238, 222)
+        s = scale
+
+        # Stepped hull, bowsprit, stern cabin & gunwales
+        self._box((0.0, 0.55 * s, 0.0), (2.7 * s, 1.25 * s, 6.4 * s), hull_dark, parent=piv)
+        self._box((0.0, 1.25 * s, 0.0), (2.9 * s, 0.28 * s, 6.6 * s), hull_mid, parent=piv)
+        self._box((0.0, 0.95 * s, 3.6 * s), (1.3 * s, 0.72 * s, 1.5 * s), hull_dark, parent=piv)
+        self._box((0.0, 1.48 * s, 4.7 * s), (0.20 * s, 0.20 * s, 2.2 * s), trim_col, rot_x=-14, parent=piv)
+        # Raised stern quarterdeck cabin
+        self._box((0.0, 1.85 * s, -2.15 * s), (2.5 * s, 1.05 * s, 2.1 * s), hull_mid, parent=piv)
+        self._box((0.0, 2.42 * s, -2.15 * s), (2.65 * s, 0.20 * s, 2.25 * s), trim_col, parent=piv)
+        # Main mast, yardarms & billowing sail (snapped & tattered if half-submerged)
+        mast_h = 3.8 * s if half_submerged else 5.2 * s
+        self._box((0.0, 1.3 * s + mast_h * 0.5, 0.4 * s), (0.26 * s, mast_h, 0.26 * s), (92, 62, 38), parent=piv)
+        self._box((0.0, 1.3 * s + mast_h * 0.74, 0.4 * s), (3.4 * s, 0.18 * s, 0.18 * s), (92, 62, 38), parent=piv)
+        if half_submerged:
+            self._box((-0.65 * s, 1.3 * s + mast_h * 0.48, 0.56 * s), (1.75 * s, 1.65 * s, 0.12 * s), sail_col, rot_z=14, parent=piv)
+            self._box((0.85 * s, 1.3 * s + mast_h * 0.58, 0.54 * s), (1.10 * s, 1.05 * s, 0.12 * s), sail_col, rot_z=-18, parent=piv)
+        else:
+            self._box((0.0, 1.3 * s + mast_h * 0.52, 0.62 * s), (3.1 * s, 2.35 * s, 0.14 * s), sail_col, parent=piv)
+            self._box((0.0, 1.3 * s + mast_h * 0.88, 0.4 * s), (0.76 * s, 0.36 * s, 0.76 * s), trim_col, parent=piv)
+            # Red-and-gold pennant + glowing stern cabin lantern!
+            self._box((0.52 * s, 1.3 * s + mast_h + 0.12 * s, 0.4 * s), (1.05 * s, 0.26 * s, 0.08 * s), (216, 64, 54), parent=piv)
+            self._box((0.0, 2.75 * s, -3.15 * s), (0.30 * s, 0.36 * s, 0.30 * s), (255, 224, 112), parent=piv_u, emissive=True)
+
+    def _build_extra_biome_props(self, rng: np.random.Generator) -> None:
+        """Populate all 11 biomes with rich, chunk-batched stationary props (0 extra draw calls)."""
+        # --- 1. RED-ROCK MESA: Globular barrel cacti, prickly pears & blue-green agave rosettes ---
+        for k in range(26):
+            cx = float(rng.uniform(-42.0, 42.0))
+            cz = float(rng.uniform(-34.0, 36.0))
+            if math.hypot(cx - 2.3, cz + 1.2) < 5.5 or math.hypot(cx - TOMB_EXTERIOR_CENTER[0], cz - (TOMB_EXTERIOR_CENTER[1] - 1.5)) < 7.5:
+                continue
+            self._add_barrel_cactus(cx, cz, sc=float(rng.uniform(0.75, 1.35)), rot_deg=float(rng.uniform(0, 90)), bloom=(k % 3 != 0))
+        for k in range(28):
+            px = float(rng.uniform(-42.0, 42.0))
+            pz = float(rng.uniform(-34.0, 36.0))
+            if math.hypot(px - 2.3, pz + 1.2) < 5.5 or math.hypot(px - TOMB_EXTERIOR_CENTER[0], pz - (TOMB_EXTERIOR_CENTER[1] - 1.5)) < 7.5:
+                continue
+            self._add_prickly_pear(px, pz, sc=float(rng.uniform(0.75, 1.30)), rot_deg=float(rng.uniform(0, 180)))
+        for k in range(18):
+            ax = float(rng.uniform(-40.0, 40.0))
+            az = float(rng.uniform(-32.0, 34.0))
+            ay = float(sample_terrain_height(ax, az))
+            if ay < float(sample_water_level(ax, az)) + 0.18:
+                continue
+            for blade in range(4):
+                self._box((ax, ay + 0.24, az), (0.78, 0.18, 0.20), (68, 138, 126), rot_y=blade * 45.0)
+
+        # --- 2. GOLDEN PRAIRIE: Lush extra wildflower carpets, tall sunflowers & hay bales ---
+        prx, prz = PRAIRIE_CENTER
+        for k in range(135):
+            fx = prx + float(rng.uniform(-46.0, 48.0))
+            fz = prz + float(rng.uniform(-40.0, 44.0))
+            self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.9, 1.75)), variant=k % 3)
+        for k in range(44):
+            sx = prx + float(rng.uniform(-42.0, 44.0))
+            sz = prz + float(rng.uniform(-36.0, 40.0))
+            sy = float(sample_terrain_height(sx, sz))
+            if sy < float(sample_water_level(sx, sz)) + 0.16:
+                continue
+            h_sf = float(rng.uniform(0.95, 1.45))
+            self._box((sx, sy + h_sf * 0.5, sz), (0.10, h_sf, 0.10), (74, 136, 56))
+            self._box((sx, sy + h_sf + 0.08, sz), (0.44, 0.44, 0.12), (252, 212, 46), rot_y=float(rng.uniform(-35, 35)))
+            self._box((sx, sy + h_sf + 0.08, sz), (0.20, 0.20, 0.15), (96, 58, 30), rot_y=float(rng.uniform(-35, 35)))
+        for hx_o, hz_o, hrot in ((-5.8, -4.2, 18.0), (-4.4, -4.8, -12.0), (5.6, 5.2, 34.0)):
+            hbx, hbz = prx + hx_o, prz + hz_o
+            hby = float(sample_terrain_height(hbx, hbz))
+            self._box((hbx, hby + 0.42, hbz), (1.18, 0.84, 0.84), (218, 184, 82), rot_y=hrot)
+            self._box((hbx, hby + 0.42, hbz), (1.20, 0.14, 0.86), (176, 138, 54), rot_y=hrot)
+
+        # --- 3. CORAL COVE: Anchored sailing ship, half-submerged galleon, rowboat & shoreline shells ---
+        coa_x, coa_z = COAST_CENTER
+        self._add_coastal_ship(coa_x + 10.5, coa_z - 20.5, rot_y=-38.0, half_submerged=False, scale=1.08)
+        self._add_coastal_ship(coa_x - 4.5, coa_z - 22.0, rot_y=52.0, half_submerged=True, scale=1.12)
+        # Small moored fishing rowboat beside the wooden pier
+        rbx, rbz = coa_x + 7.2, coa_z - 8.5
+        self._box((rbx, WATER_LEVEL_COAST + 0.08, rbz), (1.15, 0.42, 2.35), (134, 92, 56), rot_y=22.0)
+        self._box((rbx, WATER_LEVEL_COAST + 0.24, rbz), (0.96, 0.12, 0.28), (164, 118, 72), rot_y=22.0)
+        # Shoreline driftwood logs, starfish & colorful shells
+        for k in range(28):
+            sx_c = coa_x + float(rng.uniform(-30.0, 30.0))
+            sz_c = coa_z + float(rng.uniform(-10.0, 18.0))
+            sy_c = float(sample_terrain_height(sx_c, sz_c))
+            if sy_c < WATER_LEVEL_COAST + 0.06:
+                continue
+            if k % 4 == 0:
+                self._box((sx_c, sy_c + 0.16, sz_c), (0.34, 0.30, 1.85), (168, 146, 118), rot_y=float(rng.uniform(0, 180)))
+            else:
+                star_col = (242, 92, 72) if k % 2 == 0 else (248, 224, 182)
+                self._box((sx_c, sy_c + 0.05, sz_c), (0.34, 0.08, 0.14), star_col, rot_y=float(rng.uniform(0, 180)))
+                self._box((sx_c, sy_c + 0.05, sz_c), (0.14, 0.08, 0.34), star_col, rot_y=float(rng.uniform(0, 180)))
+
+        # --- 4. EMERALD VALLEY: Forest ferns, berry bushes & mossy fallen logs ---
+        vx, vz = VALLEY_CENTER
+        for k in range(54):
+            fx_v = vx + float(rng.uniform(-38.0, 38.0))
+            fz_v = vz + float(rng.uniform(-34.0, 34.0))
+            fy_v = float(sample_terrain_height(fx_v, fz_v))
+            if fy_v < float(sample_water_level(fx_v, fz_v)) + 0.18:
+                continue
+            if k % 5 == 0:
+                # Mossy fallen timber log
+                self._box((fx_v, fy_v + 0.22, fz_v), (0.44, 0.44, 2.2), (104, 72, 46), rot_y=float(rng.uniform(0, 180)))
+                self._box((fx_v, fy_v + 0.44, fz_v), (0.36, 0.08, 1.3), (74, 152, 78), rot_y=float(rng.uniform(0, 180)))
+            elif k % 3 == 0:
+                # Wild berry bush
+                self._box((fx_v, fy_v + 0.34, fz_v), (0.76, 0.64, 0.76), (48, 134, 72), rot_y=float(rng.uniform(0, 90)))
+                bcol = (224, 52, 68) if k % 2 == 0 else (92, 134, 238)
+                self._box((fx_v + 0.24, fy_v + 0.46, fz_v + 0.22), (0.12, 0.12, 0.12), bcol)
+                self._box((fx_v - 0.22, fy_v + 0.52, fz_v - 0.18), (0.12, 0.12, 0.12), bcol)
+            else:
+                # Lush leafy forest fern
+                r_f = float(rng.uniform(0, 180))
+                self._box((fx_v, fy_v + 0.16, fz_v), (0.68, 0.22, 0.18), (58, 156, 76), rot_y=r_f)
+                self._box((fx_v, fy_v + 0.16, fz_v), (0.18, 0.24, 0.68), (72, 174, 84), rot_y=r_f + 30.0)
+
+        # --- 5. ALPINE PEAKS: Glowing frost crystals & snow-capped rock cairns ---
+        alx, alz = ALPINE_CENTER
+        for k in range(30):
+            ax_a = alx + float(rng.uniform(-36.0, 36.0))
+            az_a = alz + float(rng.uniform(-34.0, 34.0))
+            ay_a = float(sample_terrain_height(ax_a, az_a))
+            if ay_a < float(sample_water_level(ax_a, az_a)) + 0.22:
+                continue
+            if k % 2 == 0:
+                self._box((ax_a, ay_a + 0.48, az_a), (0.28, 0.96, 0.28), (118, 224, 250), rot_y=float(rng.uniform(0, 180)), emissive=True)
+                self._box((ax_a + 0.22, ay_a + 0.30, az_a - 0.12), (0.20, 0.60, 0.20), (186, 244, 255), rot_y=35.0, emissive=True)
+            else:
+                self._box((ax_a, ay_a + 0.26, az_a), (0.92, 0.52, 0.84), (116, 130, 152), rot_y=float(rng.uniform(0, 180)))
+                self._box((ax_a, ay_a + 0.54, az_a), (0.76, 0.14, 0.68), (236, 244, 255), rot_y=float(rng.uniform(0, 180)))
+
+        # --- 6. BOREAL TAIGA: Snow-dusted fallen pine logs & winterberry shrubs ---
+        tx, tz = TAIGA_CENTER
+        for k in range(36):
+            tx_t = tx + float(rng.uniform(-38.0, 38.0))
+            tz_t = tz + float(rng.uniform(-36.0, 36.0))
+            ty_t = float(sample_terrain_height(tx_t, tz_t))
+            if ty_t < float(sample_water_level(tx_t, tz_t)) + 0.20:
+                continue
+            if k % 3 == 0:
+                rot_l = float(rng.uniform(0, 180))
+                self._box((tx_t, ty_t + 0.22, tz_t), (0.44, 0.44, 2.35), (96, 66, 44), rot_y=rot_l)
+                self._box((tx_t, ty_t + 0.44, tz_t), (0.34, 0.10, 2.15), (226, 236, 244), rot_y=rot_l)
+            else:
+                self._box((tx_t, ty_t + 0.30, tz_t), (0.68, 0.56, 0.68), (38, 102, 74), rot_y=float(rng.uniform(0, 90)))
+                self._box((tx_t + 0.18, ty_t + 0.46, tz_t + 0.16), (0.12, 0.12, 0.12), (228, 56, 56))
+                self._box((tx_t - 0.16, ty_t + 0.48, tz_t - 0.14), (0.12, 0.12, 0.12), (228, 56, 56))
+
+        # --- 7. DWARVEN MOUNTAINS: Stacked supply crates, timber barrels & rune stones ---
+        dx, dz = DWARVEN_CENTER
+        for k in range(26):
+            dx_d = dx + float(rng.uniform(-44.0, 44.0))
+            dz_d = dz + float(rng.uniform(-36.0, 36.0))
+            dy_d = float(sample_terrain_height(dx_d, dz_d))
+            if dy_d < float(sample_water_level(dx_d, dz_d)) + 0.25:
+                continue
+            if k % 3 == 0:
+                # Chiseled dwarven trail rune-stone
+                self._box((dx_d, dy_d + 0.68, dz_d), (0.66, 1.36, 0.42), (96, 104, 118), rot_y=float(rng.uniform(0, 180)))
+                self._box((dx_d, dy_d + 0.84, dz_d), (0.30, 0.28, 0.46), (242, 188, 72), rot_y=float(rng.uniform(0, 180)), emissive=True)
+            else:
+                # Wooden mining supply crate / barrel cluster
+                self._box((dx_d, dy_d + 0.34, dz_d), (0.68, 0.68, 0.68), (132, 88, 52), rot_y=float(rng.uniform(0, 90)))
+                self._box((dx_d + 0.52, dy_d + 0.28, dz_d + 0.24), (0.48, 0.56, 0.48), (112, 74, 44), rot_y=20.0)
+
+        # --- 8. LANTERN FEN: Cattail reed clusters & extra blooming lily pads ---
+        fen_x, fen_z = FEN_CENTER
+        for k in range(48):
+            rx_f = fen_x + float(rng.uniform(-30.0, 30.0))
+            rz_f = fen_z + float(rng.uniform(-28.0, 28.0))
+            ry_f = float(sample_terrain_height(rx_f, rz_f))
+            if abs(ry_f - WATER_LEVEL_FEN) < 0.48:
+                # Cattail reeds rising from marsh shallows
+                for r_i in range(3):
+                    ox = (r_i - 1) * 0.18
+                    oz = (r_i % 2) * 0.16
+                    rh = 0.95 + r_i * 0.18
+                    self._box((rx_f + ox, max(ry_f, WATER_LEVEL_FEN) + rh * 0.5, rz_f + oz), (0.07, rh, 0.07), (64, 128, 62))
+                    self._box((rx_f + ox, max(ry_f, WATER_LEVEL_FEN) + rh - 0.12, rz_f + oz), (0.12, 0.26, 0.12), (108, 66, 38))
+
+        # --- 9. PETRIFIED BADLANDS: Fossilized ribcage arches & amber resin crystals ---
+        bad_x, bad_z = BADLANDS_CENTER
+        for r_idx, (rbx, rbz, rrot) in enumerate((
+            (bad_x + 11.0, bad_z - 7.0, 24.0),
+            (bad_x - 14.0, bad_z - 12.0, -36.0),
+            (bad_x + 7.5, bad_z + 13.5, 68.0),
+        )):
+            rby = float(sample_terrain_height(rbx, rbz))
+            rpiv = Entity(parent=self._static_parent(rbx, rbz, emissive=False), position=(rbx, rby, rbz), rotation_y=rrot)
+            for rib in range(4):
+                rz_o = (rib - 1.5) * 1.15
+                self._box((-0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=-26, parent=rpiv)
+                self._box((0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=26, parent=rpiv)
+        for k in range(20):
+            ax_b = bad_x + float(rng.uniform(-32.0, 32.0))
+            az_b = bad_z + float(rng.uniform(-32.0, 32.0))
+            ay_b = float(sample_terrain_height(ax_b, az_b))
+            self._box((ax_b, ay_b + 0.32, az_b), (0.28, 0.64, 0.28), (242, 168, 48), rot_y=float(rng.uniform(0, 180)), emissive=True)
+
+        # --- 10. MUSHROOM HOLLOW: Bioluminescent spore ferns & glowing crystal clusters ---
+        hol_x, hol_z = HOLLOW_CENTER
+        for k in range(38):
+            hx_m = hol_x + float(rng.uniform(-34.0, 34.0))
+            hz_m = hol_z + float(rng.uniform(-32.0, 32.0))
+            hy_m = float(sample_terrain_height(hx_m, hz_m))
+            if k % 2 == 0:
+                r_m = float(rng.uniform(0, 180))
+                self._box((hx_m, hy_m + 0.16, hz_m), (0.64, 0.20, 0.18), (58, 152, 158), rot_y=r_m)
+                self._box((hx_m, hy_m + 0.28, hz_m), (0.16, 0.16, 0.16), (118, 248, 242), emissive=True)
+            else:
+                ccol = (196, 112, 255) if k % 3 == 0 else (76, 232, 228)
+                self._box((hx_m, hy_m + 0.34, hz_m), (0.24, 0.68, 0.24), ccol, rot_y=float(rng.uniform(0, 180)), emissive=True)
+
+        # --- 11. OBSIDIAN CALDERA: Ruined ancient tech relay conduits & glowing ember geodes ---
+        cal_x, cal_z = CALDERA_CENTER
+        for k in range(26):
+            cx_v = cal_x + float(rng.uniform(-34.0, 34.0))
+            cz_v = cal_z + float(rng.uniform(-34.0, 34.0))
+            if math.hypot(cx_v - VAULT_EXTERIOR_CENTER[0], cz_v - VAULT_EXTERIOR_CENTER[1]) < 7.5:
+                continue
+            cy_v = float(sample_terrain_height(cx_v, cz_v))
+            if k % 3 == 0:
+                # Half-buried ancient bronze & cyan tech relay pylon hinting at the Ancient Tech Vault!
+                self._box((cx_v, cy_v + 0.56, cz_v), (0.52, 1.12, 0.52), (54, 58, 70), rot_y=float(rng.uniform(0, 180)))
+                self._box((cx_v, cy_v + 0.88, cz_v), (0.58, 0.18, 0.58), (146, 112, 66), rot_y=float(rng.uniform(0, 180)))
+                self._box((cx_v, cy_v + 0.56, cz_v), (0.18, 0.72, 0.58), (64, 232, 242), rot_y=float(rng.uniform(0, 180)), emissive=True)
+            else:
+                # Glowing volcanic ember geode cluster
+                self._box((cx_v, cy_v + 0.28, cz_v), (0.64, 0.56, 0.64), (38, 34, 46), rot_y=float(rng.uniform(0, 180)))
+                self._box((cx_v, cy_v + 0.56, cz_v), (0.28, 0.24, 0.28), (255, 118, 36), emissive=True)
 
     def _build_tomb_facade(self) -> None:
         """Build the Petra / Indiana Jones-styled Sunken Sun Tomb entrance carved into Red-Rock Mesa."""
