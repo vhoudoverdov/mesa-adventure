@@ -273,6 +273,26 @@ function formatDamage(stats) {
   return `${stats.damage_min}–${stats.damage_max}`;
 }
 
+function renderSwatches(palette) {
+  return (palette || [])
+    .map((entry) => {
+      if (Array.isArray(entry)) {
+        const [r, g, b] = entry;
+        return `<span class="swatch" style="background:rgb(${r},${g},${b})"></span>`;
+      }
+      if (typeof entry === "string") {
+        return `<span class="swatch" style="background:${entry}"></span>`;
+      }
+      const [r, g, b] = entry.rgb || [200, 200, 200];
+      const name = entry.name || "";
+      const tipAttr = name
+        ? ` data-tooltip="${name}" title="${name}" aria-label="${name}"`
+        : "";
+      return `<span class="swatch" style="background:rgb(${r},${g},${b})"${tipAttr}></span>`;
+    })
+    .join("");
+}
+
 function extractPalette(modelNode, maxColors = 4) {
   const counts = new Map();
   function walk(n) {
@@ -404,15 +424,10 @@ function renderRoster() {
       card.className = `monster-card${b.id === selectedBiomeId ? " selected" : ""}`;
       card.setAttribute("role", "listitem");
 
-      const swatches = (b.palette || [])
-        .map(([r, g, bl]) => `<span class="swatch" style="background:rgb(${r},${g},${bl})"></span>`)
-        .join("");
-
       card.innerHTML = `
         <div class="card-top">
           <div>
             <div class="card-title">${b.name}</div>
-            <div class="card-swatches">${swatches}</div>
           </div>
           <span class="key-badge" title="World Region">${b.region}</span>
         </div>
@@ -442,10 +457,6 @@ function renderRoster() {
     card.className = `monster-card${m.id === selectedMonsterId ? " selected" : ""}`;
     card.setAttribute("role", "listitem");
 
-    const swatches = extractPalette(m.model)
-      .map((c) => `<span class="swatch" style="background:${c}"></span>`)
-      .join("");
-
     const isAggro = m.default_temperament === "aggressive";
     const nameTempClass = isAggro ? "name-aggressive" : "name-passive";
     const tempLabel = m.temperament_locked
@@ -459,7 +470,6 @@ function renderRoster() {
       <div class="card-top">
         <div>
           <div class="card-title ${nameTempClass}" title="${tempLabel}">${m.name}</div>
-          <div class="card-swatches">${swatches}</div>
         </div>
         <span class="status-dot dot-${m.family}" data-tooltip="Family: ${familyLabel}" aria-label="Family: ${familyLabel}"></span>
       </div>
@@ -651,6 +661,13 @@ function selectMonster(id) {
     aqChip.textContent = "🌊 Aquatic";
     traitsEl.appendChild(aqChip);
   }
+
+  // Paint Palette swatches in the right-hand inspector
+  const paletteSec = document.getElementById("palette-section");
+  const paletteEl = document.getElementById("detail-palette");
+  const palette = Array.isArray(m.palette) && m.palette.length > 0 ? m.palette : extractPalette(m.model);
+  paletteEl.innerHTML = renderSwatches(palette);
+  paletteSec.classList.toggle("hidden", palette.length === 0);
 }
 
 function selectBiome(id) {
@@ -727,6 +744,8 @@ function selectBiome(id) {
   const atmo = b.atmosphere || {};
   const [zr, zg, zb] = atmo.sky_zenith || [60, 110, 190];
   const [hr, hg, hb] = atmo.sky_horizon || [190, 210, 230];
+  const zenithLabel = atmo.sky_zenith_paint ? `Sky Zenith: ${atmo.sky_zenith_paint}` : "Sky Zenith";
+  const horizonLabel = atmo.sky_horizon_paint ? `Sky Horizon: ${atmo.sky_horizon_paint}` : "Sky Horizon";
   atmoEl.innerHTML = `
     <div class="atmo-box">
       <span class="stat-label">Coordinates</span>
@@ -739,14 +758,14 @@ function selectBiome(id) {
     <div class="atmo-box">
       <span class="stat-label">Midday Sky</span>
       <span class="card-swatches">
-        <span class="swatch" style="background:rgb(${zr},${zg},${zb})" title="Sky Zenith"></span>
-        <span class="swatch" style="background:rgb(${hr},${hg},${hb})" title="Sky Horizon"></span>
+        <span class="swatch" style="background:rgb(${zr},${zg},${zb})" data-tooltip="${zenithLabel}" title="${zenithLabel}" aria-label="${zenithLabel}"></span>
+        <span class="swatch" style="background:rgb(${hr},${hg},${hb})" data-tooltip="${horizonLabel}" title="${horizonLabel}" aria-label="${horizonLabel}"></span>
       </span>
     </div>
     <div class="atmo-box">
       <span class="stat-label">Biome Palette</span>
       <span class="card-swatches">
-        ${(b.palette || []).map(([r, g, bl]) => `<span class="swatch" style="background:rgb(${r},${g},${bl})"></span>`).join("")}
+        ${renderSwatches(b.palette)}
       </span>
     </div>
   `;

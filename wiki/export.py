@@ -367,6 +367,27 @@ def _extract_monster_model(species_id: str, monster: Any, visual_builders: dict[
     return _serialize_entity(root, exclude_ids)
 
 
+def _extract_model_palette(model_tree: dict[str, Any] | None, max_colors: int = 4) -> list[dict[str, Any]]:
+    """Extract the top model colors and resolve each to its nearest ``PaintColor``."""
+    from assets.colors import paint_swatch_dict
+
+    counts: dict[tuple[int, int, int], int] = {}
+
+    def walk(node: dict[str, Any] | None) -> None:
+        if not node:
+            return
+        if node.get("m") and isinstance(node.get("c"), list) and len(node["c"]) >= 3:
+            r, g, b = node["c"][:3]
+            key = (round(r * 255), round(g * 255), round(b * 255))
+            counts[key] = counts.get(key, 0) + 1
+        for ch in node.get("ch", ()):
+            walk(ch)
+
+    walk(model_tree)
+    top_rgbs = [rgb for rgb, _ in sorted(counts.items(), key=lambda item: -item[1])[:max_colors]]
+    return [paint_swatch_dict(rgb) for rgb in top_rgbs]
+
+
 def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str, Any]) -> dict[str, Any]:
     sig = inspect.signature(cls.__init__)
     temp_param = sig.parameters.get("temperament")
@@ -470,6 +491,7 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
     biomes = [str(b) for b in getattr(inst, "native_biomes", ()) or ()]
 
     model_tree, part_count = _extract_monster_model(species_id, inst, visual_builders)
+    palette = _extract_model_palette(model_tree)
 
     return {
         "id": species_id,
@@ -487,6 +509,7 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
         },
         "stats": stats,
         "equipment": equipment,
+        "palette": palette,
         "part_count": part_count,
         "model": model_tree,
     }
@@ -848,6 +871,7 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
 
 def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Auto-discover all overworld biomes from `world.overworld_data` & `world.atmosphere`."""
+    from assets.colors import paint_swatch_dict
     from world.atmosphere import _BIOME_MODS, sample_sky_state
     from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData, dominant_biome
 
@@ -907,10 +931,12 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
             "atmosphere": {
                 "sky_zenith": [round(c) for c in sky.zenith],
                 "sky_horizon": [round(c) for c in sky.horizon],
+                "sky_zenith_paint": paint_swatch_dict(sky.zenith)["name"],
+                "sky_horizon_paint": paint_swatch_dict(sky.horizon)["name"],
                 "fog_near": round(float(fog_range[0]), 1),
                 "fog_far": round(float(fog_range[1]), 1),
             },
-            "palette": [list(rgb) for rgb in palette],
+            "palette": [paint_swatch_dict(rgb) for rgb in palette],
             "part_count": part_count,
             "model": diorama_model,
         })
