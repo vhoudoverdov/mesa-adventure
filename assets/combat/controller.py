@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from assets.magic import MagicProjectile
 from assets.monsters import Monster
 from assets.weapons import ShortSword, Weapon
+from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 
 
 @dataclass(frozen=True)
@@ -36,9 +37,45 @@ class CombatController:
         self.out_of_combat_timer: float = 0.0
         self.total_defeated: int = 0
         self.projectiles: list[MagicProjectile] = []
+        self.coin_drops: list[CoinDrop] = []
+        self._coin_seq: int = 0
 
-    def clear_projectiles(self) -> None:
+    def clear_projectiles(self, currency: Currency | None = None) -> None:
         self.projectiles.clear()
+        if currency is not None:
+            for c in self.coin_drops:
+                if c.alive and c.amount_copper > 0:
+                    currency.add(c.amount_copper)
+        self.coin_drops.clear()
+
+    def _spawn_coin_burst(self, x: float, y: float, z: float, total_copper: int, rng: random.Random | None = None) -> None:
+        """Spawn 1-3 playful shiny coins popping out of a defeated monster (like chest loot)."""
+        r = rng or random
+        n_coins = 3 if total_copper >= 12 else (2 if total_copper >= 5 else 1)
+        base_share = total_copper // n_coins
+        rem = total_copper % n_coins
+        base_ang = r.uniform(0.0, math.tau)
+        for i in range(n_coins):
+            amt = base_share + (1 if i < rem else 0)
+            if amt <= 0:
+                continue
+            self._coin_seq += 1
+            ang = base_ang + i * (math.tau / n_coins) + r.uniform(-0.35, 0.35)
+            spd = r.uniform(1.6, 2.9)
+            self.coin_drops.append(
+                CoinDrop(
+                    drop_id=f"coin_{self._coin_seq}",
+                    amount_copper=amt,
+                    x=x,
+                    y=y + 0.85,
+                    z=z,
+                    vx=math.cos(ang) * spd,
+                    vy=r.uniform(3.8, 5.2),
+                    vz=math.sin(ang) * spd,
+                    ground_y=y,
+                    pickup_delay=0.48 + i * 0.08,
+                )
+            )
 
     @property
     def is_swinging(self) -> bool:
@@ -85,6 +122,9 @@ class CombatController:
                     is_chest = m.species_id == "loot_chest"
                     if not is_chest:
                         self.total_defeated += 1
+                        dropped_c = roll_monster_currency_drop(m, rng=rng)
+                        if dropped_c > 0:
+                            self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
                     msg_k = (
                         f"Shattered {m.name}! Treasure bursts onto the floor!"
                         if is_chest
@@ -176,6 +216,7 @@ class CombatController:
         pz: float,
         monsters: list[Monster],
         world,
+        currency: Currency | None = None,
     ) -> list[CombatEvent]:
         """Tick weapon timers, monster AI, ranged MagicProjectiles, incoming damage, and passive regen."""
         dt = min(dt, 0.05)
@@ -249,6 +290,60 @@ class CombatController:
 
             alive_bolts.append(bolt)
         self.projectiles = alive_bolts
+
+        # Update playful bouncing currency drops & magnetically auto-pickup into player pouch
+        alive_coins: list[CoinDrop] = []
+        picked_total = 0
+        for coin in self.coin_drops:
+            if not coin.alive:
+                continue
+            coin.age += dt
+            if coin.age < coin.pickup_delay:
+                # Playful fountain arc + floor bounce
+                coin.vy -= 13.5 * dt
+                coin.x += coin.vx * dt
+                coin.y += coin.vy * dt
+                coin.z += coin.vz * dt
+                floor_y = coin.ground_y + 0.16
+                if coin.y <= floor_y:
+                    coin.y = floor_y
+                    if coin.vy < -0.9:
+                        coin.vy = -coin.vy * 0.44
+                        coin.vx *= 0.65
+                        coin.vz *= 0.65
+                    else:
+                        coin.vy = 0.0
+                        coin.vx *= 0.80
+                        coin.vz *= 0.80
+            else:
+                # Magnetically zip into the explorer for effortless auto-pickup!
+                tx, ty, tz = px, py + 0.90, pz
+                dx, dy, dz = tx - coin.x, ty - coin.y, tz - coin.z
+                dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+                if dist <= 0.72 or coin.age >= 2.2:
+                    coin.alive = False
+                    picked_total += coin.amount_copper
+                    continue
+                pull = min(dist, 13.5 * dt)
+                coin.x += (dx / dist) * pull
+                coin.y += (dy / dist) * pull
+                coin.z += (dz / dist) * pull
+            alive_coins.append(coin)
+        self.coin_drops = alive_coins
+
+        if picked_total > 0:
+            if currency is not None:
+                currency.add(picked_total)
+            events.append(
+                CombatEvent(
+                    kind="coin_pickup",
+                    damage=picked_total,
+                    x=px,
+                    y=py + 1.55,
+                    z=pz,
+                    message=f"+{format_copper(picked_total)}",
+                )
+            )
 
         if not any_engaged and self.hp < self.max_hp:
             self.out_of_combat_timer += dt

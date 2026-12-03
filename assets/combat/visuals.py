@@ -17,6 +17,7 @@ from assets.monsters.visuals import (
     _ui_layer,
     _world_to_ui,
 )
+from core.currency import CoinDrop
 
 
 _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
@@ -89,6 +90,45 @@ class _DamagePopup:
     world_pos: Vec3
     age: float = 0.0
     duration: float = 0.85
+
+
+class _CoinDropVisual:
+    """Spinning, glinting 3D blocky coin dropped by a defeated monster."""
+
+    _TIER_RGB = {
+        "copper": ((226, 132, 68), (255, 196, 128)),
+        "silver": ((208, 220, 236), (246, 252, 255)),
+        "gold": ((252, 204, 52), (255, 244, 152)),
+        "platinum": ((176, 238, 255), (244, 254, 255)),
+    }
+
+    def __init__(self, coin: CoinDrop, world_root: Entity) -> None:
+        self.root = Entity(parent=world_root, position=(coin.x, coin.y, coin.z))
+        main_rgb, glint_rgb = self._TIER_RGB.get(coin.tier, self._TIER_RGB["copper"])
+        Entity(
+            parent=self.root,
+            model="cube",
+            scale=(0.24, 0.24, 0.08),
+            color=color.rgb32(*main_rgb),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        Entity(
+            parent=self.root,
+            model="cube",
+            scale=(0.12, 0.12, 0.10),
+            color=color.rgb32(*glint_rgb),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+    def sync(self, coin: CoinDrop, time_s: float) -> None:
+        self.root.position = (coin.x, coin.y, coin.z)
+        self.root.rotation_y = time_s * 340.0 + coin.age * 180.0
+        self.root.rotation_z = math.sin(time_s * 9.0 + coin.age * 5.0) * 18.0
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
 
 
 class CombatVisualManager:
@@ -176,6 +216,7 @@ class CombatVisualManager:
         # Active zone monster visuals keyed by monster.id
         self._monster_visuals: dict[str, object] = {}
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
+        self._coin_visuals: dict[str, _CoinDropVisual] = {}
         self._popups: list[_DamagePopup] = []
 
     def set_ui_visible(self, vis: bool) -> None:
@@ -198,6 +239,9 @@ class CombatVisualManager:
         for bvis in self._bolt_visuals.values():
             bvis.destroy_all()
         self._bolt_visuals.clear()
+        for cvis in self._coin_visuals.values():
+            cvis.destroy_all()
+        self._coin_visuals.clear()
 
     def clear_popups(self) -> None:
         for pop in self._popups:
@@ -238,6 +282,19 @@ class CombatVisualManager:
                     40,
                 )
                 self._popups.append(_DamagePopup(text_entity=t, world_pos=Vec3(ev.x, ev.y + 0.35, ev.z)))
+            elif ev.kind == "coin_pickup" and ev.message:
+                t = _ui_layer(
+                    Text(
+                        parent=self.ui_root,
+                        text=ev.message,
+                        origin=(0, 0),
+                        scale=0.92,
+                        color=color.rgb32(255, 222, 108),
+                        use_tags=False,
+                    ),
+                    40,
+                )
+                self._popups.append(_DamagePopup(text_entity=t, world_pos=Vec3(ev.x, ev.y + 0.45, ev.z)))
 
     def _update_third_person_sword(
         self,
@@ -356,6 +413,16 @@ class CombatVisualManager:
             if bid not in self._bolt_visuals:
                 self._bolt_visuals[bid] = _MagicProjectileVisual(bolt, self.world_root)
             self._bolt_visuals[bid].sync(bolt, time_s)
+
+        # 1c. Sync active bouncing currency drops
+        active_coins = {c.drop_id: c for c in combat.coin_drops if c.alive}
+        stale_coins = [cid for cid in self._coin_visuals if cid not in active_coins]
+        for cid in stale_coins:
+            self._coin_visuals.pop(cid).destroy_all()
+        for cid, coin in active_coins.items():
+            if cid not in self._coin_visuals:
+                self._coin_visuals[cid] = _CoinDropVisual(coin, self.world_root)
+            self._coin_visuals[cid].sync(coin, time_s)
 
         # 2. Update Player's 3D Short Sword & Slash Arc
         _set_enabled(self.sword_pivot, show_sword)
