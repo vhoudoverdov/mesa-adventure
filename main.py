@@ -166,7 +166,11 @@ class MesaUrsinaApp:
         self.combat = CombatController()
         self.combat_vis = CombatVisualManager()
         self.catch_book = CatchBookUI(self.profile)
-        self.inventory_ui = InventoryUI(self.profile.inventory, on_changed=self.persist)
+        self.inventory_ui = InventoryUI(
+            self.profile.inventory,
+            currency=self.profile.currency,
+            on_changed=self.persist,
+        )
         self.full_map = FullMapOverlay()
         self.mmo = MMOSimulator(self.world_data)
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -434,7 +438,7 @@ class MesaUrsinaApp:
     def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
         """Swap active tomb chamber geometry, teleport explorer to matching doorway, and update compass HUD."""
         self.mining.cancel()
-        self.combat.clear_projectiles()
+        self.combat.clear_projectiles(currency=self.profile.currency)
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
         room_world = self.tomb_scene.load_room(room_id)
@@ -457,7 +461,7 @@ class MesaUrsinaApp:
     def exit_tomb(self) -> None:
         """Return cleanly from the active dungeon back to its exterior overworld entrance."""
         self.mining.cancel()
-        self.combat.clear_projectiles()
+        self.combat.clear_projectiles(currency=self.profile.currency)
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
         self.current_zone = "overworld"
@@ -496,7 +500,7 @@ class MesaUrsinaApp:
     def fast_travel(self, biome_key: str) -> None:
         self.fishing.cancel()
         self.mining.cancel()
-        self.combat.clear_projectiles()
+        self.combat.clear_projectiles(currency=self.profile.currency)
         self.combat_vis.clear_projectiles()
         if self.current_zone == "tomb":
             self.exit_tomb()
@@ -1186,6 +1190,7 @@ class MesaUrsinaApp:
                 self.player.z,
                 self.active_monsters,
                 self.active_world,
+                currency=self.profile.currency,
             )
             self.combat_vis.trigger_events(combat_events)
             for ev in combat_events:
@@ -1201,6 +1206,10 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
                 elif ev.kind == "buff":
                     self.mmo.push_combat(ev.message, rgb=(255, 118, 86))
+                elif ev.kind == "coin_pickup":
+                    self.persist()
+                    self.inventory_ui.refresh_currency()
+                    self.mmo.push_combat(f"Looted {ev.message}", rgb=(255, 224, 118))
 
             self.combat_vis.update(
                 dt,

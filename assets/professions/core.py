@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.currency import Currency
 from core.inventory import Inventory, default_starter_inventory
 
 CAMP_EXPIRE_GAME_HOURS: float = 6.0
@@ -147,6 +148,7 @@ class PlayerProfile:
     catalog: dict[str, SpecimenRecord] = field(default_factory=dict)
     player_camps: list[dict[str, float]] = field(default_factory=list)
     inventory: Inventory = field(default_factory=default_starter_inventory)
+    currency: Currency = field(default_factory=Currency)
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -199,6 +201,7 @@ class PlayerProfile:
             "catalog": {k: v.to_dict() for k, v in self.catalog.items() if v.discovered},
             "player_camps": list(self.player_camps),
             "inventory": self.inventory.to_dict(),
+            "currency": self.currency.to_dict(),
         }
 
     @classmethod
@@ -231,4 +234,5 @@ class PlayerProfile:
             prof.inventory = Inventory.from_dict(raw_inv)
         else:
             prof.inventory = default_starter_inventory()
+        prof.currency = Currency.from_dict(data.get("currency"))
         return prof

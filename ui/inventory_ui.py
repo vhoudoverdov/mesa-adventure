@@ -5,6 +5,7 @@ from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
+from core.currency import Currency
 from core.inventory import Inventory, InventoryItem
 
 
@@ -53,13 +54,19 @@ class InventoryUI:
     _ROWS: int = 5
     _PANEL_POS: tuple[float, float] = (0.44, 0.02)
     _PANEL_W: float = 0.56
-    _PANEL_H: float = 0.70
+    _PANEL_H: float = 0.76
     _SLOT_SZ: float = 0.088
     _SLOT_STEP: float = 0.100
     _TOOLTIP_DELAY_S: float = 1.0
 
-    def __init__(self, inventory: Inventory, on_changed: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        inventory: Inventory,
+        currency: Currency | None = None,
+        on_changed: Callable[[], None] | None = None,
+    ) -> None:
         self.inventory: Inventory = inventory
+        self.currency: Currency = currency if currency is not None else Currency()
         self._on_changed = on_changed
         self.is_open: bool = False
         self.selected_slot: int | None = None
@@ -139,7 +146,7 @@ class InventoryUI:
         self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
         self._slot_qty_texts: list[Text] = []
 
-        grid_top_y = 0.228
+        grid_top_y = 0.254
         grid_left_x = -((self._COLS - 1) * 0.5) * self._SLOT_STEP
         for idx in range(self._COLS * self._ROWS):
             r = idx // self._COLS
@@ -185,12 +192,12 @@ class InventoryUI:
             self._slot_qty_texts.append(qty)
 
         # Item Inspector footer box
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, -0.278), scale=(self._PANEL_W - 0.044, 0.104), color=color.rgba32(12, 14, 22, 236)), 51)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, -0.252), scale=(self._PANEL_W - 0.044, 0.096), color=color.rgba32(12, 14, 22, 236)), 51)
         self._info_title = _ui_layer(
             Text(
                 parent=self.root,
                 text="",
-                position=(-self._PANEL_W * 0.5 + 0.036, -0.240),
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.218),
                 scale=0.68,
                 color=color.rgb32(255, 224, 128),
                 use_tags=False,
@@ -201,13 +208,40 @@ class InventoryUI:
             Text(
                 parent=self.root,
                 text="Click or drag an item to move it between slots.",
-                position=(-self._PANEL_W * 0.5 + 0.036, -0.272),
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.248),
                 scale=0.56,
                 color=color.rgb32(186, 198, 218),
                 use_tags=False,
             ),
             56,
         )
+
+        # Currency Pouch Bar (Platinum / Gold / Silver / Copper — takes 0 inventory slots!)
+        bar_y = -0.334
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, bar_y), scale=(self._PANEL_W - 0.044, 0.048), color=color.rgba32(12, 15, 24, 242)), 51)
+        self._currency_texts: dict[str, Text] = {}
+        coin_specs = (
+            ("platinum", -0.205, (186, 240, 255), "p"),
+            ("gold",     -0.075, (252, 206, 56),  "g"),
+            ("silver",    0.055, (212, 224, 238), "s"),
+            ("copper",    0.185, (226, 132, 68),  "c"),
+        )
+        for key, cx, rgb, suffix in coin_specs:
+            # Shiny coin dot + bright inner glint
+            _ui_layer(Entity(parent=self.root, model="quad", position=(cx - 0.022, bar_y), scale=(0.017, 0.017), color=color.rgb32(*rgb)), 54)
+            _ui_layer(Entity(parent=self.root, model="quad", position=(cx - 0.024, bar_y + 0.002), scale=(0.006, 0.006), color=color.rgb32(255, 255, 255)), 55)
+            self._currency_texts[key] = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text=f"0{suffix}",
+                    origin=(-0.5, 0.0),
+                    position=(cx - 0.006, bar_y),
+                    scale=0.62,
+                    color=color.rgb32(*rgb),
+                    use_tags=False,
+                ),
+                56,
+            )
 
         # Cursor ghost icon shown while dragging an item between slots
         self._ghost_root = Entity(parent=camera.ui, enabled=False)
@@ -307,7 +341,15 @@ class InventoryUI:
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
             else:
                 self._slot_qty_texts[idx].text = ""
+        self.refresh_currency()
         self._refresh_highlights()
+
+    def refresh_currency(self) -> None:
+        """Update the Platinum / Gold / Silver / Copper pouch readout."""
+        self._currency_texts["platinum"].text = f"{self.currency.platinum}p"
+        self._currency_texts["gold"].text = f"{self.currency.gold}g"
+        self._currency_texts["silver"].text = f"{self.currency.silver}s"
+        self._currency_texts["copper"].text = f"{self.currency.copper}c"
 
     def _update_hover_tooltip(self, dt: float = 0.0, cursor_pos: tuple[float, float] | None = None) -> None:
         """Show an ephemeral RPG tooltip pane ~1s after hovering an occupied slot."""

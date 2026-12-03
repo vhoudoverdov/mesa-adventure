@@ -1613,6 +1613,69 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("mushroom", species_inside)
         self.assertIn("loot_chest", species_inside)
 
+    def test_currency_taxonomy_monster_drops_auto_pickup_and_persistence(self) -> None:
+        import random
+        from assets.combat import CombatController
+        from assets.monsters import spawn_monster
+        from core.currency import Currency, format_copper, roll_monster_currency_drop
+
+        # 1. WoW-style 100c = 1s, 100s = 1g, 100g = 1p conversion
+        c = Currency()
+        c.add(1_020_304)  # 1p 2g 3s 4c
+        self.assertEqual((c.platinum, c.gold, c.silver, c.copper), (1, 2, 3, 4))
+        self.assertEqual(c.format_short(), "1p 2g 3s 4c")
+        self.assertEqual(format_copper(215), "2s 15c")
+        self.assertTrue(c.spend(304))
+        self.assertEqual((c.platinum, c.gold, c.silver, c.copper), (1, 2, 0, 0))
+        self.assertFalse(c.spend(9_999_999))
+
+        # 2. Drop ranges: aggressive non-ogres = 1..15c, Ogres & Ogre Mages = 15..25c, passive/critters = 0c
+        rng = random.Random(123)
+        skel = spawn_monster("skeleton", "c_skel", 0.0, 0.0, temperament="aggressive", seed=1)
+        ogre = spawn_monster("ogre", "c_ogre", 0.0, 0.0, seed=2)
+        ogre_mage = spawn_monster("ogre_mage", "c_om", 0.0, 0.0, seed=3)
+        passive_z = spawn_monster("zombie", "c_pz", 0.0, 0.0, temperament="passive", seed=4)
+        crab = spawn_monster("crab", "c_crab", 0.0, 0.0, seed=5)
+
+        skel_drops = [roll_monster_currency_drop(skel, rng=rng) for _ in range(80)]
+        self.assertIn(0, skel_drops)  # does not always drop
+        nonzero_skel = [d for d in skel_drops if d > 0]
+        self.assertGreater(len(nonzero_skel), 20)
+        self.assertTrue(all(1 <= d <= 15 for d in nonzero_skel))
+
+        ogre_drops = [roll_monster_currency_drop(ogre, rng=rng, drop_chance=1.0) for _ in range(40)]
+        om_drops = [roll_monster_currency_drop(ogre_mage, rng=rng, drop_chance=1.0) for _ in range(40)]
+        self.assertTrue(all(15 <= d <= 25 for d in ogre_drops))
+        self.assertTrue(all(15 <= d <= 25 for d in om_drops))
+        self.assertEqual(roll_monster_currency_drop(passive_z, rng=rng, drop_chance=1.0), 0)
+        self.assertEqual(roll_monster_currency_drop(crab, rng=rng, drop_chance=1.0), 0)
+
+        # 3. Defeating an aggressive monster spawns bouncing coins that auto-pickup into PlayerProfile.currency
+        prof = PlayerProfile()
+        used_before = prof.inventory.used_slots
+        combat = CombatController()
+        target = spawn_monster("goblin", "c_gob", 0.0, 1.5, temperament="aggressive", seed=7)
+        target.hp = 1
+        combat.try_attack(0.0, 0.0, 0.0, 0.0, [target], rng=random.Random(1))
+        self.assertFalse(target.alive)
+        self.assertGreater(len(combat.coin_drops), 0)
+        expected_total = sum(cd.amount_copper for cd in combat.coin_drops)
+        self.assertTrue(1 <= expected_total <= 15)
+
+        pickup_events = []
+        for _ in range(60):
+            evs = combat.update(0.05, 0.0, 0.0, 0.0, [target], self.world, currency=prof.currency)
+            pickup_events.extend(ev for ev in evs if ev.kind == "coin_pickup")
+        self.assertEqual(prof.currency.total_copper, expected_total)
+        self.assertEqual(len(combat.coin_drops), 0)
+        self.assertGreater(len(pickup_events), 0)
+        # Currency takes ZERO inventory grid slots!
+        self.assertEqual(prof.inventory.used_slots, used_before)
+
+        # 4. Persists cleanly in PlayerProfile save/load roundtrip
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.currency.total_copper, expected_total)
+
 
 if __name__ == "__main__":
     unittest.main()
