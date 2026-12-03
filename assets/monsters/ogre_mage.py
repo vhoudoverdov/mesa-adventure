@@ -42,6 +42,8 @@ class OgreMage(Humanoid):
         self.spell_slot: SpellSlot = SpellSlot(spell or MagicBolt())
         self.buff_cooldown_timer: float = 0.0
         self.buff_cast_anim_timer: float = 0.0
+        self._wander_timer: float = 0.0
+        self._wander_goal: tuple[float, float] | None = None
 
     @property
     def species_id(self) -> str:
