@@ -73,6 +73,7 @@ from world.overworld_data import (
     MESA_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
+    TOMB_EXTERIOR_CENTER,
     TOMB_EXTERIOR_PORTAL,
     VALLEY_CENTER,
     WORLD_BOUND,
@@ -209,7 +210,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         sim = MMOSimulator(self.world, seed=123)
         self.assertGreaterEqual(len(sim.players), 8)
         biomes = {p.profile.home_biome for p in sim.players}
-        self.assertEqual(biomes, {"mesa", "valley", "alpine"})
+        self.assertEqual(biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven"})
 
         # Step simulation over 15 seconds so roamers move & anglers catch fish
         init_pos = (sim.players[1].x, sim.players[1].z)
@@ -224,8 +225,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
         speaking = [p for p in sim.players if p.speech_text and p.speech_until > sim.elapsed]
         self.assertGreaterEqual(len(speaking), 1)
 
-        # Catching a mythic shiny triggers cheers from nearby wanderers
-        sim.notify_local_player_catch(2.3, -1.2, FISH_CATALOG[3], 78.4, True)
+        # Catching a non-shiny mythic logs our catch & triggers cheers from nearby wanderers
+        sim.notify_local_player_catch(2.3, -1.2, FISH_CATALOG[3], 78.4, False)
         self.assertTrue(any("Mirage Koi" in m.text for m in sim.chat_log))
 
     def test_camp_validation_and_persistence(self) -> None:
@@ -861,6 +862,38 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertEqual(dominant_biome(st.x, st.z), "taiga")
             _, in_water = self.world.sample_ground(st.x, st.z)
             self.assertFalse(in_water, f"Stoat {st.id} spawned in water!")
+
+    def test_combat_log_no_global_shiny_mmo_spread_and_mesa_skeletons(self) -> None:
+        mmo = MMOSimulator(self.world, seed=17)
+
+        # 1. Combat Log filtering ('all' vs 'combat')
+        mmo.push_combat("Hit Skeleton for 4 dmg (1/5 HP)")
+        mmo.push_combat("Defeated Skeleton!")
+        all_msgs = mmo.recent_messages("all", limit=6)
+        combat_msgs = mmo.recent_messages("combat", limit=6)
+        self.assertGreaterEqual(len(all_msgs), 3)
+        self.assertEqual(len(combat_msgs), 2)
+        self.assertTrue(all(m.channel == "combat" for m in combat_msgs))
+
+        # 2. No global shiny announcements on catch or mine
+        before_len = len(mmo.chat_log)
+        mmo.notify_local_player_catch(0.0, 0.0, FISH_CATALOG[0], 42.0, is_shiny=True)
+        mmo.notify_local_player_mine(0.0, 0.0, "Gold", 12.5, is_shiny=True, rarity="rare")
+        new_sys = [m for m in mmo.chat_log[before_len:] if m.is_system]
+        self.assertEqual(new_sys, [])
+
+        # 3. 11 simulated players (2 more than before) spread across all 6 overworld biomes
+        self.assertEqual(len(mmo.players), 11)
+        player_biomes = {sp.profile.home_biome for sp in mmo.players}
+        self.assertEqual(player_biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven"})
+
+        # 4. In Red-Rock Mesa, only skeletons in the vicinity of the Sunken Sun Tomb remain
+        tx, tz = TOMB_EXTERIOR_CENTER
+        skels = [m for m in self.world.monsters if m.species_id == "skeleton"]
+        self.assertGreaterEqual(len(skels), 1)
+        for sk in skels:
+            dist_to_tomb = ((sk.x - tx) ** 2 + (sk.z - tz) ** 2) ** 0.5
+            self.assertLessEqual(dist_to_tomb, 10.0, f"Skeleton {sk.id} is too far from the Tomb ({dist_to_tomb:.1f})!")
 
 
 if __name__ == "__main__":

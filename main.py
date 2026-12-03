@@ -245,6 +245,7 @@ class MesaUrsinaApp:
         self.world_scene.root.enabled = False
         self.overworld_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
+        self.mmo_vis.set_dungeon_layout(True)
         self.atmo.set_outdoor_enabled(False)
         self.tomb_scene.set_active(True)
 
@@ -290,6 +291,7 @@ class MesaUrsinaApp:
         self.tomb_minimap.set_visible(False)
         self.world_scene.root.enabled = True
         self.atmo.set_outdoor_enabled(True)
+        self.mmo_vis.set_dungeon_layout(False)
         self.mmo_vis.set_world_visible(True)
         self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
 
@@ -498,10 +500,11 @@ class MesaUrsinaApp:
                         self._refresh_tomb_card()
                         self.set_toast("Found the Tomb Compass! Your Tomb Map now shows direction!", 3.8)
                     break
-        if not unlocked_compass:
-            for ev in events:
-                if ev.kind in ("hit", "kill") and ev.message:
-                    self.set_toast(ev.message, 2.2)
+        for ev in events:
+            if ev.kind == "hit" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
+            elif ev.kind == "kill" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
 
     def _handle_contextual_action(self) -> None:
         """Execute [F] contextually: active reel/strike -> Tomb doorway -> Ore deposit -> Water."""
@@ -673,7 +676,10 @@ class MesaUrsinaApp:
                 self.set_toast(wave_msg, 2.2)
         elif key == "g":
             vis = self.mmo_vis.toggle_chat_box()
-            self.set_toast("MMO Chat: Shown" if vis else "MMO Chat: Hidden", 1.8)
+            self.set_toast("Chat Box: Shown" if vis else "Chat Box: Hidden", 1.8)
+        elif key == "k":
+            tab = self.mmo_vis.cycle_chat_tab()
+            self.set_toast(f"Chat Tab: {tab.title()}", 1.4)
         elif key == "space":
             if self.fishing.state == FishingSession.BITE:
                 self._handle_fish_button()
@@ -841,9 +847,9 @@ class MesaUrsinaApp:
                         spot = FAST_TRAVEL_SPOTS["mesa"]
                         self.player.teleport(spot.x, spot.z, spot.facing_deg)
                         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
-                    self.set_toast(ev.message, 3.2)
+                    self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                 elif ev.kind == "player_hurt":
-                    self.set_toast(ev.message, 1.8)
+                    self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
 
             self.combat_vis.update(
                 dt,
@@ -863,6 +869,9 @@ class MesaUrsinaApp:
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
         if self.current_zone == "tomb":
             self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
+            self.mmo_vis.update_chat_only(
+                show_chat=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open)
+            )
         else:
             ppos = (self.player.x, self.player.z)
             self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining, player_pos=ppos)
