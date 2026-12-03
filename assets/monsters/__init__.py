@@ -25,6 +25,7 @@ from assets.monsters.ogre import Ogre
 from assets.monsters.ogre_mage import OgreMage
 from assets.monsters.orc import Orc
 from assets.monsters.penguin import Penguin
+from assets.monsters.pirate import Pirate
 from assets.monsters.red_salamander import RedSalamander
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.snake import Snake
@@ -47,6 +48,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "orc": Orc,
     "ogre": Ogre,
     "ogre_mage": OgreMage,
+    "pirate": Pirate,
     "penguin": Penguin,
     "butterfly": Butterfly,
     "squirrel": Squirrel,
@@ -104,6 +106,7 @@ __all__ = [
     "Orc",
     "Ogre",
     "OgreMage",
+    "Pirate",
     "Penguin",
     "Butterfly",
     "Squirrel",

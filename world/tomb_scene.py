@@ -121,6 +121,8 @@ class TombScene:
         is_cavern = spec.theme == "echoing_caverns"
         is_vault = spec.theme == "ancient_vault"
         is_keep = spec.theme == "shattered_keep"
+        is_grotto = spec.theme == "smugglers_grotto"
+        is_sanctum = spec.theme == "sporecap_sanctum"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
             min(255, sand_warm[0] + (14 if is_keep else (18 if is_vault else (16 if is_cavern else 24)))),
@@ -130,8 +132,18 @@ class TombScene:
         gold_inlay = (
             (196, 46, 44)
             if is_keep
-            else ((64, 232, 242) if is_vault else ((88, 224, 244) if is_cavern else (228, 178, 62)))
+            else (
+                (244, 134, 42)
+                if is_sanctum
+                else (
+                    (244, 198, 68)
+                    if is_grotto
+                    else ((64, 232, 242) if is_vault else ((88, 224, 244) if is_cavern else (228, 178, 62)))
+                )
+            )
         )
+        cap_orange = (232, 108, 36)
+        stalk_cream = (224, 214, 192)
         keep_iron = (52, 54, 60)
         keep_banner = (168, 34, 36)
         keep_banner_dark = (118, 24, 28)
@@ -145,7 +157,11 @@ class TombScene:
         floor_base = (
             (40, 38, 38)
             if is_keep
-            else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+            else (
+                (44, 62, 66)
+                if is_grotto
+                else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+            )
         )
         self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
         nx = int(math.floor(hx / 2.1))
@@ -223,7 +239,7 @@ class TombScene:
                 if is_vault
                 else ((118, 242, 255) if is_cavern else ((255, 224, 108) if (is_exit or is_sanctum) else (106, 226, 198)))
             )
-            frame_rgb = vault_brass if is_vault else (timber_mid if is_cavern else sand_trim)
+            frame_rgb = vault_brass if is_vault else (timber_mid if (is_cavern or is_grotto) else sand_trim)
 
             inward = -sign
             frame_c = sign * (hz - 0.12) if is_ns else sign * (hx - 0.12)
@@ -262,8 +278,12 @@ class TombScene:
             self._box(lit_b, (0.0, band_y, -hz + 0.08), (hx * 2.0, 0.32, 0.24), col)
 
         # Ceiling slab & massive transverse beams (dark oak rafters in Keep, girders in Vault, timber in Caverns, stone in Tomb)
-        ceil_rgb = (32, 32, 36) if is_keep else ((22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34)))
-        beam_rgb = timber_dark if (is_keep or is_cavern) else ((44, 48, 58) if is_vault else sand_dark)
+        ceil_rgb = (
+            (32, 32, 36)
+            if is_keep
+            else ((30, 46, 52) if is_grotto else ((22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34))))
+        )
+        beam_rgb = timber_dark if (is_keep or is_cavern or is_grotto) else ((44, 48, 58) if is_vault else sand_dark)
         self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
         for bz in (-hz * 0.55, 0.0, hz * 0.55):
             self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
@@ -304,6 +324,18 @@ class TombScene:
                     self._box(lit_b, (px + bsign * 0.62, cy - 1.65, pz), (0.12, 0.14, 0.96), keep_iron)
                     self._box(lit_b, (px + bsign * 0.64, cy - 2.65, pz), (0.06, 1.85, 0.78), keep_banner)
                     self._box(lit_b, (px + bsign * 0.65, cy - 3.72, pz - 0.18), (0.06, 0.48, 0.34), keep_banner_dark, rot=(0, 0, 5))
+            elif is_grotto:
+                # Weathered driftwood sea-cave timber prop + rope lashing + barnacle base
+                self._box(lit_b, (px, 0.34, pz), (1.56, 0.68, 1.56), sand_dark)
+                self._box(lit_b, (px, cy * 0.52, pz), (0.94, cy - 1.25, 0.94), timber_mid)
+                self._box(lit_b, (px, cy * 0.42, pz), (1.10, 0.24, 1.10), (168, 142, 92))
+                self._box(lit_b, (px, cy - 0.45, pz), (1.48, 0.56, 1.48), timber_dark)
+            elif is_sanctum:
+                # Giant interior mushroom-stalk column topped with a glowing orange cap capital!
+                self._box(lit_b, (px, 0.34, pz), (1.56, 0.68, 1.56), sand_dark)
+                self._box(lit_b, (px, cy * 0.50, pz), (0.98, cy - 1.35, 0.98), stalk_cream)
+                self._box(lit_b, (px, cy - 1.05, pz), (1.85, 0.48, 1.85), cap_orange)
+                self._box(unlit_b, (px, cy - 0.72, pz), (1.42, 0.24, 1.42), (252, 224, 128), emissive=True)
             else:
                 self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), sand_dark)
                 self._box(lit_b, (px, 0.78, pz), (1.38, 0.24, 1.38), sand_trim)
@@ -346,6 +378,17 @@ class TombScene:
                 # Fallen cracked castle masonry blocks & shattered battlement chunks
                 self._box(lit_b, (rx, 0.36 * rsc, rz), (1.25 * rsc, 0.72 * rsc, 0.96 * rsc), sand_dark, rot=(8, rrot, -11))
                 self._box(lit_b, (rx + 0.55 * rsc, 0.22 * rsc, rz - 0.35 * rsc), (0.68 * rsc, 0.44 * rsc, 0.62 * rsc), sand_warm, rot=(-12, rrot + 35, 9))
+            elif is_grotto:
+                # Stacked smuggler rum barrels & weathered timber cargo crates!
+                self._box(lit_b, (rx, 0.48 * rsc, rz), (0.78 * rsc, 0.96 * rsc, 0.78 * rsc), timber_mid, rot=(0, rrot, 0))
+                self._box(lit_b, (rx, 0.30 * rsc, rz), (0.84 * rsc, 0.12 * rsc, 0.84 * rsc), keep_iron, rot=(0, rrot, 0))
+                self._box(lit_b, (rx, 0.68 * rsc, rz), (0.84 * rsc, 0.12 * rsc, 0.84 * rsc), keep_iron, rot=(0, rrot, 0))
+                self._box(lit_b, (rx + 0.72 * rsc, 0.36 * rsc, rz - 0.32 * rsc), (0.74 * rsc, 0.72 * rsc, 0.74 * rsc), timber_dark, rot=(0, rrot + 24, 0))
+            elif is_sanctum:
+                # Glowing orange toadstool cluster growing in the corner
+                self._box(lit_b, (rx, 0.38 * rsc, rz), (0.42 * rsc, 0.76 * rsc, 0.42 * rsc), stalk_cream)
+                self._box(lit_b, (rx, 0.86 * rsc, rz), (1.12 * rsc, 0.38 * rsc, 1.12 * rsc), cap_orange, rot=(0, rrot, 0))
+                self._box(unlit_b, (rx, 1.08 * rsc, rz), (0.34 * rsc, 0.14 * rsc, 0.34 * rsc), (252, 228, 134), emissive=True)
             else:
                 self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
         cable_rgb = (54, 60, 72) if is_vault else (58, 92, 54)

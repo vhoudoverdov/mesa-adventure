@@ -367,6 +367,38 @@ class HugeClub(MeleeWeapon):
         return 5.2
 
 
+class Cutlass(MeleeWeapon):
+    """Curved steel boarding cutlass wielded by Smuggler's Grotto pirates."""
+
+    @property
+    def id(self) -> str:
+        return "cutlass"
+
+    @property
+    def name(self) -> str:
+        return "Cutlass"
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 5
+
+    @property
+    def reach(self) -> float:
+        return 2.45
+
+    @property
+    def cooldown(self) -> float:
+        return 0.44
+
+    @property
+    def knockback(self) -> float:
+        return 3.0
+
+
 @dataclass(frozen=True)
 class Shield:
     """Defensive off-hand shield that reduces incoming frontal physical damage."""
@@ -383,4 +415,5 @@ WEAPON_CATALOG: dict[str, Weapon] = {
     "small_club": SmallClub(),
     "great_sword": GreatSword(),
     "huge_club": HugeClub(),
+    "cutlass": Cutlass(),
 }

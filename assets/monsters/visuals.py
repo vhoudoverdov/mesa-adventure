@@ -4061,6 +4061,224 @@ class OgreMageVisual:
             _set_enabled(self.label_text, False)
 
 
+class PirateVisual:
+    """Always-aggressive buccaneer with a wooden peg leg, tricorn hat, varied colored shoulder parrot, and Cutlass."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        skin = (218, 176, 138)
+        shirt = (228, 218, 198)
+        coat = (38, 48, 70)
+        coat_trim = (224, 178, 58)
+        sash_red = (196, 42, 44)
+        pants = (54, 52, 58)
+        boot = (42, 34, 32)
+        peg_wood = (126, 84, 46)
+        peg_tip = (64, 68, 76)
+        hat_black = (30, 32, 40)
+        beard = (58, 42, 32)
+        blade_steel = (198, 208, 222)
+        bird_body = getattr(monster, "bird_body_rgb", (232, 48, 44))
+        bird_wing = getattr(monster, "bird_wing_rgb", (246, 204, 52))
+
+        def part(pos, sc, rgb, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        # LEFT LEG: Iconic Wooden Peg Leg (upper pant leg -> tapered oak peg -> iron tip)
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.62, 0.0))
+        part((0.0, -0.14, 0.0), (0.18, 0.26, 0.18), pants, par=self.leg_l)
+        part((0.0, -0.28, 0.0), (0.14, 0.07, 0.14), coat_trim, par=self.leg_l)
+        part((0.0, -0.44, 0.0), (0.085, 0.30, 0.085), peg_wood, par=self.leg_l)
+        part((0.0, -0.59, 0.0), (0.065, 0.07, 0.065), peg_tip, par=self.leg_l)
+
+        # RIGHT LEG: Sturdy sea-boot
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.62, 0.0))
+        part((0.0, -0.20, 0.0), (0.18, 0.36, 0.18), pants, par=self.leg_r)
+        part((0.0, -0.46, 0.0), (0.20, 0.24, 0.20), boot, par=self.leg_r)
+        part((0.0, -0.58, 0.05), (0.20, 0.09, 0.28), boot, par=self.leg_r)
+
+        # Torso: linen shirt, open navy pirate coat with gold trim, crimson sash
+        part((0.0, 0.94, 0.0), (0.52, 0.62, 0.30), shirt)
+        part((-0.18, 0.94, 0.0), (0.20, 0.64, 0.34), coat)
+        part((0.18, 0.94, 0.0), (0.20, 0.64, 0.34), coat)
+        part((0.0, 0.94, -0.12), (0.54, 0.64, 0.12), coat)
+        part((0.0, 0.68, 0.0), (0.56, 0.13, 0.35), sash_red)
+        part((0.0, 0.68, 0.185), (0.14, 0.11, 0.04), coat_trim)
+
+        # SMALL COLORED PARROT perched on the Pirate's left shoulder!
+        self.parrot_pivot = Entity(parent=self.body_pivot, position=(-0.34, 1.30, 0.02))
+        part((0.0, 0.06, 0.0), (0.16, 0.18, 0.18), bird_body, par=self.parrot_pivot)
+        part((0.0, 0.20, 0.04), (0.13, 0.12, 0.13), bird_body, par=self.parrot_pivot)
+        part((0.0, 0.20, 0.125), (0.06, 0.05, 0.07), (248, 206, 54), par=self.parrot_pivot)  # yellow beak
+        part((-0.09, 0.08, -0.01), (0.04, 0.14, 0.14), bird_wing, par=self.parrot_pivot)
+        part((0.09, 0.08, -0.01), (0.04, 0.14, 0.14), bird_wing, par=self.parrot_pivot)
+        part((0.0, -0.04, -0.13), (0.07, 0.14, 0.06), bird_wing, par=self.parrot_pivot, rot=(34, 0, 0))
+
+        # Left arm (navy sleeve + cuff + hand)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 1.18, 0.0))
+        part((0.0, -0.20, 0.0), (0.16, 0.40, 0.16), coat, par=self.arm_l)
+        part((0.0, -0.38, 0.0), (0.18, 0.09, 0.18), shirt, par=self.arm_l)
+        part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin, par=self.arm_l)
+
+        # Right arm wielding a curved steel CUTLASS
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 1.18, 0.0))
+        part((0.0, -0.20, 0.0), (0.16, 0.40, 0.16), coat, par=self.arm_r)
+        part((0.0, -0.38, 0.0), (0.18, 0.09, 0.18), shirt, par=self.arm_r)
+        part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin, par=self.arm_r)
+
+        self.sword_pivot = Entity(parent=self.arm_r, position=(0.0, -0.48, 0.08), rotation=(60, 0, 0))
+        part((0.0, 0.04, 0.0), (0.06, 0.22, 0.06), beard, par=self.sword_pivot)              # grip
+        part((0.0, 0.16, 0.03), (0.20, 0.06, 0.12), coat_trim, par=self.sword_pivot)         # brass basket guard
+        part((0.0, 0.56, 0.0), (0.06, 0.74, 0.11), blade_steel, par=self.sword_pivot)        # curved blade
+        part((0.0, 0.96, 0.04), (0.055, 0.22, 0.09), (226, 234, 244), par=self.sword_pivot, rot=(18, 0, 0))
+
+        # Head: weathered face, eyepatch, beard, & gold-trimmed Tricorn Hat
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.28, 0.0))
+        part((0.0, 0.22, 0.0), (0.40, 0.40, 0.38), skin, par=self.head_pivot)
+        # Beard + eyepatch + right eye
+        part((0.0, 0.08, 0.04), (0.41, 0.15, 0.36), beard, par=self.head_pivot)
+        part((-0.09, 0.24, 0.196), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)       # eyepatch
+        part((0.0, 0.27, 0.194), (0.41, 0.03, 0.025), hat_black, par=self.head_pivot, rot=(0, 0, -10))
+        part((0.09, 0.24, 0.196), (0.06, 0.06, 0.025), (28, 24, 28), par=self.head_pivot)
+        # Red bandana under classic black Tricorn Hat
+        part((0.0, 0.41, 0.0), (0.43, 0.07, 0.41), sash_red, par=self.head_pivot)
+        part((0.0, 0.47, 0.0), (0.64, 0.07, 0.58), hat_black, par=self.head_pivot)
+        part((0.0, 0.58, -0.02), (0.44, 0.22, 0.40), hat_black, par=self.head_pivot)
+        part((0.0, 0.54, 0.27), (0.46, 0.14, 0.06), coat_trim, par=self.head_pivot, rot=(-16, 0, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.76, 0.03, 0.76),
+            color=color.rgba32(12, 14, 22, 108),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
+            6,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 78, 66), enabled=False),
+            7,
+        )
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.60,
+                color=color.rgb32(246, 238, 222),
+                use_tags=False,
+                enabled=False,
+            ),
+            8,
+        )
+        self._last_label: str = ""
+        self._was_flashing: bool = False
+        self._phase: float = (hash(monster.id) % 314) * 0.02
+
+    def destroy_all(self) -> None:
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(e)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dx = m.x - px
+        dz = m.z - pz
+        d2 = dx * dx + dz * dz
+        near = d2 <= (58.0 * 58.0)
+        _set_enabled(self.root, near)
+        _set_enabled(self.shadow, near and m.alive)
+        if not near:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.025, m.z)
+
+        if not m.alive:
+            p = min(1.0, m.death_timer / 0.85)
+            self.body_pivot.rotation_x = p * 88.0
+            self.body_pivot.y = -0.24 * p
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        speed = math.hypot(m.vx, m.vz)
+        stride = math.sin(time_s * 9.5 + self._phase) * min(1.0, speed / 2.2)
+        self.body_pivot.rotation_x = 0.0
+        self.body_pivot.y = abs(stride) * 0.055
+        self.leg_l.rotation_x = stride * 34.0
+        self.leg_r.rotation_x = -stride * 34.0
+        self.arm_l.rotation_x = -stride * 26.0
+        if m.attack_swing_timer > 0.0:
+            sw = math.sin((m.attack_swing_timer / 0.28) * math.pi)
+            self.arm_r.rotation_x = -92.0 * sw
+        else:
+            self.arm_r.rotation_x = stride * 26.0 - 14.0
+        self.head_pivot.rotation_y = math.sin(time_s * 1.9 + self._phase) * 8.0
+        self.parrot_pivot.rotation_y = math.sin(time_s * 3.8 + self._phase) * 16.0
+        self.parrot_pivot.y = 1.30 + abs(math.sin(time_s * 4.5 + self._phase)) * 0.025
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
+
+        ui_near = show_ui and d2 <= (24.0 * 24.0)
+        proj = _world_to_ui(Vec3(m.x, m.y + 2.02, m.z)) if ui_near else None
+        if proj is not None:
+            ux, uy = proj
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+            self.hp_bg.position = (ux, uy)
+            frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            w = 0.14 * frac
+            self.hp_fill.scale_x = max(0.001, w)
+            self.hp_fill.position = (ux - (0.14 - w) * 0.5, uy)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            if lbl != self._last_label:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            self.label_text.position = (ux, uy + 0.022)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -4075,6 +4293,7 @@ MONSTER_VISUAL_BUILDERS = {
     "orc": OrcVisual,
     "ogre": OgreVisual,
     "ogre_mage": OgreMageVisual,
+    "pirate": PirateVisual,
     "penguin": PenguinVisual,
     "butterfly": ButterflyVisual,
     "squirrel": SquirrelVisual,
