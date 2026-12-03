@@ -44,11 +44,42 @@ def _default_runner(cmd: list[str], cwd: Path, timeout: float) -> subprocess.Com
     return subprocess.run(cmd, **kwargs)
 
 
+def get_current_sha(repo_dir: Path, *, runner: RunnerFn | None = None) -> str:
+    """Return the local repo's short HEAD SHA (strictly local, no network), or '' on error."""
+    run = runner or _default_runner
+    try:
+        res = run(["git", "rev-parse", "--short", "HEAD"], repo_dir, 5.0)
+        return (res.stdout or "").strip() if res.returncode == 0 else ""
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+
+
+def _sync_deps_if_changed(
+    repo_dir: Path,
+    base_sha: str,
+    target_sha: str,
+    py: str,
+    run: RunnerFn,
+) -> bool:
+    if not (base_sha and target_sha and base_sha != target_sha):
+        return False
+    diff = run(["git", "diff", "--name-only", f"{base_sha}..{target_sha}"], repo_dir, 8.0)
+    changed_files = {line.strip() for line in (diff.stdout or "").splitlines() if line.strip()}
+    if "requirements.txt" in changed_files and (repo_dir / "requirements.txt").exists():
+        pip_res = run([py, "-m", "pip", "install", "-q", "-r", "requirements.txt"], repo_dir, 120.0)
+        return pip_res.returncode == 0
+    if "pyproject.toml" in changed_files and (repo_dir / "pyproject.toml").exists():
+        pip_res = run([py, "-m", "pip", "install", "-q", "-e", "."], repo_dir, 120.0)
+        return pip_res.returncode == 0
+    return False
+
+
 def pull_latest_update(
     repo_dir: Path,
     *,
     branch: str = "main",
     remote: str = "origin",
+    boot_sha: str = "",
     python_exe: str | None = None,
     runner: RunnerFn | None = None,
 ) -> UpdateStatus:
@@ -99,6 +130,17 @@ def pull_latest_update(
             incoming = 0
 
         if incoming <= 0:
+            if boot_sha and old_sha and old_sha != boot_sha:
+                deps_updated = _sync_deps_if_changed(repo_dir, boot_sha, old_sha, py, run)
+                return UpdateStatus(
+                    status="updated",
+                    message=f"Newer version already on disk ({boot_sha} -> {old_sha}) — restarting...",
+                    commits_pulled=0,
+                    old_sha=boot_sha,
+                    new_sha=old_sha,
+                    deps_updated=deps_updated,
+                    should_restart=True,
+                )
             tag = f" ({branch} @ {old_sha})" if old_sha else ""
             return UpdateStatus("up_to_date", f"Already up to date{tag}.", old_sha=old_sha, new_sha=old_sha)
 
@@ -112,24 +154,16 @@ def pull_latest_update(
         new_sha = (new_sha_res.stdout or "").strip() if new_sha_res.returncode == 0 else ""
 
         # 7. Sync pip dependencies only if requirements.txt or pyproject.toml changed
-        deps_updated = False
-        if old_sha and new_sha and old_sha != new_sha:
-            diff = run(["git", "diff", "--name-only", f"{old_sha}..{new_sha}"], repo_dir, 8.0)
-            changed_files = {line.strip() for line in (diff.stdout or "").splitlines() if line.strip()}
-            if "requirements.txt" in changed_files and (repo_dir / "requirements.txt").exists():
-                pip_res = run([py, "-m", "pip", "install", "-q", "-r", "requirements.txt"], repo_dir, 120.0)
-                deps_updated = pip_res.returncode == 0
-            elif "pyproject.toml" in changed_files and (repo_dir / "pyproject.toml").exists():
-                pip_res = run([py, "-m", "pip", "install", "-q", "-e", "."], repo_dir, 120.0)
-                deps_updated = pip_res.returncode == 0
+        diff_base = boot_sha or old_sha
+        deps_updated = _sync_deps_if_changed(repo_dir, diff_base, new_sha, py, run)
 
         s_plural = "commit" if incoming == 1 else "commits"
-        sha_note = f" ({old_sha} -> {new_sha})" if (old_sha and new_sha) else ""
+        sha_note = f" ({diff_base} -> {new_sha})" if (diff_base and new_sha) else ""
         return UpdateStatus(
             status="updated",
             message=f"Updated +{incoming} {s_plural}{sha_note} — restarting...",
             commits_pulled=incoming,
-            old_sha=old_sha,
+            old_sha=diff_base,
             new_sha=new_sha,
             deps_updated=deps_updated,
             should_restart=True,
@@ -177,6 +211,7 @@ class ManualUpdater:
         self.repo_dir = repo_dir
         self.branch = branch
         self._runner = runner
+        self.boot_sha: str = get_current_sha(repo_dir, runner=runner)
         self._lock = threading.Lock()
         self._running = False
         self._result: UpdateStatus | None = None
@@ -195,7 +230,12 @@ class ManualUpdater:
             self._result = None
 
         def _worker() -> None:
-            res = pull_latest_update(self.repo_dir, branch=self.branch, runner=self._runner)
+            res = pull_latest_update(
+                self.repo_dir,
+                branch=self.branch,
+                boot_sha=self.boot_sha,
+                runner=self._runner,
+            )
             with self._lock:
                 self._result = res
                 self._running = False
