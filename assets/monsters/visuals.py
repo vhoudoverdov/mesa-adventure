@@ -2892,6 +2892,249 @@ class MushroomVisual:
         self.label_text.position = (ux, uy + 0.024)
 
 
+class RedSalamanderVisual:
+    """Solitary aggressive crimson-and-black Lantern Fen salamander with slithering S-curve body & tail."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._base_colors: list[tuple[Entity, object]] = []
+        self._is_flashing: bool = False
+        self._last_label: str = ""
+
+        red_main = (206, 44, 42)
+        red_bright = (228, 68, 52)
+        black_band = (26, 26, 32)
+        belly_dark = (88, 22, 24)
+        eye_amber = (255, 210, 66)
+
+        def part(parent: Entity, pos: tuple[float, float, float], scale: tuple[float, float, float], rgb: tuple[int, int, int], rot: tuple[float, float, float] = (0.0, 0.0, 0.0), emissive: bool = False) -> Entity:
+            e = Entity(
+                parent=parent,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            self._base_colors.append((e, e.color))
+            return e
+
+        # Low-slung crimson torso with obsidian-black saddle bands
+        part(self.body_pivot, (0.0, 0.24, 0.04), (0.44, 0.24, 0.78), red_main)
+        part(self.body_pivot, (0.0, 0.14, 0.04), (0.36, 0.10, 0.70), belly_dark)
+        part(self.body_pivot, (0.0, 0.28, 0.22), (0.46, 0.16, 0.16), black_band)
+        part(self.body_pivot, (0.0, 0.28, -0.14), (0.46, 0.16, 0.16), black_band)
+        part(self.body_pivot, (0.0, 0.37, 0.04), (0.10, 0.08, 0.62), red_bright)
+
+        # Broad flat salamander head + black snout stripe + glowing amber eyes
+        self.head = Entity(parent=self.body_pivot, position=(0.0, 0.28, 0.56))
+        part(self.head, (0.0, 0.0, 0.04), (0.40, 0.22, 0.38), red_bright)
+        part(self.head, (0.0, 0.02, 0.20), (0.32, 0.16, 0.14), black_band)
+        part(self.head, (-0.15, 0.08, 0.10), (0.08, 0.08, 0.08), eye_amber, emissive=True)
+        part(self.head, (0.15, 0.08, 0.10), (0.08, 0.08, 0.08), eye_amber, emissive=True)
+
+        # 4 splayed obsidian-and-red salamander legs
+        self.legs: list[Entity] = []
+        for lx, lz in ((-0.32, 0.26), (0.32, 0.26), (-0.32, -0.22), (0.32, -0.22)):
+            lp = Entity(parent=self.body_pivot, position=(lx, 0.16, lz))
+            part(lp, (0.0, -0.02, 0.0), (0.24, 0.12, 0.14), black_band)
+            part(lp, (0.08 if lx > 0 else -0.08, -0.09, 0.04), (0.16, 0.10, 0.18), red_main)
+            self.legs.append(lp)
+
+        # 2-segment slithering red-and-black tail
+        self.tail_base = Entity(parent=self.body_pivot, position=(0.0, 0.20, -0.38))
+        part(self.tail_base, (0.0, 0.0, -0.24), (0.28, 0.18, 0.50), red_main)
+        part(self.tail_base, (0.0, 0.02, -0.24), (0.30, 0.14, 0.14), black_band)
+        self.tail_tip = Entity(parent=self.tail_base, position=(0.0, -0.02, -0.48))
+        part(self.tail_tip, (0.0, 0.0, -0.22), (0.16, 0.12, 0.46), black_band)
+        part(self.tail_tip, (0.0, 0.0, -0.44), (0.10, 0.08, 0.16), red_bright)
+
+        self.shadow = Entity(
+            parent=world_parent,
+            model="quad",
+            rotation_x=90,
+            position=(monster.x, monster.y + 0.03, monster.z),
+            scale=(1.1, 1.55),
+            color=color.rgba32(0, 0, 0, 82),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # Overhead HP bar & status label
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_parent, model="quad", scale=(0.156, 0.015), color=color.rgba32(14, 16, 22, 220), enabled=False),
+            12,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_parent, model="quad", scale=(0.15, 0.010), color=color.rgb32(236, 72, 64), enabled=False),
+            13,
+        )
+        self.label_text = _ui_layer(
+            Text(parent=ui_parent, text="", origin=(0, 0), scale=0.60, color=color.rgb32(255, 196, 178), use_tags=False, enabled=False),
+            14,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        dx = m.x - px
+        dz = m.z - pz
+        dist2 = dx * dx + dz * dz
+        in_range = dist2 <= (68.0 * 68.0)
+        _set_enabled(self.root, in_range)
+        _set_enabled(self.shadow, in_range and m.alive)
+        if not in_range:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+        self.shadow.rotation_y = m.facing_deg
+
+        # Hit flash
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._is_flashing:
+            self._is_flashing = flashing
+            for e, orig in self._base_colors:
+                e.color = color.rgb32(255, 180, 160) if flashing else orig
+
+        if not m.alive:
+            fall_t = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_z = fall_t * 90.0
+            self.body_pivot.y = -0.06 * fall_t
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Slithering S-curve body, leg paddle & tail whip
+        sway = math.sin(m.walk_phase * 1.4 + time_s * 1.8)
+        amp = 1.0 if m.speed_ratio > 0.08 else 0.25
+        self.body_pivot.rotation_y = sway * 11.0 * amp
+        self.head.rotation_y = -sway * 14.0 * amp
+        self.tail_base.rotation_y = -sway * 22.0 * amp
+        self.tail_tip.rotation_y = sway * 26.0 * amp
+        for idx, lp in enumerate(self.legs):
+            sign = 1.0 if idx in (0, 3) else -1.0
+            lp.rotation_y = sway * 24.0 * sign * amp
+
+        # Melee bite lunge
+        if m.attack_swing_timer > 0.0:
+            p = math.sin((1.0 - m.attack_swing_timer / 0.35) * math.pi)
+            self.body_pivot.z = 0.28 * max(0.0, p)
+        else:
+            self.body_pivot.z = 0.0
+
+        if not show_ui or dist2 > (26.0 * 26.0):
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        pos_ui = _world_to_ui(Vec3(m.x, m.y + 0.96, m.z))
+        if pos_ui is None:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        ux, uy = pos_ui
+        _set_enabled(self.hp_bg, True)
+        _set_enabled(self.hp_fill, True)
+        _set_enabled(self.label_text, True)
+
+        ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+        self.hp_bg.position = (ux, uy)
+        fill_w = 0.15 * ratio
+        self.hp_fill.scale = (max(0.002, fill_w), 0.010)
+        self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
+        angry = m.engaged or m.temperament == "aggressive"
+        self.hp_fill.color = color.rgb32(242, 76, 64) if angry else color.rgb32(236, 198, 78)
+
+        tag = "AGGRO" if angry else "PASSIVE"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        if self._last_label != new_lbl:
+            self._last_label = new_lbl
+            self.label_text.text = new_lbl
+        self.label_text.color = color.rgb32(255, 196, 178) if angry else color.rgb32(236, 236, 224)
+        self.label_text.position = (ux, uy + 0.024)
+
+
+class FireflyVisual:
+    """Minimalist tiny glowing yellow firefly speck that blinks on and off above Lantern Fen."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self._hover_h: float = float(getattr(monster, "hover_height", 1.15))
+        self._period: float = float(getattr(monster, "blink_period", 2.8))
+        self._phase: float = float(getattr(monster, "blink_phase", 0.0))
+
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y + self._hover_h, monster.z))
+        self.speck = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.0, 0.0),
+            scale=(0.085, 0.085, 0.085),
+            color=color.rgb32(255, 238, 92),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.halo = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.0, 0.0),
+            scale=(0.15, 0.15, 0.15),
+            rotation=(45.0, 45.0, 0.0),
+            color=color.rgba32(255, 222, 68, 96),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+
+        dx = m.x - px
+        dz = m.z - pz
+        if dx * dx + dz * dz > (58.0 * 58.0):
+            _set_enabled(self.root, False)
+            return
+
+        # Blink in and out of existence on a natural firefly duty cycle (~44% lit, ~56% dark)
+        cycle = ((time_s + self._phase) % self._period) / self._period
+        lit = cycle < 0.44
+        _set_enabled(self.root, lit)
+        if not lit:
+            return
+
+        pulse = math.sin((cycle / 0.44) * math.pi)
+        bob = math.sin(time_s * 1.6 + self._phase) * 0.18
+        self.root.position = (m.x, m.y + self._hover_h + bob, m.z)
+        sc = 0.55 + 0.65 * pulse
+        self.speck.scale = (0.085 * sc, 0.085 * sc, 0.085 * sc)
+        self.halo.scale = (0.155 * sc, 0.155 * sc, 0.155 * sc)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -2901,6 +3144,7 @@ MONSTER_VISUAL_BUILDERS = {
     "dwarven_miner": DwarvenMinerVisual,
     "zombie_dwarf": ZombieDwarfVisual,
     "mushroom": MushroomVisual,
+    "red_salamander": RedSalamanderVisual,
     "penguin": PenguinVisual,
     "butterfly": ButterflyVisual,
     "squirrel": SquirrelVisual,
@@ -2909,6 +3153,7 @@ MONSTER_VISUAL_BUILDERS = {
     "lizard": LizardVisual,
     "crab": CrabVisual,
     "glow_moth": GlowMothVisual,
+    "firefly": FireflyVisual,
     "snake": SnakeVisual,
     "loot_chest": LootChestVisual,
 }

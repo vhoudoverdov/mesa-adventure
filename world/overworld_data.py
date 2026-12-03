@@ -747,6 +747,19 @@ class WorldData:
             ("snake", "fen_snake_2", fen_x + 6.4, fen_z - 5.0, "passive", -110.0, 1022),
             ("snake", "fen_snake_3", fen_x + 9.2, fen_z + 2.8, "passive", 160.0, 1023),
             ("snake", "fen_snake_4", fen_x - 5.0, fen_z - 7.5, "passive", 20.0, 1024),
+            # Lantern Fen Solitary Aggressive Red Salamanders (near cypress trees & marsh banks)
+            ("red_salamander", "fen_salamander_1", fen_x - 9.0, fen_z - 4.8, "aggressive", 45.0, 1031),
+            ("red_salamander", "fen_salamander_2", fen_x + 11.5, fen_z - 6.5, "aggressive", -130.0, 1032),
+            ("red_salamander", "fen_salamander_3", fen_x + 10.5, fen_z + 8.5, "aggressive", -155.0, 1033),
+            # Lantern Fen Blinking Fireflies (tiny glowing yellow specks drifting over the marsh)
+            ("firefly", "fen_firefly_1", fen_x - 6.0, fen_z - 3.5, "passive", 20.0, 1041),
+            ("firefly", "fen_firefly_2", fen_x - 8.2, fen_z - 6.8, "passive", 110.0, 1042),
+            ("firefly", "fen_firefly_3", fen_x + 6.2, fen_z - 4.2, "passive", -45.0, 1043),
+            ("firefly", "fen_firefly_4", fen_x + 8.8, fen_z - 6.2, "passive", 160.0, 1044),
+            ("firefly", "fen_firefly_5", fen_x + 7.6, fen_z + 3.8, "passive", -115.0, 1045),
+            ("firefly", "fen_firefly_6", fen_x + 11.2, fen_z + 4.5, "passive", 75.0, 1046),
+            ("firefly", "fen_firefly_7", fen_x - 4.8, fen_z - 8.5, "passive", -15.0, 1047),
+            ("firefly", "fen_firefly_8", fen_x - 8.8, fen_z - 5.2, "passive", 135.0, 1048),
             # Petrified Badlands Critters: basking Badlands Lizards (Badlands only!)
             ("lizard", "badlands_lizard_1", bad_x + 4.0, bad_z - 4.5, "passive", -25.0, 1051),
             ("lizard", "badlands_lizard_2", bad_x + 9.5, bad_z + 3.0, "passive", 80.0, 1052),

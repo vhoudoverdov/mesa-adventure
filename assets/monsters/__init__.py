@@ -13,6 +13,7 @@ from assets.monsters.bear import Bear
 from assets.monsters.butterfly import Butterfly
 from assets.monsters.crab import Crab
 from assets.monsters.dwarven_miner import DwarvenMiner
+from assets.monsters.firefly import Firefly
 from assets.monsters.frog import Frog
 from assets.monsters.glow_moth import GlowMoth
 from assets.monsters.lizard import Lizard
@@ -20,6 +21,7 @@ from assets.monsters.loot_chest import LootChest, LootDropItem
 from assets.monsters.mage import Mage
 from assets.monsters.mushroom import Mushroom
 from assets.monsters.penguin import Penguin
+from assets.monsters.red_salamander import RedSalamander
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.snake import Snake
 from assets.monsters.squirrel import Squirrel
@@ -36,6 +38,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "dwarven_miner": DwarvenMiner,
     "zombie_dwarf": ZombieDwarf,
     "mushroom": Mushroom,
+    "red_salamander": RedSalamander,
     "penguin": Penguin,
     "butterfly": Butterfly,
     "squirrel": Squirrel,
@@ -44,6 +47,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "lizard": Lizard,
     "crab": Crab,
     "glow_moth": GlowMoth,
+    "firefly": Firefly,
     "snake": Snake,
     "loot_chest": LootChest,
 }
@@ -87,6 +91,7 @@ __all__ = [
     "DwarvenMiner",
     "ZombieDwarf",
     "Mushroom",
+    "RedSalamander",
     "Penguin",
     "Butterfly",
     "Squirrel",
@@ -95,6 +100,7 @@ __all__ = [
     "Lizard",
     "Crab",
     "GlowMoth",
+    "Firefly",
     "Snake",
     "LootChest",
     "LootDropItem",
