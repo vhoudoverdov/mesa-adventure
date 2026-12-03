@@ -1008,6 +1008,56 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 self.assertTrue(entry["name"])
                 self.assertEqual(len(entry["rgb"]), 3)
 
+    def test_ancient_tech_vault_and_random_compass_in_all_dungeons(self) -> None:
+        from world.overworld_data import VAULT_EXTERIOR_PORTAL, VAULT_RETURN_SPAWN, BIOME_DISPLAY_NAMES
+
+        # Overworld portal & landmark inside Obsidian Caldera on dry land
+        self.assertIn("ancient_vault", BIOME_DISPLAY_NAMES)
+        vx, vz, _ = VAULT_EXTERIOR_PORTAL
+        self.assertEqual(dominant_biome(vx, vz), "caldera")
+        self.assertTrue(self.world.is_near_vault_entrance(vx, vz))
+        _, in_water = self.world.sample_ground(VAULT_RETURN_SPAWN[0], VAULT_RETURN_SPAWN[1])
+        self.assertFalse(in_water, "Ancient Tech Vault return spawn must be on dry land!")
+        self.assertTrue(any(lm.id == "caldera_vault" and lm.biome == "caldera" for lm in self.world.landmarks))
+
+        # Every dungeon (Sunken Sun Tomb, Echoing Caverns, Ancient Tech Vault) is 25 rooms
+        # and spawns a lootable Compass Chest in a random non-entry, non-sanctum room!
+        for theme, expected_name in (
+            ("sun_tomb", "Sunken Sun Tomb"),
+            ("echoing_caverns", "Echoing Caverns"),
+            ("ancient_vault", "Ancient Tech Vault"),
+        ):
+            compass_rooms: set[int] = set()
+            for seed in (11, 42, 108, 777):
+                d = TombDungeon.generate(num_rooms=25, seed=seed, theme=theme)
+                self.assertEqual(len(d.rooms), 25)
+                self.assertEqual(d.display_name, expected_name)
+                self.assertFalse(d.has_compass)
+                self.assertIsNotNone(d.compass_room_id)
+                self.assertNotEqual(d.compass_room_id, 0)
+                crm = d.get_room(d.compass_room_id)
+                self.assertNotEqual(crm.archetype, "sun_sanctum")
+
+                compass_chests = [
+                    m for rm in d.rooms for m in rm.monsters
+                    if isinstance(m, LootChest) and m.special_item == "tomb_compass"
+                ]
+                self.assertEqual(len(compass_chests), 1, f"{theme} seed={seed} must have exactly 1 Compass Chest")
+                self.assertIn(compass_chests[0], crm.monsters)
+                compass_rooms.add(d.compass_room_id)
+
+                self.assertTrue(d.obtain_compass())
+                self.assertTrue(d.has_compass)
+                self.assertFalse(d.obtain_compass())
+
+            self.assertGreater(len(compass_rooms), 1, f"{theme} Compass Chest room should randomize across seeds")
+
+        # Ancient Tech Vault room titles reflect abandoned ancient technology
+        vault = TombDungeon.generate(num_rooms=25, seed=42, theme="ancient_vault")
+        self.assertEqual(vault.get_room(0).name, "Collapsed Airlock")
+        sanctum = next(r for r in vault.rooms if r.archetype == "sun_sanctum")
+        self.assertEqual(sanctum.name, "Dormant Core Chamber")
+
 
 if __name__ == "__main__":
     unittest.main()

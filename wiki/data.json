@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-03T03:21:53Z",
+  "generated_at": "2026-12-03T04:45:54Z",
   "summary": {
     "total_monsters": 18,
     "total_biomes": 11,
@@ -16919,6 +16919,10 @@
         {
           "id": "caldera_forge",
           "name": "Emberforge Caldera Ruins"
+        },
+        {
+          "id": "caldera_vault",
+          "name": "Ancient Tech Vault"
         }
       ],
       "ores": [

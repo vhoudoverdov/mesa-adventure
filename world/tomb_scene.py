@@ -119,18 +119,22 @@ class TombScene:
     def _build_room_geometry(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
         hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
         is_cavern = spec.theme == "echoing_caverns"
+        is_vault = spec.theme == "ancient_vault"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
-            min(255, sand_warm[0] + (16 if is_cavern else 24)),
-            min(255, sand_warm[1] + (20 if is_cavern else 22)),
-            min(255, sand_warm[2] + (28 if is_cavern else 14)),
+            min(255, sand_warm[0] + (18 if is_vault else (16 if is_cavern else 24))),
+            min(255, sand_warm[1] + (20 if is_vault else (20 if is_cavern else 22))),
+            min(255, sand_warm[2] + (24 if is_vault else (28 if is_cavern else 14))),
         )
-        gold_inlay = (88, 224, 244) if is_cavern else (228, 178, 62)
+        gold_inlay = (64, 232, 242) if is_vault else ((88, 224, 244) if is_cavern else (228, 178, 62))
+        vault_brass = (146, 112, 66)
+        vault_brass_dark = (96, 74, 46)
+        vault_amber = (248, 168, 52)
         timber_dark = (88, 62, 42)
         timber_mid = (114, 78, 50)
 
-        # 1. Stone floor slab + carved checkerboard flagstones (damp basalt slate for Caverns, sandstone for Tomb)
-        floor_base = (34, 40, 50) if is_cavern else (82, 60, 44)
+        # 1. Floor slab + tiled decking (steel-basalt plates + conduits for Vault, slate for Caverns, sandstone for Tomb)
+        floor_base = (24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44))
         self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
         nx = int(math.floor(hx / 2.1))
         nz = int(math.floor(hz / 2.1))
@@ -145,6 +149,10 @@ class TombScene:
                     max(20, sand_mid[2] - 8),
                 )
                 self._box(lit_b, (fx, 0.01, fz), (1.98, 0.04, 1.98), tcol)
+        if is_vault:
+            # Recessed glowing cyan power conduits inlaid along the cardinal floor walkways
+            self._box(unlit_b, (0.0, 0.035, 0.0), (0.16, 0.02, hz * 1.85), (46, 186, 204), emissive=True)
+            self._box(unlit_b, (0.0, 0.035, 0.0), (hx * 1.85, 0.02, 0.16), (46, 186, 204), emissive=True)
 
         # 2. Four perimeter walls with carved doorways ONLY for active exits in `spec.doors`
         wall_h = cy + 0.6
@@ -187,12 +195,20 @@ class TombScene:
                 and self.dungeon.get_room(target_id).archetype == "sun_sanctum"
             )
             portal_rgb = (
-                ((168, 218, 246) if is_cavern else (255, 208, 132))
+                ((255, 134, 62) if is_vault else ((168, 218, 246) if is_cavern else (255, 208, 132)))
                 if is_exit
-                else (((52, 96, 128) if is_cavern else (112, 74, 28)) if is_sanctum else ((14, 18, 26) if is_cavern else (24, 18, 22)))
+                else (
+                    ((42, 118, 138) if is_vault else ((52, 96, 128) if is_cavern else (112, 74, 28)))
+                    if is_sanctum
+                    else ((12, 16, 22) if (is_vault or is_cavern) else (24, 18, 22))
+                )
             )
-            glyph_rgb = (118, 242, 255) if is_cavern else ((255, 224, 108) if (is_exit or is_sanctum) else (106, 226, 198))
-            frame_rgb = timber_mid if is_cavern else sand_trim
+            glyph_rgb = (
+                (vault_amber if (is_exit or is_sanctum) else (64, 232, 242))
+                if is_vault
+                else ((118, 242, 255) if is_cavern else ((255, 224, 108) if (is_exit or is_sanctum) else (106, 226, 198)))
+            )
+            frame_rgb = vault_brass if is_vault else (timber_mid if is_cavern else sand_trim)
 
             inward = -sign
             frame_c = sign * (hz - 0.12) if is_ns else sign * (hx - 0.12)
@@ -213,25 +229,38 @@ class TombScene:
         for d in ("N", "S", "E", "W"):
             build_wall(d)
 
-        # Horizontal temple frieze bands along ceiling & upper walls
-        for band_y, col in ((cy - 0.72, sand_dark), (cy - 1.55, sand_trim)):
+        # Horizontal frieze / conduit bands along ceiling & upper walls
+        band_pair = ((cy - 0.72, vault_brass_dark), (cy - 1.55, sand_dark)) if is_vault else ((cy - 0.72, sand_dark), (cy - 1.55, sand_trim))
+        for band_y, col in band_pair:
             self._box(lit_b, (-hx + 0.08, band_y, 0.0), (0.24, 0.32, hz * 2.0), col)
             self._box(lit_b, (hx - 0.08, band_y, 0.0), (0.24, 0.32, hz * 2.0), col)
             self._box(lit_b, (0.0, band_y, hz - 0.08), (hx * 2.0, 0.32, 0.24), col)
             self._box(lit_b, (0.0, band_y, -hz + 0.08), (hx * 2.0, 0.32, 0.24), col)
 
-        # Ceiling slab & massive transverse beams (timber mine beams in Caverns, stone beams in Tomb)
-        ceil_rgb = (28, 34, 44) if is_cavern else (58, 44, 34)
-        beam_rgb = timber_dark if is_cavern else sand_dark
+        # Ceiling slab & massive transverse beams (riveted girders + conduit tubes in Vault, timber in Caverns, stone in Tomb)
+        ceil_rgb = (22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34))
+        beam_rgb = (44, 48, 58) if is_vault else (timber_dark if is_cavern else sand_dark)
         self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
         for bz in (-hz * 0.55, 0.0, hz * 0.55):
             self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
+            if is_vault:
+                self._box(unlit_b, (0.0, cy - 0.62, bz), (hx * 1.75, 0.10, 0.16), (56, 212, 228), emissive=True)
 
-        # 3. Pillars (Timber-Braced Iron Mine Supports in Caverns vs. Fluted Sandstone Pillars in Tomb) + Sconces
-        flame_outer_rgb = (78, 212, 248) if is_cavern else (255, 144, 42)
-        flame_inner_rgb = (196, 250, 255) if is_cavern else (255, 236, 134)
+        # 3. Pillars (Ancient Power Pylons in Vault, Timber-Braced Supports in Caverns, Fluted Sandstone in Tomb)
+        flame_outer_rgb = (64, 226, 242) if is_vault else ((78, 212, 248) if is_cavern else (255, 144, 42))
+        flame_inner_rgb = (255, 206, 98) if is_vault else ((196, 250, 255) if is_cavern else (255, 236, 134))
         for idx, (px, pz) in enumerate(spec.pillar_coords):
-            if is_cavern:
+            if is_vault:
+                self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), (36, 40, 48))
+                self._box(lit_b, (px, 0.78, pz), (1.36, 0.22, 1.36), vault_brass)
+                self._box(lit_b, (px, cy * 0.52, pz), (0.98, cy - 1.35, 0.98), (52, 58, 70))
+                # Glowing vertical ancient energy glass-tube inlaid into the pylon shaft
+                self._box(unlit_b, (px, cy * 0.50, pz), (1.06, cy - 2.4, 0.22), (56, 222, 238), emissive=True)
+                self._box(unlit_b, (px, cy * 0.50, pz), (0.22, cy - 2.4, 1.06), (56, 222, 238), emissive=True)
+                self._box(lit_b, (px, cy * 0.36, pz), (1.18, 0.24, 1.18), vault_brass_dark)
+                self._box(lit_b, (px, cy - 1.08, pz), (1.22, 0.24, 1.22), vault_brass)
+                self._box(lit_b, (px, cy - 0.45, pz), (1.58, 0.58, 1.58), (36, 40, 48))
+            elif is_cavern:
                 self._box(lit_b, (px, 0.34, pz), (1.56, 0.68, 1.56), (48, 54, 66))
                 self._box(lit_b, (px, cy * 0.52, pz), (0.96, cy - 1.25, 0.96), timber_mid)
                 self._box(lit_b, (px, cy * 0.38, pz), (1.14, 0.24, 1.14), (72, 78, 92))
@@ -246,21 +275,21 @@ class TombScene:
                 self._box(lit_b, (px, cy - 1.05, pz), (1.24, 0.22, 1.24), gold_inlay)
                 self._box(lit_b, (px, cy - 0.45, pz), (1.60, 0.58, 1.60), sand_dark)
 
-            # Wall-mounted sconce facing inward toward room center
+            # Wall-mounted sconce / beacon lamp facing inward toward room center
             inward = 0.70 if px < 0 else -0.70
             tx = px + inward
             ty = 2.65
-            self._box(lit_b, (px + inward * 0.58, ty - 0.14, pz), (0.44, 0.12, 0.14), (62, 66, 74))
-            self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), (86, 94, 108) if is_cavern else (112, 72, 42))
+            self._box(lit_b, (px + inward * 0.58, ty - 0.14, pz), (0.44, 0.12, 0.14), vault_brass_dark if is_vault else (62, 66, 74))
+            self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), vault_brass if is_vault else ((86, 94, 108) if is_cavern else (112, 72, 42)))
             outer = self._box(self._room_root, (tx, ty + 0.34, pz), (0.26, 0.42, 0.26), flame_outer_rgb, emissive=True)
             inner = self._box(self._room_root, (tx, ty + 0.38, pz), (0.14, 0.28, 0.14), flame_inner_rgb, emissive=True)
             self._torch_flames.append((outer, inner, idx * 1.45))
 
-        # 4. Flickering Floor Braziers (Iron Cavern Braziers vs. Desert Sandstone Braziers)
-        ember_rgb = (54, 186, 224) if is_cavern else (218, 84, 34)
+        # 4. Floor Relays / Braziers (Ancient Power Capacitors in Vault, Iron Braziers in Caverns, Sandstone in Tomb)
+        ember_rgb = (248, 168, 52) if is_vault else ((54, 186, 224) if is_cavern else (218, 84, 34))
         for idx, (bx, bz) in enumerate(spec.brazier_coords):
-            self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), (56, 62, 74) if is_cavern else sand_dark)
-            self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), (72, 78, 92) if is_cavern else (76, 62, 52))
+            self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), (44, 48, 58) if is_vault else ((56, 62, 74) if is_cavern else sand_dark))
+            self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), vault_brass if is_vault else ((72, 78, 92) if is_cavern else (76, 62, 52)))
             self._box(unlit_b, (bx, 1.30, bz), (0.62, 0.12, 0.62), ember_rgb, emissive=True)
             outer = self._box(self._room_root, (bx, 1.56, bz), (0.40, 0.54, 0.40), flame_outer_rgb, emissive=True)
             inner = self._box(self._room_root, (bx, 1.64, bz), (0.22, 0.36, 0.22), flame_inner_rgb, emissive=True)
@@ -271,11 +300,17 @@ class TombScene:
         if spec.return_portal_pos is not None:
             self._build_return_portal(spec.return_portal_pos, lit_b, unlit_b, sand_dark, sand_trim, gold_inlay)
 
-        # 6. Weathered corner temple rubble & hanging cavern vines
+        # 6. Weathered corner debris & hanging cables/vines
         for rx, rz, rsc, rrot in spec.rubble_coords:
-            self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
+            if is_vault:
+                # Fallen rusted alloy plating & broken brass relay box
+                self._box(lit_b, (rx, 0.28 * rsc, rz), (1.15 * rsc, 0.56 * rsc, 0.92 * rsc), (44, 48, 58), rot=(8, rrot, -10))
+                self._box(lit_b, (rx + 0.15, 0.58 * rsc, rz), (0.48 * rsc, 0.18 * rsc, 0.48 * rsc), vault_brass_dark, rot=(0, rrot + 22, 0))
+            else:
+                self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
+        cable_rgb = (54, 60, 72) if is_vault else (58, 92, 54)
         for vx, vz, vh in ((-hx + 3.0, -hz + 3.2, 2.2), (hx - 3.0, hz - 3.2, 2.0)):
-            self._box(lit_b, (vx, cy - vh * 0.5, vz), (0.14, vh, 0.14), (58, 92, 54))
+            self._box(lit_b, (vx, cy - vh * 0.5, vz), (0.14, vh, 0.14), cable_rgb)
 
     def _build_centerpiece(
         self,
@@ -313,18 +348,25 @@ class TombScene:
             self._box(unlit_b, (0.0, 0.03, 0.0), (4.8, 0.06, 4.8), (44, 198, 224), emissive=True)
             self._box(unlit_b, (0.0, 0.07, 0.0), (2.2, 0.04, 2.2), (108, 236, 248), rot=(0, 45, 0), emissive=True)
         elif feat == "idol_altar":
-            # Grand central stepped sandstone dais + hovering Golden Sun Idol!
+            # Grand central stepped dais + hovering artifact (Ancient Gyro-Core in Vault, Golden Sun Idol elsewhere)
             self._box(lit_b, (0.0, 0.14, 0.0), (6.6, 0.28, 6.6), sand_dark)
             self._box(lit_b, (0.0, 0.42, 0.0), (4.6, 0.28, 4.6), sand_trim)
             self._box(lit_b, (0.0, 0.94, 0.0), (1.75, 0.78, 1.75), sand_dark)
             self._box(lit_b, (0.0, 1.48, 0.0), (1.22, 0.34, 1.22), sand_trim)
 
             self._idol_entity = Entity(parent=self._room_root, position=(0.0, 2.08, 0.0))
-            self._box(self._idol_entity, (0.0, 0.0, 0.0), (0.58, 0.76, 0.48), (248, 198, 56))
-            self._box(self._idol_entity, (0.0, 0.52, 0.0), (0.48, 0.46, 0.44), (255, 232, 118))
-            self._box(self._idol_entity, (0.0, 0.82, 0.0), (0.82, 0.18, 0.18), (255, 232, 118), emissive=True)
-            self._box(self._idol_entity, (-0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
-            self._box(self._idol_entity, (0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
+            if spec.theme == "ancient_vault":
+                # Hovering Ancient Gyro-Core (brass gimbal rings + glowing cyan-amber reactor crystal)
+                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.98, 0.14, 0.98), (156, 120, 68), rot=(0, 45, 0))
+                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.14, 0.98, 0.98), (146, 112, 66), rot=(45, 0, 0))
+                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.56, 0.56, 0.56), (64, 236, 248), rot=(45, 45, 0), emissive=True)
+                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.30, 0.30, 0.30), (255, 224, 118), emissive=True)
+            else:
+                self._box(self._idol_entity, (0.0, 0.0, 0.0), (0.58, 0.76, 0.48), (248, 198, 56))
+                self._box(self._idol_entity, (0.0, 0.52, 0.0), (0.48, 0.46, 0.44), (255, 232, 118))
+                self._box(self._idol_entity, (0.0, 0.82, 0.0), (0.82, 0.18, 0.18), (255, 232, 118), emissive=True)
+                self._box(self._idol_entity, (-0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
+                self._box(self._idol_entity, (0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
 
     def _build_return_portal(
         self,
@@ -404,7 +446,15 @@ class TombScene:
         torch_pulse = 0.93 + 0.07 * math.sin(time_s * 9.2) + 0.04 * math.cos(time_s * 14.5)
         sun_light.position = Vec3(2.5, 6.2, 4.5)
         sun_light.look_at(Vec3(0.0, 0.0, 0.0))
-        if self.dungeon.theme == "echoing_caverns":
+        if self.dungeon.theme == "ancient_vault":
+            sun_light.color = color.rgb32(
+                min(255, int(134 * torch_pulse)),
+                min(255, int(208 * torch_pulse)),
+                min(255, int(226 * torch_pulse)),
+            )
+            ambient_light.color = color.rgb32(44, 56, 70)
+            scene.fog_color = color.rgb32(8, 12, 18)
+        elif self.dungeon.theme == "echoing_caverns":
             sun_light.color = color.rgb32(
                 min(255, int(146 * torch_pulse)),
                 min(255, int(202 * torch_pulse)),

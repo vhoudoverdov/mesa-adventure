@@ -413,7 +413,11 @@ class TombBlockMiniMap:
 
         spec = dungeon.get_room(current_room_id)
         total = len(dungeon.rooms)
-        prefix = "CAVERNS MAP" if dungeon.theme == "echoing_caverns" else "TOMB MAP"
+        prefix = (
+            "CAVERNS MAP"
+            if dungeon.theme == "echoing_caverns"
+            else ("VAULT MAP" if dungeon.theme == "ancient_vault" else "TOMB MAP")
+        )
         title_s = f"{prefix} ({dungeon.visited_count}/{total})  [M]"
         if self._title.text != title_s:
             self._title.text = title_s
