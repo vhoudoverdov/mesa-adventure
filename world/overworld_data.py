@@ -225,6 +225,8 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "echoing_caverns": "ECHOING CAVERNS",
     "ancient_vault": "ANCIENT TECH VAULT",
     "shattered_keep": "SHATTERED KEEP",
+    "smugglers_grotto": "SMUGGLER'S GROTTO",
+    "sporecap_sanctum": "SPORECAP SANCTUM",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
@@ -246,6 +248,16 @@ VAULT_RETURN_SPAWN = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] + 2.4, 0.0)
 KEEP_EXTERIOR_CENTER = (BADLANDS_CENTER[0] - 12.0, BADLANDS_CENTER[1] - 14.0)
 KEEP_EXTERIOR_PORTAL = (KEEP_EXTERIOR_CENTER[0], KEEP_EXTERIOR_CENTER[1] + 3.4, 3.2)
 KEEP_RETURN_SPAWN = (KEEP_EXTERIOR_CENTER[0], KEEP_EXTERIOR_CENTER[1] + 5.6, 0.0)
+
+# Smuggler's Grotto beach-side sea-cave embedded into the coastal hillside west of Coral Cove (facing East toward beach)
+GROTTO_EXTERIOR_CENTER = (-50.5, -204.0)
+GROTTO_EXTERIOR_PORTAL = (-47.2, -204.0, 3.2)
+GROTTO_RETURN_SPAWN = (-45.0, -204.0, 90.0)
+
+# Sporecap Sanctum giant orange-capped mushroom tomb in Mushroom Hollow (facing North toward the Hollow circle)
+SANCTUM_EXTERIOR_CENTER = (HOLLOW_CENTER[0] + 14.0, HOLLOW_CENTER[1] - 12.0)
+SANCTUM_EXTERIOR_PORTAL = (SANCTUM_EXTERIOR_CENTER[0], SANCTUM_EXTERIOR_CENTER[1] + 3.4, 3.2)
+SANCTUM_RETURN_SPAWN = (SANCTUM_EXTERIOR_CENTER[0], SANCTUM_EXTERIOR_CENTER[1] + 5.6, 0.0)
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
@@ -628,10 +640,20 @@ class WorldData:
         self.colliders.append(CircleCollider(coa_x - 10.5, coa_z - 3.5, 2.2))  # Shipwreck hull
         self.landmarks.append(Landmark("coast_lighthouse", "Coral Cove Lighthouse", "coast", coa_x + 4.0, coa_z + 2.5, 5.2))
         self.landmarks.append(Landmark("coast_shipwreck", "Sunken Schooner Wreck", "coast", coa_x - 10.5, coa_z - 3.5, 4.8))
+        gr_x, gr_z = GROTTO_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(gr_x + 1.2, gr_z - 3.2, 1.9))  # South rock jamb embedded in hillside
+        self.colliders.append(CircleCollider(gr_x + 1.2, gr_z + 3.2, 1.9))  # North rock jamb embedded in hillside
+        self.colliders.append(CircleCollider(gr_x - 1.6, gr_z, 2.8))        # Deep cave interior backing
+        self.landmarks.append(Landmark("coast_grotto", "Smuggler's Grotto", "coast", gr_x + 2.0, gr_z, 6.5))
 
-        # 3h. MUSHROOM HOLLOW (SE: bioluminescent twilight mushroom steppe & standing stone ring)
+        # 3h. MUSHROOM HOLLOW (SE: bioluminescent twilight mushroom steppe, standing stone ring & Sporecap Sanctum)
         hol_x, hol_z = HOLLOW_CENTER
         self.landmarks.append(Landmark("hollow_grove", "Bioluminescent Toadstool Ring", "hollow", hol_x, hol_z, 5.5))
+        sn_x, sn_z = SANCTUM_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(sn_x - 2.6, sn_z + 0.6, 1.8))
+        self.colliders.append(CircleCollider(sn_x + 2.6, sn_z + 0.6, 1.8))
+        self.colliders.append(CircleCollider(sn_x, sn_z - 1.6, 2.8))
+        self.landmarks.append(Landmark("hollow_sanctum", "Sporecap Sanctum", "hollow", sn_x, sn_z, 7.0))
 
         # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Ancient Forge & Tech Vault)
         cal_x, cal_z = CALDERA_CENTER
@@ -895,6 +917,16 @@ class WorldData:
 
     def is_near_keep_entrance(self, px: float, pz: float) -> bool:
         ex, ez, er = KEEP_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_grotto_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = GROTTO_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_sanctum_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = SANCTUM_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 

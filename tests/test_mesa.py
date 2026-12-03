@@ -1538,6 +1538,81 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for req_sp in ("ogre", "ogre_mage", "orc", "goblin", "loot_chest"):
             self.assertIn(req_sp, species_inside, f"Shattered Keep missing {req_sp}!")
 
+    def test_smugglers_grotto_pirates_crabs_and_beach_cave(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.monsters import Humanoid, MONSTER_TYPES, Pirate, spawn_monster
+        from assets.weapons import Cutlass
+        from world.overworld_data import GROTTO_EXTERIOR_PORTAL
+        from world.tomb_dungeon import TombDungeon
+
+        # 1. Pirate subclasses Humanoid, is always aggressive, wields Cutlass, and has varied shoulder bird colors
+        self.assertTrue(issubclass(Pirate, Humanoid))
+        self.assertIn("pirate", MONSTER_TYPES)
+        pirates = [spawn_monster("pirate", f"p_{i}", 0.0, 0.0, temperament="passive", seed=i) for i in range(5)]
+        for p in pirates:
+            self.assertEqual(p.temperament, "aggressive")
+            self.assertIsInstance(p.weapon, Cutlass)
+        bird_colors = {p.bird_color_name for p in pirates}
+        self.assertGreaterEqual(len(bird_colors), 4)
+
+        # 2. Beach-side cave portal triggers cleanly in Coral Cove on dry land
+        gx, gz, _ = GROTTO_EXTERIOR_PORTAL
+        self.assertEqual(dominant_biome(gx, gz), "coast")
+        self.assertTrue(self.world.is_near_grotto_entrance(gx, gz))
+        self.assertFalse(self.world.is_near_grotto_entrance(0.0, 0.0))
+        _, in_water = self.world.sample_ground(gx, gz)
+        self.assertFalse(in_water, "Smuggler's Grotto entrance portal is in water!")
+
+        # 3. 25-room sea-cavern dungeon with Compass Chest, zero ore, Pirates, and Beach Crabs
+        grotto = TombDungeon.generate(num_rooms=25, seed=99, theme="smugglers_grotto")
+        self.assertEqual(len(grotto.rooms), 25)
+        self.assertEqual(grotto.theme, "smugglers_grotto")
+        self.assertEqual(grotto.display_name, "Smuggler's Grotto")
+        self.assertIsNotNone(grotto.compass_room_id)
+        self.assertFalse(grotto.has_compass)
+        self.assertEqual(len(grotto.all_deposits), 0)
+
+        species_inside = {m.species_id for rm in grotto.rooms for m in rm.monsters}
+        for req_sp in ("pirate", "crab", "loot_chest"):
+            self.assertIn(req_sp, species_inside, f"Smuggler's Grotto missing {req_sp}!")
+
+        # 4. Explorer's Guide exports Pirate with Humanoid family, Cutlass, & 3D model
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in wiki_data["monsters"]}
+        self.assertIn("pirate", by_id)
+        self.assertEqual(by_id["pirate"]["family"], "humanoid")
+        self.assertEqual(by_id["pirate"]["equipment"]["weapon"]["id"], "cutlass")
+        self.assertGreater(by_id["pirate"]["part_count"], 25)
+
+    def test_sporecap_sanctum_giant_mushroom_dungeon(self) -> None:
+        from world.overworld_data import SANCTUM_EXTERIOR_PORTAL
+        from world.tomb_dungeon import TombDungeon
+
+        # 1. Giant orange-capped mushroom entrance triggers cleanly in Mushroom Hollow on dry land
+        sx, sz, _ = SANCTUM_EXTERIOR_PORTAL
+        self.assertEqual(dominant_biome(sx, sz), "hollow")
+        self.assertTrue(self.world.is_near_sanctum_entrance(sx, sz))
+        self.assertFalse(self.world.is_near_sanctum_entrance(0.0, 0.0))
+        _, in_water = self.world.sample_ground(sx, sz)
+        self.assertFalse(in_water, "Sporecap Sanctum entrance portal is in water!")
+
+        # 2. 25-room dungeon with Compass Chest, zero ore, and Mushroom monsters inside
+        sanctum = TombDungeon.generate(num_rooms=25, seed=108, theme="sporecap_sanctum")
+        self.assertEqual(len(sanctum.rooms), 25)
+        self.assertEqual(sanctum.theme, "sporecap_sanctum")
+        self.assertEqual(sanctum.display_name, "Sporecap Sanctum")
+        self.assertIsNotNone(sanctum.compass_room_id)
+        self.assertFalse(sanctum.has_compass)
+        self.assertEqual(len(sanctum.all_deposits), 0)
+
+        mushrooms_inside = [m for rm in sanctum.rooms for m in rm.monsters if m.species_id == "mushroom"]
+        self.assertGreaterEqual(len(mushrooms_inside), 10)
+        species_inside = {m.species_id for rm in sanctum.rooms for m in rm.monsters}
+        self.assertIn("mushroom", species_inside)
+        self.assertIn("loot_chest", species_inside)
+
 
 if __name__ == "__main__":
     unittest.main()

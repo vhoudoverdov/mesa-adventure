@@ -70,6 +70,22 @@ _KEEP_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[in
     ((56, 56, 62),  (82, 82, 90),   (110, 110, 118)),  # darkened dungeon slate
 )
 
+# Coastal sea-cavern palettes for Smuggler's Grotto (wet coral limestone, sea-moss slate, sandy tidal rock)
+_GROTTO_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((54, 72, 76),  (78, 102, 106), (108, 134, 136)),  # tidal limestone & sea-mist
+    ((62, 74, 66),  (88, 106, 94),  (118, 138, 122)),  # sea-moss coastal rock
+    ((74, 70, 62),  (108, 100, 86), (138, 128, 108)),  # damp sandstone sea-cave
+    ((48, 66, 78),  (70, 96, 112),  (96, 126, 144)),   # deep cove slate
+)
+
+# Bioluminescent fungal mycelium palettes for Sporecap Sanctum (twilight plum-moss, warm stalk-cream, ember-amber)
+_SANCTUM_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((58, 46, 68),  (86, 68, 96),   (118, 94, 126)),   # twilight mycelium plum
+    ((52, 58, 64),  (76, 86, 92),   (106, 118, 122)),  # mossy spore-cavern slate
+    ((68, 50, 56),  (102, 74, 78),  (136, 100, 98)),   # warm gill-shadow stone
+    ((48, 52, 72),  (72, 78, 106),  (102, 108, 138)),  # deep hollow indigo
+)
+
 _ARCHETYPES: tuple[str, ...] = (
     "pillared_hall",
     "sunken_mosaic",
@@ -267,6 +283,96 @@ _KEEP_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+_GROTTO_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Tide-Carved Cave Mouth",),
+    "sun_sanctum": ("Captain's Hoard Cavern",),
+    "pillared_hall": (
+        "Smuggler's Hallway",
+        "Driftwood-Braced Passage",
+        "Echoing Sea Corridor",
+        "Barnacle Tunnel",
+        "Lantern-Lit Cove Drift",
+        "Winding Grotto Hall",
+    ),
+    "sunken_mosaic": (
+        "Tidal Crossing",
+        "Compass-Rose Grotto",
+        "Sunken Rum Court",
+        "Coral-Flagged Junction",
+        "Sea-Cave Crossroads",
+        "Buccaneer's Landing",
+    ),
+    "obelisk_chamber": (
+        "Sea-Stack Spire",
+        "Dripstone Pillar Cave",
+        "Coral Monolith Hollow",
+        "Tide-Column Gallery",
+        "Limestone Needle Vault",
+        "Grotto Beacon Chamber",
+    ),
+    "catacomb_vault": (
+        "Contraband Barrel Vault",
+        "Powder-Keg Alcove",
+        "Sunken Cargo Hold",
+        "Hidden Rum Cellar",
+        "Cutlass Locker Cave",
+        "Smuggler's Stash Room",
+    ),
+    "oasis_grotto": (
+        "Tidal Lagoon Grotto",
+        "Turquoise Sea Pool",
+        "Submerged Cove Basin",
+        "Crab-Shell Tidepool",
+        "Saltwater Spring Cave",
+        "Moonlit Reef Cistern",
+    ),
+}
+
+_SANCTUM_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Giant Stalk Vestibule",),
+    "sun_sanctum": ("Heart of the Great Sporecap",),
+    "pillared_hall": (
+        "Mycelium Pillar Hall",
+        "Orange-Cap Colonnade",
+        "Glowing Gill Gallery",
+        "Spore-Drift Passage",
+        "Rooted Stalk Corridor",
+        "Amber Toadstool Hall",
+    ),
+    "sunken_mosaic": (
+        "Spore-Ring Rotunda",
+        "Fungal Cap Court",
+        "Amber Mycelium Crossing",
+        "Luminous Gill Floor",
+        "Hollow Toadstool Ring",
+        "Golden Spore Nexus",
+    ),
+    "obelisk_chamber": (
+        "Towering Stalk Spire",
+        "Orange Cap Monolith",
+        "Spore-Column Chamber",
+        "Bioluminescent Stem Vault",
+        "Mushroom Pillar Hollow",
+        "Gilded Fungus Spire",
+    ),
+    "catacomb_vault": (
+        "Dormant Spore Vault",
+        "Mycelium Root Cellar",
+        "Ancient Fungus Crypt",
+        "Overgrown Cap Chamber",
+        "Amber Mold Repository",
+        "Silent Stalk Vault",
+    ),
+    "oasis_grotto": (
+        "Glowing Spore Pool",
+        "Twilight Mycelium Spring",
+        "Luminous Dew Cistern",
+        "Fungal Mist Grotto",
+        "Amber Basin Hollow",
+        "Subterranean Moss Pool",
+    ),
+}
+
 
 @dataclass
 class TombRoomSpec:
@@ -358,6 +464,10 @@ class TombDungeon:
             return "Ancient Tech Vault"
         if self.theme == "shattered_keep":
             return "Shattered Keep"
+        if self.theme == "smugglers_grotto":
+            return "Smuggler's Grotto"
+        if self.theme == "sporecap_sanctum":
+            return "Sporecap Sanctum"
         return "Sunken Sun Tomb"
 
     def obtain_compass(self) -> bool:
@@ -510,6 +620,20 @@ class TombDungeon:
                 title_table = _KEEP_TITLE_PARTS
                 palette_table = _KEEP_PALETTES
                 cy = max(cy, 7.8)
+            elif theme == "smugglers_grotto":
+                title_table = _GROTTO_TITLE_PARTS
+                palette_table = _GROTTO_PALETTES
+                # Favor hallway-like elongated cavern passages (alternating N-S and E-W corridors)
+                if rid != 0 and archetype != "sun_sanctum":
+                    if rid % 2 == 0:
+                        hx = round(rng.uniform(7.2, 8.6), 1)
+                        hz = round(rng.uniform(11.4, 13.2), 1)
+                    else:
+                        hx = round(rng.uniform(11.4, 13.2), 1)
+                        hz = round(rng.uniform(7.2, 8.6), 1)
+            elif theme == "sporecap_sanctum":
+                title_table = _SANCTUM_TITLE_PARTS
+                palette_table = _SANCTUM_PALETTES
             else:
                 title_table = _TITLE_PARTS
                 palette_table = _TOMB_PALETTES
@@ -611,6 +735,52 @@ class TombDungeon:
                                 temperament="aggressive",
                                 facing_deg=round(rng.uniform(-180.0, 180.0), 1),
                                 seed=seed + rid * 31 + m_i,
+                            )
+                        )
+                elif theme == "smugglers_grotto":
+                    # Sea-cavern hallways filled with aggressive Pirates & scuttling Beach Crabs!
+                    if archetype == "sun_sanctum":
+                        grotto_roster = ["pirate", "pirate", "crab"]
+                    elif rid % 3 == 0:
+                        grotto_roster = ["pirate", "pirate"]
+                    elif rid % 3 == 1:
+                        grotto_roster = ["pirate", "crab", "crab"]
+                    else:
+                        grotto_roster = ["pirate", "crab"] if rng.random() < 0.82 else ["crab", "crab"]
+
+                    for m_i, sp_id in enumerate(grotto_roster[: len(spawn_slots)]):
+                        mx, mz = spawn_slots[m_i]
+                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.6):
+                            continue
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id=sp_id,
+                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                x=round(mx, 2),
+                                z=round(mz, 2),
+                                y=0.0,
+                                temperament="aggressive" if sp_id == "pirate" else "passive",
+                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                seed=seed + rid * 37 + m_i,
+                            )
+                        )
+                elif theme == "sporecap_sanctum":
+                    # Populated with roaming Mushroom monsters (casting yellow SporeBolts when provoked!)
+                    n_shrooms = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.55 else (1 if rng.random() < 0.85 else 0))
+                    for m_i in range(min(n_shrooms, len(spawn_slots))):
+                        mx, mz = spawn_slots[m_i]
+                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8):
+                            continue
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id="mushroom",
+                                monster_id=f"{theme}_r{rid:02d}_mushroom_{m_i}",
+                                x=round(mx, 2),
+                                z=round(mz, 2),
+                                y=0.0,
+                                temperament="passive",
+                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                seed=seed + rid * 41 + m_i,
                             )
                         )
                 else:

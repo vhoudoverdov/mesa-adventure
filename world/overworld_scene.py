@@ -24,9 +24,11 @@ from world.overworld_data import (
     DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
     FEN_CENTER,
+    GROTTO_EXTERIOR_CENTER,
     HOLLOW_CENTER,
     KEEP_EXTERIOR_CENTER,
     PRAIRIE_CENTER,
+    SANCTUM_EXTERIOR_CENTER,
     TAIGA_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
@@ -1412,11 +1414,16 @@ class WorldScene:
         self._box((0.0, 3.45, -0.4), (2.2, 0.18, 0.18), (94, 64, 40), rot_y=18, parent=sw_p)
 
         # Coastal sea stacks & vibrant coral clusters along the shore
+        gr_x, gr_z = GROTTO_EXTERIOR_CENTER
         coral_cols = ((246, 114, 128), (248, 168, 72), (178, 118, 242), (76, 214, 188))
         for k in range(28):
             cx_c = coa_x + float(rng.uniform(-32.0, 32.0))
             cz_c = coa_z + float(rng.uniform(-22.0, 22.0))
-            if math.hypot(cx_c - lhx, cz_c - lhz) < 5.5 or math.hypot(cx_c - swx, cz_c - swz) < 5.5:
+            if (
+                math.hypot(cx_c - lhx, cz_c - lhz) < 5.5
+                or math.hypot(cx_c - swx, cz_c - swz) < 5.5
+                or math.hypot(cx_c - gr_x, cz_c - gr_z) < 9.5
+            ):
                 continue
             cy_c = float(sample_terrain_height(cx_c, cz_c))
             if k < 10:
@@ -1428,6 +1435,40 @@ class WorldScene:
                 cc = coral_cols[k % len(coral_cols)]
                 self._box((cx_c, cy_c + 0.28, cz_c), (0.48, 0.56, 0.48), cc, rot_y=float(rng.uniform(0, 180)))
                 self._box((cx_c + 0.26, cy_c + 0.20, cz_c - 0.18), (0.34, 0.40, 0.34), cc)
+
+        # SMUGGLER'S GROTTO: Sea-cave embedded directly into the natural coastal hillside at (-50.5, -204), facing East (+X)
+        gr_y = float(sample_terrain_height(gr_x + 3.2, gr_z)) - 0.10
+        gr_piv = Entity(parent=self._static_parent(gr_x, gr_z, emissive=False), position=(gr_x, gr_y, gr_z), rotation_y=90.0)
+        gr_piv_u = Entity(parent=self._static_parent(gr_x, gr_z, emissive=True), position=(gr_x, gr_y, gr_z), rotation_y=90.0)
+        # Match the coastal-caldera transitional hillside palette so the cave mouth blends seamlessly into the real terrain!
+        hill_sand = (168, 152, 128)
+        hill_rock = (118, 114, 108)
+        hill_dark = (84, 86, 90)
+        drift_dark = (92, 66, 44)
+        drift_mid = (124, 90, 58)
+        # Natural rock brow & flanking hillside ledges tucked directly into the rising slope behind (-Z in local = West in world!)
+        self._box((-2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=-10, parent=gr_piv)
+        self._box((2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=10, parent=gr_piv)
+        self._box((0.0, 4.6, 0.4), (7.6, 1.8, 5.2), hill_rock, rot_x=14, parent=gr_piv)
+        self._box((0.0, 5.4, -1.0), (8.8, 1.4, 4.2), hill_sand, rot_x=18, parent=gr_piv)
+        # Sloping sand-and-stone cheeks feathering smoothly into the natural hillside on North & South sides
+        self._box((-4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=-14, rot_z=18, parent=gr_piv)
+        self._box((4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=14, rot_z=-18, parent=gr_piv)
+        # Weathered driftwood timber frame bracing the carved cave mouth (+Z in local = East toward the beach!)
+        self._box((-1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=-4, parent=gr_piv)
+        self._box((1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=4, parent=gr_piv)
+        self._box((0.0, 3.95, 2.55), (4.4, 0.46, 0.52), drift_dark, parent=gr_piv)
+        # Hanging golden ship lantern dangling from the driftwood lintel
+        self._box((1.12, 3.46, 2.82), (0.08, 0.50, 0.08), (58, 62, 70), parent=gr_piv)
+        self._box((1.12, 3.08, 2.82), (0.34, 0.44, 0.34), (255, 212, 92), parent=gr_piv_u, emissive=True)
+        # Deep shadowed sea-cave opening recessed directly into the hillside
+        self._box((0.0, 1.90, 2.15), (3.1, 3.85, 0.65), (14, 18, 22), parent=gr_piv_u, emissive=True)
+        self._box((0.0, 1.60, 1.82), (2.1, 2.85, 0.16), (62, 54, 34), parent=gr_piv_u, emissive=True)
+        # Smuggler rum barrels & weathered crate tucked beside the cave mouth
+        self._box((-2.55, 0.48, 3.15), (0.76, 0.94, 0.76), drift_mid, rot_y=20, parent=gr_piv)
+        self._box((-2.55, 0.30, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20, parent=gr_piv)
+        self._box((-2.55, 0.68, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20, parent=gr_piv)
+        self._box((2.45, 0.38, 3.20), (0.84, 0.76, 0.84), drift_dark, rot_y=-22, parent=gr_piv)
 
         # =====================================================================
         # 11. MUSHROOM HOLLOW (SE: Bioluminescent Giant Toadstools & Stone Circle)
@@ -1443,6 +1484,7 @@ class WorldScene:
             self._box((sx_h, sy_h + 1.65, sz_h), (0.82, 0.36, 0.60), (88, 242, 232), rot_y=math.degrees(-ang), emissive=True)
 
         # Giant Bioluminescent Toadstools (teal, violet & magenta spotted caps!)
+        sn_x, sn_z = SANCTUM_EXTERIOR_CENTER
         cap_palettes = (
             ((68, 212, 216), (174, 252, 250)),
             ((162, 92, 236), (236, 188, 255)),
@@ -1451,7 +1493,7 @@ class WorldScene:
         for k in range(34):
             mx_h = hol_x + float(rng.uniform(-36.0, 36.0))
             mz_h = hol_z + float(rng.uniform(-34.0, 34.0))
-            if math.hypot(mx_h - hol_x, mz_h - hol_z) < 7.2:
+            if math.hypot(mx_h - hol_x, mz_h - hol_z) < 7.2 or math.hypot(mx_h - sn_x, mz_h - sn_z) < 11.0:
                 continue
             my_h = float(sample_terrain_height(mx_h, mz_h))
             sc = float(rng.uniform(0.85, 1.95))
@@ -1463,6 +1505,49 @@ class WorldScene:
             self._box((mx_h, my_h + 2.74 * sc, mz_h), (1.75 * sc, 0.38 * sc, 1.75 * sc), cap_rgb)
             self._box((mx_h + 0.55 * sc, my_h + 2.66 * sc, mz_h + 0.40 * sc), (0.36 * sc, 0.14 * sc, 0.36 * sc), spot_rgb, emissive=True)
             self._box((mx_h - 0.48 * sc, my_h + 2.66 * sc, mz_h - 0.36 * sc), (0.32 * sc, 0.14 * sc, 0.32 * sc), spot_rgb, emissive=True)
+
+        # SPORECAP SANCTUM: Giant orange-capped Mushroom Tomb modeled after the roaming Mushroom monster (facing North +Z)
+        sn_y = float(sample_terrain_height(sn_x, sn_z + 2.0)) - 0.14
+        sn_piv = Entity(parent=self._static_parent(sn_x, sn_z, emissive=False), position=(sn_x, sn_y, sn_z))
+        sn_piv_u = Entity(parent=self._static_parent(sn_x, sn_z, emissive=True), position=(sn_x, sn_y, sn_z))
+        stalk_cream = (232, 224, 204)
+        stalk_shade = (206, 194, 172)
+        gill_pale = (218, 200, 168)
+        cap_orange = (232, 108, 36)
+        cap_bright = (248, 138, 48)
+        cap_deep = (196, 82, 26)
+        spot_cream = (252, 236, 182)
+        # Plump bulbous mushroom-monster stalk base & ringed stem (matching the roaming Mushroom monster silhouette!)
+        self._box((0.0, 0.35, 0.0), (6.6, 0.8, 6.6), stalk_shade, parent=sn_piv)
+        self._box((0.0, 2.15, -0.4), (5.6, 3.8, 5.2), stalk_cream, parent=sn_piv)
+        self._box((-2.1, 2.0, 1.4), (1.8, 3.6, 1.8), stalk_cream, parent=sn_piv)
+        self._box((2.1, 2.0, 1.4), (1.8, 3.6, 1.8), stalk_cream, parent=sn_piv)
+        self._box((0.0, 4.15, 0.0), (6.4, 0.65, 6.2), gill_pale, parent=sn_piv)  # underside gill collar
+        # Giant rounded stepped ORANGE MUSHROOM CAP (matching the Mushroom monster silhouette!)
+        self._box((0.0, 5.05, 0.0), (11.2, 1.35, 11.0), cap_deep, parent=sn_piv)
+        self._box((0.0, 6.20, 0.0), (9.8, 1.25, 9.6), cap_orange, parent=sn_piv)
+        self._box((0.0, 7.25, 0.0), (7.6, 1.10, 7.4), cap_bright, parent=sn_piv)
+        self._box((0.0, 8.15, 0.0), (4.8, 0.80, 4.6), cap_orange, parent=sn_piv)
+        # Luminous cream-amber spots dotting the giant orange cap
+        for sx_c, sy_c, sz_c, sw_c in (
+            (-3.0, 6.65, 4.7, 1.20),
+            (2.8, 6.75, 4.6, 1.15),
+            (0.0, 7.75, 3.6, 1.25),
+            (-4.7, 6.35, 1.2, 1.15),
+            (4.7, 6.35, -1.0, 1.15),
+            (-2.2, 7.65, -3.1, 1.15),
+            (2.5, 6.65, -4.6, 1.20),
+            (0.0, 8.60, 0.0, 1.40),
+        ):
+            self._box((sx_c, sy_c, sz_c), (sw_c, 0.38, sw_c), spot_cream, parent=sn_piv_u, emissive=True)
+        # Carved dark mushroom-stalk archway doorway cleanly proud of the front stalk face (+Z = 2.55)
+        self._box((0.0, 1.95, 2.38), (2.75, 3.55, 0.55), (18, 14, 24), parent=sn_piv_u, emissive=True)
+        self._box((0.0, 1.75, 2.66), (1.85, 2.65, 0.08), (86, 52, 22), parent=sn_piv_u, emissive=True)
+        # Baby glowing orange toadstools flanking the entrance steps
+        for tx_m, tz_m, tsc in ((-2.4, 3.1, 0.85), (2.4, 3.1, 0.92), (-3.5, 2.3, 0.62), (3.5, 2.3, 0.68)):
+            self._box((tx_m, 0.48 * tsc, tz_m), (0.42 * tsc, 0.96 * tsc, 0.42 * tsc), stalk_cream, parent=sn_piv)
+            self._box((tx_m, 1.05 * tsc, tz_m), (1.18 * tsc, 0.42 * tsc, 1.18 * tsc), cap_orange, parent=sn_piv)
+            self._box((tx_m, 1.28 * tsc, tz_m), (0.38 * tsc, 0.16 * tsc, 0.38 * tsc), (255, 232, 128), parent=sn_piv_u, emissive=True)
 
         # Small glowing ground mushroom clusters
         for k in range(36):
