@@ -32,6 +32,7 @@ from assets.npcs.mmo_sim import MMOSimulator
 from assets.npcs.mmo_visuals import MMOVisuals
 from core.player import CameraRig, ExplorerController
 from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
+from core.updater import ManualUpdater, spawn_restarted_game
 from world.tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon
 from world.tomb_scene import TombScene
 from world.overworld_data import (
@@ -78,6 +79,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   U                      Open Fast-Travel destination picker (click or Up/Down + Enter)
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
+  F5                     Check for game updates (git pull) & restart if updated
   H / ?                  Toggle HUD / Help overlay
   Esc                    Close overlay or quit cleanly"""
 
@@ -169,6 +171,9 @@ class MesaUrsinaApp:
         self._ft_selected: int = 0
         self.overworld_map_mode: str = "off"  # "off" | "full" | "minimap"
         self.toast_until: float = 0.0
+        self.repo_dir: Path = Path(__file__).resolve().parent
+        self.updater = ManualUpdater(self.repo_dir)
+        self._pending_restart_timer: float | None = None
 
         # 5. Crisp native Ursina HUD (camera.ui)
         self._hud_refresh_accum: float = 0.0
@@ -922,6 +927,19 @@ class MesaUrsinaApp:
         elif key == "p":
             out_p = self.save_screenshot()
             self.set_toast(f"Saved screenshot: {out_p.name}")
+        elif key == "f5":
+            self.trigger_manual_update()
+
+    def trigger_manual_update(self) -> None:
+        """Ad-hoc manual update check: pulls latest `origin/main` if clean and restarts on update."""
+        if self._pending_restart_timer is not None:
+            return
+        if self.updater.is_running:
+            self.set_toast("Update check already in progress...", 2.2)
+            return
+        self.persist()
+        if self.updater.start():
+            self.set_toast("Checking for updates on origin/main...", 4.0)
 
     def _compute_contextual_hint(self) -> tuple[str, tuple[int, int, int], tuple[int, int, int]] | None:
         """Return (label, text_rgb, bg_rgb) for the closest interactable object, or None."""
@@ -997,6 +1015,23 @@ class MesaUrsinaApp:
         dt = max(1e-4, min(0.05, utime.dt))
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
+
+        # Poll manually-triggered updater (never runs automatically)
+        upd_res = self.updater.poll_result()
+        if upd_res is not None:
+            self.set_toast(upd_res.message, 4.5)
+            if upd_res.should_restart:
+                self.persist()
+                self._pending_restart_timer = 0.65
+
+        if self._pending_restart_timer is not None:
+            self._pending_restart_timer -= dt
+            if self._pending_restart_timer <= 0.0:
+                self._pending_restart_timer = None
+                self.persist()
+                spawn_restarted_game(self.repo_dir)
+                application.quit()
+                return
 
         # Always regenerate ore deposits & wild herbs smoothly across overworld and tomb rooms
         tick_deposits(self.world_data.ore_deposits, dt)
