@@ -10,7 +10,7 @@ import numpy as np
 from ursina import AmbientLight, DirectionalLight, Entity, Mesh, Vec2, Vec3, color, scene
 from ursina.shaders import unlit_shader
 
-from world.overworld_data import biome_weights
+from world.overworld_data import BIOME_IDS, biome_weights
 
 
 @dataclass
@@ -88,6 +88,41 @@ _BIOME_MODS = {
         "fog": (0.92, 0.92, 0.96),
         "fog_range": (40.0, 128.0),
     },
+    "fen": {
+        "sky": (0.86, 0.96, 0.92),
+        "sun": (0.90, 0.98, 0.90),
+        "amb": (0.86, 0.96, 0.90),
+        "fog": (0.82, 0.94, 0.88),
+        "fog_range": (28.0, 96.0),
+    },
+    "badlands": {
+        "sky": (1.03, 0.99, 0.91),
+        "sun": (1.04, 0.98, 0.88),
+        "amb": (1.00, 0.96, 0.90),
+        "fog": (1.03, 0.96, 0.86),
+        "fog_range": (44.0, 142.0),
+    },
+    "coast": {
+        "sky": (0.94, 1.03, 1.06),
+        "sun": (1.00, 1.02, 0.98),
+        "amb": (0.96, 1.03, 1.06),
+        "fog": (0.92, 1.02, 1.06),
+        "fog_range": (46.0, 152.0),
+    },
+    "hollow": {
+        "sky": (0.84, 0.86, 1.04),
+        "sun": (0.88, 0.92, 1.04),
+        "amb": (0.84, 0.90, 1.06),
+        "fog": (0.80, 0.84, 1.04),
+        "fog_range": (32.0, 108.0),
+    },
+    "caldera": {
+        "sky": (1.00, 0.86, 0.82),
+        "sun": (1.06, 0.86, 0.76),
+        "amb": (0.96, 0.82, 0.80),
+        "fog": (0.96, 0.80, 0.76),
+        "fog_range": (34.0, 112.0),
+    },
 }
 
 
@@ -107,8 +142,9 @@ def sample_sky_state(
     w_taiga: float = 0.0,
     w_prairie: float = 0.0,
     w_dwarven: float = 0.0,
+    weights_by_biome: dict[str, float] | None = None,
 ) -> SkyState:
-    """Pure math sky & directional light interpolation blended smoothly over time AND biome weights."""
+    """Pure math sky & directional light interpolation blended smoothly over time AND all biome weights."""
     h = time_of_day % 24.0
     k0, k1 = _SKY_KEYS[0], _SKY_KEYS[-1]
     for i in range(len(_SKY_KEYS) - 1):
@@ -133,32 +169,33 @@ def sample_sky_state(
     star_a = k0[7] * (1.0 - t) + k1[7] * t
     night_amt = k0[8] * (1.0 - t) + k1[8] * t
 
-    # Normalize biome weights & compute smooth biome atmospheric modulation
-    wtot = w_mesa + w_valley + w_alpine + w_taiga + w_prairie + w_dwarven
-    if wtot <= 1e-6:
-        wm, wv, wa, wt, wp, wd = 1.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    if weights_by_biome is not None:
+        raw_w = {bid: float(weights_by_biome.get(bid, 0.0)) for bid in BIOME_IDS}
     else:
-        wm, wv, wa, wt, wp, wd = (
-            w_mesa / wtot,
-            w_valley / wtot,
-            w_alpine / wtot,
-            w_taiga / wtot,
-            w_prairie / wtot,
-            w_dwarven / wtot,
-        )
+        raw_w = {bid: 0.0 for bid in BIOME_IDS}
+        raw_w["mesa"] = w_mesa
+        raw_w["valley"] = w_valley
+        raw_w["alpine"] = w_alpine
+        raw_w["taiga"] = w_taiga
+        raw_w["prairie"] = w_prairie
+        raw_w["dwarven"] = w_dwarven
+
+    wtot = sum(raw_w.values())
+    if wtot <= 1e-6:
+        norm_w = {bid: (1.0 if bid == "mesa" else 0.0) for bid in BIOME_IDS}
+    else:
+        norm_w = {bid: v / wtot for bid, v in raw_w.items()}
 
     def bblend(field: str) -> tuple[float, float, float]:
-        mm = _BIOME_MODS["mesa"][field]
-        mv = _BIOME_MODS["valley"][field]
-        ma = _BIOME_MODS["alpine"][field]
-        mt = _BIOME_MODS["taiga"][field]
-        mp = _BIOME_MODS["prairie"][field]
-        md = _BIOME_MODS["dwarven"][field]
-        return (
-            mm[0] * wm + mv[0] * wv + ma[0] * wa + mt[0] * wt + mp[0] * wp + md[0] * wd,
-            mm[1] * wm + mv[1] * wv + ma[1] * wa + mt[1] * wt + mp[1] * wp + md[1] * wd,
-            mm[2] * wm + mv[2] * wv + ma[2] * wa + mt[2] * wt + mp[2] * wp + md[2] * wd,
-        )
+        r = g = b = 0.0
+        for bid, w in norm_w.items():
+            if w <= 1e-6:
+                continue
+            mod = _BIOME_MODS[bid][field]
+            r += mod[0] * w
+            g += mod[1] * w
+            b += mod[2] * w
+        return (r, g, b)
 
     sky_mod = bblend("sky")
     sun_mod = bblend("sun")
@@ -172,16 +209,9 @@ def sample_sky_state(
     amb_rgb = _mul3(amb_rgb, amb_mod, 1.0)
     fog_rgb = _mul3(fog_rgb, fog_mod, 255.0)
 
-    f0_m, f1_m = _BIOME_MODS["mesa"]["fog_range"]
-    f0_v, f1_v = _BIOME_MODS["valley"]["fog_range"]
-    f0_a, f1_a = _BIOME_MODS["alpine"]["fog_range"]
-    f0_t, f1_t = _BIOME_MODS["taiga"]["fog_range"]
-    f0_p, f1_p = _BIOME_MODS["prairie"]["fog_range"]
-    f0_d, f1_d = _BIOME_MODS["dwarven"]["fog_range"]
-    fog_range = (
-        f0_m * wm + f0_v * wv + f0_a * wa + f0_t * wt + f0_p * wp + f0_d * wd,
-        f1_m * wm + f1_v * wv + f1_a * wa + f1_t * wt + f1_p * wp + f1_d * wd,
-    )
+    f0 = sum(_BIOME_MODS[bid]["fog_range"][0] * w for bid, w in norm_w.items())
+    f1 = sum(_BIOME_MODS[bid]["fog_range"][1] * w for bid, w in norm_w.items())
+    fog_range = (f0, f1)
 
     if 5.5 <= h <= 19.2:
         day_t = (h - 6.0) / 12.0
@@ -244,13 +274,8 @@ class AtmosphereController:
     ) -> None:
         self._outdoor_enabled: bool = True
 
-        # Smoothly damped live biome weights so lighting glides organically (even across fast-travel!)
-        self._wm: float = 1.0
-        self._wv: float = 0.0
-        self._wa: float = 0.0
-        self._wt: float = 0.0
-        self._wp: float = 0.0
-        self._wd: float = 0.0
+        # Smoothly damped live biome weights so lighting glides organically across all 11 biomes
+        self._bweights: dict[str, float] = {bid: (1.0 if bid == "mesa" else 0.0) for bid in BIOME_IDS}
         self._weights_init: bool = False
 
         # Directional Sun/Moon with real-time shadow mapping.
@@ -448,39 +473,25 @@ class AtmosphereController:
 
     def update(self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016) -> SkyState:
         if not self._outdoor_enabled:
-            return sample_sky_state(time_of_day, self._wm, self._wv, self._wa, self._wt, self._wp, self._wd)
-        twm, twv, twa, twt, twp, twd = biome_weights(anchor_pos.x, anchor_pos.z)
+            return sample_sky_state(time_of_day, weights_by_biome=self._bweights)
+        ws = biome_weights(anchor_pos.x, anchor_pos.z)
         if not self._weights_init:
-            self._wm, self._wv, self._wa, self._wt, self._wp, self._wd = (
-                float(twm), float(twv), float(twa), float(twt), float(twp), float(twd),
-            )
+            for bid, val in zip(BIOME_IDS, ws):
+                self._bweights[bid] = float(val)
             self._weights_init = True
         else:
-            # Gentle temporal damping (~1.2s glide) makes lighting shifts feel silky & atmospheric
             k = 1.0 - math.exp(-1.8 * min(0.05, max(0.001, dt)))
-            self._wm += (float(twm) - self._wm) * k
-            self._wv += (float(twv) - self._wv) * k
-            self._wa += (float(twa) - self._wa) * k
-            self._wt += (float(twt) - self._wt) * k
-            self._wp += (float(twp) - self._wp) * k
-            self._wd += (float(twd) - self._wd) * k
+            for bid, val in zip(BIOME_IDS, ws):
+                self._bweights[bid] += (float(val) - self._bweights[bid]) * k
 
-        st = sample_sky_state(time_of_day, self._wm, self._wv, self._wa, self._wt, self._wp, self._wd)
+        st = sample_sky_state(time_of_day, weights_by_biome=self._bweights)
 
         self.sky_dome.position = anchor_pos
         self.star_pivot.position = anchor_pos
         self.sun_pivot.position = anchor_pos
 
         # Update sky dome vertex colors ONLY when time/biome visibly changes (avoids 60Hz Mesh.generate() stall!)
-        sky_key = (
-            int(round(time_of_day * 40.0)),
-            int(round(self._wm * 40.0)),
-            int(round(self._wv * 40.0)),
-            int(round(self._wa * 40.0)),
-            int(round(self._wt * 40.0)),
-            int(round(self._wp * 40.0)),
-            int(round(self._wd * 40.0)),
-        )
+        sky_key = (int(round(time_of_day * 40.0)),) + tuple(int(round(self._bweights[bid] * 40.0)) for bid in BIOME_IDS)
         if sky_key != self._last_sky_key:
             self._last_sky_key = sky_key
             z0, m0, h0 = st.zenith, st.mid_sky, st.horizon

@@ -2422,6 +2422,250 @@ class StoatVisual:
             self.tail_pivot.rotation_y = math.sin(time_s * 3.2 + m.home_z) * 8.0
 
 
+class FrogVisual:
+    """Small emerald-green Lantern Fen marsh frog that hops along the boggy banks."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        green = (78, 174, 82)
+        dark_g = (52, 128, 62)
+        belly = (182, 224, 134)
+        eye_gold = (248, 226, 92)
+        Entity(parent=self.body_pivot, model="cube", position=(0.0, 0.11, 0.0), scale=(0.24, 0.14, 0.28), color=color.rgb32(*green), shader=lit_with_shadows_shader)
+        Entity(parent=self.body_pivot, model="cube", position=(0.0, 0.06, 0.04), scale=(0.18, 0.07, 0.22), color=color.rgb32(*belly), shader=lit_with_shadows_shader)
+        Entity(parent=self.body_pivot, model="cube", position=(-0.14, 0.07, -0.08), scale=(0.08, 0.11, 0.16), color=color.rgb32(*dark_g), shader=lit_with_shadows_shader)
+        Entity(parent=self.body_pivot, model="cube", position=(0.14, 0.07, -0.08), scale=(0.08, 0.11, 0.16), color=color.rgb32(*dark_g), shader=lit_with_shadows_shader)
+        Entity(parent=self.body_pivot, model="cube", position=(-0.08, 0.20, 0.10), scale=(0.07, 0.07, 0.07), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+        Entity(parent=self.body_pivot, model="cube", position=(0.08, 0.20, 0.10), scale=(0.07, 0.07, 0.07), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+        in_view = ((m.x - px) ** 2 + (m.z - pz) ** 2) <= (42.0 * 42.0)
+        _set_enabled(self.root, in_view)
+        if not in_view:
+            return
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        spd = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        self.body_pivot.y = abs(math.sin(m.walk_phase * 1.4)) * 0.18 * spd if spd > 0.05 else 0.0
+
+
+class LizardVisual:
+    """Small, zippy Petrified Badlands lizard with terracotta stripes and long swishing tail."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        sand = (198, 134, 74)
+        stripe = (146, 78, 48)
+        Entity(parent=self.body_pivot, model="cube", position=(0.0, 0.08, 0.0), scale=(0.16, 0.10, 0.42), color=color.rgb32(*sand), shader=lit_with_shadows_shader)
+        Entity(parent=self.body_pivot, model="cube", position=(0.0, 0.11, 0.24), scale=(0.14, 0.09, 0.16), color=color.rgb32(*stripe), shader=lit_with_shadows_shader)
+        for lx, lz in ((-0.12, 0.14), (0.12, 0.14), (-0.12, -0.14), (0.12, -0.14)):
+            Entity(parent=self.body_pivot, model="cube", position=(lx, 0.04, lz), scale=(0.08, 0.05, 0.08), color=color.rgb32(*stripe), shader=lit_with_shadows_shader)
+        self.tail = Entity(parent=self.body_pivot, position=(0.0, 0.07, -0.22))
+        Entity(parent=self.tail, model="cube", position=(0.0, 0.0, -0.18), scale=(0.08, 0.06, 0.36), color=color.rgb32(*stripe), shader=lit_with_shadows_shader)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+        in_view = ((m.x - px) ** 2 + (m.z - pz) ** 2) <= (42.0 * 42.0)
+        _set_enabled(self.root, in_view)
+        if not in_view:
+            return
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        spd = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        self.tail.rotation_y = math.sin(m.walk_phase * 2.0) * 26.0 * spd
+
+
+class CrabVisual:
+    """Bright coral-red Coral Cove beach crab with raised pincers and eye stalks."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        red = (228, 78, 58)
+        dark_r = (176, 52, 40)
+        Entity(parent=self.body_pivot, model="cube", position=(0.0, 0.12, 0.0), scale=(0.34, 0.14, 0.24), color=color.rgb32(*red), shader=lit_with_shadows_shader)
+        self.claw_l = Entity(parent=self.body_pivot, model="cube", position=(-0.22, 0.18, 0.16), scale=(0.12, 0.11, 0.16), color=color.rgb32(*dark_r), shader=lit_with_shadows_shader)
+        self.claw_r = Entity(parent=self.body_pivot, model="cube", position=(0.22, 0.18, 0.16), scale=(0.12, 0.11, 0.16), color=color.rgb32(*dark_r), shader=lit_with_shadows_shader)
+        for side in (-1, 1):
+            for lz in (-0.08, 0.0, 0.08):
+                Entity(parent=self.body_pivot, model="cube", position=(side * 0.22, 0.05, lz), scale=(0.12, 0.05, 0.05), color=color.rgb32(*dark_r), shader=lit_with_shadows_shader)
+        Entity(parent=self.body_pivot, model="cube", position=(-0.09, 0.23, 0.10), scale=(0.04, 0.08, 0.04), color=color.rgb32(24, 24, 28), shader=unlit_shader, unlit=True)
+        Entity(parent=self.body_pivot, model="cube", position=(0.09, 0.23, 0.10), scale=(0.04, 0.08, 0.04), color=color.rgb32(24, 24, 28), shader=unlit_shader, unlit=True)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+        in_view = ((m.x - px) ** 2 + (m.z - pz) ** 2) <= (42.0 * 42.0)
+        _set_enabled(self.root, in_view)
+        if not in_view:
+            return
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        snip = math.sin(time_s * 5.0 + m.home_x) * 0.03
+        self.claw_l.y = 0.18 + snip
+        self.claw_r.y = 0.18 - snip
+
+
+class GlowMothVisual:
+    """Floating bioluminescent Will-o'-Wisp orb with rotating aura and orbiting spark motes."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.hover_h: float = float(getattr(monster, "hover_height", 1.35))
+        self.phase: float = (monster.home_x * 1.9 + monster.home_z * 1.3) % 6.28
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y + self.hover_h, monster.z))
+        is_v = bool(getattr(monster, "is_violet", False))
+        aura_rgb = (196, 112, 255) if is_v else (74, 242, 232)
+        core_rgb = (248, 224, 255) if is_v else (222, 255, 252)
+
+        # Bright luminous orb core
+        self.core = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.0, 0.0),
+            scale=(0.20, 0.20, 0.20),
+            rotation=(45, 45, 0),
+            color=color.rgb32(*core_rgb),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        # Translucent rotating diamond aura around the orb
+        self.aura = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.0, 0.0),
+            scale=(0.34, 0.34, 0.34),
+            rotation=(25, 45, 25),
+            color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 140),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        # Two tiny orbiting wisp sparks
+        self.spark_a = Entity(
+            parent=self.root,
+            model="cube",
+            scale=0.075,
+            color=color.rgb32(*core_rgb),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.spark_b = Entity(
+            parent=self.root,
+            model="cube",
+            scale=0.065,
+            color=color.rgb32(*aura_rgb),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+        in_view = ((m.x - px) ** 2 + (m.z - pz) ** 2) <= (48.0 * 48.0)
+        _set_enabled(self.root, in_view)
+        if not in_view:
+            return
+        bob = math.sin(time_s * 2.6 + self.phase) * 0.28
+        self.root.position = (m.x, m.y + self.hover_h + bob, m.z)
+        pulse = 1.0 + 0.14 * math.sin(time_s * 4.5 + self.phase)
+        self.core.scale = (0.20 * pulse, 0.20 * pulse, 0.20 * pulse)
+        self.core.rotation_y = time_s * 55.0
+        self.aura.rotation_y = -time_s * 40.0
+        self.aura.rotation_x = time_s * 28.0
+        a1 = time_s * 3.0 + self.phase
+        self.spark_a.position = (math.cos(a1) * 0.34, math.sin(a1 * 1.4) * 0.16, math.sin(a1) * 0.34)
+        self.spark_b.position = (math.cos(-a1 * 1.3 + 2.0) * 0.28, -0.18 + math.cos(a1) * 0.10, math.sin(-a1 * 1.3 + 2.0) * 0.28)
+
+
+class SnakeVisual:
+    """Simple crimson-red Lantern Fen snake with articulated slithering body segments."""
+
+    def __init__(self, monster: Monster, world_parent: Entity, ui_parent: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_parent, position=(monster.x, monster.y, monster.z))
+        red_main = (206, 44, 42)
+        red_dark = (154, 28, 30)
+        eye_gold = (252, 224, 88)
+
+        # Slightly wider blocky head + golden eyes + tiny dark tongue
+        self.head = Entity(parent=self.root, position=(0.0, 0.08, 0.34))
+        Entity(parent=self.head, model="cube", position=(0.0, 0.0, 0.0), scale=(0.18, 0.11, 0.22), color=color.rgb32(*red_main), shader=lit_with_shadows_shader)
+        Entity(parent=self.head, model="cube", position=(-0.07, 0.04, 0.06), scale=(0.04, 0.04, 0.04), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+        Entity(parent=self.head, model="cube", position=(0.07, 0.04, 0.06), scale=(0.04, 0.04, 0.04), color=color.rgb32(*eye_gold), shader=unlit_shader, unlit=True)
+        Entity(parent=self.head, model="cube", position=(0.0, -0.01, 0.14), scale=(0.04, 0.02, 0.09), color=color.rgb32(64, 18, 22), shader=unlit_shader, unlit=True)
+
+        # 5 tapering crimson body segments for smooth sinusoidal S-wave slithering
+        self.segments: list[Entity] = []
+        seg_specs = (
+            (0.14, 0.14, 0.10, 0.22, red_dark),
+            (-0.04, 0.13, 0.09, 0.22, red_main),
+            (-0.22, 0.11, 0.08, 0.22, red_dark),
+            (-0.38, 0.09, 0.07, 0.20, red_main),
+            (-0.54, 0.06, 0.06, 0.18, red_dark),
+        )
+        for sz, sw, sh, sl, srgb in seg_specs:
+            seg = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, sh * 0.5 + 0.02, sz),
+                scale=(sw, sh, sl),
+                color=color.rgb32(*srgb),
+                shader=lit_with_shadows_shader,
+            )
+            self.segments.append(seg)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed or not m.alive:
+            _set_enabled(self.root, False)
+            return
+        in_view = ((m.x - px) ** 2 + (m.z - pz) ** 2) <= (44.0 * 44.0)
+        _set_enabled(self.root, in_view)
+        if not in_view:
+            return
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        spd = min(1.0, math.hypot(m.vx, m.vz) / max(0.1, m.move_speed))
+        amp = 0.04 + 0.11 * spd
+        ph = m.walk_phase * 1.4 if spd > 0.05 else time_s * 2.2 + m.home_x
+        self.head.x = math.sin(ph) * amp * 0.45
+        for idx, seg in enumerate(self.segments):
+            wave = math.sin(ph - (idx + 1) * 0.85)
+            seg.x = wave * amp
+            seg.rotation_y = math.cos(ph - (idx + 1) * 0.85) * 18.0
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -2434,6 +2678,11 @@ MONSTER_VISUAL_BUILDERS = {
     "butterfly": ButterflyVisual,
     "squirrel": SquirrelVisual,
     "stoat": StoatVisual,
+    "frog": FrogVisual,
+    "lizard": LizardVisual,
+    "crab": CrabVisual,
+    "glow_moth": GlowMothVisual,
+    "snake": SnakeVisual,
     "loot_chest": LootChestVisual,
 }
 

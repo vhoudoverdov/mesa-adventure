@@ -17,17 +17,25 @@ from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
 from world.overworld_data import (
     ALPINE_CENTER,
+    BADLANDS_CENTER,
+    CALDERA_CENTER,
+    COAST_CENTER,
     DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
+    FEN_CENTER,
+    HOLLOW_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
     WATER_LEVEL_ALPINE,
+    WATER_LEVEL_COAST,
+    WATER_LEVEL_FEN,
     WATER_LEVEL_MESA,
     WATER_LEVEL_TAIGA,
     WATER_LEVEL_VALLEY,
     WorldData,
+    biome_weight_map,
     biome_weights,
     sample_terrain_height,
     sample_water_level,
@@ -216,23 +224,23 @@ class WorldScene:
             _batch_static_bucket(unlit_b, emissive=True)
 
     def _build_terrain_chunks(self) -> list[tuple[Entity, float, float]]:
-        """Build 5x5 flat-shaded terrain chunks across [-184, 184]^2 so distant biomes cull cleanly."""
+        """Build 6x6 flat-shaded terrain chunks across [-234, 234]^2 so all 11 biomes cull cleanly."""
         chunks: list[tuple[Entity, float, float]] = []
-        n_div = 5
-        span = 368.0 / n_div
-        sub_n = 32
+        n_div = 6
+        span = 468.0 / n_div
+        sub_n = 28
         for cz_i in range(n_div):
             for cx_i in range(n_div):
-                x0 = -184.0 + cx_i * span
+                x0 = -234.0 + cx_i * span
                 x1 = x0 + span
-                z0 = -184.0 + cz_i * span
+                z0 = -234.0 + cz_i * span
                 z1 = z0 + span
                 xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
                 zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                WM, WV, WA, WT, WP, WD = biome_weights(X, Z)
+                WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL = biome_weights(X, Z)
 
                 p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
                 p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
@@ -256,6 +264,11 @@ class WorldScene:
                 cell_wt = (0.25 * (WT[:-1, :-1] + WT[:-1, 1:] + WT[1:, :-1] + WT[1:, 1:])).reshape(-1)
                 cell_wp = (0.25 * (WP[:-1, :-1] + WP[:-1, 1:] + WP[1:, :-1] + WP[1:, 1:])).reshape(-1)
                 cell_wd = (0.25 * (WD[:-1, :-1] + WD[:-1, 1:] + WD[1:, :-1] + WD[1:, 1:])).reshape(-1)
+                cell_wfen = (0.25 * (WFEN[:-1, :-1] + WFEN[:-1, 1:] + WFEN[1:, :-1] + WFEN[1:, 1:])).reshape(-1)
+                cell_wbad = (0.25 * (WBAD[:-1, :-1] + WBAD[:-1, 1:] + WBAD[1:, :-1] + WBAD[1:, 1:])).reshape(-1)
+                cell_wcoa = (0.25 * (WCOA[:-1, :-1] + WCOA[:-1, 1:] + WCOA[1:, :-1] + WCOA[1:, 1:])).reshape(-1)
+                cell_whol = (0.25 * (WHOL[:-1, :-1] + WHOL[:-1, 1:] + WHOL[1:, :-1] + WHOL[1:, 1:])).reshape(-1)
+                cell_wcal = (0.25 * (WCAL[:-1, :-1] + WCAL[:-1, 1:] + WCAL[1:, :-1] + WCAL[1:, 1:])).reshape(-1)
                 cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
                 gi, gj = np.meshgrid(np.arange(sub_n - 1), np.arange(sub_n - 1))
@@ -267,6 +280,11 @@ class WorldScene:
                 wt = np.concatenate([cell_wt, cell_wt])
                 wp = np.concatenate([cell_wp, cell_wp])
                 wd = np.concatenate([cell_wd, cell_wd])
+                wfen = np.concatenate([cell_wfen, cell_wfen])
+                wbad = np.concatenate([cell_wbad, cell_wbad])
+                wcoa = np.concatenate([cell_wcoa, cell_wcoa])
+                whol = np.concatenate([cell_whol, cell_whol])
+                wcal = np.concatenate([cell_wcal, cell_wcal])
                 wy = np.concatenate([cell_wy, cell_wy])
                 par = np.concatenate([parity, parity])
 
@@ -315,6 +333,29 @@ class WorldScene:
                 c_dwa = np.where(steep[:, None], np.array([76.0, 80.0, 90.0]), c_dwa)
                 c_dwa = np.where((avg_y > 3.6)[:, None], np.array([156.0, 162.0, 172.0]), c_dwa)
 
+                # Lantern Fen: boggy dark peat & mossy marsh hummocks
+                c_fen_moss = np.where(par[:, None], np.array([58.0, 116.0, 76.0]), np.array([48.0, 98.0, 66.0]))
+                c_fen_peat = np.where(par[:, None], np.array([68.0, 76.0, 56.0]), np.array([56.0, 64.0, 48.0]))
+                c_fen = np.where(grass_patch[:, None], c_fen_moss, c_fen_peat)
+                c_fen = np.where(shore[:, None], np.array([64.0, 82.0, 58.0]), c_fen)
+
+                # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
+                c_bad = np.where(par[:, None], np.array([196.0, 174.0, 140.0]), np.array([180.0, 158.0, 126.0]))
+                c_bad = np.where(steep[:, None], np.array([142.0, 114.0, 92.0]), c_bad)
+
+                # Coral Cove: warm sunlit beach sand & coastal limestone dunes
+                c_coa = np.where(par[:, None], np.array([232.0, 212.0, 154.0]), np.array([218.0, 198.0, 142.0]))
+                c_coa = np.where(shore[:, None], np.array([212.0, 192.0, 134.0]), c_coa)
+
+                # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
+                c_hol_moss = np.where(par[:, None], np.array([68.0, 112.0, 118.0]), np.array([56.0, 96.0, 104.0]))
+                c_hol_viol = np.where(par[:, None], np.array([96.0, 78.0, 128.0]), np.array([82.0, 66.0, 112.0]))
+                c_hol = np.where(grass_patch[:, None], c_hol_viol, c_hol_moss)
+
+                # Obsidian Caldera: volcanic charcoal basalt, glowing ember cracks & dark obsidian
+                c_cal = np.where(par[:, None], np.array([48.0, 44.0, 54.0]), np.array([38.0, 34.0, 44.0]))
+                c_cal = np.where(steep[:, None], np.array([66.0, 44.0, 46.0]), c_cal)
+
                 tri_rgb = (
                     c_mesa * wm[:, None]
                     + c_val * wv[:, None]
@@ -322,6 +363,11 @@ class WorldScene:
                     + c_tai * wt[:, None]
                     + c_pra * wp[:, None]
                     + c_dwa * wd[:, None]
+                    + c_fen * wfen[:, None]
+                    + c_bad * wbad[:, None]
+                    + c_coa * wcoa[:, None]
+                    + c_hol * whol[:, None]
+                    + c_cal * wcal[:, None]
                 ) / 255.0
 
                 verts_flat = tris.reshape(-1, 3)
@@ -340,24 +386,24 @@ class WorldScene:
         return chunks
 
     def _build_water_chunks(self) -> list[tuple[Entity, float, float]]:
-        """Build spatially chunked translucent shimmering water meshes."""
+        """Build spatially chunked translucent shimmering water meshes across [-234, 234]."""
         chunks: list[tuple[Entity, float, float]] = []
-        n_div = 5
-        span = 368.0 / n_div
-        sub_n = 29
+        n_div = 6
+        span = 468.0 / n_div
+        sub_n = 27
         up_n = Vec3(0.0, 1.0, 0.0)
         for cz_i in range(n_div):
             for cx_i in range(n_div):
-                x0 = -184.0 + cx_i * span
+                x0 = -234.0 + cx_i * span
                 x1 = x0 + span
-                z0 = -184.0 + cz_i * span
+                z0 = -234.0 + cz_i * span
                 z1 = z0 + span
                 xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
                 zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                _, _, WA, WT, _, _ = biome_weights(X, Z)
+                _, _, WA, WT, _, _, WFEN, _, _, _, _ = biome_weights(X, Z)
                 WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
 
                 cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
@@ -1186,6 +1232,218 @@ class WorldScene:
             r_rgb = (96, 100, 110) if k % 3 == 0 else ((122, 116, 110) if k % 3 == 1 else (78, 82, 92))
             self._box((rx_d, ry_d + 0.16 * rsc, rz_d), (0.68 * rsc, 0.36 * rsc, 0.56 * rsc), r_rgb, rot_y=float(rng.uniform(0, 180)))
 
+        # =====================================================================
+        # 8. LANTERN FEN (NW: Boggy Cypress Marsh with Boardwalk & Glowing Lanterns)
+        # =====================================================================
+        fen_x, fen_z = FEN_CENTER
+        fen_by = WATER_LEVEL_FEN + 0.44
+        # Raised weathered wooden boardwalk spanning the central marsh channel
+        for k in range(15):
+            bx_f = fen_x - 5.25 + k * 0.75
+            self._box((bx_f, fen_by, fen_z), (0.64, 0.11, 2.15), (96, 74, 52))
+            if k % 3 == 0:
+                for side in (-1.02, 1.02):
+                    self._box((bx_f, fen_by - 0.38, fen_z + side), (0.16, 0.92, 0.16), (76, 58, 40))
+        # Glowing warm marsh lantern posts lining the boardwalk!
+        for lx_off, lz_off in ((-4.6, -1.1), (-1.4, 1.1), (1.8, -1.1), (4.8, 1.1)):
+            lpx, lpz = fen_x + lx_off, fen_z + lz_off
+            self._box((lpx, fen_by + 0.95, lpz), (0.16, 1.95, 0.16), (72, 56, 40))
+            self._box((lpx, fen_by + 1.88, lpz + (0.22 if lz_off < 0 else -0.22)), (0.14, 0.12, 0.44), (72, 56, 40))
+            self._box((lpx, fen_by + 1.62, lpz + (0.36 if lz_off < 0 else -0.36)), (0.32, 0.40, 0.32), (255, 214, 96), emissive=True)
+
+        # Cypress / weeping swamp trees with hanging moss curtains
+        for k in range(34):
+            cx_f = fen_x + float(rng.uniform(-34.0, 34.0))
+            cz_f = fen_z + float(rng.uniform(-32.0, 32.0))
+            if math.hypot(cx_f - fen_x, cz_f - fen_z) < 7.0:
+                continue
+            cy_f = float(sample_terrain_height(cx_f, cz_f))
+            sc = float(rng.uniform(0.85, 1.55))
+            # Buttressed cypress trunk
+            self._box((cx_f, cy_f + 1.45 * sc, cz_f), (0.58 * sc, 2.9 * sc, 0.58 * sc), (78, 62, 48))
+            self._box((cx_f, cy_f + 0.40 * sc, cz_f), (0.98 * sc, 0.80 * sc, 0.98 * sc), (68, 56, 44))
+            # Wide mossy swamp canopy + hanging Spanish moss strips
+            self._box((cx_f, cy_f + 3.0 * sc, cz_f), (2.7 * sc, 0.85 * sc, 2.7 * sc), (54, 108, 68))
+            self._box((cx_f, cy_f + 3.55 * sc, cz_f), (1.9 * sc, 0.60 * sc, 1.9 * sc), (68, 126, 78))
+            for mx_o, mz_o in ((-0.95, 0.75), (0.85, -0.85), (-0.75, -0.85)):
+                self._box((cx_f + mx_o * sc, cy_f + 2.15 * sc, cz_f + mz_o * sc), (0.16 * sc, 1.15 * sc, 0.16 * sc), (94, 148, 86))
+
+        # Floating lily pads & occasional marsh blossom on shallow bog water
+        for k in range(30):
+            lpx = fen_x + float(rng.uniform(-22.0, 22.0))
+            lpz = fen_z + float(rng.uniform(-24.0, 24.0))
+            if float(sample_terrain_height(lpx, lpz)) < WATER_LEVEL_FEN - 0.04:
+                self._box((lpx, WATER_LEVEL_FEN + 0.03, lpz), (0.72, 0.05, 0.72), (62, 148, 76), rot_y=float(rng.uniform(0, 180)))
+                if k % 3 == 0:
+                    self._box((lpx, WATER_LEVEL_FEN + 0.11, lpz), (0.22, 0.12, 0.22), (248, 178, 214), emissive=True)
+
+        # =====================================================================
+        # 9. PETRIFIED BADLANDS (West: Fossilized Forest & Steaming Geyser Basin)
+        # =====================================================================
+        bad_x, bad_z = BADLANDS_CENTER
+        # Steaming turquoise mineral geyser pool rim & steam puffs
+        gx_b, gz_b = bad_x - 3.0, bad_z + 2.0
+        gy_b = float(sample_terrain_height(gx_b, gz_b))
+        self._box((gx_b, gy_b + 0.18, gz_b), (5.4, 0.36, 5.0), (214, 198, 166))
+        self._box((gx_b, gy_b + 0.34, gz_b), (3.8, 0.18, 3.4), (72, 216, 224), emissive=True)
+        for si, (sx_o, sy_o, sz_o, ssc) in enumerate(((-0.6, 1.1, 0.3, 0.9), (0.4, 2.0, -0.4, 1.15), (0.0, 3.1, 0.1, 1.35))):
+            self._box((gx_b + sx_o, gy_b + sy_o, gz_b + sz_o), (ssc, ssc * 0.7, ssc), (226, 236, 242), rot_y=si * 32)
+
+        # Pale petrified tree stumps & fallen fossilized logs
+        for k in range(38):
+            px_b = bad_x + float(rng.uniform(-34.0, 34.0))
+            pz_b = bad_z + float(rng.uniform(-34.0, 34.0))
+            if math.hypot(px_b - gx_b, pz_b - gz_b) < 6.0:
+                continue
+            py_b = float(sample_terrain_height(px_b, pz_b))
+            sc = float(rng.uniform(0.75, 1.55))
+            if k % 3 == 0:
+                # Fallen petrified log
+                self._box((px_b, py_b + 0.28 * sc, pz_b), (0.58 * sc, 0.56 * sc, 2.4 * sc), (186, 174, 154), rot_y=float(rng.uniform(0, 180)))
+            else:
+                # Standing fossilized stump with pale stone rings
+                self._box((px_b, py_b + 0.72 * sc, pz_b), (0.76 * sc, 1.45 * sc, 0.76 * sc), (196, 186, 166))
+                self._box((px_b, py_b + 1.46 * sc, pz_b), (0.64 * sc, 0.14 * sc, 0.64 * sc), (162, 134, 114))
+
+        # Jagged badlands spires
+        for k in range(16):
+            sx_b = bad_x + float(rng.uniform(-38.0, 38.0))
+            sz_b = bad_z + float(rng.uniform(-38.0, 38.0))
+            if math.hypot(sx_b - bad_x, sz_b - bad_z) < 9.0:
+                continue
+            sy_b = float(sample_terrain_height(sx_b, sz_b))
+            h_s = float(rng.uniform(2.8, 5.8))
+            self._box((sx_b, sy_b + h_s * 0.5, sz_b), (1.8, h_s, 1.8), (168, 138, 108), rot_y=float(rng.uniform(0, 90)))
+            self._box((sx_b, sy_b + h_s + 0.6, sz_b), (1.0, 1.4, 1.0), (198, 174, 140), rot_y=float(rng.uniform(0, 90)))
+
+        # =====================================================================
+        # 10. CORAL COVE (South: Lighthouse, Fishing Pier, Shipwreck & Coral)
+        # =====================================================================
+        coa_x, coa_z = COAST_CENTER
+        # Red-and-white striped Coastal Lighthouse with glowing beacon!
+        lhx, lhz = coa_x + 4.0, coa_z + 2.5
+        lhy = float(sample_terrain_height(lhx, lhz))
+        self._box((lhx, lhy + 0.45, lhz), (3.0, 0.90, 3.0), (132, 136, 146))
+        for tier, (trgb, tw) in enumerate((((238, 240, 244), 2.2), ((216, 68, 58), 1.95), ((238, 240, 244), 1.7), ((216, 68, 58), 1.5))):
+            self._box((lhx, lhy + 1.55 + tier * 1.45, lhz), (tw, 1.45, tw), trgb)
+        self._box((lhx, lhy + 7.25, lhz), (1.9, 0.24, 1.9), (68, 76, 92))
+        self._box((lhx, lhy + 7.95, lhz), (1.15, 1.15, 1.15), (255, 236, 132), emissive=True)
+        self._box((lhx, lhy + 8.75, lhz), (1.45, 0.46, 1.45), (196, 56, 48))
+
+        # Wooden Fishing Pier jutting South into Coral Cove Bay
+        pier_y = WATER_LEVEL_COAST + 0.50
+        for k in range(15):
+            pz_p = coa_z - 0.4 - k * 0.75
+            self._box((coa_x + 4.0, pier_y, pz_p), (2.25, 0.12, 0.64), (148, 108, 68))
+            if k % 3 == 0:
+                for side in (-1.04, 1.04):
+                    self._box((coa_x + 4.0 + side, pier_y - 0.45, pz_p), (0.18, 1.15, 0.18), (112, 78, 48))
+
+        # Half-buried tilted wooden Shipwreck hull & snapped mast
+        swx, swz = coa_x - 10.5, coa_z - 3.5
+        swy = float(sample_terrain_height(swx, swz))
+        sw_p = Entity(parent=self._static_parent(swx, swz, emissive=False), position=(swx, swy + 0.25, swz), rotation=(8, 28, -14))
+        self._box((0.0, 0.65, 0.0), (2.6, 1.35, 5.4), (108, 74, 46), parent=sw_p)
+        self._box((0.0, 1.38, 0.0), (2.2, 0.16, 4.8), (132, 92, 58), parent=sw_p)
+        self._box((0.0, 2.85, -0.4), (0.28, 3.2, 0.28), (94, 64, 40), rot_z=12, parent=sw_p)
+        self._box((0.0, 3.45, -0.4), (2.2, 0.18, 0.18), (94, 64, 40), rot_y=18, parent=sw_p)
+
+        # Coastal sea stacks & vibrant coral clusters along the shore
+        coral_cols = ((246, 114, 128), (248, 168, 72), (178, 118, 242), (76, 214, 188))
+        for k in range(28):
+            cx_c = coa_x + float(rng.uniform(-32.0, 32.0))
+            cz_c = coa_z + float(rng.uniform(-22.0, 22.0))
+            if math.hypot(cx_c - lhx, cz_c - lhz) < 5.5 or math.hypot(cx_c - swx, cz_c - swz) < 5.5:
+                continue
+            cy_c = float(sample_terrain_height(cx_c, cz_c))
+            if k < 10:
+                # Coastal rock / sea stack
+                sc = float(rng.uniform(0.9, 2.1))
+                self._box((cx_c, cy_c + 0.65 * sc, cz_c), (1.5 * sc, 1.35 * sc, 1.3 * sc), (126, 132, 138), rot_y=float(rng.uniform(0, 180)))
+            else:
+                # Colorful coral cluster
+                cc = coral_cols[k % len(coral_cols)]
+                self._box((cx_c, cy_c + 0.28, cz_c), (0.48, 0.56, 0.48), cc, rot_y=float(rng.uniform(0, 180)))
+                self._box((cx_c + 0.26, cy_c + 0.20, cz_c - 0.18), (0.34, 0.40, 0.34), cc)
+
+        # =====================================================================
+        # 11. MUSHROOM HOLLOW (SE: Bioluminescent Giant Toadstools & Stone Circle)
+        # =====================================================================
+        hol_x, hol_z = HOLLOW_CENTER
+        # Ancient glowing Standing Stone Circle in the center of Mushroom Hollow
+        for si in range(6):
+            ang = si * (math.pi / 3.0)
+            sx_h = hol_x + math.cos(ang) * 5.6
+            sz_h = hol_z + math.sin(ang) * 5.6
+            sy_h = float(sample_terrain_height(sx_h, sz_h))
+            self._box((sx_h, sy_h + 1.35, sz_h), (0.78, 2.75, 0.56), (78, 86, 108), rot_y=math.degrees(-ang))
+            self._box((sx_h, sy_h + 1.65, sz_h), (0.82, 0.36, 0.60), (88, 242, 232), rot_y=math.degrees(-ang), emissive=True)
+
+        # Giant Bioluminescent Toadstools (teal, violet & magenta spotted caps!)
+        cap_palettes = (
+            ((68, 212, 216), (174, 252, 250)),
+            ((162, 92, 236), (236, 188, 255)),
+            ((224, 88, 174), (255, 198, 234)),
+        )
+        for k in range(34):
+            mx_h = hol_x + float(rng.uniform(-36.0, 36.0))
+            mz_h = hol_z + float(rng.uniform(-34.0, 34.0))
+            if math.hypot(mx_h - hol_x, mz_h - hol_z) < 7.2:
+                continue
+            my_h = float(sample_terrain_height(mx_h, mz_h))
+            sc = float(rng.uniform(0.85, 1.95))
+            cap_rgb, spot_rgb = cap_palettes[k % len(cap_palettes)]
+            # Pale cream stalk
+            self._box((mx_h, my_h + 1.15 * sc, mz_h), (0.58 * sc, 2.35 * sc, 0.58 * sc), (222, 216, 206))
+            # Wide mushroom cap + glowing bioluminescent spots
+            self._box((mx_h, my_h + 2.35 * sc, mz_h), (2.45 * sc, 0.58 * sc, 2.45 * sc), cap_rgb)
+            self._box((mx_h, my_h + 2.74 * sc, mz_h), (1.75 * sc, 0.38 * sc, 1.75 * sc), cap_rgb)
+            self._box((mx_h + 0.55 * sc, my_h + 2.66 * sc, mz_h + 0.40 * sc), (0.36 * sc, 0.14 * sc, 0.36 * sc), spot_rgb, emissive=True)
+            self._box((mx_h - 0.48 * sc, my_h + 2.66 * sc, mz_h - 0.36 * sc), (0.32 * sc, 0.14 * sc, 0.32 * sc), spot_rgb, emissive=True)
+
+        # Small glowing ground mushroom clusters
+        for k in range(36):
+            gx_h = hol_x + float(rng.uniform(-34.0, 34.0))
+            gz_h = hol_z + float(rng.uniform(-32.0, 32.0))
+            gy_h = float(sample_terrain_height(gx_h, gz_h))
+            cap_rgb = (84, 242, 232) if k % 2 == 0 else (206, 118, 255)
+            self._box((gx_h, gy_h + 0.16, gz_h), (0.14, 0.30, 0.14), (218, 214, 206))
+            self._box((gx_h, gy_h + 0.34, gz_h), (0.38, 0.16, 0.38), cap_rgb, emissive=True)
+
+        # =====================================================================
+        # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures & Forge)
+        # =====================================================================
+        cal_x, cal_z = CALDERA_CENTER
+        # Emberforge Caldera Ruins (ancient volcanic dwarven forge hearth & obsidian anvil)
+        efx, efz = cal_x - 4.0, cal_z - 4.0
+        efy = float(sample_terrain_height(efx, efz))
+        self._box((efx, efy + 0.25, efz), (5.8, 0.50, 5.8), (44, 40, 50))
+        self._box((efx, efy + 1.35, efz - 1.8), (3.8, 2.2, 1.4), (58, 52, 66))
+        self._box((efx, efy + 1.05, efz - 1.05), (2.2, 1.1, 0.45), (255, 116, 36), emissive=True)
+        self._box((efx, efy + 0.92, efz + 1.0), (1.15, 0.85, 0.72), (34, 34, 42))  # Obsidian Anvil
+
+        # Jagged volcanic obsidian crystal spires & dark basalt boulders
+        for k in range(28):
+            ox_c = cal_x + float(rng.uniform(-38.0, 36.0))
+            oz_c = cal_z + float(rng.uniform(-38.0, 36.0))
+            if math.hypot(ox_c - efx, oz_c - efz) < 7.0:
+                continue
+            oy_c = float(sample_terrain_height(ox_c, oz_c))
+            sc = float(rng.uniform(0.9, 2.2))
+            self._box((ox_c, oy_c + 1.35 * sc, oz_c), (0.85 * sc, 2.75 * sc, 0.85 * sc), (34, 28, 46), rot_y=float(rng.uniform(0, 180)))
+            self._box((ox_c + 0.35 * sc, oy_c + 0.75 * sc, oz_c - 0.25 * sc), (0.56 * sc, 1.55 * sc, 0.56 * sc), (54, 40, 74))
+
+        # Glowing molten magma cracks / fissures embedded in the basalt floor!
+        for k in range(22):
+            fx_c = cal_x + float(rng.uniform(-34.0, 34.0))
+            fz_c = cal_z + float(rng.uniform(-34.0, 34.0))
+            if math.hypot(fx_c - efx, fz_c - efz) < 5.5:
+                continue
+            fy_c = float(sample_terrain_height(fx_c, fz_c))
+            rot_f = float(rng.uniform(0, 180))
+            self._box((fx_c, fy_c + 0.05, fz_c), (0.62, 0.08, 3.2), (248, 92, 28), rot_y=rot_f, emissive=True)
+            self._box((fx_c, fy_c + 0.09, fz_c), (0.26, 0.06, 2.6), (255, 206, 68), rot_y=rot_f, emissive=True)
+
         # Build all pre-existing world campfires registered in WorldData
         for idx, (fx, fy, fz) in enumerate(self.data.campfires):
             self._add_campfire(fx, fy, fz, phase=idx * 2.1)
@@ -1378,8 +1636,8 @@ class WorldScene:
                 under_batch.color = bot_c
 
         # 6. Enable & animate Snowflakes ONLY when in snowy biomes (Alpine Peaks or Boreal Taiga!)
-        _, _, wa_p, wt_p, _, _ = biome_weights(px, pz)
-        in_snow = (float(wa_p) + float(wt_p)) > 0.35
+        bmap = biome_weight_map(px, pz)
+        in_snow = (float(bmap["alpine"]) + float(bmap["taiga"])) > 0.35
         _set_enabled(self._snow_root, in_snow)
         if in_snow:
             self._snow_root.position = (px, 0.0, pz)

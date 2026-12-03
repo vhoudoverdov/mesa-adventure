@@ -13,8 +13,13 @@ from assets.professions.core import PlayerProfile
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
     ALPINE_CENTER,
+    BADLANDS_CENTER,
     BIOME_DISPLAY_NAMES,
+    CALDERA_CENTER,
+    COAST_CENTER,
     DWARVEN_CENTER,
+    FEN_CENTER,
+    HOLLOW_CENTER,
     MESA_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
@@ -621,14 +626,19 @@ class FullMapOverlay:
             )
         )
 
-        # Biome region markers (Dwarven Mountains spans ~2x Mesa size!)
+        # Biome region markers across all 11 connected zones!
         for bname, (bx, bz), bcol, bsc in (
-            ("RED-ROCK MESA", MESA_CENTER, (224, 118, 76), (0.14, 0.12)),
-            ("DWARVEN MOUNTAINS", DWARVEN_CENTER, (154, 160, 174), (0.20, 0.17)),
-            ("GOLDEN PRAIRIE", PRAIRIE_CENTER, (226, 202, 92), (0.15, 0.13)),
-            ("EMERALD VALLEY", VALLEY_CENTER, (74, 186, 108), (0.14, 0.12)),
-            ("ALPINE PEAKS", ALPINE_CENTER, (168, 218, 252), (0.14, 0.12)),
-            ("BOREAL TAIGA", TAIGA_CENTER, (132, 198, 212), (0.14, 0.12)),
+            ("RED-ROCK MESA", MESA_CENTER, (224, 118, 76), (0.11, 0.10)),
+            ("DWARVEN MTNS", DWARVEN_CENTER, (154, 160, 174), (0.16, 0.14)),
+            ("GOLDEN PRAIRIE", PRAIRIE_CENTER, (226, 202, 92), (0.12, 0.10)),
+            ("EMERALD VALLEY", VALLEY_CENTER, (74, 186, 108), (0.12, 0.10)),
+            ("ALPINE PEAKS", ALPINE_CENTER, (168, 218, 252), (0.12, 0.10)),
+            ("BOREAL TAIGA", TAIGA_CENTER, (132, 198, 212), (0.12, 0.10)),
+            ("LANTERN FEN", FEN_CENTER, (86, 164, 108), (0.12, 0.10)),
+            ("PETRIFIED BADLANDS", BADLANDS_CENTER, (206, 184, 146), (0.12, 0.10)),
+            ("CORAL COVE", COAST_CENTER, (84, 212, 218), (0.12, 0.10)),
+            ("MUSHROOM HOLLOW", HOLLOW_CENTER, (186, 128, 242), (0.12, 0.10)),
+            ("OBSIDIAN CALDERA", CALDERA_CENTER, (238, 108, 62), (0.12, 0.10)),
         ):
             mx, my = w2m(bx, bz)
             self._content_entities.append(
@@ -639,7 +649,7 @@ class FullMapOverlay:
             )
             self._content_entities.append(
                 _ui_layer(
-                    Text(parent=self._content_holder, text=bname, origin=(0, 0), position=(mx, my - bsc[1] * 0.36), scale=0.45, color=color.rgb32(*bcol), use_tags=False),
+                    Text(parent=self._content_holder, text=bname, origin=(0, 0), position=(mx, my - bsc[1] * 0.36), scale=0.40, color=color.rgb32(*bcol), use_tags=False),
                     58,
                 )
             )
@@ -705,7 +715,7 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
 
     h = sample_terrain_height(gx, gz)
     w = sample_water_level(gx, gz)
-    wm, wv, wa, wt, wp, wd = biome_weights(gx, gz)
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal = biome_weights(gx, gz)
 
     # Rich, readable biome map colors with subtle elevation relief shading
     shade = np.clip(0.84 + h * 0.028, 0.72, 1.20)
@@ -717,9 +727,9 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
     tai_r = np.where(tai_patch, 64.0, 210.0)
     tai_g = np.where(tai_patch, 124.0, 224.0)
     tai_b = np.where(tai_patch, 80.0, 234.0)
-    r = (wm * 212.0 + wv * 76.0 + wa * 204.0 + wt * tai_r + wp * 196.0 + wd * 124.0) * shade
-    g = (wm * 116.0 + wv * 164.0 + wa * 222.0 + wt * tai_g + wp * 184.0 + wd * 126.0) * shade
-    b = (wm * 72.0 + wv * 86.0 + wa * 242.0 + wt * tai_b + wp * 88.0 + wd * 136.0) * shade
+    r = (wm * 212.0 + wv * 76.0 + wa * 204.0 + wt * tai_r + wp * 196.0 + wd * 124.0 + wfen * 66.0 + wbad * 192.0 + wcoa * 224.0 + whol * 96.0 + wcal * 54.0) * shade
+    g = (wm * 116.0 + wv * 164.0 + wa * 222.0 + wt * tai_g + wp * 184.0 + wd * 126.0 + wfen * 108.0 + wbad * 170.0 + wcoa * 204.0 + whol * 102.0 + wcal * 44.0) * shade
+    b = (wm * 72.0 + wv * 86.0 + wa * 242.0 + wt * tai_b + wp * 88.0 + wd * 136.0 + wfen * 72.0 + wbad * 136.0 + wcoa * 148.0 + whol * 146.0 + wcal * 58.0) * shade
 
     # Crisp shoreline sand rim & bright turquoise rivers/lakes
     in_water = h < (w - 0.04)

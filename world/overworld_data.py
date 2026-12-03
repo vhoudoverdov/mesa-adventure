@@ -20,24 +20,45 @@ from assets.monsters import Monster, spawn_monster
 from assets.professions.mining import OreDeposit
 
 
-WORLD_BOUND = 180.0
+WORLD_BOUND = 230.0
 WATER_LEVEL_MESA = -0.88
 WATER_LEVEL_PRAIRIE = -0.52
 WATER_LEVEL_VALLEY = -0.38
 WATER_LEVEL_ALPINE = -0.35
 WATER_LEVEL_TAIGA = -0.36
 WATER_LEVEL_DWARVEN = -1.15
+WATER_LEVEL_FEN = -0.18
+WATER_LEVEL_BADLANDS = -0.95
+WATER_LEVEL_COAST = -0.22
+WATER_LEVEL_HOLLOW = -0.58
+WATER_LEVEL_CALDERA = -1.25
 
-# Biome anchor centers:
-# - Red-Rock Mesa sits near the center-SW, extending SW into the expansive Dwarven Mountains
-#   (leaving outer SW/W/S space for future zones), and separated from the three cooler
-#   northern/eastern biomes (Emerald Valley, Alpine Peaks, Boreal Taiga) by the Golden Prairie!
+# 11 Connected Overworld Biome Anchor Centers:
 MESA_CENTER = (0.0, 2.0)
 PRAIRIE_CENTER = (42.0, 52.0)
 VALLEY_CENTER = (-8.0, 124.0)
 ALPINE_CENTER = (118.0, 108.0)
 TAIGA_CENTER = (126.0, 18.0)
 DWARVEN_CENTER = (-76.0, -72.0)
+FEN_CENTER = (-118.0, 114.0)
+BADLANDS_CENTER = (-126.0, 8.0)
+COAST_CENTER = (12.0, -118.0)
+HOLLOW_CENTER = (122.0, -104.0)
+CALDERA_CENTER = (-164.0, -158.0)
+
+BIOME_IDS: tuple[str, ...] = (
+    "mesa",
+    "valley",
+    "alpine",
+    "taiga",
+    "prairie",
+    "dwarven",
+    "fen",
+    "badlands",
+    "coast",
+    "hollow",
+    "caldera",
+)
 
 
 @dataclass(frozen=True)
@@ -140,6 +161,51 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
         facing_deg=-145.0,
         cam_yaw_deg=-145.0,
     ),
+    "fen": FastTravelSpot(
+        key="7",
+        biome_id="fen",
+        label="Lantern Fen",
+        x=FEN_CENTER[0] - 4.0,
+        z=FEN_CENTER[1] - 2.0,
+        facing_deg=70.0,
+        cam_yaw_deg=70.0,
+    ),
+    "badlands": FastTravelSpot(
+        key="8",
+        biome_id="badlands",
+        label="Petrified Badlands",
+        x=BADLANDS_CENTER[0] + 6.0,
+        z=BADLANDS_CENTER[1] - 7.0,
+        facing_deg=-35.0,
+        cam_yaw_deg=-35.0,
+    ),
+    "coast": FastTravelSpot(
+        key="9",
+        biome_id="coast",
+        label="Coral Cove",
+        x=COAST_CENTER[0] - 5.0,
+        z=COAST_CENTER[1] + 10.0,
+        facing_deg=155.0,
+        cam_yaw_deg=155.0,
+    ),
+    "hollow": FastTravelSpot(
+        key="0",
+        biome_id="hollow",
+        label="Mushroom Hollow",
+        x=HOLLOW_CENTER[0] - 6.0,
+        z=HOLLOW_CENTER[1] + 8.0,
+        facing_deg=140.0,
+        cam_yaw_deg=140.0,
+    ),
+    "caldera": FastTravelSpot(
+        key="o",
+        biome_id="caldera",
+        label="Obsidian Caldera",
+        x=CALDERA_CENTER[0] + 8.0,
+        z=CALDERA_CENTER[1] + 8.0,
+        facing_deg=-135.0,
+        cam_yaw_deg=-135.0,
+    ),
 }
 
 BIOME_DISPLAY_NAMES: dict[str, str] = {
@@ -149,6 +215,11 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "alpine": "ALPINE PEAKS",
     "taiga": "BOREAL TAIGA",
     "dwarven": "DWARVEN MOUNTAINS",
+    "fen": "LANTERN FEN",
+    "badlands": "PETRIFIED BADLANDS",
+    "coast": "CORAL COVE",
+    "hollow": "MUSHROOM HOLLOW",
+    "caldera": "OBSIDIAN CALDERA",
     "tomb": "SUNKEN SUN TOMB",
     "echoing_caverns": "ECHOING CAVERNS",
 }
@@ -165,44 +236,38 @@ CAVERNS_RETURN_SPAWN = (DWARVEN_CENTER[0] - 5.2, DWARVEN_CENTER[1] + 0.5, 36.0)
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
-    """Smooth, wide-radius continuous biome weights (w_mesa, w_valley, w_alpine, w_taiga, w_prairie, w_dwarven) summing to 1."""
-    mx, mz = MESA_CENTER
-    vx, vz = VALLEY_CENTER
-    ax, az = ALPINE_CENTER
-    tx, tz = TAIGA_CENTER
-    px, pz = PRAIRIE_CENTER
-    dx, dz = DWARVEN_CENTER
+    """Smooth, wide-radius continuous biome weights across all 11 connected overworld biomes summing to 1."""
+    specs = (
+        (MESA_CENTER, 42.0, 42.0, 2.15),
+        (VALLEY_CENTER, 52.0, 50.0, 2.15),
+        (ALPINE_CENTER, 50.0, 50.0, 2.15),
+        (TAIGA_CENTER, 52.0, 52.0, 2.15),
+        (PRAIRIE_CENTER, 56.0, 54.0, 2.00),
+        (DWARVEN_CENTER, 62.0, 60.0, 1.95),
+        (FEN_CENTER, 52.0, 52.0, 2.05),
+        (BADLANDS_CENTER, 52.0, 52.0, 2.05),
+        (COAST_CENTER, 54.0, 52.0, 2.05),
+        (HOLLOW_CENTER, 54.0, 52.0, 2.05),
+        (CALDERA_CENTER, 54.0, 54.0, 2.05),
+    )
+    exps = [
+        np.exp(-decay * (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2))
+        for (cx, cz), rx, rz, decay in specs
+    ]
+    tot = sum(exps) + 1e-8
+    return tuple(e / tot for e in exps)
 
-    # Wide radii create smooth scenic transitions; Dwarven Mountains spans ~2x the area of Mesa to the SW!
-    d_mesa = ((x - mx) / 42.0) ** 2 + ((z - mz) / 42.0) ** 2
-    d_valley = ((x - vx) / 52.0) ** 2 + ((z - vz) / 50.0) ** 2
-    d_alpine = ((x - ax) / 50.0) ** 2 + ((z - az) / 50.0) ** 2
-    d_taiga = ((x - tx) / 52.0) ** 2 + ((z - tz) / 52.0) ** 2
-    d_prairie = ((x - px) / 56.0) ** 2 + ((z - pz) / 54.0) ** 2
-    d_dwarven = ((x - dx) / 62.0) ** 2 + ((z - dz) / 60.0) ** 2
 
-    e_m = np.exp(-2.15 * d_mesa)
-    e_v = np.exp(-2.15 * d_valley)
-    e_a = np.exp(-2.15 * d_alpine)
-    e_t = np.exp(-2.15 * d_taiga)
-    e_p = np.exp(-2.00 * d_prairie)
-    e_d = np.exp(-1.95 * d_dwarven)
-    tot = e_m + e_v + e_a + e_t + e_p + e_d + 1e-8
-    return e_m / tot, e_v / tot, e_a / tot, e_t / tot, e_p / tot, e_d / tot
+def biome_weight_map(x: np.ndarray | float, z: np.ndarray | float) -> dict[str, np.ndarray | float]:
+    """Return a dict mapping each biome_id in `BIOME_IDS` to its smooth weight at `(x, z)`."""
+    ws = biome_weights(x, z)
+    return dict(zip(BIOME_IDS, ws))
 
 
 def dominant_biome(x: float, z: float) -> str:
-    wm, wv, wa, wt, wp, wd = biome_weights(x, z)
-    best = max(
-        (wm, "mesa"),
-        (wv, "valley"),
-        (wa, "alpine"),
-        (wt, "taiga"),
-        (wp, "prairie"),
-        (wd, "dwarven"),
-        key=lambda pair: pair[0],
-    )
-    return best[1]
+    ws = biome_weights(x, z)
+    best_i = max(range(len(BIOME_IDS)), key=lambda i: float(ws[i]))
+    return BIOME_IDS[best_i]
 
 
 def _mesa_height(x, z):
@@ -296,9 +361,79 @@ def _dwarven_height(x, z):
     return np.round(raw / 0.44) * 0.44
 
 
+def _fen_height(x, z):
+    """Low boggy cypress marsh (Lantern Fen) with winding shallow channels and mossy hummocks."""
+    fx, fz = FEN_CENTER
+    lx = x - fx
+    lz = z - fz
+    # Shallow meandering marsh channel running N-S through the center (crossed by wooden boardwalk!)
+    chan = -0.92 * np.exp(-(((lx - 1.5 * np.sin(lz * 0.14)) / 3.4) ** 2))
+    hummocks = (
+        0.48 * np.sin(lx * 0.17 + 0.3) * np.cos(lz * 0.16 - 0.5)
+        + 0.24 * np.cos(lx * 0.34 - lz * 0.29)
+    )
+    return chan + hummocks + 0.28
+
+
+def _badlands_height(x, z):
+    """Arid fossilized badlands with stepped pale-stone mesas and steaming geyser basins."""
+    bx, bz = BADLANDS_CENTER
+    lx = x - bx
+    lz = z - bz
+    geyser_d2 = ((lx + 3.0) / 4.2) ** 2 + ((lz - 2.0) / 3.8) ** 2
+    pool = -1.35 * np.exp(-geyser_d2)
+    steppes = (
+        0.95 * np.sin(lx * 0.13 - 0.4) * np.cos(lz * 0.12 + 0.6)
+        + 0.42 * np.cos(lx * 0.28 + 0.3) * np.sin(lz * 0.26 - 0.2)
+    )
+    raw = steppes + pool + 0.62
+    return np.round(raw / 0.40) * 0.40
+
+
+def _coast_height(x, z):
+    """Coral Cove: sandy dunes sloping south into a turquoise bay and shallow tidepools."""
+    cx, cz = COAST_CENTER
+    lx = x - cx
+    lz = z - cz
+    # North side (+lz) is warm sandy beach; south side (-lz) slopes smoothly into the coastal bay!
+    beach_slope = 0.85 * np.tanh((lz + 4.0) * 0.11)
+    dunes = (
+        0.38 * np.sin(lx * 0.12 + 0.5) * np.cos(lz * 0.11)
+        + 0.18 * np.sin(lx * 0.26 - lz * 0.22)
+    )
+    return beach_slope + dunes + 0.18
+
+
+def _hollow_height(x, z):
+    """Mushroom Hollow: undulating twilight moorland hills dotted with giant glowing toadstools."""
+    hx, hz = HOLLOW_CENTER
+    lx = x - hx
+    lz = z - hz
+    swells = (
+        0.82 * np.sin(lx * 0.12 - 0.2) * np.cos(lz * 0.12 + 0.4)
+        + 0.38 * np.cos(lx * 0.24 + 0.9) * np.sin(lz * 0.22 - 0.6)
+    )
+    return swells + 0.42
+
+
+def _caldera_height(x, z):
+    """Obsidian Caldera: stepped volcanic basalt terraces with a dramatic outer crater rim."""
+    cx, cz = CALDERA_CENTER
+    lx = x - cx
+    lz = z - cz
+    r = np.hypot(lx, lz)
+    rim = np.maximum(0.0, (r - 22.0) * 0.18) * (0.72 + 0.38 * np.cos(lx * 0.16 - lz * 0.14) ** 2)
+    basalt = (
+        0.78 * np.sin(lx * 0.14 + 0.7) * np.cos(lz * 0.14 - 0.4)
+        + 0.34 * np.cos(lx * 0.29 - 0.3) * np.sin(lz * 0.27 + 0.5)
+    )
+    raw = basalt + rim + 0.82
+    return np.round(raw / 0.46) * 0.46
+
+
 def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
-    """Vectorized continuous terrain elevation across all six connected biomes and borderlands."""
-    wm, wv, wa, wt, wp, wd = biome_weights(x, z)
+    """Vectorized continuous terrain elevation across all 11 connected biomes and borderlands."""
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal = biome_weights(x, z)
     return (
         wm * _mesa_height(x, z)
         + wv * _valley_height(x, z)
@@ -306,11 +441,16 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
         + wt * _taiga_height(x, z)
         + wp * _prairie_height(x, z)
         + wd * _dwarven_height(x, z)
+        + wfen * _fen_height(x, z)
+        + wbad * _badlands_height(x, z)
+        + wcoa * _coast_height(x, z)
+        + whol * _hollow_height(x, z)
+        + wcal * _caldera_height(x, z)
     )
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
-    wm, wv, wa, wt, wp, wd = biome_weights(x, z)
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal = biome_weights(x, z)
     return (
         wm * WATER_LEVEL_MESA
         + wv * WATER_LEVEL_VALLEY
@@ -318,6 +458,11 @@ def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
         + wt * WATER_LEVEL_TAIGA
         + wp * WATER_LEVEL_PRAIRIE
         + wd * WATER_LEVEL_DWARVEN
+        + wfen * WATER_LEVEL_FEN
+        + wbad * WATER_LEVEL_BADLANDS
+        + wcoa * WATER_LEVEL_COAST
+        + whol * WATER_LEVEL_HOLLOW
+        + wcal * WATER_LEVEL_CALDERA
     )
 
 
@@ -446,6 +591,34 @@ class WorldData:
         self.landmarks.append(Landmark("dwarven_minehead", "Ironpeak Minehead", "dwarven", dx - 8.5, dz - 3.5, 5.2))
         self.landmarks.append(Landmark("dwarven_rail_yard", "Dwarven Rail Yard", "dwarven", dx + 10.0, dz - 6.5, 4.8))
 
+        # 3e. LANTERN FEN (NW: boggy cypress marsh with raised wooden boardwalk & glowing marsh lanterns)
+        fen_x, fen_z = FEN_CENTER
+        fen_deck_y = WATER_LEVEL_FEN + 0.44
+        self.bridges.append(BridgeDeck(fen_x, fen_z, half_x=5.6, half_z=1.15, base_y=fen_deck_y, curve_amp=0.06))
+        self.landmarks.append(Landmark("fen_boardwalk", "Lantern Fen Boardwalk", "fen", fen_x, fen_z, 5.0))
+
+        # 3f. PETRIFIED BADLANDS (West: fossilized forest & steaming geyser basin)
+        bad_x, bad_z = BADLANDS_CENTER
+        self.landmarks.append(Landmark("badlands_geyser", "Steaming Geyser Basin", "badlands", bad_x - 3.0, bad_z + 2.0, 5.0))
+
+        # 3g. CORAL COVE (South: turquoise coastal bay, Wooden Lighthouse & Pier, half-buried Shipwreck)
+        coa_x, coa_z = COAST_CENTER
+        pier_y = WATER_LEVEL_COAST + 0.50
+        self.bridges.append(BridgeDeck(coa_x + 4.0, coa_z - 5.5, half_x=1.2, half_z=5.6, base_y=pier_y, curve_amp=0.0, axis="z"))
+        self.colliders.append(CircleCollider(coa_x + 4.0, coa_z + 2.5, 1.55))  # Lighthouse base
+        self.colliders.append(CircleCollider(coa_x - 10.5, coa_z - 3.5, 2.2))  # Shipwreck hull
+        self.landmarks.append(Landmark("coast_lighthouse", "Coral Cove Lighthouse", "coast", coa_x + 4.0, coa_z + 2.5, 5.2))
+        self.landmarks.append(Landmark("coast_shipwreck", "Sunken Schooner Wreck", "coast", coa_x - 10.5, coa_z - 3.5, 4.8))
+
+        # 3h. MUSHROOM HOLLOW (SE: bioluminescent twilight mushroom steppe & standing stone ring)
+        hol_x, hol_z = HOLLOW_CENTER
+        self.landmarks.append(Landmark("hollow_grove", "Bioluminescent Toadstool Ring", "hollow", hol_x, hol_z, 5.5))
+
+        # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Ancient Forge)
+        cal_x, cal_z = CALDERA_CENTER
+        self.colliders.append(CircleCollider(cal_x - 4.0, cal_z - 4.0, 2.0))
+        self.landmarks.append(Landmark("caldera_forge", "Emberforge Caldera Ruins", "caldera", cal_x - 4.0, cal_z - 4.0, 5.5))
+
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         overworld_nodes = [
             # Red-Rock Mesa (near spawn, arch, camp & tomb approach)
@@ -475,6 +648,14 @@ class WorldData:
             ("dwarven_copper_2", "copper", "dwarven", dx + 22.0, dz + 16.5, 1.10, -12.0),
             ("dwarven_sunstone_1", "sunstone", "dwarven", dx - 22.0, dz - 20.5, 1.18, 64.0),
             ("dwarven_amethyst_2", "amethyst", "dwarven", dx + 6.0, dz - 24.0, 1.12, -35.0),
+            # Petrified Badlands (mineralized quartz & silver outcrops)
+            ("badlands_quartz_1", "quartz", "badlands", bad_x + 5.5, bad_z - 2.0, 1.12, 22.0),
+            ("badlands_silver_1", "silver", "badlands", bad_x - 9.5, bad_z - 6.5, 1.10, -30.0),
+            # Obsidian Caldera (end-game high-tier volcanic gold, amethyst & sunstone veins!)
+            ("caldera_gold_1", "gold", "caldera", cal_x + 4.5, cal_z + 2.0, 1.18, 16.0),
+            ("caldera_amethyst_1", "amethyst", "caldera", cal_x - 8.5, cal_z + 5.5, 1.20, -40.0),
+            ("caldera_sunstone_1", "sunstone", "caldera", cal_x + 6.5, cal_z - 9.5, 1.22, 52.0),
+            ("caldera_sunstone_2", "sunstone", "caldera", cal_x - 11.0, cal_z - 12.0, 1.18, -18.0),
         ]
         for dep_id, dep_type, biome_id, ox, oz, sc, rot in overworld_nodes:
             oy = float(sample_terrain_height(ox, oz))
@@ -546,6 +727,31 @@ class WorldData:
             ("stoat", "taiga_stoat_3", tx + 6.4, tz + 4.2, "passive", -135.0, 953),
             ("stoat", "taiga_stoat_4", tx + 8.5, tz - 2.5, "passive", 50.0, 954),
             ("stoat", "taiga_stoat_5", tx - 9.0, tz - 1.5, "passive", 95.0, 955),
+            # Lantern Fen Critters: emerald Marsh Frogs & Red Marsh Snakes (Lantern Fen only!)
+            ("frog", "fen_frog_1", fen_x - 6.5, fen_z - 4.0, "passive", 35.0, 1001),
+            ("frog", "fen_frog_2", fen_x - 5.5, fen_z - 6.0, "passive", -55.0, 1002),
+            ("frog", "fen_frog_3", fen_x + 7.2, fen_z - 3.5, "passive", 120.0, 1003),
+            ("frog", "fen_frog_4", fen_x + 8.5, fen_z + 4.5, "passive", -145.0, 1004),
+            ("snake", "fen_snake_1", fen_x - 7.5, fen_z - 5.2, "passive", 70.0, 1021),
+            ("snake", "fen_snake_2", fen_x + 6.4, fen_z - 5.0, "passive", -110.0, 1022),
+            ("snake", "fen_snake_3", fen_x + 9.2, fen_z + 2.8, "passive", 160.0, 1023),
+            ("snake", "fen_snake_4", fen_x - 5.0, fen_z - 7.5, "passive", 20.0, 1024),
+            # Petrified Badlands Critters: basking Badlands Lizards (Badlands only!)
+            ("lizard", "badlands_lizard_1", bad_x + 4.0, bad_z - 4.5, "passive", -25.0, 1051),
+            ("lizard", "badlands_lizard_2", bad_x + 9.5, bad_z + 3.0, "passive", 80.0, 1052),
+            ("lizard", "badlands_lizard_3", bad_x - 7.5, bad_z - 5.0, "passive", 145.0, 1053),
+            ("lizard", "badlands_lizard_4", bad_x + 1.5, bad_z + 9.5, "passive", -110.0, 1054),
+            # Coral Cove Critters: scuttling Beach Crabs (Coral Cove only!)
+            ("crab", "coast_crab_1", coa_x - 2.5, coa_z + 6.5, "passive", 90.0, 1101),
+            ("crab", "coast_crab_2", coa_x + 1.5, coa_z + 8.0, "passive", -70.0, 1102),
+            ("crab", "coast_crab_3", coa_x - 7.0, coa_z + 4.5, "passive", 20.0, 1103),
+            ("crab", "coast_crab_4", coa_x + 9.0, coa_z + 6.0, "passive", -135.0, 1104),
+            # Mushroom Hollow Critters: bioluminescent Glow-Moths (Mushroom Hollow only!)
+            ("glow_moth", "hollow_moth_1", hol_x - 3.5, hol_z + 3.0, "passive", 45.0, 1151),
+            ("glow_moth", "hollow_moth_2", hol_x + 3.0, hol_z + 4.5, "passive", -80.0, 1152),
+            ("glow_moth", "hollow_moth_3", hol_x + 6.5, hol_z - 3.5, "passive", 150.0, 1153),
+            ("glow_moth", "hollow_moth_4", hol_x - 6.0, hol_z - 5.0, "passive", -25.0, 1154),
+            ("glow_moth", "hollow_moth_5", hol_x + 0.5, hol_z - 7.5, "passive", 110.0, 1155),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
