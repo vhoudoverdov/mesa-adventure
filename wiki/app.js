@@ -432,13 +432,6 @@ function renderRoster() {
           <span class="key-badge" title="World Region">${b.region}</span>
         </div>
         <p class="card-desc">${b.description}</p>
-        <div class="card-footer">
-          <div class="mini-stats">
-            <span>Landmarks <strong>${(b.landmarks || []).length}</strong></span>
-            <span>Ores <strong>${(b.ores || []).length}</strong></span>
-            <span>Monsters <strong>${(b.monsters || []).length}</strong></span>
-          </div>
-        </div>
       `;
 
       card.addEventListener("click", () => selectBiome(b.id));
@@ -474,13 +467,6 @@ function renderRoster() {
         <span class="status-dot dot-${m.family}" data-tooltip="Family: ${familyLabel}" aria-label="Family: ${familyLabel}"></span>
       </div>
       <p class="card-desc">${m.description || "No field notes recorded yet."}</p>
-      <div class="card-footer">
-        <div class="mini-stats">
-          <span>HP <strong>${m.stats.max_hp}</strong></span>
-          <span>DMG <strong>${formatDamage(m.stats)}</strong></span>
-          <span>SPD <strong>${m.stats.move_speed}</strong></span>
-        </div>
-      </div>
     `;
 
     card.addEventListener("click", () => selectMonster(m.id));
@@ -701,6 +687,13 @@ function selectBiome(id) {
   const tempEl = document.getElementById("detail-temperament");
   tempEl.className = "temp-pill climate-pill";
   tempEl.textContent = b.climate;
+
+  // Paint Palette swatches directly below the biome badges
+  const paletteSec = document.getElementById("palette-section");
+  const paletteEl = document.getElementById("detail-palette");
+  const biomePalette = b.palette || [];
+  paletteEl.innerHTML = renderSwatches(biomePalette);
+  paletteSec.classList.toggle("hidden", biomePalette.length === 0);
 
   // Landmarks
   const lmEl = document.getElementById("biome-landmarks");
