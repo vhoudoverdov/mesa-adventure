@@ -746,12 +746,16 @@ class WorldData:
             ("crab", "coast_crab_2", coa_x + 1.5, coa_z + 8.0, "passive", -70.0, 1102),
             ("crab", "coast_crab_3", coa_x - 7.0, coa_z + 4.5, "passive", 20.0, 1103),
             ("crab", "coast_crab_4", coa_x + 9.0, coa_z + 6.0, "passive", -135.0, 1104),
-            # Mushroom Hollow Critters: bioluminescent Glow-Moths (Mushroom Hollow only!)
+            # Mushroom Hollow Critters: bioluminescent Will-o'-Wisps & passive Mushroom Monsters!
             ("glow_moth", "hollow_moth_1", hol_x - 3.5, hol_z + 3.0, "passive", 45.0, 1151),
             ("glow_moth", "hollow_moth_2", hol_x + 3.0, hol_z + 4.5, "passive", -80.0, 1152),
             ("glow_moth", "hollow_moth_3", hol_x + 6.5, hol_z - 3.5, "passive", 150.0, 1153),
             ("glow_moth", "hollow_moth_4", hol_x - 6.0, hol_z - 5.0, "passive", -25.0, 1154),
             ("glow_moth", "hollow_moth_5", hol_x + 0.5, hol_z - 7.5, "passive", 110.0, 1155),
+            ("mushroom", "hollow_mushroom_1", hol_x - 3.0, hol_z + 1.5, "passive", 155.0, 1201),
+            ("mushroom", "hollow_mushroom_2", hol_x + 4.8, hol_z + 2.2, "passive", -125.0, 1202),
+            ("mushroom", "hollow_mushroom_3", hol_x - 8.5, hol_z - 3.5, "passive", 35.0, 1203),
+            ("mushroom", "hollow_mushroom_4", hol_x + 8.0, hol_z - 7.0, "passive", -45.0, 1204),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

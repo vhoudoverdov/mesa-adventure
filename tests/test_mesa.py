@@ -9,7 +9,7 @@ from pathlib import Path
 from world import atmosphere
 from world.atmosphere import sample_sky_state
 from assets.combat import CombatController
-from assets.magic import MAGIC_CATALOG, MagicAttack, MagicBolt, MagicProjectile, SpellSlot
+from assets.magic import MAGIC_CATALOG, MagicAttack, MagicBolt, MagicProjectile, SpellSlot, SporeBolt
 from assets.monsters import (
     MONSTER_TYPES,
     Aquatic,
@@ -27,6 +27,7 @@ from assets.monsters import (
     LootChest,
     Mage,
     Monster,
+    Mushroom,
     Penguin,
     Skeleton,
     Snake,
@@ -943,6 +944,30 @@ class TestMesaUrsinaCore(unittest.TestCase):
 
         caldera_ores = [d for d in self.world.ore_deposits if d.biome == "caldera"]
         self.assertGreaterEqual(len(caldera_ores), 4)
+
+        # Mushroom Hollow passive Mushroom monsters cast yellow SporeBolt magic attacks when provoked
+        self.assertIn("mushroom", MONSTER_TYPES)
+        self.assertIn("spore_bolt", MAGIC_CATALOG)
+        self.assertTrue(issubclass(SporeBolt, MagicBolt))
+        mushrooms = [m for m in self.world.monsters if m.species_id == "mushroom"]
+        self.assertGreaterEqual(len(mushrooms), 4)
+        for shroom in mushrooms:
+            self.assertIsInstance(shroom, Mushroom)
+            self.assertEqual(shroom.temperament, "passive")
+            self.assertTrue(shroom.can_cast_magic)
+            self.assertIsInstance(shroom.spell_slot.attack, SporeBolt)
+            self.assertEqual(dominant_biome(shroom.x, shroom.z), "hollow")
+            _, in_water = self.world.sample_ground(shroom.x, shroom.z)
+            self.assertFalse(in_water, f"Mushroom {shroom.id} spawned in water!")
+
+        # Provoking a Mushroom makes it fire a SporeBolt projectile
+        sh = mushrooms[0]
+        sh.take_damage(1, sh.x + 5.0, sh.z)
+        self.assertTrue(sh.engaged)
+        sh.update_ai(0.05, sh.x + 5.0, sh.z, self.world, player_alive=True)
+        projs = sh.pop_projectiles()
+        self.assertEqual(len(projs), 1)
+        self.assertEqual(projs[0].spell_id, "spore_bolt")
 
 
 if __name__ == "__main__":

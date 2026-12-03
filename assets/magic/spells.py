@@ -170,8 +170,21 @@ class MagicBolt(MagicAttack):
         ]
 
 
+class SporeBolt(MagicBolt):
+    """Golden-yellow spore magic bolt cast by Mushroom Hollow mushroom monsters."""
+
+    @property
+    def id(self) -> str:
+        return "spore_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Spore Bolt"
+
+
 MAGIC_CATALOG: dict[str, MagicAttack] = {
     "magic_bolt": MagicBolt(),
+    "spore_bolt": SporeBolt(),
 }
 
 
