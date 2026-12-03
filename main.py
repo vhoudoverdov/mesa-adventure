@@ -804,6 +804,12 @@ class MesaUrsinaApp:
         if key == "f":
             self._handle_contextual_action()
         elif key in ("j", "left mouse down"):
+            if key == "left mouse down" and (
+                self.mmo_vis.is_pointer_over_chat()
+                or self.overworld_minimap.is_pointer_over()
+                or self.tomb_minimap.is_pointer_over()
+            ):
+                return
             self._handle_attack_button()
         elif key == "b":
             self.try_pitch_camp()
