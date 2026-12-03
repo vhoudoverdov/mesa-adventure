@@ -1058,6 +1058,29 @@ class TestMesaUrsinaCore(unittest.TestCase):
         sanctum = next(r for r in vault.rooms if r.archetype == "sun_sanctum")
         self.assertEqual(sanctum.name, "Dormant Core Chamber")
 
+    def test_chat_dialogue_filter_excludes_combat_and_system_status(self) -> None:
+        mmo = MMOSimulator(self.world, seed=19)
+        # Initial welcome system message should not mention [Y] wave
+        self.assertTrue(mmo.chat_log)
+        self.assertNotIn("[Y]", mmo.chat_log[0].text)
+
+        mmo.push_combat("You struck Skeleton for 4 DMG.")
+        mmo.push_dialogue("cactus_jack", "Mesa", "nice breeze today!")
+        mmo.push_dialogue("Mushroom", "Hollow", "*soft spore chime*")
+        mmo.notify_local_player_camp(0.0, 0.0)  # system status message
+
+        dlg = mmo.recent_messages(tab="dialogue", limit=10)
+        dlg_texts = [m.text for m in dlg]
+        self.assertIn("nice breeze today!", dlg_texts)
+        self.assertIn("*soft spore chime*", dlg_texts)
+        for m in dlg:
+            self.assertFalse(m.is_system, f"System message leaked into Dialogue tab: {m}")
+            self.assertNotEqual(m.channel, "combat", f"Combat message leaked into Dialogue tab: {m}")
+
+        cbt = mmo.recent_messages(tab="combat", limit=10)
+        self.assertEqual(len(cbt), 1)
+        self.assertEqual(cbt[0].channel, "combat")
+
 
 if __name__ == "__main__":
     unittest.main()

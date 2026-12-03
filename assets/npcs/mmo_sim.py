@@ -30,7 +30,7 @@ class ChatMessage:
     text: str
     rgb: tuple[int, int, int] = (232, 238, 248)
     is_system: bool = False
-    channel: str = "general"  # "general" | "combat"
+    channel: str = "general"  # "general" | "dialogue" | "combat"
 
 
 @dataclass(frozen=True)
@@ -337,7 +337,7 @@ class MMOSimulator:
             ChatMessage(
                 sender="System",
                 biome="world",
-                text=f"Mesa Commons ({len(self.players) + 1} online). Press [Y] to wave!",
+                text=f"Mesa Commons ({len(self.players) + 1} online).",
                 rgb=(146, 224, 252),
                 is_system=True,
             )
@@ -374,6 +374,25 @@ class MMOSimulator:
         if len(self.chat_log) > self._max_log:
             self.chat_log = self.chat_log[-self._max_log :]
 
+    def push_dialogue(
+        self,
+        sender: str,
+        biome: str,
+        text: str,
+        rgb: tuple[int, int, int] = (234, 240, 250),
+    ) -> None:
+        """Append spoken player or monster dialogue (visible in 'All' and 'Dialogue' tabs)."""
+        self.push_chat(
+            ChatMessage(
+                sender=sender,
+                biome=biome,
+                text=text,
+                rgb=rgb,
+                is_system=False,
+                channel="dialogue",
+            )
+        )
+
     def push_combat(self, text: str, rgb: tuple[int, int, int] = (255, 198, 126)) -> None:
         """Append a combat log entry (visible in both 'All' and 'Combat' chat tabs)."""
         self.push_chat(
@@ -388,9 +407,14 @@ class MMOSimulator:
         )
 
     def recent_messages(self, tab: str = "all", limit: int = 6) -> list[ChatMessage]:
-        """Return up to `limit` most recent chat entries filtered by tab ('all' | 'combat')."""
+        """Return up to `limit` most recent chat entries filtered by tab ('all' | 'dialogue' | 'combat')."""
         if tab == "combat":
             return [m for m in self.chat_log if m.channel == "combat"][-limit:]
+        if tab == "dialogue":
+            return [
+                m for m in self.chat_log
+                if m.channel == "dialogue" or (m.channel == "general" and not m.is_system)
+            ][-limit:]
         return self.chat_log[-limit:]
 
     def _say(self, sp: SimulatedPlayer, text: str, duration: float = 4.6, to_log: bool = True) -> None:
@@ -398,7 +422,7 @@ class MMOSimulator:
         sp.speech_until = self.elapsed + duration
         if to_log:
             b_name = BIOME_DISPLAY_NAMES[dominant_biome(sp.x, sp.z)].split()[0].title()
-            self.push_chat(ChatMessage(sender=sp.profile.handle, biome=b_name, text=text, rgb=(234, 240, 250)))
+            self.push_dialogue(sender=sp.profile.handle, biome=b_name, text=text, rgb=(234, 240, 250))
 
     def _start_fishing(self, sp: SimulatedPlayer) -> bool:
         target = find_cast_target(sp.x, sp.z, sp.facing_deg, self.world)
@@ -425,7 +449,7 @@ class MMOSimulator:
     def notify_local_player_wave(self, px: float, pz: float) -> str:
         """Called when the local player presses [Y] to wave/say hi; nearby wanderers react!"""
         b_name = BIOME_DISPLAY_NAMES[dominant_biome(px, pz)].split()[0].title()
-        self.push_chat(ChatMessage(sender="You", biome=b_name, text="waves! o/", rgb=(124, 242, 184)))
+        self.push_dialogue(sender="You", biome=b_name, text="waves! o/", rgb=(124, 242, 184))
 
         replied = 0
         for sp in self.players:

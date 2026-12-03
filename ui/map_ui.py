@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import numpy as np
 from panda3d.core import Texture as PandaTexture
-from ursina import Entity, Mesh, Text, Texture, Vec2, Vec3, camera, color, destroy
+from ursina import Entity, Mesh, Text, Texture, Vec2, Vec3, camera, color, destroy, mouse, window
 
 from assets.professions.core import PlayerProfile
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
@@ -269,11 +269,142 @@ def _render_tomb_grid_blocks(
     return created, player_arrow
 
 
-class TombBlockMiniMap:
+class _DraggableCornerPanel:
+    """Shared Unlock / Drag / Re-lock behavior for corner minimaps (never used on Full Screen Map)."""
+
+    def _init_drag_controls(
+        self,
+        *,
+        base_cx: float,
+        base_cy: float,
+        panel_w: float,
+        panel_h: float,
+        lock_pos: tuple[float, float],
+        lock_size: tuple[float, float] = (0.094, 0.024),
+    ) -> None:
+        self._base_cx: float = base_cx
+        self._base_cy: float = base_cy
+        self._panel_w: float = panel_w
+        self._panel_h: float = panel_h
+        self._lock_pos: tuple[float, float] = lock_pos
+        self._lock_size: tuple[float, float] = lock_size
+        self.locked: bool = True
+        self._dragging: bool = False
+        self._drag_offset: tuple[float, float] = (0.0, 0.0)
+
+        self._unlock_frame = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(base_cx, base_cy),
+                scale=(panel_w + 0.010, panel_h + 0.010),
+                color=color.rgba32(246, 196, 82, 224),
+                enabled=False,
+            ),
+            11,
+        )
+        self._lock_btn_bg = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=lock_pos,
+                scale=lock_size,
+                color=color.rgba32(28, 36, 52, 232),
+                on_click=self.toggle_lock,
+            ),
+            33,
+        )
+        self._lock_btn_txt = _ui_layer(
+            Text(
+                parent=self.root,
+                text="Locked",
+                origin=(0, 0),
+                position=lock_pos,
+                scale=0.50,
+                color=color.rgb32(168, 184, 208),
+                use_tags=False,
+            ),
+            34,
+        )
+
+    def toggle_lock(self) -> bool:
+        """Toggle whether this corner minimap is locked in place or unlocked for dragging."""
+        self.locked = not self.locked
+        if self.locked:
+            self._dragging = False
+            self._unlock_frame.enabled = False
+            self._lock_btn_bg.color = color.rgba32(28, 36, 52, 232)
+            self._lock_btn_txt.text = "Locked"
+            self._lock_btn_txt.color = color.rgb32(168, 184, 208)
+        else:
+            self._unlock_frame.enabled = True
+            self._lock_btn_bg.color = color.rgba32(126, 86, 28, 245)
+            self._lock_btn_txt.text = "Move: ON"
+            self._lock_btn_txt.color = color.rgb32(255, 232, 142)
+        return self.locked
+
+    def _current_center(self) -> tuple[float, float]:
+        return (self._base_cx + float(self.root.x), self._base_cy + float(self.root.y))
+
+    def is_pointer_over(self) -> bool:
+        """True if the cursor is currently over this visible corner minimap."""
+        if not self.root.enabled:
+            return False
+        cx, cy = self._current_center()
+        mx, my = float(mouse.x), float(mouse.y)
+        return (
+            abs(mx - cx) <= self._panel_w * 0.5 + 0.008
+            and abs(my - cy) <= self._panel_h * 0.5 + 0.008
+        )
+
+    def _pointer_over_lock_btn(self) -> bool:
+        lx = self._lock_pos[0] + float(self.root.x)
+        ly = self._lock_pos[1] + float(self.root.y)
+        return (
+            abs(float(mouse.x) - lx) <= self._lock_size[0] * 0.5 + 0.006
+            and abs(float(mouse.y) - ly) <= self._lock_size[1] * 0.5 + 0.006
+        )
+
+    def update_drag(self) -> None:
+        if self.locked or not self.root.enabled:
+            self._dragging = False
+            return
+        if mouse.left:
+            if not self._dragging:
+                if self.is_pointer_over() and not self._pointer_over_lock_btn():
+                    self._dragging = True
+                    self._drag_offset = (
+                        float(self.root.x) - float(mouse.x),
+                        float(self.root.y) - float(mouse.y),
+                    )
+            if self._dragging:
+                half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+                half_w = self._panel_w * 0.5
+                half_h = self._panel_h * 0.5
+                raw_cx = self._base_cx + float(mouse.x) + self._drag_offset[0]
+                raw_cy = self._base_cy + float(mouse.y) + self._drag_offset[1]
+                clamped_cx = max(-half_screen_w + half_w + 0.015, min(half_screen_w - half_w - 0.015, raw_cx))
+                clamped_cy = max(-0.5 + 0.055 + half_h, min(0.5 - 0.062 - half_h, raw_cy))
+                self.root.x = clamped_cx - self._base_cx
+                self.root.y = clamped_cy - self._base_cy
+        else:
+            self._dragging = False
+
+
+class TombBlockMiniMap(_DraggableCornerPanel):
     """Compact live fog-of-war block grid mini-map shown in bottom-left while inside the Tomb."""
 
     def __init__(self, parent: Entity) -> None:
         self.root = Entity(parent=parent, enabled=False)
+        self._init_drag_controls(
+            base_cx=-0.67,
+            base_cy=-0.255,
+            panel_w=0.40,
+            panel_h=0.335,
+            lock_pos=(-0.522, -0.405),
+            lock_size=(0.092, 0.024),
+        )
         self._bg = _ui_layer(
             Entity(
                 parent=self.root,
@@ -386,6 +517,7 @@ class TombBlockMiniMap:
 
     def update_heading(self, facing_deg: float) -> None:
         """Rotate both the minimap compass needle and the in-room player arrow smoothly when compass is unlocked."""
+        self.update_drag()
         self._last_facing_deg = facing_deg
         if not self._has_compass:
             return
@@ -763,7 +895,7 @@ def _build_overworld_map_texture(size: int = 256) -> Texture:
     return Texture(ptex)
 
 
-class OverworldMiniMap:
+class OverworldMiniMap(_DraggableCornerPanel):
     """Persistent top-left WoW-style local-area overworld minimap with always-on compass & live blips."""
 
     def __init__(self, parent: Entity, view_radius: float = 38.0) -> None:
@@ -775,6 +907,14 @@ class OverworldMiniMap:
         self._cx = cx
         self._cy = cy
         self._map_sz = 0.255
+        self._init_drag_controls(
+            base_cx=cx,
+            base_cy=cy,
+            panel_w=0.315,
+            panel_h=0.335,
+            lock_pos=(cx + 0.102, cy - 0.150),
+            lock_size=(0.094, 0.024),
+        )
 
         # Sleek dark outer frame + warm gold inner border
         _ui_layer(
@@ -826,9 +966,9 @@ class OverworldMiniMap:
         self._footer = _ui_layer(
             Text(
                 parent=self.root,
-                text="[M] Hide Minimap",
+                text="[M] Hide",
                 origin=(0, 0),
-                position=(cx, cy - 0.150),
+                position=(cx - 0.068, cy - 0.150),
                 scale=0.46,
                 color=color.rgb32(174, 188, 208),
                 use_tags=False,
@@ -905,6 +1045,7 @@ class OverworldMiniMap:
     ) -> None:
         if not self.root.enabled:
             return
+        self.update_drag()
 
         # 1. Scroll local terrain window centered live on (px, pz)
         span_uv = (2.0 * self.view_radius) / (2.0 * WORLD_BOUND)
