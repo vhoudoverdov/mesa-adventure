@@ -1015,10 +1015,12 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
 
 
 def _extract_professions() -> list[dict[str, Any]]:
-    """Auto-discover Fishing & Mining catalogs and build both Normal and Shiny 3D specimen models."""
+    """Auto-discover Fishing, Mining & Herbalism catalogs and build both Normal and Shiny 3D specimen models."""
     from assets.professions.core import RARITY_XP
     from assets.professions.fishing import FISH_CATALOG
     from assets.professions.fishing_visuals import create_fish_entity
+    from assets.professions.herbalism import HERB_CATALOG
+    from assets.professions.herbalism_visuals import create_herb_entity
     from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG
     from assets.professions.mining_visuals import create_mineral_entity
 
@@ -1072,6 +1074,33 @@ def _extract_professions() -> list[dict[str, Any]]:
             "shape": mineral.shape,
             "deposit_type": mineral.deposit_type,
             "deposit_label": dep_info.label if dep_info is not None else mineral.deposit_type.title(),
+            "has_shiny": True,
+            "palette": _extract_model_palette(n_tree),
+            "shiny_palette": _extract_model_palette(s_tree),
+            "part_count": n_parts,
+            "model": n_tree,
+            "shiny_model": s_tree,
+        })
+
+    for herb in HERB_CATALOG:
+        n_root, _ = create_herb_entity(herb, parent=_ShimEntity(name="h_n"), scale=1.0, is_shiny=False)
+        s_root, _ = create_herb_entity(herb, parent=_ShimEntity(name="h_s"), scale=1.0, is_shiny=True)
+        n_tree, n_parts = _serialize_entity(n_root, set())
+        s_tree, _ = _serialize_entity(s_root, set())
+        items.append({
+            "id": herb.id,
+            "name": herb.name,
+            "profession": "herbalism",
+            "species": herb.species,
+            "rarity": herb.rarity,
+            "xp": int(RARITY_XP.get(herb.rarity, 10)),
+            "biome": herb.biome,
+            "description": herb.lore,
+            "measure_label": "Weight",
+            "measure_unit": "g",
+            "min_measure": round(float(herb.min_g), 1),
+            "max_measure": round(float(herb.max_g), 1),
+            "shape": herb.shape,
             "has_shiny": True,
             "palette": _extract_model_palette(n_tree),
             "shiny_palette": _extract_model_palette(s_tree),

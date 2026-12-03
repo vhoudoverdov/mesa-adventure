@@ -1,4 +1,4 @@
-"""Animated overhead white thought bubble with blocky profession icons (Fishing rod / Mining pickaxe)."""
+"""Animated overhead white thought bubble with blocky profession icons (Fishing / Mining / Herbalism)."""
 from __future__ import annotations
 
 import math
@@ -78,6 +78,19 @@ class ProfessionThoughtBubble:
         _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(-0.007, 0.020), scale=(0.014, 0.0085), rotation_z=18, color=color.rgb32(198, 214, 232)), 26)
         _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(0.020, -0.007), scale=(0.0085, 0.014), rotation_z=-18, color=color.rgb32(198, 214, 232)), 26)
 
+        # --- HERBALISM ICON: blocky emerald leaf + stem + bright vein highlight ---
+        self.herbalism_icon = Entity(parent=self.bubble_pivot, enabled=False)
+        # Stem (bottom-left to center)
+        _ui_layer(Entity(parent=self.herbalism_icon, model="quad", position=(-0.014, -0.012), scale=(0.022, 0.0055), rotation_z=-42, color=color.rgb32(62, 118, 56)), 25)
+        # Broad leafy blade (angled up-right)
+        _ui_layer(Entity(parent=self.herbalism_icon, model="quad", position=(0.004, 0.004), scale=(0.036, 0.022), rotation_z=-38, color=color.rgb32(58, 168, 76)), 26)
+        # Pointed leaf tip
+        _ui_layer(Entity(parent=self.herbalism_icon, model="quad", position=(0.018, 0.014), scale=(0.016, 0.014), rotation_z=-38, color=color.rgb32(78, 196, 92)), 26)
+        # Bright central leaf vein
+        _ui_layer(Entity(parent=self.herbalism_icon, model="quad", position=(0.005, 0.005), scale=(0.028, 0.0038), rotation_z=-38, color=color.rgb32(174, 238, 132)), 27)
+        # Small blossom accent bud
+        _ui_layer(Entity(parent=self.herbalism_icon, model="quad", position=(-0.014, 0.014), scale=(0.010, 0.010), color=color.rgb32(252, 206, 68)), 27)
+
     def update(
         self,
         dt: float,
@@ -87,8 +100,8 @@ class ProfessionThoughtBubble:
         *,
         first_person: bool = False,
     ) -> None:
-        """Show/hide and animate the overhead profession thought bubble ('fishing' | 'mining' | None)."""
-        if kind not in ("fishing", "mining"):
+        """Show/hide and animate the overhead profession thought bubble ('fishing' | 'mining' | 'herbalism' | None)."""
+        if kind not in ("fishing", "mining", "herbalism"):
             self._kind = None
             self._pop_t = 0.0
             if self.root.enabled:
@@ -100,6 +113,7 @@ class ProfessionThoughtBubble:
             self._pop_t = 0.0
             self.fishing_icon.enabled = (kind == "fishing")
             self.mining_icon.enabled = (kind == "mining")
+            self.herbalism_icon.enabled = (kind == "herbalism")
 
         if first_person:
             ux, uy = 0.0, 0.25
