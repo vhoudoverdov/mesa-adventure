@@ -4,8 +4,8 @@ A blocky, flat-shaded 3D adventure game built in Python with **Ursina Engine (Pa
 
 This project is designed so that anyone can create content and contribute to the game, either manually or through agentic coding.
 
-## Interactive Explorer's Guide
-The interactive [Explorer's Guide](https://vhoudoverdov.github.io/mesa-adventure/) lets you browse game assets in 3D!  The guide is automatically updated when new assets are added to the game or when existing assets change.
+## [Interactive Explorer's Guide](https://vhoudoverdov.github.io/mesa-adventure/)
+The interactive Explorer's Guide lets you browse game assets in 3D!  The guide is automatically updated when new assets are added to the game or when existing assets change.
 
 ## Current Features
 
