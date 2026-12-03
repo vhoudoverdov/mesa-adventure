@@ -222,6 +222,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "caldera": "OBSIDIAN CALDERA",
     "tomb": "SUNKEN SUN TOMB",
     "echoing_caverns": "ECHOING CAVERNS",
+    "ancient_vault": "ANCIENT TECH VAULT",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
@@ -233,6 +234,11 @@ TOMB_RETURN_SPAWN = (12.5, 7.6, 180.0)    # (x, z, facing_deg facing South out o
 CAVERNS_EXTERIOR_CENTER = (DWARVEN_CENTER[0] - 8.5, DWARVEN_CENTER[1] - 3.5)
 CAVERNS_EXTERIOR_PORTAL = (DWARVEN_CENTER[0] - 6.8, DWARVEN_CENTER[1] - 1.5, 3.2)
 CAVERNS_RETURN_SPAWN = (DWARVEN_CENTER[0] - 5.2, DWARVEN_CENTER[1] + 0.5, 36.0)
+
+# Ancient Tech Vault exterior airlock portal in Obsidian Caldera (half-buried obsidian-brass bunker facing North)
+VAULT_EXTERIOR_CENTER = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] - 2.0)
+VAULT_EXTERIOR_PORTAL = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] + 0.6, 3.2)
+VAULT_RETURN_SPAWN = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] + 2.4, 0.0)
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
@@ -614,10 +620,15 @@ class WorldData:
         hol_x, hol_z = HOLLOW_CENTER
         self.landmarks.append(Landmark("hollow_grove", "Bioluminescent Toadstool Ring", "hollow", hol_x, hol_z, 5.5))
 
-        # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Ancient Forge)
+        # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Ancient Forge & Tech Vault)
         cal_x, cal_z = CALDERA_CENTER
         self.colliders.append(CircleCollider(cal_x - 4.0, cal_z - 4.0, 2.0))
         self.landmarks.append(Landmark("caldera_forge", "Emberforge Caldera Ruins", "caldera", cal_x - 4.0, cal_z - 4.0, 5.5))
+        vlt_x, vlt_z = VAULT_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(vlt_x - 3.2, vlt_z - 0.6, 1.8))
+        self.colliders.append(CircleCollider(vlt_x + 3.2, vlt_z - 0.6, 1.8))
+        self.colliders.append(CircleCollider(vlt_x, vlt_z - 2.6, 2.6))
+        self.landmarks.append(Landmark("caldera_vault", "Ancient Tech Vault", "caldera", vlt_x, vlt_z, 6.0))
 
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         overworld_nodes = [
@@ -779,6 +790,11 @@ class WorldData:
 
     def is_near_caverns_entrance(self, px: float, pz: float) -> bool:
         ex, ez, er = CAVERNS_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_vault_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = VAULT_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 

@@ -28,6 +28,7 @@ from world.overworld_data import (
     TAIGA_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
+    VAULT_EXTERIOR_CENTER,
     WATER_LEVEL_ALPINE,
     WATER_LEVEL_COAST,
     WATER_LEVEL_FEN,
@@ -1411,7 +1412,7 @@ class WorldScene:
             self._box((gx_h, gy_h + 0.34, gz_h), (0.38, 0.16, 0.38), cap_rgb, emissive=True)
 
         # =====================================================================
-        # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures & Forge)
+        # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures, Forge & Ancient Tech Vault)
         # =====================================================================
         cal_x, cal_z = CALDERA_CENTER
         # Emberforge Caldera Ruins (ancient volcanic dwarven forge hearth & obsidian anvil)
@@ -1422,11 +1423,43 @@ class WorldScene:
         self._box((efx, efy + 1.05, efz - 1.05), (2.2, 1.1, 0.45), (255, 116, 36), emissive=True)
         self._box((efx, efy + 0.92, efz + 1.0), (1.15, 0.85, 0.72), (34, 34, 42))  # Obsidian Anvil
 
+        # Ancient Tech Vault Airlock Facade (half-buried obsidian-steel bunker facing North)
+        vx, vz = VAULT_EXTERIOR_CENTER
+        vy = float(sample_terrain_height(vx, vz + 1.4)) - 0.12
+        vpiv = Entity(parent=self._static_parent(vx, vz, emissive=False), position=(vx, vy, vz))
+        vpiv_u = Entity(parent=self._static_parent(vx, vz, emissive=True), position=(vx, vy, vz))
+        v_steel = (44, 48, 58)
+        v_plate = (62, 68, 82)
+        v_brass = (146, 112, 66)
+        v_cyan = (64, 232, 242)
+        # Volcanic basalt bunker mound & slanted alloy roof
+        self._box((0.0, 2.8, -2.0), (9.8, 6.2, 4.8), (36, 32, 44), parent=vpiv)
+        self._box((0.0, 5.4, -0.8), (8.2, 1.1, 3.6), v_steel, parent=vpiv)
+        # Entry deck apron + floor conduit strips leading into the airlock
+        self._box((0.0, 0.10, 2.1), (6.0, 0.26, 2.8), v_steel, parent=vpiv)
+        self._box((-0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, parent=vpiv_u, emissive=True)
+        self._box((0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, parent=vpiv_u, emissive=True)
+        # Heavy riveted blast-door bulkheads & tarnished bronze arch frame
+        self._box((-2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate, parent=vpiv)
+        self._box((2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate, parent=vpiv)
+        self._box((-1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass, parent=vpiv)
+        self._box((1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass, parent=vpiv)
+        self._box((0.0, 4.35, 1.10), (4.4, 0.72, 0.88), v_brass, parent=vpiv)
+        # Glowing cyan airlock energy threshold & status beacon array
+        self._box((0.0, 2.1, 0.82), (2.55, 3.8, 0.22), (28, 124, 146), parent=vpiv_u, emissive=True)
+        self._box((0.0, 2.1, 0.94), (1.75, 2.9, 0.12), v_cyan, parent=vpiv_u, emissive=True)
+        self._box((0.0, 4.95, 1.38), (1.6, 0.36, 0.22), (248, 168, 52), parent=vpiv_u, emissive=True)
+        # Twin flanking ancient capacitor pylons with vertical cyan tubes
+        for sx in (-3.3, 3.3):
+            self._box((sx, 1.9, 1.45), (0.76, 3.8, 0.76), v_steel, parent=vpiv)
+            self._box((sx, 1.9, 1.45), (0.24, 2.6, 0.82), v_cyan, parent=vpiv_u, emissive=True)
+            self._box((sx, 3.9, 1.45), (0.92, 0.28, 0.92), v_brass, parent=vpiv)
+
         # Jagged volcanic obsidian crystal spires & dark basalt boulders
         for k in range(28):
             ox_c = cal_x + float(rng.uniform(-38.0, 36.0))
             oz_c = cal_z + float(rng.uniform(-38.0, 36.0))
-            if math.hypot(ox_c - efx, oz_c - efz) < 7.0:
+            if math.hypot(ox_c - efx, oz_c - efz) < 7.0 or math.hypot(ox_c - vx, oz_c - vz) < 8.5:
                 continue
             oy_c = float(sample_terrain_height(ox_c, oz_c))
             sc = float(rng.uniform(0.9, 2.2))
@@ -1437,7 +1470,7 @@ class WorldScene:
         for k in range(22):
             fx_c = cal_x + float(rng.uniform(-34.0, 34.0))
             fz_c = cal_z + float(rng.uniform(-34.0, 34.0))
-            if math.hypot(fx_c - efx, fz_c - efz) < 5.5:
+            if math.hypot(fx_c - efx, fz_c - efz) < 5.5 or math.hypot(fx_c - vx, fz_c - vz) < 7.5:
                 continue
             fy_c = float(sample_terrain_height(fx_c, fz_c))
             rot_f = float(rng.uniform(0, 180))

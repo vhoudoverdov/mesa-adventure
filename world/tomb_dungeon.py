@@ -54,6 +54,14 @@ _CAVERN_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[
     ((46, 62, 62),  (68, 90, 88),   (92, 118, 114)),   # mossy subterranean basalt
 )
 
+# Abandoned ancient-technology palettes (gunmetal basalt, corroded alloy, tarnished obsidian)
+_VAULT_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((36, 40, 50),  (54, 60, 74),   (82, 92, 112)),    # gunmetal basalt & steel
+    ((42, 40, 54),  (64, 60, 80),   (94, 88, 114)),    # weathered obsidian alloy
+    ((34, 46, 52),  (50, 68, 76),   (74, 98, 108)),    # oxidized conduit plating
+    ((46, 38, 44),  (68, 56, 64),   (98, 82, 92)),     # volcanic bronze-slag vault
+)
+
 _ARCHETYPES: tuple[str, ...] = (
     "pillared_hall",
     "sunken_mosaic",
@@ -161,6 +169,51 @@ _CAVERN_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+_VAULT_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Collapsed Airlock",),
+    "sun_sanctum": ("Dormant Core Chamber",),
+    "pillared_hall": (
+        "Conduit Gallery",
+        "Rusted Turbine Hall",
+        "Silent Relay Corridor",
+        "Capacitor Colonnade",
+        "Broken Dynamo Passage",
+        "Vault Cableway",
+    ),
+    "sunken_mosaic": (
+        "Circuit Floor Court",
+        "Calibrated Relay Grid",
+        "Ancient Logic Array",
+        "Power Bus Junction",
+        "Brass-Inlaid Deck",
+        "Sunken Telemetry Court",
+    ),
+    "obelisk_chamber": (
+        "Dead Pylon Chamber",
+        "Cracked Resonator Spire",
+        "Static Beacon Vault",
+        "Inactive Amplifier Bay",
+        "Obsidian Capacitor Spire",
+        "Relay Pylon Crossing",
+    ),
+    "catacomb_vault": (
+        "Abandoned Stasis Bay",
+        "Sealed Cryo-Vault",
+        "Decommissioned Lab",
+        "Rusted Chassis Crypt",
+        "Dormant Pod Chamber",
+        "Archive Server Vault",
+    ),
+    "oasis_grotto": (
+        "Flooded Coolant Basin",
+        "Submerged Reactor Sump",
+        "Leaking Thermal Tank",
+        "Glowing Coolant Cistern",
+        "Condenser Pool Vault",
+        "Overgrown Cooling Bay",
+    ),
+}
+
 
 @dataclass
 class TombRoomSpec:
@@ -246,7 +299,11 @@ class TombDungeon:
 
     @property
     def display_name(self) -> str:
-        return "Echoing Caverns" if self.theme == "echoing_caverns" else "Sunken Sun Tomb"
+        if self.theme == "echoing_caverns":
+            return "Echoing Caverns"
+        if self.theme == "ancient_vault":
+            return "Ancient Tech Vault"
+        return "Sunken Sun Tomb"
 
     def obtain_compass(self) -> bool:
         """Unlock the per-dungeon Tomb Compass (resets whenever a new TombDungeon is generated)."""
@@ -388,8 +445,15 @@ class TombDungeon:
                 center_feat = center_map[archetype]
                 puzzle_slot = rng.choice(_PUZZLE_SLOTS)
 
-            title_table = _CAVERN_TITLE_PARTS if theme == "echoing_caverns" else _TITLE_PARTS
-            palette_table = _CAVERN_PALETTES if theme == "echoing_caverns" else _TOMB_PALETTES
+            if theme == "echoing_caverns":
+                title_table = _CAVERN_TITLE_PARTS
+                palette_table = _CAVERN_PALETTES
+            elif theme == "ancient_vault":
+                title_table = _VAULT_TITLE_PARTS
+                palette_table = _VAULT_PALETTES
+            else:
+                title_table = _TITLE_PARTS
+                palette_table = _TOMB_PALETTES
             base_name = rng.choice(title_table[archetype])
             name_counts[base_name] = name_counts.get(base_name, 0) + 1
             title = base_name if name_counts[base_name] == 1 else f"{base_name} {name_counts[base_name]}"
@@ -470,6 +534,14 @@ class TombDungeon:
                     if theme == "echoing_caverns":
                         sp_id = "zombie_dwarf"
                         temp = "aggressive"
+                    elif theme == "ancient_vault":
+                        temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.72) else "passive"
+                        if archetype == "sun_sanctum":
+                            sp_id = "mage" if m_i == 0 else "skeleton"
+                        elif archetype in ("obelisk_chamber", "sunken_mosaic"):
+                            sp_id = rng.choices(["mage", "skeleton", "zombie"], weights=[0.50, 0.30, 0.20], k=1)[0]
+                        else:
+                            sp_id = rng.choices(["mage", "skeleton", "zombie"], weights=[0.35, 0.35, 0.30], k=1)[0]
                     else:
                         temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
                         if archetype == "sun_sanctum":
@@ -531,7 +603,7 @@ class TombDungeon:
                 rm_monsters.append(
                     spawn_monster(
                         species_id="loot_chest",
-                        monster_id=f"tomb_r{rid:02d}_loot_chest",
+                        monster_id=f"{theme}_r{rid:02d}_loot_chest",
                         x=round(chest_x, 2),
                         z=round(chest_z, 2),
                         y=0.0,
@@ -598,7 +670,7 @@ class TombDungeon:
             cyaw = math.degrees(math.atan2(-cx, -cz))
             crm.monsters.append(
                 LootChest(
-                    monster_id=f"tomb_r{compass_room_id:02d}_compass_chest",
+                    monster_id=f"{theme}_r{compass_room_id:02d}_compass_chest",
                     x=round(cx, 2),
                     z=round(cz, 2),
                     y=0.0,
