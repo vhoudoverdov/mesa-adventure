@@ -17,14 +17,19 @@ from assets.monsters import (
     Bear,
     Beast,
     Butterfly,
+    Crab,
     Critter,
     DwarvenMiner,
+    Frog,
+    GlowMoth,
     Humanoid,
+    Lizard,
     LootChest,
     Mage,
     Monster,
     Penguin,
     Skeleton,
+    Snake,
     Squirrel,
     Stoat,
     Undead,
@@ -67,9 +72,15 @@ from core.player import indoor_isometric_pose
 from world.tomb_dungeon import DIR_OFFSETS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon, TombRoomWorldData
 from world.overworld_data import (
     ALPINE_CENTER,
+    BADLANDS_CENTER,
+    BIOME_IDS,
+    CALDERA_CENTER,
     CAVERNS_EXTERIOR_PORTAL,
+    COAST_CENTER,
     DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
+    FEN_CENTER,
+    HOLLOW_CENTER,
     MESA_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
@@ -78,6 +89,7 @@ from world.overworld_data import (
     VALLEY_CENTER,
     WORLD_BOUND,
     WorldData,
+    biome_weight_map,
     biome_weights,
     dominant_biome,
 )
@@ -88,12 +100,22 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.world = WorldData()
 
     def test_biome_regions_and_blending(self) -> None:
-        self.assertEqual(dominant_biome(*MESA_CENTER), "mesa")
-        self.assertEqual(dominant_biome(*VALLEY_CENTER), "valley")
-        self.assertEqual(dominant_biome(*ALPINE_CENTER), "alpine")
-        self.assertEqual(dominant_biome(*TAIGA_CENTER), "taiga")
-        self.assertEqual(dominant_biome(*PRAIRIE_CENTER), "prairie")
-        self.assertEqual(dominant_biome(*DWARVEN_CENTER), "dwarven")
+        centers = {
+            "mesa": MESA_CENTER,
+            "valley": VALLEY_CENTER,
+            "alpine": ALPINE_CENTER,
+            "taiga": TAIGA_CENTER,
+            "prairie": PRAIRIE_CENTER,
+            "dwarven": DWARVEN_CENTER,
+            "fen": FEN_CENTER,
+            "badlands": BADLANDS_CENTER,
+            "coast": COAST_CENTER,
+            "hollow": HOLLOW_CENTER,
+            "caldera": CALDERA_CENTER,
+        }
+        self.assertEqual(set(centers.keys()), set(BIOME_IDS))
+        for bid, (cx, cz) in centers.items():
+            self.assertEqual(dominant_biome(cx, cz), bid)
 
         # Golden Prairie sits between Red-Rock Mesa and the three cooler biomes
         dist_mp = ((MESA_CENTER[0] - PRAIRIE_CENTER[0]) ** 2 + (MESA_CENTER[1] - PRAIRIE_CENTER[1]) ** 2) ** 0.5
@@ -104,27 +126,28 @@ class TestMesaUrsinaCore(unittest.TestCase):
         # Midpoint borderland between Mesa & Golden Prairie blends smoothly
         mp_x = 0.5 * (MESA_CENTER[0] + PRAIRIE_CENTER[0])
         mp_z = 0.5 * (MESA_CENTER[1] + PRAIRIE_CENTER[1])
-        wm_mid, _, _, _, wp_mid, _ = biome_weights(mp_x, mp_z)
-        self.assertGreater(wm_mid, 0.20)
-        self.assertGreater(wp_mid, 0.20)
+        mp_w = biome_weight_map(mp_x, mp_z)
+        self.assertGreater(mp_w["mesa"], 0.20)
+        self.assertGreater(mp_w["prairie"], 0.20)
 
-        # Borderland between Mesa & Dwarven Mountains (SW) blends smoothly (closer to Mesa since Dwarven is ~2x larger!)
+        # Borderland between Mesa & Dwarven Mountains (SW) blends smoothly
         md_x = MESA_CENTER[0] + 0.40 * (DWARVEN_CENTER[0] - MESA_CENTER[0])
         md_z = MESA_CENTER[1] + 0.40 * (DWARVEN_CENTER[1] - MESA_CENTER[1])
-        wm_md, _, _, _, _, wd_md = biome_weights(md_x, md_z)
-        self.assertGreater(wm_md, 0.20)
-        self.assertGreater(wd_md, 0.20)
+        md_w = biome_weight_map(md_x, md_z)
+        self.assertGreater(md_w["mesa"], 0.20)
+        self.assertGreater(md_w["dwarven"], 0.20)
 
         # Midpoint borderland between Alpine Peaks & Boreal Taiga blends smoothly
         at_x = 0.5 * (ALPINE_CENTER[0] + TAIGA_CENTER[0])
         at_z = 0.5 * (ALPINE_CENTER[1] + TAIGA_CENTER[1])
-        _, _, wa_at, wt_at, _, _ = biome_weights(at_x, at_z)
-        self.assertGreater(wa_at, 0.20)
-        self.assertGreater(wt_at, 0.20)
+        at_w = biome_weight_map(at_x, at_z)
+        self.assertGreater(at_w["alpine"], 0.20)
+        self.assertGreater(at_w["taiga"], 0.20)
 
-        for x, z in [MESA_CENTER, (mp_x, mp_z), (md_x, md_z), PRAIRIE_CENTER, DWARVEN_CENTER, VALLEY_CENTER, ALPINE_CENTER, (at_x, at_z), TAIGA_CENTER]:
-            wm, wv, wa, wt, wp, wd = biome_weights(x, z)
-            self.assertAlmostEqual(float(wm + wv + wa + wt + wp + wd), 1.0, places=5)
+        for x, z in list(centers.values()) + [(mp_x, mp_z), (md_x, md_z), (at_x, at_z)]:
+            ws = biome_weights(x, z)
+            self.assertEqual(len(ws), len(BIOME_IDS))
+            self.assertAlmostEqual(float(sum(ws)), 1.0, places=5)
 
     def test_bridges_keep_player_above_water(self) -> None:
         self.assertGreaterEqual(len(self.world.bridges), 3)
@@ -894,6 +917,32 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for sk in skels:
             dist_to_tomb = ((sk.x - tx) ** 2 + (sk.z - tz) ** 2) ** 0.5
             self.assertLessEqual(dist_to_tomb, 10.0, f"Skeleton {sk.id} is too far from the Tomb ({dist_to_tomb:.1f})!")
+
+    def test_five_new_expansion_biomes_and_critters(self) -> None:
+        for bid in ("fen", "badlands", "coast", "hollow", "caldera"):
+            self.assertIn(bid, FAST_TRAVEL_SPOTS)
+            self.assertIn(bid, BIOME_IDS)
+
+        for sp_id, cls, expected_biome in (
+            ("frog", Frog, "fen"),
+            ("snake", Snake, "fen"),
+            ("lizard", Lizard, "badlands"),
+            ("crab", Crab, "coast"),
+            ("glow_moth", GlowMoth, "hollow"),
+        ):
+            self.assertTrue(issubclass(cls, Critter))
+            self.assertIn(sp_id, MONSTER_TYPES)
+            found = [m for m in self.world.monsters if m.species_id == sp_id]
+            self.assertGreaterEqual(len(found), 4)
+            for m in found:
+                self.assertIsInstance(m, cls)
+                self.assertTrue(m.never_engages)
+                self.assertEqual(dominant_biome(m.x, m.z), expected_biome)
+                _, in_water = self.world.sample_ground(m.x, m.z)
+                self.assertFalse(in_water, f"{sp_id} {m.id} spawned in water!")
+
+        caldera_ores = [d for d in self.world.ore_deposits if d.biome == "caldera"]
+        self.assertGreaterEqual(len(caldera_ores), 4)
 
 
 if __name__ == "__main__":

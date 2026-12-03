@@ -70,7 +70,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
   V                      Cycle camera (3rd-Person / 1st-Person / Isometric)
-  1 - 6                  Fast-travel: Mesa / Valley / Alpine / Taiga / Prairie / Dwarven Mtns
+  1 - 0 / O              Fast-travel across all 11 biomes (1-9, 0=Hollow, O=Caldera)
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
   H / ?                  Toggle HUD / Help overlay
@@ -195,7 +195,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G] Chat  [V] Cam  [1-6] Biome",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam  [1-0,O] Biome",
                 position=(-0.86, -0.460),
                 scale=0.67,
                 color=color.rgb32(176, 188, 206),
@@ -702,6 +702,16 @@ class MesaUrsinaApp:
             self.fast_travel("prairie")
         elif key == "6":
             self.fast_travel("dwarven")
+        elif key == "7":
+            self.fast_travel("fen")
+        elif key == "8":
+            self.fast_travel("badlands")
+        elif key == "9":
+            self.fast_travel("coast")
+        elif key == "0":
+            self.fast_travel("hollow")
+        elif key == "o":
+            self.fast_travel("caldera")
         elif key == "n":
             next_idx = 0
             for idx, (hr, _) in enumerate(TIME_PRESETS):
@@ -1005,7 +1015,11 @@ def build_parser() -> argparse.ArgumentParser:
         prog="mesa-adventure",
         description="Blocky low-poly GPU-accelerated 3D exploration, fishing, mining & tomb sandbox built with Ursina.",
     )
-    p.add_argument("--biome", choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven"), default="mesa")
+    p.add_argument(
+        "--biome",
+        choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera"),
+        default="mesa",
+    )
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
     p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")

@@ -1,0 +1,34 @@
+"""Red Marsh Snake critter definition (Critter, harmless Lantern Fen wildlife)."""
+from __future__ import annotations
+
+from assets.monsters.base import Critter
+
+
+class Snake(Critter):
+    """Simple crimson-red Lantern Fen snake that slithers along mossy banks: strictly passive."""
+
+    native_biomes: tuple[str, ...] = ("fen",)
+
+    @property
+    def species_id(self) -> str:
+        return "snake"
+
+    @property
+    def name(self) -> str:
+        return "Red Marsh Snake"
+
+    @property
+    def max_hp(self) -> int:
+        return 2
+
+    @property
+    def move_speed(self) -> float:
+        return 2.1
+
+    @property
+    def wander_speed(self) -> float:
+        return 1.35
+
+    @property
+    def collision_radius(self) -> float:
+        return 0.22
