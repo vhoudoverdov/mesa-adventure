@@ -5,7 +5,7 @@ from assets.monsters.base import Undead
 
 
 class Skeleton(Undead):
-    """Cartoony bony skeleton monster with 5 HP (can be passive or aggressive)."""
+    """Rattling bony skeleton prowling ancient ruins and desert sands."""
 
     @property
     def species_id(self) -> str:

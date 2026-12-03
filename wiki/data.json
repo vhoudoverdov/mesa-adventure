@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-03T17:49:45Z",
+  "generated_at": "2026-12-03T19:20:43Z",
   "summary": {
     "total_monsters": 20,
     "total_biomes": 11,
@@ -23,7 +23,7 @@
       "name": "Skeleton",
       "class_name": "Skeleton",
       "family": "undead",
-      "description": "Cartoony bony skeleton monster with 5 HP (can be passive or aggressive).",
+      "description": "Rattling bony skeleton prowling ancient ruins and desert sands.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -849,7 +849,7 @@
       "name": "Zombie",
       "class_name": "Zombie",
       "family": "undead",
-      "description": "Shambling, ghoulish undead brute: slower than a Skeleton, but tougher with 10 HP.",
+      "description": "Shambling, ghoulish undead brute\u2014slower than a skeleton, but far tougher to bring down.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -1963,7 +1963,7 @@
       "name": "Mage",
       "class_name": "Mage",
       "family": "undead",
-      "description": "Crowned, purple-caped skeletal spellcaster that casts ranged `MagicAttack`s with per-spell charges.",
+      "description": "Crowned, purple-caped skeletal spellcaster that keeps its distance and hurls arcane bolts.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
       "traits": {
@@ -3232,7 +3232,7 @@
       "name": "Badger",
       "class_name": "Badger",
       "family": "beast",
-      "description": "Squat, sturdy grassy-biome badger armed with a sharp Trident and an Iron-Rimmed Shield.\n\nInherits outdoors-only & non-magical defaults from `Beast` and spawns in grassy biomes.",
+      "description": "Squat, sturdy woodland badger roaming grassy meadows, armed with a sharp Trident and an Iron-Rimmed Shield.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -4448,7 +4448,7 @@
       "name": "Bear",
       "class_name": "Bear",
       "family": "beast",
-      "description": "Large, sturdy passive Taiga bear: peaceful unless provoked, heavy paw swipes.",
+      "description": "Large, sturdy Boreal Taiga bear\u2014peaceful as it roams the pines, but fierce with heavy paw swipes if provoked.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -5132,7 +5132,7 @@
       "name": "Dwarven Miner",
       "class_name": "DwarvenMiner",
       "family": "humanoid",
-      "description": "Stout, bearded dwarven miner inhabiting the southwest mountain range, carrying a Pickaxe.\n\nPassive by default unless provoked; inherits `Humanoid` taxonomy defaults.",
+      "description": "Stout, bearded dwarven miner working the southwest mountain ridges with a trusty Pickaxe. Peaceful unless provoked.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -6038,7 +6038,7 @@
       "name": "Zombie Dwarf",
       "class_name": "ZombieDwarf",
       "family": "humanoid",
-      "description": "Decayed, blue-skinned undead dwarven miner haunting the Echoing Caverns with a Pickaxe.\n\nAlways aggressive (`temperament` is locked to `\"aggressive\"`). Subclasses `Humanoid`.",
+      "description": "Decayed, blue-skinned undead dwarven miner haunting the depths of the Echoing Caverns, relentlessly swinging a rusted Pickaxe.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -7016,7 +7016,7 @@
       "name": "Mushroom",
       "class_name": "Mushroom",
       "family": "beast",
-      "description": "Short, slowly roaming Mushroom Hollow fungal creature surrounded by magic sparkles.\n\nStarts passive; when provoked, defends itself with a yellow-tinted ranged `SporeBolt` magic attack.",
+      "description": "Short, slowly roaming Mushroom Hollow toadstool surrounded by drifting golden sparkles. Peaceful until provoked, when it fires glowing yellow spore bolts.",
       "default_temperament": "passive",
       "temperament_locked": false,
       "traits": {
@@ -8274,7 +8274,7 @@
       "name": "Penguin",
       "class_name": "Penguin",
       "family": "critter",
-      "description": "Small, waddling Alpine Peaks penguin: strictly passive ambient critter.",
+      "description": "Small, waddling Alpine Peaks penguin that toddles peacefully along icy lakeshores.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -8733,7 +8733,7 @@
       "name": "Butterfly",
       "class_name": "Butterfly",
       "family": "critter",
-      "description": "Small, colorful fluttering Golden Prairie butterfly: strictly passive ambient critter.",
+      "description": "Colorful fluttering Golden Prairie butterfly drifting lazily over sunlit wildflowers.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -9044,7 +9044,7 @@
       "name": "Squirrel",
       "class_name": "Squirrel",
       "family": "critter",
-      "description": "Small, bushy-tailed Emerald Valley squirrel: strictly passive ambient critter.",
+      "description": "Nimble, bushy-tailed Emerald Valley squirrel darting between towering pine trunks.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -9532,7 +9532,7 @@
       "name": "White Stoat",
       "class_name": "Stoat",
       "family": "critter",
-      "description": "Small, sleek winter-white Boreal Taiga stoat (ermine) with a black tail tip: strictly passive.",
+      "description": "Sleek winter-white Boreal Taiga stoat with a black-tipped tail, weaving through snowy pines.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -9996,7 +9996,7 @@
       "name": "Marsh Frog",
       "class_name": "Frog",
       "family": "critter",
-      "description": "Small emerald-green Lantern Fen marsh frog: strictly passive ambient critter.",
+      "description": "Emerald-green Lantern Fen marsh frog hopping among mossy hummocks and lily pads.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -10249,7 +10249,7 @@
       "name": "Badlands Lizard",
       "class_name": "Lizard",
       "family": "critter",
-      "description": "Small, zippy Petrified Badlands basking lizard: strictly passive ambient critter.",
+      "description": "Zippy Petrified Badlands lizard basking on sun-baked sandstone and fossilized logs.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -10525,7 +10525,7 @@
       "name": "Beach Crab",
       "class_name": "Crab",
       "family": "critter",
-      "description": "Small coral-red Coral Cove beach crab: strictly passive ambient critter.",
+      "description": "Coral-red beach crab scuttling sideways across the warm sands of Coral Cove.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -10889,7 +10889,7 @@
       "name": "Will-o'-Wisp",
       "class_name": "GlowMoth",
       "family": "critter",
-      "description": "Bioluminescent Mushroom Hollow glow-moth hovering near giant toadstools: strictly passive.",
+      "description": "Luminous floating orb drifting softly between the giant bioluminescent toadstools of Mushroom Hollow.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -11179,7 +11179,7 @@
       "name": "Red Marsh Snake",
       "class_name": "Snake",
       "family": "critter",
-      "description": "Simple crimson-red Lantern Fen snake that slithers along mossy banks: strictly passive.",
+      "description": "Slender crimson-red marsh snake slithering quietly along the mossy banks of Lantern Fen.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {
@@ -11505,7 +11505,7 @@
       "name": "Metal Loot Chest",
       "class_name": "LootChest",
       "family": "destructible",
-      "description": "Breakable metal treasure chest: 1 HP, passive, immobile, bursts with random loot when shattered.",
+      "description": "Heavy iron-bound treasure chest tucked away in forgotten chambers\u2014shatter it to spill out glittering loot.",
       "default_temperament": "passive",
       "temperament_locked": true,
       "traits": {

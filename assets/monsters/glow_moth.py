@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class GlowMoth(Critter):
-    """Bioluminescent Mushroom Hollow glow-moth hovering near giant toadstools: strictly passive."""
+    """Luminous floating orb drifting softly between the giant bioluminescent toadstools of Mushroom Hollow."""
 
     native_biomes: tuple[str, ...] = ("hollow",)
 

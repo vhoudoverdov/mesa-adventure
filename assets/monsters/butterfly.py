@@ -14,7 +14,7 @@ BUTTERFLY_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int]], ...
 
 
 class Butterfly(Critter):
-    """Small, colorful fluttering Golden Prairie butterfly: strictly passive ambient critter."""
+    """Colorful fluttering Golden Prairie butterfly drifting lazily over sunlit wildflowers."""
 
     native_biomes: tuple[str, ...] = ("prairie",)
 

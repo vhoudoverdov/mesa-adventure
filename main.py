@@ -23,6 +23,7 @@ from assets.monsters import LootChest
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
 from assets.professions.fishing_visuals import FishingVisuals
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
+from ui.thought_bubble import ProfessionThoughtBubble
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
@@ -62,7 +63,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Shift                  Sprint
   Space                  Jump (or Reel In / Strike Ore during a window!)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg)
-  F                      Contextual Action: Fish / Mine Ore / Enter or Exit Tomb
+  F                      Interact (Fish, Mine Ore, Enter/Exit Dungeons, etc.)
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing & Mining journal)
@@ -206,7 +207,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Fish/Mine/Tomb  [M] Map  [U] Fast Travel  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Interact  [M] Map  [U] Fast Travel  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam",
                 position=(-0.86, -0.460),
                 scale=0.67,
                 color=color.rgb32(176, 188, 206),
@@ -227,6 +228,9 @@ class MesaUrsinaApp:
         self.tomb_minimap = TombBlockMiniMap(parent=self.hud_root)
         # Top-left WoW-style persistent local Overworld Mini-Map (cycled via [M])
         self.overworld_minimap = OverworldMiniMap(parent=self.hud_root)
+        # Animated overhead white thought bubble for nearby Fishing / Mining interactables
+        self.thought_bubble = ProfessionThoughtBubble(parent=self.hud_root)
+        self._active_thought_kind: str | None = None
 
         # Help overlay box
         self.help_root = Entity(parent=camera.ui, enabled=False)
@@ -877,14 +881,6 @@ class MesaUrsinaApp:
                 tgt = self.tomb_dungeon.get_room(target_id)
                 dest_lbl = f"Room {target_id + 1:02d}" if tgt.visited else "Unexplored"
                 return f"[F] {DIR_LABELS[direction]} Door -> {dest_lbl}", (166, 242, 224), (24, 38, 36)
-            dep = find_nearby_deposit(
-                self.player.x,
-                self.player.z,
-                self.tomb_scene.active_spec.ore_deposits,
-                include_depleted=False,
-            )
-            if dep is not None:
-                return f"[F] Mine {dep.label}", (255, 214, 122), (46, 30, 18)
             return None
 
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
@@ -896,12 +892,38 @@ class MesaUrsinaApp:
         if self.world_data.is_near_vault_entrance(self.player.x, self.player.z):
             return "[F] Enter Ancient Tech Vault", (102, 240, 248), (18, 34, 44)
 
-        dep = find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=False)
-        if dep is not None:
-            return f"[F] Mine {dep.label}", (255, 206, 128), (44, 28, 18)
+        return None
+
+    def _compute_profession_thought(self) -> str | None:
+        """Return 'mining' or 'fishing' when near a profession node (for the overhead thought bubble)."""
+        if self.is_profession_busy or self.show_help or self.full_map.is_open or self.show_fast_travel:
+            return None
+
+        if self.current_zone == "tomb":
+            if self.tomb_scene.active_world.is_near_return_portal(self.player.x, self.player.z):
+                return None
+            if self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z) is not None:
+                return None
+            dep = find_nearby_deposit(
+                self.player.x,
+                self.player.z,
+                self.tomb_scene.active_spec.ore_deposits,
+                include_depleted=False,
+            )
+            return "mining" if dep is not None else None
+
+        if (
+            self.world_data.is_near_tomb_entrance(self.player.x, self.player.z)
+            or self.world_data.is_near_caverns_entrance(self.player.x, self.player.z)
+            or self.world_data.is_near_vault_entrance(self.player.x, self.player.z)
+        ):
+            return None
+
+        if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=False) is not None:
+            return "mining"
 
         if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
-            return "[F] Cast Fishing Line", (148, 232, 255), (18, 36, 54)
+            return "fishing"
 
         return None
 
@@ -940,7 +962,6 @@ class MesaUrsinaApp:
                         if fire_xy is not None:
                             self.atmo.remove_campfire_light(fire_xy[0], fire_xy[1])
                     self.persist()
-                    self.set_toast("An unattended Explorer Camp burned out and faded away.", 3.0)
 
         if not self.show_help and not self.full_map.is_open and not self.show_fast_travel:
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
@@ -1040,10 +1061,6 @@ class MesaUrsinaApp:
                 )
                 clk = _format_clock(self.time_of_day)
                 spd_lbl = TIME_SPEEDS[self.time_speed_idx][1]
-                fish_prof = self.profile.get_profession("fishing")
-                mine_prof = self.profile.get_profession("mining")
-                fish_found = sum(1 for f in FISH_CATALOG if self.profile.get_record(f.id).discovered)
-                mine_found = sum(1 for m in MINERAL_CATALOG if self.profile.get_record(m.id).discovered)
                 time_part = (
                     f"ROOM {self.tomb_scene.current_room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}"
                     if self.current_zone == "tomb"
@@ -1053,7 +1070,6 @@ class MesaUrsinaApp:
                 new_top = (
                     f"mesa-adventure  |  {zone_lbl}  |  {time_part}  "
                     f"|  HP {self.combat.hp}/{self.combat.max_hp}  |  {w.name.upper()} ({w.min_damage}-{w.max_damage})  "
-                    f"|  FISH LV.{fish_prof.level}  |  MINE LV.{mine_prof.level}  "
                     f"|  {self.fps_ema:4.0f} FPS"
                 )
                 if self.top_text.text != new_top:
@@ -1131,6 +1147,7 @@ class MesaUrsinaApp:
             self._hint_refresh_accum += dt
             if self._hint_refresh_accum >= 0.10:
                 self._hint_refresh_accum = 0.0
+                self._active_thought_kind = self._compute_profession_thought()
                 hint = self._compute_contextual_hint()
                 if hint is not None:
                     h_lbl, t_rgb, b_rgb = hint
@@ -1144,6 +1161,14 @@ class MesaUrsinaApp:
                 elif self.hint_bg.enabled:
                     self.hint_bg.enabled = False
                     self.hint_text.enabled = False
+
+            self.thought_bubble.update(
+                dt,
+                self.elapsed,
+                self._active_thought_kind,
+                (self.player.x, self.player.y, self.player.z),
+                first_person=(self.cam_rig.mode == "first_person"),
+            )
 
 
 def build_parser() -> argparse.ArgumentParser:

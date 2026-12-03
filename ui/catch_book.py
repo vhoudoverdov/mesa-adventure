@@ -299,7 +299,15 @@ class CatchBookUI:
 
     def refresh(self) -> None:
         """Refresh UI tabs, header stats, roster rows, info card, and 3D mounted specimen."""
+        fish_lv = self.profile.get_profession("fishing").level
+        mine_lv = self.profile.get_profession("mining").level
+        tab_labels = {
+            "fishing": f"[1] Fishing Lv.{fish_lv}",
+            "mining": f"[2] Mining Lv.{mine_lv}",
+        }
         for k, tbtn in self._tab_buttons.items():
+            if k in tab_labels:
+                tbtn.text = tab_labels[k]
             if k == self.active_tab:
                 tbtn.color = color.rgba32(72, 96, 142, 250)
                 tbtn.text_color = color.rgb32(255, 232, 136)

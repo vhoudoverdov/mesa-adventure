@@ -5,7 +5,7 @@ from assets.monsters.base import Undead
 
 
 class Zombie(Undead):
-    """Shambling, ghoulish undead brute: slower than a Skeleton, but tougher with 10 HP."""
+    """Shambling, ghoulish undead brute—slower than a skeleton, but far tougher to bring down."""
 
     @property
     def species_id(self) -> str:

@@ -8,10 +8,7 @@ from assets.monsters.base import Beast, _wrap_deg
 
 
 class Mushroom(Beast):
-    """Short, slowly roaming Mushroom Hollow fungal creature surrounded by magic sparkles.
-
-    Starts passive; when provoked, defends itself with a yellow-tinted ranged `SporeBolt` magic attack.
-    """
+    """Short, slowly roaming Mushroom Hollow toadstool surrounded by drifting golden sparkles. Peaceful until provoked, when it fires glowing yellow spore bolts."""
 
     can_cast_magic: bool = True
     native_biomes: tuple[str, ...] = ("hollow",)

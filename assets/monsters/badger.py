@@ -8,10 +8,7 @@ from assets.weapons import Shield, Trident, Weapon
 
 
 class Badger(Beast):
-    """Squat, sturdy grassy-biome badger armed with a sharp Trident and an Iron-Rimmed Shield.
-
-    Inherits outdoors-only & non-magical defaults from `Beast` and spawns in grassy biomes.
-    """
+    """Squat, sturdy woodland badger roaming grassy meadows, armed with a sharp Trident and an Iron-Rimmed Shield."""
 
     native_biomes: tuple[str, ...] = ("valley",)
 

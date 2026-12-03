@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class Stoat(Critter):
-    """Small, sleek winter-white Boreal Taiga stoat (ermine) with a black tail tip: strictly passive."""
+    """Sleek winter-white Boreal Taiga stoat with a black-tipped tail, weaving through snowy pines."""
 
     native_biomes: tuple[str, ...] = ("taiga",)
 

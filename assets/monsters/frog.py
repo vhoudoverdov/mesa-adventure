@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class Frog(Critter):
-    """Small emerald-green Lantern Fen marsh frog: strictly passive ambient critter."""
+    """Emerald-green Lantern Fen marsh frog hopping among mossy hummocks and lily pads."""
 
     native_biomes: tuple[str, ...] = ("fen",)
 

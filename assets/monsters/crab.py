@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class Crab(Critter):
-    """Small coral-red Coral Cove beach crab: strictly passive ambient critter."""
+    """Coral-red beach crab scuttling sideways across the warm sands of Coral Cove."""
 
     native_biomes: tuple[str, ...] = ("coast",)
 

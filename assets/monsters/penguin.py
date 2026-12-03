@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class Penguin(Critter):
-    """Small, waddling Alpine Peaks penguin: strictly passive ambient critter."""
+    """Small, waddling Alpine Peaks penguin that toddles peacefully along icy lakeshores."""
 
     native_biomes: tuple[str, ...] = ("alpine",)
 

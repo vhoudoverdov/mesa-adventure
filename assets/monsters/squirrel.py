@@ -5,7 +5,7 @@ from assets.monsters.base import Critter
 
 
 class Squirrel(Critter):
-    """Small, bushy-tailed Emerald Valley squirrel: strictly passive ambient critter."""
+    """Nimble, bushy-tailed Emerald Valley squirrel darting between towering pine trunks."""
 
     native_biomes: tuple[str, ...] = ("valley",)
 

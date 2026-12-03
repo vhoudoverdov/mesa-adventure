@@ -37,7 +37,7 @@ _LOOT_KINDS: tuple[str, ...] = (
 
 
 class LootChest(Monster):
-    """Breakable metal treasure chest: 1 HP, passive, immobile, bursts with random loot when shattered."""
+    """Heavy iron-bound treasure chest tucked away in forgotten chambers—shatter it to spill out glittering loot."""
 
     family: str = "destructible"
 
