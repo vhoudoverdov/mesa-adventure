@@ -697,7 +697,8 @@ class MesaUrsinaApp:
                 else:
                     self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
                 return
-            self._handle_mine_button()
+            if find_nearby_deposit(self.player.x, self.player.z, self.active_deposits, include_depleted=True) is not None:
+                self._handle_mine_button()
             return
 
         # Overworld priority: Dungeon Entrance -> Nearby Ore Deposit -> Nearby Water
@@ -719,7 +720,6 @@ class MesaUrsinaApp:
         if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
             self._handle_fish_button()
             return
-        self.set_toast("Walk near water to Fish, an Ore Deposit to Mine, a Wild Herb to Gather, or a Dungeon [F]", 2.8)
 
     def try_pitch_camp(self) -> bool:
         """Attempt to pitch a permanent 3D camp ~2.85 units ahead of the explorer."""

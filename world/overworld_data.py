@@ -830,6 +830,19 @@ class WorldData:
             ("mushroom", "hollow_mushroom_2", hol_x + 4.8, hol_z + 2.2, "passive", -125.0, 1202),
             ("mushroom", "hollow_mushroom_3", hol_x - 8.5, hol_z - 3.5, "passive", 35.0, 1203),
             ("mushroom", "hollow_mushroom_4", hol_x + 8.0, hol_z - 7.0, "passive", -45.0, 1204),
+            # Obsidian Caldera Beasts: Goblin packs of 3 (shabby cloth + small clubs) & Solitary armored Orcs (large swords)
+            # Goblin Pack 1 (NE caldera ridge)
+            ("goblin", "caldera_goblin_1a", cal_x + 8.5, cal_z + 7.5, "aggressive", -135.0, 1251),
+            ("goblin", "caldera_goblin_1b", cal_x + 10.6, cal_z + 6.4, "aggressive", -155.0, 1252),
+            ("goblin", "caldera_goblin_1c", cal_x + 9.4, cal_z + 9.6, "aggressive", -115.0, 1253),
+            # Goblin Pack 2 (SW basalt flats)
+            ("goblin", "caldera_goblin_2a", cal_x - 13.5, cal_z - 5.5, "aggressive", 45.0, 1254),
+            ("goblin", "caldera_goblin_2b", cal_x - 11.6, cal_z - 7.0, "aggressive", 25.0, 1255),
+            ("goblin", "caldera_goblin_2c", cal_x - 14.8, cal_z - 7.6, "aggressive", 65.0, 1256),
+            # Solitary Armored Orcs (spaced widely across the Obsidian Caldera)
+            ("orc", "caldera_orc_1", cal_x + 2.5, cal_z - 6.5, "aggressive", 15.0, 1261),
+            ("orc", "caldera_orc_2", cal_x - 12.0, cal_z + 10.5, "aggressive", 145.0, 1262),
+            ("orc", "caldera_orc_3", cal_x + 14.5, cal_z - 12.5, "aggressive", -55.0, 1263),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

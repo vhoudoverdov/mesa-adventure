@@ -271,6 +271,70 @@ class Pickaxe(MeleeWeapon):
         return 3.6
 
 
+class SmallClub(MeleeWeapon):
+    """Rough-hewn wooden club wielded by agile Caldera goblins."""
+
+    @property
+    def id(self) -> str:
+        return "small_club"
+
+    @property
+    def name(self) -> str:
+        return "Small Club"
+
+    @property
+    def min_damage(self) -> int:
+        return 1
+
+    @property
+    def max_damage(self) -> int:
+        return 3
+
+    @property
+    def reach(self) -> float:
+        return 2.0
+
+    @property
+    def cooldown(self) -> float:
+        return 0.42
+
+    @property
+    def knockback(self) -> float:
+        return 2.4
+
+
+class GreatSword(MeleeWeapon):
+    """Heavy dark-forged greatsword wielded by armored Caldera orcs."""
+
+    @property
+    def id(self) -> str:
+        return "great_sword"
+
+    @property
+    def name(self) -> str:
+        return "Large Sword"
+
+    @property
+    def min_damage(self) -> int:
+        return 3
+
+    @property
+    def max_damage(self) -> int:
+        return 6
+
+    @property
+    def reach(self) -> float:
+        return 3.0
+
+    @property
+    def cooldown(self) -> float:
+        return 0.65
+
+    @property
+    def knockback(self) -> float:
+        return 4.4
+
+
 @dataclass(frozen=True)
 class Shield:
     """Defensive off-hand shield that reduces incoming frontal physical damage."""
@@ -284,4 +348,6 @@ WEAPON_CATALOG: dict[str, Weapon] = {
     "short_sword": ShortSword(),
     "trident": Trident(),
     "pickaxe": Pickaxe(),
+    "small_club": SmallClub(),
+    "great_sword": GreatSword(),
 }

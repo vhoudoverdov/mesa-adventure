@@ -1348,6 +1348,63 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(cmd[2:], ["--biome", "valley", "--no-save"])
         self.assertEqual(len(spawned), 1)
 
+    def test_caldera_goblins_and_orcs(self) -> None:
+        import json
+        import math
+        from pathlib import Path
+        from assets.monsters import Beast, Goblin, MONSTER_TYPES, Orc, spawn_monster
+        from assets.weapons import GreatSword, SmallClub
+
+        # Both Goblin and Orc subclass Beast and are registered in MONSTER_TYPES
+        self.assertTrue(issubclass(Goblin, Beast))
+        self.assertTrue(issubclass(Orc, Beast))
+        self.assertIn("goblin", MONSTER_TYPES)
+        self.assertIn("orc", MONSTER_TYPES)
+
+        # Always aggressive even if caller passes temperament="passive"
+        g_probe = spawn_monster("goblin", "g_probe", 0.0, 0.0, temperament="passive", seed=1)
+        o_probe = spawn_monster("orc", "o_probe", 0.0, 0.0, temperament="passive", seed=2)
+        self.assertEqual(g_probe.temperament, "aggressive")
+        self.assertEqual(o_probe.temperament, "aggressive")
+        self.assertIsInstance(g_probe.weapon, SmallClub)
+        self.assertIsInstance(o_probe.weapon, GreatSword)
+        self.assertGreater(o_probe.max_hp, g_probe.max_hp)
+
+        # Goblins spawn in Obsidian Caldera in groups of 3 on dry land
+        goblins = [m for m in self.world.monsters if m.species_id == "goblin"]
+        self.assertGreaterEqual(len(goblins), 6)
+        self.assertEqual(len(goblins) % 3, 0)
+        for g in goblins:
+            self.assertEqual(dominant_biome(g.x, g.z), "caldera")
+            _, in_water = self.world.sample_ground(g.x, g.z)
+            self.assertFalse(in_water, f"Goblin {g.id} spawned in water!")
+            # Each goblin has 2 packmates within 4.5 units
+            mates = [o for o in goblins if o is not g and math.hypot(o.x - g.x, o.z - g.z) <= 4.5]
+            self.assertEqual(len(mates), 2, f"Goblin {g.id} should be in a group of 3!")
+
+        # Orcs spawn solitary in Obsidian Caldera on dry land (spaced well apart)
+        orcs = [m for m in self.world.monsters if m.species_id == "orc"]
+        self.assertGreaterEqual(len(orcs), 3)
+        for idx, o in enumerate(orcs):
+            self.assertEqual(dominant_biome(o.x, o.z), "caldera")
+            _, in_water = self.world.sample_ground(o.x, o.z)
+            self.assertFalse(in_water, f"Orc {o.id} spawned in water!")
+            for o2 in orcs[idx + 1:]:
+                self.assertGreaterEqual(math.hypot(o.x - o2.x, o.z - o2.z), 12.0, "Orcs should be solitary!")
+
+        # Explorer's Guide exports both Goblin and Orc with their weapons & 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in wiki_data["monsters"]}
+        self.assertIn("goblin", by_id)
+        self.assertIn("orc", by_id)
+        self.assertEqual(by_id["goblin"]["family"], "beast")
+        self.assertEqual(by_id["orc"]["family"], "beast")
+        self.assertEqual(by_id["goblin"]["equipment"]["weapon"]["id"], "small_club")
+        self.assertEqual(by_id["orc"]["equipment"]["weapon"]["id"], "great_sword")
+        self.assertGreater(by_id["goblin"]["part_count"], 10)
+        self.assertGreater(by_id["orc"]["part_count"], 20)
+
 
 if __name__ == "__main__":
     unittest.main()
