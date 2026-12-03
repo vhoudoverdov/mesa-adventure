@@ -22,6 +22,7 @@ from assets.combat.visuals import CombatVisualManager
 from assets.monsters import LootChest
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
 from assets.professions.fishing_visuals import FishingVisuals
+from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tick_herbs
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
 from ui.thought_bubble import ProfessionThoughtBubble
@@ -64,10 +65,10 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Shift                  Sprint
   Space                  Jump (or Reel In / Strike Ore during a window!)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg)
-  F                      Interact (Fish, Mine Ore, Enter/Exit Dungeons, etc.)
+  F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
-  C                      Open Catch Book (3D Fishing & Mining journal)
+  C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
   Y / G                  Wave to nearby explorers / Toggle MMO chat box
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
@@ -107,6 +108,7 @@ class MesaUrsinaApp:
         self.profile = load_profile(self.save_path)
         self.profile.get_profession("fishing")
         self.profile.get_profession("mining")
+        self.profile.get_profession("herbalism")
 
         # 1. Overworld + 25-Room Roguelike Dungeons (Sunken Sun Tomb, Echoing Caverns & Ancient Tech Vault) + atmosphere
         self.world_data = WorldData()
@@ -571,6 +573,21 @@ class MesaUrsinaApp:
             elif msg:
                 self.set_toast(msg, 2.2)
 
+    def _handle_herb_button(self) -> bool:
+        node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
+        if node is None:
+            return False
+        res = gather_herb_node(node, self.profile)
+        self.persist()
+        shiny_tag = " *SHINY*" if res.is_shiny else ""
+        new_tag = " [NEW!]" if res.is_new_species else (" [RECORD!]" if res.is_new_record else "")
+        lv_tag = f"  LEVEL UP! Herbalism Lv.{res.new_level}" if res.leveled_up else ""
+        self.set_toast(
+            f"Gathered {res.spec.name}{shiny_tag} ({res.weight_g:.1f}g) +{res.xp_gained} XP{new_tag}{lv_tag}",
+            3.8,
+        )
+        return True
+
     def _handle_mine_button(self) -> None:
         if not self.mining.is_active:
             ok, msg = self.mining.try_start(
@@ -600,6 +617,21 @@ class MesaUrsinaApp:
                 )
             elif msg:
                 self.set_toast(msg, 2.2)
+
+    def _handle_herb_button(self) -> bool:
+        node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
+        if node is None:
+            return False
+        res = gather_herb_node(node, self.profile)
+        self.persist()
+        shiny_tag = " *SHINY*" if res.is_shiny else ""
+        new_tag = " [NEW!]" if res.is_new_species else (" [RECORD!]" if res.is_new_record else "")
+        lv_tag = f"  LEVEL UP! Herbalism Lv.{res.new_level}" if res.leveled_up else ""
+        self.set_toast(
+            f"Gathered {res.spec.name}{shiny_tag} ({res.weight_g:.1f}g) +{res.xp_gained} XP{new_tag}{lv_tag}",
+            3.8,
+        )
+        return True
 
     def _handle_attack_button(self) -> None:
         """Swing the explorer's currently equipped weapon (Short Sword) at enemies in front."""
@@ -676,10 +708,13 @@ class MesaUrsinaApp:
         if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=True) is not None:
             self._handle_mine_button()
             return
+        if find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False) is not None:
+            self._handle_herb_button()
+            return
         if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
             self._handle_fish_button()
             return
-        self.set_toast("Walk near water to Fish, an Ore Deposit to Mine, or the Sunken Sun Tomb doorway [F]", 2.8)
+        self.set_toast("Walk near water to Fish, an Ore Deposit to Mine, a Wild Herb to Gather, or a Dungeon [F]", 2.8)
 
     def try_pitch_camp(self) -> bool:
         """Attempt to pitch a permanent 3D camp ~2.85 units ahead of the explorer."""
@@ -771,6 +806,8 @@ class MesaUrsinaApp:
                 self.catch_book.set_tab("fishing")
             elif key == "2":
                 self.catch_book.set_tab("mining")
+            elif key == "3":
+                self.catch_book.set_tab("herbalism")
             elif key == "tab":
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
@@ -948,6 +985,9 @@ class MesaUrsinaApp:
         if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=False) is not None:
             return "mining"
 
+        if find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False) is not None:
+            return "herbalism"
+
         if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
             return "fishing"
 
@@ -958,9 +998,10 @@ class MesaUrsinaApp:
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
 
-        # Always regenerate ore deposits smoothly across both overworld and all 25 tomb rooms
+        # Always regenerate ore deposits & wild herbs smoothly across overworld and tomb rooms
         tick_deposits(self.world_data.ore_deposits, dt)
         tick_deposits(self.tomb_dungeon.all_deposits, dt)
+        tick_herbs(self.world_data.herb_nodes, dt)
 
         if self.catch_book.is_open:
             from ursina import scene

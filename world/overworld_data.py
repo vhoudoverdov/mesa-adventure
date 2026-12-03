@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from assets.monsters import Monster, spawn_monster
+from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 
 
@@ -482,6 +483,7 @@ class WorldData:
         self.campfires: list[tuple[float, float, float]] = []
         self.shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]] = []
         self.ore_deposits: list[OreDeposit] = []
+        self.herb_nodes: list[HerbNode] = []
         self.monsters: list[Monster] = []
         self._register_layout()
 
@@ -686,6 +688,54 @@ class WorldData:
                 )
             )
             self.colliders.append(CircleCollider(ox, oz, 0.82 * sc))
+
+        # 4b. SPORADIC OVERWORLD WILD HERBS (1-2 per biome across all 11 biomes; non-colliding)
+        overworld_herbs = [
+            # Red-Rock Mesa
+            ("mesa_herb_1", "orange_milkweed", "mesa", 3.6, -6.2, 1.05, 18.0),
+            ("mesa_herb_2", "desert_rosemary", "mesa", -7.6, 15.8, 1.00, -32.0),
+            # Golden Prairie
+            ("prairie_herb_1", "black_eyed_susan", "prairie", prx - 5.2, prz - 4.4, 1.05, 24.0),
+            ("prairie_herb_2", "prairie_sunflower", "prairie", prx + 12.8, prz + 7.5, 1.12, -16.0),
+            # Emerald Valley
+            ("valley_herb_1", "western_sword_fern", "valley", vx + 5.8, vz - 5.4, 1.08, 40.0),
+            ("valley_herb_2", "wild_blackberry", "valley", vx - 11.2, vz + 6.8, 1.04, -22.0),
+            # Alpine Snow Peaks
+            ("alpine_herb_1", "alpine_bearberry", "alpine", ax - 9.2, az - 3.4, 1.02, 12.0),
+            ("alpine_herb_2", "blue_of_the_heavens", "alpine", ax + 8.4, az + 9.2, 1.06, -44.0),
+            # Boreal Taiga
+            ("taiga_herb_1", "wild_blueberry", "taiga", tx - 7.8, tz + 3.2, 1.05, 28.0),
+            ("taiga_herb_2", "boreal_juniper", "taiga", tx + 11.4, tz - 6.8, 1.08, -18.0),
+            # Dwarven Mountains
+            ("dwarven_herb_1", "korean_rock_fern", "dwarven", dx + 4.8, dz + 7.6, 1.06, 34.0),
+            ("dwarven_herb_2", "common_lavender", "dwarven", dx - 11.4, dz - 8.2, 1.04, -26.0),
+            # Lantern Fen
+            ("fen_herb_1", "swamp_milkweed", "fen", fen_x - 7.2, fen_z - 6.4, 1.05, 16.0),
+            ("fen_herb_2", "deadly_nightshade", "fen", fen_x + 9.4, fen_z + 5.2, 1.04, -38.0),
+            # Petrified Badlands
+            ("badlands_herb_1", "california_thistle", "badlands", bad_x + 6.8, bad_z - 5.2, 1.06, 20.0),
+            # Coral Cove
+            ("coast_herb_1", "scurvy_cress", "coast", coa_x - 4.8, coa_z + 7.4, 1.02, -14.0),
+            # Mushroom Hollow
+            ("hollow_herb_1", "trailing_violet_nightshade", "hollow", hol_x - 5.4, hol_z + 4.2, 1.08, 30.0),
+            ("hollow_herb_2", "fern_leaf_corydalis", "hollow", hol_x + 7.6, hol_z - 5.8, 1.06, -24.0),
+            # Obsidian Caldera
+            ("caldera_herb_1", "bitter_nightshade", "caldera", cal_x + 7.2, cal_z + 4.8, 1.08, 15.0),
+        ]
+        for node_id, herb_id, biome_id, hx, hz, sc, rot in overworld_herbs:
+            hy = float(sample_terrain_height(hx, hz))
+            self.herb_nodes.append(
+                HerbNode(
+                    id=node_id,
+                    herb_id=herb_id,
+                    biome=biome_id,
+                    x=hx,
+                    y=hy,
+                    z=hz,
+                    scale=sc,
+                    rot_deg=rot,
+                )
+            )
 
         # 5. OVERWORLD MONSTERS (mix of passive wanderers & aggressive ruin guardians)
         overworld_monsters = [

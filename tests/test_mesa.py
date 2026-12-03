@@ -1128,15 +1128,16 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for m in MINERAL_CATALOG:
             self.assertIn(m.biome, BIOME_DISPLAY_NAMES)
 
-        # wiki/data.json exports every fish & mineral once, with normal + shiny variant models & PaintColor palettes
+        # wiki/data.json exports every fish, mineral & herb once, with normal + shiny variant models & PaintColor palettes
+        from assets.professions.herbalism import HERB_CATALOG
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         profs = wiki_data.get("professions", [])
-        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG))
+        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG))
         self.assertEqual(len({p["id"] for p in profs}), len(profs))
         valid_enums = {p.name for p in PaintColor}
         for p in profs:
-            self.assertIn(p["profession"], ("fishing", "mining"))
+            self.assertIn(p["profession"], ("fishing", "mining", "herbalism"))
             self.assertTrue(p["has_shiny"])
             self.assertIsNotNone(p["model"])
             self.assertIsNotNone(p["shiny_model"])
@@ -1186,6 +1187,56 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(restored.inventory.get_slot(0).quantity, 5)
         self.assertEqual(restored.inventory.get_slot(1).item_id, "short_sword")
         self.assertEqual(restored.inventory.get_slot(12).item_id, "pickaxe")
+
+    def test_herbalism_profession_nodes_and_wiki_export(self) -> None:
+        import json
+        import random
+        from pathlib import Path
+        from assets.professions.herbalism import (
+            HERB_BY_ID,
+            HERB_CATALOG,
+            find_nearby_herb,
+            gather_herb_node,
+            tick_herbs,
+        )
+
+        # Exactly 24 unique botanical herbs spanning all 11 overworld biomes
+        self.assertEqual(len(HERB_CATALOG), 24)
+        self.assertEqual(len(HERB_BY_ID), 24)
+        covered_biomes = {h.biome for h in HERB_CATALOG}
+        self.assertEqual(covered_biomes, set(BIOME_IDS))
+
+        # Sporadic overworld herb nodes: 1-2 per biome, all on dry land & in matching biome
+        self.assertGreaterEqual(len(self.world.herb_nodes), 11)
+        self.assertLessEqual(len(self.world.herb_nodes), 24)
+        for node in self.world.herb_nodes:
+            self.assertIn(node.herb_id, HERB_BY_ID)
+            self.assertEqual(dominant_biome(node.x, node.z), node.biome, f"Herb {node.id} in wrong biome!")
+            _, in_water = self.world.sample_ground(node.x, node.z)
+            self.assertFalse(in_water, f"Herb {node.id} spawned in water!")
+
+        # Gathering & regrowth cycle
+        node = self.world.herb_nodes[0]
+        self.assertIs(find_nearby_herb(node.x, node.z, self.world.herb_nodes), node)
+        prof = PlayerProfile()
+        res = gather_herb_node(node, prof, rng=random.Random(42))
+        self.assertEqual(res.spec.id, node.herb_id)
+        self.assertTrue(node.depleted)
+        self.assertIsNone(find_nearby_herb(node.x, node.z, self.world.herb_nodes, include_depleted=False))
+        self.assertTrue(prof.get_record(node.herb_id).discovered)
+        self.assertGreater(prof.get_profession("herbalism").xp, 0)
+        tick_herbs([node], node.respawn_duration + 1.0)
+        self.assertFalse(node.depleted)
+
+        # Explorer's Guide wiki/data.json includes all 24 herbs with botanical species & 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_herbs = [p for p in wiki_data["professions"] if p["profession"] == "herbalism"]
+        self.assertEqual(len(wiki_herbs), 24)
+        for wh in wiki_herbs:
+            self.assertTrue(wh.get("species"))
+            self.assertIsNotNone(wh.get("model"))
+            self.assertIsNotNone(wh.get("shiny_model"))
 
 
 if __name__ == "__main__":

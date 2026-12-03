@@ -13,6 +13,7 @@ from ursina import Color, Entity, Mesh, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.atmosphere import SkyState
+from assets.professions.herbalism_visuals import HerbNodeVisual
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
 from world.overworld_data import (
@@ -194,6 +195,9 @@ class WorldScene:
         self._player_camp_roots: list[tuple[Entity, float, float]] = []
         self._player_camp_records: list[tuple[Entity, float, float, Entity, float, float, object, object]] = []
         self._ore_visuals: list[OreDepositNodeVisual] = []
+        self._herb_visuals: list[HerbNodeVisual] = [
+            HerbNodeVisual(hn, parent=self.root) for hn in self.data.herb_nodes
+        ]
         self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
         self._cull_accum: float = 1.0
@@ -1909,6 +1913,12 @@ class WorldScene:
             _set_enabled(ovis.root, near)
             if near:
                 ovis.sync(time_s, is_striking_target=(dep is strike_dep))
+
+        # 3b. Cull & sync sporadic Wild Herbs
+        for hvis in self._herb_visuals:
+            hn = hvis.node
+            near = ((hn.x - px) ** 2 + (hn.z - pz) ** 2) <= prop_r2
+            hvis.sync(near)
 
         # 4. Cull & animate Campfires
         for piv, outer_f, inner_f, embers, (fx, _, fz), ph in self._campfire_fx:

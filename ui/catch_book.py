@@ -13,6 +13,8 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
 from assets.professions.fishing_visuals import create_fish_entity
+from assets.professions.herbalism import HERB_CATALOG, HerbSpec, herbalism_stats_for_level
+from assets.professions.herbalism_visuals import create_herb_entity
 from assets.professions.mining import DEPOSIT_TYPES, MINERAL_CATALOG, MineralSpec, mining_stats_for_level
 from assets.professions.mining_visuals import create_mineral_entity
 from assets.professions.core import RARITY_LABELS, RARITY_RGB, PlayerProfile
@@ -35,8 +37,9 @@ class CatchBookUI:
     def __init__(self, profile: PlayerProfile) -> None:
         self.profile = profile
         self.is_open: bool = False
-        self.active_tab: str = "fishing"  # "fishing" | "mining"
+        self.active_tab: str = "fishing"  # "fishing" | "mining" | "herbalism"
         self.selected_idx: int = 0
+        self._scroll_offset: int = 0
         self.show_shiny_variant: bool = True
         self.spin_angle: float = 0.0
         self.manual_yaw_deg: float = 0.0
@@ -137,15 +140,19 @@ class CatchBookUI:
         # Left sidebar backdrop
         ui_layer(Entity(parent=self.ui_root, model="quad", position=(-0.64, -0.01), scale=(0.46, 0.84), color=color.rgba32(16, 20, 32, 232)), 10)
 
-        # Profession Tab Buttons: [1] FISHING | [2] MINING
+        # Profession Tab Buttons: [1] Fish | [2] Mine | [3] Herb
         self._tab_buttons: dict[str, Button] = {}
-        for tab_key, tab_lbl, tx in (("fishing", "[1] FISHING", -0.745), ("mining", "[2] MINING", -0.535)):
+        for tab_key, tab_lbl, tx in (
+            ("fishing", "[1] Fish", -0.785),
+            ("mining", "[2] Mine", -0.640),
+            ("herbalism", "[3] Herb", -0.495),
+        ):
             tbtn = ui_layer(
                 Button(
                     parent=self.ui_root,
                     text=tab_lbl,
                     position=(tx, 0.378),
-                    scale=(0.20, 0.046),
+                    scale=(0.140, 0.046),
                     color=color.rgba32(36, 48, 72, 240),
                     highlight_color=color.rgba32(58, 74, 110, 250),
                     pressed_color=color.rgba32(72, 92, 132, 255),
@@ -155,11 +162,11 @@ class CatchBookUI:
             )
             if tbtn.text_entity is not None:
                 tbtn.text_entity.use_tags = False
-                tbtn.text_entity.scale *= 0.72
+                tbtn.text_entity.scale *= 0.60
                 ui_layer(tbtn.text_entity, 32)
             self._tab_buttons[tab_key] = tbtn
 
-        # 12 reusable specimen entry rows (fits both 12 Fish and 12 Minerals cleanly!)
+        # 12 reusable specimen entry rows (sliding window over all 24 species per profession)
         self._row_buttons: list[Button] = []
         y_cur = 0.318
         for idx in range(12):
@@ -173,7 +180,7 @@ class CatchBookUI:
                     highlight_color=color.rgba32(48, 60, 88, 245),
                     pressed_color=color.rgba32(62, 78, 112, 255),
                     text_origin=(-0.47, 0.0),
-                    on_click=lambda i=idx: self.select(i),
+                    on_click=lambda i=idx: self.select(self._scroll_offset + i),
                 ),
                 20,
             )
@@ -195,7 +202,7 @@ class CatchBookUI:
         ui_layer(
             Text(
                 parent=self.ui_root,
-                text="[1/2] Fish/Mine Tab  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny  |  [C / Esc] Back",
+                text="[1/2/3] Fish/Mine/Herb  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny  |  [C / Esc] Back",
                 position=(-0.86, -0.455),
                 scale=0.72,
                 color=color.rgb32(176, 188, 206),
@@ -205,27 +212,33 @@ class CatchBookUI:
         )
 
     @property
-    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...]:
-        return FISH_CATALOG if self.active_tab == "fishing" else MINERAL_CATALOG
+    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...]:
+        if self.active_tab == "fishing":
+            return FISH_CATALOG
+        if self.active_tab == "mining":
+            return MINERAL_CATALOG
+        return HERB_CATALOG
 
     @property
-    def selected_entry(self) -> FishSpecies | MineralSpec:
+    def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec:
         cat = self._active_catalog
         return cat[self.selected_idx % len(cat)]
 
     def set_tab(self, tab_key: str) -> None:
-        if tab_key not in ("fishing", "mining"):
+        if tab_key not in ("fishing", "mining", "herbalism"):
             return
         if self.active_tab != tab_key:
             self.active_tab = tab_key
             self.selected_idx = 0
+            self._scroll_offset = 0
             self.manual_yaw_deg = 0.0
         self.refresh()
 
     def open_book(self, tab: str | None = None) -> None:
-        if tab in ("fishing", "mining"):
+        if tab in ("fishing", "mining", "herbalism"):
             self.active_tab = tab
             self.selected_idx = 0
+            self._scroll_offset = 0
         self.is_open = True
         self.stage.enabled = True
         self.ui_root.enabled = True
@@ -277,7 +290,7 @@ class CatchBookUI:
                 silhouette=not discovered,
             )
             self._specimen_root.position = Vec3(0.0, 0.08, -0.24)
-        else:
+        elif self.active_tab == "mining":
             assert isinstance(entry, MineralSpec)
             # Obsidian-slate velvet display frame for Mining specimens!
             self.board_trim.color = color.rgb32(246, 198, 72) if display_shiny else color.rgb32(118, 92, 64)
@@ -293,6 +306,22 @@ class CatchBookUI:
                 silhouette=not discovered,
             )
             self._specimen_root.position = Vec3(0.0, -0.08, -0.44)
+        else:
+            assert isinstance(entry, HerbSpec)
+            # Botanical sage-green pressed-specimen frame for Herbalism!
+            self.board_trim.color = color.rgb32(246, 206, 78) if display_shiny else color.rgb32(86, 118, 76)
+            self.board_trim.shader = unlit_shader if display_shiny else lit_with_shadows_shader
+            self.board_face.color = color.rgb32(44, 64, 48) if discovered else color.rgb32(36, 46, 42)
+            self.nameplate.color = color.rgb32(246, 212, 96) if discovered else color.rgb32(88, 96, 114)
+
+            self._specimen_root, self._shiny_parts = create_herb_entity(
+                entry,
+                parent=self.board_pivot,
+                scale=1.18,
+                is_shiny=display_shiny,
+                silhouette=not discovered,
+            )
+            self._specimen_root.position = Vec3(0.0, -0.34, -0.44)
 
         for spk in self._sparkles:
             spk.enabled = discovered and display_shiny
@@ -301,9 +330,11 @@ class CatchBookUI:
         """Refresh UI tabs, header stats, roster rows, info card, and 3D mounted specimen."""
         fish_lv = self.profile.get_profession("fishing").level
         mine_lv = self.profile.get_profession("mining").level
+        herb_lv = self.profile.get_profession("herbalism").level
         tab_labels = {
-            "fishing": f"[1] Fishing Lv.{fish_lv}",
-            "mining": f"[2] Mining Lv.{mine_lv}",
+            "fishing": f"[1] Fish Lv.{fish_lv}",
+            "mining": f"[2] Mine Lv.{mine_lv}",
+            "herbalism": f"[3] Herb Lv.{herb_lv}",
         }
         for k, tbtn in self._tab_buttons.items():
             if k in tab_labels:
@@ -321,11 +352,16 @@ class CatchBookUI:
             stats = fishing_stats_for_level(prof.level)
             prof_lbl = "FISHING"
             var_lbl = "SHINIES"
-        else:
+        elif self.active_tab == "mining":
             prof = self.profile.get_profession("mining")
             stats = mining_stats_for_level(prof.level)
             prof_lbl = "MINING"
             var_lbl = "PRISTINE"
+        else:
+            prof = self.profile.get_profession("herbalism")
+            stats = herbalism_stats_for_level(prof.level)
+            prof_lbl = "HERBALISM"
+            var_lbl = "SHINIES"
 
         disc_n = sum(1 for item in cat if self.profile.get_record(item.id).discovered)
         shiny_n = sum(1 for item in cat if self.profile.get_record(item.id).has_shiny)
@@ -337,7 +373,17 @@ class CatchBookUI:
             f"|  SHINY ODDS: {stats['shiny_chance'] * 100:.1f}%"
         )
 
-        for idx, btn in enumerate(self._row_buttons):
+        # Keep selected_idx inside the visible 12-row window
+        n_rows = len(self._row_buttons)
+        if self.selected_idx < self._scroll_offset:
+            self._scroll_offset = self.selected_idx
+        elif self.selected_idx >= self._scroll_offset + n_rows:
+            self._scroll_offset = self.selected_idx - n_rows + 1
+        max_off = max(0, len(cat) - n_rows)
+        self._scroll_offset = max(0, min(self._scroll_offset, max_off))
+
+        for row_i, btn in enumerate(self._row_buttons):
+            idx = self._scroll_offset + row_i
             if idx >= len(cat):
                 btn.enabled = False
                 continue
@@ -380,7 +426,7 @@ class CatchBookUI:
                 self.card_title.text = "???  (Undiscovered Fish)"
                 self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  HABITAT: {BIOME_DISPLAY_NAMES[entry.biome]}  |  ACTIVE: {pref_s}"
                 self.card_lore.text = "Cast your line [F] in this zone's waters to log this catch in your Catch Book."
-        else:
+        elif self.active_tab == "mining":
             assert isinstance(entry, MineralSpec)
             dep_lbl = DEPOSIT_TYPES[entry.deposit_type].label
             if rec.discovered:
@@ -399,6 +445,24 @@ class CatchBookUI:
                 self.card_title.text = "???  (Undiscovered Mineral)"
                 self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  ZONE: {BIOME_DISPLAY_NAMES[entry.biome]}  |  NODE: {dep_lbl}"
                 self.card_lore.text = "Mine matching ore deposits [F] in this zone to log this mineral in your Catch Book."
+        else:
+            assert isinstance(entry, HerbSpec)
+            if rec.discovered:
+                shiny_tag = (
+                    "  [*SHINY*]"
+                    if (rec.has_shiny and self.show_shiny_variant)
+                    else ("  [SHINY UNLOCKED - Press Tab]" if rec.has_shiny else "")
+                )
+                self.card_title.text = f"{entry.name}{shiny_tag}"
+                self.card_meta.text = (
+                    f"{RARITY_LABELS[entry.rarity]}  |  {BIOME_DISPLAY_NAMES[entry.biome]}  |  "
+                    f"{entry.species}  |  GATHERED: {rec.count} (SHINY: {rec.shiny_count})  |  BEST: {rec.best_cm:.1f} g"
+                )
+                self.card_lore.text = f'"{entry.lore}"'
+            else:
+                self.card_title.text = "???  (Undiscovered Herb)"
+                self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  HABITAT: {BIOME_DISPLAY_NAMES[entry.biome]}  |  {entry.species}"
+                self.card_lore.text = "Forage wild plants [F] growing sporadically in this biome to log them in your Catch Book."
 
         self._rebuild_3d_specimen()
 
@@ -430,6 +494,8 @@ class CatchBookUI:
             pulse = 0.5 + 0.5 * math.sin(time_s * 4.5)
             if isinstance(entry, FishSpecies):
                 b0, f0 = entry.shiny_body_rgb, entry.shiny_fin_rgb
+            elif isinstance(entry, HerbSpec):
+                b0, f0 = entry.shiny_petal_rgb, entry.shiny_accent_rgb
             else:
                 b0, f0 = entry.shiny_rgb, entry.shiny_accent_rgb
             shimmer = color.rgb32(

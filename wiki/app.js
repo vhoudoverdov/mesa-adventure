@@ -350,6 +350,7 @@ function renderFamilyFilters() {
       { id: "all", label: `All (${allProfessions.length})` },
       { id: "fishing", label: `🎣 Fishing (${counts.get("fishing") || 0})` },
       { id: "mining", label: `⛏️ Mining (${counts.get("mining") || 0})` },
+      { id: "herbalism", label: `🌿 Herbalism (${counts.get("herbalism") || 0})` },
     ];
     for (const b of buttons) {
       const el = document.createElement("button");
@@ -456,6 +457,7 @@ function getFilteredProfessions() {
       p.profession,
       p.rarity,
       p.biome,
+      p.species || "",
       p.deposit_label || "",
       p.shape || "",
       p.description || "",
@@ -510,7 +512,12 @@ function renderRoster() {
       card.className = `monster-card${p.id === selectedProfId ? " selected" : ""}`;
       card.setAttribute("role", "listitem");
 
-      const profLabel = p.profession === "mining" ? "Mining" : "Fishing";
+      const profLabel =
+        p.profession === "mining"
+          ? "Mining"
+          : p.profession === "herbalism"
+            ? "Herbalism"
+            : "Fishing";
       const rarityLabel = p.rarity.charAt(0).toUpperCase() + p.rarity.slice(1);
       card.innerHTML = `
         <div class="card-top">
@@ -580,7 +587,7 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
     tab === "biomes"
       ? "Search biomes, landmarks, ores, monsters..."
       : tab === "professions"
-        ? "Search fish, ores, gems, biomes, rarity..."
+        ? "Search fish, ores, herbs, biomes, rarity..."
         : "Search monsters, biomes, weapons...";
 
   renderFamilyFilters();
@@ -887,8 +894,19 @@ function selectProfession(id, { keepShiny = false } = {}) {
   btnShiny.textContent = showShinyVariant ? "✨ Shiny: ON" : "✨ Shiny";
 
   const famBadge = document.getElementById("viewer-family-badge");
-  famBadge.className = `badge ${p.profession === "mining" ? "fam-humanoid" : "fam-aquatic"}`;
-  famBadge.textContent = p.profession === "mining" ? "⛏️ Mining" : "🎣 Fishing";
+  famBadge.className = `badge ${
+    p.profession === "mining"
+      ? "fam-humanoid"
+      : p.profession === "herbalism"
+        ? "fam-herbalism"
+        : "fam-aquatic"
+  }`;
+  famBadge.textContent =
+    p.profession === "mining"
+      ? "⛏️ Mining"
+      : p.profession === "herbalism"
+        ? "🌿 Herbalism"
+        : "🎣 Fishing";
 
   document.getElementById("viewer-parts-badge").textContent = `${p.part_count} 3D parts`;
   const detailNameEl = document.getElementById("detail-name");
@@ -910,11 +928,18 @@ function selectProfession(id, { keepShiny = false } = {}) {
   paletteSec.classList.toggle("hidden", !(activePalette && activePalette.length));
 
   const specsEl = document.getElementById("prof-specs");
-  const extraLabel = p.profession === "mining" ? "Deposit Node" : "Active Time";
+  const extraLabel =
+    p.profession === "mining"
+      ? "Deposit Node"
+      : p.profession === "herbalism"
+        ? "Species"
+        : "Active Time";
   const extraVal =
     p.profession === "mining"
       ? p.deposit_label || formatBiome(p.deposit_type || "ore")
-      : (p.active_phases || ["ANY"]).join(", ");
+      : p.profession === "herbalism"
+        ? p.species || "Botanical"
+        : (p.active_phases || ["ANY"]).join(", ");
   specsEl.innerHTML = `
     <div class="atmo-box">
       <span class="stat-label">${p.measure_label || "Size"}</span>
