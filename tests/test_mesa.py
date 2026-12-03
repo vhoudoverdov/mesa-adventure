@@ -1238,6 +1238,116 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertIsNotNone(wh.get("model"))
             self.assertIsNotNone(wh.get("shiny_model"))
 
+    def test_manual_client_updater_paths_and_restart_command(self) -> None:
+        import subprocess
+        from pathlib import Path
+        from core.updater import ManualUpdater, pull_latest_update, spawn_restarted_game
+
+        repo = Path(__file__).resolve().parent.parent
+
+        def make_cp(stdout: str = "", returncode: int = 0, stderr: str = "") -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr=stderr)
+
+        # 1. Non-main branch refuses pull safely
+        res_branch = pull_latest_update(
+            repo,
+            runner=lambda cmd, cwd, timeout: make_cp("feat/test\n"),
+        )
+        self.assertEqual(res_branch.status, "wrong_branch")
+        self.assertFalse(res_branch.should_restart)
+
+        # 2. Dirty working tree refuses pull safely
+        def dirty_runner(cmd, cwd, timeout):
+            if cmd[:2] == ["git", "rev-parse"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp(" M main.py\n")
+            return make_cp()
+
+        res_dirty = pull_latest_update(repo, runner=dirty_runner)
+        self.assertEqual(res_dirty.status, "dirty")
+        self.assertFalse(res_dirty.should_restart)
+
+        # 3. Already up to date -> no pull, no restart
+        def up_to_date_runner(cmd, cwd, timeout):
+            if cmd == ["git", "rev-parse", "--abbrev-ref", "HEAD"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp("")
+            if cmd == ["git", "rev-parse", "--short", "HEAD"]:
+                return make_cp("abc1234\n")
+            if cmd[:2] == ["git", "fetch"]:
+                return make_cp("")
+            if cmd[:2] == ["git", "rev-list"]:
+                return make_cp("0\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        res_uptodate = pull_latest_update(repo, runner=up_to_date_runner)
+        self.assertEqual(res_uptodate.status, "up_to_date")
+        self.assertFalse(res_uptodate.should_restart)
+
+        # 4. Fast-forward update with requirements.txt change triggers pip & restart
+        calls: list[list[str]] = []
+        sha_seq = iter(["abc1234\n", "def5678\n"])
+
+        def update_runner(cmd, cwd, timeout):
+            calls.append(cmd)
+            if cmd == ["git", "rev-parse", "--abbrev-ref", "HEAD"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp("")
+            if cmd == ["git", "rev-parse", "--short", "HEAD"]:
+                return make_cp(next(sha_seq))
+            if cmd[:2] == ["git", "fetch"]:
+                return make_cp("")
+            if cmd[:2] == ["git", "rev-list"]:
+                return make_cp("2\n")
+            if cmd[:2] == ["git", "pull"]:
+                return make_cp("Updating abc1234..def5678\n")
+            if cmd[:2] == ["git", "diff"]:
+                return make_cp("main.py\npyproject.toml\n")
+            if "pip" in cmd:
+                return make_cp("")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        res_upd = pull_latest_update(repo, python_exe="python", runner=update_runner)
+        self.assertEqual(res_upd.status, "updated")
+        self.assertTrue(res_upd.should_restart)
+        self.assertEqual(res_upd.commits_pulled, 2)
+        self.assertEqual(res_upd.old_sha, "abc1234")
+        self.assertEqual(res_upd.new_sha, "def5678")
+        self.assertTrue(res_upd.deps_updated)
+        self.assertTrue(any("pip" in c for c in calls))
+
+        # 5. ManualUpdater never runs until start() is called and delivers result via poll_result()
+        upd = ManualUpdater(repo, runner=up_to_date_runner)
+        self.assertFalse(upd.is_running)
+        self.assertIsNone(upd.poll_result())
+        self.assertTrue(upd.start())
+        import time as _time
+        deadline = _time.monotonic() + 3.0
+        polled = None
+        while _time.monotonic() < deadline:
+            polled = upd.poll_result()
+            if polled is not None:
+                break
+            _time.sleep(0.01)
+        self.assertIsNotNone(polled)
+        self.assertEqual(polled.status, "up_to_date")
+
+        # 6. spawn_restarted_game preserves CLI flags and targets main.py
+        spawned: list[tuple[list[str], dict]] = []
+        cmd = spawn_restarted_game(
+            repo,
+            argv=["main.py", "--biome", "valley", "--no-save"],
+            python_exe="py.exe",
+            popen_fn=lambda c, **kw: spawned.append((c, kw)),
+        )
+        self.assertEqual(cmd[0], "py.exe")
+        self.assertTrue(cmd[1].endswith("main.py"))
+        self.assertEqual(cmd[2:], ["--biome", "valley", "--no-save"])
+        self.assertEqual(len(spawned), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
