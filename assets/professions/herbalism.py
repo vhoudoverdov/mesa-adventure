@@ -263,8 +263,8 @@ HERB_CATALOG: tuple[HerbSpec, ...] = (
     ),
     # --- Dwarven Mountains ---
     HerbSpec(
-        id="korean_rock_fern",
-        name="Korean Rock Fern",
+        id="rock_fern",
+        name="Rock Fern",
         species="Polystichum tsus-simense",
         biome="dwarven",
         rarity="common",
@@ -345,8 +345,8 @@ HERB_CATALOG: tuple[HerbSpec, ...] = (
     ),
     # --- Petrified Badlands ---
     HerbSpec(
-        id="california_thistle",
-        name="California Thistle",
+        id="western_thistle",
+        name="Western Thistle",
         species="Cirsium arvense",
         biome="badlands",
         rarity="common",

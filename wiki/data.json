@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-03T20:36:13Z",
+  "generated_at": "2026-12-03T20:48:45Z",
   "summary": {
     "total_monsters": 20,
     "total_biomes": 11,
@@ -52436,8 +52436,8 @@
       }
     },
     {
-      "id": "korean_rock_fern",
-      "name": "Korean Rock Fern",
+      "id": "rock_fern",
+      "name": "Rock Fern",
       "profession": "herbalism",
       "species": "Polystichum tsus-simense",
       "rarity": "common",
@@ -55053,8 +55053,8 @@
       }
     },
     {
-      "id": "california_thistle",
-      "name": "California Thistle",
+      "id": "western_thistle",
+      "name": "Western Thistle",
       "profession": "herbalism",
       "species": "Cirsium arvense",
       "rarity": "common",
