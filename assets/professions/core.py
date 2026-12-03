@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.inventory import Inventory, default_starter_inventory
+
 CAMP_EXPIRE_GAME_HOURS: float = 6.0
 CAMP_ATTEND_RADIUS: float = 18.0
 
@@ -144,6 +146,7 @@ class PlayerProfile:
     professions: dict[str, ProfessionProgress] = field(default_factory=dict)
     catalog: dict[str, SpecimenRecord] = field(default_factory=dict)
     player_camps: list[dict[str, float]] = field(default_factory=list)
+    inventory: Inventory = field(default_factory=default_starter_inventory)
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -195,6 +198,7 @@ class PlayerProfile:
             "professions": {k: v.to_dict() for k, v in self.professions.items()},
             "catalog": {k: v.to_dict() for k, v in self.catalog.items() if v.discovered},
             "player_camps": list(self.player_camps),
+            "inventory": self.inventory.to_dict(),
         }
 
     @classmethod
@@ -222,4 +226,9 @@ class PlayerProfile:
                         "unattended_hours": uh,
                     }
                 )
+        raw_inv = data.get("inventory")
+        if isinstance(raw_inv, dict):
+            prof.inventory = Inventory.from_dict(raw_inv)
+        else:
+            prof.inventory = default_starter_inventory()
         return prof

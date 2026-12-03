@@ -70,18 +70,13 @@ class ProfessionThoughtBubble:
         _ui_layer(Entity(parent=self.fishing_icon, model="quad", position=(0.015, -0.010), scale=(0.013, 0.0075), color=color.rgb32(224, 52, 48)), 26)
         _ui_layer(Entity(parent=self.fishing_icon, model="quad", position=(0.015, -0.0165), scale=(0.013, 0.0065), color=color.rgb32(236, 240, 248)), 26)
 
-        # --- MINING ICON: classic blocky pickaxe (angled handle + curved steel head) ---
+        # --- MINING ICON: classic blocky pickaxe with one continuous forged steel arch head ---
         self.mining_icon = Entity(parent=self.bubble_pivot, enabled=False)
-        # Wooden handle (bottom-left to top-right)
-        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(-0.004, -0.004), scale=(0.048, 0.0075), rotation_z=-45, color=color.rgb32(138, 86, 46)), 25)
-        # Steel head center socket
-        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(0.012, 0.012), scale=(0.014, 0.014), rotation_z=-45, color=color.rgb32(72, 84, 102)), 26)
-        # Left & right curved pickaxe blades (bright iron-steel)
-        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(-0.006, 0.021), scale=(0.024, 0.009), rotation_z=-14, color=color.rgb32(142, 158, 182)), 26)
-        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(0.021, -0.006), scale=(0.009, 0.024), rotation_z=14, color=color.rgb32(142, 158, 182)), 26)
-        # Gleaming cyan-steel tips
-        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(-0.019, 0.019), scale=(0.009, 0.008), rotation_z=-28, color=color.rgb32(198, 214, 232)), 27)
-        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(0.019, -0.019), scale=(0.008, 0.009), rotation_z=28, color=color.rgb32(198, 214, 232)), 27)
+        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(-0.005, -0.005), scale=(0.048, 0.0075), rotation_z=-45, color=color.rgb32(138, 86, 46)), 25)
+        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(0.010, 0.010), scale=(0.039, 0.0095), rotation_z=45, color=color.rgb32(142, 158, 182)), 26)
+        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(0.011, 0.011), scale=(0.012, 0.012), rotation_z=45, color=color.rgb32(72, 84, 102)), 27)
+        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(-0.007, 0.020), scale=(0.014, 0.0085), rotation_z=18, color=color.rgb32(198, 214, 232)), 26)
+        _ui_layer(Entity(parent=self.mining_icon, model="quad", position=(0.020, -0.007), scale=(0.0085, 0.014), rotation_z=-18, color=color.rgb32(198, 214, 232)), 26)
 
     def update(
         self,

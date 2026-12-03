@@ -1150,6 +1150,43 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("assets/professions/**", wf)
         self.assertIn("assets/colors.py", wf)
 
+    def test_inventory_grid_move_swap_and_save_roundtrip(self) -> None:
+        from core.inventory import DEFAULT_BAG_SLOTS, Inventory, InventoryItem, default_starter_inventory
+
+        inv = default_starter_inventory()
+        self.assertEqual(inv.capacity, DEFAULT_BAG_SLOTS)
+        self.assertEqual(inv.capacity, 25)
+        self.assertEqual(inv.used_slots, 3)
+        self.assertEqual(inv.get_slot(0).item_id, "short_sword")
+        self.assertEqual(inv.get_slot(1).item_id, "pickaxe")
+        self.assertEqual(inv.get_slot(2).item_id, "fishing_rod")
+        self.assertIsNone(inv.get_slot(3))
+
+        # Move Short Sword from slot 0 -> slot 12 (center of 5x5 grid)
+        self.assertTrue(inv.move_or_swap(0, 12))
+        self.assertIsNone(inv.get_slot(0))
+        self.assertEqual(inv.get_slot(12).item_id, "short_sword")
+
+        # Swap Pickaxe (slot 1) with Short Sword (slot 12)
+        self.assertTrue(inv.move_or_swap(1, 12))
+        self.assertEqual(inv.get_slot(1).item_id, "short_sword")
+        self.assertEqual(inv.get_slot(12).item_id, "pickaxe")
+
+        # Add a new stackable item and verify stacking + PlayerProfile save roundtrip
+        potion = InventoryItem("berry_tea", "Berry Tea", category="consumable", stackable=True, quantity=2)
+        slot_idx = inv.add_item(potion)
+        self.assertEqual(slot_idx, 0)
+        inv.add_item(InventoryItem("berry_tea", "Berry Tea", category="consumable", stackable=True, quantity=3))
+        self.assertEqual(inv.get_slot(0).quantity, 5)
+
+        prof = PlayerProfile()
+        prof.inventory = inv
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.inventory.capacity, 25)
+        self.assertEqual(restored.inventory.get_slot(0).quantity, 5)
+        self.assertEqual(restored.inventory.get_slot(1).item_id, "short_sword")
+        self.assertEqual(restored.inventory.get_slot(12).item_id, "pickaxe")
+
 
 if __name__ == "__main__":
     unittest.main()

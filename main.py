@@ -23,6 +23,7 @@ from assets.monsters import LootChest
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
 from assets.professions.fishing_visuals import FishingVisuals
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
+from ui.inventory_ui import InventoryUI
 from ui.thought_bubble import ProfessionThoughtBubble
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
@@ -67,6 +68,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing & Mining journal)
+  I                      Open / close Inventory (25-slot grid; click or drag items)
   Y / G                  Wave to nearby explorers / Toggle MMO chat box
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
@@ -142,6 +144,7 @@ class MesaUrsinaApp:
         self.combat = CombatController()
         self.combat_vis = CombatVisualManager()
         self.catch_book = CatchBookUI(self.profile)
+        self.inventory_ui = InventoryUI(self.profile.inventory, on_changed=self.persist)
         self.full_map = FullMapOverlay()
         self.mmo = MMOSimulator(self.world_data)
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -207,7 +210,7 @@ class MesaUrsinaApp:
         _ui_layer(
             Text(
                 parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Interact  [M] Map  [U] Fast Travel  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam",
+                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Interact  [I] Inv  [M] Map  [U] Fast Travel  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam",
                 position=(-0.86, -0.460),
                 scale=0.67,
                 color=color.rgb32(176, 188, 206),
@@ -308,6 +311,17 @@ class MesaUrsinaApp:
             else:
                 bg.color = color.rgba32(26, 34, 52, 236)
                 txt.color = color.rgb32(220, 228, 240)
+
+    def toggle_inventory(self) -> None:
+        if self.catch_book.is_open or self.full_map.is_open:
+            return
+        if self.show_fast_travel:
+            self.show_fast_travel = False
+            self.fast_travel_root.enabled = False
+        if self.show_help:
+            self.show_help = False
+            self.help_root.enabled = False
+        self.inventory_ui.toggle()
 
     def toggle_fast_travel(self) -> None:
         self.show_fast_travel = not self.show_fast_travel
@@ -733,6 +747,9 @@ class MesaUrsinaApp:
             if self.show_fast_travel:
                 self.toggle_fast_travel()
                 return
+            if self.inventory_ui.is_open:
+                self.inventory_ui.close()
+                return
             if self.show_help:
                 self.show_help = False
                 self.help_root.enabled = False
@@ -785,6 +802,14 @@ class MesaUrsinaApp:
             self.toggle_fast_travel()
             return
 
+        if key == "i":
+            self.toggle_inventory()
+            return
+
+        if key == "right mouse down" and self.inventory_ui.is_open:
+            self.inventory_ui.handle_right_click()
+            return
+
         if self.show_fast_travel:
             if key in ("up arrow", "w"):
                 self._ft_selected = (self._ft_selected - 2) % len(self._ft_keys)
@@ -809,7 +834,8 @@ class MesaUrsinaApp:
             self._handle_contextual_action()
         elif key in ("j", "left mouse down"):
             if key == "left mouse down" and (
-                self.mmo_vis.is_pointer_over_chat()
+                self.inventory_ui.is_pointer_over()
+                or self.mmo_vis.is_pointer_over_chat()
                 or self.overworld_minimap.is_pointer_over()
                 or self.tomb_minimap.is_pointer_over()
             ):
@@ -1169,6 +1195,7 @@ class MesaUrsinaApp:
                 (self.player.x, self.player.y, self.player.z),
                 first_person=(self.cam_rig.mode == "first_person"),
             )
+            self.inventory_ui.update(dt)
 
 
 def build_parser() -> argparse.ArgumentParser:
