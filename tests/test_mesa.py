@@ -1282,9 +1282,31 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 return make_cp("0\n")
             raise AssertionError(f"Unexpected command: {cmd}")
 
-        res_uptodate = pull_latest_update(repo, runner=up_to_date_runner)
+        res_uptodate = pull_latest_update(repo, boot_sha="abc1234", runner=up_to_date_runner)
         self.assertEqual(res_uptodate.status, "up_to_date")
         self.assertFalse(res_uptodate.should_restart)
+
+        # 3b. External git pull advanced disk HEAD ahead of boot_sha (0 incoming commits, still restarts!)
+        def drifted_runner(cmd, cwd, timeout):
+            if cmd == ["git", "rev-parse", "--abbrev-ref", "HEAD"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp("")
+            if cmd == ["git", "rev-parse", "--short", "HEAD"]:
+                return make_cp("4167b98\n")
+            if cmd[:2] == ["git", "fetch"]:
+                return make_cp("")
+            if cmd[:2] == ["git", "rev-list"]:
+                return make_cp("0\n")
+            if cmd[:2] == ["git", "diff"]:
+                return make_cp("assets/monsters/goblin.py\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        res_drifted = pull_latest_update(repo, boot_sha="c147446", runner=drifted_runner)
+        self.assertEqual(res_drifted.status, "updated")
+        self.assertTrue(res_drifted.should_restart)
+        self.assertEqual(res_drifted.old_sha, "c147446")
+        self.assertEqual(res_drifted.new_sha, "4167b98")
 
         # 4. Fast-forward update with requirements.txt change triggers pip & restart
         calls: list[list[str]] = []
