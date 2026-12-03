@@ -1,0 +1,548 @@
+"""RuneScape / Warcraft-inspired 5x5 (25-slot) Inventory UI with click-to-move and drag-to-swap."""
+from __future__ import annotations
+
+from typing import Callable
+
+from ursina import Entity, Text, camera, color, destroy, mouse, window
+
+from core.inventory import Inventory, InventoryItem
+
+
+def _ui_layer(ent: Entity, order: int) -> Entity:
+    ent.setBin("fixed", order)
+    ent.setDepthTest(False)
+    ent.setDepthWrite(False)
+    return ent
+
+
+def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entity:
+    """Build a crisp blocky 2D icon inside an inventory slot (scaled for ~0.088 slot square)."""
+    root = Entity(parent=parent)
+    if icon_key == "short_sword":
+        # Angled steel blade + bright edge + gold crossguard + brown leather hilt
+        _ui_layer(Entity(parent=root, model="quad", position=(0.008, 0.008), scale=(0.052, 0.011), rotation_z=-45, color=color.rgb32(188, 202, 222)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.011, 0.011), scale=(0.044, 0.0045), rotation_z=-45, color=color.rgb32(236, 244, 255)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.009, -0.009), scale=(0.009, 0.028), rotation_z=-45, color=color.rgb32(236, 186, 62)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.019, -0.019), scale=(0.018, 0.0075), rotation_z=-45, color=color.rgb32(126, 78, 44)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.026, -0.026), scale=(0.010, 0.010), rotation_z=-45, color=color.rgb32(246, 204, 78)), bin_base + 2)
+    elif icon_key == "pickaxe":
+        # Classic blocky mining pickaxe with one continuous forged steel arch head
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.006, -0.006), scale=(0.056, 0.0085), rotation_z=-45, color=color.rgb32(142, 88, 48)), bin_base)
+        # Main continuous steel head bar spanning perpendicularly across the handle top
+        _ui_layer(Entity(parent=root, model="quad", position=(0.011, 0.011), scale=(0.044, 0.011), rotation_z=45, color=color.rgb32(154, 172, 198)), bin_base + 1)
+        # Center iron collar socket where head joins handle
+        _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.012), scale=(0.014, 0.014), rotation_z=45, color=color.rgb32(84, 98, 120)), bin_base + 2)
+        # Slightly curved, overlapping bright steel pick tips on both ends
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.008, 0.023), scale=(0.016, 0.0095), rotation_z=18, color=color.rgb32(204, 222, 242)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.023, -0.008), scale=(0.0095, 0.016), rotation_z=-18, color=color.rgb32(204, 222, 242)), bin_base + 1)
+    elif icon_key == "fishing_rod":
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.006, 0.002), scale=(0.054, 0.007), rotation_z=-42, color=color.rgb32(142, 88, 48)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, 0.004), scale=(0.003, 0.030), color=color.rgb32(118, 206, 242)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, -0.011), scale=(0.014, 0.008), color=color.rgb32(228, 56, 52)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, -0.018), scale=(0.014, 0.007), color=color.rgb32(242, 246, 252)), bin_base + 1)
+    else:
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.036, 0.036), rotation_z=45, color=color.rgb32(236, 188, 72)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.020, 0.020), rotation_z=45, color=color.rgb32(255, 232, 138)), bin_base + 1)
+    return root
+
+
+class InventoryUI:
+    """5x5 (25-slot) RPG Inventory overlay supporting both click-move/swap and drag-and-drop."""
+
+    _COLS: int = 5
+    _ROWS: int = 5
+    _PANEL_POS: tuple[float, float] = (0.44, 0.02)
+    _PANEL_W: float = 0.56
+    _PANEL_H: float = 0.70
+    _SLOT_SZ: float = 0.088
+    _SLOT_STEP: float = 0.100
+    _TOOLTIP_DELAY_S: float = 1.0
+
+    def __init__(self, inventory: Inventory, on_changed: Callable[[], None] | None = None) -> None:
+        self.inventory: Inventory = inventory
+        self._on_changed = on_changed
+        self.is_open: bool = False
+        self.selected_slot: int | None = None
+        self._drag_src: int | None = None
+        self._drag_started: bool = False
+        self._was_mouse_left: bool = False
+        self._hovered_slot: int | None = None
+        self._hover_timer_slot: int | None = None
+        self._hover_timer: float = 0.0
+        self._last_info_str: str = ""
+        self.panel_locked: bool = True
+        self._dragging_panel: bool = False
+        self._panel_drag_offset: tuple[float, float] = (0.0, 0.0)
+
+        px, py = self._PANEL_POS
+        self.root = Entity(parent=camera.ui, position=(px, py), enabled=False)
+
+        # Glowing gold unlock border (visible only when Move: ON) + bronze frame + dark RPG slate backing
+        self._unlock_frame = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(self._PANEL_W + 0.024, self._PANEL_H + 0.024),
+                color=color.rgba32(252, 206, 76, 235),
+                enabled=False,
+            ),
+            47,
+        )
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(self._PANEL_W + 0.014, self._PANEL_H + 0.014), color=color.rgba32(168, 132, 76, 236)), 48)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(self._PANEL_W, self._PANEL_H), color=color.rgba32(18, 20, 28, 246)), 49)
+
+        # Header
+        self._title = _ui_layer(
+            Text(
+                parent=self.root,
+                text="INVENTORY  (0/25)",
+                position=(-self._PANEL_W * 0.5 + 0.03, self._PANEL_H * 0.5 - 0.032),
+                scale=0.80,
+                color=color.rgb32(252, 220, 128),
+                use_tags=False,
+            ),
+            55,
+        )
+        # Clickable Locked / Move: ON pill button in top-right corner of the Inventory header
+        self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.072, self._PANEL_H * 0.5 - 0.044)
+        self._lock_size: tuple[float, float] = (0.096, 0.028)
+        self._lock_btn_bg = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=self._lock_pos,
+                scale=self._lock_size,
+                color=color.rgba32(28, 36, 52, 236),
+                on_click=self.toggle_lock,
+            ),
+            54,
+        )
+        self._lock_btn_txt = _ui_layer(
+            Text(
+                parent=self.root,
+                text="Locked",
+                origin=(0, 0),
+                position=self._lock_pos,
+                scale=0.56,
+                color=color.rgb32(168, 184, 208),
+                use_tags=False,
+            ),
+            56,
+        )
+
+        # 5x5 slot grid
+        self._slot_centers: list[tuple[float, float]] = []
+        self._slot_borders: list[Entity] = []
+        self._slot_bgs: list[Entity] = []
+        self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
+        self._slot_qty_texts: list[Text] = []
+
+        grid_top_y = 0.228
+        grid_left_x = -((self._COLS - 1) * 0.5) * self._SLOT_STEP
+        for idx in range(self._COLS * self._ROWS):
+            r = idx // self._COLS
+            c = idx % self._COLS
+            sx = grid_left_x + c * self._SLOT_STEP
+            sy = grid_top_y - r * self._SLOT_STEP
+            self._slot_centers.append((sx, sy))
+
+            border = _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(sx, sy),
+                    scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
+                    color=color.rgba32(64, 72, 92, 220),
+                ),
+                51,
+            )
+            bg = _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(sx, sy),
+                    scale=(self._SLOT_SZ, self._SLOT_SZ),
+                    color=color.rgba32(28, 32, 44, 240),
+                ),
+                52,
+            )
+            qty = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text="",
+                    origin=(1, -1),
+                    position=(sx + self._SLOT_SZ * 0.44, sy - self._SLOT_SZ * 0.44),
+                    scale=0.54,
+                    color=color.rgb32(255, 232, 148),
+                    use_tags=False,
+                ),
+                62,
+            )
+            self._slot_borders.append(border)
+            self._slot_bgs.append(bg)
+            self._slot_qty_texts.append(qty)
+
+        # Item Inspector footer box
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, -0.278), scale=(self._PANEL_W - 0.044, 0.104), color=color.rgba32(12, 14, 22, 236)), 51)
+        self._info_title = _ui_layer(
+            Text(
+                parent=self.root,
+                text="",
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.240),
+                scale=0.68,
+                color=color.rgb32(255, 224, 128),
+                use_tags=False,
+            ),
+            56,
+        )
+        self._info_desc = _ui_layer(
+            Text(
+                parent=self.root,
+                text="Click or drag an item to move it between slots.",
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.272),
+                scale=0.56,
+                color=color.rgb32(186, 198, 218),
+                use_tags=False,
+            ),
+            56,
+        )
+
+        # Cursor ghost icon shown while dragging an item between slots
+        self._ghost_root = Entity(parent=camera.ui, enabled=False)
+        self._ghost_icon: Entity | None = None
+
+        # Ephemeral floating RPG item tooltip pane (appears next to cursor on hover!)
+        self._tip_w: float = 0.36
+        self._tip_h: float = 0.20
+        self._tip_root = Entity(parent=camera.ui, enabled=False)
+        self._tip_border = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(216, 174, 86, 240)),
+            74,
+        )
+        self._tip_bg = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(14, 17, 26, 248)),
+            75,
+        )
+        self._tip_title = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(255, 224, 118), use_tags=False),
+            76,
+        )
+        self._tip_cat = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(138, 186, 224), use_tags=False),
+            76,
+        )
+        self._tip_body = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            76,
+        )
+        self._last_tip_key: str = ""
+
+    def open(self) -> None:
+        self.is_open = True
+        self.root.enabled = True
+        self.selected_slot = None
+        self._drag_src = None
+        self._drag_started = False
+        self._was_mouse_left = bool(mouse.left)
+        self._clear_ghost()
+        self.refresh()
+
+    def close(self) -> None:
+        self.is_open = False
+        self.root.enabled = False
+        self.selected_slot = None
+        self._drag_src = None
+        self._drag_started = False
+        self._tip_root.enabled = False
+        self._clear_ghost()
+
+    def toggle(self) -> bool:
+        if self.is_open:
+            self.close()
+        else:
+            self.open()
+        return self.is_open
+
+    def is_pointer_over(self) -> bool:
+        if not self.is_open:
+            return False
+        mx, my = float(mouse.x) - float(self.root.x), float(mouse.y) - float(self.root.y)
+        return abs(mx) <= self._PANEL_W * 0.5 + 0.01 and abs(my) <= self._PANEL_H * 0.5 + 0.01
+
+    def _slot_at_cursor(self) -> int | None:
+        mx = float(mouse.x) - float(self.root.x)
+        my = float(mouse.y) - float(self.root.y)
+        half = self._SLOT_SZ * 0.5 + 0.004
+        for idx, (sx, sy) in enumerate(self._slot_centers):
+            if abs(mx - sx) <= half and abs(my - sy) <= half:
+                return idx
+        return None
+
+    def _clear_ghost(self) -> None:
+        if self._ghost_icon is not None:
+            destroy(self._ghost_icon)
+            self._ghost_icon = None
+        self._ghost_root.enabled = False
+
+    def _set_ghost(self, icon_key: str) -> None:
+        self._clear_ghost()
+        self._ghost_icon = _build_item_icon(self._ghost_root, icon_key, bin_base=70)
+        self._ghost_root.enabled = True
+
+    def refresh(self) -> None:
+        """Rebuild slot icons, quantities, and header count from `self.inventory`."""
+        self._title.text = f"INVENTORY  ({self.inventory.used_slots}/{self.inventory.capacity})"
+        for idx in range(self._COLS * self._ROWS):
+            if self._slot_icons[idx] is not None:
+                destroy(self._slot_icons[idx])
+                self._slot_icons[idx] = None
+            item = self.inventory.get_slot(idx)
+            if item is not None:
+                sx, sy = self._slot_centers[idx]
+                icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=58)
+                icon_ent.position = (sx, sy)
+                self._slot_icons[idx] = icon_ent
+                self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
+            else:
+                self._slot_qty_texts[idx].text = ""
+        self._refresh_highlights()
+
+    def _update_hover_tooltip(self, dt: float = 0.0, cursor_pos: tuple[float, float] | None = None) -> None:
+        """Show an ephemeral RPG tooltip pane ~1s after hovering an occupied slot."""
+        show_item: InventoryItem | None = None
+        if self.is_open and self.panel_locked and not self._drag_started and self._hovered_slot is not None:
+            show_item = self.inventory.get_slot(self._hovered_slot)
+
+        if show_item is None:
+            self._hover_timer_slot = None
+            self._hover_timer = 0.0
+            if self._tip_root.enabled:
+                self._tip_root.enabled = False
+            return
+
+        if self._hover_timer_slot != self._hovered_slot:
+            self._hover_timer_slot = self._hovered_slot
+            self._hover_timer = 0.0
+        else:
+            self._hover_timer += max(0.0, dt)
+
+        if self._hover_timer < self._TOOLTIP_DELAY_S:
+            if self._tip_root.enabled:
+                self._tip_root.enabled = False
+            return
+
+        # Format stats + wrapped description cleanly
+        lines: list[str] = []
+        for k, v in show_item.stats.items():
+            lines.append(f"{k}: {v}")
+        if show_item.quantity > 1:
+            lines.append(f"Quantity: {show_item.quantity}")
+        if show_item.description:
+            if lines:
+                lines.append("")
+            # Soft word-wrap at ~34 chars
+            words = show_item.description.split()
+            cur = ""
+            for w in words:
+                if cur and len(cur) + 1 + len(w) > 34:
+                    lines.append(cur)
+                    cur = w
+                else:
+                    cur = f"{cur} {w}".strip()
+            if cur:
+                lines.append(cur)
+
+        body_s = "\n".join(lines)
+        cat_s = show_item.category.title()
+        tip_key = f"{show_item.item_id}|{show_item.name}|{cat_s}|{body_s}"
+        if self._last_tip_key != tip_key:
+            self._last_tip_key = tip_key
+            self._tip_title.text = show_item.name
+            self._tip_cat.text = cat_s
+            self._tip_body.text = body_s
+            n_lines = max(2, len(lines))
+            self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
+            self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
+            self._tip_bg.scale = (self._tip_w, self._tip_h)
+            self._tip_title.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018)
+            self._tip_cat.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044)
+            self._tip_body.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072)
+
+        mx, my = cursor_pos if cursor_pos is not None else (float(mouse.x), float(mouse.y))
+        half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+        # Prefer placing tooltip to the left of the cursor; flip right if near left screen edge
+        tx = mx - self._tip_w * 0.5 - 0.026
+        if tx - self._tip_w * 0.5 < -half_screen_w + 0.015:
+            tx = mx + self._tip_w * 0.5 + 0.026
+        ty = max(-0.5 + 0.06 + self._tip_h * 0.5, min(0.5 - 0.065 - self._tip_h * 0.5, my - 0.015))
+        self._tip_root.position = (tx, ty)
+        if not self._tip_root.enabled:
+            self._tip_root.enabled = True
+
+    def _refresh_highlights(self) -> None:
+        for idx in range(self._COLS * self._ROWS):
+            is_sel = idx == self.selected_slot or (self._drag_started and idx == self._drag_src)
+            is_hov = idx == self._hovered_slot
+            has_item = self.inventory.get_slot(idx) is not None
+            if is_sel:
+                self._slot_borders[idx].color = color.rgba32(252, 206, 76, 255)
+                self._slot_bgs[idx].color = color.rgba32(52, 46, 30, 245)
+            elif is_hov:
+                self._slot_borders[idx].color = color.rgba32(142, 212, 248, 240)
+                self._slot_bgs[idx].color = color.rgba32(38, 46, 62, 245)
+            elif has_item:
+                self._slot_borders[idx].color = color.rgba32(96, 108, 134, 232)
+                self._slot_bgs[idx].color = color.rgba32(32, 38, 52, 242)
+            else:
+                self._slot_borders[idx].color = color.rgba32(54, 60, 76, 205)
+                self._slot_bgs[idx].color = color.rgba32(24, 28, 38, 236)
+
+        # Update footer inspector text (dirty-checked)
+        focus_idx = self._hovered_slot if (self._hovered_slot is not None and self.inventory.get_slot(self._hovered_slot) is not None) else self.selected_slot
+        item: InventoryItem | None = self.inventory.get_slot(focus_idx) if focus_idx is not None else None
+        if self.selected_slot is not None and self.inventory.get_slot(self.selected_slot) is not None:
+            sel_item = self.inventory.get_slot(self.selected_slot)
+            title_s = f"Moving: {sel_item.name}  [{sel_item.category.title()}]"
+            desc_s = "Click any slot to move or swap  |  Right-click to cancel"
+        elif item is not None:
+            title_s = f"{item.name}  [{item.category.title()}]"
+            desc_s = item.description[:52]
+        else:
+            title_s = "Backpack"
+            desc_s = "Click or drag an item to move it between slots."
+
+        combined = f"{title_s}|{desc_s}"
+        if self._last_info_str != combined:
+            self._last_info_str = combined
+            self._info_title.text = title_s
+            self._info_desc.text = desc_s
+
+    def handle_right_click(self) -> None:
+        if self.selected_slot is not None or self._drag_src is not None:
+            self.selected_slot = None
+            self._drag_src = None
+            self._drag_started = False
+            self._clear_ghost()
+            self._refresh_highlights()
+
+    def _perform_move(self, src: int, dst: int) -> None:
+        if self.inventory.move_or_swap(src, dst):
+            if self._on_changed is not None:
+                self._on_changed()
+        self.selected_slot = None
+        self.refresh()
+
+    def toggle_lock(self) -> bool:
+        """Toggle whether the inventory window is locked in place or unlocked for dragging."""
+        self.panel_locked = not self.panel_locked
+        self._dragging_panel = False
+        self.selected_slot = None
+        self._drag_src = None
+        self._drag_started = False
+        self._clear_ghost()
+        if self.panel_locked:
+            self._unlock_frame.enabled = False
+            self._lock_btn_bg.color = color.rgba32(28, 36, 52, 236)
+            self._lock_btn_txt.text = "Locked"
+            self._lock_btn_txt.color = color.rgb32(168, 184, 208)
+        else:
+            self._unlock_frame.enabled = True
+            self._lock_btn_bg.color = color.rgba32(126, 86, 28, 245)
+            self._lock_btn_txt.text = "Move: ON"
+            self._lock_btn_txt.color = color.rgb32(255, 232, 142)
+        self._refresh_highlights()
+        return self.panel_locked
+
+    def _pointer_over_lock_btn(self) -> bool:
+        mx = float(mouse.x) - float(self.root.x)
+        my = float(mouse.y) - float(self.root.y)
+        return (
+            abs(mx - self._lock_pos[0]) <= self._lock_size[0] * 0.5 + 0.006
+            and abs(my - self._lock_pos[1]) <= self._lock_size[1] * 0.5 + 0.006
+        )
+
+    def _clamp_panel_pos(self, x: float, y: float) -> tuple[float, float]:
+        half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+        half_w = self._PANEL_W * 0.5
+        half_h = self._PANEL_H * 0.5
+        cx = max(-half_screen_w + half_w + 0.015, min(half_screen_w - half_w - 0.015, x))
+        cy = max(-0.5 + 0.055 + half_h, min(0.5 - 0.062 - half_h, y))
+        return (cx, cy)
+
+    def update(self, dt: float = 0.016) -> None:
+        """Process panel drag (when unlocked) or hover/click/drag item moves (when locked)."""
+        if not self.is_open:
+            return
+
+        left_now = bool(mouse.left)
+
+        if not self.panel_locked:
+            if left_now:
+                if not self._dragging_panel:
+                    if self.is_pointer_over() and not self._pointer_over_lock_btn():
+                        self._dragging_panel = True
+                        self._panel_drag_offset = (
+                            float(self.root.x) - float(mouse.x),
+                            float(self.root.y) - float(mouse.y),
+                        )
+                if self._dragging_panel:
+                    nx, ny = self._clamp_panel_pos(
+                        float(mouse.x) + self._panel_drag_offset[0],
+                        float(mouse.y) + self._panel_drag_offset[1],
+                    )
+                    self.root.x = nx
+                    self.root.y = ny
+            else:
+                self._dragging_panel = False
+            self._was_mouse_left = left_now
+            self._hovered_slot = None
+            self._refresh_highlights()
+            self._update_hover_tooltip(dt)
+            return
+
+        hov = self._slot_at_cursor()
+        self._hovered_slot = hov
+
+        if left_now and not self._was_mouse_left:
+            # Mouse button just pressed
+            if hov is not None:
+                if self.selected_slot is not None:
+                    if hov == self.selected_slot:
+                        self.selected_slot = None
+                    else:
+                        self._perform_move(self.selected_slot, hov)
+                    self._drag_src = None
+                    self._drag_started = False
+                elif self.inventory.get_slot(hov) is not None:
+                    self._drag_src = hov
+                    self._drag_started = False
+            else:
+                self.selected_slot = None
+                self._drag_src = None
+                self._drag_started = False
+        elif left_now and self._drag_src is not None:
+            # Held down: if cursor moved off source slot, activate visual drag ghost
+            if hov != self._drag_src and not self._drag_started:
+                src_item = self.inventory.get_slot(self._drag_src)
+                if src_item is not None:
+                    self._drag_started = True
+                    self._set_ghost(src_item.icon_key)
+            if self._drag_started:
+                self._ghost_root.position = (float(mouse.x), float(mouse.y))
+        elif not left_now and self._was_mouse_left:
+            # Mouse button released
+            if self._drag_src is not None:
+                if self._drag_started and hov is not None and hov != self._drag_src:
+                    self._perform_move(self._drag_src, hov)
+                elif not self._drag_started and hov == self._drag_src:
+                    # Short click on an occupied slot -> enter click-to-move selection mode!
+                    self.selected_slot = self._drag_src
+                self._drag_src = None
+                self._drag_started = False
+                self._clear_ghost()
+
+        self._was_mouse_left = left_now
+        self._refresh_highlights()
+        self._update_hover_tooltip(dt)

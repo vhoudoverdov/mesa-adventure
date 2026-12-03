@@ -1,0 +1,268 @@
+"""Engine-agnostic grid Inventory system (RuneScape / Warcraft style, 25 slots per bag).
+
+Designed with a multi-bag container (`Inventory.bags`) under the hood so extra bags
+and tabs can be added later without changing the core slot API or save format.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+DEFAULT_BAG_SLOTS: int = 25  # 5x5 grid
+
+
+@dataclass
+class InventoryItem:
+    """Single item occupying one inventory grid slot."""
+
+    item_id: str
+    name: str
+    category: str = "misc"       # "weapon" | "tool" | "consumable" | "material" | "misc"
+    icon_key: str = "generic"    # "short_sword" | "pickaxe" | "fishing_rod" | "generic"
+    description: str = ""
+    quantity: int = 1
+    stackable: bool = False
+    stats: dict[str, str] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {
+            "item_id": self.item_id,
+            "name": self.name,
+            "category": self.category,
+            "icon_key": self.icon_key,
+            "description": self.description,
+            "quantity": int(self.quantity),
+            "stackable": bool(self.stackable),
+        }
+        if self.stats:
+            d["stats"] = dict(self.stats)
+        return d
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
+        raw_stats = data.get("stats", {})
+        stats = {str(k): str(v) for k, v in raw_stats.items()} if isinstance(raw_stats, dict) else {}
+        return cls(
+            item_id=str(data.get("item_id", "")),
+            name=str(data.get("name", "Unknown Item")),
+            category=str(data.get("category", "misc")),
+            icon_key=str(data.get("icon_key", "generic")),
+            description=str(data.get("description", "")),
+            quantity=max(1, int(data.get("quantity", 1))),
+            stackable=bool(data.get("stackable", False)),
+            stats=stats,
+        )
+
+
+def make_starter_sword() -> InventoryItem:
+    return InventoryItem(
+        item_id="short_sword",
+        name="Short Sword",
+        category="weapon",
+        icon_key="short_sword",
+        description="Trusty steel blade for fending off canyon foes.",
+        quantity=1,
+        stackable=False,
+        stats={
+            "Damage": "1-5 Physical",
+            "Reach": "2.4u Melee",
+            "Attack Speed": "Fast (0.42s)",
+        },
+    )
+
+
+def make_starter_pickaxe() -> InventoryItem:
+    return InventoryItem(
+        item_id="pickaxe",
+        name="Pickaxe",
+        category="tool",
+        icon_key="pickaxe",
+        description="Sturdy iron pickaxe for cracking ore and crystal veins.",
+        quantity=1,
+        stackable=False,
+        stats={
+            "Profession": "Mining",
+            "Use": "[F] Near Ore Vein",
+            "Grade": "Iron Standard",
+        },
+    )
+
+
+def make_starter_fishing_rod() -> InventoryItem:
+    return InventoryItem(
+        item_id="fishing_rod",
+        name="Fishing Rod",
+        category="tool",
+        icon_key="fishing_rod",
+        description="Flexible wooden rod with line and bobber for angling.",
+        quantity=1,
+        stackable=False,
+        stats={
+            "Profession": "Fishing",
+            "Use": "[F] Near Water",
+            "Grade": "Canyon Timber",
+        },
+    )
+
+
+class InventoryBag:
+    """Fixed-size grid bag (default 25 slots = 5x5) where each item occupies one slot."""
+
+    def __init__(self, name: str = "Backpack", capacity: int = DEFAULT_BAG_SLOTS) -> None:
+        self.name: str = name
+        self.capacity: int = max(1, int(capacity))
+        self.slots: list[InventoryItem | None] = [None] * self.capacity
+
+    @property
+    def used_slots(self) -> int:
+        return sum(1 for s in self.slots if s is not None)
+
+    def get(self, idx: int) -> InventoryItem | None:
+        if 0 <= idx < self.capacity:
+            return self.slots[idx]
+        return None
+
+    def set(self, idx: int, item: InventoryItem | None) -> bool:
+        if 0 <= idx < self.capacity:
+            self.slots[idx] = item
+            return True
+        return False
+
+    def add_item(self, item: InventoryItem) -> int | None:
+        """Place `item` in a matching stack (if stackable) or the first open slot; return slot index or None."""
+        if item.stackable:
+            for idx, existing in enumerate(self.slots):
+                if existing is not None and existing.item_id == item.item_id:
+                    existing.quantity += item.quantity
+                    return idx
+        for idx, existing in enumerate(self.slots):
+            if existing is None:
+                self.slots[idx] = item
+                return idx
+        return None
+
+    def move_or_swap(self, src_idx: int, dst_idx: int) -> bool:
+        """Move item from `src_idx` to `dst_idx`, swapping if `dst_idx` is occupied."""
+        if not (0 <= src_idx < self.capacity and 0 <= dst_idx < self.capacity):
+            return False
+        if src_idx == dst_idx:
+            return False
+        src_item = self.slots[src_idx]
+        if src_item is None:
+            return False
+        dst_item = self.slots[dst_idx]
+        if dst_item is not None and src_item.stackable and dst_item.item_id == src_item.item_id:
+            dst_item.quantity += src_item.quantity
+            self.slots[src_idx] = None
+            return True
+        self.slots[dst_idx], self.slots[src_idx] = src_item, dst_item
+        return True
+
+    def remove(self, idx: int) -> InventoryItem | None:
+        if 0 <= idx < self.capacity:
+            item = self.slots[idx]
+            self.slots[idx] = None
+            return item
+        return None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "capacity": self.capacity,
+            "slots": {str(i): item.to_dict() for i, item in enumerate(self.slots) if item is not None},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InventoryBag:
+        cap = max(1, int(data.get("capacity", DEFAULT_BAG_SLOTS)))
+        bag = cls(name=str(data.get("name", "Backpack")), capacity=cap)
+        raw_slots = data.get("slots", {})
+        if isinstance(raw_slots, dict):
+            for k, v in raw_slots.items():
+                try:
+                    idx = int(k)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= idx < cap and isinstance(v, dict):
+                    item = InventoryItem.from_dict(v)
+                    if item.item_id:
+                        bag.slots[idx] = item
+        return bag
+
+
+class Inventory:
+    """Player inventory supporting one or more bags (starts with a single 25-slot bag)."""
+
+    def __init__(self, bags: list[InventoryBag] | None = None) -> None:
+        self.bags: list[InventoryBag] = bags if bags else [InventoryBag()]
+        self.active_bag_idx: int = 0
+
+    @property
+    def active_bag(self) -> InventoryBag:
+        idx = max(0, min(len(self.bags) - 1, self.active_bag_idx))
+        return self.bags[idx]
+
+    @property
+    def capacity(self) -> int:
+        return self.active_bag.capacity
+
+    @property
+    def used_slots(self) -> int:
+        return self.active_bag.used_slots
+
+    def get_slot(self, idx: int) -> InventoryItem | None:
+        return self.active_bag.get(idx)
+
+    def add_item(self, item: InventoryItem) -> int | None:
+        for bag in self.bags:
+            slot = bag.add_item(item)
+            if slot is not None:
+                return slot
+        return None
+
+    def move_or_swap(self, src_idx: int, dst_idx: int) -> bool:
+        return self.active_bag.move_or_swap(src_idx, dst_idx)
+
+    def has_item(self, item_id: str) -> bool:
+        return any(
+            item is not None and item.item_id == item_id
+            for bag in self.bags
+            for item in bag.slots
+        )
+
+    def ensure_starter_items(self) -> None:
+        """Ensure core starter tools exist in loaded saves and have up-to-date stat metadata."""
+        defaults = {m().item_id: m() for m in (make_starter_sword, make_starter_pickaxe, make_starter_fishing_rod)}
+        for bag in self.bags:
+            for item in bag.slots:
+                if item is not None and item.item_id in defaults and not item.stats:
+                    item.stats = dict(defaults[item.item_id].stats)
+        for item_id, starter in defaults.items():
+            if not self.has_item(item_id):
+                self.add_item(starter)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "active_bag_idx": self.active_bag_idx,
+            "bags": [b.to_dict() for b in self.bags],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Inventory:
+        raw_bags = data.get("bags", [])
+        bags = [InventoryBag.from_dict(b) for b in raw_bags if isinstance(b, dict)]
+        if not bags:
+            return default_starter_inventory()
+        inv = cls(bags=bags)
+        inv.active_bag_idx = max(0, min(len(bags) - 1, int(data.get("active_bag_idx", 0))))
+        inv.ensure_starter_items()
+        return inv
+
+
+def default_starter_inventory() -> Inventory:
+    """Create a fresh 25-slot inventory pre-stocked with Short Sword, Pickaxe, and Fishing Rod."""
+    bag = InventoryBag(name="Backpack", capacity=DEFAULT_BAG_SLOTS)
+    bag.set(0, make_starter_sword())
+    bag.set(1, make_starter_pickaxe())
+    bag.set(2, make_starter_fishing_rod())
+    return Inventory(bags=[bag])
