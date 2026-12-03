@@ -25,6 +25,7 @@ from world.overworld_data import (
     FAST_TRAVEL_SPOTS,
     FEN_CENTER,
     HOLLOW_CENTER,
+    KEEP_EXTERIOR_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
     TOMB_EXTERIOR_CENTER,
@@ -1295,10 +1296,11 @@ class WorldScene:
             self._box((gx_b + sx_o, gy_b + sy_o, gz_b + sz_o), (ssc, ssc * 0.7, ssc), (226, 236, 242), rot_y=si * 32)
 
         # Pale petrified tree stumps & fallen fossilized logs
+        kp_x, kp_z = KEEP_EXTERIOR_CENTER
         for k in range(38):
             px_b = bad_x + float(rng.uniform(-34.0, 34.0))
             pz_b = bad_z + float(rng.uniform(-34.0, 34.0))
-            if math.hypot(px_b - gx_b, pz_b - gz_b) < 6.0:
+            if math.hypot(px_b - gx_b, pz_b - gz_b) < 6.0 or math.hypot(px_b - kp_x, pz_b - kp_z) < 11.5:
                 continue
             py_b = float(sample_terrain_height(px_b, pz_b))
             sc = float(rng.uniform(0.75, 1.55))
@@ -1314,12 +1316,68 @@ class WorldScene:
         for k in range(16):
             sx_b = bad_x + float(rng.uniform(-38.0, 38.0))
             sz_b = bad_z + float(rng.uniform(-38.0, 38.0))
-            if math.hypot(sx_b - bad_x, sz_b - bad_z) < 9.0:
+            if math.hypot(sx_b - bad_x, sz_b - bad_z) < 9.0 or math.hypot(sx_b - kp_x, sz_b - kp_z) < 12.0:
                 continue
             sy_b = float(sample_terrain_height(sx_b, sz_b))
             h_s = float(rng.uniform(2.8, 5.8))
             self._box((sx_b, sy_b + h_s * 0.5, sz_b), (1.8, h_s, 1.8), (168, 138, 108), rot_y=float(rng.uniform(0, 90)))
             self._box((sx_b, sy_b + h_s + 0.6, sz_b), (1.0, 1.4, 1.0), (198, 174, 140), rot_y=float(rng.uniform(0, 90)))
+
+        # SHATTERED KEEP: Ruined castle-in-shambles dungeon entrance facing North (+Z) with broken spires!
+        kp_y = float(sample_terrain_height(kp_x, kp_z + 2.0)) - 0.15
+        kp_piv = Entity(parent=self._static_parent(kp_x, kp_z, emissive=False), position=(kp_x, kp_y, kp_z))
+        kp_piv_u = Entity(parent=self._static_parent(kp_x, kp_z, emissive=True), position=(kp_x, kp_y, kp_z))
+        stone_dark = (68, 66, 64)
+        stone_mid = (98, 94, 88)
+        stone_light = (128, 122, 114)
+        iron_rust = (52, 54, 60)
+        banner_red = (176, 36, 38)
+        # Flagstone approach steps & crumbling rear keep curtain wall
+        self._box((0.0, 0.14, 3.0), (7.6, 0.34, 3.0), stone_dark, parent=kp_piv)
+        self._box((0.0, 3.2, -3.2), (12.8, 6.6, 3.2), stone_dark, parent=kp_piv)
+        # Missing / uneven broken crenellations along rear wall
+        for mx in (-5.0, -2.4, 2.2, 4.8):
+            self._box((mx, 6.9, -2.1), (1.2, 1.1, 1.0), stone_mid, parent=kp_piv)
+        # Gatehouse flanking walls + arched lintel + half-raised rusted iron portcullis
+        self._box((-2.8, 3.0, 1.2), (2.4, 6.0, 2.2), stone_mid, parent=kp_piv)
+        self._box((2.8, 3.0, 1.2), (2.4, 6.0, 2.2), stone_mid, parent=kp_piv)
+        self._box((0.0, 5.5, 1.2), (4.6, 1.35, 2.4), stone_light, parent=kp_piv)
+        self._box((-1.1, 6.55, 1.6), (1.1, 0.9, 1.0), stone_mid, parent=kp_piv)
+        self._box((1.4, 6.45, 1.6), (1.0, 0.7, 1.0), stone_mid, rot_z=-8, parent=kp_piv)  # cracked merlon
+        # Shadowed castle gateway + faint warm interior torch glow
+        self._box((0.0, 2.4, 1.35), (3.2, 4.6, 0.60), (16, 14, 18), parent=kp_piv_u, emissive=True)
+        self._box((0.0, 2.0, 1.08), (2.2, 3.4, 0.18), (88, 42, 22), parent=kp_piv_u, emissive=True)
+        # Rusted iron portcullis bars hanging unevenly from top of archway
+        for pbx, pbh in ((-1.1, 1.45), (-0.4, 1.20), (0.35, 1.55), (1.05, 1.10)):
+            self._box((pbx, 4.7 - pbh * 0.5, 1.92), (0.14, pbh, 0.14), iron_rust, parent=kp_piv)
+        self._box((0.0, 4.25, 1.92), (3.1, 0.14, 0.16), iron_rust, parent=kp_piv)
+        # Tattered crimson banners flanking the castle archway
+        for bx_s in (-2.5, 2.5):
+            self._box((bx_s, 4.85, 2.38), (1.1, 0.14, 0.14), iron_rust, parent=kp_piv)
+            self._box((bx_s, 3.65, 2.40), (0.86, 2.2, 0.08), banner_red, parent=kp_piv)
+            self._box((bx_s - 0.16, 2.35, 2.42), (0.36, 0.55, 0.08), (124, 24, 28), rot_z=8, parent=kp_piv)
+        # WEST TOWER: Tall castle turret with a jagged, broken leaning spire!
+        self._box((-5.4, 4.8, 0.4), (3.8, 9.6, 3.8), stone_mid, parent=kp_piv)
+        self._box((-5.4, 9.9, 0.4), (4.2, 0.85, 4.2), stone_dark, parent=kp_piv)
+        self._box((-6.4, 10.9, 1.4), (1.2, 1.2, 1.2), stone_light, parent=kp_piv)
+        self._box((-4.4, 10.7, -0.6), (1.1, 0.9, 1.1), stone_light, parent=kp_piv)
+        # Fractured dark slate spire leaning off the top of the West Tower
+        self._box((-5.5, 11.8, 0.3), (2.4, 2.6, 2.4), (58, 62, 72), rot_z=6, parent=kp_piv)
+        self._box((-5.8, 13.6, 0.2), (1.2, 1.8, 1.2), (48, 52, 62), rot_z=14, parent=kp_piv)
+        # EAST TOWER: Half-collapsed shattered spire sheared off diagonally + tumbled rubble pile!
+        self._box((5.4, 3.4, 0.4), (3.8, 6.8, 3.8), stone_mid, parent=kp_piv)
+        self._box((4.6, 7.2, -0.2), (2.2, 1.8, 2.4), stone_dark, rot_z=-12, parent=kp_piv)
+        self._box((6.2, 6.9, 1.2), (1.3, 1.1, 1.3), stone_light, rot_z=-18, parent=kp_piv)
+        # Fallen broken spire tip & masonry rubble tumbled beside the East Tower
+        self._box((8.4, 0.95, 2.6), (2.1, 1.8, 2.1), (56, 60, 70), rot_y=28, rot_z=-52, parent=kp_piv)
+        self._box((7.2, 0.55, 3.8), (1.4, 1.1, 1.3), stone_dark, rot_y=42, rot_z=16, parent=kp_piv)
+        self._box((6.4, 0.42, 4.9), (1.0, 0.8, 1.1), stone_light, rot_y=-18, parent=kp_piv)
+        # Twin glowing iron entrance braziers
+        for bx_f in (-2.4, 2.4):
+            self._box((bx_f, 0.72, 3.4), (0.84, 1.25, 0.84), stone_dark, parent=kp_piv)
+            self._box((bx_f, 1.48, 3.4), (0.98, 0.22, 0.98), iron_rust, parent=kp_piv)
+            self._box((bx_f, 1.88, 3.4), (0.44, 0.56, 0.44), (255, 132, 38), parent=kp_piv_u, emissive=True)
+            self._box((bx_f, 1.98, 3.4), (0.24, 0.34, 0.24), (255, 232, 120), parent=kp_piv_u, emissive=True)
 
         # =====================================================================
         # 10. CORAL COVE (South: Lighthouse, Fishing Pier, Shipwreck & Coral)

@@ -224,6 +224,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "tomb": "SUNKEN SUN TOMB",
     "echoing_caverns": "ECHOING CAVERNS",
     "ancient_vault": "ANCIENT TECH VAULT",
+    "shattered_keep": "SHATTERED KEEP",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
@@ -240,6 +241,11 @@ CAVERNS_RETURN_SPAWN = (DWARVEN_CENTER[0] - 5.2, DWARVEN_CENTER[1] + 0.5, 36.0)
 VAULT_EXTERIOR_CENTER = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] - 2.0)
 VAULT_EXTERIOR_PORTAL = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] + 0.6, 3.2)
 VAULT_RETURN_SPAWN = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] + 2.4, 0.0)
+
+# Shattered Keep ruined castle portal in Petrified Badlands (crumbling castle gatehouse facing North)
+KEEP_EXTERIOR_CENTER = (BADLANDS_CENTER[0] - 12.0, BADLANDS_CENTER[1] - 14.0)
+KEEP_EXTERIOR_PORTAL = (KEEP_EXTERIOR_CENTER[0], KEEP_EXTERIOR_CENTER[1] + 3.4, 3.2)
+KEEP_RETURN_SPAWN = (KEEP_EXTERIOR_CENTER[0], KEEP_EXTERIOR_CENTER[1] + 5.6, 0.0)
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
@@ -605,9 +611,14 @@ class WorldData:
         self.bridges.append(BridgeDeck(fen_x, fen_z, half_x=5.6, half_z=1.15, base_y=fen_deck_y, curve_amp=0.06))
         self.landmarks.append(Landmark("fen_boardwalk", "Lantern Fen Boardwalk", "fen", fen_x, fen_z, 5.0))
 
-        # 3f. PETRIFIED BADLANDS (West: fossilized forest & steaming geyser basin)
+        # 3f. PETRIFIED BADLANDS (West: fossilized forest, steaming geyser basin & Shattered Keep ruined castle)
         bad_x, bad_z = BADLANDS_CENTER
         self.landmarks.append(Landmark("badlands_geyser", "Steaming Geyser Basin", "badlands", bad_x - 3.0, bad_z + 2.0, 5.0))
+        kp_x, kp_z = KEEP_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(kp_x - 5.2, kp_z + 0.4, 2.5))  # West broken spire tower
+        self.colliders.append(CircleCollider(kp_x + 5.2, kp_z + 0.4, 2.5))  # East collapsed spire tower
+        self.colliders.append(CircleCollider(kp_x, kp_z - 3.2, 4.2))        # Rear keep curtain wall
+        self.landmarks.append(Landmark("badlands_keep", "Shattered Keep", "badlands", kp_x, kp_z, 7.5))
 
         # 3g. CORAL COVE (South: turquoise coastal bay, Wooden Lighthouse & Pier, half-buried Shipwreck)
         coa_x, coa_z = COAST_CENTER
@@ -848,6 +859,9 @@ class WorldData:
             ("ogre", "badlands_ogre_2", bad_x + 14.8, bad_z - 5.2, "aggressive", -70.0, 1272),
             ("ogre_mage", "badlands_ogre_mage_1", bad_x + 14.2, bad_z - 11.2, "aggressive", -45.0, 1273),
             ("ogre", "badlands_ogre_3", bad_x - 12.5, bad_z + 9.5, "aggressive", 125.0, 1274),
+            # Shattered Keep Gatehouse Guards: always guarded in front by two Ogre warriors!
+            ("ogre", "badlands_keep_guard_l", kp_x - 3.4, kp_z + 5.4, "aggressive", 12.0, 1275),
+            ("ogre", "badlands_keep_guard_r", kp_x + 3.4, kp_z + 5.4, "aggressive", -12.0, 1276),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
@@ -876,6 +890,11 @@ class WorldData:
 
     def is_near_vault_entrance(self, px: float, pz: float) -> bool:
         ex, ez, er = VAULT_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_keep_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = KEEP_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 

@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-03T21:55:53Z",
+  "generated_at": "2026-12-03T22:55:34Z",
   "summary": {
     "total_monsters": 24,
     "total_biomes": 11,
@@ -21313,6 +21313,10 @@
         {
           "id": "badlands_geyser",
           "name": "Steaming Geyser Basin"
+        },
+        {
+          "id": "badlands_keep",
+          "name": "Shattered Keep"
         }
       ],
       "ores": [

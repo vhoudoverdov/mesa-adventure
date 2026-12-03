@@ -62,6 +62,14 @@ _VAULT_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[i
     ((46, 38, 44),  (68, 56, 64),   (98, 82, 92)),     # volcanic bronze-slag vault
 )
 
+# Ruined castle-in-disrepair palettes (weathered ashlar grey, mossy keep slate, cracked fortress stone)
+_KEEP_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((64, 62, 60),  (92, 88, 84),   (122, 116, 108)),  # weathered castle ashlar
+    ((58, 62, 58),  (84, 90, 82),   (112, 118, 106)),  # mossy ruined keep stone
+    ((68, 60, 56),  (98, 86, 78),   (128, 114, 102)),  # sun-bleached badlands fortress
+    ((56, 56, 62),  (82, 82, 90),   (110, 110, 118)),  # darkened dungeon slate
+)
+
 _ARCHETYPES: tuple[str, ...] = (
     "pillared_hall",
     "sunken_mosaic",
@@ -214,6 +222,51 @@ _VAULT_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+_KEEP_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Shattered Gatehouse",),
+    "sun_sanctum": ("Ruined Throne Hall",),
+    "pillared_hall": (
+        "Crumbled Great Hall",
+        "Collapsed Guardroom",
+        "Shattered Cloister",
+        "Broken Battlement Gallery",
+        "Ruinous Barracks",
+        "Weathered War Corridor",
+    ),
+    "sunken_mosaic": (
+        "Cracked Heraldic Court",
+        "Faded Crest Rotunda",
+        "Shattered Courtyard",
+        "Ashlar Keep Crossing",
+        "Crumbling Audience Floor",
+        "Tattered Banner Court",
+    ),
+    "obelisk_chamber": (
+        "Collapsed Belfry",
+        "Broken Watchtower Base",
+        "Shattered Spire Shaft",
+        "Cracked Bell Chamber",
+        "Ruined Keep Turret",
+        "Fallen Pillar Tower",
+    ),
+    "catacomb_vault": (
+        "Ransacked Armory",
+        "Collapsed Dungeon Vault",
+        "Crumbling Treasury",
+        "Shattered Siege Store",
+        "Ruined Crypt of Knights",
+        "Iron-Barred Cellblock",
+    ),
+    "oasis_grotto": (
+        "Flooded Keep Cistern",
+        "Mossy Well Chamber",
+        "Sunken Castle Cellar",
+        "Dripping Moat Vault",
+        "Ruined Bathhouse",
+        "Collapsed Rain Basin",
+    ),
+}
+
 
 @dataclass
 class TombRoomSpec:
@@ -303,6 +356,8 @@ class TombDungeon:
             return "Echoing Caverns"
         if self.theme == "ancient_vault":
             return "Ancient Tech Vault"
+        if self.theme == "shattered_keep":
+            return "Shattered Keep"
         return "Sunken Sun Tomb"
 
     def obtain_compass(self) -> bool:
@@ -451,6 +506,10 @@ class TombDungeon:
             elif theme == "ancient_vault":
                 title_table = _VAULT_TITLE_PARTS
                 palette_table = _VAULT_PALETTES
+            elif theme == "shattered_keep":
+                title_table = _KEEP_TITLE_PARTS
+                palette_table = _KEEP_PALETTES
+                cy = max(cy, 7.8)
             else:
                 title_table = _TITLE_PARTS
                 palette_table = _TOMB_PALETTES
@@ -504,13 +563,14 @@ class TombDungeon:
             rng.shuffle(corner_slots)
             ore_list: list[OreDeposit] = []
 
-            # Decorative weathered stone rubble in 2 room corners
+            # Decorative weathered stone rubble in 2 room corners (3 in ruined Shattered Keep!)
             rubble: list[tuple[float, float, float, float]] = []
-            for ox, oz in corner_slots[:2]:
+            rubble_n = 3 if theme == "shattered_keep" else 2
+            for ox, oz in corner_slots[:rubble_n]:
                 if _is_clear_of_doors(ox, oz, hx, hz, rm_doors, clearance=3.0):
-                    rubble.append((round(ox, 2), round(oz, 2), round(rng.uniform(0.62, 0.88), 2), round(rng.uniform(-40, 40), 1)))
+                    rubble.append((round(ox, 2), round(oz, 2), round(rng.uniform(0.62, 0.96), 2), round(rng.uniform(-40, 40), 1)))
 
-            # Spawn room Monsters (Room 0 is a safe entry vestibule; deeper rooms hold Skeletons, Zombies, and Mages!)
+            # Spawn room Monsters (Room 0 is a safe entry vestibule)
             rm_monsters: list[Monster] = []
             if rid != 0:
                 spawn_slots = [
@@ -520,50 +580,84 @@ class TombDungeon:
                     (-hx * 0.36, -hz * 0.40),
                 ]
                 rng.shuffle(spawn_slots)
-                if archetype == "sun_sanctum":
-                    n_mon = 2
-                elif rng.random() < 0.78:
-                    n_mon = 2 if depth >= 4 and rng.random() < 0.45 else 1
-                else:
-                    n_mon = 0
-
-                for m_i in range(min(n_mon, len(spawn_slots))):
-                    mx, mz = spawn_slots[m_i]
-                    if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
-                        continue
-                    if theme == "echoing_caverns":
-                        sp_id = "zombie_dwarf"
-                        temp = "aggressive"
-                    elif theme == "ancient_vault":
-                        temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.72) else "passive"
-                        if archetype == "sun_sanctum":
-                            sp_id = "mage" if m_i == 0 else "skeleton"
-                        elif archetype in ("obelisk_chamber", "sunken_mosaic"):
-                            sp_id = rng.choices(["mage", "skeleton", "zombie"], weights=[0.50, 0.30, 0.20], k=1)[0]
-                        else:
-                            sp_id = rng.choices(["mage", "skeleton", "zombie"], weights=[0.35, 0.35, 0.30], k=1)[0]
+                if theme == "shattered_keep":
+                    # Ruined Keep holds significant warbands: Goblins, Orcs, Ogres, and Ogre Mages!
+                    if archetype == "sun_sanctum":
+                        keep_roster = ["ogre_mage", "ogre", "orc"]
+                    elif depth >= 4 and rid % 3 == 0:
+                        keep_roster = ["ogre_mage", "ogre"]
+                    elif rid % 4 == 1:
+                        keep_roster = ["goblin", "goblin", "goblin"]
+                    elif rid % 4 == 2:
+                        keep_roster = ["orc", "orc"]
+                    elif rid % 4 == 3:
+                        keep_roster = ["ogre", "goblin"]
+                    elif rng.random() < 0.85:
+                        keep_roster = [rng.choice(["orc", "ogre", "goblin"]), rng.choice(["goblin", "orc"])]
                     else:
-                        temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
-                        if archetype == "sun_sanctum":
-                            sp_id = "mage" if m_i == 0 else "zombie"
-                        elif archetype in ("obelisk_chamber", "sunken_mosaic"):
-                            sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.25, 0.45], k=1)[0]
-                        elif archetype in ("catacomb_vault", "oasis_grotto"):
-                            sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.50, 0.20], k=1)[0]
-                        else:
-                            sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.40, 0.35, 0.25], k=1)[0]
-                    rm_monsters.append(
-                        spawn_monster(
-                            species_id=sp_id,
-                            monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
-                            x=round(mx, 2),
-                            z=round(mz, 2),
-                            y=0.0,
-                            temperament=temp,
-                            facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                            seed=seed + rid * 31 + m_i,
+                        keep_roster = []
+
+                    for m_i, sp_id in enumerate(keep_roster[: len(spawn_slots)]):
+                        mx, mz = spawn_slots[m_i]
+                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                            continue
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id=sp_id,
+                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                x=round(mx, 2),
+                                z=round(mz, 2),
+                                y=0.0,
+                                temperament="aggressive",
+                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                seed=seed + rid * 31 + m_i,
+                            )
                         )
-                    )
+                else:
+                    if archetype == "sun_sanctum":
+                        n_mon = 2
+                    elif rng.random() < 0.78:
+                        n_mon = 2 if depth >= 4 and rng.random() < 0.45 else 1
+                    else:
+                        n_mon = 0
+
+                    for m_i in range(min(n_mon, len(spawn_slots))):
+                        mx, mz = spawn_slots[m_i]
+                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                            continue
+                        if theme == "echoing_caverns":
+                            sp_id = "zombie_dwarf"
+                            temp = "aggressive"
+                        elif theme == "ancient_vault":
+                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.72) else "passive"
+                            if archetype == "sun_sanctum":
+                                sp_id = "mage" if m_i == 0 else "skeleton"
+                            elif archetype in ("obelisk_chamber", "sunken_mosaic"):
+                                sp_id = rng.choices(["mage", "skeleton", "zombie"], weights=[0.50, 0.30, 0.20], k=1)[0]
+                            else:
+                                sp_id = rng.choices(["mage", "skeleton", "zombie"], weights=[0.35, 0.35, 0.30], k=1)[0]
+                        else:
+                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
+                            if archetype == "sun_sanctum":
+                                sp_id = "mage" if m_i == 0 else "zombie"
+                            elif archetype in ("obelisk_chamber", "sunken_mosaic"):
+                                sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.25, 0.45], k=1)[0]
+                            elif archetype in ("catacomb_vault", "oasis_grotto"):
+                                sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.30, 0.50, 0.20], k=1)[0]
+                            else:
+                                sp_id = rng.choices(["skeleton", "zombie", "mage"], weights=[0.40, 0.35, 0.25], k=1)[0]
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id=sp_id,
+                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                x=round(mx, 2),
+                                z=round(mz, 2),
+                                y=0.0,
+                                temperament=temp,
+                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                seed=seed + rid * 31 + m_i,
+                            )
+                        )
 
             # Final Room (Sanctum of the Sun Idol): spawn a breakable Metal Loot Chest + Return Portal to Room 0!
             return_portal_pos: tuple[float, float] | None = None
