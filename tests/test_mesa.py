@@ -1480,6 +1480,29 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertGreater(by_id["ogre"]["part_count"], 25)
         self.assertGreater(by_id["ogre_mage"]["part_count"], 25)
 
+    def test_all_monsters_smoke_tick_unengaged_and_engaged(self) -> None:
+        from assets.combat import CombatController
+        from assets.monsters import MONSTER_TYPES, spawn_monster
+        from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData
+
+        # 1. Tick every overworld monster from the default Mesa spawn (real launch path)
+        fresh_world = WorldData()
+        spot = FAST_TRAVEL_SPOTS["mesa"]
+        combat = CombatController()
+        for _ in range(10):
+            combat.update(0.05, spot.x, 0.0, spot.z, fresh_world.monsters, fresh_world)
+
+        # 2. Exercise every registered monster species across idle/wander, engaged, and death ticks
+        for idx, sp_id in enumerate(MONSTER_TYPES):
+            m = spawn_monster(sp_id, f"smoke_{sp_id}", 0.0, 0.0, seed=idx + 1)
+            for _ in range(3):
+                m.update_ai(0.05, 200.0, 200.0, fresh_world, player_alive=True)
+            for _ in range(3):
+                m.update_ai(0.05, 2.0, 0.0, fresh_world, player_alive=True)
+            m.take_damage(999, 2.0, 0.0)
+            for _ in range(2):
+                m.update_ai(0.05, 2.0, 0.0, fresh_world, player_alive=True)
+
 
 if __name__ == "__main__":
     unittest.main()
