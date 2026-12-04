@@ -4,7 +4,6 @@ title Mesa Adventure Launcher
 cd /d "%~dp0"
 
 set "VENV_PY=.venv\Scripts\python.exe"
-set "VENV_PYW=.venv\Scripts\pythonw.exe"
 set "MARKER=.venv\.deps_ok"
 
 if not exist "%VENV_PY%" (
@@ -67,9 +66,10 @@ if "%NEED_INSTALL%"=="1" (
     echo ok > "%MARKER%"
 )
 
-if exist "%VENV_PYW%" (
-    start "" "%VENV_PYW%" main.py %*
-) else (
-    "%VENV_PY%" main.py %*
+"%VENV_PY%" main.py %*
+if !errorlevel! neq 0 (
+    echo.
+    echo [Mesa Adventure] Exited with error code !errorlevel!.
+    pause
 )
 endlocal
