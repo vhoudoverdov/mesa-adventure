@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.currency import Currency
+from core.emergence import EmergenceManager
 from core.inventory import Inventory, default_starter_inventory
 
 CAMP_EXPIRE_GAME_HOURS: float = 6.0
@@ -153,6 +154,7 @@ class PlayerProfile:
     owned_tavern_room: int | None = None
     inn_stash: Inventory = field(default_factory=Inventory)
     no_vacancy_hours_remaining: float = 0.0
+    emergence: EmergenceManager = field(default_factory=EmergenceManager)
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -210,6 +212,7 @@ class PlayerProfile:
             "owned_tavern_room": self.owned_tavern_room,
             "inn_stash": self.inn_stash.to_dict(),
             "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
+            "emergence": self.emergence.to_dict(),
         }
 
     @classmethod
@@ -249,4 +252,5 @@ class PlayerProfile:
         raw_stash = data.get("inn_stash")
         prof.inn_stash = Inventory.from_dict(raw_stash, ensure_starters=False) if isinstance(raw_stash, dict) else Inventory()
         prof.no_vacancy_hours_remaining = max(0.0, float(data.get("no_vacancy_hours_remaining", 0.0)))
+        prof.emergence.load_dict(data.get("emergence"))
         return prof

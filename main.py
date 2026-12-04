@@ -158,6 +158,7 @@ class MesaUrsinaApp:
         self.active_dungeon_theme: str = "sun_tomb"
         self.tomb_scene = TombScene(self.tomb_dungeon)
         self.tavern_data = TavernWorldData()
+        self.tavern_data.emergence = self.profile.emergence
         self.tavern_data.sync_lodging_from_profile(
             self.profile.owned_tavern_room,
             self.profile.no_vacancy_hours_remaining,
@@ -199,6 +200,7 @@ class MesaUrsinaApp:
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
         self.mmo = MMOSimulator(self.world_data)
+        self.mmo.emergence = self.profile.emergence
         self.mmo_vis = MMOVisuals(self.mmo)
 
         # Restore previously pitched player camps from save file!
@@ -672,6 +674,7 @@ class MesaUrsinaApp:
         self.combat.hp = self.combat.max_hp
         sleep_hours = 8.0
         self.time_of_day = (self.time_of_day + sleep_hours) % 24.0
+        self.profile.emergence.tick_game_hours(sleep_hours)
         if self.tavern_data.tick_in_game_hours(sleep_hours):
             self.profile.no_vacancy_hours_remaining = 0.0
         else:
@@ -836,6 +839,11 @@ class MesaUrsinaApp:
                 self.mmo.notify_local_player_catch(
                     self.player.x, self.player.z, res.species, res.size_cm, res.is_shiny
                 )
+                if res.is_shiny or res.species.rarity in ("rare", "mythic"):
+                    self.profile.emergence.record_event(
+                        f"You landed a {res.size_cm:.0f} cm {res.species.name} in {BIOME_DISPLAY_NAMES.get(res.species.biome, res.species.biome).title()}"
+                    )
+                    self.persist()
             elif msg:
                 self.set_toast(msg, 2.2)
 
@@ -935,6 +943,8 @@ class MesaUrsinaApp:
                 self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
             elif ev.kind == "kill" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
+                if any(k in ev.message for k in ("Ogre", "Orc", "Pirate", "Zombie")):
+                    self.profile.emergence.record_event(f"You {ev.message.lower()}")
 
     def _handle_contextual_action(self) -> None:
         """Execute [F] contextually: active reel/strike -> Tomb doorway -> Ore deposit -> Water."""
@@ -1155,6 +1165,7 @@ class MesaUrsinaApp:
                 ok, rm_num, msg = self.tavern_data.buy_permanent_room(self.profile.currency)
                 if ok and rm_num is not None:
                     self.profile.owned_tavern_room = rm_num
+                    self.profile.emergence.record_event(f"You purchased the permanent deed to Room {rm_num} at The Pinecrest Inn")
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     self.inn_lodging_ui.refresh(self.tavern_data, self.profile.currency)
@@ -1164,6 +1175,37 @@ class MesaUrsinaApp:
                     inn.chat_until = self.elapsed + 5.5
                     self.mmo.push_dialogue(inn.name, "Tavern", msg, rgb=(255, 228, 152))
                 self.set_toast(msg, 4.2)
+            elif key == "3":
+                # Supply Bramwell's Inn Pantry using your most recent discovered fish or herb!
+                em = self.profile.emergence
+                prefer_kind = "fish" if em.pantry.fish <= em.pantry.herbs else "herbs"
+                fish_ids = {sp.id: sp.name for sp in FISH_CATALOG}
+                from assets.professions.herbalism import HERB_CATALOG
+                herb_ids = {h.id: h.name for h in HERB_CATALOG}
+                owned_fish = [fish_ids[k] for k, rec in self.profile.catalog.items() if rec.discovered and k in fish_ids]
+                owned_herbs = [herb_ids[k] for k, rec in self.profile.catalog.items() if rec.discovered and k in herb_ids]
+                chosen_kind = prefer_kind
+                if chosen_kind == "fish" and not owned_fish and owned_herbs:
+                    chosen_kind = "herbs"
+                elif chosen_kind == "herbs" and not owned_herbs and owned_fish:
+                    chosen_kind = "fish"
+                pool = owned_fish if chosen_kind == "fish" else owned_herbs
+                if not pool:
+                    msg = "Catch a fish or gather a wild herb first to supply Bramwell's pantry!"
+                else:
+                    specimen = pool[-1]
+                    pay, new_sp = em.pantry.deliver_supply(chosen_kind, specimen, self.profile.currency)
+                    em.record_event(f"You supplied fresh {specimen} to The Pinecrest Inn for {new_sp}")
+                    self.persist()
+                    self.inventory_ui.refresh_currency()
+                    self.inn_lodging_ui.refresh(self.tavern_data, self.profile.currency)
+                    msg = f"Sold fresh {specimen} for +{pay}c! Tonight's Special: {new_sp}"
+                inn = next((n for n in self.tavern_data.npcs if n.role == "innkeeper"), None)
+                if inn is not None:
+                    inn.chat_text = msg
+                    inn.chat_until = self.elapsed + 5.5
+                    self.mmo.push_dialogue(inn.name, "Tavern", msg, rgb=(166, 244, 184))
+                self.set_toast(msg, 4.0)
             return
 
         if self.stash_ui.is_open:
@@ -1528,6 +1570,7 @@ class MesaUrsinaApp:
         if rate > 0.0:
             dt_game_hours = dt * rate
             self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
+            self.profile.emergence.tick_game_hours(dt_game_hours)
             if self.tavern_data.no_vacancy_hours_remaining > 0.0:
                 cleared = self.tavern_data.tick_in_game_hours(dt_game_hours)
                 self.profile.no_vacancy_hours_remaining = self.tavern_data.no_vacancy_hours_remaining
@@ -1638,6 +1681,7 @@ class MesaUrsinaApp:
             )
             self._check_landmarks()
 
+        self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
         if self.current_zone == "tomb":
             self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
@@ -1648,6 +1692,17 @@ class MesaUrsinaApp:
             if self.tavern_dice.is_active:
                 finished = self.tavern_dice.update(dt, self.profile.currency)
                 if finished:
+                    em = self.profile.emergence
+                    opp_st = em.get_npc_state(self.tavern_dice.opponent_npc_id)
+                    wager = self.tavern_dice.wager_copper
+                    if self.tavern_dice.outcome == "win":
+                        opp_st.adjust_purse(-wager)
+                        opp_st.remember(f"lost {wager}c at Poker Dice" if wager > 0 else "lost a friendly hand of Poker Dice", mood_delta=-0.22)
+                    elif self.tavern_dice.outcome == "lose":
+                        opp_st.adjust_purse(wager)
+                        opp_st.remember(f"won {wager}c at Poker Dice" if wager > 0 else "won a friendly hand of Poker Dice", mood_delta=0.28)
+                    if em.records.record_dice_outcome(self.tavern_dice.outcome, holder="You"):
+                        em.record_event(f"You set a new {em.records.dice_best_streak}-win Poker Dice streak at The Pinecrest Inn")
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     opp = next((n for n in self.tavern_data.npcs if n.npc_id == self.tavern_dice.opponent_npc_id), None)
@@ -1659,6 +1714,9 @@ class MesaUrsinaApp:
             if self.tavern_darts.is_active:
                 finished_d = self.tavern_darts.update(dt, self.profile.currency)
                 if finished_d:
+                    em = self.profile.emergence
+                    if em.records.record_darts_score(self.tavern_darts.player_score, holder="You"):
+                        em.record_event(f"You set a new Pinecrest Darts record of {self.tavern_darts.player_score} points")
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     self.mmo.push_dialogue(
@@ -1683,6 +1741,14 @@ class MesaUrsinaApp:
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.tavern_dice.is_active and not self.tavern_darts.is_active))
         else:
             ppos = (self.player.x, self.player.z)
+            self.profile.emergence.tick_local_ecosystem(
+                dt,
+                self.player.x,
+                self.player.z,
+                self.world_data.monsters,
+                campfires=self.world_data.campfires,
+                phase_name=sky.phase_name,
+            )
             self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining, player_pos=ppos)
             self.mmo.update(dt, self.player.x, self.player.z, sky.phase_name)
             self.mmo_vis.update(

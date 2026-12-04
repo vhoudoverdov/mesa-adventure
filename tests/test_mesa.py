@@ -2099,6 +2099,88 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(all("#" not in ln for ln in inn_lines))
         self.assertGreaterEqual(len(set(inn_lines)), 8)
 
+    def test_world_emergence_moods_rumors_ecosystem_pantry_and_records(self) -> None:
+        from core.currency import Currency
+        from core.dialogue_grammar import build_emergence_context, expand_grammar
+        from core.emergence import EmergenceManager
+        from world.tavern_data import TavernWorldData
+
+        em = EmergenceManager(seed=101)
+
+        # 1. NPC Mood, Purse, and 4-item Short-Term Memory Ring
+        st = em.get_npc_state("tavern_patron_lyra")
+        st.adjust_purse(-15)
+        st.remember("lost 15c at Poker Dice", mood_delta=-0.35)
+        self.assertEqual(st.purse_copper, 30)
+        self.assertEqual(st.latest_memory(), "lost 15c at Poker Dice")
+        for i in range(6):
+            st.remember(f"mem_{i}")
+        self.assertEqual(len(st.memories), 4)
+        self.assertEqual(st.latest_memory(), "mem_5")
+
+        # 2. World Event Log & Rumor Mill -> Dialogue Grammar injection
+        em.record_event("You landed a 92 cm Aurora Sturgeon in Alpine Peaks")
+        ctx, reactive = build_emergence_context(em, "tavern_patron_lyra", rng=random.Random(3))
+        self.assertIn("recent_rumor", ctx)
+        self.assertIn("npc_memory", ctx)
+        self.assertIn("daily_special", ctx)
+        self.assertIn("darts_champ", ctx)
+        self.assertTrue(len(reactive) >= 4)
+        for tpl in reactive:
+            out = expand_grammar(tpl, rng=random.Random(5), context=ctx)
+            self.assertNotIn("#", out)
+
+        # 3. Inn Pantry decay, scarcity bonus payout, and Daily Special update
+        em.pantry.fish = 18.0  # scarce!
+        self.assertEqual(em.pantry.payout_copper("fish"), 28)
+        cur = Currency(0)
+        pay, special = em.pantry.deliver_supply("fish", "Brook Trout", cur)
+        self.assertEqual(pay, 28)
+        self.assertEqual(cur.total_copper, 28)
+        self.assertIn("Brook Trout", special)
+        self.assertGreater(em.pantry.fish, 45.0)
+        self.assertLess(em.pantry.payout_copper("fish"), 28)
+
+        # 4. Tavern Records (Darts & Dice streak)
+        self.assertTrue(em.records.record_darts_score(120, holder="You"))
+        self.assertEqual(em.records.darts_holder, "You")
+        self.assertEqual(em.records.darts_best_score, 120)
+        self.assertFalse(em.records.record_darts_score(95, holder="Doran"))
+        for _ in range(3):
+            em.records.record_dice_outcome("win", holder="You")
+        self.assertEqual(em.records.dice_holder, "You")
+        self.assertEqual(em.records.dice_best_streak, 3)
+
+        # 5. Local 2 Hz Ecosystem (throttled + predator-prey fleeing + bear campfire curiosity, never breaks combat)
+        frog = spawn_monster("frog", "eco_frog", 10.0, 10.0, seed=1)
+        sal = spawn_monster("red_salamander", "eco_sal", 12.0, 10.0, seed=2)
+        bear = spawn_monster("bear", "eco_bear", 20.0, 20.0, seed=3)
+        # Sub-0.5s call is throttled to 0 work!
+        self.assertEqual(em.tick_local_ecosystem(0.10, 11.0, 10.0, [frog, sal, bear], campfires=[(12.0, 0.0, 20.0)]), 0)
+        # Crossing 0.5s triggers frog fleeing salamander & bear approaching campfire!
+        nudges = em.tick_local_ecosystem(0.45, 11.0, 10.0, [frog, sal, bear], campfires=[(12.0, 0.0, 20.0)], phase_name="NIGHT")
+        self.assertGreaterEqual(nudges, 2)
+        self.assertLess(frog._wander_x, frog.x)  # frog flees West away from salamander!
+        self.assertLess(bear._wander_x, bear.x)  # bear approaches campfire to the West!
+
+        # 6. Persistence roundtrip inside PlayerProfile
+        prof = PlayerProfile()
+        prof.emergence = em
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.emergence.records.darts_best_score, 120)
+        self.assertEqual(restored.emergence.records.darts_holder, "You")
+        self.assertIn("Brook Trout", restored.emergence.pantry.daily_special)
+        self.assertEqual(restored.emergence.get_npc_state("tavern_patron_lyra").purse_copper, 30)
+        self.assertIn("You landed a 92 cm Aurora Sturgeon in Alpine Peaks", restored.emergence.world_events)
+
+        # 7. Tavern NPCs seamlessly pull emergence context without errors
+        tav = TavernWorldData(seed=5)
+        tav.emergence = restored.emergence
+        inn = next(n for n in tav.npcs if n.role == "innkeeper")
+        for i in range(8):
+            ln = tav.talk_to_npc(inn, 6.5, 0.0, sim_time=float(i * 5))
+            self.assertNotIn("#", ln)
+
 
 if __name__ == "__main__":
     unittest.main()
