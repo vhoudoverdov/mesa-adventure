@@ -16,7 +16,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from core.dialogue_grammar import generate_dialogue
+from core.dialogue_grammar import build_emergence_context, generate_dialogue
 
 
 TAVERN_NAME = "The Pinecrest Inn"
@@ -129,13 +129,22 @@ class TavernNPC:
         self.home_x = self.x
         self.home_z = self.z
 
-    def next_line(self, rng: random.Random | None = None) -> str:
+    def next_line(
+        self,
+        rng: random.Random | None = None,
+        context: dict[str, str] | None = None,
+        reactive_templates: list[str] | None = None,
+    ) -> str:
         if self.grammar_key:
+            extras = list(self.dialogue_lines[:2])
+            if reactive_templates:
+                extras.extend(reactive_templates)
             line = generate_dialogue(
                 self.grammar_key,
                 rng=rng,
+                context=context,
                 recent=self._recent_lines,
-                extra_templates=self.dialogue_lines[:2],
+                extra_templates=extras,
             )
             self._recent_lines.append(line)
             if len(self._recent_lines) > 8:
@@ -434,6 +443,7 @@ class TavernWorldData:
         self.rented_room_number: int | None = None
         self.no_vacancy_hours_remaining: float = 0.0
         self.occupancy_version: int = 0
+        self.emergence: object | None = None
 
         self._build_rooms_and_doors()
         self._build_colliders()
@@ -1007,7 +1017,8 @@ class TavernWorldData:
             # If the room is occupied, have the guest inside greet/react!
             for npc in self.npcs:
                 if npc.room_number == door.room_number:
-                    reaction = npc.next_line(rng=self.rng)
+                    em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+                    reaction = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
                     npc.chat_text = reaction
                     npc.chat_until = sim_time + 5.5
                     break
@@ -1037,7 +1048,8 @@ class TavernWorldData:
             hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
             line = f"Busy night! Every room upstairs is taken—check back in about {hrs}h!"
         else:
-            line = npc.next_line(rng=self.rng)
+            em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+            line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
         npc.chat_text = line
         npc.chat_until = sim_time + 5.8
         npc.next_chatter_at = sim_time + self.rng.uniform(11.0, 18.0)
@@ -1114,7 +1126,8 @@ class TavernWorldData:
                         door = next((d for d in self.doors if d.room_number == npc.room_number), None)
                         if door is None or not door.is_open:
                             continue
-                    line = npc.next_line(rng=self.rng)
+                    em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+                    line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
                     npc.chat_text = line
                     npc.chat_until = sim_time + 4.8
                     spoken.append((npc, line))

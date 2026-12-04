@@ -30,46 +30,65 @@ class InnLodgingUI:
         self.root = Entity(parent=camera.ui, enabled=False)
 
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 10, 14, 150)), 40)
-        _ui_layer(Entity(parent=self.root, model="quad", scale=(0.94, 0.56), color=color.rgba32(24, 18, 14, 246)), 42)
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.24), scale=(0.94, 0.068), color=color.rgba32(52, 34, 22, 250)), 44)
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(0.98, 0.72), color=color.rgba32(24, 18, 14, 246)), 42)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.32), scale=(0.98, 0.068), color=color.rgba32(52, 34, 22, 250)), 44)
 
         self.title_text = _ui_layer(
-            Text(parent=self.root, text="THE PINECREST INN  —  ROOMS & LODGING", origin=(0, 0), position=(0, 0.24), scale=0.84, color=color.rgb32(255, 226, 144), use_tags=False),
+            Text(parent=self.root, text="THE PINECREST INN  —  ROOMS, PANTRY & RECORDS", origin=(0, 0), position=(0, 0.32), scale=0.80, color=color.rgb32(255, 226, 144), use_tags=False),
             46,
         )
         self.status_text = _ui_layer(
-            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.145), scale=0.76, color=color.rgb32(236, 232, 220), use_tags=False),
+            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.235), scale=0.74, color=color.rgb32(236, 232, 220), use_tags=False),
             46,
         )
         self.purse_text = _ui_layer(
-            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.088), scale=0.70, color=color.rgb32(252, 214, 108), use_tags=False),
+            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.185), scale=0.68, color=color.rgb32(252, 214, 108), use_tags=False),
+            46,
+        )
+        self.special_text = _ui_layer(
+            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.138), scale=0.60, color=color.rgb32(174, 234, 194), use_tags=False),
             46,
         )
 
         # Option 1 card: Rent for the Night (15c)
-        self.opt1_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.015), scale=(0.84, 0.105), color=color.rgba32(38, 28, 22, 236)), 44)
+        self.opt1_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.045), scale=(0.88, 0.095), color=color.rgba32(38, 28, 22, 236)), 44)
         self.opt1_title = _ui_layer(
-            Text(parent=self.root, text=f"[1]  Rent a Vacant Room for the Night   ({format_copper(ROOM_RENT_NIGHT_COPPER)})", origin=(-0.5, 0), position=(-0.39, 0.004), scale=0.72, color=color.rgb32(246, 238, 216), use_tags=False),
+            Text(parent=self.root, text=f"[1]  Rent a Vacant Room for the Night   ({format_copper(ROOM_RENT_NIGHT_COPPER)})", origin=(-0.5, 0), position=(-0.41, 0.062), scale=0.70, color=color.rgb32(246, 238, 216), use_tags=False),
             46,
         )
         self.opt1_desc = _ui_layer(
-            Text(parent=self.root, text="Full heal, skip to dawn/dusk & Well-Rested buff (no personal stash).", origin=(-0.5, 0), position=(-0.39, -0.036), scale=0.58, color=color.rgb32(182, 174, 158), use_tags=False),
+            Text(parent=self.root, text="Full heal, skip to dawn/dusk & Well-Rested buff (no personal stash).", origin=(-0.5, 0), position=(-0.41, 0.024), scale=0.56, color=color.rgb32(182, 174, 158), use_tags=False),
             46,
         )
 
         # Option 2 card: Buy Permanent Room + Stash Chest (10g)
-        self.opt2_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.145), scale=(0.84, 0.105), color=color.rgba32(42, 32, 20, 236)), 44)
+        self.opt2_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.070), scale=(0.88, 0.095), color=color.rgba32(42, 32, 20, 236)), 44)
         self.opt2_title = _ui_layer(
-            Text(parent=self.root, text=f"[2]  Buy a Permanent Room + Stash Chest   ({format_copper(ROOM_BUY_PERMANENT_COPPER)})", origin=(-0.5, 0), position=(-0.39, -0.126), scale=0.72, color=color.rgb32(255, 224, 128), use_tags=False),
+            Text(parent=self.root, text=f"[2]  Buy a Permanent Room + Stash Chest   ({format_copper(ROOM_BUY_PERMANENT_COPPER)})", origin=(-0.5, 0), position=(-0.41, -0.053), scale=0.70, color=color.rgb32(255, 224, 128), use_tags=False),
             46,
         )
         self.opt2_desc = _ui_layer(
-            Text(parent=self.root, text="Permanent room deed, free rest anytime & persistent 25-slot Inn Stash!", origin=(-0.5, 0), position=(-0.39, -0.166), scale=0.58, color=color.rgb32(198, 186, 152), use_tags=False),
+            Text(parent=self.root, text="Permanent room deed, free rest anytime & persistent 25-slot Inn Stash!", origin=(-0.5, 0), position=(-0.41, -0.091), scale=0.56, color=color.rgb32(198, 186, 152), use_tags=False),
             46,
         )
 
+        # Option 3 card: Supply Inn Pantry (Fish / Herbs -> Copper + Daily Special)
+        self.opt3_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.185), scale=(0.88, 0.095), color=color.rgba32(30, 42, 32, 236)), 44)
+        self.opt3_title = _ui_layer(
+            Text(parent=self.root, text="[3]  Supply Inn Pantry (Fresh Fish / Herbs)", origin=(-0.5, 0), position=(-0.41, -0.168), scale=0.70, color=color.rgb32(168, 244, 184), use_tags=False),
+            46,
+        )
+        self.opt3_desc = _ui_layer(
+            Text(parent=self.root, text="Earn bonus copper when pantry is low & update tonight's Daily Special!", origin=(-0.5, 0), position=(-0.41, -0.206), scale=0.56, color=color.rgb32(172, 206, 178), use_tags=False),
+            46,
+        )
+
+        self.records_text = _ui_layer(
+            Text(parent=self.root, text="", origin=(0, 0), position=(0, -0.268), scale=0.60, color=color.rgb32(218, 204, 168), use_tags=False),
+            46,
+        )
         _ui_layer(
-            Text(parent=self.root, text="[1] Rent Night   |   [2] Buy Permanent (10g)   |   [Esc] Close", origin=(0, 0), position=(0, -0.24), scale=0.68, color=color.rgb32(186, 198, 212), use_tags=False),
+            Text(parent=self.root, text="[1] Rent   |   [2] Buy Permanent (10g)   |   [3] Supply Pantry   |   [Esc] Close", origin=(0, 0), position=(0, -0.320), scale=0.64, color=color.rgb32(186, 198, 212), use_tags=False),
             46,
         )
 
@@ -115,6 +134,17 @@ class InnLodgingUI:
         self.opt1_title.color = color.rgb32(246, 238, 216) if can_rent else color.rgb32(126, 120, 114)
         self.opt2_bg.color = color.rgba32(56, 42, 22, 244) if can_buy else color.rgba32(26, 22, 20, 210)
         self.opt2_title.color = color.rgb32(255, 224, 128) if can_buy else color.rgb32(126, 120, 114)
+
+        em = getattr(tavern, "emergence", None)
+        if em is not None:
+            p = em.pantry
+            r = em.records
+            self.special_text.text = f"Tonight's Special: {p.daily_special}   |   Pantry: Fish {int(p.fish)}%  Herbs {int(p.herbs)}%"
+            fish_pay = p.payout_copper("fish")
+            herb_pay = p.payout_copper("herbs")
+            best_pay = max(fish_pay, herb_pay)
+            self.opt3_title.text = f"[3]  Supply Inn Pantry (Fresh Fish / Herbs)   (+{format_copper(best_pay)})"
+            self.records_text.text = f"Records:  Darts — {r.darts_holder} ({r.darts_best_score} pts)   |   Poker Dice — {r.dice_holder} ({r.dice_best_streak}-win streak)"
 
 
 class PersonalStashUI:

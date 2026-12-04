@@ -321,6 +321,54 @@ def build_biome_context(biome_id: str) -> dict[str, str | tuple[str, ...]]:
     }
 
 
+def build_emergence_context(
+    emergence: object | None,
+    npc_id: str | None = None,
+    rng: random.Random | None = None,
+) -> tuple[dict[str, str], list[str]]:
+    """Extract live rumor, NPC mood/memory, Daily Special, and Tavern Record slots + reactive templates."""
+    if emergence is None:
+        return {}, []
+
+    ctx: dict[str, str] = {}
+    reactive: list[str] = []
+
+    pantry = getattr(emergence, "pantry", None)
+    if pantry is not None:
+        ctx["daily_special"] = pantry.daily_special
+        reactive.append("Bramwell's serving #daily_special# tonight—smells incredible!")
+
+    records = getattr(emergence, "records", None)
+    if records is not None:
+        ctx["darts_champ"] = f"{records.darts_holder} ({records.darts_best_score} pts)"
+        ctx["dice_champ"] = f"{records.dice_holder} ({records.dice_best_streak}-win streak)"
+        reactive.append("Heard #darts_champ# holds the Pinecrest Darts record right now!")
+        reactive.append("Think you can beat #dice_champ# at the Poker Dice table?")
+
+    sample_fn = getattr(emergence, "sample_rumor", None)
+    if callable(sample_fn):
+        rumor = sample_fn(rng=rng)
+        if rumor:
+            ctx["recent_rumor"] = rumor
+            reactive.append("Did you hear? #recent_rumor#!")
+            reactive.append("Word going around is that #recent_rumor#.")
+
+    if npc_id:
+        get_st = getattr(emergence, "get_npc_state", None)
+        if callable(get_st):
+            st = get_st(npc_id)
+            ctx["npc_mood"] = st.mood_label
+            mem = st.latest_memory()
+            if mem:
+                ctx["npc_memory"] = mem
+                reactive.append("Feeling #npc_mood# after I #npc_memory#.")
+                reactive.append("Still thinking about how I #npc_memory#!")
+            if st.purse_copper < 5:
+                reactive.append("My coin purse is bone dry—only Friendly (0c) dice for me tonight!")
+
+    return ctx, reactive
+
+
 def generate_dialogue(
     grammar_key: str,
     rng: random.Random | None = None,

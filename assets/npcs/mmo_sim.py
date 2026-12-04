@@ -11,7 +11,7 @@ import random
 from dataclasses import dataclass, field
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
-from core.dialogue_grammar import build_biome_context, generate_dialogue
+from core.dialogue_grammar import build_biome_context, build_emergence_context, generate_dialogue
 from world.overworld_data import (
     ALPINE_CENTER,
     BIOME_DISPLAY_NAMES,
@@ -413,6 +413,7 @@ class MMOSimulator:
         self.elapsed: float = 0.0
         self._max_log = 36
         self._recent_idle: list[str] = []
+        self.emergence: object | None = None
 
         self._spawn_roster()
         self.push_chat(
@@ -664,7 +665,16 @@ class MMOSimulator:
                     else:
                         sp.state = "idle"
                         sp.state_timer = 0.0
-                        sp.state_duration = self.rng.uniform(2.5, 5.5)
+                        # Daily schedule: roamers rest longer around camps at NIGHT, move briskly by DAY
+                        if phase_name == "NIGHT":
+                            sp.state_duration = self.rng.uniform(5.2, 9.5)
+                            if self.emergence is not None and self.rng.random() < 0.25:
+                                self.emergence.get_npc_state(sp.profile.handle).remember(
+                                    "warmed up by the campfire under starlight",
+                                    mood_delta=0.10,
+                                )
+                        else:
+                            sp.state_duration = self.rng.uniform(2.5, 5.5)
                 else:
                     spd = 2.6 if sp.profile.personality == "zen" else 3.3
                     nx = sp.x + (dx / d) * spd * dt
@@ -719,6 +729,15 @@ class MMOSimulator:
                     sp.state_timer = 0.0
                     sp.state_duration = 2.4
 
+                    if self.emergence is not None:
+                        st = self.emergence.get_npc_state(sp.profile.handle)
+                        st.remember(f"caught a {species.name}", mood_delta=0.22)
+                        if is_shiny or species.rarity in ("rare", "mythic"):
+                            b_pretty = BIOME_DISPLAY_NAMES.get(biome, biome.title()).title()
+                            self.emergence.record_event(
+                                f"{sp.profile.handle} landed a {size_cm:.0f} cm {species.name} in {b_pretty}"
+                            )
+
                     if is_shiny or species.rarity in ("rare", "mythic"):
                         # Never globally announce shinies; only local nearby excitement
                         if not is_shiny and dist_to_local < 36.0:
@@ -755,12 +774,16 @@ class MMOSimulator:
                         line = self.rng.choice(_FISH_WAIT_LINES)
                     else:
                         b = dominant_biome(sp.x, sp.z)
+                        ctx = build_biome_context(b)
+                        em_ctx, em_tpls = build_emergence_context(self.emergence, sp.profile.handle, rng=self.rng)
+                        ctx.update(em_ctx)
+                        extras = list(_IDLE_LINES.get(b, ())) + em_tpls
                         line = generate_dialogue(
                             "overworld_idle",
                             rng=self.rng,
-                            context=build_biome_context(b),
+                            context=ctx,
                             recent=self._recent_idle,
-                            extra_templates=_IDLE_LINES.get(b, ()),
+                            extra_templates=extras,
                         )
                         self._recent_idle.append(line)
                         if len(self._recent_idle) > 10:
