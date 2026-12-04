@@ -5,8 +5,6 @@ A blocky, flat-shaded 3D exploration, professions, and roguelike adventure sandb
 ## [Interactive Explorer's Guide (3D Wiki)](https://vhoudoverdov.github.io/mesa-adventure/)
 Browse all **biomes**, **monsters & critters**, and **fishing, mining, and herbalism specimens** in an interactive 3D turntable viewer (including Shiny variants!). The Explorer's Guide is automatically updated.
 
----
-
 ## A Living, Emergent World
 
 Beyond exploration and combat, `mesa-adventure` runs a lightweight, engine-agnostic **living-world simulation**:
@@ -17,8 +15,6 @@ Beyond exploration and combat, `mesa-adventure` runs a lightweight, engine-agnos
 - **Regional "World Pulse" Conditions:** Rotating biome-wide conditions (such as *Luminous Mist*, *Autumn Fish Run*, *Rich Ore Seams*, or *Goblin Hoarders*) ripple through tavern rumors and grant live gameplay bonuses in their active regions.
 - **Dynamic Tavern Notice Board & Inn Pantry:** Pick up state-driven bounties and gathering notices on the inn's wooden Notice Board for copper payouts, or deliver fresh catches and herbs to Innkeeper Bramwell to restock the kitchen and set tonight's Daily Special.
 - **Local Creature Ecosystem:** Nearby wildlife reacts naturally—frogs dart away from salamanders, nocturnal critters stir after dusk, and Taiga bears drift curiously toward glowing campfires at night.
-
----
 
 ## World Highlights
 
@@ -35,8 +31,6 @@ Explore a seamless, multi-biome overworld, **6 procedurally generated 25-room ro
 ![mesa-screenshot-2](screenshots/mesa-20261201-150246.png)
 ![mesa-screenshot-3](screenshots/mesa-20261201-152234.png)
 ![mesa-screenshot-4](screenshots/mesa-20261201-155145.png)
-
----
 
 ## Architecture (Decoupled & Extendable)
 
@@ -59,11 +53,9 @@ mesa-adventure/
 └── tests/                       # Fast headless unit test suite (`python -m unittest tests/test_mesa.py`)
 ```
 
----
-
 ## Quick Start
 
-### 1-Click Launch
+### One-Click Launch
 1. Get a copy of the project using either option:
    - **Download ZIP (no Git required):** Click **Code → Download ZIP** on GitHub and extract the folder anywhere on your computer.
    - **Clone with Git (recommended — enables in-game `[F5]` updates):** Run `git clone https://github.com/vhoudoverdov/mesa-adventure.git` in your terminal to pull the repository locally.
@@ -85,17 +77,6 @@ python -m venv .venv
 pip install -r requirements.lock
 python main.py
 ```
-
-### Launch Options
-```bash
-python main.py                                  # Default: Emerald Valley facing The Pinecrest Inn
-python main.py --tavern                         # Start directly inside The Pinecrest Inn
-python main.py --biome dark_forest --time 12.5  # Explore the shaded medieval Dark Forest
-python main.py --biome crownwatch               # Visit Crownwatch Village in the far Northeast
-python main.py --tomb                           # Launch directly into a 25-room dungeon (--caverns, --keep, --grotto, --sanctum, --vault)
-```
-
----
 
 ## Controls
 
