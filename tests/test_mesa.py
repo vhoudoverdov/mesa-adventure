@@ -1885,7 +1885,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(tav_nv.is_no_vacancy)
         self.assertEqual(len(tav_nv.available_rooms), 0)
         self.assertEqual(len(tav_nv.occupied_rooms), 6)
-        self.assertEqual(sum(1 for n in tav_nv.npcs if n.floor == 2), 6)
+        present_count = sum(1 for r in tav_nv.occupied_rooms if r.guest_present)
+        self.assertEqual(sum(1 for n in tav_nv.npcs if n.floor == 2), present_count)
         self.assertTrue(NO_VACANCY_MIN_HOURS <= tav_nv.no_vacancy_hours_remaining <= NO_VACANCY_MAX_HOURS)
 
         ok_rent_nv, _, msg_nv = tav_nv.rent_room_for_night(Currency(100))
@@ -2409,6 +2410,69 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(cw_in_water)
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
         self.assertGreaterEqual(len(cw_lms), 3)
+
+    def test_weapon_sheath_inn_reactions_and_locked_rooms(self) -> None:
+        """Weapon sheath/unsheath, passive inn drawn-weapon reactions, and locked/away-occupant inn rooms."""
+        from assets.combat import CombatController
+        from world.tavern_data import TavernWorldData, _DRAWN_WEAPON_REACTIONS
+
+        # 1. Weapon starts drawn, toggles cleanly, and auto-unsheaths on attack
+        combat = CombatController()
+        self.assertTrue(combat.weapon_drawn)
+        self.assertFalse(combat.toggle_sheath())
+        self.assertFalse(combat.weapon_drawn)
+        combat.try_attack(0.0, 0.0, 0.0, 1.0, [])
+        self.assertTrue(combat.weapon_drawn)
+
+        # 2. Inn NPCs passively notice drawn weapons (without overriding 100% of dialogue)
+        tav = TavernWorldData(seed=17)
+        patron = next(n for n in tav.npcs if n.floor == 1 and n.role == "patron")
+        drawn_hits = 0
+        normal_hits = 0
+        for i in range(40):
+            line = tav.talk_to_npc(patron, patron.x + 1.0, patron.z, sim_time=10.0 + i * 2.0, player_weapon_drawn=True)
+            if line in _DRAWN_WEAPON_REACTIONS:
+                drawn_hits += 1
+            else:
+                normal_hits += 1
+        self.assertGreater(drawn_hits, 0)
+        self.assertGreater(normal_hits, 0)
+
+        # Sheathed weapon produces zero drawn-weapon remarks when no NPC has weapon drawn
+        for n in tav.npcs:
+            n.weapon_drawn = False
+        sheathed_hits = 0
+        for i in range(25):
+            line = tav.talk_to_npc(patron, patron.x + 1.0, patron.z, sim_time=120.0 + i * 2.0, player_weapon_drawn=False)
+            if line in _DRAWN_WEAPON_REACTIONS:
+                sheathed_hits += 1
+        self.assertEqual(sheathed_hits, 0)
+
+        # 3. Across seeds, occupied rooms can be locked both with occupant present AND occupant away (empty locked room)
+        saw_locked_present = False
+        saw_locked_empty = False
+        for s in range(1, 25):
+            t = TavernWorldData(seed=s)
+            t.maybe_roll_occupancy_on_enter(force_no_vacancy=True)
+            for rm in t.rooms:
+                door = next(d for d in t.doors if d.room_number == rm.room_number)
+                if door.is_locked:
+                    if rm.guest_present:
+                        saw_locked_present = True
+                        ok, msg = t.toggle_door(door)
+                        self.assertFalse(ok)
+                        self.assertFalse(door.is_open)
+                        self.assertIn("privacy", msg.lower())
+                    else:
+                        saw_locked_empty = True
+                        ok, msg = t.toggle_door(door)
+                        self.assertFalse(ok)
+                        self.assertFalse(door.is_open)
+                        self.assertIn("locked", msg.lower())
+            if saw_locked_present and saw_locked_empty:
+                break
+        self.assertTrue(saw_locked_present)
+        self.assertTrue(saw_locked_empty)
 
 
 if __name__ == "__main__":

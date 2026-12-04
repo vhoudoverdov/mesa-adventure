@@ -4,6 +4,7 @@ nameplates, floating overhead speech bubbles, and the cozy bottom-left MMO chat 
 from __future__ import annotations
 
 import math
+import textwrap
 
 from panda3d.core import Point2, Point3
 from ursina import Entity, Text, Vec3, camera, color, destroy, mouse, scene, window
@@ -275,26 +276,32 @@ class WandererVisual:
             return
 
         ux, uy = proj
-        # Nameplate (strictly bg.z > text.z -> zero Z-fighting!)
+        # Nameplate (strictly bg.z > text.z -> zero Z-fighting; generous width so text never overruns!)
         self.name_bg.enabled = True
         self.name_text.enabled = True
         self.name_bg.position = (ux, uy, 0.14)
         self.name_text.position = (ux, uy, 0.06)
-        self.name_bg.scale_x = max(0.15, len(self.name_text.text) * 0.0102)
+        self.name_bg.scale_x = max(0.10, float(getattr(self.name_text, "width", 0.0)) * float(self.name_text.scale_x) + 0.024)
 
-        # Speech bubble floating cleanly right above nameplate (only rebuild TextNode when text changes!)
+        # Speech bubble floating cleanly right above nameplate (snug word-wrapped RPG bubble!)
         has_speech = bool(sp.speech_text) and sim_elapsed < sp.speech_until
         self.bubble_bg.enabled = has_speech
         self.bubble_text.enabled = has_speech
         if has_speech:
             if self._last_bubble_str != sp.speech_text:
                 self._last_bubble_str = sp.speech_text
-                self.bubble_text.text = sp.speech_text
+                wrapped = textwrap.fill(sp.speech_text, width=34)
+                self.bubble_text.text = wrapped
                 self.bubble_text.color = color.rgb32(22, 26, 38)
-            bw = max(0.15, len(sp.speech_text) * 0.0112 + 0.035)
-            self.bubble_bg.scale = (bw, 0.036)
-            self.bubble_bg.position = (ux, uy + 0.044, 0.04)
-            self.bubble_text.position = (ux, uy + 0.044, -0.04)
+                tw = float(getattr(self.bubble_text, "width", 0.0)) * float(self.bubble_text.scale_x)
+                th = float(getattr(self.bubble_text, "height", 0.0)) * float(self.bubble_text.scale_y)
+                bw = max(0.10, tw + 0.026)
+                bh = max(0.028, th + 0.014)
+                self.bubble_bg.scale = (bw, bh)
+            bh_cur = float(self.bubble_bg.scale_y)
+            by = uy + 0.026 + bh_cur * 0.5
+            self.bubble_bg.position = (ux, by, 0.04)
+            self.bubble_text.position = (ux, by, -0.04)
 
 
 class MMOVisuals:
