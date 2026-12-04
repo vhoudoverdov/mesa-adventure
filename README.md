@@ -26,9 +26,9 @@ Explore a seamless, multi-biome overworld, **6 procedurally generated 25-room ro
 
 - **Biomes (13 Connected Zones):** Start in **Emerald Valley** facing **The Pinecrest Inn**, then roam across **Red-Rock Mesa**, **Dark Forest**, **Crownwatch Village**, **Alpine Peaks**, **Lantern Fen**, **Coral Cove**, **Mushroom Hollow**, **Obsidian Caldera**, and more—each with blended day/night skies, lighting, and landmarks.
 - **The Pinecrest Inn:** A cozy two-story hub featuring a warm hearth, **Tavern Poker Dice**, **Under-Stairs Darts**, nightly lodging or permanent room deeds with a 25-slot **Personal Stash**, and 6 upstairs guest rooms with interactive doors and scenic exterior windows with adjustable curtains.
-- **Monsters & Wildlife (26 Species):** Encounter passive critters and fierce guardians including **Skeletons**, **Mages**, **Zombies**, **Ogres & Ogre Mages**, **Pirates**, **Goblins & Orcs**, **Dwarven Miners**, **Red Salamanders**, **Taiga Bears**, and darker **Dark Forest Brown Bears**.
+- **Monsters & Wildlife:** Encounter passive critters and fierce guardians including **Skeletons**, **Mages**, **Zombies**, **Ogres & Ogre Mages**, **Pirates**, **Goblins & Orcs**, **Dwarven Miners**, **Red Salamanders**, **Taiga Bears**, and darker **Dark Forest Brown Bears**.
 - **Professions & 3D Catch Book:** Level up **Fishing**, **Mining**, and **Herbalism** across 74 distinct 3D specimens—each with rare **Shiny** variants and size/weight records tracked in your 3D Catch Book.
-- **Roguelike Dungeons (6 Themed 25-Room Labyrinths):** Delve into the **Sunken Sun Tomb**, **Echoing Caverns**, **Shattered Keep**, **Smuggler's Grotto**, **Sporecap Sanctum**, and **Ancient Tech Vault**—each newly generated per run with a hidden **Dungeon Compass** chest.
+- **Roguelike Dungeons:** Delve into the **Sunken Sun Tomb**, **Echoing Caverns**, **Shattered Keep**, **Smuggler's Grotto**, **Sporecap Sanctum**, and **Ancient Tech Vault**—each newly generated per run with a hidden **Dungeon Compass** chest.
 
 ## Screenshots
 ![mesa-screenshot-1](screenshots/mesa-20261201-150204.png)
