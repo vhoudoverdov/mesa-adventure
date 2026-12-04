@@ -33,8 +33,10 @@ WATER_LEVEL_BADLANDS = -0.95
 WATER_LEVEL_COAST = -0.22
 WATER_LEVEL_HOLLOW = -0.58
 WATER_LEVEL_CALDERA = -1.25
+WATER_LEVEL_DARK_FOREST = -0.34
+WATER_LEVEL_CROWNWATCH = -0.65
 
-# 11 Connected Overworld Biome Anchor Centers:
+# 13 Connected Overworld Biome Anchor Centers:
 MESA_CENTER = (0.0, 2.0)
 PRAIRIE_CENTER = (42.0, 52.0)
 VALLEY_CENTER = (-8.0, 124.0)
@@ -46,6 +48,8 @@ BADLANDS_CENTER = (-126.0, 8.0)
 COAST_CENTER = (12.0, -118.0)
 HOLLOW_CENTER = (122.0, -104.0)
 CALDERA_CENTER = (-164.0, -158.0)
+DARK_FOREST_CENTER = (-64.0, 194.0)
+CROWNWATCH_CENTER = (128.0, 194.0)
 
 BIOME_IDS: tuple[str, ...] = (
     "mesa",
@@ -59,6 +63,8 @@ BIOME_IDS: tuple[str, ...] = (
     "coast",
     "hollow",
     "caldera",
+    "dark_forest",
+    "crownwatch",
 )
 
 
@@ -207,6 +213,24 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
         facing_deg=-135.0,
         cam_yaw_deg=-135.0,
     ),
+    "dark_forest": FastTravelSpot(
+        key="d",
+        biome_id="dark_forest",
+        label="Dark Forest",
+        x=DARK_FOREST_CENTER[0],
+        z=DARK_FOREST_CENTER[1] - 16.5,
+        facing_deg=0.0,
+        cam_yaw_deg=0.0,
+    ),
+    "crownwatch": FastTravelSpot(
+        key="w",
+        biome_id="crownwatch",
+        label="Crownwatch Village",
+        x=CROWNWATCH_CENTER[0],
+        z=CROWNWATCH_CENTER[1] - 20.0,
+        facing_deg=0.0,
+        cam_yaw_deg=0.0,
+    ),
 }
 
 BIOME_DISPLAY_NAMES: dict[str, str] = {
@@ -221,6 +245,8 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "coast": "CORAL COVE",
     "hollow": "MUSHROOM HOLLOW",
     "caldera": "OBSIDIAN CALDERA",
+    "dark_forest": "DARK FOREST",
+    "crownwatch": "CROWNWATCH VILLAGE",
     "tomb": "SUNKEN SUN TOMB",
     "echoing_caverns": "ECHOING CAVERNS",
     "ancient_vault": "ANCIENT TECH VAULT",
@@ -280,6 +306,8 @@ def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
         (COAST_CENTER, 54.0, 52.0, 2.05),
         (HOLLOW_CENTER, 54.0, 52.0, 2.05),
         (CALDERA_CENTER, 54.0, 54.0, 2.05),
+        (DARK_FOREST_CENTER, 96.0, 34.0, 2.05),
+        (CROWNWATCH_CENTER, 56.0, 34.0, 2.05),
     )
     exps = [
         np.exp(-decay * (((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2))
@@ -462,9 +490,36 @@ def _caldera_height(x, z):
     return np.round(raw / 0.46) * 0.46
 
 
+def _dark_forest_height(x, z):
+    """Dark Forest: cozy rolling medieval woodland hills & soft raised hideout knolls."""
+    fx, fz = DARK_FOREST_CENTER
+    lx = x - fx
+    lz = z - fz
+    hills = (
+        0.58 * np.sin(lx * 0.08 + 0.4) * np.cos(lz * 0.11 - 0.3)
+        + 0.30 * np.cos(lx * 0.17 - lz * 0.13)
+        + 0.42
+    )
+    # Gentle raised clearing around the Great Hollow Tree Fortress
+    knoll = 0.45 * np.exp(-((lx / 14.0) ** 2 + (lz / 11.0) ** 2))
+    return hills + knoll
+
+
+def _crownwatch_height(x, z):
+    """Crownwatch Village: gently terraced cobbled medieval town plateau with soft highland hills around the edges."""
+    cx, cz = CROWNWATCH_CENTER
+    lx = x - cx
+    lz = z - cz
+    r = np.hypot(lx / 26.0, lz / 22.0)
+    # Flat-ish village core so half-timbered houses & cobbled street sit cleanly, rising softly into perimeter hills
+    outer = np.clip(r - 0.85, 0.0, 2.0)
+    hills = 0.48 * outer * (0.65 + 0.35 * np.sin(lx * 0.10) * np.cos(lz * 0.11))
+    return 0.55 + hills + 0.08 * np.sin(lx * 0.07 + lz * 0.06)
+
+
 def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
-    """Vectorized continuous terrain elevation across all 11 connected biomes and borderlands."""
-    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal = biome_weights(x, z)
+    """Vectorized continuous terrain elevation across all 13 connected biomes and borderlands."""
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw = biome_weights(x, z)
     return (
         wm * _mesa_height(x, z)
         + wv * _valley_height(x, z)
@@ -477,11 +532,13 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
         + wcoa * _coast_height(x, z)
         + whol * _hollow_height(x, z)
         + wcal * _caldera_height(x, z)
+        + wdf * _dark_forest_height(x, z)
+        + wcw * _crownwatch_height(x, z)
     )
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
-    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal = biome_weights(x, z)
+    wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw = biome_weights(x, z)
     return (
         wm * WATER_LEVEL_MESA
         + wv * WATER_LEVEL_VALLEY
@@ -494,6 +551,8 @@ def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
         + wcoa * WATER_LEVEL_COAST
         + whol * WATER_LEVEL_HOLLOW
         + wcal * WATER_LEVEL_CALDERA
+        + wdf * WATER_LEVEL_DARK_FOREST
+        + wcw * WATER_LEVEL_CROWNWATCH
     )
 
 
@@ -681,6 +740,52 @@ class WorldData:
         self.colliders.append(CircleCollider(vlt_x, vlt_z - 2.6, 2.6))
         self.landmarks.append(Landmark("caldera_vault", "Ancient Tech Vault", "caldera", vlt_x, vlt_z, 6.0))
 
+        # 3j. DARK FOREST (Far North rectangular woodland spanning North of both Emerald Valley & Lantern Fen!)
+        df_x, df_z = DARK_FOREST_CENTER
+        # Landmark 1: Great Hollow Tree Fortress (center)
+        self.colliders.append(CircleCollider(df_x - 3.6, df_z + 1.5, 1.9))
+        self.colliders.append(CircleCollider(df_x + 4.0, df_z + 1.5, 1.8))
+        df_fy = float(sample_terrain_height(df_x, df_z - 3.2))
+        self.campfires.append((df_x, df_fy, df_z - 3.2))
+        self.colliders.append(CircleCollider(df_x, df_z - 3.2, 0.55))
+        self.landmarks.append(Landmark("dark_forest_fortress", "Hollow Tree Fortress", "dark_forest", df_x, df_z, 7.2))
+        # Landmark 2: Dark Forest Hideout (west side, North of Lantern Fen)
+        dh_x, dh_z = df_x - 46.0, df_z + 2.0
+        self.colliders.append(CircleCollider(dh_x, dh_z + 1.2, 1.8))
+        dh_fy = float(sample_terrain_height(dh_x + 2.6, dh_z - 2.4))
+        self.campfires.append((dh_x + 2.6, dh_fy, dh_z - 2.4))
+        self.colliders.append(CircleCollider(dh_x + 2.6, dh_z - 2.4, 0.55))
+        self.landmarks.append(Landmark("dark_forest_hideout", "Forestman's Hideout", "dark_forest", dh_x, dh_z, 5.8))
+        # Landmark 3: Royal Wagon Camp (east side, North of Emerald Valley)
+        dw_x, dw_z = df_x + 42.0, df_z - 4.0
+        self.colliders.append(CircleCollider(dw_x, dw_z, 1.9))
+        dw_fy = float(sample_terrain_height(dw_x - 3.4, dw_z - 2.2))
+        self.campfires.append((dw_x - 3.4, dw_fy, dw_z - 2.2))
+        self.colliders.append(CircleCollider(dw_x - 3.4, dw_z - 2.2, 0.55))
+        self.landmarks.append(Landmark("dark_forest_wagon", "Royal Forest Road Camp", "dark_forest", dw_x, dw_z, 5.8))
+
+        # 3k. CROWNWATCH VILLAGE (Far NE: medieval half-timbered border town with red & blue pennants!)
+        cw_x, cw_z = CROWNWATCH_CENTER
+        # Colliders for the 7 half-timbered townhouses + central stone fountain + forge + gatehouse
+        for hx_off, hz_off, hrad in (
+            (-8.5, -10.0, 2.8),
+            (8.5, -9.5, 2.8),
+            (-9.2, 0.5, 2.9),
+            (9.2, 1.5, 2.9),
+            (-8.2, 10.5, 2.8),
+            (8.4, 10.8, 2.8),
+            (0.0, 15.5, 3.1),
+            (0.0, 1.0, 1.7),    # Central town fountain / well
+            (-21.0, 0.0, 2.2),  # West Gatehouse tower
+        ):
+            self.colliders.append(CircleCollider(cw_x + hx_off, cw_z + hz_off, hrad))
+        cw_fy = float(sample_terrain_height(cw_x + 5.2, cw_z - 3.5))
+        self.campfires.append((cw_x + 5.2, cw_fy, cw_z - 3.5))
+        self.colliders.append(CircleCollider(cw_x + 5.2, cw_z - 3.5, 0.55))
+        self.landmarks.append(Landmark("crownwatch_square", "Crownwatch Market Square", "crownwatch", cw_x, cw_z + 1.0, 7.5))
+        self.landmarks.append(Landmark("crownwatch_forge", "Crownwatch Forge", "crownwatch", cw_x + 8.5, cw_z - 9.5, 5.5))
+        self.landmarks.append(Landmark("crownwatch_gate", "Crownwatch West Gate", "crownwatch", cw_x - 21.0, cw_z, 5.5))
+
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         overworld_nodes = [
             # Red-Rock Mesa (near spawn, arch, camp & tomb approach)
@@ -770,6 +875,12 @@ class WorldData:
             ("hollow_herb_2", "fern_leaf_corydalis", "hollow", hol_x + 7.6, hol_z - 5.8, 1.06, -24.0),
             # Obsidian Caldera
             ("caldera_herb_1", "bitter_nightshade", "caldera", cal_x + 7.2, cal_z + 4.8, 1.08, 15.0),
+            # Dark Forest
+            ("dark_forest_herb_1", "woodland_foxglove", "dark_forest", df_x - 10.5, df_z - 5.5, 1.12, 22.0),
+            ("dark_forest_herb_2", "western_sword_fern", "dark_forest", df_x + 12.5, df_z + 4.5, 1.10, -18.0),
+            # Crownwatch Village (herb garden patches beside the cobbled street)
+            ("crownwatch_herb_1", "crownwatch_sage", "crownwatch", cw_x - 4.8, cw_z - 14.5, 1.08, 15.0),
+            ("crownwatch_herb_2", "common_lavender", "crownwatch", cw_x + 4.6, cw_z + 6.8, 1.05, -24.0),
         ]
         for node_id, herb_id, biome_id, hx, hz, sc, rot in overworld_herbs:
             hy = float(sample_terrain_height(hx, hz))
@@ -902,6 +1013,11 @@ class WorldData:
             # Shattered Keep Gatehouse Guards: always guarded in front by two Ogre warriors!
             ("ogre", "badlands_keep_guard_l", kp_x - 3.4, kp_z + 5.4, "aggressive", 12.0, 1275),
             ("ogre", "badlands_keep_guard_r", kp_x + 3.4, kp_z + 5.4, "aggressive", -12.0, 1276),
+            # Dark Forest Beasts: darker espresso-coated Brown Bears roaming beneath the ancient canopy!
+            ("brown_bear", "dark_forest_bear_1", df_x - 16.0, df_z - 6.0, "passive", 40.0, 1301),
+            ("brown_bear", "dark_forest_bear_2", df_x + 18.0, df_z + 5.0, "passive", -125.0, 1302),
+            ("brown_bear", "dark_forest_bear_3", df_x - 36.0, df_z + 8.0, "passive", 155.0, 1303),
+            ("brown_bear", "dark_forest_bear_4", df_x + 34.0, df_z - 6.5, "passive", -60.0, 1304),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

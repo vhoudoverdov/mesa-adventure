@@ -35,6 +35,8 @@ _BIOME_PRETTY: dict[str, str] = {
     "coast": "Coral Cove",
     "hollow": "Mushroom Hollow",
     "caldera": "Obsidian Caldera",
+    "dark_forest": "Dark Forest",
+    "crownwatch": "Crownwatch Village",
 }
 
 _WORLD_VOCAB_CACHE: dict[str, tuple[str, ...]] | None = None

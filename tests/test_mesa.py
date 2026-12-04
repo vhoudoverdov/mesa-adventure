@@ -113,6 +113,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
             "coast": COAST_CENTER,
             "hollow": HOLLOW_CENTER,
             "caldera": CALDERA_CENTER,
+            "dark_forest": (-64.0, 194.0),
+            "crownwatch": (128.0, 194.0),
         }
         self.assertEqual(set(centers.keys()), set(BIOME_IDS))
         for bid, (cx, cz) in centers.items():
@@ -234,7 +236,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         sim = MMOSimulator(self.world, seed=123)
         self.assertGreaterEqual(len(sim.players), 8)
         biomes = {p.profile.home_biome for p in sim.players}
-        self.assertEqual(biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven", "coast", "fen", "hollow"})
+        self.assertEqual(biomes, set(BIOME_IDS))
 
         # Step simulation over 15 seconds so roamers move & anglers catch fish
         init_pos = (sim.players[1].x, sim.players[1].z)
@@ -907,9 +909,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(new_sys, [])
 
         # 3. 14 simulated players (including 3 new female explorers in coast/fen/hollow) spread across 9 overworld biomes
-        self.assertEqual(len(mmo.players), 14)
+        self.assertEqual(len(mmo.players), 24)
+        self.assertEqual(len({p.profile.handle for p in mmo.players}), 24)
         player_biomes = {sp.profile.home_biome for sp in mmo.players}
-        self.assertEqual(player_biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven", "coast", "fen", "hollow"})
+        self.assertEqual(player_biomes, set(BIOME_IDS))
 
         # 4. In Red-Rock Mesa, only skeletons in the vicinity of the Sunken Sun Tomb remain
         tx, tz = TOMB_EXTERIOR_CENTER
@@ -1201,14 +1204,14 @@ class TestMesaUrsinaCore(unittest.TestCase):
         )
 
         # Exactly 24 unique botanical herbs spanning all 11 overworld biomes
-        self.assertEqual(len(HERB_CATALOG), 24)
-        self.assertEqual(len(HERB_BY_ID), 24)
+        self.assertGreaterEqual(len(HERB_CATALOG), 24)
+        self.assertEqual(len(HERB_BY_ID), len(HERB_CATALOG))
         covered_biomes = {h.biome for h in HERB_CATALOG}
         self.assertEqual(covered_biomes, set(BIOME_IDS))
 
         # Sporadic overworld herb nodes: 1-2 per biome, all on dry land & in matching biome
         self.assertGreaterEqual(len(self.world.herb_nodes), 11)
-        self.assertLessEqual(len(self.world.herb_nodes), 24)
+        self.assertLessEqual(len(self.world.herb_nodes), 28)
         for node in self.world.herb_nodes:
             self.assertIn(node.herb_id, HERB_BY_ID)
             self.assertEqual(dominant_biome(node.x, node.z), node.biome, f"Herb {node.id} in wrong biome!")
@@ -1232,7 +1235,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         wiki_herbs = [p for p in wiki_data["professions"] if p["profession"] == "herbalism"]
-        self.assertEqual(len(wiki_herbs), 24)
+        self.assertEqual(len(wiki_herbs), len(HERB_CATALOG))
         for wh in wiki_herbs:
             self.assertTrue(wh.get("species"))
             self.assertIsNotNone(wh.get("model"))
@@ -2360,6 +2363,52 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for _ in range(20):
             tav.update(0.05, 2.0, win101.x, FLOOR2_Y, win101.z - 1.0)
         self.assertAlmostEqual(win101.curtain_progress, 1.0, places=3)
+
+    def test_dark_forest_rectangular_biome_lighting_and_brown_bear(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.monsters import Bear, BrownBear, MONSTER_TYPES
+        from world.atmosphere import sample_sky_state
+        from world.overworld_data import DARK_FOREST_CENTER, TAVERN_EXTERIOR_CENTER, biome_weight_map
+
+        # 1. Rectangular Dark Forest sits North of both Lantern Fen and Emerald Valley without encroaching on the Inn
+        self.assertEqual(dominant_biome(*DARK_FOREST_CENTER), "dark_forest")
+        self.assertEqual(dominant_biome(-118.0, 194.0), "dark_forest")  # North of Lantern Fen
+        self.assertEqual(dominant_biome(-8.0, 194.0), "dark_forest")    # North of Emerald Valley
+        self.assertEqual(dominant_biome(*TAVERN_EXTERIOR_CENTER), "valley")
+
+        # 2. Dark Forest canopy lighting is noticeably dimmer than Emerald Valley at noon yet readable
+        val_noon = sample_sky_state(12.0, weights_by_biome=biome_weight_map(-8.0, 124.0))
+        df_noon = sample_sky_state(12.0, weights_by_biome=biome_weight_map(*DARK_FOREST_CENTER))
+        self.assertLess(sum(df_noon.sun_rgb), sum(val_noon.sun_rgb))
+        self.assertLess(sum(df_noon.ambient_rgb), sum(val_noon.ambient_rgb))
+        self.assertGreater(df_noon.ambient_rgb[1], 0.25)
+
+        # 3. BrownBear subclasses Bear, spawns in Dark Forest on dry land
+        self.assertTrue(issubclass(BrownBear, Bear))
+        self.assertIn("brown_bear", MONSTER_TYPES)
+        df_bears = [m for m in self.world.monsters if m.species_id == "brown_bear"]
+        self.assertGreaterEqual(len(df_bears), 3)
+        for b in df_bears:
+            self.assertEqual(dominant_biome(b.x, b.z), "dark_forest")
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water)
+
+        # 4. Explorer's Guide exports dark_forest, crownwatch, and brown_bear
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        self.assertIn("dark_forest", {b["id"] for b in wiki_data["biomes"]})
+        self.assertIn("crownwatch", {b["id"] for b in wiki_data["biomes"]})
+        self.assertIn("brown_bear", {m["id"] for m in wiki_data["monsters"]})
+
+        # 5. Crownwatch Village sits in the far Northeast (East of Dark Forest & North of Alpine Peaks)
+        from world.overworld_data import CROWNWATCH_CENTER, FAST_TRAVEL_SPOTS
+        self.assertEqual(dominant_biome(*CROWNWATCH_CENTER), "crownwatch")
+        cw_spot = FAST_TRAVEL_SPOTS["crownwatch"]
+        _, cw_in_water = self.world.sample_ground(cw_spot.x, cw_spot.z)
+        self.assertFalse(cw_in_water)
+        cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
+        self.assertGreaterEqual(len(cw_lms), 3)
 
 
 if __name__ == "__main__":

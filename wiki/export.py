@@ -656,6 +656,18 @@ _BIOME_META: dict[str, dict[str, Any]] = {
         "tagline": "Stepped obsidian basalt terraces, glowing magma fissures, ancient dwarven forge ruins, and high-tier volcanic veins.",
         "palette": [(48, 44, 54), (34, 28, 46), (248, 92, 28), (255, 206, 68)],
     },
+    "dark_forest": {
+        "climate": "Shaded Medieval Woodland",
+        "region": "Far North (North of Emerald Valley & Lantern Fen)",
+        "tagline": "Cozy shaded medieval forest of thick chocolate-brown trees, hollow-tree fortresses with royal-blue roofs and crimson pennants, and darker Brown Bears.",
+        "palette": [(34, 138, 52), (94, 54, 28), (34, 96, 198), (206, 44, 44)],
+    },
+    "crownwatch": {
+        "climate": "Highland Border Hamlet",
+        "region": "Far Northeast (East of Dark Forest & North of Alpine Peaks)",
+        "tagline": "Cobblestone medieval village of half-timbered Tudor townhouses, tall stone chimneys, market square, and red-and-blue heraldic pennants.",
+        "palette": [(158, 164, 172), (212, 198, 168), (206, 44, 44), (34, 96, 198)],
+    },
 }
 
 
@@ -920,6 +932,39 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         parts.append(_diorama_part("cube", (-0.64, 0.40, 0.72), (0.88, 0.05, 0.18), (248, 92, 28), rot=(0, -18, 0), unlit=True))
         # Jagged obsidian crystal spires + high-tier Amethyst & Gold veins
         parts.append(_diorama_part("cube", (0.82, 0.92, -0.74), (0.34, 1.08, 0.34), (34, 28, 46), rot=(0, 22, 0)))
+    elif biome_id == "dark_forest":
+        # Deep forest-green mossy base + thick brown hollow tree keep + blue roof + crimson flag + campfire
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (28, 84, 36)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (38, 108, 46)))
+        # Thick brown hollow tree tower + grey stone battlements
+        parts.append(_diorama_part("cube", (-0.52, 0.96, -0.35), (0.64, 1.15, 0.64), (94, 54, 28)))
+        parts.append(_diorama_part("cube", (-0.52, 1.62, -0.35), (0.76, 0.34, 0.76), (158, 162, 168)))
+        parts.append(_diorama_part("cube", (-0.98, 1.24, -0.35), (0.48, 0.12, 0.62), (34, 96, 198), rot=(0, 0, 32)))
+        parts.append(_diorama_part("cube", (-0.06, 1.24, -0.35), (0.48, 0.12, 0.62), (34, 96, 198), rot=(0, 0, -32)))
+        parts.append(_diorama_part("cube", (-0.72, 2.02, -0.58), (0.05, 0.48, 0.05), (70, 40, 22)))
+        parts.append(_diorama_part("cube", (-0.54, 2.18, -0.58), (0.34, 0.14, 0.04), (206, 44, 44)))
+        # Lush blocky woodland canopy pads
+        parts.append(_diorama_part("cube", (0.62, 0.84, -0.45), (0.42, 0.95, 0.42), (74, 42, 22)))
+        parts.append(_diorama_part("cube", (0.62, 1.44, -0.45), (1.05, 0.32, 1.00), (34, 138, 52)))
+        parts.append(_diorama_part("cube", (0.62, 1.72, -0.45), (0.74, 0.26, 0.72), (50, 164, 64)))
+        # Cozy glowing campfire in the clearing
+        parts.append(_diorama_part("cube", (0.05, 0.46, 0.62), (0.28, 0.22, 0.28), (255, 168, 48), unlit=True))
+    elif biome_id == "crownwatch":
+        # Highland meadow base + pale cobblestone lane + half-timbered Tudor house + red & blue pennants
+        parts.append(_diorama_part("cube", (0.0, 0.12, 0.0), (2.7, 0.24, 2.7), (98, 124, 62)))
+        parts.append(_diorama_part("cube", (0.0, 0.30, 0.0), (2.56, 0.16, 2.56), (112, 138, 72)))
+        parts.append(_diorama_part("cube", (0.0, 0.39, 0.0), (0.72, 0.04, 2.52), (158, 164, 172)))
+        # Half-timbered Tudor house on left of lane
+        parts.append(_diorama_part("cube", (-0.68, 0.72, -0.10), (0.82, 0.64, 0.88), (96, 102, 106)))
+        parts.append(_diorama_part("cube", (-0.68, 1.32, -0.10), (0.94, 0.60, 0.98), (212, 198, 168)))
+        parts.append(_diorama_part("cube", (-0.68, 1.84, -0.32), (1.02, 0.12, 0.68), (102, 122, 142), rot=(36, 0, 0)))
+        parts.append(_diorama_part("cube", (-0.68, 1.84, 0.12), (1.02, 0.12, 0.68), (102, 122, 142), rot=(-36, 0, 0)))
+        parts.append(_diorama_part("cube", (-0.42, 2.08, -0.26), (0.22, 0.62, 0.22), (72, 78, 84)))
+        # Red & blue medieval heraldic pennants flanking the cobbled street
+        parts.append(_diorama_part("cube", (0.58, 0.98, 0.42), (0.06, 1.18, 0.06), (76, 52, 34)))
+        parts.append(_diorama_part("cube", (0.80, 1.42, 0.42), (0.44, 0.18, 0.05), (206, 44, 44)))
+        parts.append(_diorama_part("cube", (0.58, 0.98, -0.52), (0.06, 1.18, 0.06), (76, 52, 34)))
+        parts.append(_diorama_part("cube", (0.80, 1.42, -0.52), (0.44, 0.18, 0.05), (34, 96, 198)))
         parts.append(_diorama_part("cube", (0.96, 0.70, -0.58), (0.24, 0.64, 0.24), (54, 40, 74)))
         parts.append(_diorama_part("cone", (0.84, 0.60, 0.78), (0.18, 0.36, 0.18), (194, 114, 248), unlit=True))
         parts.append(_diorama_part("cube", (-0.96, 0.50, 0.24), (0.24, 0.20, 0.24), (248, 202, 74), unlit=True))
