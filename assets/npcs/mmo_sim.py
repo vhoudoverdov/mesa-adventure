@@ -853,6 +853,18 @@ class MMOSimulator:
 
             dist_to_local = math.hypot(sp.x - local_px, sp.z - local_pz)
 
+            # Skip per-frame movement/terrain physics for far-off explorers (>68u); keep chat & fishing timers live!
+            if dist_to_local > 68.0:
+                if sp.state == "fish_wait" and sp.state_timer >= sp.state_duration:
+                    sp.state = "fish_bite"
+                    sp.state_timer = 0.0
+                    sp.state_duration = 0.8
+                elif sp.state == "fish_bite" and sp.state_timer >= sp.state_duration:
+                    sp.state = "roam"
+                    sp.state_timer = 0.0
+                    sp.state_duration = self.rng.uniform(4.0, 9.0)
+                continue
+
             # Vertical hop physics
             sp.vy -= 17.5 * dt
             sp.y += sp.vy * dt

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, color
+import numpy as np
+from ursina import Entity, Vec3, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.herbalism import HerbNode, HerbSpec
@@ -245,8 +246,31 @@ def create_herb_entity(
     return root, shiny_parts
 
 
+def _batch_herb_entity(bucket: Entity, emissive: bool = False) -> None:
+    """Combine a wild herb's static cubes into 1 GPU draw call with crisp flat face normals."""
+    if not bucket.children:
+        return
+    mesh = bucket.combine(auto_destroy=True)
+    if mesh is None or not mesh.vertices:
+        return
+    if not emissive:
+        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
+        n_tris = len(verts) // 3
+        if n_tris > 0:
+            tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
+            n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
+            lens = np.linalg.norm(n, axis=1, keepdims=True)
+            safe = lens > 1e-6
+            n = np.where(safe, n / np.where(safe, lens, 1.0), np.array([0.0, 1.0, 0.0], dtype=np.float32))
+            norms_flat = np.repeat(n, 3, axis=0)
+            mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms_flat]
+            mesh.generate()
+    bucket.shader = unlit_shader if emissive else lit_with_shadows_shader
+    bucket.unlit = emissive
+
+
 class HerbNodeVisual:
-    """In-world sporadic herb visual that hides while depleted and regrows cleanly."""
+    """1-draw-call batched in-world sporadic herb visual that hides while depleted and regrows cleanly."""
 
     def __init__(self, node: HerbNode, parent: Entity) -> None:
         self.node = node
@@ -256,6 +280,7 @@ class HerbNodeVisual:
             rotation_y=node.rot_deg,
         )
         self._herb_ent, _ = create_herb_entity(node.spec, parent=self.root, scale=node.scale, is_shiny=False)
+        _batch_herb_entity(self._herb_ent, emissive=(node.spec.rarity == "mythic"))
 
     def sync(self, in_range: bool) -> None:
         vis = in_range and (not self.node.depleted)

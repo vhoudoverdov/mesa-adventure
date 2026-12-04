@@ -556,12 +556,64 @@ def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
     )
 
 
+_GRID_N: int = 512
+_GRID_MIN: float = -234.0
+_GRID_MAX: float = 234.0
+_GRID_SPAN: float = _GRID_MAX - _GRID_MIN
+_GRID_INV_STEP: float = (_GRID_N - 1) / _GRID_SPAN
+_GROUND_GRID_CACHE: tuple[np.ndarray, np.ndarray] | None = None
+
+
+def _get_ground_grids() -> tuple[np.ndarray, np.ndarray]:
+    """Lazily precompute a 512x512 float32 (terrain_y, water_y) grid once for O(1) bilinear lookups."""
+    global _GROUND_GRID_CACHE
+    if _GROUND_GRID_CACHE is None:
+        xs = np.linspace(_GRID_MIN, _GRID_MAX, _GRID_N, dtype=np.float32)
+        zs = np.linspace(_GRID_MIN, _GRID_MAX, _GRID_N, dtype=np.float32)
+        X, Z = np.meshgrid(xs, zs)
+        ty_grid = np.asarray(sample_terrain_height(X, Z), dtype=np.float32)
+        wy_grid = np.asarray(sample_water_level(X, Z), dtype=np.float32)
+        _GROUND_GRID_CACHE = (ty_grid, wy_grid)
+    return _GROUND_GRID_CACHE
+
+
+def sample_ground_fast(x: float, z: float) -> tuple[float, float]:
+    """O(1) bilinear lookup of (terrain_y, water_y) from the cached 512x512 heightfield grid."""
+    if x <= _GRID_MIN or x >= _GRID_MAX or z <= _GRID_MIN or z >= _GRID_MAX:
+        return float(sample_terrain_height(x, z)), float(sample_water_level(x, z))
+    ty_g, wy_g = _get_ground_grids()
+    fx = (x - _GRID_MIN) * _GRID_INV_STEP
+    fz = (z - _GRID_MIN) * _GRID_INV_STEP
+    ix = int(fx)
+    iz = int(fz)
+    tx = fx - ix
+    tz = fz - iz
+    ix1 = ix + 1
+    iz1 = iz + 1
+    omx = 1.0 - tx
+    omz = 1.0 - tz
+    ty = (
+        float(ty_g[iz, ix]) * omx * omz
+        + float(ty_g[iz, ix1]) * tx * omz
+        + float(ty_g[iz1, ix]) * omx * tz
+        + float(ty_g[iz1, ix1]) * tx * tz
+    )
+    wy = (
+        float(wy_g[iz, ix]) * omx * omz
+        + float(wy_g[iz, ix1]) * tx * omz
+        + float(wy_g[iz1, ix]) * omx * tz
+        + float(wy_g[iz1, ix1]) * tx * tz
+    )
+    return ty, wy
+
+
 class WorldData:
     """Engine-independent collision, bridge, and landmark database for the expansive world."""
 
     def __init__(self) -> None:
         self.bridges: list[BridgeDeck] = []
         self.colliders: list[CircleCollider] = []
+        self._col_grid: dict[tuple[int, int], list[CircleCollider]] = {}
         self.landmarks: list[Landmark] = []
         self.campfires: list[tuple[float, float, float]] = []
         self.shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]] = []
@@ -569,6 +621,7 @@ class WorldData:
         self.herb_nodes: list[HerbNode] = []
         self.monsters: list[Monster] = []
         self._register_layout()
+        self._rebuild_collider_grid()
 
     def _register_layout(self) -> None:
         # 1. RED-ROCK MESA CANYON (South-Central: around (0, 2))
@@ -1069,9 +1122,18 @@ class WorldData:
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 
+    def _rebuild_collider_grid(self) -> None:
+        grid: dict[tuple[int, int], list[CircleCollider]] = {}
+        for col in self.colliders:
+            key = (int(math.floor(col.x / 16.0)), int(math.floor(col.z / 16.0)))
+            grid.setdefault(key, []).append(col)
+        self._col_grid = grid
+
     def add_collider(self, x: float, z: float, radius: float) -> CircleCollider:
         col = CircleCollider(x, z, radius)
         self.colliders.append(col)
+        key = (int(math.floor(col.x / 16.0)), int(math.floor(col.z / 16.0)))
+        self._col_grid.setdefault(key, []).append(col)
         return col
 
     def remove_collider(self, col: CircleCollider) -> None:
@@ -1079,11 +1141,14 @@ class WorldData:
             self.colliders.remove(col)
         except ValueError:
             pass
+        key = (int(math.floor(col.x / 16.0)), int(math.floor(col.z / 16.0)))
+        bucket = self._col_grid.get(key)
+        if bucket and col in bucket:
+            bucket.remove(col)
 
     def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
-        """Return (walkable_y, is_in_water) including bridges."""
-        ty = float(sample_terrain_height(x, z))
-        wy = float(sample_water_level(x, z))
+        """Return (walkable_y, is_in_water) including bridges using O(1) bilinear heightfield lookup."""
+        ty, wy = sample_ground_fast(x, z)
         for br in self.bridges:
             by = br.height_at(x, z)
             if by is not None and by >= ty - 0.15:
@@ -1093,19 +1158,27 @@ class WorldData:
         return ty, False
 
     def resolve_collisions(self, x: float, z: float, player_radius: float = 0.35) -> tuple[float, float]:
-        """Push player smoothly out of solid circular prop colliders & clamp to world bounds."""
+        """Push entity smoothly out of nearby solid circular prop colliders & clamp to world bounds."""
         x = max(-WORLD_BOUND, min(WORLD_BOUND, x))
         z = max(-WORLD_BOUND, min(WORLD_BOUND, z))
-        for col in self.colliders:
-            dx = x - col.x
-            dz = z - col.z
-            min_d = col.radius + player_radius
-            d2 = dx * dx + dz * dz
-            if d2 < min_d * min_d:
-                d = math.sqrt(d2) if d2 > 1e-8 else 1e-4
-                push = min_d - d
-                x += (dx / d) * push
-                z += (dz / d) * push
+        cx = int(math.floor(x / 16.0))
+        cz = int(math.floor(z / 16.0))
+        grid = self._col_grid
+        for ix in (cx - 1, cx, cx + 1):
+            for iz in (cz - 1, cz, cz + 1):
+                bucket = grid.get((ix, iz))
+                if not bucket:
+                    continue
+                for col in bucket:
+                    dx = x - col.x
+                    dz = z - col.z
+                    min_d = col.radius + player_radius
+                    d2 = dx * dx + dz * dz
+                    if d2 < min_d * min_d:
+                        d = math.sqrt(d2) if d2 > 1e-8 else 1e-4
+                        push = min_d - d
+                        x += (dx / d) * push
+                        z += (dz / d) * push
         return x, z
 
     def validate_camp_spot(
