@@ -8,6 +8,7 @@ articulated tavern NPCs with crisp screen-space nameplates and dialogue bubbles.
 from __future__ import annotations
 
 import math
+import textwrap
 
 import numpy as np
 from panda3d.core import Point2, Point3
@@ -160,19 +161,8 @@ class TavernNPCVisual:
             unlit=True,
         )
 
-        # Screen-space nameplate + speech bubble
+        # Screen-space nameplate + speech bubble (generous sizing so long titles never overrun!)
         label_str = f"{npc.name} ({npc.title})"
-        w_bg = max(0.14, min(0.32, len(label_str) * 0.0095 + 0.03))
-        self.name_bg = _ui_layer(
-            Entity(
-                parent=ui_root,
-                model="quad",
-                scale=(w_bg, 0.026),
-                color=color.rgba32(28, 20, 14, 205),
-                enabled=False,
-            ),
-            4,
-        )
         name_col = (255, 224, 134) if npc.role == "innkeeper" else (238, 232, 218)
         self.name_text = _ui_layer(
             Text(
@@ -185,6 +175,17 @@ class TavernNPCVisual:
                 enabled=False,
             ),
             6,
+        )
+        w_bg = max(0.10, float(getattr(self.name_text, "width", 0.0)) * float(self.name_text.scale_x) + 0.024)
+        self.name_bg = _ui_layer(
+            Entity(
+                parent=ui_root,
+                model="quad",
+                scale=(w_bg, 0.028),
+                color=color.rgba32(28, 20, 14, 212),
+                enabled=False,
+            ),
+            4,
         )
 
         self.bubble_bg = _ui_layer(
@@ -260,10 +261,14 @@ class TavernNPCVisual:
         if npc.chat_text and time_s < npc.chat_until:
             if self._last_bubble != npc.chat_text:
                 self._last_bubble = npc.chat_text
-                self.bubble_text.text = npc.chat_text
-                bw = max(0.20, min(0.82, len(npc.chat_text) * 0.0108 + 0.05))
-                self.bubble_bg.scale = (bw, 0.036)
-            by = uy + 0.042
+                wrapped = textwrap.fill(npc.chat_text, width=34)
+                self.bubble_text.text = wrapped
+                tw = float(getattr(self.bubble_text, "width", 0.0)) * float(self.bubble_text.scale_x)
+                th = float(getattr(self.bubble_text, "height", 0.0)) * float(self.bubble_text.scale_y)
+                bw = max(0.10, tw + 0.026)
+                bh = max(0.028, th + 0.014)
+                self.bubble_bg.scale = (bw, bh)
+            by = uy + 0.026 + float(self.bubble_bg.scale_y) * 0.5
             self.bubble_bg.position = (ux, by, 0.0)
             self.bubble_text.position = (ux, by, 0.0)
             self.bubble_bg.enabled = True
@@ -1036,6 +1041,168 @@ class TavernScene:
             rcx = (rm.min_x + rm.max_x) * 0.5
             rcz = (rm.min_z + rm.max_z) * 0.5
             self._box(lit_b, (rcx, y2 + 0.02, rcz), (2.4, 0.025, 2.2), rm.quilt_rgb)
+
+        # =====================================================================
+        # 6. FRAMED WALL PAINTINGS (UPSTAIRS CORRIDOR & DOWNSTAIRS HALL)
+        # =====================================================================
+        # Upstairs hallway walls between rooms + East end focal gallery piece
+        self._add_framed_painting(lit_b, (-0.50, y2 + 1.92, 1.87), "S", "mesa_sunset", width=1.74, height=1.18)
+        self._add_framed_painting(lit_b, (5.70, y2 + 1.92, 1.87), "S", "alpine_peaks", width=1.74, height=1.18)
+        self._add_framed_painting(lit_b, (-0.50, y2 + 1.92, -1.87), "N", "coral_schooner", width=1.74, height=1.18)
+        self._add_framed_painting(lit_b, (5.70, y2 + 1.92, -1.87), "N", "dark_forest_keep", width=1.74, height=1.18)
+        self._add_framed_painting(lit_b, (hx - 0.06, y2 + 1.96, 0.0), "W", "sun_tomb", width=1.96, height=1.32)
+
+        # Downstairs tavern walls (clear of hearth, notice board, windows & stairwell)
+        self._add_framed_painting(lit_b, (-4.60, y1 + 2.12, hz - 0.06), "S", "lantern_fen", width=1.88, height=1.24)
+        self._add_framed_painting(lit_b, (-3.30, y1 + 2.15, -hz + 0.06), "N", "prairie_bloom", width=1.64, height=1.12)
+        self._add_framed_painting(lit_b, (3.30, y1 + 2.15, -hz + 0.06), "N", "tavern_still_life", width=1.64, height=1.12)
+        self._add_framed_painting(lit_b, (-hx + 0.06, y1 + 2.15, -5.60), "E", "crownwatch_spire", width=1.80, height=1.18)
+
+    def _add_framed_painting(
+        self,
+        lit_b: Entity,
+        pos: tuple[float, float, float],
+        facing: str,
+        theme: str,
+        width: float = 1.70,
+        height: float = 1.16,
+    ) -> None:
+        """Build a stationary framed blocky painting batched directly into lit_b (0 extra draw calls)."""
+        px, py, pz = pos
+        # Local basis: u_vec = right along painting face, n_vec = outward normal from wall
+        if facing == "S":
+            ux, uz, nx, nz = 1.0, 0.0, 0.0, -1.0
+        elif facing == "N":
+            ux, uz, nx, nz = -1.0, 0.0, 0.0, 1.0
+        elif facing == "W":
+            ux, uz, nx, nz = 0.0, 1.0, -1.0, 0.0
+        else:  # "E"
+            ux, uz, nx, nz = 0.0, -1.0, 1.0, 0.0
+
+        def _pbox(u: float, v: float, d: float, su: float, sv: float, sd: float, rgb: tuple[int, int, int]) -> None:
+            wx = px + u * ux + d * nx
+            wy = py + v
+            wz = pz + u * uz + d * nz
+            sx = su if abs(ux) > 0.5 else sd
+            sz = su if abs(uz) > 0.5 else sd
+            self._box(lit_b, (wx, wy, wz), (sx, sv, sz), rgb)
+
+        frame_wood = (74, 46, 26)
+        frame_gold = (196, 156, 68)
+        border = 0.095
+        inner_w = width - border * 2.0
+        inner_h = height - border * 2.0
+
+        # Outer timber frame rails + inner gilded matting
+        _pbox(0.0, height * 0.5 - border * 0.5, 0.045, width, border, 0.09, frame_wood)
+        _pbox(0.0, -height * 0.5 + border * 0.5, 0.045, width, border, 0.09, frame_wood)
+        _pbox(-width * 0.5 + border * 0.5, 0.0, 0.045, border, height, 0.09, frame_wood)
+        _pbox(width * 0.5 - border * 0.5, 0.0, 0.045, border, height, 0.09, frame_wood)
+        _pbox(0.0, 0.0, 0.022, inner_w + 0.05, inner_h + 0.05, 0.03, frame_gold)
+
+        # Normalized canvas helper: nu in [-0.5, 0.5], nv in [-0.5, 0.5]
+        def _art(nu: float, nv: float, sw: float, sh: float, layer: int, rgb: tuple[int, int, int]) -> None:
+            _pbox(nu * inner_w, nv * inner_h, 0.040 + layer * 0.008, sw * inner_w, sh * inner_h, 0.012, rgb)
+
+        if theme == "mesa_sunset":
+            # Warm desert sunset over twin red-rock mesas & saguaro silhouette
+            _art(0.0, 0.22, 1.0, 0.56, 0, (238, 134, 72))
+            _art(0.0, 0.36, 1.0, 0.28, 1, (192, 86, 78))
+            _art(0.0, -0.26, 1.0, 0.48, 0, (196, 118, 66))
+            _art(0.24, 0.16, 0.18, 0.24, 2, (255, 224, 118))
+            _art(-0.26, -0.02, 0.36, 0.34, 2, (162, 68, 44))
+            _art(-0.26, 0.13, 0.26, 0.10, 3, (186, 82, 52))
+            _art(0.20, -0.06, 0.34, 0.24, 2, (144, 58, 38))
+            _art(-0.04, -0.24, 0.06, 0.26, 3, (56, 108, 52))
+            _art(0.02, -0.22, 0.08, 0.06, 3, (56, 108, 52))
+        elif theme == "alpine_peaks":
+            # Crisp snow-capped mountain range over cerulean alpine tarn & pines
+            _art(0.0, 0.20, 1.0, 0.60, 0, (112, 168, 224))
+            _art(0.0, -0.28, 1.0, 0.44, 0, (62, 118, 168))
+            _art(-0.22, 0.06, 0.42, 0.48, 1, (106, 122, 148))
+            _art(-0.22, 0.22, 0.22, 0.16, 2, (242, 246, 252))
+            _art(0.20, 0.02, 0.46, 0.42, 1, (92, 110, 138))
+            _art(0.20, 0.16, 0.24, 0.14, 2, (238, 244, 250))
+            _art(0.0, -0.14, 1.0, 0.14, 2, (56, 114, 62))
+            for tx in (-0.36, -0.18, 0.04, 0.34):
+                _art(tx, -0.10, 0.07, 0.18, 3, (34, 78, 44))
+        elif theme == "coral_schooner":
+            # White-sailed brigantine gliding over turquoise reef waters
+            _art(0.0, 0.22, 1.0, 0.56, 0, (132, 198, 236))
+            _art(0.0, -0.24, 1.0, 0.52, 0, (38, 148, 174))
+            _art(0.0, -0.36, 1.0, 0.22, 1, (26, 112, 146))
+            _art(-0.30, 0.30, 0.15, 0.18, 1, (254, 236, 152))
+            _art(0.04, -0.06, 0.36, 0.12, 2, (118, 72, 42))
+            _art(0.02, 0.12, 0.04, 0.34, 2, (84, 52, 32))
+            _art(0.06, 0.15, 0.22, 0.24, 3, (248, 244, 232))
+            _art(-0.08, 0.10, 0.12, 0.18, 3, (242, 238, 224))
+            _art(0.02, 0.30, 0.10, 0.05, 3, (206, 56, 48))
+        elif theme == "dark_forest_keep":
+            # Moonlit midnight watchtower rising above deep spruce silhouettes
+            _art(0.0, 0.0, 1.0, 1.0, 0, (32, 42, 68))
+            _art(0.0, -0.26, 1.0, 0.48, 1, (24, 48, 36))
+            _art(-0.26, 0.26, 0.15, 0.20, 1, (236, 240, 220))
+            _art(0.14, 0.02, 0.20, 0.52, 2, (76, 80, 92))
+            _art(0.14, 0.30, 0.26, 0.09, 3, (64, 68, 80))
+            _art(0.14, 0.12, 0.06, 0.10, 3, (252, 198, 84))
+            for tx in (-0.38, -0.22, -0.06, 0.36):
+                _art(tx, -0.14, 0.12, 0.36, 3, (18, 38, 28))
+        elif theme == "sun_tomb":
+            # Grand amber sandstone temple pyramid with glowing cyan rune portal
+            _art(0.0, 0.20, 1.0, 0.60, 0, (92, 62, 114))
+            _art(0.0, 0.06, 1.0, 0.26, 1, (226, 134, 72))
+            _art(0.0, -0.26, 1.0, 0.48, 0, (186, 132, 74))
+            _art(0.0, -0.02, 0.56, 0.32, 2, (164, 116, 66))
+            _art(0.0, 0.14, 0.36, 0.18, 2, (182, 132, 78))
+            _art(0.0, 0.25, 0.18, 0.10, 2, (206, 156, 88))
+            _art(0.0, -0.08, 0.12, 0.18, 3, (64, 214, 228))
+            _art(-0.34, -0.08, 0.07, 0.32, 3, (148, 98, 56))
+            _art(0.34, -0.08, 0.07, 0.32, 3, (148, 98, 56))
+        elif theme == "lantern_fen":
+            # Misty twilight bog with warm golden lantern posts & willow canopy
+            _art(0.0, 0.18, 1.0, 0.64, 0, (66, 88, 102))
+            _art(0.0, -0.26, 1.0, 0.48, 0, (44, 76, 68))
+            _art(-0.28, 0.04, 0.28, 0.46, 1, (38, 66, 48))
+            _art(0.28, 0.00, 0.24, 0.40, 1, (42, 72, 52))
+            _art(0.0, -0.22, 0.36, 0.12, 2, (98, 72, 48))
+            for lx in (-0.16, 0.16):
+                _art(lx, -0.02, 0.04, 0.32, 2, (62, 44, 30))
+                _art(lx, 0.14, 0.08, 0.11, 3, (255, 214, 96))
+        elif theme == "prairie_bloom":
+            # Sunlit golden meadow with crimson & violet wildflowers under puffy clouds
+            _art(0.0, 0.22, 1.0, 0.56, 0, (124, 186, 234))
+            _art(-0.22, 0.30, 0.24, 0.10, 1, (246, 248, 252))
+            _art(0.24, 0.24, 0.28, 0.11, 1, (246, 248, 252))
+            _art(0.0, -0.22, 1.0, 0.56, 0, (122, 168, 68))
+            _art(0.0, -0.32, 1.0, 0.28, 1, (206, 174, 72))
+            for fx, fy, fcol in (
+                (-0.32, -0.24, (214, 66, 62)),
+                (-0.10, -0.30, (176, 88, 206)),
+                (0.14, -0.22, (238, 198, 56)),
+                (0.32, -0.32, (214, 66, 62)),
+            ):
+                _art(fx, fy, 0.07, 0.09, 2, fcol)
+        elif theme == "tavern_still_life":
+            # Classic warm-lit still life: brass goblet, ruby apple, cheese wheel & lute
+            _art(0.0, 0.0, 1.0, 1.0, 0, (56, 40, 32))
+            _art(0.0, -0.32, 1.0, 0.36, 1, (112, 74, 44))
+            _art(-0.22, -0.02, 0.16, 0.30, 2, (212, 172, 68))
+            _art(-0.22, 0.12, 0.20, 0.12, 3, (232, 194, 88))
+            _art(0.04, -0.14, 0.16, 0.18, 2, (198, 48, 44))
+            _art(0.04, -0.03, 0.04, 0.06, 3, (74, 134, 58))
+            _art(0.26, -0.12, 0.22, 0.18, 2, (236, 198, 92))
+            _art(-0.06, 0.22, 0.38, 0.12, 2, (158, 98, 54))
+        else:  # "crownwatch_spire"
+            # Crownwatch medieval village rooftops with royal blue & crimson pennants
+            _art(0.0, 0.22, 1.0, 0.56, 0, (118, 174, 222))
+            _art(0.0, -0.26, 1.0, 0.48, 0, (78, 136, 72))
+            _art(-0.24, -0.06, 0.28, 0.32, 1, (226, 212, 184))
+            _art(-0.24, 0.14, 0.34, 0.14, 2, (62, 92, 154))
+            _art(0.18, -0.02, 0.30, 0.38, 1, (222, 206, 176))
+            _art(0.18, 0.20, 0.36, 0.16, 2, (164, 52, 48))
+            _art(0.0, 0.04, 0.14, 0.46, 2, (148, 152, 162))
+            _art(0.06, 0.26, 0.12, 0.06, 3, (56, 108, 204))
+            _art(-0.24, -0.12, 0.08, 0.12, 3, (248, 208, 96))
 
     def _build_dynamic_doors(self) -> None:
         """Create hinged interactive 3D doors for all 6 upstairs guest rooms."""

@@ -76,7 +76,8 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   W / A / S / D          Walk / roam relative to camera
   Shift                  Sprint
   Space                  Jump (or Reel In / Strike Ore during a window!)
-  LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg)
+  LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg; auto-unsheaths)
+  Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (tent + campfire) on clear land
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
@@ -319,32 +320,21 @@ class MesaUrsinaApp:
         _ui_layer(Entity(parent=self.help_root, model="quad", position=(0, 0.0), scale=(1.18, 0.74), color=color.rgba32(14, 18, 30, 244)), 50)
         _ui_layer(Text(parent=self.help_root, text=HELP_TEXT, position=(-0.54, 0.32), scale=0.82, color=color.rgb32(230, 236, 246), use_tags=False), 52)
 
-        # [U] Fast-Travel destination picker overlay (2-column clickable grid + Up/Down + Enter!)
+        # [U] Fast-Travel destination picker overlay (always renders & raycasts above Inventory/Map/other panes!)
         self.fast_travel_root = Entity(parent=camera.ui, enabled=False)
-        _ui_layer(Entity(parent=self.fast_travel_root, model="quad", position=(0, 0.0), scale=(0.94, 0.68), color=color.rgba32(14, 18, 30, 246)), 50)
+        _ui_layer(Entity(parent=self.fast_travel_root, model="quad", collider="box", position=(0, 0.0, -0.20), scale=(2.2, 1.2), color=color.rgba32(6, 8, 14, 148)), 158)
+        _ui_layer(Entity(parent=self.fast_travel_root, model="quad", position=(0, 0.0, -0.22), scale=(0.94, 0.72), color=color.rgba32(14, 18, 30, 250)), 160)
         _ui_layer(
             Text(
                 parent=self.fast_travel_root,
                 text="FAST TRAVEL — SELECT DESTINATION",
                 origin=(0, 0),
-                position=(0.0, 0.285),
+                position=(0.0, 0.305, -0.26),
                 scale=0.92,
                 color=color.rgb32(252, 220, 126),
                 use_tags=False,
             ),
-            54,
-        )
-        _ui_layer(
-            Text(
-                parent=self.fast_travel_root,
-                text="Click any biome, or use [W/S / Arrows] + [Enter]   |   [U / Esc] Close",
-                origin=(0, 0),
-                position=(0.0, -0.295),
-                scale=0.66,
-                color=color.rgb32(162, 182, 208),
-                use_tags=False,
-            ),
-            54,
+            165,
         )
         self._ft_row_bgs: list[Entity] = []
         self._ft_row_txts: list[Text] = []
@@ -353,30 +343,30 @@ class MesaUrsinaApp:
             col = idx % 2
             row = idx // 2
             bx = -0.215 if col == 0 else 0.215
-            by = 0.205 - row * 0.082
+            by = 0.220 - row * 0.082
             bg = _ui_layer(
                 Entity(
                     parent=self.fast_travel_root,
                     model="quad",
                     collider="box",
-                    position=(bx, by),
+                    position=(bx, by, -0.25),
                     scale=(0.39, 0.064),
-                    color=color.rgba32(26, 34, 52, 236),
+                    color=color.rgba32(26, 34, 52, 240),
                     on_click=(lambda k=bkey: self._select_fast_travel(k)),
                 ),
-                52,
+                162,
             )
             txt = _ui_layer(
                 Text(
                     parent=self.fast_travel_root,
                     text=spot.label,
                     origin=(0, 0),
-                    position=(bx, by),
+                    position=(bx, by, -0.26),
                     scale=0.78,
                     color=color.rgb32(226, 234, 246),
                     use_tags=False,
                 ),
-                55,
+                165,
             )
             self._ft_row_bgs.append(bg)
             self._ft_row_txts.append(txt)
@@ -422,9 +412,19 @@ class MesaUrsinaApp:
         save_profile(self.profile, self.save_path)
 
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
-        self.banner_text.text = msg
+        import textwrap
+        wrapped = textwrap.fill(msg, width=52)
+        self.banner_text.text = wrapped
         self.banner_text.color = color.rgb32(255, 224, 118)
-        self.banner_bg.color = color.rgba32(34, 26, 46, 232)
+        tw = float(getattr(self.banner_text, "width", 0.0)) * float(self.banner_text.scale_x)
+        th = float(getattr(self.banner_text, "height", 0.0)) * float(self.banner_text.scale_y)
+        bw = max(0.32, min(1.22, tw + 0.056))
+        bh = max(0.048, th + 0.024)
+        by = 0.39 - max(0.0, bh - 0.058) * 0.5
+        self.banner_bg.scale = (bw, bh)
+        self.banner_bg.position = (0.0, by)
+        self.banner_text.position = (0.0, by)
+        self.banner_bg.color = color.rgba32(34, 26, 46, 236)
         self.toast_until = self.elapsed + duration
 
     def enter_tomb(self, room_id: int = 0, entry_dir: str = "S", theme: str = "sun_tomb") -> None:
@@ -989,9 +989,13 @@ class MesaUrsinaApp:
                 return
             near_door = self.tavern_data.find_nearby_door(self.player.x, self.player.y, self.player.z)
             if near_door is not None:
+                was_locked = near_door.is_locked and not near_door.is_open
                 now_open, reaction = self.tavern_data.toggle_door(near_door, sim_time=self.elapsed)
-                state_lbl = "Opened" if now_open else "Closed"
-                self.set_toast(f"{state_lbl} {near_door.label} door", 2.0)
+                if was_locked and not now_open:
+                    self.set_toast(reaction or f"{near_door.label} door is locked.", 3.0)
+                else:
+                    state_lbl = "Opened" if now_open else "Closed"
+                    self.set_toast(f"{state_lbl} {near_door.label} door", 2.0)
                 if reaction:
                     guest = next((n for n in self.tavern_data.npcs if n.room_number == near_door.room_number), None)
                     if guest is not None:
@@ -1013,7 +1017,13 @@ class MesaUrsinaApp:
                 return
             near_npc = self.tavern_data.find_nearby_npc(self.player.x, self.player.y, self.player.z)
             if near_npc is not None:
-                line = self.tavern_data.talk_to_npc(near_npc, self.player.x, self.player.z, self.elapsed)
+                line = self.tavern_data.talk_to_npc(
+                    near_npc,
+                    self.player.x,
+                    self.player.z,
+                    self.elapsed,
+                    player_weapon_drawn=self.combat.weapon_drawn,
+                )
                 self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
                 self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
                 return
@@ -1246,14 +1256,14 @@ class MesaUrsinaApp:
             return
 
         if key == "escape":
+            if self.show_fast_travel:
+                self.toggle_fast_travel()
+                return
             if self.catch_book.is_open:
                 self.toggle_catch_book()
                 return
             if self.full_map.is_open:
                 self.toggle_full_map()
-                return
-            if self.show_fast_travel:
-                self.toggle_fast_travel()
                 return
             if self.inventory_ui.is_open:
                 self.inventory_ui.close()
@@ -1268,6 +1278,27 @@ class MesaUrsinaApp:
                 return
             self.persist()
             application.quit()
+            return
+
+        if key == "u":
+            self.toggle_fast_travel()
+            return
+
+        if self.show_fast_travel:
+            if key in ("up arrow", "w"):
+                self._ft_selected = (self._ft_selected - 2) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("down arrow", "s"):
+                self._ft_selected = (self._ft_selected + 2) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("left arrow", "a"):
+                self._ft_selected = (self._ft_selected - 1) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("right arrow", "d"):
+                self._ft_selected = (self._ft_selected + 1) % len(self._ft_keys)
+                self._refresh_fast_travel_ui()
+            elif key in ("enter", "return", "space"):
+                self._select_fast_travel(self._ft_keys[self._ft_selected])
             return
 
         if key == "c":
@@ -1312,33 +1343,12 @@ class MesaUrsinaApp:
             self.hud_root.enabled = self.show_hud
             return
 
-        if key == "u":
-            self.toggle_fast_travel()
-            return
-
         if key == "i":
             self.toggle_inventory()
             return
 
         if key == "right mouse down" and self.inventory_ui.is_open:
             self.inventory_ui.handle_right_click()
-            return
-
-        if self.show_fast_travel:
-            if key in ("up arrow", "w"):
-                self._ft_selected = (self._ft_selected - 2) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("down arrow", "s"):
-                self._ft_selected = (self._ft_selected + 2) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("left arrow", "a"):
-                self._ft_selected = (self._ft_selected - 1) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("right arrow", "d"):
-                self._ft_selected = (self._ft_selected + 1) % len(self._ft_keys)
-                self._refresh_fast_travel_ui()
-            elif key in ("enter", "return", "space"):
-                self._select_fast_travel(self._ft_keys[self._ft_selected])
             return
 
         if self.show_help:
@@ -1380,6 +1390,9 @@ class MesaUrsinaApp:
                 if not self.is_profession_busy and self.player.grounded:
                     self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
                 self.set_toast(wave_msg, 2.2)
+        elif key == "z":
+            drawn = self.combat.toggle_sheath()
+            self.set_toast("Weapon Drawn" if drawn else "Weapon Sheathed", 1.6)
         elif key == "g":
             mode = self.mmo_vis.cycle_chat_mode()
             lbl = {"compact": "Compact", "expanded": "Expanded", "off": "Hidden"}.get(mode, mode.title())
@@ -1482,6 +1495,8 @@ class MesaUrsinaApp:
                 return "[F] Exit to Emerald Valley", (255, 224, 134), (48, 32, 18)
             near_door = self.tavern_data.find_nearby_door(self.player.x, self.player.y, self.player.z)
             if near_door is not None:
+                if near_door.is_locked and not near_door.is_open:
+                    return f"[F] Try {near_door.label} Door (Locked)", (246, 178, 128), (52, 28, 22)
                 verb = "Close" if near_door.is_open else "Open"
                 tag = " (Yours)" if near_door.room_number in (self.tavern_data.owned_room_number, self.tavern_data.rented_room_number) else ""
                 return f"[F] {verb} {near_door.label}{tag} Door", (246, 214, 138), (46, 30, 20)
@@ -1725,7 +1740,7 @@ class MesaUrsinaApp:
                 self.player.y,
                 self.player.z,
                 self.player.facing_deg,
-                show_sword=(not self.is_profession_busy),
+                show_sword=(self.combat.weapon_drawn and not self.is_profession_busy),
                 first_person=(self.cam_rig.mode == "first_person"),
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
                 show_health_bars=self.profile.show_enemy_health_bars,
@@ -1777,7 +1792,14 @@ class MesaUrsinaApp:
                         rgb=(255, 228, 152),
                     )
                 self.tavern_darts_vis.update(dt, self.tavern_darts, self.profile.currency)
-            spoken = self.tavern_data.update(dt, self.elapsed, self.player.x, self.player.y, self.player.z)
+            spoken = self.tavern_data.update(
+                dt,
+                self.elapsed,
+                self.player.x,
+                self.player.y,
+                self.player.z,
+                player_weapon_drawn=self.combat.weapon_drawn,
+            )
             for npc, line in spoken:
                 self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(248, 226, 168))
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
@@ -1836,9 +1858,10 @@ class MesaUrsinaApp:
                 )
                 rested_tag = " [RESTED]" if self.elapsed < self.well_rested_until else ""
                 w = self.combat.weapon
+                w_state = f"{w.min_damage}-{w.max_damage}" if self.combat.weapon_drawn else "SHEATHED"
                 new_top = (
                     f"mesa-adventure  |  {zone_lbl}  |  {time_part}  "
-                    f"|  HP {self.combat.hp}/{self.combat.max_hp}{rested_tag}  |  {w.name.upper()} ({w.min_damage}-{w.max_damage})  "
+                    f"|  HP {self.combat.hp}/{self.combat.max_hp}{rested_tag}  |  {w.name.upper()} ({w_state})  "
                     f"|  {self.fps_ema:4.0f} FPS"
                 )
                 if self.top_text.text != new_top:
@@ -1866,6 +1889,10 @@ class MesaUrsinaApp:
                 )
 
             # Active Fishing / Mining prompt or toast banner
+            if self.fishing.state in (FishingSession.BITE, FishingSession.WAITING) or self.mining.state in (MiningSession.STRIKE, MiningSession.CHIPPING):
+                self.banner_bg.scale = (1.08, 0.058)
+                self.banner_bg.position = (0.0, 0.39)
+                self.banner_text.position = (0.0, 0.39)
             if self.fishing.state == FishingSession.BITE:
                 rem = max(0.0, self.fishing.bite_window - self.fishing.timer)
                 bars = max(1, int(round((rem / max(0.1, self.fishing.bite_window)) * 10)))

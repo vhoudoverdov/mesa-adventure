@@ -39,6 +39,12 @@ class CombatController:
         self.projectiles: list[MagicProjectile] = []
         self.coin_drops: list[CoinDrop] = []
         self._coin_seq: int = 0
+        self.weapon_drawn: bool = True
+
+    def toggle_sheath(self) -> bool:
+        """Sheath or unsheath the active weapon (returns new `weapon_drawn` state)."""
+        self.weapon_drawn = not self.weapon_drawn
+        return self.weapon_drawn
 
     def clear_projectiles(self, currency: Currency | None = None) -> None:
         self.projectiles.clear()
@@ -104,6 +110,9 @@ class CombatController:
         """Swing the equipped weapon and resolve damage against all contacted alive monsters."""
         if self.cooldown_timer > 0.0:
             return []
+
+        if not self.weapon_drawn:
+            self.weapon_drawn = True
 
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = self.weapon.cooldown

@@ -64,6 +64,7 @@ class TavernDoor:
     facing: str  # "S" (opens north into north-row room) | "N" (opens south into south-row room)
     is_open: bool = False
     open_progress: float = 0.0  # 0.0 = closed, 1.0 = fully swung open (animated in TavernScene)
+    is_locked: bool = False
 
     @property
     def label(self) -> str:
@@ -102,6 +103,7 @@ class GuestRoomSpec:
     bed_pos: tuple[float, float]
     chest_pos: tuple[float, float]
     nightstand_pos: tuple[float, float]
+    guest_present: bool = True
 
 
 @dataclass
@@ -125,6 +127,7 @@ class TavernNPC:
     grammar_key: str = ""
     room_number: int | None = None
     waypoints: tuple[tuple[float, float], ...] = ()
+    weapon_drawn: bool = False
     # Dynamic animation & chat state
     home_x: float = 0.0
     home_z: float = 0.0
@@ -415,6 +418,15 @@ def _wrap_deg(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
 
 
+_DRAWN_WEAPON_REACTIONS: tuple[str, ...] = (
+    "Easy with that steel by the hearth, traveler—no monsters ever cross this threshold!",
+    "Mind sheathing that blade? Folks are just trying to enjoy their stew and ale.",
+    "You can put the sword away, friend—The Pinecrest Inn is safe ground.",
+    "Careful waving bare steel indoors! Tap [Z] to sheath it before someone spills their cider.",
+    "Whoa now—keep that blade sheathed inside the inn, eh? We save the fighting for the wilds.",
+)
+
+
 class TavernWorldData:
     """Two-story walkable tavern interior with floor-aware height, dynamic doors, and NPCs."""
 
@@ -698,13 +710,25 @@ class TavernWorldData:
         self._rebuild_upstairs_guests()
 
     def _rebuild_upstairs_guests(self) -> None:
-        """Synchronize upstairs guest NPCs to match each room's current `occupied` flag."""
+        """Synchronize upstairs guest NPCs, away-occupant status, and locked doors with room occupancy."""
         self.npcs = [n for n in self.npcs if n.floor != 2]
         guest_pool = list(GUEST_ARCHETYPES)
         self.rng.shuffle(guest_pool)
         g_idx = 0
+        door_by_room = {d.room_number: d for d in self.doors}
         for rm in self.rooms:
-            if not rm.occupied:
+            door = door_by_room.get(rm.room_number)
+            is_player_room = rm.room_number in (self.owned_room_number, self.rented_room_number)
+            if not rm.occupied or is_player_room:
+                rm.guest_present = False
+                if door is not None:
+                    door.is_locked = False
+                continue
+            # Occupied by an NPC guest: they may be inside OR out exploring, and the door may be locked either way!
+            rm.guest_present = self.rng.random() >= 0.35
+            if door is not None:
+                door.is_locked = (not door.is_open) and (self.rng.random() < 0.45)
+            if not rm.guest_present:
                 continue
             spec = guest_pool[g_idx % len(guest_pool)]
             g_idx += 1
@@ -1122,7 +1146,18 @@ class TavernWorldData:
         return best
 
     def toggle_door(self, door: TavernDoor, sim_time: float = 0.0) -> tuple[bool, str | None]:
-        """Toggle a guest-room door open/closed. Returns `(new_is_open, guest_reaction_line)`."""
+        """Toggle a guest-room door open/closed. Locked occupied rooms rattle shut instead of opening."""
+        if door.is_locked and not door.is_open:
+            rm = next((r for r in self.rooms if r.room_number == door.room_number), None)
+            if rm is not None and rm.guest_present:
+                guest = next((n for n in self.npcs if n.room_number == door.room_number), None)
+                msg = "Occupied! Mind giving a traveler some privacy?"
+                if guest is not None:
+                    guest.chat_text = msg
+                    guest.chat_until = sim_time + 4.5
+                return False, msg
+            return False, f"Room {door.room_number} is locked — the occupant appears to be out."
+
         door.is_open = not door.is_open
         reaction: str | None = None
         if door.is_open:
@@ -1150,13 +1185,29 @@ class TavernWorldData:
                 best = npc
         return best
 
-    def talk_to_npc(self, npc: TavernNPC, px: float, pz: float, sim_time: float) -> str:
+    def _someone_has_weapon_drawn(self, player_weapon_drawn: bool, floor: int) -> bool:
+        """True if the player or any NPC on the same floor currently has a weapon drawn."""
+        if player_weapon_drawn:
+            return True
+        return any(n.weapon_drawn and n.floor == floor for n in self.npcs)
+
+    def talk_to_npc(
+        self,
+        npc: TavernNPC,
+        px: float,
+        pz: float,
+        sim_time: float,
+        player_weapon_drawn: bool = False,
+    ) -> str:
         """Turn NPC toward the explorer and deliver a fresh line of tavern dialogue."""
         dx = px - npc.x
         dz = pz - npc.z
         if dx * dx + dz * dz > 1e-4:
             npc.facing_deg = math.degrees(math.atan2(dx, dz))
-        if npc.role == "innkeeper" and self.is_no_vacancy and self.owned_room_number is None:
+        weapon_out = self._someone_has_weapon_drawn(player_weapon_drawn, npc.floor)
+        if weapon_out and self.rng.random() < 0.38:
+            line = self.rng.choice(_DRAWN_WEAPON_REACTIONS)
+        elif npc.role == "innkeeper" and self.is_no_vacancy and self.owned_room_number is None:
             hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
             line = f"Busy night! Every room upstairs is taken—check back in about {hrs}h!"
         else:
@@ -1185,7 +1236,15 @@ class TavernWorldData:
             return f"You raise a friendly hand — {replies[0][0].name} waves back!", replies
         return "You wave across the warm tavern hall.", []
 
-    def update(self, dt: float, sim_time: float, px: float, py: float, pz: float) -> list[tuple[TavernNPC, str]]:
+    def update(
+        self,
+        dt: float,
+        sim_time: float,
+        px: float,
+        py: float,
+        pz: float,
+        player_weapon_drawn: bool = False,
+    ) -> list[tuple[TavernNPC, str]]:
         """Tick door swing animations, gentle patron strolling, and ambient tavern chatter."""
         dt = min(dt, 0.05)
         self.sync_visiting_explorer()
@@ -1256,7 +1315,10 @@ class TavernWorldData:
                     em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
                     if npc.role == "visitor":
                         em_ctx["home_biome"] = npc.title.replace("Visiting from ", "")
-                    line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
+                    if self._someone_has_weapon_drawn(player_weapon_drawn, player_floor) and self.rng.random() < 0.32:
+                        line = self.rng.choice(_DRAWN_WEAPON_REACTIONS)
+                    else:
+                        line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
                     npc.chat_text = line
                     npc.chat_until = sim_time + 4.8
                     spoken.append((npc, line))
