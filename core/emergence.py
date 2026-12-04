@@ -440,6 +440,7 @@ class EmergenceManager:
         self.npc_states: dict[str, NPCMentalState] = {}
         self.pantry: InnPantry = InnPantry()
         self.records: TavernRecords = TavernRecords()
+        self.fish_records: dict[str, dict[str, Any]] = {}
 
         # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
         # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
@@ -630,6 +631,23 @@ class EmergenceManager:
             st = NPCMentalState(npc_id=npc_id, purse_copper=default_purse)
             self.npc_states[npc_id] = st
         return st
+
+    def record_fish_catch(self, handle: str, species_name: str, size_cm: float) -> tuple[bool, float]:
+        """Track each angler's personal-best fish length (cm).
+
+        Returns ``(beat_previous_record, previous_best_cm)``. The very first catch
+        establishes a baseline (returns ``False, 0.0``); only beating an existing
+        record returns ``True``.
+        """
+        cur = self.fish_records.get(handle)
+        prev_cm = float(cur.get("size_cm", 0.0)) if isinstance(cur, dict) else 0.0
+        if size_cm > prev_cm:
+            self.fish_records[handle] = {
+                "species": species_name,
+                "size_cm": round(float(size_cm), 1),
+            }
+            return (prev_cm > 0.0), prev_cm
+        return False, prev_cm
 
     def record_event(self, text: str) -> None:
         clean = text.strip()
@@ -838,6 +856,7 @@ class EmergenceManager:
             "npc_states": {k: v.to_dict() for k, v in self.npc_states.items()},
             "pantry": self.pantry.to_dict(),
             "records": self.records.to_dict(),
+            "fish_records": {k: dict(v) for k, v in self.fish_records.items()},
             "arc_stages": {k: a.stage_idx for k, a in self.mini_arcs.items()},
             "active_pulse_ids": [p.pulse_id for p in self.active_pulses],
             "visiting_explorer_handle": self.visiting_explorer_handle,
@@ -859,6 +878,15 @@ class EmergenceManager:
                     self.npc_states[st.npc_id] = st
         self.pantry = InnPantry.from_dict(data.get("pantry"))
         self.records = TavernRecords.from_dict(data.get("records"))
+        raw_fish_rec = data.get("fish_records", {})
+        self.fish_records = {}
+        if isinstance(raw_fish_rec, dict):
+            for k, v in raw_fish_rec.items():
+                if isinstance(v, dict):
+                    self.fish_records[str(k)] = {
+                        "species": str(v.get("species", "")),
+                        "size_cm": max(0.0, float(v.get("size_cm", 0.0))),
+                    }
 
         raw_arcs = data.get("arc_stages", {})
         if isinstance(raw_arcs, dict):
