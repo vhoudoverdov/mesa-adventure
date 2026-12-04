@@ -21,8 +21,13 @@ fi
 
 if [ ! -f "$MARKER" ]; then
     if ! "$VENV_PY" -c "import ursina, numpy" >/dev/null 2>&1; then
-        echo "[Mesa Adventure] Installing dependencies (Ursina + NumPy)... This only happens once."
-        "$VENV_PY" -m pip install --disable-pip-version-check -e .
+        echo "[Mesa Adventure] Installing pinned dependencies (Ursina + NumPy)... This only happens once."
+        if [ -f "requirements.lock" ]; then
+            "$VENV_PY" -m pip install --disable-pip-version-check -r requirements.lock
+            "$VENV_PY" -m pip install --disable-pip-version-check --no-deps -e .
+        else
+            "$VENV_PY" -m pip install --disable-pip-version-check -e .
+        fi
     fi
     echo "ok" > "$MARKER"
 fi
