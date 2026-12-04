@@ -440,6 +440,16 @@ class TavernScene:
             self._box(lit_b, (cx_m, 2.30, 8.05), (0.12, 0.26, 0.12), (242, 232, 206))
             self._box(unlit_b, (cx_m, 2.48, 8.05), (0.10, 0.14, 0.10), candle_glow, emissive=True)
 
+        # Physical Wooden Tavern Notice Board mounted on North wall just East of hearth (x = 4.6, z = 9.36)
+        nb_x, nb_y, nb_z = 4.6, 1.85, hz - 0.10
+        self._box(lit_b, (nb_x, nb_y, nb_z), (2.20, 1.38, 0.12), timber_dark)
+        self._box(lit_b, (nb_x, nb_y, nb_z - 0.05), (1.96, 1.14, 0.06), (138, 96, 58))
+        # 3 pinned parchment flyers with red wax seals
+        for fx_off, fy_off, f_rot in ((-0.58, 0.06, -4), (0.0, -0.04, 3), (0.58, 0.04, -2)):
+            self._box(lit_b, (nb_x + fx_off, nb_y + fy_off, nb_z - 0.09), (0.48, 0.62, 0.03), (242, 228, 194), rot=(0, 0, f_rot))
+            self._box(lit_b, (nb_x + fx_off, nb_y + fy_off + 0.24, nb_z - 0.11), (0.09, 0.09, 0.04), (198, 48, 44))
+        self._box(unlit_b, (nb_x, nb_y + 0.80, nb_z - 0.14), (0.28, 0.14, 0.14), candle_glow, emissive=True)
+
         # Communal Dining Tables & Benches
         for tx, tz, hw, hd in self.data.tables:
             # Tabletop + 4 legs

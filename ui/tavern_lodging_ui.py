@@ -287,3 +287,84 @@ class PersonalStashUI:
                 short = item.name[:9] + ("." if len(item.name) > 9 else "")
                 txt.text = f"{short}\nx{item.quantity}" if item.quantity > 1 else short
                 bg.color = color.rgba32(78, 56, 32, 240)
+
+
+class TavernNoticeBoardUI:
+    """Interactive modal showing 3 live organic tavern notices + active Regional World Pulses."""
+
+    def __init__(self) -> None:
+        self.is_open: bool = False
+        self.root = Entity(parent=camera.ui, enabled=False)
+
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 10, 14, 155)), 40)
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(1.04, 0.72), color=color.rgba32(28, 20, 14, 248)), 42)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.32), scale=(1.04, 0.068), color=color.rgba32(58, 38, 22, 250)), 44)
+
+        _ui_layer(
+            Text(parent=self.root, text="THE PINECREST INN  —  TAVERN NOTICE BOARD", origin=(0, 0), position=(0, 0.32), scale=0.82, color=color.rgb32(255, 226, 144), use_tags=False),
+            46,
+        )
+        self.pulse_text = _ui_layer(
+            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.235), scale=0.62, color=color.rgb32(158, 232, 248), use_tags=False),
+            46,
+        )
+
+        self._cards: list[tuple[Entity, Text, Text, Text]] = []
+        ys = (0.10, -0.045, -0.19)
+        for i, cy in enumerate(ys):
+            bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, cy), scale=(0.94, 0.118), color=color.rgba32(42, 32, 24, 240)), 44)
+            t_title = _ui_layer(
+                Text(parent=self.root, text="", origin=(-0.5, 0), position=(-0.44, cy + 0.026), scale=0.70, color=color.rgb32(252, 232, 168), use_tags=False),
+                46,
+            )
+            t_desc = _ui_layer(
+                Text(parent=self.root, text="", origin=(-0.5, 0), position=(-0.44, cy - 0.022), scale=0.56, color=color.rgb32(214, 206, 192), use_tags=False),
+                46,
+            )
+            t_stat = _ui_layer(
+                Text(parent=self.root, text="", origin=(0.5, 0), position=(0.44, cy + 0.026), scale=0.66, color=color.rgb32(142, 246, 168), use_tags=False),
+                46,
+            )
+            self._cards.append((bg, t_title, t_desc, t_stat))
+
+        _ui_layer(
+            Text(parent=self.root, text="[1 / 2 / 3] Claim Completed Notice Reward   |   [Esc] Close", origin=(0, 0), position=(0, -0.31), scale=0.66, color=color.rgb32(186, 198, 212), use_tags=False),
+            46,
+        )
+
+    def open(self, emergence) -> None:
+        self.is_open = True
+        self.root.enabled = True
+        self.refresh(emergence)
+
+    def close(self) -> None:
+        self.is_open = False
+        self.root.enabled = False
+
+    def refresh(self, emergence) -> None:
+        pulses = getattr(emergence, "active_pulses", [])
+        if pulses:
+            p_str = "  |  ".join(f"{p.biome_name}: {p.title}" for p in pulses)
+            self.pulse_text.text = f"Regional Conditions: {p_str}"
+        else:
+            self.pulse_text.text = "Regional Conditions: Calm skies across all biomes"
+
+        notices = getattr(emergence, "notices", [])
+        for i, (bg, t_title, t_desc, t_stat) in enumerate(self._cards):
+            if i >= len(notices):
+                t_title.text = f"[{i + 1}]  (No posting)"
+                t_desc.text = ""
+                t_stat.text = ""
+                bg.color = color.rgba32(28, 24, 20, 200)
+                continue
+            n = notices[i]
+            t_title.text = f"[{i + 1}]  {n.title}  (by {n.author})  —  Reward: {format_copper(n.reward_copper)}"
+            t_desc.text = n.description
+            if n.is_complete:
+                t_stat.text = f"READY! [{i + 1}] CLAIM"
+                t_stat.color = color.rgb32(138, 248, 162)
+                bg.color = color.rgba32(34, 54, 36, 244)
+            else:
+                t_stat.text = f"{n.progress}/{n.goal}"
+                t_stat.color = color.rgb32(236, 212, 146)
+                bg.color = color.rgba32(42, 32, 24, 240)

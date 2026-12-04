@@ -25,7 +25,7 @@ from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tick_herbs
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
-from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI
+from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from ui.thought_bubble import ProfessionThoughtBubble
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
@@ -163,6 +163,7 @@ class MesaUrsinaApp:
             self.profile.owned_tavern_room,
             self.profile.no_vacancy_hours_remaining,
         )
+        self.tavern_data.sync_visiting_explorer()
         self.tavern_scene = TavernScene(self.tavern_data)
         self.tavern_dice = TavernDiceSession()
         self.tavern_dice_vis = TavernDiceVisuals(self.tavern_scene.root)
@@ -197,6 +198,7 @@ class MesaUrsinaApp:
             self.profile.inn_stash,
             on_changed=self._on_stash_changed,
         )
+        self.notice_board_ui = TavernNoticeBoardUI()
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
         self.mmo = MMOSimulator(self.world_data)
@@ -570,6 +572,7 @@ class MesaUrsinaApp:
 
         was_no_vac = self.tavern_data.no_vacancy_hours_remaining > 0.0
         now_no_vac = self.tavern_data.maybe_roll_occupancy_on_enter()
+        self.tavern_data.sync_visiting_explorer()
         if now_no_vac and not was_no_vac:
             self.profile.no_vacancy_hours_remaining = self.tavern_data.no_vacancy_hours_remaining
             self.persist()
@@ -589,6 +592,8 @@ class MesaUrsinaApp:
             self.inn_lodging_ui.close()
         if self.stash_ui.is_open:
             self.stash_ui.close()
+        if self.notice_board_ui.is_open:
+            self.notice_board_ui.close()
         self.current_zone = "overworld"
         self.tavern_scene.set_active(False)
         self.world_scene.root.enabled = True
@@ -827,6 +832,7 @@ class MesaUrsinaApp:
                 self.profile,
             )
             if ok:
+                self.fishing.wait_duration *= self.profile.emergence.fishing_wait_multiplier(self.fishing.biome)
                 self.player.facing_deg = self.fishing.cast_deg
                 self.player.vx = 0.0
                 self.player.vz = 0.0
@@ -834,8 +840,10 @@ class MesaUrsinaApp:
         else:
             msg, res = self.fishing.attempt_reel(self.profile)
             if res is not None:
+                done_notices = self.profile.emergence.record_notice_progress("fish", res.species.biome, 1)
                 self.persist()
-                self.set_toast(msg, 4.2)
+                notice_tag = f"  [Notice Ready: {done_notices[0].title}!]" if done_notices else ""
+                self.set_toast(msg + notice_tag, 4.2)
                 self.mmo.notify_local_player_catch(
                     self.player.x, self.player.z, res.species, res.size_cm, res.is_shiny
                 )
@@ -847,21 +855,6 @@ class MesaUrsinaApp:
             elif msg:
                 self.set_toast(msg, 2.2)
 
-    def _handle_herb_button(self) -> bool:
-        node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
-        if node is None:
-            return False
-        res = gather_herb_node(node, self.profile)
-        self.persist()
-        shiny_tag = " *SHINY*" if res.is_shiny else ""
-        new_tag = " [NEW!]" if res.is_new_species else (" [RECORD!]" if res.is_new_record else "")
-        lv_tag = f"  LEVEL UP! Herbalism Lv.{res.new_level}" if res.leveled_up else ""
-        self.set_toast(
-            f"Gathered {res.spec.name}{shiny_tag} ({res.weight_g:.1f}g) +{res.xp_gained} XP{new_tag}{lv_tag}",
-            3.8,
-        )
-        return True
-
     def _handle_mine_button(self) -> None:
         if not self.mining.is_active:
             ok, msg = self.mining.try_start(
@@ -871,6 +864,8 @@ class MesaUrsinaApp:
                 self.profile,
             )
             if ok:
+                if self.mining.target_deposit is not None:
+                    self.mining.chip_duration *= self.profile.emergence.mining_chip_multiplier(self.mining.target_deposit.biome)
                 self.player.facing_deg = self.mining.mine_deg
                 self.player.vx = 0.0
                 self.player.vz = 0.0
@@ -878,8 +873,10 @@ class MesaUrsinaApp:
         else:
             msg, res = self.mining.attempt_strike(self.profile)
             if res is not None:
+                done_notices = self.profile.emergence.record_notice_progress("mine", res.mineral.biome, 1)
                 self.persist()
-                self.set_toast(msg, 4.2)
+                notice_tag = f"  [Notice Ready: {done_notices[0].title}!]" if done_notices else ""
+                self.set_toast(msg + notice_tag, 4.2)
                 self.mmo.notify_local_player_mine(
                     self.player.x,
                     self.player.z,
@@ -896,13 +893,16 @@ class MesaUrsinaApp:
         node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
         if node is None:
             return False
-        res = gather_herb_node(node, self.profile)
+        shiny_bonus = self.profile.emergence.herb_shiny_bonus(node.biome)
+        res = gather_herb_node(node, self.profile, shiny_bonus=shiny_bonus)
+        done_notices = self.profile.emergence.record_notice_progress("herb", node.biome, 1)
         self.persist()
         shiny_tag = " *SHINY*" if res.is_shiny else ""
         new_tag = " [NEW!]" if res.is_new_species else (" [RECORD!]" if res.is_new_record else "")
         lv_tag = f"  LEVEL UP! Herbalism Lv.{res.new_level}" if res.leveled_up else ""
+        notice_tag = f"  [Notice Ready: {done_notices[0].title}!]" if done_notices else ""
         self.set_toast(
-            f"Gathered {res.spec.name}{shiny_tag} ({res.weight_g:.1f}g) +{res.xp_gained} XP{new_tag}{lv_tag}",
+            f"Gathered {res.spec.name}{shiny_tag} ({res.weight_g:.1f}g) +{res.xp_gained} XP{new_tag}{lv_tag}{notice_tag}",
             3.8,
         )
         return True
@@ -943,8 +943,19 @@ class MesaUrsinaApp:
                 self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
             elif ev.kind == "kill" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
+                cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+                bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
+                if bonus_c > 0:
+                    self.profile.currency.add_copper(bonus_c)
+                    self.inventory_ui.refresh_currency()
+                    self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
+                done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
+                if done_notices:
+                    self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
                 if any(k in ev.message for k in ("Ogre", "Orc", "Pirate", "Zombie")):
                     self.profile.emergence.record_event(f"You {ev.message.lower()}")
+                if bonus_c > 0 or done_notices:
+                    self.persist()
 
     def _handle_contextual_action(self) -> None:
         """Execute [F] contextually: active reel/strike -> Tomb doorway -> Ore deposit -> Water."""
@@ -999,6 +1010,9 @@ class MesaUrsinaApp:
                 line = self.tavern_data.talk_to_npc(near_npc, self.player.x, self.player.z, self.elapsed)
                 self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
                 self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
+                return
+            if self.tavern_data.is_near_notice_board(self.player.x, self.player.y, self.player.z):
+                self.notice_board_ui.open(self.profile.emergence)
                 return
             if self.tavern_data.is_near_dice_table(self.player.x, self.player.y, self.player.z):
                 self.start_tavern_dice()
@@ -1211,6 +1225,18 @@ class MesaUrsinaApp:
         if self.stash_ui.is_open:
             if key in ("escape", "i"):
                 self.stash_ui.close()
+            return
+
+        if self.notice_board_ui.is_open:
+            if key in ("escape", "f"):
+                self.notice_board_ui.close()
+            elif key in ("1", "2", "3"):
+                ok, msg = self.profile.emergence.claim_notice(int(key) - 1, self.profile.currency)
+                if ok:
+                    self.persist()
+                    self.inventory_ui.refresh_currency()
+                    self.notice_board_ui.refresh(self.profile.emergence)
+                self.set_toast(msg, 3.6)
             return
 
         if key == "escape":
@@ -1433,7 +1459,13 @@ class MesaUrsinaApp:
             return None
 
         if self.current_zone == "tavern":
-            if self.tavern_dice.is_active or self.tavern_darts.is_active or self.inn_lodging_ui.is_open or self.stash_ui.is_open:
+            if (
+                self.tavern_dice.is_active
+                or self.tavern_darts.is_active
+                or self.inn_lodging_ui.is_open
+                or self.stash_ui.is_open
+                or self.notice_board_ui.is_open
+            ):
                 return None
             if self.tavern_data.is_near_exit(self.player.x, self.player.y, self.player.z):
                 return "[F] Exit to Emerald Valley", (255, 224, 134), (48, 32, 18)
@@ -1457,6 +1489,8 @@ class MesaUrsinaApp:
                 if near_npc.floor == 1:
                     return f"[F] Talk to {near_npc.name}  |  [R] Play Dice", (255, 234, 166), (42, 28, 18)
                 return f"[F] Talk to {near_npc.name} ({near_npc.title})", (255, 234, 166), (42, 28, 18)
+            if self.tavern_data.is_near_notice_board(self.player.x, self.player.y, self.player.z):
+                return "[F] Read Tavern Notice Board", (255, 224, 134), (48, 32, 18)
             if self.tavern_data.is_near_dice_table(self.player.x, self.player.y, self.player.z):
                 opp = self.tavern_data.pick_dice_opponent(self.player.x, self.player.z)
                 return f"[F] Play Tavern Dice vs {opp.name}", (166, 244, 184), (24, 46, 30)
@@ -1571,6 +1605,7 @@ class MesaUrsinaApp:
             dt_game_hours = dt * rate
             self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
             self.profile.emergence.tick_game_hours(dt_game_hours)
+            self.tavern_data.sync_visiting_explorer()
             if self.tavern_data.no_vacancy_hours_remaining > 0.0:
                 cleared = self.tavern_data.tick_in_game_hours(dt_game_hours)
                 self.profile.no_vacancy_hours_remaining = self.tavern_data.no_vacancy_hours_remaining
@@ -1607,6 +1642,7 @@ class MesaUrsinaApp:
             and not self.tavern_darts.is_active
             and not self.inn_lodging_ui.is_open
             and not self.stash_ui.is_open
+            and not self.notice_board_ui.is_open
         ):
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
             move_r = (1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0)

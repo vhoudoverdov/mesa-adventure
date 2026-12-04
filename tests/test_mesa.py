@@ -2181,6 +2181,114 @@ class TestMesaUrsinaCore(unittest.TestCase):
             ln = tav.talk_to_npc(inn, 6.5, 0.0, sim_time=float(i * 5))
             self.assertNotIn("#", ln)
 
+    def test_emergence_social_arcs_pulses_visitors_and_notice_board(self) -> None:
+        from assets.npcs.mmo_sim import MMOSimulator
+        from core.currency import Currency
+        from core.dialogue_grammar import build_emergence_context, expand_grammar
+        from core.emergence import EmergenceManager, VISITING_EXPLORER_POOL
+        from world.tavern_data import TavernWorldData
+
+        em = EmergenceManager(seed=77)
+        rng = random.Random(13)
+
+        # 1. Social Graph (Relationships, Rivalries & Friendships)
+        gossip = em.sample_relationship_gossip(rng=rng)
+        self.assertIsNotNone(gossip)
+        self.assertTrue(len(gossip) > 12)
+
+        # 2. NPC Personal Mini-Arcs advance through 3 stages and log World Events on completion
+        arc = em.mini_arcs["tavern_patron_lyra"]
+        self.assertEqual(arc.stage_idx, 0)
+        done1, ev1 = arc.advance()
+        self.assertFalse(done1)
+        self.assertEqual(ev1, "")
+        self.assertEqual(arc.stage_idx, 1)
+        done2, ev2 = arc.advance()
+        self.assertTrue(done2)
+        self.assertIn("Lyra", ev2)
+        self.assertEqual(arc.stage_idx, 2)
+        done3, _ = arc.advance()
+        self.assertFalse(done3)
+        self.assertEqual(arc.stage_idx, 0)
+        # World clock also advances mini-arcs every ~5 in-game hours
+        stages_before = sum(a.stage_idx for a in em.mini_arcs.values())
+        em.tick_game_hours(5.5)
+        self.assertNotEqual(sum(a.stage_idx for a in em.mini_arcs.values()), stages_before)
+
+        # 3. Regional World Pulse Conditions (2 active, biome modifiers, rotation after 10h)
+        self.assertEqual(len(em.active_pulses), 2)
+        initial_ids = {p.pulse_id for p in em.active_pulses}
+        # Verify at least one gameplay modifier activates on its target biome
+        found_mod = False
+        for p in em.active_pulses:
+            if (
+                em.fishing_wait_multiplier(p.biome_id) < 1.0
+                or em.herb_shiny_bonus(p.biome_id) > 0.0
+                or em.mining_chip_multiplier(p.biome_id) < 1.0
+                or em.bonus_copper_for_biome(p.biome_id) > 0
+            ):
+                found_mod = True
+        self.assertTrue(found_mod)
+        # Advance 11h to trigger pulse rotation
+        em.tick_game_hours(11.0)
+        self.assertEqual(len(em.active_pulses), 2)
+        self.assertNotEqual({p.pulse_id for p in em.active_pulses}, initial_ids)
+
+        # Dialogue grammar injects social_gossip, world_pulse, and mini_arc cleanly
+        ctx, reactive = build_emergence_context(em, "tavern_patron_lyra", rng=rng)
+        self.assertIn("social_gossip", ctx)
+        self.assertIn("world_pulse", ctx)
+        self.assertIn("mini_arc", ctx)
+        for tpl in reactive:
+            out = expand_grammar(tpl, rng=rng, context=ctx)
+            self.assertNotIn("#", out)
+
+        # 4. Traveling Overworld Explorers Visiting The Pinecrest Inn (never in two places at once)
+        em.visiting_explorer_handle = VISITING_EXPLORER_POOL[0]
+        em.visitor_version += 1
+        tav = TavernWorldData(seed=7)
+        tav.emergence = em
+        tav.sync_visiting_explorer()
+        visitors = [n for n in tav.npcs if n.role == "visitor"]
+        self.assertEqual(len(visitors), 1)
+        self.assertEqual(visitors[0].npc_id, f"tavern_visitor_{VISITING_EXPLORER_POOL[0]}")
+        self.assertLessEqual(tav.ground_floor_npc_count, 6)
+        v_line = tav.talk_to_npc(visitors[0], visitors[0].x, visitors[0].z, sim_time=12.0)
+        self.assertNotIn("#", v_line)
+
+        mmo = MMOSimulator(self.world)
+        mmo.emergence = em
+        mmo.update(0.1, 0.0, 0.0, "DAY")
+        vis_overworld = next(p for p in mmo.players if p.profile.handle == VISITING_EXPLORER_POOL[0])
+        self.assertTrue(vis_overworld.in_tavern)
+        others_in_tavern = [p for p in mmo.players if p.profile.handle != VISITING_EXPLORER_POOL[0] and p.in_tavern]
+        self.assertEqual(len(others_in_tavern), 0)
+
+        # 5. Dynamic Tavern Notice Board (progress, claim payout, rotation, proximity, persistence)
+        self.assertTrue(tav.is_near_notice_board(4.6, 0.0, 8.6))
+        self.assertFalse(tav.is_near_notice_board(0.0, 0.0, 0.0))
+        self.assertEqual(len(em.notices), 3)
+        n0 = em.notices[0]
+        cur = Currency(0)
+        ok_early, _ = em.claim_notice(0, cur)
+        self.assertFalse(ok_early)
+        completed = em.record_notice_progress(n0.kind, n0.target_biome, amount=n0.goal)
+        self.assertTrue(any(c.notice_id == n0.notice_id for c in completed))
+        expected_reward = n0.reward_copper
+        ok_claim, msg_claim = em.claim_notice(0, cur)
+        self.assertTrue(ok_claim, msg_claim)
+        self.assertEqual(cur.total_copper, expected_reward)
+        self.assertEqual(len(em.notices), 3)
+
+        # 6. Persistence roundtrip preserves pulses, visitor, arcs, and notices
+        prof = PlayerProfile()
+        prof.emergence = em
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(len(restored.emergence.active_pulses), 2)
+        self.assertEqual(restored.emergence.visiting_explorer_handle, em.visiting_explorer_handle)
+        self.assertEqual(len(restored.emergence.notices), 3)
+        self.assertEqual(restored.emergence.mini_arcs["tavern_patron_lyra"].stage_idx, em.mini_arcs["tavern_patron_lyra"].stage_idx)
+
 
 if __name__ == "__main__":
     unittest.main()
