@@ -498,13 +498,13 @@ def roll_fish_catch(
 
 
 def find_cast_target(px: float, pz: float, facing_deg: float, world: WorldData) -> tuple[float, float, float] | None:
-    """Scan ahead of the explorer (Ursina Y rotation: 0 deg = +Z) for water to cast into."""
+    """Scan closely ahead of the explorer (Ursina Y rotation: 0 deg = +Z) for shoreline water to cast into."""
     base_rad = math.radians(facing_deg)
-    for ang_off in (0.0, 0.28, -0.28, 0.58, -0.58, 0.95, -0.95):
+    for ang_off in (0.0, 0.24, -0.24, 0.48, -0.48):
         ang = base_rad + ang_off
         dx = math.sin(ang)
         dz = math.cos(ang)
-        for dist in (2.4, 3.2, 4.0, 4.8, 5.6, 1.6, 6.4):
+        for dist in (1.5, 2.1, 2.7, 3.2):
             tx = px + dx * dist
             tz = pz + dz * dist
             ty = float(sample_terrain_height(tx, tz))
@@ -575,24 +575,57 @@ class FishingSession:
         self.pending_size = sz
         self.pending_shiny = shiny
 
-        self.wait_duration = r.uniform(2.0, 4.4) * stats["wait_mult"]
+        # Wide, realistic bite wait spread: quick ~2s bites up to ~15-30+ in-game minutes (~18-34s real time),
+        # with rare, mythic, and shiny fish taking significantly longer to lure!
+        roll_bucket = r.random()
+        if roll_bucket < 0.30:
+            base_wait = r.uniform(2.0, 6.5)
+        elif roll_bucket < 0.75:
+            base_wait = r.uniform(6.5, 18.0)
+        else:
+            base_wait = r.uniform(18.0, 34.0)
+        rarity_wait_mult = {"common": 1.0, "uncommon": 1.15, "rare": 1.45, "mythic": 1.65}[sp.rarity]
+        shiny_wait_mult = 1.30 if shiny else 1.0
+        self.wait_duration = base_wait * rarity_wait_mult * shiny_wait_mult * stats["wait_mult"]
         base_win = {"common": 1.65, "uncommon": 1.45, "rare": 1.25, "mythic": 1.10}[sp.rarity]
         self.bite_window = base_win + stats["window_bonus_s"]
         self.timer = 0.0
         self.state = self.WAITING
         return True, f"Line cast into {self.biome.title()} waters... watch the bobber!"
 
-    def attempt_reel(self, profile: PlayerProfile) -> tuple[str, CatchResult | None]:
+    def reel_failure_chance(self, fishing_level: int, rarity: str, is_shiny: bool) -> float:
+        """Compute probability a hooked fish slips free even when reeled in within the bite window."""
+        base = {"common": 0.16, "uncommon": 0.24, "rare": 0.38, "mythic": 0.48}.get(rarity, 0.20)
+        if is_shiny:
+            base += 0.14
+        reduced = base - (max(1, fishing_level) - 1) * 0.018
+        return max(0.06, min(0.68, reduced))
+
+    def attempt_reel(
+        self,
+        profile: PlayerProfile,
+        rng: random.Random | None = None,
+        allow_failure: bool = True,
+    ) -> tuple[str, CatchResult | None]:
         if self.state == self.WAITING:
             self.cancel()
             return "Reeled in early—no bite yet.", None
 
         if self.state == self.BITE and self.pending_species is not None:
-            sp = self.pending_species
-            sz = self.pending_size
-            shiny = self.pending_shiny
-
             prof = profile.get_profession("fishing")
+            sp = self.pending_species
+            shiny = self.pending_shiny
+            if allow_failure:
+                r = rng or random
+                fail_chance = self.reel_failure_chance(prof.level, sp.rarity, shiny)
+                if r.random() < fail_chance:
+                    self.cancel()
+                    if shiny or sp.rarity in ("rare", "mythic"):
+                        return "A powerful rare fish thrashed wildly and broke free!", None
+                    return "Oh! The fish thrashed free and slipped off the hook!", None
+
+            sz = self.pending_size
+
             prof.total_catches += 1
             if shiny:
                 prof.shiny_catches += 1

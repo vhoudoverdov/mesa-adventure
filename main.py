@@ -609,6 +609,7 @@ class MesaUrsinaApp:
         self.tavern_dice.start(opp.name, opp.npc_id, self.profile.currency)
         self.tavern_dice_vis.set_active(True)
         self.player.set_visible(False)
+        self.combat_vis.set_sword_visible(False)
         self.toast_until = 0.0
         self.banner_bg.enabled = False
         self.banner_text.enabled = False
@@ -635,6 +636,7 @@ class MesaUrsinaApp:
         self.tavern_darts.start(opp.name, self.profile.currency)
         self.tavern_darts_vis.set_active(True)
         self.player.set_visible(False)
+        self.combat_vis.set_sword_visible(False)
         self.toast_until = 0.0
         self.banner_bg.enabled = False
         self.banner_text.enabled = False
@@ -645,8 +647,10 @@ class MesaUrsinaApp:
             return
         self.tavern_darts.stop()
         self.tavern_darts_vis.set_active(False)
+        # Always step cleanly back to the oche line beside the fireplace so the player is never boxed in
+        self.player.teleport(-4.20, 7.80, -90.0)
         self.player.set_visible(self.cam_rig.mode != "first_person")
-        self.cam_rig.snap_to(self.player, yaw_deg=self.cam_rig.yaw_deg)
+        self.cam_rig.snap_to(self.player, yaw_deg=-90.0)
         self.set_toast("Stepped away from the Darts Corridor.", 1.8)
 
     def _on_stash_changed(self) -> None:

@@ -97,8 +97,13 @@ class TavernNPCVisual:
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
         part((0, -0.24, 0), (0.20, 0.50, 0.22), (52, 46, 44), par=self.leg_r)
 
-        # Torso / tunic
-        part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), npc.cloak_rgb)
+        # Torso / tunic (gender-aware silhouette + hair)
+        is_female = getattr(npc, "gender", "male") == "female"
+        torso_w = 0.50 if is_female else 0.56
+        part((0.0, 0.78, 0.0), (torso_w, 0.58, 0.34), npc.cloak_rgb)
+        if is_female:
+            skirt_rgb = (max(0, npc.cloak_rgb[0] - 14), max(0, npc.cloak_rgb[1] - 14), max(0, npc.cloak_rgb[2] - 14))
+            part((0.0, 0.48, 0.0), (0.58, 0.24, 0.40), skirt_rgb)
         if npc.role == "innkeeper":
             # Cozy cream apron on front of torso
             part((0.0, 0.66, 0.19), (0.42, 0.58, 0.04), (238, 230, 212))
@@ -108,20 +113,33 @@ class TavernNPCVisual:
             max(0, npc.cloak_rgb[1] - 18),
             max(0, npc.cloak_rgb[2] - 18),
         )
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 0.96, 0.0))
-        part((0, -0.20, 0), (0.15, 0.44, 0.18), arm_rgb, par=self.arm_l)
-        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 0.96, 0.0))
-        part((0, -0.20, 0), (0.15, 0.44, 0.18), arm_rgb, par=self.arm_r)
+        arm_x = 0.32 if is_female else 0.36
+        arm_w = 0.13 if is_female else 0.15
+        self.arm_l = Entity(parent=self.body_pivot, position=(-arm_x, 0.96, 0.0))
+        part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)
+        self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
+        part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r)
 
         # Scarf/collar + head + eyes + hair/hat
-        part((0.0, 1.09, 0.0), (0.48, 0.14, 0.40), npc.scarf_rgb)
+        part((0.0, 1.09, 0.0), (0.46, 0.14, 0.38), npc.scarf_rgb)
         part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), npc.skin_rgb)
         part((-0.09, 1.35, 0.195), (0.06, 0.06, 0.02), (32, 30, 34))
         part((0.09, 1.35, 0.195), (0.06, 0.06, 0.02), (32, 30, 34))
+        if is_female:
+            hair_rgb = getattr(npc, "hair_rgb", (128, 72, 46))
+            part((0.0, 1.32, -0.18), (0.44, 0.44, 0.14), hair_rgb)
+            part((-0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
+            part((0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
+            part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb)
+            part((0.0, 1.46, 0.0), (0.42, 0.07, 0.42), npc.scarf_rgb)
 
         if npc.role == "innkeeper":
             # Warm hair cap instead of wide travel hat
             part((0.0, 1.52, -0.02), (0.42, 0.12, 0.42), npc.hat_rgb)
+        elif is_female:
+            # Styled brimmed cap/hair crown showing off flowing hair
+            part((0.0, 1.53, 0.0), (0.44, 0.11, 0.44), npc.hat_rgb)
+            part((0.0, 1.61, 0.0), (0.28, 0.12, 0.28), npc.scarf_rgb)
         else:
             part((0.0, 1.53, 0.0), (0.60, 0.09, 0.60), npc.hat_rgb)
             hat_top = (
