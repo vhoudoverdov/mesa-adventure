@@ -202,6 +202,214 @@ class TavernRecords:
         )
 
 
+@dataclass(frozen=True)
+class NPCRelationship:
+    """Lightweight pairwise social tie between two named NPCs."""
+
+    npc_a: str
+    npc_b: str
+    kind: str  # "friend" | "rival" | "partner"
+    gossip_line: str
+
+
+DEFAULT_RELATIONSHIPS: tuple[NPCRelationship, ...] = (
+    NPCRelationship("Doran", "Lyra", "rival", "Doran still owes Lyra 10c from last night's Poker Dice rematch"),
+    NPCRelationship("Maren", "Sable", "friend", "Maren and Sable are planning a dawn foraging trek into Lantern Fen"),
+    NPCRelationship("Tomas", "Lyra", "rival", "Tomas swears he can beat Lyra at darts, though nobody's seen it yet"),
+    NPCRelationship("Bramwell", "Sable", "partner", "Bramwell buys half his evening tea herbs straight from Sable's satchel"),
+    NPCRelationship("Doran", "Maren", "friend", "Doran forged Maren a new steel buckle for her Badlands scouting pack"),
+    NPCRelationship("Vesper", "Orrin", "partner", "Vesper and Orrin traded old dungeon rubbings over spiced cider upstairs"),
+)
+
+
+@dataclass
+class NPCMiniArc:
+    """3-stage personal ongoing project for a named NPC."""
+
+    npc_id: str
+    npc_name: str
+    title: str
+    stages: tuple[str, str, str]
+    stage_idx: int = 0
+
+    @property
+    def current_line(self) -> str:
+        return self.stages[max(0, min(len(self.stages) - 1, self.stage_idx))]
+
+    def advance(self) -> tuple[bool, str]:
+        """Advance to the next stage (wrapping gently to 0 after completion). Returns `(completed, event_text)`."""
+        if self.stage_idx < len(self.stages) - 1:
+            self.stage_idx += 1
+            if self.stage_idx == len(self.stages) - 1:
+                return True, f"{self.npc_name} finished {self.title}"
+            return False, ""
+        self.stage_idx = 0
+        return False, ""
+
+
+DEFAULT_MINI_ARCS: tuple[tuple[str, str, str, tuple[str, str, str]], ...] = (
+    (
+        "tavern_patron_lyra",
+        "Lyra",
+        "her Shattered Keep ballad",
+        (
+            "Still sketching the opening verse of my ballad about the Shattered Keep Ogres.",
+            "Finally nailed the chorus for my Shattered Keep ballad—just need a grand finale!",
+            "Finished my Shattered Keep ballad! Debuting it by the hearth tonight!",
+        ),
+    ),
+    (
+        "tavern_patron_doran",
+        "Doran",
+        "a brass storm lantern",
+        (
+            "Filing down brass housing for a storm lantern that won't blow out in Alpine winds.",
+            "Fitted the Canyon Silver reflector into my storm lantern—almost ready to test!",
+            "My brass storm lantern works like a charm! Bright enough to light up Echoing Caverns!",
+        ),
+    ),
+    (
+        "tavern_patron_maren",
+        "Maren",
+        "a safe Badlands trail map",
+        (
+            "Marking where the Ogre patrols cross the Petrified Badlands ridge.",
+            "Found a sneaky dry gulch that skirts right around the Badlands zombies!",
+            "Finished my safe Badlands shortcut map—Bramwell pinned a copy behind the bar.",
+        ),
+    ),
+    (
+        "tavern_patron_sable",
+        "Sable",
+        "a glowing twilight tea blend",
+        (
+            "Drying fresh Mushroom Hollow herbs to test a new twilight tea blend.",
+            "Steeping the second batch of my twilight tea—it actually shimmers in the cup!",
+            "Perfected my glowing twilight tea blend! Bramwell says it's already a hit.",
+        ),
+    ),
+    (
+        "tavern_patron_tomas",
+        "Tomas",
+        "a carved cedar fishing rod",
+        (
+            "Whittling a flexible cedar blank for a rod tough enough to land an Aurora Sturgeon.",
+            "Wrapping brass line guides onto my new cedar rod—balanced like a feather!",
+            "My hand-carved cedar fishing rod is finished! Heading to the river at first light.",
+        ),
+    ),
+    (
+        "tavern_guest_vesper",
+        "Vesper",
+        "a six-dungeon architectural atlas",
+        (
+            "Comparing floorplans between Sunken Sun Tomb and the Ancient Tech Vault.",
+            "Noticed the same ancient builders may have inspired both Shattered Keep and the Vault!",
+            "Wrapped up my six-dungeon atlas! Every explorer at the inn wants a peek.",
+        ),
+    ),
+)
+
+
+@dataclass(frozen=True)
+class WorldPulseCondition:
+    """Active regional world condition affecting gameplay bonuses & NPC rumors."""
+
+    pulse_id: str
+    biome_id: str
+    biome_name: str
+    title: str
+    rumor: str
+    effect_kind: str  # "fish_fast" | "herb_shiny" | "bonus_copper" | "mine_fast"
+
+
+WORLD_PULSE_CATALOG: tuple[WorldPulseCondition, ...] = (
+    WorldPulseCondition(
+        "glassy_cove", "coast", "Coral Cove", "Glassy Waters",
+        "the water at Coral Cove is glassy calm—fish are biting fast today", "fish_fast",
+    ),
+    WorldPulseCondition(
+        "valley_hatch", "valley", "Emerald Valley", "Mayfly Hatch",
+        "a huge mayfly hatch over Emerald Valley has the trout striking quick", "fish_fast",
+    ),
+    WorldPulseCondition(
+        "hollow_bloom", "hollow", "Mushroom Hollow", "Bioluminescent Bloom",
+        "spores are blooming bright in Mushroom Hollow—shiny wild herbs are everywhere", "herb_shiny",
+    ),
+    WorldPulseCondition(
+        "fen_mist", "fen", "Lantern Fen", "Luminous Mist",
+        "warm lantern mist in Lantern Fen has rare bog herbs shimmering tonight", "herb_shiny",
+    ),
+    WorldPulseCondition(
+        "badlands_restless", "badlands", "Petrified Badlands", "Restless Badlands",
+        "Ogres and Zombies in Petrified Badlands are carrying extra hoarded copper", "bonus_copper",
+    ),
+    WorldPulseCondition(
+        "caldera_raids", "caldera", "Obsidian Caldera", "Goblin Hoarders",
+        "Goblins and Orcs in Obsidian Caldera have been hauling extra copper pouches", "bonus_copper",
+    ),
+    WorldPulseCondition(
+        "dwarven_veins", "dwarven", "Dwarven Mountains", "Exposed Ore Seams",
+        "recent rockslides in Dwarven Mountains exposed fresh, fast-cracking ore seams", "mine_fast",
+    ),
+    WorldPulseCondition(
+        "alpine_clear", "alpine", "Alpine Peaks", "Crystal Clear Ice",
+        "clear skies over Alpine Peaks have deep glacial fish rising fast", "fish_fast",
+    ),
+)
+
+VISITING_EXPLORER_POOL: tuple[str, ...] = ("coral_claire", "iron_bram", "fen_fiona")
+
+
+@dataclass
+class TavernNotice:
+    """Dynamic organic posting on The Pinecrest Inn's Notice Board."""
+
+    notice_id: str
+    author: str
+    title: str
+    description: str
+    kind: str  # "hunt" | "fish" | "herb" | "mine"
+    target_biome: str | None
+    goal: int
+    progress: int = 0
+    reward_copper: int = 35
+    claimed: bool = False
+
+    @property
+    def is_complete(self) -> bool:
+        return self.progress >= self.goal
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "notice_id": self.notice_id,
+            "author": self.author,
+            "title": self.title,
+            "description": self.description,
+            "kind": self.kind,
+            "target_biome": self.target_biome,
+            "goal": int(self.goal),
+            "progress": int(self.progress),
+            "reward_copper": int(self.reward_copper),
+            "claimed": bool(self.claimed),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> TavernNotice:
+        return cls(
+            notice_id=str(data.get("notice_id", "notice")),
+            author=str(data.get("author", "Bramwell")),
+            title=str(data.get("title", "Tavern Request")),
+            description=str(data.get("description", "")),
+            kind=str(data.get("kind", "fish")),
+            target_biome=str(data["target_biome"]) if data.get("target_biome") else None,
+            goal=max(1, int(data.get("goal", 1))),
+            progress=max(0, int(data.get("progress", 0))),
+            reward_copper=max(5, int(data.get("reward_copper", 35))),
+            claimed=bool(data.get("claimed", False)),
+        )
+
+
 _OFFSCREEN_EVENT_TEMPLATES: tuple[str, ...] = (
     "coral_claire landed a 72 cm catch off the Coral Cove pier",
     "trout_wizard spotted a shimmering carp beneath Emerald Valley bridge",
@@ -223,10 +431,188 @@ class EmergenceManager:
         self.pantry: InnPantry = InnPantry()
         self.records: TavernRecords = TavernRecords()
 
+        # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
+        # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
+        self.relationships: list[NPCRelationship] = list(DEFAULT_RELATIONSHIPS)
+        self.mini_arcs: dict[str, NPCMiniArc] = {
+            nid: NPCMiniArc(nid, nm, ttl, stgs, stage_idx=0)
+            for nid, nm, ttl, stgs in DEFAULT_MINI_ARCS
+        }
+        self.active_pulses: list[WorldPulseCondition] = []
+        self.visiting_explorer_handle: str | None = None
+        self.visitor_version: int = 0
+        self.notices: list[TavernNotice] = []
+
         self._offscreen_hours_accum: float = 0.0
         self._record_hours_accum: float = 0.0
+        self._arc_hours_accum: float = 0.0
+        self._pulse_hours_accum: float = 0.0
+        self._visitor_hours_accum: float = 0.0
         self._npc_tick_accum: float = 0.0
         self._eco_tick_accum: float = 0.0
+
+        self._roll_world_pulses()
+        self._rotate_visiting_explorer(initial=True)
+        self.ensure_notices()
+
+    def _roll_world_pulses(self) -> None:
+        """Select 2 distinct regional world conditions across different biomes."""
+        pool = list(WORLD_PULSE_CATALOG)
+        self.rng.shuffle(pool)
+        picked: list[WorldPulseCondition] = []
+        seen_biomes: set[str] = set()
+        for cond in pool:
+            if cond.biome_id not in seen_biomes:
+                picked.append(cond)
+                seen_biomes.add(cond.biome_id)
+                if len(picked) >= 2:
+                    break
+        self.active_pulses = picked
+
+    def _rotate_visiting_explorer(self, initial: bool = False) -> str | None:
+        """Rotate which overworld explorer (if any) is currently visiting The Pinecrest Inn."""
+        prev = self.visiting_explorer_handle
+        if initial:
+            # Start with one explorer visiting the inn so players immediately experience the living connection!
+            self.visiting_explorer_handle = self.rng.choice(VISITING_EXPLORER_POOL)
+        else:
+            choices: list[str | None] = list(VISITING_EXPLORER_POOL) + [None]
+            self.rng.shuffle(choices)
+            self.visiting_explorer_handle = next((c for c in choices if c != prev), None)
+        if self.visiting_explorer_handle != prev:
+            self.visitor_version += 1
+            if self.visiting_explorer_handle:
+                return f"{self.visiting_explorer_handle} hiked over to warm up at The Pinecrest Inn"
+        return None
+
+    def fishing_wait_multiplier(self, biome_id: str) -> float:
+        for p in self.active_pulses:
+            if p.biome_id == biome_id and p.effect_kind == "fish_fast":
+                return 0.72
+        return 1.0
+
+    def herb_shiny_bonus(self, biome_id: str) -> float:
+        for p in self.active_pulses:
+            if p.biome_id == biome_id and p.effect_kind == "herb_shiny":
+                return 0.12
+        return 0.0
+
+    def mining_chip_multiplier(self, biome_id: str) -> float:
+        for p in self.active_pulses:
+            if p.biome_id == biome_id and p.effect_kind == "mine_fast":
+                return 0.75
+        return 1.0
+
+    def bonus_copper_for_biome(self, biome_id: str) -> int:
+        for p in self.active_pulses:
+            if p.biome_id == biome_id and p.effect_kind == "bonus_copper":
+                return 4
+        return 0
+
+    def sample_relationship_gossip(self, rng: random.Random | None = None) -> str | None:
+        if not self.relationships:
+            return None
+        r = rng or self.rng
+        return r.choice(self.relationships).gossip_line
+
+    def sample_world_pulse_rumor(self, rng: random.Random | None = None) -> str | None:
+        if not self.active_pulses:
+            return None
+        r = rng or self.rng
+        return r.choice(self.active_pulses).rumor
+
+    def ensure_notices(self) -> None:
+        """Keep 3 live, state-driven notices posted on the Tavern Notice Board."""
+        active = [n for n in self.notices if not n.claimed]
+        existing_kinds = {n.kind for n in active}
+
+        if len(active) < 3 and "herb" not in existing_kinds and self.pantry.herbs <= self.pantry.fish:
+            active.append(
+                TavernNotice(
+                    notice_id=f"notice_herb_{len(self.world_events)}",
+                    author="Bramwell",
+                    title="Evening Tea Herbs",
+                    description="Gather 2 wild herbs anywhere to restock Bramwell's tea shelf.",
+                    kind="herb",
+                    target_biome=None,
+                    goal=2,
+                    reward_copper=35,
+                )
+            )
+            existing_kinds.add("herb")
+
+        if len(active) < 3 and "fish" not in existing_kinds:
+            active.append(
+                TavernNotice(
+                    notice_id=f"notice_fish_{len(self.world_events)}",
+                    author="Tomas",
+                    title="Fresh Catch for the Hearth",
+                    description="Catch 2 fish from any river or bay for tonight's stew pot.",
+                    kind="fish",
+                    target_biome=None,
+                    goal=2,
+                    reward_copper=40,
+                )
+            )
+            existing_kinds.add("fish")
+
+        if len(active) < 3 and "hunt" not in existing_kinds:
+            active.append(
+                TavernNotice(
+                    notice_id=f"notice_hunt_{len(self.world_events)}",
+                    author="Maren",
+                    title="Trail Safety Bounty",
+                    description="Defeat 2 aggressive monsters out in the wild or dungeons.",
+                    kind="hunt",
+                    target_biome=None,
+                    goal=2,
+                    reward_copper=55,
+                )
+            )
+            existing_kinds.add("hunt")
+
+        if len(active) < 3 and "mine" not in existing_kinds:
+            active.append(
+                TavernNotice(
+                    notice_id=f"notice_mine_{len(self.world_events)}",
+                    author="Doran",
+                    title="Lantern Ore Request",
+                    description="Mine 2 ore veins to help Doran finish his brass lantern.",
+                    kind="mine",
+                    target_biome=None,
+                    goal=2,
+                    reward_copper=45,
+                )
+            )
+        self.notices = active[:3]
+
+    def record_notice_progress(self, kind: str, biome_id: str | None = None, amount: int = 1) -> list[TavernNotice]:
+        """Advance matching active notices; returns any notices that just became ready to claim."""
+        newly_ready: list[TavernNotice] = []
+        for n in self.notices:
+            if n.claimed or n.is_complete or n.kind != kind:
+                continue
+            if n.target_biome and biome_id and n.target_biome != biome_id:
+                continue
+            n.progress = min(n.goal, n.progress + amount)
+            if n.is_complete:
+                newly_ready.append(n)
+        return newly_ready
+
+    def claim_notice(self, idx: int, currency: Currency) -> tuple[bool, str]:
+        """Claim a completed Notice Board bounty for copper and rotate in a fresh posting."""
+        if idx < 0 or idx >= len(self.notices):
+            return False, "No notice in that slot."
+        n = self.notices[idx]
+        if n.claimed:
+            return False, "Already claimed!"
+        if not n.is_complete:
+            return False, f"{n.title}: {n.progress}/{n.goal} complete — keep at it!"
+        n.claimed = True
+        currency.add(n.reward_copper)
+        self.record_event(f"You completed {n.author}'s notice '{n.title}' for {format_copper(n.reward_copper)}")
+        self.ensure_notices()
+        return True, f"Claimed +{format_copper(n.reward_copper)} for '{n.title}'!"
 
     def get_npc_state(self, npc_id: str, default_purse: int = 45) -> NPCMentalState:
         st = self.npc_states.get(npc_id)
@@ -294,6 +680,36 @@ class EmergenceManager:
                         ev = f"{challenger} went on a {streak}-win Poker Dice streak at the inn"
                         self.record_event(ev)
                         new_events.append(ev)
+
+        # 4. Advance one NPC's personal mini-arc every ~5 in-game hours
+        self._arc_hours_accum += dt_game_hours
+        if self._arc_hours_accum >= 5.0:
+            self._arc_hours_accum = 0.0
+            if self.mini_arcs:
+                arc = self.rng.choice(list(self.mini_arcs.values()))
+                completed, ev = arc.advance()
+                if completed and ev:
+                    self.record_event(ev)
+                    new_events.append(ev)
+
+        # 5. Rotate Regional World Pulse conditions every ~10 in-game hours
+        self._pulse_hours_accum += dt_game_hours
+        if self._pulse_hours_accum >= 10.0:
+            self._pulse_hours_accum = 0.0
+            self._roll_world_pulses()
+            if self.active_pulses:
+                ev = f"Regional shift: {self.active_pulses[0].rumor}"
+                self.record_event(ev)
+                new_events.append(ev)
+
+        # 6. Rotate traveling overworld explorer visiting The Pinecrest Inn every ~6 in-game hours
+        self._visitor_hours_accum += dt_game_hours
+        if self._visitor_hours_accum >= 6.0:
+            self._visitor_hours_accum = 0.0
+            ev = self._rotate_visiting_explorer(initial=False)
+            if ev:
+                self.record_event(ev)
+                new_events.append(ev)
 
         return new_events
 
@@ -412,6 +828,10 @@ class EmergenceManager:
             "npc_states": {k: v.to_dict() for k, v in self.npc_states.items()},
             "pantry": self.pantry.to_dict(),
             "records": self.records.to_dict(),
+            "arc_stages": {k: a.stage_idx for k, a in self.mini_arcs.items()},
+            "active_pulse_ids": [p.pulse_id for p in self.active_pulses],
+            "visiting_explorer_handle": self.visiting_explorer_handle,
+            "notices": [n.to_dict() for n in self.notices],
         }
 
     def load_dict(self, data: Any) -> None:
@@ -429,3 +849,26 @@ class EmergenceManager:
                     self.npc_states[st.npc_id] = st
         self.pantry = InnPantry.from_dict(data.get("pantry"))
         self.records = TavernRecords.from_dict(data.get("records"))
+
+        raw_arcs = data.get("arc_stages", {})
+        if isinstance(raw_arcs, dict):
+            for k, stg in raw_arcs.items():
+                if k in self.mini_arcs:
+                    self.mini_arcs[k].stage_idx = max(0, min(2, int(stg)))
+
+        raw_pulses = data.get("active_pulse_ids")
+        if isinstance(raw_pulses, list) and raw_pulses:
+            by_id = {p.pulse_id: p for p in WORLD_PULSE_CATALOG}
+            restored_p = [by_id[pid] for pid in raw_pulses if pid in by_id]
+            if restored_p:
+                self.active_pulses = restored_p[:2]
+
+        if "visiting_explorer_handle" in data:
+            vh = data.get("visiting_explorer_handle")
+            self.visiting_explorer_handle = str(vh) if vh in VISITING_EXPLORER_POOL else None
+            self.visitor_version += 1
+
+        raw_notices = data.get("notices")
+        if isinstance(raw_notices, list) and raw_notices:
+            self.notices = [TavernNotice.from_dict(n) for n in raw_notices if isinstance(n, dict)]
+        self.ensure_notices()

@@ -509,6 +509,7 @@ def gather_herb_node(
     node: HerbNode,
     profile: PlayerProfile,
     rng: random.Random | None = None,
+    shiny_bonus: float = 0.0,
 ) -> GatherResult:
     """Harvest `node`, award Herbalism XP, update Catch Book record, and start regrowth timer."""
     r = rng or random
@@ -518,7 +519,7 @@ def gather_herb_node(
 
     t = min(1.0, max(0.0, r.random() + stats["weight_bias"] * 0.45))
     weight_g = round(spec.min_g + (spec.max_g - spec.min_g) * t, 1)
-    is_shiny = r.random() < stats["shiny_chance"]
+    is_shiny = r.random() < min(0.65, stats["shiny_chance"] + max(0.0, shiny_bonus))
 
     rec = profile.get_record(spec.id)
     is_new_species, is_new_record = rec.record_catch(weight_g, is_shiny, node.biome)

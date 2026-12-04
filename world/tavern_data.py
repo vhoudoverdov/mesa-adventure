@@ -444,6 +444,7 @@ class TavernWorldData:
         self.no_vacancy_hours_remaining: float = 0.0
         self.occupancy_version: int = 0
         self.emergence: object | None = None
+        self._synced_visitor_version: int = -1
 
         self._build_rooms_and_doors()
         self._build_colliders()
@@ -951,6 +952,63 @@ class TavernWorldData:
 
         return x, z
 
+    def sync_visiting_explorer(self) -> None:
+        """Spawn or despawn a traveling overworld explorer visiting The Pinecrest Inn downstairs."""
+        em = self.emergence
+        if em is None:
+            return
+        ver = getattr(em, "visitor_version", 0)
+        if ver == self._synced_visitor_version:
+            return
+        self._synced_visitor_version = ver
+
+        # Remove any previous visitor NPC
+        self.npcs = [n for n in self.npcs if n.role != "visitor"]
+        handle = getattr(em, "visiting_explorer_handle", None)
+        if handle:
+            from assets.npcs.mmo_sim import WANDERER_ROSTER
+            from core.dialogue_grammar import _BIOME_PRETTY
+
+            prof = next((w for w in WANDERER_ROSTER if w.handle == handle), None)
+            if prof is not None:
+                # Keep ground-floor headcount <= 6 cleanly
+                g_patrons = [n for n in self.npcs if n.floor == 1 and n.role == "patron"]
+                if self.ground_floor_npc_count >= 6 and g_patrons:
+                    self.npcs.remove(g_patrons[-1])
+                b_pretty = _BIOME_PRETTY.get(prof.home_biome, prof.home_biome.title())
+                self.npcs.append(
+                    TavernNPC(
+                        npc_id=f"tavern_visitor_{prof.handle}",
+                        name=prof.handle,
+                        title=f"Visiting from {b_pretty}",
+                        role="visitor",
+                        floor=1,
+                        x=3.8,
+                        y=FLOOR1_Y,
+                        z=5.6,
+                        facing_deg=-135.0,
+                        cloak_rgb=prof.cloak_rgb,
+                        scarf_rgb=prof.scarf_rgb,
+                        hat_rgb=prof.hat_rgb,
+                        skin_rgb=(242, 202, 168),
+                        dialogue_lines=(
+                            f"Just hiked over from {b_pretty} to warm up by Bramwell's fire!",
+                            f"Heading back out toward {b_pretty} once I finish my cider.",
+                        ),
+                        gender=prof.gender,
+                        hair_rgb=prof.hair_rgb,
+                        grammar_key="tavern_visitor",
+                        next_chatter_at=4.5,
+                    )
+                )
+        self.occupancy_version += 1
+
+    def is_near_notice_board(self, px: float, py: float, pz: float) -> bool:
+        """True when on the ground floor standing near the Tavern Notice Board at (4.6, 9.35)."""
+        if py > 1.8:
+            return False
+        return math.hypot(px - 4.6, pz - 8.6) <= 2.35
+
     def is_near_exit(self, px: float, py: float, pz: float) -> bool:
         if py > 1.8:
             return False
@@ -1049,6 +1107,8 @@ class TavernWorldData:
             line = f"Busy night! Every room upstairs is taken—check back in about {hrs}h!"
         else:
             em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+            if npc.role == "visitor":
+                em_ctx["home_biome"] = npc.title.replace("Visiting from ", "")
             line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
         npc.chat_text = line
         npc.chat_until = sim_time + 5.8
@@ -1074,6 +1134,7 @@ class TavernWorldData:
     def update(self, dt: float, sim_time: float, px: float, py: float, pz: float) -> list[tuple[TavernNPC, str]]:
         """Tick door swing animations, gentle patron strolling, and ambient tavern chatter."""
         dt = min(dt, 0.05)
+        self.sync_visiting_explorer()
         spoken: list[tuple[TavernNPC, str]] = []
 
         # Smoothly animate doors swinging open/closed
@@ -1127,6 +1188,8 @@ class TavernWorldData:
                         if door is None or not door.is_open:
                             continue
                     em_ctx, em_tpls = build_emergence_context(self.emergence, npc.npc_id, rng=self.rng)
+                    if npc.role == "visitor":
+                        em_ctx["home_biome"] = npc.title.replace("Visiting from ", "")
                     line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
                     npc.chat_text = line
                     npc.chat_until = sim_time + 4.8

@@ -176,6 +176,18 @@ class WandererVisual:
 
     def update(self, time_s: float, sim_elapsed: float, show_ui: bool) -> None:
         sp = self.sp
+        if getattr(sp, "in_tavern", False):
+            self.root.enabled = False
+            self.shadow.enabled = False
+            self.fish_root.enabled = False
+            self.name_bg.enabled = False
+            self.name_text.enabled = False
+            self.bubble_bg.enabled = False
+            self.bubble_text.enabled = False
+            return
+        if not self.root.enabled:
+            self.root.enabled = True
+            self.shadow.enabled = True
         self.root.position = (sp.x, sp.y, sp.z)
         self.root.rotation_y = sp.facing_deg
 

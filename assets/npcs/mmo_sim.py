@@ -400,6 +400,7 @@ class SimulatedPlayer:
     speech_until: float = 0.0
     greet_cooldown: float = 0.0
     chat_cooldown: float = 4.0
+    in_tavern: bool = False
 
 
 class MMOSimulator:
@@ -627,7 +628,11 @@ class MMOSimulator:
         dt = min(dt, 0.05)
         self.elapsed += dt
 
+        visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
         for sp in self.players:
+            sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle)
+            if sp.in_tavern:
+                continue
             sp.state_timer += dt
             sp.greet_cooldown = max(0.0, sp.greet_cooldown - dt)
             sp.chat_cooldown = max(0.0, sp.chat_cooldown - dt)

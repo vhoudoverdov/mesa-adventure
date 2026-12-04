@@ -166,6 +166,13 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "there's always something hidden nearby",
         "it beats sitting indoors",
     ),
+    "home_biome": (
+        "Coral Cove",
+        "Dwarven Mountains",
+        "Lantern Fen",
+        "Emerald Valley",
+        "Red-Rock Mesa",
+    ),
     "room_praise": (
         "best feather mattress north of Red-Rock Mesa",
         "the hearth downstairs warms the whole second floor",
@@ -239,6 +246,16 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "The laughter from #tavern_game# downstairs drifts right up through the floorboards!",
         "Careful shutting the door behind you—keeps the draft out while I sort my #herb#.",
         "Spent #price# on #a:trade_item# in #biome# and still had coin for a room!",
+    ),
+    "tavern_visitor": (
+        "Just hiked in from #home_biome# for #tavern_drink# and a warm fire!",
+        "Nice to take a break from #home_biome# and see everyone at The Pinecrest Inn.",
+        "Heading back out toward #home_biome# once I finish this mug of #tavern_drink#.",
+        "Brought back a few stories from #home_biome#—check the Notice Board if you want work!",
+        "Traded #a:trade_item# from #home_biome# for #price# and #tavern_food#!",
+        "You should see #home_biome# #time_phrase#—spotted #a:fish# and fresh #herb# along the way!",
+        "Thought I'd try my hand at #tavern_game# before heading back to #home_biome#.",
+        "Bramwell poured me #tavern_drink# the moment I walked in from #home_biome#.",
     ),
     "overworld_idle": (
         "#cap:travel_vibe# here in #biome_name#!",
@@ -353,7 +370,40 @@ def build_emergence_context(
             reactive.append("Did you hear? #recent_rumor#!")
             reactive.append("Word going around is that #recent_rumor#.")
 
+    # 1. NPC-to-NPC social gossip (friendships, rivalries, partnerships)
+    gossip_fn = getattr(emergence, "sample_relationship_gossip", None)
+    if callable(gossip_fn):
+        gossip = gossip_fn(rng=rng)
+        if gossip:
+            ctx["social_gossip"] = gossip
+            reactive.append("Between us, #social_gossip#.")
+            reactive.append("Ha—heard #social_gossip#!")
+
+    # 2. Active Regional World Pulse conditions (actionable tips!)
+    pulse_fn = getattr(emergence, "sample_world_pulse_rumor", None)
+    if callable(pulse_fn):
+        pulse_r = pulse_fn(rng=rng)
+        if pulse_r:
+            ctx["world_pulse"] = pulse_r
+            reactive.append("Heads up—travelers say #world_pulse#!")
+            reactive.append("If you're heading out soon, #world_pulse#.")
+
     if npc_id:
+        # 3. NPC Personal Mini-Arc current stage
+        mini_arcs = getattr(emergence, "mini_arcs", None)
+        if isinstance(mini_arcs, dict):
+            # Match exact npc_id or prefix (for upstairs guests like tavern_guest_vesper_102)
+            arc = mini_arcs.get(npc_id)
+            if arc is None:
+                for ak, av in mini_arcs.items():
+                    if npc_id.startswith(ak):
+                        arc = av
+                        break
+            if arc is not None:
+                ctx["mini_arc"] = arc.current_line
+                reactive.append("#mini_arc#")
+                reactive.append("#mini_arc#")
+
         get_st = getattr(emergence, "get_npc_state", None)
         if callable(get_st):
             st = get_st(npc_id)
