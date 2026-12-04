@@ -1,0 +1,347 @@
+"""Lightweight Tracery-style recursive context-free grammar (CFG) engine for fresh NPC dialogue.
+
+Expands nested `#slot#` templates on the fly using live game-world vocabularies pulled
+directly from `FISH_CATALOG`, `MINERAL_CATALOG`, `HERB_CATALOG`, `BIOME_DISPLAY_NAMES`,
+and `core.currency.format_copper` — producing thousands of lore-accurate, never-stale
+lines for both Tavern NPCs and Overworld Explorers with zero external dependencies.
+
+Supported token modifiers:
+  - `#slot#`      -> recursively expand `slot`
+  - `#a:slot#`    -> prepend grammatical `"a "` or `"an "` to the expanded `slot`
+  - `#cap:slot#`  -> capitalize the first character of the expanded `slot`
+  - `#price#`     -> dynamic copper/silver price (e.g. `14c`, `48c`, `1s 25c`)
+  - `#big_price#` -> larger silver/gold trade price (e.g. `2s 40c`, `6s 15c`)
+"""
+from __future__ import annotations
+
+import random
+import re
+from typing import Mapping, Sequence
+
+from core.currency import format_copper
+
+
+_TOKEN_RE = re.compile(r"#([a-zA-Z0-9_:]+)#")
+
+_BIOME_PRETTY: dict[str, str] = {
+    "mesa": "Red-Rock Mesa",
+    "prairie": "Golden Prairie",
+    "valley": "Emerald Valley",
+    "alpine": "Alpine Peaks",
+    "taiga": "Boreal Taiga",
+    "dwarven": "Dwarven Mountains",
+    "fen": "Lantern Fen",
+    "badlands": "Petrified Badlands",
+    "coast": "Coral Cove",
+    "hollow": "Mushroom Hollow",
+    "caldera": "Obsidian Caldera",
+}
+
+_WORLD_VOCAB_CACHE: dict[str, tuple[str, ...]] | None = None
+_BIOME_FISH_CACHE: dict[str, tuple[str, ...]] | None = None
+_BIOME_MINERAL_CACHE: dict[str, tuple[str, ...]] | None = None
+_BIOME_HERB_CACHE: dict[str, tuple[str, ...]] | None = None
+
+
+def _ensure_world_vocab() -> None:
+    """Lazy-load live fish, mineral, and herb names once from the game catalogs."""
+    global _WORLD_VOCAB_CACHE, _BIOME_FISH_CACHE, _BIOME_MINERAL_CACHE, _BIOME_HERB_CACHE
+    if _WORLD_VOCAB_CACHE is not None:
+        return
+
+    from assets.professions.fishing import FISH_CATALOG
+    from assets.professions.herbalism import HERB_CATALOG
+    from assets.professions.mining import MINERAL_CATALOG
+
+    all_fish = tuple(sp.name for sp in FISH_CATALOG)
+    all_minerals = tuple(m.name for m in MINERAL_CATALOG)
+    all_herbs = tuple(h.name for h in HERB_CATALOG)
+
+    by_fish: dict[str, list[str]] = {}
+    for sp in FISH_CATALOG:
+        by_fish.setdefault(sp.biome, []).append(sp.name)
+    by_min: dict[str, list[str]] = {}
+    for m in MINERAL_CATALOG:
+        by_min.setdefault(m.biome, []).append(m.name)
+    by_herb: dict[str, list[str]] = {}
+    for h in HERB_CATALOG:
+        by_herb.setdefault(h.biome, []).append(h.name)
+
+    _BIOME_FISH_CACHE = {k: tuple(v) for k, v in by_fish.items()}
+    _BIOME_MINERAL_CACHE = {k: tuple(v) for k, v in by_min.items()}
+    _BIOME_HERB_CACHE = {k: tuple(v) for k, v in by_herb.items()}
+    _WORLD_VOCAB_CACHE = {
+        "fish": all_fish,
+        "mineral": all_minerals,
+        "herb": all_herbs,
+        "biome": tuple(_BIOME_PRETTY.values()),
+    }
+
+
+def _with_indefinite_article(phrase: str) -> str:
+    s = phrase.strip()
+    if not s:
+        return s
+    first = s[0].lower()
+    article = "an" if first in "aeiou" else "a"
+    return f"{article} {s}"
+
+
+# ---------------------------------------------------------------------------
+# Shared Lore & Tavern Vocabulary Rules
+# ---------------------------------------------------------------------------
+
+BASE_RULES: dict[str, tuple[str, ...]] = {
+    "dungeon": (
+        "Sunken Sun Tomb",
+        "Echoing Caverns",
+        "Ancient Tech Vault",
+        "Shattered Keep",
+        "Smuggler's Grotto",
+        "Sporecap Sanctum",
+    ),
+    "monster": (
+        "Ogres",
+        "armored Orcs",
+        "packs of Goblins",
+        "sword-wielding Pirates",
+        "shambling Zombies",
+        "rattle-boned Skeletons",
+        "Red Salamanders",
+        "trident-toting Badgers",
+        "spore-slinging Mushroom Folk",
+    ),
+    "tavern_drink": (
+        "pine-spiced cider",
+        "hot spiced mead",
+        "dark dwarven stout",
+        "honey-ginger ale",
+        "steaming herbal tea",
+        "roasted barley brew",
+    ),
+    "tavern_food": (
+        "hot venison stew",
+        "a crusty sourdough loaf",
+        "aged valley cheese",
+        "smoked trout jerky",
+        "hearth-baked meat pie",
+        "buttered root vegetables",
+    ),
+    "trade_item": (
+        "wheel of valley cheese",
+        "bundle of #herb#",
+        "chunk of #mineral#",
+        "freshly salted #fish#",
+        "iron storm lantern",
+        "coil of climbing rope",
+        "brass pocket compass",
+        "wool-lined travel cloak",
+        "waxed map scroll",
+        "hand-carved dice cup",
+    ),
+    "time_phrase": (
+        "at golden dawn",
+        "just before sunset",
+        "under starlight",
+        "around high noon",
+        "at twilight",
+        "earlier today",
+    ),
+    "rumor_action": (
+        "prowling the entrance",
+        "guarding the old stonework",
+        "ambushing careless scouts",
+        "hoarding piles of copper",
+        "stirring up trouble",
+    ),
+    "tavern_game": (
+        "Poker Dice by the hearth",
+        "a round of darts under the stairs",
+        "friendly copper wagers",
+    ),
+    "travel_vibe": (
+        "the view is unbeatable",
+        "the breeze feels amazing",
+        "it's peaceful out here",
+        "there's always something hidden nearby",
+        "it beats sitting indoors",
+    ),
+    "room_praise": (
+        "best feather mattress north of Red-Rock Mesa",
+        "the hearth downstairs warms the whole second floor",
+        "quietest sleep I've had all week",
+        "bigger on the inside than it looks from the road",
+        "Bramwell keeps these rooms spotless",
+    ),
+}
+
+# ---------------------------------------------------------------------------
+# Role-Specific Dialogue Grammars (Tavern + Overworld)
+# ---------------------------------------------------------------------------
+
+ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
+    "tavern_innkeeper": (
+        "Welcome to The Pinecrest Inn! Pull up a stool for #tavern_drink# and #tavern_food#.",
+        "Fresh #tavern_food# on the hearth and #tavern_drink# on tap tonight!",
+        "Try #tavern_game# if you've got a few spare copper jingling in your purse.",
+        "Folks trek all the way from #biome# just for #tavern_drink# and a warm bed.",
+        "Heard #monster# are #rumor_action# near #dungeon#—stay sharp out there.",
+        "Need a dry bed? Ask me about rooms—or buy a permanent room with a stash chest for 10g!",
+        "Just traded #price# for #a:trade_item# from a caravan passing through #biome#.",
+        "Leave your boots by the fire, friend—no #monster# ever cross this threshold.",
+    ),
+    "tavern_scout": (
+        "Hiked all the way back from #biome# #time_phrase#—this hearth feels like heaven.",
+        "Spotted #monster# #rumor_action# outside #dungeon#!",
+        "If you're heading toward #biome#, pack #a:trade_item# and watch the ridgeline.",
+        "Nothing beats #tavern_drink# after scouting #biome# all day.",
+        "Paid #price# for #a:trade_item# before the trail got steep.",
+        "Always down for #tavern_game# once my boots dry out.",
+    ),
+    "tavern_tinker": (
+        "Traded #price# for #a:trade_item# out in #biome#!",
+        "Found a gleaming vein of #mineral# near #biome# #time_phrase#.",
+        "If you delve into #dungeon#, bring a sharp blade and spare #mineral# rivets.",
+        "Solid timber work in this inn—bet a dwarf from #biome# helped lay these beams.",
+        "One more mug of #tavern_drink# and I'm heading back to #biome#.",
+        "Sold #a:trade_item# for #big_price#—drinks are almost on me!",
+    ),
+    "tavern_bard": (
+        "I'm composing a ballad about #monster# haunting #dungeon#!",
+        "Have you ever seen #biome# #time_phrase#? Pure magic.",
+        "Every traveler who walks in from #biome# brings a brand-new verse.",
+        "Someone wagered #price# at #tavern_game# and nearly brought the house down!",
+        "A mug of #tavern_drink# keeps the voice warm for the midnight chorus.",
+        "Wrote a whole stanza about someone catching #a:fish# #time_phrase#.",
+    ),
+    "tavern_angler": (
+        "Swear I hooked #a:fish# near #biome# #time_phrase#!",
+        "Nearly landed a shiny #fish#, but it thrashed free right at the bank!",
+        "Nothing beats drying your waders by the fire with #tavern_drink#.",
+        "Traded #a:fish# for #price# on my way up from #biome#.",
+        "If you're patient out in #biome#, #a:fish# is worth every minute of the wait.",
+        "Clearing #monster# away from the water earned me enough copper for #tavern_food#.",
+    ),
+    "tavern_forager": (
+        "Gathered fresh #herb# along the ridge in #biome# #time_phrase#!",
+        "Bramwell paid me #price# for a fresh bundle of #herb# for his #tavern_drink#.",
+        "You won't find finer #herb# anywhere outside #biome#.",
+        "A quiet tavern corner with #tavern_food# is the best place to sort a full satchel.",
+        "Saw #monster# near #dungeon# while searching for rare #herb#—turned right around!",
+        "Swapped #a:trade_item# for some dried #herb# from #biome#.",
+    ),
+    "tavern_guest": (
+        "Oh! Thought you were Bramwell bringing #tavern_drink#!",
+        "Come in, come in—just unpacking #a:trade_item# I picked up in #biome#.",
+        "Honestly, #room_praise#.",
+        "Heading out toward #biome# #time_phrase#—needed a real roof tonight.",
+        "Don't mind my trunk—just notes on #dungeon# and #price# in loose coin.",
+        "The laughter from #tavern_game# downstairs drifts right up through the floorboards!",
+        "Careful shutting the door behind you—keeps the draft out while I sort my #herb#.",
+        "Spent #price# on #a:trade_item# in #biome# and still had coin for a room!",
+    ),
+    "overworld_idle": (
+        "#cap:travel_vibe# here in #biome_name#!",
+        "heard #local_fish# loves biting #time_phrase# around #biome_name#",
+        "spotted a rich vein of #local_mineral# not far from here!",
+        "looking for fresh #local_herb# along the trails in #biome_name#",
+        "traded #price# for #a:trade_item# back at The Pinecrest Inn",
+        "might head over to #biome# #time_phrase# to explore",
+        "watch out—heard #monster# are #rumor_action# near #dungeon#",
+        "nothing beats #tavern_drink# at The Pinecrest Inn after roaming #biome_name#",
+        "anyone caught a shiny #local_fish# yet?",
+        "almost tripped over #a:local_mineral# seam earlier!",
+    ),
+}
+
+
+def expand_grammar(
+    template: str,
+    rng: random.Random | None = None,
+    context: Mapping[str, str | Sequence[str]] | None = None,
+    extra_rules: Mapping[str, Sequence[str]] | None = None,
+    _depth: int = 0,
+) -> str:
+    """Recursively expand `#slot#`, `#a:slot#`, `#cap:slot#`, and `#price#` tokens."""
+    if _depth > 8:
+        return template
+
+    _ensure_world_vocab()
+    r = rng or random
+
+    def _replace(match: re.Match[str]) -> str:
+        raw_key = match.group(1)
+        modifier = ""
+        key = raw_key
+        if ":" in raw_key:
+            modifier, key = raw_key.split(":", 1)
+
+        val: str
+        if key == "price":
+            val = format_copper(r.randint(8, 165))
+        elif key == "big_price":
+            val = format_copper(r.randint(180, 680))
+        elif context and key in context:
+            cval = context[key]
+            val = cval if isinstance(cval, str) else r.choice(list(cval))
+        elif extra_rules and key in extra_rules:
+            val = r.choice(list(extra_rules[key]))
+        elif key in BASE_RULES:
+            val = r.choice(BASE_RULES[key])
+        elif _WORLD_VOCAB_CACHE and key in _WORLD_VOCAB_CACHE:
+            val = r.choice(_WORLD_VOCAB_CACHE[key])
+        else:
+            return match.group(0)
+
+        # Recursively expand any nested `#...#` tokens inside the chosen production
+        if "#" in val:
+            val = expand_grammar(val, rng=r, context=context, extra_rules=extra_rules, _depth=_depth + 1)
+
+        if modifier == "a":
+            val = _with_indefinite_article(val)
+        elif modifier == "cap" and val:
+            val = val[0].upper() + val[1:]
+        return val
+
+    return _TOKEN_RE.sub(_replace, template)
+
+
+def build_biome_context(biome_id: str) -> dict[str, str | tuple[str, ...]]:
+    """Build live biome-local vocabulary slots (`biome_name`, `local_fish`, `local_mineral`, `local_herb`)."""
+    _ensure_world_vocab()
+    assert _WORLD_VOCAB_CACHE is not None
+    assert _BIOME_FISH_CACHE is not None
+    assert _BIOME_MINERAL_CACHE is not None
+    assert _BIOME_HERB_CACHE is not None
+    return {
+        "biome_name": _BIOME_PRETTY.get(biome_id, biome_id.title()),
+        "local_fish": _BIOME_FISH_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["fish"],
+        "local_mineral": _BIOME_MINERAL_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["mineral"],
+        "local_herb": _BIOME_HERB_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["herb"],
+    }
+
+
+def generate_dialogue(
+    grammar_key: str,
+    rng: random.Random | None = None,
+    context: Mapping[str, str | Sequence[str]] | None = None,
+    recent: Sequence[str] | None = None,
+    extra_templates: Sequence[str] | None = None,
+) -> str:
+    """Generate a fresh, non-repetitive line from `grammar_key` (avoiding `recent` lines)."""
+    r = rng or random
+    pool = list(ROLE_GRAMMARS.get(grammar_key, ()))
+    if extra_templates:
+        pool.extend(extra_templates)
+    if not pool:
+        return "Warm fire tonight, eh?"
+
+    recent_set = set(recent or ())
+    best = ""
+    for _ in range(8):
+        tpl = r.choice(pool)
+        cand = expand_grammar(tpl, rng=r, context=context)
+        best = cand
+        if cand not in recent_set:
+            return cand
+    return best

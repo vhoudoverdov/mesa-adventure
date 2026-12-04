@@ -2060,6 +2060,45 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertGreater(mine_fails, 0)
         self.assertGreater(mine_wins, 0)
 
+    def test_procedural_dialogue_grammar_tavern_and_overworld(self) -> None:
+        from core.dialogue_grammar import (
+            ROLE_GRAMMARS,
+            build_biome_context,
+            expand_grammar,
+            generate_dialogue,
+        )
+        from world.tavern_data import TavernWorldData
+
+        rng = random.Random(77)
+
+        # 1. Grammar modifiers (#a:, #cap:, #price#, recursive nested tokens)
+        s1 = expand_grammar("Traded #price# for #a:trade_item# out in #biome#!", rng=rng)
+        self.assertNotIn("#", s1)
+        self.assertIn("Traded ", s1)
+        self.assertIn(" out in ", s1)
+        self.assertEqual(expand_grammar("#a:item#", context={"item": "iron lantern"}), "an iron lantern")
+        self.assertEqual(expand_grammar("#a:item#", context={"item": "wheel of cheese"}), "a wheel of cheese")
+
+        # 2. Every role grammar expands cleanly with zero leftover '#' tokens and high variety
+        for role_key in ROLE_GRAMMARS:
+            ctx = build_biome_context("valley") if role_key == "overworld_idle" else None
+            seen: list[str] = []
+            for _ in range(18):
+                line = generate_dialogue(role_key, rng=rng, context=ctx, recent=seen[-6:])
+                self.assertNotIn("#", line, f"Unexpanded token in {role_key}: {line}")
+                self.assertTrue(len(line) > 10)
+                if seen:
+                    self.assertNotEqual(line, seen[-1])
+                seen.append(line)
+            self.assertGreaterEqual(len(set(seen)), 10, f"Low variety for {role_key}")
+
+        # 3. Tavern NPCs produce fresh procedural lines through talk_to_npc
+        tav = TavernWorldData(seed=19)
+        inn = next(n for n in tav.npcs if n.role == "innkeeper")
+        inn_lines = [tav.talk_to_npc(inn, 6.5, 0.0, sim_time=float(i * 10)) for i in range(12)]
+        self.assertTrue(all("#" not in ln for ln in inn_lines))
+        self.assertGreaterEqual(len(set(inn_lines)), 8)
+
 
 if __name__ == "__main__":
     unittest.main()
