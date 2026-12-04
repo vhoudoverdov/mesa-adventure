@@ -24,8 +24,9 @@ DARTBOARD_X = -11.90
 DARTBOARD_Y = 1.68
 DARTBOARD_Z = 7.80
 
-# First-person standing camera at the oche throw line looking West straight down the darts corridor
-OCHE_CAM_POS = Vec3(-8.25, 1.68, DARTBOARD_Z)
+# First-person standing camera just west of the stone fireplace (x = -4.20, z = 7.80)
+# looking straight West down the under-stairs Darts Corridor at the far-left wall dartboard
+OCHE_CAM_POS = Vec3(-4.20, 1.68, DARTBOARD_Z)
 OCHE_CAM_LOOK = Vec3(DARTBOARD_X, DARTBOARD_Y, DARTBOARD_Z)
 
 
@@ -175,9 +176,9 @@ class TavernDartsVisuals:
         box((bx + 0.04, by + 0.04, bz - 1.08), (0.06, 0.92, 0.62), wood_mid)
         box((bx + 0.06, by + 0.04, bz - 1.08), (0.04, 0.78, 0.48), (34, 42, 38))
 
-        # 5. Floor runner & wooden oche throw-line marking the Darts Corridor!
-        box((-9.8, 0.025, bz), (4.2, 0.02, 1.48), (82, 34, 34))
-        box((-8.25, 0.045, bz), (0.14, 0.04, 1.56), brass)
+        # 5. Floor runner & brass oche throw-line marking the Darts Corridor!
+        box((-8.05, 0.025, bz), (7.6, 0.02, 1.48), (82, 34, 34))
+        box((OCHE_CAM_POS.x, 0.045, OCHE_CAM_POS.z), (0.14, 0.04, 1.56), brass)
 
     def set_active(self, active: bool) -> None:
         self.ui_root.enabled = active
@@ -192,7 +193,7 @@ class TavernDartsVisuals:
         """Smoothly glide into the first-person oche view looking straight down the Darts Corridor."""
         self._cam_blend = min(1.0, self._cam_blend + min(dt, 0.05) * 6.5)
         k = 1.0 - (1.0 - self._cam_blend) ** 3
-        camera.fov = 54
+        camera.fov = 50
         if self._cam_blend < 0.99:
             camera.position = camera.position + (OCHE_CAM_POS - camera.position) * max(0.22, k)
         else:
@@ -243,13 +244,13 @@ class TavernDartsVisuals:
             elif i == len(session.throws) and session.state == TavernDartsSession.FLYING and session.pending_throw is not None:
                 res = session.pending_throw
                 t = min(1.0, session.flight_timer / max(0.01, session.FLIGHT_DURATION))
-                start = Vec3(OCHE_CAM_POS.x - 0.35, OCHE_CAM_POS.y - 0.14, OCHE_CAM_POS.z + 0.12)
+                start = Vec3(OCHE_CAM_POS.x - 0.38, OCHE_CAM_POS.y - 0.14, OCHE_CAM_POS.z + 0.12)
                 end = Vec3(
                     board_face_x + 0.08,
                     DARTBOARD_Y + res.v * BOARD_RADIUS,
                     DARTBOARD_Z + res.u * BOARD_RADIUS,
                 )
-                arc_y = math.sin(t * math.pi) * 0.22
+                arc_y = math.sin(t * math.pi) * 0.28
                 d3.root.enabled = True
                 d3.root.position = Vec3(
                     start.x + (end.x - start.x) * t,

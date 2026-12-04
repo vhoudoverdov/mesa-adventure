@@ -481,7 +481,7 @@ def find_nearby_herb(
     px: float,
     pz: float,
     nodes: list[HerbNode],
-    max_dist: float = 2.6,
+    max_dist: float = 1.75,
     include_depleted: bool = False,
 ) -> HerbNode | None:
     best: HerbNode | None = None

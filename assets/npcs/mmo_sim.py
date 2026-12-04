@@ -14,7 +14,10 @@ from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_targ
 from world.overworld_data import (
     ALPINE_CENTER,
     BIOME_DISPLAY_NAMES,
+    COAST_CENTER,
     DWARVEN_CENTER,
+    FEN_CENTER,
+    HOLLOW_CENTER,
     PRAIRIE_CENTER,
     TAIGA_CENTER,
     VALLEY_CENTER,
@@ -46,6 +49,8 @@ class WandererProfile:
     waypoints: tuple[tuple[float, float], ...]
     fishing_spot: tuple[float, float, float] | None = None  # (x, z, facing_deg)
     personality: str = "chill"  # "chill" | "hype" | "zen"
+    gender: str = "male"  # "male" | "female"
+    hair_rgb: tuple[int, int, int] = (78, 54, 38)
 
 
 _VX, _VZ = VALLEY_CENTER
@@ -53,6 +58,9 @@ _AX, _AZ = ALPINE_CENTER
 _TX, _TZ = TAIGA_CENTER
 _PX, _PZ = PRAIRIE_CENTER
 _DX, _DZ = DWARVEN_CENTER
+_FX, _FZ = FEN_CENTER
+_CX, _CZ = COAST_CENTER
+_HX, _HZ = HOLLOW_CENTER
 
 WANDERER_ROSTER: tuple[WandererProfile, ...] = (
     # --- Red-Rock Mesa Canyon (2 explorers) ---
@@ -105,6 +113,8 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         role="roamer",
         waypoints=((_PX + 8.0, _PZ + 5.0), (_PX + 12.5, _PZ - 2.0), (_PX + 4.0, _PZ - 8.5), (_PX - 6.0, _PZ + 6.5)),
         personality="chill",
+        gender="female",
+        hair_rgb=(176, 118, 54),
     ),
     # --- Emerald Pine Valley (2 explorers) ---
     WandererProfile(
@@ -132,6 +142,8 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         waypoints=((_VX + 2.8, _VZ - 4.6), (_VX + 3.4, _VZ - 2.8)),
         fishing_spot=(_VX + 2.2, _VZ - 4.2, -68.0),
         personality="hype",
+        gender="female",
+        hair_rgb=(54, 42, 68),
     ),
     # --- Alpine Snow Peaks (2 explorers) ---
     WandererProfile(
@@ -158,6 +170,8 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         role="roamer",
         waypoints=((_AX - 2.5, _AZ - 5.5), (_AX + 1.4, _AZ + 0.8), (_AX + 2.4, _AZ + 3.0), (_AX - 1.8, _AZ + 2.6)),
         personality="zen",
+        gender="female",
+        hair_rgb=(218, 224, 238),
     ),
     # --- Boreal Taiga (2 explorers around Frostpine Creek & Trapper's Camp) ---
     WandererProfile(
@@ -171,6 +185,8 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         role="roamer",
         waypoints=((_TX - 4.5, _TZ - 3.0), (_TX - 1.5, _TZ + 2.5), (_TX - 6.0, _TZ + 5.0), (_TX - 8.0, _TZ - 2.0)),
         personality="chill",
+        gender="female",
+        hair_rgb=(132, 64, 48),
     ),
     WandererProfile(
         handle="taiga_tor",
@@ -196,6 +212,52 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         role="roamer",
         waypoints=((_DX + 2.5, _DZ + 4.5), (_DX + 8.5, _DZ - 2.5), (_DX + 1.0, _DZ - 5.5), (_DX - 4.5, _DZ + 1.5)),
         personality="hype",
+        gender="male",
+    ),
+    # --- Coral Cove (female explorer strolling the sunlit beach & lighthouse) ---
+    WandererProfile(
+        handle="coral_claire",
+        home_biome="coast",
+        fishing_level=7,
+        cloak_rgb=(54, 186, 198),
+        scarf_rgb=(248, 126, 102),
+        pack_rgb=(196, 148, 88),
+        hat_rgb=(228, 196, 128),
+        role="roamer",
+        waypoints=((_CX - 3.5, _CZ + 8.0), (_CX + 1.5, _CZ + 6.5), (_CX - 6.5, _CZ + 4.0), (_CX - 2.0, _CZ + 10.5)),
+        personality="chill",
+        gender="female",
+        hair_rgb=(224, 174, 82),
+    ),
+    # --- Lantern Fen (female explorer wandering the glowing cypress boardwalk) ---
+    WandererProfile(
+        handle="fen_fiona",
+        home_biome="fen",
+        fishing_level=5,
+        cloak_rgb=(66, 146, 108),
+        scarf_rgb=(248, 196, 78),
+        pack_rgb=(114, 78, 52),
+        hat_rgb=(74, 96, 78),
+        role="roamer",
+        waypoints=((_FX - 4.0, _FZ - 0.2), (_FX + 4.0, _FZ + 0.2), (_FX + 1.5, _FZ - 0.1), (_FX - 2.5, _FZ + 0.1)),
+        personality="zen",
+        gender="female",
+        hair_rgb=(162, 74, 46),
+    ),
+    # --- Mushroom Hollow (female explorer studying the bioluminescent caps) ---
+    WandererProfile(
+        handle="spore_sylvie",
+        home_biome="hollow",
+        fishing_level=6,
+        cloak_rgb=(138, 86, 188),
+        scarf_rgb=(96, 238, 224),
+        pack_rgb=(146, 98, 66),
+        hat_rgb=(196, 102, 54),
+        role="roamer",
+        waypoints=((_HX - 6.0, _HZ + 6.5), (_HX - 2.0, _HZ + 10.0), (_HX + 4.5, _HZ + 7.5), (_HX - 4.5, _HZ + 2.5)),
+        personality="hype",
+        gender="female",
+        hair_rgb=(62, 48, 84),
     ),
 )
 
@@ -241,6 +303,24 @@ _IDLE_LINES = {
         "heard zombie dwarves down in the caverns...",
         "the dwarven miners are super chill",
         "loaded minecarts everywhere out here",
+    ],
+    "coast": [
+        "the turquoise water at coral cove is unreal!",
+        "watched the little beach crabs scuttling past the pier",
+        "heard pirates holed up in a sea cave west of the beach...",
+        "best lighthouse sunset in the whole world",
+    ],
+    "fen": [
+        "these marsh lanterns look magical at twilight",
+        "spotted a bright red salamander near the cypress roots!",
+        "fireflies everywhere over the boardwalk tonight",
+        "mind your step off the planks—boggy out here!",
+    ],
+    "hollow": [
+        "the glowing mushrooms here light up the whole steppe!",
+        "giant orange mushroom dungeon over to the southeast!",
+        "careful poking the roaming mushroom folk—they shoot spores!",
+        "twilight glow moths are so pretty",
     ],
 }
 

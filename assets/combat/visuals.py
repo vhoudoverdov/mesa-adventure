@@ -222,6 +222,11 @@ class CombatVisualManager:
     def set_ui_visible(self, vis: bool) -> None:
         _set_enabled(self.ui_root, vis)
 
+    def set_sword_visible(self, vis: bool) -> None:
+        _set_enabled(self.sword_pivot, vis)
+        if not vis:
+            _set_enabled(self.slash_arc, False)
+
     def set_world_visible(self, vis: bool) -> None:
         """Toggle all 3D combat visuals, including the camera-parented first-person weapon."""
         _set_enabled(self.world_root, vis)

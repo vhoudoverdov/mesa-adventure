@@ -568,7 +568,7 @@ def find_nearby_deposit(
     px: float,
     pz: float,
     deposits: list[OreDeposit],
-    max_dist: float = 3.1,
+    max_dist: float = 2.0,
     include_depleted: bool = False,
 ) -> OreDeposit | None:
     """Return the closest interactable ore deposit within `max_dist` of the explorer."""
@@ -634,9 +634,9 @@ class MiningSession:
         profile: PlayerProfile,
         rng: random.Random | None = None,
     ) -> tuple[bool, str]:
-        dep = find_nearby_deposit(px, pz, deposits, max_dist=3.1, include_depleted=False)
+        dep = find_nearby_deposit(px, pz, deposits, max_dist=2.0, include_depleted=False)
         if dep is None:
-            depleted_near = find_nearby_deposit(px, pz, deposits, max_dist=3.1, include_depleted=True)
+            depleted_near = find_nearby_deposit(px, pz, deposits, max_dist=2.0, include_depleted=True)
             if depleted_near is not None:
                 rem = int(math.ceil(depleted_near.depleted_remaining))
                 return False, f"{depleted_near.label} is reforming ({rem}s remaining)..."
@@ -654,25 +654,37 @@ class MiningSession:
         self.pending_carats = carats
         self.pending_shiny = shiny
 
-        self.chip_duration = r.uniform(1.3, 2.5) * stats["chip_mult"]
+        self.chip_duration = r.uniform(1.1, 4.6) * stats["chip_mult"]
         base_win = {"common": 1.85, "uncommon": 1.65, "rare": 1.45, "mythic": 1.25}[mineral.rarity]
         self.strike_window = base_win + stats["window_bonus_s"]
         self.timer = 0.0
         self.state = self.CHIPPING
         return True, f"Chipping at {dep.label}... wait for the vein to glow!"
 
-    def attempt_strike(self, profile: PlayerProfile) -> tuple[str, MiningResult | None]:
+    def attempt_strike(
+        self,
+        profile: PlayerProfile,
+        rng: random.Random | None = None,
+        allow_failure: bool = True,
+    ) -> tuple[str, MiningResult | None]:
         if self.state == self.CHIPPING:
             self.cancel()
             return "Swung too early—the rock didn't fracture cleanly.", None
 
         if self.state == self.STRIKE and self.pending_mineral is not None and self.target_deposit is not None:
+            prof = profile.get_profession("mining")
+            if allow_failure:
+                r = rng or random
+                fail_chance = max(0.08, 0.22 - (prof.level - 1) * 0.014)
+                if r.random() < fail_chance:
+                    self.cancel()
+                    return "Your pickaxe glanced off the vein—the ore crumbled!", None
+
             m = self.pending_mineral
             ct = self.pending_carats
             shiny = self.pending_shiny
             dep = self.target_deposit
 
-            prof = profile.get_profession("mining")
             prof.total_catches += 1
             if shiny:
                 prof.shiny_catches += 1

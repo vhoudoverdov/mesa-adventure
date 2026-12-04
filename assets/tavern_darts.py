@@ -51,7 +51,7 @@ class TavernDartsSession:
     FLYING = "flying"
     SHOWDOWN = "showdown"
 
-    FLIGHT_DURATION = 0.34
+    FLIGHT_DURATION = 0.42
 
     def __init__(self, seed: int | None = None) -> None:
         self.rng = random.Random(seed)

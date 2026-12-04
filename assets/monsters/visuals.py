@@ -276,8 +276,7 @@ class SkeletonVisual:
         self.hp_fill.position = (ux - (0.14 - fill_w) * 0.5, uy)
         self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry_eyes else "PASSIVE"
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -716,10 +715,9 @@ class ZombieVisual:
         fill_w = 0.14 * ratio
         self.hp_fill.scale = (max(0.002, fill_w), 0.010)
         self.hp_fill.position = (ux - (0.14 - fill_w) * 0.5, uy)
-        self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(158, 214, 96)
+        self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry_eyes else "PASSIVE"
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -1012,14 +1010,13 @@ class MageVisual:
         fill_w = 0.14 * ratio
         self.hp_fill.scale = (max(0.002, fill_w), 0.010)
         self.hp_fill.position = (ux - (0.14 - fill_w) * 0.5, uy)
-        self.hp_fill.color = color.rgb32(236, 76, 198) if angry_eyes else color.rgb32(178, 128, 246)
+        self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry_eyes else "PASSIVE"
         if isinstance(m, Mage):
             slot = m.spell_slot
-            new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag}) [{slot.uses_remaining}/{slot.max_uses}]"
+            new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] [{slot.uses_remaining}/{slot.max_uses}]"
         else:
-            new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+            new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -1304,8 +1301,7 @@ class BadgerVisual:
         self.hp_fill.position = (ux - (0.14 - fill_w) * 0.5, uy)
         self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry_eyes else "PASSIVE"
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -1538,8 +1534,7 @@ class BearVisual:
         self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
         self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry_eyes else "PASSIVE"
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -1775,8 +1770,7 @@ class DwarvenMinerVisual:
         self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
         self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry_eyes else "PASSIVE"
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -2008,7 +2002,7 @@ class ZombieDwarfVisual:
         self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
         self.hp_fill.color = color.rgb32(242, 76, 64)
 
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -2883,8 +2877,7 @@ class MushroomVisual:
         self.hp_fill.position = (ux - (0.15 - fill_w) * 0.5, uy)
         self.hp_fill.color = color.rgb32(242, 76, 64) if angry_eyes else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry_eyes else "PASSIVE"
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -3066,8 +3059,7 @@ class RedSalamanderVisual:
         angry = m.engaged or m.temperament == "aggressive"
         self.hp_fill.color = color.rgb32(242, 76, 64) if angry else color.rgb32(236, 198, 78)
 
-        tag = "AGGRO" if angry else "PASSIVE"
-        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}] ({tag})"
+        new_lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
         if self._last_label != new_lbl:
             self._last_label = new_lbl
             self.label_text.text = new_lbl
@@ -3327,7 +3319,7 @@ class GoblinVisual:
             w = 0.13 * frac
             self.hp_fill.scale_x = max(0.001, w)
             self.hp_fill.position = (ux - (0.13 - w) * 0.5, uy)
-            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
             if lbl != self._last_label:
                 self._last_label = lbl
                 self.label_text.text = lbl
@@ -3541,7 +3533,7 @@ class OrcVisual:
             w = 0.16 * frac
             self.hp_fill.scale_x = max(0.001, w)
             self.hp_fill.position = (ux - (0.16 - w) * 0.5, uy)
-            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
             if lbl != self._last_label:
                 self._last_label = lbl
                 self.label_text.text = lbl
@@ -3808,7 +3800,7 @@ class OgreVisual:
             w = 0.19 * frac
             self.hp_fill.scale_x = max(0.001, w)
             self.hp_fill.position = (ux - (0.19 - w) * 0.5, uy)
-            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (ENRAGED!)" if enraged else f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (ENRAGED!)" if enraged else f"{m.name} [{m.hp}/{m.max_hp}]"
             if lbl != self._last_label:
                 self._last_label = lbl
                 self.label_text.text = lbl
@@ -4050,7 +4042,7 @@ class OgreMageVisual:
             w = 0.19 * frac
             self.hp_fill.scale_x = max(0.001, w)
             self.hp_fill.position = (ux - (0.19 - w) * 0.5, uy)
-            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
             if lbl != self._last_label:
                 self._last_label = lbl
                 self.label_text.text = lbl
@@ -4268,7 +4260,7 @@ class PirateVisual:
             w = 0.14 * frac
             self.hp_fill.scale_x = max(0.001, w)
             self.hp_fill.position = (ux - (0.14 - w) * 0.5, uy)
-            lbl = f"{m.name} [{m.hp}/{m.max_hp}] (AGGRO)"
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
             if lbl != self._last_label:
                 self._last_label = lbl
                 self.label_text.text = lbl

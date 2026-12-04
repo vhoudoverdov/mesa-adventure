@@ -788,9 +788,8 @@ class WorldData:
 
         # 5. OVERWORLD MONSTERS (mix of passive wanderers & aggressive ruin guardians)
         overworld_monsters = [
-            # Red-Rock Mesa: only skeletons in the immediate vicinity of the Sunken Sun Tomb entrance!
+            # Red-Rock Mesa: only skeletons in the immediate vicinity of the Sunken Sun Tomb entrance (no zombies in Mesa!)
             ("skeleton", "mesa_skel_guard", 12.2, 6.8, "aggressive", 195.0, 202),
-            ("zombie", "mesa_zombie_passive", -6.8, 10.5, "passive", 130.0, 250),
             ("mage", "mesa_mage_guard", 15.5, 11.2, "aggressive", -135.0, 275),
             # Grassy Emerald Valley (outdoors-only Badgers armed with Trident & Shield)
             ("badger", "valley_badger_passive", vx + 6.5, vz - 3.5, "passive", 155.0, 404),
@@ -892,11 +891,14 @@ class WorldData:
             ("orc", "caldera_orc_1", cal_x + 2.5, cal_z - 6.5, "aggressive", 15.0, 1261),
             ("orc", "caldera_orc_2", cal_x - 12.0, cal_z + 10.5, "aggressive", 145.0, 1262),
             ("orc", "caldera_orc_3", cal_x + 14.5, cal_z - 12.5, "aggressive", -55.0, 1263),
-            # Petrified Badlands Humanoid Ogres (2x Orc size!) + Red-Caped Ogre Mage buffer
+            # Petrified Badlands Humanoid Ogres (2x Orc size!), Red-Caped Ogre Mage & Aggressive Zombies interspersed!
             ("ogre", "badlands_ogre_1", bad_x + 10.5, bad_z - 8.5, "aggressive", -35.0, 1271),
             ("ogre", "badlands_ogre_2", bad_x + 14.8, bad_z - 5.2, "aggressive", -70.0, 1272),
             ("ogre_mage", "badlands_ogre_mage_1", bad_x + 14.2, bad_z - 11.2, "aggressive", -45.0, 1273),
             ("ogre", "badlands_ogre_3", bad_x - 12.5, bad_z + 9.5, "aggressive", 125.0, 1274),
+            ("zombie", "badlands_zombie_1", bad_x + 5.5, bad_z + 4.5, "aggressive", -115.0, 1277),
+            ("zombie", "badlands_zombie_2", bad_x - 6.5, bad_z + 6.5, "aggressive", 40.0, 1278),
+            ("zombie", "badlands_zombie_3", bad_x + 12.5, bad_z + 3.0, "aggressive", -150.0, 1279),
             # Shattered Keep Gatehouse Guards: always guarded in front by two Ogre warriors!
             ("ogre", "badlands_keep_guard_l", kp_x - 3.4, kp_z + 5.4, "aggressive", 12.0, 1275),
             ("ogre", "badlands_keep_guard_r", kp_x + 3.4, kp_z + 5.4, "aggressive", -12.0, 1276),

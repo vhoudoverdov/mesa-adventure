@@ -223,7 +223,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIsNotNone(bite_msg)
         self.assertEqual(sess.state, FishingSession.BITE)
 
-        msg, res = sess.attempt_reel(profile)
+        msg, res = sess.attempt_reel(profile, allow_failure=False)
         self.assertIsNotNone(res)
         self.assertIn("Caught", msg)
         self.assertEqual(profile.get_profession("fishing").total_catches, 1)
@@ -234,7 +234,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         sim = MMOSimulator(self.world, seed=123)
         self.assertGreaterEqual(len(sim.players), 8)
         biomes = {p.profile.home_biome for p in sim.players}
-        self.assertEqual(biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven"})
+        self.assertEqual(biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven", "coast", "fen", "hollow"})
 
         # Step simulation over 15 seconds so roamers move & anglers catch fish
         init_pos = (sim.players[1].x, sim.players[1].z)
@@ -319,7 +319,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIsNotNone(strike_msg)
         self.assertEqual(sess.state, MiningSession.STRIKE)
 
-        msg, res = sess.attempt_strike(profile)
+        msg, res = sess.attempt_strike(profile, allow_failure=False)
         self.assertIsNotNone(res)
         self.assertIn("Mined", msg)
         self.assertTrue(dep.is_depleted)
@@ -906,10 +906,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         new_sys = [m for m in mmo.chat_log[before_len:] if m.is_system]
         self.assertEqual(new_sys, [])
 
-        # 3. 11 simulated players (2 more than before) spread across all 6 overworld biomes
-        self.assertEqual(len(mmo.players), 11)
+        # 3. 14 simulated players (including 3 new female explorers in coast/fen/hollow) spread across 9 overworld biomes
+        self.assertEqual(len(mmo.players), 14)
         player_biomes = {sp.profile.home_biome for sp in mmo.players}
-        self.assertEqual(player_biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven"})
+        self.assertEqual(player_biomes, {"mesa", "prairie", "valley", "alpine", "taiga", "dwarven", "coast", "fen", "hollow"})
 
         # 4. In Red-Rock Mesa, only skeletons in the vicinity of the Sunken Sun Tomb remain
         tx, tz = TOMB_EXTERIOR_CENTER
@@ -1634,7 +1634,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         skel = spawn_monster("skeleton", "c_skel", 0.0, 0.0, temperament="aggressive", seed=1)
         ogre = spawn_monster("ogre", "c_ogre", 0.0, 0.0, seed=2)
         ogre_mage = spawn_monster("ogre_mage", "c_om", 0.0, 0.0, seed=3)
-        passive_z = spawn_monster("zombie", "c_pz", 0.0, 0.0, temperament="passive", seed=4)
+        passive_b = spawn_monster("badger", "c_pb", 0.0, 0.0, temperament="passive", seed=4)
         crab = spawn_monster("crab", "c_crab", 0.0, 0.0, seed=5)
 
         skel_drops = [roll_monster_currency_drop(skel, rng=rng) for _ in range(80)]
@@ -1647,7 +1647,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         om_drops = [roll_monster_currency_drop(ogre_mage, rng=rng, drop_chance=1.0) for _ in range(40)]
         self.assertTrue(all(15 <= d <= 25 for d in ogre_drops))
         self.assertTrue(all(15 <= d <= 25 for d in om_drops))
-        self.assertEqual(roll_monster_currency_drop(passive_z, rng=rng, drop_chance=1.0), 0)
+        self.assertEqual(roll_monster_currency_drop(passive_b, rng=rng, drop_chance=1.0), 0)
         self.assertEqual(roll_monster_currency_drop(crab, rng=rng, drop_chance=1.0), 0)
 
         # 3. Defeating an aggressive monster spawns bouncing coins that auto-pickup into PlayerProfile.currency
@@ -1925,13 +1925,15 @@ class TestMesaUrsinaCore(unittest.TestCase):
         from core.currency import Currency
         from world.tavern_data import FLOOR1_Y, TavernWorldData
 
-        # 1. Under-stairs alcove (z in [6.2, 9.3], x in [-11.5, -7.0]) is open & walkable into the darts lane!
+        # 1. Under-stairs alcove (z in [6.2, 9.3], x in [-11.5, -4.0]) is open & walkable both in AND out (no invisible wall!)
         tav = TavernWorldData(seed=33)
-        self.assertTrue(tav.is_near_darts_lane(-8.2, FLOOR1_Y, 7.8))
+        self.assertTrue(tav.is_near_darts_lane(-4.2, FLOOR1_Y, 7.8))
+        self.assertTrue(tav.is_near_darts_lane(-10.2, FLOOR1_Y, 7.8))
         self.assertFalse(tav.is_near_darts_lane(0.0, FLOOR1_Y, 0.0))
-        rx, rz = tav.resolve_collisions_3d(-10.2, 7.8, FLOOR1_Y)
-        self.assertAlmostEqual(rx, -10.2, places=2)
-        self.assertAlmostEqual(rz, 7.8, places=2)
+        for qx in (-10.8, -9.5, -9.15, -8.8, -7.0, -4.2):
+            rx, rz = tav.resolve_collisions_3d(qx, 7.8, FLOOR1_Y)
+            self.assertAlmostEqual(rx, qx, places=2)
+            self.assertAlmostEqual(rz, 7.8, places=2)
 
         # 2. Dart scoring rings: bullseye 50 > outer bull 25 > inner 20 > mid 15 > outer 10 > miss 0
         self.assertEqual(score_dart_hit(0.0, 0.0).points, 50)
@@ -1964,6 +1966,99 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(sess.player_score, 150)
         self.assertEqual(sess.outcome, "win")
         self.assertEqual(cur.total_copper, 45)
+
+    def test_female_npcs_tight_radii_grand_canyon_badlands_zombies_and_prof_variability(self) -> None:
+        from pathlib import Path
+        from assets.npcs.mmo_sim import WANDERER_ROSTER
+        from assets.professions.herbalism import find_nearby_herb
+        from world.overworld_data import sample_terrain_height
+        from world.tavern_data import TavernWorldData
+
+        # 1. Female character schema in Inn (>=2 female NPCs) & Overworld (3 new in coast/fen/hollow + mixed across zones)
+        for s in range(6):
+            tav = TavernWorldData(seed=s)
+            f_inn = [n for n in tav.npcs if n.gender == "female"]
+            self.assertGreaterEqual(len(f_inn), 2)
+
+        f_ow = [w for w in WANDERER_ROSTER if w.gender == "female"]
+        m_ow = [w for w in WANDERER_ROSTER if w.gender == "male"]
+        self.assertGreaterEqual(len(f_ow), 5)
+        self.assertGreaterEqual(len(m_ow), 5)
+        new_zone_females = {w.home_biome for w in f_ow if w.home_biome in ("coast", "fen", "hollow")}
+        self.assertEqual(new_zone_females, {"coast", "fen", "hollow"})
+
+        # 2. Tightened contextual interaction radii (ore <= 2.0, herb <= 1.75)
+        dep = self.world.ore_deposits[0]
+        self.assertIsNone(find_nearby_deposit(dep.x + 2.4, dep.z, self.world.ore_deposits))
+        self.assertIsNotNone(find_nearby_deposit(dep.x + 1.5, dep.z, self.world.ore_deposits))
+        herb = self.world.herb_nodes[0]
+        self.assertIsNone(find_nearby_herb(herb.x + 2.2, herb.z, self.world.herb_nodes))
+        self.assertIsNotNone(find_nearby_herb(herb.x + 1.4, herb.z, self.world.herb_nodes))
+
+        # 3. Zero zombies in Mesa; aggressive zombies in Petrified Badlands; Zombie always aggressive
+        mesa_zombies = [m for m in self.world.monsters if m.species_id == "zombie" and dominant_biome(m.x, m.z) == "mesa"]
+        badlands_zombies = [m for m in self.world.monsters if m.species_id == "zombie" and dominant_biome(m.x, m.z) == "badlands"]
+        self.assertEqual(len(mesa_zombies), 0)
+        self.assertGreaterEqual(len(badlands_zombies), 3)
+        for z in badlands_zombies:
+            self.assertEqual(z.temperament, "aggressive")
+        forced_z = spawn_monster("zombie", "z_force", 0.0, 0.0, temperament="passive", seed=9)
+        self.assertEqual(forced_z.temperament, "aggressive")
+
+        # 5. Monster nameplates no longer contain "AGGRO" verbiage
+        vis_src = Path("assets/monsters/visuals.py").read_text(encoding="utf-8")
+        self.assertNotIn("AGGRO", vis_src)
+
+        # 6. Fishing & Mining timing variability + chance of failure inside the window
+        prof = PlayerProfile()
+        spot = FAST_TRAVEL_SPOTS["mesa"]
+        fish_waits = []
+        fish_fails = 0
+        fish_wins = 0
+        rng = random.Random(42)
+        for _ in range(40):
+            fs = FishingSession()
+            ok, _ = fs.try_cast(spot.x, spot.z, spot.facing_deg, self.world, "SUNSET", prof, rng=rng)
+            self.assertTrue(ok)
+            fish_waits.append(fs.wait_duration)
+            fs.update(fs.wait_duration + 0.1)
+            _, res = fs.attempt_reel(prof, rng=rng, allow_failure=True)
+            if res is None:
+                fish_fails += 1
+            else:
+                fish_wins += 1
+        self.assertGreater(max(fish_waits) - min(fish_waits), 15.0)
+        self.assertGreater(fish_fails, 0)
+        self.assertGreater(fish_wins, 0)
+        # Rare & shiny fish are strictly harder to reel in than common fish
+        fs_chk = FishingSession()
+        self.assertLess(
+            fs_chk.reel_failure_chance(1, "common", False),
+            fs_chk.reel_failure_chance(1, "rare", False),
+        )
+        self.assertLess(
+            fs_chk.reel_failure_chance(1, "rare", False),
+            fs_chk.reel_failure_chance(1, "rare", True),
+        )
+
+        mine_waits = []
+        mine_fails = 0
+        mine_wins = 0
+        for _ in range(40):
+            dep.depleted_remaining = 0.0
+            ms = MiningSession()
+            ok, _ = ms.try_start(dep.x + 1.0, dep.z, self.world.ore_deposits, prof, rng=rng)
+            self.assertTrue(ok)
+            mine_waits.append(ms.chip_duration)
+            ms.update(ms.chip_duration + 0.1)
+            _, res = ms.attempt_strike(prof, rng=rng, allow_failure=True)
+            if res is None:
+                mine_fails += 1
+            else:
+                mine_wins += 1
+        self.assertGreater(max(mine_waits) - min(mine_waits), 1.8)
+        self.assertGreater(mine_fails, 0)
+        self.assertGreater(mine_wins, 0)
 
 
 if __name__ == "__main__":

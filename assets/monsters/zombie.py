@@ -5,7 +5,11 @@ from assets.monsters.base import Undead
 
 
 class Zombie(Undead):
-    """Shambling, ghoulish undead brute—slower than a skeleton, but far tougher to bring down."""
+    """Shambling, ghoulish undead brute—always aggressive, slower than a skeleton, tougher to bring down."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        kwargs["temperament"] = "aggressive"
+        super().__init__(*args, **kwargs)
 
     @property
     def species_id(self) -> str:

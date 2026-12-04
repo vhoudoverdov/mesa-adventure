@@ -105,6 +105,8 @@ class TavernNPC:
     hat_rgb: tuple[int, int, int]
     skin_rgb: tuple[int, int, int]
     dialogue_lines: tuple[str, ...]
+    gender: str = "male"  # "male" | "female"
+    hair_rgb: tuple[int, int, int] = (78, 54, 38)
     room_number: int | None = None
     waypoints: tuple[tuple[float, float], ...] = ()
     # Dynamic animation & chat state
@@ -150,6 +152,8 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_maren",
         "name": "Maren",
         "title": "Trail Scout",
+        "gender": "female",
+        "hair_rgb": (136, 76, 46),
         "cloak_rgb": (74, 134, 96),
         "scarf_rgb": (232, 186, 82),
         "hat_rgb": (96, 68, 44),
@@ -180,6 +184,8 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_lyra",
         "name": "Lyra",
         "title": "Wandering Bard",
+        "gender": "female",
+        "hair_rgb": (176, 86, 52),
         "cloak_rgb": (148, 76, 168),
         "scarf_rgb": (246, 214, 118),
         "hat_rgb": (118, 56, 136),
@@ -210,6 +216,8 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_sable",
         "name": "Sable",
         "title": "Herb Forager",
+        "gender": "female",
+        "hair_rgb": (48, 42, 54),
         "cloak_rgb": (96, 148, 78),
         "scarf_rgb": (218, 124, 148),
         "hat_rgb": (88, 62, 42),
@@ -288,6 +296,8 @@ GUEST_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_guest_nadia",
         "name": "Nadia",
         "title": "Alchemist",
+        "gender": "female",
+        "hair_rgb": (64, 44, 78),
         "cloak_rgb": (118, 72, 146),
         "scarf_rgb": (124, 218, 186),
         "hat_rgb": (72, 48, 96),
@@ -577,10 +587,17 @@ class TavernWorldData:
         )
 
         # 2. Ground-floor patrons: pick between 2 and 5 patrons (+ innkeeper = 3 to 6 people downstairs!)
+        # Always ensure at least 2 female characters are present in the inn!
         num_patrons = self.rng.randint(2, 5)
-        chosen = list(PATRON_ARCHETYPES)
+        females = [p for p in PATRON_ARCHETYPES if p.get("gender") == "female"]
+        males = [p for p in PATRON_ARCHETYPES if p.get("gender", "male") != "female"]
+        self.rng.shuffle(females)
+        self.rng.shuffle(males)
+        guaranteed_f = females[:2]
+        remaining_pool = females[2:] + males
+        self.rng.shuffle(remaining_pool)
+        chosen = guaranteed_f + remaining_pool[: max(0, num_patrons - len(guaranteed_f))]
         self.rng.shuffle(chosen)
-        chosen = chosen[:num_patrons]
         spots = list(_PATRON_SPOTS)
         for idx, spec in enumerate(chosen):
             sx, sz, sf, wps = spots[idx % len(spots)]
@@ -600,6 +617,8 @@ class TavernWorldData:
                     hat_rgb=spec["hat_rgb"],
                     skin_rgb=spec["skin_rgb"],
                     dialogue_lines=spec["lines"],
+                    gender=spec.get("gender", "male"),
+                    hair_rgb=spec.get("hair_rgb", (78, 54, 38)),
                     waypoints=wps,
                     pause_timer=self.rng.uniform(2.0, 5.5),
                     next_chatter_at=self.rng.uniform(3.5, 9.0),
@@ -639,6 +658,8 @@ class TavernWorldData:
                     hat_rgb=spec["hat_rgb"],
                     skin_rgb=spec["skin_rgb"],
                     dialogue_lines=spec["lines"],
+                    gender=spec.get("gender", "male"),
+                    hair_rgb=spec.get("hair_rgb", (78, 54, 38)),
                     room_number=rm.room_number,
                     next_chatter_at=self.rng.uniform(6.0, 14.0),
                 )
@@ -882,8 +903,8 @@ class TavernWorldData:
         if current_y < 2.4:
             # Ground floor & lower half of stairs
             for box in self._floor1_boxes:
-                # Don't block player who is already climbing inside the stair chute
-                if x <= STAIR_X_MAX and z >= STAIR_Z_BOTTOM and box.min_x >= STAIR_X_MAX - 0.15:
+                # Only clamp inside the stair chute itself (z <= STAIR_Z_TOP), NEVER inside the under-stairs Darts Alcove (z > 6.2)!
+                if x <= STAIR_X_MAX and STAIR_Z_BOTTOM <= z <= STAIR_Z_TOP and box.min_x >= STAIR_X_MAX - 0.15:
                     x = min(x, STAIR_X_MAX - player_radius)
                     continue
                 x, z = _resolve_circle_box(x, z, player_radius, box)
@@ -909,10 +930,10 @@ class TavernWorldData:
         return math.hypot(px - (-3.6), pz - 1.8) <= 2.85
 
     def is_near_darts_lane(self, px: float, py: float, pz: float) -> bool:
-        """True when on the ground floor in or near the under-stairs Darts Corridor (x in [-11.8, -6.2], z in [6.2, 9.3])."""
+        """True when on the ground floor in the under-stairs Darts Corridor or at the oche line (-4.2, 7.8)."""
         if py > 1.8:
             return False
-        return -11.9 <= px <= -6.0 and 6.1 <= pz <= 9.4
+        return -11.9 <= px <= -3.0 and 6.1 <= pz <= 9.4
 
     def pick_dice_opponent(self, px: float, pz: float) -> TavernNPC:
         """Return the closest ground-floor patron (or Innkeeper if none) to play Tavern Dice."""

@@ -59,18 +59,34 @@ class WandererVisual:
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
         part((0, -0.24, 0), (0.20, 0.50, 0.22), (48, 56, 78), par=self.leg_r)
 
-        # Custom colored cloak, arms, backpack, scarf, head & hat
-        part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), prof.cloak_rgb)
+        # Custom colored cloak, arms, backpack, scarf, head & hat (gender-aware silhouette & hair)
+        is_female = getattr(prof, "gender", "male") == "female"
+        torso_w = 0.50 if is_female else 0.56
+        part((0.0, 0.78, 0.0), (torso_w, 0.58, 0.34), prof.cloak_rgb)
+        if is_female:
+            # Flared tunic/skirt hem around hips
+            skirt_rgb = (max(0, prof.cloak_rgb[0] - 14), max(0, prof.cloak_rgb[1] - 14), max(0, prof.cloak_rgb[2] - 14))
+            part((0.0, 0.48, 0.0), (0.58, 0.24, 0.40), skirt_rgb)
         arm_rgb = (max(0, prof.cloak_rgb[0] - 20), max(0, prof.cloak_rgb[1] - 20), max(0, prof.cloak_rgb[2] - 20))
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 0.96, 0.0))
-        part((0, -0.20, 0), (0.15, 0.44, 0.18), arm_rgb, par=self.arm_l)
-        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 0.96, 0.0))
-        part((0, -0.20, 0), (0.15, 0.44, 0.18), arm_rgb, par=self.arm_r)
+        arm_x = 0.32 if is_female else 0.36
+        arm_w = 0.13 if is_female else 0.15
+        self.arm_l = Entity(parent=self.body_pivot, position=(-arm_x, 0.96, 0.0))
+        part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)
+        self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
+        part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r)
 
         part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), prof.pack_rgb)
-        part((0.0, 1.09, 0.0), (0.48, 0.14, 0.40), prof.scarf_rgb)
+        part((0.0, 1.09, 0.0), (0.46, 0.14, 0.38), prof.scarf_rgb)
         part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), (242, 202, 168))
-        part((0.0, 1.54, 0.0), (0.66, 0.10, 0.66), prof.hat_rgb)
+        if is_female:
+            hair_rgb = getattr(prof, "hair_rgb", (132, 74, 48))
+            # Flowing blocky hair framing sides and back of head + ribbon
+            part((0.0, 1.32, -0.18), (0.44, 0.44, 0.14), hair_rgb)
+            part((-0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
+            part((0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
+            part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb)
+            part((0.0, 1.46, 0.0), (0.42, 0.07, 0.42), prof.scarf_rgb)
+        part((0.0, 1.54, 0.0), (0.64 if is_female else 0.66, 0.10, 0.64 if is_female else 0.66), prof.hat_rgb)
         hat_top = (max(0, prof.hat_rgb[0] - 18), max(0, prof.hat_rgb[1] - 18), max(0, prof.hat_rgb[2] - 18))
         part((0.0, 1.65, 0.0), (0.36, 0.18, 0.36), hat_top)
 
