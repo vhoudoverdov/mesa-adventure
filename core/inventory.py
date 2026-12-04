@@ -248,14 +248,15 @@ class Inventory:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Inventory:
+    def from_dict(cls, data: dict[str, Any], ensure_starters: bool = True) -> Inventory:
         raw_bags = data.get("bags", [])
         bags = [InventoryBag.from_dict(b) for b in raw_bags if isinstance(b, dict)]
         if not bags:
-            return default_starter_inventory()
+            return default_starter_inventory() if ensure_starters else cls()
         inv = cls(bags=bags)
         inv.active_bag_idx = max(0, min(len(bags) - 1, int(data.get("active_bag_idx", 0))))
-        inv.ensure_starter_items()
+        if ensure_starters:
+            inv.ensure_starter_items()
         return inv
 
 

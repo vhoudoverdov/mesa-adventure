@@ -150,6 +150,9 @@ class PlayerProfile:
     inventory: Inventory = field(default_factory=default_starter_inventory)
     currency: Currency = field(default_factory=Currency)
     show_enemy_health_bars: bool = False
+    owned_tavern_room: int | None = None
+    inn_stash: Inventory = field(default_factory=Inventory)
+    no_vacancy_hours_remaining: float = 0.0
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -204,6 +207,9 @@ class PlayerProfile:
             "inventory": self.inventory.to_dict(),
             "currency": self.currency.to_dict(),
             "show_enemy_health_bars": bool(self.show_enemy_health_bars),
+            "owned_tavern_room": self.owned_tavern_room,
+            "inn_stash": self.inn_stash.to_dict(),
+            "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
         }
 
     @classmethod
@@ -238,4 +244,9 @@ class PlayerProfile:
             prof.inventory = default_starter_inventory()
         prof.currency = Currency.from_dict(data.get("currency"))
         prof.show_enemy_health_bars = bool(data.get("show_enemy_health_bars", False))
+        raw_room = data.get("owned_tavern_room")
+        prof.owned_tavern_room = int(raw_room) if isinstance(raw_room, (int, float)) and not isinstance(raw_room, bool) else None
+        raw_stash = data.get("inn_stash")
+        prof.inn_stash = Inventory.from_dict(raw_stash, ensure_starters=False) if isinstance(raw_stash, dict) else Inventory()
+        prof.no_vacancy_hours_remaining = max(0.0, float(data.get("no_vacancy_hours_remaining", 0.0)))
         return prof

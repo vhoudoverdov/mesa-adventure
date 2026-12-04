@@ -19,6 +19,13 @@ from dataclasses import dataclass, field
 
 TAVERN_NAME = "The Pinecrest Inn"
 
+# Lodging economy & dynamic vacancy settings
+ROOM_RENT_NIGHT_COPPER: int = 15           # 15c for a single night's rest (no stash)
+ROOM_BUY_PERMANENT_COPPER: int = 100_000   # 10g (10 * 100 * 100c) for permanent room + persistent stash chest
+NO_VACANCY_CHANCE: float = 0.15            # 15% chance all rooms are booked when entering/refreshing
+NO_VACANCY_MIN_HOURS: float = 6.0          # clears in 6-18 in-game hours
+NO_VACANCY_MAX_HOURS: float = 18.0
+
 # Spacious interior dimensions (larger inside than the 7.8x5.8 exterior)
 TAVERN_HALF_X = 12.0
 TAVERN_HALF_Z = 9.5
@@ -65,7 +72,7 @@ class TavernDoor:
         return BoxCollider(self.x - hw, self.x + hw, self.z - 0.22, self.z + 0.22)
 
 
-@dataclass(frozen=True)
+@dataclass
 class GuestRoomSpec:
     room_number: int
     min_x: float
@@ -262,6 +269,51 @@ GUEST_ARCHETYPES: tuple[dict, ...] = (
             "Bramwell always keeps these rooms spotless for weary travelers.",
         ),
     },
+    {
+        "npc_id": "tavern_guest_rowan",
+        "name": "Rowan",
+        "title": "Cartographer",
+        "cloak_rgb": (68, 128, 118),
+        "scarf_rgb": (236, 178, 76),
+        "hat_rgb": (84, 62, 44),
+        "skin_rgb": (236, 196, 162),
+        "lines": (
+            "Busy night at the inn! Lucky I grabbed a room before the rush.",
+            "Charting the hidden trails between Lantern Fen and the Badlands.",
+            "Please don't bump the inkwell—just finished drawing Coral Cove!",
+            "Should be checking out by tomorrow afternoon if you need a room.",
+        ),
+    },
+    {
+        "npc_id": "tavern_guest_nadia",
+        "name": "Nadia",
+        "title": "Alchemist",
+        "cloak_rgb": (118, 72, 146),
+        "scarf_rgb": (124, 218, 186),
+        "hat_rgb": (72, 48, 96),
+        "skin_rgb": (218, 172, 138),
+        "lines": (
+            "Careful stepping in—I've got dried Mushroom Hollow spores airing out!",
+            "Every room upstairs filled up fast tonight with travelers off the road.",
+            "Bramwell's pine cider pairs surprisingly well with my herbal tonics.",
+            "I'll be packing up my vials and heading out in a few hours.",
+        ),
+    },
+    {
+        "npc_id": "tavern_guest_gideon",
+        "name": "Gideon",
+        "title": "Relic Hunter",
+        "cloak_rgb": (146, 112, 68),
+        "scarf_rgb": (196, 74, 64),
+        "hat_rgb": (98, 72, 46),
+        "skin_rgb": (226, 182, 148),
+        "lines": (
+            "Just got back from the Sunken Sun Tomb—my boots are still full of sand!",
+            "Full house upstairs tonight, eh? Good thing I arrived at dusk.",
+            "Hands off the chest by the wall—just dusty maps and a bent compass.",
+            "A good night's sleep here is worth every copper.",
+        ),
+    },
 )
 
 # Common-hall anchor spots for up to 5 patrons (distinct from bar, hearth, tables, and stairs)
@@ -345,6 +397,13 @@ class TavernWorldData:
         self.npcs: list[TavernNPC] = []
         self._floor1_boxes: list[BoxCollider] = []
         self._floor2_boxes: list[BoxCollider] = []
+        self._seated_dice_npc: tuple[TavernNPC, float, float, float, tuple[tuple[float, float], ...]] | None = None
+
+        # Lodging ownership, nightly rental, and dynamic No Vacancy state
+        self.owned_room_number: int | None = None
+        self.rented_room_number: int | None = None
+        self.no_vacancy_hours_remaining: float = 0.0
+        self.occupancy_version: int = 0
 
         self._build_rooms_and_doors()
         self._build_colliders()
@@ -466,8 +525,8 @@ class TavernWorldData:
         # Dining tables (including benches footprint)
         for tx, tz, hw, hd in self.tables:
             self._floor1_boxes.append(BoxCollider(tx - hw, tx + hw, tz - hd - 0.35, tz + hd + 0.35))
-        # Staircase east side wall on Floor 1 (so player enters cleanly from bottom at z=-2.2)
-        self._floor1_boxes.append(BoxCollider(STAIR_X_MAX - 0.10, STAIR_X_MAX + 0.25, STAIR_Z_BOTTOM + 0.4, 9.5))
+        # Staircase east side wall on Floor 1 (ends at STAIR_Z_TOP so z in [6.2, 9.5] forms the under-stairs Darts Alcove!)
+        self._floor1_boxes.append(BoxCollider(STAIR_X_MAX - 0.10, STAIR_X_MAX + 0.25, STAIR_Z_BOTTOM + 0.4, STAIR_Z_TOP))
 
         # --- Floor 2 Colliders ---
         # Stairwell east guardrail (separates upper west gallery from stair chute)
@@ -548,6 +607,11 @@ class TavernWorldData:
             )
 
         # 3. Upstairs guests inside occupied rooms
+        self._rebuild_upstairs_guests()
+
+    def _rebuild_upstairs_guests(self) -> None:
+        """Synchronize upstairs guest NPCs to match each room's current `occupied` flag."""
+        self.npcs = [n for n in self.npcs if n.floor != 2]
         guest_pool = list(GUEST_ARCHETYPES)
         self.rng.shuffle(guest_pool)
         g_idx = 0
@@ -579,6 +643,167 @@ class TavernWorldData:
                     next_chatter_at=self.rng.uniform(6.0, 14.0),
                 )
             )
+        self.occupancy_version += 1
+
+    @property
+    def available_rooms(self) -> list[GuestRoomSpec]:
+        """Rooms currently vacant and not already owned or rented by the player."""
+        return [
+            r
+            for r in self.rooms
+            if not r.occupied
+            and r.room_number != self.owned_room_number
+            and r.room_number != self.rented_room_number
+        ]
+
+    @property
+    def is_no_vacancy(self) -> bool:
+        return self.no_vacancy_hours_remaining > 0.0 or len(self.available_rooms) == 0
+
+    def sync_lodging_from_profile(self, owned_room: int | None, no_vacancy_hours: float) -> None:
+        """Apply persisted room ownership & No Vacancy timer from PlayerProfile."""
+        self.owned_room_number = owned_room
+        self.no_vacancy_hours_remaining = max(0.0, float(no_vacancy_hours))
+        if self.owned_room_number is not None:
+            for rm in self.rooms:
+                if rm.room_number == self.owned_room_number:
+                    rm.occupied = False
+        if self.no_vacancy_hours_remaining > 0.0:
+            self._apply_no_vacancy_rooms()
+        else:
+            self._rebuild_upstairs_guests()
+
+    def _apply_no_vacancy_rooms(self) -> None:
+        """Mark all non-player-owned rooms as occupied and populate them with traveler guests."""
+        for rm in self.rooms:
+            if rm.room_number == self.owned_room_number:
+                rm.occupied = False
+            else:
+                rm.occupied = True
+        self.rented_room_number = None
+        self._rebuild_upstairs_guests()
+
+    def _apply_normal_vacancy_rooms(self) -> None:
+        """Restore a healthy mix of occupied and vacant rooms upstairs."""
+        other_rooms = [
+            rm
+            for rm in self.rooms
+            if rm.room_number != self.owned_room_number and rm.room_number != self.rented_room_number
+        ]
+        self.rng.shuffle(other_rooms)
+        n_occ = max(1, len(other_rooms) // 2)
+        for i, rm in enumerate(other_rooms):
+            rm.occupied = i < n_occ
+        for rm in self.rooms:
+            if rm.room_number in (self.owned_room_number, self.rented_room_number):
+                rm.occupied = False
+        self._rebuild_upstairs_guests()
+
+    def maybe_roll_occupancy_on_enter(self, force_no_vacancy: bool | None = None) -> bool:
+        """Small chance (15%) on tavern entry that all non-owned rooms are booked for 6-18 in-game hours.
+
+        Returns True if No Vacancy is currently active.
+        """
+        if self.no_vacancy_hours_remaining > 0.0:
+            return True
+        if self.rented_room_number is not None:
+            return False
+        trigger = (
+            bool(force_no_vacancy)
+            if force_no_vacancy is not None
+            else (self.rng.random() < NO_VACANCY_CHANCE)
+        )
+        if trigger:
+            self.no_vacancy_hours_remaining = self.rng.uniform(NO_VACANCY_MIN_HOURS, NO_VACANCY_MAX_HOURS)
+            self._apply_no_vacancy_rooms()
+            return True
+        return False
+
+    def tick_in_game_hours(self, dt_game_hours: float) -> bool:
+        """Advance No Vacancy countdown by `dt_game_hours`. Returns True on the tick vacancies clear."""
+        if dt_game_hours <= 0.0 or self.no_vacancy_hours_remaining <= 0.0:
+            return False
+        self.no_vacancy_hours_remaining = max(0.0, self.no_vacancy_hours_remaining - dt_game_hours)
+        if self.no_vacancy_hours_remaining <= 0.0:
+            self._apply_normal_vacancy_rooms()
+            return True
+        return False
+
+    def rent_room_for_night(self, currency) -> tuple[bool, int | None, str]:
+        """Rent a vacant room for one night (15c; allows sleeping, no persistent stash)."""
+        if self.owned_room_number is not None:
+            return False, self.owned_room_number, f"You already own Room {self.owned_room_number} permanently — rest there anytime for free!"
+        if self.rented_room_number is not None:
+            return False, self.rented_room_number, f"Room {self.rented_room_number} is already yours for the night!"
+        if self.is_no_vacancy:
+            hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
+            return False, None, f"Sorry friend, No Vacancy! Every room is taken—check back in about {hrs}h."
+        if currency.total_copper < ROOM_RENT_NIGHT_COPPER:
+            return False, None, f"A room for the night is {ROOM_RENT_NIGHT_COPPER}c — you don't have enough copper."
+        rm = self.available_rooms[0]
+        currency.spend(ROOM_RENT_NIGHT_COPPER)
+        self.rented_room_number = rm.room_number
+        return True, rm.room_number, f"Room {rm.room_number} is all yours for the night! Head upstairs to rest."
+
+    def buy_permanent_room(self, currency) -> tuple[bool, int | None, str]:
+        """Permanently purchase a room + persistent personal stash chest for 10 gold (100,000c)."""
+        if self.owned_room_number is not None:
+            return False, self.owned_room_number, f"You already hold the deed to Room {self.owned_room_number}!"
+        # Allow upgrading currently rented room, otherwise require a vacant room
+        target_num = self.rented_room_number
+        if target_num is None:
+            if self.is_no_vacancy:
+                hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
+                return False, None, f"Sorry friend, No Vacancy right now! Check back in about {hrs}h once a room opens."
+            target_num = self.available_rooms[0].room_number
+        if currency.total_copper < ROOM_BUY_PERMANENT_COPPER:
+            return False, None, "A permanent room with a personal stash chest costs 10g (100,000c)."
+        currency.spend(ROOM_BUY_PERMANENT_COPPER)
+        self.owned_room_number = target_num
+        self.rented_room_number = None
+        return True, target_num, f"Congratulations! Room {target_num} is permanently yours — bed & personal stash chest unlocked!"
+
+    def find_nearby_bed(self, px: float, py: float, pz: float, radius: float = 1.95) -> GuestRoomSpec | None:
+        if py < 2.2:
+            return None
+        best: GuestRoomSpec | None = None
+        best_d2 = radius * radius
+        for rm in self.rooms:
+            bx, bz = rm.bed_pos
+            d2 = (px - bx) ** 2 + (pz - bz) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = rm
+        return best
+
+    def find_nearby_chest(self, px: float, py: float, pz: float, radius: float = 1.75) -> GuestRoomSpec | None:
+        if py < 2.2:
+            return None
+        best: GuestRoomSpec | None = None
+        best_d2 = radius * radius
+        for rm in self.rooms:
+            cx, cz = rm.chest_pos
+            d2 = (px - cx) ** 2 + (pz - cz) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = rm
+        return best
+
+    def can_sleep_in_room(self, rm: GuestRoomSpec) -> tuple[bool, str]:
+        if rm.room_number == self.owned_room_number:
+            return True, f"Resting in your permanent Room {rm.room_number}..."
+        if rm.room_number == self.rented_room_number:
+            return True, f"Resting in your rented Room {rm.room_number}..."
+        if rm.occupied:
+            return False, "Hey! That's my bed — ask Bramwell downstairs for a room!"
+        return False, "Arrange a room with Innkeeper Bramwell downstairs before turning in."
+
+    def can_use_stash_in_room(self, rm: GuestRoomSpec) -> tuple[bool, str]:
+        if rm.room_number == self.owned_room_number:
+            return True, f"Opened Personal Stash (Room {rm.room_number})"
+        if rm.occupied:
+            return False, "Hey! Hands off my travel trunk!"
+        return False, "Personal stash chests are only available in a permanently owned room (10g from Bramwell)."
 
     @property
     def ground_floor_npc_count(self) -> int:
@@ -677,6 +902,46 @@ class TavernWorldData:
             return False
         return math.hypot(px - TAVERN_EXIT_POS[0], pz - TAVERN_EXIT_POS[1]) <= 2.35
 
+    def is_near_dice_table(self, px: float, py: float, pz: float) -> bool:
+        """True when on the ground floor standing beside the Tavern Dice Table at (-3.6, 1.8)."""
+        if py > 1.8:
+            return False
+        return math.hypot(px - (-3.6), pz - 1.8) <= 2.85
+
+    def is_near_darts_lane(self, px: float, py: float, pz: float) -> bool:
+        """True when on the ground floor in or near the under-stairs Darts Corridor (x in [-11.8, -6.2], z in [6.2, 9.3])."""
+        if py > 1.8:
+            return False
+        return -11.9 <= px <= -6.0 and 6.1 <= pz <= 9.4
+
+    def pick_dice_opponent(self, px: float, pz: float) -> TavernNPC:
+        """Return the closest ground-floor patron (or Innkeeper if none) to play Tavern Dice."""
+        patrons = [n for n in self.npcs if n.floor == 1 and n.role == "patron"]
+        pool = patrons if patrons else [n for n in self.npcs if n.floor == 1]
+        return min(pool, key=lambda n: (n.x - px) ** 2 + (n.z - pz) ** 2)
+
+    def seat_npc_at_dice_table(self, npc: TavernNPC, seat_pos: tuple[float, float, float] = (-3.6, 0.0, 3.12)) -> None:
+        """Temporarily seat `npc` across the Dice Table facing South toward the player."""
+        self.restore_npc_from_dice_table()
+        self._seated_dice_npc = (npc, npc.x, npc.z, npc.facing_deg, npc.waypoints)
+        npc.x = seat_pos[0]
+        npc.y = seat_pos[1]
+        npc.z = seat_pos[2]
+        npc.facing_deg = 180.0
+        npc.waypoints = ()
+        npc.speed_ratio = 0.0
+
+    def restore_npc_from_dice_table(self) -> None:
+        """Restore the dice opponent NPC back to their original position and waypoints."""
+        if self._seated_dice_npc is None:
+            return
+        npc, ox, oz, oface, owps = self._seated_dice_npc
+        npc.x = ox
+        npc.z = oz
+        npc.facing_deg = oface
+        npc.waypoints = owps
+        self._seated_dice_npc = None
+
     def find_nearby_door(self, px: float, py: float, pz: float, radius: float = 2.1) -> TavernDoor | None:
         """Return the closest 2nd-floor guest room door within `radius`, or None."""
         if py < 2.2:
@@ -704,7 +969,7 @@ class TavernWorldData:
                     break
         return door.is_open, reaction
 
-    def find_nearby_npc(self, px: float, py: float, pz: float, radius: float = 3.2) -> TavernNPC | None:
+    def find_nearby_npc(self, px: float, py: float, pz: float, radius: float = 3.55) -> TavernNPC | None:
         """Return the closest tavern NPC on the same floor within `radius`, or None."""
         player_floor = 2 if py >= 2.2 else 1
         best: TavernNPC | None = None
@@ -724,7 +989,11 @@ class TavernWorldData:
         dz = pz - npc.z
         if dx * dx + dz * dz > 1e-4:
             npc.facing_deg = math.degrees(math.atan2(dx, dz))
-        line = npc.next_line()
+        if npc.role == "innkeeper" and self.is_no_vacancy and self.owned_room_number is None:
+            hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
+            line = f"Busy night! Every room upstairs is taken—check back in about {hrs}h!"
+        else:
+            line = npc.next_line()
         npc.chat_text = line
         npc.chat_until = sim_time + 5.8
         npc.next_chatter_at = sim_time + self.rng.uniform(11.0, 18.0)
