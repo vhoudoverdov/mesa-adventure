@@ -16,6 +16,8 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from core.dialogue_grammar import generate_dialogue
+
 
 TAVERN_NAME = "The Pinecrest Inn"
 
@@ -107,6 +109,7 @@ class TavernNPC:
     dialogue_lines: tuple[str, ...]
     gender: str = "male"  # "male" | "female"
     hair_rgb: tuple[int, int, int] = (78, 54, 38)
+    grammar_key: str = ""
     room_number: int | None = None
     waypoints: tuple[tuple[float, float], ...] = ()
     # Dynamic animation & chat state
@@ -120,12 +123,24 @@ class TavernNPC:
     chat_until: float = 0.0
     next_chatter_at: float = 4.0
     _line_idx: int = 0
+    _recent_lines: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.home_x = self.x
         self.home_z = self.z
 
-    def next_line(self) -> str:
+    def next_line(self, rng: random.Random | None = None) -> str:
+        if self.grammar_key:
+            line = generate_dialogue(
+                self.grammar_key,
+                rng=rng,
+                recent=self._recent_lines,
+                extra_templates=self.dialogue_lines[:2],
+            )
+            self._recent_lines.append(line)
+            if len(self._recent_lines) > 8:
+                self._recent_lines.pop(0)
+            return line
         if not self.dialogue_lines:
             return "Warm fire tonight, eh?"
         line = self.dialogue_lines[self._line_idx % len(self.dialogue_lines)]
@@ -152,6 +167,7 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_maren",
         "name": "Maren",
         "title": "Trail Scout",
+        "grammar_key": "tavern_scout",
         "gender": "female",
         "hair_rgb": (136, 76, 46),
         "cloak_rgb": (74, 134, 96),
@@ -169,6 +185,7 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_doran",
         "name": "Doran",
         "title": "Dwarven Tinker",
+        "grammar_key": "tavern_tinker",
         "cloak_rgb": (132, 92, 66),
         "scarf_rgb": (214, 96, 62),
         "hat_rgb": (82, 88, 102),
@@ -184,6 +201,7 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_lyra",
         "name": "Lyra",
         "title": "Wandering Bard",
+        "grammar_key": "tavern_bard",
         "gender": "female",
         "hair_rgb": (176, 86, 52),
         "cloak_rgb": (148, 76, 168),
@@ -201,6 +219,7 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_tomas",
         "name": "Tomas",
         "title": "River Angler",
+        "grammar_key": "tavern_angler",
         "cloak_rgb": (64, 128, 168),
         "scarf_rgb": (238, 134, 72),
         "hat_rgb": (146, 106, 64),
@@ -216,6 +235,7 @@ PATRON_ARCHETYPES: tuple[dict, ...] = (
         "npc_id": "tavern_patron_sable",
         "name": "Sable",
         "title": "Herb Forager",
+        "grammar_key": "tavern_forager",
         "gender": "female",
         "hair_rgb": (48, 42, 54),
         "cloak_rgb": (96, 148, 78),
@@ -582,6 +602,7 @@ class TavernWorldData:
                 hat_rgb=(98, 62, 38),
                 skin_rgb=(242, 206, 174),
                 dialogue_lines=INNKEEPER_LINES,
+                grammar_key="tavern_innkeeper",
                 next_chatter_at=2.5,
             )
         )
@@ -619,6 +640,7 @@ class TavernWorldData:
                     dialogue_lines=spec["lines"],
                     gender=spec.get("gender", "male"),
                     hair_rgb=spec.get("hair_rgb", (78, 54, 38)),
+                    grammar_key=spec.get("grammar_key", "tavern_scout"),
                     waypoints=wps,
                     pause_timer=self.rng.uniform(2.0, 5.5),
                     next_chatter_at=self.rng.uniform(3.5, 9.0),
@@ -660,6 +682,7 @@ class TavernWorldData:
                     dialogue_lines=spec["lines"],
                     gender=spec.get("gender", "male"),
                     hair_rgb=spec.get("hair_rgb", (78, 54, 38)),
+                    grammar_key="tavern_guest",
                     room_number=rm.room_number,
                     next_chatter_at=self.rng.uniform(6.0, 14.0),
                 )
@@ -984,7 +1007,7 @@ class TavernWorldData:
             # If the room is occupied, have the guest inside greet/react!
             for npc in self.npcs:
                 if npc.room_number == door.room_number:
-                    reaction = npc.next_line()
+                    reaction = npc.next_line(rng=self.rng)
                     npc.chat_text = reaction
                     npc.chat_until = sim_time + 5.5
                     break
@@ -1014,7 +1037,7 @@ class TavernWorldData:
             hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
             line = f"Busy night! Every room upstairs is taken—check back in about {hrs}h!"
         else:
-            line = npc.next_line()
+            line = npc.next_line(rng=self.rng)
         npc.chat_text = line
         npc.chat_until = sim_time + 5.8
         npc.next_chatter_at = sim_time + self.rng.uniform(11.0, 18.0)
@@ -1091,7 +1114,7 @@ class TavernWorldData:
                         door = next((d for d in self.doors if d.room_number == npc.room_number), None)
                         if door is None or not door.is_open:
                             continue
-                    line = npc.next_line()
+                    line = npc.next_line(rng=self.rng)
                     npc.chat_text = line
                     npc.chat_until = sim_time + 4.8
                     spoken.append((npc, line))

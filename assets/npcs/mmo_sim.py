@@ -11,6 +11,7 @@ import random
 from dataclasses import dataclass, field
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
+from core.dialogue_grammar import build_biome_context, generate_dialogue
 from world.overworld_data import (
     ALPINE_CENTER,
     BIOME_DISPLAY_NAMES,
@@ -411,6 +412,7 @@ class MMOSimulator:
         self.chat_log: list[ChatMessage] = []
         self.elapsed: float = 0.0
         self._max_log = 36
+        self._recent_idle: list[str] = []
 
         self._spawn_roster()
         self.push_chat(
@@ -753,5 +755,14 @@ class MMOSimulator:
                         line = self.rng.choice(_FISH_WAIT_LINES)
                     else:
                         b = dominant_biome(sp.x, sp.z)
-                        line = self.rng.choice(_IDLE_LINES.get(b, _IDLE_LINES["mesa"]))
+                        line = generate_dialogue(
+                            "overworld_idle",
+                            rng=self.rng,
+                            context=build_biome_context(b),
+                            recent=self._recent_idle,
+                            extra_templates=_IDLE_LINES.get(b, ()),
+                        )
+                        self._recent_idle.append(line)
+                        if len(self._recent_idle) > 10:
+                            self._recent_idle.pop(0)
                     self._say(sp, line, duration=4.5, to_log=True)
