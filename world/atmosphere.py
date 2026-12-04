@@ -299,8 +299,8 @@ class AtmosphereController:
         self.sun_light = DirectionalLight(parent=self.sun_pivot, shadows=False)
         self.sun_light.shadow_map_resolution = Vec2(1024, 1024)
         self.sun_light._light.setPriority(100)
-        self.sun_light._light.setShadowCaster(True, 1024, 1024)
-        self.sun_light._light.get_lens().set_film_size(48, 48)
+        self.sun_light._light.setShadowCaster(True, 512, 512)
+        self.sun_light._light.get_lens().set_film_size(44, 44)
         self.sun_light._light.get_lens().set_near_far(-40, 80)
 
         self.ambient_light = AmbientLight()
@@ -424,8 +424,8 @@ class AtmosphereController:
         self._outdoor_enabled = enabled
         self.sky_dome.enabled = enabled
         if enabled:
-            self.sun_light._light.setShadowCaster(True, 1024, 1024)
-            self.sun_light._light.get_lens().set_film_size(48, 48)
+            self.sun_light._light.setShadowCaster(True, 512, 512)
+            self.sun_light._light.get_lens().set_film_size(44, 44)
             self.sun_light._light.get_lens().set_near_far(-40, 80)
         else:
             self.sun_light._light.setShadowCaster(False)

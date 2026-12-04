@@ -230,11 +230,18 @@ class CombatController:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
 
         any_engaged = False
+        active_r2 = 68.0 * 68.0
         for m in monsters:
             if m.removed:
                 continue
             if m.alive and m.engaged:
                 any_engaged = True
+            elif m.alive:
+                # Skip off-screen movement/terrain AI beyond 68u (respawn timers on dead monsters still tick!)
+                dx_p = m.x - px
+                dz_p = m.z - pz
+                if (dx_p * dx_p + dz_p * dz_p) > active_r2:
+                    continue
             dmg_in = m.update_ai(dt, px, pz, world, player_alive=(self.hp > 0))
             if hasattr(m, "try_cast_ally_buff") and m.alive:
                 buffed_allies = m.try_cast_ally_buff(dt, monsters)

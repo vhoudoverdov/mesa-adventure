@@ -402,8 +402,26 @@ class CombatVisualManager:
         for mid in stale:
             self._monster_visuals.pop(mid).destroy_all()
 
+        _TINY_CRITTERS = ("firefly", "butterfly", "frog", "snake", "lizard", "crab", "squirrel", "stoat", "glow_moth")
         for m in monsters:
             if m.removed:
+                continue
+            cull_r = 38.0 if m.species_id in _TINY_CRITTERS else 56.0
+            dx_m = m.x - px
+            dz_m = m.z - pz
+            in_vis_range = (dx_m * dx_m + dz_m * dz_m) <= (cull_r * cull_r)
+            if not in_vis_range:
+                existing = self._monster_visuals.get(m.id)
+                if existing is not None:
+                    _set_enabled(existing.root, False)
+                    if hasattr(existing, "shadow"):
+                        _set_enabled(existing.shadow, False)
+                    if hasattr(existing, "hp_bg"):
+                        _set_enabled(existing.hp_bg, False)
+                    if hasattr(existing, "hp_fill"):
+                        _set_enabled(existing.hp_fill, False)
+                    if hasattr(existing, "label_text"):
+                        _set_enabled(existing.label_text, False)
                 continue
             if m.id not in self._monster_visuals:
                 builder = MONSTER_VISUAL_BUILDERS.get(m.species_id, SkeletonVisual)
