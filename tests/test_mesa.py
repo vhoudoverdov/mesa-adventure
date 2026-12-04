@@ -1676,6 +1676,102 @@ class TestMesaUrsinaCore(unittest.TestCase):
         restored = PlayerProfile.from_dict(prof.to_dict())
         self.assertEqual(restored.currency.total_copper, expected_total)
 
+    def test_alpine_valley_tavern_two_story_doors_and_dialogue(self) -> None:
+        from world.overworld_data import TAVERN_EXTERIOR_CENTER, TAVERN_EXTERIOR_PORTAL
+        from world.tavern_data import FLOOR1_Y, FLOOR2_Y, STAIR_X_MIN, STAIR_X_MAX, TavernWorldData
+
+        # 1. Exterior placement around (-1.8, +139) in Valley, portal trigger, and landmark
+        tx, tz = TAVERN_EXTERIOR_CENTER
+        self.assertAlmostEqual(tx, -1.8, places=1)
+        self.assertAlmostEqual(tz, 139.0, places=1)
+        self.assertEqual(dominant_biome(tx, tz), "valley")
+        self.assertTrue(self.world.is_near_tavern_entrance(TAVERN_EXTERIOR_PORTAL[0], TAVERN_EXTERIOR_PORTAL[1]))
+        self.assertFalse(self.world.is_near_tavern_entrance(0.0, 0.0))
+        lm_ids = {lm.id for lm in self.world.landmarks}
+        self.assertIn("valley_tavern", lm_ids)
+
+        # 2. Ground floor always has between 2 and 6 other people across seeds; 6 upstairs rooms (mix occupied & vacant)
+        for s in range(12):
+            tav = TavernWorldData(seed=s)
+            self.assertTrue(2 <= tav.ground_floor_npc_count <= 6)
+            self.assertEqual(len(tav.rooms), 6)
+            self.assertEqual(len(tav.doors), 6)
+            self.assertGreater(len(tav.occupied_rooms), 0)
+            self.assertGreater(len(tav.vacant_rooms), 0)
+            for rm in tav.rooms:
+                self.assertIsNotNone(rm.bed_pos)
+                self.assertIsNotNone(rm.chest_pos)
+
+        tav = TavernWorldData(seed=42)
+        # 3. Floor-aware stair climbing and second-floor height + camera bounds
+        stair_x = (STAIR_X_MIN + STAIR_X_MAX) * 0.5
+        y_bot, _ = tav.sample_ground_3d(stair_x, -2.2, FLOOR1_Y)
+        y_mid, _ = tav.sample_ground_3d(stair_x, 2.0, 1.8)
+        y_top, _ = tav.sample_ground_3d(stair_x, 6.2, 3.8)
+        self.assertAlmostEqual(y_bot, FLOOR1_Y, places=2)
+        self.assertTrue(1.5 < y_mid < 2.7)
+        self.assertAlmostEqual(y_top, FLOOR2_Y, places=2)
+
+        y_hall2, _ = tav.sample_ground_3d(0.0, 0.0, FLOOR2_Y)
+        y_hall1, _ = tav.sample_ground_3d(0.0, 0.0, FLOOR1_Y)
+        self.assertAlmostEqual(y_hall2, FLOOR2_Y, places=2)
+        self.assertAlmostEqual(y_hall1, FLOOR1_Y, places=2)
+        self.assertGreater(tav.camera_bounds_for_y(FLOOR2_Y)[4], tav.camera_bounds_for_y(FLOOR1_Y)[4])
+
+        # 4. Interactive doors: closed door blocks passage; open door permits entry; occupied room guest reacts
+        occ_room = tav.occupied_rooms[0]
+        door = next(d for d in tav.doors if d.room_number == occ_room.room_number)
+        self.assertFalse(door.is_open)
+        found = tav.find_nearby_door(door.x, FLOOR2_Y, door.z - (0.6 if door.facing == "S" else -0.6))
+        self.assertIs(found, door)
+
+        # Closed door pushes player out of doorway plane
+        rx_c, rz_c = tav.resolve_collisions_3d(door.x, door.z, FLOOR2_Y)
+        self.assertNotAlmostEqual(rz_c, door.z, places=2)
+
+        # Open the door -> guest reacts and player can walk right through doorway!
+        now_open, reaction = tav.toggle_door(door, sim_time=10.0)
+        self.assertTrue(now_open)
+        self.assertIsNotNone(reaction)
+        rx_o, rz_o = tav.resolve_collisions_3d(door.x, door.z, FLOOR2_Y)
+        self.assertAlmostEqual(rz_o, door.z, places=2)
+
+        # Closing door again re-enables blocking
+        now_open2, _ = tav.toggle_door(door, sim_time=11.0)
+        self.assertFalse(now_open2)
+        _, rz_c2 = tav.resolve_collisions_3d(door.x, door.z, FLOOR2_Y)
+        self.assertNotAlmostEqual(rz_c2, door.z, places=2)
+
+        # 5. Tavern NPC dialogue & waving
+        innkeeper = next(n for n in tav.npcs if n.role == "innkeeper")
+        line1 = tav.talk_to_npc(innkeeper, 7.5, 0.0, sim_time=12.0)
+        line2 = tav.talk_to_npc(innkeeper, 7.5, 0.0, sim_time=13.0)
+        self.assertTrue(len(line1) > 10)
+        self.assertNotEqual(line1, line2)
+        wave_msg, replies = tav.wave_at_npcs(6.0, FLOOR1_Y, 0.0, sim_time=14.0)
+        self.assertIn("waves back", wave_msg)
+        self.assertGreaterEqual(len(replies), 1)
+
+    def test_enemy_health_bars_default_off_and_persists(self) -> None:
+        prof = PlayerProfile()
+        self.assertFalse(prof.show_enemy_health_bars)
+
+        # Backwards-compatible load when key is absent -> defaults False
+        legacy = PlayerProfile.from_dict({"version": 1})
+        self.assertFalse(legacy.show_enemy_health_bars)
+
+        # Toggling ON persists through save/load roundtrip
+        prof.show_enemy_health_bars = True
+        data = prof.to_dict()
+        self.assertTrue(data["show_enemy_health_bars"])
+        restored_on = PlayerProfile.from_dict(data)
+        self.assertTrue(restored_on.show_enemy_health_bars)
+
+        # Toggling OFF again persists cleanly
+        restored_on.show_enemy_health_bars = False
+        restored_off = PlayerProfile.from_dict(restored_on.to_dict())
+        self.assertFalse(restored_off.show_enemy_health_bars)
+
 
 if __name__ == "__main__":
     unittest.main()

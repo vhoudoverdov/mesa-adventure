@@ -179,24 +179,32 @@ class ExplorerController:
 
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
-        nx, nz = self.world.resolve_collisions(nx, nz)
+        if hasattr(self.world, "resolve_collisions_3d"):
+            nx, nz = self.world.resolve_collisions_3d(nx, nz, self.y)
+        else:
+            nx, nz = self.world.resolve_collisions(nx, nz)
 
-        ngy, nw = self.world.sample_ground(nx, nz)
+        def _sample_g(qx: float, qz: float) -> tuple[float, bool]:
+            if hasattr(self.world, "sample_ground_3d"):
+                return self.world.sample_ground_3d(qx, qz, self.y)
+            return self.world.sample_ground(qx, qz)
+
+        ngy, nw = _sample_g(nx, nz)
         if ngy > self.y + 0.72:
-            gx_only, _ = self.world.sample_ground(nx, self.z)
-            gz_only, _ = self.world.sample_ground(self.x, nz)
+            gx_only, _ = _sample_g(nx, self.z)
+            gz_only, _ = _sample_g(self.x, nz)
             if gx_only <= self.y + 0.72:
                 nz = self.z
                 self.vz = 0.0
-                ngy, nw = self.world.sample_ground(nx, nz)
+                ngy, nw = _sample_g(nx, nz)
             elif gz_only <= self.y + 0.72:
                 nx = self.x
                 self.vx = 0.0
-                ngy, nw = self.world.sample_ground(nx, nz)
+                ngy, nw = _sample_g(nx, nz)
             else:
                 nx, nz = self.x, self.z
                 self.vx = self.vz = 0.0
-                ngy, nw = self.world.sample_ground(nx, nz)
+                ngy, nw = _sample_g(nx, nz)
 
         self.x = nx
         self.z = nz
@@ -357,7 +365,15 @@ class CameraRig:
         player.set_visible(True)
         if self.mode == "isometric":
             camera.fov = 48
-            bounds = getattr(world, "camera_bounds", None)
+            bounds = (
+                world.camera_bounds_for_pos(self.focus.x, self.focus.y, self.focus.z)
+                if hasattr(world, "camera_bounds_for_pos")
+                else (
+                    world.camera_bounds_for_y(self.focus.y)
+                    if hasattr(world, "camera_bounds_for_y")
+                    else getattr(world, "camera_bounds", None)
+                )
+            )
             if bounds is not None:
                 # Indoor zones: keep the camera inside the room (below the ceiling, within the walls) and
                 # always aim at the explorer so they are never hidden by the roof slab.
@@ -388,11 +404,22 @@ class CameraRig:
         pos_z = self.focus.z - horiz * math.cos(yaw_r)
         pos_y = self.focus.y + 1.55 + dist * math.sin(pitch_r)
 
-        cam_gy, _ = world.sample_ground(pos_x, pos_z)
+        if hasattr(world, "sample_ground_3d"):
+            cam_gy, _ = world.sample_ground_3d(pos_x, pos_z, self.focus.y)
+        else:
+            cam_gy, _ = world.sample_ground(pos_x, pos_z)
         pos_y = max(pos_y, cam_gy + 0.95)
 
-        # Keep camera cleanly inside interior dungeon walls & ceiling when indoors!
-        bounds = getattr(world, "camera_bounds", None)
+        # Keep camera cleanly inside interior walls & ceiling when indoors!
+        bounds = (
+            world.camera_bounds_for_pos(self.focus.x, self.focus.y, self.focus.z)
+            if hasattr(world, "camera_bounds_for_pos")
+            else (
+                world.camera_bounds_for_y(self.focus.y)
+                if hasattr(world, "camera_bounds_for_y")
+                else getattr(world, "camera_bounds", None)
+            )
+        )
         if bounds is not None:
             min_x, max_x, min_z, max_z, max_y = bounds
             pos_x = max(min_x, min(max_x, pos_x))

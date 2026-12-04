@@ -30,6 +30,7 @@ from world.overworld_data import (
     PRAIRIE_CENTER,
     SANCTUM_EXTERIOR_CENTER,
     TAIGA_CENTER,
+    TAVERN_EXTERIOR_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
     VAULT_EXTERIOR_CENTER,
@@ -728,6 +729,117 @@ class WorldScene:
         self._box((0.44, 0.80, -0.92), (0.44, 0.42, 0.08), (255, 206, 86), parent=piv_u, emissive=True)
         self._box((1.09, 0.80, 0.0), (0.08, 0.44, 0.48), (255, 206, 86), parent=piv_u, emissive=True)
 
+    def _add_tavern_exterior(self, cx: float, cz: float) -> None:
+        """Build a cozy two-story timber-framed Alpine inn ('The Pinecrest Inn') facing South (-Z)."""
+        cy = float(sample_terrain_height(cx, cz))
+        piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz))
+        piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz))
+
+        stone_dark = (88, 92, 100)
+        stone_mid = (114, 118, 126)
+        timber_dark = (78, 50, 32)
+        timber_mid = (118, 76, 46)
+        timber_warm = (146, 98, 58)
+        plaster_cream = (228, 214, 186)
+        roof_dark = (68, 44, 34)
+        roof_mid = (88, 56, 42)
+        roof_trim = (112, 72, 48)
+        iron_col = (46, 48, 54)
+        win_glow = (255, 204, 92)
+
+        # 1. Stone foundation plinth & front porch deck (extends slightly underground for slope blending)
+        self._box((0.0, -0.10, 0.0), (8.2, 0.90, 6.2), stone_dark, parent=piv)
+        self._box((0.0, 0.34, 0.0), (7.8, 0.16, 5.8), stone_mid, parent=piv)
+        # Front wooden porch platform & steps on South (-Z) side
+        self._box((0.0, 0.24, -3.35), (4.6, 0.32, 1.55), timber_mid, parent=piv)
+        self._box((0.0, 0.06, -4.22), (2.6, 0.22, 0.55), timber_warm, parent=piv)
+
+        # 2. Ground Floor (stone wainscoting + warm timber-framed walls, y = 0.42 .. 2.72)
+        self._box((0.0, 0.90, 0.0), (7.3, 0.96, 5.3), stone_mid, parent=piv)
+        self._box((0.0, 2.02, 0.0), (7.2, 1.40, 5.2), timber_warm, parent=piv)
+        # Ground-floor dark corner beams & mid-rail
+        for sx in (-3.62, 3.62):
+            for sz in (-2.62, 2.62):
+                self._box((sx, 1.58, sz), (0.28, 2.40, 0.28), timber_dark, parent=piv)
+        self._box((0.0, 2.70, 0.0), (7.9, 0.22, 5.9), timber_dark, parent=piv)
+
+        # Heavy arched oak Front Door (South face, z = -2.65)
+        self._box((0.0, 1.44, -2.66), (1.42, 2.04, 0.18), timber_dark, parent=piv)
+        self._box((0.0, 1.40, -2.72), (1.16, 1.88, 0.14), (96, 58, 34), parent=piv)
+        self._box((0.0, 2.24, -2.72), (1.18, 0.14, 0.16), iron_col, parent=piv)
+        self._box((0.36, 1.32, -2.81), (0.12, 0.16, 0.10), (218, 178, 72), parent=piv)
+
+        # Covered Front Porch Roof + Support Posts + Hanging Lanterns
+        for px in (-2.05, -1.05, 1.05, 2.05):
+            self._box((px, 1.48, -3.96), (0.18, 2.18, 0.18), timber_dark, parent=piv)
+        self._box((0.0, 2.62, -3.35), (4.8, 0.18, 1.65), roof_mid, rot_x=10.0, parent=piv)
+        self._box((0.0, 2.50, -4.08), (4.85, 0.14, 0.16), timber_dark, parent=piv)
+        for lx in (-1.55, 1.55):
+            self._box((lx, 2.34, -3.86), (0.06, 0.22, 0.06), iron_col, parent=piv)
+            self._box((lx, 2.12, -3.86), (0.24, 0.28, 0.24), win_glow, parent=piv_u, emissive=True)
+
+        # Hanging Tavern Sign on iron bracket (West of porch)
+        self._box((-3.95, 2.48, -2.40), (0.95, 0.08, 0.08), iron_col, parent=piv)
+        self._box((-4.22, 2.02, -2.40), (0.86, 0.62, 0.10), timber_mid, parent=piv)
+        self._box((-4.22, 2.02, -2.40), (0.72, 0.46, 0.13), (218, 176, 84), parent=piv)
+
+        # 3. Overhanging Second Floor (classic Alpine half-timbered plaster, y = 2.80 .. 5.05)
+        self._box((0.0, 3.92, 0.0), (7.8, 2.25, 5.8), plaster_cream, parent=piv)
+        # Dark timber vertical & horizontal half-timber framing on all 4 sides
+        for sx in (-3.92, -1.95, 0.0, 1.95, 3.92):
+            self._box((sx, 3.92, -2.92), (0.20, 2.28, 0.14), timber_dark, parent=piv)
+            self._box((sx, 3.92, 2.92), (0.20, 2.28, 0.14), timber_dark, parent=piv)
+        for sz in (-2.92, -1.0, 1.0, 2.92):
+            self._box((-3.92, 3.92, sz), (0.14, 2.28, 0.20), timber_dark, parent=piv)
+            self._box((3.92, 3.92, sz), (0.14, 2.28, 0.20), timber_dark, parent=piv)
+        self._box((0.0, 5.04, 0.0), (8.05, 0.20, 6.05), timber_dark, parent=piv)
+
+        # Warm glowing windows (Ground floor + 2nd floor front/sides/back)
+        for wx in (-2.35, 2.35):
+            # Ground floor front windows
+            self._box((wx, 1.72, -2.64), (1.16, 0.96, 0.10), timber_dark, parent=piv)
+            self._box((wx, 1.72, -2.67), (0.94, 0.74, 0.08), win_glow, parent=piv_u, emissive=True)
+            self._box((wx, 1.20, -2.74), (1.24, 0.14, 0.22), timber_mid, parent=piv)
+        for wx in (-2.85, 0.0, 2.85):
+            # Second floor front & back windows
+            self._box((wx, 3.96, -2.93), (1.12, 0.98, 0.10), timber_dark, parent=piv)
+            self._box((wx, 3.96, -2.96), (0.90, 0.76, 0.08), win_glow, parent=piv_u, emissive=True)
+            self._box((wx, 3.96, 2.93), (1.12, 0.98, 0.10), timber_dark, parent=piv)
+            self._box((wx, 3.96, 2.96), (0.90, 0.76, 0.08), win_glow, parent=piv_u, emissive=True)
+        for side_x in (-3.93, 3.93):
+            out = -0.03 if side_x < 0 else 0.03
+            for wz in (-1.45, 1.45):
+                self._box((side_x, 3.96, wz), (0.10, 0.94, 1.06), timber_dark, parent=piv)
+                self._box((side_x + out, 3.96, wz), (0.08, 0.72, 0.84), win_glow, parent=piv_u, emissive=True)
+
+        # 4. Steeply Pitched Alpine Shingle Gable Roof (stepped tiers + ridge beam)
+        roof_tiers = [
+            (5.26, 8.7, 0.42, 6.6, roof_dark),
+            (5.68, 8.6, 0.44, 5.6, roof_mid),
+            (6.10, 8.5, 0.44, 4.5, roof_dark),
+            (6.52, 8.4, 0.44, 3.4, roof_mid),
+            (6.94, 8.3, 0.42, 2.3, roof_dark),
+            (7.32, 8.2, 0.36, 1.2, roof_trim),
+        ]
+        for ry, rx, rh, rz, rcol in roof_tiers:
+            self._box((0.0, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
+        # Gable end plaster triangles (West & East ends)
+        self._box((-3.95, 5.85, 0.0), (0.18, 1.45, 4.2), plaster_cream, parent=piv)
+        self._box((3.95, 5.85, 0.0), (0.18, 1.45, 4.2), plaster_cream, parent=piv)
+        self._box((0.0, 7.56, 0.0), (8.45, 0.22, 0.28), timber_dark, parent=piv)
+
+        # 5. Tall Cobblestone Chimney on East-North corner with warm glowing ember top
+        self._box((3.45, 4.35, 2.15), (1.15, 7.8, 1.15), stone_mid, parent=piv)
+        self._box((3.45, 8.28, 2.15), (1.35, 0.28, 1.35), stone_dark, parent=piv)
+        self._box((3.45, 8.44, 2.15), (0.68, 0.14, 0.68), (255, 146, 56), parent=piv_u, emissive=True)
+
+        # 6. Cozy Exterior Details: Ale barrels & firewood stack beside porch
+        for bx, bz in ((3.15, -3.15), (3.65, -2.85)):
+            self._box((bx, 0.72, bz), (0.58, 0.82, 0.58), timber_mid, parent=piv)
+            self._box((bx, 0.52, bz), (0.62, 0.08, 0.62), iron_col, parent=piv)
+            self._box((bx, 0.92, bz), (0.62, 0.08, 0.62), iron_col, parent=piv)
+        self._box((-3.20, 0.54, -3.05), (0.95, 0.44, 0.56), timber_dark, parent=piv)
+
     def _add_cumulus_cloud(self, cx: float, cy: float, cz: float, sc: float, speed: float, seed_i: int) -> None:
         """Build a batched 2-draw-call sculpted multi-puff cumulus cloud (upper crown + underbelly)."""
         piv = Entity(parent=self.root, position=(cx, cy, cz), rotation_y=(seed_i * 29) % 360)
@@ -890,6 +1002,7 @@ class WorldScene:
                 self._box((vbx + end, vby + 0.30, vbz + side), (0.12, 0.62, 0.12), (132, 86, 52))
 
         self._add_cabin(vx - 5.4, vz - 0.5, rot_deg=-20)
+        self._add_tavern_exterior(*TAVERN_EXTERIOR_CENTER)
 
         wtx, wtz = vx + 7.4, vz + 6.8
         wty = float(sample_terrain_height(wtx, wtz))
@@ -909,10 +1022,16 @@ class WorldScene:
             else:
                 self._add_pine(vx + dx, vz + dz, sc=sc, snow=False, palette_idx=pi, tall_tiers=(sc > 1.4))
 
+        tvx, tvz = TAVERN_EXTERIOR_CENTER
         for k in range(44):
             px = vx + float(rng.uniform(-36.0, 36.0))
             pz = vz + float(rng.uniform(-22.0, 30.0))
-            if math.hypot(px - (vx - 5.4), pz - (vz - 0.5)) < 4.5 or math.hypot(px - wtx, pz - wtz) < 3.5:
+            if (
+                math.hypot(px - (vx - 5.4), pz - (vz - 0.5)) < 4.5
+                or math.hypot(px - wtx, pz - wtz) < 3.5
+                or math.hypot(px - tvx, pz - tvz) < 7.2
+                or math.hypot(px - tvx, pz - (tvz - 4.2)) < 4.5
+            ):
                 continue
             sc = float(rng.uniform(0.62, 2.02))
             if k % 3 == 0:

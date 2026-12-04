@@ -1,0 +1,809 @@
+"""Engine-agnostic two-story Alpine Tavern ('The Pinecrest Inn') interior model.
+
+Conceptually distinct from the roguelike tombs: this is a peaceful, cozy two-story
+traveler's inn with:
+  - Ground floor: spacious communal dining & drinking hall, tavern bar with innkeeper,
+    roaring stone hearth, tables/benches, staircase, and 2-6 patrons at all times.
+  - Second floor: 6 individual traveler guest rooms off a central upper hallway, each
+    with an interactive hinged door that can be opened and closed, a bed, and a chest.
+    Some rooms are occupied by resting travelers and some are vacant.
+  - Rich tavern-specific NPC dialogue for the innkeeper, common-room patrons, and
+    upstairs room guests.
+"""
+from __future__ import annotations
+
+import math
+import random
+from dataclasses import dataclass, field
+
+
+TAVERN_NAME = "The Pinecrest Inn"
+
+# Spacious interior dimensions (larger inside than the 7.8x5.8 exterior)
+TAVERN_HALF_X = 12.0
+TAVERN_HALF_Z = 9.5
+FLOOR1_Y = 0.0
+FLOOR2_Y = 4.2
+CEIL_Y = 8.4
+
+# Staircase along West wall connecting Floor 1 (y=0.0) to Floor 2 (y=4.2)
+STAIR_X_MIN = -11.75
+STAIR_X_MAX = -9.15
+STAIR_Z_BOTTOM = -2.2
+STAIR_Z_TOP = 6.2
+
+# Front entry/exit door centered on South wall (Ground floor)
+TAVERN_ENTRY_SPAWN = (0.0, -7.4, 0.0)  # (x, z, facing_deg facing North into hall)
+TAVERN_EXIT_POS = (0.0, -9.0)
+
+
+@dataclass(frozen=True)
+class BoxCollider:
+    min_x: float
+    max_x: float
+    min_z: float
+    max_z: float
+
+
+@dataclass
+class TavernDoor:
+    door_id: str
+    room_number: int
+    x: float
+    z: float
+    width: float
+    facing: str  # "S" (opens north into north-row room) | "N" (opens south into south-row room)
+    is_open: bool = False
+    open_progress: float = 0.0  # 0.0 = closed, 1.0 = fully swung open (animated in TavernScene)
+
+    @property
+    def label(self) -> str:
+        return f"Room {self.room_number}"
+
+    def closed_collider(self) -> BoxCollider:
+        hw = self.width * 0.5 + 0.05
+        return BoxCollider(self.x - hw, self.x + hw, self.z - 0.22, self.z + 0.22)
+
+
+@dataclass(frozen=True)
+class GuestRoomSpec:
+    room_number: int
+    min_x: float
+    max_x: float
+    min_z: float
+    max_z: float
+    door_x: float
+    door_z: float
+    door_facing: str  # "S" for north row, "N" for south row
+    occupied: bool
+    quilt_rgb: tuple[int, int, int]
+    bed_pos: tuple[float, float]
+    chest_pos: tuple[float, float]
+    nightstand_pos: tuple[float, float]
+
+
+@dataclass
+class TavernNPC:
+    npc_id: str
+    name: str
+    title: str
+    role: str  # "innkeeper" | "patron" | "guest"
+    floor: int  # 1 or 2
+    x: float
+    y: float
+    z: float
+    facing_deg: float
+    cloak_rgb: tuple[int, int, int]
+    scarf_rgb: tuple[int, int, int]
+    hat_rgb: tuple[int, int, int]
+    skin_rgb: tuple[int, int, int]
+    dialogue_lines: tuple[str, ...]
+    room_number: int | None = None
+    waypoints: tuple[tuple[float, float], ...] = ()
+    # Dynamic animation & chat state
+    home_x: float = 0.0
+    home_z: float = 0.0
+    wp_idx: int = 0
+    pause_timer: float = 2.0
+    walk_phase: float = 0.0
+    speed_ratio: float = 0.0
+    chat_text: str = ""
+    chat_until: float = 0.0
+    next_chatter_at: float = 4.0
+    _line_idx: int = 0
+
+    def __post_init__(self) -> None:
+        self.home_x = self.x
+        self.home_z = self.z
+
+    def next_line(self) -> str:
+        if not self.dialogue_lines:
+            return "Warm fire tonight, eh?"
+        line = self.dialogue_lines[self._line_idx % len(self.dialogue_lines)]
+        self._line_idx += 1
+        return line
+
+
+# ---------------------------------------------------------------------------
+# Brand-new Tavern Dialogue Pools (Innkeeper, Common-Hall Patrons, Room Guests)
+# ---------------------------------------------------------------------------
+
+INNKEEPER_LINES: tuple[str, ...] = (
+    "Welcome to The Pinecrest Inn! Pull up a stool by the hearth.",
+    "Hot venison stew and pine-spiced cider on tap tonight!",
+    "We've got a few vacant rooms upstairs if you need to rest your boots.",
+    "Careful knocking on the closed doors upstairs—some travelers turn in early.",
+    "Folks come down from the Alpine Peaks just for a warm mug and a dry bed.",
+    "Heard rumors of Ogres guarding a ruined castle out in the Petrified Badlands.",
+    "Leave your pack by the fire, friend—no monsters ever cross this threshold.",
+)
+
+PATRON_ARCHETYPES: tuple[dict, ...] = (
+    {
+        "npc_id": "tavern_patron_maren",
+        "name": "Maren",
+        "title": "Trail Scout",
+        "cloak_rgb": (74, 134, 96),
+        "scarf_rgb": (232, 186, 82),
+        "hat_rgb": (96, 68, 44),
+        "skin_rgb": (240, 202, 168),
+        "lines": (
+            "Hiked all the way from Red-Rock Mesa—this hearth feels like heaven.",
+            "Saw two huge Ogres standing guard outside the Shattered Keep!",
+            "The bridge over Emerald Valley creek is still my favorite view.",
+            "Bramwell's pine cider warms you right down to your boots.",
+        ),
+    },
+    {
+        "npc_id": "tavern_patron_doran",
+        "name": "Doran",
+        "title": "Dwarven Tinker",
+        "cloak_rgb": (132, 92, 66),
+        "scarf_rgb": (214, 96, 62),
+        "hat_rgb": (82, 88, 102),
+        "skin_rgb": (236, 194, 160),
+        "lines": (
+            "Traded forty copper for a whole wheel of valley cheese earlier!",
+            "If you head into the Echoing Caverns, bring a sharp blade and a lantern.",
+            "Solid timber work in this inn—bet a dwarf helped lay these beams.",
+            "One more mug and I'm heading back to Ironpeak Minehead.",
+        ),
+    },
+    {
+        "npc_id": "tavern_patron_lyra",
+        "name": "Lyra",
+        "title": "Wandering Bard",
+        "cloak_rgb": (148, 76, 168),
+        "scarf_rgb": (246, 214, 118),
+        "hat_rgb": (118, 56, 136),
+        "skin_rgb": (244, 210, 178),
+        "lines": (
+            "I'm composing a ballad about the glowing spores in Mushroom Hollow!",
+            "Have you ever seen the Coral Cove lighthouse at sunset? Pure magic.",
+            "Every traveler who walks through that door brings a new verse.",
+            "Keep your ears open—sometimes the regulars sing after midnight.",
+        ),
+    },
+    {
+        "npc_id": "tavern_patron_tomas",
+        "name": "Tomas",
+        "title": "River Angler",
+        "cloak_rgb": (64, 128, 168),
+        "scarf_rgb": (238, 134, 72),
+        "hat_rgb": (146, 106, 64),
+        "skin_rgb": (232, 190, 154),
+        "lines": (
+            "Swear I hooked an Aurora Sturgeon twice the size of my oar!",
+            "Nothing beats drying your waders by a real stone fireplace.",
+            "The trout in Emerald Valley bite best right around golden dawn.",
+            "Got a pocket full of copper from clearing crabs off the cove.",
+        ),
+    },
+    {
+        "npc_id": "tavern_patron_sable",
+        "name": "Sable",
+        "title": "Herb Forager",
+        "cloak_rgb": (96, 148, 78),
+        "scarf_rgb": (218, 124, 148),
+        "hat_rgb": (88, 62, 42),
+        "skin_rgb": (214, 168, 132),
+        "lines": (
+            "Found fresh wild herbs along the valley ridge before the chill set in.",
+            "Bramwell buys my dried mint and sage for his evening tea.",
+            "Lantern Fen is eerie after dark, but the bog flora is unmatched.",
+            "A quiet tavern corner is the best place to sort a full satchel.",
+        ),
+    },
+)
+
+GUEST_ARCHETYPES: tuple[dict, ...] = (
+    {
+        "npc_id": "tavern_guest_orrin",
+        "name": "Orrin",
+        "title": "Caravan Merchant",
+        "cloak_rgb": (176, 118, 58),
+        "scarf_rgb": (78, 152, 168),
+        "hat_rgb": (108, 74, 46),
+        "skin_rgb": (238, 198, 166),
+        "lines": (
+            "Oh! Thought you were the innkeeper bringing extra blankets!",
+            "Don't mind the chest—just ledger books and a few spare copper coins.",
+            "Best feather mattress north of the Golden Prairie, I'll tell you that.",
+            "If you're looking for an empty room, check across the hall!",
+        ),
+    },
+    {
+        "npc_id": "tavern_guest_vesper",
+        "name": "Vesper",
+        "title": "Scholar",
+        "cloak_rgb": (76, 92, 156),
+        "scarf_rgb": (228, 196, 98),
+        "hat_rgb": (58, 68, 118),
+        "skin_rgb": (244, 212, 182),
+        "lines": (
+            "Come in, come in—just sketching maps of the old valley trails.",
+            "I swear this inn is bigger on the inside than it looks from the road!",
+            "The laughter from the common room drifts right up through the floorboards.",
+            "Left my field notes safely locked in the chest by the bed.",
+        ),
+    },
+    {
+        "npc_id": "tavern_guest_finn",
+        "name": "Finn",
+        "title": "Mountain Guide",
+        "cloak_rgb": (162, 68, 68),
+        "scarf_rgb": (238, 232, 216),
+        "hat_rgb": (92, 74, 58),
+        "skin_rgb": (228, 186, 152),
+        "lines": (
+            "Hey there! Mind shutting the door behind you? Keeps the draft out.",
+            "Heading up to Alpine Peaks at first light—needed a proper roof tonight.",
+            "That roaring fire downstairs warms the whole second floor nicely.",
+            "Bramwell always keeps these rooms spotless for weary travelers.",
+        ),
+    },
+)
+
+# Common-hall anchor spots for up to 5 patrons (distinct from bar, hearth, tables, and stairs)
+_PATRON_SPOTS: tuple[tuple[float, float, float, tuple[tuple[float, float], ...]], ...] = (
+    # Near SW dining table
+    (-5.4, -2.5, 165.0, ((-5.4, -2.5), (-3.6, -2.5), (-5.4, -2.5))),
+    # Leaning by the bar counter (facing East toward Innkeeper)
+    (5.5, -1.2, 90.0, ((5.5, -1.2), (5.5, 1.4), (5.5, -1.2))),
+    # Warming up near the North stone hearth
+    (-0.8, 6.2, 15.0, ((-0.8, 6.2), (1.4, 6.0), (-0.8, 6.2))),
+    # Near Center-East dining table
+    (2.4, -1.5, -155.0, ((2.4, -1.5), (4.2, -2.8), (2.4, -1.5))),
+    # Near Center-West dining table
+    (-3.2, 4.0, -45.0, ((-3.2, 4.0), (-5.2, 3.2), (-3.2, 4.0))),
+)
+
+
+def _resolve_circle_box(x: float, z: float, radius: float, box: BoxCollider) -> tuple[float, float]:
+    """Push circle `(x, z, radius)` smoothly out of axis-aligned `box`."""
+    cx = max(box.min_x, min(x, box.max_x))
+    cz = max(box.min_z, min(z, box.max_z))
+    dx = x - cx
+    dz = z - cz
+    d2 = dx * dx + dz * dz
+    if d2 >= radius * radius:
+        return x, z
+    if d2 > 1e-8:
+        d = math.sqrt(d2)
+        push = radius - d
+        return x + (dx / d) * push, z + (dz / d) * push
+    # Center is inside box: push out along nearest face
+    left_pen = (x - box.min_x) + radius
+    right_pen = (box.max_x - x) + radius
+    bot_pen = (z - box.min_z) + radius
+    top_pen = (box.max_z - z) + radius
+    m = min(left_pen, right_pen, bot_pen, top_pen)
+    if m == left_pen:
+        return box.min_x - radius, z
+    if m == right_pen:
+        return box.max_x + radius, z
+    if m == bot_pen:
+        return x, box.min_z - radius
+    return x, box.max_z + radius
+
+
+def _wrap_deg(a: float) -> float:
+    return (a + 180.0) % 360.0 - 180.0
+
+
+class TavernWorldData:
+    """Two-story walkable tavern interior with floor-aware height, dynamic doors, and NPCs."""
+
+    def __init__(self, seed: int | None = None) -> None:
+        self.rng = random.Random(seed)
+        self.name: str = TAVERN_NAME
+        self.half_x: float = TAVERN_HALF_X
+        self.half_z: float = TAVERN_HALF_Z
+        self.floor1_y: float = FLOOR1_Y
+        self.floor2_y: float = FLOOR2_Y
+        self.ceil_y: float = CEIL_Y
+
+        # Default camera bounds (ground floor); CameraRig calls camera_bounds_for_y(y) when available
+        self.camera_bounds: tuple[float, float, float, float, float] = (
+            -self.half_x + 0.65,
+            self.half_x - 0.65,
+            -self.half_z + 0.65,
+            self.half_z - 0.65,
+            FLOOR2_Y - 0.35,
+        )
+
+        # Ground-floor dining tables: (cx, cz, half_w, half_d)
+        self.tables: tuple[tuple[float, float, float, float], ...] = (
+            (-5.2, -4.6, 1.35, 0.85),
+            (-3.6, 1.8, 1.35, 0.85),
+            (2.2, -3.8, 1.35, 0.85),
+            (2.4, 3.4, 1.35, 0.85),
+        )
+
+        self.rooms: list[GuestRoomSpec] = []
+        self.doors: list[TavernDoor] = []
+        self.npcs: list[TavernNPC] = []
+        self._floor1_boxes: list[BoxCollider] = []
+        self._floor2_boxes: list[BoxCollider] = []
+
+        self._build_rooms_and_doors()
+        self._build_colliders()
+        self._spawn_npcs()
+
+    def _build_rooms_and_doors(self) -> None:
+        """Create 6 upstairs guest rooms (3 North row, 3 South row), half occupied & half vacant."""
+        # Always have a mix of occupied and vacant rooms (3 occupied, 3 vacant)
+        occupied_flags = [True, False, True, False, True, False]
+        self.rng.shuffle(occupied_flags)
+
+        quilt_colors = (
+            (178, 56, 54),   # crimson wool
+            (62, 118, 158),  # alpine blue
+            (84, 138, 76),   # pine green
+            (188, 134, 58),  # golden ochre
+            (132, 74, 144),  # plum quilt
+            (168, 92, 62),   # russet plaid
+        )
+        col_ranges = (
+            (-6.6, -0.6),
+            (-0.4, 5.6),
+            (5.8, 11.8),
+        )
+
+        idx = 0
+        # North row: Rooms 101, 102, 103 (z in [2.0, 9.3], doors at z = 2.0 facing South)
+        for ci, (x0, x1) in enumerate(col_ranges):
+            room_num = 101 + ci
+            cx = (x0 + x1) * 0.5
+            occ = occupied_flags[idx]
+            bed_x = x1 - 1.35
+            bed_z = 7.45
+            chest_x = x0 + 1.15
+            chest_z = 8.15
+            ns_x = x1 - 2.65
+            ns_z = 8.45
+            self.rooms.append(
+                GuestRoomSpec(
+                    room_number=room_num,
+                    min_x=x0,
+                    max_x=x1,
+                    min_z=2.0,
+                    max_z=9.3,
+                    door_x=cx,
+                    door_z=2.0,
+                    door_facing="S",
+                    occupied=occ,
+                    quilt_rgb=quilt_colors[idx],
+                    bed_pos=(bed_x, bed_z),
+                    chest_pos=(chest_x, chest_z),
+                    nightstand_pos=(ns_x, ns_z),
+                )
+            )
+            self.doors.append(
+                TavernDoor(
+                    door_id=f"room_{room_num}",
+                    room_number=room_num,
+                    x=cx,
+                    z=2.0,
+                    width=1.8,
+                    facing="S",
+                    is_open=False,
+                )
+            )
+            idx += 1
+
+        # South row: Rooms 104, 105, 106 (z in [-9.3, -2.0], doors at z = -2.0 facing North)
+        for ci, (x0, x1) in enumerate(col_ranges):
+            room_num = 104 + ci
+            cx = (x0 + x1) * 0.5
+            occ = occupied_flags[idx]
+            bed_x = x1 - 1.35
+            bed_z = -7.45
+            chest_x = x0 + 1.15
+            chest_z = -8.15
+            ns_x = x1 - 2.65
+            ns_z = -8.45
+            self.rooms.append(
+                GuestRoomSpec(
+                    room_number=room_num,
+                    min_x=x0,
+                    max_x=x1,
+                    min_z=-9.3,
+                    max_z=-2.0,
+                    door_x=cx,
+                    door_z=-2.0,
+                    door_facing="N",
+                    occupied=occ,
+                    quilt_rgb=quilt_colors[idx],
+                    bed_pos=(bed_x, bed_z),
+                    chest_pos=(chest_x, chest_z),
+                    nightstand_pos=(ns_x, ns_z),
+                )
+            )
+            self.doors.append(
+                TavernDoor(
+                    door_id=f"room_{room_num}",
+                    room_number=room_num,
+                    x=cx,
+                    z=-2.0,
+                    width=1.8,
+                    facing="N",
+                    is_open=False,
+                )
+            )
+            idx += 1
+
+    def _build_colliders(self) -> None:
+        # --- Floor 1 Colliders ---
+        # Tavern Bar Counter on East side (x in [6.8, 7.9], z in [-5.0, 5.0]) + top/bottom returns
+        self._floor1_boxes.append(BoxCollider(6.75, 7.85, -5.0, 5.0))
+        self._floor1_boxes.append(BoxCollider(7.85, 12.0, -5.0, -4.1))
+        self._floor1_boxes.append(BoxCollider(7.85, 12.0, 4.1, 5.0))
+        # Back-bar shelves along East wall
+        self._floor1_boxes.append(BoxCollider(10.8, 12.0, -4.2, 4.2))
+        # Roaring Stone Hearth on North wall
+        self._floor1_boxes.append(BoxCollider(-2.6, 2.6, 7.95, 9.5))
+        # Dining tables (including benches footprint)
+        for tx, tz, hw, hd in self.tables:
+            self._floor1_boxes.append(BoxCollider(tx - hw, tx + hw, tz - hd - 0.35, tz + hd + 0.35))
+        # Staircase east side wall on Floor 1 (so player enters cleanly from bottom at z=-2.2)
+        self._floor1_boxes.append(BoxCollider(STAIR_X_MAX - 0.10, STAIR_X_MAX + 0.25, STAIR_Z_BOTTOM + 0.4, 9.5))
+
+        # --- Floor 2 Colliders ---
+        # Stairwell east guardrail (separates upper west gallery from stair chute)
+        self._floor2_boxes.append(BoxCollider(STAIR_X_MAX - 0.08, STAIR_X_MAX + 0.20, STAIR_Z_BOTTOM, STAIR_Z_TOP))
+        # South overlook guardrail along z = -2.0 from west wall to Room 104 (prevents walking into stair void)
+        self._floor2_boxes.append(BoxCollider(-12.0, -6.6, -2.25, -1.85))
+        # Partition walls between guest rooms (x = -6.6, -0.5, +5.7)
+        for wx in (-6.6, -0.5, 5.7):
+            self._floor2_boxes.append(BoxCollider(wx - 0.14, wx + 0.14, 2.0, 9.5))
+            self._floor2_boxes.append(BoxCollider(wx - 0.14, wx + 0.14, -9.5, -2.0))
+        # Corridor walls along z = +2.0 (North rooms) and z = -2.0 (South rooms) with 1.8u doorway gaps
+        for rm in self.rooms:
+            wall_z = rm.door_z
+            door_l = rm.door_x - 0.90
+            door_r = rm.door_x + 0.90
+            if door_l > rm.min_x + 0.05:
+                self._floor2_boxes.append(BoxCollider(rm.min_x, door_l, wall_z - 0.14, wall_z + 0.14))
+            if rm.max_x > door_r + 0.05:
+                self._floor2_boxes.append(BoxCollider(door_r, rm.max_x, wall_z - 0.14, wall_z + 0.14))
+            # Room furniture colliders: Bed + Chest + Nightstand
+            bx, bz = rm.bed_pos
+            self._floor2_boxes.append(BoxCollider(bx - 0.85, bx + 0.85, bz - 1.25, bz + 1.25))
+            cx, cz = rm.chest_pos
+            self._floor2_boxes.append(BoxCollider(cx - 0.58, cx + 0.58, cz - 0.42, cz + 0.42))
+            nx, nz = rm.nightstand_pos
+            self._floor2_boxes.append(BoxCollider(nx - 0.38, nx + 0.38, nz - 0.38, nz + 0.38))
+
+    def _spawn_npcs(self) -> None:
+        # 1. Innkeeper Bramwell behind the bar counter
+        self.npcs.append(
+            TavernNPC(
+                npc_id="tavern_innkeeper",
+                name="Bramwell",
+                title="Innkeeper",
+                role="innkeeper",
+                floor=1,
+                x=9.1,
+                y=FLOOR1_Y,
+                z=0.0,
+                facing_deg=-90.0,
+                cloak_rgb=(156, 76, 52),
+                scarf_rgb=(242, 224, 184),
+                hat_rgb=(98, 62, 38),
+                skin_rgb=(242, 206, 174),
+                dialogue_lines=INNKEEPER_LINES,
+                next_chatter_at=2.5,
+            )
+        )
+
+        # 2. Ground-floor patrons: pick between 2 and 5 patrons (+ innkeeper = 3 to 6 people downstairs!)
+        num_patrons = self.rng.randint(2, 5)
+        chosen = list(PATRON_ARCHETYPES)
+        self.rng.shuffle(chosen)
+        chosen = chosen[:num_patrons]
+        spots = list(_PATRON_SPOTS)
+        for idx, spec in enumerate(chosen):
+            sx, sz, sf, wps = spots[idx % len(spots)]
+            self.npcs.append(
+                TavernNPC(
+                    npc_id=spec["npc_id"],
+                    name=spec["name"],
+                    title=spec["title"],
+                    role="patron",
+                    floor=1,
+                    x=sx,
+                    y=FLOOR1_Y,
+                    z=sz,
+                    facing_deg=sf,
+                    cloak_rgb=spec["cloak_rgb"],
+                    scarf_rgb=spec["scarf_rgb"],
+                    hat_rgb=spec["hat_rgb"],
+                    skin_rgb=spec["skin_rgb"],
+                    dialogue_lines=spec["lines"],
+                    waypoints=wps,
+                    pause_timer=self.rng.uniform(2.0, 5.5),
+                    next_chatter_at=self.rng.uniform(3.5, 9.0),
+                )
+            )
+
+        # 3. Upstairs guests inside occupied rooms
+        guest_pool = list(GUEST_ARCHETYPES)
+        self.rng.shuffle(guest_pool)
+        g_idx = 0
+        for rm in self.rooms:
+            if not rm.occupied:
+                continue
+            spec = guest_pool[g_idx % len(guest_pool)]
+            g_idx += 1
+            gx = (rm.min_x + rm.max_x) * 0.5 - 0.35
+            gz = (rm.min_z + rm.max_z) * 0.5 - (0.3 if rm.door_facing == "S" else -0.3)
+            g_face = 180.0 if rm.door_facing == "S" else 0.0
+            self.npcs.append(
+                TavernNPC(
+                    npc_id=f"{spec['npc_id']}_{rm.room_number}",
+                    name=spec["name"],
+                    title=f"{spec['title']} (Rm {rm.room_number})",
+                    role="guest",
+                    floor=2,
+                    x=gx,
+                    y=FLOOR2_Y,
+                    z=gz,
+                    facing_deg=g_face,
+                    cloak_rgb=spec["cloak_rgb"],
+                    scarf_rgb=spec["scarf_rgb"],
+                    hat_rgb=spec["hat_rgb"],
+                    skin_rgb=spec["skin_rgb"],
+                    dialogue_lines=spec["lines"],
+                    room_number=rm.room_number,
+                    next_chatter_at=self.rng.uniform(6.0, 14.0),
+                )
+            )
+
+    @property
+    def ground_floor_npc_count(self) -> int:
+        return sum(1 for n in self.npcs if n.floor == 1)
+
+    @property
+    def occupied_rooms(self) -> list[GuestRoomSpec]:
+        return [r for r in self.rooms if r.occupied]
+
+    @property
+    def vacant_rooms(self) -> list[GuestRoomSpec]:
+        return [r for r in self.rooms if not r.occupied]
+
+    def camera_bounds_for_y(self, y: float) -> tuple[float, float, float, float, float]:
+        """Keep the indoor camera below the active story's ceiling."""
+        max_y = (CEIL_Y - 0.45) if y >= 2.2 else (FLOOR2_Y - 0.35)
+        return (
+            -self.half_x + 0.65,
+            self.half_x - 0.65,
+            -self.half_z + 0.65,
+            self.half_z - 0.65,
+            max_y,
+        )
+
+    def camera_bounds_for_pos(self, x: float, y: float, z: float) -> tuple[float, float, float, float, float]:
+        """Keep the indoor camera inside the active floor, hallway, or guest room (zero wall clipping!)."""
+        if y < 2.2:
+            return self.camera_bounds_for_y(y)
+        max_y = CEIL_Y - 0.45
+        # Upstairs inside one of the 6 guest rooms -> clamp within that room's side walls (allow peeking from doorway)
+        for rm in self.rooms:
+            if rm.min_x <= x <= rm.max_x and rm.min_z <= z <= rm.max_z:
+                if rm.door_facing == "S":
+                    return (rm.min_x + 0.35, rm.max_x - 0.35, -1.65, rm.max_z - 0.35, max_y)
+                return (rm.min_x + 0.35, rm.max_x - 0.35, rm.min_z + 0.35, 1.65, max_y)
+        # Upstairs central hallway (east of x = -6.8, z in [-1.9, +1.9]) -> keep camera inside hallway walls!
+        if x >= -6.8 and -1.95 <= z <= 1.95:
+            return (-self.half_x + 0.65, self.half_x - 0.65, -1.65, 1.65, max_y)
+        # Upstairs west gallery & stair landing
+        return (-self.half_x + 0.55, -6.95, -1.75, self.half_z - 0.55, max_y)
+
+    def _on_stairs_footprint(self, x: float, z: float) -> bool:
+        return (STAIR_X_MIN - 0.25) <= x <= (STAIR_X_MAX + 0.05) and STAIR_Z_BOTTOM <= z <= STAIR_Z_TOP
+
+    def _stair_height(self, z: float) -> float:
+        t = (z - STAIR_Z_BOTTOM) / max(1e-4, STAIR_Z_TOP - STAIR_Z_BOTTOM)
+        t = max(0.0, min(1.0, t))
+        return FLOOR1_Y + t * (FLOOR2_Y - FLOOR1_Y)
+
+    def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
+        """Fallback 2D ground query (ground floor + stairs)."""
+        if self._on_stairs_footprint(x, z):
+            return self._stair_height(z), False
+        return FLOOR1_Y, False
+
+    def sample_ground_3d(self, x: float, z: float, current_y: float) -> tuple[float, bool]:
+        """Floor-aware walkable height supporting both Ground Floor, Staircase, and Second Floor."""
+        if self._on_stairs_footprint(x, z):
+            return self._stair_height(z), False
+        # Top landing at NW corner seamlessly joins stairs to Floor 2
+        if current_y >= 2.4:
+            # Everywhere on Floor 2 except the stair chute itself is solid floor at FLOOR2_Y
+            return FLOOR2_Y, False
+        return FLOOR1_Y, False
+
+    def resolve_collisions(self, x: float, z: float, player_radius: float = 0.35) -> tuple[float, float]:
+        return self.resolve_collisions_3d(x, z, FLOOR1_Y, player_radius=player_radius)
+
+    def resolve_collisions_3d(
+        self, x: float, z: float, current_y: float, player_radius: float = 0.35
+    ) -> tuple[float, float]:
+        """Resolve interior perimeter walls, furniture, stair railings, and closed room doors."""
+        x = max(-self.half_x + player_radius + 0.15, min(self.half_x - player_radius - 0.15, x))
+        z = max(-self.half_z + player_radius + 0.15, min(self.half_z - player_radius - 0.15, z))
+
+        if current_y < 2.4:
+            # Ground floor & lower half of stairs
+            for box in self._floor1_boxes:
+                # Don't block player who is already climbing inside the stair chute
+                if x <= STAIR_X_MAX and z >= STAIR_Z_BOTTOM and box.min_x >= STAIR_X_MAX - 0.15:
+                    x = min(x, STAIR_X_MAX - player_radius)
+                    continue
+                x, z = _resolve_circle_box(x, z, player_radius, box)
+        else:
+            # Second floor: walls, furniture, railings, and currently-closed room doors
+            for box in self._floor2_boxes:
+                x, z = _resolve_circle_box(x, z, player_radius, box)
+            for door in self.doors:
+                if not door.is_open:
+                    x, z = _resolve_circle_box(x, z, player_radius, door.closed_collider())
+
+        return x, z
+
+    def is_near_exit(self, px: float, py: float, pz: float) -> bool:
+        if py > 1.8:
+            return False
+        return math.hypot(px - TAVERN_EXIT_POS[0], pz - TAVERN_EXIT_POS[1]) <= 2.35
+
+    def find_nearby_door(self, px: float, py: float, pz: float, radius: float = 2.1) -> TavernDoor | None:
+        """Return the closest 2nd-floor guest room door within `radius`, or None."""
+        if py < 2.2:
+            return None
+        best: TavernDoor | None = None
+        best_d2 = radius * radius
+        for d in self.doors:
+            d2 = (px - d.x) ** 2 + (pz - d.z) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = d
+        return best
+
+    def toggle_door(self, door: TavernDoor, sim_time: float = 0.0) -> tuple[bool, str | None]:
+        """Toggle a guest-room door open/closed. Returns `(new_is_open, guest_reaction_line)`."""
+        door.is_open = not door.is_open
+        reaction: str | None = None
+        if door.is_open:
+            # If the room is occupied, have the guest inside greet/react!
+            for npc in self.npcs:
+                if npc.room_number == door.room_number:
+                    reaction = npc.next_line()
+                    npc.chat_text = reaction
+                    npc.chat_until = sim_time + 5.5
+                    break
+        return door.is_open, reaction
+
+    def find_nearby_npc(self, px: float, py: float, pz: float, radius: float = 3.2) -> TavernNPC | None:
+        """Return the closest tavern NPC on the same floor within `radius`, or None."""
+        player_floor = 2 if py >= 2.2 else 1
+        best: TavernNPC | None = None
+        best_d2 = radius * radius
+        for npc in self.npcs:
+            if npc.floor != player_floor:
+                continue
+            d2 = (px - npc.x) ** 2 + (pz - npc.z) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = npc
+        return best
+
+    def talk_to_npc(self, npc: TavernNPC, px: float, pz: float, sim_time: float) -> str:
+        """Turn NPC toward the explorer and deliver a fresh line of tavern dialogue."""
+        dx = px - npc.x
+        dz = pz - npc.z
+        if dx * dx + dz * dz > 1e-4:
+            npc.facing_deg = math.degrees(math.atan2(dx, dz))
+        line = npc.next_line()
+        npc.chat_text = line
+        npc.chat_until = sim_time + 5.8
+        npc.next_chatter_at = sim_time + self.rng.uniform(11.0, 18.0)
+        return line
+
+    def wave_at_npcs(self, px: float, py: float, pz: float, sim_time: float) -> tuple[str, list[tuple[TavernNPC, str]]]:
+        """Wave at nearby tavern patrons/innkeeper and collect their replies."""
+        player_floor = 2 if py >= 2.2 else 1
+        replies: list[tuple[TavernNPC, str]] = []
+        for npc in self.npcs:
+            if npc.floor != player_floor:
+                continue
+            if math.hypot(px - npc.x, pz - npc.z) <= 7.5:
+                line = self.talk_to_npc(npc, px, pz, sim_time)
+                replies.append((npc, line))
+                if len(replies) >= 2:
+                    break
+        if replies:
+            return f"You raise a friendly hand — {replies[0][0].name} waves back!", replies
+        return "You wave across the warm tavern hall.", []
+
+    def update(self, dt: float, sim_time: float, px: float, py: float, pz: float) -> list[tuple[TavernNPC, str]]:
+        """Tick door swing animations, gentle patron strolling, and ambient tavern chatter."""
+        dt = min(dt, 0.05)
+        spoken: list[tuple[TavernNPC, str]] = []
+
+        # Smoothly animate doors swinging open/closed
+        for door in self.doors:
+            target = 1.0 if door.is_open else 0.0
+            if abs(door.open_progress - target) > 1e-3:
+                step = dt * 4.8
+                if door.open_progress < target:
+                    door.open_progress = min(target, door.open_progress + step)
+                else:
+                    door.open_progress = max(target, door.open_progress - step)
+            else:
+                door.open_progress = target
+
+        player_floor = 2 if py >= 2.2 else 1
+
+        # Gentle patron movement + ambient tavern chatter
+        for npc in self.npcs:
+            if npc.waypoints and len(npc.waypoints) >= 2:
+                if npc.pause_timer > 0.0:
+                    npc.pause_timer -= dt
+                    npc.speed_ratio = max(0.0, npc.speed_ratio - dt * 3.0)
+                else:
+                    tx, tz = npc.waypoints[npc.wp_idx]
+                    dx, dz = tx - npc.x, tz - npc.z
+                    dist = math.hypot(dx, dz)
+                    if dist < 0.20:
+                        npc.wp_idx = (npc.wp_idx + 1) % len(npc.waypoints)
+                        npc.pause_timer = self.rng.uniform(3.5, 8.0)
+                        npc.speed_ratio = 0.0
+                    else:
+                        spd = 1.35
+                        step = min(dist, spd * dt)
+                        npc.x += (dx / dist) * step
+                        npc.z += (dz / dist) * step
+                        target_deg = math.degrees(math.atan2(dx, dz))
+                        diff = _wrap_deg(target_deg - npc.facing_deg)
+                        npc.facing_deg = _wrap_deg(npc.facing_deg + diff * min(1.0, dt * 8.0))
+                        npc.walk_phase += dt * 5.8
+                        npc.speed_ratio = 0.55
+            else:
+                npc.speed_ratio = 0.0
+
+            # Periodic cozy ambient chatter from NPCs on the same floor
+            if sim_time >= npc.next_chatter_at:
+                npc.next_chatter_at = sim_time + self.rng.uniform(12.0, 22.0)
+                if npc.floor == player_floor and math.hypot(px - npc.x, pz - npc.z) <= 13.0:
+                    # Upstairs guests only chime in ambiently if their door is open
+                    if npc.room_number is not None:
+                        door = next((d for d in self.doors if d.room_number == npc.room_number), None)
+                        if door is None or not door.is_open:
+                            continue
+                    line = npc.next_line()
+                    npc.chat_text = line
+                    npc.chat_until = sim_time + 4.8
+                    spoken.append((npc, line))
+
+        return spoken

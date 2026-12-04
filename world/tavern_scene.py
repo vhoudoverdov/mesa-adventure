@@ -1,0 +1,669 @@
+"""Ursina 3D renderer for the two-story Alpine Tavern ('The Pinecrest Inn').
+
+Batches all static timber/stone architecture, bar counter, hearth, dining tables,
+staircase, beds, chests, and railings into 2 GPU draw calls (lit + unlit) for locked
+60 FPS, while animating hinged guest-room doors, flickering hearth flames, and
+articulated tavern NPCs with crisp screen-space nameplates and dialogue bubbles.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from panda3d.core import Point2, Point3
+from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
+from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+from world.tavern_data import (
+    CEIL_Y,
+    FLOOR1_Y,
+    FLOOR2_Y,
+    STAIR_X_MAX,
+    STAIR_X_MIN,
+    STAIR_Z_BOTTOM,
+    STAIR_Z_TOP,
+    TAVERN_HALF_X,
+    TAVERN_HALF_Z,
+    TavernDoor,
+    TavernNPC,
+    TavernWorldData,
+)
+
+
+def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
+    """Combine static geometry into 1 GPU draw call with NaN-safe flat face normals."""
+    if not bucket.children:
+        return
+    mesh = bucket.combine(auto_destroy=True)
+    if mesh is None or not mesh.vertices:
+        return
+    if not emissive:
+        verts = np.array([(v[0], v[1], v[2]) for v in mesh.vertices], dtype=np.float32)
+        n_tris = len(verts) // 3
+        tris = verts[: n_tris * 3].reshape(n_tris, 3, 3)
+        n = np.cross(tris[:, 2] - tris[:, 0], tris[:, 1] - tris[:, 0])
+        lens = np.linalg.norm(n, axis=1, keepdims=True)
+        n = n / np.maximum(lens, 1e-6)
+        norms = np.repeat(n, 3, axis=0)
+        mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
+        mesh.generate()
+        bucket.shader = lit_with_shadows_shader
+    else:
+        bucket.shader = unlit_shader
+        bucket.unlit = True
+    bucket.double_sided = True
+
+
+def _ui_layer(ent: Entity, order: int) -> Entity:
+    ent.setBin("fixed", order)
+    ent.setDepthTest(False)
+    ent.setDepthWrite(False)
+    return ent
+
+
+def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
+    p_cam = camera.get_relative_point(scene, Point3(world_pos.x, world_pos.y, world_pos.z))
+    if p_cam.z <= 0.35:
+        return None
+    p2d = Point2()
+    if not camera.lens.project(p_cam, p2d):
+        return None
+    if abs(p2d.x) > 1.05 or abs(p2d.y) > 1.05:
+        return None
+    return (float(p2d.x) * window.aspect_ratio * 0.5, float(p2d.y) * 0.5)
+
+
+class TavernNPCVisual:
+    """Articulated blocky 3D tavern character + crisp screen-space nameplate & speech bubble."""
+
+    def __init__(self, npc: TavernNPC, world_root: Entity, ui_root: Entity) -> None:
+        self.npc = npc
+        self.root = Entity(parent=world_root)
+        self.body_pivot = Entity(parent=self.root)
+
+        def part(pos, sc, rgb, par=None):
+            return Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+
+        # Articulated legs
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.50, 0.0))
+        part((0, -0.24, 0), (0.20, 0.50, 0.22), (52, 46, 44), par=self.leg_l)
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
+        part((0, -0.24, 0), (0.20, 0.50, 0.22), (52, 46, 44), par=self.leg_r)
+
+        # Torso / tunic
+        part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), npc.cloak_rgb)
+        if npc.role == "innkeeper":
+            # Cozy cream apron on front of torso
+            part((0.0, 0.66, 0.19), (0.42, 0.58, 0.04), (238, 230, 212))
+
+        arm_rgb = (
+            max(0, npc.cloak_rgb[0] - 18),
+            max(0, npc.cloak_rgb[1] - 18),
+            max(0, npc.cloak_rgb[2] - 18),
+        )
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 0.96, 0.0))
+        part((0, -0.20, 0), (0.15, 0.44, 0.18), arm_rgb, par=self.arm_l)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 0.96, 0.0))
+        part((0, -0.20, 0), (0.15, 0.44, 0.18), arm_rgb, par=self.arm_r)
+
+        # Scarf/collar + head + eyes + hair/hat
+        part((0.0, 1.09, 0.0), (0.48, 0.14, 0.40), npc.scarf_rgb)
+        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), npc.skin_rgb)
+        part((-0.09, 1.35, 0.195), (0.06, 0.06, 0.02), (32, 30, 34))
+        part((0.09, 1.35, 0.195), (0.06, 0.06, 0.02), (32, 30, 34))
+
+        if npc.role == "innkeeper":
+            # Warm hair cap instead of wide travel hat
+            part((0.0, 1.52, -0.02), (0.42, 0.12, 0.42), npc.hat_rgb)
+        else:
+            part((0.0, 1.53, 0.0), (0.60, 0.09, 0.60), npc.hat_rgb)
+            hat_top = (
+                max(0, npc.hat_rgb[0] - 16),
+                max(0, npc.hat_rgb[1] - 16),
+                max(0, npc.hat_rgb[2] - 16),
+            )
+            part((0.0, 1.63, 0.0), (0.34, 0.16, 0.34), hat_top)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.80, 0.025, 0.80),
+            color=color.rgba32(14, 10, 8, 95),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # Screen-space nameplate + speech bubble
+        label_str = f"{npc.name} ({npc.title})"
+        w_bg = max(0.14, min(0.32, len(label_str) * 0.0095 + 0.03))
+        self.name_bg = _ui_layer(
+            Entity(
+                parent=ui_root,
+                model="quad",
+                scale=(w_bg, 0.026),
+                color=color.rgba32(28, 20, 14, 205),
+                enabled=False,
+            ),
+            4,
+        )
+        name_col = (255, 224, 134) if npc.role == "innkeeper" else (238, 232, 218)
+        self.name_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text=label_str,
+                origin=(0, 0),
+                scale=0.60,
+                color=color.rgb32(*name_col),
+                use_tags=False,
+                enabled=False,
+            ),
+            6,
+        )
+
+        self.bubble_bg = _ui_layer(
+            Entity(
+                parent=ui_root,
+                model="quad",
+                scale=(0.28, 0.036),
+                color=color.rgba32(252, 246, 234, 244),
+                enabled=False,
+            ),
+            8,
+        )
+        self.bubble_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.64,
+                color=color.rgb32(28, 22, 18),
+                use_tags=False,
+                enabled=False,
+            ),
+            9,
+        )
+        self._last_bubble: str = ""
+
+    def set_ui_enabled(self, vis: bool) -> None:
+        if not vis:
+            self.name_bg.enabled = False
+            self.name_text.enabled = False
+            self.bubble_bg.enabled = False
+            self.bubble_text.enabled = False
+
+    def update(self, time_s: float, show_ui: bool, player_floor: int) -> None:
+        npc = self.npc
+        self.root.position = (npc.x, npc.y, npc.z)
+        self.root.rotation_y = npc.facing_deg
+
+        swing = math.sin(npc.walk_phase) * 26.0 * npc.speed_ratio
+        bob = abs(math.sin(npc.walk_phase)) * 0.04 * npc.speed_ratio
+        self.body_pivot.y = bob
+        self.leg_l.rotation_x = swing
+        self.leg_r.rotation_x = -swing
+        self.arm_l.rotation_x = -swing * 0.8
+        self.arm_r.rotation_x = swing * 0.8
+        self.shadow.position = (npc.x, npc.y + 0.025, npc.z)
+
+        # Only show floating UI for NPCs on the same floor and reasonably close
+        dist_cam = (camera.world_position - Vec3(npc.x, npc.y, npc.z)).length()
+        if not show_ui or npc.floor != player_floor or dist_cam > 18.0:
+            self.set_ui_enabled(False)
+            return
+
+        proj = _world_to_ui(Vec3(npc.x, npc.y + 2.04, npc.z))
+        if proj is None:
+            self.set_ui_enabled(False)
+            return
+
+        ux, uy = proj
+        self.name_bg.position = (ux, uy, 0.0)
+        self.name_text.position = (ux, uy, 0.0)
+        self.name_bg.enabled = True
+        self.name_text.enabled = True
+
+        if npc.chat_text and time_s < npc.chat_until:
+            if self._last_bubble != npc.chat_text:
+                self._last_bubble = npc.chat_text
+                self.bubble_text.text = npc.chat_text
+                bw = max(0.20, min(0.82, len(npc.chat_text) * 0.0108 + 0.05))
+                self.bubble_bg.scale = (bw, 0.036)
+            by = uy + 0.042
+            self.bubble_bg.position = (ux, by, 0.0)
+            self.bubble_text.position = (ux, by, 0.0)
+            self.bubble_bg.enabled = True
+            self.bubble_text.enabled = True
+        else:
+            self.bubble_bg.enabled = False
+            self.bubble_text.enabled = False
+
+
+class TavernScene:
+    """Builds and renders the spacious two-story interior of The Pinecrest Inn."""
+
+    def __init__(self, data: TavernWorldData) -> None:
+        self.data = data
+        self.root = Entity(enabled=False)
+        self.ui_root = Entity(parent=camera.ui, enabled=False)
+
+        self._door_pivots: list[tuple[TavernDoor, Entity]] = []
+        self._hearth_flames: list[tuple[Entity, float]] = []
+        self._npc_visuals: list[TavernNPCVisual] = []
+
+        lit_b = Entity(parent=self.root)
+        unlit_b = Entity(parent=self.root)
+        self._build_architecture(lit_b, unlit_b)
+        _batch_bucket(lit_b, emissive=False)
+        _batch_bucket(unlit_b, emissive=True)
+
+        self._build_dynamic_doors()
+        self._build_hearth_fire()
+        for npc in self.data.npcs:
+            self._npc_visuals.append(TavernNPCVisual(npc, self.root, self.ui_root))
+
+    def _box(
+        self,
+        parent: Entity,
+        pos: tuple[float, float, float],
+        scale: tuple[float, float, float],
+        rgb: tuple[int, int, int],
+        rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        emissive: bool = False,
+    ) -> Entity:
+        return Entity(
+            parent=parent,
+            model="cube",
+            position=pos,
+            scale=scale,
+            rotation=rot,
+            color=color.rgb32(*rgb),
+            shader=unlit_shader if emissive else lit_with_shadows_shader,
+            unlit=emissive,
+        )
+
+    def _build_architecture(self, lit_b: Entity, unlit_b: Entity) -> None:
+        hx, hz = TAVERN_HALF_X, TAVERN_HALF_Z
+        y1, y2, cy = FLOOR1_Y, FLOOR2_Y, CEIL_Y
+
+        wood_floor = (108, 72, 46)
+        wood_plank_alt = (98, 64, 40)
+        timber_dark = (68, 44, 28)
+        timber_mid = (118, 78, 48)
+        timber_warm = (146, 98, 58)
+        plaster_warm = (218, 202, 174)
+        stone_dark = (76, 78, 86)
+        stone_mid = (102, 106, 114)
+        rug_red = (148, 46, 44)
+        rug_gold = (196, 152, 68)
+        iron_col = (44, 46, 52)
+        candle_glow = (255, 212, 102)
+        win_glow = (255, 206, 112)
+
+        # =====================================================================
+        # 1. GROUND FLOOR SLAB, PLANKING & RUGS
+        # =====================================================================
+        self._box(lit_b, (0.0, y1 - 0.25, 0.0), (hx * 2.0 + 1.2, 0.50, hz * 2.0 + 1.2), timber_dark)
+        # Subtle wood floor plank stripes
+        for ix in range(-5, 6):
+            pcol = wood_floor if ix % 2 == 0 else wood_plank_alt
+            self._box(lit_b, (ix * 2.15, y1 + 0.01, 0.0), (2.08, 0.03, hz * 2.0 - 0.2), pcol)
+
+        # Entry runner rug from South front door + Hearth rug in front of fireplace
+        self._box(lit_b, (0.0, y1 + 0.035, -6.2), (2.4, 0.025, 5.2), rug_red)
+        self._box(lit_b, (0.0, y1 + 0.042, -6.2), (1.85, 0.02, 4.6), rug_gold)
+        self._box(lit_b, (0.0, y1 + 0.035, 6.2), (4.8, 0.025, 2.6), rug_red)
+        self._box(lit_b, (0.0, y1 + 0.042, 6.2), (4.1, 0.02, 2.0), (168, 72, 54))
+
+        # =====================================================================
+        # 2. OUTER PERIMETER WALLS (FULL 2-STORY HEIGHT) + BEAMS + WINDOWS
+        # =====================================================================
+        wall_h = cy + 0.4
+        # North, East, West solid walls
+        self._box(lit_b, (0.0, wall_h * 0.5, hz + 0.3), (hx * 2.0 + 1.2, wall_h, 0.6), plaster_warm)
+        self._box(lit_b, (hx + 0.3, wall_h * 0.5, 0.0), (0.6, wall_h, hz * 2.0 + 1.2), plaster_warm)
+        self._box(lit_b, (-hx - 0.3, wall_h * 0.5, 0.0), (0.6, wall_h, hz * 2.0 + 1.2), plaster_warm)
+        # South wall
+        self._box(lit_b, (0.0, wall_h * 0.5, -hz - 0.3), (hx * 2.0 + 1.2, wall_h, 0.6), plaster_warm)
+
+        # Ground-floor dark timber wainscoting along perimeter
+        self._box(lit_b, (0.0, 0.65, hz - 0.02), (hx * 2.0, 1.3, 0.14), timber_dark)
+        self._box(lit_b, (0.0, 0.65, -hz + 0.02), (hx * 2.0, 1.3, 0.14), timber_dark)
+        self._box(lit_b, (hx - 0.02, 0.65, 0.0), (0.14, 1.3, hz * 2.0), timber_dark)
+        self._box(lit_b, (-hx + 0.02, 0.65, 0.0), (0.14, 1.3, hz * 2.0), timber_dark)
+
+        # Heavy Front Exit Door on South Wall (z = -hz)
+        self._box(lit_b, (0.0, 1.55, -hz + 0.08), (2.4, 3.1, 0.24), timber_dark)
+        self._box(lit_b, (0.0, 1.48, -hz + 0.16), (1.92, 2.86, 0.16), (94, 58, 34))
+        self._box(lit_b, (0.62, 1.35, -hz + 0.26), (0.14, 0.18, 0.10), (222, 182, 74))
+        # Warm glowing lantern above exit door
+        self._box(unlit_b, (0.0, 3.25, -hz + 0.35), (0.52, 0.32, 0.22), win_glow, emissive=True)
+
+        # Ground-floor warm interior windows on South & West walls
+        for wx in (-6.5, 6.5):
+            self._box(lit_b, (wx, 2.25, -hz + 0.06), (2.2, 1.35, 0.14), timber_dark)
+            self._box(unlit_b, (wx, 2.25, -hz + 0.12), (1.85, 1.05, 0.08), win_glow, emissive=True)
+
+        # Exposed timber vertical pilasters along walls
+        for px in (-11.8, -6.0, 0.0, 6.0, 11.8):
+            self._box(lit_b, (px, wall_h * 0.5, hz - 0.08), (0.34, wall_h, 0.30), timber_dark)
+            self._box(lit_b, (px, wall_h * 0.5, -hz + 0.08), (0.34, wall_h, 0.30), timber_dark)
+
+        # Ceiling slab & timber roof beams at y = CEIL_Y
+        self._box(lit_b, (0.0, cy + 0.25, 0.0), (hx * 2.0 + 1.2, 0.50, hz * 2.0 + 1.2), timber_dark)
+        for bx in (-9.0, -4.5, 0.0, 4.5, 9.0):
+            self._box(lit_b, (bx, cy - 0.18, 0.0), (0.34, 0.36, hz * 2.0), timber_mid)
+
+        # =====================================================================
+        # 3. GROUND FLOOR: BAR COUNTER, HEARTH, TABLES, CHANDELIERS
+        # =====================================================================
+        # Tavern Bar Counter (East side, x = 7.3, z in [-4.8, 4.8])
+        self._box(lit_b, (7.30, 0.56, 0.0), (0.95, 1.12, 9.4), timber_mid)
+        self._box(lit_b, (7.30, 1.15, 0.0), (1.22, 0.12, 9.7), timber_dark)
+        # Bar north/south return counters
+        self._box(lit_b, (9.6, 0.56, -4.55), (4.4, 1.12, 0.85), timber_mid)
+        self._box(lit_b, (9.6, 1.15, -4.55), (4.5, 0.12, 1.08), timber_dark)
+        self._box(lit_b, (9.6, 0.56, 4.55), (4.4, 1.12, 0.85), timber_mid)
+        self._box(lit_b, (9.6, 1.15, 4.55), (4.5, 0.12, 1.08), timber_dark)
+        # Barstools in front of counter
+        for sz in (-3.2, -1.6, 0.0, 1.6, 3.2):
+            self._box(lit_b, (6.25, 0.36, sz), (0.14, 0.72, 0.14), timber_dark)
+            self._box(lit_b, (6.25, 0.74, sz), (0.48, 0.10, 0.48), timber_warm)
+        # Mugs/tankards on bar top
+        for mz in (-2.8, -0.9, 1.2, 2.7):
+            self._box(lit_b, (7.18, 1.32, mz), (0.16, 0.22, 0.16), (178, 146, 86))
+        # Back-bar shelves, ale kegs & glowing bottles along East wall (x = 11.3)
+        self._box(lit_b, (11.35, 1.45, 0.0), (0.95, 2.9, 7.6), timber_dark)
+        for kz in (-2.4, -0.8, 0.8, 2.4):
+            self._box(lit_b, (11.15, 0.62, kz), (0.68, 0.86, 0.68), timber_warm)
+            self._box(lit_b, (11.15, 0.44, kz), (0.72, 0.07, 0.72), iron_col)
+            self._box(lit_b, (11.15, 0.82, kz), (0.72, 0.07, 0.72), iron_col)
+            # Bottles on upper shelf
+            self._box(lit_b, (11.12, 1.78, kz - 0.22), (0.16, 0.34, 0.16), (72, 148, 92))
+            self._box(lit_b, (11.12, 1.76, kz + 0.20), (0.16, 0.30, 0.16), (192, 124, 54))
+        self._box(unlit_b, (10.95, 2.65, -2.0), (0.18, 0.24, 0.18), candle_glow, emissive=True)
+        self._box(unlit_b, (10.95, 2.65, 2.0), (0.18, 0.24, 0.18), candle_glow, emissive=True)
+
+        # Roaring Stone Hearth / Fireplace (North wall center, z = +8.8)
+        self._box(lit_b, (0.0, 2.1, 8.95), (4.8, 4.2, 1.1), stone_mid)
+        self._box(lit_b, (0.0, 0.95, 8.46), (2.5, 1.85, 0.20), (26, 20, 18))  # dark firebox recess
+        self._box(lit_b, (0.0, 2.05, 8.22), (5.1, 0.24, 1.55), timber_dark)   # heavy oak mantle
+        self._box(lit_b, (0.0, 0.16, 8.05), (5.2, 0.32, 1.65), stone_dark)    # stone hearth apron
+        # Firewood logs inside firebox (proud of backing so flames roar clearly)
+        self._box(lit_b, (-0.38, 0.34, 8.18), (0.95, 0.22, 0.24), timber_dark, rot=(0, 18, 0))
+        self._box(lit_b, (0.38, 0.34, 8.18), (0.95, 0.22, 0.24), timber_mid, rot=(0, -22, 0))
+        # Mantle candles
+        for cx_m in (-1.6, 1.6):
+            self._box(lit_b, (cx_m, 2.30, 8.05), (0.12, 0.26, 0.12), (242, 232, 206))
+            self._box(unlit_b, (cx_m, 2.48, 8.05), (0.10, 0.14, 0.10), candle_glow, emissive=True)
+
+        # Communal Dining Tables & Benches
+        for tx, tz, hw, hd in self.data.tables:
+            # Tabletop + 4 legs
+            self._box(lit_b, (tx, 0.84, tz), (hw * 2.0, 0.12, hd * 2.0), timber_warm)
+            for lx in (-hw + 0.2, hw - 0.2):
+                for lz in (-hd + 0.2, hd - 0.2):
+                    self._box(lit_b, (tx + lx, 0.40, tz + lz), (0.14, 0.80, 0.14), timber_dark)
+            # Two benches (North & South of table)
+            for bside in (-hd - 0.38, hd + 0.38):
+                self._box(lit_b, (tx, 0.44, tz + bside), (hw * 1.85, 0.09, 0.36), timber_mid)
+                self._box(lit_b, (tx - hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
+                self._box(lit_b, (tx + hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
+            # Tableware: pewter mugs, platter, warm table candle
+            self._box(lit_b, (tx - 0.55, 0.99, tz + 0.18), (0.16, 0.20, 0.16), (176, 148, 92))
+            self._box(lit_b, (tx + 0.62, 0.99, tz - 0.22), (0.16, 0.20, 0.16), (168, 172, 180))
+            self._box(lit_b, (tx + 0.08, 0.93, tz + 0.05), (0.44, 0.06, 0.34), (214, 178, 112))
+            self._box(lit_b, (tx - 0.05, 1.02, tz - 0.05), (0.10, 0.22, 0.10), (242, 232, 206))
+            self._box(unlit_b, (tx - 0.05, 1.18, tz - 0.05), (0.11, 0.14, 0.11), candle_glow, emissive=True)
+
+        # Hanging Wrought-Iron Chandeliers on Ground Floor ceiling
+        for chx, chz in ((-1.8, -1.8), (2.0, 0.4), (-1.5, 4.2)):
+            self._box(lit_b, (chx, y2 - 0.62, chz), (0.08, 0.85, 0.08), iron_col)
+            self._box(lit_b, (chx, y2 - 1.02, chz), (1.55, 0.10, 0.14), iron_col)
+            self._box(lit_b, (chx, y2 - 1.02, chz), (0.14, 0.10, 1.55), iron_col)
+            for cx_o, cz_o in ((-0.70, 0.0), (0.70, 0.0), (0.0, -0.70), (0.0, 0.70)):
+                self._box(unlit_b, (chx + cx_o, y2 - 0.86, chz + cz_o), (0.14, 0.20, 0.14), candle_glow, emissive=True)
+
+        # =====================================================================
+        # 4. STAIRCASE (West Wall: y = 0.0 at z = -2.2 -> y = 4.2 at z = +6.2)
+        # =====================================================================
+        n_steps = 14
+        stair_cx = (STAIR_X_MIN + STAIR_X_MAX) * 0.5
+        stair_w = (STAIR_X_MAX - STAIR_X_MIN)
+        dz_step = (STAIR_Z_TOP - STAIR_Z_BOTTOM) / n_steps
+        dy_step = (y2 - y1) / n_steps
+        for s in range(n_steps):
+            sy = y1 + (s + 0.5) * dy_step
+            sz = STAIR_Z_BOTTOM + (s + 0.5) * dz_step
+            # Solid step riser + warm wooden tread
+            self._box(lit_b, (stair_cx, sy * 0.5, sz), (stair_w, sy, dz_step + 0.04), timber_dark)
+            self._box(lit_b, (stair_cx, (s + 1) * dy_step - 0.04, sz), (stair_w + 0.08, 0.09, dz_step + 0.08), timber_warm)
+
+        # Staircase east banister posts & sloped handrail
+        for s in (0, 4, 8, 12, 14):
+            py = y1 + s * dy_step
+            pz = STAIR_Z_BOTTOM + s * dz_step
+            self._box(lit_b, (STAIR_X_MAX + 0.04, py + 0.55, pz), (0.14, 1.10, 0.14), timber_dark)
+
+        # =====================================================================
+        # 5. SECOND FLOOR DECK, GUARDRAILS, HALLWAY CARPET & GUEST ROOMS
+        # =====================================================================
+        # Main East Deck (x in [-9.0, +12.0], full z in [-9.5, +9.5])
+        east_w = (hx + 0.2) - STAIR_X_MAX
+        east_cx = (STAIR_X_MAX + hx + 0.2) * 0.5
+        self._box(lit_b, (east_cx, y2 - 0.14, 0.0), (east_w, 0.28, hz * 2.0), timber_mid)
+        # NW Top Landing Deck (x in [-12.0, -9.0], z in [+6.2, +9.5])
+        land_w = STAIR_X_MAX - (-hx)
+        land_cx = (-hx + STAIR_X_MAX) * 0.5
+        land_d = hz - STAIR_Z_TOP
+        land_cz = (STAIR_Z_TOP + hz) * 0.5
+        self._box(lit_b, (land_cx, y2 - 0.14, land_cz), (land_w, 0.28, land_d), timber_mid)
+
+        # Floor 2 Stairwell East Guardrail (x = STAIR_X_MAX, z in [-2.0, +6.2])
+        rail_len = STAIR_Z_TOP - (-2.0)
+        rail_cz = (-2.0 + STAIR_Z_TOP) * 0.5
+        self._box(lit_b, (STAIR_X_MAX + 0.06, y2 + 0.92, rail_cz), (0.14, 0.12, rail_len), timber_dark)
+        for rz in (-2.0, 0.0, 2.0, 4.0, 6.2):
+            self._box(lit_b, (STAIR_X_MAX + 0.06, y2 + 0.46, rz), (0.14, 0.92, 0.14), timber_dark)
+        # South Overlook Guardrail (z = -2.0, x in [-9.0, -6.6])
+        self._box(lit_b, (-7.8, y2 + 0.92, -2.0), (2.4, 0.12, 0.14), timber_dark)
+        for rx_r in (-8.4, -7.2):
+            self._box(lit_b, (rx_r, y2 + 0.46, -2.0), (0.12, 0.92, 0.12), timber_dark)
+
+        # Central Upper Hallway Carpet Runner (z = 0.0, x in [-8.2, +11.0])
+        self._box(lit_b, (1.4, y2 + 0.02, 0.0), (19.0, 0.03, 1.85), rug_red)
+        self._box(lit_b, (1.4, y2 + 0.028, 0.0), (18.4, 0.02, 1.35), rug_gold)
+
+        # Upper Hallway Ceiling Lanterns
+        for hlx in (-7.8, -3.6, 2.6, 8.8):
+            self._box(lit_b, (hlx, cy - 0.42, 0.0), (0.08, 0.55, 0.08), iron_col)
+            self._box(unlit_b, (hlx, cy - 0.72, 0.0), (0.28, 0.28, 0.28), candle_glow, emissive=True)
+
+        # Partition Walls between the 6 Guest Rooms (x = -6.6, -0.5, +5.7)
+        rm_h = cy - y2
+        rm_cy = y2 + rm_h * 0.5
+        for wx in (-6.6, -0.5, 5.7):
+            self._box(lit_b, (wx, rm_cy, 5.75), (0.22, rm_h, 7.5), plaster_warm)
+            self._box(lit_b, (wx, rm_cy, -5.75), (0.22, rm_h, 7.5), plaster_warm)
+
+        # Corridor Front Walls + Door Frames + Individual Room Furnishings (Bed, Chest, Nightstand, Rug, Window)
+        door_h = 2.65
+        for rm in self.data.rooms:
+            wz = rm.door_z
+            dl = rm.door_x - 0.90
+            dr = rm.door_x + 0.90
+            # Left & right wall segments flanking the 1.8u doorway
+            if dl > rm.min_x + 0.05:
+                seg_w = dl - rm.min_x
+                self._box(lit_b, ((rm.min_x + dl) * 0.5, rm_cy, wz), (seg_w, rm_h, 0.22), plaster_warm)
+            if rm.max_x > dr + 0.05:
+                seg_w = rm.max_x - dr
+                self._box(lit_b, ((dr + rm.max_x) * 0.5, rm_cy, wz), (seg_w, rm_h, 0.22), plaster_warm)
+            # Header wall above doorway
+            hdr_h = max(0.4, rm_h - door_h)
+            self._box(lit_b, (rm.door_x, y2 + door_h + hdr_h * 0.5, wz), (1.84, hdr_h, 0.22), plaster_warm)
+            # Timber doorframe jambs + lintel + brass room plaque
+            self._box(lit_b, (dl, y2 + door_h * 0.5, wz), (0.14, door_h, 0.28), timber_dark)
+            self._box(lit_b, (dr, y2 + door_h * 0.5, wz), (0.14, door_h, 0.28), timber_dark)
+            self._box(lit_b, (rm.door_x, y2 + door_h + 0.07, wz), (2.02, 0.16, 0.30), timber_dark)
+            plaque_z = wz - 0.16 if rm.door_facing == "S" else wz + 0.16
+            self._box(lit_b, (rm.door_x, y2 + door_h + 0.28, plaque_z), (0.58, 0.24, 0.06), (212, 174, 72))
+
+            # --- Room Furniture: Bed ---
+            bx, bz = rm.bed_pos
+            head_z = bz + 1.05 if rm.door_facing == "S" else bz - 1.05
+            foot_z = bz - 1.05 if rm.door_facing == "S" else bz + 1.05
+            pillow_z = bz + 0.72 if rm.door_facing == "S" else bz - 0.72
+            # Wooden frame, headboard, footboard
+            self._box(lit_b, (bx, y2 + 0.24, bz), (1.58, 0.32, 2.25), timber_dark)
+            self._box(lit_b, (bx, y2 + 0.72, head_z), (1.64, 1.15, 0.14), timber_mid)
+            self._box(lit_b, (bx, y2 + 0.44, foot_z), (1.62, 0.62, 0.12), timber_mid)
+            # Mattress, colorful quilt & fluffy pillow
+            self._box(lit_b, (bx, y2 + 0.46, bz), (1.44, 0.22, 2.04), (238, 232, 218))
+            quilt_z = bz - 0.20 if rm.door_facing == "S" else bz + 0.20
+            self._box(lit_b, (bx, y2 + 0.54, quilt_z), (1.48, 0.16, 1.50), rm.quilt_rgb)
+            self._box(lit_b, (bx, y2 + 0.62, pillow_z), (1.02, 0.18, 0.44), (248, 244, 236))
+
+            # --- Room Furniture: Traveler's Wooden Chest ---
+            cx_c, cz_c = rm.chest_pos
+            self._box(lit_b, (cx_c, y2 + 0.34, cz_c), (1.06, 0.66, 0.70), timber_warm)
+            self._box(lit_b, (cx_c, y2 + 0.70, cz_c), (1.10, 0.14, 0.74), timber_mid)
+            # Iron chest bands & brass clasp
+            self._box(lit_b, (cx_c - 0.36, y2 + 0.38, cz_c), (0.09, 0.74, 0.76), iron_col)
+            self._box(lit_b, (cx_c + 0.36, y2 + 0.38, cz_c), (0.09, 0.74, 0.76), iron_col)
+            clasp_z = cz_c - 0.38 if rm.door_facing == "S" else cz_c + 0.38
+            self._box(lit_b, (cx_c, y2 + 0.58, clasp_z), (0.16, 0.18, 0.06), (226, 186, 74))
+
+            # --- Room Furniture: Bedside Nightstand + Candle ---
+            nx_t, nz_t = rm.nightstand_pos
+            self._box(lit_b, (nx_t, y2 + 0.34, nz_t), (0.66, 0.68, 0.66), timber_mid)
+            self._box(lit_b, (nx_t, y2 + 0.70, nz_t), (0.72, 0.08, 0.72), timber_dark)
+            self._box(lit_b, (nx_t, y2 + 0.84, nz_t), (0.10, 0.22, 0.10), (242, 232, 206))
+            self._box(unlit_b, (nx_t, y2 + 1.00, nz_t), (0.11, 0.14, 0.11), candle_glow, emissive=True)
+
+            # --- Room Rug & Glowing Exterior Window ---
+            rcx = (rm.min_x + rm.max_x) * 0.5
+            rcz = (rm.min_z + rm.max_z) * 0.5
+            self._box(lit_b, (rcx, y2 + 0.02, rcz), (2.4, 0.025, 2.2), rm.quilt_rgb)
+            ext_z = hz - 0.06 if rm.door_facing == "S" else -hz + 0.06
+            in_off = -0.06 if rm.door_facing == "S" else 0.06
+            self._box(lit_b, (rcx, y2 + 2.15, ext_z), (1.9, 1.25, 0.14), timber_dark)
+            self._box(unlit_b, (rcx, y2 + 2.15, ext_z + in_off), (1.58, 0.96, 0.08), win_glow, emissive=True)
+
+    def _build_dynamic_doors(self) -> None:
+        """Create hinged interactive 3D doors for all 6 upstairs guest rooms."""
+        door_h = 2.58
+        timber_panel = (112, 70, 42)
+        timber_frame = (78, 48, 28)
+        brass = (224, 184, 72)
+
+        for door in self.data.doors:
+            # Place hinge pivot on the left jamb (x - width/2) so door swings cleanly inward!
+            hinge = Entity(
+                parent=self.root,
+                position=(door.x - door.width * 0.5 + 0.04, FLOOR2_Y, door.z),
+            )
+            w = door.width - 0.08
+            # Main door slab offset +w/2 from hinge
+            Entity(
+                parent=hinge,
+                model="cube",
+                position=(w * 0.5, door_h * 0.5, 0.0),
+                scale=(w, door_h, 0.12),
+                color=color.rgb32(*timber_panel),
+                shader=lit_with_shadows_shader,
+            )
+            # Decorative recessed cross-rails
+            for ry in (0.45, 1.32, 2.20):
+                Entity(
+                    parent=hinge,
+                    model="cube",
+                    position=(w * 0.5, ry, 0.0),
+                    scale=(w - 0.14, 0.14, 0.16),
+                    color=color.rgb32(*timber_frame),
+                    shader=lit_with_shadows_shader,
+                )
+            # Brass doorknob on both sides of the door
+            Entity(
+                parent=hinge,
+                model="cube",
+                position=(w - 0.24, 1.18, 0.0),
+                scale=(0.12, 0.12, 0.26),
+                color=color.rgb32(*brass),
+                shader=lit_with_shadows_shader,
+            )
+            self._door_pivots.append((door, hinge))
+
+    def _build_hearth_fire(self) -> None:
+        """Animated flickering flames inside the ground-floor North stone hearth."""
+        flame_specs = (
+            (0.0, 0.68, 8.16, 0.78, 1.05, 0.42, (255, 132, 34), 0.0),
+            (-0.46, 0.56, 8.18, 0.48, 0.78, 0.34, (255, 168, 48), 1.4),
+            (0.46, 0.54, 8.18, 0.46, 0.74, 0.34, (255, 152, 42), 2.7),
+            (0.0, 0.60, 8.06, 0.42, 0.68, 0.28, (255, 224, 96), 4.1),
+        )
+        for fx, fy, fz, sx, sy, sz, rgb, phase in flame_specs:
+            ent = Entity(
+                parent=self.root,
+                model="cube",
+                position=(fx, fy, fz),
+                scale=(sx, sy, sz),
+                color=color.rgb32(*rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._hearth_flames.append((ent, phase))
+
+    def set_active(self, active: bool) -> None:
+        self.root.enabled = active
+        self.ui_root.enabled = active
+        if not active:
+            for nv in self._npc_visuals:
+                nv.set_ui_enabled(False)
+
+    def update(
+        self,
+        dt: float,
+        time_s: float,
+        sun_light,
+        ambient_light,
+        show_ui: bool,
+        player_y: float,
+    ) -> None:
+        """Apply warm cozy tavern lighting, animate hinged doors & hearth fire, and update NPC visuals."""
+        # Cozy candlelit amber interior atmosphere
+        scene.fog_density = 0.008
+        scene.fog_color = color.rgb32(34, 24, 18)
+
+        flicker = 1.0 + 0.05 * math.sin(time_s * 5.2) + 0.03 * math.sin(time_s * 11.7)
+        sun_light.color = color.rgba32(
+            min(255, int(238 * flicker)),
+            min(255, int(196 * flicker)),
+            min(255, int(146 * flicker)),
+            255,
+        )
+        ambient_light.color = color.rgba32(128, 104, 84, 255)
+
+        # Animate flickering hearth flames
+        for ent, phase in self._hearth_flames:
+            wobble = 1.0 + 0.16 * math.sin(time_s * 8.5 + phase) + 0.08 * math.cos(time_s * 14.3 + phase)
+            ent.scale_y = max(0.35, ent.scale_y * 0.0 + (0.96 if phase == 0.0 else (0.62 if phase > 3.5 else 0.72)) * wobble)
+            ent.rotation_y = math.sin(time_s * 4.2 + phase) * 14.0
+
+        # Smoothly rotate hinged guest-room doors
+        for door, hinge in self._door_pivots:
+            # North-row doors (facing="S") swing inward toward +Z (-95 deg around Y);
+            # South-row doors (facing="N") swing inward toward -Z (+95 deg around Y).
+            max_ang = -95.0 if door.facing == "S" else 95.0
+            hinge.rotation_y = door.open_progress * max_ang
+
+        # Update articulated NPC rigs + screen-space nameplates & speech bubbles
+        player_floor = 2 if player_y >= 2.2 else 1
+        for nv in self._npc_visuals:
+            nv.update(time_s, show_ui=show_ui, player_floor=player_floor)

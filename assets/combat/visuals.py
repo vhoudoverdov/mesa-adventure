@@ -388,6 +388,7 @@ class CombatVisualManager:
         facing_deg: float,
         show_sword: bool = True,
         show_ui: bool = True,
+        show_health_bars: bool = False,
         first_person: bool = False,
     ) -> None:
         # 1. Sync active zone monster visuals (spawn new / remove stale)
@@ -402,7 +403,7 @@ class CombatVisualManager:
             if m.id not in self._monster_visuals:
                 builder = MONSTER_VISUAL_BUILDERS.get(m.species_id, SkeletonVisual)
                 self._monster_visuals[m.id] = builder(m, self.world_root, self.ui_root)
-            self._monster_visuals[m.id].update(time_s, px, pz, show_ui=show_ui)
+            self._monster_visuals[m.id].update(time_s, px, pz, show_ui=(show_ui and show_health_bars))
 
         # 1b. Sync active magical projectiles
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}

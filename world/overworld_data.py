@@ -227,6 +227,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "shattered_keep": "SHATTERED KEEP",
     "smugglers_grotto": "SMUGGLER'S GROTTO",
     "sporecap_sanctum": "SPORECAP SANCTUM",
+    "tavern": "THE PINECREST INN",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
@@ -258,6 +259,11 @@ GROTTO_RETURN_SPAWN = (-45.0, -204.0, 90.0)
 SANCTUM_EXTERIOR_CENTER = (HOLLOW_CENTER[0] + 14.0, HOLLOW_CENTER[1] - 12.0)
 SANCTUM_EXTERIOR_PORTAL = (SANCTUM_EXTERIOR_CENTER[0], SANCTUM_EXTERIOR_CENTER[1] + 3.4, 3.2)
 SANCTUM_RETURN_SPAWN = (SANCTUM_EXTERIOR_CENTER[0], SANCTUM_EXTERIOR_CENTER[1] + 5.6, 0.0)
+
+# The Pinecrest Inn — two-story traveler's tavern in Emerald/Alpine Valley (facing South toward the glade)
+TAVERN_EXTERIOR_CENTER = (-1.8, 139.0)
+TAVERN_EXTERIOR_PORTAL = (TAVERN_EXTERIOR_CENTER[0], TAVERN_EXTERIOR_CENTER[1] - 3.6, 2.6)
+TAVERN_RETURN_SPAWN = (TAVERN_EXTERIOR_CENTER[0], TAVERN_EXTERIOR_CENTER[1] - 5.0, 180.0)
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
@@ -567,6 +573,16 @@ class WorldData:
         self.colliders.append(CircleCollider(wtx, wtz, 1.05))
         self.shrine_lights.append((wtx, wty + 3.2, wtz, (1.0, 0.72, 0.25)))
         self.landmarks.append(Landmark("watchtower", "Pine Watchtower", "valley", wtx, wtz, 4.0))
+
+        # The Pinecrest Inn (two-story timber-framed traveler's tavern around (-1.8, +139))
+        tvx, tvz = TAVERN_EXTERIOR_CENTER
+        tvy = float(sample_terrain_height(tvx, tvz))
+        self.colliders.append(CircleCollider(tvx - 2.2, tvz + 0.2, 2.35))
+        self.colliders.append(CircleCollider(tvx + 2.2, tvz + 0.2, 2.35))
+        self.colliders.append(CircleCollider(tvx, tvz + 0.6, 2.55))
+        self.shrine_lights.append((tvx - 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
+        self.shrine_lights.append((tvx + 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
+        self.landmarks.append(Landmark("valley_tavern", "The Pinecrest Inn", "valley", tvx, tvz - 2.6, 6.2))
 
         # 3. ALPINE SNOW PEAKS (Far East-NE: around (82, 54))
         ax, az = ALPINE_CENTER
@@ -927,6 +943,11 @@ class WorldData:
 
     def is_near_sanctum_entrance(self, px: float, pz: float) -> bool:
         ex, ez, er = SANCTUM_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_tavern_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = TAVERN_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 
