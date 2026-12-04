@@ -897,6 +897,155 @@ body {
   text-decoration: underline;
 }
 
+/* ---------------------------------------------------------------------------
+   Interactive Fantasy World Map View
+   --------------------------------------------------------------------------- */
+.world-map-view {
+  position: relative;
+  z-index: 1;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 22px 24px 8px;
+}
+
+.world-map-card {
+  background: var(--surface, rgba(28, 22, 19, 0.92));
+  border: 1px solid var(--border, rgba(245, 185, 99, 0.22));
+  border-radius: 18px;
+  padding: 18px 20px 22px;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.45);
+}
+
+.world-map-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.world-map-header h2 {
+  margin: 0;
+  font-family: "Fredoka", sans-serif;
+  font-size: 1.45rem;
+  color: var(--text, #f7efe4);
+}
+
+.world-map-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.88rem;
+  color: var(--text-muted, #c9b7a2);
+}
+
+.world-map-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 185, 99, 0.34);
+  background: #1b1511;
+  user-select: none;
+}
+
+.world-map-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.world-map-pins {
+  position: absolute;
+  inset: 0;
+}
+
+.map-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid rgba(255, 240, 206, 0.92);
+  background: radial-gradient(circle at 35% 32%, #f9d17b 0%, #c97a2b 68%, #6d3a14 100%);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.55), 0 0 0 4px rgba(245, 185, 99, 0.22);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.map-pin::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 999px;
+  background: #fff6df;
+  box-shadow: inset 0 1px 2px rgba(109, 58, 20, 0.45);
+}
+
+.map-pin:hover,
+.map-pin:focus-visible {
+  transform: translate(-50%, -50%) scale(1.24);
+  border-color: #ffffff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 0 7px rgba(255, 214, 120, 0.42);
+  outline: none;
+  z-index: 6;
+}
+
+.world-map-tooltip {
+  position: absolute;
+  z-index: 12;
+  width: min(300px, 42%);
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: rgba(24, 19, 16, 0.95);
+  border: 1px solid rgba(245, 185, 99, 0.55);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.world-map-tooltip h3 {
+  margin: 0 0 5px;
+  font-family: "Fredoka", sans-serif;
+  font-size: 1.06rem;
+  color: #f8ca74;
+  letter-spacing: 0.01em;
+}
+
+.world-map-tooltip p {
+  margin: 0 0 8px;
+  font-size: 0.84rem;
+  line-height: 1.44;
+  color: #efe3d2;
+}
+
+.map-tip-cta {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #8fd9d2;
+  letter-spacing: 0.02em;
+}
+
+@media (max-width: 720px) {
+  .world-map-view {
+    padding: 14px 12px 6px;
+  }
+  .map-pin {
+    width: 24px;
+    height: 24px;
+  }
+  .map-pin::after {
+    inset: 6px;
+  }
+  .world-map-tooltip {
+    width: min(240px, 78%);
+    padding: 10px 12px;
+  }
+}
+
 @media (max-width: 980px) {
   .layout {
     grid-template-columns: 1fr;

@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=20261203" />
+  <link rel="stylesheet" href="styles.css?v=20261204" />
   <script type="importmap">
     {
       "imports": {
@@ -43,11 +43,34 @@
         <button id="tab-professions" class="tab-btn" type="button">
           Professions <span id="prof-count-pill" class="count-pill">0</span>
         </button>
+        <button id="tab-map" class="tab-btn" type="button">
+          World Map
+        </button>
       </nav>
     </div>
   </header>
 
-  <main class="layout">
+  <section id="world-map-view" class="world-map-view hidden" aria-label="Interactive World Map">
+    <div class="world-map-card">
+      <div class="world-map-header">
+        <div>
+          <h2>World Atlas</h2>
+          <p class="world-map-subtitle">Hover any region to read its field summary · Click a pin to open its Biome entry</p>
+        </div>
+      </div>
+      <div id="world-map-stage" class="world-map-stage">
+        <img src="world-map.jpg" alt="Illustrated fantasy world map of mesa-adventure" class="world-map-img" draggable="false" />
+        <div id="world-map-pins" class="world-map-pins"></div>
+        <div id="world-map-tooltip" class="world-map-tooltip hidden" role="tooltip" aria-live="polite">
+          <h3 id="map-tip-title"></h3>
+          <p id="map-tip-desc"></p>
+          <span class="map-tip-cta">Click to explore biome →</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main id="main-layout" class="layout">
     <!-- Left Column: Filterable Roster -->
     <section class="roster-column" aria-label="Monster roster">
       <div class="controls-bar">
@@ -189,6 +212,6 @@
     </p>
   </footer>
 
-  <script type="module" src="app.js?v=20261203"></script>
+  <script type="module" src="app.js?v=20261204"></script>
 </body>
 </html>
