@@ -9,9 +9,9 @@ Browse all **biomes**, **monsters & critters**, and **fishing, mining, and herba
 
 ## A Living, Emergent World
 
-Beyond exploration and combat, `mesa-adventure` runs a lightweight, engine-agnostic living-world simulation (`core/emergence.py`):
+Beyond exploration and combat, `mesa-adventure` runs a lightweight, engine-agnostic **living-world simulation**:
 
-- **24 Roaming Explorers, Rangers & Townsfolk:** Named personas roam all 13 biomes—casting fishing lines off bridges, strolling the cobbled lanes of Crownwatch Village, patrolling the Dark Forest, reacting to your catches, and chatting via procedural grammar (`core/dialogue_grammar.py`).
+- **24 Roaming Explorers, Rangers & Townsfolk:** Named personas roam all 13 biomes—casting fishing lines off bridges, strolling the cobbled lanes of Crownwatch Village, patrolling the Dark Forest, reacting to your catches, and chatting via procedural grammar.
 - **Travelers Who Actually Visit the Inn:** Overworld explorers periodically hike into **The Pinecrest Inn** to warm up by the hearth—and disappear from the overworld while visiting so they are never in two places at once.
 - **NPC Moods, Memories, Relationships & Mini-Arcs:** Tavern regulars track moods, coin purses, short-term memories (like winning or losing Poker Dice against you), pairwise friendships & rivalries, and 3-stage personal projects that log milestones into a shared **World Event Log** and rumor mill.
 - **Regional "World Pulse" Conditions:** Rotating biome-wide conditions (such as *Luminous Mist*, *Autumn Fish Run*, *Rich Ore Seams*, or *Goblin Hoarders*) ripple through tavern rumors and grant live gameplay bonuses in their active regions.
