@@ -10,6 +10,7 @@ from __future__ import annotations
 from assets.monsters.badger import Badger
 from assets.monsters.base import Aquatic, Beast, Critter, Humanoid, Monster, Undead
 from assets.monsters.bear import Bear
+from assets.monsters.brown_bear import BrownBear
 from assets.monsters.butterfly import Butterfly
 from assets.monsters.crab import Crab
 from assets.monsters.dwarven_miner import DwarvenMiner
@@ -40,6 +41,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "mage": Mage,
     "badger": Badger,
     "bear": Bear,
+    "brown_bear": BrownBear,
     "dwarven_miner": DwarvenMiner,
     "zombie_dwarf": ZombieDwarf,
     "mushroom": Mushroom,
@@ -98,6 +100,7 @@ __all__ = [
     "Mage",
     "Badger",
     "Bear",
+    "BrownBear",
     "DwarvenMiner",
     "ZombieDwarf",
     "Mushroom",

@@ -20,6 +20,8 @@ from world.overworld_data import (
     ALPINE_CENTER,
     BADLANDS_CENTER,
     CALDERA_CENTER,
+    CROWNWATCH_CENTER,
+    DARK_FOREST_CENTER,
     COAST_CENTER,
     DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
@@ -249,7 +251,7 @@ class WorldScene:
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL = biome_weights(X, Z)
+                WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW = biome_weights(X, Z)
 
                 p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
                 p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
@@ -278,6 +280,8 @@ class WorldScene:
                 cell_wcoa = (0.25 * (WCOA[:-1, :-1] + WCOA[:-1, 1:] + WCOA[1:, :-1] + WCOA[1:, 1:])).reshape(-1)
                 cell_whol = (0.25 * (WHOL[:-1, :-1] + WHOL[:-1, 1:] + WHOL[1:, :-1] + WHOL[1:, 1:])).reshape(-1)
                 cell_wcal = (0.25 * (WCAL[:-1, :-1] + WCAL[:-1, 1:] + WCAL[1:, :-1] + WCAL[1:, 1:])).reshape(-1)
+                cell_wdf = (0.25 * (WDF[:-1, :-1] + WDF[:-1, 1:] + WDF[1:, :-1] + WDF[1:, 1:])).reshape(-1)
+                cell_wcw = (0.25 * (WCW[:-1, :-1] + WCW[:-1, 1:] + WCW[1:, :-1] + WCW[1:, 1:])).reshape(-1)
                 cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
                 gi, gj = np.meshgrid(np.arange(sub_n - 1), np.arange(sub_n - 1))
@@ -294,6 +298,8 @@ class WorldScene:
                 wcoa = np.concatenate([cell_wcoa, cell_wcoa])
                 whol = np.concatenate([cell_whol, cell_whol])
                 wcal = np.concatenate([cell_wcal, cell_wcal])
+                wdf = np.concatenate([cell_wdf, cell_wdf])
+                wcw = np.concatenate([cell_wcw, cell_wcw])
                 wy = np.concatenate([cell_wy, cell_wy])
                 par = np.concatenate([parity, parity])
 
@@ -365,6 +371,14 @@ class WorldScene:
                 c_cal = np.where(par[:, None], np.array([48.0, 44.0, 54.0]), np.array([38.0, 34.0, 44.0]))
                 c_cal = np.where(steep[:, None], np.array([66.0, 44.0, 46.0]), c_cal)
 
+                # Dark Forest: rich medieval forest-green moss & chocolate-brown loam paths
+                c_df = np.where(par[:, None], np.array([38.0, 102.0, 46.0]), np.array([28.0, 84.0, 36.0]))
+                c_df = np.where(steep[:, None], np.array([82.0, 56.0, 36.0]), c_df)
+
+                # Crownwatch Village: warm mossy highland meadow & weathered ochre earth
+                c_cw = np.where(par[:, None], np.array([112.0, 138.0, 72.0]), np.array([98.0, 124.0, 62.0]))
+                c_cw = np.where(steep[:, None], np.array([154.0, 134.0, 92.0]), c_cw)
+
                 tri_rgb = (
                     c_mesa * wm[:, None]
                     + c_val * wv[:, None]
@@ -377,6 +391,8 @@ class WorldScene:
                     + c_coa * wcoa[:, None]
                     + c_hol * whol[:, None]
                     + c_cal * wcal[:, None]
+                    + c_df * wdf[:, None]
+                    + c_cw * wcw[:, None]
                 ) / 255.0
 
                 verts_flat = tris.reshape(-1, 3)
@@ -412,7 +428,7 @@ class WorldScene:
                 X, Z = np.meshgrid(xs, zs)
                 Y = sample_terrain_height(X, Z).astype(np.float32)
                 WY = sample_water_level(X, Z).astype(np.float32)
-                _, _, WA, WT, _, _, WFEN, _, _, _, _ = biome_weights(X, Z)
+                _, _, WA, WT, _, _, WFEN, _, _, _, _, _, _ = biome_weights(X, Z)
                 WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
 
                 cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
@@ -2038,6 +2054,325 @@ class WorldScene:
                 # Glowing volcanic ember geode cluster
                 self._box((cx_v, cy_v + 0.28, cz_v), (0.64, 0.56, 0.64), (38, 34, 46), rot_y=float(rng.uniform(0, 180)))
                 self._box((cx_v, cy_v + 0.56, cz_v), (0.28, 0.24, 0.28), (255, 118, 36), emissive=True)
+
+        # --- 12. DARK FOREST: Thick brown medieval trees + 3 classic green/brown/red/blue woodland landmarks ---
+        self._build_dark_forest_structures(rng)
+
+        # --- 13. CROWNWATCH VILLAGE: Half-timbered medieval border hamlet with red & blue pennants ---
+        self._build_crownwatch_village(rng)
+
+    def _add_dark_forest_tree(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
+        """Thick chocolate-brown ancient medieval tree with flared roots & lush layered green foliage pads."""
+        y = float(sample_terrain_height(x, z))
+        piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=rot_deg)
+        bark_dark = (74, 42, 22)
+        bark_mid = (96, 56, 30)
+        leaf_dark = (24, 108, 42)
+        leaf_mid = (36, 138, 52)
+        leaf_bright = (52, 162, 62)
+
+        # Flared sturdy roots & thick blocky trunk
+        self._box((0.0, 0.35 * sc, 0.0), (1.45 * sc, 0.72 * sc, 1.45 * sc), bark_dark, parent=piv)
+        self._box((0.0, 2.20 * sc, 0.0), (1.05 * sc, 3.60 * sc, 1.05 * sc), bark_mid, parent=piv)
+        self._box((0.0, 4.35 * sc, 0.0), (0.82 * sc, 1.25 * sc, 0.82 * sc), bark_dark, parent=piv)
+        # Gnarled spreading boughs
+        self._box((0.95 * sc, 3.55 * sc, 0.15 * sc), (1.35 * sc, 0.36 * sc, 0.38 * sc), bark_mid, rot_z=14, parent=piv)
+        self._box((-0.90 * sc, 3.85 * sc, -0.25 * sc), (1.25 * sc, 0.34 * sc, 0.36 * sc), bark_dark, rot_z=-16, parent=piv)
+        # Layered classic blocky woodland canopy pads
+        self._box((0.0, 4.95 * sc, 0.0), (3.40 * sc, 0.95 * sc, 3.30 * sc), leaf_dark, parent=piv)
+        self._box((0.95 * sc, 4.25 * sc, 0.35 * sc), (2.10 * sc, 0.72 * sc, 2.05 * sc), leaf_mid, parent=piv)
+        self._box((-0.95 * sc, 4.45 * sc, -0.35 * sc), (2.00 * sc, 0.72 * sc, 1.95 * sc), leaf_mid, parent=piv)
+        self._box((0.0, 5.75 * sc, 0.0), (2.35 * sc, 0.82 * sc, 2.25 * sc), leaf_bright, parent=piv)
+
+    def _build_dark_forest_structures(self, rng: np.random.Generator) -> None:
+        """Build the cozy medieval Dark Forest landmarks & thick brown ancient woodland."""
+        df_x, df_z = DARK_FOREST_CENTER
+        bark = (94, 54, 28)
+        bark_d = (70, 40, 22)
+        stone = (158, 162, 168)
+        stone_d = (98, 102, 110)
+        roof_blue = (34, 96, 198)
+        flag_red = (206, 44, 44)
+        leaf_g = (34, 138, 52)
+        leaf_b = (50, 164, 64)
+        timber = (118, 74, 40)
+        black_iron = (32, 34, 40)
+        torch_glow = (255, 212, 86)
+
+        # --- Landmark 1: Hollow Tree Fortress (center of Dark Forest) ---
+        fy = float(sample_terrain_height(df_x, df_z))
+        piv = Entity(parent=self._static_parent(df_x, df_z), position=(df_x, fy, df_z))
+        piv_u = Entity(parent=self._static_parent(df_x, df_z, emissive=True), position=(df_x, fy, df_z))
+
+        # Mossy stone knoll foundation
+        self._box((0.0, 0.45, 1.5), (10.8, 1.10, 4.2), (34, 118, 48), parent=piv)
+        self._box((-2.2, 0.55, 0.4), (3.8, 1.05, 1.4), stone_d, parent=piv)
+        self._box((2.4, 0.55, 0.4), (3.4, 1.05, 1.4), stone_d, parent=piv)
+
+        # Left Great Hollow Tree Keep (brown trunk + grey crenellations + royal-blue sloped roof + red flag)
+        self._box((-3.6, 3.0, 1.5), (2.7, 5.2, 2.7), bark, parent=piv)
+        self._box((-3.6, 5.85, 1.5), (3.1, 1.25, 3.1), stone, parent=piv)
+        for mx in (-4.8, -3.6, -2.4):
+            self._box((mx, 6.72, 0.12), (0.65, 0.52, 0.35), black_iron, parent=piv)
+            self._box((mx, 6.72, 2.88), (0.65, 0.52, 0.35), black_iron, parent=piv)
+        # Royal-blue shingled side roof + green foliage boughs
+        self._box((-5.4, 4.35, 1.5), (1.85, 0.36, 2.4), roof_blue, rot_z=32, parent=piv)
+        self._box((-1.8, 4.35, 1.5), (1.75, 0.36, 2.2), roof_blue, rot_z=-32, parent=piv)
+        self._box((-5.2, 5.25, 1.5), (2.1, 0.48, 2.2), leaf_g, parent=piv)
+        self._box((-2.2, 5.45, 2.4), (1.9, 0.46, 1.8), leaf_b, parent=piv)
+        # Crimson medieval flag atop left keep
+        self._box((-4.6, 7.65, 0.3), (0.12, 1.65, 0.12), bark_d, parent=piv)
+        self._box((-4.05, 8.22, 0.3), (1.15, 0.40, 0.10), flag_red, parent=piv)
+
+        # Right Hollow Lookout Tower (tall brown trunk + black-barred crow's nest + green branches)
+        self._box((4.0, 3.2, 1.5), (2.3, 5.6, 2.3), bark_d, parent=piv)
+        self._box((4.0, 6.3, 1.5), (2.6, 1.55, 2.6), stone, parent=piv)
+        self._box((4.0, 7.25, 1.5), (2.8, 0.42, 2.8), black_iron, parent=piv)
+        self._box((5.4, 5.6, 1.5), (1.9, 0.42, 1.9), leaf_g, parent=piv)
+        self._box((2.6, 5.8, 1.5), (1.8, 0.42, 1.8), leaf_b, parent=piv)
+        self._box((4.8, 8.15, 0.5), (0.12, 1.45, 0.12), bark_d, parent=piv)
+        self._box((5.32, 8.65, 0.5), (1.05, 0.36, 0.10), flag_red, parent=piv)
+
+        # Timber walkway bridge connecting the two hollow tree towers + wooden ladder
+        self._box((0.2, 3.85, 1.5), (5.4, 0.28, 1.35), timber, parent=piv)
+        self._box((0.2, 4.55, 0.88), (5.4, 0.16, 0.12), bark_d, parent=piv)
+        self._box((0.2, 4.55, 2.12), (5.4, 0.16, 0.12), bark_d, parent=piv)
+        # Campfire seating logs, wooden barrel & glowing wall torches
+        self._box((-1.6, 0.32, -3.2), (0.55, 0.45, 1.8), bark_d, parent=piv)
+        self._box((1.6, 0.32, -3.2), (0.55, 0.45, 1.8), bark_d, parent=piv)
+        self._box((-2.2, 0.45, 0.0), (0.62, 0.82, 0.62), timber, parent=piv)
+        for tx_l in (-2.3, 2.7):
+            self._box((tx_l, 2.6, 0.05), (0.14, 0.52, 0.14), bark_d, parent=piv)
+            self._box((tx_l, 2.96, 0.05), (0.24, 0.28, 0.24), torch_glow, parent=piv_u, emissive=True)
+
+        # --- Landmark 2: Forestman's Hideout (West side, North of Lantern Fen) ---
+        dh_x, dh_z = df_x - 46.0, df_z + 2.0
+        dhy = float(sample_terrain_height(dh_x, dh_z))
+        hpiv = Entity(parent=self._static_parent(dh_x, dh_z), position=(dh_x, dhy, dh_z))
+        hpiv_u = Entity(parent=self._static_parent(dh_x, dh_z, emissive=True), position=(dh_x, dhy, dh_z))
+        self._box((0.0, 2.4, 1.2), (2.4, 4.8, 2.4), bark, parent=hpiv)
+        self._box((0.8, 1.55, 0.4), (2.6, 2.6, 2.1), stone_d, parent=hpiv)
+        self._box((0.8, 3.05, 0.4), (2.9, 0.35, 2.4), roof_blue, rot_x=-14, parent=hpiv)
+        self._box((-1.2, 4.6, 1.2), (2.8, 0.62, 2.6), leaf_g, parent=hpiv)
+        self._box((0.4, 5.4, 1.2), (2.4, 0.62, 2.4), leaf_b, parent=hpiv)
+        # Leaning wooden ladder + red pennant + lantern
+        self._box((1.65, 1.45, -0.78), (0.68, 2.75, 0.14), timber, rot_x=-16, parent=hpiv)
+        self._box((-0.6, 6.25, 1.2), (0.10, 1.35, 0.10), bark_d, parent=hpiv)
+        self._box((-0.12, 6.72, 1.2), (0.95, 0.32, 0.08), flag_red, parent=hpiv)
+        self._box((2.1, 2.3, -0.55), (0.24, 0.28, 0.24), torch_glow, parent=hpiv_u, emissive=True)
+
+        # --- Landmark 3: Royal Forest Road Camp & Hooded Wagon (East side, North of Emerald Valley) ---
+        dw_x, dw_z = df_x + 42.0, df_z - 4.0
+        dwy = float(sample_terrain_height(dw_x, dw_z))
+        wpiv = Entity(parent=self._static_parent(dw_x, dw_z), position=(dw_x, dwy, dw_z), rotation_y=-24.0)
+        wpiv_u = Entity(parent=self._static_parent(dw_x, dw_z, emissive=True), position=(dw_x, dwy, dw_z), rotation_y=-24.0)
+        # Royal-blue lower chassis + crimson & black medieval wagon cabin + 4 brown wheels + pennants
+        self._box((0.0, 0.92, 0.0), (2.1, 0.65, 3.4), roof_blue, parent=wpiv)
+        self._box((0.0, 1.85, -0.35), (1.95, 1.35, 2.35), flag_red, parent=wpiv)
+        self._box((0.0, 2.62, -0.35), (2.12, 0.28, 2.55), black_iron, parent=wpiv)
+        for wx_w in (-1.12, 1.12):
+            for wz_w in (-1.05, 1.05):
+                self._box((wx_w, 0.56, wz_w), (0.22, 1.12, 1.12), bark_d, parent=wpiv)
+        self._box((0.0, 3.35, -1.42), (0.10, 1.25, 0.10), bark_d, parent=wpiv)
+        self._box((0.46, 3.78, -1.42), (0.92, 0.30, 0.08), flag_red, parent=wpiv)
+        self._box((0.0, 1.95, 1.75), (0.26, 0.30, 0.26), torch_glow, parent=wpiv_u, emissive=True)
+
+        # --- Thick Chocolate-Brown Medieval Trees across the rectangular Dark Forest ---
+        clear_zones = (
+            (df_x, df_z, 10.5),
+            (df_x, df_z - 11.5, 5.5),
+            (dh_x, dh_z, 8.0),
+            (dw_x, dw_z, 8.0),
+        )
+        for _ in range(58):
+            tx_f = df_x + float(rng.uniform(-92.0, 92.0))
+            tz_f = df_z + float(rng.uniform(-28.0, 28.0))
+            if any(math.hypot(tx_f - cx, tz_f - cz) < rad for cx, cz, rad in clear_zones):
+                continue
+            self._add_dark_forest_tree(
+                tx_f,
+                tz_f,
+                sc=float(rng.uniform(0.95, 1.55)),
+                rot_deg=float(rng.uniform(0.0, 360.0)),
+            )
+
+    def _add_medieval_townhouse(
+        self,
+        x: float,
+        z: float,
+        rot_deg: float,
+        roof_rgb: tuple[int, int, int],
+        width: float = 5.4,
+        depth: float = 4.6,
+        pennant: str | None = None,
+    ) -> None:
+        """Build a cozy two-story half-timbered Tudor medieval townhouse with stone base, jetty, chimney & pennants."""
+        y = float(sample_terrain_height(x, z))
+        piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=rot_deg)
+        piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, y, z), rotation_y=rot_deg)
+
+        stone_base = (96, 102, 106)
+        stone_dark = (72, 78, 84)
+        plaster = (212, 198, 168)
+        timber = (66, 46, 30)
+        pot_red = (176, 86, 58)
+        win_glow = (255, 220, 128)
+        flag_red = (206, 44, 44)
+        flag_blue = (34, 96, 198)
+
+        # 1. Ground-floor stone foundation + wooden door + front stone stoop
+        self._box((0.0, 1.25, 0.0), (width, 2.55, depth), stone_base, parent=piv)
+        self._box((0.0, 0.30, depth * 0.5 + 0.42), (1.7, 0.42, 0.85), stone_dark, parent=piv)
+        self._box((0.0, 1.20, depth * 0.5 + 0.04), (1.15, 1.95, 0.14), timber, parent=piv)
+
+        # 2. Overhanging 2nd-story half-timbered jetty (cream plaster + dark timber studs & floor beam)
+        w2, d2 = width + 0.48, depth + 0.44
+        self._box((0.0, 2.58, 0.0), (w2 + 0.12, 0.24, d2 + 0.12), timber, parent=piv)
+        self._box((0.0, 3.85, 0.0), (w2, 2.38, d2), plaster, parent=piv)
+        # Corner timber posts & front/back vertical Tudor cross-beams
+        for sx in (-w2 * 0.48, -w2 * 0.18, w2 * 0.18, w2 * 0.48):
+            self._box((sx, 3.85, d2 * 0.5 + 0.03), (0.18, 2.40, 0.10), timber, parent=piv)
+            self._box((sx, 3.85, -d2 * 0.5 - 0.03), (0.18, 2.40, 0.10), timber, parent=piv)
+        self._box((0.0, 5.02, 0.0), (w2 + 0.12, 0.20, d2 + 0.12), timber, parent=piv)
+        # Warm glowing paned upstairs windows
+        for wx in (-w2 * 0.32, 0.0, w2 * 0.32):
+            self._box((wx, 3.88, d2 * 0.5 + 0.06), (0.72, 0.86, 0.08), timber, parent=piv)
+            self._box((wx, 3.88, d2 * 0.5 + 0.09), (0.54, 0.68, 0.06), win_glow, parent=piv_u, emissive=True)
+
+        # 3. Steeply pitched shingled A-frame roof + dark timber ridge beam
+        self._box((0.0, 5.88, -d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=38, parent=piv)
+        self._box((0.0, 5.88, d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=-38, parent=piv)
+        self._box((0.0, 6.72, 0.0), (w2 + 0.52, 0.26, 0.28), timber, parent=piv)
+        # Gable infill triangles (stepped plaster + timber under roof peaks)
+        for gx in (-w2 * 0.49, w2 * 0.49):
+            self._box((gx, 5.65, 0.0), (0.18, 1.15, d2 * 0.62), plaster, parent=piv)
+            self._box((gx, 6.22, 0.0), (0.18, 0.72, d2 * 0.30), plaster, parent=piv)
+
+        # 4. Tall stone chimney with twin terracotta chimney pots
+        cx_ch = w2 * 0.32
+        self._box((cx_ch, 6.45, -d2 * 0.18), (0.86, 2.35, 0.86), stone_dark, parent=piv)
+        self._box((cx_ch, 7.66, -d2 * 0.18), (0.98, 0.18, 0.98), stone_base, parent=piv)
+        self._box((cx_ch - 0.18, 7.92, -d2 * 0.18), (0.20, 0.36, 0.20), pot_red, parent=piv)
+        self._box((cx_ch + 0.18, 7.92, -d2 * 0.18), (0.20, 0.36, 0.20), pot_red, parent=piv)
+
+        # 5. Optional red/blue medieval pennant flying on dark wooden pole
+        if pennant in ("red", "blue", "both"):
+            px_p = -w2 * 0.34
+            self._box((px_p, 7.65, 0.0), (0.11, 1.85, 0.11), timber, parent=piv)
+            fcol = flag_red if pennant == "red" else flag_blue
+            self._box((px_p + 0.56, 8.32, 0.0), (1.12, 0.38, 0.08), fcol, parent=piv)
+            if pennant == "both":
+                px_p2 = w2 * 0.04
+                self._box((px_p2, 7.65, 0.0), (0.11, 1.85, 0.11), timber, parent=piv)
+                self._box((px_p2 + 0.56, 8.32, 0.0), (1.12, 0.38, 0.08), flag_red, parent=piv)
+
+    def _build_crownwatch_village(self, rng: np.random.Generator) -> None:
+        """Build Crownwatch Village: cobbled street, 7 half-timbered Tudor houses, fences, market & red/blue pennants."""
+        cw_x, cw_z = CROWNWATCH_CENTER
+        cobble_a = (158, 164, 172)
+        cobble_b = (142, 148, 156)
+        timber = (76, 52, 34)
+        stone = (128, 134, 142)
+        stone_d = (86, 92, 100)
+        flag_red = (206, 44, 44)
+        flag_blue = (34, 96, 198)
+        roof_slate = (102, 122, 142)
+        roof_moss = (94, 122, 92)
+        roof_brown = (132, 98, 76)
+
+        # 1. Pale cobblestone main street (N-S) + West approach lane toward Dark Forest + central plaza
+        for rz in range(-22, 14, 2):
+            sx = cw_x + math.sin(rz * 0.14) * 0.65
+            sz = cw_z + rz
+            sy = float(sample_terrain_height(sx, sz))
+            self._box((sx, sy + 0.04, sz), (4.6, 0.10, 2.2), cobble_a if (rz // 2) % 2 == 0 else cobble_b)
+        for rx in range(-22, 1, 2):
+            sx = cw_x + rx
+            sz = cw_z + 1.0
+            sy = float(sample_terrain_height(sx, sz))
+            self._box((sx, sy + 0.04, sz), (2.2, 0.10, 3.8), cobble_b if (rx // 2) % 2 == 0 else cobble_a)
+        sq_y = float(sample_terrain_height(cw_x, cw_z + 1.0))
+        self._box((cw_x, sq_y + 0.05, cw_z + 1.0), (11.2, 0.10, 9.6), cobble_a)
+
+        # 2. Low wooden split-rail fences flanking the south cobblestone approach (like a classic village lane)
+        for side_x in (-3.2, 3.2):
+            for fz in (-18.0, -14.5, -11.0, -7.5):
+                fx = cw_x + side_x
+                fz_w = cw_z + fz
+                fy = float(sample_terrain_height(fx, fz_w))
+                self._box((fx, fy + 0.52, fz_w), (0.18, 1.05, 0.18), timber)
+                if fz < -8.0:
+                    self._box((fx, fy + 0.72, fz_w + 1.75), (0.12, 0.14, 3.5), timber)
+                    self._box((fx, fy + 0.36, fz_w + 1.75), (0.12, 0.14, 3.5), timber)
+
+        # 3. Seven varied two-story half-timbered Tudor townhouses + Guildhall
+        houses = (
+            (-8.5, -10.0, 90.0, roof_brown, 5.2, 4.4, "red"),
+            (8.5, -9.5, -90.0, roof_moss, 5.4, 4.5, "blue"),
+            (-9.2, 0.5, 86.0, roof_slate, 5.6, 4.8, "blue"),
+            (9.2, 1.5, -94.0, roof_moss, 5.6, 4.6, "red"),
+            (-8.2, 10.5, 92.0, roof_slate, 5.2, 4.4, "red"),
+            (8.4, 10.8, -88.0, roof_brown, 5.2, 4.4, "blue"),
+            (0.0, 15.5, 180.0, roof_slate, 6.8, 5.2, "both"),  # North Town Guildhall
+        )
+        for hx, hz, hrot, rcol, hw, hd, pen in houses:
+            self._add_medieval_townhouse(cw_x + hx, cw_z + hz, hrot, rcol, width=hw, depth=hd, pennant=pen)
+
+        # 4. Central Stone Town Fountain & Red/Blue Market Stall
+        f_y = float(sample_terrain_height(cw_x, cw_z + 1.0))
+        self._box((cw_x, f_y + 0.45, cw_z + 1.0), (2.8, 0.85, 2.8), stone)
+        self._box((cw_x, f_y + 0.72, cw_z + 1.0), (2.2, 0.36, 2.2), (68, 168, 224))
+        self._box((cw_x, f_y + 1.35, cw_z + 1.0), (0.68, 1.45, 0.68), stone_d)
+        # Red-and-blue striped market stall on the NW corner of the square
+        ms_x, ms_z = cw_x - 3.6, cw_z + 4.8
+        ms_y = float(sample_terrain_height(ms_x, ms_z))
+        self._box((ms_x, ms_y + 0.55, ms_z), (2.6, 1.05, 1.25), timber)
+        for sx_p in (-1.18, 1.18):
+            self._box((ms_x + sx_p, ms_y + 1.45, ms_z - 0.52), (0.14, 1.85, 0.14), timber)
+            self._box((ms_x + sx_p, ms_y + 1.45, ms_z + 0.52), (0.14, 1.85, 0.14), timber)
+        self._box((ms_x - 0.65, ms_y + 2.42, ms_z), (1.42, 0.16, 1.55), flag_red, rot_x=-14)
+        self._box((ms_x + 0.65, ms_y + 2.42, ms_z), (1.42, 0.16, 1.55), flag_blue, rot_x=-14)
+
+        # 5. Tall Red & Blue Heraldic Pennant Poles flanking the South entrance & Square
+        for px_o, pz_o, pcol in (
+            (-3.8, -19.5, flag_red),
+            (3.8, -19.5, flag_blue),
+            (-4.6, -2.5, flag_blue),
+            (4.6, -2.5, flag_red),
+        ):
+            px_w, pz_w = cw_x + px_o, cw_z + pz_o
+            py_w = float(sample_terrain_height(px_w, pz_w))
+            self._box((px_w, py_w + 2.25, pz_w), (0.14, 4.5, 0.14), timber)
+            self._box((px_w + 0.68, py_w + 4.05, pz_w), (1.32, 0.44, 0.08), pcol)
+            self._box((px_w, py_w + 2.65, pz_w + 0.22), (0.24, 0.30, 0.24), (255, 214, 96), emissive=True)
+
+        # 6. West Stone Gatehouse Tower facing Dark Forest (twin red & blue banners)
+        gx, gz = cw_x - 21.0, cw_z + 1.0
+        gy = float(sample_terrain_height(gx, gz))
+        self._box((gx, gy + 2.4, gz - 2.6), (2.4, 4.8, 2.2), stone_d)
+        self._box((gx, gy + 2.4, gz + 2.6), (2.4, 4.8, 2.2), stone_d)
+        self._box((gx, gy + 4.4, gz), (2.5, 1.25, 7.2), stone)
+        self._box((gx, gy + 5.75, gz - 2.6), (0.12, 1.75, 0.12), timber)
+        self._box((gx, gy + 6.32, gz - 2.02), (0.08, 0.42, 1.15), flag_red)
+        self._box((gx, gy + 5.75, gz + 2.6), (0.12, 1.75, 0.12), timber)
+        self._box((gx, gy + 6.32, gz + 3.18), (0.08, 0.42, 1.15), flag_blue)
+
+        # 7. Cozy village perimeter leafy trees (framing the hamlet nicely)
+        for _ in range(26):
+            tx_v = cw_x + float(rng.uniform(-44.0, 44.0))
+            tz_v = cw_z + float(rng.uniform(-26.0, 26.0))
+            if abs(tx_v - cw_x) < 16.5 and abs(tz_v - cw_z) < 22.0:
+                continue
+            if abs(tx_v - cw_x) < 6.5 and tz_v < cw_z:
+                continue
+            if abs(tz_v - (cw_z + 1.0)) < 5.5 and tx_v < cw_x:
+                continue
+            self._add_dark_forest_tree(
+                tx_v,
+                tz_v,
+                sc=float(rng.uniform(0.75, 1.15)),
+                rot_deg=float(rng.uniform(0.0, 360.0)),
+            )
 
     def _build_tomb_facade(self) -> None:
         """Build the Petra / Indiana Jones-styled Sunken Sun Tomb entrance carved into Red-Rock Mesa."""

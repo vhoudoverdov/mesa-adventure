@@ -427,6 +427,40 @@ HERB_CATALOG: tuple[HerbSpec, ...] = (
         shiny_accent_rgb=(88, 242, 248),
         lore="Heat-forged volcanic vine rooting in basalt ash and bearing ember-red berries.",
     ),
+    # --- Dark Forest ---
+    HerbSpec(
+        id="woodland_foxglove",
+        name="Woodland Foxglove",
+        species="Digitalis purpurea",
+        biome="dark_forest",
+        rarity="uncommon",
+        min_g=16.0,
+        max_g=40.0,
+        shape="bloom",
+        stem_rgb=(36, 98, 46),
+        petal_rgb=(196, 56, 134),
+        accent_rgb=(248, 214, 152),
+        shiny_petal_rgb=(238, 112, 255),
+        shiny_accent_rgb=(126, 248, 224),
+        lore="Tall bell-blossomed foxglove thriving in the dappled shade beneath giant brown trees.",
+    ),
+    # --- Crownwatch Village ---
+    HerbSpec(
+        id="crownwatch_sage",
+        name="Crownwatch Sage",
+        species="Salvia officinalis",
+        biome="crownwatch",
+        rarity="common",
+        min_g=14.0,
+        max_g=32.0,
+        shape="herb",
+        stem_rgb=(96, 128, 102),
+        petal_rgb=(122, 146, 214),
+        accent_rgb=(218, 226, 242),
+        shiny_petal_rgb=(132, 224, 255),
+        shiny_accent_rgb=(255, 226, 118),
+        lore="Silvery culinary sage cultivated along the cobblestone garden fences of Crownwatch Village.",
+    ),
 )
 
 HERB_BY_ID: dict[str, HerbSpec] = {h.id: h for h in HERB_CATALOG}

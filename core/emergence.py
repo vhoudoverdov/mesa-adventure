@@ -219,6 +219,9 @@ DEFAULT_RELATIONSHIPS: tuple[NPCRelationship, ...] = (
     NPCRelationship("Bramwell", "Sable", "partner", "Bramwell buys half his evening tea herbs straight from Sable's satchel"),
     NPCRelationship("Doran", "Maren", "friend", "Doran forged Maren a new steel buckle for her Badlands scouting pack"),
     NPCRelationship("Vesper", "Orrin", "partner", "Vesper and Orrin traded old dungeon rubbings over spiced cider upstairs"),
+    NPCRelationship("watch_garrick", "Doran", "friend", "watch_garrick brought word from Crownwatch Village that Doran's iron hinges held all winter"),
+    NPCRelationship("forest_rowan", "Maren", "partner", "forest_rowan left a fresh trail map of the Dark Forest on the inn's Notice Board for Maren"),
+    NPCRelationship("baker_marta", "Bramwell", "partner", "baker_marta over in Crownwatch Village swaps Crownwatch Sage recipes with Bramwell every week"),
 )
 
 
@@ -358,7 +361,14 @@ WORLD_PULSE_CATALOG: tuple[WorldPulseCondition, ...] = (
     ),
 )
 
-VISITING_EXPLORER_POOL: tuple[str, ...] = ("coral_claire", "iron_bram", "fen_fiona")
+VISITING_EXPLORER_POOL: tuple[str, ...] = (
+    "coral_claire",
+    "iron_bram",
+    "fen_fiona",
+    "forest_rowan",
+    "scribe_elara",
+    "caldera_nora",
+)
 
 
 @dataclass

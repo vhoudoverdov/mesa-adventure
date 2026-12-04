@@ -1,37 +1,34 @@
 # mesa-adventure
 
-A blocky, flat-shaded 3D adventure game built in Python with **Ursina Engine (Panda3D)**. Built to be extendable and friendly so that others can add new game mechanics and assets easily.
+A blocky, flat-shaded 3D exploration, professions, and roguelike adventure sandbox built in Python with **Ursina Engine (Panda3D)**. Designed from the ground up to be lightweight, modular, and welcoming to extend—whether manually or with agentic coding.
 
-This project is designed so that anyone can create content and contribute to the game, either manually or through agentic coding.
+## [Interactive Explorer's Guide (3D Wiki)](https://vhoudoverdov.github.io/mesa-adventure/)
+Browse all **biomes**, **monsters & critters**, and **fishing, mining, and herbalism specimens** in an interactive 3D turntable viewer (including Shiny variants!). The Explorer's Guide is automatically updated.
 
-## [Interactive Explorer's Guide](https://vhoudoverdov.github.io/mesa-adventure/)
-The interactive Explorer's Guide lets you browse game assets in 3D!  The guide is automatically updated when new assets are added to the game or when existing assets change.
+---
 
-## Current Features
+## A Living, Emergent World
 
-The game provides a number of assets like **Monsters**, **Biomes**, **Professions** (mining, fishing, etc.), **Dungeons**, and more.  These can be extended by others to create new assets for the game, like new monsters, weapons, professions, zones, and more!
+Beyond exploration and combat, `mesa-adventure` runs a lightweight, engine-agnostic living-world simulation (`core/emergence.py`):
 
-Dungeons in mesa-adventure are 25-room roguelikes that have a different map each time.  One of the rooms contains an optional compass that helps you navigate the dungeon.
+- **24 Roaming Explorers, Rangers & Townsfolk:** Named personas roam all 13 biomes—casting fishing lines off bridges, strolling the cobbled lanes of Crownwatch Village, patrolling the Dark Forest, reacting to your catches, and chatting via procedural grammar (`core/dialogue_grammar.py`).
+- **Travelers Who Actually Visit the Inn:** Overworld explorers periodically hike into **The Pinecrest Inn** to warm up by the hearth—and disappear from the overworld while visiting so they are never in two places at once.
+- **NPC Moods, Memories, Relationships & Mini-Arcs:** Tavern regulars track moods, coin purses, short-term memories (like winning or losing Poker Dice against you), pairwise friendships & rivalries, and 3-stage personal projects that log milestones into a shared **World Event Log** and rumor mill.
+- **Regional "World Pulse" Conditions:** Rotating biome-wide conditions (such as *Luminous Mist*, *Autumn Fish Run*, *Rich Ore Seams*, or *Goblin Hoarders*) ripple through tavern rumors and grant live gameplay bonuses in their active regions.
+- **Dynamic Tavern Notice Board & Inn Pantry:** Pick up state-driven bounties and gathering notices on the inn's wooden Notice Board for copper payouts, or deliver fresh catches and herbs to Innkeeper Bramwell to restock the kitchen and set tonight's Daily Special.
+- **Local Creature Ecosystem:** Nearby wildlife reacts naturally—frogs dart away from salamanders, nocturnal critters stir after dusk, and Taiga bears drift curiously toward glowing campfires at night.
 
- * **Biomes**
-    * Emerald Valley
-    * Red Rock Mesa
-    * Golden Prairie
-    * Alpine Peaks
-    * Boreal Taiga
- * **Monsters**
-    * Skeleton
-    * Skeleton Mage
-    * Zombie
-    * Badger
-    * Bear
-    * Dwarf
- * **Weapons & Magic**
-    * Short Sword & Trident
-    * Magic Bolt
- * **Dungeons**
-    * The Sunken Tomb
-    * Echoing Caverns
+---
+
+## World Highlights
+
+Explore a seamless, multi-biome overworld, **6 procedurally generated 25-room roguelike dungeons**, and a lively two-story tavern. *(Browse every zone, creature, and specimen in the [Explorer's Guide](https://vhoudoverdov.github.io/mesa-adventure/).)*
+
+- **Biomes (13 Connected Zones):** Start in **Emerald Valley** facing **The Pinecrest Inn**, then roam across **Red-Rock Mesa**, **Dark Forest**, **Crownwatch Village**, **Alpine Peaks**, **Lantern Fen**, **Coral Cove**, **Mushroom Hollow**, **Obsidian Caldera**, and more—each with blended day/night skies, lighting, and landmarks.
+- **The Pinecrest Inn:** A cozy two-story hub featuring a warm hearth, **Tavern Poker Dice**, **Under-Stairs Darts**, nightly lodging or permanent room deeds with a 25-slot **Personal Stash**, and 6 upstairs guest rooms with interactive doors and scenic exterior windows with adjustable curtains.
+- **Monsters & Wildlife (26 Species):** Encounter passive critters and fierce guardians including **Skeletons**, **Mages**, **Zombies**, **Ogres & Ogre Mages**, **Pirates**, **Goblins & Orcs**, **Dwarven Miners**, **Red Salamanders**, **Taiga Bears**, and darker **Dark Forest Brown Bears**.
+- **Professions & 3D Catch Book:** Level up **Fishing**, **Mining**, and **Herbalism** across 74 distinct 3D specimens—each with rare **Shiny** variants and size/weight records tracked in your 3D Catch Book.
+- **Roguelike Dungeons (6 Themed 25-Room Labyrinths):** Delve into the **Sunken Sun Tomb**, **Echoing Caverns**, **Shattered Keep**, **Smuggler's Grotto**, **Sporecap Sanctum**, and **Ancient Tech Vault**—each newly generated per run with a hidden **Dungeon Compass** chest.
 
 ## Screenshots
 ![mesa-screenshot-1](screenshots/mesa-20261201-150204.png)
@@ -39,91 +36,83 @@ Dungeons in mesa-adventure are 25-room roguelikes that have a different map each
 ![mesa-screenshot-3](screenshots/mesa-20261201-152234.png)
 ![mesa-screenshot-4](screenshots/mesa-20261201-155145.png)
 
-## Project Structure (Extendable Python Ecosystem)
+---
 
-Engine-agnostic game logic is cleanly decoupled from Ursina 3D visuals and organized by domain so it is immediately clear where to add or modify monsters, weapons, spells, professions, zones, or UI:
+## Architecture (Decoupled & Extendable)
+
+Game simulation, AI, world math, professions, and emergence live in pure, engine-independent Python modules—cleanly separated from Ursina 3D renderers and UI so headless unit tests run in ~1 second and new content is easy to add:
 
 ```text
 mesa-adventure/
 ├── main.py                      # Entry point (`python main.py`)
-├── assets/                      # Extendable game content (logic + 3D visuals)
-│   ├── monsters/                # Monster classes & 3D rigs (add new monsters here!)
-│   │   ├── base.py              # Abstract `Monster` base class
-│   │   ├── skeleton.py          # `Skeleton` (5 HP, melee)
-│   │   ├── zombie.py            # `Zombie` (10 HP, slower shambling brute)
-│   │   ├── mage.py              # `Mage` (jeweled crown, purple cape, ranged caster)
-│   │   ├── loot_chest.py        # Breakable `LootChest` + bouncing `LootDropItem`s
-│   │   └── visuals.py           # 3D monster rigs & `MONSTER_VISUAL_BUILDERS`
-│   ├── weapons/                 # Physical weapons (`Weapon`, `ShortSword`, `WEAPON_CATALOG`)
-│   ├── magic/                   # Magic attacks (`MagicAttack`, `MagicBolt`, `MagicProjectile`, `SpellSlot`, `MAGIC_CATALOG`)
-│   ├── combat/                  # `CombatController`, `CombatEvent`, and `CombatVisualManager`
-│   ├── professions/             # RPG `PlayerProfile`, `fishing` / `fishing_visuals`, `mining` / `mining_visuals`
-│   └── npcs/                    # Simulated MMO wanderers (`mmo_sim.py`, `mmo_visuals.py`)
-├── world/                       # Overworld biomes, sky/lighting, and 25-room roguelike Tomb
-│   ├── overworld_data.py        # Terrain heightfield, biomes, bridges, colliders, overworld spawns
-│   ├── overworld_scene.py       # Chunked 60 FPS flat-shaded 3D overworld renderer
-│   ├── atmosphere.py            # Day/night sky dome, sun/moon/stars, lighting
-│   ├── tomb_dungeon.py          # 25-room grid-embedded roguelike Sunken Sun Tomb generator
-│   └── tomb_scene.py            # Batched 3D Tomb chamber renderer
-├── core/                        # Player movement, 3-mode camera rig (`player.py`), and JSON saves (`save_data.py`)
-├── ui/                          # Fog-of-war Map (`map_ui.py`) and 3D Catch Book (`catch_book.py`)
-└── tests/                       # Unit tests (`python -m unittest discover -s tests -v`)
+├── assets/                      # Game content (pure logic + 3D visual builders)
+│   ├── monsters/                # 26 monster/critter classes & articulated 3D rigs
+│   ├── weapons/ & magic/        # Melee weapons, spells & projectiles
+│   ├── combat/                  # Combat controller, hitboxes & visual feedback
+│   ├── professions/             # Fishing, Mining & Herbalism catalogs, logic & 3D models
+│   ├── npcs/                    # 24 simulated overworld explorers + word-wrapped chat UI
+│   └── tavern_dice.py / darts   # First-person tavern minigame engines
+├── world/                       # Overworld biomes, atmosphere/lighting, dungeons & tavern
+├── core/                        # Player & camera, emergence simulation, dialogue grammar, saves, updater
+├── ui/                          # Maps & minimaps, 3D Catch Book, Inventory, Tavern UIs
+├── wiki/                        # Auto-exported 3D Explorer's Guide (`python wiki/export.py`)
+└── tests/                       # Fast headless unit test suite (`python -m unittest tests/test_mesa.py`)
 ```
+
+---
 
 ## Quick Start
 
-### 1-Click Launch (Download ZIP)
-1. Click **Code → Download ZIP** on GitHub and extract the folder.
-2. Double-click **`Play Mesa Adventure.bat`** (Windows) or **`Play Mesa Adventure.command`** (macOS / Linux).
-   - On the first run, it automatically creates `.venv`, installs dependencies, and launches the game.
+### 1-Click Launch
+1. Get a copy of the project using either option:
+   - **Download ZIP (no Git required):** Click **Code → Download ZIP** on GitHub and extract the folder anywhere on your computer.
+   - **Clone with Git (recommended — enables in-game `[F5]` updates):** Run `git clone https://github.com/vhoudoverdov/mesa-adventure.git` in your terminal to pull the repository locally.
+2. Open the extracted/cloned folder and double-click **`Play Mesa Adventure.bat`** (Windows) or **`Play Mesa Adventure.command`** (macOS / Linux).
+   - On the first run, it automatically creates `.venv`, installs exact pinned dependencies from `requirements.lock`, and launches the game.
    - Every launch after that opens straight into the game in under a second.
 
 ### Manual Setup (CLI)
 ```bash
+git clone https://github.com/vhoudoverdov/mesa-adventure.git
+cd mesa-adventure
 python -m venv .venv
+
 # Windows PowerShell:
 .\.venv\Scripts\Activate.ps1
 # macOS / Linux:
 # source .venv/bin/activate
 
-pip install -e .
+pip install -r requirements.lock
 python main.py
 ```
 
 ### Launch Options
-
 ```bash
-# Default: Red-Rock Mesa Canyon at Golden Sunset in crisp native HD
-python main.py
-
-# Jump straight to Emerald Valley at noon or Alpine Peaks at night
-python main.py --biome valley --time 11.5
-python main.py --biome alpine --time 22.0
-
-# Launch directly inside the Sunken Sun Tomb
-python main.py --tomb
+python main.py                                  # Default: Emerald Valley facing The Pinecrest Inn
+python main.py --tavern                         # Start directly inside The Pinecrest Inn
+python main.py --biome dark_forest --time 12.5  # Explore the shaded medieval Dark Forest
+python main.py --biome crownwatch               # Visit Crownwatch Village in the far Northeast
+python main.py --tomb                           # Launch directly into a 25-room dungeon (--caverns, --keep, --grotto, --sanctum, --vault)
 ```
+
+---
 
 ## Controls
 
 | Key | Action |
 | :--- | :--- |
-| `W` / `A` / `S` / `D` | Move explorer relative to camera |
-| `Shift` | Sprint |
-| `Space` | Jump (or Reel In / Strike Ore during a timing window!) |
-| `Left-Click` / `J` | Attack with equipped weapon (`Short Sword`, 1–5 dmg) |
-| `F` | Contextual Action: **Fish** near water / **Mine** ore deposit / **Enter or Exit** Sunken Sun Tomb |
-| `B` | Pitch an Explorer Camp (tent, lantern, campfire) on clear dry land |
-| `Tab` | Toggle **Full Map** (Fog-of-War Tomb Block Map / Overworld Coordinate Map) |
-| `C` | Open **Catch Book** (`1` = Fishing tab, `2` = Mining tab) |
-| `Y` / `M` | Wave to nearby explorers / Toggle MMO chat box |
-| `Tab` *(in Catch Book)* | Toggle Normal vs **★ Shiny / Pristine** 3D preview |
-| `←` / `→` (`Q`/`E`) or `RMB Drag` | Orbit camera (or spin 3D preview in Catch Book) |
-| `↑` / `↓` | Tilt camera elevation (or browse Catch Book) |
-| `+` / `-` or `Scroll Wheel` | Zoom camera in / out |
+| `W` / `A` / `S` / `D` | Move explorer relative to camera (`Shift` to sprint, `Space` to jump / reel / strike) |
+| `Left-Click` / `J` | Attack with equipped weapon |
+| `F` | Contextual Interact (Fish, Mine, Gather Herbs, Talk, Doors, Curtains, Notice Board, Enter/Exit Zones) |
+| `R` | Tavern contextual action (Rooms & Lodging at Bramwell / Play Poker Dice with patrons) |
+| `B` | Pitch an Explorer Camp (tent + glowing campfire) on clear dry land |
+| `M` / `Tab` | Cycle Map (`Full Map` → `Top-Left Minimap` → `Off`) |
+| `U` | Open Fast-Travel destination picker |
+| `I` / `C` | Open 25-slot **Inventory** / 3D **Catch Book** |
+| `G` / `K` | Cycle word-wrapped **Chat** (`Compact` → `Expanded` → `Off`) / Cycle Chat Tab (`All`, `Dialogue`, `Combat`) |
+| `Y` | Wave to nearby explorers |
 | `V` | Cycle camera (`3rd-Person` → `1st-Person` → `Isometric`) |
-| `1` / `2` / `3` | Fast-travel (`Red-Rock Mesa` / `Emerald Valley` / `Alpine Snow`) |
-| `N` / `T` | Cycle sky preset / Toggle day-night clock speed |
-| `P` | Save PNG screenshot |
-| `H` / `?` | Toggle HUD / Help overlay |
-| `Esc` | Close overlay or quit cleanly |
+| `N` / `T` | Cycle sky time preset / Toggle day-night clock speed |
+| `X` | Toggle enemy health bars (saved automatically) |
+| `P` / `F5` | Save PNG screenshot / Check for game updates (`git pull` & restart) |
+| `H` / `?` / `Esc` | Toggle HUD / Help overlay / Close overlay or quit |

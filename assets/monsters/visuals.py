@@ -1312,16 +1312,21 @@ class BadgerVisual:
 class BearVisual:
     """Chunky, lumbering 3D Taiga Bear (quadruped brown grizzly with snow-dusted shoulders and pale claws)."""
 
+    _FUR_DARK = (44, 26, 16)
+    _FUR_MID = (62, 36, 22)
+    _FUR_WARM = (78, 46, 28)
+    _SNOUT_TAN = (114, 80, 52)
+
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
         self.body_pivot = Entity(parent=self.root)
         self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
 
-        fur_dark = (44, 26, 16)
-        fur_mid = (62, 36, 22)
-        fur_warm = (78, 46, 28)
-        snout_tan = (114, 80, 52)
+        fur_dark = self._FUR_DARK
+        fur_mid = self._FUR_MID
+        fur_warm = self._FUR_WARM
+        snout_tan = self._SNOUT_TAN
         nose_dark = (22, 18, 18)
         claw = (206, 198, 180)
 
@@ -4271,12 +4276,22 @@ class PirateVisual:
             _set_enabled(self.label_text, False)
 
 
+class BrownBearVisual(BearVisual):
+    """Darker espresso-brown woodland Bear native to the medieval Dark Forest."""
+
+    _FUR_DARK = (26, 15, 10)
+    _FUR_MID = (38, 22, 14)
+    _FUR_WARM = (52, 30, 20)
+    _SNOUT_TAN = (84, 58, 38)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
     "mage": MageVisual,
     "badger": BadgerVisual,
     "bear": BearVisual,
+    "brown_bear": BrownBearVisual,
     "dwarven_miner": DwarvenMinerVisual,
     "zombie_dwarf": ZombieDwarfVisual,
     "mushroom": MushroomVisual,
