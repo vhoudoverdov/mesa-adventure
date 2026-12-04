@@ -65,6 +65,9 @@ def _sync_deps_if_changed(
         return False
     diff = run(["git", "diff", "--name-only", f"{base_sha}..{target_sha}"], repo_dir, 8.0)
     changed_files = {line.strip() for line in (diff.stdout or "").splitlines() if line.strip()}
+    if "requirements.lock" in changed_files and (repo_dir / "requirements.lock").exists():
+        pip_res = run([py, "-m", "pip", "install", "-q", "-r", "requirements.lock"], repo_dir, 120.0)
+        return pip_res.returncode == 0
     if "requirements.txt" in changed_files and (repo_dir / "requirements.txt").exists():
         pip_res = run([py, "-m", "pip", "install", "-q", "-r", "requirements.txt"], repo_dir, 120.0)
         return pip_res.returncode == 0

@@ -55,8 +55,13 @@ if not exist "%MARKER%" (
 )
 
 if "%NEED_INSTALL%"=="1" (
-    echo [Mesa Adventure] Installing dependencies ^(Ursina + NumPy^)... This only happens once.
-    "%VENV_PY%" -m pip install --disable-pip-version-check -e .
+    echo [Mesa Adventure] Installing pinned dependencies ^(Ursina + NumPy^)... This only happens once.
+    if exist "requirements.lock" (
+        "%VENV_PY%" -m pip install --disable-pip-version-check -r requirements.lock
+        if !errorlevel! equ 0 "%VENV_PY%" -m pip install --disable-pip-version-check --no-deps -e .
+    ) else (
+        "%VENV_PY%" -m pip install --disable-pip-version-check -e .
+    )
     if !errorlevel! neq 0 (
         echo.
         echo [Mesa Adventure] Dependency installation failed. Check your internet connection and try again.
