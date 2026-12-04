@@ -104,6 +104,10 @@ class WandererProfile:
     personality: str = "chill"  # "chill" | "hype" | "zen"
     gender: str = "male"  # "male" | "female"
     hair_rgb: tuple[int, int, int] = (78, 54, 38)
+    pants_rgb: tuple[int, int, int] = (48, 56, 78)
+    hat_style: str = "wide_brim"  # "wide_brim" | "beanie" | "hood" | "tricorn" | "feather_cap" | "bandana" | "none"
+    outfit_style: str = "tunic"   # "tunic" | "cloak" | "vest" | "coat" | "poncho"
+    pack_style: str = "rucksack"  # "rucksack" | "bedroll_pack" | "satchel" | "quiver" | "herb_basket" | "mining_pack" | "none"
 
 
 _VX, _VZ = VALLEY_CENTER
@@ -133,6 +137,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         waypoints=((-2.8, 3.6), (-3.8, 2.6), (-2.2, 3.6)),
         fishing_spot=(-2.6, 3.6, 0.0),
         personality="chill",
+        pants_rgb=(92, 68, 48),
+        hat_style="wide_brim",
+        outfit_style="poncho",
+        pack_style="bedroll_pack",
     ),
     WandererProfile(
         handle="mesa_milo",
@@ -141,12 +149,17 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(132, 114, 236),
         scarf_rgb=(92, 234, 224),
         pack_rgb=(232, 146, 64),
-        hat_rgb=(112, 72, 46),
+        hat_rgb=(186, 76, 54),
         role="roamer",
         waypoints=((3.4, 2.8), (1.8, 8.2), (0.6, 12.2), (5.0, 9.2), (6.0, 3.6)),
         personality="hype",
+        hair_rgb=(64, 44, 32),
+        pants_rgb=(62, 58, 84),
+        hat_style="bandana",
+        outfit_style="vest",
+        pack_style="satchel",
     ),
-    # --- Golden Prairie (2 explorers around Pioneer's Rest & wildflower fields) ---
+    # --- Golden Prairie (3 explorers around Pioneer's Rest & wildflower fields) ---
     WandererProfile(
         handle="sunset_sam",
         home_biome="prairie",
@@ -158,6 +171,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         role="camper",
         waypoints=((_PX - 2.5, _PZ - 1.5), (_PX + 1.5, _PZ - 3.2), (_PX + 5.2, _PZ + 1.4), (_PX - 1.0, _PZ + 4.0)),
         personality="zen",
+        pants_rgb=(78, 66, 52),
+        hat_style="wide_brim",
+        outfit_style="coat",
+        pack_style="bedroll_pack",
     ),
     WandererProfile(
         handle="prairie_wren",
@@ -172,6 +189,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="chill",
         gender="female",
         hair_rgb=(176, 118, 54),
+        pants_rgb=(86, 74, 58),
+        hat_style="none",
+        outfit_style="tunic",
+        pack_style="herb_basket",
     ),
     # --- Emerald Pine Valley (2 explorers) ---
     WandererProfile(
@@ -181,11 +202,15 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(68, 178, 112),
         scarf_rgb=(246, 206, 84),
         pack_rgb=(142, 92, 58),
-        hat_rgb=(74, 106, 152),
+        hat_rgb=(54, 88, 148),
         role="angler",
         waypoints=((_VX - 1.8, _VZ - 1.5), (_VX - 3.2, _VZ - 3.0), (_VX - 0.8, _VZ - 1.5)),
         fishing_spot=(_VX - 1.2, _VZ - 1.5, 180.0),
         personality="zen",
+        pants_rgb=(46, 62, 52),
+        hat_style="hood",
+        outfit_style="cloak",
+        pack_style="satchel",
     ),
     WandererProfile(
         handle="shiny_hunter99",
@@ -201,6 +226,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="hype",
         gender="female",
         hair_rgb=(54, 42, 68),
+        pants_rgb=(42, 48, 72),
+        hat_style="beanie",
+        outfit_style="vest",
+        pack_style="rucksack",
     ),
     # --- Alpine Snow Peaks (2 explorers) ---
     WandererProfile(
@@ -210,11 +239,15 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(104, 212, 236),
         scarf_rgb=(248, 106, 82),
         pack_rgb=(162, 108, 68),
-        hat_rgb=(188, 112, 62),
+        hat_rgb=(218, 92, 54),
         role="angler",
         waypoints=((_AX - 4.4, _AZ - 1.5), (_AX - 5.6, _AZ - 2.4)),
         fishing_spot=(_AX - 3.8, _AZ - 1.5, 88.0),
         personality="hype",
+        pants_rgb=(46, 54, 66),
+        hat_style="beanie",
+        outfit_style="coat",
+        pack_style="rucksack",
     ),
     WandererProfile(
         handle="frost_pip",
@@ -229,8 +262,12 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="zen",
         gender="female",
         hair_rgb=(218, 224, 238),
+        pants_rgb=(68, 62, 92),
+        hat_style="hood",
+        outfit_style="cloak",
+        pack_style="bedroll_pack",
     ),
-    # --- Boreal Taiga (2 explorers around Frostpine Creek & Trapper's Camp) ---
+    # --- Boreal Taiga (3 explorers around Frostpine Creek & Trapper's Camp) ---
     WandererProfile(
         handle="pine_lofi",
         home_biome="taiga",
@@ -238,12 +275,16 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(228, 114, 168),
         scarf_rgb=(242, 236, 218),
         pack_rgb=(92, 174, 156),
-        hat_rgb=(132, 88, 62),
+        hat_rgb=(188, 72, 118),
         role="roamer",
         waypoints=((_TX - 4.5, _TZ - 3.0), (_TX - 1.5, _TZ + 2.5), (_TX - 6.0, _TZ + 5.0), (_TX - 8.0, _TZ - 2.0)),
         personality="chill",
         gender="female",
         hair_rgb=(132, 64, 48),
+        pants_rgb=(54, 60, 74),
+        hat_style="beanie",
+        outfit_style="coat",
+        pack_style="herb_basket",
     ),
     WandererProfile(
         handle="taiga_tor",
@@ -256,6 +297,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         role="roamer",
         waypoints=((_TX + 6.5, _TZ - 2.5), (_TX + 8.0, _TZ + 3.5), (_TX + 5.2, _TZ + 7.0), (_TX + 4.8, _TZ - 5.0)),
         personality="zen",
+        pants_rgb=(64, 52, 42),
+        hat_style="hood",
+        outfit_style="poncho",
+        pack_style="quiver",
     ),
     # --- Dwarven Mountains (1 explorer prospecting near Ironpeak Minehead & Rail Yard) ---
     WandererProfile(
@@ -265,11 +310,15 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(118, 134, 162),
         scarf_rgb=(244, 186, 68),
         pack_rgb=(112, 74, 46),
-        hat_rgb=(92, 98, 112),
+        hat_rgb=(136, 142, 156),
         role="roamer",
         waypoints=((_DX + 2.5, _DZ + 4.5), (_DX + 8.5, _DZ - 2.5), (_DX + 1.0, _DZ - 5.5), (_DX - 4.5, _DZ + 1.5)),
         personality="hype",
         gender="male",
+        pants_rgb=(58, 52, 48),
+        hat_style="beanie",
+        outfit_style="vest",
+        pack_style="mining_pack",
     ),
     # --- Coral Cove (female explorer strolling the sunlit beach & lighthouse) ---
     WandererProfile(
@@ -285,6 +334,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="chill",
         gender="female",
         hair_rgb=(224, 174, 82),
+        pants_rgb=(188, 168, 132),
+        hat_style="tricorn",
+        outfit_style="tunic",
+        pack_style="satchel",
     ),
     # --- Lantern Fen (female explorer wandering the glowing cypress boardwalk) ---
     WandererProfile(
@@ -294,12 +347,16 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(66, 146, 108),
         scarf_rgb=(248, 196, 78),
         pack_rgb=(114, 78, 52),
-        hat_rgb=(74, 96, 78),
+        hat_rgb=(64, 102, 78),
         role="roamer",
         waypoints=((_FX - 4.0, _FZ - 0.2), (_FX + 4.0, _FZ + 0.2), (_FX + 1.5, _FZ - 0.1), (_FX - 2.5, _FZ + 0.1)),
         personality="zen",
         gender="female",
         hair_rgb=(162, 74, 46),
+        pants_rgb=(44, 62, 54),
+        hat_style="hood",
+        outfit_style="cloak",
+        pack_style="herb_basket",
     ),
     # --- Mushroom Hollow (female explorer studying the bioluminescent caps) ---
     WandererProfile(
@@ -315,6 +372,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="hype",
         gender="female",
         hair_rgb=(62, 48, 84),
+        pants_rgb=(68, 52, 86),
+        hat_style="wide_brim",
+        outfit_style="poncho",
+        pack_style="herb_basket",
     ),
     # --- Dark Forest (2 medieval forestmen / woodland rangers patrolling the shaded canopy) ---
     WandererProfile(
@@ -330,6 +391,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="zen",
         gender="male",
         hair_rgb=(72, 46, 28),
+        pants_rgb=(54, 44, 34),
+        hat_style="feather_cap",
+        outfit_style="cloak",
+        pack_style="quiver",
     ),
     WandererProfile(
         handle="briar_wren",
@@ -338,12 +403,16 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(46, 98, 62),
         scarf_rgb=(42, 108, 206),
         pack_rgb=(112, 74, 44),
-        hat_rgb=(88, 56, 34),
+        hat_rgb=(44, 84, 52),
         role="roamer",
         waypoints=((_DFX + 36.0, _DFZ - 6.0), (_DFX + 46.0, _DFZ - 1.5), (_DFX + 40.0, _DFZ + 4.0), (_DFX + 32.0, _DFZ - 1.0)),
         personality="chill",
         gender="female",
         hair_rgb=(156, 68, 42),
+        pants_rgb=(62, 52, 44),
+        hat_style="feather_cap",
+        outfit_style="tunic",
+        pack_style="quiver",
     ),
     # --- Crownwatch Village (4 medieval townsfolk, artisans & guards strolling the cobbled lane & square) ---
     WandererProfile(
@@ -359,6 +428,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="zen",
         gender="male",
         hair_rgb=(54, 46, 42),
+        pants_rgb=(46, 52, 68),
+        hat_style="tricorn",
+        outfit_style="coat",
+        pack_style="none",
     ),
     WandererProfile(
         handle="baker_marta",
@@ -367,26 +440,34 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         cloak_rgb=(208, 152, 76),
         scarf_rgb=(238, 228, 202),
         pack_rgb=(136, 92, 54),
-        hat_rgb=(188, 128, 64),
+        hat_rgb=(236, 226, 204),
         role="roamer",
         waypoints=((_CWX - 2.5, _CWZ + 3.0), (_CWX + 3.2, _CWZ + 4.5), (_CWX + 2.8, _CWZ - 5.0), (_CWX - 3.0, _CWZ - 6.0)),
         personality="hype",
         gender="female",
         hair_rgb=(228, 186, 96),
+        pants_rgb=(98, 72, 52),
+        hat_style="none",
+        outfit_style="vest",
+        pack_style="herb_basket",
     ),
     WandererProfile(
         handle="smith_toren",
         home_biome="crownwatch",
         fishing_level=2,
-        cloak_rgb=(64, 62, 68),
+        cloak_rgb=(74, 68, 76),
         scarf_rgb=(206, 54, 48),
         pack_rgb=(96, 64, 42),
-        hat_rgb=(52, 48, 54),
+        hat_rgb=(176, 56, 48),
         role="roamer",
         waypoints=((_CWX + 4.2, _CWZ - 9.0), (_CWX + 3.0, _CWZ - 3.0), (_CWX + 5.5, _CWZ - 5.5), (_CWX + 2.0, _CWZ - 11.5)),
         personality="chill",
         gender="male",
         hair_rgb=(42, 34, 30),
+        pants_rgb=(48, 44, 46),
+        hat_style="bandana",
+        outfit_style="vest",
+        pack_style="mining_pack",
     ),
     WandererProfile(
         handle="scribe_elara",
@@ -401,6 +482,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="zen",
         gender="female",
         hair_rgb=(92, 56, 38),
+        pants_rgb=(46, 56, 86),
+        hat_style="feather_cap",
+        outfit_style="coat",
+        pack_style="satchel",
     ),
     # --- Petrified Badlands (desert scout) ---
     WandererProfile(
@@ -416,13 +501,17 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="chill",
         gender="male",
         hair_rgb=(64, 46, 34),
+        pants_rgb=(88, 66, 48),
+        hat_style="bandana",
+        outfit_style="poncho",
+        pack_style="mining_pack",
     ),
     # --- Obsidian Caldera (volcanic prospector) ---
     WandererProfile(
         handle="caldera_nora",
         home_biome="caldera",
         fishing_level=4,
-        cloak_rgb=(74, 62, 86),
+        cloak_rgb=(84, 58, 96),
         scarf_rgb=(246, 118, 44),
         pack_rgb=(92, 74, 62),
         hat_rgb=(56, 48, 66),
@@ -431,13 +520,17 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="hype",
         gender="female",
         hair_rgb=(188, 76, 42),
+        pants_rgb=(44, 42, 52),
+        hat_style="none",
+        outfit_style="vest",
+        pack_style="mining_pack",
     ),
     # --- Golden Prairie (sunlit meadow wanderer) ---
     WandererProfile(
         handle="prairie_finn",
         home_biome="prairie",
         fishing_level=6,
-        cloak_rgb=(218, 184, 72),
+        cloak_rgb=(196, 152, 58),
         scarf_rgb=(76, 168, 224),
         pack_rgb=(132, 92, 52),
         hat_rgb=(196, 158, 78),
@@ -446,6 +539,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="chill",
         gender="male",
         hair_rgb=(194, 146, 72),
+        pants_rgb=(72, 92, 118),
+        hat_style="feather_cap",
+        outfit_style="tunic",
+        pack_style="satchel",
     ),
     # --- Boreal Taiga (northern frost trekker) ---
     WandererProfile(
@@ -461,6 +558,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         personality="zen",
         gender="female",
         hair_rgb=(218, 212, 192),
+        pants_rgb=(54, 74, 88),
+        hat_style="beanie",
+        outfit_style="cloak",
+        pack_style="bedroll_pack",
     ),
 )
 
@@ -550,10 +651,27 @@ _FISH_WAIT_LINES = [
 
 _GREET_LINES = [
     "hey there!",
-    "yo! nice hat",
     "good luck out there!",
-    "hey! catching anything good?",
     "welcome to the zone!",
+    "fine day for exploring!",
+]
+
+_FISHING_GREET_LINES = [
+    "hey! catch anything good?",
+    "any luck with the fish?",
+    "anything biting over there?",
+]
+
+_MINE_DONE_LINES = [
+    "struck a solid vein here!",
+    "nice ore pocket!",
+    "good haul from this seam.",
+]
+
+_HERB_DONE_LINES = [
+    "fresh sprig for the satchel!",
+    "these herbs smell great.",
+    "nice wild patch right here.",
 ]
 
 _CHEER_LINES = [
@@ -597,7 +715,7 @@ class SimulatedPlayer:
     speed_ratio: float = 0.0
     grounded: bool = True
 
-    state: str = "idle"  # "roam" | "idle" | "fish_wait" | "fish_bite" | "fish_caught"
+    state: str = "idle"  # "roam" | "idle" | "fish_wait" | "fish_bite" | "fish_caught" | "gather_walk" | "mine_swing" | "herb_gather"
     state_timer: float = 0.0
     state_duration: float = 3.0
     wp_idx: int = 0
@@ -608,6 +726,13 @@ class SimulatedPlayer:
     bobber_z: float = 0.0
     cast_deg: float = 0.0
     last_catch: tuple[FishSpecies, float, bool] | None = None
+    best_fish_cm: float = 0.0
+
+    # Mining / Herbalism autonomous gathering state
+    gather_kind: str = ""  # "" | "mine" | "herb"
+    gather_x: float = 0.0
+    gather_z: float = 0.0
+    gather_label: str = ""
 
     # Overhead speech bubble
     speech_text: str = ""
@@ -764,29 +889,38 @@ class MMOSimulator:
                     replied += 1
         return "You waved to nearby explorers!"
 
-    def notify_local_player_catch(self, px: float, pz: float, species: FishSpecies, size_cm: float, is_shiny: bool) -> None:
-        """Log local player's catch (no global shiny announcements!) and let nearby explorers cheer."""
-        if not is_shiny:
+    def notify_local_player_catch(
+        self,
+        px: float,
+        pz: float,
+        species: FishSpecies,
+        size_cm: float,
+        is_shiny: bool,
+        is_new_pb: bool = False,
+    ) -> None:
+        """Record local player's catch quietly; only log/cheer for personal bests or super-rare shiny catches."""
+        if is_new_pb and not is_shiny:
             self.push_chat(
                 ChatMessage(
                     sender="System",
                     biome="world",
-                    text=f"You caught a {species.name} ({size_cm:.1f} cm)!",
+                    text=f"New personal best! Caught a {species.name} ({size_cm:.1f} cm)!",
                     rgb=(142, 232, 194),
                     is_system=True,
                 )
             )
-        # Nearby wanderers react to Rare, Mythic, or Shiny catches (or 45% on any catch)
-        exciting = is_shiny or species.rarity in ("rare", "mythic")
+        # Nearby wanderers only cheer for Shiny, Personal Best, or rare occasional Mythic catches
+        notable = is_shiny or is_new_pb or (species.rarity == "mythic" and self.rng.random() < 0.35)
+        if not notable:
+            return
         cheered = 0
         for sp in self.players:
-            if math.hypot(sp.x - px, sp.z - pz) < 15.0 and (exciting or self.rng.random() < 0.45):
-                if cheered < 2:
-                    self._say(sp, self.rng.choice(_CHEER_LINES), duration=4.0, to_log=True)
-                    if sp.grounded and sp.state not in ("fish_wait", "fish_bite"):
-                        sp.vy = 5.6
-                        sp.grounded = False
-                    cheered += 1
+            if math.hypot(sp.x - px, sp.z - pz) < 15.0 and cheered < 2:
+                self._say(sp, self.rng.choice(_CHEER_LINES), duration=4.0, to_log=True)
+                if sp.grounded and sp.state not in ("fish_wait", "fish_bite"):
+                    sp.vy = 5.6
+                    sp.grounded = False
+                cheered += 1
 
     def notify_local_player_camp(self, cx: float, cz: float) -> None:
         """Announce a newly pitched player camp and let nearby wanderers react."""
@@ -838,7 +972,50 @@ class MMOSimulator:
                     self._say(sp, self.rng.choice(_CHEER_LINES), duration=4.0, to_log=True)
                     cheered += 1
 
-    def update(self, dt: float, local_px: float, local_pz: float, phase_name: str) -> None:
+    def _try_start_gather(self, sp: SimulatedPlayer) -> bool:
+        """Look for a nearby ore deposit or herb node for an explorer to mine or forage."""
+        candidates: list[tuple[str, float, float, str, float]] = []
+        for dep in getattr(self.world, "ore_deposits", ()):
+            d = math.hypot(dep.x - sp.x, dep.z - sp.z)
+            if 0.6 <= d <= 20.0:
+                candidates.append(("mine", dep.x, dep.z, getattr(dep, "label", "ore"), d))
+        for hn in getattr(self.world, "herb_nodes", ()):
+            d = math.hypot(hn.x - sp.x, hn.z - sp.z)
+            if 0.6 <= d <= 20.0:
+                candidates.append(("herb", hn.x, hn.z, getattr(hn, "label", "herb"), d))
+        if not candidates:
+            return False
+        candidates.sort(key=lambda c: c[4])
+        pool = candidates[:4]
+        kind, gx, gz, lbl, _ = self.rng.choice(pool)
+        sp.gather_kind = kind
+        sp.gather_x = gx
+        sp.gather_z = gz
+        sp.gather_label = lbl
+        sp.state = "gather_walk"
+        sp.state_timer = 0.0
+        sp.state_duration = 9.0
+        return True
+
+    def _someone_fishing_nearby(self, x: float, z: float, local_is_fishing: bool, radius: float = 14.0) -> bool:
+        if local_is_fishing:
+            return True
+        for other in self.players:
+            if other.in_tavern:
+                continue
+            if other.state in ("fish_wait", "fish_bite", "fish_caught"):
+                if math.hypot(other.x - x, other.z - z) <= radius:
+                    return True
+        return False
+
+    def update(
+        self,
+        dt: float,
+        local_px: float,
+        local_pz: float,
+        phase_name: str,
+        local_is_fishing: bool = False,
+    ) -> None:
         dt = min(dt, 0.05)
         self.elapsed += dt
 
@@ -878,7 +1055,11 @@ class MMOSimulator:
             # Friendly proximity greeting when the local player walks right up to a wanderer!
             if dist_to_local < 4.8 and sp.greet_cooldown <= 0.0 and self.elapsed > sp.speech_until:
                 sp.greet_cooldown = self.rng.uniform(22.0, 38.0)
-                self._say(sp, self.rng.choice(_GREET_LINES), duration=4.0, to_log=True)
+                if self._someone_fishing_nearby(sp.x, sp.z, local_is_fishing) and self.rng.random() < 0.45:
+                    g_line = self.rng.choice(_FISHING_GREET_LINES)
+                else:
+                    g_line = self.rng.choice(_GREET_LINES)
+                self._say(sp, g_line, duration=4.0, to_log=True)
 
             # Behavior state transitions
             if sp.state == "roam":
@@ -888,11 +1069,13 @@ class MMOSimulator:
                 if d < 0.55:
                     sp.wp_idx = (sp.wp_idx + 1) % len(sp.profile.waypoints)
                     sp.speed_ratio = 0.0
-                    # Anglers/campers sometimes stop to fish, roamers pause to look around
+                    # Anglers sometimes stop to fish; roamers/campers sometimes mine ore or forage herbs!
                     if sp.profile.fishing_spot is not None and self.rng.random() < 0.45:
                         sp.x, sp.z = sp.profile.fishing_spot[0], sp.profile.fishing_spot[1]
                         sp.facing_deg = sp.profile.fishing_spot[2]
                         self._start_fishing(sp)
+                    elif self.rng.random() < 0.36 and self._try_start_gather(sp):
+                        pass
                     else:
                         sp.state = "idle"
                         sp.state_timer = 0.0
@@ -930,6 +1113,68 @@ class MMOSimulator:
                         sp.vy = 5.4
                         sp.grounded = False
 
+            elif sp.state == "gather_walk":
+                dx, dz = sp.gather_x - sp.x, sp.gather_z - sp.z
+                d = math.hypot(dx, dz)
+                if d <= 1.75:
+                    sp.speed_ratio = 0.0
+                    sp.facing_deg = math.degrees(math.atan2(dx, dz))
+                    sp.state = "mine_swing" if sp.gather_kind == "mine" else "herb_gather"
+                    sp.state_timer = 0.0
+                    sp.state_duration = self.rng.uniform(3.4, 5.4) if sp.gather_kind == "mine" else self.rng.uniform(2.6, 4.2)
+                elif sp.state_timer >= sp.state_duration:
+                    sp.gather_kind = ""
+                    sp.state = "roam"
+                    sp.state_timer = 0.0
+                else:
+                    spd = 2.8 if sp.profile.personality == "zen" else 3.3
+                    nx = sp.x + (dx / d) * spd * dt
+                    nz = sp.z + (dz / d) * spd * dt
+                    nx, nz = self.world.resolve_collisions(nx, nz, player_radius=0.32)
+                    ngy, _ = self.world.sample_ground(nx, nz)
+                    if ngy <= sp.y + 0.85:
+                        sp.x, sp.z = nx, nz
+                        if sp.grounded:
+                            sp.y = ngy
+                    else:
+                        sp.gather_kind = ""
+                        sp.state = "roam"
+                        sp.state_timer = 0.0
+                    target_deg = math.degrees(math.atan2(dx, dz))
+                    sp.facing_deg = _wrap_deg(sp.facing_deg + _wrap_deg(target_deg - sp.facing_deg) * (1.0 - math.exp(-9.0 * dt)))
+                    sp.speed_ratio = min(1.0, spd / 4.2)
+                    sp.walk_phase += dt * (4.5 + spd * 1.4)
+
+            elif sp.state == "mine_swing":
+                sp.speed_ratio = 0.0
+                sp.walk_phase += dt * 7.5
+                if sp.state_timer >= sp.state_duration:
+                    if self.emergence is not None:
+                        self.emergence.get_npc_state(sp.profile.handle).remember(
+                            f"mined {sp.gather_label or 'ore'}",
+                            mood_delta=0.14,
+                        )
+                    if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.25:
+                        self._say(sp, self.rng.choice(_MINE_DONE_LINES), duration=3.8, to_log=False)
+                    sp.gather_kind = ""
+                    sp.state = "roam"
+                    sp.state_timer = 0.0
+
+            elif sp.state == "herb_gather":
+                sp.speed_ratio = 0.0
+                sp.walk_phase += dt * 5.2
+                if sp.state_timer >= sp.state_duration:
+                    if self.emergence is not None:
+                        self.emergence.get_npc_state(sp.profile.handle).remember(
+                            f"gathered {sp.gather_label or 'wild herbs'}",
+                            mood_delta=0.14,
+                        )
+                    if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.22:
+                        self._say(sp, self.rng.choice(_HERB_DONE_LINES), duration=3.8, to_log=False)
+                    sp.gather_kind = ""
+                    sp.state = "roam"
+                    sp.state_timer = 0.0
+
             elif sp.state == "idle":
                 sp.speed_ratio *= math.exp(-6.0 * dt)
                 sp.walk_phase *= math.exp(-6.0 * dt)
@@ -938,6 +1183,8 @@ class MMOSimulator:
                         sp.x, sp.z = sp.profile.fishing_spot[0], sp.profile.fishing_spot[1]
                         sp.facing_deg = sp.profile.fishing_spot[2]
                         self._start_fishing(sp)
+                    elif self.rng.random() < 0.32 and self._try_start_gather(sp):
+                        pass
                     else:
                         sp.state = "roam"
                         sp.state_timer = 0.0
@@ -960,32 +1207,38 @@ class MMOSimulator:
                     sp.state_timer = 0.0
                     sp.state_duration = 2.4
 
+                    # Track personal-best fish record (via emergence if present, else local field)
                     if self.emergence is not None:
+                        beat_pb, _ = self.emergence.record_fish_catch(sp.profile.handle, species.name, size_cm)
                         st = self.emergence.get_npc_state(sp.profile.handle)
-                        st.remember(f"caught a {species.name}", mood_delta=0.22)
-                        if is_shiny or species.rarity in ("rare", "mythic"):
+                        st.remember(f"caught a {species.name}", mood_delta=0.20)
+                        if is_shiny or beat_pb:
                             b_pretty = BIOME_DISPLAY_NAMES.get(biome, biome.title()).title()
                             self.emergence.record_event(
                                 f"{sp.profile.handle} landed a {size_cm:.0f} cm {species.name} in {b_pretty}"
                             )
+                    else:
+                        beat_pb = (sp.best_fish_cm > 0.0) and (size_cm > sp.best_fish_cm)
+                    if size_cm > sp.best_fish_cm:
+                        sp.best_fish_cm = size_cm
 
-                    if is_shiny or species.rarity in ("rare", "mythic"):
-                        # Never globally announce shinies; only local nearby excitement
-                        if not is_shiny and dist_to_local < 36.0:
-                            self.push_chat(
-                                ChatMessage(
-                                    sender="System",
-                                    biome="world",
-                                    text=f"{sp.profile.handle} caught a {species.name} ({size_cm:.1f} cm)!",
-                                    rgb=(164, 210, 255),
-                                    is_system=True,
-                                )
-                            )
+                    # Only speak/announce when beating their own personal record or catching a super-rare shiny!
+                    if is_shiny:
                         if dist_to_local < 18.0:
-                            shout = f"whoa! {size_cm:.0f}cm {species.name}!"
-                            self._say(sp, shout, duration=4.0, to_log=(not is_shiny))
+                            self._say(sp, f"no way!! a shiny {species.name}!", duration=4.4, to_log=False)
                         if sp.grounded:
                             sp.vy = 5.8
+                            sp.grounded = False
+                    elif beat_pb:
+                        if dist_to_local < 18.0:
+                            self._say(
+                                sp,
+                                f"new personal best! {size_cm:.0f}cm {species.name}!",
+                                duration=4.2,
+                                to_log=(dist_to_local < 22.0),
+                            )
+                        if sp.grounded:
+                            sp.vy = 5.6
                             sp.grounded = False
 
             elif sp.state == "fish_caught":

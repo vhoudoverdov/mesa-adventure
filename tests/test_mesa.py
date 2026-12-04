@@ -251,8 +251,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
         speaking = [p for p in sim.players if p.speech_text and p.speech_until > sim.elapsed]
         self.assertGreaterEqual(len(speaking), 1)
 
-        # Catching a non-shiny mythic logs our catch & triggers cheers from nearby wanderers
-        sim.notify_local_player_catch(2.3, -1.2, FISH_CATALOG[3], 78.4, False)
+        # Catching a non-shiny personal-best logs our catch & triggers cheers from nearby wanderers
+        sim.notify_local_player_catch(2.3, -1.2, FISH_CATALOG[3], 78.4, False, is_new_pb=True)
         self.assertTrue(any("Mirage Koi" in m.text for m in sim.chat_log))
 
     def test_camp_validation_and_persistence(self) -> None:
@@ -2473,6 +2473,66 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 break
         self.assertTrue(saw_locked_present)
         self.assertTrue(saw_locked_empty)
+
+    def test_fishing_records_gated_greetings_explorer_variety_and_gathering(self) -> None:
+        """Personal fish records, fishing-gated greetings, varied explorer outfits, and explorer mining/herbalism."""
+        from assets.npcs.mmo_sim import (
+            MMOSimulator,
+            WANDERER_ROSTER,
+            _FISHING_GREET_LINES,
+            _GREET_LINES,
+        )
+        from assets.professions.fishing import FISH_CATALOG
+        from core.emergence import EmergenceManager
+
+        # 1. Personal fish records in EmergenceManager persist and only trigger beat_pb after baseline
+        em = EmergenceManager(seed=7)
+        beat1, prev1 = em.record_fish_catch("cactus_jack", "Canyon Perch", 22.5)
+        self.assertFalse(beat1)
+        self.assertEqual(prev1, 0.0)
+        beat2, prev2 = em.record_fish_catch("cactus_jack", "Canyon Perch", 19.0)
+        self.assertFalse(beat2)
+        self.assertAlmostEqual(prev2, 22.5)
+        beat3, prev3 = em.record_fish_catch("cactus_jack", "Mirage Koi", 31.4)
+        self.assertTrue(beat3)
+        self.assertAlmostEqual(prev3, 22.5)
+
+        em2 = EmergenceManager(seed=8)
+        em2.load_dict(em.to_dict())
+        self.assertIn("cactus_jack", em2.fish_records)
+        self.assertAlmostEqual(em2.fish_records["cactus_jack"]["size_cm"], 31.4)
+
+        # 2. Ordinary local catches don't spam chat; personal bests do
+        mmo = MMOSimulator(self.world, seed=11)
+        mmo.emergence = em
+        common_fish = next(f for f in FISH_CATALOG if f.rarity == "common")
+        before_len = len(mmo.chat_log)
+        mmo.notify_local_player_catch(0.0, 0.0, common_fish, 18.0, is_shiny=False, is_new_pb=False)
+        self.assertEqual(len(mmo.chat_log), before_len)
+        mmo.notify_local_player_catch(0.0, 0.0, common_fish, 29.5, is_shiny=False, is_new_pb=True)
+        self.assertGreater(len(mmo.chat_log), before_len)
+        self.assertTrue(any("personal best" in m.text.lower() for m in mmo.chat_log))
+
+        # 3. Fishing greeting line is strictly gated behind nearby fishing activity
+        for ln in _GREET_LINES:
+            self.assertNotIn("catch", ln.lower())
+        self.assertTrue(any("catch anything good" in ln.lower() for ln in _FISHING_GREET_LINES))
+        self.assertFalse(mmo._someone_fishing_nearby(999.0, 999.0, local_is_fishing=False))
+        self.assertTrue(mmo._someone_fishing_nearby(999.0, 999.0, local_is_fishing=True))
+
+        # 4. All 24 explorers have rich variety across hats, outfits, packs, and pants colors
+        self.assertGreaterEqual(len({p.hat_style for p in WANDERER_ROSTER}), 6)
+        self.assertGreaterEqual(len({p.outfit_style for p in WANDERER_ROSTER}), 5)
+        self.assertGreaterEqual(len({p.pack_style for p in WANDERER_ROSTER}), 6)
+        self.assertGreaterEqual(len({p.pants_rgb for p in WANDERER_ROSTER}), 12)
+
+        # 5. Explorers can target nearby ore deposits & herb nodes to mine/gather
+        dep = self.world.ore_deposits[0]
+        sp = mmo.players[1]
+        sp.x, sp.z = dep.x + 2.5, dep.z
+        self.assertTrue(mmo._try_start_gather(sp))
+        self.assertEqual(sp.state, "gather_walk")
+        self.assertIn(sp.gather_kind, ("mine", "herb"))
 
 
 if __name__ == "__main__":

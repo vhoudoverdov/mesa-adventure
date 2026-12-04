@@ -79,7 +79,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg; auto-unsheaths)
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
-  B                      Pitch an Explorer Camp (tent + campfire) on clear land
+  B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
@@ -840,12 +840,14 @@ class MesaUrsinaApp:
         else:
             msg, res = self.fishing.attempt_reel(self.profile)
             if res is not None:
+                beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
                 done_notices = self.profile.emergence.record_notice_progress("fish", res.species.biome, 1)
                 self.persist()
                 notice_tag = f"  [Notice Ready: {done_notices[0].title}!]" if done_notices else ""
-                self.set_toast(msg + notice_tag, 4.2)
+                pb_tag = "  [NEW PERSONAL BEST!]" if beat_pb else ""
+                self.set_toast(msg + pb_tag + notice_tag, 4.2)
                 self.mmo.notify_local_player_catch(
-                    self.player.x, self.player.z, res.species, res.size_cm, res.is_shiny
+                    self.player.x, self.player.z, res.species, res.size_cm, res.is_shiny, is_new_pb=beat_pb
                 )
                 if res.is_shiny or res.species.rarity in ("rare", "mythic"):
                     self.profile.emergence.record_event(
@@ -1070,7 +1072,7 @@ class MesaUrsinaApp:
             return
 
     def try_pitch_camp(self) -> bool:
-        """Attempt to pitch a permanent 3D camp ~2.85 units ahead of the explorer."""
+        """Pitch a 3D camp ~2.85u ahead, or pack up an adjacent player-placed campfire."""
         if self.current_zone == "tavern":
             self.set_toast("No need to pitch a tent — there are warm beds upstairs!", 2.4)
             return False
@@ -1080,6 +1082,23 @@ class MesaUrsinaApp:
         if self.is_profession_busy:
             self.set_toast("Finish your current activity before pitching camp!", 2.2)
             return False
+
+        # If standing right next to one of the player's own camps, dissipate/pack it up!
+        nearest_idx: int | None = None
+        nearest_dist = 4.4
+        for idx, camp in enumerate(self.profile.player_camps):
+            d = math.hypot(self.player.x - float(camp["x"]), self.player.z - float(camp["z"]))
+            if d < nearest_dist:
+                nearest_dist = d
+                nearest_idx = idx
+        if nearest_idx is not None:
+            camp = self.profile.player_camps.pop(nearest_idx)
+            fire_xy = self.world_scene.remove_player_camp(camp["x"], camp["z"])
+            if fire_xy is not None:
+                self.atmo.remove_campfire_light(fire_xy[0], fire_xy[1])
+            self.persist()
+            self.set_toast("Campfire dissipated and camp packed up.", 2.6)
+            return True
 
         rad = math.radians(self.player.facing_deg)
         cx = self.player.x + math.sin(rad) * 2.85
@@ -1100,7 +1119,7 @@ class MesaUrsinaApp:
         )
         self.persist()
         self.mmo.notify_local_player_camp(cx, cz)
-        self.set_toast(f"Explorer Camp pitched! ({len(self.profile.player_camps)} camps built)", 3.2)
+        self.set_toast("Explorer Camp pitched!", 2.8)
         return True
 
     def _check_landmarks(self) -> None:
@@ -1824,7 +1843,13 @@ class MesaUrsinaApp:
                 phase_name=sky.phase_name,
             )
             self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining, player_pos=ppos)
-            self.mmo.update(dt, self.player.x, self.player.z, sky.phase_name)
+            self.mmo.update(
+                dt,
+                self.player.x,
+                self.player.z,
+                sky.phase_name,
+                local_is_fishing=(self.fishing.state != FishingSession.IDLE),
+            )
             self.mmo_vis.update(
                 self.elapsed,
                 ui_visible=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open),
@@ -1862,7 +1887,7 @@ class MesaUrsinaApp:
                 new_top = (
                     f"mesa-adventure  |  {zone_lbl}  |  {time_part}  "
                     f"|  HP {self.combat.hp}/{self.combat.max_hp}{rested_tag}  |  {w.name.upper()} ({w_state})  "
-                    f"|  {self.fps_ema:4.0f} FPS"
+                    f"|  {self.fps_ema:4.0f} FPS  ({int(round(self.player.x))}, {int(round(self.player.y))}, {int(round(self.player.z))})"
                 )
                 if self.top_text.text != new_top:
                     self.top_text.text = new_top
