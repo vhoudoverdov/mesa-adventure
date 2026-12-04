@@ -8,7 +8,24 @@ let allMonsters = [];
 let allBiomes = [];
 let allProfessions = [];
 let statMaxes = {};
-let activeTab = "monsters"; // "monsters" | "biomes" | "professions"
+let activeTab = "monsters"; // "monsters" | "biomes" | "professions" | "map"
+
+// Exact percentage coordinates for each of the 13 biomes on wiki/world-map.jpg
+const WORLD_MAP_PINS = [
+  { id: "dark_forest", x: 39, y: 15 },
+  { id: "crownwatch", x: 68, y: 17 },
+  { id: "fen", x: 26, y: 31 },
+  { id: "valley", x: 60, y: 34 },
+  { id: "alpine", x: 87, y: 27 },
+  { id: "badlands", x: 18, y: 45 },
+  { id: "mesa", x: 42, y: 49 },
+  { id: "prairie", x: 67, y: 55 },
+  { id: "taiga", x: 84, y: 47 },
+  { id: "dwarven", x: 33, y: 67 },
+  { id: "caldera", x: 25, y: 76 },
+  { id: "coast", x: 56, y: 75 },
+  { id: "hollow", x: 87, y: 71 },
+];
 let activeFamily = "all";
 let activeProfFilter = "all"; // "all" | "fishing" | "mining"
 let searchQuery = "";
@@ -609,12 +626,86 @@ function renderRoster() {
   }
 }
 
+function renderWorldMapPins() {
+  const pinsWrap = document.getElementById("world-map-pins");
+  const tooltip = document.getElementById("world-map-tooltip");
+  const tipTitle = document.getElementById("map-tip-title");
+  const tipDesc = document.getElementById("map-tip-desc");
+  if (!pinsWrap || !tooltip) return;
+
+  pinsWrap.innerHTML = "";
+  const biomeById = new Map(allBiomes.map((b) => [b.id, b]));
+
+  const showTip = (pin, biome) => {
+    tipTitle.textContent = biome.name || formatBiome(pin.id);
+    tipDesc.textContent = biome.description || "Explore this region in mesa-adventure.";
+    tooltip.classList.remove("hidden");
+
+    // Position smartly so the hover modal stays cleanly inside the 16:9 frame
+    const placeLeft = pin.x > 64;
+    const placeAbove = pin.y > 62;
+    tooltip.style.left = placeLeft ? "auto" : `${Math.min(pin.x + 2.4, 68)}%`;
+    tooltip.style.right = placeLeft ? `${Math.min(100 - pin.x + 2.4, 68)}%` : "auto";
+    tooltip.style.top = placeAbove ? "auto" : `${Math.min(pin.y + 3.2, 70)}%`;
+    tooltip.style.bottom = placeAbove ? `${Math.min(100 - pin.y + 3.2, 70)}%` : "auto";
+  };
+
+  const hideTip = () => {
+    tooltip.classList.add("hidden");
+  };
+
+  for (const pin of WORLD_MAP_PINS) {
+    const biome = biomeById.get(pin.id);
+    if (!biome) continue;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "map-pin";
+    btn.style.left = `${pin.x}%`;
+    btn.style.top = `${pin.y}%`;
+    btn.setAttribute("aria-label", `${biome.name}: click to view biome`);
+    btn.dataset.biomeId = pin.id;
+
+    btn.addEventListener("mouseenter", () => showTip(pin, biome));
+    btn.addEventListener("focus", () => showTip(pin, biome));
+    btn.addEventListener("mouseleave", hideTip);
+    btn.addEventListener("blur", hideTip);
+    btn.addEventListener("click", () => {
+      hideTip();
+      searchQuery = "";
+      const searchEl = document.getElementById("search-input");
+      if (searchEl) searchEl.value = "";
+      const idx = allBiomes.findIndex((b) => b.id === pin.id);
+      setActiveTab("biomes", { selectDefault: false });
+      if (idx >= 0) {
+        rosterPage = Math.floor(idx / ROSTER_PAGE_SIZE);
+      }
+      selectBiome(pin.id);
+    });
+    pinsWrap.appendChild(btn);
+  }
+}
+
 function setActiveTab(tab, { selectDefault = true } = {}) {
   activeTab = tab;
   rosterPage = 0;
   document.getElementById("tab-monsters").classList.toggle("active", tab === "monsters");
   document.getElementById("tab-biomes").classList.toggle("active", tab === "biomes");
   document.getElementById("tab-professions").classList.toggle("active", tab === "professions");
+  document.getElementById("tab-map").classList.toggle("active", tab === "map");
+
+  const isMap = tab === "map";
+  document.getElementById("world-map-view").classList.toggle("hidden", !isMap);
+  document.getElementById("main-layout").classList.toggle("hidden", isMap);
+  if (isMap) {
+    if (window.location.hash !== "#map") {
+      history.replaceState(null, "", "#map");
+    }
+    return;
+  }
+
+  // Ensure Three.js canvas resizes cleanly when returning from World Map
+  requestAnimationFrame(resizeRenderer);
 
   document.getElementById("family-filters").classList.toggle("hidden", tab === "biomes");
   document.getElementById("sort-select").classList.toggle("hidden", tab !== "monsters");
@@ -1030,6 +1121,7 @@ function selectProfession(id, { keepShiny = false } = {}) {
 document.getElementById("tab-monsters").addEventListener("click", () => setActiveTab("monsters"));
 document.getElementById("tab-biomes").addEventListener("click", () => setActiveTab("biomes"));
 document.getElementById("tab-professions").addEventListener("click", () => setActiveTab("professions"));
+document.getElementById("tab-map").addEventListener("click", () => setActiveTab("map"));
 
 document.getElementById("search-input").addEventListener("input", (e) => {
   searchQuery = e.target.value;
@@ -1075,9 +1167,12 @@ async function init() {
 
     renderFamilyFilters();
     renderRoster();
+    renderWorldMapPins();
 
     const hash = window.location.hash.replace(/^#/, "");
-    if (hash.startsWith("biome:")) {
+    if (hash === "map") {
+      setActiveTab("map");
+    } else if (hash.startsWith("biome:")) {
       const bid = hash.slice(6);
       const targetBiome = allBiomes.find((b) => b.id === bid) || allBiomes[0];
       if (targetBiome) selectBiome(targetBiome.id);
