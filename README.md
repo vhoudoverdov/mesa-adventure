@@ -22,7 +22,7 @@ Beyond exploration and combat, `mesa-adventure` runs a lightweight, engine-agnos
 
 ## World Highlights
 
-Explore a seamless, multi-biome overworld, **6 procedurally generated 25-room roguelike dungeons**, and a lively two-story tavern. *(Browse every zone, creature, and specimen in the [Explorer's Guide](https://vhoudoverdov.github.io/mesa-adventure/).)*
+Explore a seamless, multi-biome overworld, **6 procedurally generated 25-room roguelike dungeons**, and a lively two-story tavern.
 
 - **Biomes (13 Connected Zones):** Start in **Emerald Valley** facing **The Pinecrest Inn**, then roam across **Red-Rock Mesa**, **Dark Forest**, **Crownwatch Village**, **Alpine Peaks**, **Lantern Fen**, **Coral Cove**, **Mushroom Hollow**, **Obsidian Caldera**, and more—each with blended day/night skies, lighting, and landmarks.
 - **The Pinecrest Inn:** A cozy two-story hub featuring a warm hearth, **Tavern Poker Dice**, **Under-Stairs Darts**, nightly lodging or permanent room deeds with a 25-slot **Personal Stash**, and 6 upstairs guest rooms with interactive doors and scenic exterior windows with adjustable curtains.
