@@ -14,6 +14,7 @@ from panda3d.core import Point2, Point3
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
+from world.atmosphere import sample_sky_state
 from world.tavern_data import (
     CEIL_Y,
     FLOOR1_Y,
@@ -26,6 +27,7 @@ from world.tavern_data import (
     TAVERN_HALF_Z,
     TavernDoor,
     TavernNPC,
+    TavernWindow,
     TavernWorldData,
 )
 
@@ -271,6 +273,434 @@ class TavernNPCVisual:
             self.bubble_text.enabled = False
 
 
+class TavernWindowVisual:
+    """Recessed exterior window diorama with simulated live Emerald Valley vistas & sliding curtains."""
+
+    def __init__(self, win: TavernWindow, parent: Entity) -> None:
+        self.win = win
+        self._phase = float(win.room_number) * 1.73
+        self._north_view = win.facing == "S"  # North outer wall looks North toward Alpine Peaks
+
+        # Local frame: +Z points into the guest room, X in [-0.88, +0.88], Y in [-0.56, +0.56]
+        self.root = Entity(
+            parent=parent,
+            position=(win.x, FLOOR2_Y + 1.85, win.z),
+            rotation_y=180.0 if win.facing == "S" else 0.0,
+        )
+
+        # 1. Sky backdrop (upper zenith + lower horizon bands, driven by sample_sky_state)
+        self.sky_top = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.28, 0.055),
+            scale=(1.78, 0.58, 0.02),
+            color=color.rgb32(62, 132, 212),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.sky_horizon = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, -0.08, 0.062),
+            scale=(1.78, 0.48, 0.02),
+            color=color.rgb32(182, 214, 240),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # 2. Celestial layer: sun/moon disc + 5 twinkling night stars
+        self.celestial = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.25, 0.30, 0.082),
+            scale=(0.15, 0.15, 0.02),
+            color=color.rgb32(255, 242, 178),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.stars: list[tuple[Entity, float]] = []
+        for idx, (sx, sy) in enumerate(((-0.62, 0.40), (-0.24, 0.44), (0.08, 0.34), (0.44, 0.42), (0.68, 0.28))):
+            st = Entity(
+                parent=self.root,
+                model="cube",
+                position=(sx, sy, 0.080),
+                scale=(0.032, 0.032, 0.02),
+                color=color.rgb32(236, 244, 255),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=False,
+            )
+            self.stars.append((st, idx * 1.4 + self._phase))
+
+        # 3. Drifting puffy clouds (varied count, altitudes & speeds per room)
+        self.clouds: list[tuple[Entity, float, float, float]] = []
+        cloud_presets = {
+            101: ((0.38, 0.068, 0.15, 0.34), (0.20, 0.044, 0.95, 0.24)),
+            102: ((0.34, 0.055, 0.45, 0.28), (0.24, 0.082, 1.15, 0.20), (0.42, 0.038, 0.80, 0.24)),
+            103: ((0.36, 0.048, 0.20, 0.36),),
+            104: ((0.40, 0.090, 0.65, 0.22), (0.26, 0.060, 0.10, 0.18)),
+            105: ((0.35, 0.062, 0.30, 0.32), (0.18, 0.046, 1.05, 0.26)),
+            106: ((0.32, 0.040, 0.55, 0.38), (0.42, 0.054, 1.25, 0.24)),
+        }
+        for cy, spd, off, cw in cloud_presets.get(win.room_number, ((0.34, 0.065, 0.2, 0.30),)):
+            cl = Entity(parent=self.root, position=(0.0, cy, 0.095))
+            Entity(
+                parent=cl, model="cube", position=(0.0, 0.0, 0.0), scale=(cw, 0.072, 0.02),
+                color=color.rgb32(246, 248, 252), shader=unlit_shader, unlit=True,
+            )
+            Entity(
+                parent=cl, model="cube", position=(cw * 0.14, 0.040, 0.002), scale=(cw * 0.62, 0.052, 0.02),
+                color=color.rgb32(250, 252, 255), shader=unlit_shader, unlit=True,
+            )
+            self.clouds.append((cl, spd, off + self._phase * 0.25, cy))
+
+        # 4. Six distinct room-specific landscapes & landmarks (Rooms 101-106)
+        self._landscape_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._emissive_fx: list[tuple[str, Entity, float, float, float]] = []
+
+        def _add_scenery(pos, scl, rgb):
+            e = Entity(
+                parent=self.root,
+                model="cube",
+                position=pos,
+                scale=scl,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._landscape_parts.append((e, rgb))
+            return e
+
+        def _add_glow(kind: str, pos, scl, rgb, phase: float = 0.0):
+            e = Entity(
+                parent=self.root,
+                model="cube",
+                position=pos,
+                scale=scl,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._emissive_fx.append((kind, e, pos[0], pos[1], phase))
+            return e
+
+        rnum = win.room_number
+        if rnum == 101:
+            # Room 101 (NW): Tall Alpine Peaks + Cascading Mountain Waterfall + Spruce Grove
+            for mx, mw, mh in ((-0.46, 0.66, 0.58), (0.18, 0.58, 0.48), (0.64, 0.44, 0.34)):
+                _add_scenery((mx, -0.34 + mh * 0.5, 0.106), (mw, mh, 0.02), (104, 122, 154))
+                _add_scenery((mx, -0.34 + mh - 0.055, 0.110), (mw * 0.48, 0.11, 0.02), (238, 244, 252))
+            _add_scenery((0.0, -0.44, 0.116), (1.78, 0.28, 0.02), (68, 128, 70))
+            # Shimmering waterfall ribbon + cool blue plunge pool
+            _add_scenery((-0.44, -0.14, 0.118), (0.11, 0.44, 0.02), (126, 206, 244))
+            _add_glow("waterfall", (-0.44, -0.14, 0.123), (0.075, 0.10, 0.02), (214, 244, 255), 0.0)
+            _add_glow("waterfall", (-0.44, -0.26, 0.123), (0.09, 0.08, 0.02), (226, 248, 255), 1.6)
+            _add_scenery((-0.44, -0.46, 0.121), (0.48, 0.12, 0.02), (76, 166, 218))
+            for tx in (0.10, 0.28, 0.52, 0.72):
+                _add_scenery((tx, -0.25, 0.121), (0.09, 0.18, 0.02), (38, 86, 46))
+        elif rnum == 102:
+            # Room 102 (North Center): Twin Pine Ridges + Explorer Camp Tent & Flickering Campfire
+            for mx, mw, mh in ((-0.54, 0.56, 0.40), (0.48, 0.62, 0.46)):
+                _add_scenery((mx, -0.34 + mh * 0.5, 0.106), (mw, mh, 0.02), (112, 128, 152))
+                _add_scenery((mx, -0.34 + mh - 0.045, 0.110), (mw * 0.42, 0.09, 0.02), (234, 240, 248))
+            _add_scenery((0.0, -0.44, 0.116), (1.78, 0.28, 0.02), (78, 142, 72))
+            # Cozy explorer canvas tent + warm campfire + rising smoke puff
+            _add_scenery((-0.24, -0.27, 0.121), (0.24, 0.16, 0.02), (218, 176, 114))
+            _add_scenery((-0.24, -0.31, 0.123), (0.08, 0.09, 0.02), (78, 52, 34))
+            _add_glow("campfire", (0.04, -0.33, 0.124), (0.075, 0.085, 0.02), (255, 168, 48), 0.3)
+            _add_glow("smoke", (0.04, -0.20, 0.123), (0.065, 0.05, 0.02), (210, 214, 224), 0.0)
+            for tx in (-0.68, -0.52, 0.42, 0.68):
+                _add_scenery((tx, -0.26, 0.120), (0.09, 0.16, 0.02), (42, 92, 48))
+        elif rnum == 103:
+            # Room 103 (NE): Valley River, Wooden Footbridge & Seated Angler
+            for mx, mw, mh in ((-0.40, 0.64, 0.30), (0.36, 0.70, 0.36)):
+                _add_scenery((mx, -0.34 + mh * 0.5, 0.106), (mw, mh, 0.02), (96, 134, 98))
+            _add_scenery((0.0, -0.43, 0.115), (1.78, 0.30, 0.02), (80, 144, 74))
+            # Winding blue river + arched wooden footbridge
+            _add_scenery((0.0, -0.46, 0.119), (1.78, 0.14, 0.02), (68, 154, 212))
+            _add_scenery((-0.18, -0.37, 0.123), (0.42, 0.055, 0.02), (134, 88, 52))
+            _add_scenery((-0.34, -0.41, 0.122), (0.05, 0.10, 0.02), (104, 66, 38))
+            _add_scenery((-0.02, -0.41, 0.122), (0.05, 0.10, 0.02), (104, 66, 38))
+            # Seated angler on the far bank + tiny bobbing fishing ripple
+            _add_scenery((0.34, -0.34, 0.124), (0.055, 0.085, 0.02), (74, 132, 178))
+            _add_scenery((0.34, -0.28, 0.124), (0.044, 0.044, 0.02), (242, 206, 168))
+            _add_glow("ripple", (0.18, -0.45, 0.125), (0.09, 0.025, 0.02), (206, 240, 255), 0.7)
+            for tx in (-0.68, 0.64):
+                _add_scenery((tx, -0.24, 0.120), (0.10, 0.18, 0.02), (46, 98, 50))
+        elif rnum == 104:
+            # Room 104 (SW): Red-Rock Mesa Buttes, Desert Spire & Canyon Trail
+            for bx, bw, bh in ((-0.54, 0.52, 0.34), (0.12, 0.24, 0.42), (0.56, 0.54, 0.28)):
+                _add_scenery((bx, -0.32 + bh * 0.5, 0.106), (bw, bh, 0.02), (188, 98, 66))
+                _add_scenery((bx, -0.32 + bh + 0.02, 0.109), (bw * 0.74, 0.055, 0.02), (218, 132, 86))
+            _add_scenery((0.0, -0.44, 0.116), (1.78, 0.28, 0.02), (176, 146, 86))
+            _add_scenery((0.0, -0.48, 0.119), (1.78, 0.08, 0.02), (144, 112, 68))
+            for cx in (-0.62, 0.34):
+                _add_scenery((cx, -0.31, 0.121), (0.05, 0.13, 0.02), (66, 128, 64))
+        elif rnum == 105:
+            # Room 105 (South Center): Sunlit Wildflower Meadow, Gentle Stream & Forest Bear
+            for hx, hw, hh in ((-0.42, 0.76, 0.24), (0.44, 0.74, 0.28)):
+                _add_scenery((hx, -0.34 + hh * 0.5, 0.106), (hw, hh, 0.02), (96, 154, 78))
+            _add_scenery((0.0, -0.44, 0.116), (1.78, 0.28, 0.02), (88, 158, 72))
+            _add_scenery((0.0, -0.50, 0.119), (1.78, 0.08, 0.02), (76, 166, 218))
+            # Wildflower specks across the meadow
+            for fx, fy, frgb in (
+                (-0.56, -0.38, (252, 214, 74)), (-0.32, -0.42, (242, 122, 148)),
+                (-0.08, -0.36, (252, 214, 74)), (0.22, -0.41, (142, 188, 252)),
+                (0.50, -0.37, (246, 148, 164)), (0.68, -0.43, (252, 224, 92)),
+            ):
+                _add_scenery((fx, fy, 0.122), (0.04, 0.036, 0.02), frgb)
+            for tx in (-0.70, 0.68):
+                _add_scenery((tx, -0.24, 0.120), (0.10, 0.18, 0.02), (48, 108, 52))
+        else:
+            # Room 106 (SE): Distant Stone Watchtower Ruin, Fen Reeds & Beacon Lantern
+            for hx, hw, hh in ((-0.46, 0.68, 0.26), (0.38, 0.64, 0.34)):
+                _add_scenery((hx, -0.34 + hh * 0.5, 0.106), (hw, hh, 0.02), (76, 118, 92))
+            # Distant stone watchtower silhouette on the eastern outcrop
+            _add_scenery((0.40, -0.02, 0.112), (0.18, 0.34, 0.02), (124, 122, 130))
+            _add_scenery((0.40, 0.16, 0.113), (0.23, 0.055, 0.02), (108, 106, 116))
+            _add_glow("beacon", (0.40, 0.10, 0.116), (0.055, 0.065, 0.02), (255, 214, 96), 0.0)
+            _add_scenery((0.0, -0.44, 0.116), (1.78, 0.28, 0.02), (62, 114, 76))
+            _add_scenery((0.0, -0.49, 0.119), (1.78, 0.09, 0.02), (56, 124, 128))
+            for tx in (-0.64, -0.22, 0.12):
+                _add_scenery((tx, -0.26, 0.120), (0.08, 0.17, 0.02), (40, 82, 56))
+
+        # 5. Simulated outside activity: birds, night fireflies & room-specific strolling figure/critter
+        self.bird = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.12, 0.128),
+            scale=(0.095, 0.024, 0.02) if rnum == 101 else (0.078, 0.022, 0.02),
+            color=color.rgb32(42, 46, 56),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.fireflies: list[tuple[Entity, float]] = []
+        ff_xs = (-0.52, -0.18, 0.24, 0.56) if rnum == 106 else (-0.34, 0.32)
+        for f_idx, fx in enumerate(ff_xs):
+            ff = Entity(
+                parent=self.root,
+                model="cube",
+                position=(fx, -0.24, 0.130),
+                scale=(0.036, 0.036, 0.02),
+                color=color.rgb32(255, 232, 118),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=False,
+            )
+            self.fireflies.append((ff, f_idx * 1.9 + self._phase))
+
+        # Room-specific wandering subject (bear in 105, golden butterfly in 103, distinct explorers elsewhere)
+        self._walker_kind = "bear" if rnum == 105 else ("butterfly" if rnum == 103 else "explorer")
+        self.walker = Entity(parent=self.root, position=(0.0, -0.36, 0.128))
+        if self._walker_kind == "bear":
+            Entity(
+                parent=self.walker, model="cube", position=(0.0, 0.0, 0.0), scale=(0.14, 0.08, 0.02),
+                color=color.rgb32(118, 76, 46), shader=unlit_shader, unlit=True,
+            )
+            Entity(
+                parent=self.walker, model="cube", position=(0.075, 0.02, 0.0), scale=(0.055, 0.055, 0.02),
+                color=color.rgb32(102, 64, 38), shader=unlit_shader, unlit=True,
+            )
+        elif self._walker_kind == "butterfly":
+            Entity(
+                parent=self.walker, model="cube", position=(0.0, 0.0, 0.0), scale=(0.055, 0.038, 0.02),
+                color=color.rgb32(255, 212, 92), shader=unlit_shader, unlit=True,
+            )
+        else:
+            cloak_palette = {
+                101: (198, 72, 68),
+                102: (62, 158, 142),
+                104: (212, 148, 64),
+                106: (146, 92, 178),
+            }
+            Entity(
+                parent=self.walker, model="cube", position=(0.0, 0.0, 0.0), scale=(0.055, 0.09, 0.02),
+                color=color.rgb32(*cloak_palette.get(rnum, (186, 84, 72))),
+                shader=unlit_shader, unlit=True,
+            )
+            Entity(
+                parent=self.walker, model="cube", position=(0.0, 0.068, 0.0), scale=(0.044, 0.044, 0.02),
+                color=color.rgb32(242, 206, 168), shader=unlit_shader, unlit=True,
+            )
+
+        # 6. Window timber frame + sill + cross-mullions (lit, cleanly framing the recessed vista)
+        frame_c = color.rgb32(84, 52, 32)
+        sill_c = color.rgb32(106, 68, 42)
+        # Outer casing
+        Entity(parent=self.root, model="cube", position=(0.0, 0.60, 0.145), scale=(1.98, 0.10, 0.12), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=self.root, model="cube", position=(0.0, -0.60, 0.165), scale=(2.06, 0.11, 0.18), color=sill_c, shader=lit_with_shadows_shader)
+        Entity(parent=self.root, model="cube", position=(-0.94, 0.0, 0.145), scale=(0.10, 1.24, 0.12), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=self.root, model="cube", position=(0.94, 0.0, 0.145), scale=(0.10, 1.24, 0.12), color=frame_c, shader=lit_with_shadows_shader)
+        # Thin cross-mullions
+        Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.148), scale=(0.045, 1.16, 0.05), color=frame_c, shader=lit_with_shadows_shader)
+        Entity(parent=self.root, model="cube", position=(0.0, 0.02, 0.148), scale=(1.82, 0.045, 0.05), color=frame_c, shader=lit_with_shadows_shader)
+
+        # 7. Adjustable sliding curtains on iron rod with brass finials (cleanly in front of sill)
+        rod_c = color.rgb32(52, 46, 44)
+        brass_c = color.rgb32(224, 184, 72)
+        Entity(parent=self.root, model="cube", position=(0.0, 0.70, 0.265), scale=(2.22, 0.048, 0.048), color=rod_c, shader=lit_with_shadows_shader)
+        Entity(parent=self.root, model="cube", position=(-1.13, 0.70, 0.265), scale=(0.075, 0.075, 0.075), color=brass_c, shader=lit_with_shadows_shader)
+        Entity(parent=self.root, model="cube", position=(1.13, 0.70, 0.265), scale=(0.075, 0.075, 0.075), color=brass_c, shader=lit_with_shadows_shader)
+
+        cr, cg, cb = win.curtain_rgb
+        cloth_c = color.rgb32(max(24, int(cr * 0.84)), max(24, int(cg * 0.84)), max(24, int(cb * 0.84)))
+        trim_c = color.rgb32(min(255, int(cr * 1.12)), min(255, int(cg * 1.12)), min(255, int(cb * 1.12)))
+
+        self.curtain_l = Entity(
+            parent=self.root,
+            model="cube",
+            position=(-0.86, 0.01, 0.275),
+            scale=(0.26, 1.38, 0.055),
+            color=cloth_c,
+            shader=lit_with_shadows_shader,
+        )
+        self.curtain_r = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.86, 0.01, 0.275),
+            scale=(0.26, 1.38, 0.055),
+            color=cloth_c,
+            shader=lit_with_shadows_shader,
+        )
+        self.trim_l = Entity(
+            parent=self.root,
+            model="cube",
+            position=(-0.74, 0.01, 0.288),
+            scale=(0.035, 1.38, 0.04),
+            color=trim_c,
+            shader=lit_with_shadows_shader,
+        )
+        self.trim_r = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.74, 0.01, 0.288),
+            scale=(0.035, 1.38, 0.04),
+            color=trim_c,
+            shader=lit_with_shadows_shader,
+        )
+        self._last_curtain_p: float = -1.0
+
+    def update(self, time_s: float, time_of_day: float) -> None:
+        """Animate sliding curtains, time-of-day sky colors, drifting clouds, and outside life."""
+        # 1. Slide curtains smoothly between 0.0 (closed) and 1.0 (parted open to sides)
+        p = self.win.curtain_progress
+        if abs(p - self._last_curtain_p) > 1e-4:
+            self._last_curtain_p = p
+            panel_w = 0.98 - 0.72 * p  # 0.98 closed (meets seamlessly at x=0) -> 0.26 open
+            lx = -0.98 + panel_w * 0.5
+            rx = 0.98 - panel_w * 0.5
+            self.curtain_l.scale_x = panel_w
+            self.curtain_l.x = lx
+            self.curtain_r.scale_x = panel_w
+            self.curtain_r.x = rx
+            self.trim_l.x = lx + panel_w * 0.5 - 0.018
+            self.trim_r.x = rx - panel_w * 0.5 + 0.018
+
+        # Skip diorama animation if curtains are completely drawn shut
+        if p <= 0.02:
+            return
+
+        # 2. Live Emerald Valley sky & landscape tinting from time_of_day
+        sky = sample_sky_state(time_of_day, w_mesa=0.0, w_valley=1.0)
+        self.sky_top.color = color.rgb32(int(sky.zenith[0]), int(sky.zenith[1]), int(sky.zenith[2]))
+        self.sky_horizon.color = color.rgb32(int(sky.horizon[0]), int(sky.horizon[1]), int(sky.horizon[2]))
+
+        # Landscape darkens naturally at night while staying legible
+        day_mul = max(0.32, 1.0 - 0.64 * sky.night_amount)
+        for ent, (br, bg, bb) in self._landscape_parts:
+            ent.color = color.rgb32(
+                max(14, int(br * day_mul)),
+                max(16, int(bg * day_mul)),
+                max(24, int(bb * (day_mul + 0.10 * sky.night_amount))),
+            )
+
+        # 3. Sun / Moon disc arcing across the window pane
+        h = time_of_day % 24.0
+        is_night = sky.night_amount > 0.55
+        if not is_night:
+            arc_t = max(0.0, min(1.0, (h - 6.0) / 12.5))
+            self.celestial.color = color.rgb32(255, int(238 - 42 * sky.night_amount), int(168 - 62 * sky.night_amount))
+        else:
+            night_h = (h - 19.0) % 24.0
+            arc_t = max(0.0, min(1.0, night_h / 10.5))
+            self.celestial.color = color.rgb32(228, 236, 252)
+        self.celestial.x = -0.62 + 1.24 * arc_t
+        self.celestial.y = 0.06 + 0.36 * math.sin(arc_t * math.pi)
+
+        # Twinkling stars at dusk / night
+        show_stars = sky.star_alpha > 0.10
+        for st, sph in self.stars:
+            st.enabled = show_stars
+            if show_stars:
+                tw = 0.65 + 0.35 * math.sin(time_s * 3.4 + sph)
+                v = max(40, min(255, int(250 * sky.star_alpha * tw)))
+                st.color = color.rgb32(v, v, min(255, v + 12))
+
+        # 4. Gently drifting clouds
+        cloud_mul = max(0.30, 1.0 - 0.62 * sky.night_amount)
+        c_col = color.rgb32(
+            min(255, int(248 * cloud_mul + sky.horizon[0] * 0.14)),
+            min(255, int(248 * cloud_mul + sky.horizon[1] * 0.10)),
+            min(255, int(252 * cloud_mul + sky.horizon[2] * 0.10)),
+        )
+        for cl, spd, off, cy in self.clouds:
+            cx = ((time_s * spd + off) % 1.48) - 0.74
+            cl.x = cx
+            cl.y = cy + math.sin(time_s * 0.6 + off) * 0.012
+            for child in cl.children:
+                child.color = c_col
+
+        # 5. Simulated outside life: room-specific animated landmarks + birds/fireflies + subject
+        for kind, ent, bx, by, fph in self._emissive_fx:
+            if kind == "waterfall":
+                fall_t = (time_s * 0.85 + fph) % 1.0
+                ent.y = 0.05 - fall_t * 0.44
+            elif kind == "campfire":
+                fl = 0.86 + 0.24 * math.sin(time_s * 9.5 + fph)
+                ent.scale_y = 0.085 * fl
+                ent.color = color.rgb32(255, min(255, int(156 * fl + 24)), 44)
+            elif kind == "smoke":
+                st = (time_s * 0.35 + fph) % 1.0
+                ent.y = -0.26 + st * 0.34
+                ent.x = bx + math.sin(time_s * 1.8 + st * 4.0) * 0.035
+                ent.scale_x = 0.055 + st * 0.045
+            elif kind == "ripple":
+                rt = 0.75 + 0.35 * math.sin(time_s * 3.4 + fph)
+                ent.scale_x = 0.08 * rt
+            elif kind == "beacon":
+                ent.enabled = sky.night_amount > 0.32
+                if ent.enabled:
+                    pulse = 0.78 + 0.22 * math.sin(time_s * 4.2)
+                    ent.color = color.rgb32(255, int(214 * pulse), int(96 * pulse))
+
+        self.bird.enabled = not is_night
+        if not is_night:
+            bx = ((time_s * 0.22 + self._phase) % 1.56) - 0.78
+            self.bird.x = bx
+            self.bird.y = 0.14 + math.sin(time_s * 2.8 + self._phase) * 0.05
+            self.bird.rotation_z = math.sin(time_s * 9.0 + self._phase) * 14.0
+
+        for ff, fph in self.fireflies:
+            ff.enabled = is_night
+            if is_night:
+                ff.x = math.sin(time_s * 0.75 + fph) * 0.58
+                ff.y = -0.22 + math.cos(time_s * 1.4 + fph) * 0.09
+
+        # Room-specific wandering subject (bear, butterfly, or explorer with natural pauses)
+        if self._walker_kind == "butterfly":
+            self.walker.enabled = not is_night
+            if not is_night:
+                self.walker.x = math.sin(time_s * 0.65 + self._phase) * 0.52
+                self.walker.y = -0.18 + math.sin(time_s * 2.4 + self._phase) * 0.07
+        elif self._walker_kind == "bear":
+            self.walker.x = math.sin(time_s * 0.14 + self._phase) * 0.44
+            self.walker.y = -0.35 + abs(math.sin(time_s * 2.2 + self._phase)) * 0.012
+        else:
+            wx = math.sin(time_s * 0.22 + self._phase) * 0.58
+            self.walker.x = wx
+            self.walker.y = -0.34 + abs(math.sin(time_s * 3.6 + self._phase)) * 0.018
+
+
 class TavernScene:
     """Builds and renders the spacious two-story interior of The Pinecrest Inn."""
 
@@ -280,6 +710,7 @@ class TavernScene:
         self.ui_root = Entity(parent=camera.ui, enabled=False)
 
         self._door_pivots: list[tuple[TavernDoor, Entity]] = []
+        self._window_visuals: list[TavernWindowVisual] = []
         self._hearth_flames: list[tuple[Entity, float]] = []
         self._npc_visuals: list[TavernNPCVisual] = []
         self._synced_occupancy_version: int = -1
@@ -291,6 +722,7 @@ class TavernScene:
         _batch_bucket(unlit_b, emissive=True)
 
         self._build_dynamic_doors()
+        self._build_dynamic_windows()
         self._build_hearth_fire()
         self._sync_npc_visuals()
 
@@ -600,14 +1032,10 @@ class TavernScene:
             self._box(lit_b, (nx_t, y2 + 0.84, nz_t), (0.10, 0.22, 0.10), (242, 232, 206))
             self._box(unlit_b, (nx_t, y2 + 1.00, nz_t), (0.11, 0.14, 0.11), candle_glow, emissive=True)
 
-            # --- Room Rug & Glowing Exterior Window ---
+            # --- Room Rug (Exterior Window + Adjustable Curtains built dynamically in _build_dynamic_windows) ---
             rcx = (rm.min_x + rm.max_x) * 0.5
             rcz = (rm.min_z + rm.max_z) * 0.5
             self._box(lit_b, (rcx, y2 + 0.02, rcz), (2.4, 0.025, 2.2), rm.quilt_rgb)
-            ext_z = hz - 0.06 if rm.door_facing == "S" else -hz + 0.06
-            in_off = -0.06 if rm.door_facing == "S" else 0.06
-            self._box(lit_b, (rcx, y2 + 2.15, ext_z), (1.9, 1.25, 0.14), timber_dark)
-            self._box(unlit_b, (rcx, y2 + 2.15, ext_z + in_off), (1.58, 0.96, 0.08), win_glow, emissive=True)
 
     def _build_dynamic_doors(self) -> None:
         """Create hinged interactive 3D doors for all 6 upstairs guest rooms."""
@@ -653,6 +1081,11 @@ class TavernScene:
             )
             self._door_pivots.append((door, hinge))
 
+    def _build_dynamic_windows(self) -> None:
+        """Create simulated exterior scenic windows with adjustable sliding curtains for all 6 rooms."""
+        for win in self.data.windows:
+            self._window_visuals.append(TavernWindowVisual(win, self.root))
+
     def _build_hearth_fire(self) -> None:
         """Animated flickering flames inside the ground-floor North stone hearth."""
         flame_specs = (
@@ -688,6 +1121,7 @@ class TavernScene:
         ambient_light,
         show_ui: bool,
         player_y: float,
+        time_of_day: float = 14.0,
     ) -> None:
         """Apply warm cozy tavern lighting, animate hinged doors & hearth fire, and update NPC visuals."""
         # Cozy candlelit amber interior atmosphere
@@ -719,5 +1153,8 @@ class TavernScene:
         # Update articulated NPC rigs + screen-space nameplates & speech bubbles
         self._sync_npc_visuals()
         player_floor = 2 if player_y >= 2.2 else 1
+        if player_floor == 2:
+            for wv in self._window_visuals:
+                wv.update(time_s, time_of_day)
         for nv in self._npc_visuals:
             nv.update(time_s, show_ui=show_ui, player_floor=player_floor)

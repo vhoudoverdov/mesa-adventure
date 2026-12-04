@@ -53,9 +53,9 @@ def indoor_isometric_pose(
 class ExplorerController:
     """Articulated blocky explorer with smooth walk/sprint/jump physics and terrain shadow."""
 
-    def __init__(self, world: WorldData, start_biome: str = "mesa") -> None:
+    def __init__(self, world: WorldData, start_biome: str = "valley") -> None:
         self.world = world
-        spot = FAST_TRAVEL_SPOTS.get(start_biome, FAST_TRAVEL_SPOTS["mesa"])
+        spot = FAST_TRAVEL_SPOTS.get(start_biome, FAST_TRAVEL_SPOTS["valley"])
 
         self.x: float = spot.x
         self.y: float = 0.0

@@ -2289,6 +2289,78 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(restored.emergence.notices), 3)
         self.assertEqual(restored.emergence.mini_arcs["tavern_patron_lyra"].stage_idx, em.mini_arcs["tavern_patron_lyra"].stage_idx)
 
+    def test_chat_word_wrap_and_mode_cycling(self) -> None:
+        from assets.npcs.mmo_sim import (
+            ChatMessage,
+            cycle_chat_mode,
+            format_chat_message,
+            wrap_chat_messages,
+        )
+
+        # 1. Three-state chat view mode cycle matches map-style cycling
+        self.assertEqual(cycle_chat_mode("compact"), "expanded")
+        self.assertEqual(cycle_chat_mode("expanded"), "off")
+        self.assertEqual(cycle_chat_mode("off"), "compact")
+        self.assertEqual(cycle_chat_mode("unknown"), "compact")
+
+        # 2. Long messages wrap cleanly without truncation and indent continuation lines
+        long_msg = ChatMessage(
+            sender="Lyra",
+            biome="Tavern",
+            text="Just heard Bramwell ran low on Brook Trout and offered extra copper to anyone returning from Emerald Valley with a fresh catch!",
+            rgb=(255, 228, 152),
+            channel="dialogue",
+        )
+        full = format_chat_message(long_msg)
+        self.assertIn("fresh catch!", full)
+        wrapped = wrap_chat_messages([long_msg], max_chars=44, max_lines=10)
+        self.assertGreaterEqual(len(wrapped), 3)
+        for idx, (ln, rgb) in enumerate(wrapped):
+            self.assertLessEqual(len(ln), 44)
+            self.assertEqual(rgb, (255, 228, 152))
+            if idx > 0:
+                self.assertTrue(ln.startswith("  "))
+        rejoined = " ".join(ln.strip() for ln, _ in wrapped)
+        self.assertIn("fresh catch!", rejoined)
+
+        # 3. Visual line cap keeps only the most recent lines at the bottom
+        many = [
+            ChatMessage(sender="Bramwell", biome="Tavern", text=f"Line number {i} with enough words to wrap nicely across rows", channel="dialogue")
+            for i in range(12)
+        ]
+        compact_lines = wrap_chat_messages(many, max_chars=40, max_lines=7)
+        expanded_lines = wrap_chat_messages(many, max_chars=80, max_lines=20)
+        self.assertEqual(len(compact_lines), 7)
+        self.assertIn("Line number 11", " ".join(ln for ln, _ in compact_lines))
+        self.assertGreater(len(expanded_lines), len(compact_lines))
+
+    def test_tavern_upstairs_windows_and_adjustable_curtains(self) -> None:
+        from world.tavern_data import FLOOR2_Y, TavernWorldData
+
+        tav = TavernWorldData(seed=17)
+        self.assertEqual(len(tav.windows), 6)
+        win101 = next(w for w in tav.windows if w.room_number == 101)
+        self.assertTrue(win101.curtain_open)
+        self.assertAlmostEqual(win101.curtain_progress, 1.0)
+
+        # Only detectable upstairs near the window
+        self.assertIsNone(tav.find_nearby_window(win101.x, 0.0, win101.z - 0.8))
+        found = tav.find_nearby_window(win101.x, FLOOR2_Y, win101.z - 1.0)
+        self.assertIsNotNone(found)
+        self.assertEqual(found.room_number, 101)
+
+        # Toggle curtain closed -> smoothly slides to 0.0 during update
+        self.assertFalse(tav.toggle_window_curtain(win101))
+        for _ in range(20):
+            tav.update(0.05, 1.0, win101.x, FLOOR2_Y, win101.z - 1.0)
+        self.assertAlmostEqual(win101.curtain_progress, 0.0, places=3)
+
+        # Toggle curtain open -> smoothly slides back to 1.0
+        self.assertTrue(tav.toggle_window_curtain(win101))
+        for _ in range(20):
+            tav.update(0.05, 2.0, win101.x, FLOOR2_Y, win101.z - 1.0)
+        self.assertAlmostEqual(win101.curtain_progress, 1.0, places=3)
+
 
 if __name__ == "__main__":
     unittest.main()

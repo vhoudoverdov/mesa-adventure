@@ -17,6 +17,8 @@ let selectedMonsterId = null;
 let selectedBiomeId = null;
 let selectedProfId = null;
 let showShinyVariant = false;
+const ROSTER_PAGE_SIZE = 12;
+let rosterPage = 0;
 
 // ---------------------------------------------------------------------------
 // Three.js 3D Viewer
@@ -368,6 +370,7 @@ function renderFamilyFilters() {
       el.textContent = b.label;
       el.addEventListener("click", () => {
         activeProfFilter = b.id;
+        rosterPage = 0;
         renderFamilyFilters();
         renderRoster();
       });
@@ -396,6 +399,7 @@ function renderFamilyFilters() {
     el.textContent = b.label;
     el.addEventListener("click", () => {
       activeFamily = b.id;
+      rosterPage = 0;
       renderFamilyFilters();
       renderRoster();
     });
@@ -478,6 +482,33 @@ function getFilteredProfessions() {
   });
 }
 
+function paginateItems(items) {
+  const pagEl = document.getElementById("roster-pagination");
+  const prevBtn = document.getElementById("btn-page-prev");
+  const nextBtn = document.getElementById("btn-page-next");
+  const indEl = document.getElementById("page-indicator");
+
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / ROSTER_PAGE_SIZE));
+  if (rosterPage >= totalPages) rosterPage = totalPages - 1;
+  if (rosterPage < 0) rosterPage = 0;
+
+  const start = rosterPage * ROSTER_PAGE_SIZE;
+  const slice = items.slice(start, start + ROSTER_PAGE_SIZE);
+
+  if (pagEl) {
+    pagEl.classList.toggle("hidden", total <= ROSTER_PAGE_SIZE);
+    if (prevBtn) prevBtn.disabled = rosterPage <= 0;
+    if (nextBtn) nextBtn.disabled = rosterPage >= totalPages - 1;
+    if (indEl) {
+      const from = total === 0 ? 0 : start + 1;
+      const to = Math.min(total, start + slice.length);
+      indEl.textContent = `Page ${rosterPage + 1} / ${totalPages}  (${from}–${to} of ${total})`;
+    }
+  }
+  return slice;
+}
+
 function renderRoster() {
   const grid = document.getElementById("monster-grid");
   const empty = document.getElementById("empty-state");
@@ -488,7 +519,7 @@ function renderRoster() {
     empty.classList.toggle("hidden", filtered.length > 0);
     empty.textContent = "No biomes match your search. Try clearing the search box.";
 
-    for (const b of filtered) {
+    for (const b of paginateItems(filtered)) {
       const card = document.createElement("button");
       card.type = "button";
       card.className = `monster-card${b.id === selectedBiomeId ? " selected" : ""}`;
@@ -515,7 +546,7 @@ function renderRoster() {
     empty.classList.toggle("hidden", filtered.length > 0);
     empty.textContent = "No specimens match your search. Try clearing the search box.";
 
-    for (const p of filtered) {
+    for (const p of paginateItems(filtered)) {
       const card = document.createElement("button");
       card.type = "button";
       card.className = `monster-card${p.id === selectedProfId ? " selected" : ""}`;
@@ -548,7 +579,7 @@ function renderRoster() {
   empty.classList.toggle("hidden", filtered.length > 0);
   empty.textContent = "No creatures match your current filter. Try clearing the search box.";
 
-  for (const m of filtered) {
+  for (const m of paginateItems(filtered)) {
     const card = document.createElement("button");
     card.type = "button";
     card.className = `monster-card${m.id === selectedMonsterId ? " selected" : ""}`;
@@ -580,6 +611,7 @@ function renderRoster() {
 
 function setActiveTab(tab, { selectDefault = true } = {}) {
   activeTab = tab;
+  rosterPage = 0;
   document.getElementById("tab-monsters").classList.toggle("active", tab === "monsters");
   document.getElementById("tab-biomes").classList.toggle("active", tab === "biomes");
   document.getElementById("tab-professions").classList.toggle("active", tab === "professions");
@@ -1001,11 +1033,25 @@ document.getElementById("tab-professions").addEventListener("click", () => setAc
 
 document.getElementById("search-input").addEventListener("input", (e) => {
   searchQuery = e.target.value;
+  rosterPage = 0;
   renderRoster();
 });
 
 document.getElementById("sort-select").addEventListener("change", (e) => {
   sortMode = e.target.value;
+  rosterPage = 0;
+  renderRoster();
+});
+
+document.getElementById("btn-page-prev").addEventListener("click", () => {
+  if (rosterPage > 0) {
+    rosterPage -= 1;
+    renderRoster();
+  }
+});
+
+document.getElementById("btn-page-next").addEventListener("click", () => {
+  rosterPage += 1;
   renderRoster();
 });
 

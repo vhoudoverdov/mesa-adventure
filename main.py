@@ -82,7 +82,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
-  Y / G                  Wave to nearby explorers / Toggle MMO chat box
+  Y / G                  Wave to nearby explorers / Cycle Chat (Compact -> Expanded -> Off)
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
@@ -174,7 +174,7 @@ class MesaUrsinaApp:
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
         # 2. Explorer + Multi-mode camera
-        spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["mesa"])
+        spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["valley"])
         self.player = ExplorerController(self.world_data, start_biome=args.biome)
         self.cam_rig = CameraRig(yaw_deg=spot.cam_yaw_deg, mode=args.camera)
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
@@ -997,6 +997,12 @@ class MesaUrsinaApp:
                     if guest is not None:
                         self.mmo.push_dialogue(guest.name, "Tavern", reaction, rgb=(248, 224, 168))
                 return
+            near_win = self.tavern_data.find_nearby_window(self.player.x, self.player.y, self.player.z, radius=2.05)
+            if near_win is not None:
+                now_open = self.tavern_data.toggle_window_curtain(near_win)
+                verb = "Opened" if now_open else "Drew"
+                self.set_toast(f"{verb} Room {near_win.room_number} window curtains", 2.0)
+                return
             near_bed = self.tavern_data.find_nearby_bed(self.player.x, self.player.y, self.player.z)
             if near_bed is not None:
                 self._try_sleep_in_room(near_bed)
@@ -1256,6 +1262,10 @@ class MesaUrsinaApp:
                 self.show_help = False
                 self.help_root.enabled = False
                 return
+            if self.mmo_vis.is_chat_expanded:
+                self.mmo_vis.set_chat_mode("compact")
+                self.set_toast("Chat: Compact", 1.4)
+                return
             self.persist()
             application.quit()
             return
@@ -1371,8 +1381,9 @@ class MesaUrsinaApp:
                     self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
                 self.set_toast(wave_msg, 2.2)
         elif key == "g":
-            vis = self.mmo_vis.toggle_chat_box()
-            self.set_toast("Chat Box: Shown" if vis else "Chat Box: Hidden", 1.8)
+            mode = self.mmo_vis.cycle_chat_mode()
+            lbl = {"compact": "Compact", "expanded": "Expanded", "off": "Hidden"}.get(mode, mode.title())
+            self.set_toast(f"Chat: {lbl}", 1.8)
         elif key == "k":
             tab = self.mmo_vis.cycle_chat_tab()
             self.set_toast(f"Chat Tab: {tab.title()}", 1.4)
@@ -1474,6 +1485,10 @@ class MesaUrsinaApp:
                 verb = "Close" if near_door.is_open else "Open"
                 tag = " (Yours)" if near_door.room_number in (self.tavern_data.owned_room_number, self.tavern_data.rented_room_number) else ""
                 return f"[F] {verb} {near_door.label}{tag} Door", (246, 214, 138), (46, 30, 20)
+            near_win = self.tavern_data.find_nearby_window(self.player.x, self.player.y, self.player.z, radius=2.05)
+            if near_win is not None:
+                verb = "Draw" if near_win.curtain_open else "Open"
+                return f"[F] {verb} Curtains (Room {near_win.room_number})", (196, 232, 255), (28, 38, 52)
             near_bed = self.tavern_data.find_nearby_bed(self.player.x, self.player.y, self.player.z)
             if near_bed is not None:
                 return f"[F] Sleep in Bed (Room {near_bed.room_number})", (168, 228, 255), (24, 38, 52)
@@ -1773,6 +1788,7 @@ class MesaUrsinaApp:
                 self.atmo.ambient_light,
                 show_ui=ui_ok,
                 player_y=self.player.y,
+                time_of_day=self.time_of_day,
             )
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.tavern_dice.is_active and not self.tavern_darts.is_active))
         else:
@@ -1933,7 +1949,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--biome",
         choices=("mesa", "valley", "alpine", "taiga", "prairie", "dwarven", "fen", "badlands", "coast", "hollow", "caldera"),
-        default="mesa",
+        default="valley",
     )
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
     p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")

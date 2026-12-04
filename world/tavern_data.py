@@ -75,6 +75,19 @@ class TavernDoor:
 
 
 @dataclass
+class TavernWindow:
+    """Interactive upstairs exterior window with simulated vista & adjustable cloth curtains."""
+
+    room_number: int
+    x: float
+    z: float
+    facing: str  # "S" (mounted on North outer wall, facing inward South) | "N" (South wall, facing North)
+    curtain_rgb: tuple[int, int, int]
+    curtain_open: bool = True
+    curtain_progress: float = 1.0  # 1.0 = fully open (parted), 0.0 = fully drawn closed
+
+
+@dataclass
 class GuestRoomSpec:
     room_number: int
     min_x: float
@@ -433,6 +446,7 @@ class TavernWorldData:
 
         self.rooms: list[GuestRoomSpec] = []
         self.doors: list[TavernDoor] = []
+        self.windows: list[TavernWindow] = []
         self.npcs: list[TavernNPC] = []
         self._floor1_boxes: list[BoxCollider] = []
         self._floor2_boxes: list[BoxCollider] = []
@@ -510,6 +524,17 @@ class TavernWorldData:
                     is_open=False,
                 )
             )
+            self.windows.append(
+                TavernWindow(
+                    room_number=room_num,
+                    x=cx,
+                    z=self.half_z - 0.06,
+                    facing="S",
+                    curtain_rgb=quilt_colors[idx],
+                    curtain_open=True,
+                    curtain_progress=1.0,
+                )
+            )
             idx += 1
 
         # South row: Rooms 104, 105, 106 (z in [-9.3, -2.0], doors at z = -2.0 facing North)
@@ -549,6 +574,17 @@ class TavernWorldData:
                     width=1.8,
                     facing="N",
                     is_open=False,
+                )
+            )
+            self.windows.append(
+                TavernWindow(
+                    room_number=room_num,
+                    x=cx,
+                    z=-self.half_z + 0.06,
+                    facing="N",
+                    curtain_rgb=quilt_colors[idx],
+                    curtain_open=True,
+                    curtain_progress=1.0,
                 )
             )
             idx += 1
@@ -1009,6 +1045,24 @@ class TavernWorldData:
             return False
         return math.hypot(px - 4.6, pz - 8.6) <= 2.35
 
+    def find_nearby_window(self, px: float, py: float, pz: float, radius: float = 2.65) -> TavernWindow | None:
+        """Return the closest 2nd-floor guest room window within `radius`, or None."""
+        if py < 2.2:
+            return None
+        best: TavernWindow | None = None
+        best_d2 = radius * radius
+        for win in self.windows:
+            d2 = (win.x - px) ** 2 + (win.z - pz) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = win
+        return best
+
+    def toggle_window_curtain(self, win: TavernWindow) -> bool:
+        """Open or draw closed an upstairs room's window curtains. Returns the new `curtain_open` state."""
+        win.curtain_open = not win.curtain_open
+        return win.curtain_open
+
     def is_near_exit(self, px: float, py: float, pz: float) -> bool:
         if py > 1.8:
             return False
@@ -1148,6 +1202,18 @@ class TavernWorldData:
                     door.open_progress = max(target, door.open_progress - step)
             else:
                 door.open_progress = target
+
+        # Smoothly slide upstairs window curtains open / closed
+        for win in self.windows:
+            target = 1.0 if win.curtain_open else 0.0
+            if abs(win.curtain_progress - target) > 1e-3:
+                step = dt * 3.4
+                if win.curtain_progress < target:
+                    win.curtain_progress = min(target, win.curtain_progress + step)
+                else:
+                    win.curtain_progress = max(target, win.curtain_progress - step)
+            else:
+                win.curtain_progress = target
 
         player_floor = 2 if py >= 2.2 else 1
 

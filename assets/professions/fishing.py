@@ -246,7 +246,7 @@ FISH_CATALOG: tuple[FishSpecies, ...] = (
     ),
     FishSpecies(
         id="channel_paddlefish",
-        name="American Paddlefish",
+        name="Prairie Paddlefish",
         biome="prairie",
         rarity="rare",
         min_cm=64.0,
@@ -393,7 +393,7 @@ FISH_CATALOG: tuple[FishSpecies, ...] = (
     # --- Boreal Taiga ---
     FishSpecies(
         id="boreal_grayling",
-        name="Arctic Grayling",
+        name="Boreal Grayling",
         biome="taiga",
         rarity="common",
         min_cm=22.0,

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import random
+import textwrap
 from dataclasses import dataclass, field
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
@@ -35,6 +36,53 @@ class ChatMessage:
     rgb: tuple[int, int, int] = (232, 238, 248)
     is_system: bool = False
     channel: str = "general"  # "general" | "dialogue" | "combat"
+
+
+CHAT_MODES: tuple[str, ...] = ("compact", "expanded", "off")
+
+
+def cycle_chat_mode(current_mode: str) -> str:
+    """Cycle chat display mode on [G]: compact -> expanded -> off -> compact."""
+    try:
+        idx = CHAT_MODES.index(current_mode)
+    except ValueError:
+        return "compact"
+    return CHAT_MODES[(idx + 1) % len(CHAT_MODES)]
+
+
+def format_chat_message(msg: ChatMessage) -> str:
+    """Format a ChatMessage into a full untruncated display string."""
+    if msg.channel == "combat":
+        return f"[Combat] {msg.text}"
+    if msg.is_system:
+        return f"* {msg.text}"
+    return f"[{msg.biome}] {msg.sender}: {msg.text}"
+
+
+def wrap_chat_messages(
+    messages: list[ChatMessage],
+    max_chars: int,
+    max_lines: int,
+) -> list[tuple[str, tuple[int, int, int]]]:
+    """Word-wrap chronological ChatMessages into up to `max_lines` most recent visual lines.
+
+    Continuation lines are indented by two spaces so multi-line messages stay easy to scan.
+    """
+    width = max(16, int(max_chars))
+    limit = max(1, int(max_lines))
+    wrapped: list[tuple[str, tuple[int, int, int]]] = []
+    for m in messages:
+        full = format_chat_message(m)
+        parts = textwrap.wrap(
+            full,
+            width=width,
+            subsequent_indent="  ",
+            break_long_words=True,
+            break_on_hyphens=False,
+        ) or [full]
+        for ln in parts:
+            wrapped.append((ln, m.rgb))
+    return wrapped[-limit:]
 
 
 @dataclass(frozen=True)
@@ -412,7 +460,7 @@ class MMOSimulator:
         self.players: list[SimulatedPlayer] = []
         self.chat_log: list[ChatMessage] = []
         self.elapsed: float = 0.0
-        self._max_log = 36
+        self._max_log = 64
         self._recent_idle: list[str] = []
         self.emergence: object | None = None
 

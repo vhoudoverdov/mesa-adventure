@@ -727,7 +727,7 @@ class FullMapOverlay:
         self.root.enabled = True
         self._clear_content()
 
-        self.header.text = f"MESA-ADVENTURE — OVERWORLD COORDINATE MAP  (X: -{int(WORLD_BOUND)}..+{int(WORLD_BOUND)}, Z: -{int(WORLD_BOUND)}..+{int(WORLD_BOUND)})"
+        self.header.text = "MESA-ADVENTURE — OVERWORLD MAP"
         self.coord_line.text = f"CURRENT POSITION: {format_overworld_coords(px, py, pz, yaw_deg)}"
         self.legend.text = (
             "[YELLOW ARROW] You + Heading   [ORANGE] Sunken Sun Tomb   [GREEN] Player Camps   "

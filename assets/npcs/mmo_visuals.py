@@ -10,7 +10,7 @@ from ursina import Entity, Text, Vec3, camera, color, destroy, mouse, scene, win
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.fishing_visuals import create_fish_entity
-from assets.npcs.mmo_sim import MMOSimulator, SimulatedPlayer
+from assets.npcs.mmo_sim import MMOSimulator, SimulatedPlayer, cycle_chat_mode, wrap_chat_messages
 
 
 def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
@@ -298,24 +298,37 @@ class WandererVisual:
 
 
 class MMOVisuals:
-    """Manages all simulated wanderer rigs plus the movable MMO chat & dialogue/combat log box."""
+    """Manages all simulated wanderer rigs plus the movable word-wrapped MMO chat & log box."""
 
-    _CHAT_W: float = 0.68
-    _CHAT_H: float = 0.21
-    _DEFAULT_POS: tuple[float, float] = (-0.54, -0.325)
-    _DUNGEON_POS: tuple[float, float] = (-0.10, -0.325)
+    _COMPACT_W: float = 0.82
+    _COMPACT_H: float = 0.24
+    _COMPACT_LINES: int = 7
+    _COMPACT_CHARS: int = 76
+
+    _EXPANDED_W: float = 1.24
+    _EXPANDED_H: float = 0.66
+    _EXPANDED_LINES: int = 20
+    _EXPANDED_CHARS: int = 112
+
+    _MAX_VISUAL_LINES: int = 20
+    _DEFAULT_POS: tuple[float, float] = (-0.465, -0.315)
+    _DUNGEON_POS: tuple[float, float] = (-0.02, -0.315)
+    _EXPANDED_POS: tuple[float, float] = (0.0, 0.01)
     _TAB_ORDER: tuple[str, ...] = ("all", "dialogue", "combat")
 
     def __init__(self, sim: MMOSimulator) -> None:
         self.sim = sim
         self.world_root = Entity()
         self.ui_root = Entity(parent=camera.ui)
+        self.chat_mode: str = "compact"  # "compact" | "expanded" | "off"
         self.show_chat_box: bool = True
         self.active_tab: str = "all"  # "all" | "dialogue" | "combat"
         self.chat_locked: bool = True
         self._dragging_chat: bool = False
         self._drag_offset: tuple[float, float] = (0.0, 0.0)
         self._custom_pos_set: bool = False
+        self._compact_pos: tuple[float, float] = self._DEFAULT_POS
+        self._in_dungeon: bool = False
 
         self.wanderers = [WandererVisual(sp, self.world_root, self.ui_root) for sp in sim.players]
 
@@ -326,7 +339,7 @@ class MMOVisuals:
                 parent=self.chat_root,
                 model="quad",
                 position=(0.0, 0.0),
-                scale=(self._CHAT_W + 0.010, self._CHAT_H + 0.010),
+                scale=(self._COMPACT_W + 0.010, self._COMPACT_H + 0.010),
                 color=color.rgba32(246, 196, 82, 220),
                 enabled=False,
             ),
@@ -337,8 +350,8 @@ class MMOVisuals:
                 parent=self.chat_root,
                 model="quad",
                 position=(0.0, 0.0),
-                scale=(self._CHAT_W, self._CHAT_H),
-                color=color.rgba32(12, 16, 26, 206),
+                scale=(self._COMPACT_W, self._COMPACT_H),
+                color=color.rgba32(12, 16, 26, 214),
             ),
             12,
         )
@@ -348,7 +361,7 @@ class MMOVisuals:
                 parent=self.chat_root,
                 model="quad",
                 collider="box",
-                position=(-0.296, 0.089),
+                position=(0.0, 0.0),
                 scale=(0.068, 0.028),
                 color=color.rgba32(46, 72, 108, 240),
                 on_click=lambda: self.set_chat_tab("all"),
@@ -360,7 +373,7 @@ class MMOVisuals:
                 parent=self.chat_root,
                 text="All",
                 origin=(0, 0),
-                position=(-0.296, 0.089),
+                position=(0.0, 0.0),
                 scale=0.60,
                 color=color.rgb32(255, 224, 118),
                 use_tags=False,
@@ -372,7 +385,7 @@ class MMOVisuals:
                 parent=self.chat_root,
                 model="quad",
                 collider="box",
-                position=(-0.198, 0.089),
+                position=(0.0, 0.0),
                 scale=(0.114, 0.028),
                 color=color.rgba32(26, 32, 46, 220),
                 on_click=lambda: self.set_chat_tab("dialogue"),
@@ -384,7 +397,7 @@ class MMOVisuals:
                 parent=self.chat_root,
                 text="Dialogue",
                 origin=(0, 0),
-                position=(-0.198, 0.089),
+                position=(0.0, 0.0),
                 scale=0.60,
                 color=color.rgb32(168, 182, 204),
                 use_tags=False,
@@ -396,7 +409,7 @@ class MMOVisuals:
                 parent=self.chat_root,
                 model="quad",
                 collider="box",
-                position=(-0.082, 0.089),
+                position=(0.0, 0.0),
                 scale=(0.104, 0.028),
                 color=color.rgba32(26, 32, 46, 220),
                 on_click=lambda: self.set_chat_tab("combat"),
@@ -408,31 +421,31 @@ class MMOVisuals:
                 parent=self.chat_root,
                 text="Combat",
                 origin=(0, 0),
-                position=(-0.082, 0.089),
+                position=(0.0, 0.0),
                 scale=0.60,
                 color=color.rgb32(168, 182, 204),
                 use_tags=False,
             ),
             30,
         )
-        _ui_layer(
+        self.chat_hint_txt = _ui_layer(
             Text(
                 parent=self.chat_root,
-                text="([K] Tab | [G] Hide)",
-                position=(-0.018, 0.097),
+                text="([K] Tab | [G] View)",
+                position=(0.0, 0.0),
                 scale=0.54,
                 color=color.rgb32(144, 174, 208),
                 use_tags=False,
             ),
             30,
         )
-        # Clickable Lock / Move toggle button on the top-right corner of the chat box
+        # Clickable Lock / Move toggle button on the top-right corner of the compact chat box
         self.lock_btn_bg = _ui_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
                 collider="box",
-                position=(0.286, 0.089),
+                position=(0.0, 0.0),
                 scale=(0.096, 0.028),
                 color=color.rgba32(28, 36, 52, 232),
                 on_click=self.toggle_chat_lock,
@@ -444,7 +457,7 @@ class MMOVisuals:
                 parent=self.chat_root,
                 text="Locked",
                 origin=(0, 0),
-                position=(0.286, 0.089),
+                position=(0.0, 0.0),
                 scale=0.56,
                 color=color.rgb32(168, 184, 208),
                 use_tags=False,
@@ -452,20 +465,99 @@ class MMOVisuals:
             30,
         )
         self.chat_lines: list[Text] = []
-        self._last_chat_strs: list[str] = [""] * 6
-        for i in range(6):
+        self._last_chat_state: list[tuple[str, tuple[int, int, int]]] = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
+        for _ in range(self._MAX_VISUAL_LINES):
             t = _ui_layer(
                 Text(
                     parent=self.chat_root,
                     text="",
-                    position=(-0.325, 0.061 - i * 0.0252),
-                    scale=0.64,
+                    position=(0.0, 0.0),
+                    scale=0.62,
                     color=color.rgb32(230, 238, 248),
                     use_tags=False,
                 ),
                 30,
             )
             self.chat_lines.append(t)
+
+        self._apply_chat_layout()
+
+    @property
+    def is_chat_expanded(self) -> bool:
+        return self.chat_mode == "expanded"
+
+    def _current_chat_dims(self) -> tuple[float, float, int, int]:
+        if self.chat_mode == "expanded":
+            return (self._EXPANDED_W, self._EXPANDED_H, self._EXPANDED_LINES, self._EXPANDED_CHARS)
+        return (self._COMPACT_W, self._COMPACT_H, self._COMPACT_LINES, self._COMPACT_CHARS)
+
+    def _apply_chat_layout(self) -> None:
+        """Position background, header controls, and wrapped text lines for compact or expanded mode."""
+        expanded = self.chat_mode == "expanded"
+        w, h, n_lines, _ = self._current_chat_dims()
+        hw, hh = w * 0.5, h * 0.5
+        header_y = hh - 0.020
+
+        self.chat_bg.scale = (w, h)
+        self.chat_bg.color = color.rgba32(10, 14, 24, 236) if expanded else color.rgba32(12, 16, 26, 212)
+        self.chat_unlock_frame.scale = (w + 0.010, h + 0.010)
+        self.chat_unlock_frame.enabled = (not expanded) and (not self.chat_locked)
+
+        if expanded:
+            self._dragging_chat = False
+            self.chat_root.position = self._EXPANDED_POS
+        else:
+            if self._custom_pos_set:
+                self.chat_root.position = self._compact_pos
+            else:
+                self.chat_root.position = self._DUNGEON_POS if self._in_dungeon else self._DEFAULT_POS
+
+        tab_all_x = -hw + 0.044
+        tab_dlg_x = -hw + 0.142
+        tab_cbt_x = -hw + 0.258
+        self.tab_all_bg.position = (tab_all_x, header_y)
+        self.tab_all_txt.position = (tab_all_x, header_y)
+        self.tab_dialogue_bg.position = (tab_dlg_x, header_y)
+        self.tab_dialogue_txt.position = (tab_dlg_x, header_y)
+        self.tab_combat_bg.position = (tab_cbt_x, header_y)
+        self.tab_combat_txt.position = (tab_cbt_x, header_y)
+
+        self.chat_hint_txt.position = (-hw + 0.322, header_y + 0.008)
+        self.chat_hint_txt.text = "([K] Tab | [G] Hide | [Esc] Compact)" if expanded else "([K] Tab | [G] Expand)"
+
+        lock_x = hw - 0.056
+        self.lock_btn_bg.position = (lock_x, header_y)
+        self.lock_btn_txt.position = (lock_x, header_y)
+        self.lock_btn_bg.enabled = not expanded
+        self.lock_btn_txt.enabled = not expanded
+
+        left_x = -hw + (0.022 if expanded else 0.018)
+        top_y = hh - (0.050 if expanded else 0.046)
+        step_y = 0.0290 if expanded else 0.0268
+        txt_scale = 0.64 if expanded else 0.62
+        for idx, txt in enumerate(self.chat_lines):
+            if idx < n_lines:
+                txt.enabled = True
+                txt.position = (left_x, top_y - idx * step_y)
+                txt.scale = txt_scale
+            else:
+                txt.enabled = False
+
+        self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
+        self._refresh_chat_lines()
+
+    def set_chat_mode(self, mode: str) -> str:
+        """Set chat display mode ('compact' | 'expanded' | 'off') and update layout."""
+        self.chat_mode = mode if mode in ("compact", "expanded", "off") else "compact"
+        self.show_chat_box = self.chat_mode != "off"
+        if self.show_chat_box:
+            self._apply_chat_layout()
+        self.chat_root.enabled = self.show_chat_box
+        return self.chat_mode
+
+    def cycle_chat_mode(self) -> str:
+        """Cycle chat display mode on [G]: compact -> expanded -> off -> compact."""
+        return self.set_chat_mode(cycle_chat_mode(self.chat_mode))
 
     def set_chat_tab(self, tab: str) -> str:
         """Switch chat filter tab ('all' | 'dialogue' | 'combat') and immediately refresh tab styling."""
@@ -479,7 +571,7 @@ class MMOVisuals:
         self.tab_dialogue_txt.color = color.rgb32(148, 246, 204) if is_dlg else color.rgb32(168, 182, 204)
         self.tab_combat_bg.color = color.rgba32(96, 40, 40, 240) if is_cbt else color.rgba32(26, 32, 46, 220)
         self.tab_combat_txt.color = color.rgb32(255, 212, 134) if is_cbt else color.rgb32(168, 182, 204)
-        self._last_chat_strs = [""] * 6
+        self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
         self._refresh_chat_lines()
         return self.active_tab
 
@@ -488,7 +580,7 @@ class MMOVisuals:
         return self.set_chat_tab(self._TAB_ORDER[(idx + 1) % len(self._TAB_ORDER)])
 
     def toggle_chat_lock(self) -> bool:
-        """Toggle whether the chat box is locked in place or unlocked for dragging."""
+        """Toggle whether the compact chat box is locked in place or unlocked for dragging."""
         self.chat_locked = not self.chat_locked
         if self.chat_locked:
             self._dragging_chat = False
@@ -497,7 +589,7 @@ class MMOVisuals:
             self.lock_btn_txt.text = "Locked"
             self.lock_btn_txt.color = color.rgb32(168, 184, 208)
         else:
-            self.chat_unlock_frame.enabled = True
+            self.chat_unlock_frame.enabled = self.chat_mode == "compact"
             self.lock_btn_bg.color = color.rgba32(126, 86, 28, 245)
             self.lock_btn_txt.text = "Move: ON"
             self.lock_btn_txt.color = color.rgb32(255, 232, 142)
@@ -505,8 +597,9 @@ class MMOVisuals:
 
     def _clamp_chat_pos(self, x: float, y: float) -> tuple[float, float]:
         half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
-        half_w = self._CHAT_W * 0.5
-        half_h = self._CHAT_H * 0.5
+        w, h, _, _ = self._current_chat_dims()
+        half_w = w * 0.5
+        half_h = h * 0.5
         cx = max(-half_screen_w + half_w + 0.015, min(half_screen_w - half_w - 0.015, x))
         cy = max(-0.5 + 0.055 + half_h, min(0.5 - 0.062 - half_h, y))
         return (cx, cy)
@@ -515,21 +608,25 @@ class MMOVisuals:
         """True if the mouse cursor is currently over the visible chat box."""
         if not self.chat_root.enabled:
             return False
+        w, h, _, _ = self._current_chat_dims()
         mx, my = float(mouse.x), float(mouse.y)
         return (
-            abs(mx - float(self.chat_root.x)) <= self._CHAT_W * 0.5 + 0.008
-            and abs(my - float(self.chat_root.y)) <= self._CHAT_H * 0.5 + 0.008
+            abs(mx - float(self.chat_root.x)) <= w * 0.5 + 0.008
+            and abs(my - float(self.chat_root.y)) <= h * 0.5 + 0.008
         )
 
     def _pointer_over_chat_buttons(self) -> bool:
         """Avoid starting a drag when the user clicks one of the header tabs or Lock button."""
+        w, h, _, _ = self._current_chat_dims()
+        hw, hh = w * 0.5, h * 0.5
+        header_y = hh - 0.020
         mx, my = float(mouse.x) - float(self.chat_root.x), float(mouse.y) - float(self.chat_root.y)
-        if abs(my - 0.089) > 0.016:
+        if abs(my - header_y) > 0.016:
             return False
-        return (mx <= -0.025) or (mx >= 0.232)
+        return (mx <= -hw + 0.315) or (mx >= hw - 0.110)
 
     def _update_drag(self) -> None:
-        if self.chat_locked or not self.chat_root.enabled:
+        if self.chat_locked or self.chat_mode != "compact" or not self.chat_root.enabled:
             self._dragging_chat = False
             return
         if mouse.left:
@@ -547,13 +644,15 @@ class MMOVisuals:
                 )
                 self.chat_root.x = nx
                 self.chat_root.y = ny
+                self._compact_pos = (nx, ny)
                 self._custom_pos_set = True
         else:
             self._dragging_chat = False
 
     def set_dungeon_layout(self, in_dungeon: bool) -> None:
-        """Shift chat box right when inside a dungeon unless the user moved it to a custom spot."""
-        if self._custom_pos_set:
+        """Shift compact chat box right when inside a dungeon unless the user moved it to a custom spot."""
+        self._in_dungeon = in_dungeon
+        if self._custom_pos_set or self.chat_mode != "compact":
             return
         tx, ty = self._DUNGEON_POS if in_dungeon else self._DEFAULT_POS
         self.chat_root.position = (tx, ty)
@@ -569,27 +668,25 @@ class MMOVisuals:
             self.ui_root.enabled = False
 
     def toggle_chat_box(self) -> bool:
-        self.show_chat_box = not self.show_chat_box
-        self.chat_root.enabled = self.show_chat_box
+        """Backward-compatible toggle between compact and off."""
+        self.set_chat_mode("off" if self.show_chat_box else "compact")
         return self.show_chat_box
 
     def _refresh_chat_lines(self) -> None:
-        recent = self.sim.recent_messages(tab=self.active_tab, limit=6)
-        for idx, txt in enumerate(self.chat_lines):
-            if idx < len(recent):
-                m = recent[idx]
-                if m.channel == "combat":
-                    new_s = f"[Combat] {m.text}"[:62]
-                elif m.is_system:
-                    new_s = f"* {m.text}"[:62]
-                else:
-                    new_s = f"[{m.biome}] {m.sender}: {m.text}"[:62]
-                if self._last_chat_strs[idx] != new_s:
-                    self._last_chat_strs[idx] = new_s
+        _, _, n_lines, max_chars = self._current_chat_dims()
+        recent = self.sim.recent_messages(tab=self.active_tab, limit=n_lines)
+        wrapped = wrap_chat_messages(recent, max_chars=max_chars, max_lines=n_lines)
+        for idx in range(n_lines):
+            txt = self.chat_lines[idx]
+            if idx < len(wrapped):
+                new_s, rgb = wrapped[idx]
+                state = (new_s, rgb)
+                if self._last_chat_state[idx] != state:
+                    self._last_chat_state[idx] = state
                     txt.text = new_s
-                    txt.color = color.rgb32(*m.rgb)
-            elif self._last_chat_strs[idx] != "":
-                self._last_chat_strs[idx] = ""
+                    txt.color = color.rgb32(*rgb)
+            elif self._last_chat_state[idx][0] != "":
+                self._last_chat_state[idx] = ("", (0, 0, 0))
                 txt.text = ""
 
     def update_chat_only(self, show_chat: bool) -> None:
