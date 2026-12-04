@@ -149,6 +149,7 @@ class PlayerProfile:
     player_camps: list[dict[str, float]] = field(default_factory=list)
     inventory: Inventory = field(default_factory=default_starter_inventory)
     currency: Currency = field(default_factory=Currency)
+    show_enemy_health_bars: bool = False
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -202,6 +203,7 @@ class PlayerProfile:
             "player_camps": list(self.player_camps),
             "inventory": self.inventory.to_dict(),
             "currency": self.currency.to_dict(),
+            "show_enemy_health_bars": bool(self.show_enemy_health_bars),
         }
 
     @classmethod
@@ -235,4 +237,5 @@ class PlayerProfile:
         else:
             prof.inventory = default_starter_inventory()
         prof.currency = Currency.from_dict(data.get("currency"))
+        prof.show_enemy_health_bars = bool(data.get("show_enemy_health_bars", False))
         return prof

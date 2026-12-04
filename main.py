@@ -35,6 +35,8 @@ from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
 from core.updater import ManualUpdater, spawn_restarted_game
 from world.tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon
 from world.tomb_scene import TombScene
+from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
+from world.tavern_scene import TavernScene
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
     CAVERNS_RETURN_SPAWN,
@@ -42,6 +44,7 @@ from world.overworld_data import (
     GROTTO_RETURN_SPAWN,
     KEEP_RETURN_SPAWN,
     SANCTUM_RETURN_SPAWN,
+    TAVERN_RETURN_SPAWN,
     TOMB_RETURN_SPAWN,
     VAULT_RETURN_SPAWN,
     WorldData,
@@ -82,6 +85,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   U                      Open Fast-Travel destination picker (click or Up/Down + Enter)
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
+  X                      Toggle enemy health bars (saved automatically)
   F5                     Check for game updates (git pull) & restart if updated
   H / ?                  Toggle HUD / Help overlay
   Esc                    Close overlay or quit cleanly"""
@@ -148,7 +152,9 @@ class MesaUrsinaApp:
         self.tomb_dungeon = self.sun_tomb_dungeon
         self.active_dungeon_theme: str = "sun_tomb"
         self.tomb_scene = TombScene(self.tomb_dungeon)
-        self.current_zone: str = "overworld"  # "overworld" | "tomb"
+        self.tavern_data = TavernWorldData()
+        self.tavern_scene = TavernScene(self.tavern_data)
+        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
@@ -202,7 +208,9 @@ class MesaUrsinaApp:
         self._hint_refresh_accum: float = 0.0
         self._build_hud()
 
-        if getattr(args, "sanctum", False):
+        if getattr(args, "tavern", False):
+            self.enter_tavern()
+        elif getattr(args, "sanctum", False):
             self.enter_tomb(theme="sporecap_sanctum")
         elif getattr(args, "grotto", False):
             self.enter_tomb(theme="smugglers_grotto")
@@ -219,15 +227,27 @@ class MesaUrsinaApp:
 
     @property
     def active_world(self):
-        return self.tomb_scene.active_world if self.current_zone == "tomb" else self.world_data
+        if self.current_zone == "tomb":
+            return self.tomb_scene.active_world
+        if self.current_zone == "tavern":
+            return self.tavern_data
+        return self.world_data
 
     @property
     def active_deposits(self):
-        return self.tomb_scene.active_spec.ore_deposits if self.current_zone == "tomb" else self.world_data.ore_deposits
+        if self.current_zone == "tomb":
+            return self.tomb_scene.active_spec.ore_deposits
+        if self.current_zone == "tavern":
+            return ()
+        return self.world_data.ore_deposits
 
     @property
     def active_monsters(self):
-        return self.tomb_scene.active_spec.monsters if self.current_zone == "tomb" else self.world_data.monsters
+        if self.current_zone == "tomb":
+            return self.tomb_scene.active_spec.monsters
+        if self.current_zone == "tavern":
+            return ()
+        return self.world_data.monsters
 
     @property
     def is_profession_busy(self) -> bool:
@@ -497,6 +517,51 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=rf)
         self.set_toast(f"Emerged into {dest_label}", 2.6)
 
+    def enter_tavern(self) -> None:
+        """Zone into the cozy two-story interior of The Pinecrest Inn."""
+        self.fishing.cancel()
+        self.mining.cancel()
+        self.combat.clear_projectiles(currency=self.profile.currency)
+        self.combat_vis.clear_projectiles()
+        self.combat_vis.clear_popups()
+        if self.full_map.is_open:
+            self.full_map.close_map()
+
+        self.current_zone = "tavern"
+        self.world_scene.root.enabled = False
+        self.tomb_scene.set_active(False)
+        self.overworld_minimap.set_visible(False)
+        self.tomb_minimap.set_visible(False)
+        self.mmo_vis.set_world_visible(False)
+        self.mmo_vis.set_dungeon_layout(False)
+        self.atmo.set_outdoor_enabled(False)
+        self.tavern_scene.set_active(True)
+
+        self.player.world = self.tavern_data
+        sx, sz, sf = TAVERN_ENTRY_SPAWN
+        self.player.teleport(sx, sz, sf)
+        self.cam_rig.snap_to(self.player, yaw_deg=sf)
+
+        if "valley_tavern" not in self.profile.discovered_landmarks:
+            self.profile.discovered_landmarks.add("valley_tavern")
+            self.persist()
+        self.set_toast(f"Welcome to {self.tavern_data.name} — Warm hearth downstairs, guest rooms upstairs!", 3.4)
+
+    def exit_tavern(self) -> None:
+        """Step back outside from The Pinecrest Inn into Emerald Valley."""
+        self.current_zone = "overworld"
+        self.tavern_scene.set_active(False)
+        self.world_scene.root.enabled = True
+        self.atmo.set_outdoor_enabled(True)
+        self.mmo_vis.set_world_visible(True)
+        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
+
+        self.player.world = self.world_data
+        rx, rz, rf = TAVERN_RETURN_SPAWN
+        self.player.teleport(rx, rz, rf)
+        self.cam_rig.snap_to(self.player, yaw_deg=rf)
+        self.set_toast("Stepped back outside into Emerald Valley", 2.4)
+
     def fast_travel(self, biome_key: str) -> None:
         self.fishing.cancel()
         self.mining.cancel()
@@ -504,6 +569,8 @@ class MesaUrsinaApp:
         self.combat_vis.clear_projectiles()
         if self.current_zone == "tomb":
             self.exit_tomb()
+        elif self.current_zone == "tavern":
+            self.exit_tavern()
         spot = FAST_TRAVEL_SPOTS[biome_key]
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
@@ -511,6 +578,9 @@ class MesaUrsinaApp:
 
     def cycle_map_mode(self) -> None:
         """Cycle map display on [M]/[Tab]: Overworld (off -> full -> minimap -> off), Tomb (full toggle)."""
+        if self.current_zone == "tavern":
+            self.set_toast("No map needed inside The Pinecrest Inn — explore both floors!", 2.2)
+            return
         if self.current_zone == "tomb":
             self.toggle_full_map()
             return
@@ -756,7 +826,31 @@ class MesaUrsinaApp:
                 self._handle_mine_button()
             return
 
-        # Overworld priority: Dungeon Entrance -> Nearby Ore Deposit -> Nearby Water
+        if self.current_zone == "tavern":
+            if self.tavern_data.is_near_exit(self.player.x, self.player.y, self.player.z):
+                self.exit_tavern()
+                return
+            near_door = self.tavern_data.find_nearby_door(self.player.x, self.player.y, self.player.z)
+            if near_door is not None:
+                now_open, reaction = self.tavern_data.toggle_door(near_door, sim_time=self.elapsed)
+                state_lbl = "Opened" if now_open else "Closed"
+                self.set_toast(f"{state_lbl} {near_door.label} door", 2.0)
+                if reaction:
+                    guest = next((n for n in self.tavern_data.npcs if n.room_number == near_door.room_number), None)
+                    if guest is not None:
+                        self.mmo.push_dialogue(guest.name, "Tavern", reaction, rgb=(248, 224, 168))
+                return
+            near_npc = self.tavern_data.find_nearby_npc(self.player.x, self.player.y, self.player.z)
+            if near_npc is not None:
+                line = self.tavern_data.talk_to_npc(near_npc, self.player.x, self.player.z, self.elapsed)
+                self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
+                self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
+            return
+
+        # Overworld priority: Tavern / Dungeon Entrance -> Nearby Ore Deposit -> Nearby Water
+        if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
+            self.enter_tavern()
+            return
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
             self.enter_tomb(theme="sun_tomb")
             return
@@ -787,6 +881,9 @@ class MesaUrsinaApp:
 
     def try_pitch_camp(self) -> bool:
         """Attempt to pitch a permanent 3D camp ~2.85 units ahead of the explorer."""
+        if self.current_zone == "tavern":
+            self.set_toast("No need to pitch a tent — there are warm beds upstairs!", 2.4)
+            return False
         if self.current_zone == "tomb":
             self.set_toast("Can't pitch a camp inside the Sunken Sun Tomb!", 2.4)
             return False
@@ -952,6 +1049,13 @@ class MesaUrsinaApp:
         elif key == "y":
             if self.current_zone == "tomb":
                 self.set_toast("Your echo rings softly through the ancient sandstone hall...", 2.2)
+            elif self.current_zone == "tavern":
+                wave_msg, replies = self.tavern_data.wave_at_npcs(
+                    self.player.x, self.player.y, self.player.z, self.elapsed
+                )
+                for npc, line in replies:
+                    self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(255, 228, 152))
+                self.set_toast(wave_msg, 2.6)
             else:
                 wave_msg = self.mmo.notify_local_player_wave(self.player.x, self.player.z)
                 if not self.is_profession_busy and self.player.grounded:
@@ -991,6 +1095,11 @@ class MesaUrsinaApp:
         elif key == "p":
             out_p = self.save_screenshot()
             self.set_toast(f"Saved screenshot: {out_p.name}")
+        elif key == "x":
+            self.profile.show_enemy_health_bars = not self.profile.show_enemy_health_bars
+            self.persist()
+            state = "ON" if self.profile.show_enemy_health_bars else "OFF"
+            self.set_toast(f"Enemy Health Bars: {state}", 2.0)
         elif key == "f5":
             self.trigger_manual_update()
 
@@ -1040,6 +1149,21 @@ class MesaUrsinaApp:
                 return f"[F] {DIR_LABELS[direction]} Door -> {dest_lbl}", (166, 242, 224), (24, 38, 36)
             return None
 
+        if self.current_zone == "tavern":
+            if self.tavern_data.is_near_exit(self.player.x, self.player.y, self.player.z):
+                return "[F] Exit to Emerald Valley", (255, 224, 134), (48, 32, 18)
+            near_door = self.tavern_data.find_nearby_door(self.player.x, self.player.y, self.player.z)
+            if near_door is not None:
+                verb = "Close" if near_door.is_open else "Open"
+                return f"[F] {verb} {near_door.label} Door", (246, 214, 138), (46, 30, 20)
+            near_npc = self.tavern_data.find_nearby_npc(self.player.x, self.player.y, self.player.z)
+            if near_npc is not None:
+                return f"[F] Talk to {near_npc.name} ({near_npc.title})", (255, 234, 166), (42, 28, 18)
+            return None
+
+        if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
+            return "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)
+
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
             return "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)
 
@@ -1078,8 +1202,12 @@ class MesaUrsinaApp:
             )
             return "mining" if dep is not None else None
 
+        if self.current_zone == "tavern":
+            return None
+
         if (
-            self.world_data.is_near_tomb_entrance(self.player.x, self.player.z)
+            self.world_data.is_near_tavern_entrance(self.player.x, self.player.z)
+            or self.world_data.is_near_tomb_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_caverns_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_vault_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_keep_entrance(self.player.x, self.player.z)
@@ -1223,6 +1351,7 @@ class MesaUrsinaApp:
                 show_sword=(not self.is_profession_busy),
                 first_person=(self.cam_rig.mode == "first_person"),
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
+                show_health_bars=self.profile.show_enemy_health_bars,
             )
             self._check_landmarks()
 
@@ -1232,6 +1361,20 @@ class MesaUrsinaApp:
             self.mmo_vis.update_chat_only(
                 show_chat=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open)
             )
+        elif self.current_zone == "tavern":
+            spoken = self.tavern_data.update(dt, self.elapsed, self.player.x, self.player.y, self.player.z)
+            for npc, line in spoken:
+                self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(248, 226, 168))
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.tavern_scene.update(
+                dt,
+                self.elapsed,
+                self.atmo.sun_light,
+                self.atmo.ambient_light,
+                show_ui=ui_ok,
+                player_y=self.player.y,
+            )
+            self.mmo_vis.update_chat_only(show_chat=ui_ok)
         else:
             ppos = (self.player.x, self.player.z)
             self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining, player_pos=ppos)
@@ -1250,14 +1393,22 @@ class MesaUrsinaApp:
                 zone_lbl = (
                     self.tomb_dungeon.display_name.upper()
                     if self.current_zone == "tomb"
-                    else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                    else (
+                        self.tavern_data.name.upper()
+                        if self.current_zone == "tavern"
+                        else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                    )
                 )
                 clk = _format_clock(self.time_of_day)
                 spd_lbl = TIME_SPEEDS[self.time_speed_idx][1]
                 time_part = (
                     f"ROOM {self.tomb_scene.current_room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}"
                     if self.current_zone == "tomb"
-                    else f"{clk} {sky.phase_name} ({spd_lbl})"
+                    else (
+                        ("SECOND FLOOR" if self.player.y >= 2.2 else "GROUND FLOOR")
+                        if self.current_zone == "tavern"
+                        else f"{clk} {sky.phase_name} ({spd_lbl})"
+                    )
                 )
                 w = self.combat.weapon
                 new_top = (
@@ -1383,6 +1534,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--keep", action="store_true", help="Launch directly inside the 25-room Shattered Keep")
     p.add_argument("--grotto", action="store_true", help="Launch directly inside the 25-room Smuggler's Grotto")
     p.add_argument("--sanctum", action="store_true", help="Launch directly inside the 25-room Sporecap Sanctum")
+    p.add_argument("--tavern", action="store_true", help="Launch directly inside The Pinecrest Inn tavern")
     p.add_argument("--tomb-seed", type=int, default=None, help="Optional RNG seed for the 25-room roguelike tomb layout")
     p.add_argument("--catch-book", action="store_true", help="Open directly in the 3D Catch Book")
     p.add_argument("--no-save", action="store_true", help="Do not load or overwrite save.json")
