@@ -198,6 +198,14 @@ class TavernNPCVisual:
             self.bubble_bg.enabled = False
             self.bubble_text.enabled = False
 
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.name_bg)
+        destroy(self.name_text)
+        destroy(self.bubble_bg)
+        destroy(self.bubble_text)
+
     def update(self, time_s: float, show_ui: bool, player_floor: int) -> None:
         npc = self.npc
         self.root.position = (npc.x, npc.y, npc.z)
@@ -256,6 +264,7 @@ class TavernScene:
         self._door_pivots: list[tuple[TavernDoor, Entity]] = []
         self._hearth_flames: list[tuple[Entity, float]] = []
         self._npc_visuals: list[TavernNPCVisual] = []
+        self._synced_occupancy_version: int = -1
 
         lit_b = Entity(parent=self.root)
         unlit_b = Entity(parent=self.root)
@@ -265,8 +274,18 @@ class TavernScene:
 
         self._build_dynamic_doors()
         self._build_hearth_fire()
+        self._sync_npc_visuals()
+
+    def _sync_npc_visuals(self) -> None:
+        """Rebuild 3D NPC visuals whenever room occupancy changes (e.g. No Vacancy triggers or clears)."""
+        if self._synced_occupancy_version == self.data.occupancy_version:
+            return
+        for nv in self._npc_visuals:
+            nv.destroy_all()
+        self._npc_visuals.clear()
         for npc in self.data.npcs:
             self._npc_visuals.append(TavernNPCVisual(npc, self.root, self.ui_root))
+        self._synced_occupancy_version = self.data.occupancy_version
 
     def _box(
         self,
@@ -415,12 +434,18 @@ class TavernScene:
                 self._box(lit_b, (tx, 0.44, tz + bside), (hw * 1.85, 0.09, 0.36), timber_mid)
                 self._box(lit_b, (tx - hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
                 self._box(lit_b, (tx + hw * 0.7, 0.22, tz + bside), (0.12, 0.44, 0.30), timber_dark)
-            # Tableware: pewter mugs, platter, warm table candle
-            self._box(lit_b, (tx - 0.55, 0.99, tz + 0.18), (0.16, 0.20, 0.16), (176, 148, 92))
-            self._box(lit_b, (tx + 0.62, 0.99, tz - 0.22), (0.16, 0.20, 0.16), (168, 172, 180))
-            self._box(lit_b, (tx + 0.08, 0.93, tz + 0.05), (0.44, 0.06, 0.34), (214, 178, 112))
-            self._box(lit_b, (tx - 0.05, 1.02, tz - 0.05), (0.10, 0.22, 0.10), (242, 232, 206))
-            self._box(unlit_b, (tx - 0.05, 1.18, tz - 0.05), (0.11, 0.14, 0.11), candle_glow, emissive=True)
+            # Tableware: keep the Dice Table (-3.6, 1.8) center clear for the green-felt dice tray!
+            if abs(tx - (-3.6)) < 0.2 and abs(tz - 1.8) < 0.2:
+                self._box(lit_b, (tx - 1.08, 0.99, tz - 0.50), (0.16, 0.20, 0.16), (176, 148, 92))
+                self._box(lit_b, (tx + 1.08, 0.99, tz + 0.46), (0.16, 0.20, 0.16), (168, 172, 180))
+                self._box(lit_b, (tx + 1.08, 1.02, tz - 0.52), (0.10, 0.22, 0.10), (242, 232, 206))
+                self._box(unlit_b, (tx + 1.08, 1.18, tz - 0.52), (0.11, 0.14, 0.11), candle_glow, emissive=True)
+            else:
+                self._box(lit_b, (tx - 0.55, 0.99, tz + 0.18), (0.16, 0.20, 0.16), (176, 148, 92))
+                self._box(lit_b, (tx + 0.62, 0.99, tz - 0.22), (0.16, 0.20, 0.16), (168, 172, 180))
+                self._box(lit_b, (tx + 0.08, 0.93, tz + 0.05), (0.44, 0.06, 0.34), (214, 178, 112))
+                self._box(lit_b, (tx - 0.05, 1.02, tz - 0.05), (0.10, 0.22, 0.10), (242, 232, 206))
+                self._box(unlit_b, (tx - 0.05, 1.18, tz - 0.05), (0.11, 0.14, 0.11), candle_glow, emissive=True)
 
         # Hanging Wrought-Iron Chandeliers on Ground Floor ceiling
         for chx, chz in ((-1.8, -1.8), (2.0, 0.4), (-1.5, 4.2)):
@@ -664,6 +689,7 @@ class TavernScene:
             hinge.rotation_y = door.open_progress * max_ang
 
         # Update articulated NPC rigs + screen-space nameplates & speech bubbles
+        self._sync_npc_visuals()
         player_floor = 2 if player_y >= 2.2 else 1
         for nv in self._npc_visuals:
             nv.update(time_s, show_ui=show_ui, player_floor=player_floor)

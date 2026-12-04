@@ -1772,6 +1772,199 @@ class TestMesaUrsinaCore(unittest.TestCase):
         restored_off = PlayerProfile.from_dict(restored_on.to_dict())
         self.assertFalse(restored_off.show_enemy_health_bars)
 
+    def test_tavern_poker_dice_hands_ai_wagers_and_seating(self) -> None:
+        from assets.tavern_dice import TavernDiceSession, choose_ai_holds, evaluate_poker_dice
+        from core.currency import Currency
+        from world.tavern_data import TavernWorldData
+
+        # 1. Poker Dice hand ranking order & tie-breaking
+        h_five = evaluate_poker_dice([6, 6, 6, 6, 6])
+        h_four = evaluate_poker_dice([5, 5, 5, 5, 2])
+        h_full = evaluate_poker_dice([4, 4, 4, 2, 2])
+        h_straight = evaluate_poker_dice([2, 3, 4, 5, 6])
+        h_trips = evaluate_poker_dice([3, 3, 3, 6, 1])
+        h_two_pair = evaluate_poker_dice([6, 6, 2, 2, 1])
+        h_pair = evaluate_poker_dice([5, 5, 6, 3, 1])
+        h_high = evaluate_poker_dice([6, 4, 3, 2, 1])
+
+        ordered = [h_high, h_pair, h_two_pair, h_trips, h_straight, h_full, h_four, h_five]
+        for lo, hi in zip(ordered, ordered[1:]):
+            self.assertLess(lo.sort_key, hi.sort_key)
+
+        # 2. Smart AI hold logic keeps straights/pairs
+        self.assertEqual(choose_ai_holds([1, 2, 3, 4, 5]), [True, True, True, True, True])
+        self.assertEqual(choose_ai_holds([4, 4, 1, 2, 6]), [True, True, False, False, False])
+
+        # 3. Wager settlement & full state machine roundtrip (WAGER -> ROLL -> HOLD -> OPP -> SHOWDOWN)
+        cur = Currency(20)
+        sess = TavernDiceSession(seed=7)
+        sess.start("Maren", "tavern_patron_maren", cur)
+        self.assertEqual(sess.state, TavernDiceSession.WAGER)
+        self.assertEqual(sess.wager_copper, 5)
+        ok_big, _ = sess.select_wager_index(3, cur)  # 50c > 20c -> rejected
+        self.assertFalse(ok_big)
+        ok_15, _ = sess.select_wager_index(2, cur)  # 15c <= 20c -> accepted
+        self.assertTrue(ok_15)
+        ok_roll, _ = sess.confirm_wager_and_roll(cur)
+        self.assertTrue(ok_roll)
+        self.assertEqual(cur.total_copper, 5)  # 15c staked
+
+        # Advance through player roll -> hold
+        for _ in range(20):
+            sess.update(0.05, cur)
+        self.assertEqual(sess.state, TavernDiceSession.PLAYER_HOLD)
+        self.assertTrue(sess.toggle_hold(0))
+        self.assertTrue(sess.player_held[0])
+        self.assertTrue(sess.finish_player_turn())
+
+        # Advance through reroll + opponent turn -> SHOWDOWN
+        reached = False
+        for _ in range(100):
+            if sess.update(0.05, cur):
+                reached = True
+                break
+        self.assertTrue(reached)
+        self.assertEqual(sess.state, TavernDiceSession.SHOWDOWN)
+        self.assertIn(sess.outcome, ("win", "lose", "draw"))
+        self.assertTrue(len(sess.opponent_reaction) > 5)
+        if sess.outcome == "win":
+            self.assertEqual(cur.total_copper, 35)
+        elif sess.outcome == "draw":
+            self.assertEqual(cur.total_copper, 20)
+        else:
+            self.assertEqual(cur.total_copper, 5)
+
+        # 4. Seating & restoring an opponent NPC at the Tavern Dice Table
+        tav = TavernWorldData(seed=5)
+        opp = tav.pick_dice_opponent(-3.6, 0.5)
+        orig_pos = (opp.x, opp.z)
+        tav.seat_npc_at_dice_table(opp)
+        self.assertAlmostEqual(opp.x, -3.6, places=2)
+        self.assertAlmostEqual(opp.z, 3.12, places=2)
+        tav.restore_npc_from_dice_table()
+        self.assertAlmostEqual(opp.x, orig_pos[0], places=2)
+        self.assertAlmostEqual(opp.z, orig_pos[1], places=2)
+
+    def test_tavern_lodging_10g_permanent_stash_and_no_vacancy_cycle(self) -> None:
+        from core.currency import Currency
+        from core.inventory import make_starter_sword
+        from world.tavern_data import (
+            NO_VACANCY_MAX_HOURS,
+            NO_VACANCY_MIN_HOURS,
+            ROOM_BUY_PERMANENT_COPPER,
+            ROOM_RENT_NIGHT_COPPER,
+            TavernWorldData,
+        )
+
+        # 1. Permanent room costs 10 gold (100,000 copper)
+        self.assertEqual(ROOM_BUY_PERMANENT_COPPER, 100_000)
+
+        tav = TavernWorldData(seed=11)
+        cur = Currency(50)  # enough for nightly rental (15c), NOT enough for 10g permanent room
+
+        # Nightly rental succeeds: bed allowed, stash chest NOT allowed!
+        ok_rent, r_num, _ = tav.rent_room_for_night(cur)
+        self.assertTrue(ok_rent)
+        self.assertIsNotNone(r_num)
+        self.assertEqual(cur.total_copper, 50 - ROOM_RENT_NIGHT_COPPER)
+        rented_rm = next(r for r in tav.rooms if r.room_number == r_num)
+        self.assertTrue(tav.can_sleep_in_room(rented_rm)[0])
+        self.assertFalse(tav.can_use_stash_in_room(rented_rm)[0])
+
+        # Permanent purchase fails when < 10g
+        ok_buy_fail, _, _ = tav.buy_permanent_room(cur)
+        self.assertFalse(ok_buy_fail)
+        self.assertIsNone(tav.owned_room_number)
+
+        # 2. No Vacancy event: all 6 rooms occupied, timer 6-18h, Bramwell reflects No Vacancy, clears after timer!
+        tav_nv = TavernWorldData(seed=22)
+        self.assertTrue(tav_nv.maybe_roll_occupancy_on_enter(force_no_vacancy=True))
+        self.assertTrue(tav_nv.is_no_vacancy)
+        self.assertEqual(len(tav_nv.available_rooms), 0)
+        self.assertEqual(len(tav_nv.occupied_rooms), 6)
+        self.assertEqual(sum(1 for n in tav_nv.npcs if n.floor == 2), 6)
+        self.assertTrue(NO_VACANCY_MIN_HOURS <= tav_nv.no_vacancy_hours_remaining <= NO_VACANCY_MAX_HOURS)
+
+        ok_rent_nv, _, msg_nv = tav_nv.rent_room_for_night(Currency(100))
+        self.assertFalse(ok_rent_nv)
+        self.assertIn("No Vacancy", msg_nv)
+        inn = next(n for n in tav_nv.npcs if n.role == "innkeeper")
+        line_nv = tav_nv.talk_to_npc(inn, 6.5, 0.0, sim_time=5.0)
+        self.assertIn("taken", line_nv.lower())
+
+        # Partial tick does not clear yet; full tick clears No Vacancy and restores vacant rooms!
+        ver_before = tav_nv.occupancy_version
+        self.assertFalse(tav_nv.tick_in_game_hours(3.0))
+        self.assertTrue(tav_nv.is_no_vacancy)
+        self.assertTrue(tav_nv.tick_in_game_hours(20.0))
+        self.assertFalse(tav_nv.is_no_vacancy)
+        self.assertGreater(len(tav_nv.available_rooms), 0)
+        self.assertGreater(tav_nv.occupancy_version, ver_before)
+
+        # 3. Buying a permanent room for 10g unlocks personal stash & persists in PlayerProfile
+        rich = Currency(ROOM_BUY_PERMANENT_COPPER + 500)
+        ok_buy, owned_num, _ = tav_nv.buy_permanent_room(rich)
+        self.assertTrue(ok_buy)
+        self.assertIsNotNone(owned_num)
+        self.assertEqual(rich.total_copper, 500)
+        owned_rm = next(r for r in tav_nv.rooms if r.room_number == owned_num)
+        self.assertTrue(tav_nv.can_sleep_in_room(owned_rm)[0])
+        self.assertTrue(tav_nv.can_use_stash_in_room(owned_rm)[0])
+
+        prof = PlayerProfile()
+        prof.owned_tavern_room = owned_num
+        prof.inn_stash.active_bag.add_item(make_starter_sword())
+        prof.no_vacancy_hours_remaining = 9.5
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.owned_tavern_room, owned_num)
+        self.assertEqual(restored.inn_stash.used_slots, 1)
+        self.assertAlmostEqual(restored.no_vacancy_hours_remaining, 9.5, places=2)
+
+    def test_tavern_under_stairs_darts_corridor_and_scoring(self) -> None:
+        from assets.tavern_darts import TavernDartsSession, score_dart_hit
+        from core.currency import Currency
+        from world.tavern_data import FLOOR1_Y, TavernWorldData
+
+        # 1. Under-stairs alcove (z in [6.2, 9.3], x in [-11.5, -7.0]) is open & walkable into the darts lane!
+        tav = TavernWorldData(seed=33)
+        self.assertTrue(tav.is_near_darts_lane(-8.2, FLOOR1_Y, 7.8))
+        self.assertFalse(tav.is_near_darts_lane(0.0, FLOOR1_Y, 0.0))
+        rx, rz = tav.resolve_collisions_3d(-10.2, 7.8, FLOOR1_Y)
+        self.assertAlmostEqual(rx, -10.2, places=2)
+        self.assertAlmostEqual(rz, 7.8, places=2)
+
+        # 2. Dart scoring rings: bullseye 50 > outer bull 25 > inner 20 > mid 15 > outer 10 > miss 0
+        self.assertEqual(score_dart_hit(0.0, 0.0).points, 50)
+        self.assertEqual(score_dart_hit(0.20, 0.0).points, 25)
+        self.assertEqual(score_dart_hit(0.45, 0.0).points, 20)
+        self.assertEqual(score_dart_hit(0.70, 0.0).points, 15)
+        self.assertEqual(score_dart_hit(0.95, 0.0).points, 10)
+        self.assertEqual(score_dart_hit(1.20, 0.0).points, 0)
+
+        # 3. Full 3-dart match roundtrip + copper wager settlement
+        cur = Currency(30)
+        sess = TavernDartsSession(seed=9)
+        sess.start("Maren", cur)
+        self.assertEqual(sess.state, TavernDartsSession.WAGER)
+        self.assertTrue(sess.select_wager_index(2, cur)[0])  # 15c
+        self.assertTrue(sess.trigger_action(cur)[0])        # confirm wager -> AIM_H
+        self.assertEqual(cur.total_copper, 15)
+        self.assertEqual(sess.state, TavernDartsSession.AIM_H)
+
+        # Throw 3 bullseyes to guarantee a win
+        for _ in range(3):
+            sess.aim_u = 0.0
+            sess.trigger_action(cur)  # AIM_H -> AIM_V
+            sess.aim_v = 0.0
+            sess.trigger_action(cur)  # AIM_V -> FLYING
+            for _ in range(15):
+                if sess.update(0.04, cur):
+                    break
+        self.assertEqual(sess.state, TavernDartsSession.SHOWDOWN)
+        self.assertEqual(sess.player_score, 150)
+        self.assertEqual(sess.outcome, "win")
+        self.assertEqual(cur.total_copper, 45)
+
 
 if __name__ == "__main__":
     unittest.main()
