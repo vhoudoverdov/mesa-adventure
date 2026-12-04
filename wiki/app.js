@@ -10,21 +10,21 @@ let allProfessions = [];
 let statMaxes = {};
 let activeTab = "monsters"; // "monsters" | "biomes" | "professions" | "map"
 
-// Exact percentage coordinates for each of the 13 biomes on wiki/world-map.jpg
+// Exact percentage coordinates & region hotspot sizes for all 13 biomes on wiki/world-map.jpg
 const WORLD_MAP_PINS = [
-  { id: "dark_forest", x: 39, y: 15 },
-  { id: "crownwatch", x: 68, y: 17 },
-  { id: "fen", x: 26, y: 31 },
-  { id: "valley", x: 60, y: 34 },
-  { id: "alpine", x: 87, y: 27 },
-  { id: "badlands", x: 18, y: 45 },
-  { id: "mesa", x: 42, y: 49 },
-  { id: "prairie", x: 67, y: 55 },
-  { id: "taiga", x: 84, y: 47 },
-  { id: "dwarven", x: 33, y: 67 },
-  { id: "caldera", x: 25, y: 76 },
-  { id: "coast", x: 56, y: 75 },
-  { id: "hollow", x: 87, y: 71 },
+  { id: "dark_forest", x: 39, y: 15, w: 22, h: 20 },
+  { id: "crownwatch", x: 68, y: 17, w: 18, h: 19 },
+  { id: "fen", x: 26, y: 31, w: 16, h: 17 },
+  { id: "valley", x: 60, y: 34, w: 18, h: 19 },
+  { id: "alpine", x: 87, y: 27, w: 18, h: 22 },
+  { id: "badlands", x: 18, y: 45, w: 17, h: 20 },
+  { id: "mesa", x: 42, y: 49, w: 19, h: 19 },
+  { id: "prairie", x: 67, y: 55, w: 16, h: 16 },
+  { id: "taiga", x: 84, y: 47, w: 17, h: 18 },
+  { id: "dwarven", x: 33, y: 67, w: 16, h: 16 },
+  { id: "caldera", x: 25, y: 76, w: 17, h: 17 },
+  { id: "coast", x: 56, y: 75, w: 22, h: 20 },
+  { id: "hollow", x: 87, y: 71, w: 19, h: 22 },
 ];
 let activeFamily = "all";
 let activeProfFilter = "all"; // "all" | "fishing" | "mining"
@@ -298,6 +298,37 @@ function formatBiome(id) {
     .join(" ");
 }
 
+const BIOME_COMPASS_SHORT = {
+  mesa: "(C)",
+  valley: "(N)",
+  alpine: "(NE)",
+  taiga: "(E)",
+  prairie: "(E)",
+  dwarven: "(SW)",
+  fen: "(NW)",
+  badlands: "(W)",
+  coast: "(S)",
+  hollow: "(SE)",
+  caldera: "(SW)",
+  dark_forest: "(NW)",
+  crownwatch: "(NE)",
+};
+
+function formatCompassShort(biome) {
+  if (!biome) return "";
+  if (BIOME_COMPASS_SHORT[biome.id]) return BIOME_COMPASS_SHORT[biome.id];
+  const r = (biome.region || "").toLowerCase();
+  if (r.includes("northwest")) return "(NW)";
+  if (r.includes("northeast")) return "(NE)";
+  if (r.includes("southwest")) return "(SW)";
+  if (r.includes("southeast")) return "(SE)";
+  if (r.includes("north")) return "(N)";
+  if (r.includes("south")) return "(S)";
+  if (r.includes("west")) return "(W)";
+  if (r.includes("east")) return "(E)";
+  return "(C)";
+}
+
 function formatDamage(stats) {
   if (stats.damage_min === stats.damage_max) return `${stats.damage_max}`;
   return `${stats.damage_min}–${stats.damage_max}`;
@@ -448,8 +479,6 @@ function getFilteredMonsters() {
     list = [...list].sort((a, b) => b.stats.max_hp - a.stats.max_hp);
   } else if (sortMode === "dmg-desc") {
     list = [...list].sort((a, b) => b.stats.damage_max - a.stats.damage_max);
-  } else if (sortMode === "speed-desc") {
-    list = [...list].sort((a, b) => b.stats.move_speed - a.stats.move_speed);
   } else if (sortMode === "name-asc") {
     list = [...list].sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -547,7 +576,7 @@ function renderRoster() {
           <div>
             <div class="card-title">${b.name}</div>
           </div>
-          <span class="key-badge" title="World Region">${b.region}</span>
+          <span class="key-badge" title="${b.region}">${formatCompassShort(b)}</span>
         </div>
         <p class="card-desc">${b.description}</p>
       `;
@@ -663,6 +692,8 @@ function renderWorldMapPins() {
     btn.className = "map-pin";
     btn.style.left = `${pin.x}%`;
     btn.style.top = `${pin.y}%`;
+    if (pin.w) btn.style.width = `${pin.w}%`;
+    if (pin.h) btn.style.height = `${pin.h}%`;
     btn.setAttribute("aria-label", `${biome.name}: click to view biome`);
     btn.dataset.biomeId = pin.id;
 
@@ -764,17 +795,15 @@ function selectMonster(id) {
   detailNameEl.textContent = m.name;
   detailNameEl.className = m.default_temperament === "aggressive" ? "name-aggressive" : "name-passive";
   document.getElementById("detail-id").textContent = m.id;
+  document.querySelector(".hp-callout")?.classList.remove("hidden");
   document.getElementById("detail-callout-label").textContent = "MAX HP";
   document.getElementById("detail-hp").textContent = m.stats.max_hp;
   document.getElementById("detail-description").textContent =
     m.description || "No field notes recorded yet.";
 
   const tempEl = document.getElementById("detail-temperament");
-  const isAggro = m.default_temperament === "aggressive";
-  tempEl.className = `temp-pill ${isAggro ? "temp-aggressive" : "temp-passive"}`;
-  tempEl.textContent = m.temperament_locked
-    ? `Always ${isAggro ? "Aggressive" : "Passive"}`
-    : `Default: ${isAggro ? "Aggressive" : "Passive"}`;
+  tempEl.className = "temp-pill hidden";
+  tempEl.textContent = "";
 
   // Stats grid
   const statsContainer = document.getElementById("detail-stats");
@@ -909,13 +938,14 @@ function selectBiome(id) {
 
   const famBadge = document.getElementById("viewer-family-badge");
   famBadge.className = "badge fam-aquatic";
-  famBadge.textContent = b.region;
+  famBadge.textContent = formatCompassShort(b);
 
   document.getElementById("viewer-parts-badge").textContent = `${b.part_count} 3D parts`;
   const detailNameEl = document.getElementById("detail-name");
   detailNameEl.textContent = b.name;
   detailNameEl.className = "";
   document.getElementById("detail-id").textContent = b.id;
+  document.querySelector(".hp-callout")?.classList.remove("hidden");
   document.getElementById("detail-callout-label").textContent = "COORDINATES";
   document.getElementById("detail-hp").textContent = `${b.coordinates.x}, ${b.coordinates.z}`;
   document.getElementById("detail-description").textContent = b.description;
@@ -1045,8 +1075,7 @@ function selectProfession(id, { keepShiny = false } = {}) {
   detailNameEl.textContent = showShinyVariant ? `✨ Shiny ${p.name}` : p.name;
   detailNameEl.className = `rarity-${p.rarity}`;
   document.getElementById("detail-id").textContent = p.id;
-  document.getElementById("detail-callout-label").textContent = "XP";
-  document.getElementById("detail-hp").textContent = `+${p.xp}`;
+  document.querySelector(".hp-callout")?.classList.add("hidden");
   document.getElementById("detail-description").textContent =
     p.description || "No field notes recorded yet.";
 
@@ -1103,16 +1132,6 @@ function selectProfession(id, { keepShiny = false } = {}) {
     chip.addEventListener("click", () => selectBiome(p.biome));
   }
   habEl.appendChild(chip);
-
-  const shinyChip = document.createElement("button");
-  shinyChip.type = "button";
-  shinyChip.className = "trait-chip magic clickable";
-  shinyChip.textContent = showShinyVariant ? "↩ View Standard Model" : "✨ Preview Shiny Variant";
-  shinyChip.addEventListener("click", () => {
-    showShinyVariant = !showShinyVariant;
-    selectProfession(p.id, { keepShiny: true });
-  });
-  habEl.appendChild(shinyChip);
 }
 
 // ---------------------------------------------------------------------------
