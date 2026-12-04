@@ -108,7 +108,65 @@ def create_mineral_entity(
             shiny_parts.append(e)
         return e
 
-    if spec.shape == "crystal":
+    mid = spec.id
+    if mid == "bismuth_hopper":
+        # Iconic stepped rainbow hopper-crystal staircase (concentric geometric tiers)
+        tier_cols = (
+            (b_col, v_col, v_col)
+            if silhouette
+            else (
+                color.rgb32(198, 92, 236),
+                color.rgb32(72, 224, 242),
+                color.rgb32(252, 206, 84),
+            )
+        )
+        for idx, (sc, ty) in enumerate(((0.94, -0.26), (0.72, -0.02), (0.50, 0.20), (0.30, 0.38))):
+            c_t = tier_cols[idx % len(tier_cols)]
+            box((0.0, ty, 0.0), (sc, 0.22, sc), c_t, rot=(0, 18 * idx, 0), sh=v_shader, unl=v_unlit, track=True)
+    elif mid == "fools_pyrite":
+        # Interlocking sharp cubic golden pyrite crystals jutting from dark slate
+        box((0.0, -0.24, 0.0), (0.96, 0.34, 0.84), b_col, rot=(4, 10, -4))
+        box((-0.14, 0.10, -0.08), (0.48, 0.48, 0.48), v_col, rot=(14, 24, 10), sh=v_shader, unl=v_unlit, track=True)
+        box((0.24, 0.04, 0.14), (0.38, 0.38, 0.38), v_col, rot=(-16, -28, -12), sh=v_shader, unl=v_unlit, track=True)
+        box((0.08, 0.26, -0.18), (0.30, 0.30, 0.30), v_col, rot=(22, 8, -18), sh=v_shader, unl=v_unlit, track=True)
+    elif mid == "volcanic_obsidian":
+        # Razor-sharp fractured glassy obsidian blades
+        box((0.0, -0.30, 0.0), (0.86, 0.28, 0.72), b_col, rot=(6, 12, -4))
+        box((0.0, 0.12, 0.0), (0.14, 0.92, 0.52), v_col, rot=(8, 18, -14), sh=v_shader, unl=v_unlit, track=True)
+        box((-0.24, 0.02, 0.10), (0.12, 0.68, 0.38), v_col, rot=(-12, 34, 24), sh=v_shader, unl=v_unlit, track=True)
+        box((0.24, -0.02, -0.10), (0.12, 0.62, 0.34), v_col, rot=(14, -22, -26), sh=v_shader, unl=v_unlit, track=True)
+    elif mid == "banded_malachite":
+        # Smooth botryoidal stacked green banded domes
+        band_a = b_col
+        band_b = v_col
+        box((0.0, -0.22, 0.0), (0.98, 0.24, 0.86), band_a, rot=(0, 12, 0))
+        box((0.0, -0.02, 0.0), (0.84, 0.20, 0.74), band_b, rot=(0, 12, 0), sh=v_shader, unl=v_unlit, track=True)
+        box((0.0, 0.16, 0.0), (0.64, 0.18, 0.56), band_a, rot=(0, 12, 0))
+        box((0.0, 0.32, 0.0), (0.42, 0.16, 0.38), band_b, rot=(0, 12, 0), sh=v_shader, unl=v_unlit, track=True)
+    elif mid == "lapis_lazuli":
+        # Deep royal-blue faceted slab inlaid with golden pyrite flecks
+        box((0.0, -0.04, 0.0), (0.92, 0.56, 0.66), v_col, rot=(8, 20, -6), sh=v_shader, unl=v_unlit, track=True)
+        box((0.0, 0.20, 0.0), (0.68, 0.24, 0.48), b_col, rot=(8, 20, -6))
+        gold_c = color.rgb32(246, 204, 78) if not silhouette else v_col
+        for fx, fy, fz in ((-0.22, 0.18, 0.24), (0.24, 0.06, -0.22), (0.06, 0.32, 0.12), (-0.16, -0.08, -0.26)):
+            box((fx, fy, fz), (0.11, 0.11, 0.11), gold_c, rot=(14, 30, 10), sh=unlit_shader if not silhouette else v_shader, unl=not silhouette)
+    elif mid == "boreal_jadeite":
+        # Smooth polished translucent chamfered jade boulder
+        box((0.0, -0.04, 0.0), (0.96, 0.54, 0.72), v_col, rot=(4, 16, -4), sh=v_shader, unl=v_unlit, track=True)
+        box((0.0, 0.20, 0.0), (0.74, 0.24, 0.54), v_col, rot=(4, 16, -4), sh=v_shader, unl=v_unlit, track=True)
+        box((0.0, -0.28, 0.0), (0.76, 0.18, 0.56), b_col, rot=(4, 16, -4))
+    elif mid == "desert_turquoise":
+        # Rounded sky-blue cabochon nodules nestled in warm sandstone matrix
+        box((0.0, -0.18, 0.0), (1.02, 0.42, 0.84), b_col, rot=(4, 10, -4))
+        for nx, ny, nz, sc in ((-0.20, 0.10, 0.12, 0.44), (0.22, 0.08, -0.10, 0.38), (0.02, 0.16, -0.18, 0.32)):
+            box((nx, ny, nz), (sc, sc * 0.62, sc), v_col, rot=(8, 28, -8), sh=v_shader, unl=v_unlit, track=True)
+    elif mid == "pharaoh_gold":
+        # Stepped ancient gold bullion bars & sun-medallion cluster
+        box((0.0, -0.22, 0.0), (0.96, 0.28, 0.78), b_col, rot=(0, 14, 0))
+        box((-0.18, 0.04, 0.08), (0.56, 0.24, 0.32), v_col, rot=(0, 18, 0), sh=v_shader, unl=v_unlit, track=True)
+        box((0.16, 0.06, -0.14), (0.52, 0.24, 0.30), v_col, rot=(0, -24, 0), sh=v_shader, unl=v_unlit, track=True)
+        box((0.0, 0.26, 0.0), (0.34, 0.34, 0.12), v_col, rot=(0, 45, 0), sh=v_shader, unl=v_unlit, track=True)
+    elif spec.shape == "crystal":
         # Host rock base + cluster of 5 hexagonal crystal spires
         box((0.0, -0.26, 0.0), (0.92, 0.34, 0.78), b_col, rot=(4, 14, -5))
         spires = [

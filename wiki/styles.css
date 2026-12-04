@@ -821,6 +821,46 @@ body {
   gap: 18px;
 }
 
+.roster-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 10px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.page-btn {
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+}
+
+.page-btn:hover:not(:disabled) {
+  border-color: var(--accent-gold);
+  background: rgba(234, 185, 92, 0.12);
+}
+
+.page-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.page-indicator {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .empty-state {
   padding: 40px 20px;
   text-align: center;

@@ -88,12 +88,60 @@ def create_fish_entity(
     box((-0.30, -bh * 0.20, 0.0), (0.26, bh * 0.32, 0.09), fin_c, par=tail_piv)
 
     # Species silhouette accents
+    sid = species.id
     if species.body_shape == "whisker":
         box((bl * 0.64, -bh * 0.16, bw * 0.32), (0.28, 0.05, 0.05), fin_c)
         box((bl * 0.64, -bh * 0.16, -bw * 0.32), (0.28, 0.05, 0.05), fin_c)
     elif species.body_shape == "titan":
         for k in (-0.36, -0.10, 0.16, 0.38):
             box((k, bh * 0.46, 0.0), (0.14, 0.14, 0.12), fin_c, emissive=not silhouette)
+
+    if sid == "blue_marlin":
+        # Long needle-sharp bill + tall sweeping sail dorsal fin
+        box((bl * 0.86, 0.02, 0.0), (0.64, 0.07, 0.07), fin_c)
+        box((0.08, bh * 0.82, 0.0), (0.48, 0.44, 0.06), fin_c)
+    elif sid == "channel_paddlefish":
+        # Iconic long flat paddle rostrum extending ahead of snout
+        box((bl * 0.88, -0.02, 0.0), (0.66, 0.06, 0.24), fin_c)
+    elif sid == "crimson_lionfish":
+        # Radiating fan of venomous dorsal & pectoral spines
+        for sx in (-0.28, -0.10, 0.08, 0.26):
+            box((sx, bh * 0.78, 0.0), (0.07, 0.44, 0.06), fin_c, emissive=not silhouette)
+        for sz in (bw * 0.74, -bw * 0.74):
+            box((0.10, -0.06, sz), (0.34, 0.16, 0.24), fin_c)
+    elif sid == "sporefin_axolotl":
+        # Feathery external gill frills behind cheeks + 4 tiny stubby amphibian legs
+        for side in (1.0, -1.0):
+            for gy in (-0.08, 0.08, 0.22):
+                box((bl * 0.32, gy, side * (bw * 0.62)), (0.08, 0.08, 0.26), fin_c, emissive=not silhouette)
+            box((bl * 0.18, -bh * 0.44, side * (bw * 0.48)), (0.14, 0.16, 0.12), body_c)
+            box((-bl * 0.22, -bh * 0.44, side * (bw * 0.48)), (0.14, 0.16, 0.12), body_c)
+    elif sid == "electric_knifefish":
+        # Long glowing undulating ventral ribbon fin + lantern cheek nodes
+        box((-0.08, -bh * 0.48, 0.0), (bl * 0.94, 0.14, 0.06), fin_c, emissive=not silhouette)
+        for side in (1.0, -1.0):
+            box((bl * 0.34, -0.06, side * (bw * 0.48)), (0.14, 0.10, 0.05), fin_c, emissive=not silhouette)
+    elif sid == "coral_clownfish":
+        # Crisp vertical white clownfish bands across its body
+        band_c = (246, 248, 252) if not silhouette else (52, 60, 78)
+        for bx in (-0.18, 0.22):
+            box((bx, 0.02, 0.0), (0.16, bh * 0.96, bw * 1.06), band_c)
+    elif sid == "sunburst_gar":
+        # Extra-long narrow crocodilian snout
+        box((bl * 0.80, -0.02, 0.0), (0.50, 0.12, 0.14), body_c)
+    elif sid == "red_bellied_piranha":
+        # Pronounced underbite lower jaw + deep fiery belly keel
+        box((bl * 0.60, -bh * 0.22, 0.0), (0.20, 0.16, bw * 0.72), belly_c)
+        box((0.0, -bh * 0.40, 0.0), (bl * 0.72, 0.16, bw * 0.78), belly_c)
+    elif sid == "coelacanth_ancient":
+        # Prehistoric lobed rear dorsal & pelvic fins
+        box((-0.34, bh * 0.48, 0.0), (0.24, 0.22, 0.10), fin_c)
+        box((-0.26, -bh * 0.46, 0.0), (0.24, 0.22, 0.10), fin_c)
+    elif sid in ("mirage_koi", "moonlight_carp"):
+        # Flowing veil-like comet tail streamers + dorsal calico patch
+        box((-0.44, bh * 0.26, 0.0), (0.34, 0.16, 0.07), fin_c, par=tail_piv)
+        box((-0.44, -bh * 0.26, 0.0), (0.34, 0.16, 0.07), fin_c, par=tail_piv)
+        box((0.06, bh * 0.28, 0.0), (0.34, 0.18, bw * 1.04), fin_c)
 
     return root, tail_piv, shiny_parts
 
