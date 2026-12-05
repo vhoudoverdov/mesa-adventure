@@ -41,6 +41,127 @@ BIOME_CONDITION_TUPLES: tuple[tuple[str, str], ...] = (
 )
 
 
+@dataclass(frozen=True)
+class MonsterReactionRule:
+    """General relational emergence rule tuple for monster-to-monster world reactions.
+
+    Tuple schema: `(reactor_species, trigger, subject_species, reaction, radius_mode, radius_scale, biome_id)`.
+    - `reactor_species`: species_id (or tuple of species_ids / `"*"`) of reacting monsters.
+    - `trigger`: criterion on a nearby subject monster — `"attacked"` (hit or killed by player),
+      `"killed"`, or `"engaged_in_combat"` (subject is actively engaged with the player).
+    - `subject_species`: species_id (or tuple of species_ids / `"*"`) whose event triggers the reaction.
+    - `reaction`: `"aggro"` (future-extensible to `"flee"`, `"alert"`, `"buff_ally"`, etc.).
+    - `radius_mode`: `"sight_range"` (uses reactor's own `sight_range * radius_scale`) or `"fixed"` (`radius_scale` units).
+    - `biome_id`: optional biome restriction (`None` = any biome).
+    """
+
+    reactor_species: str | tuple[str, ...]
+    trigger: str
+    subject_species: str | tuple[str, ...]
+    reaction: str = "aggro"
+    radius_mode: str = "sight_range"
+    radius_scale: float = 1.0
+    biome_id: str | None = None
+    message: str = ""
+
+    def as_tuple(self) -> tuple[str | tuple[str, ...], str, str | tuple[str, ...], str, str, float, str | None]:
+        return (
+            self.reactor_species,
+            self.trigger,
+            self.subject_species,
+            self.reaction,
+            self.radius_mode,
+            self.radius_scale,
+            self.biome_id,
+        )
+
+    @staticmethod
+    def _species_matches(spec: str | tuple[str, ...], species_id: str) -> bool:
+        if spec == "*":
+            return True
+        if isinstance(spec, str):
+            return species_id == spec
+        return species_id in spec
+
+    def matches_subject(self, species_id: str) -> bool:
+        return self._species_matches(self.subject_species, species_id)
+
+    def matches_reactor(self, species_id: str) -> bool:
+        return self._species_matches(self.reactor_species, species_id)
+
+
+DEFAULT_MONSTER_REACTION_RULES: tuple[MonsterReactionRule, ...] = (
+    # Mushroom Hollow emergence: attacking a Will-o'-Wisp aggros nearby Mushrooms within their sight range
+    MonsterReactionRule(
+        reactor_species="mushroom",
+        trigger="attacked",
+        subject_species="glow_moth",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.0,
+        biome_id="hollow",
+        message="Nearby Mushrooms stir defensively to protect the Will-o'-Wisp!",
+    ),
+)
+
+
+def evaluate_monster_reactions(
+    *,
+    trigger: str,
+    subject: Any,
+    monsters: Sequence[Any],
+    rules: Sequence[MonsterReactionRule] = DEFAULT_MONSTER_REACTION_RULES,
+    biome_id: str | None = None,
+) -> list[tuple[Any, MonsterReactionRule]]:
+    """Evaluate general monster reaction rules when `subject` triggers `trigger`.
+
+    Returns `[(reactor, rule), ...]` for every distinct alive nearby monster that newly reacts.
+    """
+    subject_sp = str(getattr(subject, "species_id", ""))
+    if not subject_sp or not rules:
+        return []
+
+    matching_rules = [
+        r
+        for r in rules
+        if r.trigger == trigger
+        and r.matches_subject(subject_sp)
+        and (not r.biome_id or not biome_id or r.biome_id == biome_id)
+    ]
+    if not matching_rules:
+        return []
+
+    sx = float(getattr(subject, "x", 0.0))
+    sz = float(getattr(subject, "z", 0.0))
+    triggered: list[tuple[Any, MonsterReactionRule]] = []
+
+    for reactor in monsters:
+        if reactor is subject:
+            continue
+        if not getattr(reactor, "alive", False) or getattr(reactor, "removed", False):
+            continue
+        r_sp = str(getattr(reactor, "species_id", ""))
+        rx = float(getattr(reactor, "x", 0.0))
+        rz = float(getattr(reactor, "z", 0.0))
+        dist = math.hypot(rx - sx, rz - sz)
+        for rule in matching_rules:
+            if not rule.matches_reactor(r_sp):
+                continue
+            if rule.radius_mode == "sight_range":
+                radius = float(getattr(reactor, "sight_range", 10.0)) * float(rule.radius_scale)
+            else:
+                radius = float(rule.radius_scale)
+            if dist > radius:
+                continue
+            if rule.reaction == "aggro":
+                if getattr(reactor, "engaged", False):
+                    continue
+                reactor.engaged = True
+                triggered.append((reactor, rule))
+                break
+    return triggered
+
+
 @dataclass
 class NPCMentalState:
     """Lightweight mood, fatigue, purse, and short-term memory ring for a named NPC."""
