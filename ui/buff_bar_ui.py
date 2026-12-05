@@ -361,7 +361,7 @@ class PlayerHealthBarUI:
 
 
 class PlayerSpellAuraVisual:
-    """Lightweight 6-bar orbiting aura around the player when a persistent spell (e.g. Bless) is active."""
+    """Lightweight 6-mote orbiting aura around the player with distinct shapes per spell (Bless, Regen, Heal, Enrage)."""
 
     def __init__(self) -> None:
         self.root = Entity(enabled=False)
@@ -377,6 +377,18 @@ class PlayerSpellAuraVisual:
             for _ in range(6)
         ]
         self._last_spell_id: str = ""
+        self._aura_kind: str = "bless"
+
+    @staticmethod
+    def _classify_aura(eff: ActiveSpellEffect) -> str:
+        sid = eff.spell_id.lower()
+        if "enrage" in sid or eff.effect_type == "enrage":
+            return "enrage"
+        if eff.effect_type == "regen" or "regen" in sid:
+            return "regen"
+        if eff.effect_type == "healing" or "heal" in sid:
+            return "heal"
+        return "bless"
 
     def update(self, effects: PlayerEffectManager, px: float, py: float, pz: float, time_s: float, visible: bool = True) -> None:
         active = effects.active_list()
@@ -388,16 +400,49 @@ class PlayerSpellAuraVisual:
         self.root.enabled = True
         if self._last_spell_id != eff.spell_id:
             self._last_spell_id = eff.spell_id
+            self._aura_kind = self._classify_aura(eff)
             c1 = color.rgba32(*eff.color_rgb, 216)
             c2 = color.rgba32(*eff.core_rgb, 234)
             for i, bar in enumerate(self._bars):
                 bar.color = c1 if i % 2 == 0 else c2
+                if self._aura_kind == "enrage":
+                    bar.model = "sphere"
+                    s = 0.21 if i % 2 == 0 else 0.15
+                    bar.scale = (s, s, s)
+                    bar.rotation = (0.0, 0.0, 0.0)
+                elif self._aura_kind == "regen":
+                    bar.model = "cube"
+                    # Alternating floating emerald squares & slender vertical motes
+                    bar.scale = (0.16, 0.16, 0.06) if i % 2 == 0 else (0.07, 0.26, 0.07)
+                    bar.rotation = (0.0, 0.0, 45.0 if i % 2 == 0 else 0.0)
+                elif self._aura_kind == "heal":
+                    bar.model = "cube"
+                    # Tall light shafts paired with tumbling healing squares
+                    bar.scale = (0.08, 0.36, 0.08) if i % 2 == 0 else (0.15, 0.15, 0.15)
+                    bar.rotation = (0.0, 0.0, 0.0)
+                else:  # bless: alternating vertical celestial bars & rotated diamond squares
+                    bar.model = "cube"
+                    bar.scale = (0.08, 0.34, 0.08) if i % 2 == 0 else (0.14, 0.14, 0.14)
+                    bar.rotation = (0.0, 0.0, 0.0 if i % 2 == 0 else 45.0)
 
-        rad = 0.78
-        spin = time_s * 1.85
+        kind = self._aura_kind
+        rad = 0.80 if kind == "enrage" else 0.78
+        spin = time_s * (3.1 if kind == "enrage" else (2.4 if kind == "heal" else 1.85))
         for i, bar in enumerate(self._bars):
             ang = spin + i * (2.0 * math.pi / len(self._bars))
-            by = 0.36 + ((time_s * 0.85 + i * 0.31) % 1.25)
+            if kind == "enrage":
+                by = 0.92 + math.sin(time_s * 4.8 + i * 1.15) * 0.48
+                pulse = 1.0 + 0.16 * math.sin(time_s * 7.5 + i * 0.9)
+                base_s = 0.21 if i % 2 == 0 else 0.15
+                bar.scale = (base_s * pulse, base_s * pulse, base_s * pulse)
+            elif kind == "regen":
+                by = 0.34 + ((time_s * 0.72 + i * 0.28) % 1.32)
+                bar.rotation_z = 45.0 + time_s * 55.0 if i % 2 == 0 else 0.0
+            else:
+                by = 0.36 + ((time_s * 0.85 + i * 0.31) % 1.25)
+                if i % 2 == 1:
+                    bar.rotation_x = 35.0 + time_s * 70.0
+                    bar.rotation_z = 45.0 + time_s * 50.0
             bar.position = (
                 px + math.cos(ang) * rad,
                 py + by,

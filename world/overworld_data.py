@@ -96,12 +96,15 @@ class CircleCollider:
 
 @dataclass(frozen=True)
 class Landmark:
+    """Enterable tomb/dungeon or enterable building shown as a map & wiki landmark."""
+
     id: str
     name: str
     biome: str
     x: float
     z: float
     radius: float
+    kind: str = "building"  # "tomb" | "building"
 
 
 @dataclass(frozen=True)
@@ -631,19 +634,16 @@ class WorldData:
         bx = -1.2 - 2.3 * math.sin(bz * 0.19) - 0.06 * bz
         bridge_y = WATER_LEVEL_MESA + 0.54
         self.bridges.append(BridgeDeck(bx, bz, half_x=2.4, half_z=0.78, base_y=bridge_y + 0.06, curve_amp=-0.16))
-        self.landmarks.append(Landmark("canyon_bridge", "Canyon Crossing", "mesa", bx, bz, 3.2))
 
         # Giant Sandstone Arch (z = 12.0)
         self.colliders.append(CircleCollider(0.6 - 2.2, 12.0, 0.72))
         self.colliders.append(CircleCollider(0.6 + 2.2, 12.0, 0.72))
-        self.landmarks.append(Landmark("arch", "Sandstone Arch", "mesa", 0.6, 12.0, 4.0))
 
         # Mesa Outpost Campfire
         fy = float(sample_terrain_height(6.4, 2.0))
         self.campfires.append((6.4, fy, 2.0))
         self.colliders.append(CircleCollider(6.4, 2.0, 0.55))
         self.colliders.append(CircleCollider(8.1, 2.8, 0.48))
-        self.landmarks.append(Landmark("mesa_camp", "Mesa Outpost Camp", "mesa", 6.4, 2.0, 3.4))
 
         # Sunken Sun Tomb (Indiana Jones-styled carved sandstone temple in Red-Rock Mesa!)
         tx, tz = TOMB_EXTERIOR_CENTER
@@ -653,19 +653,17 @@ class WorldData:
         self.colliders.append(CircleCollider(tx, tz + 1.8, 3.2))
         self.shrine_lights.append((tx - 2.2, ty + 2.4, tz - 2.2, (1.0, 0.62, 0.20)))
         self.shrine_lights.append((tx + 2.2, ty + 2.4, tz - 2.2, (1.0, 0.62, 0.20)))
-        self.landmarks.append(Landmark("sun_tomb", "Sunken Sun Tomb", "mesa", tx, tz - 2.2, 4.8))
+        self.landmarks.append(Landmark("sun_tomb", "Sunken Sun Tomb", "mesa", tx, tz - 2.2, 4.8, kind="tomb"))
 
         # Borderland Waypost 1: Red-Rock Foothills Pass (midway Mesa -> Emerald Valley!)
         c1y = float(sample_terrain_height(-3.0, 42.0))
         self.campfires.append((-3.0, c1y, 42.0))
         self.colliders.append(CircleCollider(-3.0, 42.0, 0.55))
-        self.landmarks.append(Landmark("foothills_pass", "Red-Rock Trail Camp", "mesa", -3.0, 42.0, 4.2))
 
         # Borderland Waypost 2: Timberline Overlook (midway Mesa -> Alpine Peaks!)
         c2y = float(sample_terrain_height(42.0, 28.0))
         self.campfires.append((42.0, c2y, 28.0))
         self.colliders.append(CircleCollider(42.0, 28.0, 0.55))
-        self.landmarks.append(Landmark("timberline_pass", "Timberline Overlook", "alpine", 42.0, 28.0, 4.2))
 
         # 2. EMERALD PINE VALLEY (Far North: around (-6, 82))
         vx, vz = VALLEY_CENTER
@@ -679,7 +677,6 @@ class WorldData:
         vfy = float(sample_terrain_height(vx - 3.0, vz - 2.6))
         self.campfires.append((vx - 3.0, vfy, vz - 2.6))
         self.colliders.append(CircleCollider(vx - 3.0, vz - 2.6, 0.55))
-        self.landmarks.append(Landmark("valley_cabin", "Pinewood Cabin", "valley", vx - 4.2, vz - 1.5, 4.5))
 
         # The Pinecrest Inn (two-story timber-framed traveler's tavern around (-1.8, +139))
         tvx, tvz = TAVERN_EXTERIOR_CENTER
@@ -689,27 +686,24 @@ class WorldData:
         self.colliders.append(CircleCollider(tvx, tvz + 0.6, 2.55))
         self.shrine_lights.append((tvx - 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
         self.shrine_lights.append((tvx + 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
-        self.landmarks.append(Landmark("valley_tavern", "The Pinecrest Inn", "valley", tvx, tvz - 2.6, 6.2))
+        self.landmarks.append(Landmark("valley_tavern", "The Pinecrest Inn", "valley", tvx, tvz - 2.6, 6.2, kind="building"))
 
         # 3. ALPINE SNOW PEAKS (Far East-NE: around (82, 54))
         ax, az = ALPINE_CENTER
         dock_y = WATER_LEVEL_ALPINE + 0.16
         self.bridges.append(BridgeDeck(ax - 4.4, az - 1.5, half_x=1.45, half_z=0.68, base_y=dock_y + 0.06, curve_amp=0.0))
-        self.landmarks.append(Landmark("frozen_dock", "Frozen Lake Dock", "alpine", ax - 4.2, az - 1.5, 3.6))
 
         # Frostglow Shrine
         shx, shz = ax + 3.2, az + 4.5
         shy = float(sample_terrain_height(shx, shz))
         self.colliders.append(CircleCollider(shx, shz, 0.90))
         self.shrine_lights.append((shx, shy + 1.5, shz, (0.35, 0.95, 1.0)))
-        self.landmarks.append(Landmark("alpine_shrine", "Frostglow Shrine", "alpine", shx, shz, 4.0))
 
         # 3b. BOREAL TAIGA (Far SE, extending gradually South from Alpine Peaks around (86, -34))
         tx, tz = TAIGA_CENTER
         t_creek_x = tx + 1.8 + 2.6 * math.sin(-1.5 * 0.16)
         t_bridge_y = WATER_LEVEL_TAIGA + 0.44
         self.bridges.append(BridgeDeck(t_creek_x, tz, half_x=2.3, half_z=0.72, base_y=t_bridge_y + 0.05, curve_amp=0.14))
-        self.landmarks.append(Landmark("taiga_crossing", "Frostpine Creek", "taiga", t_creek_x, tz, 3.6))
 
         # Boreal Trapper's Camp (log cabin + warm campfire)
         tlx, tlz = tx - 7.5, tz - 5.5
@@ -718,7 +712,6 @@ class WorldData:
         tcf_y = float(sample_terrain_height(tcf_x, tcf_z))
         self.campfires.append((tcf_x, tcf_y, tcf_z))
         self.colliders.append(CircleCollider(tcf_x, tcf_z, 0.62))
-        self.landmarks.append(Landmark("taiga_lodge", "Boreal Trapper's Camp", "taiga", tlx, tlz, 4.2))
 
         # 3c. GOLDEN PRAIRIE (Oregon-Trail wildflower grassland separating Mesa from Valley/Alpine/Taiga)
         prx, prz = PRAIRIE_CENTER
@@ -727,33 +720,29 @@ class WorldData:
         pcf_y = float(sample_terrain_height(pcf_x, pcf_z))
         self.campfires.append((pcf_x, pcf_y, pcf_z))
         self.colliders.append(CircleCollider(pcf_x, pcf_z, 0.62))
-        self.landmarks.append(Landmark("prairie_wagon", "Pioneer's Rest (Covered Wagon)", "prairie", prx + 2.5, prz + 2.0, 4.6))
 
         # 3d. DWARVEN MOUNTAINS (Expansive SW mountain range ~2x Mesa size, inhabited by Dwarven Miners)
         dx, dz = DWARVEN_CENTER
-        # Dwarven Minehead Timber Arch & Forge Hearth
+        # Dwarven Minehead Timber Arch & Forge Hearth (entrance to Echoing Caverns)
         self.colliders.append(CircleCollider(dx - 8.5, dz - 3.5, 2.2))
         dcf_x, dcf_z = dx - 2.4, dz - 1.2
         dcf_y = float(sample_terrain_height(dcf_x, dcf_z))
         self.campfires.append((dcf_x, dcf_y, dcf_z))
         self.colliders.append(CircleCollider(dcf_x, dcf_z, 0.65))
-        self.landmarks.append(Landmark("dwarven_minehead", "Ironpeak Minehead", "dwarven", dx - 8.5, dz - 3.5, 5.2))
-        self.landmarks.append(Landmark("dwarven_rail_yard", "Dwarven Rail Yard", "dwarven", dx + 10.0, dz - 6.5, 4.8))
+        self.landmarks.append(Landmark("dwarven_minehead", "Echoing Caverns", "dwarven", dx - 8.5, dz - 3.5, 5.2, kind="tomb"))
 
         # 3e. LANTERN FEN (NW: boggy cypress marsh with raised wooden boardwalk & glowing marsh lanterns)
         fen_x, fen_z = FEN_CENTER
         fen_deck_y = WATER_LEVEL_FEN + 0.44
         self.bridges.append(BridgeDeck(fen_x, fen_z, half_x=5.6, half_z=1.15, base_y=fen_deck_y, curve_amp=0.06))
-        self.landmarks.append(Landmark("fen_boardwalk", "Lantern Fen Boardwalk", "fen", fen_x, fen_z, 5.0))
 
         # 3f. PETRIFIED BADLANDS (West: fossilized forest, steaming geyser basin & Shattered Keep ruined castle)
         bad_x, bad_z = BADLANDS_CENTER
-        self.landmarks.append(Landmark("badlands_geyser", "Steaming Geyser Basin", "badlands", bad_x - 3.0, bad_z + 2.0, 5.0))
         kp_x, kp_z = KEEP_EXTERIOR_CENTER
         self.colliders.append(CircleCollider(kp_x - 5.2, kp_z + 0.4, 2.5))  # West broken spire tower
         self.colliders.append(CircleCollider(kp_x + 5.2, kp_z + 0.4, 2.5))  # East collapsed spire tower
         self.colliders.append(CircleCollider(kp_x, kp_z - 3.2, 4.2))        # Rear keep curtain wall
-        self.landmarks.append(Landmark("badlands_keep", "Shattered Keep", "badlands", kp_x, kp_z, 7.5))
+        self.landmarks.append(Landmark("badlands_keep", "Shattered Keep", "badlands", kp_x, kp_z, 7.5, kind="tomb"))
 
         # 3g. CORAL COVE (South: turquoise coastal bay, Wooden Lighthouse & Pier, half-buried Shipwreck)
         coa_x, coa_z = COAST_CENTER
@@ -761,56 +750,49 @@ class WorldData:
         self.bridges.append(BridgeDeck(coa_x + 4.0, coa_z - 5.5, half_x=1.2, half_z=5.6, base_y=pier_y, curve_amp=0.0, axis="z"))
         self.colliders.append(CircleCollider(coa_x + 4.0, coa_z + 2.5, 1.55))  # Lighthouse base
         self.colliders.append(CircleCollider(coa_x - 10.5, coa_z - 3.5, 2.2))  # Shipwreck hull
-        self.landmarks.append(Landmark("coast_lighthouse", "Coral Cove Lighthouse", "coast", coa_x + 4.0, coa_z + 2.5, 5.2))
-        self.landmarks.append(Landmark("coast_shipwreck", "Sunken Schooner Wreck", "coast", coa_x - 10.5, coa_z - 3.5, 4.8))
         gr_x, gr_z = GROTTO_EXTERIOR_CENTER
         self.colliders.append(CircleCollider(gr_x + 1.2, gr_z - 3.2, 1.9))  # South rock jamb embedded in hillside
         self.colliders.append(CircleCollider(gr_x + 1.2, gr_z + 3.2, 1.9))  # North rock jamb embedded in hillside
         self.colliders.append(CircleCollider(gr_x - 1.6, gr_z, 2.8))        # Deep cave interior backing
-        self.landmarks.append(Landmark("coast_grotto", "Smuggler's Grotto", "coast", gr_x + 2.0, gr_z, 6.5))
+        self.landmarks.append(Landmark("coast_grotto", "Smuggler's Grotto", "coast", gr_x + 2.0, gr_z, 6.5, kind="tomb"))
 
         # 3h. MUSHROOM HOLLOW (SE: bioluminescent twilight mushroom steppe, standing stone ring & Sporecap Sanctum)
         hol_x, hol_z = HOLLOW_CENTER
-        self.landmarks.append(Landmark("hollow_grove", "Bioluminescent Toadstool Ring", "hollow", hol_x, hol_z, 5.5))
         sn_x, sn_z = SANCTUM_EXTERIOR_CENTER
         self.colliders.append(CircleCollider(sn_x - 2.6, sn_z + 0.6, 1.8))
         self.colliders.append(CircleCollider(sn_x + 2.6, sn_z + 0.6, 1.8))
         self.colliders.append(CircleCollider(sn_x, sn_z - 1.6, 2.8))
-        self.landmarks.append(Landmark("hollow_sanctum", "Sporecap Sanctum", "hollow", sn_x, sn_z, 7.0))
+        self.landmarks.append(Landmark("hollow_sanctum", "Sporecap Sanctum", "hollow", sn_x, sn_z, 7.0, kind="tomb"))
 
         # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Ancient Forge & Tech Vault)
         cal_x, cal_z = CALDERA_CENTER
         self.colliders.append(CircleCollider(cal_x - 4.0, cal_z - 4.0, 2.0))
-        self.landmarks.append(Landmark("caldera_forge", "Emberforge Caldera Ruins", "caldera", cal_x - 4.0, cal_z - 4.0, 5.5))
         vlt_x, vlt_z = VAULT_EXTERIOR_CENTER
         self.colliders.append(CircleCollider(vlt_x - 3.2, vlt_z - 0.6, 1.8))
         self.colliders.append(CircleCollider(vlt_x + 3.2, vlt_z - 0.6, 1.8))
         self.colliders.append(CircleCollider(vlt_x, vlt_z - 2.6, 2.6))
-        self.landmarks.append(Landmark("caldera_vault", "Ancient Tech Vault", "caldera", vlt_x, vlt_z, 6.0))
+        self.landmarks.append(Landmark("caldera_vault", "Ancient Tech Vault", "caldera", vlt_x, vlt_z, 6.0, kind="tomb"))
 
         # 3j. DARK FOREST (Far North rectangular woodland spanning North of both Emerald Valley & Lantern Fen!)
         df_x, df_z = DARK_FOREST_CENTER
-        # Landmark 1: Great Hollow Tree Fortress (center)
+        # Great Hollow Tree Fortress (center)
         self.colliders.append(CircleCollider(df_x - 3.6, df_z + 1.5, 1.9))
         self.colliders.append(CircleCollider(df_x + 4.0, df_z + 1.5, 1.8))
         df_fy = float(sample_terrain_height(df_x, df_z - 3.2))
         self.campfires.append((df_x, df_fy, df_z - 3.2))
         self.colliders.append(CircleCollider(df_x, df_z - 3.2, 0.55))
-        self.landmarks.append(Landmark("dark_forest_fortress", "Hollow Tree Fortress", "dark_forest", df_x, df_z, 7.2))
-        # Landmark 2: Dark Forest Hideout (west side, North of Lantern Fen)
+        # Dark Forest Hideout (west side, North of Lantern Fen)
         dh_x, dh_z = df_x - 46.0, df_z + 2.0
         self.colliders.append(CircleCollider(dh_x, dh_z + 1.2, 1.8))
         dh_fy = float(sample_terrain_height(dh_x + 2.6, dh_z - 2.4))
         self.campfires.append((dh_x + 2.6, dh_fy, dh_z - 2.4))
         self.colliders.append(CircleCollider(dh_x + 2.6, dh_z - 2.4, 0.55))
-        self.landmarks.append(Landmark("dark_forest_hideout", "Forestman's Hideout", "dark_forest", dh_x, dh_z, 5.8))
-        # Landmark 3: Royal Wagon Camp (east side, North of Emerald Valley)
+        # Royal Wagon Camp (east side, North of Emerald Valley)
         dw_x, dw_z = df_x + 42.0, df_z - 4.0
         self.colliders.append(CircleCollider(dw_x, dw_z, 1.9))
         dw_fy = float(sample_terrain_height(dw_x - 3.4, dw_z - 2.2))
         self.campfires.append((dw_x - 3.4, dw_fy, dw_z - 2.2))
         self.colliders.append(CircleCollider(dw_x - 3.4, dw_z - 2.2, 0.55))
-        self.landmarks.append(Landmark("dark_forest_wagon", "Royal Forest Road Camp", "dark_forest", dw_x, dw_z, 5.8))
 
         # 3k. CROWNWATCH VILLAGE (Far NE: medieval half-timbered border town with red & blue pennants!)
         cw_x, cw_z = CROWNWATCH_CENTER
@@ -830,11 +812,8 @@ class WorldData:
         cw_fy = float(sample_terrain_height(cw_x + 5.2, cw_z - 3.5))
         self.campfires.append((cw_x + 5.2, cw_fy, cw_z - 3.5))
         self.colliders.append(CircleCollider(cw_x + 5.2, cw_z - 3.5, 0.55))
-        self.landmarks.append(Landmark("crownwatch_square", "Crownwatch Market Square", "crownwatch", cw_x, cw_z + 1.0, 7.5))
-        self.landmarks.append(Landmark("crownwatch_library", "Crownwatch Library", "crownwatch", cw_x, cw_z + 13.0, 5.5))
-        self.landmarks.append(Landmark("crownwatch_temple", "Crownwatch Temple", "crownwatch", cw_x - 6.8, cw_z + 0.5, 5.0))
-        self.landmarks.append(Landmark("crownwatch_forge", "Crownwatch Forge", "crownwatch", cw_x + 8.5, cw_z - 9.5, 5.5))
-        self.landmarks.append(Landmark("crownwatch_gate", "Crownwatch West Gate", "crownwatch", cw_x - 21.0, cw_z, 5.5))
+        self.landmarks.append(Landmark("crownwatch_library", "Crownwatch Library", "crownwatch", cw_x, cw_z + 13.0, 5.5, kind="building"))
+        self.landmarks.append(Landmark("crownwatch_temple", "Crownwatch Temple", "crownwatch", cw_x - 6.8, cw_z + 0.5, 5.0, kind="building"))
 
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         # Spread across each biome's wider wilderness, well clear of spawn, tombs, dungeons, and towns.
@@ -954,9 +933,9 @@ class WorldData:
             # Grassy Emerald Valley (outdoors-only Badgers patrolling the outer woodland wilderness away from the inn)
             ("badger", "valley_badger_passive", vx - 20.0, vz - 14.0, "passive", 155.0, 404),
             ("badger", "valley_badger_guard", vx + 22.0, vz - 14.0, "aggressive", 25.0, 405),
-            # Boreal Taiga (exactly two passive Bears)
-            ("bear", "taiga_bear_1", tx - 5.5, tz + 1.5, "passive", 120.0, 501),
-            ("bear", "taiga_bear_2", tx + 10.5, tz - 8.5, "passive", -60.0, 502),
+            # Boreal Taiga (two passive Bears spread out in the outer pine ridges away from the fast-travel clearing)
+            ("bear", "taiga_bear_1", tx - 24.5, tz - 12.0, "passive", 120.0, 501),
+            ("bear", "taiga_bear_2", tx + 23.0, tz - 11.5, "passive", -60.0, 502),
             # Dwarven Mountains (exactly three passive Dwarven Miners wielding Pickaxes)
             ("dwarven_miner", "dwarven_miner_1", dx - 1.5, dz + 3.0, "passive", 140.0, 601),
             ("dwarven_miner", "dwarven_miner_2", dx + 10.5, dz - 5.0, "passive", -45.0, 602),
@@ -990,12 +969,12 @@ class WorldData:
             ("squirrel", "valley_squirrel_3", vx + 17.5, vz - 17.0, "passive", -115.0, 903),
             ("squirrel", "valley_squirrel_4", vx + 26.0, vz - 12.0, "passive", 25.0, 904),
             ("squirrel", "valley_squirrel_5", vx - 11.0, vz - 22.0, "passive", 160.0, 905),
-            # Boreal Taiga Critters: small winter-white Stoats / Ermines (Boreal Taiga only!)
-            ("stoat", "taiga_stoat_1", tx - 4.2, tz + 3.5, "passive", 145.0, 951),
-            ("stoat", "taiga_stoat_2", tx - 2.4, tz + 8.0, "passive", -60.0, 952),
-            ("stoat", "taiga_stoat_3", tx + 6.4, tz + 4.2, "passive", -135.0, 953),
-            ("stoat", "taiga_stoat_4", tx + 8.5, tz - 2.5, "passive", 50.0, 954),
-            ("stoat", "taiga_stoat_5", tx - 9.0, tz - 1.5, "passive", 95.0, 955),
+            # Boreal Taiga Critters: winter-white Stoats / Ermines spread out across the snowy spruce woods
+            ("stoat", "taiga_stoat_1", tx - 19.5, tz + 15.5, "passive", 145.0, 951),
+            ("stoat", "taiga_stoat_2", tx - 14.0, tz + 25.0, "passive", -60.0, 952),
+            ("stoat", "taiga_stoat_3", tx + 16.5, tz + 18.0, "passive", -135.0, 953),
+            ("stoat", "taiga_stoat_4", tx + 19.5, tz - 4.0, "passive", 50.0, 954),
+            ("stoat", "taiga_stoat_5", tx - 22.0, tz - 4.5, "passive", 95.0, 955),
             # Lantern Fen Critters: emerald Marsh Frogs & Red Marsh Snakes (Lantern Fen only!)
             ("frog", "fen_frog_1", fen_x - 6.5, fen_z - 4.0, "passive", 35.0, 1001),
             ("frog", "fen_frog_2", fen_x - 5.5, fen_z - 6.0, "passive", -55.0, 1002),
@@ -1137,7 +1116,7 @@ class WorldData:
 
     def temple_exit_pos(self) -> tuple[float, float, float]:
         tx, tz = TEMPLE_EXTERIOR_CENTER
-        return tx + 3.6, tz, 90.0
+        return tx + 5.2, tz, 90.0
 
     def _rebuild_collider_grid(self) -> None:
         grid: dict[tuple[int, int], list[CircleCollider]] = {}

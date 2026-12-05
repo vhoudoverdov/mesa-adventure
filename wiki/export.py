@@ -525,17 +525,39 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
             "block_reduction": int(getattr(shield, "block_reduction", 0)),
         }
 
+    def _pack_monster_spell(sp_obj: Any) -> dict[str, Any]:
+        return {
+            "id": getattr(sp_obj, "id", ""),
+            "name": getattr(sp_obj, "name", type(sp_obj).__name__),
+            "effect_type": getattr(sp_obj, "effect_type", "damage"),
+            "min_damage": int(getattr(sp_obj, "min_damage", getattr(sp_obj, "max_damage", 0))),
+            "max_damage": int(getattr(sp_obj, "max_damage", 0)),
+            "cast_range": round(float(getattr(sp_obj, "cast_range", 10.0)), 2),
+            "cooldown": round(float(getattr(sp_obj, "cooldown", 1.5)), 2),
+            "max_charges": int(getattr(sp_obj, "max_charges", 0)),
+            "buff_duration": round(float(getattr(sp_obj, "buff_duration", 0.0)), 1),
+            "healing_min": int(getattr(sp_obj, "healing_min", 0)),
+            "healing_max": int(getattr(sp_obj, "healing_max", 0)),
+        }
+
+    monster_spells: list[dict[str, Any]] = []
+    seen_spell_ids: set[str] = set()
     spell_slot = getattr(inst, "spell_slot", None)
     if spell_slot is not None and hasattr(spell_slot, "attack"):
-        atk = spell_slot.attack
-        equipment["spell"] = {
-            "name": getattr(atk, "name", type(atk).__name__),
-            "min_damage": int(getattr(atk, "min_damage", getattr(atk, "max_damage", 1))),
-            "max_damage": int(getattr(atk, "max_damage", 1)),
-            "cast_range": round(float(getattr(atk, "cast_range", 10.0)), 2),
-            "cooldown": round(float(getattr(atk, "cooldown", 1.5)), 2),
-            "max_charges": int(getattr(atk, "max_charges", 0)),
-        }
+        packed = _pack_monster_spell(spell_slot.attack)
+        equipment["spell"] = packed
+        monster_spells.append(packed)
+        seen_spell_ids.add(packed["id"])
+
+    for extra_attr in ("buff_spell", "heal_spell", "bless_spell", "regen_spell"):
+        extra_sp = getattr(inst, extra_attr, None)
+        if extra_sp is not None:
+            packed = _pack_monster_spell(extra_sp)
+            if packed["id"] not in seen_spell_ids:
+                monster_spells.append(packed)
+                seen_spell_ids.add(packed["id"])
+    if monster_spells:
+        equipment["spells"] = monster_spells
 
     # Determine deterministic damage display (range if weapon/spell has min != max)
     if "weapon" in equipment:
@@ -1013,11 +1035,11 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
             if nb in biome_monster_ids:
                 biome_monster_ids[nb].add(m_entry["id"])
 
-    # Map landmarks & ore deposits -> biome_id
+    # Map enterable landmarks (tombs/dungeons & enterable buildings) & ore deposits -> biome_id
     biome_landmarks: dict[str, list[dict[str, Any]]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
     for lm in world.landmarks:
         if lm.biome in biome_landmarks:
-            biome_landmarks[lm.biome].append({"id": lm.id, "name": lm.name})
+            biome_landmarks[lm.biome].append({"id": lm.id, "name": lm.name, "kind": getattr(lm, "kind", "building")})
 
     biome_ores: dict[str, list[str]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
     for dep in world.ore_deposits:
@@ -1272,12 +1294,19 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(proj_children)
         else:
-            # Buff / restorative aura spell: orbiting vertical bars around the showcased model
+            # Buff / restorative aura spell: distinct animated shapes per spell
+            # - Enrage: glowing crimson spheres/circles
+            # - Heal / Regen / Bless: varied mix of vertical light bars & floating/diamond squares
             r_rad = 1.24 if is_tall else 0.78
-            bar_w = 0.18 if is_tall else 0.11
-            bar_h = 0.52 if is_tall else 0.38
+            bar_w = 0.18 if is_tall else 0.10
+            bar_h = 0.52 if is_tall else 0.36
+            sq_s = 0.28 if is_tall else 0.17
+            orb_s = 0.34 if is_tall else 0.22
             y_base = 0.45 if is_tall else 0.30
             y_step = 0.58 if is_tall else 0.34
+            is_enrage = "enrage" in sp.id.lower()
+            is_regen = sp.effect_type == "regen" or "regen" in sp.id.lower()
+            is_heal = sp.effect_type == "healing" or "heal" in sp.id.lower()
             aura_children = []
             import math as _m
             for i in range(8):
@@ -1286,9 +1315,38 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 az = round(_m.sin(ang) * r_rad, 3)
                 ay = round(y_base + (i % 4) * y_step, 3)
                 col = [cr, cg, cb, 0.88] if i % 2 == 0 else [kr, kg, kb, 0.94]
-                aura_children.append(
-                    {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, bar_h, bar_w], "c": col, "u": True}
-                )
+                if is_enrage:
+                    s_cur = orb_s if i % 2 == 0 else round(orb_s * 0.72, 3)
+                    aura_children.append(
+                        {"m": "sphere", "p": [ax, ay, az], "r": [0, 0, 0], "s": [s_cur, s_cur, s_cur], "c": col, "u": True}
+                    )
+                elif is_regen:
+                    if i % 2 == 0:
+                        aura_children.append(
+                            {"m": "cube", "p": [ax, ay, az], "r": [15, round(i * 22.5, 1), 45], "s": [sq_s, sq_s, round(sq_s * 0.36, 3)], "c": col, "u": True}
+                        )
+                    else:
+                        aura_children.append(
+                            {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [round(bar_w * 0.85, 3), round(bar_h * 0.75, 3), round(bar_w * 0.85, 3)], "c": col, "u": True}
+                        )
+                elif is_heal:
+                    if i % 2 == 0:
+                        aura_children.append(
+                            {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, round(bar_h * 1.08, 3), bar_w], "c": col, "u": True}
+                        )
+                    else:
+                        aura_children.append(
+                            {"m": "cube", "p": [ax, ay, az], "r": [35, round(i * 22.5, 1), 45], "s": [sq_s, sq_s, sq_s], "c": col, "u": True}
+                        )
+                else:  # bless / other buff: alternating slender bars & diamond squares
+                    if i % 2 == 0:
+                        aura_children.append(
+                            {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, bar_h, bar_w], "c": col, "u": True}
+                        )
+                    else:
+                        aura_children.append(
+                            {"m": "cube", "p": [ax, ay, az], "r": [30, round(i * 22.5, 1), 45], "s": [round(sq_s * 0.92, 3), round(sq_s * 0.92, 3), round(sq_s * 0.92, 3)], "c": col, "u": True}
+                        )
             fx_group = {
                 "p": [0, 0, 0],
                 "r": [0, 0, 0],

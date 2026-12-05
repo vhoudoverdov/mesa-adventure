@@ -784,7 +784,9 @@ class MesaUrsinaApp:
         self.player.world = self.world_data
         rx, rz, rf = self.world_data.temple_exit_pos()
         self.player.teleport(rx, rz, rf)
-        self.cam_rig.snap_to(self.player, yaw_deg=rf)
+        # Keep 3rd-person / isometric camera in the open Crownwatch Square instead of behind the temple portico
+        cam_yaw = rf if self.cam_rig.mode == "first_person" else -35.0
+        self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
         self.set_toast("Stepped back outside into Crownwatch Village", 2.4)
 
     def _cast_cleric_blessing(self) -> None:
@@ -1268,7 +1270,14 @@ class MesaUrsinaApp:
                 return
             near_lib_npc = self.library_data.find_nearby_npc(self.player.x, self.player.z)
             if near_lib_npc is not None:
-                line = near_lib_npc.next_dialogue_line()
+                done_msgs = self.profile.emergence.record_message_delivery(near_lib_npc.npc_id, near_lib_npc.name)
+                if done_msgs:
+                    notice = done_msgs[0]
+                    line = f"Ah, thank you for bringing {notice.author}'s '{notice.title}'! I'll tend to it right away."
+                    self.persist()
+                    self.set_toast(f"Delivered '{notice.title}' to {near_lib_npc.name}! Claim reward at The Pinecrest Inn.", 4.2)
+                else:
+                    line = near_lib_npc.next_dialogue_line()
                 near_lib_npc.chat_text = line
                 near_lib_npc.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
@@ -1284,6 +1293,15 @@ class MesaUrsinaApp:
                 return
             near_cleric = self.temple_data.find_nearby_npc(self.player.x, self.player.z)
             if near_cleric is not None:
+                done_msgs = self.profile.emergence.record_message_delivery(near_cleric.npc_id, near_cleric.name)
+                if done_msgs:
+                    notice = done_msgs[0]
+                    line = f"Blessings upon you for delivering {notice.author}'s '{notice.title}'!"
+                    near_cleric.chat_text = line
+                    near_cleric.chat_until = self.elapsed + 5.5
+                    self.mmo.push_dialogue(near_cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
+                    self.persist()
+                    self.set_toast(f"Delivered '{notice.title}' to {near_cleric.name}! Claim reward at The Pinecrest Inn.", 4.2)
                 self.cleric_dialog_ui.open()
                 return
             return
@@ -1385,6 +1403,7 @@ class MesaUrsinaApp:
         if self.current_zone != "overworld":
             return
         px, pz = self.player.x, self.player.z
+        valid_ids = {lm.id for lm in self.world_data.landmarks}
         for lm in self.world_data.landmarks:
             if lm.id in self.profile.discovered_landmarks:
                 continue
@@ -1392,8 +1411,9 @@ class MesaUrsinaApp:
             if dx * dx + dz * dz <= lm.radius * lm.radius:
                 self.profile.discovered_landmarks.add(lm.id)
                 self.persist()
+                found_count = len(self.profile.discovered_landmarks & valid_ids)
                 self.set_toast(
-                    f"* Discovered: {lm.name} ({len(self.profile.discovered_landmarks)}/{len(self.world_data.landmarks)})",
+                    f"* Discovered: {lm.name} ({found_count}/{len(self.world_data.landmarks)})",
                     3.6,
                 )
 

@@ -398,19 +398,21 @@ class TavernNotice:
     author: str
     title: str
     description: str
-    kind: str  # "hunt" | "fish" | "herb" | "mine"
+    kind: str  # "hunt" | "fish" | "herb" | "mine" | "message"
     target_biome: str | None
     goal: int
     progress: int = 0
     reward_copper: int = 35
     claimed: bool = False
+    target_npc_id: str | None = None
+    target_npc_name: str | None = None
 
     @property
     def is_complete(self) -> bool:
         return self.progress >= self.goal
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "notice_id": self.notice_id,
             "author": self.author,
             "title": self.title,
@@ -422,6 +424,11 @@ class TavernNotice:
             "reward_copper": int(self.reward_copper),
             "claimed": bool(self.claimed),
         }
+        if self.target_npc_id:
+            d["target_npc_id"] = self.target_npc_id
+        if self.target_npc_name:
+            d["target_npc_name"] = self.target_npc_name
+        return d
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> TavernNotice:
@@ -436,6 +443,8 @@ class TavernNotice:
             progress=max(0, int(data.get("progress", 0))),
             reward_copper=max(5, int(data.get("reward_copper", 35))),
             claimed=bool(data.get("claimed", False)),
+            target_npc_id=str(data["target_npc_id"]) if data.get("target_npc_id") else None,
+            target_npc_name=str(data["target_npc_name"]) if data.get("target_npc_name") else None,
         )
 
 
@@ -605,69 +614,151 @@ class EmergenceManager:
         r = rng or self.rng
         return r.choice(self.active_pulses).rumor
 
+    def _make_notice(self, kind: str, seq: int) -> TavernNotice:
+        """Build a varied notice with randomized quantity (1-10) or an NPC courier delivery."""
+        if kind == "herb":
+            qty = self.rng.randint(1, 10)
+            noun = "wild herb" if qty == 1 else "wild herbs"
+            title, author, desc = self.rng.choice([
+                ("Evening Tea Herbs", "Bramwell", f"Gather {qty} {noun} anywhere to restock Bramwell's tea shelf."),
+                ("Apothecary Bundle", "Maren", f"Collect {qty} {noun} from the wilds for tonight's hearth tonics."),
+                ("Hearth Seasoning Run", "Tomas", f"Bring back {qty} {noun} for Tomas's spiced tavern broth."),
+            ])
+            return TavernNotice(
+                notice_id=f"notice_herb_{seq}_{qty}",
+                author=author,
+                title=title,
+                description=desc,
+                kind="herb",
+                target_biome=None,
+                goal=qty,
+                reward_copper=15 + qty * 12,
+            )
+        if kind == "fish":
+            qty = self.rng.randint(1, 10)
+            noun = "fresh fish" if qty == 1 else "fresh fish"
+            title, author, desc = self.rng.choice([
+                ("Fresh Catch for the Hearth", "Tomas", f"Catch {qty} {noun} from any river or bay for tonight's stew pot."),
+                ("Smokehouse Order", "Bramwell", f"Reel in {qty} {noun} to keep the inn's smokehouse stocked."),
+                ("Angler's Tally", "Doran", f"Land {qty} {noun} anywhere across the realm for the supper table."),
+            ])
+            return TavernNotice(
+                notice_id=f"notice_fish_{seq}_{qty}",
+                author=author,
+                title=title,
+                description=desc,
+                kind="fish",
+                target_biome=None,
+                goal=qty,
+                reward_copper=18 + qty * 14,
+            )
+        if kind == "hunt":
+            qty = self.rng.randint(1, 10)
+            noun = "aggressive monster" if qty == 1 else "aggressive monsters"
+            title, author, desc = self.rng.choice([
+                ("Trail Safety Bounty", "Maren", f"Defeat {qty} {noun} out in the wild or dungeons."),
+                ("Roadwatch Contract", "Doran", f"Clear {qty} {noun} threatening the trade roads."),
+                ("Frontier Watch", "Bramwell", f"Subdue {qty} {noun} so travelers can reach Crownwatch safely."),
+            ])
+            return TavernNotice(
+                notice_id=f"notice_hunt_{seq}_{qty}",
+                author=author,
+                title=title,
+                description=desc,
+                kind="hunt",
+                target_biome=None,
+                goal=qty,
+                reward_copper=22 + qty * 18,
+            )
+        if kind == "mine":
+            qty = self.rng.randint(1, 10)
+            noun = "ore vein" if qty == 1 else "ore veins"
+            title, author, desc = self.rng.choice([
+                ("Lantern Ore Request", "Doran", f"Mine {qty} {noun} to help Doran finish his brass lantern."),
+                ("Hearth Forge Supply", "Tomas", f"Extract {qty} {noun} from rocky ridges for new tavern hinges."),
+                ("Mineral Survey", "Bramwell", f"Mine {qty} {noun} anywhere in the realm for Crownwatch smiths."),
+            ])
+            return TavernNotice(
+                notice_id=f"notice_mine_{seq}_{qty}",
+                author=author,
+                title=title,
+                description=desc,
+                kind="mine",
+                target_biome=None,
+                goal=qty,
+                reward_copper=18 + qty * 15,
+            )
+        # kind == "message": deliver a note/dispatch to a real Townsfolk NPC!
+        npc_id, npc_name, author, title, desc = self.rng.choice([
+            (
+                "lib_aldous",
+                "Archivist Aldous",
+                "Bramwell",
+                "Archive Ledger Note",
+                "Deliver Bramwell's tavern ledger note to Archivist Aldous in Crownwatch Library.",
+            ),
+            (
+                "lib_mirabel",
+                "Lorekeeper Mirabel",
+                "Maren",
+                "Herbarium Field Notes",
+                "Deliver Maren's pressed-leaf notes to Lorekeeper Mirabel in Crownwatch Library.",
+            ),
+            (
+                "lib_corvus",
+                "Scribe Corvus",
+                "Doran",
+                "Ruin Sighting Dispatch",
+                "Deliver Doran's ruin dispatch to Scribe Corvus in Crownwatch Library.",
+            ),
+            (
+                "lib_isolde",
+                "Curator Isolde",
+                "Tomas",
+                "Sealed Parchment Parcel",
+                "Deliver Tomas's sealed message to Curator Isolde in Crownwatch Library.",
+            ),
+            (
+                "cleric_aldric",
+                "Brother Aldric",
+                "Bramwell",
+                "Sanctuary Candle Order",
+                "Deliver Bramwell's candle order to Brother Aldric in Crownwatch Temple.",
+            ),
+        ])
+        return TavernNotice(
+            notice_id=f"notice_msg_{seq}_{npc_id}",
+            author=author,
+            title=title,
+            description=desc,
+            kind="message",
+            target_biome="crownwatch",
+            goal=1,
+            reward_copper=self.rng.randint(40, 65),
+            target_npc_id=npc_id,
+            target_npc_name=npc_name,
+        )
+
     def ensure_notices(self) -> None:
-        """Keep 3 live, state-driven notices posted on the Tavern Notice Board."""
+        """Keep 3 live, varied notices posted on the Tavern Notice Board (1-10 item orders & NPC courier messages)."""
         active = [n for n in self.notices if not n.claimed]
         existing_kinds = {n.kind for n in active}
+        pool = ["herb", "fish", "hunt", "mine", "message"]
+        self.rng.shuffle(pool)
+        # Gently prioritize herb restocking if pantry herbs lag behind fish
+        if self.pantry.herbs <= self.pantry.fish and "herb" in pool:
+            pool.remove("herb")
+            pool.insert(0, "herb")
 
-        if len(active) < 3 and "herb" not in existing_kinds and self.pantry.herbs <= self.pantry.fish:
-            active.append(
-                TavernNotice(
-                    notice_id=f"notice_herb_{len(self.world_events)}",
-                    author="Bramwell",
-                    title="Evening Tea Herbs",
-                    description="Gather 2 wild herbs anywhere to restock Bramwell's tea shelf.",
-                    kind="herb",
-                    target_biome=None,
-                    goal=2,
-                    reward_copper=35,
-                )
-            )
-            existing_kinds.add("herb")
-
-        if len(active) < 3 and "fish" not in existing_kinds:
-            active.append(
-                TavernNotice(
-                    notice_id=f"notice_fish_{len(self.world_events)}",
-                    author="Tomas",
-                    title="Fresh Catch for the Hearth",
-                    description="Catch 2 fish from any river or bay for tonight's stew pot.",
-                    kind="fish",
-                    target_biome=None,
-                    goal=2,
-                    reward_copper=40,
-                )
-            )
-            existing_kinds.add("fish")
-
-        if len(active) < 3 and "hunt" not in existing_kinds:
-            active.append(
-                TavernNotice(
-                    notice_id=f"notice_hunt_{len(self.world_events)}",
-                    author="Maren",
-                    title="Trail Safety Bounty",
-                    description="Defeat 2 aggressive monsters out in the wild or dungeons.",
-                    kind="hunt",
-                    target_biome=None,
-                    goal=2,
-                    reward_copper=55,
-                )
-            )
-            existing_kinds.add("hunt")
-
-        if len(active) < 3 and "mine" not in existing_kinds:
-            active.append(
-                TavernNotice(
-                    notice_id=f"notice_mine_{len(self.world_events)}",
-                    author="Doran",
-                    title="Lantern Ore Request",
-                    description="Mine 2 ore veins to help Doran finish his brass lantern.",
-                    kind="mine",
-                    target_biome=None,
-                    goal=2,
-                    reward_copper=45,
-                )
-            )
+        seq = len(self.world_events)
+        for kind in pool:
+            if len(active) >= 3:
+                break
+            if kind in existing_kinds:
+                continue
+            seq += 1
+            active.append(self._make_notice(kind, seq))
+            existing_kinds.add(kind)
         self.notices = active[:3]
 
     def record_notice_progress(self, kind: str, biome_id: str | None = None, amount: int = 1) -> list[TavernNotice]:
@@ -680,6 +771,20 @@ class EmergenceManager:
                 continue
             n.progress = min(n.goal, n.progress + amount)
             if n.is_complete:
+                newly_ready.append(n)
+        return newly_ready
+
+    def record_message_delivery(self, npc_id: str, npc_name: str = "") -> list[TavernNotice]:
+        """Complete any active courier/message notices addressed to this NPC."""
+        newly_ready: list[TavernNotice] = []
+        target_lo = npc_name.strip().lower()
+        for n in self.notices:
+            if n.claimed or n.is_complete or n.kind != "message":
+                continue
+            id_match = bool(n.target_npc_id and n.target_npc_id == npc_id)
+            name_match = bool(target_lo and n.target_npc_name and n.target_npc_name.strip().lower() == target_lo)
+            if id_match or name_match:
+                n.progress = n.goal
                 newly_ready.append(n)
         return newly_ready
 

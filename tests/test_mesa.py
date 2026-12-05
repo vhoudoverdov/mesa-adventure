@@ -2424,7 +2424,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         _, cw_in_water = self.world.sample_ground(cw_spot.x, cw_spot.z)
         self.assertFalse(cw_in_water)
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
-        self.assertGreaterEqual(len(cw_lms), 3)
+        self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple"})
+        # All landmarks must strictly be enterable tombs/dungeons or buildings (9 total)
+        self.assertEqual(len(self.world.landmarks), 9)
+        self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_weapon_sheath_inn_reactions_and_locked_rooms(self) -> None:
         """Weapon sheath/unsheath, passive inn drawn-weapon reactions, and locked/away-occupant inn rooms."""
