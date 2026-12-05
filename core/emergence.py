@@ -20,6 +20,25 @@ from core.currency import Currency, format_copper
 
 MAX_WORLD_EVENTS = 25
 MAX_NPC_MEMORIES = 4
+MAX_PAIR_TUPLES = 16
+
+DEFAULT_PAIR_TUPLES: tuple[tuple[str, str, str, str], ...] = (
+    ("trout_wizard", "shiny_hunter99", "compared catches with", "Emerald Valley"),
+    ("prairie_wren", "sunset_sam", "swapped trail maps with", "Golden Prairie"),
+    ("cactus_jack", "mesa_milo", "shared a campfire with", "Red-Rock Mesa"),
+    ("dock_gremlin", "frost_pip", "spotted penguins with", "Alpine Peaks"),
+    ("ember_vale", "iron_bren", "traded ore notes with", "Dwarven Mountains"),
+    ("moss_pip", "reed_mira", "gathered rare herbs with", "Lantern Fen"),
+)
+
+BIOME_CONDITION_TUPLES: tuple[tuple[str, str], ...] = (
+    ("calm_waters", "the water is glass-smooth for casting"),
+    ("rich_veins", "fresh ore seams are glinting along the outer ridges"),
+    ("lush_bloom", "wild herbs are sprouting thick along the trail"),
+    ("quiet_trails", "the trails are unusually peaceful today"),
+    ("crisp_air", "the air is crisp and visibility stretches for miles"),
+    ("lively_wildlife", "critters and woodland beasts are especially active out there"),
+)
 
 
 @dataclass
@@ -451,6 +470,8 @@ class EmergenceManager:
             for nid, nm, ttl, stgs in DEFAULT_MINI_ARCS
         }
         self.active_pulses: list[WorldPulseCondition] = []
+        self.pair_tuples: list[tuple[str, str, str, str]] = list(DEFAULT_PAIR_TUPLES)
+        self.biome_conditions: dict[str, tuple[str, str]] = {}
         self.visiting_explorer_handle: str | None = None
         self.visitor_version: int = 0
         self.notices: list[TavernNotice] = []
@@ -465,8 +486,58 @@ class EmergenceManager:
         self._eco_tick_accum: float = 0.0
 
         self._roll_world_pulses()
+        self._roll_biome_conditions()
         self._rotate_visiting_explorer(initial=True)
         self.ensure_notices()
+
+    def _roll_biome_conditions(self) -> None:
+        """Assign a lightweight tuple `(condition_tag, flavor_hint)` to each major biome."""
+        biomes = (
+            "mesa", "prairie", "valley", "alpine", "taiga", "dwarven",
+            "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch",
+        )
+        for bid in biomes:
+            self.biome_conditions[bid] = self.rng.choice(BIOME_CONDITION_TUPLES)
+
+    def record_pair_tuple(self, actor_a: str, actor_b: str, verb: str, place: str) -> None:
+        """Record a relational `(actor_a, actor_b, verb, place)` emergence tuple for dialogue."""
+        if not actor_a or not actor_b or actor_a == actor_b:
+            return
+        entry = (str(actor_a), str(actor_b), str(verb), str(place))
+        if self.pair_tuples and self.pair_tuples[-1] == entry:
+            return
+        self.pair_tuples.append(entry)
+        if len(self.pair_tuples) > MAX_PAIR_TUPLES:
+            self.pair_tuples.pop(0)
+
+    def sample_pair_tuple(self, rng: random.Random | None = None) -> str | None:
+        if not self.pair_tuples:
+            return None
+        r = rng or self.rng
+        a, b, verb, place = r.choice(self.pair_tuples)
+        return f"{a} {verb} {b} out in {place}"
+
+    def sample_biome_condition(
+        self,
+        biome_id: str | None = None,
+        rng: random.Random | None = None,
+    ) -> str | None:
+        if not self.biome_conditions:
+            return None
+        if biome_id and biome_id in self.biome_conditions:
+            return self.biome_conditions[biome_id][1]
+        r = rng or self.rng
+        return r.choice(list(self.biome_conditions.values()))[1]
+
+    def pantry_status_tuple(self) -> tuple[str, str]:
+        """Return a live `(status_tag, rumor_phrase)` tuple summarizing The Pinecrest Inn's pantry."""
+        if self.pantry.fish < 30.0:
+            return ("low_fish", "Bramwell is paying top copper for fresh fish right now")
+        if self.pantry.herbs < 30.0:
+            return ("low_herbs", "Bramwell is running low on dried herbs for his evening tea")
+        if self.pantry.fish >= 80.0 and self.pantry.herbs >= 80.0:
+            return ("abundant", "the inn's larder is overflowing with fresh fish and herbs")
+        return ("steady", f"the kitchen is stocked up and serving {self.pantry.daily_special}")
 
     def _roll_world_pulses(self) -> None:
         """Select 2 distinct regional world conditions across different biomes."""
@@ -682,13 +753,31 @@ class EmergenceManager:
             self.record_event(alert)
             new_events.append(alert)
 
-        # 2. Periodic off-screen world rumor (every ~3.5 in-game hours)
+        # 2. Periodic off-screen world rumor + relational pair tuple (every ~3.5 in-game hours)
         self._offscreen_hours_accum += dt_game_hours
         if self._offscreen_hours_accum >= 3.5:
             self._offscreen_hours_accum = 0.0
             ev = self.rng.choice(_OFFSCREEN_EVENT_TEMPLATES)
             self.record_event(ev)
             new_events.append(ev)
+            if len(VISITING_EXPLORER_POOL) >= 2:
+                ea, eb = self.rng.sample(VISITING_EXPLORER_POOL, 2)
+                verb = self.rng.choice((
+                    "traded supplies with",
+                    "shared trail notes with",
+                    "split a campfire with",
+                    "compared catches with",
+                    "walked the ridge with",
+                ))
+                place = self.rng.choice((
+                    "Emerald Valley",
+                    "Red-Rock Mesa",
+                    "Golden Prairie",
+                    "Crownwatch Village",
+                    "Alpine Peaks",
+                    "Dark Forest",
+                ))
+                self.record_pair_tuple(ea, eb, verb, place)
 
         # 3. Occasional NPC challenge to reigning Tavern Darts / Dice records (every ~12 in-game hours)
         self._record_hours_accum += dt_game_hours
@@ -724,11 +813,12 @@ class EmergenceManager:
                     self.record_event(ev)
                     new_events.append(ev)
 
-        # 5. Rotate Regional World Pulse conditions every ~10 in-game hours
+        # 5. Rotate Regional World Pulse & biome conditions every ~10 in-game hours
         self._pulse_hours_accum += dt_game_hours
         if self._pulse_hours_accum >= 10.0:
             self._pulse_hours_accum = 0.0
             self._roll_world_pulses()
+            self._roll_biome_conditions()
             if self.active_pulses:
                 ev = f"Regional shift: {self.active_pulses[0].rumor}"
                 self.record_event(ev)
@@ -940,6 +1030,8 @@ class EmergenceManager:
             "fish_records": {k: dict(v) for k, v in self.fish_records.items()},
             "arc_stages": {k: a.stage_idx for k, a in self.mini_arcs.items()},
             "active_pulse_ids": [p.pulse_id for p in self.active_pulses],
+            "pair_tuples": [list(t) for t in self.pair_tuples[-MAX_PAIR_TUPLES:]],
+            "biome_conditions": {k: list(v) for k, v in self.biome_conditions.items()},
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
         }
@@ -981,6 +1073,22 @@ class EmergenceManager:
             restored_p = [by_id[pid] for pid in raw_pulses if pid in by_id]
             if restored_p:
                 self.active_pulses = restored_p[:2]
+
+        raw_pairs = data.get("pair_tuples")
+        if isinstance(raw_pairs, list) and raw_pairs:
+            parsed = [
+                (str(t[0]), str(t[1]), str(t[2]), str(t[3]))
+                for t in raw_pairs
+                if isinstance(t, (list, tuple)) and len(t) == 4
+            ]
+            if parsed:
+                self.pair_tuples = parsed[-MAX_PAIR_TUPLES:]
+
+        raw_conds = data.get("biome_conditions")
+        if isinstance(raw_conds, dict) and raw_conds:
+            for bk, bv in raw_conds.items():
+                if isinstance(bv, (list, tuple)) and len(bv) == 2:
+                    self.biome_conditions[str(bk)] = (str(bv[0]), str(bv[1]))
 
         if "visiting_explorer_handle" in data:
             vh = data.get("visiting_explorer_handle")
