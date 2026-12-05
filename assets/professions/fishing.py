@@ -620,8 +620,6 @@ class FishingSession:
                 fail_chance = self.reel_failure_chance(prof.level, sp.rarity, shiny)
                 if r.random() < fail_chance:
                     self.cancel()
-                    if shiny or sp.rarity in ("rare", "mythic"):
-                        return "A powerful rare fish thrashed wildly and broke free!", None
                     return "Oh! The fish thrashed free and slipped off the hook!", None
 
             sz = self.pending_size
