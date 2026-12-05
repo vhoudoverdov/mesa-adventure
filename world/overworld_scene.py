@@ -1022,12 +1022,6 @@ class WorldScene:
         self._add_cabin(vx - 5.4, vz - 0.5, rot_deg=-20)
         self._add_tavern_exterior(*TAVERN_EXTERIOR_CENTER)
 
-        wtx, wtz = vx + 7.4, vz + 6.8
-        wty = float(sample_terrain_height(wtx, wtz))
-        self._box((wtx, wty + 1.25, wtz), (1.65, 2.6, 1.65), (148, 156, 172), rot_y=14)
-        self._box((wtx, wty + 2.65, wtz), (1.92, 0.34, 1.92), (168, 176, 192), rot_y=14)
-        self._box((wtx, wty + 3.04, wtz), (0.50, 0.48, 0.50), (255, 196, 68), rot_y=14, emissive=True)
-
         valley_trees = [
             (-7.8, -4.0, 1.35, 0, False), (-8.5, 2.5, 1.65, 1, False), (-3.8, 4.2, 0.85, 2, True),
             (4.8, -4.5, 1.15, 0, True), (7.2, -0.2, 1.80, 4, False), (3.4, 1.2, 0.72, 3, False),
@@ -1046,7 +1040,6 @@ class WorldScene:
             pz = vz + float(rng.uniform(-22.0, 30.0))
             if (
                 math.hypot(px - (vx - 5.4), pz - (vz - 0.5)) < 4.5
-                or math.hypot(px - wtx, pz - wtz) < 3.5
                 or math.hypot(px - tvx, pz - tvz) < 7.2
                 or math.hypot(px - tvx, pz - (tvz - 4.2)) < 4.5
             ):

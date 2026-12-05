@@ -680,13 +680,6 @@ class WorldData:
         self.colliders.append(CircleCollider(vx - 3.0, vz - 2.6, 0.55))
         self.landmarks.append(Landmark("valley_cabin", "Pinewood Cabin", "valley", vx - 4.2, vz - 1.5, 4.5))
 
-        # Pine Watchtower
-        wtx, wtz = vx + 7.4, vz + 6.8
-        wty = float(sample_terrain_height(wtx, wtz))
-        self.colliders.append(CircleCollider(wtx, wtz, 1.05))
-        self.shrine_lights.append((wtx, wty + 3.2, wtz, (1.0, 0.72, 0.25)))
-        self.landmarks.append(Landmark("watchtower", "Pine Watchtower", "valley", wtx, wtz, 4.0))
-
         # The Pinecrest Inn (two-story timber-framed traveler's tavern around (-1.8, +139))
         tvx, tvz = TAVERN_EXTERIOR_CENTER
         tvy = float(sample_terrain_height(tvx, tvz))
@@ -954,12 +947,10 @@ class WorldData:
 
         # 5. OVERWORLD MONSTERS (mix of passive wanderers & aggressive ruin guardians)
         overworld_monsters = [
-            # Red-Rock Mesa: only skeletons in the immediate vicinity of the Sunken Sun Tomb entrance (no zombies in Mesa!)
-            ("skeleton", "mesa_skel_guard", 12.2, 6.8, "aggressive", 195.0, 202),
-            ("mage", "mesa_mage_guard", 15.5, 11.2, "aggressive", -135.0, 275),
-            # Grassy Emerald Valley (outdoors-only Badgers armed with Trident & Shield)
-            ("badger", "valley_badger_passive", vx + 6.5, vz - 3.5, "passive", 155.0, 404),
-            ("badger", "valley_badger_guard", vx - 8.0, vz + 8.5, "aggressive", 25.0, 405),
+            # Red-Rock Mesa: no outdoor skeletons or skeleton mages (undead remain inside the Sunken Sun Tomb)
+            # Grassy Emerald Valley (outdoors-only Badgers patrolling the outer woodland wilderness away from the inn)
+            ("badger", "valley_badger_passive", vx - 20.0, vz - 14.0, "passive", 155.0, 404),
+            ("badger", "valley_badger_guard", vx + 22.0, vz - 14.0, "aggressive", 25.0, 405),
             # Boreal Taiga (exactly two passive Bears)
             ("bear", "taiga_bear_1", tx - 5.5, tz + 1.5, "passive", 120.0, 501),
             ("bear", "taiga_bear_2", tx + 10.5, tz - 8.5, "passive", -60.0, 502),
@@ -990,12 +981,12 @@ class WorldData:
             ("butterfly", "prairie_bfly_4a", prx - 10.0, prz - 11.5, "passive", 55.0, 809),
             ("butterfly", "prairie_bfly_4b", prx - 8.2, prz - 13.0, "passive", -140.0, 810),
             ("butterfly", "prairie_bfly_4c", prx - 11.6, prz - 9.8, "passive", 15.0, 811),
-            # Emerald Valley Critters: playful bushy-tailed Squirrels (Emerald Valley only!)
-            ("squirrel", "valley_squirrel_1", vx + 3.2, vz - 3.8, "passive", -40.0, 901),
-            ("squirrel", "valley_squirrel_2", vx - 4.8, vz - 6.4, "passive", 65.0, 902),
-            ("squirrel", "valley_squirrel_3", vx + 5.8, vz + 2.4, "passive", -115.0, 903),
-            ("squirrel", "valley_squirrel_4", vx - 8.5, vz + 4.5, "passive", 25.0, 904),
-            ("squirrel", "valley_squirrel_5", vx + 9.2, vz + 7.2, "passive", 160.0, 905),
+            # Emerald Valley Critters: playful bushy-tailed Squirrels in the outer valley woodland away from the inn
+            ("squirrel", "valley_squirrel_1", vx - 16.5, vz - 16.0, "passive", -40.0, 901),
+            ("squirrel", "valley_squirrel_2", vx - 24.0, vz - 6.0, "passive", 65.0, 902),
+            ("squirrel", "valley_squirrel_3", vx + 17.5, vz - 17.0, "passive", -115.0, 903),
+            ("squirrel", "valley_squirrel_4", vx + 26.0, vz - 12.0, "passive", 25.0, 904),
+            ("squirrel", "valley_squirrel_5", vx - 11.0, vz - 22.0, "passive", 160.0, 905),
             # Boreal Taiga Critters: small winter-white Stoats / Ermines (Boreal Taiga only!)
             ("stoat", "taiga_stoat_1", tx - 4.2, tz + 3.5, "passive", 145.0, 951),
             ("stoat", "taiga_stoat_2", tx - 2.4, tz + 8.0, "passive", -60.0, 952),

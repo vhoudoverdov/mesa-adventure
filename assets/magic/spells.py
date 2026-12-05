@@ -168,6 +168,16 @@ class MagicAttack(ABC):
         return ()
 
     @property
+    def target_type(self) -> str:
+        """Who this spell affects: 'enemy' | 'allies' | 'self'."""
+        return "enemy"
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        """Monster species_ids typically targeted by ally-buff spells (for wiki showcase)."""
+        return ()
+
+    @property
     def description(self) -> str:
         return ""
 
@@ -397,6 +407,14 @@ class AdeptEnrage(MagicAttack):
     @property
     def casters(self) -> tuple[str, ...]:
         return ("ogre_mage",)
+
+    @property
+    def target_type(self) -> str:
+        return "allies"
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("ogre",)
 
     @property
     def description(self) -> str:

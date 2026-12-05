@@ -596,9 +596,11 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(hit_events[0].damage_type, "magic")
         self.assertLess(combat.hp, combat.max_hp)
 
-        # Overworld & Tomb spawn all three monster species (skeleton, zombie, mage) on dry land
+        # Overworld monsters all spawn on dry land; Tomb spawns all three undead species (skeleton, zombie, mage)
         ow_species = {m.species_id for m in self.world.monsters}
-        self.assertTrue({"skeleton", "zombie", "mage"}.issubset(ow_species))
+        self.assertIn("zombie", ow_species)
+        self.assertNotIn("skeleton", ow_species)
+        self.assertNotIn("mage", ow_species)
         for m in self.world.monsters:
             _, in_water = self.world.sample_ground(m.x, m.z)
             self.assertFalse(in_water, f"Overworld monster {m.id} spawned in water!")
@@ -914,13 +916,12 @@ class TestMesaUrsinaCore(unittest.TestCase):
         player_biomes = {sp.profile.home_biome for sp in mmo.players}
         self.assertEqual(player_biomes, set(BIOME_IDS))
 
-        # 4. In Red-Rock Mesa, only skeletons in the vicinity of the Sunken Sun Tomb remain
-        tx, tz = TOMB_EXTERIOR_CENTER
-        skels = [m for m in self.world.monsters if m.species_id == "skeleton"]
-        self.assertGreaterEqual(len(skels), 1)
-        for sk in skels:
-            dist_to_tomb = ((sk.x - tx) ** 2 + (sk.z - tz) ** 2) ** 0.5
-            self.assertLessEqual(dist_to_tomb, 10.0, f"Skeleton {sk.id} is too far from the Tomb ({dist_to_tomb:.1f})!")
+        # 4. In Red-Rock Mesa, no outdoor skeletons or skeleton mages spawn (undead remain inside the Tomb)
+        mesa_undead = [
+            m for m in self.world.monsters
+            if m.species_id in ("skeleton", "mage") and dominant_biome(m.x, m.z) == "mesa"
+        ]
+        self.assertEqual(mesa_undead, [])
 
     def test_five_new_expansion_biomes_and_critters(self) -> None:
         for bid in ("fen", "badlands", "coast", "hollow", "caldera"):
@@ -2692,7 +2693,13 @@ class TestMesaUrsinaCore(unittest.TestCase):
         by_id = {s["id"]: s for s in spells}
         self.assertEqual(by_id["apprentice_magic_bolt"]["showcase_caster"], "Mage")
         self.assertEqual(by_id["adept_magic_bolt"]["showcase_caster"], "Ogre Mage")
-        self.assertEqual(by_id["adept_enrage"]["showcase_caster"], "Ogre Mage")
+        self.assertEqual(by_id["adept_enrage"]["target_type"], "allies")
+        self.assertEqual(by_id["adept_enrage"]["showcase_caster"], "Ogre")
+        # Adept projectile FX is visibly larger and more impressive than Apprentice
+        app_fx = next(ch for ch in by_id["apprentice_magic_bolt"]["model"]["ch"] if ch.get("fx") == "projectile")
+        adept_fx = next(ch for ch in by_id["adept_magic_bolt"]["model"]["ch"] if ch.get("fx") == "projectile")
+        self.assertGreater(adept_fx["ch"][0]["s"][0], app_fx["ch"][0]["s"][0])
+        self.assertGreater(len(adept_fx["ch"]), len(app_fx["ch"]))
         for s in spells:
             fx_tags = [ch.get("fx") for ch in s["model"].get("ch", []) if ch.get("fx")]
             self.assertGreaterEqual(len(fx_tags), 1)
