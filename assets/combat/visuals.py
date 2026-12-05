@@ -220,6 +220,8 @@ class CombatVisualManager:
 
         # Active zone monster visuals keyed by monster.id
         self._monster_visuals: dict[str, object] = {}
+        self._restorative_auras: dict[str, list[Entity]] = {}
+        self._restorative_aura_mode: dict[str, str] = {}
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
         self._coin_visuals: dict[str, _CoinDropVisual] = {}
         self._popups: list[_DamagePopup] = []
@@ -242,6 +244,11 @@ class CombatVisualManager:
         for vis in self._monster_visuals.values():
             vis.destroy_all()
         self._monster_visuals.clear()
+        for bars in self._restorative_auras.values():
+            for bar in bars:
+                destroy(bar)
+        self._restorative_auras.clear()
+        self._restorative_aura_mode.clear()
         self.clear_projectiles()
         self.clear_popups()
 
@@ -408,6 +415,11 @@ class CombatVisualManager:
                 stale = [mid for mid in self._monster_visuals if mid not in active_ids]
                 for mid in stale:
                     self._monster_visuals.pop(mid).destroy_all()
+                    aura_bars = self._restorative_auras.pop(mid, None)
+                    if aura_bars is not None:
+                        for bar in aura_bars:
+                            destroy(bar)
+                    self._restorative_aura_mode.pop(mid, None)
 
         for m in monsters:
             if m.removed:
@@ -428,11 +440,16 @@ class CombatVisualManager:
                         _set_enabled(existing.hp_fill, False)
                     if hasattr(existing, "label_text"):
                         _set_enabled(existing.label_text, False)
+                aura_bars = self._restorative_auras.get(m.id)
+                if aura_bars is not None:
+                    for bar in aura_bars:
+                        _set_enabled(bar, False)
                 continue
             if m.id not in self._monster_visuals:
                 builder = MONSTER_VISUAL_BUILDERS.get(m.species_id, SkeletonVisual)
                 self._monster_visuals[m.id] = builder(m, self.world_root, self.ui_root)
             self._monster_visuals[m.id].update(time_s, px, pz, show_ui=(show_ui and show_health_bars))
+            self._sync_restorative_aura(m, time_s)
 
         # 1b. Sync active magical projectiles
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}
@@ -499,3 +516,62 @@ class CombatVisualManager:
                 pop.text_entity.position = p2d
             alive_popups.append(pop)
         self._popups = alive_popups
+
+    def _sync_restorative_aura(self, m: Monster, time_s: float) -> None:
+        """Render lightweight orbiting vertical bars for Heal (blue), Regen (green), and Bless (light blue)."""
+        if not m.alive:
+            mode = ""
+        elif getattr(m, "is_heal_flashing", False):
+            mode = "heal"
+        elif getattr(m, "is_regenerating", False):
+            mode = "regen"
+        elif getattr(m, "is_blessed", False):
+            mode = "bless"
+        else:
+            mode = ""
+
+        bars = self._restorative_auras.get(m.id)
+        if not mode:
+            if bars is not None:
+                for bar in bars:
+                    _set_enabled(bar, False)
+            return
+
+        if bars is None:
+            bars = [
+                Entity(
+                    parent=self.world_root,
+                    model="cube",
+                    scale=(0.10, 0.36, 0.10),
+                    shader=unlit_shader,
+                    unlit=True,
+                    enabled=False,
+                )
+                for _ in range(6)
+            ]
+            self._restorative_auras[m.id] = bars
+            self._restorative_aura_mode[m.id] = ""
+
+        if self._restorative_aura_mode.get(m.id) != mode:
+            self._restorative_aura_mode[m.id] = mode
+            if mode == "heal":
+                c1, c2 = color.rgba32(56, 144, 255, 224), color.rgba32(178, 224, 255, 238)
+            elif mode == "regen":
+                c1, c2 = color.rgba32(74, 224, 122, 220), color.rgba32(194, 255, 210, 236)
+            else:  # bless (lighter shade of blue)
+                c1, c2 = color.rgba32(136, 212, 255, 214), color.rgba32(226, 246, 255, 232)
+            for i, bar in enumerate(bars):
+                bar.color = c1 if i % 2 == 0 else c2
+
+        rad = max(0.76, float(getattr(m, "collision_radius", 0.42)) + 0.36)
+        spin = time_s * (3.2 if mode == "heal" else 1.8)
+        for i, bar in enumerate(bars):
+            _set_enabled(bar, True)
+            ang = spin + i * (2.0 * math.pi / len(bars))
+            by = 0.42 + ((time_s * 0.9 + i * 0.31) % 1.25)
+            bar.position = (
+                m.x + math.cos(ang) * rad,
+                m.y + by,
+                m.z + math.sin(ang) * rad,
+            )
+            bar.rotation_y = math.degrees(ang)

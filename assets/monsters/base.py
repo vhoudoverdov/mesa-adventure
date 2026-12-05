@@ -58,6 +58,16 @@ class Monster(ABC):
         self.removed: bool = False
         self._pending_projectiles: list[MagicProjectile] = []
 
+        # Restorative & blessing status effects (Heal cast bars, Bless 10m, Regen 2m)
+        self.heal_fx_timer: float = 0.0
+        self.bless_timer: float = 0.0
+        self.bless_damage_bonus: int = 0
+        self.bless_speed_multiplier: float = 1.0
+        self.regen_timer: float = 0.0
+        self.regen_tick_hp: int = 0
+        self.regen_tick_interval: float = 4.0
+        self._regen_accum: float = 0.0
+
         self._rng = random.Random(seed ^ hash(monster_id))
         self._wander_x: float = x
         self._wander_z: float = z
@@ -113,6 +123,84 @@ class Monster(ABC):
     @property
     def alive(self) -> bool:
         return self.hp > 0
+
+    @property
+    def is_heal_flashing(self) -> bool:
+        return self.heal_fx_timer > 0.0
+
+    @property
+    def is_blessed(self) -> bool:
+        return self.bless_timer > 0.0
+
+    @property
+    def is_regenerating(self) -> bool:
+        return self.regen_timer > 0.0
+
+    def apply_heal(self, amount: int, fx_duration: float = 1.6) -> int:
+        """Restore HP (up to `max_hp`) and activate blue cast-time restoration bars."""
+        if not self.alive:
+            return 0
+        heal = max(0, int(amount))
+        before = self.hp
+        self.hp = min(self.max_hp, self.hp + heal)
+        self.heal_fx_timer = max(self.heal_fx_timer, float(fx_duration))
+        return self.hp - before
+
+    def apply_bless(
+        self,
+        duration: float = 600.0,
+        damage_bonus: int = 1,
+        speed_multiplier: float = 1.15,
+    ) -> None:
+        """Apply a persistent Bless aura (light blue bars, default 10 minutes)."""
+        if not self.alive:
+            return
+        self.bless_timer = max(self.bless_timer, float(duration))
+        self.bless_damage_bonus = max(self.bless_damage_bonus, int(damage_bonus))
+        self.bless_speed_multiplier = max(self.bless_speed_multiplier, float(speed_multiplier))
+
+    def apply_regen(
+        self,
+        duration: float = 120.0,
+        tick_hp: int = 1,
+        tick_interval: float = 4.0,
+    ) -> None:
+        """Apply a persistent Regen aura (green bars, default 2 minutes)."""
+        if not self.alive:
+            return
+        self.regen_timer = max(self.regen_timer, float(duration))
+        self.regen_tick_hp = max(self.regen_tick_hp, int(tick_hp))
+        self.regen_tick_interval = max(0.5, float(tick_interval))
+
+    def tick_restorative_effects(self, dt: float) -> int:
+        """Tick Heal FX, Bless, and Regen timers; returns HP restored by Regen ticks this frame."""
+        dt = max(0.0, min(dt, 0.05))
+        if self.heal_fx_timer > 0.0:
+            self.heal_fx_timer = max(0.0, self.heal_fx_timer - dt)
+        if not self.alive:
+            self.bless_timer = 0.0
+            self.regen_timer = 0.0
+            self._regen_accum = 0.0
+            return 0
+        if self.bless_timer > 0.0:
+            self.bless_timer = max(0.0, self.bless_timer - dt)
+            if self.bless_timer <= 0.0:
+                self.bless_damage_bonus = 0
+                self.bless_speed_multiplier = 1.0
+        healed = 0
+        if self.regen_timer > 0.0:
+            self.regen_timer = max(0.0, self.regen_timer - dt)
+            self._regen_accum += dt
+            while self._regen_accum >= self.regen_tick_interval and self.regen_timer >= 0.0:
+                self._regen_accum -= self.regen_tick_interval
+                if self.hp < self.max_hp and self.regen_tick_hp > 0:
+                    before = self.hp
+                    self.hp = min(self.max_hp, self.hp + self.regen_tick_hp)
+                    healed += self.hp - before
+            if self.regen_timer <= 0.0:
+                self._regen_accum = 0.0
+                self.regen_tick_hp = 0
+        return healed
 
     def pop_projectiles(self) -> list[MagicProjectile]:
         """Drain any newly fired projectiles queued by this monster during its AI tick."""

@@ -1191,6 +1191,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "enemy": "Hostile Target",
             "allies": "Allied Targets (Others)",
             "self": "Self",
+            "self_or_allies": "Caster or Allied Target",
         }
         target_label = target_labels.get(sp.target_type, "Hostile Target")
 
@@ -1271,18 +1272,22 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(proj_children)
         else:
-            # Buff / aura spell: orbiting rising fury pillars & glowing red-gold embers around the affected target
-            r_rad = 1.24 if is_tall else 0.82
+            # Buff / restorative aura spell: orbiting vertical bars around the showcased model
+            r_rad = 1.24 if is_tall else 0.78
+            bar_w = 0.18 if is_tall else 0.11
+            bar_h = 0.52 if is_tall else 0.38
+            y_base = 0.45 if is_tall else 0.30
+            y_step = 0.58 if is_tall else 0.34
             aura_children = []
             import math as _m
             for i in range(8):
                 ang = i * (_m.pi * 2.0 / 8.0)
                 ax = round(_m.cos(ang) * r_rad, 3)
                 az = round(_m.sin(ang) * r_rad, 3)
-                ay = round(0.45 + (i % 4) * 0.58, 3)
+                ay = round(y_base + (i % 4) * y_step, 3)
                 col = [cr, cg, cb, 0.88] if i % 2 == 0 else [kr, kg, kb, 0.94]
                 aura_children.append(
-                    {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [0.18, 0.52, 0.18], "c": col, "u": True}
+                    {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [bar_w, bar_h, bar_w], "c": col, "u": True}
                 )
             fx_group = {
                 "p": [0, 0, 0],
@@ -1323,9 +1328,13 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "damage_max": int(sp.max_damage),
                 "healing_min": int(sp.healing_min),
                 "healing_max": int(sp.healing_max),
+                "regen_tick_hp": int(sp.regen_tick_hp),
+                "regen_tick_interval": round(float(sp.regen_tick_interval), 1),
                 "damage_bonus": int(sp.damage_bonus),
                 "speed_multiplier": round(float(sp.speed_multiplier), 2),
                 "buff_duration": round(float(sp.buff_duration), 1),
+                "cast_fx_duration": round(float(sp.cast_fx_duration), 1),
+                "persistent_fx": bool(sp.persistent_fx),
                 "cast_range": round(float(sp.cast_range), 1),
                 "cooldown": round(float(sp.cooldown), 2),
                 "projectile_speed": round(float(sp.projectile_speed), 1),

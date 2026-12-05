@@ -2674,10 +2674,16 @@ class TestMesaUrsinaCore(unittest.TestCase):
         )
         self.assertEqual([r.tier for r in SPELL_RANKS], [1, 2, 3, 4])
 
-        # 2. All 3 distinct spells registered in SPELL_CATALOG with rank-scaled power
-        self.assertEqual(
-            set(SPELL_CATALOG.keys()),
-            {"apprentice_magic_bolt", "adept_magic_bolt", "adept_enrage"},
+        # 2. All ranked offensive & restorative spells registered in SPELL_CATALOG
+        self.assertTrue(
+            {
+                "apprentice_magic_bolt",
+                "adept_magic_bolt",
+                "adept_enrage",
+                "apprentice_heal",
+                "apprentice_bless",
+                "apprentice_regen",
+            }.issubset(set(SPELL_CATALOG.keys()))
         )
         app_bolt = SPELL_CATALOG["apprentice_magic_bolt"]
         adept_bolt = SPELL_CATALOG["adept_magic_bolt"]
@@ -2703,7 +2709,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         spells = wiki_data.get("spells", [])
-        self.assertEqual(len(spells), 3)
+        self.assertGreaterEqual(len(spells), 6)
         by_id = {s["id"]: s for s in spells}
         self.assertEqual(by_id["apprentice_magic_bolt"]["showcase_caster"], "Mage")
         self.assertEqual(by_id["adept_magic_bolt"]["showcase_caster"], "Ogre Mage")
@@ -2719,6 +2725,91 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertGreaterEqual(len(fx_tags), 1)
             pnames = [p["name"] for p in s.get("palette", [])]
             self.assertEqual(len(pnames), len(set(pnames)))
+
+    def test_restorative_spells_and_undead_cleric(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.magic import (
+            SPELL_CATALOG,
+            ApprenticeBless,
+            ApprenticeHeal,
+            ApprenticeRegen,
+            RestorativeSpell,
+        )
+        from assets.monsters import MONSTER_TYPES, Skeleton, Undead, UndeadCleric
+
+        # 1. Restorative spells exist in the same taxonomy with self_or_allies targeting
+        heal = SPELL_CATALOG["apprentice_heal"]
+        bless = SPELL_CATALOG["apprentice_bless"]
+        regen = SPELL_CATALOG["apprentice_regen"]
+        for sp, cls in ((heal, ApprenticeHeal), (bless, ApprenticeBless), (regen, ApprenticeRegen)):
+            self.assertIsInstance(sp, cls)
+            self.assertIsInstance(sp, RestorativeSpell)
+            self.assertTrue(sp.is_restorative)
+            self.assertEqual(sp.target_type, "self_or_allies")
+            self.assertEqual(sp.casters, ("undead_cleric",))
+            # Faction casting rules: monsters only heal monsters; NPC explorers never heal monsters; manual player can cast on anyone
+            self.assertTrue(sp.can_cast_on("monster", "monster"))
+            self.assertFalse(sp.can_cast_on("monster", "explorer"))
+            self.assertTrue(sp.can_cast_on("explorer", "explorer"))
+            self.assertFalse(sp.can_cast_on("explorer", "monster"))
+            self.assertTrue(sp.can_cast_on("explorer", "monster", is_manual_player=True))
+
+        self.assertAlmostEqual(bless.buff_duration, 600.0, places=1)
+        self.assertTrue(bless.persistent_fx)
+        self.assertAlmostEqual(regen.buff_duration, 120.0, places=1)
+        self.assertTrue(regen.persistent_fx)
+        self.assertFalse(heal.persistent_fx)
+
+        # 2. Undead Cleric casts Heal (blue bars on caster & target), Regen (2m ticks), and Bless (10m)
+        self.assertIn("undead_cleric", MONSTER_TYPES)
+        cleric = UndeadCleric("test_cleric", 0.0, 0.0, seed=7)
+        self.assertIsInstance(cleric, Undead)
+        ally = Skeleton("test_ally_skel", 2.0, 0.0, seed=8)
+        ally.hp = 1
+        ally.engaged = True
+
+        # Cast 1: Heal mends ally and activates heal_fx_timer on BOTH caster and target
+        casts = cleric.try_cast_restorative(0.04, [cleric, ally])
+        self.assertEqual(len(casts), 1)
+        self.assertIs(casts[0][0], cleric.heal_spell)
+        self.assertIs(casts[0][1], ally)
+        self.assertGreater(ally.hp, 1)
+        self.assertTrue(cleric.is_heal_flashing)
+        self.assertTrue(ally.is_heal_flashing)
+
+        # Cast 2: Regen on injured ally (2 minutes)
+        ally.hp = 3
+        casts2 = cleric.try_cast_restorative(0.04, [cleric, ally])
+        self.assertEqual(len(casts2), 1)
+        self.assertIs(casts2[0][0], cleric.regen_spell)
+        self.assertTrue(ally.is_regenerating)
+        self.assertAlmostEqual(ally.regen_timer, 120.0, places=1)
+        # Tick Regen for 4.1s -> restores +1 HP
+        healed_tick = 0
+        for _ in range(100):
+            healed_tick += ally.tick_restorative_effects(0.05)
+        self.assertGreaterEqual(healed_tick, 1)
+
+        # Cast 3: Bless on unblessed ally (10 minutes)
+        casts3 = cleric.try_cast_restorative(0.04, [cleric, ally])
+        self.assertEqual(len(casts3), 1)
+        self.assertIs(casts3[0][0], cleric.bless_spell)
+        self.assertTrue(ally.is_blessed)
+        self.assertAlmostEqual(ally.bless_timer, 600.0, places=1)
+
+        # 3. Wiki exports Undead Cleric and shows Undead Cleric (caster) for all 3 restorative spells
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        monster_ids = {m["id"] for m in wiki_data.get("monsters", [])}
+        self.assertIn("undead_cleric", monster_ids)
+        by_id = {s["id"]: s for s in wiki_data.get("spells", [])}
+        for sid in ("apprentice_heal", "apprentice_bless", "apprentice_regen"):
+            self.assertIn(sid, by_id)
+            self.assertEqual(by_id[sid]["target_type"], "self_or_allies")
+            self.assertEqual(by_id[sid]["showcase_caster"], "Undead Cleric")
+            fx = next(ch for ch in by_id[sid]["model"]["ch"] if ch.get("fx") == "aura")
+            self.assertEqual(len(fx["ch"]), 8)
 
 
 if __name__ == "__main__":

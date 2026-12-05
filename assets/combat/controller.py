@@ -252,6 +252,8 @@ class CombatController:
                 if (dx_p * dx_p + dz_p * dz_p) > active_r2:
                     continue
             dmg_in = m.update_ai(dt, px, pz, world, player_alive=(self.hp > 0))
+            if m.alive:
+                m.tick_restorative_effects(dt)
             if hasattr(m, "try_cast_ally_buff") and m.alive:
                 buffed_allies = m.try_cast_ally_buff(dt, monsters)
                 for ally in buffed_allies:
@@ -263,6 +265,26 @@ class CombatController:
                             z=ally.z,
                             target_name=ally.name,
                             message=f"{m.name} cast Strength Buff on {ally.name} — ENRAGED!",
+                        )
+                    )
+            if hasattr(m, "try_cast_restorative") and m.alive:
+                restorative_casts = m.try_cast_restorative(dt, monsters)
+                for sp, ally, healed_amt in restorative_casts:
+                    tgt_label = "itself" if ally is m else ally.name
+                    if sp.effect_type == "healing":
+                        msg = f"{m.name} cast {sp.name} on {tgt_label} (+{healed_amt} HP)"
+                    elif sp.effect_type == "regen":
+                        msg = f"{m.name} cast {sp.name} on {tgt_label} (Regen 2m)"
+                    else:
+                        msg = f"{m.name} cast {sp.name} on {tgt_label} (Blessed 10m)"
+                    events.append(
+                        CombatEvent(
+                            kind="buff",
+                            x=ally.x,
+                            y=ally.y + 2.4,
+                            z=ally.z,
+                            target_name=ally.name,
+                            message=msg,
                         )
                     )
             new_bolts = m.pop_projectiles()
