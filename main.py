@@ -15,7 +15,7 @@ from pathlib import Path
 
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, time as utime, window
 
-from world.atmosphere import AtmosphereController
+from world.atmosphere import AtmosphereController, install_fixed_lit_shader
 from ui.catch_book import CatchBookUI
 from assets.combat import CombatController
 from assets.combat.visuals import CombatVisualManager
@@ -126,6 +126,7 @@ class MesaUrsinaApp:
     """Top-level Ursina game coordinator tying together overworld, Tomb zone, explorer, Fishing, Mining, Catch Book, and HUD."""
 
     def __init__(self, args: argparse.Namespace) -> None:
+        install_fixed_lit_shader()
         Text.default_font = "VeraMono.ttf"
         Text.default_resolution = 1080 * Text.size * 2
 
