@@ -51,6 +51,7 @@ CALDERA_CENTER = (-164.0, -158.0)
 DARK_FOREST_CENTER = (-64.0, 194.0)
 CROWNWATCH_CENTER = (128.0, 194.0)
 LIBRARY_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1] + 15.5)
+TEMPLE_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0] - 9.2, CROWNWATCH_CENTER[1] + 0.5)
 
 BIOME_IDS: tuple[str, ...] = (
     "mesa",
@@ -831,6 +832,7 @@ class WorldData:
         self.colliders.append(CircleCollider(cw_x + 5.2, cw_z - 3.5, 0.55))
         self.landmarks.append(Landmark("crownwatch_square", "Crownwatch Market Square", "crownwatch", cw_x, cw_z + 1.0, 7.5))
         self.landmarks.append(Landmark("crownwatch_library", "Crownwatch Library", "crownwatch", cw_x, cw_z + 13.0, 5.5))
+        self.landmarks.append(Landmark("crownwatch_temple", "Crownwatch Temple", "crownwatch", cw_x - 6.8, cw_z + 0.5, 5.0))
         self.landmarks.append(Landmark("crownwatch_forge", "Crownwatch Forge", "crownwatch", cw_x + 8.5, cw_z - 9.5, 5.5))
         self.landmarks.append(Landmark("crownwatch_gate", "Crownwatch West Gate", "crownwatch", cw_x - 21.0, cw_z, 5.5))
 
@@ -1127,6 +1129,15 @@ class WorldData:
     def library_exit_pos(self) -> tuple[float, float, float]:
         lx, lz = LIBRARY_EXTERIOR_CENTER
         return lx, lz - 4.0, 180.0
+
+    def is_near_temple_entrance(self, px: float, pz: float, radius: float = 3.8) -> bool:
+        tx, tz = TEMPLE_EXTERIOR_CENTER
+        dx, dz = px - (tx + 2.6), pz - tz
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def temple_exit_pos(self) -> tuple[float, float, float]:
+        tx, tz = TEMPLE_EXTERIOR_CENTER
+        return tx + 3.6, tz, 90.0
 
     def _rebuild_collider_grid(self) -> None:
         grid: dict[tuple[int, int], list[CircleCollider]] = {}

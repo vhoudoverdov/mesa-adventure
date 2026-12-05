@@ -2191,6 +2191,84 @@ class WorldScene:
                 rot_deg=float(rng.uniform(0.0, 360.0)),
             )
 
+    def _add_crownwatch_temple_exterior(self, cx: float, cz: float) -> None:
+        """Build a limestone sanctuary Temple facing East (+X) with portico columns, blue slate roof & spire."""
+        cy = float(sample_terrain_height(cx, cz))
+        piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz))
+        piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz))
+
+        limestone = (212, 214, 220)
+        limestone_light = (234, 236, 242)
+        stone_trim = (158, 164, 176)
+        stone_base = (122, 128, 140)
+        roof_blue = (44, 78, 142)
+        roof_blue_dark = (34, 60, 114)
+        gold = (224, 186, 78)
+        cross_blue = (42, 108, 224)
+        oak_door = (86, 54, 34)
+        glass_blue = (128, 198, 252)
+        lantern_glow = (206, 234, 255)
+
+        # 1. Stepped limestone foundation plinth & broad East-facing sanctuary steps
+        self._box((0.0, 0.12, 0.0), (5.8, 0.56, 5.4), stone_base, parent=piv)
+        self._box((0.0, 0.44, 0.0), (5.4, 0.14, 5.0), stone_trim, parent=piv)
+        self._box((3.05, 0.22, 0.0), (0.72, 0.32, 3.0), stone_trim, parent=piv)
+        self._box((3.52, 0.08, 0.0), (0.48, 0.18, 3.2), limestone, parent=piv)
+
+        # 2. Main limestone sanctuary nave (x in [-2.4, +1.8], z in [-2.3, +2.3])
+        self._box((-0.30, 1.95, 0.0), (4.2, 2.95, 4.5), limestone, parent=piv)
+        # Corner pilasters & horizontal cornice molding
+        for px in (-2.38, 1.78):
+            for pz in (-2.22, 2.22):
+                self._box((px, 1.95, pz), (0.34, 3.05, 0.34), limestone_light, parent=piv)
+        self._box((0.25, 3.46, 0.0), (5.55, 0.24, 4.95), stone_trim, parent=piv)
+
+        # 3. East Colonnade Portico (4 fluted white limestone columns supporting the front gable!)
+        for pz in (-1.95, -0.78, 0.78, 1.95):
+            self._box((2.58, 0.60, pz), (0.44, 0.22, 0.44), stone_trim, parent=piv)
+            self._box((2.58, 1.96, pz), (0.28, 2.58, 0.28), limestone_light, parent=piv)
+            self._box((2.58, 3.30, pz), (0.46, 0.20, 0.46), stone_trim, parent=piv)
+
+        # Arched Oak Sanctuary Double Doors on East face (x = 1.82) + flanking blue lanterns
+        self._box((1.84, 1.52, 0.0), (0.18, 2.18, 1.56), stone_trim, parent=piv)
+        self._box((1.88, 1.48, 0.0), (0.14, 2.02, 1.32), oak_door, parent=piv)
+        self._box((1.96, 1.48, 0.0), (0.04, 1.98, 0.06), gold, parent=piv)
+        for lz in (-1.18, 1.18):
+            self._box((2.04, 2.18, lz), (0.22, 0.30, 0.22), lantern_glow, parent=piv_u, emissive=True)
+
+        # Tall arched stained-glass windows along North & South nave walls
+        for side_z in (-2.28, 2.28):
+            out = -0.04 if side_z < 0 else 0.04
+            for wx in (-1.35, 0.45):
+                self._box((wx, 2.05, side_z), (0.86, 1.48, 0.12), stone_trim, parent=piv)
+                self._box((wx, 2.05, side_z + out), (0.64, 1.24, 0.08), glass_blue, parent=piv_u, emissive=True)
+
+        # 4. Stepped Royal-Blue Slate Gable Roof + East Pediment with Blue-Cross-on-White Sanctuary Crest
+        roof_tiers = [
+            (3.74, 5.9, 0.36, 5.3, roof_blue_dark),
+            (4.08, 5.8, 0.36, 4.3, roof_blue),
+            (4.42, 5.7, 0.36, 3.2, roof_blue_dark),
+            (4.76, 5.6, 0.34, 2.1, roof_blue),
+            (5.06, 5.5, 0.30, 1.0, roof_blue_dark),
+        ]
+        for ry, rx, rh, rz, rcol in roof_tiers:
+            self._box((0.20, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
+        # Triangular limestone front pediment & crisp Blue Cross on White emblem facing the Square
+        self._box((2.82, 4.02, 0.0), (0.20, 0.72, 3.6), limestone_light, parent=piv)
+        self._box((2.82, 4.54, 0.0), (0.20, 0.56, 2.0), limestone_light, parent=piv)
+        self._box((2.96, 4.18, 0.0), (0.10, 0.78, 0.78), (248, 250, 255), parent=piv)
+        self._box((3.02, 4.18, 0.0), (0.06, 0.54, 0.16), cross_blue, parent=piv)
+        self._box((3.02, 4.18, 0.0), (0.06, 0.16, 0.54), cross_blue, parent=piv)
+
+        # 5. Slender Stone Sanctuary Bell-Spire & Gilded Finial Cross rising above the ridge
+        self._box((0.20, 5.72, 0.0), (1.15, 1.15, 1.15), limestone_light, parent=piv)
+        self._box((0.20, 5.72, 0.0), (1.22, 0.52, 0.52), glass_blue, parent=piv_u, emissive=True)
+        self._box((0.20, 5.72, 0.0), (0.52, 0.52, 1.22), glass_blue, parent=piv_u, emissive=True)
+        self._box((0.20, 6.52, 0.0), (0.86, 0.58, 0.86), roof_blue, parent=piv)
+        self._box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_blue_dark, parent=piv)
+        self._box((0.20, 7.66, 0.0), (0.12, 0.78, 0.12), gold, parent=piv)
+        self._box((0.20, 7.76, 0.0), (0.12, 0.12, 0.52), gold, parent=piv)
+
     def _add_medieval_townhouse(
         self,
         x: float,
@@ -2300,11 +2378,10 @@ class WorldScene:
                     self._box((fx, fy + 0.72, fz_w + 1.75), (0.12, 0.14, 3.5), timber)
                     self._box((fx, fy + 0.36, fz_w + 1.75), (0.12, 0.14, 3.5), timber)
 
-        # 3. Seven varied two-story half-timbered Tudor townhouses + Guildhall
+        # 3. Six varied two-story half-timbered Tudor townhouses + Crownwatch Library & Stone Temple
         houses = (
             (-8.5, -10.0, 90.0, roof_brown, 5.2, 4.4, "red"),
             (8.5, -9.5, -90.0, roof_moss, 5.4, 4.5, "blue"),
-            (-9.2, 0.5, 86.0, roof_slate, 5.6, 4.8, "blue"),
             (9.2, 1.5, -94.0, roof_moss, 5.6, 4.6, "red"),
             (-8.2, 10.5, 92.0, roof_slate, 5.2, 4.4, "red"),
             (8.4, 10.8, -88.0, roof_brown, 5.2, 4.4, "blue"),
@@ -2322,6 +2399,9 @@ class WorldScene:
         self._box((lib_x + 0.24, lib_y + 2.82, lib_z - 0.08), (0.44, 0.36, 0.06), (242, 232, 198))
         self._box((lib_x, lib_y + 2.82, lib_z - 0.09), (0.06, 0.38, 0.06), (212, 172, 62))
         self._box((lib_x, lib_y + 2.30, lib_z - 0.18), (0.32, 0.34, 0.22), (255, 214, 112), emissive=True)
+
+        # Crownwatch Temple: dedicated pale-limestone sanctuary with colonnade portico & spire facing East onto the Square
+        self._add_crownwatch_temple_exterior(cw_x - 9.2, cw_z + 0.5)
 
         # 4. Central Stone Town Fountain & Red/Blue Market Stall
         f_y = float(sample_terrain_height(cw_x, cw_z + 1.0))

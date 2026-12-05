@@ -158,3 +158,30 @@ def make_crownwatch_librarians() -> list[TownsfolkNPC]:
             ),
         ),
     ]
+
+
+def make_crownwatch_temple_cleric() -> TownsfolkNPC:
+    """Build the stationary blue-robed Town Cleric inside Crownwatch Temple."""
+    return TownsfolkNPC(
+        npc_id="cleric_aldric",
+        name="Brother Aldric",
+        title="Town Cleric",
+        role="cleric",
+        zone="temple",
+        x=0.0,
+        y=0.0,
+        z=5.0,
+        facing_deg=180.0,
+        robe_primary_rgb=(42, 86, 174),    # serene royal-blue clerical robe (unarmored)
+        robe_accent_rgb=(236, 240, 250),   # crisp white-silver clerical stole & cuffs
+        hair_rgb=(188, 186, 182),          # warm silver-gray hair
+        hair_style="parted",
+        skin_rgb=(232, 198, 168),
+        held_item="scepter",
+        dialogue_lines=(
+            "Peace be with you, traveler. Ask anytime if you'd like a Blessing for the road ahead.",
+            "Our blue robes honor calm waters and clear skies — no armor is needed in this sanctuary.",
+            "Apprentice's Bless will watch over you for ten full minutes wherever your journey leads.",
+        ),
+        can_cast_restorative=True,
+    )
