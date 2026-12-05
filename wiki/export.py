@@ -1182,8 +1182,22 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for cid in sp.casters
             if cid in monster_by_id
         ]
-        # Showcase caster: first monster that implemented this spell
-        showcase_id = sp.casters[0] if sp.casters else None
+        target_refs = [
+            {"id": tid, "name": monster_by_id[tid]["name"]}
+            for tid in sp.target_monsters
+            if tid in monster_by_id
+        ]
+        target_labels = {
+            "enemy": "Hostile Target",
+            "allies": "Allied Targets (Others)",
+            "self": "Self",
+        }
+        target_label = target_labels.get(sp.target_type, "Hostile Target")
+
+        # For ally-targeting spells (e.g. Enrage/Bloodlust), showcase the affected target monster
+        # AFTER the spell is cast (red-tinted enraged Ogre + fury aura). Otherwise showcase the first caster!
+        is_ally_target = sp.target_type == "allies" and bool(sp.target_monsters)
+        showcase_id = sp.target_monsters[0] if is_ally_target else (sp.casters[0] if sp.casters else None)
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
 
         cr, cg, cb = [c / 255.0 for c in sp.color_rgb]
@@ -1191,47 +1205,84 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
         if base_monster is not None and base_monster.get("model"):
             model_tree = copy.deepcopy(base_monster["model"])
-            # Estimate caster height from ogre vs skeleton
             is_tall = showcase_id in ("ogre_mage", "ogre")
             cast_y = 2.05 if is_tall else 1.28
-            cast_x = 0.62 if is_tall else 0.38
-            cast_z = 0.95 if is_tall else 0.72
+            cast_x = 0.68 if is_tall else 0.36
+            cast_z = 1.10 if is_tall else 0.68
             part_count = int(base_monster.get("part_count", 0))
+            if is_ally_target:
+                # Tint target monster with the enraged crimson glow (matching OgreVisual enraged state!)
+                def _tint_enraged(node: dict[str, Any]) -> None:
+                    c = node.get("c")
+                    if isinstance(c, list) and len(c) >= 3:
+                        node["c"] = [
+                            min(1.0, c[0] * 1.32 + 0.18),
+                            c[1] * 0.62,
+                            c[2] * 0.58,
+                            c[3] if len(c) > 3 else 1.0,
+                        ]
+                    for ch in node.get("ch", ()):
+                        _tint_enraged(ch)
+
+                _tint_enraged(model_tree)
         else:
             model_tree = {"p": [0, 0, 0], "r": [0, 0, 0], "s": [1, 1, 1], "ch": []}
+            is_tall = False
             cast_x, cast_y, cast_z = 0.0, 1.0, 0.5
             part_count = 0
 
         if sp.school == "projectile":
-            bolt_scale = 0.34 if sp.rank.tier >= 2 else 0.25
+            # Scale proportionally to caster size AND spell rank tier so Adept+ visibly dwarfs Apprentice!
+            caster_scale = 1.65 if is_tall else 1.0
+            tier = sp.rank.tier
+            if tier <= 1:
+                # Apprentice: modest compact orb + 2 tiny trailing sparks
+                bolt_s = 0.15 * caster_scale
+                proj_children = [
+                    {"m": "cube", "p": [0, 0, 0], "r": [20, 35, 10], "s": [bolt_s, bolt_s, bolt_s], "c": [cr, cg, cb, 0.86], "u": True},
+                    {"m": "cube", "p": [0, 0, 0], "r": [0, 45, 0], "s": [bolt_s * 0.52, bolt_s * 0.52, bolt_s * 0.52], "c": [kr, kg, kb, 1.0], "u": True},
+                    {"m": "cube", "p": [0, 0.02, -0.24], "r": [10, 20, 0], "s": [bolt_s * 0.40, bolt_s * 0.40, bolt_s * 0.40], "c": [cr, cg, cb, 0.72], "u": True},
+                    {"m": "cube", "p": [-0.03, -0.02, -0.44], "r": [0, 25, 10], "s": [bolt_s * 0.26, bolt_s * 0.26, bolt_s * 0.26], "c": [kr, kg, kb, 0.64], "u": True},
+                ]
+            else:
+                # Adept / Archmage / Wizard: larger radiant plasma core + orbiting energy shards + comet tail
+                bolt_s = (0.28 + (tier - 2) * 0.07) * caster_scale
+                ring_r = bolt_s * 0.85
+                proj_children = [
+                    {"m": "cube", "p": [0, 0, 0], "r": [25, 35, 15], "s": [bolt_s, bolt_s, bolt_s], "c": [cr, cg, cb, 0.90], "u": True},
+                    {"m": "cube", "p": [0, 0, 0], "r": [45, 45, 0], "s": [bolt_s * 0.62, bolt_s * 0.62, bolt_s * 0.62], "c": [kr, kg, kb, 1.0], "u": True},
+                    # 4 orbiting energy shards around the bolt
+                    {"m": "cube", "p": [ring_r, 0, 0], "r": [0, 0, 45], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [kr, kg, kb, 0.88], "u": True},
+                    {"m": "cube", "p": [-ring_r, 0, 0], "r": [0, 0, 45], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [kr, kg, kb, 0.88], "u": True},
+                    {"m": "cube", "p": [0, ring_r, 0], "r": [45, 0, 0], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [cr, cg, cb, 0.86], "u": True},
+                    {"m": "cube", "p": [0, -ring_r, 0], "r": [45, 0, 0], "s": [bolt_s * 0.28, bolt_s * 0.28, bolt_s * 0.55], "c": [cr, cg, cb, 0.86], "u": True},
+                    # Comet trail sparks
+                    {"m": "cube", "p": [0, 0.06, -0.46], "r": [15, 25, 0], "s": [bolt_s * 0.44, bolt_s * 0.44, bolt_s * 0.44], "c": [cr, cg, cb, 0.82], "u": True},
+                    {"m": "cube", "p": [-0.08, -0.06, -0.86], "r": [0, 35, 15], "s": [bolt_s * 0.34, bolt_s * 0.34, bolt_s * 0.34], "c": [kr, kg, kb, 0.76], "u": True},
+                    {"m": "cube", "p": [0.07, 0.08, -1.24], "r": [20, 0, 20], "s": [bolt_s * 0.24, bolt_s * 0.24, bolt_s * 0.24], "c": [cr, cg, cb, 0.68], "u": True},
+                ]
             fx_group = {
                 "p": [cast_x, cast_y, cast_z],
                 "r": [0, 0, 0],
                 "s": [1, 1, 1],
                 "fx": "projectile",
-                "ch": [
-                    {"m": "cube", "p": [0, 0, 0], "r": [25, 35, 15], "s": [bolt_scale, bolt_scale, bolt_scale], "c": [cr, cg, cb, 0.85], "u": True},
-                    {"m": "cube", "p": [0, 0, 0], "r": [0, 45, 0], "s": [bolt_scale * 0.56, bolt_scale * 0.56, bolt_scale * 0.56], "c": [kr, kg, kb, 1.0], "u": True},
-                    {"m": "cube", "p": [0, 0.04, -0.34], "r": [15, 20, 0], "s": [bolt_scale * 0.45, bolt_scale * 0.45, bolt_scale * 0.45], "c": [cr, cg, cb, 0.78], "u": True},
-                    {"m": "cube", "p": [-0.06, -0.05, -0.62], "r": [0, 30, 15], "s": [bolt_scale * 0.32, bolt_scale * 0.32, bolt_scale * 0.32], "c": [kr, kg, kb, 0.72], "u": True},
-                    {"m": "cube", "p": [0.05, 0.06, -0.84], "r": [20, 0, 20], "s": [bolt_scale * 0.24, bolt_scale * 0.24, bolt_scale * 0.24], "c": [cr, cg, cb, 0.65], "u": True},
-                ],
+                "ch": proj_children,
             }
             model_tree.setdefault("ch", []).append(fx_group)
-            part_count += 5
+            part_count += len(proj_children)
         else:
-            # Buff / aura spell: orbiting rising fury rings & glowing embers around caster
-            r_rad = 1.18 if showcase_id in ("ogre_mage", "ogre") else 0.82
+            # Buff / aura spell: orbiting rising fury pillars & glowing red-gold embers around the affected target
+            r_rad = 1.24 if is_tall else 0.82
             aura_children = []
             import math as _m
-            for i in range(6):
-                ang = i * (_m.pi * 2.0 / 6.0)
+            for i in range(8):
+                ang = i * (_m.pi * 2.0 / 8.0)
                 ax = round(_m.cos(ang) * r_rad, 3)
                 az = round(_m.sin(ang) * r_rad, 3)
-                ay = round(0.45 + (i % 3) * 0.62, 3)
-                col = [cr, cg, cb, 0.84] if i % 2 == 0 else [kr, kg, kb, 0.92]
+                ay = round(0.45 + (i % 4) * 0.58, 3)
+                col = [cr, cg, cb, 0.88] if i % 2 == 0 else [kr, kg, kb, 0.94]
                 aura_children.append(
-                    {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 30.0, 1), 0], "s": [0.16, 0.46, 0.16], "c": col, "u": True}
+                    {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 22.5, 1), 0], "s": [0.18, 0.52, 0.18], "c": col, "u": True}
                 )
             fx_group = {
                 "p": [0, 0, 0],
@@ -1245,6 +1296,12 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
         raw_pal = [sp.color_rgb, sp.core_rgb]
         palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
+        showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
+        showcase_badge = (
+            f"Target: Enraged {showcase_name}"
+            if (is_ally_target and showcase_name)
+            else (f"Cast by {showcase_name}" if showcase_name else None)
+        )
 
         spells.append({
             "id": spell_id,
@@ -1254,9 +1311,13 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "rank_tier": sp.rank.tier,
             "school": sp.school,
             "effect_type": sp.effect_type,
+            "target_type": sp.target_type,
+            "target_label": target_label,
             "description": sp.description,
             "casters": caster_refs,
-            "showcase_caster": monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None,
+            "targets": target_refs,
+            "showcase_caster": showcase_name,
+            "showcase_badge": showcase_badge,
             "stats": {
                 "damage_min": int(sp.min_damage),
                 "damage_max": int(sp.max_damage),

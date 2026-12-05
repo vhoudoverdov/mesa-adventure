@@ -1070,8 +1070,8 @@ function selectBiome(id) {
   document.getElementById("detail-description").textContent = b.description;
 
   const tempEl = document.getElementById("detail-temperament");
-  tempEl.className = "temp-pill climate-pill";
-  tempEl.textContent = b.climate;
+  tempEl.className = "temp-pill hidden";
+  tempEl.textContent = "";
 
   // Paint Palette swatches directly below the biome badges
   const paletteSec = document.getElementById("palette-section");
@@ -1275,9 +1275,8 @@ function selectSpell(id) {
   famBadge.className = "badge fam-generic";
   famBadge.textContent = s.rank_label;
 
-  document.getElementById("viewer-parts-badge").textContent = s.showcase_caster
-    ? `Cast by ${s.showcase_caster}`
-    : `${s.part_count} 3D parts`;
+  document.getElementById("viewer-parts-badge").textContent =
+    s.showcase_badge || (s.showcase_caster ? `Cast by ${s.showcase_caster}` : `${s.part_count} 3D parts`);
 
   const detailNameEl = document.getElementById("detail-name");
   detailNameEl.textContent = s.name;
@@ -1329,6 +1328,7 @@ function selectSpell(id) {
   }
   statRows.push({ label: "Cast Range", val: `${st.cast_range} u`, pct: Math.min(100, (st.cast_range / 20) * 100) });
   statRows.push({ label: "Cooldown", val: `${st.cooldown}s`, pct: Math.min(100, (st.cooldown / 10) * 100) });
+  statRows.push({ label: "Targeting", val: s.target_label || "Hostile Target", pct: s.target_type === "allies" ? 100 : 60 });
   statRows.push({ label: "Rank Tier", val: `${s.rank_tier} / 4`, pct: (s.rank_tier / 4) * 100 });
   if (st.max_uses > 0 && s.school === "projectile") {
     statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
@@ -1354,9 +1354,18 @@ function selectSpell(id) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "trait-chip clickable";
-    btn.textContent = `✦ ${c.name}`;
+    btn.textContent = `Caster: ${c.name}`;
     btn.title = `View ${c.name} in Monsters`;
     btn.addEventListener("click", () => selectMonster(c.id));
+    castersEl.appendChild(btn);
+  }
+  for (const t of s.targets || []) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "trait-chip biome clickable";
+    btn.textContent = `Target: ${t.name}`;
+    btn.title = `View affected target ${t.name} in Monsters`;
+    btn.addEventListener("click", () => selectMonster(t.id));
     castersEl.appendChild(btn);
   }
 }
