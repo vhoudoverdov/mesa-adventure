@@ -25,6 +25,10 @@ class ActiveBuffBarUI:
     def __init__(self) -> None:
         self.root = Entity(parent=camera.ui)
         self._slots: list[dict[str, Entity]] = []
+        self._slot_effects: list[ActiveSpellEffect | None] = [None] * self._MAX_SLOTS
+        self._last_anchor_x: float = 0.0
+        self._last_anchor_y: float = -0.376
+        self._last_tip_text: str = ""
 
         for _ in range(self._MAX_SLOTS):
             slot_root = Entity(parent=self.root, enabled=False)
@@ -71,6 +75,60 @@ class ActiveBuffBarUI:
                 "timer_txt": timer_txt,
             })
 
+        # Compact hover tooltip above the hovered buff/debuff icon
+        self._tip_root = Entity(parent=self.root, enabled=False)
+        self._tip_bg = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0, -0.04), scale=(0.30, 0.026), color=color.rgba32(12, 16, 28, 232)),
+            48,
+        )
+        self._tip_txt = _ui_layer(
+            Text(
+                parent=self._tip_root,
+                text="",
+                origin=(0, 0),
+                position=(0.0, 0.0, -0.06),
+                scale=0.52,
+                color=color.rgb32(236, 244, 255),
+                use_tags=False,
+            ),
+            49,
+        )
+
+    def _slot_index_at_pointer(self) -> int:
+        if not self.root.enabled:
+            return -1
+        mx, my = float(mouse.x), float(mouse.y)
+        for i, slot in enumerate(self._slots):
+            eff = self._slot_effects[i]
+            if eff is None or not slot["root"].enabled:
+                continue
+            sx, sy = float(slot["root"].x), float(slot["root"].y)
+            if abs(mx - sx) <= 0.032 and (sy - 0.052) <= my <= (sy + 0.032):
+                return i
+        return -1
+
+    def spell_at_pointer(self) -> ActiveSpellEffect | None:
+        idx = self._slot_index_at_pointer()
+        return self._slot_effects[idx] if idx >= 0 else None
+
+    def is_pointer_over(self) -> bool:
+        return self._slot_index_at_pointer() >= 0
+
+    def handle_right_click(self, effects: PlayerEffectManager) -> tuple[bool, ActiveSpellEffect | None]:
+        """Right-click a buff icon to dismiss it immediately. Debuffs cannot be cancelled this way."""
+        eff = self.spell_at_pointer()
+        if eff is None:
+            return False, None
+        cancelled = effects.cancel_buff(eff.spell_id)
+        if cancelled is not None:
+            self.update(
+                effects,
+                show_hud=self.root.enabled,
+                anchor_x=self._last_anchor_x,
+                anchor_y=self._last_anchor_y,
+            )
+        return True, cancelled
+
     def update(
         self,
         effects: PlayerEffectManager,
@@ -78,40 +136,82 @@ class ActiveBuffBarUI:
         anchor_x: float = 0.0,
         anchor_y: float = -0.376,
     ) -> None:
+        self._last_anchor_x = anchor_x
+        self._last_anchor_y = anchor_y
         if not show_hud:
             self.root.enabled = False
+            self._tip_root.enabled = False
+            for i in range(self._MAX_SLOTS):
+                self._slot_effects[i] = None
             return
         active = effects.active_list()[: self._MAX_SLOTS]
         self.root.enabled = bool(active)
         if not active:
+            self._tip_root.enabled = False
+            for i in range(self._MAX_SLOTS):
+                self._slot_effects[i] = None
+                self._slots[i]["root"].enabled = False
             return
         n = len(active)
         spacing = 0.072
         start_x = anchor_x - 0.5 * (n - 1) * spacing
         base_y = anchor_y
+        hovered_idx = -1
+        mx, my = float(mouse.x), float(mouse.y)
         for i, slot in enumerate(self._slots):
             if i < n:
                 eff: ActiveSpellEffect = active[i]
+                self._slot_effects[i] = eff
+                sx = start_x + i * spacing
                 slot["root"].enabled = True
-                slot["root"].position = (start_x + i * spacing, base_y, 0.0)
-                if eff.icon_style == "blue_cross":
+                slot["root"].position = (sx, base_y, 0.0)
+                is_hov = abs(mx - sx) <= 0.032 and (base_y - 0.052) <= my <= (base_y + 0.032)
+                if is_hov:
+                    hovered_idx = i
+                if eff.is_debuff:
+                    slot["bg"].color = color.rgb32(255, 236, 236)
+                    slot["cross_v"].color = color.rgb32(204, 42, 42)
+                    slot["cross_h"].color = color.rgb32(204, 42, 42)
+                    slot["border"].color = color.rgb32(198, 46, 46)
+                elif eff.icon_style == "blue_cross":
                     slot["bg"].color = color.rgb32(248, 250, 255)
                     slot["cross_v"].color = color.rgb32(42, 108, 224)
                     slot["cross_h"].color = color.rgb32(42, 108, 224)
-                    slot["border"].color = color.rgb32(46, 86, 168)
+                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(46, 86, 168)
                 elif eff.icon_style == "green_cross":
                     slot["bg"].color = color.rgb32(244, 255, 246)
                     slot["cross_v"].color = color.rgb32(48, 178, 86)
                     slot["cross_h"].color = color.rgb32(48, 178, 86)
-                    slot["border"].color = color.rgb32(36, 124, 62)
+                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(36, 124, 62)
                 else:
                     slot["bg"].color = color.rgb32(255, 242, 238)
                     slot["cross_v"].color = color.rgb32(218, 62, 46)
                     slot["cross_h"].color = color.rgb32(218, 62, 46)
-                    slot["border"].color = color.rgb32(142, 38, 32)
+                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(142, 38, 32)
                 slot["timer_txt"].text = eff.format_remaining()
             else:
+                self._slot_effects[i] = None
                 slot["root"].enabled = False
+
+        if hovered_idx >= 0:
+            heff = self._slot_effects[hovered_idx]
+            if heff is not None:
+                tip = f"{heff.name} (Right-click to remove)" if heff.can_cancel_by_click else f"{heff.name} (Cannot remove)"
+                if self._last_tip_text != tip:
+                    self._last_tip_text = tip
+                    self._tip_txt.text = tip
+                    self._tip_bg.scale_x = max(0.22, min(0.56, len(tip) * 0.0092 + 0.032))
+                hx = float(self._slots[hovered_idx]["root"].x)
+                hy = base_y + 0.052
+                half_sw = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+                half_tip = float(self._tip_bg.scale_x) * 0.5
+                hx = max(-half_sw + half_tip + 0.012, min(half_sw - half_tip - 0.012, hx))
+                self._tip_root.position = (hx, hy, 0.0)
+                self._tip_root.enabled = True
+            else:
+                self._tip_root.enabled = False
+        else:
+            self._tip_root.enabled = False
 
 
 class PlayerHealthBarUI:
@@ -282,6 +382,7 @@ class PlayerSpellAuraVisual:
         active = effects.active_list()
         if not visible or not active:
             self.root.enabled = False
+            self._last_spell_id = ""
             return
         eff = active[0]
         self.root.enabled = True

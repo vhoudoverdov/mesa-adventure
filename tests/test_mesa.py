@@ -2965,10 +2965,36 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(mgr.dispel("apprentice_bless"))
         self.assertFalse(mgr.has("apprentice_bless"))
 
-        # Regen ticks HP cleanly
-        mgr.apply_spell(ApprenticeRegen(), caster_name=cleric.name)
+        # Regen ticks HP cleanly, and right-click buff cancellation removes buffs (never debuffs)
+        regen_eff = mgr.apply_spell(ApprenticeRegen(), caster_name=cleric.name)
+        self.assertFalse(regen_eff.is_debuff)
+        self.assertTrue(regen_eff.can_cancel_by_click)
         total_regen = sum(mgr.tick(0.25)[0] for _ in range(18))
         self.assertGreaterEqual(total_regen, 1)
+        cancelled = mgr.cancel_buff("apprentice_regen")
+        self.assertIsNotNone(cancelled)
+        self.assertEqual(cancelled.spell_id, "apprentice_regen")
+        self.assertFalse(mgr.has("apprentice_regen"))
+
+        # Debuffs cannot be cancelled by right-clicking their icon
+        debuff_eff = mgr.apply_spell(bless, caster_name="Hexer", is_debuff=True)
+        self.assertTrue(debuff_eff.is_debuff)
+        self.assertFalse(debuff_eff.can_cancel_by_click)
+        self.assertIsNone(mgr.cancel_buff("apprentice_bless"))
+        self.assertTrue(mgr.has("apprentice_bless"))
+
+        # 4. PlayerProfile persists moved HUD positions cleanly (and ignores malformed entries)
+        prof = PlayerProfile()
+        prof.hud_positions["health_bar"] = (0.42, -0.38)
+        prof.hud_positions["chat"] = (-0.52, -0.22)
+        prof.hud_positions["overworld_minimap"] = (0.15, -0.05)
+        raw = prof.to_dict()
+        raw["hud_positions"]["bad_entry"] = "not_a_pair"
+        restored = PlayerProfile.from_dict(raw)
+        self.assertEqual(restored.hud_positions["health_bar"], (0.42, -0.38))
+        self.assertEqual(restored.hud_positions["chat"], (-0.52, -0.22))
+        self.assertEqual(restored.hud_positions["overworld_minimap"], (0.15, -0.05))
+        self.assertNotIn("bad_entry", restored.hud_positions)
 
 
 if __name__ == "__main__":

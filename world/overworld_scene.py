@@ -2206,8 +2206,73 @@ class WorldScene:
         gold = (224, 186, 78)
         cross_blue = (42, 108, 224)
         oak_door = (86, 54, 34)
-        glass_blue = (128, 198, 252)
         lantern_glow = (206, 234, 255)
+        lead = (30, 34, 44)
+        sg_sapphire = (48, 124, 240)
+        sg_gold = (248, 198, 66)
+        sg_ruby = (224, 56, 78)
+        sg_emerald = (58, 196, 102)
+        sg_amber = (244, 146, 52)
+        sg_amethyst = (164, 78, 224)
+
+        def _add_exterior_stained_window(
+            wx: float,
+            wy: float,
+            wz: float,
+            axis: str,
+            out_sign: float,
+            win_w: float,
+            win_h: float,
+            grid: list[list[tuple[int, int, int] | None]],
+        ) -> None:
+            """Simplified exterior stained-glass lancet/arch: limestone frame, dark lead backing & jewel mosaic."""
+            rows = len(grid)
+            cols = len(grid[0])
+            frame_w = win_w + 0.20
+            frame_h = win_h + 0.20
+            step_w = win_w * 0.68
+            if axis == "z":
+                # Limestone surround + stepped arch cap
+                self._box((wx, wy, wz), (frame_w, frame_h, 0.12), stone_trim, parent=piv)
+                self._box((wx, wy + frame_h * 0.5 + 0.08, wz), (step_w, 0.18, 0.12), stone_trim, parent=piv)
+                # Dark lead backing plate (shows through gaps between panes as lead cames)
+                self._box((wx, wy, wz + out_sign * 0.04), (win_w, win_h, 0.07), lead, parent=piv)
+            else:
+                self._box((wx, wy, wz), (0.12, frame_h, frame_w), stone_trim, parent=piv)
+                self._box((wx, wy + frame_h * 0.5 + 0.08, wz), (0.12, 0.18, step_w), stone_trim, parent=piv)
+                self._box((wx + out_sign * 0.04, wy, wz), (0.07, win_h, win_w), lead, parent=piv)
+
+            pad = 0.04
+            inner_w = win_w - pad * 2.0
+            inner_h = win_h - pad * 2.0
+            cell_w = inner_w / cols
+            cell_h = inner_h / rows
+            gap = 0.032
+            pane_w = max(0.04, cell_w - gap)
+            pane_h = max(0.04, cell_h - gap)
+            for r_idx, row in enumerate(grid):
+                # Row 0 is top of window, last row is bottom
+                py = wy + inner_h * 0.5 - (r_idx + 0.5) * cell_h
+                for c_idx, col_rgb in enumerate(row):
+                    if col_rgb is None:
+                        continue
+                    pu = -inner_w * 0.5 + (c_idx + 0.5) * cell_w
+                    if axis == "z":
+                        self._box(
+                            (wx + pu, py, wz + out_sign * 0.068),
+                            (pane_w, pane_h, 0.04),
+                            col_rgb,
+                            parent=piv_u,
+                            emissive=True,
+                        )
+                    else:
+                        self._box(
+                            (wx + out_sign * 0.068, py, wz + pu),
+                            (0.04, pane_h, pane_w),
+                            col_rgb,
+                            parent=piv_u,
+                            emissive=True,
+                        )
 
         # 1. Stepped limestone foundation plinth & broad East-facing sanctuary steps
         self._box((0.0, 0.12, 0.0), (5.8, 0.56, 5.4), stone_base, parent=piv)
@@ -2237,11 +2302,32 @@ class WorldScene:
             self._box((2.04, 2.18, lz), (0.22, 0.30, 0.22), lantern_glow, parent=piv_u, emissive=True)
 
         # Tall arched stained-glass windows along North & South nave walls
+        lancet_emerald = [
+            [sg_gold, sg_amber, sg_gold],
+            [sg_gold, sg_emerald, sg_gold],
+            [sg_amber, sg_emerald, sg_amber],
+            [sg_gold, sg_ruby, sg_gold],
+        ]
+        lancet_rose = [
+            [sg_sapphire, sg_gold, sg_sapphire],
+            [sg_ruby, sg_amber, sg_ruby],
+            [sg_amethyst, sg_emerald, sg_amethyst],
+            [sg_sapphire, sg_ruby, sg_sapphire],
+        ]
         for side_z in (-2.28, 2.28):
-            out = -0.04 if side_z < 0 else 0.04
-            for wx in (-1.35, 0.45):
-                self._box((wx, 2.05, side_z), (0.86, 1.48, 0.12), stone_trim, parent=piv)
-                self._box((wx, 2.05, side_z + out), (0.64, 1.24, 0.08), glass_blue, parent=piv_u, emissive=True)
+            out_sign = -1.0 if side_z < 0 else 1.0
+            _add_exterior_stained_window(-1.35, 2.02, side_z, "z", out_sign, 0.72, 1.32, lancet_emerald)
+            _add_exterior_stained_window(0.45, 2.02, side_z, "z", out_sign, 0.72, 1.32, lancet_rose)
+
+        # Grand stained-glass sanctuary window on West back wall (mirrors interior altar mosaic)
+        grand_west_grid = [
+            [sg_sapphire, sg_sapphire, sg_gold, sg_sapphire, sg_sapphire],
+            [sg_sapphire, sg_ruby, sg_amber, sg_ruby, sg_sapphire],
+            [sg_sapphire, sg_amber, sg_gold, sg_amber, sg_sapphire],
+            [sg_sapphire, sg_amethyst, sg_ruby, sg_emerald, sg_sapphire],
+            [sg_sapphire, sg_emerald, sg_sapphire, sg_amethyst, sg_sapphire],
+        ]
+        _add_exterior_stained_window(-2.40, 2.04, 0.0, "x", -1.0, 1.48, 1.56, grand_west_grid)
 
         # 4. Stepped Royal-Blue Slate Gable Roof + East Pediment with Blue-Cross-on-White Sanctuary Crest
         roof_tiers = [
@@ -2262,8 +2348,20 @@ class WorldScene:
 
         # 5. Slender Stone Sanctuary Bell-Spire & Gilded Finial Cross rising above the ridge
         self._box((0.20, 5.72, 0.0), (1.15, 1.15, 1.15), limestone_light, parent=piv)
-        self._box((0.20, 5.72, 0.0), (1.22, 0.52, 0.52), glass_blue, parent=piv_u, emissive=True)
-        self._box((0.20, 5.72, 0.0), (0.52, 0.52, 1.22), glass_blue, parent=piv_u, emissive=True)
+        # Compact 2x2 stained-glass belfry windows on all four spire faces
+        self._box((0.20, 5.72, 0.0), (1.20, 0.56, 0.56), lead, parent=piv)
+        self._box((0.20, 5.72, 0.0), (0.56, 0.56, 1.20), lead, parent=piv)
+        spire_quads = (
+            (-0.13, 0.13, sg_sapphire),
+            (0.13, 0.13, sg_gold),
+            (-0.13, -0.13, sg_ruby),
+            (0.13, -0.13, sg_emerald),
+        )
+        for u_off, v_off, q_rgb in spire_quads:
+            for face_x in (0.20 - 0.60, 0.20 + 0.60):
+                self._box((face_x, 5.72 + v_off, u_off), (0.04, 0.21, 0.21), q_rgb, parent=piv_u, emissive=True)
+            for face_z in (-0.60, 0.60):
+                self._box((0.20 + u_off, 5.72 + v_off, face_z), (0.21, 0.21, 0.04), q_rgb, parent=piv_u, emissive=True)
         self._box((0.20, 6.52, 0.0), (0.86, 0.58, 0.86), roof_blue, parent=piv)
         self._box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_blue_dark, parent=piv)
         self._box((0.20, 7.66, 0.0), (0.12, 0.78, 0.12), gold, parent=piv)

@@ -257,7 +257,9 @@ class MesaUrsinaApp:
         # 5. Crisp native Ursina HUD (camera.ui)
         self._hud_refresh_accum: float = 0.0
         self._hint_refresh_accum: float = 0.0
+        self._hud_pos_check_accum: float = 0.0
         self._build_hud()
+        self._restore_hud_positions()
 
         if getattr(args, "tavern", False):
             self.enter_tavern()
@@ -429,7 +431,61 @@ class MesaUrsinaApp:
         self.fast_travel_root.enabled = False
         self.fast_travel(biome_key)
 
+    def _restore_hud_positions(self) -> None:
+        """Apply any saved draggable HUD pane coordinates from the player profile."""
+        pos = self.profile.hud_positions
+        if not pos:
+            return
+        if "overworld_minimap" in pos:
+            ox, oy = pos["overworld_minimap"]
+            self.overworld_minimap.root.x = ox
+            self.overworld_minimap.root.y = oy
+        if "tomb_minimap" in pos:
+            tx, ty = pos["tomb_minimap"]
+            self.tomb_minimap.root.x = tx
+            self.tomb_minimap.root.y = ty
+        if "chat" in pos:
+            cx, cy = pos["chat"]
+            self.mmo_vis._compact_pos = self.mmo_vis._clamp_chat_pos(cx, cy)
+            self.mmo_vis._custom_pos_set = True
+            self.mmo_vis._apply_chat_layout()
+        if "inventory" in pos:
+            ix, iy = pos["inventory"]
+            nx, ny = self.inventory_ui._clamp_panel_pos(ix, iy)
+            self.inventory_ui.root.x = nx
+            self.inventory_ui.root.y = ny
+        if "health_bar" in pos:
+            hx, hy = pos["health_bar"]
+            self.health_bar_ui.root.x = hx
+            self.health_bar_ui.root.y = hy
+
+    def _capture_hud_positions(self) -> bool:
+        """Snapshot moved HUD pane positions into `profile.hud_positions`; returns True if any changed."""
+        if not hasattr(self, "health_bar_ui"):
+            return False
+        current: dict[str, tuple[float, float]] = {
+            "overworld_minimap": (round(float(self.overworld_minimap.root.x), 3), round(float(self.overworld_minimap.root.y), 3)),
+            "tomb_minimap": (round(float(self.tomb_minimap.root.x), 3), round(float(self.tomb_minimap.root.y), 3)),
+            "inventory": (round(float(self.inventory_ui.root.x), 3), round(float(self.inventory_ui.root.y), 3)),
+            "health_bar": (round(float(self.health_bar_ui.root.x), 3), round(float(self.health_bar_ui.root.y), 3)),
+        }
+        if self.mmo_vis._custom_pos_set:
+            current["chat"] = (round(float(self.mmo_vis._compact_pos[0]), 3), round(float(self.mmo_vis._compact_pos[1]), 3))
+        changed = False
+        for k, xy in current.items():
+            prev = self.profile.hud_positions.get(k)
+            if prev is None:
+                # Only persist non-zero/non-default positions unless already tracked
+                if k == "chat" or (k == "health_bar" and (abs(xy[0]) > 0.002 or abs(xy[1] - (-0.452)) > 0.002)) or (k in ("overworld_minimap", "tomb_minimap", "inventory") and (abs(xy[0]) > 0.002 or abs(xy[1]) > 0.002)):
+                    self.profile.hud_positions[k] = xy
+                    changed = True
+            elif abs(prev[0] - xy[0]) > 0.002 or abs(prev[1] - xy[1]) > 0.002:
+                self.profile.hud_positions[k] = xy
+                changed = True
+        return changed
+
     def persist(self) -> None:
+        self._capture_hud_positions()
         save_profile(self.profile, self.save_path)
 
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
@@ -1581,9 +1637,23 @@ class MesaUrsinaApp:
             self.toggle_inventory()
             return
 
-        if key == "right mouse down" and self.inventory_ui.is_open:
-            self.inventory_ui.handle_right_click()
-            return
+        if key == "right mouse down":
+            handled_buff, cancelled_buff = self.buff_bar_ui.handle_right_click(self.player_effects)
+            if handled_buff:
+                if cancelled_buff is not None:
+                    self.player_aura_vis.update(
+                        self.player_effects,
+                        self.player.x,
+                        self.player.y,
+                        self.player.z,
+                        self.elapsed,
+                        visible=(not self.catch_book.is_open and not self.full_map.is_open),
+                    )
+                    self.set_toast(f"Removed {cancelled_buff.name}.", 2.0)
+                return
+            if self.inventory_ui.is_open:
+                self.inventory_ui.handle_right_click()
+                return
 
         if self.show_help:
             return
@@ -1605,6 +1675,7 @@ class MesaUrsinaApp:
                 or self.overworld_minimap.is_pointer_over()
                 or self.tomb_minimap.is_pointer_over()
                 or self.health_bar_ui.is_pointer_over()
+                or self.buff_bar_ui.is_pointer_over()
             ):
                 return
             self._handle_attack_button()
@@ -2187,6 +2258,13 @@ class MesaUrsinaApp:
                     self.combat.max_hp,
                     rested=(self.elapsed < self.well_rested_until),
                 )
+
+            # Sporadic (every 3s) check to persist moved HUD panes only when actually relocated
+            self._hud_pos_check_accum += dt
+            if self._hud_pos_check_accum >= 3.0:
+                self._hud_pos_check_accum = 0.0
+                if self._capture_hud_positions():
+                    self.persist()
 
             if self.full_map.is_open:
                 self.full_map.update_status(self._status_line)

@@ -16,6 +16,7 @@ class ActiveSpellEffect:
     remaining_s: float
     duration_s: float
     dispellable: bool = True
+    is_debuff: bool = False
     damage_bonus: int = 0
     speed_multiplier: float = 1.0
     regen_tick_hp: int = 0
@@ -25,6 +26,11 @@ class ActiveSpellEffect:
     core_rgb: tuple[int, int, int] = (226, 246, 255)
     icon_style: str = "blue_cross"  # "blue_cross" | "green_cross" | "red_orb"
     caster_name: str = ""
+
+    @property
+    def can_cancel_by_click(self) -> bool:
+        """True if the player can dismiss this effect by right-clicking its HUD icon (buffs only, never debuffs)."""
+        return (not self.is_debuff) and self.dispellable
 
     def format_remaining(self) -> str:
         secs = max(0, int(round(self.remaining_s)))
@@ -47,9 +53,18 @@ class PlayerEffectManager:
     def __init__(self) -> None:
         self.active: dict[str, ActiveSpellEffect] = {}
 
-    def apply_spell(self, spell: MagicAttack, caster_name: str = "") -> ActiveSpellEffect:
+    def apply_spell(
+        self,
+        spell: MagicAttack,
+        caster_name: str = "",
+        is_debuff: bool | None = None,
+    ) -> ActiveSpellEffect:
         """Apply or refresh an active spell effect on the player."""
         dur = float(spell.buff_duration if spell.buff_duration > 0.0 else spell.cast_fx_duration)
+        if is_debuff is None:
+            inferred_debuff = (spell.effect_type == "debuff") or (not getattr(spell, "is_beneficial", True))
+        else:
+            inferred_debuff = bool(is_debuff)
         eff = ActiveSpellEffect(
             spell_id=spell.id,
             name=spell.name,
@@ -57,6 +72,7 @@ class PlayerEffectManager:
             remaining_s=dur,
             duration_s=dur,
             dispellable=True,
+            is_debuff=inferred_debuff,
             damage_bonus=int(spell.damage_bonus),
             speed_multiplier=float(spell.speed_multiplier),
             regen_tick_hp=int(spell.regen_tick_hp),
@@ -67,6 +83,14 @@ class PlayerEffectManager:
             caster_name=caster_name,
         )
         self.active[spell.id] = eff
+        return eff
+
+    def cancel_buff(self, spell_id: str) -> ActiveSpellEffect | None:
+        """Player-initiated right-click cancellation of a buff icon. Never removes debuffs."""
+        eff = self.active.get(spell_id)
+        if eff is None or not eff.can_cancel_by_click:
+            return None
+        del self.active[spell_id]
         return eff
 
     def dispel(self, spell_id: str) -> bool:
