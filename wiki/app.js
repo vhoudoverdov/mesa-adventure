@@ -971,15 +971,25 @@ function selectMonster(id) {
         <span class="stat-val">-${sh.block_reduction} DMG</span>
       </div>`);
   }
-  if (m.equipment?.spell) {
-    const sp = m.equipment.spell;
+  const monsterSpells = m.equipment?.spells || (m.equipment?.spell ? [m.equipment.spell] : []);
+  for (const sp of monsterSpells) {
+    let badgeVal = "";
+    if (sp.effect_type === "buff") {
+      badgeVal = sp.buff_duration ? `${sp.buff_duration}s BUFF` : "BUFF";
+    } else if (sp.effect_type === "healing") {
+      badgeVal = `+${sp.healing_min || 1}–${sp.healing_max || 1} HP`;
+    } else if (sp.effect_type === "regen") {
+      badgeVal = sp.buff_duration ? `${sp.buff_duration}s REGEN` : "REGEN";
+    } else {
+      badgeVal = `${sp.min_damage === sp.max_damage ? sp.max_damage : `${sp.min_damage}–${sp.max_damage}`} DMG`;
+    }
     equipRows.push(`
       <div class="equip-item">
         <div>
           <div class="equip-name">✨ ${sp.name}</div>
           <div class="equip-sub">Range ${sp.cast_range}u · ${sp.cooldown}s CD${sp.max_charges ? ` · ${sp.max_charges} charges` : ""}</div>
         </div>
-        <span class="stat-val">${sp.min_damage === sp.max_damage ? sp.max_damage : `${sp.min_damage}–${sp.max_damage}`} DMG</span>
+        <span class="stat-val">${badgeVal}</span>
       </div>`);
   }
   equipList.innerHTML = equipRows.join("");
@@ -1080,12 +1090,14 @@ function selectBiome(id) {
   paletteEl.innerHTML = renderSwatches(biomePalette);
   paletteSec.classList.toggle("hidden", biomePalette.length === 0);
 
-  // Landmarks
+  // Landmarks (enterable tombs/dungeons & buildings only)
   const lmEl = document.getElementById("biome-landmarks");
   const landmarks = b.landmarks || [];
   lmEl.innerHTML = landmarks.length
-    ? landmarks.map((l) => `<span class="trait-chip">📍 ${l.name}</span>`).join("")
-    : `<span class="trait-chip">Open wilderness</span>`;
+    ? landmarks
+        .map((l) => `<span class="trait-chip">${l.kind === "tomb" ? "⚔️" : "🏛️"} ${l.name}</span>`)
+        .join("")
+    : `<span class="trait-chip">No enterable landmarks</span>`;
 
   // Native Monsters (clickable -> jumps to Monsters tab!)
   const monEl = document.getElementById("biome-monsters");

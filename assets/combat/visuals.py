@@ -562,16 +562,32 @@ class CombatVisualManager:
                 c1, c2 = color.rgba32(136, 212, 255, 214), color.rgba32(226, 246, 255, 232)
             for i, bar in enumerate(bars):
                 bar.color = c1 if i % 2 == 0 else c2
+                if mode == "heal":
+                    # Tall radiant bars paired with bright tumbling square sparks
+                    bar.scale = (0.09, 0.38, 0.09) if i % 2 == 0 else (0.16, 0.16, 0.16)
+                    bar.rotation = (0.0, 0.0, 0.0)
+                elif mode == "regen":
+                    # Floating flat emerald squares paired with slender rising shards
+                    bar.scale = (0.17, 0.17, 0.06) if i % 2 == 0 else (0.08, 0.26, 0.08)
+                    bar.rotation = (0.0, 0.0, 45.0 if i % 2 == 0 else 0.0)
+                else:  # bless: vertical celestial bars & diamond-rotated squares
+                    bar.scale = (0.09, 0.35, 0.09) if i % 2 == 0 else (0.15, 0.15, 0.15)
+                    bar.rotation = (0.0, 0.0, 0.0 if i % 2 == 0 else 45.0)
 
         rad = max(0.76, float(getattr(m, "collision_radius", 0.42)) + 0.36)
-        spin = time_s * (3.2 if mode == "heal" else 1.8)
+        spin = time_s * (3.2 if mode == "heal" else (1.55 if mode == "regen" else 1.85))
         for i, bar in enumerate(bars):
             _set_enabled(bar, True)
             ang = spin + i * (2.0 * math.pi / len(bars))
-            by = 0.42 + ((time_s * 0.9 + i * 0.31) % 1.25)
+            by = 0.42 + ((time_s * (1.15 if mode == "heal" else 0.85) + i * 0.31) % 1.25)
             bar.position = (
                 m.x + math.cos(ang) * rad,
                 m.y + by,
                 m.z + math.sin(ang) * rad,
             )
             bar.rotation_y = math.degrees(ang)
+            if mode == "regen" and i % 2 == 0:
+                bar.rotation_z = 45.0 + time_s * 55.0
+            elif i % 2 == 1:
+                bar.rotation_x = 30.0 + time_s * 75.0
+                bar.rotation_z = 45.0 + time_s * 50.0

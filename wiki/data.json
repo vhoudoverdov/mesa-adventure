@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-05T17:27:14Z",
+  "generated_at": "2026-12-05T21:47:25Z",
   "summary": {
     "total_monsters": 28,
     "total_biomes": 13,
@@ -1990,13 +1990,33 @@
       },
       "equipment": {
         "spell": {
+          "id": "apprentice_magic_bolt",
           "name": "Apprentice's Magic Bolt",
+          "effect_type": "damage",
           "min_damage": 1,
           "max_damage": 1,
           "cast_range": 12.5,
           "cooldown": 1.95,
-          "max_charges": 0
-        }
+          "max_charges": 0,
+          "buff_duration": 0.0,
+          "healing_min": 0,
+          "healing_max": 0
+        },
+        "spells": [
+          {
+            "id": "apprentice_magic_bolt",
+            "name": "Apprentice's Magic Bolt",
+            "effect_type": "damage",
+            "min_damage": 1,
+            "max_damage": 1,
+            "cast_range": 12.5,
+            "cooldown": 1.95,
+            "max_charges": 0,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          }
+        ]
       },
       "palette": [
         {
@@ -3255,7 +3275,49 @@
         "attack_cooldown": 1.5,
         "collision_radius": 0.42
       },
-      "equipment": {},
+      "equipment": {
+        "spells": [
+          {
+            "id": "apprentice_heal",
+            "name": "Apprentice's Heal",
+            "effect_type": "healing",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 6.0,
+            "max_charges": 0,
+            "buff_duration": 0.0,
+            "healing_min": 4,
+            "healing_max": 6
+          },
+          {
+            "id": "apprentice_bless",
+            "name": "Apprentice's Bless",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 12.0,
+            "max_charges": 0,
+            "buff_duration": 600.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_regen",
+            "name": "Apprentice's Regen",
+            "effect_type": "regen",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 10.0,
+            "max_charges": 0,
+            "buff_duration": 120.0,
+            "healing_min": 1,
+            "healing_max": 1
+          }
+        ]
+      },
       "palette": [
         {
           "name": "Granite Grey",
@@ -10044,13 +10106,33 @@
       },
       "equipment": {
         "spell": {
+          "id": "spore_bolt",
           "name": "Spore Bolt",
+          "effect_type": "damage",
           "min_damage": 1,
           "max_damage": 1,
           "cast_range": 12.5,
           "cooldown": 1.95,
-          "max_charges": 0
-        }
+          "max_charges": 0,
+          "buff_duration": 0.0,
+          "healing_min": 0,
+          "healing_max": 0
+        },
+        "spells": [
+          {
+            "id": "spore_bolt",
+            "name": "Spore Bolt",
+            "effect_type": "damage",
+            "min_damage": 1,
+            "max_damage": 1,
+            "cast_range": 12.5,
+            "cooldown": 1.95,
+            "max_charges": 0,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          }
+        ]
       },
       "palette": [
         {
@@ -14855,13 +14937,46 @@
       },
       "equipment": {
         "spell": {
+          "id": "adept_magic_bolt",
           "name": "Adept's Magic Bolt",
+          "effect_type": "damage",
           "min_damage": 2,
           "max_damage": 3,
           "cast_range": 14.0,
           "cooldown": 1.85,
-          "max_charges": 0
-        }
+          "max_charges": 0,
+          "buff_duration": 0.0,
+          "healing_min": 0,
+          "healing_max": 0
+        },
+        "spells": [
+          {
+            "id": "adept_magic_bolt",
+            "name": "Adept's Magic Bolt",
+            "effect_type": "damage",
+            "min_damage": 2,
+            "max_damage": 3,
+            "cast_range": 14.0,
+            "cooldown": 1.85,
+            "max_charges": 0,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_enrage",
+            "name": "Adept's Enrage",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 16.0,
+            "cooldown": 7.5,
+            "max_charges": 0,
+            "buff_duration": 9.0,
+            "healing_min": 0,
+            "healing_max": 0
+          }
+        ]
       },
       "palette": [
         {
@@ -21091,24 +21206,9 @@
       },
       "landmarks": [
         {
-          "id": "canyon_bridge",
-          "name": "Canyon Crossing"
-        },
-        {
-          "id": "arch",
-          "name": "Sandstone Arch"
-        },
-        {
-          "id": "mesa_camp",
-          "name": "Mesa Outpost Camp"
-        },
-        {
           "id": "sun_tomb",
-          "name": "Sunken Sun Tomb"
-        },
-        {
-          "id": "foothills_pass",
-          "name": "Red-Rock Trail Camp"
+          "name": "Sunken Sun Tomb",
+          "kind": "tomb"
         }
       ],
       "ores": [
@@ -21689,12 +21789,9 @@
       },
       "landmarks": [
         {
-          "id": "valley_cabin",
-          "name": "Pinewood Cabin"
-        },
-        {
           "id": "valley_tavern",
-          "name": "The Pinecrest Inn"
+          "name": "The Pinecrest Inn",
+          "kind": "building"
         }
       ],
       "ores": [],
@@ -22423,20 +22520,7 @@
         "x": 114.2,
         "z": 101.0
       },
-      "landmarks": [
-        {
-          "id": "timberline_pass",
-          "name": "Timberline Overlook"
-        },
-        {
-          "id": "frozen_dock",
-          "name": "Frozen Lake Dock"
-        },
-        {
-          "id": "alpine_shrine",
-          "name": "Frostglow Shrine"
-        }
-      ],
+      "landmarks": [],
       "ores": [
         "quartz",
         "silver",
@@ -22918,16 +23002,7 @@
         "x": 122.5,
         "z": 24.0
       },
-      "landmarks": [
-        {
-          "id": "taiga_crossing",
-          "name": "Frostpine Creek"
-        },
-        {
-          "id": "taiga_lodge",
-          "name": "Boreal Trapper's Camp"
-        }
-      ],
+      "landmarks": [],
       "ores": [
         "silver",
         "quartz",
@@ -23631,12 +23706,7 @@
         "x": 38.0,
         "z": 46.0
       },
-      "landmarks": [
-        {
-          "id": "prairie_wagon",
-          "name": "Pioneer's Rest (Covered Wagon)"
-        }
-      ],
+      "landmarks": [],
       "ores": [],
       "monsters": [
         {
@@ -24217,11 +24287,8 @@
       "landmarks": [
         {
           "id": "dwarven_minehead",
-          "name": "Ironpeak Minehead"
-        },
-        {
-          "id": "dwarven_rail_yard",
-          "name": "Dwarven Rail Yard"
+          "name": "Echoing Caverns",
+          "kind": "tomb"
         }
       ],
       "ores": [
@@ -24880,12 +24947,7 @@
         "x": -122.0,
         "z": 112.0
       },
-      "landmarks": [
-        {
-          "id": "fen_boardwalk",
-          "name": "Lantern Fen Boardwalk"
-        }
-      ],
+      "landmarks": [],
       "ores": [],
       "monsters": [
         {
@@ -25451,12 +25513,9 @@
       },
       "landmarks": [
         {
-          "id": "badlands_geyser",
-          "name": "Steaming Geyser Basin"
-        },
-        {
           "id": "badlands_keep",
-          "name": "Shattered Keep"
+          "name": "Shattered Keep",
+          "kind": "tomb"
         }
       ],
       "ores": [
@@ -25882,16 +25941,9 @@
       },
       "landmarks": [
         {
-          "id": "coast_lighthouse",
-          "name": "Coral Cove Lighthouse"
-        },
-        {
-          "id": "coast_shipwreck",
-          "name": "Sunken Schooner Wreck"
-        },
-        {
           "id": "coast_grotto",
-          "name": "Smuggler's Grotto"
+          "name": "Smuggler's Grotto",
+          "kind": "tomb"
         }
       ],
       "ores": [],
@@ -26353,12 +26405,9 @@
       },
       "landmarks": [
         {
-          "id": "hollow_grove",
-          "name": "Bioluminescent Toadstool Ring"
-        },
-        {
           "id": "hollow_sanctum",
-          "name": "Sporecap Sanctum"
+          "name": "Sporecap Sanctum",
+          "kind": "tomb"
         }
       ],
       "ores": [],
@@ -26970,12 +27019,9 @@
       },
       "landmarks": [
         {
-          "id": "caldera_forge",
-          "name": "Emberforge Caldera Ruins"
-        },
-        {
           "id": "caldera_vault",
-          "name": "Ancient Tech Vault"
+          "name": "Ancient Tech Vault",
+          "kind": "tomb"
         }
       ],
       "ores": [
@@ -27313,20 +27359,7 @@
         "x": -64.0,
         "z": 177.5
       },
-      "landmarks": [
-        {
-          "id": "dark_forest_fortress",
-          "name": "Hollow Tree Fortress"
-        },
-        {
-          "id": "dark_forest_hideout",
-          "name": "Forestman's Hideout"
-        },
-        {
-          "id": "dark_forest_wagon",
-          "name": "Royal Forest Road Camp"
-        }
-      ],
+      "landmarks": [],
       "ores": [],
       "monsters": [
         {
@@ -27714,24 +27747,14 @@
       },
       "landmarks": [
         {
-          "id": "crownwatch_square",
-          "name": "Crownwatch Market Square"
-        },
-        {
           "id": "crownwatch_library",
-          "name": "Crownwatch Library"
+          "name": "Crownwatch Library",
+          "kind": "building"
         },
         {
           "id": "crownwatch_temple",
-          "name": "Crownwatch Temple"
-        },
-        {
-          "id": "crownwatch_forge",
-          "name": "Crownwatch Forge"
-        },
-        {
-          "id": "crownwatch_gate",
-          "name": "Crownwatch West Gate"
+          "name": "Crownwatch Temple",
+          "kind": "building"
         }
       ],
       "ores": [],
@@ -76617,7 +76640,7 @@
             "fx": "aura",
             "ch": [
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   1.24,
                   0.45,
@@ -76625,13 +76648,13 @@
                 ],
                 "r": [
                   0,
-                  0.0,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.34,
+                  0.34,
+                  0.34
                 ],
                 "c": [
                   0.9647058823529412,
@@ -76642,7 +76665,7 @@
                 "u": true
               },
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   0.877,
                   1.03,
@@ -76650,13 +76673,13 @@
                 ],
                 "r": [
                   0,
-                  22.5,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.245,
+                  0.245,
+                  0.245
                 ],
                 "c": [
                   1.0,
@@ -76667,7 +76690,7 @@
                 "u": true
               },
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   0.0,
                   1.61,
@@ -76675,13 +76698,13 @@
                 ],
                 "r": [
                   0,
-                  45.0,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.34,
+                  0.34,
+                  0.34
                 ],
                 "c": [
                   0.9647058823529412,
@@ -76692,7 +76715,7 @@
                 "u": true
               },
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   -0.877,
                   2.19,
@@ -76700,13 +76723,13 @@
                 ],
                 "r": [
                   0,
-                  67.5,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.245,
+                  0.245,
+                  0.245
                 ],
                 "c": [
                   1.0,
@@ -76717,7 +76740,7 @@
                 "u": true
               },
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   -1.24,
                   0.45,
@@ -76725,13 +76748,13 @@
                 ],
                 "r": [
                   0,
-                  90.0,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.34,
+                  0.34,
+                  0.34
                 ],
                 "c": [
                   0.9647058823529412,
@@ -76742,7 +76765,7 @@
                 "u": true
               },
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   -0.877,
                   1.03,
@@ -76750,13 +76773,13 @@
                 ],
                 "r": [
                   0,
-                  112.5,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.245,
+                  0.245,
+                  0.245
                 ],
                 "c": [
                   1.0,
@@ -76767,7 +76790,7 @@
                 "u": true
               },
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   -0.0,
                   1.61,
@@ -76775,13 +76798,13 @@
                 ],
                 "r": [
                   0,
-                  135.0,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.34,
+                  0.34,
+                  0.34
                 ],
                 "c": [
                   0.9647058823529412,
@@ -76792,7 +76815,7 @@
                 "u": true
               },
               {
-                "m": "cube",
+                "m": "sphere",
                 "p": [
                   0.877,
                   2.19,
@@ -76800,13 +76823,13 @@
                 ],
                 "r": [
                   0,
-                  157.5,
+                  0,
                   0
                 ],
                 "s": [
-                  0.18,
-                  0.52,
-                  0.18
+                  0.245,
+                  0.245,
+                  0.245
                 ],
                 "c": [
                   1.0,
@@ -78168,9 +78191,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.389,
+                  0.1
                 ],
                 "c": [
                   0.2196078431372549,
@@ -78188,14 +78211,14 @@
                   0.552
                 ],
                 "r": [
-                  0,
+                  35,
                   22.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.17
                 ],
                 "c": [
                   0.6980392156862745,
@@ -78218,9 +78241,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.389,
+                  0.1
                 ],
                 "c": [
                   0.2196078431372549,
@@ -78238,14 +78261,14 @@
                   0.552
                 ],
                 "r": [
-                  0,
+                  35,
                   67.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.17
                 ],
                 "c": [
                   0.6980392156862745,
@@ -78268,9 +78291,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.389,
+                  0.1
                 ],
                 "c": [
                   0.2196078431372549,
@@ -78288,14 +78311,14 @@
                   -0.552
                 ],
                 "r": [
-                  0,
+                  35,
                   112.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.17
                 ],
                 "c": [
                   0.6980392156862745,
@@ -78318,9 +78341,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.389,
+                  0.1
                 ],
                 "c": [
                   0.2196078431372549,
@@ -78338,14 +78361,14 @@
                   -0.552
                 ],
                 "r": [
-                  0,
+                  35,
                   157.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.17
                 ],
                 "c": [
                   0.6980392156862745,
@@ -79707,9 +79730,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.36,
+                  0.1
                 ],
                 "c": [
                   0.5333333333333333,
@@ -79727,14 +79750,14 @@
                   0.552
                 ],
                 "r": [
-                  0,
+                  30,
                   22.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.156,
+                  0.156,
+                  0.156
                 ],
                 "c": [
                   0.8862745098039215,
@@ -79757,9 +79780,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.36,
+                  0.1
                 ],
                 "c": [
                   0.5333333333333333,
@@ -79777,14 +79800,14 @@
                   0.552
                 ],
                 "r": [
-                  0,
+                  30,
                   67.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.156,
+                  0.156,
+                  0.156
                 ],
                 "c": [
                   0.8862745098039215,
@@ -79807,9 +79830,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.36,
+                  0.1
                 ],
                 "c": [
                   0.5333333333333333,
@@ -79827,14 +79850,14 @@
                   -0.552
                 ],
                 "r": [
-                  0,
+                  30,
                   112.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.156,
+                  0.156,
+                  0.156
                 ],
                 "c": [
                   0.8862745098039215,
@@ -79857,9 +79880,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.1,
+                  0.36,
+                  0.1
                 ],
                 "c": [
                   0.5333333333333333,
@@ -79877,14 +79900,14 @@
                   -0.552
                 ],
                 "r": [
-                  0,
+                  30,
                   157.5,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.156,
+                  0.156,
+                  0.156
                 ],
                 "c": [
                   0.8862745098039215,
@@ -81241,14 +81264,14 @@
                   0.0
                 ],
                 "r": [
-                  0,
+                  15,
                   0.0,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.061
                 ],
                 "c": [
                   0.2901960784313726,
@@ -81271,9 +81294,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.085,
+                  0.27,
+                  0.085
                 ],
                 "c": [
                   0.7607843137254902,
@@ -81291,14 +81314,14 @@
                   0.78
                 ],
                 "r": [
-                  0,
+                  15,
                   45.0,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.061
                 ],
                 "c": [
                   0.2901960784313726,
@@ -81321,9 +81344,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.085,
+                  0.27,
+                  0.085
                 ],
                 "c": [
                   0.7607843137254902,
@@ -81341,14 +81364,14 @@
                   0.0
                 ],
                 "r": [
-                  0,
+                  15,
                   90.0,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.061
                 ],
                 "c": [
                   0.2901960784313726,
@@ -81371,9 +81394,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.085,
+                  0.27,
+                  0.085
                 ],
                 "c": [
                   0.7607843137254902,
@@ -81391,14 +81414,14 @@
                   -0.78
                 ],
                 "r": [
-                  0,
+                  15,
                   135.0,
-                  0
+                  45
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.17,
+                  0.17,
+                  0.061
                 ],
                 "c": [
                   0.2901960784313726,
@@ -81421,9 +81444,9 @@
                   0
                 ],
                 "s": [
-                  0.11,
-                  0.38,
-                  0.11
+                  0.085,
+                  0.27,
+                  0.085
                 ],
                 "c": [
                   0.7607843137254902,

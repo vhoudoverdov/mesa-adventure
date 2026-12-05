@@ -3662,18 +3662,18 @@ class OgreVisual:
         part((0.0, 1.08, -0.22), (0.18, 0.38, 0.26), mohawk_bright, par=self.head_pivot, rot=(-12, 0, 0))
         part((0.0, 0.96, -0.42), (0.16, 0.28, 0.20), mohawk_red, par=self.head_pivot, rot=(-24, 0, 0))
 
-        # Orbiting Enraged crimson aura sparks (hidden unless Ogre Mage buffs this Ogre!)
+        # Orbiting Enraged crimson aura orbs (spheres/circles — hidden unless Ogre Mage buffs this Ogre!)
         self._rage_sparks = [
             Entity(
                 parent=self.body_pivot,
-                model="cube",
-                scale=(0.18, 0.18, 0.18),
+                model="sphere",
+                scale=(0.24, 0.24, 0.24) if i % 2 == 0 else (0.17, 0.17, 0.17),
                 color=color.rgb32(255, 62, 48) if i % 2 == 0 else color.rgb32(255, 148, 52),
                 shader=unlit_shader,
                 unlit=True,
                 enabled=False,
             )
-            for i in range(4)
+            for i in range(6)
         ]
 
         self.shadow = Entity(
@@ -3782,16 +3782,19 @@ class OgreVisual:
                 else:
                     ent.color = color.rgb32(*rgb)
 
+        n_sparks = len(self._rage_sparks)
         for i, spk in enumerate(self._rage_sparks):
             _set_enabled(spk, enraged)
             if enraged:
-                ang = time_s * 4.2 + i * (math.pi * 0.5)
+                ang = time_s * 4.2 + i * (2.0 * math.pi / n_sparks)
                 spk.position = (
                     math.cos(ang) * 1.28,
-                    2.65 + math.sin(time_s * 5.0 + i * 1.7) * 0.55,
+                    2.65 + math.sin(time_s * 5.0 + i * 1.35) * 0.58,
                     math.sin(ang) * 1.12,
                 )
-                spk.rotation_y = time_s * 140.0
+                base_s = 0.24 if i % 2 == 0 else 0.17
+                pulse = 1.0 + 0.18 * math.sin(time_s * 7.2 + i * 1.1)
+                spk.scale = (base_s * pulse, base_s * pulse, base_s * pulse)
 
         ui_near = show_ui and d2 <= (32.0 * 32.0)
         proj = _world_to_ui(Vec3(m.x, m.y + 4.35, m.z)) if ui_near else None
