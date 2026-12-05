@@ -2999,6 +2999,59 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(restored.hud_positions["overworld_minimap"], (0.15, -0.05))
         self.assertNotIn("bad_entry", restored.hud_positions)
 
+    def test_monster_reaction_emergence_rules(self) -> None:
+        """General MonsterReactionRule tuple schema & Mushroom Hollow Will-o'-Wisp -> Mushroom aggro rule."""
+        from assets.combat import CombatController
+        from assets.monsters import GlowMoth, Mushroom
+        from core.emergence import (
+            DEFAULT_MONSTER_REACTION_RULES,
+            MonsterReactionRule,
+            evaluate_monster_reactions,
+        )
+
+        # 1. Verify Mushroom Hollow rule tuple is registered in DEFAULT_MONSTER_REACTION_RULES
+        self.assertTrue(
+            any(
+                r.as_tuple() == ("mushroom", "attacked", "glow_moth", "aggro", "sight_range", 1.0, "hollow")
+                for r in DEFAULT_MONSTER_REACTION_RULES
+            )
+        )
+
+        # 2. Attacking a Will-o'-Wisp aggros Mushrooms within sight_range (11.5u), not distant ones
+        wisp = GlowMoth("wisp_1", 0.0, 1.4, temperament="passive", seed=1)
+        near_shroom = Mushroom("mush_near", 6.0, 1.4, temperament="passive", seed=2)   # dist = 6.0 <= 11.5
+        far_shroom = Mushroom("mush_far", 20.0, 1.4, temperament="passive", seed=3)    # dist = 20.0 > 11.5
+        self.assertFalse(near_shroom.engaged)
+        self.assertFalse(far_shroom.engaged)
+
+        combat = CombatController()
+        events = combat.try_attack(0.0, 0.0, 0.0, 0.0, [wisp, near_shroom, far_shroom], biome_id="hollow")
+        self.assertFalse(wisp.alive)
+        self.assertTrue(near_shroom.engaged)
+        self.assertFalse(far_shroom.engaged)
+        self.assertTrue(any(ev.kind == "alert" for ev in events))
+
+        # 3. General schema also supports ongoing 'engaged_in_combat' peer triggers
+        peer_rule = MonsterReactionRule(
+            reactor_species="mushroom",
+            trigger="engaged_in_combat",
+            subject_species="mushroom",
+            reaction="aggro",
+            radius_mode="sight_range",
+            radius_scale=1.0,
+        )
+        buddy = Mushroom("mush_buddy", 12.0, 1.4, temperament="passive", seed=4)  # dist to near_shroom = 6.0 <= 11.5
+        self.assertFalse(buddy.engaged)
+        hits = evaluate_monster_reactions(
+            trigger="engaged_in_combat",
+            subject=near_shroom,
+            monsters=[near_shroom, buddy, far_shroom],
+            rules=(peer_rule,),
+        )
+        self.assertEqual([r.id for r, _ in hits], ["mush_buddy"])
+        self.assertTrue(buddy.engaged)
+        self.assertFalse(far_shroom.engaged)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1138,12 +1138,14 @@ class MesaUrsinaApp:
             # In first person the crosshair is the aim: strike where the camera is looking
             self.player.facing_deg = self.cam_rig.yaw_deg
 
+        cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
         events = self.combat.try_attack(
             self.player.x,
             self.player.y,
             self.player.z,
             self.player.facing_deg,
             self.active_monsters,
+            biome_id=cur_biome,
         )
         self.combat_vis.trigger_events(events)
         unlocked_compass = False
@@ -1161,6 +1163,9 @@ class MesaUrsinaApp:
         for ev in events:
             if ev.kind == "hit" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
+            elif ev.kind == "alert" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
+                self.set_toast(ev.message, 3.0)
             elif ev.kind == "kill" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                 cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
@@ -1966,7 +1971,7 @@ class MesaUrsinaApp:
             self.set_toast(upd_res.message, 4.5)
             if upd_res.should_restart:
                 self.persist()
-                self._pending_restart_timer = 0.65
+                self._pending_restart_timer = 2.0
 
         if self._pending_restart_timer is not None:
             self._pending_restart_timer -= dt

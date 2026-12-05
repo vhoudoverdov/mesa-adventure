@@ -9,11 +9,16 @@ from assets.magic import MagicProjectile
 from assets.monsters import Monster
 from assets.weapons import ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
+from core.emergence import (
+    DEFAULT_MONSTER_REACTION_RULES,
+    MonsterReactionRule,
+    evaluate_monster_reactions,
+)
 
 
 @dataclass(frozen=True)
 class CombatEvent:
-    kind: str                      # "hit" | "kill" | "miss" | "player_hurt" | "player_ko"
+    kind: str                      # "hit" | "kill" | "miss" | "player_hurt" | "player_ko" | "alert"
     damage: int = 0
     damage_type: str = "physical"  # "physical" | "magic"
     x: float = 0.0
@@ -26,8 +31,14 @@ class CombatEvent:
 class CombatController:
     """Tracks player health, equipped weapon, active swing timing, magic projectiles, and monster combat ticks."""
 
-    def __init__(self, weapon: Weapon | None = None, max_hp: int = 20) -> None:
+    def __init__(
+        self,
+        weapon: Weapon | None = None,
+        max_hp: int = 20,
+        reaction_rules: tuple[MonsterReactionRule, ...] = DEFAULT_MONSTER_REACTION_RULES,
+    ) -> None:
         self.weapon: Weapon = weapon or ShortSword()
+        self.reaction_rules: tuple[MonsterReactionRule, ...] = reaction_rules
         self.max_hp: int = max_hp
         self.hp: int = max_hp
 
@@ -106,6 +117,7 @@ class CombatController:
         facing_deg: float,
         monsters: list[Monster],
         rng: random.Random | None = None,
+        biome_id: str | None = None,
     ) -> list[CombatEvent]:
         """Swing the equipped weapon and resolve damage against all contacted alive monsters."""
         if self.cooldown_timer > 0.0:
@@ -119,6 +131,7 @@ class CombatController:
         events: list[CombatEvent] = []
 
         hit_any = False
+        alerted_messages: set[str] = set()
         for m in monsters:
             if not m.alive:
                 continue
@@ -164,6 +177,39 @@ class CombatController:
                             message=f"Hit {m.name} for {actual} damage ({m.hp}/{m.max_hp} HP)",
                         )
                     )
+
+                # Evaluate general relational monster emergence rules (e.g. Mushrooms defending Will-o'-Wisps)
+                react_hits = evaluate_monster_reactions(
+                    trigger="attacked",
+                    subject=m,
+                    monsters=monsters,
+                    rules=self.reaction_rules,
+                    biome_id=biome_id,
+                )
+                if killed:
+                    react_hits.extend(
+                        evaluate_monster_reactions(
+                            trigger="killed",
+                            subject=m,
+                            monsters=monsters,
+                            rules=self.reaction_rules,
+                            biome_id=biome_id,
+                        )
+                    )
+                for reactor, rule in react_hits:
+                    alert_msg = rule.message or f"Nearby {reactor.name} reacts aggressively!"
+                    if alert_msg not in alerted_messages:
+                        alerted_messages.add(alert_msg)
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=reactor.x,
+                                y=reactor.y + 1.6,
+                                z=reactor.z,
+                                target_name=reactor.name,
+                                message=alert_msg,
+                            )
+                        )
 
         if not hit_any:
             events.append(CombatEvent(kind="miss", x=px, y=py + 1.0, z=pz))
@@ -226,6 +272,7 @@ class CombatController:
         monsters: list[Monster],
         world,
         currency: Currency | None = None,
+        biome_id: str | None = None,
     ) -> list[CombatEvent]:
         """Tick weapon timers, monster AI, ranged MagicProjectiles, incoming damage, and passive regen."""
         dt = min(dt, 0.05)
@@ -238,6 +285,7 @@ class CombatController:
         if self.hurt_grace_timer > 0.0:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
 
+        engaged_rules = tuple(r for r in self.reaction_rules if r.trigger == "engaged_in_combat")
         any_engaged = False
         active_r2 = 68.0 * 68.0
         for m in monsters:
@@ -245,6 +293,24 @@ class CombatController:
                 continue
             if m.alive and m.engaged:
                 any_engaged = True
+                if engaged_rules:
+                    for reactor, rule in evaluate_monster_reactions(
+                        trigger="engaged_in_combat",
+                        subject=m,
+                        monsters=monsters,
+                        rules=engaged_rules,
+                        biome_id=biome_id,
+                    ):
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=reactor.x,
+                                y=reactor.y + 1.6,
+                                z=reactor.z,
+                                target_name=reactor.name,
+                                message=rule.message or f"Nearby {reactor.name} joins the fray!",
+                            )
+                        )
             elif m.alive:
                 # Skip off-screen movement/terrain AI beyond 68u (respawn timers on dead monsters still tick!)
                 dx_p = m.x - px
