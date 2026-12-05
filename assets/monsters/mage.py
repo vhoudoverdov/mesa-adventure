@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from assets.magic import MagicAttack, MagicBolt, SpellSlot
+from assets.magic import ApprenticeMagicBolt, MagicAttack, SpellSlot
 from assets.monsters.base import Undead, _wrap_deg
 
 
@@ -32,7 +32,7 @@ class Mage(Undead):
             facing_deg=facing_deg,
             seed=seed,
         )
-        self.spell_slot: SpellSlot = SpellSlot(spell or MagicBolt())
+        self.spell_slot: SpellSlot = SpellSlot(spell or ApprenticeMagicBolt())
 
     @property
     def species_id(self) -> str:

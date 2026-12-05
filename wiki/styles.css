@@ -919,6 +919,40 @@ body {
   white-space: nowrap;
 }
 
+/* Spell rank & school accents */
+.rank-pill-apprentice {
+  background: rgba(124, 178, 242, 0.18);
+  color: #a6d4ff;
+  border-color: rgba(124, 178, 242, 0.42);
+}
+.rank-pill-adept {
+  background: rgba(245, 162, 74, 0.18);
+  color: #ffc57a;
+  border-color: rgba(245, 162, 74, 0.45);
+}
+.rank-pill-archmage {
+  background: rgba(186, 114, 248, 0.18);
+  color: #ddb4ff;
+  border-color: rgba(186, 114, 248, 0.45);
+}
+.rank-pill-wizard {
+  background: rgba(252, 214, 92, 0.22);
+  color: #ffe88e;
+  border-color: rgba(252, 214, 92, 0.5);
+}
+.dot-projectile {
+  background: #b57bff;
+  box-shadow: 0 0 8px rgba(181, 123, 255, 0.65);
+}
+.dot-buff {
+  background: #ff6e4a;
+  box-shadow: 0 0 8px rgba(255, 110, 74, 0.65);
+}
+.dot-healing {
+  background: #5ee39a;
+  box-shadow: 0 0 8px rgba(94, 227, 154, 0.65);
+}
+
 /* ---------------------------------------------------------------------------
    Interactive Fantasy World Map View
    --------------------------------------------------------------------------- */

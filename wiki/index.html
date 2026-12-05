@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=20261204d" />
+  <link rel="stylesheet" href="styles.css?v=20261204e" />
   <script type="importmap">
     {
       "imports": {
@@ -42,6 +42,9 @@
         </button>
         <button id="tab-professions" class="tab-btn" type="button">
           Professions <span id="prof-count-pill" class="count-pill">0</span>
+        </button>
+        <button id="tab-spells" class="tab-btn" type="button">
+          Spells <span id="spell-count-pill" class="count-pill">0</span>
         </button>
         <button id="tab-map" class="tab-btn" type="button">
           World Map
@@ -203,6 +206,19 @@
               <div id="prof-habitat" class="traits-wrap"></div>
             </div>
           </div>
+
+          <!-- Spell-specific sections -->
+          <div id="spell-details-wrap" class="hidden">
+            <div class="detail-section">
+              <h3>Spell Stats</h3>
+              <div id="spell-stats" class="stats-grid"></div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Known Casters</h3>
+              <div id="spell-casters" class="traits-wrap"></div>
+            </div>
+          </div>
         </div>
       </div>
     </aside>
@@ -214,6 +230,6 @@
     </p>
   </footer>
 
-  <script type="module" src="app.js?v=20261204d"></script>
+  <script type="module" src="app.js?v=20261204e"></script>
 </body>
 </html>

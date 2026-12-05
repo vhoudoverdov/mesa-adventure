@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from assets.magic import MagicAttack, MagicBolt, SpellSlot
+from assets.magic import AdeptEnrage, AdeptMagicBolt, MagicAttack, SpellSlot
 from assets.monsters.base import Humanoid, Monster, _wrap_deg
 from assets.monsters.ogre import Ogre
 
@@ -39,7 +39,8 @@ class OgreMage(Humanoid):
             facing_deg=facing_deg,
             seed=seed,
         )
-        self.spell_slot: SpellSlot = SpellSlot(spell or MagicBolt())
+        self.spell_slot: SpellSlot = SpellSlot(spell or AdeptMagicBolt())
+        self.buff_spell: MagicAttack = AdeptEnrage()
         self.buff_cooldown_timer: float = 0.0
         self.buff_cast_anim_timer: float = 0.0
         self._wander_timer: float = 0.0
