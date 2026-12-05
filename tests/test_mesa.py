@@ -1916,6 +1916,20 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(tav_nv.can_sleep_in_room(owned_rm)[0])
         self.assertTrue(tav_nv.can_use_stash_in_room(owned_rm)[0])
 
+        # 3b. Checked-out room with guest away must NOT trigger "Hey! Hands off..." / "Hey! That's my bed..."
+        other_occ = next(r for r in tav_nv.rooms if r.occupied and r.room_number != owned_num)
+        other_occ.guest_present = False
+        ok_ch, msg_ch = tav_nv.can_use_stash_in_room(other_occ)
+        ok_bd, msg_bd = tav_nv.can_sleep_in_room(other_occ)
+        self.assertFalse(ok_ch)
+        self.assertFalse(ok_bd)
+        self.assertNotIn("Hands off", msg_ch)
+        self.assertNotIn("Hey!", msg_ch)
+        self.assertNotIn("Hey!", msg_bd)
+        other_occ.guest_present = True
+        self.assertIn("Hands off", tav_nv.can_use_stash_in_room(other_occ)[1])
+        self.assertIn("Hey!", tav_nv.can_sleep_in_room(other_occ)[1])
+
         prof = PlayerProfile()
         prof.owned_tavern_room = owned_num
         prof.inn_stash.active_bag.add_item(make_starter_sword())

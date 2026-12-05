@@ -1045,12 +1045,11 @@ class TavernScene:
         # =====================================================================
         # 6. FRAMED WALL PAINTINGS (UPSTAIRS CORRIDOR & DOWNSTAIRS HALL)
         # =====================================================================
-        # Upstairs hallway walls between rooms + East end focal gallery piece
+        # Upstairs hallway walls between rooms
         self._add_framed_painting(lit_b, (-0.50, y2 + 1.92, 1.87), "S", "mesa_sunset", width=1.74, height=1.18)
         self._add_framed_painting(lit_b, (5.70, y2 + 1.92, 1.87), "S", "alpine_peaks", width=1.74, height=1.18)
         self._add_framed_painting(lit_b, (-0.50, y2 + 1.92, -1.87), "N", "coral_schooner", width=1.74, height=1.18)
         self._add_framed_painting(lit_b, (5.70, y2 + 1.92, -1.87), "N", "dark_forest_keep", width=1.74, height=1.18)
-        self._add_framed_painting(lit_b, (hx - 0.06, y2 + 1.96, 0.0), "W", "sun_tomb", width=1.96, height=1.32)
 
         # Downstairs tavern walls (clear of hearth, notice board, windows & stairwell)
         self._add_framed_painting(lit_b, (-4.60, y1 + 2.12, hz - 0.06), "S", "lantern_fen", width=1.88, height=1.24)

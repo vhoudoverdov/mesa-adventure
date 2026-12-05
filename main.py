@@ -736,12 +736,13 @@ class MesaUrsinaApp:
     def _try_sleep_in_room(self, rm) -> None:
         ok, msg = self.tavern_data.can_sleep_in_room(rm)
         if not ok:
-            if rm.occupied:
+            if rm.occupied and rm.guest_present:
                 guest = next((n for n in self.tavern_data.npcs if n.room_number == rm.room_number), None)
                 if guest is not None:
                     guest.chat_text = msg
                     guest.chat_until = self.elapsed + 4.5
                     self.mmo.push_dialogue(guest.name, "Tavern", msg, rgb=(255, 188, 148))
+                    return
             self.set_toast(msg, 3.2)
             return
         # Rest for ~8 in-game hours: full HP restore, advance day/night clock & vacancy timers, grant Well-Rested!
@@ -765,12 +766,13 @@ class MesaUrsinaApp:
     def _try_open_room_chest(self, rm) -> None:
         ok, msg = self.tavern_data.can_use_stash_in_room(rm)
         if not ok:
-            if rm.occupied:
+            if rm.occupied and rm.guest_present:
                 guest = next((n for n in self.tavern_data.npcs if n.room_number == rm.room_number), None)
                 if guest is not None:
                     guest.chat_text = msg
                     guest.chat_until = self.elapsed + 4.5
                     self.mmo.push_dialogue(guest.name, "Tavern", msg, rgb=(255, 188, 148))
+                    return
             self.set_toast(msg, 3.4)
             return
         self.stash_ui.open(rm.room_number)
