@@ -4285,6 +4285,257 @@ class BrownBearVisual(BearVisual):
     _SNOUT_TAN = (84, 58, 38)
 
 
+class HorseVisual:
+    """Extensible blocky low-poly 3D Horse rig (subclass and override coat/mane colors for new breeds)."""
+
+    _COAT_MAIN = (126, 74, 42)     # Warm bay brown body
+    _COAT_DARK = (92, 50, 28)      # Deeper chestnut shading
+    _COAT_LIGHT = (148, 92, 54)    # Sunlit shoulder / blaze highlights
+    _STOCKING = (34, 28, 26)       # Darker black lower leg markings
+    _MANE_TAIL = (26, 22, 22)      # Dark black mane, forelock & tail
+    _HOOF = (20, 18, 18)           # Charcoal hooves
+    _MUZZLE = (68, 44, 34)         # Soft dark muzzle
+    _EYE = (14, 14, 16)            # Glossy black eyes
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        coat = self._COAT_MAIN
+        coat_d = self._COAT_DARK
+        coat_l = self._COAT_LIGHT
+        stock = self._STOCKING
+        mane = self._MANE_TAIL
+        hoof = self._HOOF
+        muzzle = self._MUZZLE
+        eye = self._EYE
+
+        def part(pos, sc, rgb=coat, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive and rgb != eye:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        # Sleek horse barrel torso, chest & hindquarters
+        part((0.0, 1.12, 0.0), (0.66, 0.60, 1.48), coat)
+        part((0.0, 1.18, 0.44), (0.68, 0.56, 0.54), coat_l)
+        part((0.0, 1.16, -0.48), (0.64, 0.58, 0.52), coat_d)
+        # Subtle dark dorsal stripe along back
+        part((0.0, 1.43, -0.06), (0.14, 0.04, 1.18), mane)
+
+        # Articulated graceful neck & head (nods gently while grazing)
+        self.neck_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.62))
+        part((0.0, 0.34, 0.16), (0.34, 0.72, 0.38), coat, par=self.neck_pivot, rot=(22, 0, 0))
+        # Dark black flowing mane crest along neck
+        part((0.0, 0.38, -0.04), (0.12, 0.74, 0.14), mane, par=self.neck_pivot, rot=(22, 0, 0))
+        part((0.0, 0.66, 0.08), (0.14, 0.24, 0.16), mane, par=self.neck_pivot, rot=(14, 0, 0))
+
+        # Sculpted head, tapered muzzle, pointed ears, dark forelock & black eyes
+        part((0.0, 0.72, 0.40), (0.36, 0.34, 0.46), coat, par=self.neck_pivot, rot=(10, 0, 0))
+        part((0.0, 0.65, 0.68), (0.28, 0.24, 0.30), muzzle, par=self.neck_pivot, rot=(10, 0, 0))
+        # Subtle dark nostrils
+        part((-0.07, 0.64, 0.83), (0.05, 0.05, 0.03), hoof, par=self.neck_pivot)
+        part((0.07, 0.64, 0.83), (0.05, 0.05, 0.03), hoof, par=self.neck_pivot)
+        # Pointed equine ears with dark tips
+        for ex in (-0.12, 0.12):
+            part((ex, 0.94, 0.26), (0.08, 0.20, 0.10), coat_d, par=self.neck_pivot, rot=(-8, 0, 0))
+            part((ex, 1.03, 0.26), (0.06, 0.07, 0.08), mane, par=self.neck_pivot, rot=(-8, 0, 0))
+        # Forelock tuft between ears
+        part((0.0, 0.86, 0.48), (0.12, 0.12, 0.16), mane, par=self.neck_pivot, rot=(18, 0, 0))
+        # Glossy black eyes on sides of head
+        self.eye_l = part((-0.185, 0.76, 0.44), (0.04, 0.09, 0.10), eye, par=self.neck_pivot)
+        self.eye_r = part((0.185, 0.76, 0.44), (0.04, 0.09, 0.10), eye, par=self.neck_pivot)
+
+        # Articulated swishing black tail
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, -0.74))
+        part((0.0, -0.14, -0.10), (0.14, 0.36, 0.14), mane, par=self.tail_pivot, rot=(-24, 0, 0))
+        part((0.0, -0.44, -0.18), (0.16, 0.42, 0.16), mane, par=self.tail_pivot, rot=(-12, 0, 0))
+
+        # 4 tall slender articulated legs with dark black stockings & hooves
+        def make_leg(lx: float, lz: float) -> Entity:
+            piv = Entity(parent=self.body_pivot, position=(lx, 0.92, lz))
+            part((0.0, -0.22, 0.0), (0.18, 0.44, 0.20), coat_d, par=piv)
+            part((0.0, -0.58, 0.0), (0.15, 0.34, 0.16), stock, par=piv)
+            part((0.0, -0.82, 0.01), (0.17, 0.16, 0.19), hoof, par=piv)
+            return piv
+
+        self.leg_fl = make_leg(-0.22, 0.50)
+        self.leg_fr = make_leg(0.22, 0.50)
+        self.leg_bl = make_leg(-0.22, -0.50)
+        self.leg_br = make_leg(0.22, -0.50)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.05, 0.03, 1.68),
+            color=color.rgba32(10, 12, 18, 105),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self._pop_bits = [
+            Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.24, 0.24, 0.24),
+                color=color.rgb32(*(coat if i % 2 == 0 else mane)),
+                shader=lit_with_shadows_shader,
+                enabled=False,
+            )
+            for i in range(6)
+        ]
+
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.14, 0.016), color=color.rgba32(14, 16, 22, 215), enabled=False),
+            6,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.132, 0.010), color=color.rgb32(220, 68, 56), enabled=False),
+            7,
+        )
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.58,
+                color=color.rgb32(236, 240, 248),
+                use_tags=False,
+                enabled=False,
+            ),
+            8,
+        )
+        self._last_label: str = ""
+        self._was_flashing: bool = False
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (56.0 * 56.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing:
+            self._was_flashing = True
+            flash_c = color.rgb32(255, 112, 98)
+            for p, _ in self._tint_parts:
+                p.color = flash_c
+        elif self._was_flashing:
+            self._was_flashing = False
+            for p, orig_rgb in self._tint_parts:
+                p.color = color.rgb32(*orig_rgb)
+
+        if not m.alive:
+            t_fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.rotation_z = 88.0 * (t_fall * t_fall)
+            self.body_pivot.y = 0.16 * (1.0 - t_fall)
+            for i, bp in enumerate(self._pop_bits):
+                _set_enabled(bp, True)
+                ang = i * (2.0 * math.pi / len(self._pop_bits)) + 0.4
+                tb = min(1.0, m.death_timer / 0.85)
+                bp.position = (
+                    math.cos(ang) * (0.3 + tb * 1.2),
+                    max(0.10, 0.85 + tb * 1.0 - tb * tb * 1.8),
+                    math.sin(ang) * (0.3 + tb * 1.2),
+                )
+                bp.rotation = (tb * 200.0 + i * 40.0, tb * 150.0, tb * 120.0)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_z = 0.0
+        swing = math.sin(m.walk_phase) * 28.0 * m.speed_ratio
+        self.body_pivot.y = abs(math.sin(m.walk_phase)) * 0.05 * m.speed_ratio
+        self.leg_fl.rotation_x = swing
+        self.leg_br.rotation_x = swing
+        self.leg_fr.rotation_x = -swing
+        self.leg_bl.rotation_x = -swing
+
+        # Gentle neck nod while walking or grazing; tail swishes softly
+        if m.speed_ratio > 0.15:
+            self.neck_pivot.rotation_x = math.sin(m.walk_phase) * 7.0
+        else:
+            self.neck_pivot.rotation_x = 12.0 + math.sin(time_s * 1.4 + m.x) * 8.0
+        self.tail_pivot.rotation_z = math.sin(time_s * 2.6 + m.z) * 14.0
+
+        if not show_ui or dist2 > (22.0 * 22.0):
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        proj = _world_to_ui(Vec3(m.x, m.y + 2.38, m.z))
+        if proj is None:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        ux, uy = proj
+        _set_enabled(self.hp_bg, True)
+        _set_enabled(self.hp_fill, True)
+        _set_enabled(self.label_text, True)
+        self.hp_bg.position = (ux, uy, 0.0)
+        frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+        self.hp_fill.scale_x = 0.132 * frac
+        self.hp_fill.position = (ux - (0.132 * (1.0 - frac)) * 0.5, uy, 0.0)
+        lbl = f"{m.name} ({m.hp}/{m.max_hp})"
+        if self._last_label != lbl:
+            self._last_label = lbl
+            self.label_text.text = lbl
+        self.label_text.position = (ux, uy + 0.024, 0.0)
+
+
+class BrownHorseVisual(HorseVisual):
+    """Warm bay-brown mare with darker black mane, tail, stockings, and black eyes."""
+
+    _COAT_MAIN = (118, 68, 38)
+    _COAT_DARK = (82, 44, 24)
+    _COAT_LIGHT = (142, 86, 48)
+    _STOCKING = (28, 24, 22)
+    _MANE_TAIL = (22, 18, 18)
+    _HOOF = (16, 14, 14)
+    _MUZZLE = (62, 38, 28)
+    _EYE = (10, 10, 12)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -4292,6 +4543,7 @@ MONSTER_VISUAL_BUILDERS = {
     "badger": BadgerVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,
+    "brown_horse": BrownHorseVisual,
     "dwarven_miner": DwarvenMinerVisual,
     "zombie_dwarf": ZombieDwarfVisual,
     "mushroom": MushroomVisual,

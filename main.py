@@ -26,7 +26,9 @@ from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tic
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
+from ui.history_book_ui import HistoryBookUI
 from ui.thought_bubble import ProfessionThoughtBubble
+from core.history import WorldHistory
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
@@ -38,6 +40,8 @@ from world.tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, Tomb
 from world.tomb_scene import TombScene
 from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
 from world.tavern_scene import TavernScene
+from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
+from world.library_scene import LibraryScene
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
 from world.tavern_dice_visuals import OPPONENT_SEAT_POS, TavernDiceVisuals
@@ -170,7 +174,9 @@ class MesaUrsinaApp:
         self.tavern_dice_vis = TavernDiceVisuals(self.tavern_scene.root)
         self.tavern_darts = TavernDartsSession()
         self.tavern_darts_vis = TavernDartsVisuals(self.tavern_scene.root)
-        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern"
+        self.library_data = LibraryWorldData()
+        self.library_scene = LibraryScene(self.library_data)
+        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
@@ -200,6 +206,7 @@ class MesaUrsinaApp:
             on_changed=self._on_stash_changed,
         )
         self.notice_board_ui = TavernNoticeBoardUI()
+        self.history_book_ui = HistoryBookUI()
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
         self.mmo = MMOSimulator(self.world_data)
@@ -214,6 +221,8 @@ class MesaUrsinaApp:
 
         # 4. Simulation state
         self.time_of_day: float = float(args.time) % 24.0
+        self.world_history = WorldHistory(start_hour=self.time_of_day)
+        self.profile.emergence.history = self.world_history
         self.time_speed_idx: int = 0
         self.elapsed: float = 0.0
         self.fps_ema: float = 60.0
@@ -256,13 +265,15 @@ class MesaUrsinaApp:
             return self.tomb_scene.active_world
         if self.current_zone == "tavern":
             return self.tavern_data
+        if self.current_zone == "library":
+            return self.library_data
         return self.world_data
 
     @property
     def active_deposits(self):
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.ore_deposits
-        if self.current_zone == "tavern":
+        if self.current_zone in ("tavern", "library"):
             return ()
         return self.world_data.ore_deposits
 
@@ -270,7 +281,7 @@ class MesaUrsinaApp:
     def active_monsters(self):
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.monsters
-        if self.current_zone == "tavern":
+        if self.current_zone in ("tavern", "library"):
             return ()
         return self.world_data.monsters
 
@@ -575,6 +586,10 @@ class MesaUrsinaApp:
         self.tavern_data.sync_visiting_explorer()
         if now_no_vac and not was_no_vac:
             self.profile.no_vacancy_hours_remaining = self.tavern_data.no_vacancy_hours_remaining
+            self.world_history.record(
+                f"All rooms at The Pinecrest Inn became occupied at {self.world_history.calendar.format_short().split()[-1]}.",
+                category="inn",
+            )
             self.persist()
 
         if now_no_vac and self.tavern_data.owned_room_number is None:
@@ -606,6 +621,55 @@ class MesaUrsinaApp:
         self.player.teleport(rx, rz, rf)
         self.cam_rig.snap_to(self.player, yaw_deg=rf)
         self.set_toast("Stepped back outside into Emerald Valley", 2.4)
+
+    def enter_library(self) -> None:
+        """Step inside the candlelit Crownwatch Library to browse the Chronicle of World History."""
+        self.fishing.cancel()
+        self.mining.cancel()
+        self.combat.clear_projectiles(currency=self.profile.currency)
+        self.combat_vis.clear_projectiles()
+        self.combat_vis.clear_popups()
+        if self.full_map.is_open:
+            self.full_map.close_map()
+
+        self.current_zone = "library"
+        self.world_scene.root.enabled = False
+        self.tomb_scene.set_active(False)
+        self.tavern_scene.set_active(False)
+        self.overworld_minimap.set_visible(False)
+        self.tomb_minimap.set_visible(False)
+        self.mmo_vis.set_world_visible(False)
+        self.mmo_vis.set_dungeon_layout(False)
+        self.atmo.set_outdoor_enabled(False)
+        self.library_scene.set_active(True)
+
+        self.player.world = self.library_data
+        sx, sz, sf = LIBRARY_ENTRY_SPAWN
+        self.player.teleport(sx, sz, sf)
+        self.cam_rig.snap_to(self.player, yaw_deg=sf)
+
+        if "crownwatch_library" not in self.profile.discovered_landmarks:
+            self.profile.discovered_landmarks.add("crownwatch_library")
+            self.persist()
+        self.world_history.record("You entered Crownwatch Library.", category="travel")
+        self.set_toast("Welcome to Crownwatch Library — Approach the central lectern to read the Chronicle!", 3.6)
+
+    def exit_library(self) -> None:
+        """Step back outside from Crownwatch Library into Crownwatch Village."""
+        if self.history_book_ui.is_open:
+            self.history_book_ui.close()
+        self.current_zone = "overworld"
+        self.library_scene.set_active(False)
+        self.world_scene.root.enabled = True
+        self.atmo.set_outdoor_enabled(True)
+        self.mmo_vis.set_world_visible(True)
+        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
+
+        self.player.world = self.world_data
+        rx, rz, rf = self.world_data.library_exit_pos()
+        self.player.teleport(rx, rz, rf)
+        self.cam_rig.snap_to(self.player, yaw_deg=rf)
+        self.set_toast("Stepped back outside into Crownwatch Village", 2.4)
 
     def start_tavern_dice(self, opponent=None) -> None:
         """Sit down at the Tavern Dice Table in first-person view for a tabletop match."""
@@ -715,8 +779,11 @@ class MesaUrsinaApp:
             self.exit_tomb()
         elif self.current_zone == "tavern":
             self.exit_tavern()
+        elif self.current_zone == "library":
+            self.exit_library()
         spot = FAST_TRAVEL_SPOTS[biome_key]
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
+        self.world_history.record(f"You traveled to {spot.label}.", category="travel")
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
         self.set_toast(f"Fast-traveled to {spot.label}")
 
@@ -724,6 +791,9 @@ class MesaUrsinaApp:
         """Cycle map display on [M]/[Tab]: Overworld (off -> full -> minimap -> off), Tomb (full toggle)."""
         if self.current_zone == "tavern":
             self.set_toast("No map needed inside The Pinecrest Inn — explore both floors!", 2.2)
+            return
+        if self.current_zone == "library":
+            self.set_toast("No map needed inside Crownwatch Library!", 2.2)
             return
         if self.current_zone == "tomb":
             self.toggle_full_map()
@@ -1040,8 +1110,23 @@ class MesaUrsinaApp:
             return
 
         # Overworld priority: Tavern / Dungeon Entrance -> Nearby Ore Deposit -> Nearby Water
+        if self.current_zone == "library":
+            if self.history_book_ui.is_open:
+                self.history_book_ui.close()
+                return
+            if self.library_data.is_near_exit(self.player.x, self.player.z):
+                self.exit_library()
+                return
+            if self.library_data.is_near_chronicle_lectern(self.player.x, self.player.z):
+                self.history_book_ui.open(self.world_history)
+                return
+            return
+
         if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
             self.enter_tavern()
+            return
+        if self.world_data.is_near_library_entrance(self.player.x, self.player.z):
+            self.enter_library()
             return
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
             self.enter_tomb(theme="sun_tomb")
@@ -1075,6 +1160,9 @@ class MesaUrsinaApp:
         """Pitch a 3D camp ~2.85u ahead, or pack up an adjacent player-placed campfire."""
         if self.current_zone == "tavern":
             self.set_toast("No need to pitch a tent — there are warm beds upstairs!", 2.4)
+            return False
+        if self.current_zone == "library":
+            self.set_toast("No need to pitch a tent inside Crownwatch Library!", 2.4)
             return False
         if self.current_zone == "tomb":
             self.set_toast("Can't pitch a camp inside the Sunken Sun Tomb!", 2.4)
@@ -1119,6 +1207,8 @@ class MesaUrsinaApp:
         )
         self.persist()
         self.mmo.notify_local_player_camp(cx, cz)
+        b_lbl = BIOME_DISPLAY_NAMES.get(dominant_biome(cx, cz), "the wilds").title()
+        self.world_history.record(f"You pitched an Explorer Camp in {b_lbl}.", category="travel")
         self.set_toast("Explorer Camp pitched!", 2.8)
         return True
 
@@ -1195,12 +1285,18 @@ class MesaUrsinaApp:
                 self.set_toast(f"Saved screenshot: {out_p.name}")
             return
 
+        if self.history_book_ui.is_open:
+            self.history_book_ui.handle_input(key)
+            return
+
         if self.inn_lodging_ui.is_open:
             if key == "escape":
                 self.inn_lodging_ui.close()
             elif key == "1":
                 ok, rm_num, msg = self.tavern_data.rent_room_for_night(self.profile.currency)
                 if ok:
+                    if rm_num is not None:
+                        self.world_history.record(f"You rented Room {rm_num} for the night at The Pinecrest Inn.", category="inn")
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     self.inn_lodging_ui.refresh(self.tavern_data, self.profile.currency)
@@ -1547,8 +1643,20 @@ class MesaUrsinaApp:
                 return "[F] Play Tavern Darts (Under-Stairs Corridor)", (255, 214, 134), (48, 28, 22)
             return None
 
+        if self.current_zone == "library":
+            if self.history_book_ui.is_open:
+                return None
+            if self.library_data.is_near_exit(self.player.x, self.player.z):
+                return "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18)
+            if self.library_data.is_near_chronicle_lectern(self.player.x, self.player.z):
+                return "[F] Read World History Chronicle", (255, 232, 152), (46, 30, 22)
+            return None
+
         if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
             return "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)
+
+        if self.world_data.is_near_library_entrance(self.player.x, self.player.z):
+            return "[F] Enter Crownwatch Library", (184, 220, 255), (28, 36, 56)
 
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
             return "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)
@@ -1588,7 +1696,7 @@ class MesaUrsinaApp:
             )
             return "mining" if dep is not None else None
 
-        if self.current_zone == "tavern":
+        if self.current_zone in ("tavern", "library"):
             return None
 
         if (
@@ -1653,6 +1761,7 @@ class MesaUrsinaApp:
         if rate > 0.0:
             dt_game_hours = dt * rate
             self.time_of_day = (self.time_of_day + dt_game_hours) % 24.0
+            self.world_history.advance_hours(dt_game_hours)
             self.profile.emergence.tick_game_hours(dt_game_hours)
             self.tavern_data.sync_visiting_explorer()
             if self.tavern_data.no_vacancy_hours_remaining > 0.0:
@@ -1692,6 +1801,7 @@ class MesaUrsinaApp:
             and not self.inn_lodging_ui.is_open
             and not self.stash_ui.is_open
             and not self.notice_board_ui.is_open
+            and not self.history_book_ui.is_open
         ):
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
             move_r = (1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0)
@@ -1832,6 +1942,15 @@ class MesaUrsinaApp:
                 time_of_day=self.time_of_day,
             )
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.tavern_dice.is_active and not self.tavern_darts.is_active))
+        elif self.current_zone == "library":
+            from ursina import scene as u_scene
+
+            u_scene.fog_density = 0.0
+            self.atmo.sun_light.color = color.rgb32(236, 212, 174)
+            self.atmo.ambient_light.color = color.rgb32(158, 138, 114)
+            self.library_scene.update(self.elapsed, time_of_day=self.time_of_day)
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.history_book_ui.is_open))
         else:
             ppos = (self.player.x, self.player.z)
             self.profile.emergence.tick_local_ecosystem(
@@ -1867,7 +1986,11 @@ class MesaUrsinaApp:
                     else (
                         self.tavern_data.name.upper()
                         if self.current_zone == "tavern"
-                        else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                        else (
+                            self.library_data.name.upper()
+                            if self.current_zone == "library"
+                            else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                        )
                     )
                 )
                 clk = _format_clock(self.time_of_day)
@@ -1878,7 +2001,11 @@ class MesaUrsinaApp:
                     else (
                         ("SECOND FLOOR" if self.player.y >= 2.2 else "GROUND FLOOR")
                         if self.current_zone == "tavern"
-                        else f"{clk} {sky.phase_name} ({spd_lbl})"
+                        else (
+                            self.world_history.calendar.format_short()
+                            if self.current_zone == "library"
+                            else f"{clk} {sky.phase_name} ({spd_lbl})"
+                        )
                     )
                 )
                 rested_tag = " [RESTED]" if self.elapsed < self.well_rested_until else ""

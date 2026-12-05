@@ -50,6 +50,7 @@ HOLLOW_CENTER = (122.0, -104.0)
 CALDERA_CENTER = (-164.0, -158.0)
 DARK_FOREST_CENTER = (-64.0, 194.0)
 CROWNWATCH_CENTER = (128.0, 194.0)
+LIBRARY_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1] + 15.5)
 
 BIOME_IDS: tuple[str, ...] = (
     "mesa",
@@ -836,6 +837,7 @@ class WorldData:
         self.campfires.append((cw_x + 5.2, cw_fy, cw_z - 3.5))
         self.colliders.append(CircleCollider(cw_x + 5.2, cw_z - 3.5, 0.55))
         self.landmarks.append(Landmark("crownwatch_square", "Crownwatch Market Square", "crownwatch", cw_x, cw_z + 1.0, 7.5))
+        self.landmarks.append(Landmark("crownwatch_library", "Crownwatch Library", "crownwatch", cw_x, cw_z + 13.0, 5.5))
         self.landmarks.append(Landmark("crownwatch_forge", "Crownwatch Forge", "crownwatch", cw_x + 8.5, cw_z - 9.5, 5.5))
         self.landmarks.append(Landmark("crownwatch_gate", "Crownwatch West Gate", "crownwatch", cw_x - 21.0, cw_z, 5.5))
 
@@ -1066,11 +1068,12 @@ class WorldData:
             # Shattered Keep Gatehouse Guards: always guarded in front by two Ogre warriors!
             ("ogre", "badlands_keep_guard_l", kp_x - 3.4, kp_z + 5.4, "aggressive", 12.0, 1275),
             ("ogre", "badlands_keep_guard_r", kp_x + 3.4, kp_z + 5.4, "aggressive", -12.0, 1276),
-            # Dark Forest Beasts: darker espresso-coated Brown Bears roaming beneath the ancient canopy!
+            # Dark Forest Beasts: darker espresso-coated Brown Bears + Brown Horse grazing near the Royal Wagon!
             ("brown_bear", "dark_forest_bear_1", df_x - 16.0, df_z - 6.0, "passive", 40.0, 1301),
             ("brown_bear", "dark_forest_bear_2", df_x + 18.0, df_z + 5.0, "passive", -125.0, 1302),
             ("brown_bear", "dark_forest_bear_3", df_x - 36.0, df_z + 8.0, "passive", 155.0, 1303),
             ("brown_bear", "dark_forest_bear_4", df_x + 34.0, df_z - 6.5, "passive", -60.0, 1304),
+            ("brown_horse", "dark_forest_horse_1", df_x + 38.2, df_z - 1.5, "passive", -35.0, 1310),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
@@ -1121,6 +1124,15 @@ class WorldData:
         ex, ez, er = TAVERN_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_library_entrance(self, px: float, pz: float, radius: float = 3.8) -> bool:
+        lx, lz = LIBRARY_EXTERIOR_CENTER
+        dx, dz = px - lx, pz - (lz - 2.9)
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def library_exit_pos(self) -> tuple[float, float, float]:
+        lx, lz = LIBRARY_EXTERIOR_CENTER
+        return lx, lz - 4.0, 180.0
 
     def _rebuild_collider_grid(self) -> None:
         grid: dict[tuple[int, int], list[CircleCollider]] = {}

@@ -298,35 +298,35 @@ function formatBiome(id) {
     .join(" ");
 }
 
-const BIOME_COMPASS_SHORT = {
-  mesa: "(C)",
-  valley: "(N)",
-  alpine: "(NE)",
-  taiga: "(E)",
-  prairie: "(E)",
-  dwarven: "(SW)",
-  fen: "(NW)",
-  badlands: "(W)",
-  coast: "(S)",
-  hollow: "(SE)",
-  caldera: "(SW)",
-  dark_forest: "(NW)",
-  crownwatch: "(NE)",
+const BIOME_COMPASS_FULL = {
+  mesa: "Central",
+  valley: "North",
+  alpine: "North East",
+  taiga: "East",
+  prairie: "East",
+  dwarven: "South West",
+  fen: "North West",
+  badlands: "West",
+  coast: "South",
+  hollow: "South East",
+  caldera: "South West",
+  dark_forest: "North West",
+  crownwatch: "North East",
 };
 
-function formatCompassShort(biome) {
+function formatCompassFull(biome) {
   if (!biome) return "";
-  if (BIOME_COMPASS_SHORT[biome.id]) return BIOME_COMPASS_SHORT[biome.id];
+  if (BIOME_COMPASS_FULL[biome.id]) return BIOME_COMPASS_FULL[biome.id];
   const r = (biome.region || "").toLowerCase();
-  if (r.includes("northwest")) return "(NW)";
-  if (r.includes("northeast")) return "(NE)";
-  if (r.includes("southwest")) return "(SW)";
-  if (r.includes("southeast")) return "(SE)";
-  if (r.includes("north")) return "(N)";
-  if (r.includes("south")) return "(S)";
-  if (r.includes("west")) return "(W)";
-  if (r.includes("east")) return "(E)";
-  return "(C)";
+  if (r.includes("northwest")) return "North West";
+  if (r.includes("northeast")) return "North East";
+  if (r.includes("southwest")) return "South West";
+  if (r.includes("southeast")) return "South East";
+  if (r.includes("north")) return "North";
+  if (r.includes("south")) return "South";
+  if (r.includes("west")) return "West";
+  if (r.includes("east")) return "East";
+  return "Central";
 }
 
 function formatDamage(stats) {
@@ -576,7 +576,6 @@ function renderRoster() {
           <div>
             <div class="card-title">${b.name}</div>
           </div>
-          <span class="key-badge" title="${b.region}">${formatCompassShort(b)}</span>
         </div>
         <p class="card-desc">${b.description}</p>
       `;
@@ -796,6 +795,7 @@ function selectMonster(id) {
   detailNameEl.className = m.default_temperament === "aggressive" ? "name-aggressive" : "name-passive";
   document.getElementById("detail-id").textContent = m.id;
   document.querySelector(".hp-callout")?.classList.remove("hidden");
+  document.getElementById("detail-region-badge")?.classList.add("hidden");
   document.getElementById("detail-callout-label").textContent = "MAX HP";
   document.getElementById("detail-hp").textContent = m.stats.max_hp;
   document.getElementById("detail-description").textContent =
@@ -937,8 +937,8 @@ function selectBiome(id) {
   load3DModel(b.model, { isDiorama: true, skyColors: b.atmosphere });
 
   const famBadge = document.getElementById("viewer-family-badge");
-  famBadge.className = "badge fam-aquatic";
-  famBadge.textContent = formatCompassShort(b);
+  famBadge.className = "badge hidden";
+  famBadge.textContent = "";
 
   document.getElementById("viewer-parts-badge").textContent = `${b.part_count} 3D parts`;
   const detailNameEl = document.getElementById("detail-name");
@@ -948,6 +948,11 @@ function selectBiome(id) {
   document.querySelector(".hp-callout")?.classList.remove("hidden");
   document.getElementById("detail-callout-label").textContent = "COORDINATES";
   document.getElementById("detail-hp").textContent = `${b.coordinates.x}, ${b.coordinates.z}`;
+  const regionBadge = document.getElementById("detail-region-badge");
+  if (regionBadge) {
+    regionBadge.textContent = formatCompassFull(b);
+    regionBadge.classList.remove("hidden");
+  }
   document.getElementById("detail-description").textContent = b.description;
 
   const tempEl = document.getElementById("detail-temperament");
@@ -1076,6 +1081,7 @@ function selectProfession(id, { keepShiny = false } = {}) {
   detailNameEl.className = `rarity-${p.rarity}`;
   document.getElementById("detail-id").textContent = p.id;
   document.querySelector(".hp-callout")?.classList.add("hidden");
+  document.getElementById("detail-region-badge")?.classList.add("hidden");
   document.getElementById("detail-description").textContent =
     p.description || "No field notes recorded yet.";
 

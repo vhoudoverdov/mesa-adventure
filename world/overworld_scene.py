@@ -2313,10 +2313,20 @@ class WorldScene:
             (9.2, 1.5, -94.0, roof_moss, 5.6, 4.6, "red"),
             (-8.2, 10.5, 92.0, roof_slate, 5.2, 4.4, "red"),
             (8.4, 10.8, -88.0, roof_brown, 5.2, 4.4, "blue"),
-            (0.0, 15.5, 180.0, roof_slate, 6.8, 5.2, "both"),  # North Town Guildhall
+            (0.0, 15.5, 180.0, (54, 88, 152), 6.8, 5.2, "both"),  # Crownwatch Library (North Hall)
         )
         for hx, hz, hrot, rcol, hw, hd, pen in houses:
             self._add_medieval_townhouse(cw_x + hx, cw_z + hz, hrot, rcol, width=hw, depth=hd, pennant=pen)
+
+        # Crownwatch Library exterior sign, open-book emblem & warm doorway lantern
+        lib_x, lib_z = cw_x, cw_z + 12.75
+        lib_y = float(sample_terrain_height(lib_x, lib_z))
+        # Gilded open-book crest mounted above the library entrance
+        self._box((lib_x, lib_y + 2.82, lib_z), (1.42, 0.56, 0.14), timber)
+        self._box((lib_x - 0.24, lib_y + 2.82, lib_z - 0.08), (0.44, 0.36, 0.06), (242, 232, 198))
+        self._box((lib_x + 0.24, lib_y + 2.82, lib_z - 0.08), (0.44, 0.36, 0.06), (242, 232, 198))
+        self._box((lib_x, lib_y + 2.82, lib_z - 0.09), (0.06, 0.38, 0.06), (212, 172, 62))
+        self._box((lib_x, lib_y + 2.30, lib_z - 0.18), (0.32, 0.34, 0.22), (255, 214, 112), emissive=True)
 
         # 4. Central Stone Town Fountain & Red/Blue Market Stall
         f_y = float(sample_terrain_height(cw_x, cw_z + 1.0))
