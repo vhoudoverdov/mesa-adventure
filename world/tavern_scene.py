@@ -781,19 +781,13 @@ class TavernScene:
         win_glow = (255, 206, 112)
 
         # =====================================================================
-        # 1. GROUND FLOOR SLAB, PLANKING & RUGS
+        # 1. GROUND FLOOR SLAB & RED TARTAN PUB CARPET
         # =====================================================================
         self._box(lit_b, (0.0, y1 - 0.25, 0.0), (hx * 2.0 + 1.2, 0.50, hz * 2.0 + 1.2), timber_dark)
-        # Subtle wood floor plank stripes
-        for ix in range(-5, 6):
-            pcol = wood_floor if ix % 2 == 0 else wood_plank_alt
-            self._box(lit_b, (ix * 2.15, y1 + 0.01, 0.0), (2.08, 0.03, hz * 2.0 - 0.2), pcol)
-
-        # Entry runner rug from South front door + Hearth rug in front of fireplace
-        self._box(lit_b, (0.0, y1 + 0.035, -6.2), (2.4, 0.025, 5.2), rug_red)
-        self._box(lit_b, (0.0, y1 + 0.042, -6.2), (1.85, 0.02, 4.6), rug_gold)
-        self._box(lit_b, (0.0, y1 + 0.035, 6.2), (4.8, 0.025, 2.6), rug_red)
-        self._box(lit_b, (0.0, y1 + 0.042, 6.2), (4.1, 0.02, 2.0), (168, 72, 54))
+        # Warm dark oak floor perimeter border
+        self._box(lit_b, (0.0, y1 + 0.006, 0.0), (hx * 2.0 - 0.1, 0.02, hz * 2.0 - 0.1), wood_plank_alt)
+        # Rich crimson-red tartan pub carpet spanning the common hall (all batched into 1 draw call!)
+        self._add_tartan_carpet(lit_b, 0.0, y1 + 0.022, 0.0, width=hx * 2.0 - 1.1, depth=hz * 2.0 - 1.1)
 
         # =====================================================================
         # 2. OUTER PERIMETER WALLS (FULL 2-STORY HEIGHT) + BEAMS + WINDOWS
@@ -967,8 +961,8 @@ class TavernScene:
             self._box(lit_b, (rx_r, y2 + 0.46, -2.0), (0.12, 0.92, 0.12), timber_dark)
 
         # Central Upper Hallway Carpet Runner (z = 0.0, x in [-8.2, +11.0])
-        self._box(lit_b, (1.4, y2 + 0.02, 0.0), (19.0, 0.03, 1.85), rug_red)
-        self._box(lit_b, (1.4, y2 + 0.028, 0.0), (18.4, 0.02, 1.35), rug_gold)
+        # Upstairs Hallway Red Tartan Carpet Runner
+        self._add_tartan_carpet(lit_b, 1.4, y2 + 0.022, 0.0, width=19.0, depth=1.95, pitch=1.35)
 
         # Upper Hallway Ceiling Lanterns
         for hlx in (-7.8, -3.6, 2.6, 8.8):
@@ -1043,19 +1037,261 @@ class TavernScene:
             self._box(lit_b, (rcx, y2 + 0.02, rcz), (2.4, 0.025, 2.2), rm.quilt_rgb)
 
         # =====================================================================
-        # 6. FRAMED WALL PAINTINGS (UPSTAIRS CORRIDOR & DOWNSTAIRS HALL)
+        # 6. OLD-WORLD PUB WALL CURIOSITIES, TROPHY, SHELVES, SCONCES & PAINTINGS
         # =====================================================================
-        # Upstairs hallway walls between rooms
-        self._add_framed_painting(lit_b, (-0.50, y2 + 1.92, 1.87), "S", "mesa_sunset", width=1.74, height=1.18)
-        self._add_framed_painting(lit_b, (5.70, y2 + 1.92, 1.87), "S", "alpine_peaks", width=1.74, height=1.18)
-        self._add_framed_painting(lit_b, (-0.50, y2 + 1.92, -1.87), "N", "coral_schooner", width=1.74, height=1.18)
-        self._add_framed_painting(lit_b, (5.70, y2 + 1.92, -1.87), "N", "dark_forest_keep", width=1.74, height=1.18)
+        # Mounted Moose / Stag Antler Trophy high above the stone hearth mantle
+        self._add_antler_trophy(lit_b, (0.0, y1 + 3.12, 8.42))
 
-        # Downstairs tavern walls (clear of hearth, notice board, windows & stairwell)
-        self._add_framed_painting(lit_b, (-4.60, y1 + 2.12, hz - 0.06), "S", "lantern_fen", width=1.88, height=1.24)
-        self._add_framed_painting(lit_b, (-3.30, y1 + 2.15, -hz + 0.06), "N", "prairie_bloom", width=1.64, height=1.12)
-        self._add_framed_painting(lit_b, (3.30, y1 + 2.15, -hz + 0.06), "N", "tavern_still_life", width=1.64, height=1.12)
-        self._add_framed_painting(lit_b, (-hx + 0.06, y1 + 2.15, -5.60), "E", "crownwatch_spire", width=1.80, height=1.18)
+        # High wooden curio ledges packed with tankards, jugs, copper pots & plates
+        self._add_curio_shelf(lit_b, (-7.8, y1 + 3.18, hz - 0.14), "S", width=4.6, seed=1)
+        self._add_curio_shelf(lit_b, (8.6, y1 + 3.18, hz - 0.14), "S", width=4.4, seed=2)
+        self._add_curio_shelf(lit_b, (-3.4, y1 + 3.12, -hz + 0.14), "N", width=3.4, seed=3)
+        self._add_curio_shelf(lit_b, (3.4, y1 + 3.12, -hz + 0.14), "N", width=3.4, seed=4)
+        self._add_curio_shelf(lit_b, (-hx + 0.14, y1 + 3.12, -5.6), "E", width=4.2, seed=5)
+        self._add_curio_shelf(lit_b, (hx - 0.14, y1 + 3.12, -6.8), "W", width=3.6, seed=6)
+        self._add_curio_shelf(lit_b, (hx - 0.14, y1 + 3.12, 6.8), "W", width=3.6, seed=7)
+
+        # Lower eye-level pub shelves (with steins, leaning books & copper mugs) + carved wooden motto plaque
+        self._add_curio_shelf(lit_b, (-4.6, y1 + 2.88, hz - 0.14), "S", width=2.2, seed=11, compact=True)
+        self._add_curio_shelf(lit_b, (3.3, y1 + 2.55, -hz + 0.14), "N", width=2.4, seed=12, compact=True)
+        self._add_curio_shelf(lit_b, (-hx + 0.14, y1 + 2.86, -5.6), "E", width=2.1, seed=13, compact=True)
+        # Carved wooden pub motto plaque & brass plates on South wall (left of door)
+        self._box(lit_b, (-3.3, y1 + 2.25, -hz + 0.08), (1.85, 0.44, 0.07), timber_dark)
+        self._box(lit_b, (-3.3, y1 + 2.25, -hz + 0.12), (1.62, 0.24, 0.03), (186, 152, 86))
+        # Decorative brass & pewter wall plates clustered beside shelves & hearth
+        for px_p, py_p, pz_p, fac, col_p in (
+            (-2.85, y1 + 2.48, hz - 0.07, "S", (196, 158, 72)),
+            (-2.85, y1 + 1.98, hz - 0.07, "S", (158, 166, 178)),
+            (-2.85, y1 + 1.52, hz - 0.07, "S", (184, 118, 66)),
+            (-3.95, y1 + 1.72, -hz + 0.07, "N", (196, 158, 72)),
+            (-2.65, y1 + 1.72, -hz + 0.07, "N", (162, 168, 180)),
+            (3.30, y1 + 1.88, -hz + 0.07, "N", (188, 122, 68)),
+            (-hx + 0.07, y1 + 2.30, -3.55, "E", (196, 158, 72)),
+            (-hx + 0.07, y1 + 1.76, -3.55, "E", (160, 168, 180)),
+            (hx - 0.07, y1 + 2.22, -6.8, "W", (196, 158, 72)),
+            (hx - 0.07, y1 + 2.22, 6.8, "W", (162, 168, 180)),
+        ):
+            self._add_wall_plate(lit_b, (px_p, py_p, pz_p), fac, col_p)
+
+        # Warm glowing brass wall sconces & evergreen pub garlands draped along upper beams
+        for sx, sy, sz, fac in (
+            (-6.0, y1 + 2.45, hz - 0.12, "S"),
+            (2.8, y1 + 2.45, hz - 0.12, "S"),
+            (-1.85, y1 + 2.45, -hz + 0.12, "N"),
+            (1.85, y1 + 2.45, -hz + 0.12, "N"),
+            (-hx + 0.12, y1 + 2.45, -7.8, "E"),
+            (hx - 0.12, y1 + 2.45, -5.2, "W"),
+            (hx - 0.12, y1 + 2.45, 5.2, "W"),
+            # Upstairs corridor wall sconces between rooms
+            (-0.50, y2 + 2.38, 1.86, "S"),
+            (5.70, y2 + 2.38, -1.86, "N"),
+        ):
+            self._add_wall_sconce(lit_b, unlit_b, (sx, sy, sz), fac)
+
+        # Evergreen bough garlands draped along the upper timber beams & mantle
+        self._add_pub_garland(lit_b, (-4.6, y1 + 3.62, hz - 0.18), "S", width=4.6)
+        self._add_pub_garland(lit_b, (0.0, y1 + 2.20, 7.55), "S", width=4.4)
+        self._add_pub_garland(lit_b, (0.0, y1 + 3.55, -hz + 0.18), "N", width=5.6)
+        self._add_pub_garland(lit_b, (-hx + 0.18, y1 + 3.58, -5.6), "E", width=4.8)
+
+        # Upstairs corridor: eclectic mix of 2 framed paintings + 2 curio shelves + brass plates
+        self._add_framed_painting(lit_b, (5.70, y2 + 1.88, 1.87), "S", "alpine_peaks", width=1.64, height=1.10)
+        self._add_framed_painting(lit_b, (-0.50, y2 + 1.88, -1.87), "N", "coral_schooner", width=1.64, height=1.10)
+        self._add_curio_shelf(lit_b, (-0.50, y2 + 1.75, 1.82), "S", width=1.75, seed=21, compact=True)
+        self._add_curio_shelf(lit_b, (5.70, y2 + 1.75, -1.82), "N", width=1.75, seed=22, compact=True)
+
+        # Downstairs: keep 2 cozy framed paintings tucked neatly beneath wall shelves
+        self._add_framed_painting(lit_b, (-4.60, y1 + 2.02, hz - 0.06), "S", "lantern_fen", width=1.76, height=1.12)
+        self._add_framed_painting(lit_b, (-hx + 0.06, y1 + 2.02, -5.60), "E", "crownwatch_spire", width=1.68, height=1.10)
+
+    def _add_tartan_carpet(
+        self,
+        lit_b: Entity,
+        cx: float,
+        y: float,
+        cz: float,
+        width: float,
+        depth: float,
+        pitch: float = 1.65,
+    ) -> None:
+        """Build a rich red tartan / plaid pub carpet batched directly into lit_b (0 extra draw calls)."""
+        base_red = (122, 28, 34)
+        green_band = (32, 64, 42)
+        dark_cross = (66, 20, 26)
+        gold_line = (194, 148, 58)
+        # Base crimson carpet slab
+        self._box(lit_b, (cx, y, cz), (width, 0.020, depth), base_red)
+        # Longitudinal (Z-running) forest-green & gold tartan stripes
+        nx = max(1, int(width / pitch))
+        x_start = cx - (nx - 1) * pitch * 0.5
+        xs = [x_start + i * pitch for i in range(nx)]
+        for sx in xs:
+            self._box(lit_b, (sx, y + 0.008, cz), (0.34, 0.012, depth - 0.04), green_band)
+            self._box(lit_b, (sx + pitch * 0.5, y + 0.010, cz), (0.06, 0.010, depth - 0.04), gold_line)
+        # Transverse (X-running) forest-green & gold tartan stripes
+        nz = max(1, int(depth / pitch))
+        z_start = cz - (nz - 1) * pitch * 0.5
+        zs = [z_start + j * pitch for j in range(nz)]
+        for sz in zs:
+            self._box(lit_b, (cx, y + 0.009, sz), (width - 0.04, 0.012, 0.34), green_band)
+            if abs(sz + pitch * 0.5 - cz) < depth * 0.48:
+                self._box(lit_b, (cx, y + 0.011, sz + pitch * 0.5), (width - 0.04, 0.010, 0.06), gold_line)
+        # Deeper woven plaid intersections
+        for sx in xs:
+            for sz in zs:
+                self._box(lit_b, (sx, y + 0.013, sz), (0.34, 0.008, 0.34), dark_cross)
+
+    def _add_antler_trophy(self, lit_b: Entity, pos: tuple[float, float, float]) -> None:
+        """Build a mounted Alpine moose/stag trophy head with wide antlers & hanging cowbell on the North wall."""
+        x, y, z = pos
+        oak_dark = (58, 36, 22)
+        hide = (82, 54, 34)
+        hide_dark = (56, 36, 24)
+        antler = (188, 166, 128)
+        brass = (204, 168, 72)
+        # Carved wooden shield mount
+        self._box(lit_b, (x, y, z), (1.18, 1.12, 0.14), oak_dark)
+        self._box(lit_b, (x, y, z - 0.07), (0.94, 0.88, 0.06), (96, 62, 38))
+        # Neck, head, broad moose snout & ears jutting South (-Z)
+        self._box(lit_b, (x, y - 0.04, z - 0.28), (0.44, 0.48, 0.42), hide)
+        self._box(lit_b, (x, y - 0.14, z - 0.62), (0.38, 0.34, 0.52), hide_dark)
+        self._box(lit_b, (x, y - 0.24, z - 0.86), (0.32, 0.24, 0.22), (44, 28, 20))
+        for side in (-1.0, 1.0):
+            self._box(lit_b, (x + side * 0.28, y + 0.12, z - 0.36), (0.18, 0.12, 0.12), hide)
+            # Sweeping multi-tine antlers
+            self._box(lit_b, (x + side * 0.46, y + 0.36, z - 0.36), (0.62, 0.12, 0.12), antler, rot=(0, 0, side * 26))
+            self._box(lit_b, (x + side * 0.92, y + 0.62, z - 0.34), (0.56, 0.16, 0.14), antler, rot=(0, 0, side * 42))
+            self._box(lit_b, (x + side * 0.78, y + 0.78, z - 0.32), (0.10, 0.36, 0.10), antler, rot=(0, 0, side * 12))
+            self._box(lit_b, (x + side * 1.12, y + 0.86, z - 0.32), (0.10, 0.38, 0.10), antler, rot=(0, 0, side * -14))
+        # Hanging brass Alpine cowbell beneath the shield
+        self._box(lit_b, (x, y - 0.66, z - 0.14), (0.20, 0.24, 0.18), brass)
+
+    def _add_curio_shelf(
+        self,
+        lit_b: Entity,
+        pos: tuple[float, float, float],
+        facing: str,
+        width: float,
+        seed: int = 0,
+        compact: bool = False,
+    ) -> None:
+        """Build a timber wall shelf crowded with steins, ceramic jugs, copper pots, books & leaning plates."""
+        cx, cy, cz = pos
+        if facing == "S":
+            ux, uz, nx, nz = 1.0, 0.0, 0.0, -1.0
+        elif facing == "N":
+            ux, uz, nx, nz = -1.0, 0.0, 0.0, 1.0
+        elif facing == "E":
+            ux, uz, nx, nz = 0.0, -1.0, 1.0, 0.0
+        else:  # "W"
+            ux, uz, nx, nz = 0.0, 1.0, -1.0, 0.0
+
+        def _sbox(u: float, y: float, d: float, su: float, sy: float, sd: float, rgb: tuple[int, int, int]) -> None:
+            wx = cx + u * ux + d * nx
+            wz = cz + u * uz + d * nz
+            sx = su if abs(ux) > 0.5 else sd
+            sz = su if abs(uz) > 0.5 else sd
+            self._box(lit_b, (wx, cy + y, wz), (sx, sy, sz), rgb)
+
+        oak_dark = (62, 40, 26)
+        oak_mid = (104, 68, 42)
+        shelf_d = 0.28 if compact else 0.34
+        # Shelf plank + 2 support brackets
+        _sbox(0.0, 0.0, shelf_d * 0.45, width, 0.08, shelf_d, oak_mid)
+        for bx in (-width * 0.36, width * 0.36):
+            _sbox(bx, -0.14, shelf_d * 0.32, 0.09, 0.22, shelf_d * 0.68, oak_dark)
+
+        # Populate with varied old-world pub curios (steins, jugs, copper pots, books, leaning plates)
+        curio_colors = (
+            (172, 176, 184),  # pewter tankard
+            (188, 118, 62),   # copper pot
+            (218, 206, 182),  # stoneware beer stein
+            (142, 46, 44),    # burgundy book/jug
+            (52, 86, 142),    # cobalt ceramic vase
+            (196, 158, 72),   # brass plate
+            (78, 114, 72),    # green glass bottle
+        )
+        n_items = max(3, int(width / 0.52))
+        step = (width - 0.32) / n_items
+        for i in range(n_items):
+            u = -((width - 0.32) * 0.5) + (i + 0.5) * step
+            kind = (seed * 5 + i * 3) % 5
+            col = curio_colors[(seed + i * 2) % len(curio_colors)]
+            if kind == 0:  # Pewter/stoneware beer stein
+                _sbox(u, 0.18, shelf_d * 0.48, 0.16, 0.28, 0.16, col)
+                _sbox(u, 0.33, shelf_d * 0.48, 0.12, 0.05, 0.12, (164, 170, 180))
+            elif kind == 1:  # Leaning decorative plate against the wall
+                _sbox(u, 0.24, shelf_d * 0.18, 0.34, 0.36, 0.05, (198, 162, 74))
+                _sbox(u, 0.24, shelf_d * 0.24, 0.22, 0.24, 0.04, col)
+            elif kind == 2:  # Ceramic jug / amphora
+                _sbox(u, 0.19, shelf_d * 0.46, 0.22, 0.30, 0.22, col)
+                _sbox(u, 0.38, shelf_d * 0.46, 0.12, 0.12, 0.12, col)
+            elif kind == 3:  # Stack of 3 pub ledgers/books
+                for bk in range(3):
+                    bc = curio_colors[(seed + i + bk) % len(curio_colors)]
+                    _sbox(u + (bk - 1) * 0.09, 0.19, shelf_d * 0.46, 0.07, 0.30, 0.20, bc)
+            else:  # Copper kettle / bowl
+                _sbox(u, 0.14, shelf_d * 0.48, 0.26, 0.20, 0.24, (192, 118, 58))
+                _sbox(u, 0.26, shelf_d * 0.48, 0.16, 0.05, 0.16, (214, 168, 76))
+
+    def _add_wall_plate(
+        self,
+        lit_b: Entity,
+        pos: tuple[float, float, float],
+        facing: str,
+        rgb: tuple[int, int, int],
+    ) -> None:
+        """Mount a decorative brass, pewter, or copper pub plate flush on a wall."""
+        x, y, z = pos
+        rim = tuple(max(16, int(c * 0.72)) for c in rgb)
+        if facing in ("N", "S"):
+            out = -0.025 if facing == "S" else 0.025
+            self._box(lit_b, (x, y, z), (0.42, 0.42, 0.04), rim)
+            self._box(lit_b, (x, y, z + out), (0.30, 0.30, 0.03), rgb)
+        else:
+            out = 0.025 if facing == "E" else -0.025
+            self._box(lit_b, (x, y, z), (0.04, 0.42, 0.42), rim)
+            self._box(lit_b, (x + out, y, z), (0.03, 0.30, 0.30), rgb)
+
+    def _add_wall_sconce(
+        self,
+        lit_b: Entity,
+        unlit_b: Entity,
+        pos: tuple[float, float, float],
+        facing: str,
+    ) -> None:
+        """Mount a warm brass & amber-shaded tavern wall sconce."""
+        x, y, z = pos
+        nx, nz = {"S": (0.0, -1.0), "N": (0.0, 1.0), "E": (1.0, 0.0), "W": (-1.0, 0.0)}[facing]
+        iron = (48, 44, 42)
+        brass = (198, 160, 72)
+        glow = (255, 214, 114)
+        self._box(lit_b, (x, y, z), (0.14, 0.26, 0.14), iron)
+        self._box(lit_b, (x + nx * 0.14, y - 0.02, z + nz * 0.14), (0.10, 0.07, 0.10), brass)
+        self._box(unlit_b, (x + nx * 0.18, y + 0.14, z + nz * 0.18), (0.20, 0.24, 0.20), glow, emissive=True)
+
+    def _add_pub_garland(
+        self,
+        lit_b: Entity,
+        pos: tuple[float, float, float],
+        facing: str,
+        width: float,
+    ) -> None:
+        """Drape cozy Alpine evergreen foliage garland along an upper timber beam."""
+        cx, cy, cz = pos
+        ux, uz = (1.0, 0.0) if facing in ("N", "S") else (0.0, 1.0)
+        n_segs = max(5, int(width / 0.55))
+        step = width / n_segs
+        greens = ((36, 74, 42), (48, 92, 50), (30, 62, 36))
+        for i in range(n_segs):
+            t = (i + 0.5) / n_segs
+            u = (t - 0.5) * width
+            droop = -math.sin(t * math.pi) * 0.18
+            col = greens[i % len(greens)]
+            self._box(lit_b, (cx + u * ux, cy + droop, cz + u * uz), (0.34, 0.20, 0.26), col)
+            if i % 3 == 1:
+                # Subtle warm berry/ribbon accent tucked in the boughs
+                self._box(lit_b, (cx + u * ux, cy + droop - 0.04, cz + u * uz), (0.10, 0.10, 0.28), (178, 42, 42))
 
     def _add_framed_painting(
         self,

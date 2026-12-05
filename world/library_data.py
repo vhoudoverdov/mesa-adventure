@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+from assets.npcs.townsfolk import TownsfolkNPC, make_crownwatch_librarians
+
 LIBRARY_HALF_X: float = 10.0
 LIBRARY_HALF_Z: float = 16.0
 LIBRARY_CEIL_Y: float = 6.4
@@ -19,6 +21,7 @@ class LibraryWorldData:
         self.name: str = "Crownwatch Library"
         self.exit_pos: tuple[float, float] = LIBRARY_EXIT_POS
         self.lectern_pos: tuple[float, float] = LIBRARY_LECTERN_POS
+        self.npcs: list[TownsfolkNPC] = make_crownwatch_librarians()
         # Reading tables flanking the long central aisle: (cx, cz, half_w, half_d)
         self.tables: tuple[tuple[float, float, float, float], ...] = (
             (-4.8, -8.8, 1.40, 0.72),
@@ -85,9 +88,34 @@ class LibraryWorldData:
                         z = min_z - r
                     else:
                         z = max_z + r
+        # Stationary Townsfolk NPC body colliders
+        for npc in self.npcs:
+            dx = x - npc.x
+            dz = z - npc.z
+            min_d = r + 0.36
+            d2 = dx * dx + dz * dz
+            if d2 < min_d * min_d:
+                if d2 > 1e-8:
+                    d = math.sqrt(d2)
+                    push = min_d - d
+                    x += (dx / d) * push
+                    z += (dz / d) * push
+                else:
+                    z -= min_d
+
         x = max(-LIBRARY_HALF_X + r, min(LIBRARY_HALF_X - r, x))
         z = max(-LIBRARY_HALF_Z + r, min(LIBRARY_HALF_Z - r, z))
         return x, z
+
+    def find_nearby_npc(self, x: float, z: float, radius: float = 2.6) -> TownsfolkNPC | None:
+        best: TownsfolkNPC | None = None
+        best_d2 = radius * radius
+        for npc in self.npcs:
+            d2 = (x - npc.x) ** 2 + (z - npc.z) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = npc
+        return best
 
     def is_near_exit(self, x: float, z: float, radius: float = 2.0) -> bool:
         return math.hypot(x - self.exit_pos[0], z - self.exit_pos[1]) <= radius

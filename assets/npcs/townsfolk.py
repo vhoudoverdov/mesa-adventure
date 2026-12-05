@@ -1,0 +1,160 @@
+"""Static Townsfolk NPC taxonomy (Librarians, Town Clerics, etc. — stationary civic NPCs distinct from Explorers)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+TOWNSFOLK_CATEGORY: str = "townsfolk"
+TOWNSFOLK_ROLES: tuple[str, ...] = (
+    "librarian",
+    "cleric",
+    "merchant",
+    "artisan",
+    "guard",
+)
+
+
+@dataclass
+class TownsfolkNPC:
+    """Stationary humanoid town/building NPC with a dedicated civic or service role.
+
+    Unlike roaming Explorers (`mmo_sim.py`), Townsfolk NPCs do not wander across biomes,
+    gather resources, or engage in wilderness exploration — they remain at their post
+    (e.g. Librarians in Crownwatch Library, Town Clerics who heal in town).
+    """
+
+    npc_id: str
+    name: str
+    title: str
+    role: str
+    zone: str
+    x: float
+    y: float
+    z: float
+    facing_deg: float
+    robe_primary_rgb: tuple[int, int, int]
+    robe_accent_rgb: tuple[int, int, int]
+    hair_rgb: tuple[int, int, int]
+    hair_style: str = "parted"  # "parted" | "bun" | "shoulder" | "braid"
+    skin_rgb: tuple[int, int, int] = (232, 198, 168)
+    held_item: str = "none"  # "book" | "staff" | "none"
+    book_rgb: tuple[int, int, int] = (142, 42, 46)
+    dialogue_lines: tuple[str, ...] = ()
+    can_cast_restorative: bool = False
+    stationary: bool = True
+    faction: str = "friendly"
+    category: str = TOWNSFOLK_CATEGORY
+
+    # Runtime speech bubble state
+    chat_text: str = ""
+    chat_until: float = 0.0
+    _line_idx: int = 0
+
+    def next_dialogue_line(self) -> str:
+        """Return the next dialogue line for this NPC in round-robin order."""
+        if not self.dialogue_lines:
+            return f"Greetings, traveler. I am {self.name}."
+        line = self.dialogue_lines[self._line_idx % len(self.dialogue_lines)]
+        self._line_idx += 1
+        return line
+
+
+def make_crownwatch_librarians() -> list[TownsfolkNPC]:
+    """Build the 4 stationary Librarian NPCs populating Crownwatch Library.
+
+    All four wear long red and/or blue scholarly robes, carry a bound book in one hand,
+    and have distinct hairstyles and hair colors.
+    """
+    return [
+        TownsfolkNPC(
+            npc_id="lib_aldous",
+            name="Archivist Aldous",
+            title="Head Librarian",
+            role="librarian",
+            zone="library",
+            x=-2.1,
+            y=0.0,
+            z=8.4,
+            facing_deg=140.0,
+            robe_primary_rgb=(148, 38, 44),    # deep crimson robe
+            robe_accent_rgb=(214, 174, 72),    # gold scholar trim
+            hair_rgb=(204, 208, 214),          # silver-gray hair
+            hair_style="parted",
+            skin_rgb=(234, 202, 174),
+            held_item="book",
+            book_rgb=(42, 74, 146),
+            dialogue_lines=(
+                "The World History Chronicle on the central lectern records every notable deed since dawn.",
+                "Step softly between the stacks — some of these folios predate Crownwatch itself.",
+                "We keep meticulous ledgers of trade, travel, and tavern tales alike.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="lib_mirabel",
+            name="Lorekeeper Mirabel",
+            title="Librarian",
+            role="librarian",
+            zone="library",
+            x=-6.8,
+            y=0.0,
+            z=-4.6,
+            facing_deg=78.0,
+            robe_primary_rgb=(42, 78, 154),    # royal sapphire-blue robe
+            robe_accent_rgb=(232, 220, 188),   # cream parchment trim
+            hair_rgb=(114, 66, 38),            # warm chestnut hair
+            hair_style="bun",
+            skin_rgb=(226, 190, 158),
+            held_item="book",
+            book_rgb=(156, 44, 46),
+            dialogue_lines=(
+                "Cataloging herbariums from Emerald Valley and Lantern Fen takes all afternoon.",
+                "Have you consulted the Chronicle today? Explorers have been remarkably busy.",
+                "Blue robes for the catalogers, red for the archivists — though plenty of us wear both.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="lib_corvus",
+            name="Scribe Corvus",
+            title="Librarian",
+            role="librarian",
+            zone="library",
+            x=7.4,
+            y=0.0,
+            z=1.2,
+            facing_deg=-105.0,
+            robe_primary_rgb=(36, 56, 114),    # deep navy-blue robe
+            robe_accent_rgb=(156, 42, 46),     # crimson-red scholar stole
+            hair_rgb=(30, 28, 36),             # dark raven-black hair
+            hair_style="shoulder",
+            skin_rgb=(214, 178, 148),
+            held_item="book",
+            book_rgb=(54, 116, 74),
+            dialogue_lines=(
+                "I'm cross-referencing arcane spell ranks — Apprentice, Adept, Archmage, and Wizard.",
+                "No monsters ever set foot in this hall; Crownwatch keeps the archive strictly peaceful.",
+                "If you spot an Undead Cleric in the Sunken Sun Tomb, do bring back notes on their vestments.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="lib_isolde",
+            name="Curator Isolde",
+            title="Librarian",
+            role="librarian",
+            zone="library",
+            x=6.8,
+            y=0.0,
+            z=11.8,
+            facing_deg=-145.0,
+            robe_primary_rgb=(126, 34, 52),    # burgundy-red robe
+            robe_accent_rgb=(54, 96, 168),     # cobalt-blue stole & cuffs
+            hair_rgb=(172, 78, 38),            # auburn-copper hair
+            hair_style="braid",
+            skin_rgb=(238, 206, 180),
+            held_item="book",
+            book_rgb=(184, 134, 54),
+            dialogue_lines=(
+                "I love watching the north window shift from daylight to starlight while I mend bindings.",
+                "Four librarians is barely enough to keep every map and bestiary volume in order!",
+                "Town Clerics often borrow our restorative treatises before heading back to the square.",
+            ),
+        ),
+    ]
