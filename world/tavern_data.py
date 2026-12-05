@@ -910,14 +910,18 @@ class TavernWorldData:
         if rm.room_number == self.rented_room_number:
             return True, f"Resting in your rented Room {rm.room_number}..."
         if rm.occupied:
-            return False, "Hey! That's my bed — ask Bramwell downstairs for a room!"
+            if rm.guest_present:
+                return False, "Hey! That's my bed — ask Bramwell downstairs for a room!"
+            return False, "This room is checked out to another traveler."
         return False, "Arrange a room with Innkeeper Bramwell downstairs before turning in."
 
     def can_use_stash_in_room(self, rm: GuestRoomSpec) -> tuple[bool, str]:
         if rm.room_number == self.owned_room_number:
             return True, f"Opened Personal Stash (Room {rm.room_number})"
         if rm.occupied:
-            return False, "Hey! Hands off my travel trunk!"
+            if rm.guest_present:
+                return False, "Hey! Hands off my travel trunk!"
+            return False, "This travel trunk belongs to another guest."
         return False, "Personal stash chests are only available in a permanently owned room (10g from Bramwell)."
 
     @property

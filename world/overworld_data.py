@@ -835,42 +835,43 @@ class WorldData:
         self.landmarks.append(Landmark("crownwatch_gate", "Crownwatch West Gate", "crownwatch", cw_x - 21.0, cw_z, 5.5))
 
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
+        # Spread across each biome's wider wilderness, well clear of spawn, tombs, dungeons, and towns.
         overworld_nodes = [
-            # Red-Rock Mesa (near spawn, arch, camp & tomb approach)
-            ("mesa_copper_1", "copper", "mesa", 5.6, -3.2, 1.02, 18.0),
-            ("mesa_quartz_1", "quartz", "mesa", 8.8, 5.6, 1.00, -24.0),
-            ("mesa_copper_2", "copper", "mesa", -7.2, 5.4, 1.08, 42.0),
-            ("mesa_silver_1", "silver", "mesa", -5.2, 13.6, 1.04, -15.0),
-            ("mesa_gold_1", "gold", "mesa", 16.8, 3.4, 1.05, 30.0),
-            ("mesa_quartz_2", "quartz", "mesa", 4.6, 18.5, 1.10, 62.0),
-            # Alpine Snow Peaks
-            ("alpine_quartz_1", "quartz", "alpine", ax - 8.4, az - 5.2, 1.06, 22.0),
-            ("alpine_silver_1", "silver", "alpine", ax + 6.8, az - 4.4, 1.08, -26.0),
-            ("alpine_amethyst_1", "amethyst", "alpine", ax + 7.2, az + 6.4, 1.12, 35.0),
-            ("alpine_amethyst_2", "amethyst", "alpine", ax - 6.4, az + 8.6, 1.06, -52.0),
-            # Boreal Taiga
-            ("taiga_silver_1", "silver", "taiga", tx - 6.2, tz + 6.4, 1.06, 15.0),
-            ("taiga_quartz_1", "quartz", "taiga", tx + 9.4, tz - 4.2, 1.08, -32.0),
-            ("taiga_amethyst_1", "amethyst", "taiga", tx + 7.8, tz + 8.6, 1.04, 48.0),
-            # Dwarven Mountains (abundant veins across the expansive SW mining range!)
-            ("dwarven_copper_1", "copper", "dwarven", dx + 1.8, dz + 5.2, 1.12, 14.0),
-            ("dwarven_silver_1", "silver", "dwarven", dx - 5.2, dz + 7.4, 1.10, -28.0),
-            ("dwarven_gold_1", "gold", "dwarven", dx + 9.4, dz + 2.6, 1.14, 36.0),
-            ("dwarven_quartz_1", "quartz", "dwarven", dx - 12.6, dz + 1.8, 1.08, -18.0),
-            ("dwarven_gold_2", "gold", "dwarven", dx + 14.5, dz - 9.8, 1.16, 48.0),
-            ("dwarven_silver_2", "silver", "dwarven", dx - 16.5, dz - 10.4, 1.12, -42.0),
-            ("dwarven_amethyst_1", "amethyst", "dwarven", dx - 6.8, dz - 18.2, 1.15, 22.0),
-            ("dwarven_copper_2", "copper", "dwarven", dx + 22.0, dz + 16.5, 1.10, -12.0),
-            ("dwarven_sunstone_1", "sunstone", "dwarven", dx - 22.0, dz - 20.5, 1.18, 64.0),
-            ("dwarven_amethyst_2", "amethyst", "dwarven", dx + 6.0, dz - 24.0, 1.12, -35.0),
-            # Petrified Badlands (mineralized quartz & silver outcrops)
-            ("badlands_quartz_1", "quartz", "badlands", bad_x + 5.5, bad_z - 2.0, 1.12, 22.0),
-            ("badlands_silver_1", "silver", "badlands", bad_x - 9.5, bad_z - 6.5, 1.10, -30.0),
-            # Obsidian Caldera (end-game high-tier volcanic gold, amethyst & sunstone veins!)
-            ("caldera_gold_1", "gold", "caldera", cal_x + 4.5, cal_z + 2.0, 1.18, 16.0),
-            ("caldera_amethyst_1", "amethyst", "caldera", cal_x - 8.5, cal_z + 5.5, 1.20, -40.0),
-            ("caldera_sunstone_1", "sunstone", "caldera", cal_x + 6.5, cal_z - 9.5, 1.22, 52.0),
-            ("caldera_sunstone_2", "sunstone", "caldera", cal_x - 11.0, cal_z - 12.0, 1.18, -18.0),
+            # Red-Rock Mesa (outer canyon rims & red-rock flats away from spawn and Sunken Sun Tomb)
+            ("mesa_copper_1", "copper", "mesa", 18.5, -18.5, 1.02, 18.0),
+            ("mesa_quartz_1", "quartz", "mesa", -21.0, -14.5, 1.00, -24.0),
+            ("mesa_copper_2", "copper", "mesa", -24.5, 10.5, 1.08, 42.0),
+            ("mesa_silver_1", "silver", "mesa", -16.5, 25.5, 1.04, -15.0),
+            ("mesa_gold_1", "gold", "mesa", 27.5, -6.5, 1.05, 30.0),
+            ("mesa_quartz_2", "quartz", "mesa", -8.5, -24.0, 1.10, 62.0),
+            # Alpine Snow Peaks (outer snow ridges around the glacial basin)
+            ("alpine_quartz_1", "quartz", "alpine", ax - 20.5, az - 14.5, 1.06, 22.0),
+            ("alpine_silver_1", "silver", "alpine", ax + 19.5, az - 15.0, 1.08, -26.0),
+            ("alpine_amethyst_1", "amethyst", "alpine", ax + 21.0, az + 17.5, 1.12, 35.0),
+            ("alpine_amethyst_2", "amethyst", "alpine", ax - 18.5, az + 20.0, 1.06, -52.0),
+            # Boreal Taiga (outer spruce ridges)
+            ("taiga_silver_1", "silver", "taiga", tx - 21.0, tz + 16.5, 1.06, 15.0),
+            ("taiga_quartz_1", "quartz", "taiga", tx + 22.5, tz - 15.5, 1.08, -32.0),
+            ("taiga_amethyst_1", "amethyst", "taiga", tx + 18.0, tz + 21.0, 1.04, 48.0),
+            # Dwarven Mountains (abundant veins spread across the expansive SW mining range, clear of Caverns)
+            ("dwarven_copper_1", "copper", "dwarven", dx + 14.5, dz + 14.0, 1.12, 14.0),
+            ("dwarven_silver_1", "silver", "dwarven", dx - 14.0, dz + 20.5, 1.10, -28.0),
+            ("dwarven_gold_1", "gold", "dwarven", dx + 22.5, dz + 4.0, 1.14, 36.0),
+            ("dwarven_quartz_1", "quartz", "dwarven", dx - 28.0, dz + 11.0, 1.08, -18.0),
+            ("dwarven_gold_2", "gold", "dwarven", dx + 24.0, dz - 16.5, 1.16, 48.0),
+            ("dwarven_silver_2", "silver", "dwarven", dx - 26.5, dz - 20.0, 1.12, -42.0),
+            ("dwarven_amethyst_1", "amethyst", "dwarven", dx - 10.5, dz - 27.5, 1.15, 22.0),
+            ("dwarven_copper_2", "copper", "dwarven", dx + 26.0, dz + 22.0, 1.10, -12.0),
+            ("dwarven_sunstone_1", "sunstone", "dwarven", dx - 29.0, dz - 28.5, 1.18, 64.0),
+            ("dwarven_amethyst_2", "amethyst", "dwarven", dx + 12.0, dz - 29.5, 1.12, -35.0),
+            # Petrified Badlands (mineralized quartz & silver outcrops clear of Shattered Keep)
+            ("badlands_quartz_1", "quartz", "badlands", bad_x + 21.5, bad_z - 12.0, 1.12, 22.0),
+            ("badlands_silver_1", "silver", "badlands", bad_x - 22.0, bad_z + 17.5, 1.10, -30.0),
+            # Obsidian Caldera (outer volcanic gold, amethyst & sunstone veins clear of Obsidian Vault)
+            ("caldera_gold_1", "gold", "caldera", cal_x + 19.5, cal_z + 14.0, 1.18, 16.0),
+            ("caldera_amethyst_1", "amethyst", "caldera", cal_x - 21.5, cal_z + 13.5, 1.20, -40.0),
+            ("caldera_sunstone_1", "sunstone", "caldera", cal_x + 18.0, cal_z - 22.5, 1.22, 52.0),
+            ("caldera_sunstone_2", "sunstone", "caldera", cal_x - 22.0, cal_z - 21.0, 1.18, -18.0),
         ]
         for dep_id, dep_type, biome_id, ox, oz, sc, rot in overworld_nodes:
             oy = float(sample_terrain_height(ox, oz))
@@ -891,44 +892,44 @@ class WorldData:
             )
             self.colliders.append(CircleCollider(ox, oz, 0.82 * sc))
 
-        # 4b. SPORADIC OVERWORLD WILD HERBS (1-2 per biome across all 11 biomes; non-colliding)
+        # 4b. SPORADIC OVERWORLD WILD HERBS (1-2 per biome across all biomes; non-colliding, spread across wilderness)
         overworld_herbs = [
             # Red-Rock Mesa
-            ("mesa_herb_1", "orange_milkweed", "mesa", 3.6, -6.2, 1.05, 18.0),
-            ("mesa_herb_2", "desert_rosemary", "mesa", -7.6, 15.8, 1.00, -32.0),
+            ("mesa_herb_1", "orange_milkweed", "mesa", 19.5, -12.0, 1.05, 18.0),
+            ("mesa_herb_2", "desert_rosemary", "mesa", -22.5, 19.0, 1.00, -32.0),
             # Golden Prairie
-            ("prairie_herb_1", "black_eyed_susan", "prairie", prx - 5.2, prz - 4.4, 1.05, 24.0),
-            ("prairie_herb_2", "prairie_sunflower", "prairie", prx + 12.8, prz + 7.5, 1.12, -16.0),
-            # Emerald Valley
-            ("valley_herb_1", "western_sword_fern", "valley", vx + 5.8, vz - 5.4, 1.08, 40.0),
-            ("valley_herb_2", "wild_blackberry", "valley", vx - 11.2, vz + 6.8, 1.04, -22.0),
+            ("prairie_herb_1", "black_eyed_susan", "prairie", prx - 19.5, prz - 15.0, 1.05, 24.0),
+            ("prairie_herb_2", "prairie_sunflower", "prairie", prx + 22.0, prz + 16.5, 1.12, -16.0),
+            # Emerald Valley (outer woodland edges away from The Pinecrest Inn)
+            ("valley_herb_1", "western_sword_fern", "valley", vx + 21.5, vz - 18.5, 1.08, 40.0),
+            ("valley_herb_2", "wild_blackberry", "valley", vx - 24.5, vz - 11.0, 1.04, -22.0),
             # Alpine Snow Peaks
-            ("alpine_herb_1", "alpine_bearberry", "alpine", ax - 9.2, az - 3.4, 1.02, 12.0),
-            ("alpine_herb_2", "blue_of_the_heavens", "alpine", ax + 8.4, az + 9.2, 1.06, -44.0),
+            ("alpine_herb_1", "alpine_bearberry", "alpine", ax - 22.0, az - 8.5, 1.02, 12.0),
+            ("alpine_herb_2", "blue_of_the_heavens", "alpine", ax + 20.5, az + 21.0, 1.06, -44.0),
             # Boreal Taiga
-            ("taiga_herb_1", "wild_blueberry", "taiga", tx - 7.8, tz + 3.2, 1.05, 28.0),
-            ("taiga_herb_2", "boreal_juniper", "taiga", tx + 11.4, tz - 6.8, 1.08, -18.0),
+            ("taiga_herb_1", "wild_blueberry", "taiga", tx - 22.5, tz + 10.0, 1.05, 28.0),
+            ("taiga_herb_2", "boreal_juniper", "taiga", tx + 24.0, tz - 18.5, 1.08, -18.0),
             # Dwarven Mountains
-            ("dwarven_herb_1", "rock_fern", "dwarven", dx + 4.8, dz + 7.6, 1.06, 34.0),
-            ("dwarven_herb_2", "common_lavender", "dwarven", dx - 11.4, dz - 8.2, 1.04, -26.0),
+            ("dwarven_herb_1", "rock_fern", "dwarven", dx + 18.5, dz + 19.0, 1.06, 34.0),
+            ("dwarven_herb_2", "common_lavender", "dwarven", dx - 22.0, dz - 23.5, 1.04, -26.0),
             # Lantern Fen
-            ("fen_herb_1", "swamp_milkweed", "fen", fen_x - 7.2, fen_z - 6.4, 1.05, 16.0),
-            ("fen_herb_2", "deadly_nightshade", "fen", fen_x + 9.4, fen_z + 5.2, 1.04, -38.0),
+            ("fen_herb_1", "swamp_milkweed", "fen", fen_x - 19.5, fen_z - 15.5, 1.05, 16.0),
+            ("fen_herb_2", "deadly_nightshade", "fen", fen_x + 21.0, fen_z + 14.5, 1.04, -38.0),
             # Petrified Badlands
-            ("badlands_herb_1", "western_thistle", "badlands", bad_x + 6.8, bad_z - 5.2, 1.06, 20.0),
+            ("badlands_herb_1", "western_thistle", "badlands", bad_x + 20.0, bad_z - 16.5, 1.06, 20.0),
             # Coral Cove
-            ("coast_herb_1", "scurvy_cress", "coast", coa_x - 4.8, coa_z + 7.4, 1.02, -14.0),
+            ("coast_herb_1", "scurvy_cress", "coast", coa_x - 18.5, coa_z + 18.0, 1.02, -14.0),
             # Mushroom Hollow
-            ("hollow_herb_1", "trailing_violet_nightshade", "hollow", hol_x - 5.4, hol_z + 4.2, 1.08, 30.0),
-            ("hollow_herb_2", "fern_leaf_corydalis", "hollow", hol_x + 7.6, hol_z - 5.8, 1.06, -24.0),
+            ("hollow_herb_1", "trailing_violet_nightshade", "hollow", hol_x - 20.5, hol_z + 14.0, 1.08, 30.0),
+            ("hollow_herb_2", "fern_leaf_corydalis", "hollow", hol_x + 18.5, hol_z + 19.5, 1.06, -24.0),
             # Obsidian Caldera
-            ("caldera_herb_1", "bitter_nightshade", "caldera", cal_x + 7.2, cal_z + 4.8, 1.08, 15.0),
+            ("caldera_herb_1", "bitter_nightshade", "caldera", cal_x + 22.0, cal_z + 18.0, 1.08, 15.0),
             # Dark Forest
-            ("dark_forest_herb_1", "woodland_foxglove", "dark_forest", df_x - 10.5, df_z - 5.5, 1.12, 22.0),
-            ("dark_forest_herb_2", "western_sword_fern", "dark_forest", df_x + 12.5, df_z + 4.5, 1.10, -18.0),
-            # Crownwatch Village (herb garden patches beside the cobbled street)
-            ("crownwatch_herb_1", "crownwatch_sage", "crownwatch", cw_x - 4.8, cw_z - 14.5, 1.08, 15.0),
-            ("crownwatch_herb_2", "common_lavender", "crownwatch", cw_x + 4.6, cw_z + 6.8, 1.05, -24.0),
+            ("dark_forest_herb_1", "woodland_foxglove", "dark_forest", df_x - 23.0, df_z - 16.0, 1.12, 22.0),
+            ("dark_forest_herb_2", "western_sword_fern", "dark_forest", df_x + 24.5, df_z + 15.5, 1.10, -18.0),
+            # Crownwatch Village (outer village perimeter herb beds, away from Library)
+            ("crownwatch_herb_1", "crownwatch_sage", "crownwatch", cw_x - 17.5, cw_z - 16.5, 1.08, 15.0),
+            ("crownwatch_herb_2", "common_lavender", "crownwatch", cw_x + 18.5, cw_z - 14.0, 1.05, -24.0),
         ]
         for node_id, herb_id, biome_id, hx, hz, sc, rot in overworld_herbs:
             hy = float(sample_terrain_height(hx, hz))
