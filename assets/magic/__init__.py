@@ -1,4 +1,30 @@
-"""Magic attacks package (`MagicAttack`, `MagicBolt`, `MagicProjectile`, `SpellSlot`, `MAGIC_CATALOG`)."""
-from assets.magic.spells import MAGIC_CATALOG, MagicAttack, MagicBolt, MagicProjectile, SpellSlot, SporeBolt
+"""Magic attacks & Spell taxonomy package (`SpellRank`, `SPELL_RANKS`, `SPELL_CATALOG`, `MAGIC_CATALOG`)."""
+from assets.magic.spells import (
+    MAGIC_CATALOG,
+    SPELL_CATALOG,
+    SPELL_RANKS,
+    AdeptEnrage,
+    AdeptMagicBolt,
+    ApprenticeMagicBolt,
+    MagicAttack,
+    MagicBolt,
+    MagicProjectile,
+    SpellRank,
+    SpellSlot,
+    SporeBolt,
+)
 
-__all__ = ["MagicProjectile", "MagicAttack", "MagicBolt", "SporeBolt", "SpellSlot", "MAGIC_CATALOG"]
+__all__ = [
+    "SpellRank",
+    "SPELL_RANKS",
+    "MagicProjectile",
+    "MagicAttack",
+    "MagicBolt",
+    "ApprenticeMagicBolt",
+    "AdeptMagicBolt",
+    "AdeptEnrage",
+    "SporeBolt",
+    "SpellSlot",
+    "SPELL_CATALOG",
+    "MAGIC_CATALOG",
+]

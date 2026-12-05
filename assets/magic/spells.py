@@ -9,6 +9,36 @@ import math
 import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from enum import Enum
+
+
+class SpellRank(Enum):
+    """Canonical spell rank hierarchy: Apprentice < Adept < Archmage < Wizard."""
+
+    APPRENTICE = ("apprentice", "Apprentice", 1)
+    ADEPT = ("adept", "Adept", 2)
+    ARCHMAGE = ("archmage", "Archmage", 3)
+    WIZARD = ("wizard", "Wizard", 4)
+
+    @property
+    def id(self) -> str:
+        return self.value[0]
+
+    @property
+    def label(self) -> str:
+        return self.value[1]
+
+    @property
+    def tier(self) -> int:
+        return self.value[2]
+
+
+SPELL_RANKS: tuple[SpellRank, ...] = (
+    SpellRank.APPRENTICE,
+    SpellRank.ADEPT,
+    SpellRank.ARCHMAGE,
+    SpellRank.WIZARD,
+)
 
 
 @dataclass
@@ -90,6 +120,57 @@ class MagicAttack(ABC):
         """Seconds to recover 1 charge when below `max_uses`, or `None` for non-recharging charges."""
         return 10.0
 
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def school(self) -> str:
+        """Broad spell category: 'projectile' | 'buff' | 'healing'."""
+        return "projectile"
+
+    @property
+    def effect_type(self) -> str:
+        """Primary combat role: 'damage' | 'buff' | 'healing'."""
+        return "damage"
+
+    @property
+    def healing_min(self) -> int:
+        return 0
+
+    @property
+    def healing_max(self) -> int:
+        return 0
+
+    @property
+    def buff_duration(self) -> float:
+        return 0.0
+
+    @property
+    def damage_bonus(self) -> int:
+        return 0
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 1.0
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (168, 92, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (242, 224, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        """Monster species_ids that cast this spell, ordered by first implementation."""
+        return ()
+
+    @property
+    def description(self) -> str:
+        return ""
+
     def roll_damage(self, rng: random.Random | None = None) -> int:
         r = rng or random
         return r.randint(self.min_damage, self.max_damage)
@@ -117,7 +198,11 @@ class MagicBolt(MagicAttack):
 
     @property
     def name(self) -> str:
-        return "Magic Bolt"
+        return "Apprentice's Magic Bolt"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
 
     @property
     def min_damage(self) -> int:
@@ -134,6 +219,14 @@ class MagicBolt(MagicAttack):
     @property
     def recharge_seconds(self) -> float | None:
         return 10.0
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("mage",)
+
+    @property
+    def description(self) -> str:
+        return "An entry-rank bolt of condensed arcane violet energy hurled from a caster's staff."
 
     def cast(
         self,
@@ -170,6 +263,157 @@ class MagicBolt(MagicAttack):
         ]
 
 
+class ApprenticeMagicBolt(MagicBolt):
+    """Apprentice-rank Magic Bolt cast by Skeleton Mages."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_magic_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Magic Bolt"
+
+
+class AdeptMagicBolt(MagicBolt):
+    """Adept-rank ember-charged Magic Bolt cast by Ogre Mages: faster, longer range, and heavier impact."""
+
+    @property
+    def id(self) -> str:
+        return "adept_magic_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Magic Bolt"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 3
+
+    @property
+    def cast_range(self) -> float:
+        return 14.0
+
+    @property
+    def cooldown(self) -> float:
+        return 1.85
+
+    @property
+    def projectile_speed(self) -> float:
+        return 11.2
+
+    @property
+    def max_uses(self) -> int:
+        return 8
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 118, 48)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 232, 164)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("ogre_mage",)
+
+    @property
+    def description(self) -> str:
+        return "A stronger Adept-tier arcane bolt infused with searing amber force, flying faster and hitting harder than the Apprentice variant."
+
+
+class AdeptEnrage(MagicAttack):
+    """Adept-rank war-chant buff cast by Ogre Mages to enrage nearby allied Ogres."""
+
+    @property
+    def id(self) -> str:
+        return "adept_enrage"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Enrage"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def damage_bonus(self) -> int:
+        return 2
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 1.35
+
+    @property
+    def buff_duration(self) -> float:
+        return 9.0
+
+    @property
+    def cast_range(self) -> float:
+        return 16.0
+
+    @property
+    def cooldown(self) -> float:
+        return 7.5
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (246, 62, 42)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 204, 86)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("ogre_mage",)
+
+    @property
+    def description(self) -> str:
+        return "A crimson shamanic battle-chant that surges through nearby allies, boosting their strike power and movement speed for 9 seconds."
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 class SporeBolt(MagicBolt):
     """Golden-yellow spore magic bolt cast by Mushroom Hollow mushroom monsters."""
 
@@ -181,10 +425,22 @@ class SporeBolt(MagicBolt):
     def name(self) -> str:
         return "Spore Bolt"
 
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("mushroom",)
+
+
+# Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
+SPELL_CATALOG: dict[str, MagicAttack] = {
+    "apprentice_magic_bolt": ApprenticeMagicBolt(),
+    "adept_magic_bolt": AdeptMagicBolt(),
+    "adept_enrage": AdeptEnrage(),
+}
 
 MAGIC_CATALOG: dict[str, MagicAttack] = {
     "magic_bolt": MagicBolt(),
     "spore_bolt": SporeBolt(),
+    **SPELL_CATALOG,
 }
 
 

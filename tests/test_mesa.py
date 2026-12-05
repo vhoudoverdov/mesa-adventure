@@ -2639,6 +2639,66 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertLess(min(durs), 4.5)
         self.assertGreater(max(durs), 10.0)
 
+    def test_spell_taxonomy_ranks_casters_and_wiki_export(self) -> None:
+        """SpellRank hierarchy, ranked Magic Bolt & Enrage spells, caster wiring, and wiki export."""
+        import json
+        from assets.magic import (
+            SPELL_CATALOG,
+            SPELL_RANKS,
+            AdeptEnrage,
+            AdeptMagicBolt,
+            ApprenticeMagicBolt,
+            SpellRank,
+        )
+        from assets.monsters import Mage, OgreMage
+
+        # 1. Canonical rank ordering: Apprentice < Adept < Archmage < Wizard
+        self.assertEqual(
+            [r.id for r in SPELL_RANKS],
+            ["apprentice", "adept", "archmage", "wizard"],
+        )
+        self.assertEqual([r.tier for r in SPELL_RANKS], [1, 2, 3, 4])
+
+        # 2. All 3 distinct spells registered in SPELL_CATALOG with rank-scaled power
+        self.assertEqual(
+            set(SPELL_CATALOG.keys()),
+            {"apprentice_magic_bolt", "adept_magic_bolt", "adept_enrage"},
+        )
+        app_bolt = SPELL_CATALOG["apprentice_magic_bolt"]
+        adept_bolt = SPELL_CATALOG["adept_magic_bolt"]
+        enrage = SPELL_CATALOG["adept_enrage"]
+        self.assertIsInstance(app_bolt, ApprenticeMagicBolt)
+        self.assertIsInstance(adept_bolt, AdeptMagicBolt)
+        self.assertIsInstance(enrage, AdeptEnrage)
+        self.assertEqual(app_bolt.rank, SpellRank.APPRENTICE)
+        self.assertEqual(adept_bolt.rank, SpellRank.ADEPT)
+        self.assertGreater(adept_bolt.max_damage, app_bolt.max_damage)
+        self.assertGreater(adept_bolt.projectile_speed, app_bolt.projectile_speed)
+        self.assertEqual(enrage.school, "buff")
+        self.assertGreater(enrage.buff_duration, 0.0)
+
+        # 3. Skeleton Mage uses Apprentice's Magic Bolt; Ogre Mage uses Adept's Magic Bolt & Adept's Enrage
+        mage = Mage("test_mage", 0.0, 0.0)
+        ogre_mage = OgreMage("test_om", 0.0, 0.0)
+        self.assertEqual(mage.spell_slot.attack.id, "apprentice_magic_bolt")
+        self.assertEqual(ogre_mage.spell_slot.attack.id, "adept_magic_bolt")
+        self.assertEqual(ogre_mage.buff_spell.id, "adept_enrage")
+
+        # 4. Wiki exports spells with animated caster 3D FX and zero duplicate palette names
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        spells = wiki_data.get("spells", [])
+        self.assertEqual(len(spells), 3)
+        by_id = {s["id"]: s for s in spells}
+        self.assertEqual(by_id["apprentice_magic_bolt"]["showcase_caster"], "Mage")
+        self.assertEqual(by_id["adept_magic_bolt"]["showcase_caster"], "Ogre Mage")
+        self.assertEqual(by_id["adept_enrage"]["showcase_caster"], "Ogre Mage")
+        for s in spells:
+            fx_tags = [ch.get("fx") for ch in s["model"].get("ch", []) if ch.get("fx")]
+            self.assertGreaterEqual(len(fx_tags), 1)
+            pnames = [p["name"] for p in s.get("palette", [])]
+            self.assertEqual(len(pnames), len(set(pnames)))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1167,6 +1167,118 @@ def _extract_professions() -> list[dict[str, Any]]:
     return items
 
 
+def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Export all ranked spells from `SPELL_CATALOG` with animated 3D caster models."""
+    import copy
+    from assets.colors import paint_swatch_dict
+    from assets.magic import SPELL_CATALOG
+
+    monster_by_id = {m["id"]: m for m in monsters}
+    spells: list[dict[str, Any]] = []
+
+    for spell_id, sp in SPELL_CATALOG.items():
+        caster_refs = [
+            {"id": cid, "name": monster_by_id[cid]["name"]}
+            for cid in sp.casters
+            if cid in monster_by_id
+        ]
+        # Showcase caster: first monster that implemented this spell
+        showcase_id = sp.casters[0] if sp.casters else None
+        base_monster = monster_by_id.get(showcase_id) if showcase_id else None
+
+        cr, cg, cb = [c / 255.0 for c in sp.color_rgb]
+        kr, kg, kb = [c / 255.0 for c in sp.core_rgb]
+
+        if base_monster is not None and base_monster.get("model"):
+            model_tree = copy.deepcopy(base_monster["model"])
+            # Estimate caster height from ogre vs skeleton
+            is_tall = showcase_id in ("ogre_mage", "ogre")
+            cast_y = 2.05 if is_tall else 1.28
+            cast_x = 0.62 if is_tall else 0.38
+            cast_z = 0.95 if is_tall else 0.72
+            part_count = int(base_monster.get("part_count", 0))
+        else:
+            model_tree = {"p": [0, 0, 0], "r": [0, 0, 0], "s": [1, 1, 1], "ch": []}
+            cast_x, cast_y, cast_z = 0.0, 1.0, 0.5
+            part_count = 0
+
+        if sp.school == "projectile":
+            bolt_scale = 0.34 if sp.rank.tier >= 2 else 0.25
+            fx_group = {
+                "p": [cast_x, cast_y, cast_z],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "projectile",
+                "ch": [
+                    {"m": "cube", "p": [0, 0, 0], "r": [25, 35, 15], "s": [bolt_scale, bolt_scale, bolt_scale], "c": [cr, cg, cb, 0.85], "u": True},
+                    {"m": "cube", "p": [0, 0, 0], "r": [0, 45, 0], "s": [bolt_scale * 0.56, bolt_scale * 0.56, bolt_scale * 0.56], "c": [kr, kg, kb, 1.0], "u": True},
+                    {"m": "cube", "p": [0, 0.04, -0.34], "r": [15, 20, 0], "s": [bolt_scale * 0.45, bolt_scale * 0.45, bolt_scale * 0.45], "c": [cr, cg, cb, 0.78], "u": True},
+                    {"m": "cube", "p": [-0.06, -0.05, -0.62], "r": [0, 30, 15], "s": [bolt_scale * 0.32, bolt_scale * 0.32, bolt_scale * 0.32], "c": [kr, kg, kb, 0.72], "u": True},
+                    {"m": "cube", "p": [0.05, 0.06, -0.84], "r": [20, 0, 20], "s": [bolt_scale * 0.24, bolt_scale * 0.24, bolt_scale * 0.24], "c": [cr, cg, cb, 0.65], "u": True},
+                ],
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += 5
+        else:
+            # Buff / aura spell: orbiting rising fury rings & glowing embers around caster
+            r_rad = 1.18 if showcase_id in ("ogre_mage", "ogre") else 0.82
+            aura_children = []
+            import math as _m
+            for i in range(6):
+                ang = i * (_m.pi * 2.0 / 6.0)
+                ax = round(_m.cos(ang) * r_rad, 3)
+                az = round(_m.sin(ang) * r_rad, 3)
+                ay = round(0.45 + (i % 3) * 0.62, 3)
+                col = [cr, cg, cb, 0.84] if i % 2 == 0 else [kr, kg, kb, 0.92]
+                aura_children.append(
+                    {"m": "cube", "p": [ax, ay, az], "r": [0, round(i * 30.0, 1), 0], "s": [0.16, 0.46, 0.16], "c": col, "u": True}
+                )
+            fx_group = {
+                "p": [0, 0, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "aura",
+                "ch": aura_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += len(aura_children)
+
+        raw_pal = [sp.color_rgb, sp.core_rgb]
+        palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
+
+        spells.append({
+            "id": spell_id,
+            "name": sp.name,
+            "rank": sp.rank.id,
+            "rank_label": sp.rank.label,
+            "rank_tier": sp.rank.tier,
+            "school": sp.school,
+            "effect_type": sp.effect_type,
+            "description": sp.description,
+            "casters": caster_refs,
+            "showcase_caster": monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None,
+            "stats": {
+                "damage_min": int(sp.min_damage),
+                "damage_max": int(sp.max_damage),
+                "healing_min": int(sp.healing_min),
+                "healing_max": int(sp.healing_max),
+                "damage_bonus": int(sp.damage_bonus),
+                "speed_multiplier": round(float(sp.speed_multiplier), 2),
+                "buff_duration": round(float(sp.buff_duration), 1),
+                "cast_range": round(float(sp.cast_range), 1),
+                "cooldown": round(float(sp.cooldown), 2),
+                "projectile_speed": round(float(sp.projectile_speed), 1),
+                "max_uses": int(sp.max_uses),
+                "recharge_seconds": round(float(sp.recharge_seconds), 1) if sp.recharge_seconds is not None else 0.0,
+            },
+            "palette": palette,
+            "part_count": part_count,
+            "model": model_tree,
+        })
+
+    return spells
+
+
 def export_bestiary(output_path: Path) -> dict[str, Any]:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
@@ -1187,6 +1299,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
 
     biomes = _extract_biomes(monsters)
     professions = _extract_professions()
+    spells = _extract_spells(monsters)
     prof_counts: dict[str, int] = {}
     for p in professions:
         pk = p["profession"]
@@ -1199,12 +1312,14 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
             "total_monsters": len(monsters),
             "total_biomes": len(biomes),
             "total_professions": len(professions),
+            "total_spells": len(spells),
             "families": family_counts,
             "professions": prof_counts,
         },
         "monsters": monsters,
         "biomes": biomes,
         "professions": professions,
+        "spells": spells,
     }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1213,7 +1328,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export mesa-adventure Bestiary & Biomes data + 3D models to JSON.")
+    parser = argparse.ArgumentParser(description="Export mesa-adventure Bestiary, Spells & Biomes data + 3D models to JSON.")
     parser.add_argument(
         "--out",
         type=Path,
@@ -1226,9 +1341,12 @@ def main() -> None:
     total_m = payload["summary"]["total_monsters"]
     total_b = payload["summary"]["total_biomes"]
     total_p = payload["summary"]["total_professions"]
-    print(f"Exported {total_m} monsters, {total_b} biomes, and {total_p} profession specimens to {args.out}")
+    total_s = payload["summary"]["total_spells"]
+    print(f"Exported {total_m} monsters, {total_b} biomes, {total_p} profession specimens, and {total_s} spells to {args.out}")
     for m in payload["monsters"]:
         print(f"  [Monster] {m['name']} ({m['id']}, family={m['family']}, HP={m['stats']['max_hp']}, parts={m['part_count']})")
+    for s in payload["spells"]:
+        print(f"  [Spell]   {s['name']} ({s['id']}, rank={s['rank_label']}, school={s['school']}, caster={s['showcase_caster']})")
     for b in payload["biomes"]:
         print(f"  [Biome]   {b['name']} ({b['id']}, landmarks={len(b['landmarks'])}, ores={len(b['ores'])}, parts={b['part_count']})")
 
