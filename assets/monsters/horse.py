@@ -23,6 +23,7 @@ class Horse(Beast):
         temperament: str = "passive",
         facing_deg: float = 0.0,
         seed: int = 0,
+        coat_variant: str = "bay",
     ) -> None:
         super().__init__(
             monster_id=monster_id,
@@ -33,6 +34,7 @@ class Horse(Beast):
             facing_deg=facing_deg,
             seed=seed,
         )
+        self.coat_variant: str = coat_variant
 
     @property
     def species_id(self) -> str:

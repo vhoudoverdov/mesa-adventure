@@ -260,6 +260,11 @@ class MesaUrsinaApp:
             self.toggle_catch_book()
 
     @property
+    def is_indoor_safe_zone(self) -> bool:
+        """True for peaceful interiors (The Pinecrest Inn, Crownwatch Library) with no monsters/ore/camping."""
+        return self.current_zone in ("tavern", "library")
+
+    @property
     def active_world(self):
         if self.current_zone == "tomb":
             return self.tomb_scene.active_world
@@ -273,7 +278,7 @@ class MesaUrsinaApp:
     def active_deposits(self):
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.ore_deposits
-        if self.current_zone in ("tavern", "library"):
+        if self.is_indoor_safe_zone:
             return ()
         return self.world_data.ore_deposits
 
@@ -281,7 +286,7 @@ class MesaUrsinaApp:
     def active_monsters(self):
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.monsters
-        if self.current_zone in ("tavern", "library"):
+        if self.is_indoor_safe_zone:
             return ()
         return self.world_data.monsters
 
@@ -929,11 +934,13 @@ class MesaUrsinaApp:
 
     def _handle_mine_button(self) -> None:
         if not self.mining.is_active:
+            b_id = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
             ok, msg = self.mining.try_start(
                 self.player.x,
                 self.player.z,
                 self.active_deposits,
                 self.profile,
+                world_chip_mult=self.profile.emergence.mining_chip_multiplier(b_id),
             )
             if ok:
                 if self.mining.target_deposit is not None:
@@ -1696,7 +1703,7 @@ class MesaUrsinaApp:
             )
             return "mining" if dep is not None else None
 
-        if self.current_zone in ("tavern", "library"):
+        if self.is_indoor_safe_zone:
             return None
 
         if (

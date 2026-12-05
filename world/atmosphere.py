@@ -307,7 +307,9 @@ class AtmosphereController:
 
         # Large gradient sky hemisphere following camera (dirty-checked so it never rebuilds unnecessarily!)
         self.sky_dome, self._sky_mesh, self._sky_elevs = self._create_sky_dome()
-        self._last_sky_key: tuple[int, int, int, int, int, int] | None = None
+        self._last_sky_key: tuple[int, ...] | None = None
+        self._cached_indoor_sky: SkyState | None = None
+        self._cached_indoor_hour_bucket: int = -1
 
         # Sculpted multi-layered Sun (smooth 24-gon core + inner corona + wide atmospheric bloom!)
         self.sun_group = Entity()
@@ -487,7 +489,11 @@ class AtmosphereController:
 
     def update(self, time_of_day: float, time_s: float, anchor_pos: Vec3, dt: float = 0.016) -> SkyState:
         if not self._outdoor_enabled:
-            return sample_sky_state(time_of_day, weights_by_biome=self._bweights)
+            h_bucket = int((time_of_day % 24.0) * 4.0)
+            if self._cached_indoor_sky is None or h_bucket != self._cached_indoor_hour_bucket:
+                self._cached_indoor_hour_bucket = h_bucket
+                self._cached_indoor_sky = sample_sky_state(time_of_day, weights_by_biome=self._bweights)
+            return self._cached_indoor_sky
         ws = biome_weights(anchor_pos.x, anchor_pos.z)
         if not self._weights_init:
             for bid, val in zip(BIOME_IDS, ws):

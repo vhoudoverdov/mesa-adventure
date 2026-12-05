@@ -1074,21 +1074,23 @@ class WorldData:
             ("brown_bear", "dark_forest_bear_3", df_x - 36.0, df_z + 8.0, "passive", 155.0, 1303),
             ("brown_bear", "dark_forest_bear_4", df_x + 34.0, df_z - 6.5, "passive", -60.0, 1304),
             ("brown_horse", "dark_forest_horse_1", df_x + 38.2, df_z - 1.5, "passive", -35.0, 1310),
+            ("brown_horse", "dark_forest_horse_2", df_x + 45.2, df_z + 1.8, "passive", -145.0, 1311),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
-            self.monsters.append(
-                spawn_monster(
-                    species_id=sp_id,
-                    monster_id=mid,
-                    x=mx,
-                    z=mz,
-                    y=my,
-                    temperament=temp,
-                    facing_deg=fdeg,
-                    seed=mseed,
-                )
+            m_inst = spawn_monster(
+                species_id=sp_id,
+                monster_id=mid,
+                x=mx,
+                z=mz,
+                y=my,
+                temperament=temp,
+                facing_deg=fdeg,
+                seed=mseed,
             )
+            if mid == "dark_forest_horse_2":
+                m_inst.coat_variant = "light"
+            self.monsters.append(m_inst)
 
     def is_near_tomb_entrance(self, px: float, pz: float) -> bool:
         ex, ez, er = TOMB_EXTERIOR_PORTAL

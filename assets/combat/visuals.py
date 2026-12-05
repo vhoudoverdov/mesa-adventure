@@ -131,6 +131,11 @@ class _CoinDropVisual:
         destroy(self.root)
 
 
+_TINY_CRITTERS: frozenset[str] = frozenset(
+    ("firefly", "butterfly", "frog", "snake", "lizard", "crab", "squirrel", "stoat", "glow_moth")
+)
+
+
 class CombatVisualManager:
     """Renders the player's equipped 3D weapon swing, slash trail, active zone monsters, and damage popups."""
 
@@ -396,13 +401,14 @@ class CombatVisualManager:
         show_health_bars: bool = False,
         first_person: bool = False,
     ) -> None:
-        # 1. Sync active zone monster visuals (spawn new / remove stale)
-        active_ids = {m.id for m in monsters if not m.removed}
-        stale = [mid for mid in self._monster_visuals if mid not in active_ids]
-        for mid in stale:
-            self._monster_visuals.pop(mid).destroy_all()
+        # 1. Sync active zone monster visuals (avoid rebuilding set when monster list is unchanged!)
+        if len(self._monster_visuals) > 0:
+            active_ids = {m.id for m in monsters if not m.removed}
+            if len(active_ids) != len(self._monster_visuals) or any(mid not in active_ids for mid in self._monster_visuals):
+                stale = [mid for mid in self._monster_visuals if mid not in active_ids]
+                for mid in stale:
+                    self._monster_visuals.pop(mid).destroy_all()
 
-        _TINY_CRITTERS = ("firefly", "butterfly", "frog", "snake", "lizard", "crab", "squirrel", "stoat", "glow_moth")
         for m in monsters:
             if m.removed:
                 continue

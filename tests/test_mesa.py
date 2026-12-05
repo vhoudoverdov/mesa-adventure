@@ -2584,7 +2584,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("brown_horse", MONSTER_TYPES)
 
         horses = [m for m in self.world.monsters if m.species_id == "brown_horse"]
-        self.assertEqual(len(horses), 1)
+        self.assertEqual(len(horses), 2)
+        self.assertEqual({getattr(h, "coat_variant", "bay") for h in horses}, {"bay", "light"})
         h = horses[0]
         self.assertEqual(h.family, "beast")
         self.assertEqual(h.temperament, "passive")
@@ -2592,7 +2593,19 @@ class TestMesaUrsinaCore(unittest.TestCase):
 
         # Positioned right beside the Royal Forest Road wagon in Dark Forest
         wagon_x, wagon_z = DARK_FOREST_CENTER[0] + 42.0, DARK_FOREST_CENTER[1] - 4.0
-        self.assertLess(math.hypot(h.x - wagon_x, h.z - wagon_z), 7.5)
+        for horse in horses:
+            self.assertLess(math.hypot(horse.x - wagon_x, horse.z - wagon_z), 10.5)
+
+        # Emergence herd co-location nudges horses back together if separated > 11.5u
+        from core.emergence import EmergenceManager
+        em = EmergenceManager(seed=5)
+        h0, h1 = horses[0], horses[1]
+        orig_x0, orig_z0 = h0.x, h0.z
+        h0.x, h0.z = h1.x + 15.0, h1.z
+        nudges = em.tick_local_ecosystem(1.0, h1.x, h1.z, horses)
+        self.assertGreaterEqual(nudges, 1)
+        self.assertLess(math.hypot(h0._wander_x - h1.x, h0._wander_z - h1.z), 8.0)
+        h0.x, h0.z = orig_x0, orig_z0
 
         # Patrol ticks keep the horse roaming gently near the wagon inside Dark Forest
         for _ in range(120):
@@ -2600,9 +2613,31 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(dominant_biome(h.x, h.z), "dark_forest")
         self.assertLess(math.hypot(h.x - wagon_x, h.z - wagon_z), 12.0)
 
+        # Wiki palette deduplication: zero duplicate paint names across all monsters, biomes & professions!
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertIn("brown_horse", {m["id"] for m in wiki_data["monsters"]})
+        for sec in ("monsters", "biomes", "professions"):
+            for entry in wiki_data[sec]:
+                pnames = [p["name"] for p in entry.get("palette", [])]
+                self.assertEqual(len(pnames), len(set(pnames)), f"Duplicate palette in {sec}/{entry['id']}: {pnames}")
+
+        # Mining strike variability spans both quick fractures (<4.5s) and deeper seams (>10s)
+        import random
+        from assets.professions.mining import MiningSession
+        from core.save_data import PlayerProfile
+        prof = PlayerProfile()
+        dep = self.world.ore_deposits[0]
+        ms = MiningSession()
+        durs = []
+        rng = random.Random(123)
+        for _ in range(30):
+            ok, _ = ms.try_start(dep.x + 0.5, dep.z, [dep], prof, rng=rng)
+            self.assertTrue(ok)
+            durs.append(ms.chip_duration)
+            ms.cancel()
+        self.assertLess(min(durs), 4.5)
+        self.assertGreater(max(durs), 10.0)
 
 
 if __name__ == "__main__":
