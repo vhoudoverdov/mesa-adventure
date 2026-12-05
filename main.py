@@ -1129,6 +1129,13 @@ class MesaUrsinaApp:
             if self.library_data.is_near_chronicle_lectern(self.player.x, self.player.z):
                 self.history_book_ui.open(self.world_history)
                 return
+            near_lib_npc = self.library_data.find_nearby_npc(self.player.x, self.player.z)
+            if near_lib_npc is not None:
+                line = near_lib_npc.next_dialogue_line()
+                near_lib_npc.chat_text = line
+                near_lib_npc.chat_until = self.elapsed + 5.5
+                self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
+                return
             return
 
         if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
@@ -1659,6 +1666,9 @@ class MesaUrsinaApp:
                 return "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18)
             if self.library_data.is_near_chronicle_lectern(self.player.x, self.player.z):
                 return "[F] Read World History Chronicle", (255, 232, 152), (46, 30, 22)
+            near_lib_npc = self.library_data.find_nearby_npc(self.player.x, self.player.z)
+            if near_lib_npc is not None:
+                return f"[F] Talk to {near_lib_npc.name}", (214, 232, 255), (32, 36, 56)
             return None
 
         if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
@@ -1957,7 +1967,11 @@ class MesaUrsinaApp:
             u_scene.fog_density = 0.0
             self.atmo.sun_light.color = color.rgb32(236, 212, 174)
             self.atmo.ambient_light.color = color.rgb32(158, 138, 114)
-            self.library_scene.update(self.elapsed, time_of_day=self.time_of_day)
+            self.library_scene.update(
+                self.elapsed,
+                time_of_day=self.time_of_day,
+                show_ui=(not self.history_book_ui.is_open and not self.inventory_ui.is_open),
+            )
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.history_book_ui.is_open))
         else:

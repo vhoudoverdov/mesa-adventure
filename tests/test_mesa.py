@@ -2811,6 +2811,37 @@ class TestMesaUrsinaCore(unittest.TestCase):
             fx = next(ch for ch in by_id[sid]["model"]["ch"] if ch.get("fx") == "aura")
             self.assertEqual(len(fx["ch"]), 8)
 
+    def test_crownwatch_library_static_townsfolk_librarians(self) -> None:
+        from assets.npcs.townsfolk import TOWNSFOLK_CATEGORY, TOWNSFOLK_ROLES, TownsfolkNPC
+        from world.library_data import LIBRARY_HALF_X, LIBRARY_HALF_Z, LibraryWorldData
+
+        self.assertEqual(TOWNSFOLK_CATEGORY, "townsfolk")
+        self.assertIn("librarian", TOWNSFOLK_ROLES)
+        self.assertIn("cleric", TOWNSFOLK_ROLES)
+
+        lib = LibraryWorldData()
+        self.assertEqual(len(lib.npcs), 4)
+        self.assertEqual(len({n.hair_rgb for n in lib.npcs}), 4)
+        self.assertEqual(len({n.hair_style for n in lib.npcs}), 4)
+        for npc in lib.npcs:
+            self.assertIsInstance(npc, TownsfolkNPC)
+            self.assertEqual(npc.category, "townsfolk")
+            self.assertEqual(npc.role, "librarian")
+            self.assertTrue(npc.stationary)
+            self.assertEqual(npc.held_item, "book")
+            self.assertEqual(npc.faction, "friendly")
+            # Positioned cleanly inside walkable hall bounds
+            self.assertGreater(npc.x, -LIBRARY_HALF_X + 1.1)
+            self.assertLess(npc.x, LIBRARY_HALF_X - 1.1)
+            self.assertGreater(npc.z, -LIBRARY_HALF_Z + 1.0)
+            self.assertLess(npc.z, LIBRARY_HALF_Z - 1.1)
+            # Nearby interaction & dialogue cycling
+            self.assertIs(lib.find_nearby_npc(npc.x + 1.0, npc.z), npc)
+            self.assertTrue(len(npc.next_dialogue_line()) > 5)
+            # Soft body collision pushes player out of NPC center
+            rx, rz = lib.resolve_collisions(npc.x + 0.05, npc.z, player_radius=0.36)
+            self.assertGreaterEqual(((rx - npc.x) ** 2 + (rz - npc.z) ** 2) ** 0.5, 0.70)
+
 
 if __name__ == "__main__":
     unittest.main()

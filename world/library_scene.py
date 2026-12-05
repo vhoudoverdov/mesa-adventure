@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, color
+from ursina import Entity, camera, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.library_data import (
     LIBRARY_CEIL_Y,
@@ -29,6 +31,7 @@ class LibraryScene:
     def __init__(self, data: LibraryWorldData) -> None:
         self.data = data
         self.root = Entity(enabled=False)
+        self.ui_root = Entity(parent=camera.ui, enabled=False)
         self._candles: list[tuple[Entity, float]] = []
 
         lit_b = Entity(parent=self.root)
@@ -37,6 +40,9 @@ class LibraryScene:
         _batch_bucket(lit_b, emissive=False)
         _batch_bucket(unlit_b, emissive=True)
         self._build_north_window()
+        self._npc_visuals: list[TownsfolkVisual] = [
+            TownsfolkVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
+        ]
 
     def _box(
         self,
@@ -228,7 +234,7 @@ class LibraryScene:
             st.enabled = False
             self._win_stars.append((st, idx * 1.3))
 
-    def update(self, time_s: float, time_of_day: float = 12.0) -> None:
+    def update(self, time_s: float, time_of_day: float = 12.0, show_ui: bool = True) -> None:
         """Switch the Library's North window cleanly between Daytime (05:00-18:00) and Nighttime (18:00-05:00)."""
         h = time_of_day % 24.0
         is_day = 5.0 <= h < 18.0
@@ -265,5 +271,12 @@ class LibraryScene:
                 v = max(60, min(255, int(248 * tw)))
                 st.color = color.rgb32(v, v, min(255, v + 12))
 
+        for nv in self._npc_visuals:
+            nv.update(time_s, show_ui=show_ui)
+
     def set_active(self, active: bool) -> None:
         self.root.enabled = active
+        self.ui_root.enabled = active
+        if not active:
+            for nv in self._npc_visuals:
+                nv.set_ui_enabled(False)
