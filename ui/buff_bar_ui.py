@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, Text, camera, color
+from ursina import Entity, Text, camera, color, mouse, window
 from ursina.shaders import unlit_shader
 
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
+from ui.padlock_widget import PadlockToggleButton
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
@@ -70,7 +71,13 @@ class ActiveBuffBarUI:
                 "timer_txt": timer_txt,
             })
 
-    def update(self, effects: PlayerEffectManager, show_hud: bool = True) -> None:
+    def update(
+        self,
+        effects: PlayerEffectManager,
+        show_hud: bool = True,
+        anchor_x: float = 0.0,
+        anchor_y: float = -0.376,
+    ) -> None:
         if not show_hud:
             self.root.enabled = False
             return
@@ -80,8 +87,8 @@ class ActiveBuffBarUI:
             return
         n = len(active)
         spacing = 0.072
-        start_x = -0.5 * (n - 1) * spacing
-        base_y = -0.415
+        start_x = anchor_x - 0.5 * (n - 1) * spacing
+        base_y = anchor_y
         for i, slot in enumerate(self._slots):
             if i < n:
                 eff: ActiveSpellEffect = active[i]
@@ -105,6 +112,152 @@ class ActiveBuffBarUI:
                 slot["timer_txt"].text = eff.format_remaining()
             else:
                 slot["root"].enabled = False
+
+
+class PlayerHealthBarUI:
+    """Draggable Warcraft-style red Player Health Bar with a Padlock icon toggle."""
+
+    def __init__(self, parent: Entity, base_x: float = 0.0, base_y: float = -0.452) -> None:
+        self._bar_w: float = 0.328
+        self._panel_w: float = 0.382
+        self._panel_h: float = 0.044
+        self.locked: bool = True
+        self._dragging: bool = False
+        self._drag_off_x: float = 0.0
+        self._drag_off_y: float = 0.0
+        self._last_hp_label: str = ""
+
+        self.root = Entity(parent=parent, position=(base_x, base_y, 0.0))
+
+        self._unlock_frame = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(self._panel_w + 0.012, self._panel_h + 0.012),
+                color=color.rgba32(246, 196, 82, 226),
+                enabled=False,
+            ),
+            23,
+        )
+        self._frame = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(self._panel_w, self._panel_h),
+                color=color.rgba32(24, 22, 26, 242),
+            ),
+            24,
+        )
+        # Red health bar shifted slightly left inside the frame so the padlock sits neatly on the right end
+        bar_cx = -0.016
+        self._bar_cx = bar_cx
+        self._trough = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(bar_cx, 0.0),
+                scale=(self._bar_w, 0.028),
+                color=color.rgba32(58, 18, 20, 240),
+            ),
+            26,
+        )
+        self._fill = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(bar_cx, 0.0),
+                scale=(self._bar_w, 0.028),
+                color=color.rgb32(198, 38, 42),
+            ),
+            28,
+        )
+        self._highlight = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(bar_cx, 0.008),
+                scale=(self._bar_w, 0.008),
+                color=color.rgba32(238, 86, 84, 150),
+            ),
+            29,
+        )
+        self._text = _ui_layer(
+            Text(
+                parent=self.root,
+                text="",
+                origin=(0, 0),
+                position=(bar_cx, 0.0),
+                scale=0.64,
+                color=color.rgb32(252, 246, 242),
+                use_tags=False,
+            ),
+            31,
+        )
+        self._lock_btn = PadlockToggleButton(
+            parent=self.root,
+            position=(self._panel_w * 0.5 - 0.019, 0.0),
+            on_click=self.toggle_lock,
+            size=0.026,
+            base_order=32,
+            locked=True,
+        )
+
+    def toggle_lock(self) -> bool:
+        self.locked = not self.locked
+        if self.locked:
+            self._dragging = False
+            self._unlock_frame.enabled = False
+        else:
+            self._unlock_frame.enabled = True
+        self._lock_btn.set_locked(self.locked)
+        return self.locked
+
+    def is_pointer_over(self) -> bool:
+        if not self.root.enabled:
+            return False
+        mx, my = float(mouse.x), float(mouse.y)
+        cx, cy = float(self.root.x), float(self.root.y)
+        return abs(mx - cx) <= self._panel_w * 0.5 + 0.008 and abs(my - cy) <= self._panel_h * 0.5 + 0.008
+
+    def update(self, hp: int, max_hp: int, rested: bool = False) -> None:
+        if not self.root.enabled:
+            return
+        # Smooth clamped drag while unlocked
+        if not self.locked:
+            if mouse.left:
+                if not self._dragging:
+                    if self.is_pointer_over() and not self._lock_btn.is_pointer_over():
+                        self._dragging = True
+                        self._drag_off_x = float(self.root.x) - float(mouse.x)
+                        self._drag_off_y = float(self.root.y) - float(mouse.y)
+                if self._dragging:
+                    half_sw = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+                    nx = float(mouse.x) + self._drag_off_x
+                    ny = float(mouse.y) + self._drag_off_y
+                    self.root.x = max(-half_sw + self._panel_w * 0.5 + 0.012, min(half_sw - self._panel_w * 0.5 - 0.012, nx))
+                    self.root.y = max(-0.5 + 0.010 + self._panel_h * 0.5, min(0.5 - 0.010 - self._panel_h * 0.5, ny))
+            else:
+                self._dragging = False
+
+        hp_ratio = max(0.0, min(1.0, hp / max(1, max_hp)))
+        fill_w = max(0.001, self._bar_w * hp_ratio)
+        fill_x = self._bar_cx - 0.5 * (self._bar_w - fill_w)
+        self._fill.scale_x = fill_w
+        self._fill.x = fill_x
+        self._highlight.scale_x = fill_w
+        self._highlight.x = fill_x
+        rested_tag = " · RESTED" if rested else ""
+        hp_lbl = f"{hp} / {max_hp} HP{rested_tag}"
+        if self._last_hp_label != hp_lbl:
+            self._last_hp_label = hp_lbl
+            self._text.text = hp_lbl
+
+    @property
+    def buff_anchor(self) -> tuple[float, float]:
+        """Position buffs cleanly directly above the health bar wherever it is dragged."""
+        return (float(self.root.x), float(self.root.y) + 0.076)
 
 
 class PlayerSpellAuraVisual:

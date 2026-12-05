@@ -10,6 +10,7 @@ from panda3d.core import Texture as PandaTexture
 from ursina import Entity, Mesh, Text, Texture, Vec2, Vec3, camera, color, destroy, mouse, window
 
 from assets.professions.core import PlayerProfile
+from ui.padlock_widget import PadlockToggleButton
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
     ALPINE_CENTER,
@@ -305,29 +306,13 @@ class _DraggableCornerPanel:
             ),
             11,
         )
-        self._lock_btn_bg = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=lock_pos,
-                scale=lock_size,
-                color=color.rgba32(28, 36, 52, 232),
-                on_click=self.toggle_lock,
-            ),
-            33,
-        )
-        self._lock_btn_txt = _ui_layer(
-            Text(
-                parent=self.root,
-                text="Locked",
-                origin=(0, 0),
-                position=lock_pos,
-                scale=0.50,
-                color=color.rgb32(168, 184, 208),
-                use_tags=False,
-            ),
-            34,
+        self._lock_btn = PadlockToggleButton(
+            parent=self.root,
+            position=lock_pos,
+            on_click=self.toggle_lock,
+            size=0.025,
+            base_order=33,
+            locked=True,
         )
 
     def toggle_lock(self) -> bool:
@@ -336,14 +321,9 @@ class _DraggableCornerPanel:
         if self.locked:
             self._dragging = False
             self._unlock_frame.enabled = False
-            self._lock_btn_bg.color = color.rgba32(28, 36, 52, 232)
-            self._lock_btn_txt.text = "Locked"
-            self._lock_btn_txt.color = color.rgb32(168, 184, 208)
         else:
             self._unlock_frame.enabled = True
-            self._lock_btn_bg.color = color.rgba32(126, 86, 28, 245)
-            self._lock_btn_txt.text = "Move: ON"
-            self._lock_btn_txt.color = color.rgb32(255, 232, 142)
+        self._lock_btn.set_locked(self.locked)
         return self.locked
 
     def _current_center(self) -> tuple[float, float]:
@@ -361,12 +341,7 @@ class _DraggableCornerPanel:
         )
 
     def _pointer_over_lock_btn(self) -> bool:
-        lx = self._lock_pos[0] + float(self.root.x)
-        ly = self._lock_pos[1] + float(self.root.y)
-        return (
-            abs(float(mouse.x) - lx) <= self._lock_size[0] * 0.5 + 0.006
-            and abs(float(mouse.y) - ly) <= self._lock_size[1] * 0.5 + 0.006
-        )
+        return self._lock_btn.is_pointer_over()
 
     def update_drag(self) -> None:
         if self.locked or not self.root.enabled:
@@ -387,7 +362,7 @@ class _DraggableCornerPanel:
                 raw_cx = self._base_cx + float(mouse.x) + self._drag_offset[0]
                 raw_cy = self._base_cy + float(mouse.y) + self._drag_offset[1]
                 clamped_cx = max(-half_screen_w + half_w + 0.015, min(half_screen_w - half_w - 0.015, raw_cx))
-                clamped_cy = max(-0.5 + 0.055 + half_h, min(0.5 - 0.062 - half_h, raw_cy))
+                clamped_cy = max(-0.5 + 0.010 + half_h, min(0.5 - 0.010 - half_h, raw_cy))
                 self.root.x = clamped_cx - self._base_cx
                 self.root.y = clamped_cy - self._base_cy
         else:
@@ -615,6 +590,19 @@ class FullMapOverlay:
             ),
             62,
         )
+        self.status_top_right = _ui_layer(
+            Text(
+                parent=self.root,
+                text="",
+                origin=(0.5, 0.0),
+                position=(0.64, 0.365),
+                scale=0.80,
+                color=color.rgb32(226, 238, 255),
+                use_tags=False,
+            ),
+            62,
+        )
+        self._last_status_line: str = ""
         self.coord_line = _ui_layer(
             Text(
                 parent=self.root,
@@ -645,6 +633,12 @@ class FullMapOverlay:
         for e in self._content_entities:
             destroy(e)
         self._content_entities.clear()
+
+    def update_status(self, status_line: str) -> None:
+        """Update the top-right Time / FPS / Coordinates readout on the Full Map."""
+        if self._last_status_line != status_line:
+            self._last_status_line = status_line
+            self.status_top_right.text = status_line
 
     def close_map(self) -> None:
         self.is_open = False
@@ -907,17 +901,17 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self.root = Entity(parent=parent, enabled=False)
         self._map_tex: Texture | None = None
 
-        cx, cy = -0.715, 0.255
+        cx, cy = -0.695, 0.295
         self._cx = cx
         self._cy = cy
-        self._map_sz = 0.255
+        self._map_sz = 0.260
         self._init_drag_controls(
             base_cx=cx,
             base_cy=cy,
-            panel_w=0.315,
-            panel_h=0.335,
-            lock_pos=(cx + 0.102, cy - 0.150),
-            lock_size=(0.094, 0.024),
+            panel_w=0.358,
+            panel_h=0.376,
+            lock_pos=(cx + 0.152, cy - 0.168),
+            lock_size=(0.028, 0.028),
         )
 
         # Sleek dark outer frame + warm gold inner border
@@ -926,7 +920,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
                 parent=self.root,
                 model="quad",
                 position=(cx, cy),
-                scale=(0.315, 0.335),
+                scale=(0.358, 0.376),
                 color=color.rgba32(14, 17, 26, 232),
             ),
             12,
@@ -935,7 +929,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
             Entity(
                 parent=self.root,
                 model="quad",
-                position=(cx, cy - 0.004),
+                position=(cx, cy - 0.018),
                 scale=(self._map_sz + 0.012, self._map_sz + 0.012),
                 color=color.rgba32(186, 152, 92, 220),
             ),
@@ -947,54 +941,93 @@ class OverworldMiniMap(_DraggableCornerPanel):
             Entity(
                 parent=self.root,
                 model="quad",
-                position=(cx, cy - 0.004),
+                position=(cx, cy - 0.018),
                 scale=(self._map_sz, self._map_sz),
                 color=color.white,
             ),
             16,
         )
 
-        # Header (biome + heading) & compact footer hint
+        # Top strip inside minimap square: zone name + larger Time, FPS & Coordinates
         self._header = _ui_layer(
             Text(
                 parent=self.root,
-                text="RED-ROCK MESA  [N]",
+                text="RED-ROCK MESA",
                 origin=(0, 0),
-                position=(cx, cy + 0.146),
-                scale=0.52,
+                position=(cx, cy + 0.169),
+                scale=0.58,
                 color=color.rgb32(246, 222, 146),
                 use_tags=False,
             ),
             30,
         )
+        self._status_text = _ui_layer(
+            Text(
+                parent=self.root,
+                text="",
+                origin=(0, 0),
+                position=(cx, cy + 0.141),
+                scale=0.54,
+                color=color.rgb32(214, 232, 250),
+                use_tags=False,
+            ),
+            30,
+        )
+        self._last_status: str = ""
         self._footer = _ui_layer(
             Text(
                 parent=self.root,
                 text="[M] Hide",
                 origin=(0, 0),
-                position=(cx - 0.068, cy - 0.150),
-                scale=0.46,
+                position=(cx - 0.088, cy - 0.168),
+                scale=0.48,
                 color=color.rgb32(174, 188, 208),
                 use_tags=False,
             ),
             30,
         )
 
-        # Always-on World Compass cardinal markers along the minimap rim
-        rim = self._map_sz * 0.455
+        # Always-on Bold World Compass cardinal poles along the minimap rim
+        rim = self._map_sz * 0.435
         for lbl, ox, oy, rgb in (
-            ("N", 0.0, rim, (255, 112, 82)),
-            ("S", 0.0, -rim, (226, 232, 244)),
-            ("E", rim, 0.0, (226, 232, 244)),
-            ("W", -rim, 0.0, (226, 232, 244)),
+            ("N", 0.0, rim, (255, 118, 86)),
+            ("S", 0.0, -rim, (242, 246, 255)),
+            ("E", rim, 0.0, (242, 246, 255)),
+            ("W", -rim, 0.0, (242, 246, 255)),
         ):
+            px_c, py_c = cx + ox, cy - 0.018 + oy
+            # Drop shadow + doubled bold stroke so N/S/E/W stand out crisply over any terrain
             _ui_layer(
                 Text(
                     parent=self.root,
                     text=lbl,
                     origin=(0, 0),
-                    position=(cx + ox, cy - 0.004 + oy),
-                    scale=0.44,
+                    position=(px_c + 0.0022, py_c - 0.0022),
+                    scale=0.68,
+                    color=color.rgba32(10, 12, 18, 235),
+                    use_tags=False,
+                ),
+                28,
+            )
+            _ui_layer(
+                Text(
+                    parent=self.root,
+                    text=lbl,
+                    origin=(0, 0),
+                    position=(px_c, py_c),
+                    scale=0.68,
+                    color=color.rgb32(*rgb),
+                    use_tags=False,
+                ),
+                29,
+            )
+            _ui_layer(
+                Text(
+                    parent=self.root,
+                    text=lbl,
+                    origin=(0, 0),
+                    position=(px_c + 0.0014, py_c),
+                    scale=0.68,
                     color=color.rgb32(*rgb),
                     use_tags=False,
                 ),
@@ -1022,7 +1055,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
             Entity(
                 parent=self.root,
                 model=_create_arrow_mesh(),
-                position=(cx, cy - 0.004),
+                position=(cx, cy - 0.018),
                 scale=(0.024, 0.024, 1.0),
                 rotation_z=0.0,
                 color=color.rgb32(255, 238, 92),
@@ -1046,6 +1079,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
         px: float,
         pz: float,
         facing_deg: float,
+        status_line: str = "",
     ) -> None:
         if not self.root.enabled:
             return
@@ -1058,19 +1092,20 @@ class OverworldMiniMap(_DraggableCornerPanel):
         self._terrain_quad.texture_scale = Vec2(span_uv, span_uv)
         self._terrain_quad.texture_offset = Vec2(pu - 0.5 * span_uv, pv - 0.5 * span_uv)
 
-        # 2. Rotate center player arrow & refresh biome/heading label
+        # 2. Rotate center player arrow & refresh zone name + top status strip
         self._player_arrow.rotation_z = heading_arrow_rotation_z(facing_deg)
-        bname = BIOME_DISPLAY_NAMES[dominant_biome(px, pz)]
-        hdg = compass_dir(facing_deg)
-        hdr = f"{bname}  [{hdg}]"
+        hdr = BIOME_DISPLAY_NAMES[dominant_biome(px, pz)]
         if self._last_header != hdr:
             self._last_header = hdr
             self._header.text = hdr
+        if status_line and self._last_status != status_line:
+            self._last_status = status_line
+            self._status_text.text = status_line
 
         # 3. Populate pooled nearby blips (landmarks, camps, ore deposits, monsters)
         blips: list[tuple[float, float, float, tuple[int, int, int]]] = []
         r = self.view_radius
-        cy_map = self._cy - 0.004
+        cy_map = self._cy - 0.018
         half_sz = self._map_sz * 0.5
 
         def add_blip(wx: float, wz: float, sz: float, rgb: tuple[int, int, int]) -> None:

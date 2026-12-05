@@ -7,6 +7,7 @@ from ursina import Entity, Text, camera, color, destroy, mouse, window
 
 from core.currency import Currency
 from core.inventory import Inventory, InventoryItem
+from ui.padlock_widget import PadlockToggleButton
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
@@ -111,32 +112,16 @@ class InventoryUI:
             ),
             55,
         )
-        # Clickable Locked / Move: ON pill button in top-right corner of the Inventory header
-        self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.072, self._PANEL_H * 0.5 - 0.044)
-        self._lock_size: tuple[float, float] = (0.096, 0.028)
-        self._lock_btn_bg = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=self._lock_pos,
-                scale=self._lock_size,
-                color=color.rgba32(28, 36, 52, 236),
-                on_click=self.toggle_lock,
-            ),
-            54,
-        )
-        self._lock_btn_txt = _ui_layer(
-            Text(
-                parent=self.root,
-                text="Locked",
-                origin=(0, 0),
-                position=self._lock_pos,
-                scale=0.56,
-                color=color.rgb32(168, 184, 208),
-                use_tags=False,
-            ),
-            56,
+        # Clickable Padlock toggle icon in top-right corner of the Inventory header
+        self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.036, self._PANEL_H * 0.5 - 0.044)
+        self._lock_size: tuple[float, float] = (0.028, 0.028)
+        self._lock_btn = PadlockToggleButton(
+            parent=self.root,
+            position=self._lock_pos,
+            on_click=self.toggle_lock,
+            size=0.026,
+            base_order=54,
+            locked=True,
         )
 
         # 5x5 slot grid
@@ -486,31 +471,21 @@ class InventoryUI:
         self._clear_ghost()
         if self.panel_locked:
             self._unlock_frame.enabled = False
-            self._lock_btn_bg.color = color.rgba32(28, 36, 52, 236)
-            self._lock_btn_txt.text = "Locked"
-            self._lock_btn_txt.color = color.rgb32(168, 184, 208)
         else:
             self._unlock_frame.enabled = True
-            self._lock_btn_bg.color = color.rgba32(126, 86, 28, 245)
-            self._lock_btn_txt.text = "Move: ON"
-            self._lock_btn_txt.color = color.rgb32(255, 232, 142)
+        self._lock_btn.set_locked(self.panel_locked)
         self._refresh_highlights()
         return self.panel_locked
 
     def _pointer_over_lock_btn(self) -> bool:
-        mx = float(mouse.x) - float(self.root.x)
-        my = float(mouse.y) - float(self.root.y)
-        return (
-            abs(mx - self._lock_pos[0]) <= self._lock_size[0] * 0.5 + 0.006
-            and abs(my - self._lock_pos[1]) <= self._lock_size[1] * 0.5 + 0.006
-        )
+        return self._lock_btn.is_pointer_over()
 
     def _clamp_panel_pos(self, x: float, y: float) -> tuple[float, float]:
         half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
         half_w = self._PANEL_W * 0.5
         half_h = self._PANEL_H * 0.5
         cx = max(-half_screen_w + half_w + 0.015, min(half_screen_w - half_w - 0.015, x))
-        cy = max(-0.5 + 0.055 + half_h, min(0.5 - 0.062 - half_h, y))
+        cy = max(-0.5 + 0.010 + half_h, min(0.5 - 0.010 - half_h, y))
         return (cx, cy)
 
     def update(self, dt: float = 0.016) -> None:
