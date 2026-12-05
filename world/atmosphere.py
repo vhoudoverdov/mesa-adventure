@@ -8,7 +8,77 @@ from dataclasses import dataclass
 
 import numpy as np
 from ursina import AmbientLight, DirectionalLight, Entity, Mesh, Vec2, Vec3, color, scene
-from ursina.shaders import unlit_shader
+from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+
+_FIXED_LIT_FRAGMENT = """#version 150
+uniform struct {
+    vec4 position;
+    vec3 color;
+    vec3 attenuation;
+    vec3 spotDirection;
+    float spotCosCutoff;
+    float spotExponent;
+    sampler2DShadow shadowMap;
+    mat4 shadowViewMatrix;
+} p3d_LightSource[1];
+
+uniform sampler2D p3d_Texture0;
+uniform vec4 p3d_ColorScale;
+in vec2 texcoords;
+
+uniform struct {
+    vec4 ambient;
+} p3d_LightModel;
+
+in vec3 vpos;
+in vec3 norm;
+in vec4 shad[1];
+in vec4 vertex_color;
+
+out vec4 p3d_FragColor;
+uniform vec4 shadow_color;
+
+void main() {
+    vec4 base_col = texture(p3d_Texture0, texcoords) * p3d_ColorScale * vertex_color;
+    vec3 N = normalize(norm);
+    vec3 amb = p3d_LightModel.ambient.rgb;
+
+    vec3 diff = p3d_LightSource[0].position.xyz - vpos * p3d_LightSource[0].position.w;
+    vec3 L = normalize(diff);
+    float NdotL = clamp(dot(N, L), 0.0, 1.0);
+
+    // Properly negative slope-scaled shadow bias (fixes Ursina's inverted += bias that caused
+    // view-dependent self-shadowing flips & shadow acne when orbiting the camera!).
+    float bias = max(0.0045 * (1.0 - NdotL), 0.0020);
+    vec4 sc = shad[0];
+    float lit_factor = 1.0;
+    if (sc.w > 0.0) {
+        vec3 proj = sc.xyz / sc.w;
+        if (proj.x >= 0.0 && proj.x <= 1.0 && proj.y >= 0.0 && proj.y <= 1.0 && proj.z >= 0.0 && proj.z <= 1.0) {
+            sc.z -= bias * sc.w;
+            lit_factor = textureProj(p3d_LightSource[0].shadowMap, sc);
+        }
+    }
+
+    float shadow_atten = mix(0.64, 1.0, lit_factor);
+    vec3 sun_col = p3d_LightSource[0].color.rgb;
+    vec3 lighting = amb * 0.55 + sun_col * (0.40 + 0.60 * NdotL) * shadow_atten;
+    p3d_FragColor = vec4(base_col.rgb * lighting, base_col.a);
+}
+"""
+
+
+def install_fixed_lit_shader() -> None:
+    """Patch Ursina's built-in `lit_with_shadows_shader` before compilation to fix inverted shadow bias.
+
+    Ursina's stock fragment shader adds `+0.001` to `shadowcoord.z` (pushing surfaces deeper into
+    shadow) and subtracts blue-biased `shadow_color`, causing view-space rounding during camera
+    orbit to flip the entire scene between sunlit and self-shadowed dark blue with acne stripes.
+    """
+    if lit_with_shadows_shader.fragment != _FIXED_LIT_FRAGMENT:
+        lit_with_shadows_shader.fragment = _FIXED_LIT_FRAGMENT
+        lit_with_shadows_shader.compiled = False
 
 from world.overworld_data import BIOME_IDS, biome_weights
 
@@ -293,8 +363,10 @@ class AtmosphereController:
         self._weights_init: bool = False
 
         # Directional Sun/Moon with real-time shadow mapping.
+        # Ensure our fixed lit shader (negative slope-scaled shadow bias + proper ambient) is installed.
+        install_fixed_lit_shader()
         # Pass shadows=False to __init__ so Ursina's delayed update_bounds() does not overwrite our
-        # tight 48x48 frustum, and set high priority so sun_light always owns p3d_LightSource[0].
+        # tight 44x44 frustum, and set high priority so sun_light always owns p3d_LightSource[0].
         self.sun_pivot = Entity()
         self.sun_light = DirectionalLight(parent=self.sun_pivot, shadows=False)
         self.sun_light.shadow_map_resolution = Vec2(1024, 1024)
@@ -508,7 +580,12 @@ class AtmosphereController:
 
         self.sky_dome.position = anchor_pos
         self.star_pivot.position = anchor_pos
-        self.sun_pivot.position = anchor_pos
+        # Snap shadow frustum anchor to 0.5u grid to eliminate sub-texel shadow shimmer while moving
+        self.sun_pivot.position = Vec3(
+            round(anchor_pos.x * 2.0) * 0.5,
+            round(anchor_pos.y * 2.0) * 0.5,
+            round(anchor_pos.z * 2.0) * 0.5,
+        )
 
         # Update sky dome vertex colors ONLY when time/biome visibly changes (avoids 60Hz Mesh.generate() stall!)
         sky_key = (int(round(time_of_day * 40.0)),) + tuple(int(round(self._bweights[bid] * 40.0)) for bid in BIOME_IDS)
@@ -578,8 +655,11 @@ class AtmosphereController:
         sun_g = min(1.0, st.sun_rgb[1] + warmth * 0.28)
         sun_b = st.sun_rgb[2] * (1.0 - warmth * 0.18)
 
-        self.sun_light.position = sdir * 32.0
-        self.sun_light.look_at(Vec3(0, 0, 0))
+        # Keep the shadow-casting directional light at >= 19 deg elevation so sunset/dawn never
+        # produces grazing-angle shadow streaks across flat ground (visual sun disc still sets fully!).
+        light_dir = Vec3(sdir.x, max(0.32, sdir.y), sdir.z).normalized()
+        self.sun_light.position = light_dir * 32.0
+        self.sun_light.look_at(Vec3(0, 0, 0), up=Vec3(0, 1, 0))
         self.sun_light.color = color.rgb32(int(sun_r * 255), int(sun_g * 255), int(sun_b * 255))
         self.ambient_light.color = color.rgb32(
             int(st.ambient_rgb[0] * 255),
