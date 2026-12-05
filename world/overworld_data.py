@@ -182,10 +182,10 @@ FAST_TRAVEL_SPOTS: dict[str, FastTravelSpot] = {
         key="8",
         biome_id="badlands",
         label="Petrified Badlands",
-        x=BADLANDS_CENTER[0] + 6.0,
-        z=BADLANDS_CENTER[1] - 7.0,
-        facing_deg=-35.0,
-        cam_yaw_deg=-35.0,
+        x=BADLANDS_CENTER[0] - 35.0,  # -161.0 (safe outer arrival ridge away from Ogres)
+        z=BADLANDS_CENTER[1] + 23.0,  # +31.0
+        facing_deg=125.0,
+        cam_yaw_deg=125.0,
     ),
     "coast": FastTravelSpot(
         key="9",

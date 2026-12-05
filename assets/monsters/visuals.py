@@ -4744,7 +4744,7 @@ class UndeadClericVisual:
             for e, base_rgb in self._parts:
                 e.color = color.rgb32(255, 118, 102) if flashing else color.rgb32(*base_rgb)
 
-        ui_pos = _project_world_to_ui(Vec3(m.x, m.y + 2.15, m.z)) if show_ui else None
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.15, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))

@@ -9,7 +9,7 @@ LIBRARY_HALF_X: float = 10.0
 LIBRARY_HALF_Z: float = 16.0
 LIBRARY_CEIL_Y: float = 6.4
 
-LIBRARY_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -13.6, 0.0)
+LIBRARY_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -12.2, 0.0)
 LIBRARY_EXIT_POS: tuple[float, float] = (0.0, -15.2)
 LIBRARY_LECTERN_POS: tuple[float, float] = (0.0, 9.5)
 
@@ -122,3 +122,13 @@ class LibraryWorldData:
 
     def is_near_chronicle_lectern(self, x: float, z: float, radius: float = 2.4) -> bool:
         return math.hypot(x - self.lectern_pos[0], z - self.lectern_pos[1]) <= radius
+
+    def camera_bounds_for_pos(self, x: float, y: float, z: float) -> tuple[float, float, float, float, float]:
+        """Keep the indoor camera inside the library walls, bookshelves, and ceiling (zero wall clipping!)."""
+        return (
+            -LIBRARY_HALF_X + 1.20,
+            LIBRARY_HALF_X - 1.20,
+            -LIBRARY_HALF_Z + 0.65,
+            LIBRARY_HALF_Z - 0.65,
+            LIBRARY_CEIL_Y - 0.45,
+        )
