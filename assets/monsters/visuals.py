@@ -4542,10 +4542,234 @@ class BrownHorseVisual(HorseVisual):
     _EYE = (10, 10, 12)
 
 
+class UndeadClericVisual:
+    """Armored skeletal Undead Cleric wearing steel plate mail, a cobalt clerical tabard, and a crested cleric helmet."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+
+        ivory = (234, 228, 212)
+        ivory_shade = (198, 192, 176)
+        socket_dark = (24, 22, 30)
+        steel = (146, 156, 172)
+        steel_dark = (94, 102, 118)
+        steel_bright = (188, 198, 214)
+        tabard_blue = (44, 84, 152)
+        gold_trim = (218, 182, 78)
+        eye_blue = (96, 192, 255)
+
+        def part(pos, sc, rgb, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive and rgb != socket_dark:
+                self._parts.append((e, rgb))
+            return e
+
+        # Armored skeletal legs (bony thighs + steel greaves & sabatons)
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.56, 0.0))
+        part((0.0, -0.14, 0.0), (0.12, 0.26, 0.12), ivory, par=self.leg_l)
+        part((0.0, -0.34, 0.01), (0.19, 0.28, 0.19), steel, par=self.leg_l)
+        part((0.0, -0.22, 0.04), (0.18, 0.08, 0.16), steel_dark, par=self.leg_l)
+        part((0.0, -0.51, 0.06), (0.19, 0.10, 0.27), steel_dark, par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.56, 0.0))
+        part((0.0, -0.14, 0.0), (0.12, 0.26, 0.12), ivory, par=self.leg_r)
+        part((0.0, -0.34, 0.01), (0.19, 0.28, 0.19), steel, par=self.leg_r)
+        part((0.0, -0.22, 0.04), (0.18, 0.08, 0.16), steel_dark, par=self.leg_r)
+        part((0.0, -0.51, 0.06), (0.19, 0.10, 0.27), steel_dark, par=self.leg_r)
+
+        # Steel cuirass + waist tassets + cobalt clerical tabard with golden cross
+        part((0.0, 0.60, 0.0), (0.48, 0.16, 0.28), steel_dark)
+        part((0.0, 0.90, 0.0), (0.52, 0.50, 0.30), steel)
+        part((0.0, 1.14, 0.0), (0.58, 0.10, 0.32), steel_bright)
+        # Cobalt clerical tabard front & back + gold cross emblem
+        part((0.0, 0.72, 0.165), (0.28, 0.56, 0.04), tabard_blue)
+        part((0.0, 0.72, -0.165), (0.28, 0.54, 0.04), tabard_blue)
+        part((0.0, 0.88, 0.192), (0.055, 0.24, 0.025), gold_trim)
+        part((0.0, 0.92, 0.192), (0.17, 0.055, 0.025), gold_trim)
+        # Gold-buckled belt
+        part((0.0, 0.65, 0.0), (0.52, 0.08, 0.33), steel_dark)
+        part((0.0, 0.65, 0.178), (0.12, 0.10, 0.04), gold_trim)
+
+        # Armored pauldrons + skeletal arms + steel vambraces + Cleric's flanged mace in right hand
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 1.12, 0.0))
+        part((0.0, 0.02, 0.0), (0.24, 0.20, 0.26), steel_bright, par=self.arm_l)
+        part((0.0, -0.16, 0.0), (0.11, 0.22, 0.11), ivory, par=self.arm_l)
+        part((0.0, -0.34, 0.0), (0.16, 0.22, 0.16), steel, par=self.arm_l)
+        part((0.0, -0.49, 0.03), (0.13, 0.11, 0.14), ivory_shade, par=self.arm_l)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 1.12, 0.0))
+        part((0.0, 0.02, 0.0), (0.24, 0.20, 0.26), steel_bright, par=self.arm_r)
+        part((0.0, -0.16, 0.0), (0.11, 0.22, 0.11), ivory, par=self.arm_r)
+        part((0.0, -0.34, 0.0), (0.16, 0.22, 0.16), steel, par=self.arm_r)
+        part((0.0, -0.49, 0.03), (0.13, 0.11, 0.14), ivory_shade, par=self.arm_r)
+
+        # Cleric's Flanged Mace (held forward-upward in right hand)
+        self.mace_pivot = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.12), rotation=(55, 0, 0))
+        part((0.0, 0.26, 0.0), (0.07, 0.78, 0.07), steel_dark, par=self.mace_pivot)
+        part((0.0, 0.62, 0.0), (0.12, 0.08, 0.12), gold_trim, par=self.mace_pivot)
+        part((0.0, 0.74, 0.0), (0.22, 0.20, 0.22), steel_bright, par=self.mace_pivot)
+        part((0.0, 0.74, 0.0), (0.28, 0.16, 0.06), steel, par=self.mace_pivot)
+        part((0.0, 0.74, 0.0), (0.06, 0.16, 0.28), steel, par=self.mace_pivot)
+        self.mace_gem = part((0.0, 0.88, 0.0), (0.10, 0.12, 0.10), eye_blue, par=self.mace_pivot, emissive=True)
+
+        # Skull + Armored Cleric Helmet (domed steel crown, cheek guards, brow band, gold crest)
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
+        part((0.0, 0.20, 0.0), (0.42, 0.36, 0.40), ivory, par=self.head_pivot)
+        part((0.0, 0.03, 0.05), (0.28, 0.12, 0.30), ivory_shade, par=self.head_pivot)
+        part((-0.10, 0.22, 0.205), (0.11, 0.10, 0.04), socket_dark, par=self.head_pivot)
+        part((0.10, 0.22, 0.205), (0.11, 0.10, 0.04), socket_dark, par=self.head_pivot)
+        self.eye_l = part((-0.10, 0.22, 0.226), (0.05, 0.05, 0.025), eye_blue, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.10, 0.22, 0.226), (0.05, 0.05, 0.025), eye_blue, par=self.head_pivot, emissive=True)
+
+        # Cleric Helmet dome, brow band, nasal guard, cheek plates, & tall clerical crest
+        part((0.0, 0.37, -0.01), (0.48, 0.18, 0.48), steel, par=self.head_pivot)
+        part((0.0, 0.48, -0.01), (0.38, 0.12, 0.40), steel_bright, par=self.head_pivot)
+        part((0.0, 0.30, 0.225), (0.50, 0.07, 0.06), gold_trim, par=self.head_pivot)
+        part((0.0, 0.20, 0.235), (0.055, 0.20, 0.04), steel_bright, par=self.head_pivot)
+        part((-0.235, 0.17, 0.03), (0.06, 0.28, 0.34), steel_dark, par=self.head_pivot)
+        part((0.235, 0.17, 0.03), (0.06, 0.28, 0.34), steel_dark, par=self.head_pivot)
+        part((0.0, 0.22, -0.23), (0.46, 0.34, 0.06), steel_dark, par=self.head_pivot)
+        # Raised clerical mitre crest fin in gold & cobalt
+        part((0.0, 0.58, 0.0), (0.08, 0.16, 0.34), gold_trim, par=self.head_pivot)
+        part((0.0, 0.56, 0.0), (0.10, 0.10, 0.18), tabard_blue, par=self.head_pivot)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.82, 0.03, 0.82),
+            color=color.rgba32(12, 14, 22, 108),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self.hp_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
+            6,
+        )
+        self.hp_fill = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 78, 66), enabled=False),
+            7,
+        )
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text="",
+                origin=(0, 0),
+                scale=0.60,
+                color=color.rgb32(230, 240, 255),
+                use_tags=False,
+                enabled=False,
+            ),
+            8,
+        )
+        self._last_label: str = ""
+        self._was_flashing: bool = False
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (56.0 * 56.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            t = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_x = -86.0 * t
+            self.body_pivot.y = -0.10 * t
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        stride = math.sin(m.walk_phase) * 28.0 * m.speed_ratio
+        self.leg_l.rotation_x = stride
+        self.leg_r.rotation_x = -stride
+        self.body_pivot.y = abs(math.sin(m.walk_phase)) * 0.05 * m.speed_ratio
+        self.head_pivot.rotation_y = math.sin(time_s * 1.9 + m.x) * 8.0
+
+        cast_t = getattr(m, "cast_anim_timer", 0.0)
+        if cast_t > 0.0:
+            # Raise mace high when channeling Heal / Bless / Regen!
+            lift = math.sin(min(1.0, cast_t / 0.65) * math.pi)
+            self.arm_r.rotation_x = -125.0 * lift
+            self.arm_l.rotation_x = -85.0 * lift
+        elif m.attack_swing_timer > 0.0:
+            sw = math.sin((m.attack_swing_timer / 0.30) * math.pi)
+            self.arm_r.rotation_x = -95.0 * sw
+            self.arm_l.rotation_x = -stride * 0.6
+        else:
+            self.arm_r.rotation_x = -stride * 0.55 - 12.0
+            self.arm_l.rotation_x = stride * 0.55
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for e, base_rgb in self._parts:
+                e.color = color.rgb32(255, 118, 102) if flashing else color.rgb32(*base_rgb)
+
+        ui_pos = _project_world_to_ui(Vec3(m.x, m.y + 2.15, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.14 * ratio
+            self.hp_fill.position = (ux - 0.07 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.022, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
     "mage": MageVisual,
+    "undead_cleric": UndeadClericVisual,
     "badger": BadgerVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,

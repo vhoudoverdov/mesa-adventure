@@ -126,13 +126,18 @@ class MagicAttack(ABC):
 
     @property
     def school(self) -> str:
-        """Broad spell category: 'projectile' | 'buff' | 'healing'."""
+        """Broad spell category: 'projectile' | 'buff' | 'restorative'."""
         return "projectile"
 
     @property
     def effect_type(self) -> str:
-        """Primary combat role: 'damage' | 'buff' | 'healing'."""
+        """Primary combat role: 'damage' | 'buff' | 'healing' | 'regen'."""
         return "damage"
+
+    @property
+    def is_restorative(self) -> bool:
+        """True for healing, regeneration, and allied blessing/buff spells."""
+        return self.school in ("restorative", "buff") or self.effect_type in ("healing", "regen", "buff")
 
     @property
     def healing_min(self) -> int:
@@ -143,8 +148,26 @@ class MagicAttack(ABC):
         return 0
 
     @property
+    def regen_tick_hp(self) -> int:
+        return 0
+
+    @property
+    def regen_tick_interval(self) -> float:
+        return 0.0
+
+    @property
     def buff_duration(self) -> float:
         return 0.0
+
+    @property
+    def cast_fx_duration(self) -> float:
+        """Seconds that cast-time bars animate around caster/target for instant restorative spells."""
+        return 1.6
+
+    @property
+    def persistent_fx(self) -> bool:
+        """True when the spell's visual aura persistently animates on the target for `buff_duration`."""
+        return False
 
     @property
     def damage_bonus(self) -> int:
@@ -169,12 +192,12 @@ class MagicAttack(ABC):
 
     @property
     def target_type(self) -> str:
-        """Who this spell affects: 'enemy' | 'allies' | 'self'."""
+        """Who this spell affects: 'enemy' | 'allies' | 'self' | 'self_or_allies'."""
         return "enemy"
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
-        """Monster species_ids typically targeted by ally-buff spells (for wiki showcase)."""
+        """Monster species_ids typically targeted by ally-only buff spells (for wiki showcase)."""
         return ()
 
     @property
@@ -184,6 +207,38 @@ class MagicAttack(ABC):
     def roll_damage(self, rng: random.Random | None = None) -> int:
         r = rng or random
         return r.randint(self.min_damage, self.max_damage)
+
+    def roll_healing(self, rng: random.Random | None = None) -> int:
+        if self.healing_max <= 0:
+            return 0
+        r = rng or random
+        return r.randint(self.healing_min, self.healing_max)
+
+    def can_cast_on(
+        self,
+        caster_faction: str,
+        target_faction: str,
+        *,
+        is_manual_player: bool = False,
+    ) -> bool:
+        """Determine whether `caster_faction` may cast this spell on `target_faction`.
+
+        Restorative/buff spells can technically affect anyone (monster or explorer),
+        but AI monsters only cast them on monsters and NPC explorers/friendly NPCs
+        never cast them on monsters. Manual player casts are always allowed.
+        """
+        cf = caster_faction.lower().strip()
+        tf = target_faction.lower().strip()
+        if self.is_restorative:
+            if is_manual_player:
+                return True
+            if cf == "monster":
+                return tf == "monster"
+            # Explorer / friendly NPC AI never casts restorative spells on monsters
+            return tf != "monster"
+        if is_manual_player:
+            return True
+        return cf != tf
 
     @abstractmethod
     def cast(
@@ -448,11 +503,237 @@ class SporeBolt(MagicBolt):
         return ("mushroom",)
 
 
+class RestorativeSpell(MagicAttack):
+    """Base class for restorative & blessing spells that can target either the caster or an ally."""
+
+    @property
+    def school(self) -> str:
+        return "restorative"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def target_type(self) -> str:
+        return "self_or_allies"
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
+class ApprenticeHeal(RestorativeSpell):
+    """Apprentice-rank restorative spell that mends the caster or an ally with blue rising bars during cast."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_heal"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Heal"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def effect_type(self) -> str:
+        return "healing"
+
+    @property
+    def healing_min(self) -> int:
+        return 4
+
+    @property
+    def healing_max(self) -> int:
+        return 6
+
+    @property
+    def cast_range(self) -> float:
+        return 14.0
+
+    @property
+    def cooldown(self) -> float:
+        return 6.0
+
+    @property
+    def cast_fx_duration(self) -> float:
+        return 1.6
+
+    @property
+    def persistent_fx(self) -> bool:
+        return False
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (56, 144, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (178, 224, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("undead_cleric",)
+
+    @property
+    def description(self) -> str:
+        return "Channels restorative blue energy bars around both caster and target for the duration of the cast, mending 4-6 HP."
+
+
+class ApprenticeBless(RestorativeSpell):
+    """Apprentice-rank blessing spell with lighter sky-blue bars that persistently animate for 10 minutes."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_bless"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Bless"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def damage_bonus(self) -> int:
+        return 1
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 1.15
+
+    @property
+    def buff_duration(self) -> float:
+        return 600.0  # 10 minutes
+
+    @property
+    def cast_range(self) -> float:
+        return 14.0
+
+    @property
+    def cooldown(self) -> float:
+        return 12.0
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (136, 212, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (226, 246, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("undead_cleric",)
+
+    @property
+    def description(self) -> str:
+        return "Envelops the caster or an ally in pale sky-blue light bars that persistently animate for 10 minutes, boosting attack power and movement speed."
+
+
+class ApprenticeRegen(RestorativeSpell):
+    """Apprentice-rank regeneration spell with green bars that persistently mend the target over 2 minutes."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_regen"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Regen"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def effect_type(self) -> str:
+        return "regen"
+
+    @property
+    def healing_min(self) -> int:
+        return 1
+
+    @property
+    def healing_max(self) -> int:
+        return 1
+
+    @property
+    def regen_tick_hp(self) -> int:
+        return 1
+
+    @property
+    def regen_tick_interval(self) -> float:
+        return 4.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 120.0  # 2 minutes
+
+    @property
+    def cast_range(self) -> float:
+        return 14.0
+
+    @property
+    def cooldown(self) -> float:
+        return 10.0
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (74, 224, 122)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (194, 255, 210)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("undead_cleric",)
+
+    @property
+    def description(self) -> str:
+        return "Surrounds the caster or an ally with persistent emerald restoration bars for 2 minutes, steadily mending 1 HP every 4 seconds."
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
     "adept_enrage": AdeptEnrage(),
+    "apprentice_heal": ApprenticeHeal(),
+    "apprentice_bless": ApprenticeBless(),
+    "apprentice_regen": ApprenticeRegen(),
 }
 
 MAGIC_CATALOG: dict[str, MagicAttack] = {

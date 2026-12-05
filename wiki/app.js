@@ -1287,14 +1287,22 @@ function selectSpell(id) {
   if (callout) callout.classList.remove("hidden");
   document.getElementById("detail-region-badge")?.classList.add("hidden");
 
+  const fmtDur = (sec) => {
+    const n = Number(sec || 0);
+    if (n >= 60 && n % 60 === 0) return `${Math.round(n / 60)} min`;
+    return `${n}s`;
+  };
   const st = s.stats || {};
   if (s.effect_type === "healing") {
     document.getElementById("detail-callout-label").textContent = "HEAL";
     document.getElementById("detail-hp").textContent =
       st.healing_min === st.healing_max ? `+${st.healing_max}` : `+${st.healing_min}–${st.healing_max}`;
+  } else if (s.effect_type === "regen") {
+    document.getElementById("detail-callout-label").textContent = "REGEN";
+    document.getElementById("detail-hp").textContent = fmtDur(st.buff_duration);
   } else if (s.effect_type === "buff") {
     document.getElementById("detail-callout-label").textContent = "DURATION";
-    document.getElementById("detail-hp").textContent = `${st.buff_duration}s`;
+    document.getElementById("detail-hp").textContent = fmtDur(st.buff_duration);
   } else {
     document.getElementById("detail-callout-label").textContent = "DAMAGE";
     document.getElementById("detail-hp").textContent =
@@ -1318,17 +1326,27 @@ function selectSpell(id) {
   if (s.effect_type === "buff") {
     statRows.push({ label: "Damage Bonus", val: `+${st.damage_bonus}`, pct: Math.min(100, (st.damage_bonus / 6) * 100) });
     statRows.push({ label: "Speed Boost", val: `${st.speed_multiplier}x`, pct: Math.min(100, ((st.speed_multiplier - 1.0) / 0.8) * 100) });
-    statRows.push({ label: "Duration", val: `${st.buff_duration}s`, pct: Math.min(100, (st.buff_duration / 15) * 100) });
+    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 600) * 100) });
+    if (st.persistent_fx) {
+      statRows.push({ label: "Aura Animation", val: "Persistent", pct: 100 });
+    }
   } else if (s.effect_type === "healing") {
-    statRows.push({ label: "Healing", val: `+${st.healing_min}–${st.healing_max}`, pct: Math.min(100, (st.healing_max / 12) * 100) });
+    statRows.push({ label: "Healing", val: `+${st.healing_min}–${st.healing_max} HP`, pct: Math.min(100, (st.healing_max / 12) * 100) });
+    statRows.push({ label: "Cast Bars", val: `${st.cast_fx_duration || 1.6}s`, pct: 45 });
+  } else if (s.effect_type === "regen") {
+    statRows.push({ label: "Regen Tick", val: `+${st.regen_tick_hp || 1} HP / ${st.regen_tick_interval || 4}s`, pct: 65 });
+    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 600) * 100) });
+    if (st.persistent_fx) {
+      statRows.push({ label: "Aura Animation", val: "Persistent", pct: 100 });
+    }
   } else {
     const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
     statRows.push({ label: "Damage", val: dmgText, pct: Math.min(100, (st.damage_max / 8) * 100) });
     statRows.push({ label: "Bolt Speed", val: `${st.projectile_speed} u/s`, pct: Math.min(100, (st.projectile_speed / 16) * 100) });
   }
   statRows.push({ label: "Cast Range", val: `${st.cast_range} u`, pct: Math.min(100, (st.cast_range / 20) * 100) });
-  statRows.push({ label: "Cooldown", val: `${st.cooldown}s`, pct: Math.min(100, (st.cooldown / 10) * 100) });
-  statRows.push({ label: "Targeting", val: s.target_label || "Hostile Target", pct: s.target_type === "allies" ? 100 : 60 });
+  statRows.push({ label: "Cooldown", val: `${st.cooldown}s`, pct: Math.min(100, (st.cooldown / 12) * 100) });
+  statRows.push({ label: "Targeting", val: s.target_label || "Hostile Target", pct: s.target_type === "allies" || s.target_type === "self_or_allies" ? 100 : 60 });
   statRows.push({ label: "Rank Tier", val: `${s.rank_tier} / 4`, pct: (s.rank_tier / 4) * 100 });
   if (st.max_uses > 0 && s.school === "projectile") {
     statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
