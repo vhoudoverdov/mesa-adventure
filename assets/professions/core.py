@@ -151,6 +151,7 @@ class PlayerProfile:
     inventory: Inventory = field(default_factory=default_starter_inventory)
     currency: Currency = field(default_factory=Currency)
     show_enemy_health_bars: bool = False
+    hud_positions: dict[str, tuple[float, float]] = field(default_factory=dict)
     owned_tavern_room: int | None = None
     inn_stash: Inventory = field(default_factory=Inventory)
     no_vacancy_hours_remaining: float = 0.0
@@ -209,6 +210,11 @@ class PlayerProfile:
             "inventory": self.inventory.to_dict(),
             "currency": self.currency.to_dict(),
             "show_enemy_health_bars": bool(self.show_enemy_health_bars),
+            "hud_positions": {
+                str(k): [round(float(v[0]), 4), round(float(v[1]), 4)]
+                for k, v in self.hud_positions.items()
+                if isinstance(v, (list, tuple)) and len(v) == 2
+            },
             "owned_tavern_room": self.owned_tavern_room,
             "inn_stash": self.inn_stash.to_dict(),
             "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
@@ -247,6 +253,16 @@ class PlayerProfile:
             prof.inventory = default_starter_inventory()
         prof.currency = Currency.from_dict(data.get("currency"))
         prof.show_enemy_health_bars = bool(data.get("show_enemy_health_bars", False))
+        raw_hud = data.get("hud_positions", {})
+        if isinstance(raw_hud, dict):
+            for hk, hv in raw_hud.items():
+                if isinstance(hv, (list, tuple)) and len(hv) == 2:
+                    try:
+                        hx, hy = float(hv[0]), float(hv[1])
+                        if -2.0 <= hx <= 2.0 and -1.0 <= hy <= 1.0:
+                            prof.hud_positions[str(hk)] = (round(hx, 4), round(hy, 4))
+                    except (TypeError, ValueError):
+                        pass
         raw_room = data.get("owned_tavern_room")
         prof.owned_tavern_room = int(raw_room) if isinstance(raw_room, (int, float)) and not isinstance(raw_room, bool) else None
         raw_stash = data.get("inn_stash")

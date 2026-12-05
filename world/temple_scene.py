@@ -37,7 +37,7 @@ class TempleScene:
         self._build_architecture(lit_b, unlit_b)
         _batch_bucket(lit_b, emissive=False)
         _batch_bucket(unlit_b, emissive=True)
-        self._build_north_window()
+        self._build_stained_glass_sun_pools()
         self._npc_visuals: list[TownsfolkVisual] = [
             TownsfolkVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
         ]
@@ -105,10 +105,29 @@ class TempleScene:
         self._box(lit_b, (0.58, 1.35, -hz + 0.26), (0.14, 0.18, 0.10), gold)
         self._box(unlit_b, (0.0, 3.30, -hz + 0.30), (0.52, 0.28, 0.20), candle_glow, emissive=True)
 
-        # Tall Arched Window Frame on North Wall behind Altar
-        self._box(lit_b, (0.0, 3.15, hz - 0.06), (3.4, 3.8, 0.14), stone_dark)
-        self._box(lit_b, (0.0, 3.15, hz - 0.27), (0.14, 3.3, 0.08), stone_dark)
-        self._box(lit_b, (0.0, 3.15, hz - 0.27), (2.9, 0.14, 0.08), stone_dark)
+        # Tall Arched Grand Stained-Glass Window on North Wall behind the Altar (ruby, amber, sapphire & amethyst mosaic)
+        self._add_stained_glass_window(
+            lit_b, unlit_b, (0.0, 3.25, hz - 0.08), facing="S", width=3.5, height=4.0, style="grand_mosaic"
+        )
+
+        # Six Tall Gothic Stained-Glass Lancet Windows along West & East Nave Walls (alternating emerald & jewel rose!)
+        for idx, wz in enumerate((-6.3, -2.1, 2.1)):
+            st_w = "emerald_lancet" if idx % 2 == 0 else "jewel_rose"
+            st_e = "jewel_rose" if idx % 2 == 0 else "emerald_lancet"
+            self._add_stained_glass_window(
+                lit_b, unlit_b, (-hx + 0.08, 3.20, wz), facing="E", width=1.85, height=3.35, style=st_w
+            )
+            self._add_stained_glass_window(
+                lit_b, unlit_b, (hx - 0.08, 3.20, wz), facing="W", width=1.85, height=3.35, style=st_e
+            )
+
+        # Two Flanking Stained-Glass Lancets on South Wall beside the Entrance Door
+        self._add_stained_glass_window(
+            lit_b, unlit_b, (-4.4, 3.10, -hz + 0.08), facing="N", width=1.75, height=3.10, style="jewel_rose"
+        )
+        self._add_stained_glass_window(
+            lit_b, unlit_b, (4.4, 3.10, -hz + 0.08), facing="N", width=1.75, height=3.10, style="emerald_lancet"
+        )
 
         # 3. Carved Oak Sanctuary Pews
         for px, pz, hw, hd in self.data.pews:
@@ -138,29 +157,123 @@ class TempleScene:
             for cx_o, cz_o in ((-0.72, 0.0), (0.72, 0.0), (0.0, -0.72), (0.0, 0.72)):
                 self._box(unlit_b, (cx_o, cy - 1.04, chz + cz_o), (0.14, 0.20, 0.14), candle_glow, emissive=True)
 
-    def _build_north_window(self) -> None:
-        hz = TEMPLE_HALF_Z
-        self._win_root = Entity(parent=self.root, position=(0.0, 3.15, hz - 0.16))
-        self._win_sky_top = self._box(self._win_root, (0.0, 0.70, 0.0), (2.84, 1.80, 0.02), (68, 142, 222), emissive=True)
-        self._win_sky_bot = self._box(self._win_root, (0.0, -0.58, -0.015), (2.84, 1.25, 0.02), (176, 214, 244), emissive=True)
-        self._win_celestial = self._box(self._win_root, (0.0, 0.85, -0.030), (0.42, 0.42, 0.02), (255, 236, 152), emissive=True)
+    def _add_stained_glass_window(
+        self,
+        lit_b: Entity,
+        unlit_b: Entity,
+        pos: tuple[float, float, float],
+        facing: str,
+        width: float,
+        height: float,
+        style: str = "grand_mosaic",
+    ) -> None:
+        """Build a leaded arched stained-glass window batched into lit_b & unlit_b (0 extra draw calls)."""
+        cx, cy, cz = pos
+        if facing == "S":
+            ux, uz, nx, nz = 1.0, 0.0, 0.0, -1.0
+        elif facing == "N":
+            ux, uz, nx, nz = -1.0, 0.0, 0.0, 1.0
+        elif facing == "E":
+            ux, uz, nx, nz = 0.0, -1.0, 1.0, 0.0
+        else:  # "W"
+            ux, uz, nx, nz = 0.0, 1.0, -1.0, 0.0
+
+        def _wbox(bucket: Entity, u: float, y: float, d: float, su: float, sy: float, sd: float, rgb: tuple[int, int, int], emissive: bool = False) -> None:
+            wx = cx + u * ux + d * nx
+            wz = cz + u * uz + d * nz
+            sx = su if abs(ux) > 0.5 else sd
+            sz = su if abs(uz) > 0.5 else sd
+            self._box(bucket, (wx, cy + y, wz), (sx, sy, sz), rgb, emissive=emissive)
+
+        stone_frame = (98, 104, 118)
+        lead_dark = (28, 30, 38)
+
+        # Outer stone lancet frame + stepped Gothic arch cap + sill
+        _wbox(lit_b, 0.0, -height * 0.5 - 0.08, 0.06, width + 0.36, 0.18, 0.24, stone_frame)
+        _wbox(lit_b, -width * 0.5 - 0.09, 0.0, 0.04, 0.18, height + 0.12, 0.20, stone_frame)
+        _wbox(lit_b, width * 0.5 + 0.09, 0.0, 0.04, 0.18, height + 0.12, 0.20, stone_frame)
+        _wbox(lit_b, 0.0, height * 0.5 + 0.08, 0.04, width + 0.28, 0.18, 0.20, stone_frame)
+        _wbox(lit_b, 0.0, height * 0.5 + 0.26, 0.04, width * 0.72, 0.20, 0.20, stone_frame)
+        _wbox(lit_b, 0.0, height * 0.5 + 0.42, 0.04, width * 0.38, 0.16, 0.20, stone_frame)
+
+        # Dark lead backing pane behind all glowing glass tiles
+        _wbox(lit_b, 0.0, 0.0, 0.01, width + 0.02, height + 0.02, 0.04, lead_dark)
+
+        # Color palettes per stained-glass style
+        if style == "grand_mosaic":
+            cols, rows = 7, 9
+            border_c = ((38, 92, 206), (48, 152, 218), (34, 134, 174))
+            inner_top = ((248, 194, 62), (236, 98, 42), (218, 48, 58), (252, 224, 118))
+            inner_bot = ((156, 52, 168), (196, 44, 96), (56, 178, 224), (242, 154, 54))
+        elif style == "emerald_lancet":
+            cols, rows = 5, 8
+            border_c = ((236, 188, 74), (238, 226, 194), (214, 154, 58))
+            inner_top = ((76, 198, 72), (118, 224, 88), (52, 168, 62), (156, 236, 114))
+            inner_bot = ((196, 48, 74), (58, 192, 92), (228, 168, 56), (178, 58, 86))
+        else:  # "jewel_rose"
+            cols, rows = 5, 8
+            border_c = ((42, 84, 196), (218, 52, 64), (246, 192, 62))
+            inner_top = ((228, 54, 66), (250, 198, 68), (52, 174, 234), (72, 204, 108))
+            inner_bot = ((56, 118, 224), (218, 62, 128), (244, 172, 58), (64, 196, 124))
+
+        tile_w = width / cols
+        tile_h = height / rows
+        gap = 0.036
+        mid_c = cols // 2
+        mid_r = rows // 2
+
+        for r in range(rows):
+            for c in range(cols):
+                u = -width * 0.5 + (c + 0.5) * tile_w
+                y = -height * 0.5 + (r + 0.5) * tile_h
+                is_border = (c == 0 or c == cols - 1 or r == 0 or r == rows - 1)
+                if style == "grand_mosaic" and (c == mid_c and 2 <= r <= 6 or r == mid_r + 1 and 2 <= c <= cols - 3):
+                    # Radiant white-gold sanctuary cross motif at the center of the grand altar window
+                    rgb = (255, 242, 196) if (c == mid_c and r == mid_r + 1) else (252, 214, 106)
+                elif is_border:
+                    rgb = border_c[(r + c) % len(border_c)]
+                elif style == "emerald_lancet" and r <= 1:
+                    rgb = inner_bot[(r * 3 + c) % len(inner_bot)]
+                elif r >= rows // 2:
+                    rgb = inner_top[(r * 2 + c * 3) % len(inner_top)]
+                else:
+                    rgb = inner_bot[(r * 3 + c * 2) % len(inner_bot)]
+                _wbox(unlit_b, u, y, 0.045, max(0.06, tile_w - gap), max(0.06, tile_h - gap), 0.03, rgb, emissive=True)
+
+        # Prominent dark wrought-iron cross mullions framing the glass mosaic
+        _wbox(lit_b, 0.0, 0.0, 0.07, 0.06, height, 0.04, lead_dark)
+        _wbox(lit_b, 0.0, height * 0.14, 0.07, width, 0.06, 0.04, lead_dark)
+        _wbox(lit_b, 0.0, -height * 0.22, 0.07, width, 0.06, 0.04, lead_dark)
+
+    def _build_stained_glass_sun_pools(self) -> None:
+        """Translucent rainbow stained-glass light pools cast across the nave floor during daytime (05:00-18:00)."""
+        self._sun_pools_root = Entity(parent=self.root)
+        pools = (
+            # Soft jewel-toned rays cast inward from West & East stained-glass lancets
+            (-4.2, -6.3, 3.8, 1.5, (86, 214, 96)),
+            (-4.2, -2.1, 3.8, 1.5, (238, 118, 92)),
+            (-4.2, 2.1, 3.8, 1.5, (92, 178, 248)),
+            (4.2, -6.3, 3.8, 1.5, (244, 174, 72)),
+            (4.2, -2.1, 3.8, 1.5, (92, 212, 108)),
+            (4.2, 2.1, 3.8, 1.5, (198, 96, 214)),
+            # Warm golden-ruby glow in front of the Grand North Altar window
+            (0.0, 5.2, 3.4, 2.2, (252, 198, 92)),
+        )
+        for px, pz, sw, sd, rgb in pools:
+            Entity(
+                parent=self._sun_pools_root,
+                model="cube",
+                position=(px, 0.056, pz),
+                scale=(sw, 0.008, sd),
+                color=color.rgba32(rgb[0], rgb[1], rgb[2], 52),
+                shader=unlit_shader,
+                unlit=True,
+            )
 
     def update(self, time_s: float, time_of_day: float = 12.0, show_ui: bool = True) -> None:
         h = time_of_day % 24.0
         is_day = 5.0 <= h < 18.0
-        if is_day:
-            self._win_sky_top.color = color.rgb32(66, 140, 220)
-            self._win_sky_bot.color = color.rgb32(182, 218, 246)
-            arc_t = max(0.0, min(1.0, (h - 5.0) / 13.0))
-            self._win_celestial.color = color.rgb32(255, 236, 152)
-        else:
-            self._win_sky_top.color = color.rgb32(16, 24, 52)
-            self._win_sky_bot.color = color.rgb32(34, 48, 86)
-            night_h = (h - 18.0) % 24.0
-            arc_t = max(0.0, min(1.0, night_h / 11.0))
-            self._win_celestial.color = color.rgb32(230, 238, 254)
-        self._win_celestial.x = -0.95 + 1.90 * arc_t
-        self._win_celestial.y = 0.24 + 0.86 * math.sin(arc_t * math.pi)
+        self._sun_pools_root.enabled = is_day
 
         for nv in self._npc_visuals:
             nv.update(time_s, show_ui=show_ui)
