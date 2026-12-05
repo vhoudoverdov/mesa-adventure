@@ -2534,6 +2534,76 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(sp.state, "gather_walk")
         self.assertIn(sp.gather_kind, ("mine", "herb"))
 
+    def test_world_calendar_history_chronicle_and_crownwatch_library(self) -> None:
+        """Year 0 Day 0 calendar rollover, WorldHistory emergence hooks, and Crownwatch Library layout."""
+        from core.emergence import EmergenceManager
+        from core.history import DAYS_PER_YEAR, WorldCalendar, WorldHistory
+        from world.library_data import LIBRARY_ENTRY_SPAWN, LIBRARY_LECTERN_POS, LibraryWorldData
+        from world.overworld_data import LIBRARY_EXTERIOR_CENTER
+
+        # 1. WorldCalendar starts at Year 0, Day 0, rolls over at 24h/day and 100 days/year
+        cal = WorldCalendar(year=0, day=0, hour=23.0)
+        cal.advance_hours(2.5)
+        self.assertEqual((cal.year, cal.day), (0, 1))
+        self.assertAlmostEqual(cal.hour, 1.5, places=3)
+        cal.advance_hours(24.0 * (DAYS_PER_YEAR - 1))
+        self.assertEqual((cal.year, cal.day), (1, 0))
+        self.assertEqual(cal.format_short(), "Y1 D0 01:30")
+
+        # 2. WorldHistory records session chronicle entries, filters by category, and receives EmergenceManager beats
+        hist = WorldHistory(start_hour=12.0)
+        self.assertEqual(len(hist.entries), 1)
+        em = EmergenceManager(seed=19)
+        em.history = hist
+        em.record_event("You purchased the permanent deed to Room 101 at The Pinecrest Inn", category="inn")
+        hist.advance_hours(2.0)
+        em.tick_game_hours(2.0)
+        self.assertGreaterEqual(len(hist.entries), 3)
+        self.assertTrue(any("Room 101" in e.text for e in hist.filtered("inn")))
+
+        # 3. Crownwatch Library exterior trigger & interior lectern/exit/collision
+        lx, lz = LIBRARY_EXTERIOR_CENTER
+        self.assertTrue(self.world.is_near_library_entrance(lx, lz - 3.0))
+        lib = LibraryWorldData()
+        sx, sz, _ = LIBRARY_ENTRY_SPAWN
+        self.assertTrue(lib.is_near_exit(sx, sz - 1.2))
+        self.assertTrue(lib.is_near_chronicle_lectern(LIBRARY_LECTERN_POS[0], LIBRARY_LECTERN_POS[1] - 1.2))
+        clamped_x, clamped_z = lib.resolve_collisions(99.0, 99.0)
+        self.assertLess(clamped_x, 10.0)
+        self.assertLess(clamped_z, 16.0)
+
+    def test_brown_horse_beast_dark_forest_wagon_patrol(self) -> None:
+        """BrownHorse subclasses Horse/Beast, spawns near Dark Forest wagon, stays near cart, and exports to wiki."""
+        import json
+        import math
+        from assets.monsters import MONSTER_TYPES, Beast, BrownHorse, Horse
+        from world.overworld_data import DARK_FOREST_CENTER, dominant_biome
+
+        self.assertTrue(issubclass(Horse, Beast))
+        self.assertTrue(issubclass(BrownHorse, Horse))
+        self.assertIn("brown_horse", MONSTER_TYPES)
+
+        horses = [m for m in self.world.monsters if m.species_id == "brown_horse"]
+        self.assertEqual(len(horses), 1)
+        h = horses[0]
+        self.assertEqual(h.family, "beast")
+        self.assertEqual(h.temperament, "passive")
+        self.assertEqual(dominant_biome(h.x, h.z), "dark_forest")
+
+        # Positioned right beside the Royal Forest Road wagon in Dark Forest
+        wagon_x, wagon_z = DARK_FOREST_CENTER[0] + 42.0, DARK_FOREST_CENTER[1] - 4.0
+        self.assertLess(math.hypot(h.x - wagon_x, h.z - wagon_z), 7.5)
+
+        # Patrol ticks keep the horse roaming gently near the wagon inside Dark Forest
+        for _ in range(120):
+            h.update_ai(0.1, 0.0, 0.0, self.world)
+        self.assertEqual(dominant_biome(h.x, h.z), "dark_forest")
+        self.assertLess(math.hypot(h.x - wagon_x, h.z - wagon_z), 12.0)
+
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        self.assertIn("brown_horse", {m["id"] for m in wiki_data["monsters"]})
+
 
 if __name__ == "__main__":
     unittest.main()

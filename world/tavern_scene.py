@@ -605,49 +605,49 @@ class TavernWindowVisual:
         if p <= 0.02:
             return
 
-        # 2. Live Emerald Valley sky & landscape tinting from time_of_day
-        sky = sample_sky_state(time_of_day, w_mesa=0.0, w_valley=1.0)
-        self.sky_top.color = color.rgb32(int(sky.zenith[0]), int(sky.zenith[1]), int(sky.zenith[2]))
-        self.sky_horizon.color = color.rgb32(int(sky.horizon[0]), int(sky.horizon[1]), int(sky.horizon[2]))
+        # 2. Clean Daytime (05:00-18:00) vs Nighttime (18:00-05:00) window palette
+        h = time_of_day % 24.0
+        is_day = 5.0 <= h < 18.0
+        is_night = not is_day
+        if is_day:
+            self.sky_top.color = color.rgb32(62, 134, 218)
+            self.sky_horizon.color = color.rgb32(184, 220, 246)
+            day_mul = 1.0
+            blue_boost = 0
+        else:
+            self.sky_top.color = color.rgb32(16, 24, 52)
+            self.sky_horizon.color = color.rgb32(34, 48, 86)
+            day_mul = 0.36
+            blue_boost = 18
 
-        # Landscape darkens naturally at night while staying legible
-        day_mul = max(0.32, 1.0 - 0.64 * sky.night_amount)
         for ent, (br, bg, bb) in self._landscape_parts:
             ent.color = color.rgb32(
                 max(14, int(br * day_mul)),
                 max(16, int(bg * day_mul)),
-                max(24, int(bb * (day_mul + 0.10 * sky.night_amount))),
+                min(255, max(24, int(bb * day_mul) + blue_boost)),
             )
 
-        # 3. Sun / Moon disc arcing across the window pane
-        h = time_of_day % 24.0
-        is_night = sky.night_amount > 0.55
-        if not is_night:
-            arc_t = max(0.0, min(1.0, (h - 6.0) / 12.5))
-            self.celestial.color = color.rgb32(255, int(238 - 42 * sky.night_amount), int(168 - 62 * sky.night_amount))
+        # 3. Sun (05:00-18:00) / Moon (18:00-05:00) disc arcing across the window pane
+        if is_day:
+            arc_t = max(0.0, min(1.0, (h - 5.0) / 13.0))
+            self.celestial.color = color.rgb32(255, 238, 158)
         else:
-            night_h = (h - 19.0) % 24.0
-            arc_t = max(0.0, min(1.0, night_h / 10.5))
-            self.celestial.color = color.rgb32(228, 236, 252)
+            night_h = (h - 18.0) % 24.0
+            arc_t = max(0.0, min(1.0, night_h / 11.0))
+            self.celestial.color = color.rgb32(230, 238, 254)
         self.celestial.x = -0.62 + 1.24 * arc_t
         self.celestial.y = 0.06 + 0.36 * math.sin(arc_t * math.pi)
 
-        # Twinkling stars at dusk / night
-        show_stars = sky.star_alpha > 0.10
+        # Twinkling stars at night (18:00-05:00)
         for st, sph in self.stars:
-            st.enabled = show_stars
-            if show_stars:
+            st.enabled = is_night
+            if is_night:
                 tw = 0.65 + 0.35 * math.sin(time_s * 3.4 + sph)
-                v = max(40, min(255, int(250 * sky.star_alpha * tw)))
+                v = max(60, min(255, int(248 * tw)))
                 st.color = color.rgb32(v, v, min(255, v + 12))
 
         # 4. Gently drifting clouds
-        cloud_mul = max(0.30, 1.0 - 0.62 * sky.night_amount)
-        c_col = color.rgb32(
-            min(255, int(248 * cloud_mul + sky.horizon[0] * 0.14)),
-            min(255, int(248 * cloud_mul + sky.horizon[1] * 0.10)),
-            min(255, int(252 * cloud_mul + sky.horizon[2] * 0.10)),
-        )
+        c_col = color.rgb32(248, 250, 254) if is_day else color.rgb32(72, 86, 122)
         for cl, spd, off, cy in self.clouds:
             cx = ((time_s * spd + off) % 1.48) - 0.74
             cl.x = cx
@@ -673,7 +673,7 @@ class TavernWindowVisual:
                 rt = 0.75 + 0.35 * math.sin(time_s * 3.4 + fph)
                 ent.scale_x = 0.08 * rt
             elif kind == "beacon":
-                ent.enabled = sky.night_amount > 0.32
+                ent.enabled = is_night
                 if ent.enabled:
                     pulse = 0.78 + 0.22 * math.sin(time_s * 4.2)
                     ent.color = color.rgb32(255, int(214 * pulse), int(96 * pulse))

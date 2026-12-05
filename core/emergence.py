@@ -441,6 +441,7 @@ class EmergenceManager:
         self.pantry: InnPantry = InnPantry()
         self.records: TavernRecords = TavernRecords()
         self.fish_records: dict[str, dict[str, Any]] = {}
+        self.history: Any = None  # Optional session WorldHistory chronicle
 
         # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
         # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
@@ -459,6 +460,7 @@ class EmergenceManager:
         self._arc_hours_accum: float = 0.0
         self._pulse_hours_accum: float = 0.0
         self._visitor_hours_accum: float = 0.0
+        self._chronicle_hours_accum: float = 0.0
         self._npc_tick_accum: float = 0.0
         self._eco_tick_accum: float = 0.0
 
@@ -649,7 +651,7 @@ class EmergenceManager:
             return (prev_cm > 0.0), prev_cm
         return False, prev_cm
 
-    def record_event(self, text: str) -> None:
+    def record_event(self, text: str, category: str = "world") -> None:
         clean = text.strip()
         if not clean:
             return
@@ -658,6 +660,8 @@ class EmergenceManager:
         self.world_events.append(clean)
         if len(self.world_events) > MAX_WORLD_EVENTS:
             self.world_events = self.world_events[-MAX_WORLD_EVENTS:]
+        if self.history is not None:
+            self.history.record(clean, category=category)
 
     def sample_rumor(self, rng: random.Random | None = None) -> str | None:
         if not self.world_events:
@@ -736,10 +740,58 @@ class EmergenceManager:
             self._visitor_hours_accum = 0.0
             ev = self._rotate_visiting_explorer(initial=False)
             if ev:
-                self.record_event(ev)
+                self.record_event(ev, category="travel")
                 new_events.append(ev)
 
+        # 7. Background emergent explorer chronicle beat every ~1.4 in-game hours
+        self._chronicle_hours_accum += dt_game_hours
+        if self._chronicle_hours_accum >= 1.4:
+            self._chronicle_hours_accum = 0.0
+            if self.history is not None:
+                ev_cat, ev_text = self._roll_emergent_chronicle_beat()
+                self.history.record(ev_text, category=ev_cat)
+
         return new_events
+
+    def _roll_emergent_chronicle_beat(self) -> tuple[str, str]:
+        """Generate a concise emergent world-history action consistent with living explorers & inn state."""
+        explorers = (
+            ("prairie_wren", "Golden Prairie"),
+            ("fen_fiona", "Lantern Fen"),
+            ("coral_claire", "Coral Cove"),
+            ("iron_bram", "Dwarven Mountains"),
+            ("forest_rowan", "Dark Forest"),
+            ("briar_wren", "Dark Forest"),
+            ("trout_wizard", "Emerald Valley"),
+            ("frost_pip", "Alpine Peaks"),
+            ("taiga_astrid", "Boreal Taiga"),
+            ("spore_sylvie", "Mushroom Hollow"),
+            ("badlands_kade", "Petrified Badlands"),
+            ("caldera_nora", "Obsidian Caldera"),
+            ("scribe_elara", "Crownwatch Village"),
+            ("watch_garrick", "Crownwatch Village"),
+        )
+        handle, home = self.rng.choice(explorers)
+        kind = self.rng.choice(("trade", "travel_inn", "travel_zone", "inn_game", "notice"))
+        if kind == "trade":
+            qty = self.rng.randint(1, 3)
+            goods = self.rng.choice(("herbs", "fresh fish", "ore samples"))
+            coins = qty * self.rng.randint(6, 12)
+            return "inn", f"{handle} traded {qty} {goods} at The Pinecrest Inn for {coins}c."
+        if kind == "travel_inn":
+            act = self.rng.choice(("rented a room for the night", "warmed up by the hearth", "checked the Notice Board"))
+            return "travel", f"{handle} traveled to The Pinecrest Inn from {home} and {act}."
+        if kind == "travel_zone":
+            dest = self.rng.choice(("Crownwatch Village", "Emerald Valley", "Red-Rock Mesa", "Golden Prairie", "Alpine Peaks", "Coral Cove"))
+            if dest == home:
+                dest = "Crownwatch Library"
+            return "travel", f"{handle} hiked from {home} toward {dest}."
+        if kind == "inn_game":
+            rival = self.rng.choice(("Doran", "Lyra", "Tomas", "Maren"))
+            game = self.rng.choice(("Poker Dice", "Tavern Darts"))
+            return "inn", f"{handle} won a friendly match of {game} against {rival} at The Pinecrest Inn."
+        reward = self.rng.choice((25, 30, 35, 40))
+        return "inn", f"{handle} completed a Tavern Notice Board errand for {reward}c."
 
     def tick_npc_needs(self, dt_real: float, time_of_day: float) -> None:
         """Throttled (~0.33 Hz) gentle mood/fatigue drift for tracked NPCs."""

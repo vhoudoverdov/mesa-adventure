@@ -1,0 +1,96 @@
+"""Engine-agnostic interior layout, collision, and interaction zones for Crownwatch Library."""
+from __future__ import annotations
+
+import math
+
+LIBRARY_HALF_X: float = 10.0
+LIBRARY_HALF_Z: float = 16.0
+LIBRARY_CEIL_Y: float = 6.4
+
+LIBRARY_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -13.6, 0.0)
+LIBRARY_EXIT_POS: tuple[float, float] = (0.0, -15.2)
+LIBRARY_LECTERN_POS: tuple[float, float] = (0.0, 9.5)
+
+
+class LibraryWorldData:
+    """Walkable hall, bookshelf/table collision, and Chronicle Lectern trigger for Crownwatch Library."""
+
+    def __init__(self) -> None:
+        self.name: str = "Crownwatch Library"
+        self.exit_pos: tuple[float, float] = LIBRARY_EXIT_POS
+        self.lectern_pos: tuple[float, float] = LIBRARY_LECTERN_POS
+        # Reading tables flanking the long central aisle: (cx, cz, half_w, half_d)
+        self.tables: tuple[tuple[float, float, float, float], ...] = (
+            (-4.8, -8.8, 1.40, 0.72),
+            (4.8, -8.8, 1.40, 0.72),
+            (-4.8, -2.6, 1.40, 0.72),
+            (4.8, -2.6, 1.40, 0.72),
+            (-4.8, 3.6, 1.40, 0.72),
+            (4.8, 3.6, 1.40, 0.72),
+            (-4.8, 9.8, 1.40, 0.72),
+            (4.8, 9.8, 1.40, 0.72),
+        )
+        # Solid AABBs: (min_x, max_x, min_z, max_z)
+        self._aabbs: list[tuple[float, float, float, float]] = [
+            # West & East floor-to-ceiling bookshelves
+            (-LIBRARY_HALF_X, -LIBRARY_HALF_X + 1.05, -LIBRARY_HALF_Z, LIBRARY_HALF_Z),
+            (LIBRARY_HALF_X - 1.05, LIBRARY_HALF_X, -LIBRARY_HALF_Z, LIBRARY_HALF_Z),
+            # North bookshelves flanking central stained-glass window
+            (-LIBRARY_HALF_X, -2.2, LIBRARY_HALF_Z - 1.05, LIBRARY_HALF_Z),
+            (2.2, LIBRARY_HALF_X, LIBRARY_HALF_Z - 1.05, LIBRARY_HALF_Z),
+            # Central Chronicle Lectern pedestal
+            (LIBRARY_LECTERN_POS[0] - 0.72, LIBRARY_LECTERN_POS[0] + 0.72, LIBRARY_LECTERN_POS[1] - 0.55, LIBRARY_LECTERN_POS[1] + 0.55),
+        ]
+        for tx, tz, hw, hd in self.tables:
+            self._aabbs.append((tx - hw, tx + hw, tz - hd, tz + hd))
+
+    def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
+        return 0.0, False
+
+    def resolve_collisions(
+        self,
+        x: float,
+        z: float,
+        player_radius: float = 0.36,
+        y: float = 0.0,
+    ) -> tuple[float, float]:
+        r = player_radius
+        x = max(-LIBRARY_HALF_X + r, min(LIBRARY_HALF_X - r, x))
+        z = max(-LIBRARY_HALF_Z + r, min(LIBRARY_HALF_Z - r, z))
+
+        for min_x, max_x, min_z, max_z in self._aabbs:
+            cx = max(min_x, min(max_x, x))
+            cz = max(min_z, min(max_z, z))
+            dx = x - cx
+            dz = z - cz
+            d2 = dx * dx + dz * dz
+            if d2 < r * r:
+                if d2 > 1e-8:
+                    d = math.sqrt(d2)
+                    push = r - d
+                    x += (dx / d) * push
+                    z += (dz / d) * push
+                else:
+                    # Inside box: push along shallowest axis
+                    pen_l = abs(x - min_x)
+                    pen_r = abs(max_x - x)
+                    pen_b = abs(z - min_z)
+                    pen_t = abs(max_z - z)
+                    m = min(pen_l, pen_r, pen_b, pen_t)
+                    if m == pen_l:
+                        x = min_x - r
+                    elif m == pen_r:
+                        x = max_x + r
+                    elif m == pen_b:
+                        z = min_z - r
+                    else:
+                        z = max_z + r
+        x = max(-LIBRARY_HALF_X + r, min(LIBRARY_HALF_X - r, x))
+        z = max(-LIBRARY_HALF_Z + r, min(LIBRARY_HALF_Z - r, z))
+        return x, z
+
+    def is_near_exit(self, x: float, z: float, radius: float = 2.0) -> bool:
+        return math.hypot(x - self.exit_pos[0], z - self.exit_pos[1]) <= radius
+
+    def is_near_chronicle_lectern(self, x: float, z: float, radius: float = 2.4) -> bool:
+        return math.hypot(x - self.lectern_pos[0], z - self.lectern_pos[1]) <= radius

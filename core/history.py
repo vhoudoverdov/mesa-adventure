@@ -1,0 +1,110 @@
+"""Session World Calendar (Year 0, Day 0; 100 days/year; 24 hours/day) and World History Chronicle.
+
+Catalogs emergent actions across the realm — explorer travel, inn stays & games,
+gathering milestones, trades, quests, and regional world shifts — so players can
+read the living history of their session inside the Crownwatch Library.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+DAYS_PER_YEAR: int = 100
+HOURS_PER_DAY: float = 24.0
+MAX_HISTORY_ENTRIES: int = 300
+
+HISTORY_CATEGORIES: tuple[str, ...] = ("all", "travel", "inn", "gathering", "world")
+
+
+def format_hour_hm(hour: float) -> str:
+    """Format an hour in [0, 24) as HH:MM."""
+    h_mod = float(hour) % HOURS_PER_DAY
+    hh = int(h_mod)
+    mm = int((h_mod - hh) * 60.0)
+    return f"{hh:02d}:{mm:02d}"
+
+
+@dataclass
+class WorldCalendar:
+    """Simple realm calendar starting at Year 0, Day 0 (100 days/year, 24h/day)."""
+
+    year: int = 0
+    day: int = 0
+    hour: float = 17.5
+
+    def advance_hours(self, dt_hours: float) -> None:
+        """Advance calendar by `dt_hours`, rolling over days at 24:00 and years at Day 100."""
+        if dt_hours <= 0.0:
+            return
+        total_h = self.hour + float(dt_hours)
+        days_passed = int(total_h // HOURS_PER_DAY)
+        self.hour = total_h - days_passed * HOURS_PER_DAY
+        if days_passed > 0:
+            total_days = self.day + days_passed
+            years_passed = total_days // DAYS_PER_YEAR
+            self.day = total_days % DAYS_PER_YEAR
+            self.year += years_passed
+
+    def sync_hour(self, new_hour: float) -> None:
+        """Snap the current time-of-day hour without altering year/day (e.g. manual clock jump)."""
+        self.hour = float(new_hour) % HOURS_PER_DAY
+
+    def format_short(self) -> str:
+        return f"Y{self.year} D{self.day} {format_hour_hm(self.hour)}"
+
+    def format_full(self) -> str:
+        return f"Year {self.year}, Day {self.day} — {format_hour_hm(self.hour)}"
+
+
+@dataclass(frozen=True)
+class HistoryEntry:
+    year: int
+    day: int
+    hour: float
+    category: str  # "travel" | "inn" | "gathering" | "world"
+    text: str
+
+    @property
+    def timestamp_short(self) -> str:
+        return f"Y{self.year} D{self.day} {format_hour_hm(self.hour)}"
+
+    def format_line(self) -> str:
+        return f"[{self.timestamp_short}] {self.text}"
+
+
+class WorldHistory:
+    """In-session chronicle of emergent world events, readable in Crownwatch Library."""
+
+    def __init__(self, start_hour: float = 17.5) -> None:
+        self.calendar = WorldCalendar(year=0, day=0, hour=float(start_hour) % HOURS_PER_DAY)
+        self.entries: list[HistoryEntry] = []
+        self.record("The Chronicle of the Realm was opened at Crownwatch Library.", category="world")
+
+    def advance_hours(self, dt_hours: float) -> None:
+        self.calendar.advance_hours(dt_hours)
+
+    def record(self, text: str, category: str = "world") -> HistoryEntry | None:
+        clean = " ".join(str(text).strip().split())
+        if not clean:
+            return None
+        cat = category if category in HISTORY_CATEGORIES and category != "all" else "world"
+        # Avoid back-to-back duplicate lines at the same minute
+        if self.entries:
+            last = self.entries[-1]
+            if last.text == clean and last.year == self.calendar.year and last.day == self.calendar.day:
+                return None
+        entry = HistoryEntry(
+            year=self.calendar.year,
+            day=self.calendar.day,
+            hour=self.calendar.hour,
+            category=cat,
+            text=clean,
+        )
+        self.entries.append(entry)
+        if len(self.entries) > MAX_HISTORY_ENTRIES:
+            self.entries = self.entries[-MAX_HISTORY_ENTRIES:]
+        return entry
+
+    def filtered(self, category: str = "all") -> list[HistoryEntry]:
+        if category == "all" or category not in HISTORY_CATEGORIES:
+            return list(self.entries)
+        return [e for e in self.entries if e.category == category]

@@ -1154,6 +1154,12 @@ class MMOSimulator:
                             f"mined {sp.gather_label or 'ore'}",
                             mood_delta=0.14,
                         )
+                        if getattr(self.emergence, "history", None) is not None:
+                            b_pretty = BIOME_DISPLAY_NAMES.get(dominant_biome(sp.x, sp.z), "the wilds").title()
+                            self.emergence.history.record(
+                                f"{sp.profile.handle} mined {sp.gather_label or 'ore'} in {b_pretty}.",
+                                category="gathering",
+                            )
                     if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.25:
                         self._say(sp, self.rng.choice(_MINE_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
@@ -1169,6 +1175,12 @@ class MMOSimulator:
                             f"gathered {sp.gather_label or 'wild herbs'}",
                             mood_delta=0.14,
                         )
+                        if getattr(self.emergence, "history", None) is not None:
+                            b_pretty = BIOME_DISPLAY_NAMES.get(dominant_biome(sp.x, sp.z), "the wilds").title()
+                            self.emergence.history.record(
+                                f"{sp.profile.handle} gathered {sp.gather_label or 'wild herbs'} in {b_pretty}.",
+                                category="gathering",
+                            )
                     if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.22:
                         self._say(sp, self.rng.choice(_HERB_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
@@ -1214,8 +1226,10 @@ class MMOSimulator:
                         st.remember(f"caught a {species.name}", mood_delta=0.20)
                         if is_shiny or beat_pb:
                             b_pretty = BIOME_DISPLAY_NAMES.get(biome, biome.title()).title()
+                            tag = "shiny " if is_shiny else "personal-best "
                             self.emergence.record_event(
-                                f"{sp.profile.handle} landed a {size_cm:.0f} cm {species.name} in {b_pretty}"
+                                f"{sp.profile.handle} landed a {tag}{size_cm:.0f} cm {species.name} in {b_pretty}",
+                                category="gathering",
                             )
                     else:
                         beat_pb = (sp.best_fish_cm > 0.0) and (size_cm > sp.best_fish_cm)
