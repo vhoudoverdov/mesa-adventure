@@ -79,11 +79,15 @@ class TownsfolkVisual:
         part((0.0, -0.40, 0.0), (0.18, 0.08, 0.20), accent, par=self.arm_l)
         part((0.0, -0.49, 0.02), (0.11, 0.11, 0.11), skin, par=self.arm_l)
 
-        # Right robed arm (bent slightly forward when carrying a book!)
+        # Right robed arm (bent slightly forward when carrying a book or holy scepter!)
         self.arm_r = Entity(
             parent=self.body_pivot,
             position=(0.32, 1.08, 0.0),
-            rotation=(-36.0, 0.0, 0.0) if npc.held_item == "book" else (0.0, 0.0, 0.0),
+            rotation=(
+                (-36.0, 0.0, 0.0)
+                if npc.held_item == "book"
+                else ((-24.0, 0.0, 0.0) if npc.held_item == "scepter" else (0.0, 0.0, 0.0))
+            ),
         )
         part((0.0, -0.20, 0.0), (0.16, 0.42, 0.18), robe, par=self.arm_r)
         part((0.0, -0.40, 0.0), (0.18, 0.08, 0.20), accent, par=self.arm_r)
@@ -95,6 +99,32 @@ class TownsfolkVisual:
             part((0.0, 0.0, 0.0), (0.28, 0.09, 0.34), npc.book_rgb, par=book_piv)
             part((0.02, 0.0, 0.0), (0.24, 0.065, 0.30), (242, 232, 204), par=book_piv)
             part((-0.135, 0.0, 0.0), (0.035, 0.095, 0.345), (214, 174, 72), par=book_piv)
+        elif npc.held_item == "scepter":
+            # Gilded Holy Scepter with glowing pale-blue sanctuary cross finial
+            scep_piv = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.14), rotation=(28.0, 0.0, 0.0))
+            gold = (224, 186, 78)
+            gold_dark = (168, 134, 52)
+            part((0.0, 0.28, 0.0), (0.065, 1.18, 0.065), gold_dark, par=scep_piv)
+            part((0.0, 0.78, 0.0), (0.13, 0.10, 0.13), gold, par=scep_piv)
+            # Glowing blue-white holy cross finial
+            Entity(
+                parent=scep_piv,
+                model="cube",
+                position=(0.0, 0.98, 0.0),
+                scale=(0.085, 0.32, 0.085),
+                color=color.rgb32(136, 212, 255),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            Entity(
+                parent=scep_piv,
+                model="cube",
+                position=(0.0, 1.00, 0.0),
+                scale=(0.24, 0.085, 0.085),
+                color=color.rgb32(226, 246, 255),
+                shader=unlit_shader,
+                unlit=True,
+            )
 
         # Head + eyes + distinct hairstyle
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))

@@ -1,0 +1,125 @@
+"""Engine-agnostic active spell effects tracker for the player (Bless, Regen, future dispellable buffs)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from assets.magic import MagicAttack
+
+
+@dataclass
+class ActiveSpellEffect:
+    """Represents a spell currently affecting the player (with duration & dispellable metadata)."""
+
+    spell_id: str
+    name: str
+    effect_type: str
+    remaining_s: float
+    duration_s: float
+    dispellable: bool = True
+    damage_bonus: int = 0
+    speed_multiplier: float = 1.0
+    regen_tick_hp: int = 0
+    regen_tick_interval: float = 4.0
+    _regen_accum: float = 0.0
+    color_rgb: tuple[int, int, int] = (136, 212, 255)
+    core_rgb: tuple[int, int, int] = (226, 246, 255)
+    icon_style: str = "blue_cross"  # "blue_cross" | "green_cross" | "red_orb"
+    caster_name: str = ""
+
+    def format_remaining(self) -> str:
+        secs = max(0, int(round(self.remaining_s)))
+        if secs >= 60:
+            return f"{secs // 60}:{secs % 60:02d}"
+        return f"{secs}s"
+
+
+def _icon_style_for_spell(spell: MagicAttack) -> str:
+    if spell.effect_type == "regen":
+        return "green_cross"
+    if "bless" in spell.id or spell.school == "restorative":
+        return "blue_cross"
+    return "red_orb"
+
+
+class PlayerEffectManager:
+    """Manages active spells affecting the player, including ticking, stat bonuses, and dispelling."""
+
+    def __init__(self) -> None:
+        self.active: dict[str, ActiveSpellEffect] = {}
+
+    def apply_spell(self, spell: MagicAttack, caster_name: str = "") -> ActiveSpellEffect:
+        """Apply or refresh an active spell effect on the player."""
+        dur = float(spell.buff_duration if spell.buff_duration > 0.0 else spell.cast_fx_duration)
+        eff = ActiveSpellEffect(
+            spell_id=spell.id,
+            name=spell.name,
+            effect_type=spell.effect_type,
+            remaining_s=dur,
+            duration_s=dur,
+            dispellable=True,
+            damage_bonus=int(spell.damage_bonus),
+            speed_multiplier=float(spell.speed_multiplier),
+            regen_tick_hp=int(spell.regen_tick_hp),
+            regen_tick_interval=max(0.5, float(spell.regen_tick_interval or 4.0)),
+            color_rgb=spell.color_rgb,
+            core_rgb=spell.core_rgb,
+            icon_style=_icon_style_for_spell(spell),
+            caster_name=caster_name,
+        )
+        self.active[spell.id] = eff
+        return eff
+
+    def dispel(self, spell_id: str) -> bool:
+        """Dispel a specific dispellable spell currently active on the player."""
+        eff = self.active.get(spell_id)
+        if eff is None or not eff.dispellable:
+            return False
+        del self.active[spell_id]
+        return True
+
+    def dispel_all(self) -> list[str]:
+        """Dispel all dispellable spells currently active on the player; returns their names."""
+        removed: list[str] = []
+        for sid in list(self.active.keys()):
+            eff = self.active[sid]
+            if eff.dispellable:
+                removed.append(eff.name)
+                del self.active[sid]
+        return removed
+
+    def has(self, spell_id: str) -> bool:
+        return spell_id in self.active
+
+    def get(self, spell_id: str) -> ActiveSpellEffect | None:
+        return self.active.get(spell_id)
+
+    def active_list(self) -> list[ActiveSpellEffect]:
+        return list(self.active.values())
+
+    def total_damage_bonus(self) -> int:
+        return sum(e.damage_bonus for e in self.active.values())
+
+    def total_speed_multiplier(self) -> float:
+        mult = 1.0
+        for e in self.active.values():
+            if e.speed_multiplier > mult:
+                mult = e.speed_multiplier
+        return mult
+
+    def tick(self, dt: float) -> tuple[int, list[str]]:
+        """Tick active durations and periodic Regen; returns `(regen_hp, expired_spell_names)`."""
+        dt = max(0.0, min(dt, 0.25))
+        regen_hp = 0
+        expired: list[str] = []
+        for sid in list(self.active.keys()):
+            eff = self.active[sid]
+            eff.remaining_s = max(0.0, eff.remaining_s - dt)
+            if eff.regen_tick_hp > 0 and eff.remaining_s > 0.0:
+                eff._regen_accum += dt
+                while eff._regen_accum >= eff.regen_tick_interval:
+                    eff._regen_accum -= eff.regen_tick_interval
+                    regen_hp += eff.regen_tick_hp
+            if eff.remaining_s <= 0.0:
+                expired.append(eff.name)
+                del self.active[sid]
+        return regen_hp, expired

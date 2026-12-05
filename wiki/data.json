@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-05T03:58:26Z",
+  "generated_at": "2026-12-05T17:27:14Z",
   "summary": {
     "total_monsters": 28,
     "total_biomes": 13,
@@ -25446,8 +25446,8 @@
       "region": "Western Badlands",
       "description": "Pale fossilized tree stumps, jagged limestone spires, steaming turquoise geysers, and basking desert lizards.",
       "coordinates": {
-        "x": -120.0,
-        "z": 1.0
+        "x": -161.0,
+        "z": 31.0
       },
       "landmarks": [
         {
@@ -27720,6 +27720,10 @@
         {
           "id": "crownwatch_library",
           "name": "Crownwatch Library"
+        },
+        {
+          "id": "crownwatch_temple",
+          "name": "Crownwatch Temple"
         },
         {
           "id": "crownwatch_forge",

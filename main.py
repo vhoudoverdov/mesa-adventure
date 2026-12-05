@@ -26,9 +26,12 @@ from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tic
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
+from assets.magic import ApprenticeBless
+from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, PlayerSpellAuraVisual
 from ui.history_book_ui import HistoryBookUI
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.history import WorldHistory
+from core.player_effects import PlayerEffectManager
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
@@ -42,6 +45,8 @@ from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
 from world.tavern_scene import TavernScene
 from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
+from world.temple_data import TEMPLE_ENTRY_SPAWN, TempleWorldData
+from world.temple_scene import TempleScene
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
 from world.tavern_dice_visuals import OPPONENT_SEAT_POS, TavernDiceVisuals
@@ -176,6 +181,8 @@ class MesaUrsinaApp:
         self.tavern_darts_vis = TavernDartsVisuals(self.tavern_scene.root)
         self.library_data = LibraryWorldData()
         self.library_scene = LibraryScene(self.library_data)
+        self.temple_data = TempleWorldData()
+        self.temple_scene = TempleScene(self.temple_data)
         self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
@@ -207,6 +214,13 @@ class MesaUrsinaApp:
         )
         self.notice_board_ui = TavernNoticeBoardUI()
         self.history_book_ui = HistoryBookUI()
+        self.player_effects = PlayerEffectManager()
+        self.buff_bar_ui = ActiveBuffBarUI()
+        self.player_aura_vis = PlayerSpellAuraVisual()
+        self.cleric_dialog_ui = ClericDialogUI(
+            on_bless=self._cast_cleric_blessing,
+            on_talk=self._talk_to_cleric,
+        )
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
         self.mmo = MMOSimulator(self.world_data)
@@ -261,8 +275,8 @@ class MesaUrsinaApp:
 
     @property
     def is_indoor_safe_zone(self) -> bool:
-        """True for peaceful interiors (The Pinecrest Inn, Crownwatch Library) with no monsters/ore/camping."""
-        return self.current_zone in ("tavern", "library")
+        """True for peaceful interiors (The Pinecrest Inn, Crownwatch Library, Crownwatch Temple)."""
+        return self.current_zone in ("tavern", "library", "temple")
 
     @property
     def active_world(self):
@@ -272,6 +286,8 @@ class MesaUrsinaApp:
             return self.tavern_data
         if self.current_zone == "library":
             return self.library_data
+        if self.current_zone == "temple":
+            return self.temple_data
         return self.world_data
 
     @property
@@ -676,6 +692,77 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=rf)
         self.set_toast("Stepped back outside into Crownwatch Village", 2.4)
 
+    def enter_temple(self) -> None:
+        """Step inside Crownwatch Temple to visit the blue-robed Town Cleric."""
+        self.fishing.cancel()
+        self.mining.cancel()
+        self.combat.clear_projectiles(currency=self.profile.currency)
+        self.combat_vis.clear_projectiles()
+        self.combat_vis.clear_popups()
+        if self.full_map.is_open:
+            self.full_map.close_map()
+
+        self.current_zone = "temple"
+        self.world_scene.root.enabled = False
+        self.tomb_scene.set_active(False)
+        self.tavern_scene.set_active(False)
+        self.library_scene.set_active(False)
+        self.overworld_minimap.set_visible(False)
+        self.tomb_minimap.set_visible(False)
+        self.mmo_vis.set_world_visible(False)
+        self.mmo_vis.set_dungeon_layout(False)
+        self.atmo.set_outdoor_enabled(False)
+        self.temple_scene.set_active(True)
+
+        self.player.world = self.temple_data
+        sx, sz, sf = TEMPLE_ENTRY_SPAWN
+        self.player.teleport(sx, sz, sf)
+        self.cam_rig.snap_to(self.player, yaw_deg=sf)
+
+        if "crownwatch_temple" not in self.profile.discovered_landmarks:
+            self.profile.discovered_landmarks.add("crownwatch_temple")
+            self.persist()
+        self.world_history.record("You entered Crownwatch Temple.", category="travel")
+        self.set_toast("Welcome to Crownwatch Temple — Speak with Brother Aldric for a Blessing!", 3.6)
+
+    def exit_temple(self) -> None:
+        """Step back outside from Crownwatch Temple into Crownwatch Market Square."""
+        if self.cleric_dialog_ui.is_open:
+            self.cleric_dialog_ui.close()
+        self.current_zone = "overworld"
+        self.temple_scene.set_active(False)
+        self.world_scene.root.enabled = True
+        self.atmo.set_outdoor_enabled(True)
+        self.mmo_vis.set_world_visible(True)
+        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
+
+        self.player.world = self.world_data
+        rx, rz, rf = self.world_data.temple_exit_pos()
+        self.player.teleport(rx, rz, rf)
+        self.cam_rig.snap_to(self.player, yaw_deg=rf)
+        self.set_toast("Stepped back outside into Crownwatch Village", 2.4)
+
+    def _cast_cleric_blessing(self) -> None:
+        """Brother Aldric casts Apprentice's Bless (10 min) on the player."""
+        spell = ApprenticeBless()
+        cleric = self.temple_data.cleric
+        if not spell.can_cast_on(cleric.faction, "player"):
+            return
+        self.player_effects.apply_spell(spell, caster_name=cleric.name)
+        line = "May clear skies guide your steps — Apprentice's Bless be upon you!"
+        cleric.chat_text = line
+        cleric.chat_until = self.elapsed + 5.5
+        self.mmo.push_dialogue(cleric.name, "Crownwatch Temple", line, rgb=(176, 224, 255))
+        self.world_history.record(f"{cleric.name} cast {spell.name} on you at Crownwatch Temple.", category="world")
+        self.set_toast(f"{cleric.name} cast {spell.name} on you (10 min)!", 3.4)
+
+    def _talk_to_cleric(self) -> None:
+        cleric = self.temple_data.cleric
+        line = cleric.next_dialogue_line()
+        cleric.chat_text = line
+        cleric.chat_until = self.elapsed + 5.5
+        self.mmo.push_dialogue(cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
+
     def start_tavern_dice(self, opponent=None) -> None:
         """Sit down at the Tavern Dice Table in first-person view for a tabletop match."""
         if self.current_zone != "tavern" or self.tavern_dice.is_active:
@@ -788,6 +875,8 @@ class MesaUrsinaApp:
             self.exit_tavern()
         elif self.current_zone == "library":
             self.exit_library()
+        elif self.current_zone == "temple":
+            self.exit_temple()
         spot = FAST_TRAVEL_SPOTS[biome_key]
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
         self.world_history.record(f"You traveled to {spot.label}.", category="travel")
@@ -801,6 +890,9 @@ class MesaUrsinaApp:
             return
         if self.current_zone == "library":
             self.set_toast("No map needed inside Crownwatch Library!", 2.2)
+            return
+        if self.current_zone == "temple":
+            self.set_toast("No map needed inside Crownwatch Temple!", 2.2)
             return
         if self.current_zone == "tomb":
             self.toggle_full_map()
@@ -1138,11 +1230,27 @@ class MesaUrsinaApp:
                 return
             return
 
+        if self.current_zone == "temple":
+            if self.cleric_dialog_ui.is_open:
+                self.cleric_dialog_ui.close()
+                return
+            if self.temple_data.is_near_exit(self.player.x, self.player.z):
+                self.exit_temple()
+                return
+            near_cleric = self.temple_data.find_nearby_npc(self.player.x, self.player.z)
+            if near_cleric is not None:
+                self.cleric_dialog_ui.open()
+                return
+            return
+
         if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
             self.enter_tavern()
             return
         if self.world_data.is_near_library_entrance(self.player.x, self.player.z):
             self.enter_library()
+            return
+        if self.world_data.is_near_temple_entrance(self.player.x, self.player.z):
+            self.enter_temple()
             return
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
             self.enter_tomb(theme="sun_tomb")
@@ -1303,6 +1411,9 @@ class MesaUrsinaApp:
 
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
+            return
+        if self.cleric_dialog_ui.is_open:
+            self.cleric_dialog_ui.handle_input(key)
             return
 
         if self.inn_lodging_ui.is_open:
@@ -1671,11 +1782,24 @@ class MesaUrsinaApp:
                 return f"[F] Talk to {near_lib_npc.name}", (214, 232, 255), (32, 36, 56)
             return None
 
+        if self.current_zone == "temple":
+            if self.cleric_dialog_ui.is_open:
+                return None
+            if self.temple_data.is_near_exit(self.player.x, self.player.z):
+                return "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18)
+            near_cleric = self.temple_data.find_nearby_npc(self.player.x, self.player.z)
+            if near_cleric is not None:
+                return f"[F] Ask {near_cleric.name} for a Blessing", (186, 226, 255), (28, 42, 74)
+            return None
+
         if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
             return "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)
 
         if self.world_data.is_near_library_entrance(self.player.x, self.player.z):
             return "[F] Enter Crownwatch Library", (184, 220, 255), (28, 36, 56)
+
+        if self.world_data.is_near_temple_entrance(self.player.x, self.player.z):
+            return "[F] Enter Crownwatch Temple", (186, 228, 255), (26, 44, 78)
 
         if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
             return "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)
@@ -1821,6 +1945,7 @@ class MesaUrsinaApp:
             and not self.stash_ui.is_open
             and not self.notice_board_ui.is_open
             and not self.history_book_ui.is_open
+            and not self.cleric_dialog_ui.is_open
         ):
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
             move_r = (1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0)
@@ -1972,8 +2097,22 @@ class MesaUrsinaApp:
                 time_of_day=self.time_of_day,
                 show_ui=(not self.history_book_ui.is_open and not self.inventory_ui.is_open),
             )
+            self.history_book_ui.update()
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.history_book_ui.is_open))
+        elif self.current_zone == "temple":
+            from ursina import scene as u_scene
+
+            u_scene.fog_density = 0.0
+            self.atmo.sun_light.color = color.rgb32(226, 236, 252)
+            self.atmo.ambient_light.color = color.rgb32(154, 166, 188)
+            self.temple_scene.update(
+                self.elapsed,
+                time_of_day=self.time_of_day,
+                show_ui=(not self.cleric_dialog_ui.is_open and not self.inventory_ui.is_open),
+            )
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.cleric_dialog_ui.is_open))
         else:
             ppos = (self.player.x, self.player.z)
             self.profile.emergence.tick_local_ecosystem(
@@ -1998,6 +2137,29 @@ class MesaUrsinaApp:
                 player_pos=ppos,
             )
 
+        # Tick active player spell effects (Bless, Regen, etc.), orbiting aura FX, & bottom-of-screen Buff Bar HUD
+        regen_hp, expired_spells = self.player_effects.tick(dt)
+        if regen_hp > 0 and self.combat.hp > 0:
+            self.combat.hp = min(self.combat.max_hp, self.combat.hp + regen_hp)
+        for exp_name in expired_spells:
+            self.set_toast(f"{exp_name} has worn off.", 2.6)
+        show_buff_hud = (
+            self.show_hud
+            and not self.show_help
+            and not self.catch_book.is_open
+            and not self.full_map.is_open
+            and not self.history_book_ui.is_open
+        )
+        self.buff_bar_ui.update(self.player_effects, show_hud=show_buff_hud)
+        self.player_aura_vis.update(
+            self.player_effects,
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            self.elapsed,
+            visible=(not self.catch_book.is_open and not self.full_map.is_open),
+        )
+
         # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
         if self.show_hud:
             self._hud_refresh_accum += dt
@@ -2012,7 +2174,11 @@ class MesaUrsinaApp:
                         else (
                             self.library_data.name.upper()
                             if self.current_zone == "library"
-                            else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                            else (
+                                self.temple_data.name.upper()
+                                if self.current_zone == "temple"
+                                else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
+                            )
                         )
                     )
                 )

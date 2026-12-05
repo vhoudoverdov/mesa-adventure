@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import textwrap
 
-from ursina import Entity, Text, camera, color
+from ursina import Entity, Text, camera, color, mouse
 
 from core.history import HISTORY_CATEGORIES, WorldHistory
 
@@ -19,7 +19,11 @@ class HistoryBookUI:
     """Parchment-styled scrollable World History book overlay with category filters."""
 
     _VISIBLE_LINES: int = 18
-    _WRAP_CHARS: int = 76
+    _WRAP_CHARS: int = 72
+    _TRACK_X: float = 0.518
+    _TRACK_Y: float = -0.028
+    _TRACK_H: float = 0.460
+    _TRACK_W: float = 0.026
 
     def __init__(self, on_close=None) -> None:
         self._on_close = on_close
@@ -27,6 +31,7 @@ class HistoryBookUI:
         self._history: WorldHistory | None = None
         self._category: str = "all"
         self._scroll_offset: int = 0
+        self._dragging_scroll: bool = False
         self._wrapped_lines: list[tuple[str, tuple[int, int, int]]] = []
 
         self.root = Entity(parent=camera.ui, enabled=False)
@@ -188,25 +193,51 @@ class HistoryBookUI:
             )
             self._line_texts.append(t)
 
-        # Scroll Up / Down buttons & footer status
+        # Vertical Scrollbar Track & Draggable Thumb on right edge of text well
+        self._scroll_track = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(self._TRACK_X, self._TRACK_Y, -0.24),
+                scale=(self._TRACK_W, self._TRACK_H),
+                color=color.rgba32(182, 160, 122, 235),
+                on_click=self._on_track_click,
+            ),
+            138,
+        )
+        self._scroll_thumb = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(self._TRACK_X, self._TRACK_Y, -0.25),
+                scale=(self._TRACK_W * 0.84, self._TRACK_H),
+                color=color.rgba32(114, 72, 42, 248),
+                on_click=self._start_thumb_drag,
+            ),
+            140,
+        )
+
+        # Quick Top / Latest jump buttons & footer status
         _ui_layer(
             Entity(
                 parent=self.root,
                 model="quad",
                 collider="box",
-                position=(-0.44, -0.325, -0.24),
-                scale=(0.15, 0.044),
+                position=(-0.46, -0.325, -0.24),
+                scale=(0.11, 0.042),
                 color=color.rgba32(118, 84, 52, 240),
-                on_click=(lambda: self.scroll(-4)),
+                on_click=(lambda: self.scroll_to_ratio(0.0)),
             ),
             138,
         )
         _ui_layer(
             Text(
                 parent=self.root,
-                text="Scroll Up",
+                text="Top",
                 origin=(0, 0),
-                position=(-0.44, -0.325, -0.26),
+                position=(-0.46, -0.325, -0.26),
                 scale=0.64,
                 color=color.rgb32(250, 240, 220),
                 use_tags=False,
@@ -218,19 +249,19 @@ class HistoryBookUI:
                 parent=self.root,
                 model="quad",
                 collider="box",
-                position=(-0.27, -0.325, -0.24),
-                scale=(0.15, 0.044),
+                position=(-0.33, -0.325, -0.24),
+                scale=(0.12, 0.042),
                 color=color.rgba32(118, 84, 52, 240),
-                on_click=(lambda: self.scroll(4)),
+                on_click=(lambda: self.scroll_to_ratio(1.0)),
             ),
             138,
         )
         _ui_layer(
             Text(
                 parent=self.root,
-                text="Scroll Down",
+                text="Latest",
                 origin=(0, 0),
-                position=(-0.27, -0.325, -0.26),
+                position=(-0.33, -0.325, -0.26),
                 scale=0.64,
                 color=color.rgb32(250, 240, 220),
                 use_tags=False,
@@ -260,6 +291,7 @@ class HistoryBookUI:
     def close(self) -> None:
         if not self.is_open:
             return
+        self._dragging_scroll = False
         self.is_open = False
         self.root.enabled = False
         if self._on_close is not None:
@@ -274,6 +306,36 @@ class HistoryBookUI:
         max_off = max(0, len(self._wrapped_lines) - self._VISIBLE_LINES)
         self._scroll_offset = max(0, min(max_off, self._scroll_offset + int(delta_lines)))
         self._paint_visible()
+
+    def scroll_to_ratio(self, ratio: float) -> None:
+        """Jump scroll offset to normalized `[0.0 .. 1.0]` position (0.0 = top, 1.0 = bottom)."""
+        max_off = max(0, len(self._wrapped_lines) - self._VISIBLE_LINES)
+        r = max(0.0, min(1.0, float(ratio)))
+        self._scroll_offset = int(round(r * max_off))
+        self._paint_visible()
+
+    def _ratio_from_mouse_y(self, my: float) -> float:
+        top_y = self._TRACK_Y + self._TRACK_H * 0.5
+        bot_y = self._TRACK_Y - self._TRACK_H * 0.5
+        if top_y <= bot_y:
+            return 0.0
+        return max(0.0, min(1.0, (top_y - my) / (top_y - bot_y)))
+
+    def _on_track_click(self) -> None:
+        self._dragging_scroll = True
+        self.scroll_to_ratio(self._ratio_from_mouse_y(float(mouse.y)))
+
+    def _start_thumb_drag(self) -> None:
+        self._dragging_scroll = True
+
+    def update(self) -> None:
+        """Smoothly drag the Chronicle scrollbar thumb while left mouse is held."""
+        if not self.is_open or not self._dragging_scroll:
+            return
+        if not mouse.left:
+            self._dragging_scroll = False
+            return
+        self.scroll_to_ratio(self._ratio_from_mouse_y(float(mouse.y)))
 
     def handle_input(self, key: str) -> bool:
         if not self.is_open:
@@ -349,5 +411,18 @@ class HistoryBookUI:
                 self._line_texts[i].color = color.rgb32(*rgb)
             else:
                 self._line_texts[i].text = ""
+        # Update proportional scrollbar thumb height & vertical position
+        max_off = max(0, total - self._VISIBLE_LINES)
+        if max_off <= 0:
+            thumb_h = self._TRACK_H
+            thumb_y = self._TRACK_Y
+        else:
+            thumb_h = max(0.048, self._TRACK_H * (self._VISIBLE_LINES / max(1, total)))
+            travel = self._TRACK_H - thumb_h
+            ratio = start / max_off
+            thumb_y = (self._TRACK_Y + travel * 0.5) - ratio * travel
+        self._scroll_thumb.scale_y = thumb_h
+        self._scroll_thumb.y = thumb_y
+
         n_entries = len(self._history.filtered(self._category)) if self._history is not None else 0
-        self.footer_text.text = f"Lines {start + 1}-{max(start + 1, end)}/{max(1, total)} ({n_entries} events)  |  Wheel / Arrows"
+        self.footer_text.text = f"Lines {start + 1}-{max(start + 1, end)}/{max(1, total)} ({n_entries} events)  |  Drag Bar / Wheel"

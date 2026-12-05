@@ -2909,6 +2909,67 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertGreater(r, g, f"Unnatural skin tone on {p.handle}: {p.skin_rgb}")
             self.assertGreater(g, b, f"Unnatural skin tone on {p.handle}: {p.skin_rgb}")
 
+    def test_crownwatch_temple_cleric_bless_player_effects(self) -> None:
+        from assets.magic import ApprenticeBless, ApprenticeRegen
+        from core.player_effects import PlayerEffectManager
+        from world.overworld_data import TEMPLE_EXTERIOR_CENTER
+        from world.temple_data import TEMPLE_ENTRY_SPAWN, TempleWorldData
+
+        # 1. Crownwatch Temple exterior entrance & landmark
+        tx, tz = TEMPLE_EXTERIOR_CENTER
+        self.assertTrue(self.world.is_near_temple_entrance(tx + 2.6, tz))
+        ex, ez, _ = self.world.temple_exit_pos()
+        self.assertTrue(self.world.is_near_temple_entrance(ex, ez))
+        self.assertTrue(any(lm.id == "crownwatch_temple" and lm.biome == "crownwatch" for lm in self.world.landmarks))
+
+        # 2. Temple interior & blue-robed stationary Town Cleric with Holy Scepter
+        temple = TempleWorldData()
+        cleric = temple.cleric
+        self.assertEqual(cleric.role, "cleric")
+        self.assertEqual(cleric.category, "townsfolk")
+        self.assertTrue(cleric.stationary)
+        self.assertTrue(cleric.can_cast_restorative)
+        self.assertEqual(cleric.held_item, "scepter")
+        self.assertGreater(cleric.robe_primary_rgb[2], cleric.robe_primary_rgb[0])  # blue robes
+        self.assertIs(temple.find_nearby_npc(cleric.x, cleric.z - 1.2), cleric)
+        sx, sz, _ = TEMPLE_ENTRY_SPAWN
+        self.assertTrue(temple.is_near_exit(sx, sz - 1.5))
+        bounds = temple.camera_bounds_for_pos(0.0, 0.0, 0.0)
+        self.assertEqual(len(bounds), 5)
+
+        # 3. Active Player Spell Effects: Bless (10 min, blue_cross icon, dispellable) + Regen tick
+        bless = ApprenticeBless()
+        self.assertTrue(bless.can_cast_on(cleric.faction, "player"))
+        self.assertFalse(bless.can_cast_on(cleric.faction, "monster"))
+
+        mgr = PlayerEffectManager()
+        eff = mgr.apply_spell(bless, caster_name=cleric.name)
+        self.assertTrue(mgr.has("apprentice_bless"))
+        self.assertAlmostEqual(eff.remaining_s, 600.0, places=1)
+        self.assertEqual(eff.icon_style, "blue_cross")
+        self.assertTrue(eff.dispellable)
+        self.assertEqual(eff.format_remaining(), "10:00")
+        self.assertEqual(mgr.total_damage_bonus(), 1)
+        self.assertAlmostEqual(mgr.total_speed_multiplier(), 1.15, places=2)
+
+        mgr.tick(0.25)
+        mgr.tick(0.25)
+        mgr.tick(0.25)
+        mgr.tick(0.25)
+        self.assertEqual(eff.format_remaining(), "9:59")
+        # Re-casting Bless refreshes duration to 10:00 without stacking!
+        eff_refreshed = mgr.apply_spell(bless, caster_name=cleric.name)
+        self.assertEqual(len(mgr.active_list()), 1)
+        self.assertAlmostEqual(eff_refreshed.remaining_s, 600.0, places=1)
+        self.assertEqual(mgr.total_damage_bonus(), 1)
+        self.assertTrue(mgr.dispel("apprentice_bless"))
+        self.assertFalse(mgr.has("apprentice_bless"))
+
+        # Regen ticks HP cleanly
+        mgr.apply_spell(ApprenticeRegen(), caster_name=cleric.name)
+        total_regen = sum(mgr.tick(0.25)[0] for _ in range(18))
+        self.assertGreaterEqual(total_regen, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
