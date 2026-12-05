@@ -104,14 +104,70 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
     ),
     "monster": (
         "Ogres",
+        "Ogre Mages",
         "armored Orcs",
         "packs of Goblins",
         "sword-wielding Pirates",
         "shambling Zombies",
         "rattle-boned Skeletons",
+        "armored Undead Clerics",
         "Red Salamanders",
         "trident-toting Badgers",
         "spore-slinging Mushroom Folk",
+    ),
+    "spell_lore": (
+        "Apprentice's Magic Bolt",
+        "Adept's Magic Bolt",
+        "Adept's Enrage",
+        "Apprentice's Heal",
+        "Apprentice's Bless",
+        "Apprentice's Regen",
+        "clerical warding magic",
+        "ember-charged bolts",
+    ),
+    "landmark": (
+        "Crownwatch Library",
+        "The Pinecrest Inn",
+        "Crownwatch Market Square",
+        "the Grand Chronicle Lectern",
+        "Pinewood Cabin",
+        "Frozen Lake Dock",
+        "the Coral Cove fishing pier",
+        "the Dark Forest wagon trail",
+    ),
+    "wildlife": (
+        "the brown horses in Dark Forest",
+        "waddling penguins on Alpine Peaks",
+        "bushy-tailed squirrels in the outer valley",
+        "white stoats in Boreal Taiga",
+        "marsh frogs in Lantern Fen",
+        "will-o'-wisps drifting over Mushroom Hollow",
+        "beach crabs down at Coral Cove",
+    ),
+    "weather_mood": (
+        "crisp mountain air",
+        "warm canyon updrafts",
+        "a cool pine breeze",
+        "golden afternoon light",
+        "lantern-lit dusk",
+        "clear starlight overhead",
+        "a gentle mist off the water",
+    ),
+    "gear_note": (
+        "freshly oiled boots",
+        "a waxed travel cloak",
+        "a sturdy mining pick",
+        "a lucky fishing bobber",
+        "a pocket field journal",
+        "a bundle of dry tinder",
+        "a spare lantern wick",
+    ),
+    "town_folk": (
+        "Innkeeper Bramwell",
+        "Archivist Aldous",
+        "Lorekeeper Mirabel",
+        "Scribe Corvus",
+        "Curator Isolde",
     ),
     "tavern_drink": (
         "pine-spiced cider",
@@ -120,6 +176,8 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "honey-ginger ale",
         "steaming herbal tea",
         "roasted barley brew",
+        "blackberry mulled wine",
+        "amber mountain lager",
     ),
     "tavern_food": (
         "hot venison stew",
@@ -128,6 +186,8 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "smoked trout jerky",
         "hearth-baked meat pie",
         "buttered root vegetables",
+        "herb-roasted pheasant",
+        "warm oatcakes with honey",
     ),
     "trade_item": (
         "wheel of valley cheese",
@@ -140,6 +200,9 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "wool-lined travel cloak",
         "waxed map scroll",
         "hand-carved dice cup",
+        "leather-bound field ledger",
+        "pewter travel flask",
+        "polished #mineral# charm",
     ),
     "time_phrase": (
         "at golden dawn",
@@ -148,6 +211,8 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "around high noon",
         "at twilight",
         "earlier today",
+        "before the morning mist lifted",
+        "just past dusk",
     ),
     "rumor_action": (
         "prowling the entrance",
@@ -155,11 +220,14 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "ambushing careless scouts",
         "hoarding piles of copper",
         "stirring up trouble",
+        "channeling #spell_lore#",
+        "patrolling the outer ruins",
     ),
     "tavern_game": (
         "Poker Dice by the hearth",
         "a round of darts under the stairs",
         "friendly copper wagers",
+        "a lively dartboard match",
     ),
     "travel_vibe": (
         "the view is unbeatable",
@@ -167,6 +235,8 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "it's peaceful out here",
         "there's always something hidden nearby",
         "it beats sitting indoors",
+        "you can't beat #weather_mood#",
+        "glad I packed #gear_note#",
     ),
     "home_biome": (
         "Coral Cove",
@@ -264,12 +334,23 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "heard #local_fish# loves biting #time_phrase# around #biome_name#",
         "spotted a rich vein of #local_mineral# not far from here!",
         "looking for fresh #local_herb# along the trails in #biome_name#",
-        "traded #price# for #a:trade_item# back at The Pinecrest Inn",
+        "traded #price# for #a:trade_item# back at #landmark#",
         "might head over to #biome# #time_phrase# to explore",
         "watch out—heard #monster# are #rumor_action# near #dungeon#",
         "nothing beats #tavern_drink# at The Pinecrest Inn after roaming #biome_name#",
         "anyone caught a shiny #local_fish# yet?",
         "almost tripped over #a:local_mineral# seam earlier!",
+        "stopped by #landmark# #time_phrase#—#town_folk# had great stories",
+        "spotted #wildlife# while passing through #biome#!",
+        "glad I brought #gear_note# for #weather_mood# out here",
+        "scholars at Crownwatch Library were studying #spell_lore# earlier",
+        "if you find #a:local_herb# out here, #town_folk# will know its lore",
+    ),
+    "townsfolk_librarian": (
+        "We just cataloged new field notes on #spell_lore# from #dungeon#.",
+        "Explorers coming in from #biome# keep bringing tales of #wildlife#.",
+        "If you're researching #herb# or #mineral#, check the east shelves.",
+        "Every trade and journey logged at #landmark# eventually reaches our Chronicle.",
     ),
 }
 
@@ -344,8 +425,9 @@ def build_emergence_context(
     emergence: object | None,
     npc_id: str | None = None,
     rng: random.Random | None = None,
+    biome_id: str | None = None,
 ) -> tuple[dict[str, str], list[str]]:
-    """Extract live rumor, NPC mood/memory, Daily Special, and Tavern Record slots + reactive templates."""
+    """Extract live rumor, tuple-based pair stories, biome conditions, pantry status, & NPC mood/memory."""
     if emergence is None:
         return {}, []
 
@@ -356,6 +438,32 @@ def build_emergence_context(
     if pantry is not None:
         ctx["daily_special"] = pantry.daily_special
         reactive.append("Bramwell's serving #daily_special# tonight—smells incredible!")
+
+    pantry_tuple_fn = getattr(emergence, "pantry_status_tuple", None)
+    if callable(pantry_tuple_fn):
+        _ptag, p_phrase = pantry_tuple_fn()
+        ctx["pantry_status"] = p_phrase
+        reactive.append("Word from the kitchen: #pantry_status#.")
+
+    pair_fn = getattr(emergence, "sample_pair_tuple", None)
+    if callable(pair_fn):
+        pair_story = pair_fn(rng=rng)
+        if pair_story:
+            ctx["pair_story"] = pair_story
+            reactive.append("Saw #pair_story# earlier—good to see travelers looking out for each other.")
+            reactive.append("Heard #pair_story# #time_phrase#!")
+
+    cond_fn = getattr(emergence, "sample_biome_condition", None)
+    if callable(cond_fn):
+        b_cond = cond_fn(biome_id=biome_id, rng=rng)
+        if b_cond:
+            ctx["biome_condition"] = b_cond
+            reactive.append("Scout report says #biome_condition#.")
+
+    vis_handle = getattr(emergence, "visiting_explorer_handle", None)
+    if vis_handle:
+        ctx["visiting_explorer"] = str(vis_handle)
+        reactive.append("Spotted #visiting_explorer# warming up at The Pinecrest Inn earlier!")
 
     records = getattr(emergence, "records", None)
     if records is not None:

@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import random
 import textwrap
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
 from core.dialogue_grammar import build_biome_context, build_emergence_context, generate_dialogue
@@ -89,6 +89,28 @@ def wrap_chat_messages(
     return wrapped[-limit:]
 
 
+NATURAL_SKIN_TONES: tuple[tuple[int, int, int], ...] = (
+    (246, 218, 194),  # porcelain fair
+    (238, 202, 172),  # light warm peach
+    (224, 184, 148),  # warm sand
+    (204, 162, 122),  # olive tan
+    (182, 134, 94),   # golden bronze
+    (156, 108, 74),   # warm caramel
+    (124, 80, 52),    # rich chestnut
+    (94, 62, 42),     # deep espresso
+)
+
+NATURAL_EYE_COLORS: tuple[tuple[int, int, int], ...] = (
+    (36, 26, 22),     # dark espresso
+    (78, 48, 30),     # warm brown
+    (118, 86, 46),    # amber hazel
+    (54, 108, 66),    # forest green
+    (84, 114, 78),    # sage hazel
+    (66, 106, 148),   # steel blue
+    (54, 126, 184),   # clear sky blue
+)
+
+
 @dataclass(frozen=True)
 class WandererProfile:
     handle: str
@@ -108,6 +130,8 @@ class WandererProfile:
     hat_style: str = "wide_brim"  # "wide_brim" | "beanie" | "hood" | "tricorn" | "feather_cap" | "bandana" | "none"
     outfit_style: str = "tunic"   # "tunic" | "cloak" | "vest" | "coat" | "poncho"
     pack_style: str = "rucksack"  # "rucksack" | "bedroll_pack" | "satchel" | "quiver" | "herb_basket" | "mining_pack" | "none"
+    skin_rgb: tuple[int, int, int] = (238, 202, 172)
+    eye_rgb: tuple[int, int, int] = (64, 44, 30)
 
 
 _VX, _VZ = VALLEY_CENTER
@@ -123,7 +147,7 @@ _KLX, _KLZ = CALDERA_CENTER
 _DFX, _DFZ = DARK_FOREST_CENTER
 _CWX, _CWZ = CROWNWATCH_CENTER
 
-WANDERER_ROSTER: tuple[WandererProfile, ...] = (
+_RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
     # --- Red-Rock Mesa Canyon (2 explorers) ---
     WandererProfile(
         handle="cactus_jack",
@@ -563,6 +587,15 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         outfit_style="cloak",
         pack_style="bedroll_pack",
     ),
+)
+
+WANDERER_ROSTER: tuple[WandererProfile, ...] = tuple(
+    replace(
+        p,
+        skin_rgb=NATURAL_SKIN_TONES[i % len(NATURAL_SKIN_TONES)],
+        eye_rgb=NATURAL_EYE_COLORS[(i * 3 + 1) % len(NATURAL_EYE_COLORS)],
+    )
+    for i, p in enumerate(_RAW_WANDERER_ROSTER)
 )
 
 
@@ -1273,7 +1306,12 @@ class MMOSimulator:
                     else:
                         b = dominant_biome(sp.x, sp.z)
                         ctx = build_biome_context(b)
-                        em_ctx, em_tpls = build_emergence_context(self.emergence, sp.profile.handle, rng=self.rng)
+                        em_ctx, em_tpls = build_emergence_context(
+                            self.emergence,
+                            sp.profile.handle,
+                            rng=self.rng,
+                            biome_id=sp.profile.home_biome,
+                        )
                         ctx.update(em_ctx)
                         extras = list(_IDLE_LINES.get(b, ())) + em_tpls
                         line = generate_dialogue(

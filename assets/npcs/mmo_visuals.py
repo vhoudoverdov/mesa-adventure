@@ -102,10 +102,14 @@ class WandererVisual:
         arm_rgb = light_col if outfit_style == "vest" else dark_col
         arm_x = 0.32 if is_female else 0.36
         arm_w = 0.13 if is_female else 0.15
+        skin_rgb = getattr(prof, "skin_rgb", (238, 202, 172))
+        eye_rgb = getattr(prof, "eye_rgb", (64, 44, 30))
         self.arm_l = Entity(parent=self.body_pivot, position=(-arm_x, 0.96, 0.0))
         part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)
+        part((0, -0.44, 0.01), (arm_w * 0.86, 0.09, 0.13), skin_rgb, par=self.arm_l)
         self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
         part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r)
+        part((0, -0.44, 0.01), (arm_w * 0.86, 0.09, 0.13), skin_rgb, par=self.arm_r)
 
         # Compact 3D Pickaxe attached to right arm (visible only while explorer is mining!)
         self.pickaxe_root = Entity(parent=self.arm_r, position=(0.0, -0.36, 0.16), rotation=(28, 0, 0), enabled=False)
@@ -137,7 +141,12 @@ class WandererVisual:
         # pack_style == "none": unburdened silhouette
 
         part((0.0, 1.09, 0.0), (0.46, 0.14, 0.38), prof.scarf_rgb)
-        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), (242, 202, 168))
+        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), skin_rgb)
+        # Natural expressive eyes (white sclera + varied natural iris color)
+        part((-0.092, 1.34, 0.188), (0.075, 0.055, 0.02), (242, 240, 236))
+        part((0.092, 1.34, 0.188), (0.075, 0.055, 0.02), (242, 240, 236))
+        part((-0.088, 1.34, 0.196), (0.048, 0.050, 0.016), eye_rgb)
+        part((0.088, 1.34, 0.196), (0.048, 0.050, 0.016), eye_rgb)
 
         hair_rgb = getattr(prof, "hair_rgb", (92, 62, 42))
         if is_female:

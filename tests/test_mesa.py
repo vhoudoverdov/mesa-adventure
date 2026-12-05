@@ -2842,6 +2842,73 @@ class TestMesaUrsinaCore(unittest.TestCase):
             rx, rz = lib.resolve_collisions(npc.x + 0.05, npc.z, player_radius=0.36)
             self.assertGreaterEqual(((rx - npc.x) ** 2 + (rz - npc.z) ** 2) ** 0.5, 0.70)
 
+    def test_expanded_dialogue_grammar_relational_tuples_and_natural_features(self) -> None:
+        import random
+        from assets.npcs.mmo_sim import NATURAL_EYE_COLORS, NATURAL_SKIN_TONES, WANDERER_ROSTER
+        from core.dialogue_grammar import (
+            BASE_RULES,
+            ROLE_GRAMMARS,
+            build_biome_context,
+            build_emergence_context,
+            generate_dialogue,
+        )
+        from core.emergence import EmergenceManager
+
+        # 1. Expanded grammar atom pools & zero unexpanded tokens across all role grammars
+        for atom_key in ("spell_lore", "landmark", "wildlife", "weather_mood", "gear_note", "town_folk"):
+            self.assertIn(atom_key, BASE_RULES)
+            self.assertGreaterEqual(len(BASE_RULES[atom_key]), 5)
+        self.assertIn("townsfolk_librarian", ROLE_GRAMMARS)
+
+        rng = random.Random(101)
+        em = EmergenceManager(seed=101)
+        em.record_pair_tuple("trout_wizard", "prairie_wren", "traded herbs with", "Crownwatch Village")
+        self.assertIn(("trout_wizard", "prairie_wren", "traded herbs with", "Crownwatch Village"), em.pair_tuples)
+        self.assertGreater(len(em.sample_pair_tuple(rng=rng) or ""), 10)
+
+        ctx = dict(build_biome_context("valley"))
+        em_ctx, em_tpls = build_emergence_context(em, npc_id="trout_wizard", rng=rng, biome_id="valley")
+        self.assertIn("pair_story", em_ctx)
+        self.assertIn("biome_condition", em_ctx)
+        self.assertIn("pantry_status", em_ctx)
+        ctx.update(em_ctx)
+
+        generated: set[str] = set()
+        for role_key in ROLE_GRAMMARS:
+            for _ in range(12):
+                line = generate_dialogue(role_key, rng=rng, context=ctx, extra_templates=em_tpls)
+                self.assertNotIn("#", line, f"Unexpanded token in {role_key}: {line}")
+                self.assertGreater(len(line), 8)
+                generated.add(line)
+        self.assertGreaterEqual(len(generated), 40)
+
+        # 2. Pantry status tuple reacts to scarcity vs abundance & persists pair_tuples + biome_conditions
+        em.pantry.fish = 15.0
+        self.assertEqual(em.pantry_status_tuple()[0], "low_fish")
+        em.pantry.fish = 90.0
+        em.pantry.herbs = 15.0
+        self.assertEqual(em.pantry_status_tuple()[0], "low_herbs")
+        em.pantry.herbs = 90.0
+        self.assertEqual(em.pantry_status_tuple()[0], "abundant")
+
+        em.tick_game_hours(10.5)
+        saved = em.to_dict()
+        em2 = EmergenceManager(seed=202)
+        em2.load_dict(saved)
+        self.assertEqual(em2.pair_tuples, em.pair_tuples)
+        self.assertEqual(em2.biome_conditions, em.biome_conditions)
+
+        # 3. Natural skin tones (strictly warm R > G > B, never green/blue) and natural eye colors across all 24 explorers
+        self.assertEqual(len(WANDERER_ROSTER), 24)
+        skins_used = {p.skin_rgb for p in WANDERER_ROSTER}
+        eyes_used = {p.eye_rgb for p in WANDERER_ROSTER}
+        self.assertEqual(skins_used, set(NATURAL_SKIN_TONES))
+        self.assertEqual(eyes_used, set(NATURAL_EYE_COLORS))
+        for p in WANDERER_ROSTER:
+            r, g, b = p.skin_rgb
+            self.assertGreater(r, g, f"Unnatural skin tone on {p.handle}: {p.skin_rgb}")
+            self.assertGreater(g, b, f"Unnatural skin tone on {p.handle}: {p.skin_rgb}")
+
 
 if __name__ == "__main__":
     unittest.main()
