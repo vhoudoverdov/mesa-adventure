@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-05T00:56:28Z",
+  "generated_at": "2026-12-05T01:43:22Z",
   "summary": {
     "total_monsters": 27,
     "total_biomes": 13,
@@ -3273,8 +3273,8 @@
       },
       "palette": [
         {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             42,
             44,
@@ -5159,8 +5159,8 @@
       "equipment": {},
       "palette": [
         {
-          "name": "Espresso Pelt",
-          "enum": "ESPRESSO_PELT",
+          "name": "Jet Black",
+          "enum": "JET_BLACK",
           "rgb": [
             26,
             15,
@@ -5852,8 +5852,8 @@
           ]
         },
         {
-          "name": "Raw Walnut",
-          "enum": "RAW_WALNUT",
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
           "rgb": [
             82,
             44,
@@ -5861,8 +5861,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Jet Black",
+          "enum": "JET_BLACK",
           "rgb": [
             16,
             14,
@@ -5870,8 +5870,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Soot Black",
+          "enum": "SOOT_BLACK",
           "rgb": [
             28,
             24,
@@ -7757,8 +7757,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             42,
             38,
@@ -9228,8 +9228,8 @@
       "equipment": {},
       "palette": [
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Soot Black",
+          "enum": "SOOT_BLACK",
           "rgb": [
             26,
             26,
@@ -9993,8 +9993,8 @@
           ]
         },
         {
-          "name": "Bog Olive",
-          "enum": "BOG_OLIVE",
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
           "rgb": [
             96,
             72,
@@ -15007,8 +15007,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Soot Black",
+          "enum": "SOOT_BLACK",
           "rgb": [
             30,
             32,
@@ -16141,8 +16141,8 @@
       "equipment": {},
       "palette": [
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             28,
             32,
@@ -16618,8 +16618,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Soot Black",
+          "enum": "SOOT_BLACK",
           "rgb": [
             34,
             28,
@@ -17426,8 +17426,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             42,
             34,
@@ -18932,15 +18932,6 @@
             255,
             238,
             92
-          ]
-        },
-        {
-          "name": "Citrine Yellow",
-          "enum": "CITRINE_YELLOW",
-          "rgb": [
-            255,
-            222,
-            68
           ]
         }
       ],
@@ -22960,8 +22951,8 @@
           ]
         },
         {
-          "name": "Iron Slate",
-          "enum": "IRON_SLATE",
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
           "rgb": [
             146,
             126,
@@ -25706,17 +25697,8 @@
       },
       "palette": [
         {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
-          "rgb": [
-            48,
-            44,
-            54
-          ]
-        },
-        {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             34,
             28,
@@ -26069,8 +26051,8 @@
           ]
         },
         {
-          "name": "Chestnut Bark",
-          "enum": "CHESTNUT_BARK",
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
           "rgb": [
             94,
             54,
@@ -27605,8 +27587,8 @@
       "has_shiny": true,
       "palette": [
         {
-          "name": "Chestnut Bark",
-          "enum": "CHESTNUT_BARK",
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
           "rgb": [
             132,
             68,
@@ -34479,15 +34461,6 @@
           ]
         },
         {
-          "name": "Glacier Blue",
-          "enum": "GLACIER_BLUE",
-          "rgb": [
-            134,
-            236,
-            252
-          ]
-        },
-        {
           "name": "Obsidian Black",
           "enum": "OBSIDIAN_BLACK",
           "rgb": [
@@ -34523,15 +34496,6 @@
             255,
             242,
             152
-          ]
-        },
-        {
-          "name": "Pale Sulfur",
-          "enum": "PALE_SULFUR",
-          "rgb": [
-            255,
-            250,
-            180
           ]
         },
         {
@@ -38599,15 +38563,6 @@
           ]
         },
         {
-          "name": "Crimson Red",
-          "enum": "CRIMSON_RED",
-          "rgb": [
-            214,
-            48,
-            44
-          ]
-        },
-        {
           "name": "Obsidian Black",
           "enum": "OBSIDIAN_BLACK",
           "rgb": [
@@ -41269,8 +41224,8 @@
       "has_shiny": true,
       "palette": [
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             36,
             34,
@@ -50072,8 +50027,8 @@
           ]
         },
         {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             42,
             36,
@@ -50101,8 +50056,8 @@
           ]
         },
         {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             42,
             36,
@@ -52885,8 +52840,8 @@
           ]
         },
         {
-          "name": "Copper Ochre",
-          "enum": "COPPER_OCHRE",
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
           "rgb": [
             162,
             126,
@@ -52905,8 +52860,8 @@
           ]
         },
         {
-          "name": "Copper Ochre",
-          "enum": "COPPER_OCHRE",
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
           "rgb": [
             162,
             126,
@@ -53570,21 +53525,12 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             42,
             34,
             44
-          ]
-        },
-        {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
-          "rgb": [
-            42,
-            36,
-            56
           ]
         }
       ],
@@ -53599,21 +53545,12 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             42,
             34,
             44
-          ]
-        },
-        {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
-          "rgb": [
-            42,
-            36,
-            56
           ]
         }
       ],
@@ -54030,8 +53967,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Soot Black",
+          "enum": "SOOT_BLACK",
           "rgb": [
             28,
             24,
@@ -54050,8 +53987,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Soot Black",
+          "enum": "SOOT_BLACK",
           "rgb": [
             28,
             24,
@@ -54324,21 +54261,12 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             44,
             36,
             48
-          ]
-        },
-        {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
-          "rgb": [
-            42,
-            36,
-            56
           ]
         }
       ],
@@ -54353,21 +54281,12 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             44,
             36,
             48
-          ]
-        },
-        {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
-          "rgb": [
-            42,
-            36,
-            56
           ]
         }
       ],
@@ -56497,8 +56416,8 @@
           ]
         },
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Soot Black",
+          "enum": "SOOT_BLACK",
           "rgb": [
             36,
             32,
@@ -58337,8 +58256,8 @@
           ]
         },
         {
-          "name": "Chestnut Bark",
-          "enum": "CHESTNUT_BARK",
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
           "rgb": [
             96,
             58,
@@ -58729,15 +58648,6 @@
             68,
             168,
             86
-          ]
-        },
-        {
-          "name": "Emerald Green",
-          "enum": "EMERALD_GREEN",
-          "rgb": [
-            96,
-            198,
-            96
           ]
         },
         {
@@ -59472,8 +59382,8 @@
       "has_shiny": true,
       "palette": [
         {
-          "name": "Charcoal Basalt",
-          "enum": "CHARCOAL_BASALT",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             48,
             36,
@@ -66394,8 +66304,8 @@
       "has_shiny": true,
       "palette": [
         {
-          "name": "Obsidian Black",
-          "enum": "OBSIDIAN_BLACK",
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
           "rgb": [
             36,
             28,

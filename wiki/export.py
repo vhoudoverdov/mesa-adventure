@@ -454,8 +454,18 @@ def _extract_model_palette(model_tree: dict[str, Any] | None, max_colors: int = 
             walk(ch)
 
     walk(model_tree)
-    top_rgbs = [rgb for rgb, _ in sorted(counts.items(), key=lambda item: -item[1])[:max_colors]]
-    return [paint_swatch_dict(rgb) for rgb in top_rgbs]
+    # Deduplicate by resolved PaintColor display name so no entry shows duplicate paint labels!
+    swatches: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    for rgb, _ in sorted(counts.items(), key=lambda item: -item[1]):
+        sw = paint_swatch_dict(rgb)
+        if sw["name"] in seen_names:
+            continue
+        seen_names.add(sw["name"])
+        swatches.append(sw)
+        if len(swatches) >= max_colors:
+            break
+    return swatches
 
 
 def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str, Any]) -> dict[str, Any]:
@@ -1051,7 +1061,7 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
                 "fog_near": round(float(fog_range[0]), 1),
                 "fog_far": round(float(fog_range[1]), 1),
             },
-            "palette": [paint_swatch_dict(rgb) for rgb in palette],
+            "palette": list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in palette)}.values()),
             "part_count": part_count,
             "model": diorama_model,
         })

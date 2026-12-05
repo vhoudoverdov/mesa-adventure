@@ -777,6 +777,12 @@ class EmergenceManager:
             qty = self.rng.randint(1, 3)
             goods = self.rng.choice(("herbs", "fresh fish", "ore samples"))
             coins = qty * self.rng.randint(6, 12)
+            # Ripple background explorer trades into Pinecrest Inn pantry & NPC memory!
+            if goods == "herbs":
+                self.pantry.herbs = min(100.0, self.pantry.herbs + qty * 2.5)
+            elif goods == "fresh fish":
+                self.pantry.fish = min(100.0, self.pantry.fish + qty * 2.5)
+            self.get_npc_state(handle).remember(f"traded {goods} at The Pinecrest Inn", mood_delta=0.10)
             return "inn", f"{handle} traded {qty} {goods} at The Pinecrest Inn for {coins}c."
         if kind == "travel_inn":
             act = self.rng.choice(("rented a room for the night", "warmed up by the hearth", "checked the Notice Board"))
@@ -899,6 +905,29 @@ class EmergenceManager:
                         bear._wander_wait = 0.0
                         nudges += 1
                         break
+
+        # Herd co-location (2 Hz, <=35u): horses naturally stay loosely co-located (~4-11u apart) without clumping!
+        horses = [m for m in nearby if m.species_id == "brown_horse" and not getattr(m, "engaged", False)]
+        if len(horses) >= 2:
+            for i, ha in enumerate(horses):
+                for hb in horses[i + 1 :]:
+                    dx = hb.x - ha.x
+                    dz = hb.z - ha.z
+                    dist = math.hypot(dx, dz)
+                    if dist > 11.5 and hasattr(ha, "_wander_x"):
+                        # Gently nudge the further horse back toward a grazing spot ~5-7u from its companion
+                        ux, uz = dx / dist, dz / dist
+                        ha._wander_x = hb.x - ux * 6.0
+                        ha._wander_z = hb.z - uz * 6.0
+                        ha._wander_wait = min(ha._wander_wait, 0.4)
+                        nudges += 1
+                    elif 0.1 < dist < 3.4 and hasattr(ha, "_wander_x"):
+                        # Give each other comfortable grazing room so they don't stand right on top of each other
+                        ux, uz = dx / dist, dz / dist
+                        ha._wander_x = ha.x - ux * 3.8
+                        ha._wander_z = ha.z - uz * 3.8
+                        ha._wander_wait = min(ha._wander_wait, 0.4)
+                        nudges += 1
 
         return nudges
 

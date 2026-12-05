@@ -208,6 +208,8 @@ class WorldScene:
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
         self._cull_accum: float = 1.0
         self._last_cull_pos: tuple[float, float] = (9999.0, 9999.0)
+        self._in_snow_cached: bool = False
+        self._visible_ores: list[OreNodeVisual] = []
 
         self._populate_props()
         self._bake_static_chunks()
@@ -2490,6 +2492,23 @@ class WorldScene:
                 _set_enabled(chunk_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= prop_r2)
             for camp_root, cx, cz in self._player_camp_roots:
                 _set_enabled(camp_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= (74.0 * 74.0))
+            # Cull ore & herb visibility at 10Hz / >1u movement instead of 60Hz
+            vis_ores = []
+            for ovis in self._ore_visuals:
+                dep = ovis.deposit
+                near = ((dep.x - px) ** 2 + (dep.z - pz) ** 2) <= prop_r2
+                _set_enabled(ovis.root, near)
+                if near:
+                    vis_ores.append(ovis)
+            self._visible_ores = vis_ores
+            for hvis in self._herb_visuals:
+                hn = hvis.node
+                near = ((hn.x - px) ** 2 + (hn.z - pz) ** 2) <= prop_r2
+                hvis.sync(near)
+            # Check snow biome at 10Hz / >1u movement instead of 60Hz NumPy allocation!
+            bmap = biome_weight_map(px, pz)
+            self._in_snow_cached = (float(bmap["alpine"]) + float(bmap["taiga"])) > 0.35
+            _set_enabled(self._snow_root, self._in_snow_cached)
 
         wy_off = math.sin(time_s * 1.9) * 0.025
         for ent, _, _ in self._water_chunks:
@@ -2508,24 +2527,14 @@ class WorldScene:
                 inner_f.scale_y = 0.36 * f2
                 inner_f.rotation_y = -time_s * 82.0
 
-        # 3. Cull & sync Ore Deposits
+        # 3. Sync visible Ore Deposits only (culled at 10Hz above!)
         strike_dep = (
             mining_session.target_deposit
             if (mining_session is not None and mining_session.state == MiningSession.STRIKE)
             else None
         )
-        for ovis in self._ore_visuals:
-            dep = ovis.deposit
-            near = ((dep.x - px) ** 2 + (dep.z - pz) ** 2) <= prop_r2
-            _set_enabled(ovis.root, near)
-            if near:
-                ovis.sync(time_s, is_striking_target=(dep is strike_dep))
-
-        # 3b. Cull & sync sporadic Wild Herbs
-        for hvis in self._herb_visuals:
-            hn = hvis.node
-            near = ((hn.x - px) ** 2 + (hn.z - pz) ** 2) <= prop_r2
-            hvis.sync(near)
+        for ovis in self._visible_ores:
+            ovis.sync(time_s, is_striking_target=(ovis.deposit is strike_dep))
 
         # 4. Cull & animate Campfires
         for piv, outer_f, inner_f, embers, (fx, _, fz), ph in self._campfire_fx:
@@ -2573,11 +2582,8 @@ class WorldScene:
                 up_batch.color = top_c
                 under_batch.color = bot_c
 
-        # 6. Enable & animate Snowflakes ONLY when in snowy biomes (Alpine Peaks or Boreal Taiga!)
-        bmap = biome_weight_map(px, pz)
-        in_snow = (float(bmap["alpine"]) + float(bmap["taiga"])) > 0.35
-        _set_enabled(self._snow_root, in_snow)
-        if in_snow:
+        # 6. Animate Snowflakes ONLY when cached in snowy biomes (Alpine Peaks or Boreal Taiga!)
+        if self._in_snow_cached:
             self._snow_root.position = (px, 0.0, pz)
             for fl, ox, oz, ph in self._snowflakes:
                 fall = (time_s * 0.28 + ph) % 1.0

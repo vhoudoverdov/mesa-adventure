@@ -4311,6 +4311,12 @@ class HorseVisual:
         hoof = self._HOOF
         muzzle = self._MUZZLE
         eye = self._EYE
+        # Support lighter buckskin-brown coat variant on individual Horse instances
+        if getattr(monster, "coat_variant", "bay") == "light":
+            coat = (174, 128, 82)
+            coat_d = (134, 92, 54)
+            coat_l = (198, 154, 104)
+            muzzle = (96, 68, 48)
 
         def part(pos, sc, rgb=coat, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
             e = Entity(

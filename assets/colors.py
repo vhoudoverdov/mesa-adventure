@@ -27,6 +27,9 @@ class PaintColor(Enum):
     RUST_SIENNA = ("Rust Sienna", (168, 76, 52))
     COPPER_OCHRE = ("Copper Ochre", (198, 134, 74))
     CHESTNUT_BARK = ("Chestnut Bark", (122, 64, 30))
+    BAY_BROWN = ("Bay Brown", (118, 68, 38))
+    DARK_CHESTNUT = ("Dark Chestnut", (84, 46, 26))
+    BUCKSKIN_TAN = ("Buckskin Tan", (176, 132, 84))
     TIMBER_UMBER = ("Timber Umber", (138, 96, 64))
     RAW_WALNUT = ("Raw Walnut", (64, 44, 32))
     ESPRESSO_PELT = ("Espresso Pelt", (44, 26, 16))
@@ -78,7 +81,10 @@ class PaintColor(Enum):
     IRON_SLATE = ("Iron Slate", (114, 126, 144))
     GRANITE_GREY = ("Granite Grey", (86, 102, 116))
     CHARCOAL_BASALT = ("Charcoal Basalt", (52, 54, 64))
-    OBSIDIAN_BLACK = ("Obsidian Black", (26, 26, 32))
+    ONYX_GREY = ("Onyx Grey", (40, 42, 48))
+    SOOT_BLACK = ("Soot Black", (30, 26, 26))
+    OBSIDIAN_BLACK = ("Obsidian Black", (22, 22, 26))
+    JET_BLACK = ("Jet Black", (12, 12, 14))
 
     @property
     def display_name(self) -> str:

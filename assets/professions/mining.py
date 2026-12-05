@@ -633,6 +633,7 @@ class MiningSession:
         deposits: list[OreDeposit],
         profile: PlayerProfile,
         rng: random.Random | None = None,
+        world_chip_mult: float = 1.0,
     ) -> tuple[bool, str]:
         dep = find_nearby_deposit(px, pz, deposits, max_dist=2.0, include_depleted=False)
         if dep is None:
@@ -654,7 +655,17 @@ class MiningSession:
         self.pending_carats = carats
         self.pending_shiny = shiny
 
-        self.chip_duration = r.uniform(1.1, 4.6) * stats["chip_mult"]
+        # 3-bucket strike variability mirroring fishing (quick fracture / steady chipping / stubborn seam)
+        roll_bucket = r.random()
+        if roll_bucket < 0.30:
+            base_chip = r.uniform(1.4, 4.2)
+        elif roll_bucket < 0.75:
+            base_chip = r.uniform(4.2, 11.5)
+        else:
+            base_chip = r.uniform(11.5, 22.0)
+        rarity_chip_mult = {"common": 1.0, "uncommon": 1.15, "rare": 1.40, "mythic": 1.60}[mineral.rarity]
+        shiny_chip_mult = 1.25 if shiny else 1.0
+        self.chip_duration = base_chip * rarity_chip_mult * shiny_chip_mult * stats["chip_mult"] * max(0.4, float(world_chip_mult))
         base_win = {"common": 1.85, "uncommon": 1.65, "rare": 1.45, "mythic": 1.25}[mineral.rarity]
         self.strike_window = base_win + stats["window_bonus_s"]
         self.timer = 0.0
