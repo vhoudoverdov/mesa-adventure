@@ -1,0 +1,117 @@
+"""Reusable compact Padlock Icon toggle button (locked vs. unlocked) for draggable HUD panes."""
+from __future__ import annotations
+
+from ursina import Entity, color, mouse
+
+
+def _ui_layer(ent: Entity, order: int) -> Entity:
+    ent.setBin("fixed", order)
+    ent.setDepthTest(False)
+    ent.setDepthWrite(False)
+    return ent
+
+
+class PadlockToggleButton:
+    """Small clickable square padlock icon: closed shackle when locked, raised/open shackle when unlocked."""
+
+    def __init__(
+        self,
+        parent: Entity,
+        position: tuple[float, float] | tuple[float, float, float],
+        on_click,
+        size: float = 0.026,
+        base_order: int = 32,
+        locked: bool = True,
+    ) -> None:
+        self._size = float(size)
+        self._locked = bool(locked)
+        pos3 = (position[0], position[1], position[2] if len(position) > 2 else 0.0)
+        self.root = Entity(parent=parent, position=pos3)
+
+        self.bg = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(0.0, 0.0, 0.0),
+                scale=(size, size),
+                color=color.rgba32(28, 36, 52, 232),
+                on_click=on_click,
+            ),
+            base_order,
+        )
+        # Padlock body (lower rectangle) + keyhole dot
+        bw = size * 0.54
+        bh = size * 0.42
+        self._body = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, -size * 0.14, -0.002),
+                scale=(bw, bh),
+                color=color.rgb32(174, 188, 210),
+            ),
+            base_order + 1,
+        )
+        self._keyhole = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, -size * 0.14, -0.004),
+                scale=(size * 0.11, size * 0.15),
+                color=color.rgb32(24, 30, 44),
+            ),
+            base_order + 2,
+        )
+        # Shackle pivot (lifts & opens when unlocked!)
+        self._shackle = Entity(parent=self.root, position=(0.0, size * 0.16, -0.002))
+        sw = size * 0.36
+        th = size * 0.085
+        leg_h = size * 0.24
+        self._sh_top = _ui_layer(
+            Entity(parent=self._shackle, model="quad", position=(0.0, leg_h * 0.5, 0.0), scale=(sw, th), color=color.rgb32(174, 188, 210)),
+            base_order + 1,
+        )
+        self._sh_left = _ui_layer(
+            Entity(parent=self._shackle, model="quad", position=(-sw * 0.5 + th * 0.5, 0.0, 0.0), scale=(th, leg_h), color=color.rgb32(174, 188, 210)),
+            base_order + 1,
+        )
+        self._sh_right = _ui_layer(
+            Entity(parent=self._shackle, model="quad", position=(sw * 0.5 - th * 0.5, 0.0, 0.0), scale=(th, leg_h), color=color.rgb32(174, 188, 210)),
+            base_order + 1,
+        )
+        self._leg_h = leg_h
+        self._sw = sw
+        self._th = th
+        self.set_locked(self._locked)
+
+    def set_locked(self, locked: bool) -> None:
+        self._locked = bool(locked)
+        s = self._size
+        if self._locked:
+            self.bg.color = color.rgba32(28, 36, 52, 232)
+            col = color.rgb32(174, 188, 210)
+            self._shackle.position = (0.0, s * 0.15, -0.002)
+            self._sh_right.scale_y = self._leg_h
+            self._sh_right.y = 0.0
+        else:
+            self.bg.color = color.rgba32(132, 90, 26, 246)
+            col = color.rgb32(255, 234, 146)
+            # Lifted, open shackle shifted slightly right so the unlocked state is unmistakable!
+            self._shackle.position = (s * 0.10, s * 0.22, -0.002)
+            self._sh_right.scale_y = self._leg_h * 0.52
+            self._sh_right.y = self._leg_h * 0.24
+        self._body.color = col
+        self._sh_top.color = col
+        self._sh_left.color = col
+        self._sh_right.color = col
+
+    def set_enabled(self, vis: bool) -> None:
+        self.root.enabled = vis
+
+    def is_pointer_over(self) -> bool:
+        if not self.root.enabled:
+            return False
+        wp = self.root.world_position
+        half = self._size * 0.58
+        return abs(float(mouse.x) - float(wp.x)) <= half and abs(float(mouse.y) - float(wp.y)) <= half

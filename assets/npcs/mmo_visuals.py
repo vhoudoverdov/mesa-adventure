@@ -12,6 +12,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.fishing_visuals import create_fish_entity
 from assets.npcs.mmo_sim import MMOSimulator, SimulatedPlayer, cycle_chat_mode, wrap_chat_messages
+from ui.padlock_widget import PadlockToggleButton
 
 
 def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
@@ -562,30 +563,14 @@ class MMOVisuals:
             ),
             30,
         )
-        # Clickable Lock / Move toggle button on the top-right corner of the compact chat box
-        self.lock_btn_bg = _ui_layer(
-            Entity(
-                parent=self.chat_root,
-                model="quad",
-                collider="box",
-                position=(0.0, 0.0),
-                scale=(0.096, 0.028),
-                color=color.rgba32(28, 36, 52, 232),
-                on_click=self.toggle_chat_lock,
-            ),
-            24,
-        )
-        self.lock_btn_txt = _ui_layer(
-            Text(
-                parent=self.chat_root,
-                text="Locked",
-                origin=(0, 0),
-                position=(0.0, 0.0),
-                scale=0.56,
-                color=color.rgb32(168, 184, 208),
-                use_tags=False,
-            ),
-            30,
+        # Clickable Padlock toggle icon on the top-right corner of the compact chat box
+        self.lock_btn = PadlockToggleButton(
+            parent=self.chat_root,
+            position=(0.0, 0.0),
+            on_click=self.toggle_chat_lock,
+            size=0.026,
+            base_order=24,
+            locked=True,
         )
         self.chat_lines: list[Text] = []
         self._last_chat_state: list[tuple[str, tuple[int, int, int]]] = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
@@ -648,11 +633,9 @@ class MMOVisuals:
         self.chat_hint_txt.position = (-hw + 0.322, header_y + 0.008)
         self.chat_hint_txt.text = "([K] Tab | [G] Hide | [Esc] Compact)" if expanded else "([K] Tab | [G] Expand)"
 
-        lock_x = hw - 0.056
-        self.lock_btn_bg.position = (lock_x, header_y)
-        self.lock_btn_txt.position = (lock_x, header_y)
-        self.lock_btn_bg.enabled = not expanded
-        self.lock_btn_txt.enabled = not expanded
+        lock_x = hw - 0.024
+        self.lock_btn.root.position = (lock_x, header_y, 0.0)
+        self.lock_btn.set_enabled(not expanded)
 
         left_x = -hw + (0.022 if expanded else 0.018)
         top_y = hh - (0.050 if expanded else 0.046)
@@ -708,14 +691,9 @@ class MMOVisuals:
         if self.chat_locked:
             self._dragging_chat = False
             self.chat_unlock_frame.enabled = False
-            self.lock_btn_bg.color = color.rgba32(28, 36, 52, 232)
-            self.lock_btn_txt.text = "Locked"
-            self.lock_btn_txt.color = color.rgb32(168, 184, 208)
         else:
             self.chat_unlock_frame.enabled = self.chat_mode == "compact"
-            self.lock_btn_bg.color = color.rgba32(126, 86, 28, 245)
-            self.lock_btn_txt.text = "Move: ON"
-            self.lock_btn_txt.color = color.rgb32(255, 232, 142)
+        self.lock_btn.set_locked(self.chat_locked)
         return self.chat_locked
 
     def _clamp_chat_pos(self, x: float, y: float) -> tuple[float, float]:
@@ -724,7 +702,7 @@ class MMOVisuals:
         half_w = w * 0.5
         half_h = h * 0.5
         cx = max(-half_screen_w + half_w + 0.015, min(half_screen_w - half_w - 0.015, x))
-        cy = max(-0.5 + 0.055 + half_h, min(0.5 - 0.062 - half_h, y))
+        cy = max(-0.5 + 0.010 + half_h, min(0.5 - 0.010 - half_h, y))
         return (cx, cy)
 
     def is_pointer_over_chat(self) -> bool:

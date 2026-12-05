@@ -27,7 +27,7 @@ from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_
 from ui.inventory_ui import InventoryUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
-from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, PlayerSpellAuraVisual
+from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, PlayerHealthBarUI, PlayerSpellAuraVisual
 from ui.history_book_ui import HistoryBookUI
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.history import WorldHistory
@@ -102,7 +102,9 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   P                      Save PNG screenshot
   X                      Toggle enemy health bars (saved automatically)
   F5                     Check for game updates (git pull) & restart if updated
-  H / ?                  Toggle HUD / Help overlay
+  F8                     Quick-restart game process (local dev reload)
+  H / ?                  Toggle Controls overlay
+  F1                     Toggle HUD visibility
   Esc                    Close overlay or quit cleanly"""
 
 
@@ -312,24 +314,10 @@ class MesaUrsinaApp:
 
     def _build_hud(self) -> None:
         self.hud_root = Entity(parent=camera.ui)
+        self._status_line: str = ""
 
-        # Top status bar
-        _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.472), scale=(2.0, 0.056), color=color.rgba32(14, 18, 28, 232)), 10)
-        self.top_text = _ui_layer(Text(parent=self.hud_root, text="", position=(-0.86, 0.484), scale=0.78, color=color.rgb32(238, 230, 216), use_tags=False), 30)
-
-        # Bottom controls bar
-        _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, -0.472), scale=(2.0, 0.056), color=color.rgba32(14, 18, 28, 232)), 10)
-        _ui_layer(
-            Text(
-                parent=self.hud_root,
-                text="[WASD] Move  [Space] Jump  [LMB/J] Attack  [F] Interact  [I] Inv  [M] Map  [U] Fast Travel  [B] Camp  [C] Catch Book  [G/K] Chat  [V] Cam",
-                position=(-0.86, -0.460),
-                scale=0.67,
-                color=color.rgb32(176, 188, 206),
-                use_tags=False,
-            ),
-            30,
-        )
+        # Draggable Warcraft-style Red Player Health Bar (with Padlock toggle; buffs anchor above it!)
+        self.health_bar_ui = PlayerHealthBarUI(parent=self.hud_root)
 
         # Center-top Toast / Active Fishing / Active Mining Banner
         self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.39), scale=(1.08, 0.058), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
@@ -1361,6 +1349,9 @@ class MesaUrsinaApp:
         return out_p
 
     def handle_input(self, key: str) -> None:
+        if key == "f8":
+            self.trigger_quick_restart()
+            return
         if self.tavern_darts.is_active:
             if key == "escape":
                 self.stop_tavern_darts()
@@ -1575,12 +1566,12 @@ class MesaUrsinaApp:
                 self.set_toast(f"Saved screenshot: {out_p.name}")
             return
 
-        if key in ("?", "/"):
+        if key in ("h", "?", "/"):
             self.show_help = not self.show_help
             self.help_root.enabled = self.show_help
             return
 
-        if key == "h":
+        if key == "f1":
             self.show_hud = not self.show_hud
             self.hud_root.enabled = self.show_hud
             return
@@ -1612,6 +1603,7 @@ class MesaUrsinaApp:
                 or self.mmo_vis.is_pointer_over_chat()
                 or self.overworld_minimap.is_pointer_over()
                 or self.tomb_minimap.is_pointer_over()
+                or self.health_bar_ui.is_pointer_over()
             ):
                 return
             self._handle_attack_button()
@@ -1677,6 +1669,13 @@ class MesaUrsinaApp:
             self.set_toast(f"Enemy Health Bars: {state}", 2.0)
         elif key == "f5":
             self.trigger_manual_update()
+
+    def trigger_quick_restart(self) -> None:
+        """Persist current profile and relaunch the game process immediately (for fast local dev iteration)."""
+        if self._pending_restart_timer is not None:
+            return
+        self.set_toast("Restarting mesa-adventure...", 2.0)
+        self._pending_restart_timer = 0.12
 
     def trigger_manual_update(self) -> None:
         """Ad-hoc manual update check: pulls latest `origin/main` if clean and restarts on update."""
@@ -2150,7 +2149,8 @@ class MesaUrsinaApp:
             and not self.full_map.is_open
             and not self.history_book_ui.is_open
         )
-        self.buff_bar_ui.update(self.player_effects, show_hud=show_buff_hud)
+        bx_a, by_a = self.health_bar_ui.buff_anchor
+        self.buff_bar_ui.update(self.player_effects, show_hud=show_buff_hud, anchor_x=bx_a, anchor_y=by_a)
         self.player_aura_vis.update(
             self.player_effects,
             self.player.x,
@@ -2161,60 +2161,43 @@ class MesaUrsinaApp:
         )
 
         # Update HUD readouts (dirty-checked to prevent Panda3D font atlas thrashing)
-        if self.show_hud:
+        if self.show_hud or self.full_map.is_open:
             self._hud_refresh_accum += dt
-            if self._hud_refresh_accum >= 0.20 or not self.top_text.text:
+            if self._hud_refresh_accum >= 0.20 or not self._status_line:
                 self._hud_refresh_accum = 0.0
-                zone_lbl = (
-                    self.tomb_dungeon.display_name.upper()
-                    if self.current_zone == "tomb"
-                    else (
-                        self.tavern_data.name.upper()
-                        if self.current_zone == "tavern"
-                        else (
-                            self.library_data.name.upper()
-                            if self.current_zone == "library"
-                            else (
-                                self.temple_data.name.upper()
-                                if self.current_zone == "temple"
-                                else BIOME_DISPLAY_NAMES[dominant_biome(self.player.x, self.player.z)]
-                            )
-                        )
-                    )
-                )
                 clk = _format_clock(self.time_of_day)
-                spd_lbl = TIME_SPEEDS[self.time_speed_idx][1]
                 time_part = (
-                    f"ROOM {self.tomb_scene.current_room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}"
+                    f"RM {self.tomb_scene.current_room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}"
                     if self.current_zone == "tomb"
                     else (
-                        ("SECOND FLOOR" if self.player.y >= 2.2 else "GROUND FLOOR")
-                        if self.current_zone == "tavern"
-                        else (
-                            self.world_history.calendar.format_short()
-                            if self.current_zone == "library"
-                            else f"{clk} {sky.phase_name} ({spd_lbl})"
-                        )
+                        self.world_history.calendar.format_short()
+                        if self.current_zone == "library"
+                        else f"{clk} {sky.phase_name}"
                     )
                 )
-                rested_tag = " [RESTED]" if self.elapsed < self.well_rested_until else ""
-                w = self.combat.weapon
-                w_state = f"{w.min_damage}-{w.max_damage}" if self.combat.weapon_drawn else "SHEATHED"
-                new_top = (
-                    f"mesa-adventure  |  {zone_lbl}  |  {time_part}  "
-                    f"|  HP {self.combat.hp}/{self.combat.max_hp}{rested_tag}  |  {w.name.upper()} ({w_state})  "
-                    f"|  {self.fps_ema:4.0f} FPS  ({int(round(self.player.x))}, {int(round(self.player.y))}, {int(round(self.player.z))})"
+                self._status_line = (
+                    f"{time_part} · {self.fps_ema:.0f} FPS · "
+                    f"({int(round(self.player.x))}, {int(round(self.player.y))}, {int(round(self.player.z))})"
                 )
-                if self.top_text.text != new_top:
-                    self.top_text.text = new_top
 
-            show_tomb_map = self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open
+            if self.show_hud:
+                self.health_bar_ui.update(
+                    self.combat.hp,
+                    self.combat.max_hp,
+                    rested=(self.elapsed < self.well_rested_until),
+                )
+
+            if self.full_map.is_open:
+                self.full_map.update_status(self._status_line)
+
+            show_tomb_map = self.show_hud and self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open
             self.tomb_minimap.set_visible(show_tomb_map)
             if show_tomb_map:
                 self.tomb_minimap.update_heading(self.player.facing_deg)
 
             show_ow_mini = (
-                self.current_zone == "overworld"
+                self.show_hud
+                and self.current_zone == "overworld"
                 and self.overworld_map_mode == "minimap"
                 and not self.show_help
                 and not self.full_map.is_open
@@ -2227,6 +2210,7 @@ class MesaUrsinaApp:
                     self.player.x,
                     self.player.z,
                     self.player.facing_deg,
+                    status_line=self._status_line,
                 )
 
             # Active Fishing / Mining prompt or toast banner
