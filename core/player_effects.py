@@ -27,6 +27,8 @@ class ActiveSpellEffect:
     icon_style: str = "blue_cross"  # "blue_cross" | "green_cross" | "red_orb"
     aura_style: str = ""            # "" (auto) | "bless" | "regen" | "heal" | "enrage" | "rising_rings"
     aura_ring_count: int = 1        # Number of staggered rising circles when aura_style == "rising_rings"
+    ward_element: str = ""          # Lowercase elemental damage type shielded (e.g. "fire", "water", "shadow")
+    ward_tier: int = 0              # SpellRank.tier of active ward (1=25%, 2=50%, 3=75% reduction)
     caster_name: str = ""
 
     @property
@@ -67,6 +69,8 @@ class PlayerEffectManager:
             inferred_debuff = (spell.effect_type == "debuff") or (not getattr(spell, "is_beneficial", True))
         else:
             inferred_debuff = bool(is_debuff)
+        ward_el = str(getattr(spell, "ward_element", "") or "").lower().strip()
+        ward_tier = int(getattr(getattr(spell, "rank", None), "tier", 0)) if ward_el else 0
         eff = ActiveSpellEffect(
             spell_id=spell.id,
             name=spell.name,
@@ -84,6 +88,8 @@ class PlayerEffectManager:
             icon_style=_icon_style_for_spell(spell),
             aura_style=str(getattr(spell, "aura_style", "")),
             aura_ring_count=max(1, int(getattr(spell, "aura_ring_count", 1))),
+            ward_element=ward_el,
+            ward_tier=ward_tier,
             caster_name=caster_name,
         )
         self.active[spell.id] = eff
@@ -136,6 +142,28 @@ class PlayerEffectManager:
             elif 0.0 < e.speed_multiplier < slow:
                 slow = e.speed_multiplier
         return boost * slow
+
+    def mitigate_damage(self, amount: int, damage_type: str) -> tuple[int, str]:
+        """Apply the strongest active elemental Ward matching `damage_type`.
+
+        Returns `(mitigated_amount, ward_name)` where `ward_name` is empty if no matching ward is active.
+        """
+        if amount <= 0:
+            return 0, ""
+        dt = (damage_type or "").lower().strip()
+        if not dt:
+            return amount, ""
+        best_tier = 0
+        best_name = ""
+        for e in self.active.values():
+            if e.ward_element and e.ward_element == dt and e.ward_tier > best_tier:
+                best_tier = e.ward_tier
+                best_name = e.name
+        if best_tier <= 0:
+            return amount, ""
+        reduction = min(0.75, 0.25 * best_tier)
+        mitigated = max(0, int(amount * (1.0 - reduction) + 1e-9))
+        return mitigated, best_name
 
     def tick(self, dt: float) -> tuple[int, list[str]]:
         """Tick active durations and periodic Regen; returns `(regen_hp, expired_spell_names)`."""

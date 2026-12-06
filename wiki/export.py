@@ -1234,6 +1234,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
         is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
         is_falling_arrows = getattr(sp, "aura_style", "") == "falling_arrows"
+        is_void_maw = getattr(sp, "aura_style", "") == "void_maw"
         showcase_id = (
             sp.target_monsters[0]
             if ((is_ally_target or is_rising_ring or is_overhead_cross or is_sky_bolt or is_falling_arrows) and sp.target_monsters)
@@ -1379,6 +1380,58 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += 16
+        elif is_void_maw:
+            # Nebulous pitch-black gaping maw / black hole expanse on the ground in front of Ink Blot
+            import math as _m
+
+            void_r = 1.15
+            maw_children = [
+                # 3 overlapped pitch-black slabs forming a light-eating jagged abyss
+                {"m": "cube", "p": [0.0, 0.012, 0.0], "r": [0, 0, 0], "s": [void_r * 1.38, 0.02, void_r * 1.38], "c": [0.012, 0.008, 0.024, 0.98], "u": True},
+                {"m": "cube", "p": [0.0, 0.016, 0.0], "r": [0, 30, 0], "s": [void_r * 1.32, 0.02, void_r * 1.32], "c": [0.016, 0.010, 0.032, 0.97], "u": True},
+                {"m": "cube", "p": [0.0, 0.020, 0.0], "r": [0, 60, 0], "s": [void_r * 1.24, 0.02, void_r * 1.24], "c": [0.024, 0.014, 0.048, 0.95], "u": True},
+                {"m": "cube", "p": [0.0, 0.026, 0.0], "r": [0, 18, 0], "s": [void_r * 0.88, 0.016, void_r * 0.88], "c": [0.045, 0.020, 0.085, 0.92], "u": True},
+            ]
+            # 8 ragged nebulous outer tendrils
+            for i in range(8):
+                ang = i * (_m.pi * 2.0 / 8.0)
+                dist = void_r * (0.78 + (i % 2) * 0.16)
+                ws = round(void_r * (0.36 if i % 2 == 0 else 0.26), 3)
+                col = [0.065, 0.032, 0.115, 0.82] if i % 2 == 0 else [0.18, 0.065, 0.31, 0.72]
+                maw_children.append(
+                    {
+                        "m": "cube",
+                        "p": [round(_m.cos(ang) * dist, 3), 0.034, round(_m.sin(ang) * dist, 3)],
+                        "r": [0, round(_m.degrees(ang) + 25.0, 1), 0],
+                        "s": [ws, 0.032, round(ws * 0.78, 3)],
+                        "c": col,
+                        "u": True,
+                    }
+                )
+            # 6 spiraling violet accretion motes pulled inward
+            for i in range(6):
+                ang = i * (_m.pi * 2.0 / 6.0)
+                dist = void_r * (0.45 + (i % 3) * 0.22)
+                col = [kr, kg, kb, 0.90] if i % 2 == 0 else [0.34, 0.14, 0.58, 0.84]
+                maw_children.append(
+                    {
+                        "m": "cube",
+                        "p": [round(_m.cos(ang) * dist, 3), round(0.10 + (i % 3) * 0.06, 3), round(_m.sin(ang) * dist, 3)],
+                        "r": [25, round(i * 40.0, 1), 35],
+                        "s": [0.11, 0.11, 0.11],
+                        "c": col,
+                        "u": True,
+                    }
+                )
+            fx_group = {
+                "p": [0.0, 0.01, 1.55],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "void_maw",
+                "ch": maw_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += len(maw_children)
         elif is_rising_ring:
             # Staggered glowing horizontal ring(s) rising from feet to head and dissipating smoothly
             ring_count = max(1, int(getattr(sp, "aura_ring_count", 1)))
@@ -1510,6 +1563,9 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "buff_duration": round(float(sp.buff_duration), 1),
                 "cast_fx_duration": round(float(sp.cast_fx_duration), 1),
                 "persistent_fx": bool(sp.persistent_fx),
+                "zone_radius": round(float(getattr(sp, "zone_radius", 0.0)), 1),
+                "tick_interval": round(float(getattr(sp, "tick_interval", 0.0)), 1),
+                "damage_type": str(sp.damage_type),
                 "cast_range": round(float(sp.cast_range), 1),
                 "cooldown": round(float(sp.cooldown), 2),
                 "projectile_speed": round(float(sp.projectile_speed), 1),

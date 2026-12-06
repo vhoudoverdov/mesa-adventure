@@ -955,6 +955,11 @@ body {
   background: #5ee39a;
   box-shadow: 0 0 8px rgba(94, 227, 154, 0.65);
 }
+.dot-hazard {
+  background: #140a22;
+  border: 1px solid #a05cff;
+  box-shadow: 0 0 8px rgba(138, 74, 224, 0.78);
+}
 
 /* ---------------------------------------------------------------------------
    Interactive Fantasy World Map View

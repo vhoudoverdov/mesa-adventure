@@ -323,6 +323,27 @@ function animate() {
           ch.material.opacity = 0.96 * fade;
         }
       });
+    } else if (fx === "void_maw") {
+      // Nebulous black-hole expanse swirling and pulsing on the floor
+      obj.rotation.y = t * 0.35;
+      const pulse = 0.96 + 0.06 * Math.sin(t * 2.6);
+      obj.scale.set(pulse, 1.0, pulse);
+      obj.children.forEach((ch, idx) => {
+        if (idx < 4) {
+          ch.rotation.y = (idx % 2 === 0 ? 1 : -1) * t * (0.28 + idx * 0.06);
+        } else if (idx >= 12) {
+          // Inward-spiraling accretion motes
+          const phase = (idx - 12) / 6.0;
+          const p = (t * 0.42 + phase) % 1.0;
+          const ang = phase * Math.PI * 2.0 + t * 1.3 + p * 2.4;
+          const rad = 1.12 * (1.0 - 0.88 * p);
+          ch.position.set(Math.cos(ang) * rad, 0.24 * (1.0 - p) + 0.03, Math.sin(ang) * rad);
+          const ms = 0.12 * (1.0 - 0.45 * p);
+          ch.scale.set(ms, ms, ms);
+          ch.rotation.x = t * 1.8;
+          ch.rotation.z = t * 1.4;
+        }
+      });
     } else if (fx === "rising_ring") {
       const phase = obj.userData?.phase || 0;
       const p = (t * 0.56 + phase) % 1.0;
@@ -974,7 +995,9 @@ function selectMonster(id) {
   famBadge.className = `badge ${familyClass(m.family)}`;
   famBadge.textContent = m.family;
 
-  document.getElementById("viewer-parts-badge").textContent = `${m.part_count} 3D parts`;
+  const partsBadgeM = document.getElementById("viewer-parts-badge");
+  partsBadgeM.classList.remove("hidden");
+  partsBadgeM.textContent = `${m.part_count} 3D parts`;
   const detailNameEl = document.getElementById("detail-name");
   detailNameEl.textContent = m.name;
   detailNameEl.className = m.default_temperament === "aggressive" ? "name-aggressive" : "name-passive";
@@ -1135,7 +1158,9 @@ function selectBiome(id) {
   famBadge.className = "badge hidden";
   famBadge.textContent = "";
 
-  document.getElementById("viewer-parts-badge").textContent = `${b.part_count} 3D parts`;
+  const partsBadgeB = document.getElementById("viewer-parts-badge");
+  partsBadgeB.classList.remove("hidden");
+  partsBadgeB.textContent = `${b.part_count} 3D parts`;
   const detailNameEl = document.getElementById("detail-name");
   detailNameEl.textContent = b.name;
   detailNameEl.className = "";
@@ -1272,7 +1297,9 @@ function selectProfession(id, { keepShiny = false } = {}) {
         ? "🌿 Herbalism"
         : "🎣 Fishing";
 
-  document.getElementById("viewer-parts-badge").textContent = `${p.part_count} 3D parts`;
+  const partsBadgeP = document.getElementById("viewer-parts-badge");
+  partsBadgeP.classList.remove("hidden");
+  partsBadgeP.textContent = `${p.part_count} 3D parts`;
   const detailNameEl = document.getElementById("detail-name");
   detailNameEl.textContent = showShinyVariant ? `✨ Shiny ${p.name}` : p.name;
   detailNameEl.className = `rarity-${p.rarity}`;
@@ -1358,8 +1385,9 @@ function selectSpell(id) {
   famBadge.className = "badge fam-generic";
   famBadge.textContent = s.rank_label;
 
-  document.getElementById("viewer-parts-badge").textContent =
-    s.showcase_badge || (s.showcase_caster ? `Cast by ${s.showcase_caster}` : `${s.part_count} 3D parts`);
+  const partsBadgeS = document.getElementById("viewer-parts-badge");
+  partsBadgeS.classList.add("hidden");
+  partsBadgeS.textContent = "";
 
   const detailNameEl = document.getElementById("detail-name");
   detailNameEl.textContent = s.name;
@@ -1422,6 +1450,12 @@ function selectSpell(id) {
     if (st.persistent_fx) {
       statRows.push({ label: "Aura Animation", val: "Persistent", pct: 100 });
     }
+  } else if (s.school === "hazard") {
+    const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
+    const dType = st.damage_type ? st.damage_type.charAt(0).toUpperCase() + st.damage_type.slice(1) : "Shadow";
+    statRows.push({ label: "Damage / Sec", val: `${dmgText} ${dType} / ${st.tick_interval || 1}s`, pct: Math.min(100, (st.damage_max / 6) * 100) });
+    statRows.push({ label: "Zone Radius", val: `${st.zone_radius || 2.4} u`, pct: Math.min(100, ((st.zone_radius || 2.4) / 5) * 100) });
+    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 20) * 100) });
   } else {
     const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
     statRows.push({ label: "Damage", val: dmgText, pct: Math.min(100, (st.damage_max / 8) * 100) });
@@ -1431,7 +1465,7 @@ function selectSpell(id) {
   statRows.push({ label: "Cooldown", val: `${st.cooldown}s`, pct: Math.min(100, (st.cooldown / 12) * 100) });
   statRows.push({ label: "Targeting", val: s.target_label || "Hostile Target", pct: s.target_type === "allies" || s.target_type === "self_or_allies" ? 100 : 60 });
   statRows.push({ label: "Rank Tier", val: `${s.rank_tier} / 4`, pct: (s.rank_tier / 4) * 100 });
-  if (st.max_uses > 0 && s.school === "projectile") {
+  if (st.max_uses > 0 && (s.school === "projectile" || s.school === "hazard")) {
     statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
   }
 
