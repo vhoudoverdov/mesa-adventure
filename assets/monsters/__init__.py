@@ -15,6 +15,7 @@ from assets.monsters.brimstone_imp import BrimstoneImp
 from assets.monsters.brown_bear import BrownBear
 from assets.monsters.butterfly import Butterfly
 from assets.monsters.censer_bearer import CenserBearer
+from assets.monsters.church_mouse import ChurchMouse
 from assets.monsters.cosmic_tear import CosmicTear
 from assets.monsters.crab import Crab
 from assets.monsters.crownwatch_guard import CrownwatchGuard
@@ -99,6 +100,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "firefly": Firefly,
     "snake": Snake,
     "sara": Sara,
+    "church_mouse": ChurchMouse,
     "loot_chest": LootChest,
 }
 
@@ -180,6 +182,7 @@ __all__ = [
     "Firefly",
     "Snake",
     "Sara",
+    "ChurchMouse",
     "LootChest",
     "LootDropItem",
     "MONSTER_TYPES",

@@ -874,7 +874,7 @@ class TombDungeon:
                     # Acolytes, Hierophants, Censer-Bearers, Brimstone Imps (<= 1/room),
                     # playful Soot Imps (can pair with a Brimstone Imp or spawn independently),
                     # and uncommon floating eldritch Seers.
-                    n_mobs = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.70 else (1 if rng.random() < 0.90 else 0))
+                    n_mobs = 4 if archetype == "sun_sanctum" else (3 if rng.random() < 0.48 else (2 if rng.random() < 0.80 else 1))
                     clear_slots: list[tuple[float, float]] = [
                         (mx, mz)
                         for mx, mz in spawn_slots[: max(n_mobs, 1)]
@@ -882,8 +882,8 @@ class TombDungeon:
                     ]
                     if n_mobs > 0 and clear_slots:
                         if archetype == "sun_sanctum":
-                            # High Altar: Censer-Bearer vanguard, Acolyte caster, Hierophant inspiring them
-                            room_species = ["censer_bearer", "acolyte", "hierophant"][: len(clear_slots)]
+                            # High Altar: Censer-Bearer vanguard, Acolyte caster, Hierophant inspiring them, plus Brimstone Imp
+                            room_species = ["censer_bearer", "acolyte", "hierophant", "brimstone_imp"][: len(clear_slots)]
                         else:
                             room_species = []
                             # Brimstone Imps show up somewhat commonly (~42% of rooms), always solitary w.r.t. other Brimstone Imps
@@ -921,18 +921,46 @@ class TombDungeon:
                                     seed=seed + rid * 43 + m_i,
                                 )
                             )
+                    # Ambient Church Mice: random groups of 1-3 skittering around Forsaken Chapel rooms
+                    if rid > 0 and rng.random() < 0.56:
+                        n_mice = rng.randint(1, 3)
+                        base_mx = rng.uniform(-hx + 2.4, hx - 2.4)
+                        base_mz = rng.uniform(-hz + 2.4, hz - 2.4)
+                        if _is_clear_of_doors(base_mx, base_mz, hx, hz, rm_doors, clearance=2.2):
+                            for mi in range(n_mice):
+                                mx_m = max(-hx + 1.6, min(hx - 1.6, base_mx + rng.uniform(-0.85, 0.85)))
+                                mz_m = max(-hz + 1.6, min(hz - 1.6, base_mz + rng.uniform(-0.85, 0.85)))
+                                rm_monsters.append(
+                                    spawn_monster(
+                                        species_id="church_mouse",
+                                        monster_id=f"{theme}_r{rid:02d}_church_mouse_{mi}",
+                                        x=round(mx_m, 2),
+                                        z=round(mz_m, 2),
+                                        y=0.0,
+                                        temperament="passive",
+                                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                        seed=seed + rid * 71 + mi * 13,
+                                    )
+                                )
                 else:
+                    is_sunken = theme not in ("echoing_caverns", "ancient_vault")
                     if archetype == "sun_sanctum":
-                        n_mon = 2
+                        n_mon = 3 if is_sunken else 2
+                    elif is_sunken:
+                        r_dens = rng.random()
+                        n_mon = 3 if r_dens < 0.38 else (2 if r_dens < 0.86 else (1 if r_dens < 0.96 else 0))
                     elif rng.random() < 0.78:
                         n_mon = 2 if depth >= 4 and rng.random() < 0.45 else 1
                     else:
                         n_mon = 0
 
-                    for m_i in range(min(n_mon, len(spawn_slots))):
-                        mx, mz = spawn_slots[m_i]
-                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
-                            continue
+                    valid_slots = [
+                        (mx, mz)
+                        for mx, mz in spawn_slots[:n_mon]
+                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
+                    ]
+                    has_cleric_in_room = False
+                    for m_i, (mx, mz) in enumerate(valid_slots):
                         if theme == "echoing_caverns":
                             sp_id = "zombie_dwarf"
                             temp = "aggressive"
@@ -945,28 +973,32 @@ class TombDungeon:
                             else:
                                 sp_id = rng.choices(["mage", "skeleton", "zombie", "undead_cleric"], weights=[0.30, 0.30, 0.25, 0.15], k=1)[0]
                         else:
-                            # Sunken Tomb (Red-Rock Mesa): Mummy, Ghost, Skeleton, and Zombie common; Skeleton Mage uncommon
-                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.68) else "passive"
+                            # Sunken Tomb (Red-Rock Mesa): Mummy, Ghost, Skeleton, and Zombie common; Skeleton Mage uncommon;
+                            # Undead Clerics can spawn alone occasionally but strongly prefer multi-monster rooms to buff/heal allies.
+                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.70) else "passive"
+                            cleric_w = 0.0 if has_cleric_in_room else (0.12 if len(valid_slots) >= 2 else 0.03)
                             if archetype == "sun_sanctum":
-                                sp_id = "mummy" if m_i == 0 else ("ghost" if m_i == 1 else "mage")
+                                sp_id = ("mummy", "ghost", "undead_cleric", "mage")[min(m_i, 3)]
                             elif archetype in ("obelisk_chamber", "sunken_mosaic"):
                                 sp_id = rng.choices(
                                     ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
-                                    weights=[0.22, 0.24, 0.20, 0.18, 0.10, 0.06],
+                                    weights=[0.22, 0.23, 0.19, 0.17, 0.09, cleric_w],
                                     k=1,
                                 )[0]
                             elif archetype in ("catacomb_vault", "oasis_grotto"):
                                 sp_id = rng.choices(
                                     ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
-                                    weights=[0.26, 0.22, 0.18, 0.22, 0.07, 0.05],
+                                    weights=[0.25, 0.21, 0.18, 0.21, 0.07, cleric_w],
                                     k=1,
                                 )[0]
                             else:
                                 sp_id = rng.choices(
                                     ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
-                                    weights=[0.22, 0.22, 0.22, 0.20, 0.09, 0.05],
+                                    weights=[0.21, 0.21, 0.21, 0.19, 0.08, cleric_w],
                                     k=1,
                                 )[0]
+                            if sp_id == "undead_cleric":
+                                has_cleric_in_room = True
                         rm_monsters.append(
                             spawn_monster(
                                 species_id=sp_id,

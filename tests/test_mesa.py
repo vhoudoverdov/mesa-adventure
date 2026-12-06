@@ -1887,6 +1887,30 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertIn(req_sp, sunken_species)
         self.assertGreater(sunken_species.count("mummy") + sunken_species.count("ghost"), sunken_species.count("mage"))
 
+        # 4i. Church Mouse (Critter): 1 HP, always passive, 4 coats, low-tick flee from player/monsters, Forsaken Chapel only
+        from assets.monsters import ChurchMouse, Critter
+
+        coats = {ChurchMouse(f"cm_{i}", 0.0, 0.0, seed=i).coat_variant for i in range(4)}
+        self.assertEqual(coats, {"brown", "black", "white", "tan"})
+        cm = ChurchMouse("cm_probe", 0.0, 0.0, temperament="aggressive", seed=1)
+        self.assertIsInstance(cm, Critter)
+        self.assertEqual(cm.max_hp, 1)
+        self.assertEqual(cm.temperament, "passive")
+        self.assertTrue(cm.never_engages)
+        cm._sense_timer = 0.0
+        self.assertTrue(cm.sense_activity(0.05, 2.0, 0.0, [cm]))
+        self.assertGreater(cm.flee_timer, 0.5)
+
+        chapel = TombDungeon.generate(num_rooms=25, seed=77, theme="forsaken_chapel")
+        mouse_groups = [
+            sum(1 for m in rm.monsters if m.species_id == "church_mouse")
+            for rm in chapel.rooms
+        ]
+        non_zero_groups = [n for n in mouse_groups if n > 0]
+        self.assertGreaterEqual(len(non_zero_groups), 3)
+        self.assertTrue(all(1 <= n <= 3 for n in non_zero_groups))
+        self.assertFalse(any(m.species_id == "church_mouse" for m in self.world.monsters))
+
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)
         ko_events: list = []
@@ -3548,7 +3572,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(chapel.rooms), 25)
         combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_mobs), 0)
-        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer")
+        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer", "church_mouse")
         self.assertTrue(all(m.species_id in chapel_roster for m in combat_mobs))
         # Brimstone Imps and Seers are at most 1 per room; across a couple seeds all 6 Forsaken Chapel species appear
         all_species_multi = {m.species_id for m in combat_mobs}

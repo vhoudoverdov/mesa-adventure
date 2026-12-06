@@ -426,6 +426,8 @@ class CombatController:
                 if (dx_p * dx_p + dz_p * dz_p) > active_r2:
                     continue
             dmg_in = m.update_ai(dt, px, pz, world, player_alive=(self.hp > 0))
+            if m.alive and hasattr(m, "sense_activity"):
+                m.sense_activity(dt, px, pz, monsters)
             if m.alive:
                 m.tick_restorative_effects(dt)
             if hasattr(m, "try_split") and m.alive:

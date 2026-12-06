@@ -505,7 +505,7 @@ class _CoinDropVisual:
 
 
 _TINY_CRITTERS: frozenset[str] = frozenset(
-    ("firefly", "butterfly", "frog", "snake", "lizard", "crab", "squirrel", "stoat", "glow_moth")
+    ("firefly", "butterfly", "frog", "snake", "lizard", "crab", "squirrel", "stoat", "glow_moth", "church_mouse")
 )
 
 

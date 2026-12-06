@@ -1,8 +1,8 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-06T22:27:48Z",
+  "generated_at": "2026-12-06T22:47:44Z",
   "summary": {
-    "total_monsters": 45,
+    "total_monsters": 46,
     "total_biomes": 13,
     "total_professions": 74,
     "total_spells": 22,
@@ -12,7 +12,7 @@
       "beast": 8,
       "humanoid": 7,
       "ooze": 4,
-      "critter": 11,
+      "critter": 12,
       "destructible": 1
     },
     "professions": {
@@ -34555,6 +34555,305 @@
       }
     },
     {
+      "id": "church_mouse",
+      "name": "Church Mouse",
+      "class_name": "ChurchMouse",
+      "family": "critter",
+      "description": "Tiny, skittish 1 HP mouse inhabiting the Forsaken Chapel in groups of 1\u20133.\nAppears in brown, black, white, or tan/beige coats and uses an ultra-low-tick (~2 Hz)\nactivity sensor to skitter away from nearby players, other monsters, or active combat.",
+      "default_temperament": "passive",
+      "temperament_locked": true,
+      "traits": {
+        "indoor_allowed": true,
+        "aquatic": false,
+        "can_cast_magic": false,
+        "native_biomes": [
+          "dark_forest"
+        ]
+      },
+      "stats": {
+        "max_hp": 1,
+        "damage_min": 0,
+        "damage_max": 0,
+        "move_speed": 2.65,
+        "wander_speed": 1.25,
+        "sight_range": 11.5,
+        "leash_range": 20.0,
+        "attack_range": 1.85,
+        "attack_cooldown": 1.35,
+        "collision_radius": 0.16
+      },
+      "equipment": {},
+      "palette": [
+        {
+          "name": "Bone Ivory",
+          "enum": "BONE_IVORY",
+          "rgb": [
+            238,
+            236,
+            232
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            212,
+            208,
+            202
+          ]
+        },
+        {
+          "name": "Jet Black",
+          "enum": "JET_BLACK",
+          "rgb": [
+            18,
+            16,
+            20
+          ]
+        },
+        {
+          "name": "Peach Parchment",
+          "enum": "PEACH_PARCHMENT",
+          "rgb": [
+            224,
+            162,
+            168
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "ch": [
+              {
+                "p": [
+                  0.0,
+                  0.075,
+                  -0.02
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.14,
+                  0.11,
+                  0.22
+                ],
+                "m": "cube",
+                "c": [
+                  0.9333,
+                  0.9255,
+                  0.9098,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.085,
+                  0.12
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.1,
+                  0.085,
+                  0.11
+                ],
+                "m": "cube",
+                "c": [
+                  0.9333,
+                  0.9255,
+                  0.9098,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.072,
+                  0.185
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.045,
+                  0.04,
+                  0.04
+                ],
+                "m": "cube",
+                "c": [
+                  0.8784,
+                  0.6353,
+                  0.6588,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  -0.062,
+                  0.145,
+                  0.085
+                ],
+                "r": [
+                  0.0,
+                  14.0,
+                  10.0
+                ],
+                "s": [
+                  0.06,
+                  0.06,
+                  0.028
+                ],
+                "m": "cube",
+                "c": [
+                  0.8314,
+                  0.8157,
+                  0.7922,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.062,
+                  0.145,
+                  0.085
+                ],
+                "r": [
+                  0.0,
+                  -14.0,
+                  -10.0
+                ],
+                "s": [
+                  0.06,
+                  0.06,
+                  0.028
+                ],
+                "m": "cube",
+                "c": [
+                  0.8314,
+                  0.8157,
+                  0.7922,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  -0.052,
+                  0.102,
+                  0.145
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.022,
+                  0.022,
+                  0.022
+                ],
+                "m": "cube",
+                "c": [
+                  0.0706,
+                  0.0627,
+                  0.0784,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.052,
+                  0.102,
+                  0.145
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.022,
+                  0.022,
+                  0.022
+                ],
+                "m": "cube",
+                "c": [
+                  0.0706,
+                  0.0627,
+                  0.0784,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.055,
+                  -0.22
+                ],
+                "r": [
+                  8.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.026,
+                  0.024,
+                  0.24
+                ],
+                "m": "cube",
+                "c": [
+                  0.7686,
+                  0.5961,
+                  0.6196,
+                  1.0
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "loot_chest",
       "name": "Metal Loot Chest",
       "class_name": "LootChest",
@@ -41209,6 +41508,10 @@
         {
           "id": "censer_bearer",
           "name": "Censer-Bearer"
+        },
+        {
+          "id": "church_mouse",
+          "name": "Church Mouse"
         },
         {
           "id": "crownwatch_guard",
