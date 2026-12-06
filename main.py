@@ -849,6 +849,7 @@ class MesaUrsinaApp:
             color_rgb=(74, 224, 122),
             core_rgb=(194, 255, 210),
             icon_style="green_cross",
+            aura_style="rising_rings",
             caster_name="Forestman",
         )
         self.profile.emergence.record_event("A traveler paid the Toll of the Greenwood to Forestmen scouts in Dark Forest")

@@ -726,6 +726,180 @@ class ApprenticeRegen(RestorativeSpell):
         return "Surrounds the caster or an ally with persistent emerald restoration bars for 2 minutes, steadily mending 1 HP every 4 seconds."
 
 
+class WardSpell(MagicAttack):
+    """Base class for elemental protective Ward spells using the rising-circle aura (`rising_rings`)."""
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "any"
+
+    @property
+    def aura_style(self) -> str:
+        return "rising_rings"
+
+    @property
+    def ward_element(self) -> str:
+        return "Elemental"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def cast_range(self) -> float:
+        return 14.0
+
+    @property
+    def cooldown(self) -> float:
+        return 8.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 300.0  # 5 minutes
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("crownwatch_guard",)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ()
+
+    def can_cast_on(self, caster_faction: str, target_faction: str, *, is_manual_player: bool = False) -> bool:
+        # Wards can be cast on either a player or a monster
+        return True
+
+    def cast(
+        self,
+        caster_id: str,
+        caster_name: str,
+        x: float,
+        y: float,
+        z: float,
+        target_x: float,
+        target_y: float,
+        target_z: float,
+        rng: random.Random | None = None,
+    ) -> MagicProjectile | None:
+        return None
+
+
+class ApprenticeWardFire(WardSpell):
+    """Apprentice-rank Fire Ward encircling the target in a rising crimson ring of flame protection."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_ward_fire"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Ward: Fire"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def ward_element(self) -> str:
+        return "Fire"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (236, 68, 52)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 192, 148)
+
+    @property
+    def description(self) -> str:
+        return "Surrounds a player or monster with a rising crimson ring of warding energy that shields against Fire for 5 minutes."
+
+
+class ApprenticeWardWater(WardSpell):
+    """Apprentice-rank Water Ward encircling the target in a rising azure ring of tidal protection."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_ward_water"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Ward: Water"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def ward_element(self) -> str:
+        return "Water"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (56, 148, 244)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (186, 232, 255)
+
+    @property
+    def description(self) -> str:
+        return "Surrounds a player or monster with a rising azure ring of warding energy that shields against Water for 5 minutes."
+
+
+class ApprenticeWardShadow(WardSpell):
+    """Apprentice-rank Shadow Ward encircling the target in a rising violet ring of umbral protection."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_ward_shadow"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Ward: Shadow"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def ward_element(self) -> str:
+        return "Shadow"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (168, 76, 238)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (232, 186, 255)
+
+    @property
+    def description(self) -> str:
+        return "Surrounds a player or monster with a rising violet ring of warding energy that shields against Shadow for 5 minutes."
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
@@ -734,6 +908,9 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_heal": ApprenticeHeal(),
     "apprentice_bless": ApprenticeBless(),
     "apprentice_regen": ApprenticeRegen(),
+    "apprentice_ward_fire": ApprenticeWardFire(),
+    "apprentice_ward_water": ApprenticeWardWater(),
+    "apprentice_ward_shadow": ApprenticeWardShadow(),
 }
 
 MAGIC_CATALOG: dict[str, MagicAttack] = {
