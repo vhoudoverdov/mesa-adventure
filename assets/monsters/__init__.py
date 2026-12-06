@@ -29,11 +29,11 @@ from assets.monsters.ink_blot import InkBlot
 from assets.monsters.lizard import Lizard
 from assets.monsters.loot_chest import LootChest, LootDropItem
 from assets.monsters.mage import Mage
-from assets.monsters.mind_presence import MindPresence
 from assets.monsters.mushroom import Mushroom
 from assets.monsters.ogre import Ogre
 from assets.monsters.ogre_mage import OgreMage
 from assets.monsters.orc import Orc
+from assets.monsters.overseer import Overseer
 from assets.monsters.ozone import Ozone
 from assets.monsters.penguin import Penguin
 from assets.monsters.pirate import Pirate
@@ -60,6 +60,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "brimstone_imp": BrimstoneImp,
     "soot_imp": SootImp,
     "seer": Seer,
+    "overseer": Overseer,
     "badger": Badger,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -75,7 +76,6 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "pirate": Pirate,
     "forestman": Forestman,
     "crownwatch_guard": CrownwatchGuard,
-    "mind_presence": MindPresence,
     "ozone": Ozone,
     "ink_blot": InkBlot,
     "penguin": Penguin,
@@ -135,6 +135,7 @@ __all__ = [
     "BrimstoneImp",
     "SootImp",
     "Seer",
+    "Overseer",
     "Badger",
     "Bear",
     "BrownBear",
@@ -151,7 +152,6 @@ __all__ = [
     "Pirate",
     "Forestman",
     "CrownwatchGuard",
-    "MindPresence",
     "Ozone",
     "InkBlot",
     "Penguin",

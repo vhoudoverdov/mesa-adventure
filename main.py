@@ -431,6 +431,47 @@ class MesaUrsinaApp:
         _ui_layer(Entity(parent=self.help_root, model="quad", position=(0, 0.0), scale=(1.18, 0.74), color=color.rgba32(14, 18, 30, 244)), 50)
         _ui_layer(Text(parent=self.help_root, text=HELP_TEXT, position=(-0.54, 0.32), scale=0.82, color=color.rgb32(230, 236, 246), use_tags=False), 52)
 
+        # KO Pause overlay (upper-center so the bottom-left Combat Log remains fully readable for review!)
+        self.ko_root = Entity(parent=camera.ui, enabled=False)
+        _ui_layer(Entity(parent=self.ko_root, model="quad", position=(0.0, 0.16), scale=(0.82, 0.25), color=color.rgba32(146, 32, 38, 235)), 148)
+        _ui_layer(Entity(parent=self.ko_root, model="quad", position=(0.0, 0.16), scale=(0.80, 0.23), color=color.rgba32(16, 14, 22, 246)), 149)
+        _ui_layer(
+            Text(
+                parent=self.ko_root,
+                text="KNOCKED OUT",
+                origin=(0, 0),
+                position=(0.0, 0.228),
+                scale=1.18,
+                color=color.rgb32(255, 102, 94),
+                use_tags=False,
+            ),
+            151,
+        )
+        self.ko_detail_text = _ui_layer(
+            Text(
+                parent=self.ko_root,
+                text="",
+                origin=(0, 0),
+                position=(0.0, 0.158),
+                scale=0.78,
+                color=color.rgb32(242, 236, 230),
+                use_tags=False,
+            ),
+            151,
+        )
+        _ui_layer(
+            Text(
+                parent=self.ko_root,
+                text="Review the Combat Log below · Press [Space] or [Enter] to Respawn",
+                origin=(0, 0),
+                position=(0.0, 0.095),
+                scale=0.68,
+                color=color.rgb32(255, 222, 134),
+                use_tags=False,
+            ),
+            151,
+        )
+
         # [U] Fast-Travel destination picker overlay (always renders & raycasts above Inventory/Map/other panes!)
         self.fast_travel_root = Entity(parent=camera.ui, enabled=False)
         _ui_layer(Entity(parent=self.fast_travel_root, model="quad", collider="box", position=(0, 0.0, -0.20), scale=(2.2, 1.2), color=color.rgba32(6, 8, 14, 148)), 158)
@@ -702,6 +743,22 @@ class MesaUrsinaApp:
         cam_yaw = rf if (self.cam_rig.mode == "first_person" or self.active_dungeon_theme != "forsaken_chapel") else -35.0
         self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
         self.set_toast(f"Emerged into {dest_label}", 2.6)
+
+    def _acknowledge_ko_respawn(self) -> None:
+        """Respawn the player at full HP once they acknowledge the KO pause screen."""
+        if not self.combat.is_ko:
+            return
+        self.ko_root.enabled = False
+        self.combat.respawn(self.active_monsters)
+        self.combat_vis.clear_projectiles()
+        self.player_effects.dispel_all()
+        if self.current_zone == "tomb":
+            self._transition_tomb_room(0, entry_dir="S")
+        else:
+            spot = FAST_TRAVEL_SPOTS["mesa"]
+            self.player.teleport(spot.x, spot.z, spot.facing_deg)
+            self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+        self.set_toast("Recovered at full HP.", 2.6)
 
     def enter_interior(self, zone_id: str) -> None:
         """Unified entry transition for any registered peaceful interior building."""
@@ -1523,6 +1580,14 @@ class MesaUrsinaApp:
                 self.set_toast(f"Saved screenshot: {out_p.name}")
             return
 
+        if self.combat.is_ko:
+            if key in ("space", "enter", "return", "r"):
+                self._acknowledge_ko_respawn()
+            elif key == "p":
+                out_p = self.save_screenshot()
+                self.set_toast(f"Saved screenshot: {out_p.name}")
+            return
+
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
             return
@@ -1959,6 +2024,7 @@ class MesaUrsinaApp:
         if (
             not self.show_help
             and not self.show_fast_travel
+            and not self.combat.is_ko
             and not self.modals.blocks_movement()
         ):
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
@@ -2009,12 +2075,8 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
                     self.set_toast(ev.message, 3.0)
                 if ev.kind == "player_ko":
-                    if self.current_zone == "tomb":
-                        self._transition_tomb_room(0, entry_dir="S")
-                    else:
-                        spot = FAST_TRAVEL_SPOTS["mesa"]
-                        self.player.teleport(spot.x, spot.z, spot.facing_deg)
-                        self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+                    self.ko_detail_text.text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
+                    self.ko_root.enabled = True
                     self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                 elif ev.kind == "player_hurt":
                     self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
