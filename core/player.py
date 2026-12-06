@@ -147,6 +147,7 @@ class ExplorerController:
         cam_yaw_deg: float,
         sprint: bool,
         jump: bool,
+        speed_multiplier: float = 1.0,
     ) -> None:
         dt = min(dt, 0.05)
 
@@ -162,7 +163,7 @@ class ExplorerController:
             wish_x /= wlen
             wish_z /= wlen
 
-        base_speed = 7.2 if sprint else 4.5
+        base_speed = (7.2 if sprint else 4.5) * max(0.15, float(speed_multiplier))
         if self.in_water:
             base_speed *= 0.65
 

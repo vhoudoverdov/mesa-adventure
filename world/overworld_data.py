@@ -260,7 +260,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "ancient_vault": "ANCIENT TECH VAULT",
     "shattered_keep": "SHATTERED KEEP",
     "smugglers_grotto": "SMUGGLER'S GROTTO",
-    "sporecap_sanctum": "SPORECAP SANCTUM",
+    "astral_realm": "ASTRAL REALM",
     "tavern": "THE PINECREST INN",
 }
 
@@ -289,10 +289,10 @@ GROTTO_EXTERIOR_CENTER = (-50.5, -204.0)
 GROTTO_EXTERIOR_PORTAL = (-47.2, -204.0, 3.2)
 GROTTO_RETURN_SPAWN = (-45.0, -204.0, 90.0)
 
-# Sporecap Sanctum giant orange-capped mushroom tomb in Mushroom Hollow (facing North toward the Hollow circle)
-SANCTUM_EXTERIOR_CENTER = (HOLLOW_CENTER[0] + 14.0, HOLLOW_CENTER[1] - 12.0)
-SANCTUM_EXTERIOR_PORTAL = (SANCTUM_EXTERIOR_CENTER[0], SANCTUM_EXTERIOR_CENTER[1] + 3.4, 3.2)
-SANCTUM_RETURN_SPAWN = (SANCTUM_EXTERIOR_CENTER[0], SANCTUM_EXTERIOR_CENTER[1] + 5.6, 0.0)
+# Astral Realm swirling cosmic vortex portal on a stone pedestal in Mushroom Hollow
+ASTRAL_PORTAL_CENTER = (HOLLOW_CENTER[0] + 14.0, HOLLOW_CENTER[1] - 12.0)
+ASTRAL_PORTAL_TRIGGER = (ASTRAL_PORTAL_CENTER[0], ASTRAL_PORTAL_CENTER[1], 3.8)
+ASTRAL_RETURN_SPAWN = (ASTRAL_PORTAL_CENTER[0], ASTRAL_PORTAL_CENTER[1] + 4.4, 0.0)
 
 # The Pinecrest Inn — two-story traveler's tavern in Emerald/Alpine Valley (facing South toward the glade)
 TAVERN_EXTERIOR_CENTER = (-1.8, 139.0)
@@ -759,13 +759,11 @@ class WorldData:
         self.colliders.append(CircleCollider(gr_x - 1.6, gr_z, 2.8))        # Deep cave interior backing
         self.landmarks.append(Landmark("coast_grotto", "Smuggler's Grotto", "coast", gr_x + 2.0, gr_z, 6.5, kind="tomb"))
 
-        # 3h. MUSHROOM HOLLOW (SE: bioluminescent twilight mushroom steppe, standing stone ring & Sporecap Sanctum)
+        # 3h. MUSHROOM HOLLOW (SE: bioluminescent twilight mushroom steppe, standing stone ring & Astral Realm vortex portal)
         hol_x, hol_z = HOLLOW_CENTER
-        sn_x, sn_z = SANCTUM_EXTERIOR_CENTER
-        self.colliders.append(CircleCollider(sn_x - 2.6, sn_z + 0.6, 1.8))
-        self.colliders.append(CircleCollider(sn_x + 2.6, sn_z + 0.6, 1.8))
-        self.colliders.append(CircleCollider(sn_x, sn_z - 1.6, 2.8))
-        self.landmarks.append(Landmark("hollow_sanctum", "Sporecap Sanctum", "hollow", sn_x, sn_z, 7.0, kind="tomb"))
+        ap_x, ap_z = ASTRAL_PORTAL_CENTER
+        self.colliders.append(CircleCollider(ap_x, ap_z, 1.55))  # Stone pedestal base under swirling vortex
+        self.landmarks.append(Landmark("hollow_astral", "Astral Realm", "hollow", ap_x, ap_z, 7.0, kind="tomb"))
 
         # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Ancient Forge & Tech Vault)
         cal_x, cal_z = CALDERA_CENTER
@@ -1104,8 +1102,8 @@ class WorldData:
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 
-    def is_near_sanctum_entrance(self, px: float, pz: float) -> bool:
-        ex, ez, er = SANCTUM_EXTERIOR_PORTAL
+    def is_near_astral_portal(self, px: float, pz: float) -> bool:
+        ex, ez, er = ASTRAL_PORTAL_TRIGGER
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 

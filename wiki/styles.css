@@ -403,6 +403,7 @@ body {
 .fam-humanoid { background: rgba(234, 185, 92, 0.16); color: #f2cc7c; border: 1px solid rgba(234, 185, 92, 0.35); }
 .fam-aquatic { background: rgba(82, 199, 189, 0.16); color: #7ee3da; border: 1px solid rgba(82, 199, 189, 0.35); }
 .fam-fiend { background: rgba(232, 54, 58, 0.20); color: #ff8c8e; border: 1px solid rgba(232, 54, 58, 0.42); }
+.fam-ooze { background: rgba(234, 198, 62, 0.18); color: #f6dc74; border: 1px solid rgba(234, 198, 62, 0.40); }
 .fam-critter { background: rgba(126, 214, 152, 0.16); color: #a4ebb8; border: 1px solid rgba(126, 214, 152, 0.36); }
 .fam-herbalism { background: rgba(98, 201, 133, 0.18); color: #8ae6a9; border: 1px solid rgba(98, 201, 133, 0.38); }
 .fam-destructible { background: rgba(224, 122, 61, 0.18); color: #f4a472; border: 1px solid rgba(224, 122, 61, 0.38); }

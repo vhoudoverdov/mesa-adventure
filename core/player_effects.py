@@ -128,11 +128,14 @@ class PlayerEffectManager:
         return sum(e.damage_bonus for e in self.active.values())
 
     def total_speed_multiplier(self) -> float:
-        mult = 1.0
+        boost = 1.0
+        slow = 1.0
         for e in self.active.values():
-            if e.speed_multiplier > mult:
-                mult = e.speed_multiplier
-        return mult
+            if e.speed_multiplier > boost:
+                boost = e.speed_multiplier
+            elif 0.0 < e.speed_multiplier < slow:
+                slow = e.speed_multiplier
+        return boost * slow
 
     def tick(self, dt: float) -> tuple[int, list[str]]:
         """Tick active durations and periodic Regen; returns `(regen_hp, expired_spell_names)`."""

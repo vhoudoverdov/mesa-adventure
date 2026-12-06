@@ -1590,32 +1590,75 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(by_id["pirate"]["equipment"]["weapon"]["id"], "cutlass")
         self.assertGreater(by_id["pirate"]["part_count"], 25)
 
-    def test_sporecap_sanctum_giant_mushroom_dungeon(self) -> None:
-        from world.overworld_data import SANCTUM_EXTERIOR_PORTAL
+    def test_astral_realm_space_tomb_and_monsters(self) -> None:
+        from assets.combat import CombatController
+        from assets.monsters import Humanoid, InkBlot, MindPresence, Ooze, Ozone
+        from core.player_effects import PlayerEffectManager
+        from world.overworld_data import ASTRAL_PORTAL_TRIGGER
         from world.tomb_dungeon import TombDungeon
 
-        # 1. Giant orange-capped mushroom entrance triggers cleanly in Mushroom Hollow on dry land
-        sx, sz, _ = SANCTUM_EXTERIOR_PORTAL
-        self.assertEqual(dominant_biome(sx, sz), "hollow")
-        self.assertTrue(self.world.is_near_sanctum_entrance(sx, sz))
-        self.assertFalse(self.world.is_near_sanctum_entrance(0.0, 0.0))
-        _, in_water = self.world.sample_ground(sx, sz)
-        self.assertFalse(in_water, "Sporecap Sanctum entrance portal is in water!")
+        # 1. Swirling vortex portal on stone pedestal triggers cleanly in Mushroom Hollow on dry land
+        ax, az, _ = ASTRAL_PORTAL_TRIGGER
+        self.assertEqual(dominant_biome(ax, az), "hollow")
+        self.assertTrue(self.world.is_near_astral_portal(ax, az))
+        self.assertFalse(self.world.is_near_astral_portal(0.0, 0.0))
+        _, in_water = self.world.sample_ground(ax, az)
+        self.assertFalse(in_water, "Astral Realm portal pedestal is in water!")
 
-        # 2. 25-room dungeon with Compass Chest, zero ore, and Mushroom monsters inside
-        sanctum = TombDungeon.generate(num_rooms=25, seed=108, theme="sporecap_sanctum")
-        self.assertEqual(len(sanctum.rooms), 25)
-        self.assertEqual(sanctum.theme, "sporecap_sanctum")
-        self.assertEqual(sanctum.display_name, "Sporecap Sanctum")
-        self.assertIsNotNone(sanctum.compass_room_id)
-        self.assertFalse(sanctum.has_compass)
-        self.assertEqual(len(sanctum.all_deposits), 0)
+        # 2. 25-room outer-space dungeon ("Astral Realm") with Compass Chest, zero ore, Mind Presence + Oozes
+        astral = TombDungeon.generate(num_rooms=25, seed=108, theme="astral_realm")
+        self.assertEqual(len(astral.rooms), 25)
+        self.assertEqual(astral.theme, "astral_realm")
+        self.assertEqual(astral.display_name, "Astral Realm")
+        self.assertIsNotNone(astral.compass_room_id)
+        self.assertFalse(astral.has_compass)
+        self.assertEqual(len(astral.all_deposits), 0)
 
-        mushrooms_inside = [m for rm in sanctum.rooms for m in rm.monsters if m.species_id == "mushroom"]
-        self.assertGreaterEqual(len(mushrooms_inside), 10)
-        species_inside = {m.species_id for rm in sanctum.rooms for m in rm.monsters}
-        self.assertIn("mushroom", species_inside)
-        self.assertIn("loot_chest", species_inside)
+        astral_roster = ("mind_presence", "ozone", "ink_blot")
+        combat_mobs = [m for rm in astral.rooms for m in rm.monsters if m.species_id != "loot_chest"]
+        self.assertGreaterEqual(len(combat_mobs), 10)
+        self.assertTrue(all(m.species_id in astral_roster for m in combat_mobs))
+        self.assertEqual({m.species_id for m in combat_mobs}, set(astral_roster))
+        self.assertIn("loot_chest", {m.species_id for rm in astral.rooms for m in rm.monsters})
+        self.assertFalse(any(m.species_id in astral_roster for m in self.world.monsters))
+
+        # 3. Mind Presence (Humanoid) casts Adept's Enrage on Oozes (Ozone & InkBlot), never self
+        mp = MindPresence("mp_probe", 0.0, 0.0, seed=2)
+        oz = Ozone("oz_probe", 2.0, 0.0, seed=3)
+        ib = InkBlot("ib_probe", 2.0, 1.0, seed=4)
+        self.assertIsInstance(mp, Humanoid)
+        self.assertIsInstance(oz, Ooze)
+        self.assertIsInstance(ib, Ooze)
+        self.assertEqual(oz.family, "ooze")
+        self.assertEqual(ib.family, "ooze")
+        self.assertLess(oz.move_speed, 2.0)
+        self.assertLess(ib.move_speed, 2.0)
+        self.assertFalse(ib.can_cast_magic)
+        self.assertEqual(mp.try_cast_ally_buff(0.05, [mp]), [])
+        mp.engaged = True
+        buffed = mp.try_cast_ally_buff(0.05, [mp, oz])
+        self.assertEqual(len(buffed), 1)
+        self.assertIs(buffed[0], oz)
+        self.assertTrue(oz.is_enraged)
+        self.assertFalse(mp.is_enraged)
+
+        # 4. Ozone casts Adept's Slow (50% slow for 5s, 5 casts, non-dispellable debuff on player)
+        self.assertEqual(oz.debuff_spell.id, "adept_slow")
+        self.assertEqual(oz.debuff_slot.max_uses, 5)
+        self.assertIsNone(oz.debuff_slot.recharge_seconds)
+        effects = PlayerEffectManager()
+        combat = CombatController()
+        oz.engaged = True
+        evs = combat.update(0.05, 5.0, 0.0, 0.0, [oz], self.world, player_effects=effects)
+        self.assertTrue(any(ev.kind == "debuff" for ev in evs))
+        self.assertTrue(effects.has("adept_slow"))
+        slow_eff = effects.get("adept_slow")
+        self.assertIsNotNone(slow_eff)
+        self.assertTrue(slow_eff.is_debuff)
+        self.assertFalse(slow_eff.can_cancel_by_click)
+        self.assertAlmostEqual(slow_eff.duration_s, 5.0, places=1)
+        self.assertAlmostEqual(effects.total_speed_multiplier(), 0.50, places=2)
+        self.assertEqual(oz.debuff_slot.uses_remaining, 4)
 
     def test_currency_taxonomy_monster_drops_auto_pickup_and_persistence(self) -> None:
         import random

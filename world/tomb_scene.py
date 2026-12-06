@@ -122,7 +122,7 @@ class TombScene:
         is_vault = spec.theme == "ancient_vault"
         is_keep = spec.theme == "shattered_keep"
         is_grotto = spec.theme == "smugglers_grotto"
-        is_sanctum = spec.theme == "sporecap_sanctum"
+        is_astral = spec.theme == "astral_realm"
         is_chapel = spec.theme == "forsaken_chapel"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
@@ -134,8 +134,8 @@ class TombScene:
             (196, 46, 44)
             if is_keep
             else (
-                (244, 134, 42)
-                if is_sanctum
+                (76, 232, 255)
+                if is_astral
                 else (
                     (244, 198, 68)
                     if is_grotto
@@ -159,38 +159,49 @@ class TombScene:
             (58, 60, 72)
             if is_chapel
             else (
-                (40, 38, 38)
-                if is_keep
+                (96, 102, 110)
+                if is_astral
                 else (
-                    (44, 62, 66)
-                    if is_grotto
-                    else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+                    (40, 38, 38)
+                    if is_keep
+                    else (
+                        (44, 62, 66)
+                        if is_grotto
+                        else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+                    )
                 )
             )
         )
         self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
-        nx = int(math.floor(hx / 2.1))
-        nz = int(math.floor(hz / 2.1))
-        for ix in range(-nx, nx + 1):
-            for iz in range(-nz, nz + 1):
-                fx, fz = ix * 2.1, iz * 2.1
-                if spec.center_feature == "oasis_pool" and fx * fx + fz * fz < 2.2 * 2.2:
-                    continue
-                if (is_keep or is_chapel) and (ix * 7 + iz * 11 + spec.room_id) % 9 == 0:
-                    # Missing/cracked flagstone revealing dark broken subfloor!
-                    continue
-                tcol = sand_mid if (ix + iz) % 2 == 0 else (
-                    max(20, sand_mid[0] - 16),
-                    max(20, sand_mid[1] - 12),
-                    max(20, sand_mid[2] - 8),
-                )
-                self._box(lit_b, (fx, 0.01, fz), (1.98, 0.04, 1.98), tcol)
+        if not is_astral:
+            nx = int(math.floor(hx / 2.1))
+            nz = int(math.floor(hz / 2.1))
+            for ix in range(-nx, nx + 1):
+                for iz in range(-nz, nz + 1):
+                    fx, fz = ix * 2.1, iz * 2.1
+                    if spec.center_feature == "oasis_pool" and fx * fx + fz * fz < 2.2 * 2.2:
+                        continue
+                    if (is_keep or is_chapel) and (ix * 7 + iz * 11 + spec.room_id) % 9 == 0:
+                        # Missing/cracked flagstone revealing dark broken subfloor!
+                        continue
+                    tcol = sand_mid if (ix + iz) % 2 == 0 else (
+                        max(20, sand_mid[0] - 16),
+                        max(20, sand_mid[1] - 12),
+                        max(20, sand_mid[2] - 8),
+                    )
+                    self._box(lit_b, (fx, 0.01, fz), (1.98, 0.04, 1.98), tcol)
+        else:
+            # Smooth seamless brushed metallic deckplate surface (no square tiles!)
+            self._box(lit_b, (0.0, 0.01, 0.0), (hx * 2.0 - 0.1, 0.03, hz * 2.0 - 0.1), (112, 118, 126))
+            self._box(lit_b, (0.0, 0.025, 0.0), (hx * 1.92, 0.012, hz * 1.92), (124, 130, 138))
         if is_vault:
             # Recessed glowing cyan power conduits inlaid along the cardinal floor walkways
             self._box(unlit_b, (0.0, 0.035, 0.0), (0.16, 0.02, hz * 1.85), (46, 186, 204), emissive=True)
             self._box(unlit_b, (0.0, 0.035, 0.0), (hx * 1.85, 0.02, 0.16), (46, 186, 204), emissive=True)
         elif is_chapel:
             self._build_chapel_details(spec, lit_b, unlit_b)
+        elif is_astral:
+            self._build_astral_details(spec, lit_b, unlit_b)
 
         # 2. Four perimeter walls with carved doorways ONLY for active exits in `spec.doors`
         wall_h = cy + 0.6
@@ -284,13 +295,21 @@ class TombScene:
             self._box(lit_b, (0.0, band_y, hz - 0.08), (hx * 2.0, 0.32, 0.24), col)
             self._box(lit_b, (0.0, band_y, -hz + 0.08), (hx * 2.0, 0.32, 0.24), col)
 
-        # Ceiling slab & massive transverse beams (dark oak rafters in Keep, girders in Vault, timber in Caverns, stone in Tomb)
+        # Ceiling slab & massive transverse beams
         ceil_rgb = (
-            (32, 32, 36)
-            if is_keep
-            else ((30, 46, 52) if is_grotto else ((22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34))))
+            (84, 90, 98)
+            if is_astral
+            else (
+                (32, 32, 36)
+                if is_keep
+                else ((30, 46, 52) if is_grotto else ((22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34))))
+            )
         )
-        beam_rgb = timber_dark if (is_keep or is_cavern or is_grotto) else ((44, 48, 58) if is_vault else sand_dark)
+        beam_rgb = (
+            (108, 114, 124)
+            if is_astral
+            else (timber_dark if (is_keep or is_cavern or is_grotto) else ((44, 48, 58) if is_vault else sand_dark))
+        )
         self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
         for bz in (-hz * 0.55, 0.0, hz * 0.55):
             self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
@@ -337,12 +356,12 @@ class TombScene:
                 self._box(lit_b, (px, cy * 0.52, pz), (0.94, cy - 1.25, 0.94), timber_mid)
                 self._box(lit_b, (px, cy * 0.42, pz), (1.10, 0.24, 1.10), (168, 142, 92))
                 self._box(lit_b, (px, cy - 0.45, pz), (1.48, 0.56, 1.48), timber_dark)
-            elif is_sanctum:
-                # Giant interior mushroom-stalk column topped with a glowing orange cap capital!
-                self._box(lit_b, (px, 0.34, pz), (1.56, 0.68, 1.56), sand_dark)
-                self._box(lit_b, (px, cy * 0.50, pz), (0.98, cy - 1.35, 0.98), stalk_cream)
-                self._box(lit_b, (px, cy - 1.05, pz), (1.85, 0.48, 1.85), cap_orange)
-                self._box(unlit_b, (px, cy - 0.72, pz), (1.42, 0.24, 1.42), (252, 224, 128), emissive=True)
+            elif is_astral:
+                # Metallic starship structural column with vertical glowing cyan light strip
+                self._box(lit_b, (px, 0.34, pz), (1.52, 0.68, 1.52), (56, 66, 82))
+                self._box(lit_b, (px, cy * 0.50, pz), (0.96, cy - 1.25, 0.96), (96, 108, 128))
+                self._box(unlit_b, (px, cy * 0.50, pz), (1.02, cy - 1.85, 0.14), (72, 232, 255), emissive=True)
+                self._box(lit_b, (px, cy - 0.45, pz), (1.52, 0.58, 1.52), (56, 66, 82))
             else:
                 self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), sand_dark)
                 self._box(lit_b, (px, 0.78, pz), (1.38, 0.24, 1.38), sand_trim)
@@ -350,25 +369,27 @@ class TombScene:
                 self._box(lit_b, (px, cy - 1.05, pz), (1.24, 0.22, 1.24), gold_inlay)
                 self._box(lit_b, (px, cy - 0.45, pz), (1.60, 0.58, 1.60), sand_dark)
 
-            # Wall-mounted sconce / beacon lamp facing inward toward room center
-            inward = 0.70 if px < 0 else -0.70
-            tx = px + inward
-            ty = 2.65
-            self._box(lit_b, (px + inward * 0.58, ty - 0.14, pz), (0.44, 0.12, 0.14), vault_brass_dark if is_vault else (62, 66, 74))
-            self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), vault_brass if is_vault else ((86, 94, 108) if is_cavern else (112, 72, 42)))
-            outer = self._box(self._room_root, (tx, ty + 0.34, pz), (0.26, 0.42, 0.26), flame_outer_rgb, emissive=True)
-            inner = self._box(self._room_root, (tx, ty + 0.38, pz), (0.14, 0.28, 0.14), flame_inner_rgb, emissive=True)
-            self._torch_flames.append((outer, inner, idx * 1.45))
+            # Wall-mounted sconce / beacon lamp facing inward toward room center (NONE in Astral Realm — circuitry-lit!)
+            if not is_astral:
+                inward = 0.70 if px < 0 else -0.70
+                tx = px + inward
+                ty = 2.65
+                self._box(lit_b, (px + inward * 0.58, ty - 0.14, pz), (0.44, 0.12, 0.14), vault_brass_dark if is_vault else (62, 66, 74))
+                self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), vault_brass if is_vault else ((86, 94, 108) if is_cavern else (112, 72, 42)))
+                outer = self._box(self._room_root, (tx, ty + 0.34, pz), (0.26, 0.42, 0.26), flame_outer_rgb, emissive=True)
+                inner = self._box(self._room_root, (tx, ty + 0.38, pz), (0.14, 0.28, 0.14), flame_inner_rgb, emissive=True)
+                self._torch_flames.append((outer, inner, idx * 1.45))
 
-        # 4. Floor Relays / Braziers (Ancient Power Capacitors in Vault, Iron Braziers in Caverns, Sandstone in Tomb)
-        ember_rgb = (248, 168, 52) if is_vault else ((54, 186, 224) if is_cavern else (218, 84, 34))
-        for idx, (bx, bz) in enumerate(spec.brazier_coords):
-            self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), (44, 48, 58) if is_vault else ((56, 62, 74) if is_cavern else sand_dark))
-            self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), vault_brass if is_vault else ((72, 78, 92) if is_cavern else (76, 62, 52)))
-            self._box(unlit_b, (bx, 1.30, bz), (0.62, 0.12, 0.62), ember_rgb, emissive=True)
-            outer = self._box(self._room_root, (bx, 1.56, bz), (0.40, 0.54, 0.40), flame_outer_rgb, emissive=True)
-            inner = self._box(self._room_root, (bx, 1.64, bz), (0.22, 0.36, 0.22), flame_inner_rgb, emissive=True)
-            self._torch_flames.append((outer, inner, 8.0 + idx * 1.7))
+        # 4. Floor Relays / Braziers (skipped in Astral Realm — no torches/candles/flames!)
+        if not is_astral:
+            ember_rgb = (248, 168, 52) if is_vault else ((54, 186, 224) if is_cavern else (218, 84, 34))
+            for idx, (bx, bz) in enumerate(spec.brazier_coords):
+                self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), (44, 48, 58) if is_vault else ((56, 62, 74) if is_cavern else sand_dark))
+                self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), vault_brass if is_vault else ((72, 78, 92) if is_cavern else (76, 62, 52)))
+                self._box(unlit_b, (bx, 1.30, bz), (0.62, 0.12, 0.62), ember_rgb, emissive=True)
+                outer = self._box(self._room_root, (bx, 1.56, bz), (0.40, 0.54, 0.40), flame_outer_rgb, emissive=True)
+                inner = self._box(self._room_root, (bx, 1.64, bz), (0.22, 0.36, 0.22), flame_inner_rgb, emissive=True)
+                self._torch_flames.append((outer, inner, 8.0 + idx * 1.7))
 
         # 5. Archetype-Specific Centerpiece Architecture + Return Portal (in final Sanctum!)
         self._build_centerpiece(spec, lit_b, unlit_b, sand_dark, sand_warm, sand_trim, gold_inlay)
@@ -391,11 +412,11 @@ class TombScene:
                 self._box(lit_b, (rx, 0.30 * rsc, rz), (0.84 * rsc, 0.12 * rsc, 0.84 * rsc), keep_iron, rot=(0, rrot, 0))
                 self._box(lit_b, (rx, 0.68 * rsc, rz), (0.84 * rsc, 0.12 * rsc, 0.84 * rsc), keep_iron, rot=(0, rrot, 0))
                 self._box(lit_b, (rx + 0.72 * rsc, 0.36 * rsc, rz - 0.32 * rsc), (0.74 * rsc, 0.72 * rsc, 0.74 * rsc), timber_dark, rot=(0, rrot + 24, 0))
-            elif is_sanctum:
-                # Glowing orange toadstool cluster growing in the corner
-                self._box(lit_b, (rx, 0.38 * rsc, rz), (0.42 * rsc, 0.76 * rsc, 0.42 * rsc), stalk_cream)
-                self._box(lit_b, (rx, 0.86 * rsc, rz), (1.12 * rsc, 0.38 * rsc, 1.12 * rsc), cap_orange, rot=(0, rrot, 0))
-                self._box(unlit_b, (rx, 1.08 * rsc, rz), (0.34 * rsc, 0.14 * rsc, 0.34 * rsc), (252, 228, 134), emissive=True)
+            elif is_astral:
+                # Metallic starship cargo pod & glowing status beacon
+                self._box(lit_b, (rx, 0.38 * rsc, rz), (0.92 * rsc, 0.76 * rsc, 0.82 * rsc), (64, 74, 92), rot=(0, rrot, 0))
+                self._box(lit_b, (rx, 0.78 * rsc, rz), (0.98 * rsc, 0.10 * rsc, 0.88 * rsc), (118, 130, 150), rot=(0, rrot, 0))
+                self._box(unlit_b, (rx, 0.52 * rsc, rz), (0.34 * rsc, 0.12 * rsc, 0.88 * rsc), (84, 242, 255), rot=(0, rrot, 0), emissive=True)
             else:
                 self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
         cable_rgb = (54, 60, 72) if is_vault else (58, 92, 54)
@@ -561,6 +582,178 @@ class TombScene:
         if "E" not in spec.doors:
             self._box(lit_b, (hx - 1.55, 0.32, 2.4), (0.72, 0.58, 2.2), pew_oak, rot=(0, 14, 12 if rid % 2 == 0 else 0))
 
+    def _build_astral_details(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
+        """Outer-space Astral Realm details: elaborate ceiling/wall circuitry lighting, spaceport star-viewports,
+        telemetry screens, and dense clustered banks of red/green/yellow/white/blue indicator lights."""
+        hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
+        rid = spec.room_id
+        frame_chrome = (156, 162, 170)
+        panel_steel = (96, 102, 112)
+        panel_dark = (46, 52, 62)
+        space_black = (4, 5, 11)
+        circuit_white = (224, 240, 255)
+        circuit_blue = (118, 206, 255)
+        # Vintage sci-fi clustered bulb bank colors: red, green, yellow, white, blue (+ dim unlit lenses)
+        led_lit_palette = (
+            (242, 56, 56),    # red
+            (66, 232, 104),   # green
+            (255, 232, 82),   # yellow
+            (244, 248, 255),  # white
+            (68, 164, 255),   # blue
+        )
+        led_dim_palette = (
+            (46, 62, 56),     # dim green glass
+            (64, 68, 76),     # dim silver/white lens
+            (72, 42, 44),     # dim red lens
+        )
+        star_palette = (
+            (255, 255, 255),
+            (184, 236, 255),
+            (255, 242, 188),
+            (218, 192, 255),
+        )
+
+        # 1. Elaborate Ceiling & Wall Circuitry Light-Lines (replaces all torches/candles!)
+        # Main ceiling circuitry bus lines + cross-traces + junction nodes
+        for oz in (-hz * 0.55, 0.0, hz * 0.55):
+            self._box(unlit_b, (0.0, cy - 0.61, oz), (hx * 1.88, 0.07, 0.14), circuit_white, emissive=True)
+            self._box(unlit_b, (0.0, cy - 0.62, oz + 0.24), (hx * 1.60, 0.04, 0.05), circuit_blue, emissive=True)
+            self._box(unlit_b, (0.0, cy - 0.62, oz - 0.24), (hx * 1.60, 0.04, 0.05), circuit_blue, emissive=True)
+        for ox in (-hx * 0.52, 0.0, hx * 0.52):
+            self._box(unlit_b, (ox, cy - 0.04, 0.0), (0.10, 0.05, hz * 1.86), circuit_blue, emissive=True)
+            # Glowing square circuit nodes at intersections
+            for oz in (-hz * 0.55, 0.0, hz * 0.55):
+                self._box(unlit_b, (ox, cy - 0.59, oz), (0.28, 0.09, 0.28), circuit_white, emissive=True)
+
+        # Upper & lower wall horizontal circuit traces + vertical drop traces running down from ceiling
+        for wy in (cy - 1.05, 0.35):
+            self._box(unlit_b, (0.0, wy, hz - 0.04), (hx * 1.92, 0.06, 0.04), circuit_blue, emissive=True)
+            self._box(unlit_b, (0.0, wy, -hz + 0.04), (hx * 1.92, 0.06, 0.04), circuit_blue, emissive=True)
+            self._box(unlit_b, (hx - 0.04, wy, 0.0), (0.04, 0.06, hz * 1.92), circuit_blue, emissive=True)
+            self._box(unlit_b, (-hx + 0.04, wy, 0.0), (0.04, 0.06, hz * 1.92), circuit_blue, emissive=True)
+        for v_off in (-hx * 0.62, hx * 0.62):
+            self._box(unlit_b, (v_off, cy * 0.52, hz - 0.04), (0.06, cy - 1.2, 0.04), circuit_white, emissive=True)
+            self._box(unlit_b, (v_off, cy * 0.52, -hz + 0.04), (0.06, cy - 1.2, 0.04), circuit_white, emissive=True)
+        for v_off in (-hz * 0.62, hz * 0.62):
+            self._box(unlit_b, (hx - 0.04, cy * 0.52, v_off), (0.04, cy - 1.2, 0.06), circuit_white, emissive=True)
+            self._box(unlit_b, (-hx + 0.04, cy * 0.52, v_off), (0.04, cy - 1.2, 0.06), circuit_white, emissive=True)
+
+        # Subtle metallic floor circuit line border (keeps floor smooth metallic, no tile squares!)
+        self._box(unlit_b, (0.0, 0.034, hz - 1.05), (hx * 1.72, 0.015, 0.08), circuit_blue, emissive=True)
+        self._box(unlit_b, (0.0, 0.034, -hz + 1.05), (hx * 1.72, 0.015, 0.08), circuit_blue, emissive=True)
+        self._box(unlit_b, (hx - 1.05, 0.034, 0.0), (0.08, 0.015, hz * 1.72), circuit_blue, emissive=True)
+        self._box(unlit_b, (-hx + 1.05, 0.034, 0.0), (0.08, 0.015, hz * 1.72), circuit_blue, emissive=True)
+
+        # 2. Wide Spaceport Windows looking out onto pitch-black outer space & stars!
+        def _add_spaceport_window(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float, seed_off: int) -> None:
+            win_w = 5.4
+            win_h = 2.35
+            if is_ns:
+                self._box(lit_b, (wx, wy, wz), (win_w + 0.44, win_h + 0.40, 0.22), frame_chrome)
+                self._box(unlit_b, (wx, wy, wz + in_sign * 0.09), (win_w, win_h, 0.06), space_black, emissive=True)
+                self._box(unlit_b, (wx, wy + win_h * 0.5 + 0.06, wz + in_sign * 0.11), (win_w, 0.06, 0.05), circuit_white, emissive=True)
+                self._box(unlit_b, (wx, wy - win_h * 0.5 - 0.06, wz + in_sign * 0.11), (win_w, 0.06, 0.05), circuit_blue, emissive=True)
+            else:
+                self._box(lit_b, (wx, wy, wz), (0.22, win_h + 0.40, win_w + 0.44), frame_chrome)
+                self._box(unlit_b, (wx + in_sign * 0.09, wy, wz), (0.06, win_h, win_w), space_black, emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.11, wy + win_h * 0.5 + 0.06, wz), (0.05, 0.06, win_w), circuit_white, emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.11, wy - win_h * 0.5 - 0.06, wz), (0.05, 0.06, win_w), circuit_blue, emissive=True)
+
+            for si in range(18):
+                h = (rid * 31 + seed_off * 17 + si * 13) % 97
+                u = ((h / 97.0) - 0.5) * (win_w - 0.45)
+                v = ((((h * 7 + si * 19) % 83) / 83.0) - 0.5) * (win_h - 0.35)
+                sz = 0.075 if si % 4 == 0 else 0.048
+                scol = star_palette[(si + rid) % len(star_palette)]
+                if is_ns:
+                    self._box(unlit_b, (wx + u, wy + v, wz + in_sign * 0.13), (sz, sz, 0.03), scol, emissive=True)
+                else:
+                    self._box(unlit_b, (wx + in_sign * 0.13, wy + v, wz + u), (0.03, sz, sz), scol, emissive=True)
+
+            if (rid + seed_off) % 2 == 0:
+                pu = (0.32 if seed_off % 2 == 0 else -0.30) * win_w
+                pv = 0.22 * win_h
+                pcol = (112, 168, 255) if rid % 2 == 0 else (184, 112, 242)
+                if is_ns:
+                    self._box(unlit_b, (wx + pu, wy + pv, wz + in_sign * 0.13), (0.44, 0.44, 0.04), pcol, emissive=True)
+                else:
+                    self._box(unlit_b, (wx + in_sign * 0.13, wy + pv, wz + pu), (0.04, 0.44, 0.44), pcol, emissive=True)
+
+        # 3. Dense Clustered Indicator-Light Banks (2 rows x 8 circular bulbs in red/green/yellow/white/blue!) + Telemetry Screens
+        def _add_led_bank(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float, seed_off: int) -> None:
+            bank_w = 2.05
+            bank_h = 0.88
+            if is_ns:
+                self._box(lit_b, (wx, wy, wz), (bank_w, bank_h, 0.16), panel_steel)
+                self._box(lit_b, (wx, wy, wz + in_sign * 0.08), (bank_w - 0.14, bank_h - 0.14, 0.04), panel_dark)
+            else:
+                self._box(lit_b, (wx, wy, wz), (0.16, bank_h, bank_w), panel_steel)
+                self._box(lit_b, (wx + in_sign * 0.08, wy, wz), (0.04, bank_h - 0.14, bank_w - 0.14), panel_dark)
+            for row_i in range(2):
+                ly = wy + (0.17 if row_i == 0 else -0.17)
+                for col_i in range(8):
+                    lu = -0.77 + col_i * 0.22
+                    hv = (rid * 19 + seed_off * 11 + row_i * 7 + col_i * 5) % 13
+                    is_lit = hv < 8  # mix of bright glowing red/green/yellow/white/blue bulbs & dim glass lenses
+                    lcol = led_lit_palette[(hv + col_i + row_i) % len(led_lit_palette)] if is_lit else led_dim_palette[hv % len(led_dim_palette)]
+                    b_parent = unlit_b if is_lit else lit_b
+                    if is_ns:
+                        pos = (wx + lu, ly, wz + in_sign * 0.12)
+                        scl = (0.11, 0.11, 0.06)
+                    else:
+                        pos = (wx + in_sign * 0.12, ly, wz + lu)
+                        scl = (0.06, 0.11, 0.11)
+                    self._box(b_parent, pos, scl, lcol, emissive=is_lit)
+
+        def _add_telemetry_screen(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float) -> None:
+            if is_ns:
+                self._box(lit_b, (wx, wy, wz), (1.45, 1.05, 0.18), panel_dark)
+                self._box(unlit_b, (wx, wy, wz + in_sign * 0.10), (1.22, 0.82, 0.04), (24, 72, 112), emissive=True)
+                self._box(unlit_b, (wx - 0.12, wy + 0.18, wz + in_sign * 0.12), (0.82, 0.07, 0.03), (118, 224, 255), emissive=True)
+                self._box(unlit_b, (wx - 0.20, wy, wz + in_sign * 0.12), (0.64, 0.06, 0.03), (88, 242, 132), emissive=True)
+                self._box(unlit_b, (wx - 0.06, wy - 0.18, wz + in_sign * 0.12), (0.90, 0.06, 0.03), (255, 232, 92), emissive=True)
+            else:
+                self._box(lit_b, (wx, wy, wz), (0.18, 1.05, 1.45), panel_dark)
+                self._box(unlit_b, (wx + in_sign * 0.10, wy, wz), (0.04, 0.82, 1.22), (24, 72, 112), emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.12, wy + 0.18, wz - 0.12), (0.03, 0.07, 0.82), (118, 224, 255), emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.12, wy, wz - 0.20), (0.03, 0.06, 0.64), (88, 242, 132), emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.12, wy - 0.18, wz - 0.06), (0.03, 0.06, 0.90), (255, 232, 92), emissive=True)
+
+        win_y = min(3.45, cy - 2.10)
+        if "N" not in spec.doors:
+            _add_spaceport_window(0.0, win_y, hz - 0.04, True, -1.0, 1)
+            _add_led_bank(-hx + 2.25, 1.75, hz - 0.05, True, -1.0, 5)
+            _add_led_bank(hx - 2.25, 1.75, hz - 0.05, True, -1.0, 6)
+            _add_telemetry_screen(0.0, 1.35, hz - 0.05, True, -1.0)
+        else:
+            _add_led_bank(-hx + 2.25, 1.95, hz - 0.05, True, -1.0, 5)
+            _add_led_bank(hx - 2.25, 1.95, hz - 0.05, True, -1.0, 6)
+
+        if "S" not in spec.doors:
+            _add_spaceport_window(0.0, win_y, -hz + 0.04, True, 1.0, 2)
+            _add_led_bank(-hx + 2.25, 1.75, -hz + 0.05, True, 1.0, 7)
+            _add_led_bank(hx - 2.25, 1.75, -hz + 0.05, True, 1.0, 8)
+        else:
+            _add_led_bank(-hx + 2.25, 1.95, -hz + 0.05, True, 1.0, 7)
+            _add_led_bank(hx - 2.25, 1.95, -hz + 0.05, True, 1.0, 8)
+
+        if "E" not in spec.doors:
+            _add_spaceport_window(hx - 0.04, win_y, 0.0, False, -1.0, 3)
+            _add_led_bank(hx - 0.05, 1.75, -hz + 2.25, False, -1.0, 9)
+            _add_led_bank(hx - 0.05, 1.75, hz - 2.25, False, -1.0, 10)
+            _add_telemetry_screen(hx - 0.05, 1.35, 0.0, False, -1.0)
+        else:
+            _add_led_bank(hx - 0.05, 1.95, -hz + 2.25, False, -1.0, 9)
+            _add_led_bank(hx - 0.05, 1.95, hz - 2.25, False, -1.0, 10)
+
+        if "W" not in spec.doors:
+            _add_spaceport_window(-hx + 0.04, win_y, 0.0, False, 1.0, 4)
+            _add_led_bank(-hx + 0.05, 1.75, -hz + 2.25, False, 1.0, 11)
+            _add_led_bank(-hx + 0.05, 1.75, hz - 2.25, False, 1.0, 12)
+        else:
+            _add_led_bank(-hx + 0.05, 1.95, -hz + 2.25, False, 1.0, 11)
+            _add_led_bank(-hx + 0.05, 1.95, hz - 2.25, False, 1.0, 12)
+
     def _build_return_portal(
         self,
         portal_pos: tuple[float, float],
@@ -663,6 +856,11 @@ class TombScene:
             )
             ambient_light.color = color.rgb32(66, 70, 92)
             scene.fog_color = color.rgb32(14, 14, 24)
+        elif self.dungeon.theme == "astral_realm":
+            # Crisp neutral-cool metallic starship circuitry illumination (no warm/brown torchlight!)
+            sun_light.color = color.rgb32(214, 224, 238)
+            ambient_light.color = color.rgb32(82, 88, 98)
+            scene.fog_color = color.rgb32(10, 12, 18)
         else:
             sun_light.color = color.rgb32(
                 min(255, int(232 * torch_pulse)),

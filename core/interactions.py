@@ -20,7 +20,7 @@ DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {
     "ancient_vault": "Obsidian Caldera",
     "shattered_keep": "Petrified Badlands",
     "smugglers_grotto": "Coral Cove",
-    "sporecap_sanctum": "Mushroom Hollow",
+    "astral_realm": "Mushroom Hollow",
     "forsaken_chapel": "Dark Forest",
 }
 
@@ -216,7 +216,7 @@ def resolve_contextual_interaction(
         ("is_near_vault_entrance", "enter_dungeon", "ancient_vault", "[F] Enter Ancient Tech Vault", (102, 240, 248), (18, 34, 44)),
         ("is_near_keep_entrance", "enter_dungeon", "shattered_keep", "[F] Enter Shattered Keep", (246, 178, 128), (48, 28, 24)),
         ("is_near_grotto_entrance", "enter_dungeon", "smugglers_grotto", "[F] Enter Smuggler's Grotto", (128, 238, 224), (20, 42, 46)),
-        ("is_near_sanctum_entrance", "enter_dungeon", "sporecap_sanctum", "[F] Enter Sporecap Sanctum", (255, 198, 96), (48, 28, 34)),
+        ("is_near_astral_portal", "enter_dungeon", "astral_realm", "[F] Enter Astral Realm Portal", (142, 234, 255), (20, 26, 48)),
         ("is_near_chapel_entrance", "enter_dungeon", "forsaken_chapel", "[F] Enter Forsaken Chapel", (204, 198, 248), (30, 26, 48)),
     )
     for check_fn_name, kind, target_id, label, text_rgb, bg_rgb in overworld_entrances:

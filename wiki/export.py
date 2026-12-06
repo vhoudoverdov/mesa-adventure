@@ -552,6 +552,7 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
 
     for extra_attr, slot_attr in (
         ("buff_spell", "buff_slot"),
+        ("debuff_spell", "debuff_slot"),
         ("ward_spell", "ward_slot"),
         ("fervor_spell", "fervor_slot"),
         ("heal_spell", None),
