@@ -2087,6 +2087,8 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(192, 128, 255))
                 elif ev.kind == "channel":
                     self.mmo.push_combat(ev.message, rgb=(255, 232, 84))
+                elif ev.kind == "nova":
+                    self.mmo.push_combat(ev.message, rgb=(222, 134, 255))
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()

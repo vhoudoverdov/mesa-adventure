@@ -174,6 +174,52 @@ class _BoltFlashVisual:
         return True
 
 
+class _CosmicNovaVisual:
+    """Expanding radial indigo/magenta starlight shockwave ring for Cosmic Tear's Archmage's Nova."""
+
+    def __init__(self, x: float, y: float, z: float, world_root: Entity, max_radius: float = 3.8) -> None:
+        self.age = 0.0
+        self.duration = 0.65
+        self.max_radius = max_radius
+        self.root = Entity(parent=world_root, position=(x, y + 0.12, z))
+        from ui.buff_bar_ui import _make_rising_ring_mesh
+
+        self.ring_outer = Entity(
+            parent=self.root,
+            model=_make_rising_ring_mesh(),
+            scale=(0.5, 1.6, 0.5),
+            color=color.rgba32(176, 86, 255, 224),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+        self.ring_inner = Entity(
+            parent=self.root,
+            model=_make_rising_ring_mesh(),
+            position=(0.0, 0.10, 0.0),
+            scale=(0.35, 1.2, 0.35),
+            color=color.rgba32(255, 168, 244, 232),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+
+    def update(self, dt: float) -> bool:
+        self.age += dt
+        if self.age >= self.duration:
+            destroy(self.root)
+            return False
+        p = self.age / self.duration
+        sc = 0.45 + self.max_radius * p
+        fade = max(0.0, 1.0 - p)
+        self.ring_outer.scale = (sc, 1.4 * fade + 0.25, sc)
+        self.ring_outer.color = color.rgba32(176, 86, 255, int(224 * fade))
+        self.ring_inner.scale = (sc * 0.78, 1.1 * fade + 0.20, sc * 0.78)
+        self.ring_inner.color = color.rgba32(255, 168, 244, int(232 * fade))
+        self.root.rotation_y += dt * 110.0
+        return True
+
+
 class _VoidHazardVisual:
     """Nebulous pitch-black gaping maw / black-hole void expanse on the ground (Adept's Void)."""
 
@@ -545,6 +591,7 @@ class CombatVisualManager:
         self._spark_origin = Vec3(0, 0, 0)
         self._spark_timer: float = 0.0
         self._bolt_flashes: list[_BoltFlashVisual] = []
+        self._nova_waves: list[_CosmicNovaVisual] = []
 
         # Active zone monster visuals keyed by monster.id
         self._monster_visuals: dict[str, object] = {}
@@ -552,6 +599,7 @@ class CombatVisualManager:
         self._restorative_aura_mode: dict[str, str] = {}
         self._ward_ring_auras: dict[str, list[Entity]] = {}
         self._fervor_cross_auras: dict[str, Entity] = {}
+        self._haste_arrow_auras: dict[str, Entity] = {}
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
         self._hazard_visuals: dict[str, _VoidHazardVisual] = {}
         self._beam_visuals: dict[str, _ChainLightningVisual] = {}
@@ -588,6 +636,9 @@ class CombatVisualManager:
         for cross in self._fervor_cross_auras.values():
             destroy(cross)
         self._fervor_cross_auras.clear()
+        for haste_root in self._haste_arrow_auras.values():
+            destroy(haste_root)
+        self._haste_arrow_auras.clear()
         self.clear_projectiles()
         self.clear_popups()
 
@@ -614,6 +665,8 @@ class CombatVisualManager:
     def trigger_events(self, events: list[CombatEvent]) -> None:
         """Spawn floating damage numbers & impact sparks for combat events."""
         for ev in events:
+            if ev.kind == "nova":
+                self._nova_waves.append(_CosmicNovaVisual(ev.x, ev.y, ev.z, self.world_root))
             if ev.kind in ("hit", "kill"):
                 self._spark_origin = Vec3(ev.x, ev.y - 0.5, ev.z)
                 self._spark_timer = 0.28
@@ -772,6 +825,9 @@ class CombatVisualManager:
                     fervor_cross = self._fervor_cross_auras.pop(mid, None)
                     if fervor_cross is not None:
                         destroy(fervor_cross)
+                    haste_root = self._haste_arrow_auras.pop(mid, None)
+                    if haste_root is not None:
+                        destroy(haste_root)
 
         for m in monsters:
             if m.removed:
@@ -804,6 +860,7 @@ class CombatVisualManager:
             self._sync_restorative_aura(m, time_s)
             self._sync_ward_aura(m, time_s)
             self._sync_fervor_aura(m, time_s)
+            self._sync_haste_aura(m, time_s)
 
         # 1b. Sync active magical projectiles
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}
@@ -824,6 +881,8 @@ class CombatVisualManager:
             self._bolt_visuals[bid].sync(bolt, time_s)
         if self._bolt_flashes:
             self._bolt_flashes = [f for f in self._bolt_flashes if f.update(dt)]
+        if self._nova_waves:
+            self._nova_waves = [w for w in self._nova_waves if w.update(dt)]
 
         # 1b-ii. Sync active ground hazards (e.g. Ink Blot's Adept's Void)
         active_hazards = {h.hazard_id: h for h in getattr(combat, "hazards", ()) if h.alive}
@@ -1070,3 +1129,30 @@ class CombatVisualManager:
         cross.position = (m.x, m.y + 2.38 + bob, m.z)
         cross.rotation_y = time_s * 72.0
         cross.scale = (pulse, pulse, pulse)
+
+    def _sync_haste_aura(self, m: Monster, time_s: float) -> None:
+        """Render 4 crisp geometric upward-pointing cyan arrows rising briskly on hasted monsters."""
+        active = bool(m.alive and getattr(m, "is_hasted", False))
+        hroot = self._haste_arrow_auras.get(m.id)
+        if not active:
+            if hroot is not None:
+                _set_enabled(hroot, False)
+            return
+
+        if hroot is None:
+            hroot = Entity(parent=self.world_root, enabled=False)
+            rad = max(0.76, float(getattr(m, "collision_radius", 0.44)) + 0.34)
+            for ax, az, rot_y in ((rad, 0.0, 90), (-rad, 0.0, -90), (0.0, rad, 0), (0.0, -rad, 180)):
+                ar = Entity(parent=hroot, position=(ax, 0.0, az), rotation=(0, rot_y, 0))
+                # 4-piece geometric upward-pointed arrow (mirror of Slow's downward arrow)
+                Entity(parent=ar, model="cube", position=(0.0, -0.22, 0.0), scale=(0.08, 0.28, 0.08), color=color.rgba32(64, 232, 255, 240), shader=unlit_shader, unlit=True)
+                Entity(parent=ar, model="cube", position=(0.0, -0.04, 0.0), scale=(0.26, 0.075, 0.08), color=color.rgba32(64, 232, 255, 240), shader=unlit_shader, unlit=True)
+                Entity(parent=ar, model="cube", position=(0.0, 0.035, 0.0), scale=(0.17, 0.075, 0.08), color=color.rgba32(142, 244, 255, 244), shader=unlit_shader, unlit=True)
+                Entity(parent=ar, model="cube", position=(0.0, 0.11, 0.0), scale=(0.085, 0.075, 0.08), color=color.rgba32(214, 252, 255, 248), shader=unlit_shader, unlit=True)
+            self._haste_arrow_auras[m.id] = hroot
+
+        _set_enabled(hroot, True)
+        # Brisk upward cycle (0.58 cycles/sec — ~2.6x faster than Slow's 0.22)
+        p = (time_s * 0.58) % 1.0
+        hroot.position = (m.x, m.y + 0.22 + p * 1.48, m.z)
+        hroot.rotation_y = time_s * 42.0

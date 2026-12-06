@@ -1245,8 +1245,10 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
         is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
         is_falling_arrows = getattr(sp, "aura_style", "") == "falling_arrows"
+        is_rising_arrows = getattr(sp, "aura_style", "") == "rising_arrows"
         is_void_maw = getattr(sp, "aura_style", "") == "void_maw"
         is_chain_lightning = getattr(sp, "aura_style", "") == "chain_lightning"
+        is_cosmic_nova = getattr(sp, "aura_style", "") == "cosmic_nova"
         showcase_id = (
             sp.target_monsters[0]
             if ((is_ally_target or is_rising_ring or is_overhead_cross or is_sky_bolt or is_falling_arrows) and sp.target_monsters)
@@ -1392,6 +1394,47 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += 16
+        elif is_rising_arrows:
+            # 4 crisp geometric upward-pointed cyan arrows rising briskly on Quicksilver (Apprentice's Haste)
+            arrow_children = []
+            for ax, az, rot_y in ((0.88, 0.0, 90), (-0.88, 0.0, -90), (0.0, 0.88, 0), (0.0, -0.88, 180)):
+                arrow_children.append(
+                    {
+                        "p": [ax, 0.0, az],
+                        "r": [0, rot_y, 0],
+                        "s": [1, 1, 1],
+                        "ch": [
+                            {"m": "cube", "p": [0.0, -0.22, 0.0], "r": [0, 0, 0], "s": [0.085, 0.28, 0.085], "c": [cr, cg, cb, 0.96], "u": True},
+                            {"m": "cube", "p": [0.0, -0.04, 0.0], "r": [0, 0, 0], "s": [0.28, 0.075, 0.085], "c": [cr, cg, cb, 0.96], "u": True},
+                            {"m": "cube", "p": [0.0, 0.035, 0.0], "r": [0, 0, 0], "s": [0.18, 0.075, 0.085], "c": [kr, kg, kb, 0.98], "u": True},
+                            {"m": "cube", "p": [0.0, 0.11, 0.0], "r": [0, 0, 0], "s": [0.09, 0.075, 0.085], "c": [kr, kg, kb, 1.0], "u": True},
+                        ],
+                    }
+                )
+            fx_group = {
+                "p": [0, 0.20, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "rising_arrows",
+                "ch": arrow_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += 16
+        elif is_cosmic_nova:
+            # Expanding radial indigo/magenta starlight shockwave rings around Cosmic Tear (Archmage's Nova)
+            nova_children = [
+                {"m": "torus", "p": [0, 0.22, 0], "r": [90, 0, 0], "s": [1.0, 1.0, 1.0], "c": [cr, cg, cb, 0.92], "u": True},
+                {"m": "torus", "p": [0, 0.34, 0], "r": [90, 0, 0], "s": [0.76, 0.76, 1.0], "c": [kr, kg, kb, 0.95], "u": True},
+            ]
+            fx_group = {
+                "p": [0, 0.0, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "cosmic_nova",
+                "ch": nova_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += 2
         elif is_void_maw:
             # Nebulous pitch-black gaping maw / black hole expanse on the ground in front of Ink Blot
             import math as _m

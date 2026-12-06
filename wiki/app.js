@@ -323,6 +323,33 @@ function animate() {
           ch.material.opacity = 0.96 * fade;
         }
       });
+    } else if (fx === "rising_arrows") {
+      // 4 crisp upward-pointed cyan arrows rising briskly from bottom to top (~2.6x faster than Slow)
+      const p = (t * 0.58) % 1.0;
+      obj.position.y = 0.22 + p * 1.48;
+      obj.rotation.y = t * 0.72;
+      let fade = 1.0;
+      if (p < 0.14) fade = p / 0.14;
+      else if (p > 0.68) fade = Math.max(0.0, (1.0 - p) / 0.32);
+      obj.traverse((ch) => {
+        if (ch.isMesh && ch.material) {
+          ch.material.transparent = true;
+          ch.material.opacity = 0.96 * fade;
+        }
+      });
+    } else if (fx === "cosmic_nova") {
+      // Expanding radial starlight shockwave pulse around Cosmic Tear
+      const p = (t * 0.68) % 1.0;
+      const sc = 0.55 + p * 2.15;
+      const fade = Math.max(0.0, 1.0 - p);
+      obj.scale.set(sc, 1.0, sc);
+      obj.rotation.y = t * 1.4;
+      obj.traverse((ch) => {
+        if (ch.isMesh && ch.material) {
+          ch.material.transparent = true;
+          ch.material.opacity = 0.92 * fade;
+        }
+      });
     } else if (fx === "void_maw") {
       // Nebulous black-hole expanse swirling and pulsing on the floor
       obj.rotation.y = t * 0.35;

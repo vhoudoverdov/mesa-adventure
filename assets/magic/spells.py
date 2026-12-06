@@ -440,7 +440,7 @@ class AdeptMagicBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ogre_mage", "acolyte")
+        return ("ogre_mage", "acolyte", "tesseract")
 
     @property
     def description(self) -> str:
@@ -1171,6 +1171,10 @@ class ArchmageWardShadow(WardSpell):
         return (112, 44, 172)
 
     @property
+    def casters(self) -> tuple[str, ...]:
+        return ("tesseract",)
+
+    @property
     def description(self) -> str:
         return "Surrounds a player or monster with three rising midnight-violet rings of warding energy that shield against Shadow for 15 minutes."
 
@@ -1777,6 +1781,206 @@ class ArchmageChainLightning(MagicAttack):
         return []
 
 
+class ApprenticeHaste(MagicAttack):
+    """Apprentice-rank speed buff cast by split Quicksilver oozes on themselves or allied monsters (3 charges)."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_haste"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Haste"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "self_or_allies"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 12.0
+
+    @property
+    def cooldown(self) -> float:
+        return 6.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def buff_duration(self) -> float:
+        return 8.0
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 1.45
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def aura_style(self) -> str:
+        return "rising_arrows"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (64, 232, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (214, 252, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("quicksilver",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Surrounds the caster or an allied monster with briskly rising upward cyan arrows, "
+            "boosting movement speed by 45% for 8 seconds (3 casts)."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
+class ArchmageNova(MagicAttack):
+    """Archmage-rank radial cosmic shockwave erupted by a Cosmic Tear around itself."""
+
+    @property
+    def id(self) -> str:
+        return "archmage_nova"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Nova"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "hazard"
+
+    @property
+    def effect_type(self) -> str:
+        return "damage"
+
+    @property
+    def target_type(self) -> str:
+        return "enemy"
+
+    @property
+    def damage_type(self) -> str:
+        return "magic"
+
+    @property
+    def min_damage(self) -> int:
+        return 3
+
+    @property
+    def max_damage(self) -> int:
+        return 5
+
+    @property
+    def cast_range(self) -> float:
+        return 4.2
+
+    @property
+    def zone_radius(self) -> float:
+        return 3.8
+
+    @property
+    def cooldown(self) -> float:
+        return 8.5
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def max_uses(self) -> int:
+        return 4
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def aura_style(self) -> str:
+        return "cosmic_nova"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (176, 86, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 168, 244)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("cosmic_tear",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Detonates a violent radial pulse of starlight and nebula plasma around the caster, "
+            "blasting nearby explorers within 3.8u for heavy Magic damage (4 casts)."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
@@ -1784,8 +1988,10 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "adept_bolt": AdeptBolt(),
     "adept_void": AdeptVoid(),
     "archmage_chain_lightning": ArchmageChainLightning(),
+    "archmage_nova": ArchmageNova(),
     "adept_enrage": AdeptEnrage(),
     "adept_slow": AdeptSlow(),
+    "apprentice_haste": ApprenticeHaste(),
     "adept_fervor": AdeptFervor(),
     "apprentice_heal": ApprenticeHeal(),
     "apprentice_bless": ApprenticeBless(),

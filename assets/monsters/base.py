@@ -75,6 +75,8 @@ class Monster(ABC):
         self.enrage_timer: float = 0.0
         self.enrage_damage_bonus: int = 0
         self.enrage_speed_multiplier: float = 1.0
+        self.haste_timer: float = 0.0
+        self.haste_speed_multiplier: float = 1.0
 
         self._rng = random.Random(seed ^ hash(monster_id))
         self._wander_x: float = x
@@ -162,6 +164,21 @@ class Monster(ABC):
     def is_enraged(self) -> bool:
         return self.alive and self.enrage_timer > 0.0
 
+    @property
+    def is_hasted(self) -> bool:
+        return self.alive and self.haste_timer > 0.0
+
+    def apply_haste(
+        self,
+        duration: float = 8.0,
+        speed_multiplier: float = 1.45,
+    ) -> None:
+        """Apply Apprentice's Haste (upward cyan arrows, boosting movement speed)."""
+        if not self.alive:
+            return
+        self.haste_timer = max(self.haste_timer, float(duration))
+        self.haste_speed_multiplier = max(self.haste_speed_multiplier, float(speed_multiplier))
+
     def apply_enrage(
         self,
         duration: float = 7.0,
@@ -239,6 +256,10 @@ class Monster(ABC):
             if self.enrage_timer <= 0.0:
                 self.enrage_damage_bonus = 0
                 self.enrage_speed_multiplier = 1.0
+        if self.haste_timer > 0.0:
+            self.haste_timer = max(0.0, self.haste_timer - dt)
+            if self.haste_timer <= 0.0:
+                self.haste_speed_multiplier = 1.0
         if self.bless_timer <= 0.0:
             self.bless_damage_bonus = 0
             self.bless_speed_multiplier = 1.0
@@ -371,7 +392,7 @@ class Monster(ABC):
             if dist_p > self.attack_range * 0.86:
                 wish_x = dx_p / max(1e-4, dist_p)
                 wish_z = dz_p / max(1e-4, dist_p)
-                target_speed = self.move_speed
+                target_speed = self.move_speed * (self.haste_speed_multiplier if self.is_hasted else 1.0)
             if dist_p <= self.attack_range and self.attack_cooldown_timer <= 0.0:
                 self.attack_cooldown_timer = self.attack_cooldown
                 self.attack_swing_timer = 0.30

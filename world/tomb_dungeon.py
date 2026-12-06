@@ -825,7 +825,7 @@ class TombDungeon:
                             )
                         )
                 elif theme == "astral_realm":
-                    # Astral Realm: Overseer (3-eye Fiend triad) + Ozone & Ink Blot (Ooze)
+                    # Astral Realm: Overseer & Tesseract (Fiend) + Ozone, Ink Blot, Quicksilver & Cosmic Tear (Ooze)
                     clear_slots = [
                         (mx, mz)
                         for mx, mz in spawn_slots
@@ -834,17 +834,28 @@ class TombDungeon:
                     if clear_slots:
                         room_species: list[str] = []
                         if archetype == "sun_sanctum":
-                            room_species = ["overseer", "ozone", "ink_blot"][: len(clear_slots)]
+                            room_species = ["tesseract", "cosmic_tear", "overseer"][: len(clear_slots)]
+                        elif rid in (4, 8):
+                            room_species = ["quicksilver", "ozone", "ink_blot"][: len(clear_slots)]
+                        elif rid in (12, 18):
+                            room_species = ["cosmic_tear", "quicksilver", "tesseract"][: len(clear_slots)]
                         elif rng.random() < 0.88:
-                            if len(clear_slots) >= 2 and rng.random() < 0.52:
-                                room_species.append("overseer")
+                            deep_room = rid >= 9
+                            fiend_pool = ["overseer", "tesseract"] if deep_room else ["overseer"]
+                            ooze_pool = (
+                                ["ozone", "ink_blot", "quicksilver", "cosmic_tear"]
+                                if deep_room
+                                else ["ozone", "ink_blot", "quicksilver"]
+                            )
+                            if len(clear_slots) >= 2 and rng.random() < 0.56:
+                                room_species.append(rng.choice(fiend_pool))
                                 n_oz = 2 if (len(clear_slots) >= 3 and rng.random() < 0.55) else 1
                                 for _ in range(n_oz):
-                                    room_species.append(rng.choice(["ozone", "ink_blot"]))
+                                    room_species.append(rng.choice(ooze_pool))
                             else:
                                 n_oz = 2 if (len(clear_slots) >= 2 and rng.random() < 0.58) else 1
                                 for _ in range(n_oz):
-                                    room_species.append(rng.choice(["ozone", "ink_blot"]))
+                                    room_species.append(rng.choice(ooze_pool))
                         for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
                             rm_monsters.append(
                                 spawn_monster(
