@@ -22,6 +22,7 @@ from core.currency import CoinDrop
 
 _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
     "magic_bolt": ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
+    "adept_bolt": ((255, 254, 214), (255, 226, 48), (255, 194, 28)),
     "spore_bolt": ((255, 252, 212), (255, 216, 54), (232, 168, 28)),
 }
 
@@ -30,57 +31,147 @@ class _MagicProjectileVisual:
     """Glowing spinning 3D arcane projectile rendered for any `MagicProjectile` (extensible by `spell_id`)."""
 
     def __init__(self, proj: MagicProjectile, world_root: Entity) -> None:
+        self.spell_id: str = proj.spell_id
+        self.last_pos: tuple[float, float, float] = (proj.x, proj.y, proj.z)
         core_rgb, aura_rgb, tail_rgb = _SPELL_PROJECTILE_PALETTES.get(
             proj.spell_id,
             ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
         )
         self.root = Entity(parent=world_root, position=(proj.x, proj.y, proj.z))
-        self.core = Entity(
-            parent=self.root,
-            model="cube",
-            scale=(0.20, 0.20, 0.20),
-            rotation=(35, 45, 35),
-            color=color.rgb32(*core_rgb),
-            shader=unlit_shader,
-            unlit=True,
-        )
-        self.aura = Entity(
-            parent=self.root,
-            model="cube",
-            scale=(0.30, 0.30, 0.30),
-            rotation=(15, 25, 40),
-            color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 195),
-            shader=unlit_shader,
-            unlit=True,
-        )
-        self.tail1 = Entity(
-            parent=self.root,
-            model="cube",
-            position=(0.0, 0.0, -0.26),
-            scale=(0.14, 0.14, 0.24),
-            color=color.rgba32(tail_rgb[0], tail_rgb[1], tail_rgb[2], 165),
-            shader=unlit_shader,
-            unlit=True,
-        )
-        self.tail2 = Entity(
-            parent=self.root,
-            model="cube",
-            position=(0.0, 0.0, -0.48),
-            scale=(0.09, 0.09, 0.20),
-            color=color.rgba32(tail_rgb[0], tail_rgb[1], tail_rgb[2], 125),
-            shader=unlit_shader,
-            unlit=True,
-        )
+        if proj.spell_id == "adept_bolt":
+            # Single vertical yellow sky-strike plunging from above
+            self.core = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.35, 0.0),
+                scale=(0.14, 1.45, 0.14),
+                rotation=(0, 45, 0),
+                color=color.rgb32(*core_rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.aura = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.04, 1.35, -0.04),
+                scale=(0.24, 1.35, 0.24),
+                rotation=(0, 22, 8),
+                color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 215),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail1 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(-0.05, 2.35, 0.04),
+                scale=(0.18, 1.20, 0.18),
+                rotation=(0, 35, -7),
+                color=color.rgba32(tail_rgb[0], tail_rgb[1], tail_rgb[2], 180),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail2 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, -0.22, 0.0),
+                scale=(0.32, 0.32, 0.32),
+                rotation=(45, 45, 0),
+                color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 220),
+                shader=unlit_shader,
+                unlit=True,
+            )
+        else:
+            self.core = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.20, 0.20, 0.20),
+                rotation=(35, 45, 35),
+                color=color.rgb32(*core_rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.aura = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.30, 0.30, 0.30),
+                rotation=(15, 25, 40),
+                color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 195),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail1 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.0, -0.26),
+                scale=(0.14, 0.14, 0.24),
+                color=color.rgba32(tail_rgb[0], tail_rgb[1], tail_rgb[2], 165),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail2 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.0, -0.48),
+                scale=(0.09, 0.09, 0.20),
+                color=color.rgba32(tail_rgb[0], tail_rgb[1], tail_rgb[2], 125),
+                shader=unlit_shader,
+                unlit=True,
+            )
 
     def sync(self, proj: MagicProjectile, time_s: float) -> None:
+        self.last_pos = (proj.x, proj.y, proj.z)
         self.root.position = (proj.x, proj.y, proj.z)
-        yaw = math.degrees(math.atan2(proj.vx, proj.vz))
-        self.root.rotation_y = yaw
-        self.core.rotation = (time_s * 380.0, time_s * 460.0, time_s * 290.0)
-        self.aura.rotation = (-time_s * 260.0, time_s * 320.0, -time_s * 210.0)
+        if self.spell_id == "adept_bolt":
+            self.root.rotation_y = time_s * 540.0
+        else:
+            yaw = math.degrees(math.atan2(proj.vx, proj.vz))
+            self.root.rotation_y = yaw
+            self.core.rotation = (time_s * 380.0, time_s * 460.0, time_s * 290.0)
+            self.aura.rotation = (-time_s * 260.0, time_s * 320.0, -time_s * 210.0)
 
     def destroy_all(self) -> None:
         destroy(self.root)
+
+
+class _BoltFlashVisual:
+    """Brief golden-yellow illumination flash enveloping the target when Adept's Bolt strikes."""
+
+    def __init__(self, x: float, y: float, z: float, world_root: Entity) -> None:
+        self.age: float = 0.0
+        self.duration: float = 0.42
+        self.root = Entity(parent=world_root, position=(x, y, z))
+        self.shell = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.95, 0.0),
+            scale=(1.05, 1.95, 1.05),
+            color=color.rgba32(255, 238, 92, 165),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.halo = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.08, 0.0),
+            scale=(1.55, 0.06, 1.55),
+            rotation=(0, 45, 0),
+            color=color.rgba32(255, 224, 52, 195),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+    def update(self, dt: float) -> bool:
+        self.age += dt
+        if self.age >= self.duration:
+            destroy(self.root)
+            return False
+        t = 1.0 - (self.age / self.duration)
+        self.shell.color = color.rgba32(255, 238, 92, int(170 * t))
+        self.halo.color = color.rgba32(255, 224, 52, int(200 * t))
+        sc = 0.92 + 0.35 * (1.0 - t)
+        self.shell.scale = (1.05 * sc, 1.95, 1.05 * sc)
+        self.halo.scale = (1.55 * sc, 0.06, 1.55 * sc)
+        return True
 
 
 
@@ -217,6 +308,7 @@ class CombatVisualManager:
         ]
         self._spark_origin = Vec3(0, 0, 0)
         self._spark_timer: float = 0.0
+        self._bolt_flashes: list[_BoltFlashVisual] = []
 
         # Active zone monster visuals keyed by monster.id
         self._monster_visuals: dict[str, object] = {}
@@ -473,11 +565,21 @@ class CombatVisualManager:
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}
         stale_bolts = [bid for bid in self._bolt_visuals if bid not in active_bolts]
         for bid in stale_bolts:
-            self._bolt_visuals.pop(bid).destroy_all()
+            vis = self._bolt_visuals.pop(bid)
+            if vis.spell_id == "adept_bolt":
+                bx, by, bz = vis.last_pos
+                # Snap illumination flash onto the player if struck nearby, otherwise at impact point
+                if math.hypot(bx - px, bz - pz) <= 1.65:
+                    self._bolt_flashes.append(_BoltFlashVisual(px, py, pz, self.world_root))
+                else:
+                    self._bolt_flashes.append(_BoltFlashVisual(bx, max(py, by - 0.8), bz, self.world_root))
+            vis.destroy_all()
         for bid, bolt in active_bolts.items():
             if bid not in self._bolt_visuals:
                 self._bolt_visuals[bid] = _MagicProjectileVisual(bolt, self.world_root)
             self._bolt_visuals[bid].sync(bolt, time_s)
+        if self._bolt_flashes:
+            self._bolt_flashes = [f for f in self._bolt_flashes if f.update(dt)]
 
         # 1c. Sync active bouncing currency drops
         active_coins = {c.drop_id: c for c in combat.coin_drops if c.alive}

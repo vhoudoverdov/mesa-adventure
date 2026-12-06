@@ -35,8 +35,10 @@ from assets.monsters.orc import Orc
 from assets.monsters.penguin import Penguin
 from assets.monsters.pirate import Pirate
 from assets.monsters.red_salamander import RedSalamander
+from assets.monsters.seer import Seer
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.snake import Snake
+from assets.monsters.soot_imp import SootImp
 from assets.monsters.squirrel import Squirrel
 from assets.monsters.stoat import Stoat
 from assets.monsters.undead_cleric import UndeadCleric
@@ -52,6 +54,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "hierophant": Hierophant,
     "censer_bearer": CenserBearer,
     "brimstone_imp": BrimstoneImp,
+    "soot_imp": SootImp,
+    "seer": Seer,
     "badger": Badger,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -120,6 +124,8 @@ __all__ = [
     "Hierophant",
     "CenserBearer",
     "BrimstoneImp",
+    "SootImp",
+    "Seer",
     "Badger",
     "Bear",
     "BrownBear",

@@ -1227,13 +1227,14 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         }
         target_label = target_labels.get(sp.target_type, "Hostile Target")
 
-        # Showcase the affected target monster for ally-targeting or rising-ring Ward spells; otherwise the first caster
+        # Showcase the affected target monster for ally-targeting, sky-bolt, or rising-ring Ward spells; otherwise the first caster
         is_ally_target = sp.target_type == "allies" and bool(sp.target_monsters)
         is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
         is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
+        is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
         showcase_id = (
             sp.target_monsters[0]
-            if ((is_ally_target or is_rising_ring or is_overhead_cross) and sp.target_monsters)
+            if ((is_ally_target or is_rising_ring or is_overhead_cross or is_sky_bolt) and sp.target_monsters)
             else (sp.casters[0] if sp.casters else None)
         )
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
@@ -1269,7 +1270,34 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             cast_x, cast_y, cast_z = 0.0, 1.0, 0.5
             part_count = 0
 
-        if sp.school == "projectile":
+        if is_sky_bolt:
+            # Single yellow downward strike approaching target from above + brief target illumination flash
+            bolt_group = {
+                "p": [0, 2.2, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "sky_bolt",
+                "ch": [
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 45, 0], "s": [0.13, 1.15, 0.13], "c": [kr, kg, kb, 0.98], "u": True},
+                    {"m": "cube", "p": [0.06, 0.92, -0.04], "r": [0, 22, 10], "s": [0.20, 1.05, 0.20], "c": [cr, cg, cb, 0.92], "u": True},
+                    {"m": "cube", "p": [-0.06, 1.78, 0.04], "r": [0, 35, -9], "s": [0.15, 0.95, 0.15], "c": [cr, cg, cb, 0.80], "u": True},
+                    {"m": "cube", "p": [0.0, -0.58, 0.0], "r": [45, 45, 0], "s": [0.28, 0.28, 0.28], "c": [kr, kg, kb, 0.96], "u": True},
+                ],
+            }
+            flash_group = {
+                "p": [0, 0.95, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "sky_bolt_flash",
+                "ch": [
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [1.02, 1.92, 1.02], "c": [kr, kg, kb, 0.55], "u": True},
+                    {"m": "cube", "p": [0.0, -0.88, 0.0], "r": [0, 45, 0], "s": [1.45, 0.06, 1.45], "c": [cr, cg, cb, 0.72], "u": True},
+                ],
+            }
+            model_tree.setdefault("ch", []).append(bolt_group)
+            model_tree.setdefault("ch", []).append(flash_group)
+            part_count += 6
+        elif sp.school == "projectile":
             # Scale proportionally to caster size AND spell rank tier so Adept+ visibly dwarfs Apprentice!
             caster_scale = 1.65 if is_tall else 1.0
             tier = sp.rank.tier

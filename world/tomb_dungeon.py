@@ -843,9 +843,11 @@ class TombDungeon:
                             )
                         )
                 elif theme == "forsaken_chapel":
-                    # Populated with the 4 Forsaken Chapel denizens: Acolytes, Hierophants, Censer-Bearers,
-                    # and solitary-per-room Brimstone Imps (at most 1 imp per room, commonly appearing alongside others).
-                    n_mobs = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.65 else (1 if rng.random() < 0.88 else 0))
+                    # Populated with all 6 Forsaken Chapel denizens:
+                    # Acolytes, Hierophants, Censer-Bearers, Brimstone Imps (<= 1/room),
+                    # playful Soot Imps (can pair with a Brimstone Imp or spawn independently),
+                    # and uncommon floating eldritch Seers.
+                    n_mobs = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.70 else (1 if rng.random() < 0.90 else 0))
                     clear_slots: list[tuple[float, float]] = [
                         (mx, mz)
                         for mx, mz in spawn_slots[: max(n_mobs, 1)]
@@ -857,18 +859,26 @@ class TombDungeon:
                             room_species = ["censer_bearer", "acolyte", "hierophant"][: len(clear_slots)]
                         else:
                             room_species = []
-                            has_imp = False
-                            # Brimstone Imps show up somewhat commonly (~48% of rooms), always solitary w.r.t. other imps
-                            if rng.random() < 0.48:
+                            # Brimstone Imps show up somewhat commonly (~42% of rooms), always solitary w.r.t. other Brimstone Imps
+                            has_brimstone = False
+                            if rng.random() < 0.42:
                                 room_species.append("brimstone_imp")
-                                has_imp = True
+                                has_brimstone = True
+                            # Soot Imps: playful black imps that can pair with a Brimstone Imp for hijinx OR spawn independently
+                            if len(room_species) < len(clear_slots):
+                                soot_chance = 0.44 if has_brimstone else 0.28
+                                if rng.random() < soot_chance:
+                                    room_species.append("soot_imp")
+                            # Seer: uncommon floating eldritch eyeball (at most 1 per room)
+                            if len(room_species) < len(clear_slots) and rng.random() < 0.18:
+                                room_species.append("seer")
                             # Fill remaining slots with Acolytes, Censer-Bearers, and (in multi-mob rooms) Hierophants
                             while len(room_species) < len(clear_slots):
                                 is_last = len(room_species) == len(clear_slots) - 1
                                 if is_last and len(clear_slots) >= 2 and "hierophant" not in room_species and rng.random() < 0.55:
                                     room_species.append("hierophant")
                                 else:
-                                    room_species.append(rng.choices(["acolyte", "censer_bearer"], weights=[0.55, 0.45], k=1)[0])
+                                    room_species.append(rng.choices(["acolyte", "censer_bearer"], weights=[0.54, 0.46], k=1)[0])
                             rng.shuffle(room_species)
 
                         for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):

@@ -1225,10 +1225,131 @@ class AdeptFervor(MagicAttack):
         return None
 
 
+class AdeptBolt(MagicAttack):
+    """Adept-rank downward yellow sky-strike cast on another target (never the caster); briefly illuminates the target."""
+
+    @property
+    def id(self) -> str:
+        return "adept_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Bolt"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def school(self) -> str:
+        return "projectile"
+
+    @property
+    def effect_type(self) -> str:
+        return "damage"
+
+    @property
+    def aura_style(self) -> str:
+        return "sky_bolt"
+
+    @property
+    def target_type(self) -> str:
+        return "enemy"
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 3
+
+    @property
+    def cast_range(self) -> float:
+        return 14.5
+
+    @property
+    def cooldown(self) -> float:
+        return 2.35
+
+    @property
+    def max_uses(self) -> int:
+        return 15
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def projectile_speed(self) -> float:
+        return 19.0
+
+    @property
+    def projectile_radius(self) -> float:
+        return 0.72
+
+    @property
+    def max_age(self) -> float:
+        return 0.85
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 224, 46)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 252, 206)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("seer",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("skeleton",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Calls down a single brilliant yellow strike from above onto another target (never the caster), "
+            "briefly illuminating the victim in golden light upon impact."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        tx, ty, tz = target
+        return [
+            MagicProjectile(
+                projectile_id=f"{owner_id}_{self.id}_{seq}",
+                spell_id=self.id,
+                owner_id=owner_id,
+                owner_name=owner_name,
+                x=tx,
+                y=ty + 6.8,
+                z=tz,
+                vx=0.0,
+                vy=-self.projectile_speed,
+                vz=0.0,
+                damage=self.roll_damage(rng=rng),
+                damage_type=self.damage_type,
+                radius=self.projectile_radius,
+                max_age=self.max_age,
+            )
+        ]
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
+    "adept_bolt": AdeptBolt(),
     "adept_enrage": AdeptEnrage(),
     "adept_fervor": AdeptFervor(),
     "apprentice_heal": ApprenticeHeal(),

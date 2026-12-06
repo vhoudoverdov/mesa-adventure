@@ -276,6 +276,40 @@ function animate() {
       obj.rotation.y = t * 1.25;
       const pulse = 0.96 + 0.08 * Math.sin(t * 6.0);
       obj.scale.setScalar(pulse);
+    } else if (fx === "sky_bolt") {
+      // Single yellow downward strike plunging from above onto the target
+      const p = (t * 0.62) % 1.0;
+      const descending = p < 0.42;
+      obj.visible = descending;
+      if (descending) {
+        const q = p / 0.42;
+        obj.position.set(0, 4.4 - q * 3.55, 0);
+        obj.rotation.y = t * 5.2;
+        const fade = q < 0.12 ? q / 0.12 : (q > 0.85 ? Math.max(0.0, (1.0 - q) / 0.15) : 1.0);
+        obj.traverse((ch) => {
+          if (ch.isMesh && ch.material) {
+            ch.material.transparent = true;
+            ch.material.opacity = 0.95 * fade;
+          }
+        });
+      }
+    } else if (fx === "sky_bolt_flash") {
+      // Brief bright-yellow illumination enveloping the target right as Adept's Bolt strikes
+      const p = (t * 0.62) % 1.0;
+      const lit = p >= 0.36 && p <= 0.76;
+      obj.visible = lit;
+      if (lit) {
+        const q = (p - 0.36) / 0.40;
+        const intensity = q < 0.18 ? q / 0.18 : Math.max(0.0, 1.0 - (q - 0.18) / 0.82);
+        const sc = 0.96 + 0.24 * q;
+        obj.scale.set(sc, 1.0, sc);
+        obj.traverse((ch) => {
+          if (ch.isMesh && ch.material) {
+            ch.material.transparent = true;
+            ch.material.opacity = 0.64 * intensity;
+          }
+        });
+      }
     } else if (fx === "rising_ring") {
       const phase = obj.userData?.phase || 0;
       const p = (t * 0.56 + phase) % 1.0;
