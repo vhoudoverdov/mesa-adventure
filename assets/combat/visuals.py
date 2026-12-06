@@ -665,6 +665,20 @@ class CombatVisualManager:
     def trigger_events(self, events: list[CombatEvent]) -> None:
         """Spawn floating damage numbers & impact sparks for combat events."""
         for ev in events:
+            if ev.kind == "miss" and ev.target_name:
+                t = _ui_layer(
+                    Text(
+                        parent=self.ui_root,
+                        text="PHASED!",
+                        origin=(0, 0),
+                        scale=0.92,
+                        color=color.rgb32(168, 238, 255),
+                        use_tags=False,
+                        enabled=False,
+                    ),
+                    12,
+                )
+                self._popups.append(_DamagePopup(text_entity=t, world_pos=Vec3(ev.x, ev.y, ev.z)))
             if ev.kind == "nova":
                 self._nova_waves.append(_CosmicNovaVisual(ev.x, ev.y, ev.z, self.world_root))
             if ev.kind in ("hit", "kill"):

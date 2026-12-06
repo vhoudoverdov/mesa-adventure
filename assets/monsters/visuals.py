@@ -7178,9 +7178,341 @@ class TesseractVisual:
             _set_enabled(self.label_text, False)
 
 
+class MummyVisual:
+    """Shambling bandaged Undead corpse with weathered linen wraps, dangling strips, and glowing red eyes."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.7 + monster.home_z * 2.3) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        linen_light = (218, 204, 170)
+        linen_mid = (192, 174, 136)
+        linen_dark = (158, 138, 104)
+        linen_aged = (132, 114, 84)
+        skin_rot = (62, 46, 36)
+        eye_red = (252, 42, 38)
+
+        # Bandaged legs
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.66, 0.0))
+        part((0.0, -0.32, 0.0), (0.22, 0.66, 0.24), linen_mid, par=self.leg_l)
+        part((0.0, -0.18, 0.0), (0.24, 0.12, 0.26), linen_light, par=self.leg_l, rot=(0, 0, 5))
+        part((0.0, -0.46, 0.0), (0.24, 0.12, 0.26), linen_dark, par=self.leg_l, rot=(0, 0, -4))
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.66, 0.0))
+        part((0.0, -0.32, 0.0), (0.22, 0.66, 0.24), linen_mid, par=self.leg_r)
+        part((0.0, -0.22, 0.0), (0.24, 0.12, 0.26), linen_dark, par=self.leg_r, rot=(0, 0, -5))
+        part((0.0, -0.50, 0.0), (0.24, 0.12, 0.26), linen_light, par=self.leg_r, rot=(0, 0, 4))
+
+        # Bandaged torso with criss-crossing aged linen wraps
+        part((0.0, 1.02, 0.0), (0.58, 0.72, 0.34), linen_mid)
+        part((0.0, 1.24, 0.01), (0.61, 0.13, 0.36), linen_light, rot=(0, 0, 4))
+        part((0.0, 1.04, -0.01), (0.61, 0.14, 0.36), linen_dark, rot=(0, 0, -5))
+        part((0.0, 0.84, 0.01), (0.60, 0.13, 0.36), linen_light, rot=(0, 0, 3))
+        part((0.0, 0.69, 0.0), (0.56, 0.11, 0.35), linen_aged)
+        # Trailing loose bandage strip from the back/shoulder
+        self.trail_strip = part((0.18, 0.88, -0.20), (0.10, 0.56, 0.05), linen_light, rot=(14, 0, -8))
+
+        # Bandaged head with dark recessed eye slit and glowing red eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.44, 0.03))
+        part((0.0, 0.22, 0.0), (0.44, 0.44, 0.44), linen_mid, par=self.head_pivot)
+        part((0.0, 0.38, 0.0), (0.47, 0.12, 0.47), linen_light, par=self.head_pivot, rot=(0, 0, 4))
+        part((0.0, 0.08, 0.0), (0.46, 0.12, 0.46), linen_dark, par=self.head_pivot, rot=(0, 0, -3))
+        # Recessed dark gap for the eyes
+        part((0.0, 0.24, 0.21), (0.34, 0.11, 0.05), skin_rot, par=self.head_pivot)
+        part((-0.095, 0.24, 0.24), (0.08, 0.065, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        part((0.095, 0.24, 0.24), (0.08, 0.065, 0.04), eye_red, par=self.head_pivot, emissive=True)
+
+        # Outstretched shambling bandaged arms
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 1.28, 0.04), rotation=(-68, 0, 6))
+        part((0.0, -0.28, 0.0), (0.19, 0.58, 0.20), linen_mid, par=self.arm_l)
+        part((0.0, -0.16, 0.0), (0.21, 0.11, 0.22), linen_light, par=self.arm_l)
+        part((0.0, -0.44, 0.0), (0.20, 0.11, 0.21), linen_dark, par=self.arm_l)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 1.28, 0.04), rotation=(-62, 0, -6))
+        part((0.0, -0.28, 0.0), (0.19, 0.58, 0.20), linen_mid, par=self.arm_r)
+        part((0.0, -0.20, 0.0), (0.21, 0.11, 0.22), linen_dark, par=self.arm_r)
+        part((0.0, -0.46, 0.0), (0.20, 0.11, 0.21), linen_light, par=self.arm_r)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.82, 0.03, 0.82),
+            color=color.rgba32(18, 16, 14, 130),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(240, 226, 196), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.rotation_x = 88.0 * fall
+            self.body_pivot.y = -0.30 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Slow, heavy shambling lurch
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.04
+        self.body_pivot.rotation_z = stride * 7.5
+        self.body_pivot.rotation_x = 6.0 + abs(stride) * 4.0
+        self.leg_l.rotation_x = stride * 24.0
+        self.leg_r.rotation_x = -stride * 18.0
+        self.head_pivot.rotation_z = -stride * 6.0 + math.sin(time_s * 1.4 + self._phase) * 3.0
+        self.trail_strip.rotation_x = 14.0 + abs(stride) * 14.0 + math.sin(time_s * 2.5 + self._phase) * 5.0
+
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.arm_l.rotation_x = -68.0 - 46.0 * p
+            self.arm_r.rotation_x = -62.0 - 46.0 * p
+        else:
+            sway = math.sin(time_s * 2.2 + self._phase) * 5.0
+            self.arm_l.rotation_x = -68.0 + sway
+            self.arm_r.rotation_x = -62.0 - sway
+
+        flashing = m.hit_flash_timer > 0.0
+        enraged = m.is_enraged
+        if flashing != self._was_flashing or enraged != self._was_enraged:
+            self._was_flashing = flashing
+            self._was_enraged = enraged
+            for ent, rgb in self._parts:
+                if flashing:
+                    ent.color = color.rgb32(255, 255, 255)
+                elif enraged:
+                    ent.color = color.rgb32(min(255, int(rgb[0] * 1.2 + 35)), int(rgb[1] * 0.65), int(rgb[2] * 0.65))
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 2.15, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = p2d
+                fw = 0.13 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = Vec3(p2d.x - (0.13 - fw) * 0.5, p2d.y, p2d.z)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class GhostVisual:
+    """Translucent, hunched incorporeal Undead spectre with ragged floating shroud and glowing eyes."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.35, 0.0))
+        self._parts: list[tuple[Entity, tuple[int, int, int, int]]] = []
+        self._phase: float = (monster.home_x * 2.1 + monster.home_z * 1.3) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgba, par=None, rot=(0, 0, 0), emissive: bool = True):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgba32(*rgba),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            self._parts.append((ent, rgba))
+            return ent
+
+        mist_core = (196, 240, 252, 152)
+        mist_mid = (162, 222, 242, 128)
+        mist_pale = (132, 198, 224, 102)
+        mist_tail = (118, 184, 214, 82)
+        eye_glow = (242, 255, 255, 244)
+        hollow = (32, 62, 86, 178)
+
+        # Tapered spectral tail floating above the floor (no legs/feet)
+        part((0.0, 0.24, -0.08), (0.30, 0.38, 0.24), mist_tail, rot=(14, 0, 0))
+        part((0.0, 0.54, -0.02), (0.48, 0.44, 0.32), mist_mid, rot=(10, 0, 0))
+
+        # Distinctly hunched upper shroud & curved spectral back
+        part((0.0, 0.92, 0.04), (0.58, 0.46, 0.38), mist_core, rot=(22, 0, 0))
+        part((0.0, 1.14, -0.04), (0.52, 0.26, 0.34), mist_mid, rot=(34, 0, 0))
+
+        # Forward-drooping hooded spectral head
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.16, 0.22), rotation=(18, 0, 0))
+        part((0.0, 0.16, 0.0), (0.42, 0.42, 0.44), mist_core, par=self.head_pivot)
+        part((0.0, 0.30, -0.04), (0.46, 0.18, 0.48), mist_mid, par=self.head_pivot, rot=(-12, 0, 0))
+        part((0.0, 0.14, 0.21), (0.30, 0.26, 0.05), hollow, par=self.head_pivot)
+        part((-0.08, 0.18, 0.24), (0.075, 0.085, 0.04), eye_glow, par=self.head_pivot)
+        part((0.08, 0.18, 0.24), (0.075, 0.085, 0.04), eye_glow, par=self.head_pivot)
+
+        # Hunched reaching ghostly arms
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 1.02, 0.10), rotation=(-48, 0, 14))
+        part((0.0, -0.20, 0.0), (0.14, 0.42, 0.15), mist_mid, par=self.arm_l)
+        part((0.0, -0.40, 0.03), (0.10, 0.14, 0.10), mist_pale, par=self.arm_l, rot=(18, 0, 0))
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 1.02, 0.10), rotation=(-48, 0, -14))
+        part((0.0, -0.20, 0.0), (0.14, 0.42, 0.15), mist_mid, par=self.arm_r)
+        part((0.0, -0.40, 0.03), (0.10, 0.14, 0.10), mist_pale, par=self.arm_r, rot=(18, 0, 0))
+
+        # Faint ethereal shadow below
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.68, 0.02, 0.68),
+            color=color.rgba32(96, 186, 214, 58),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(198, 246, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fade = max(0.05, 1.0 - min(1.0, m.death_timer / 0.45))
+            self.body_pivot.scale = (1.0 + (1.0 - fade) * 0.5, fade, 1.0 + (1.0 - fade) * 0.5)
+            self.body_pivot.y = 0.35 + (1.0 - fade) * 0.65
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        bob = math.sin(time_s * 2.3 + self._phase) * 0.14
+        sway = math.sin(time_s * 1.6 + self._phase) * 5.5
+        blink_sc = 1.22 if getattr(m, "blink_flash_timer", 0.0) > 0.0 else 1.0
+        self.body_pivot.position = (0.0, 0.35 + bob, 0.0)
+        self.body_pivot.scale = (blink_sc, blink_sc, blink_sc)
+        self.body_pivot.rotation_z = sway
+
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.arm_l.rotation_x = -48.0 - 52.0 * p
+            self.arm_r.rotation_x = -48.0 - 52.0 * p
+        else:
+            arm_sway = math.sin(time_s * 2.4 + self._phase) * 7.0
+            self.arm_l.rotation_x = -48.0 + arm_sway
+            self.arm_r.rotation_x = -48.0 - arm_sway
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgba in self._parts:
+                if flashing:
+                    ent.color = color.rgba32(255, 255, 255, min(255, rgba[3] + 70))
+                else:
+                    ent.color = color.rgba32(*rgba)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 2.25 + bob, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = p2d
+                fw = 0.13 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = Vec3(p2d.x - (0.13 - fw) * 0.5, p2d.y, p2d.z)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
+    "mummy": MummyVisual,
+    "ghost": GhostVisual,
     "mage": MageVisual,
     "undead_cleric": UndeadClericVisual,
     "acolyte": AcolyteVisual,
