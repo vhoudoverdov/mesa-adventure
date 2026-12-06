@@ -3241,17 +3241,25 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(chapel.rooms), 25)
         combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_mobs), 0)
-        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp")
+        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer")
         self.assertTrue(all(m.species_id in chapel_roster for m in combat_mobs))
-        # All 4 Forsaken Chapel species appear, and Brimstone Imps are solitary w.r.t. other imps (<= 1 per room)
-        present_species = {m.species_id for m in combat_mobs}
-        self.assertEqual(present_species, set(chapel_roster))
+        # Brimstone Imps and Seers are at most 1 per room; across a couple seeds all 6 Forsaken Chapel species appear
+        all_species_multi = {m.species_id for m in combat_mobs}
+        for extra_seed in (778, 779):
+            c2 = TombDungeon.generate(num_rooms=25, seed=extra_seed, theme="forsaken_chapel")
+            for r in c2.rooms:
+                self.assertLessEqual(sum(1 for m in r.monsters if m.species_id == "brimstone_imp"), 1)
+                self.assertLessEqual(sum(1 for m in r.monsters if m.species_id == "seer"), 1)
+                for m in r.monsters:
+                    if m.species_id != "loot_chest":
+                        all_species_multi.add(m.species_id)
+        self.assertEqual(all_species_multi, set(chapel_roster))
         for r in chapel.rooms:
             imp_count = sum(1 for m in r.monsters if m.species_id == "brimstone_imp")
             self.assertLessEqual(imp_count, 1)
 
-        # 5. Acolyte, Hierophant, Censer-Bearer (Undead) & Brimstone Imp (Fiend) taxonomy, spells, and Fervor
-        from assets.monsters import Acolyte, BrimstoneImp, CenserBearer, Fiend, Hierophant, Undead
+        # 5. Acolyte, Hierophant, Censer-Bearer (Undead) & Brimstone Imp, Soot Imp, Seer (Fiend) taxonomy & spells
+        from assets.monsters import Acolyte, BrimstoneImp, CenserBearer, Fiend, Hierophant, Seer, SootImp, Undead
 
         aco = next(m for m in combat_mobs if isinstance(m, Acolyte))
         hie = next(m for m in combat_mobs if isinstance(m, Hierophant))
@@ -3297,7 +3305,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(cen.attack_damage, 3)
         self.assertAlmostEqual(cen.attack_range, 2.65, places=2)
 
-        # Brimstone Imp: new Monster -> Fiend taxonomy, always aggressive, 10x Apprentice's Magic Bolt
+        # Brimstone Imp: Monster -> Fiend taxonomy, always aggressive, 10x Apprentice's Magic Bolt
         self.assertIsInstance(imp, Fiend)
         self.assertEqual(imp.family, "fiend")
         self.assertEqual(imp.spell_slot.attack.id, "apprentice_magic_bolt")
@@ -3309,7 +3317,33 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(fired), 1)
         self.assertEqual(imp_probe.spell_slot.uses_remaining, 9)
 
-        # None of the 4 Forsaken Chapel denizens spawn in the overworld
+        # Soot Imp: playful jet-black Fiend, no spells, nips in melee then darts away in zig-zags
+        soot = SootImp("soot_probe", 0.0, 0.0, temperament="passive", seed=11)
+        self.assertIsInstance(soot, Fiend)
+        self.assertEqual(soot.family, "fiend")
+        self.assertFalse(soot.can_cast_magic)
+        self.assertIsNone(getattr(soot, "spell_slot", None))
+        dmg_nip = soot.update_ai(0.05, 1.0, 0.0, self.world, player_alive=True)
+        self.assertEqual(dmg_nip, 1)
+        self.assertTrue(soot.is_darting_away)
+
+        # Seer: floating bulbous veiny Fiend, 15x Adept's Bolt (yellow downward sky-strike onto others, never self)
+        seer = Seer("seer_probe", 0.0, 0.0, seed=13)
+        self.assertIsInstance(seer, Fiend)
+        self.assertEqual(seer.family, "fiend")
+        self.assertEqual(seer.spell_slot.attack.id, "adept_bolt")
+        self.assertEqual(seer.spell_slot.max_uses, 15)
+        self.assertIsNone(seer.spell_slot.recharge_seconds)
+        seer.update_ai(0.05, 6.0, 0.0, self.world, player_alive=True)
+        bolts = seer.pop_projectiles()
+        self.assertEqual(len(bolts), 1)
+        self.assertEqual(bolts[0].spell_id, "adept_bolt")
+        self.assertLess(bolts[0].vy, 0.0)
+        self.assertAlmostEqual(bolts[0].x, 6.0, places=2)
+        self.assertGreater(bolts[0].y, 4.0)
+        self.assertEqual(seer.spell_slot.uses_remaining, 14)
+
+        # None of the 6 Forsaken Chapel denizens spawn in the overworld
         self.assertFalse(any(m.species_id in chapel_roster for m in self.world.monsters))
 
 

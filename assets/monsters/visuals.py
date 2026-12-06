@@ -5682,6 +5682,338 @@ class CenserBearerVisual:
             _set_enabled(self.label_text, False)
 
 
+class SootImpVisual:
+    """Tiny jet-black Fiend with glowing cyan eyes, bat wings, curled horns, and a twitching forked tail."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 2.5 + monster.home_z * 1.9) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        skin_black = (26, 24, 32)
+        skin_deep = (16, 14, 20)
+        skin_ash = (48, 44, 58)
+        horn_slate = (62, 58, 74)
+        wing_mem = (38, 32, 48)
+        eye_cyan = (72, 238, 255)
+
+        # Tiny nimble legs & hooves
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.11, 0.30, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.11, 0.30, 0.0))
+        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_deep, par=self.leg_l)
+        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_slate, par=self.leg_l)
+        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_deep, par=self.leg_r)
+        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_slate, par=self.leg_r)
+
+        # Compact hunched jet-black imp torso
+        part((0.0, 0.48, 0.02), (0.32, 0.34, 0.24), skin_black, rot=(12, 0, 0))
+        part((0.0, 0.45, 0.13), (0.20, 0.22, 0.06), skin_ash, rot=(12, 0, 0))
+
+        # Mischievous black imp head with pointed ears, curled horns & bright cyan eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.68, 0.06))
+        part((0.0, 0.14, 0.0), (0.30, 0.26, 0.28), skin_black, par=self.head_pivot)
+        part((0.0, 0.07, 0.15), (0.18, 0.09, 0.08), skin_deep, par=self.head_pivot)
+        part((-0.08, 0.17, 0.15), (0.065, 0.055, 0.04), eye_cyan, par=self.head_pivot, emissive=True)
+        part((0.08, 0.17, 0.15), (0.065, 0.055, 0.04), eye_cyan, par=self.head_pivot, emissive=True)
+        # Pointed ears
+        part((-0.20, 0.16, 0.0), (0.14, 0.07, 0.06), skin_ash, par=self.head_pivot, rot=(0, 0, 22))
+        part((0.20, 0.16, 0.0), (0.14, 0.07, 0.06), skin_ash, par=self.head_pivot, rot=(0, 0, -22))
+        # Curled slate horns
+        part((-0.11, 0.32, -0.02), (0.07, 0.16, 0.07), horn_slate, par=self.head_pivot, rot=(-16, 0, 22))
+        part((-0.16, 0.42, -0.06), (0.05, 0.12, 0.05), horn_slate, par=self.head_pivot, rot=(-28, 0, 34))
+        part((0.11, 0.32, -0.02), (0.07, 0.16, 0.07), horn_slate, par=self.head_pivot, rot=(-16, 0, -22))
+        part((0.16, 0.42, -0.06), (0.05, 0.12, 0.05), horn_slate, par=self.head_pivot, rot=(-28, 0, -34))
+
+        # Small clawed arms
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.21, 0.58, 0.04))
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.21, 0.58, 0.04))
+        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_black, par=self.arm_l)
+        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_slate, par=self.arm_l)
+        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_black, par=self.arm_r)
+        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_slate, par=self.arm_r)
+
+        # Pair of angled bat wings
+        self.wing_l = Entity(parent=self.body_pivot, position=(-0.10, 0.56, -0.12))
+        self.wing_r = Entity(parent=self.body_pivot, position=(0.10, 0.56, -0.12))
+        part((-0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_l, rot=(0, 24, 18))
+        part((-0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_slate, par=self.wing_l, rot=(0, 24, 24))
+        part((0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_r, rot=(0, -24, -18))
+        part((0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_slate, par=self.wing_r, rot=(0, -24, -24))
+
+        # Twitching spade-tip tail
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.34, -0.12))
+        part((0.0, -0.04, -0.14), (0.06, 0.06, 0.28), skin_deep, par=self.tail_pivot, rot=(-16, 0, 0))
+        part((0.0, 0.04, -0.30), (0.05, 0.05, 0.18), skin_black, par=self.tail_pivot, rot=(28, 0, 0))
+        part((0.0, 0.08, -0.40), (0.12, 0.04, 0.12), horn_slate, par=self.tail_pivot, rot=(24, 45, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.56, 0.03, 0.56),
+            color=color.rgba32(10, 10, 16, 128),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(204, 236, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.35)
+            self.body_pivot.rotation_x = -90.0 * fall
+            self.body_pivot.y = -0.06 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        speed = math.hypot(m.vx, m.vz)
+        darting = bool(getattr(m, "is_darting_away", False))
+        scamper = math.sin(time_s * (15.0 if darting else 13.0) + self._phase) * min(1.0, speed / 1.8)
+        self.body_pivot.y = abs(scamper) * (0.09 if darting else 0.07)
+        self.leg_l.rotation_x = scamper * 36.0
+        self.leg_r.rotation_x = -scamper * 36.0
+
+        flap_spd = 17.0 if darting else 11.5
+        flap = math.sin(time_s * flap_spd + self._phase) * (24.0 if darting else 18.0)
+        self.wing_l.rotation_y = flap
+        self.wing_r.rotation_y = -flap
+        self.tail_pivot.rotation_y = math.sin(time_s * 8.5 + self._phase) * 26.0
+        self.head_pivot.rotation_y = math.sin(time_s * 3.4 + self._phase) * 10.0
+
+        if m.attack_swing_timer > 0.0:
+            self.arm_l.rotation_x = -94.0
+            self.arm_r.rotation_x = -94.0
+        else:
+            self.arm_l.rotation_x = -26.0 - scamper * 24.0
+            self.arm_r.rotation_x = -26.0 + scamper * 24.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(180, 232, 255) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 1.42, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.126 * ratio
+            self.hp_fill.position = (ux - 0.063 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.020, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class SeerVisual:
+    """Floating bulbous, veiny eldritch eyeball Fiend with a glowing golden iris and trailing optical tendrils."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.orb_pivot = Entity(parent=self.root, position=(0.0, 1.42, 0.0))
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.3) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.orb_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        sclera = (238, 228, 210)
+        sclera_shade = (214, 198, 178)
+        vein_red = (176, 36, 52)
+        vein_purple = (118, 30, 68)
+        flesh_rim = (146, 48, 64)
+        iris_gold = (248, 198, 36)
+        iris_core = (255, 236, 98)
+        pupil_black = (10, 8, 14)
+        glint_white = (255, 255, 248)
+
+        # Bulbous rounded-blocky eyeball body (core + 3 orthogonal overlapping lobes)
+        part((0.0, 0.0, 0.0), (0.82, 0.82, 0.82), sclera)
+        part((0.0, 0.0, 0.0), (0.94, 0.62, 0.62), sclera_shade)
+        part((0.0, 0.0, 0.0), (0.62, 0.94, 0.62), sclera_shade)
+        part((0.0, 0.0, 0.0), (0.62, 0.62, 0.94), sclera)
+
+        # Raised blood-red & purple organic veins wrapping across the sides, crown, and back
+        part((0.46, 0.10, -0.06), (0.06, 0.10, 0.56), vein_red, rot=(14, 0, 0))
+        part((0.46, -0.14, 0.08), (0.06, 0.08, 0.42), vein_purple, rot=(-18, 0, 0))
+        part((-0.46, 0.14, -0.04), (0.06, 0.10, 0.54), vein_red, rot=(-16, 0, 0))
+        part((-0.46, -0.12, 0.06), (0.06, 0.08, 0.44), vein_purple, rot=(20, 0, 0))
+        part((0.08, 0.46, -0.08), (0.10, 0.06, 0.52), vein_red, rot=(0, 18, 0))
+        part((-0.14, 0.46, 0.04), (0.08, 0.06, 0.40), vein_purple, rot=(0, -24, 0))
+        part((0.0, 0.04, -0.46), (0.48, 0.10, 0.06), vein_red, rot=(0, 0, 22))
+        part((0.0, -0.12, -0.46), (0.42, 0.08, 0.06), vein_purple, rot=(0, 0, -26))
+
+        # Front eldritch golden iris, vertical slit pupil, and specular gleam
+        part((0.0, 0.0, 0.46), (0.46, 0.46, 0.06), flesh_rim)
+        self.iris_ent = part((0.0, 0.0, 0.48), (0.38, 0.38, 0.06), iris_gold, emissive=True)
+        part((0.0, 0.0, 0.50), (0.26, 0.28, 0.05), iris_core, emissive=True)
+        part((0.0, 0.0, 0.52), (0.09, 0.24, 0.05), pupil_black)
+        part((0.08, 0.10, 0.53), (0.06, 0.06, 0.04), glint_white, emissive=True)
+
+        # Trailing veiny optical nerve tendrils hanging underneath
+        self.tendrils: list[Entity] = []
+        tendril_specs = [
+            (0.0, -0.46, -0.04, 0.12, 0.58, flesh_rim),
+            (-0.20, -0.44, -0.12, 0.08, 0.46, vein_red),
+            (0.20, -0.44, -0.10, 0.08, 0.44, vein_red),
+            (-0.14, -0.42, 0.14, 0.07, 0.36, vein_purple),
+            (0.16, -0.42, 0.12, 0.07, 0.38, vein_purple),
+        ]
+        for tx, ty, tz, tw, th, trgb in tendril_specs:
+            piv = Entity(parent=self.orb_pivot, position=(tx, ty, tz))
+            part((0.0, -th * 0.5, 0.0), (tw, th, tw), trgb, par=piv)
+            self.tendrils.append(piv)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.82, 0.03, 0.82),
+            color=color.rgba32(12, 8, 18, 118),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.142, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(255, 238, 178), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.orb_pivot.y = 1.42 * (1.0 - fall) + 0.36 * fall
+            self.orb_pivot.rotation_x = 75.0 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Eerie hovering bob & cast flare
+        bob = math.sin(time_s * 2.4 + self._phase) * 0.14
+        cast_lift = 0.18 if m.attack_swing_timer > 0.0 else 0.0
+        self.orb_pivot.y = 1.42 + bob + cast_lift
+        self.orb_pivot.rotation_x = math.sin(time_s * 1.5 + self._phase) * 7.0
+        self.orb_pivot.rotation_z = math.cos(time_s * 1.3 + self._phase) * 6.0
+
+        for idx, piv in enumerate(self.tendrils):
+            piv.rotation_x = math.sin(time_s * 3.6 + self._phase + idx * 1.1) * 18.0
+            piv.rotation_z = math.cos(time_s * 3.1 + self._phase + idx * 0.9) * 14.0
+
+        self.iris_ent.color = color.rgb32(255, 250, 148) if m.attack_swing_timer > 0.0 else color.rgb32(248, 198, 36)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 168, 160) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.35, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.136 * ratio
+            self.hp_fill.position = (ux - 0.068 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.022, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -5691,6 +6023,8 @@ MONSTER_VISUAL_BUILDERS = {
     "hierophant": HierophantVisual,
     "censer_bearer": CenserBearerVisual,
     "brimstone_imp": BrimstoneImpVisual,
+    "soot_imp": SootImpVisual,
+    "seer": SeerVisual,
     "badger": BadgerVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,
