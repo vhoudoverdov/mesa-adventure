@@ -39,9 +39,9 @@ class Acolyte(Mage):
         )
         # Override primary offensive spell slot to 12 casts of Adept's Magic Bolt
         self.spell_slot: SpellSlot = SpellSlot(spell or AdeptMagicBolt(), max_uses=12)
-        # Defensive ward spell slot: 4 casts of Adept's Ward: Shadow
+        # Defensive ward spell slot: 4 fixed casts of Adept's Ward: Shadow
         self.ward_spell: MagicAttack = AdeptWardShadow()
-        self.ward_slot: SpellSlot = SpellSlot(self.ward_spell, max_uses=4)
+        self.ward_slot: SpellSlot = SpellSlot(self.ward_spell, max_uses=4, recharge_seconds=None)
         self.cast_anim_timer: float = 0.0
 
     @property

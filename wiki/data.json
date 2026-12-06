@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-06T05:36:43Z",
+  "generated_at": "2026-12-06T05:50:46Z",
   "summary": {
     "total_monsters": 36,
     "total_biomes": 13,
@@ -80828,6 +80828,10 @@
         {
           "id": "ogre_mage",
           "name": "Ogre Mage"
+        },
+        {
+          "id": "acolyte",
+          "name": "Acolyte"
         }
       ],
       "targets": [],
@@ -85158,7 +85162,7 @@
         "cooldown": 7.0,
         "projectile_speed": 0.0,
         "max_uses": 10,
-        "recharge_seconds": 10.0
+        "recharge_seconds": 0.0
       },
       "palette": [
         {

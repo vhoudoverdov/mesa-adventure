@@ -36,7 +36,7 @@ class Hierophant(Undead):
             seed=seed,
         )
         self.fervor_spell: MagicAttack = AdeptFervor()
-        self.fervor_slot: SpellSlot = SpellSlot(self.fervor_spell, max_uses=10)
+        self.fervor_slot: SpellSlot = SpellSlot(self.fervor_spell, max_uses=10, recharge_seconds=None)
         self.cast_anim_timer: float = 0.0
 
     @property
