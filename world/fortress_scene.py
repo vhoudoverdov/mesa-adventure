@@ -94,10 +94,10 @@ class FortressScene:
             self._box((0.0, cy - 0.35, rz), (hx * 2.0, 0.38, 0.44), bark_dark)
         self._box((0.0, cy + 0.16, 0.0), (hx * 2.0 + 0.8, 0.32, hz * 2.0 + 0.8), bark_dark)
 
-        # South Exit Oak Doorway
-        self._box((0.0, 1.45, -hz + 0.08), (2.25, 2.90, 0.24), stone)
-        self._box((0.0, 1.32, -hz + 0.14), (1.58, 2.48, 0.14), bark_dark)
-        self._box((0.52, 1.28, -hz + 0.24), (0.12, 0.12, 0.08), gold)
+        # South Exit Oak Doorway (clean Z separation from wall & stone surround)
+        self._box((0.0, 1.45, -hz + 0.08), (2.25, 2.90, 0.20), stone)
+        self._box((0.0, 1.32, -hz + 0.24), (1.58, 2.48, 0.12), bark_dark)
+        self._box((0.52, 1.28, -hz + 0.33), (0.12, 0.12, 0.06), gold)
 
         # North Root Dais (where the Forestmen Treasure Chest sits)
         cx, cz = FORTRESS_CHEST_POS

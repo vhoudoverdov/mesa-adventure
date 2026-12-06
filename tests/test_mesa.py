@@ -2425,8 +2425,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(cw_in_water)
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
         self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple"})
-        # All landmarks must strictly be enterable tombs/dungeons or buildings (10 total)
-        self.assertEqual(len(self.world.landmarks), 10)
+        # All landmarks must strictly be enterable tombs/dungeons or buildings (11 total)
+        self.assertEqual(len(self.world.landmarks), 11)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_weapon_sheath_inn_reactions_and_locked_rooms(self) -> None:
@@ -3216,6 +3216,31 @@ class TestMesaUrsinaCore(unittest.TestCase):
         zr.set_only_active_scene("fortress")
         self.assertFalse(s_ow.active)
         self.assertTrue(s_fort.active)
+
+        # 4. Forsaken Chapel roguelike dungeon in Dark Forest (25 rooms, 0 combat monsters, enterable tomb landmark)
+        from world.overworld_data import CHAPEL_EXTERIOR_CENTER
+        from world.tomb_dungeon import TombDungeon
+
+        ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
+        self.assertTrue(self.world.is_near_chapel_entrance(ch_x + 2.8, ch_z))
+        self.assertTrue(any(lm.id == "dark_forest_chapel" and lm.kind == "tomb" for lm in self.world.landmarks))
+        ix_chapel = resolve_contextual_interaction(
+            zone="overworld",
+            px=ch_x + 2.8,
+            py=0.0,
+            pz=ch_z,
+            facing_deg=0.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix_chapel)
+        self.assertEqual(ix_chapel.kind, "enter_dungeon")
+        self.assertEqual(ix_chapel.target, "forsaken_chapel")
+
+        chapel = TombDungeon.generate(num_rooms=25, seed=777, theme="forsaken_chapel")
+        self.assertEqual(chapel.display_name, "Forsaken Chapel")
+        self.assertEqual(len(chapel.rooms), 25)
+        combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
+        self.assertEqual(len(combat_mobs), 0)
 
 
 if __name__ == "__main__":

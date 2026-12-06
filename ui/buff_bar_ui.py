@@ -440,13 +440,29 @@ class PlayerSpellAuraVisual:
             return "heal"
         return "bless"
 
+    _CYCLE_INTERVAL_S: float = 2.2
+
+    @staticmethod
+    def select_active_buff(
+        active: list[ActiveSpellEffect],
+        time_s: float,
+        cycle_s: float = 2.2,
+    ) -> tuple[ActiveSpellEffect, float]:
+        """Pick which active buff aura to display in cast order, returning `(effect, slot_progress_0_to_1)`."""
+        if len(active) <= 1 or cycle_s <= 0.0:
+            return active[0], 0.5
+        slot_idx = int(max(0.0, time_s) // cycle_s) % len(active)
+        slot_p = (max(0.0, time_s) % cycle_s) / cycle_s
+        return active[slot_idx], slot_p
+
     def update(self, effects: PlayerEffectManager, px: float, py: float, pz: float, time_s: float, visible: bool = True) -> None:
         active = effects.active_list()
         if not visible or not active:
             self.root.enabled = False
             self._last_spell_id = ""
             return
-        eff = active[0]
+        cycling = len(active) > 1
+        eff, slot_p = self.select_active_buff(active, time_s, self._CYCLE_INTERVAL_S)
         self.root.enabled = True
         if self._last_spell_id != eff.spell_id:
             self._last_spell_id = eff.spell_id
@@ -490,7 +506,11 @@ class PlayerSpellAuraVisual:
             r1, g1, b1 = eff.core_rgb
             for i in range(n_rings):
                 ring = self._rings[i]
-                p = (time_s * 0.56 + i / float(n_rings)) % 1.0
+                # When cycling multiple buffs, align ring rise cleanly to this buff's cycle slot (0 -> 1)
+                if cycling:
+                    p = (slot_p + i / float(n_rings)) % 1.0
+                else:
+                    p = (time_s * 0.56 + i / float(n_rings)) % 1.0
                 ry = py + 0.08 + p * 1.78
                 rad_sc = 0.88 + 0.32 * p
                 # Smooth fade-in near feet, bright mid-rise, smooth dissipation toward top
@@ -511,9 +531,23 @@ class PlayerSpellAuraVisual:
                 ring.color = color.rgba32(cr, cg, cb, alpha)
             return
 
+        # Smooth fade-in/out at slot transitions when cycling between multiple active buffs
+        bar_fade = 1.0
+        if cycling:
+            if slot_p < 0.12:
+                bar_fade = slot_p / 0.12
+            elif slot_p > 0.88:
+                bar_fade = max(0.0, (1.0 - slot_p) / 0.12)
+        a1 = int(round(216 * bar_fade))
+        a2 = int(round(234 * bar_fade))
+        c1 = color.rgba32(*eff.color_rgb, a1)
+        c2 = color.rgba32(*eff.core_rgb, a2)
+
         rad = 0.80 if kind == "enrage" else 0.78
         spin = time_s * (3.1 if kind == "enrage" else (2.4 if kind == "heal" else 1.85))
         for i, bar in enumerate(self._bars):
+            if cycling:
+                bar.color = c1 if i % 2 == 0 else c2
             ang = spin + i * (2.0 * math.pi / len(self._bars))
             if kind == "enrage":
                 by = 0.92 + math.sin(time_s * 4.8 + i * 1.15) * 0.48
