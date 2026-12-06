@@ -728,6 +728,21 @@ body {
   gap: 10px;
 }
 
+button.equip-item.clickable {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+button.equip-item.clickable:hover {
+  border-color: rgba(181, 123, 255, 0.72);
+  background: rgba(181, 123, 255, 0.10);
+  transform: translateY(-1px);
+}
+
 .equip-name {
   font-weight: 700;
   font-size: 0.88rem;

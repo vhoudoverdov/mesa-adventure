@@ -1070,23 +1070,42 @@ function selectMonster(id) {
     let badgeVal = "";
     if (sp.effect_type === "buff") {
       badgeVal = sp.buff_duration ? `${sp.buff_duration}s BUFF` : "BUFF";
+    } else if (sp.effect_type === "debuff") {
+      badgeVal = sp.buff_duration ? `${sp.buff_duration}s DEBUFF` : "DEBUFF";
     } else if (sp.effect_type === "healing") {
       badgeVal = `+${sp.healing_min || 1}–${sp.healing_max || 1} HP`;
     } else if (sp.effect_type === "regen") {
       badgeVal = sp.buff_duration ? `${sp.buff_duration}s REGEN` : "REGEN";
+    } else if (sp.school === "hazard") {
+      badgeVal = `${sp.min_damage === sp.max_damage ? sp.max_damage : `${sp.min_damage}–${sp.max_damage}`} DMG/s`;
     } else {
       badgeVal = `${sp.min_damage === sp.max_damage ? sp.max_damage : `${sp.min_damage}–${sp.max_damage}`} DMG`;
     }
-    equipRows.push(`
-      <div class="equip-item">
-        <div>
-          <div class="equip-name">✨ ${sp.name}</div>
-          <div class="equip-sub">Range ${sp.cast_range}u · ${sp.cooldown}s CD${sp.max_charges ? ` · ${sp.max_charges} charges` : ""}</div>
-        </div>
-        <span class="stat-val">${badgeVal}</span>
-      </div>`);
+    const knownSpell = allSpells.find((x) => x.id === sp.id || x.name === sp.name);
+    if (knownSpell) {
+      equipRows.push(`
+        <button type="button" class="equip-item clickable" data-spell-id="${knownSpell.id}" title="View ${knownSpell.name} in Spells">
+          <div>
+            <div class="equip-name">✨ ${sp.name}</div>
+            <div class="equip-sub">Range ${sp.cast_range}u · ${sp.cooldown}s CD${sp.max_charges ? ` · ${sp.max_charges} charges` : ""}</div>
+          </div>
+          <span class="stat-val">${badgeVal}</span>
+        </button>`);
+    } else {
+      equipRows.push(`
+        <div class="equip-item">
+          <div>
+            <div class="equip-name">✨ ${sp.name}</div>
+            <div class="equip-sub">Range ${sp.cast_range}u · ${sp.cooldown}s CD${sp.max_charges ? ` · ${sp.max_charges} charges` : ""}</div>
+          </div>
+          <span class="stat-val">${badgeVal}</span>
+        </div>`);
+    }
   }
   equipList.innerHTML = equipRows.join("");
+  equipList.querySelectorAll("button.equip-item[data-spell-id]").forEach((btn) => {
+    btn.addEventListener("click", () => selectSpell(btn.dataset.spellId));
+  });
   equipSec.classList.toggle("hidden", equipRows.length === 0);
 
   // Traits & Biomes (clickable if biome exists in Biomes tab!)
