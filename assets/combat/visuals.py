@@ -222,6 +222,7 @@ class CombatVisualManager:
         self._monster_visuals: dict[str, object] = {}
         self._restorative_auras: dict[str, list[Entity]] = {}
         self._restorative_aura_mode: dict[str, str] = {}
+        self._ward_ring_auras: dict[str, list[Entity]] = {}
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
         self._coin_visuals: dict[str, _CoinDropVisual] = {}
         self._popups: list[_DamagePopup] = []
@@ -249,6 +250,10 @@ class CombatVisualManager:
                 destroy(bar)
         self._restorative_auras.clear()
         self._restorative_aura_mode.clear()
+        for rings in self._ward_ring_auras.values():
+            for ring in rings:
+                destroy(ring)
+        self._ward_ring_auras.clear()
         self.clear_projectiles()
         self.clear_popups()
 
@@ -420,6 +425,10 @@ class CombatVisualManager:
                         for bar in aura_bars:
                             destroy(bar)
                     self._restorative_aura_mode.pop(mid, None)
+                    ward_rings = self._ward_ring_auras.pop(mid, None)
+                    if ward_rings is not None:
+                        for ring in ward_rings:
+                            destroy(ring)
 
         for m in monsters:
             if m.removed:
@@ -450,6 +459,7 @@ class CombatVisualManager:
                 self._monster_visuals[m.id] = builder(m, self.world_root, self.ui_root)
             self._monster_visuals[m.id].update(time_s, px, pz, show_ui=(show_ui and show_health_bars))
             self._sync_restorative_aura(m, time_s)
+            self._sync_ward_aura(m, time_s)
 
         # 1b. Sync active magical projectiles
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}
@@ -591,3 +601,50 @@ class CombatVisualManager:
             elif i % 2 == 1:
                 bar.rotation_x = 30.0 + time_s * 75.0
                 bar.rotation_z = 45.0 + time_s * 50.0
+
+    def _sync_ward_aura(self, m: Monster, time_s: float) -> None:
+        """Render 2 staggered deep-violet rising rings on monsters protected by Adept's Ward: Shadow."""
+        active = bool(m.alive and getattr(m, "is_shadow_warded", False))
+        rings = self._ward_ring_auras.get(m.id)
+        if not active:
+            if rings is not None:
+                for ring in rings:
+                    _set_enabled(ring, False)
+            return
+
+        if rings is None:
+            from ui.buff_bar_ui import _make_rising_ring_mesh
+
+            rings = [
+                Entity(
+                    parent=self.world_root,
+                    model=_make_rising_ring_mesh(),
+                    color=color.rgba32(98, 28, 168, 210),
+                    shader=unlit_shader,
+                    unlit=True,
+                    double_sided=True,
+                    enabled=False,
+                )
+                for _ in range(2)
+            ]
+            self._ward_ring_auras[m.id] = rings
+
+        for i, ring in enumerate(rings):
+            _set_enabled(ring, True)
+            p = (time_s * 0.56 + i * 0.5) % 1.0
+            ry = m.y + 0.08 + p * 1.72
+            rad_sc = 0.88 + 0.30 * p
+            if p < 0.14:
+                fade = p / 0.14
+            elif p > 0.66:
+                fade = max(0.0, (1.0 - p) / 0.34)
+            else:
+                fade = 1.0
+            alpha = int(round(218 * fade))
+            cr = int(98 + (168 - 98) * (0.45 * p))
+            cg = int(28 + (96 - 28) * (0.45 * p))
+            cb = int(168 + (224 - 168) * (0.45 * p))
+            ring.position = (m.x, ry, m.z)
+            ring.scale = (rad_sc, 1.0 - 0.35 * p, rad_sc)
+            ring.rotation_y = time_s * 48.0 + i * 90.0
+            ring.color = color.rgba32(cr, cg, cb, alpha)

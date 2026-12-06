@@ -7,6 +7,7 @@ To add a new monster:
 """
 from __future__ import annotations
 
+from assets.monsters.acolyte import Acolyte
 from assets.monsters.badger import Badger
 from assets.monsters.base import Aquatic, Beast, Critter, Humanoid, Monster, Undead
 from assets.monsters.bear import Bear
@@ -44,6 +45,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "zombie": Zombie,
     "mage": Mage,
     "undead_cleric": UndeadCleric,
+    "acolyte": Acolyte,
     "badger": Badger,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -107,6 +109,7 @@ __all__ = [
     "Zombie",
     "Mage",
     "UndeadCleric",
+    "Acolyte",
     "Badger",
     "Bear",
     "BrownBear",

@@ -843,8 +843,24 @@ class TombDungeon:
                             )
                         )
                 elif theme == "forsaken_chapel":
-                    # Intentionally left eerily unpopulated for now (no combat monsters)
-                    pass
+                    # Populated exclusively with hunched crimson-and-gold Acolytes!
+                    n_aco = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.55 else (1 if rng.random() < 0.85 else 0))
+                    for m_i in range(min(n_aco, len(spawn_slots))):
+                        mx, mz = spawn_slots[m_i]
+                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8):
+                            continue
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id="acolyte",
+                                monster_id=f"{theme}_r{rid:02d}_acolyte_{m_i}",
+                                x=round(mx, 2),
+                                z=round(mz, 2),
+                                y=0.0,
+                                temperament="aggressive",
+                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                seed=seed + rid * 43 + m_i,
+                            )
+                        )
                 else:
                     if archetype == "sun_sanctum":
                         n_mon = 2
