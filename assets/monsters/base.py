@@ -70,6 +70,7 @@ class Monster(ABC):
         self.regen_tick_hp: int = 0
         self.regen_tick_interval: float = 4.0
         self._regen_accum: float = 0.0
+        self.shadow_ward_timer: float = 0.0
 
         self._rng = random.Random(seed ^ hash(monster_id))
         self._wander_x: float = x
@@ -139,6 +140,16 @@ class Monster(ABC):
     def is_regenerating(self) -> bool:
         return self.regen_timer > 0.0
 
+    @property
+    def is_shadow_warded(self) -> bool:
+        return self.shadow_ward_timer > 0.0
+
+    def apply_shadow_ward(self, duration: float = 600.0) -> None:
+        """Apply Adept's Ward: Shadow (deep-violet rising rings) to this monster."""
+        if not self.alive:
+            return
+        self.shadow_ward_timer = max(self.shadow_ward_timer, float(duration))
+
     def apply_heal(self, amount: int, fx_duration: float = 1.6) -> int:
         """Restore HP (up to `max_hp`) and activate blue cast-time restoration bars."""
         if not self.alive:
@@ -187,6 +198,8 @@ class Monster(ABC):
             return 0
         if self.bless_timer > 0.0:
             self.bless_timer = max(0.0, self.bless_timer - dt)
+        if self.shadow_ward_timer > 0.0:
+            self.shadow_ward_timer = max(0.0, self.shadow_ward_timer - dt)
             if self.bless_timer <= 0.0:
                 self.bless_damage_bonus = 0
                 self.bless_speed_multiplier = 1.0

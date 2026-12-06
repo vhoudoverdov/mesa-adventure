@@ -1008,6 +1008,10 @@ class AdeptWardShadow(WardSpell):
         return (168, 96, 224)
 
     @property
+    def casters(self) -> tuple[str, ...]:
+        return ("acolyte",)
+
+    @property
     def description(self) -> str:
         return "Surrounds a player or monster with two rising deep-violet rings of warding energy that shield against Shadow for 10 minutes."
 

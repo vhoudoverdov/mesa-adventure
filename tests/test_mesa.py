@@ -3240,7 +3240,28 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(chapel.display_name, "Forsaken Chapel")
         self.assertEqual(len(chapel.rooms), 25)
         combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
-        self.assertEqual(len(combat_mobs), 0)
+        self.assertGreater(len(combat_mobs), 0)
+        self.assertTrue(all(m.species_id == "acolyte" for m in combat_mobs))
+
+        # 5. Acolyte Undead taxonomy, unarmed, 12x Adept's Magic Bolt & 4x Adept's Ward: Shadow
+        from assets.monsters import Acolyte, Undead
+
+        aco = combat_mobs[0]
+        self.assertIsInstance(aco, Acolyte)
+        self.assertIsInstance(aco, Undead)
+        self.assertIsNone(getattr(aco, "weapon", None))
+        self.assertEqual(aco.spell_slot.attack.id, "adept_magic_bolt")
+        self.assertEqual(aco.spell_slot.max_uses, 12)
+        self.assertEqual(aco.ward_spell.id, "adept_ward_shadow")
+        self.assertEqual(aco.ward_slot.max_uses, 4)
+        # Casting Adept's Ward: Shadow when engaged consumes 1 charge and applies shadow ward
+        aco.engaged = True
+        ward_casts = aco.try_cast_ward(0.05, [aco])
+        self.assertEqual(len(ward_casts), 1)
+        self.assertEqual(aco.ward_slot.uses_remaining, 3)
+        self.assertTrue(aco.is_shadow_warded)
+        # Acolytes do NOT spawn in the overworld
+        self.assertFalse(any(m.species_id == "acolyte" for m in self.world.monsters))
 
 
 if __name__ == "__main__":

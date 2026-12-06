@@ -525,7 +525,8 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
             "block_reduction": int(getattr(shield, "block_reduction", 0)),
         }
 
-    def _pack_monster_spell(sp_obj: Any) -> dict[str, Any]:
+    def _pack_monster_spell(sp_obj: Any, slot_obj: Any = None) -> dict[str, Any]:
+        charges = int(getattr(slot_obj, "max_uses", 0)) if slot_obj is not None else int(getattr(sp_obj, "max_charges", 0))
         return {
             "id": getattr(sp_obj, "id", ""),
             "name": getattr(sp_obj, "name", type(sp_obj).__name__),
@@ -534,7 +535,7 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
             "max_damage": int(getattr(sp_obj, "max_damage", 0)),
             "cast_range": round(float(getattr(sp_obj, "cast_range", 10.0)), 2),
             "cooldown": round(float(getattr(sp_obj, "cooldown", 1.5)), 2),
-            "max_charges": int(getattr(sp_obj, "max_charges", 0)),
+            "max_charges": charges,
             "buff_duration": round(float(getattr(sp_obj, "buff_duration", 0.0)), 1),
             "healing_min": int(getattr(sp_obj, "healing_min", 0)),
             "healing_max": int(getattr(sp_obj, "healing_max", 0)),
@@ -544,15 +545,22 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
     seen_spell_ids: set[str] = set()
     spell_slot = getattr(inst, "spell_slot", None)
     if spell_slot is not None and hasattr(spell_slot, "attack"):
-        packed = _pack_monster_spell(spell_slot.attack)
+        packed = _pack_monster_spell(spell_slot.attack, slot_obj=spell_slot)
         equipment["spell"] = packed
         monster_spells.append(packed)
         seen_spell_ids.add(packed["id"])
 
-    for extra_attr in ("buff_spell", "heal_spell", "bless_spell", "regen_spell"):
+    for extra_attr, slot_attr in (
+        ("buff_spell", "buff_slot"),
+        ("ward_spell", "ward_slot"),
+        ("heal_spell", None),
+        ("bless_spell", None),
+        ("regen_spell", None),
+    ):
         extra_sp = getattr(inst, extra_attr, None)
         if extra_sp is not None:
-            packed = _pack_monster_spell(extra_sp)
+            extra_slot = getattr(inst, slot_attr, None) if slot_attr else None
+            packed = _pack_monster_spell(extra_sp, slot_obj=extra_slot)
             if packed["id"] not in seen_spell_ids:
                 monster_spells.append(packed)
                 seen_spell_ids.add(packed["id"])
