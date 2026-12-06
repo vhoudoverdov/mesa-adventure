@@ -389,7 +389,7 @@ class AdeptMagicBolt(MagicBolt):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ogre_mage",)
+        return ("ogre_mage", "acolyte")
 
     @property
     def description(self) -> str:
@@ -1178,6 +1178,10 @@ class AdeptFervor(MagicAttack):
     @property
     def max_uses(self) -> int:
         return 10
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
 
     @property
     def buff_duration(self) -> float:

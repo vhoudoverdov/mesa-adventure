@@ -370,7 +370,7 @@ btnResetCam.addEventListener("click", () => {
 // Helpers
 // ---------------------------------------------------------------------------
 function familyClass(family) {
-  const known = new Set(["undead", "beast", "humanoid", "aquatic", "fiend", "destructible"]);
+  const known = new Set(["undead", "beast", "humanoid", "aquatic", "fiend", "critter", "destructible"]);
   return known.has(family) ? `fam-${family}` : "fam-generic";
 }
 
