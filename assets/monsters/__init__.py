@@ -38,6 +38,7 @@ from assets.monsters.ozone import Ozone
 from assets.monsters.penguin import Penguin
 from assets.monsters.pirate import Pirate
 from assets.monsters.red_salamander import RedSalamander
+from assets.monsters.sara import Sara
 from assets.monsters.seer import Seer
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.snake import Snake
@@ -87,6 +88,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "glow_moth": GlowMoth,
     "firefly": Firefly,
     "snake": Snake,
+    "sara": Sara,
     "loot_chest": LootChest,
 }
 
@@ -162,6 +164,7 @@ __all__ = [
     "GlowMoth",
     "Firefly",
     "Snake",
+    "Sara",
     "LootChest",
     "LootDropItem",
     "MONSTER_TYPES",

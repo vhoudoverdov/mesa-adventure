@@ -1799,6 +1799,28 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("waves back", wave_msg)
         self.assertGreaterEqual(len(replies), 1)
 
+        # 6. Unique tortoiseshell inn cat Sara (Monster -> Critter, cannot be KO'd, resides on 1F or 2F stair overlook)
+        from assets.monsters import Critter, Sara
+
+        self.assertIsInstance(tav.cat, Sara)
+        self.assertIsInstance(tav.cat, Critter)
+        self.assertEqual(tav.cat.family, "critter")
+        self.assertEqual(tav.cat.name, "Sara")
+        self.assertTrue(tav.cat.is_unique)
+        self.assertTrue(tav.cat.indoor_allowed)
+        self.assertIn(tav.cat.y, (FLOOR1_Y, FLOOR2_Y))
+        # Cannot be knocked out
+        dmg, killed = tav.cat.take_damage(999, 0.0, 0.0)
+        self.assertEqual(dmg, 0)
+        self.assertFalse(killed)
+        self.assertTrue(tav.cat.alive)
+        self.assertEqual(tav.cat.hp, tav.cat.max_hp)
+        # Across seeds, Sara appears on both 1F and 2F stair overlook, and never in the overworld
+        sara_floors = {TavernWorldData(seed=s).cat.y for s in range(16)}
+        self.assertIn(FLOOR1_Y, sara_floors)
+        self.assertIn(FLOOR2_Y, sara_floors)
+        self.assertFalse(any(m.species_id == "sara" for m in self.world.monsters))
+
     def test_enemy_health_bars_default_off_and_persists(self) -> None:
         prof = PlayerProfile()
         self.assertFalse(prof.show_enemy_health_bars)

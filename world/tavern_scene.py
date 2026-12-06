@@ -15,6 +15,7 @@ from panda3d.core import Point2, Point3
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
+from assets.monsters.visuals import SaraVisual
 from world.atmosphere import sample_sky_state
 from world.tavern_data import (
     CEIL_Y,
@@ -730,6 +731,7 @@ class TavernScene:
         self._build_dynamic_windows()
         self._build_hearth_fire()
         self._sync_npc_visuals()
+        self._cat_visual = SaraVisual(self.data.cat, self.root, self.ui_root)
 
     def _sync_npc_visuals(self) -> None:
         """Rebuild 3D NPC visuals whenever room occupancy changes (e.g. No Vacancy triggers or clears)."""
@@ -1560,3 +1562,5 @@ class TavernScene:
                 wv.update(time_s, time_of_day)
         for nv in self._npc_visuals:
             nv.update(time_s, show_ui=show_ui, player_floor=player_floor)
+        if self._cat_visual is not None:
+            self._cat_visual.update(time_s, 0.0, 0.0, show_ui=False)
