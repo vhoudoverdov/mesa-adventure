@@ -3241,13 +3241,22 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(chapel.rooms), 25)
         combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_mobs), 0)
-        self.assertTrue(all(m.species_id == "acolyte" for m in combat_mobs))
+        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp")
+        self.assertTrue(all(m.species_id in chapel_roster for m in combat_mobs))
+        # All 4 Forsaken Chapel species appear, and Brimstone Imps are solitary w.r.t. other imps (<= 1 per room)
+        present_species = {m.species_id for m in combat_mobs}
+        self.assertEqual(present_species, set(chapel_roster))
+        for r in chapel.rooms:
+            imp_count = sum(1 for m in r.monsters if m.species_id == "brimstone_imp")
+            self.assertLessEqual(imp_count, 1)
 
-        # 5. Acolyte Undead taxonomy, unarmed, 12x Adept's Magic Bolt & 4x Adept's Ward: Shadow
-        from assets.monsters import Acolyte, Undead
+        # 5. Acolyte, Hierophant, Censer-Bearer (Undead) & Brimstone Imp (Fiend) taxonomy, spells, and Fervor
+        from assets.monsters import Acolyte, BrimstoneImp, CenserBearer, Fiend, Hierophant, Undead
 
-        aco = combat_mobs[0]
-        self.assertIsInstance(aco, Acolyte)
+        aco = next(m for m in combat_mobs if isinstance(m, Acolyte))
+        hie = next(m for m in combat_mobs if isinstance(m, Hierophant))
+        cen = next(m for m in combat_mobs if isinstance(m, CenserBearer))
+        imp = next(m for m in combat_mobs if isinstance(m, BrimstoneImp))
         self.assertIsInstance(aco, Undead)
         self.assertIsNone(getattr(aco, "weapon", None))
         self.assertEqual(aco.spell_slot.attack.id, "adept_magic_bolt")
@@ -3260,8 +3269,48 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(ward_casts), 1)
         self.assertEqual(aco.ward_slot.uses_remaining, 3)
         self.assertTrue(aco.is_shadow_warded)
-        # Acolytes do NOT spawn in the overworld
-        self.assertFalse(any(m.species_id == "acolyte" for m in self.world.monsters))
+
+        # Hierophant: upright black-and-gold Undead, no offensive spells/weapons, 10x Adept's Fervor (others only!)
+        self.assertIsInstance(hie, Undead)
+        self.assertIsNone(getattr(hie, "weapon", None))
+        self.assertIsNone(getattr(hie, "spell_slot", None))
+        self.assertEqual(hie.attack_damage, 0)
+        self.assertEqual(hie.fervor_spell.id, "adept_fervor")
+        self.assertEqual(hie.fervor_slot.max_uses, 10)
+        # Alone in a room -> never casts Fervor on itself
+        self.assertEqual(hie.try_cast_fervor(0.05, [hie]), [])
+        self.assertFalse(hie.is_fervor_inspired)
+        self.assertEqual(hie.fervor_slot.uses_remaining, 10)
+        # With an Acolyte in the same room -> inspires the Acolyte for 60s and consumes 1 charge
+        aco.x, aco.z = hie.x + 2.0, hie.z
+        fervor_casts = hie.try_cast_fervor(0.05, [hie, aco])
+        self.assertEqual(len(fervor_casts), 1)
+        self.assertIs(fervor_casts[0][1], aco)
+        self.assertTrue(aco.is_fervor_inspired)
+        self.assertAlmostEqual(aco.fervor_timer, 60.0, places=1)
+        self.assertFalse(hie.is_fervor_inspired)
+        self.assertEqual(hie.fervor_slot.uses_remaining, 9)
+
+        # Censer-Bearer: hooded Undead melee bruiser wielding chained censer flail
+        self.assertIsInstance(cen, Undead)
+        self.assertEqual(cen.family, "undead")
+        self.assertEqual(cen.attack_damage, 3)
+        self.assertAlmostEqual(cen.attack_range, 2.65, places=2)
+
+        # Brimstone Imp: new Monster -> Fiend taxonomy, always aggressive, 10x Apprentice's Magic Bolt
+        self.assertIsInstance(imp, Fiend)
+        self.assertEqual(imp.family, "fiend")
+        self.assertEqual(imp.spell_slot.attack.id, "apprentice_magic_bolt")
+        self.assertEqual(imp.spell_slot.max_uses, 10)
+        imp_probe = BrimstoneImp("imp_probe", 0.0, 0.0, temperament="passive", seed=9)
+        self.assertEqual(imp_probe.temperament, "aggressive")
+        imp_probe.update_ai(0.05, 5.0, 0.0, self.world, player_alive=True)
+        fired = imp_probe.pop_projectiles()
+        self.assertEqual(len(fired), 1)
+        self.assertEqual(imp_probe.spell_slot.uses_remaining, 9)
+
+        # None of the 4 Forsaken Chapel denizens spawn in the overworld
+        self.assertFalse(any(m.species_id in chapel_roster for m in self.world.monsters))
 
 
 if __name__ == "__main__":

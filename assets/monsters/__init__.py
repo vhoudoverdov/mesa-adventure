@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from assets.monsters.acolyte import Acolyte
 from assets.monsters.badger import Badger
-from assets.monsters.base import Aquatic, Beast, Critter, Humanoid, Monster, Undead
+from assets.monsters.base import Aquatic, Beast, Critter, Fiend, Humanoid, Monster, Undead
 from assets.monsters.bear import Bear
+from assets.monsters.brimstone_imp import BrimstoneImp
 from assets.monsters.brown_bear import BrownBear
 from assets.monsters.butterfly import Butterfly
+from assets.monsters.censer_bearer import CenserBearer
 from assets.monsters.crab import Crab
 from assets.monsters.crownwatch_guard import CrownwatchGuard
 from assets.monsters.dwarven_miner import DwarvenMiner
@@ -21,6 +23,7 @@ from assets.monsters.forestman import Forestman
 from assets.monsters.frog import Frog
 from assets.monsters.glow_moth import GlowMoth
 from assets.monsters.goblin import Goblin
+from assets.monsters.hierophant import Hierophant
 from assets.monsters.horse import BrownHorse, Horse
 from assets.monsters.lizard import Lizard
 from assets.monsters.loot_chest import LootChest, LootDropItem
@@ -46,6 +49,9 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "mage": Mage,
     "undead_cleric": UndeadCleric,
     "acolyte": Acolyte,
+    "hierophant": Hierophant,
+    "censer_bearer": CenserBearer,
+    "brimstone_imp": BrimstoneImp,
     "badger": Badger,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -103,6 +109,7 @@ __all__ = [
     "Undead",
     "Beast",
     "Humanoid",
+    "Fiend",
     "Aquatic",
     "Critter",
     "Skeleton",
@@ -110,6 +117,9 @@ __all__ = [
     "Mage",
     "UndeadCleric",
     "Acolyte",
+    "Hierophant",
+    "CenserBearer",
+    "BrimstoneImp",
     "Badger",
     "Bear",
     "BrownBear",

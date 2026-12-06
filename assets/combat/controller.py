@@ -333,6 +333,19 @@ class CombatController:
                             message=f"{m.name} cast Strength Buff on {ally.name} — ENRAGED!",
                         )
                     )
+            if hasattr(m, "try_cast_fervor") and m.alive:
+                fervor_casts = m.try_cast_fervor(dt, monsters)
+                for sp, ally in fervor_casts:
+                    events.append(
+                        CombatEvent(
+                            kind="buff",
+                            x=ally.x,
+                            y=ally.y + 2.35,
+                            z=ally.z,
+                            target_name=ally.name,
+                            message=f"{m.name} cast {sp.name} on {ally.name} — INSPIRED!",
+                        )
+                    )
             if hasattr(m, "try_cast_ward") and m.alive:
                 ward_casts = m.try_cast_ward(dt, monsters)
                 for sp, ally in ward_casts:

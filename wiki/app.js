@@ -270,6 +270,12 @@ function animate() {
       obj.position.y = Math.sin(t * 3.2) * 0.14;
       const pulse = 0.94 + 0.10 * Math.sin(t * 6.5);
       obj.scale.set(pulse, 1.0 + 0.12 * Math.sin(t * 5.0), pulse);
+    } else if (fx === "overhead_cross") {
+      const [bx, by, bz] = obj.userData.basePos || [0, 2.28, 0];
+      obj.position.set(bx, by + Math.sin(t * 3.4) * 0.08, bz);
+      obj.rotation.y = t * 1.25;
+      const pulse = 0.96 + 0.08 * Math.sin(t * 6.0);
+      obj.scale.setScalar(pulse);
     } else if (fx === "rising_ring") {
       const phase = obj.userData?.phase || 0;
       const p = (t * 0.56 + phase) % 1.0;
@@ -330,7 +336,7 @@ btnResetCam.addEventListener("click", () => {
 // Helpers
 // ---------------------------------------------------------------------------
 function familyClass(family) {
-  const known = new Set(["undead", "beast", "humanoid", "aquatic", "destructible"]);
+  const known = new Set(["undead", "beast", "humanoid", "aquatic", "fiend", "destructible"]);
   return known.has(family) ? `fam-${family}` : "fam-generic";
 }
 

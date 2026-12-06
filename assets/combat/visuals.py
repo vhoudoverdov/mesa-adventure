@@ -223,6 +223,7 @@ class CombatVisualManager:
         self._restorative_auras: dict[str, list[Entity]] = {}
         self._restorative_aura_mode: dict[str, str] = {}
         self._ward_ring_auras: dict[str, list[Entity]] = {}
+        self._fervor_cross_auras: dict[str, Entity] = {}
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
         self._coin_visuals: dict[str, _CoinDropVisual] = {}
         self._popups: list[_DamagePopup] = []
@@ -254,6 +255,9 @@ class CombatVisualManager:
             for ring in rings:
                 destroy(ring)
         self._ward_ring_auras.clear()
+        for cross in self._fervor_cross_auras.values():
+            destroy(cross)
+        self._fervor_cross_auras.clear()
         self.clear_projectiles()
         self.clear_popups()
 
@@ -429,6 +433,9 @@ class CombatVisualManager:
                     if ward_rings is not None:
                         for ring in ward_rings:
                             destroy(ring)
+                    fervor_cross = self._fervor_cross_auras.pop(mid, None)
+                    if fervor_cross is not None:
+                        destroy(fervor_cross)
 
         for m in monsters:
             if m.removed:
@@ -460,6 +467,7 @@ class CombatVisualManager:
             self._monster_visuals[m.id].update(time_s, px, pz, show_ui=(show_ui and show_health_bars))
             self._sync_restorative_aura(m, time_s)
             self._sync_ward_aura(m, time_s)
+            self._sync_fervor_aura(m, time_s)
 
         # 1b. Sync active magical projectiles
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}
@@ -648,3 +656,41 @@ class CombatVisualManager:
             ring.scale = (rad_sc, 1.0 - 0.35 * p, rad_sc)
             ring.rotation_y = time_s * 48.0 + i * 90.0
             ring.color = color.rgba32(cr, cg, cb, alpha)
+
+    def _sync_fervor_aura(self, m: Monster, time_s: float) -> None:
+        """Render a glowing crimson-red cross hovering above the head of a monster inspired by Adept's Fervor."""
+        active = bool(m.alive and getattr(m, "is_fervor_inspired", False))
+        cross = self._fervor_cross_auras.get(m.id)
+        if not active:
+            if cross is not None:
+                _set_enabled(cross, False)
+            return
+
+        if cross is None:
+            cross = Entity(parent=self.world_root, enabled=False)
+            Entity(
+                parent=cross,
+                model="cube",
+                position=(0.0, 0.0, 0.0),
+                scale=(0.11, 0.52, 0.11),
+                color=color.rgb32(232, 38, 44),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            Entity(
+                parent=cross,
+                model="cube",
+                position=(0.0, 0.08, 0.0),
+                scale=(0.38, 0.11, 0.11),
+                color=color.rgb32(232, 38, 44),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._fervor_cross_auras[m.id] = cross
+
+        _set_enabled(cross, True)
+        bob = math.sin(time_s * 3.4) * 0.08
+        pulse = 0.96 + 0.08 * math.sin(time_s * 6.0)
+        cross.position = (m.x, m.y + 2.38 + bob, m.z)
+        cross.rotation_y = time_s * 72.0
+        cross.scale = (pulse, pulse, pulse)
