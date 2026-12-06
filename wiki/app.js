@@ -130,6 +130,7 @@ function buildThreeNode(node) {
   if (node.fx) {
     group.userData.fx = node.fx;
     group.userData.basePos = [px, py, pz];
+    group.userData.phase = node.phase || 0;
   }
   // Ursina applies rotation in Y-X-Z (heading, pitch, roll) order
   group.rotation.order = "YXZ";
@@ -270,11 +271,12 @@ function animate() {
       const pulse = 0.94 + 0.10 * Math.sin(t * 6.5);
       obj.scale.set(pulse, 1.0 + 0.12 * Math.sin(t * 5.0), pulse);
     } else if (fx === "rising_ring") {
-      const p = (t * 0.56) % 1.0;
+      const phase = obj.userData?.phase || 0;
+      const p = (t * 0.56 + phase) % 1.0;
       obj.position.y = 0.08 + p * 1.78;
       const sc = 0.88 + 0.32 * p;
       obj.scale.set(sc, 1.0 - 0.35 * p, sc);
-      obj.rotation.y = t * 0.85;
+      obj.rotation.y = t * 0.85 + phase * Math.PI;
       let fade = 1.0;
       if (p < 0.14) fade = p / 0.14;
       else if (p > 0.66) fade = Math.max(0.0, (1.0 - p) / 0.34);

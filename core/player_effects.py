@@ -26,6 +26,7 @@ class ActiveSpellEffect:
     core_rgb: tuple[int, int, int] = (226, 246, 255)
     icon_style: str = "blue_cross"  # "blue_cross" | "green_cross" | "red_orb"
     aura_style: str = ""            # "" (auto) | "bless" | "regen" | "heal" | "enrage" | "rising_rings"
+    aura_ring_count: int = 1        # Number of staggered rising circles when aura_style == "rising_rings"
     caster_name: str = ""
 
     @property
@@ -82,6 +83,7 @@ class PlayerEffectManager:
             core_rgb=spell.core_rgb,
             icon_style=_icon_style_for_spell(spell),
             aura_style=str(getattr(spell, "aura_style", "")),
+            aura_ring_count=max(1, int(getattr(spell, "aura_ring_count", 1))),
             caster_name=caster_name,
         )
         self.active[spell.id] = eff
