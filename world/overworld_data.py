@@ -50,6 +50,8 @@ HOLLOW_CENTER = (122.0, -104.0)
 CALDERA_CENTER = (-164.0, -158.0)
 DARK_FOREST_CENTER = (-64.0, 194.0)
 FORTRESS_EXTERIOR_CENTER = DARK_FOREST_CENTER
+CHAPEL_EXTERIOR_CENTER = (DARK_FOREST_CENTER[0] - 72.0, DARK_FOREST_CENTER[1] - 12.0)
+CHAPEL_RETURN_SPAWN = (CHAPEL_EXTERIOR_CENTER[0] + 5.6, CHAPEL_EXTERIOR_CENTER[1], 90.0)
 CROWNWATCH_CENTER = (128.0, 194.0)
 LIBRARY_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1] + 15.5)
 TEMPLE_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0] - 9.2, CROWNWATCH_CENTER[1] + 0.5)
@@ -795,6 +797,10 @@ class WorldData:
         dw_fy = float(sample_terrain_height(dw_x - 3.4, dw_z - 2.2))
         self.campfires.append((dw_x - 3.4, dw_fy, dw_z - 2.2))
         self.colliders.append(CircleCollider(dw_x - 3.4, dw_z - 2.2, 0.55))
+        # Forsaken Chapel (far West Dark Forest — desecrated limestone cathedral-tomb!)
+        ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(ch_x - 0.6, ch_z, 2.85))
+        self.landmarks.append(Landmark("dark_forest_chapel", "Forsaken Chapel", "dark_forest", ch_x + 2.2, ch_z, 5.5, kind="tomb"))
 
         # 3k. CROWNWATCH VILLAGE (Far NE: medieval half-timbered border town with red & blue pennants!)
         cw_x, cw_z = CROWNWATCH_CENTER
@@ -1134,6 +1140,11 @@ class WorldData:
     def fortress_exit_pos(self) -> tuple[float, float, float]:
         fx, fz = FORTRESS_EXTERIOR_CENTER
         return fx, fz - 5.2, 180.0
+
+    def is_near_chapel_entrance(self, px: float, pz: float, radius: float = 4.0) -> bool:
+        ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
+        dx, dz = px - (ch_x + 2.8), pz - ch_z
+        return (dx * dx + dz * dz) <= (radius * radius)
 
     def _rebuild_collider_grid(self) -> None:
         grid: dict[tuple[int, int], list[CircleCollider]] = {}

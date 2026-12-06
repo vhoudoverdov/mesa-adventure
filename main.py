@@ -62,6 +62,7 @@ from world.tavern_darts_visuals import TavernDartsVisuals
 from world.overworld_data import (
     BIOME_DISPLAY_NAMES,
     CAVERNS_RETURN_SPAWN,
+    CHAPEL_RETURN_SPAWN,
     FAST_TRAVEL_SPOTS,
     GROTTO_RETURN_SPAWN,
     KEEP_RETURN_SPAWN,
@@ -174,6 +175,11 @@ class MesaUrsinaApp:
             num_rooms=25,
             seed=(base_seed + 5000) if base_seed is not None else None,
             theme="sporecap_sanctum",
+        )
+        self.chapel_dungeon = TombDungeon.generate(
+            num_rooms=25,
+            seed=(base_seed + 6000) if base_seed is not None else None,
+            theme="forsaken_chapel",
         )
         self.tomb_dungeon = self.sun_tomb_dungeon
         self.active_dungeon_theme: str = "sun_tomb"
@@ -602,6 +608,8 @@ class MesaUrsinaApp:
             target_dungeon = self.grotto_dungeon
         elif theme == "sporecap_sanctum":
             target_dungeon = self.sanctum_dungeon
+        elif theme == "forsaken_chapel":
+            target_dungeon = self.chapel_dungeon
         else:
             target_dungeon = self.sun_tomb_dungeon
         if self.tomb_dungeon is not target_dungeon:
@@ -623,6 +631,7 @@ class MesaUrsinaApp:
             "shattered_keep": "badlands_keep",
             "smugglers_grotto": "coast_grotto",
             "sporecap_sanctum": "hollow_sanctum",
+            "forsaken_chapel": "dark_forest_chapel",
         }.get(theme, "sun_tomb")
         if lm_key not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(lm_key)
@@ -683,11 +692,15 @@ class MesaUrsinaApp:
         elif self.active_dungeon_theme == "sporecap_sanctum":
             rx, rz, rf = SANCTUM_RETURN_SPAWN
             dest_label = "Mushroom Hollow"
+        elif self.active_dungeon_theme == "forsaken_chapel":
+            rx, rz, rf = CHAPEL_RETURN_SPAWN
+            dest_label = "Dark Forest"
         else:
             rx, rz, rf = TOMB_RETURN_SPAWN
             dest_label = "Red-Rock Mesa"
         self.player.teleport(rx, rz, rf)
-        self.cam_rig.snap_to(self.player, yaw_deg=rf)
+        cam_yaw = rf if (self.cam_rig.mode == "first_person" or self.active_dungeon_theme != "forsaken_chapel") else -35.0
+        self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
         self.set_toast(f"Emerged into {dest_label}", 2.6)
 
     def enter_interior(self, zone_id: str) -> None:

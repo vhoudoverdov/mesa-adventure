@@ -86,6 +86,59 @@ _SANCTUM_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple
     ((48, 52, 72),  (72, 78, 106),  (102, 108, 138)),  # deep hollow indigo
 )
 
+# Forsaken Chapel palettes: pale Crownwatch white-limestone aesthetic muted by creeping shadow
+_CHAPEL_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((134, 138, 152), (188, 192, 204), (218, 220, 228)),  # weathered pale limestone
+    ((124, 128, 144), (178, 182, 196), (210, 212, 222)),  # ash-dusted marble
+    ((130, 134, 146), (184, 188, 198), (216, 218, 226)),  # moonlit nave stone
+    ((120, 126, 142), (174, 180, 194), (206, 210, 222)),  # cold slate-white cloister
+)
+
+_CHAPEL_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Forsaken Narthex",),
+    "sun_sanctum": ("Desecrated High Altar",),
+    "pillared_hall": (
+        "Shattered Nave",
+        "Cloister of Fallen Candles",
+        "Aisle of Cracked Glass",
+        "Silent Choir Gallery",
+        "Ashen Colonnade",
+        "Shadowed Transept",
+    ),
+    "sunken_mosaic": (
+        "Frayed Sanctuary Crossing",
+        "Stained-Glass Rotunda",
+        "Tarnished Reliquary Court",
+        "Worn Marble Choir",
+        "Broken Censer Floor",
+        "Dimmed Rose Crossing",
+    ),
+    "obelisk_chamber": (
+        "Cracked Bell-Spire Base",
+        "Tilted Lectern Hall",
+        "Shadowed Font Chamber",
+        "Pillar of Cold Wax",
+        "Silent Vestry Crossing",
+        "Hushed Apse",
+    ),
+    "catacomb_vault": (
+        "Abandoned Vestry",
+        "Forgotten Candle Vault",
+        "Dusted Hymn Archive",
+        "Quiet Ossuary Alcove",
+        "Crumbling Sacristy",
+        "Sealed Reliquary",
+    ),
+    "oasis_grotto": (
+        "Cracked Baptismal Basin",
+        "Still Rainwater Cloister",
+        "Flooded Nave Cistern",
+        "Weeping Limestone Font",
+        "Cold Sanctuary Pool",
+        "Sunken Courtyard Font",
+    ),
+}
+
 _ARCHETYPES: tuple[str, ...] = (
     "pillared_hall",
     "sunken_mosaic",
@@ -468,6 +521,8 @@ class TombDungeon:
             return "Smuggler's Grotto"
         if self.theme == "sporecap_sanctum":
             return "Sporecap Sanctum"
+        if self.theme == "forsaken_chapel":
+            return "Forsaken Chapel"
         return "Sunken Sun Tomb"
 
     def obtain_compass(self) -> bool:
@@ -634,6 +689,10 @@ class TombDungeon:
             elif theme == "sporecap_sanctum":
                 title_table = _SANCTUM_TITLE_PARTS
                 palette_table = _SANCTUM_PALETTES
+            elif theme == "forsaken_chapel":
+                title_table = _CHAPEL_TITLE_PARTS
+                palette_table = _CHAPEL_PALETTES
+                cy = max(cy, 7.6)
             else:
                 title_table = _TITLE_PARTS
                 palette_table = _TOMB_PALETTES
@@ -783,6 +842,9 @@ class TombDungeon:
                                 seed=seed + rid * 41 + m_i,
                             )
                         )
+                elif theme == "forsaken_chapel":
+                    # Intentionally left eerily unpopulated for now (no combat monsters)
+                    pass
                 else:
                     if archetype == "sun_sanctum":
                         n_mon = 2

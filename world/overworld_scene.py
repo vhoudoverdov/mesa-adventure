@@ -20,6 +20,7 @@ from world.overworld_data import (
     ALPINE_CENTER,
     BADLANDS_CENTER,
     CALDERA_CENTER,
+    CHAPEL_EXTERIOR_CENTER,
     CROWNWATCH_CENTER,
     DARK_FOREST_CENTER,
     COAST_CENTER,
@@ -2135,15 +2136,16 @@ class WorldScene:
         self._box((0.2, 4.55, 0.88), (5.4, 0.16, 0.12), bark_d, parent=piv)
         self._box((0.2, 4.55, 2.12), (5.4, 0.16, 0.12), bark_d, parent=piv)
 
-        # Bolstered Enterable Hollow-Tree Fortress Gateway centered beneath the bridge!
-        self._box((0.1, 1.85, 1.45), (3.4, 3.1, 2.2), bark_d, parent=piv)
-        self._box((0.1, 1.72, 0.32), (2.45, 2.75, 0.36), stone, parent=piv)
-        self._box((0.1, 3.18, 0.28), (2.85, 0.36, 0.56), roof_blue, rot_x=18, parent=piv)
-        self._box((0.1, 1.48, 0.22), (1.56, 2.16, 0.16), (62, 36, 20), parent=piv)
-        # Iron hinges & brass ring handle on the heavy oak entrance door
+        # Bolstered Enterable Hollow-Tree Fortress Gateway centered beneath the bridge (clean Z separation, zero z-fighting)
+        self._box((0.1, 1.85, 1.50), (3.4, 3.1, 2.10), bark_d, parent=piv)
+        self._box((0.1, 1.72, 0.42), (2.45, 2.75, 0.36), stone, parent=piv)
+        self._box((0.1, 3.18, 0.34), (2.85, 0.36, 0.62), roof_blue, rot_x=18, parent=piv)
+        # Solid opaque dark-oak entrance door proud of the stone surround (front face z = 0.10 vs stone front z = 0.24)
+        self._box((0.1, 1.48, 0.18), (1.56, 2.16, 0.16), (48, 28, 16), parent=piv)
+        # Iron hinges & brass ring handle cleanly in front of the oak door
         for hy in (1.02, 1.98):
-            self._box((0.1, hy, 0.12), (1.42, 0.10, 0.06), black_iron, parent=piv)
-        self._box((0.52, 1.46, 0.10), (0.14, 0.14, 0.08), (224, 186, 68), parent=piv)
+            self._box((0.1, hy, 0.07), (1.42, 0.10, 0.06), black_iron, parent=piv)
+        self._box((0.52, 1.46, 0.05), (0.14, 0.14, 0.06), (224, 186, 68), parent=piv)
         # Forestmen Archery Target Butt (straw bale + red/white/gold bullseye) & stacked barrels
         self._box((6.2, 0.95, -0.4), (0.18, 1.35, 0.18), bark_d, rot_x=-14, parent=piv)
         self._box((6.2, 1.32, -0.62), (1.08, 1.08, 0.28), (212, 182, 108), parent=piv)
@@ -2224,12 +2226,17 @@ class WorldScene:
         self._box((0.46, 3.78, -1.42), (0.92, 0.30, 0.08), flag_red, parent=wpiv)
         self._box((0.0, 1.95, 1.75), (0.26, 0.30, 0.26), torch_glow, parent=wpiv_u, emissive=True)
 
+        # --- Landmark 4: Forsaken Chapel (far West Dark Forest — desecrated Crownwatch-style church-tomb) ---
+        ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
+        self._add_forsaken_chapel_exterior(ch_x, ch_z)
+
         # --- Thick Chocolate-Brown Medieval Trees across the rectangular Dark Forest ---
         clear_zones = (
             (df_x, df_z, 10.5),
             (df_x, df_z - 11.5, 5.5),
             (dh_x, dh_z, 8.0),
             (dw_x, dw_z, 8.0),
+            (ch_x, ch_z, 10.0),
         )
         for _ in range(58):
             tx_f = df_x + float(rng.uniform(-92.0, 92.0))
@@ -2418,6 +2425,105 @@ class WorldScene:
         self._box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_blue_dark, parent=piv)
         self._box((0.20, 7.66, 0.0), (0.12, 0.78, 0.12), gold, parent=piv)
         self._box((0.20, 7.76, 0.0), (0.12, 0.12, 0.52), gold, parent=piv)
+
+    def _add_forsaken_chapel_exterior(self, cx: float, cz: float) -> None:
+        """Build the Forsaken Chapel in Dark Forest: Crownwatch Temple's white-limestone silhouette touched by dark forces."""
+        cy = float(sample_terrain_height(cx, cz))
+        piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz))
+        piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz))
+
+        limestone = (196, 198, 206)
+        limestone_light = (218, 220, 228)
+        stone_trim = (132, 136, 148)
+        stone_base = (96, 100, 112)
+        soot_crack = (42, 40, 48)
+        dark_vine = (34, 62, 38)
+        roof_slate = (36, 56, 104)
+        roof_dark = (26, 38, 74)
+        tarnished_gold = (176, 148, 66)
+        oak_door = (58, 38, 28)
+        lead = (22, 24, 32)
+        shattered_void = (14, 14, 22)
+        sg_sapphire = (42, 92, 192)
+        sg_violet = (128, 56, 196)
+        sg_ruby = (172, 42, 62)
+        sg_amber = (198, 134, 48)
+        dim_candle = (214, 178, 126)
+
+        # 1. Weathered limestone plinth & cracked East-facing steps
+        self._box((0.0, 0.12, 0.0), (5.8, 0.56, 5.4), stone_base, parent=piv)
+        self._box((0.0, 0.44, 0.0), (5.4, 0.14, 5.0), stone_trim, parent=piv)
+        self._box((3.05, 0.22, 0.0), (0.72, 0.32, 3.0), stone_trim, parent=piv)
+        self._box((3.52, 0.08, 0.0), (0.48, 0.18, 3.2), limestone, parent=piv)
+        # Dark creeping vines & scorch marks along foundation
+        self._box((-1.8, 0.72, 2.34), (1.35, 0.78, 0.12), dark_vine, parent=piv)
+        self._box((1.2, 0.62, -2.34), (1.15, 0.66, 0.12), dark_vine, parent=piv)
+        self._box((0.4, 1.55, 2.28), (0.14, 1.45, 0.08), soot_crack, rot_z=14, parent=piv)
+
+        # 2. Pale limestone nave + corner pilasters
+        self._box((-0.30, 1.95, 0.0), (4.2, 2.95, 4.5), limestone, parent=piv)
+        for px in (-2.38, 1.78):
+            for pz in (-2.22, 2.22):
+                self._box((px, 1.95, pz), (0.34, 3.05, 0.34), limestone_light, parent=piv)
+        self._box((0.25, 3.46, 0.0), (5.55, 0.24, 4.95), stone_trim, parent=piv)
+
+        # 3. East Colonnade Portico (one column cracked/chipped)
+        for idx_c, pz in enumerate((-1.95, -0.78, 0.78, 1.95)):
+            self._box((2.58, 0.60, pz), (0.44, 0.22, 0.44), stone_trim, parent=piv)
+            col_h = 2.15 if idx_c == 0 else 2.58
+            self._box((2.58, 0.68 + col_h * 0.5, pz), (0.28, col_h, 0.28), limestone_light, parent=piv)
+            if idx_c != 0:
+                self._box((2.58, 3.30, pz), (0.46, 0.20, 0.46), stone_trim, parent=piv)
+
+        # Heavy ajar sanctuary doors + one flickering lantern & one toppled/extinguished lantern on the steps
+        self._box((1.84, 1.52, 0.0), (0.18, 2.18, 1.56), stone_trim, parent=piv)
+        self._box((1.88, 1.48, -0.34), (0.14, 2.02, 0.62), oak_door, parent=piv)
+        self._box((1.88, 1.48, 0.34), (0.14, 2.02, 0.62), oak_door, rot_y=18, parent=piv)
+        self._box((2.04, 2.18, 1.18), (0.22, 0.30, 0.22), dim_candle, parent=piv_u, emissive=True)
+        # Knocked-down lantern lying on the south steps
+        self._box((3.22, 0.36, -1.16), (0.30, 0.20, 0.22), soot_crack, rot_y=28, rot_z=78, parent=piv)
+
+        # 4. Cracked exterior stained-glass lancets (half intact, half shattered dark voids!)
+        cracked_grid = [
+            [sg_sapphire, shattered_void, sg_violet],
+            [shattered_void, sg_amber, sg_sapphire],
+            [sg_ruby, shattered_void, shattered_void],
+            [sg_violet, sg_ruby, sg_sapphire],
+        ]
+        for side_z in (-2.28, 2.28):
+            out_s = -1.0 if side_z < 0 else 1.0
+            for wx in (-1.35, 0.45):
+                self._box((wx, 2.02, side_z), (0.92, 1.52, 0.12), stone_trim, parent=piv)
+                self._box((wx, 2.02, side_z + out_s * 0.04), (0.72, 1.32, 0.07), lead, parent=piv)
+                for r_i, row in enumerate(cracked_grid):
+                    py = 2.02 + 0.46 - r_i * 0.31
+                    for c_i, rgb in enumerate(row):
+                        px_l = wx - 0.21 + c_i * 0.21
+                        if rgb == shattered_void:
+                            self._box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), shattered_void, parent=piv)
+                        else:
+                            self._box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), rgb, parent=piv_u, emissive=True)
+
+        # 5. Darkened slate gable roof + leaning spire & tilted tarnished cross
+        roof_tiers = [
+            (3.74, 5.9, 0.36, 5.3, roof_dark),
+            (4.08, 5.8, 0.36, 4.3, roof_slate),
+            (4.42, 5.7, 0.36, 3.2, roof_dark),
+            (4.76, 5.6, 0.34, 2.1, roof_slate),
+            (5.06, 5.5, 0.30, 1.0, roof_dark),
+        ]
+        for ry, rx, rh, rz, rcol in roof_tiers:
+            self._box((0.20, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
+        self._box((2.82, 4.02, 0.0), (0.20, 0.72, 3.6), limestone_light, parent=piv)
+        self._box((2.82, 4.54, 0.0), (0.20, 0.56, 2.0), limestone_light, parent=piv)
+        # Bell-spire + leaning tarnished cross
+        self._box((0.20, 5.72, 0.0), (1.15, 1.15, 1.15), limestone_light, parent=piv)
+        self._box((0.20, 5.72, 0.0), (1.20, 0.54, 0.54), lead, parent=piv)
+        self._box((0.20, 5.72, 0.0), (0.54, 0.54, 1.20), lead, parent=piv)
+        self._box((0.20, 6.52, 0.0), (0.86, 0.58, 0.86), roof_slate, parent=piv)
+        self._box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_dark, parent=piv)
+        self._box((0.26, 7.62, 0.0), (0.12, 0.78, 0.12), tarnished_gold, rot_z=-20, parent=piv)
+        self._box((0.30, 7.72, 0.0), (0.12, 0.12, 0.52), tarnished_gold, rot_z=-20, parent=piv)
 
     def _add_medieval_townhouse(
         self,

@@ -123,6 +123,7 @@ class TombScene:
         is_keep = spec.theme == "shattered_keep"
         is_grotto = spec.theme == "smugglers_grotto"
         is_sanctum = spec.theme == "sporecap_sanctum"
+        is_chapel = spec.theme == "forsaken_chapel"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
             min(255, sand_warm[0] + (14 if is_keep else (18 if is_vault else (16 if is_cavern else 24)))),
@@ -155,12 +156,16 @@ class TombScene:
 
         # 1. Floor slab + tiled decking (cracked flagstones for Keep, steel-basalt for Vault, slate for Caverns, sandstone for Tomb)
         floor_base = (
-            (40, 38, 38)
-            if is_keep
+            (58, 60, 72)
+            if is_chapel
             else (
-                (44, 62, 66)
-                if is_grotto
-                else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+                (40, 38, 38)
+                if is_keep
+                else (
+                    (44, 62, 66)
+                    if is_grotto
+                    else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+                )
             )
         )
         self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
@@ -171,8 +176,8 @@ class TombScene:
                 fx, fz = ix * 2.1, iz * 2.1
                 if spec.center_feature == "oasis_pool" and fx * fx + fz * fz < 2.2 * 2.2:
                     continue
-                if is_keep and (ix * 7 + iz * 11 + spec.room_id) % 9 == 0:
-                    # Missing/cracked castle flagstone revealing dark broken subfloor!
+                if (is_keep or is_chapel) and (ix * 7 + iz * 11 + spec.room_id) % 9 == 0:
+                    # Missing/cracked flagstone revealing dark broken subfloor!
                     continue
                 tcol = sand_mid if (ix + iz) % 2 == 0 else (
                     max(20, sand_mid[0] - 16),
@@ -184,6 +189,8 @@ class TombScene:
             # Recessed glowing cyan power conduits inlaid along the cardinal floor walkways
             self._box(unlit_b, (0.0, 0.035, 0.0), (0.16, 0.02, hz * 1.85), (46, 186, 204), emissive=True)
             self._box(unlit_b, (0.0, 0.035, 0.0), (hx * 1.85, 0.02, 0.16), (46, 186, 204), emissive=True)
+        elif is_chapel:
+            self._build_chapel_details(spec, lit_b, unlit_b)
 
         # 2. Four perimeter walls with carved doorways ONLY for active exits in `spec.doors`
         wall_h = cy + 0.6
@@ -451,12 +458,108 @@ class TombScene:
                 self._box(self._idol_entity, (-0.36, 0.34, 0.0), (0.14, 0.34, 0.20), (246, 206, 78))
                 self._box(self._idol_entity, (0.36, 0.28, 0.0), (0.14, 0.22, 0.20), (196, 148, 44))  # chipped crown tine
                 self._box(self._idol_entity, (0.0, 0.14, 0.48), (0.22, 0.22, 0.10), (236, 46, 48), emissive=True)
+            elif spec.theme == "forsaken_chapel":
+                # Cracked, shadow-touched sanctuary cross hovering over the desecrated marble altar
+                self._box(self._idol_entity, (0.0, 0.24, 0.0), (0.24, 1.35, 0.24), (218, 222, 234), rot=(0, 0, -10))
+                self._box(self._idol_entity, (0.04, 0.50, 0.0), (0.92, 0.22, 0.24), (218, 222, 234), rot=(0, 0, -10))
+                self._box(self._idol_entity, (0.0, 0.24, 0.0), (0.34, 0.34, 0.34), (146, 76, 228), rot=(45, 45, 0), emissive=True)
             else:
                 self._box(self._idol_entity, (0.0, 0.0, 0.0), (0.58, 0.76, 0.48), (248, 198, 56))
                 self._box(self._idol_entity, (0.0, 0.52, 0.0), (0.48, 0.46, 0.44), (255, 232, 118))
                 self._box(self._idol_entity, (0.0, 0.82, 0.0), (0.82, 0.18, 0.18), (255, 232, 118), emissive=True)
                 self._box(self._idol_entity, (-0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
                 self._box(self._idol_entity, (0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
+
+    def _build_chapel_details(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build Crownwatch-church aesthetics touched by dark forces: frayed rugs, cracked stained glass & toppled candles."""
+        hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
+        rid = spec.room_id
+        rug_blue = (38, 62, 126)
+        rug_trim = (176, 146, 68)
+        soot = (34, 32, 42)
+        lead = (24, 26, 34)
+        void_dark = (14, 14, 22)
+        stone_trim = (156, 160, 174)
+        brass = (158, 130, 64)
+        wax = (232, 224, 204)
+        candle_flame = (255, 206, 112)
+        pew_oak = (84, 54, 34)
+        glass_palette = (
+            (46, 108, 212),   # sapphire
+            (138, 62, 206),   # shadow violet
+            (188, 48, 66),    # deep ruby
+            (218, 152, 54),   # dim gold
+            (54, 158, 102),   # muted emerald
+        )
+
+        # 1. Frayed royal-blue sanctuary runner rug(s) down the chamber aisles
+        if "N" in spec.doors or "S" in spec.doors or rid == 0:
+            self._box(lit_b, (0.0, 0.032, 0.0), (2.45, 0.025, hz * 1.72), rug_blue)
+            self._box(lit_b, (0.0, 0.038, 0.0), (2.05, 0.015, hz * 1.66), (48, 76, 148))
+            self._box(lit_b, (-1.15, 0.042, 0.0), (0.10, 0.012, hz * 1.68), rug_trim)
+            self._box(lit_b, (1.15, 0.042, 0.0), (0.10, 0.012, hz * 1.68), rug_trim)
+            # Dark scorch/fray marks on the rug
+            self._box(lit_b, (0.35, 0.046, ((rid * 3) % 5) - 2.0), (0.95, 0.012, 0.65), soot, rot=(0, 22, 0))
+        if "E" in spec.doors or "W" in spec.doors:
+            self._box(lit_b, (0.0, 0.030, 0.0), (hx * 1.72, 0.024, 2.35), rug_blue)
+
+        # 2. Cracked Stained-Glass Windows on walls without doorways
+        def _add_cracked_window(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float, seed_off: int) -> None:
+            if is_ns:
+                self._box(lit_b, (wx, wy, wz), (1.85, 2.75, 0.16), stone_trim)
+                self._box(lit_b, (wx, wy, wz + in_sign * 0.06), (1.52, 2.42, 0.08), lead)
+            else:
+                self._box(lit_b, (wx, wy, wz), (0.16, 2.75, 1.85), stone_trim)
+                self._box(lit_b, (wx + in_sign * 0.06, wy, wz), (0.08, 2.42, 1.52), lead)
+            for r_i in range(4):
+                py = wy + 0.84 - r_i * 0.56
+                for c_i in range(3):
+                    pu = -0.46 + c_i * 0.46
+                    h_val = (rid * 13 + seed_off * 7 + r_i * 5 + c_i * 3) % 11
+                    is_shattered = h_val in (0, 3, 6, 9)
+                    col = void_dark if is_shattered else glass_palette[h_val % len(glass_palette)]
+                    if is_ns:
+                        pos = (wx + pu, py, wz + in_sign * 0.10)
+                        scl = (0.38, 0.46, 0.05)
+                    else:
+                        pos = (wx + in_sign * 0.10, py, wz + pu)
+                        scl = (0.05, 0.46, 0.38)
+                    self._box(lit_b if is_shattered else unlit_b, pos, scl, col, emissive=(not is_shattered))
+
+        win_y = min(3.35, cy - 2.15)
+        if "N" not in spec.doors:
+            _add_cracked_window(0.0, win_y, hz - 0.04, True, -1.0, 1)
+        if "S" not in spec.doors:
+            _add_cracked_window(0.0, win_y, -hz + 0.04, True, 1.0, 2)
+        if "E" not in spec.doors:
+            _add_cracked_window(hx - 0.04, win_y, 0.0, False, -1.0, 3)
+        if "W" not in spec.doors:
+            _add_cracked_window(-hx + 0.04, win_y, 0.0, False, 1.0, 4)
+
+        # 3. Knocked-down candelabras, fallen wax candles, & occasional tilted sanctuary pew near walls
+        corners = (
+            (-hx + 1.85, -hz + 1.85),
+            (hx - 1.85, -hz + 1.85),
+            (-hx + 1.85, hz - 1.85),
+            (hx - 1.85, hz - 1.85),
+        )
+        for ci, (cx_p, cz_p) in enumerate(corners):
+            if (rid + ci) % 2 == 0:
+                # Knocked-down candelabra lying sideways on the floor with fallen wax tapers & spilled wax!
+                ang_y = (rid * 37 + ci * 73) % 360
+                self._box(lit_b, (cx_p, 0.12, cz_p), (0.14, 0.14, 1.35), brass, rot=(0, ang_y, 8))
+                self._box(lit_b, (cx_p + 0.28, 0.08, cz_p - 0.18), (0.10, 0.10, 0.42), wax, rot=(0, ang_y + 35, 0))
+                self._box(lit_b, (cx_p - 0.24, 0.06, cz_p + 0.22), (0.34, 0.04, 0.28), wax, rot=(0, ang_y, 0))
+            else:
+                # Standing tarnished brass candle stand with one still-lit candle & one snuffed stub
+                self._box(lit_b, (cx_p, 0.56, cz_p), (0.16, 1.12, 0.16), brass)
+                self._box(lit_b, (cx_p, 0.06, cz_p), (0.48, 0.12, 0.48), brass)
+                self._box(lit_b, (cx_p, 1.28, cz_p), (0.12, 0.34, 0.12), wax)
+                self._box(unlit_b, (cx_p, 1.52, cz_p), (0.10, 0.16, 0.10), candle_flame, emissive=True)
+
+        # Subtle knocked-askew oak pew tucked along one side wall clear of doorways
+        if "E" not in spec.doors:
+            self._box(lit_b, (hx - 1.55, 0.32, 2.4), (0.72, 0.58, 2.2), pew_oak, rot=(0, 14, 12 if rid % 2 == 0 else 0))
 
     def _build_return_portal(
         self,
@@ -552,6 +655,14 @@ class TombScene:
             )
             ambient_light.color = color.rgb32(52, 66, 86)
             scene.fog_color = color.rgb32(10, 14, 22)
+        elif self.dungeon.theme == "forsaken_chapel":
+            sun_light.color = color.rgb32(
+                min(255, int(172 * torch_pulse)),
+                min(255, int(184 * torch_pulse)),
+                min(255, int(218 * torch_pulse)),
+            )
+            ambient_light.color = color.rgb32(66, 70, 92)
+            scene.fog_color = color.rgb32(14, 14, 24)
         else:
             sun_light.color = color.rgb32(
                 min(255, int(232 * torch_pulse)),
