@@ -5869,10 +5869,10 @@ class SeerVisual:
         self._was_flashing: bool = False
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "sphere"):
             ent = Entity(
                 parent=par or self.orb_pivot,
-                model="cube",
+                model=model,
                 position=pos,
                 scale=scale,
                 rotation=rot,
@@ -5885,7 +5885,6 @@ class SeerVisual:
             return ent
 
         sclera = (238, 228, 210)
-        sclera_shade = (214, 198, 178)
         vein_red = (176, 36, 52)
         vein_purple = (118, 30, 68)
         flesh_rim = (146, 48, 64)
@@ -5894,41 +5893,38 @@ class SeerVisual:
         pupil_black = (10, 8, 14)
         glint_white = (255, 255, 248)
 
-        # Bulbous rounded-blocky eyeball body (core + 3 orthogonal overlapping lobes)
-        part((0.0, 0.0, 0.0), (0.82, 0.82, 0.82), sclera)
-        part((0.0, 0.0, 0.0), (0.94, 0.62, 0.62), sclera_shade)
-        part((0.0, 0.0, 0.0), (0.62, 0.94, 0.62), sclera_shade)
-        part((0.0, 0.0, 0.0), (0.62, 0.62, 0.94), sclera)
+        # True bulbous spherical eyeball body (single sphere draw call!)
+        part((0.0, 0.0, 0.0), (0.98, 0.94, 1.02), sclera, model="sphere")
 
-        # Raised blood-red & purple organic veins wrapping across the sides, crown, and back
-        part((0.46, 0.10, -0.06), (0.06, 0.10, 0.56), vein_red, rot=(14, 0, 0))
-        part((0.46, -0.14, 0.08), (0.06, 0.08, 0.42), vein_purple, rot=(-18, 0, 0))
-        part((-0.46, 0.14, -0.04), (0.06, 0.10, 0.54), vein_red, rot=(-16, 0, 0))
-        part((-0.46, -0.12, 0.06), (0.06, 0.08, 0.44), vein_purple, rot=(20, 0, 0))
-        part((0.08, 0.46, -0.08), (0.10, 0.06, 0.52), vein_red, rot=(0, 18, 0))
-        part((-0.14, 0.46, 0.04), (0.08, 0.06, 0.40), vein_purple, rot=(0, -24, 0))
-        part((0.0, 0.04, -0.46), (0.48, 0.10, 0.06), vein_red, rot=(0, 0, 22))
-        part((0.0, -0.12, -0.46), (0.42, 0.08, 0.06), vein_purple, rot=(0, 0, -26))
+        # Organic crimson & violet veins hugging the curved sides, crown, and back of the eyeball
+        part((0.38, 0.12, -0.06), (0.28, 0.10, 0.62), vein_red, rot=(16, 12, 0), model="sphere")
+        part((0.36, -0.18, 0.04), (0.26, 0.08, 0.50), vein_purple, rot=(-22, 10, 0), model="sphere")
+        part((-0.38, 0.14, -0.04), (0.28, 0.10, 0.60), vein_red, rot=(-16, -12, 0), model="sphere")
+        part((-0.36, -0.16, 0.06), (0.26, 0.08, 0.50), vein_purple, rot=(20, -10, 0), model="sphere")
+        part((0.10, 0.38, -0.08), (0.10, 0.24, 0.58), vein_red, rot=(0, 18, 0), model="sphere")
+        part((-0.14, 0.37, 0.02), (0.09, 0.24, 0.46), vein_purple, rot=(0, -24, 0), model="sphere")
+        part((0.0, 0.06, -0.40), (0.56, 0.10, 0.26), vein_red, rot=(0, 0, 22), model="sphere")
+        part((0.0, -0.14, -0.38), (0.48, 0.09, 0.24), vein_purple, rot=(0, 0, -26), model="sphere")
 
-        # Front eldritch golden iris, vertical slit pupil, and specular gleam
-        part((0.0, 0.0, 0.46), (0.46, 0.46, 0.06), flesh_rim)
-        self.iris_ent = part((0.0, 0.0, 0.48), (0.38, 0.38, 0.06), iris_gold, emissive=True)
-        part((0.0, 0.0, 0.50), (0.26, 0.28, 0.05), iris_core, emissive=True)
-        part((0.0, 0.0, 0.52), (0.09, 0.24, 0.05), pupil_black)
-        part((0.08, 0.10, 0.53), (0.06, 0.06, 0.04), glint_white, emissive=True)
+        # Front bulging fleshy rim, glowing golden spherical iris, vertical slit pupil & specular glint
+        part((0.0, 0.0, 0.34), (0.56, 0.56, 0.38), flesh_rim, model="sphere")
+        self.iris_ent = part((0.0, 0.0, 0.38), (0.48, 0.48, 0.34), iris_gold, emissive=True, model="sphere")
+        part((0.0, 0.0, 0.42), (0.34, 0.36, 0.28), iris_core, emissive=True, model="sphere")
+        part((0.0, 0.0, 0.48), (0.09, 0.28, 0.18), pupil_black, model="sphere")
+        part((0.09, 0.10, 0.53), (0.07, 0.07, 0.07), glint_white, emissive=True, model="sphere")
 
         # Trailing veiny optical nerve tendrils hanging underneath
         self.tendrils: list[Entity] = []
         tendril_specs = [
-            (0.0, -0.46, -0.04, 0.12, 0.58, flesh_rim),
-            (-0.20, -0.44, -0.12, 0.08, 0.46, vein_red),
-            (0.20, -0.44, -0.10, 0.08, 0.44, vein_red),
-            (-0.14, -0.42, 0.14, 0.07, 0.36, vein_purple),
-            (0.16, -0.42, 0.12, 0.07, 0.38, vein_purple),
+            (0.0, -0.42, -0.04, 0.13, 0.62, flesh_rim),
+            (-0.18, -0.40, -0.12, 0.09, 0.48, vein_red),
+            (0.18, -0.40, -0.10, 0.09, 0.46, vein_red),
+            (-0.13, -0.38, 0.12, 0.08, 0.38, vein_purple),
+            (0.14, -0.38, 0.10, 0.08, 0.40, vein_purple),
         ]
         for tx, ty, tz, tw, th, trgb in tendril_specs:
             piv = Entity(parent=self.orb_pivot, position=(tx, ty, tz))
-            part((0.0, -th * 0.5, 0.0), (tw, th, tw), trgb, par=piv)
+            part((0.0, -th * 0.5, 0.0), (tw, th, tw), trgb, par=piv, model="sphere")
             self.tendrils.append(piv)
 
         self.shadow = Entity(
