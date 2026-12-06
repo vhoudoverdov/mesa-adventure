@@ -729,9 +729,13 @@ body {
 }
 
 button.equip-item.clickable {
+  appearance: none;
+  -webkit-appearance: none;
   width: 100%;
   text-align: left;
-  color: inherit;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  color: var(--text);
   font-family: inherit;
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
@@ -974,6 +978,10 @@ button.equip-item.clickable:hover {
   background: #140a22;
   border: 1px solid #a05cff;
   box-shadow: 0 0 8px rgba(138, 74, 224, 0.78);
+}
+.dot-channeled {
+  background: #ffe83a;
+  box-shadow: 0 0 8px rgba(255, 232, 58, 0.85);
 }
 
 /* ---------------------------------------------------------------------------

@@ -5,7 +5,7 @@ import math
 import random
 from dataclasses import dataclass
 
-from assets.magic import GroundHazard, MagicProjectile
+from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import Monster
 from assets.weapons import ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
@@ -14,6 +14,40 @@ from core.emergence import (
     MonsterReactionRule,
     evaluate_monster_reactions,
 )
+
+
+def has_line_of_sight(
+    world,
+    x0: float,
+    z0: float,
+    x1: float,
+    z1: float,
+    probe_radius: float = 0.14,
+    step: float = 0.30,
+) -> bool:
+    """Return True if the horizontal segment `(x0, z0) -> (x1, z1)` is clear of world obstacles/pillars."""
+    if world is None or not hasattr(world, "resolve_collisions"):
+        return True
+    dx = x1 - x0
+    dz = z1 - z0
+    dist = math.hypot(dx, dz)
+    if dist <= 0.9:
+        return True
+    # Skip 0.45u margins at both endpoints so hugging a wall doesn't self-occlude
+    start_d = 0.45
+    end_d = dist - 0.45
+    if end_d <= start_d:
+        return True
+    steps = max(1, int(math.ceil((end_d - start_d) / max(0.1, step))))
+    for i in range(steps + 1):
+        d = start_d + (end_d - start_d) * (i / float(steps))
+        t = d / dist
+        sx = x0 + dx * t
+        sz = z0 + dz * t
+        rx, rz = world.resolve_collisions(sx, sz, player_radius=probe_radius)
+        if math.hypot(rx - sx, rz - sz) > 0.04:
+            return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -49,6 +83,7 @@ class CombatController:
         self.total_defeated: int = 0
         self.projectiles: list[MagicProjectile] = []
         self.hazards: list[GroundHazard] = []
+        self.beams: list[ChanneledBeam] = []
         self.coin_drops: list[CoinDrop] = []
         self._coin_seq: int = 0
         self.weapon_drawn: bool = True
@@ -66,9 +101,12 @@ class CombatController:
         self.cooldown_timer = 0.0
         self.projectiles.clear()
         self.hazards.clear()
+        self.beams.clear()
         if monsters is not None:
             for om in monsters:
                 om.engaged = False
+                if hasattr(om, "channel_timer"):
+                    om.channel_timer = 0.0
 
     def toggle_sheath(self) -> bool:
         """Sheath or unsheath the active weapon (returns new `weapon_drawn` state)."""
@@ -78,6 +116,7 @@ class CombatController:
     def clear_projectiles(self, currency: Currency | None = None) -> None:
         self.projectiles.clear()
         self.hazards.clear()
+        self.beams.clear()
         if currency is not None:
             for c in self.coin_drops:
                 if c.alive and c.amount_copper > 0:
@@ -277,8 +316,11 @@ class CombatController:
             self.ko_summary = f"Knocked out by {attacker_name} (-{dmg_in} HP)"
             self.projectiles.clear()
             self.hazards.clear()
+            self.beams.clear()
             for om in monsters:
                 om.engaged = False
+                if hasattr(om, "channel_timer"):
+                    om.channel_timer = 0.0
             events.append(
                 CombatEvent(
                     kind="player_ko",
@@ -458,6 +500,27 @@ class CombatController:
                             message=f"{m.name} tore open Adept's Void beneath you!",
                         )
                     )
+            if hasattr(m, "try_cast_channel") and m.alive:
+                if has_line_of_sight(world, m.x, m.z, px, pz):
+                    new_beams = m.try_cast_channel(dt, px, py, pz, player_alive=(self.hp > 0))
+                else:
+                    # Keep cooldown & channel timer ticking even when occluded
+                    if hasattr(m, "channel_slot"):
+                        m.channel_slot.tick(dt)
+                    new_beams = []
+                for bm in new_beams:
+                    self.beams.append(bm)
+                    events.append(
+                        CombatEvent(
+                            kind="channel",
+                            damage_type=bm.damage_type,
+                            x=bm.ox,
+                            y=bm.oy,
+                            z=bm.oz,
+                            target_name=m.name,
+                            message=f"{m.name} began channeling Archmage's Chain Lightning on you!",
+                        )
+                    )
             new_bolts = m.pop_projectiles()
             if new_bolts:
                 self.projectiles.extend(new_bolts)
@@ -545,6 +608,69 @@ class CombatController:
                 hz.player_tick_timer = 0.0
             alive_hazards.append(hz)
         self.hazards = alive_hazards
+
+        # Update persistent channeled beams (player-only; never damages other monsters)
+        monster_by_id = {m.id: m for m in monsters}
+        alive_beams: list[ChanneledBeam] = []
+        for bm in self.beams:
+            if not bm.alive:
+                continue
+            owner = monster_by_id.get(bm.owner_id)
+            if owner is None or not owner.alive or owner.removed or self.is_ko:
+                bm.alive = False
+                if owner is not None and hasattr(owner, "channel_timer"):
+                    owner.channel_timer = 0.0
+                continue
+            bm.age += dt
+            if bm.age >= bm.max_age:
+                bm.alive = False
+                if hasattr(owner, "channel_timer"):
+                    owner.channel_timer = 0.0
+                continue
+            dist_p = math.hypot(px - owner.x, pz - owner.z)
+            if dist_p > bm.max_range:
+                bm.alive = False
+                if hasattr(owner, "channel_timer"):
+                    owner.channel_timer = 0.0
+                continue
+            if bm.breaks_on_los and not has_line_of_sight(world, owner.x, owner.z, px, pz):
+                bm.alive = False
+                if hasattr(owner, "channel_timer"):
+                    owner.channel_timer = 0.0
+                events.append(
+                    CombatEvent(
+                        kind="channel",
+                        damage_type=bm.damage_type,
+                        x=owner.x,
+                        y=owner.y + 1.4,
+                        z=owner.z,
+                        target_name=owner.name,
+                        message=f"{owner.name}'s channel was disrupted by cover!",
+                    )
+                )
+                continue
+            bm.ox, bm.oy, bm.oz = owner.x, owner.y + 1.38, owner.z
+            bm.tx, bm.ty, bm.tz = px, py + 1.05, pz
+            if bm.tick_timer > 0.0:
+                bm.tick_timer = max(0.0, bm.tick_timer - dt)
+            if bm.tick_timer <= 0.0 and self.hurt_grace_timer <= 0.0 and not self.is_ko:
+                bm.tick_timer = bm.tick_interval
+                dmg_roll = random.randint(bm.min_damage, bm.max_damage)
+                self._apply_player_damage(
+                    dmg_roll,
+                    f"{bm.owner_name}'s Chain Lightning",
+                    px,
+                    py,
+                    pz,
+                    monsters,
+                    events,
+                    verb="electrocuted",
+                    damage_type=bm.damage_type,
+                    player_effects=player_effects,
+                )
+            if not self.is_ko:
+                alive_beams.append(bm)
+        self.beams = alive_beams
 
         # Update playful bouncing currency drops & magnetically auto-pickup into player pouch
         alive_coins: list[CoinDrop] = []

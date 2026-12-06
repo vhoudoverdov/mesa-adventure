@@ -344,6 +344,63 @@ function animate() {
           ch.rotation.z = t * 1.4;
         }
       });
+    } else if (fx === "chain_lightning") {
+      // High-frequency vibrating yellow chain of lightning crackling forward from the Overseer
+      const nSeg = 10;
+      const totalLen = 2.85;
+      const segLen = totalLen / nSeg;
+      const pts = [];
+      for (let i = 0; i <= nSeg; i++) {
+        const frac = i / nSeg;
+        const env = Math.sin(frac * Math.PI);
+        const lx =
+          i === 0 || i === nSeg
+            ? 0
+            : env * (0.20 * Math.sin(t * 42.0 + i * 2.1) + 0.09 * Math.cos(t * 68.0 - i * 3.3));
+        const ly =
+          i === 0 || i === nSeg
+            ? 0
+            : env * (0.16 * Math.cos(t * 36.0 + i * 2.6) + 0.08 * Math.sin(t * 58.0 + i * 1.9));
+        pts.push([lx, ly, frac * totalLen]);
+      }
+      const pulse = 0.88 + 0.28 * Math.sin(t * 52.0);
+      // Origin spark (index 0)
+      if (obj.children[0]) {
+        const sp = 0.24 + 0.09 * Math.sin(t * 46.0);
+        obj.children[0].scale.set(sp, sp, sp);
+        obj.children[0].rotation.set(t * 4.2, t * 5.1, 0.6);
+      }
+      for (let i = 0; i < nSeg; i++) {
+        const p0 = pts[i];
+        const p1 = pts[i + 1];
+        const mx = (p0[0] + p1[0]) * 0.5;
+        const my = (p0[1] + p1[1]) * 0.5;
+        const mz = (p0[2] + p1[2]) * 0.5;
+        const dx = p1[0] - p0[0];
+        const dy = p1[1] - p0[1];
+        const dz = p1[2] - p0[2];
+        const len = Math.max(0.05, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        const yaw = Math.atan2(dx, dz);
+        const pitch = -Math.atan2(dy, Math.max(1e-4, Math.hypot(dx, dz)));
+        const outer = obj.children[1 + i * 2];
+        const core = obj.children[1 + i * 2 + 1];
+        if (outer) {
+          outer.position.set(mx, my, mz);
+          outer.rotation.set(pitch, yaw, 0);
+          outer.scale.set(0.10 * pulse, 0.10 * pulse, len * 1.18);
+        }
+        if (core) {
+          core.position.set(mx, my, mz);
+          core.rotation.set(pitch, yaw, 0);
+          core.scale.set(0.045 * pulse, 0.045 * pulse, len * 1.15);
+        }
+      }
+      const endSpark = obj.children[1 + nSeg * 2];
+      if (endSpark) {
+        const sp2 = 0.28 + 0.11 * Math.cos(t * 50.0);
+        endSpark.scale.set(sp2, sp2, sp2);
+        endSpark.rotation.set(-t * 4.6, t * 4.9, 0.4);
+      }
     } else if (fx === "rising_ring") {
       const phase = obj.userData?.phase || 0;
       const p = (t * 0.56 + phase) % 1.0;
@@ -1076,7 +1133,7 @@ function selectMonster(id) {
       badgeVal = `+${sp.healing_min || 1}–${sp.healing_max || 1} HP`;
     } else if (sp.effect_type === "regen") {
       badgeVal = sp.buff_duration ? `${sp.buff_duration}s REGEN` : "REGEN";
-    } else if (sp.school === "hazard") {
+    } else if (sp.school === "hazard" || sp.school === "channeled") {
       badgeVal = `${sp.min_damage === sp.max_damage ? sp.max_damage : `${sp.min_damage}–${sp.max_damage}`} DMG/s`;
     } else {
       badgeVal = `${sp.min_damage === sp.max_damage ? sp.max_damage : `${sp.min_damage}–${sp.max_damage}`} DMG`;
@@ -1475,6 +1532,11 @@ function selectSpell(id) {
     statRows.push({ label: "Damage / Sec", val: `${dmgText} ${dType} / ${st.tick_interval || 1}s`, pct: Math.min(100, (st.damage_max / 6) * 100) });
     statRows.push({ label: "Zone Radius", val: `${st.zone_radius || 2.4} u`, pct: Math.min(100, ((st.zone_radius || 2.4) / 5) * 100) });
     statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 20) * 100) });
+  } else if (s.school === "channeled") {
+    const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
+    const dType = st.damage_type ? st.damage_type.charAt(0).toUpperCase() + st.damage_type.slice(1) : "Lightning";
+    statRows.push({ label: "Damage / Sec", val: `${dmgText} ${dType} / ${st.tick_interval || 1}s`, pct: Math.min(100, (st.damage_max / 6) * 100) });
+    statRows.push({ label: "Channel Time", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 10) * 100) });
   } else {
     const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
     statRows.push({ label: "Damage", val: dmgText, pct: Math.min(100, (st.damage_max / 8) * 100) });
@@ -1484,7 +1546,7 @@ function selectSpell(id) {
   statRows.push({ label: "Cooldown", val: `${st.cooldown}s`, pct: Math.min(100, (st.cooldown / 12) * 100) });
   statRows.push({ label: "Targeting", val: s.target_label || "Hostile Target", pct: s.target_type === "allies" || s.target_type === "self_or_allies" ? 100 : 60 });
   statRows.push({ label: "Rank Tier", val: `${s.rank_tier} / 4`, pct: (s.rank_tier / 4) * 100 });
-  if (st.max_uses > 0 && (s.school === "projectile" || s.school === "hazard")) {
+  if (st.max_uses > 0 && (s.school === "projectile" || s.school === "hazard" || s.school === "channeled")) {
     statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
   }
 
