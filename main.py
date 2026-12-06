@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import math
+import random
 from pathlib import Path
 
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, time as utime, window
@@ -28,10 +29,15 @@ from ui.inventory_ui import InventoryUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
 from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, PlayerHealthBarUI, PlayerSpellAuraVisual
+from ui.fortress_ui import ExplorerNotesModalUI, ForestmanTollUI
 from ui.history_book_ui import HistoryBookUI
+from ui.modal_manager import ModalManager
 from ui.thought_bubble import ProfessionThoughtBubble
+from core.currency import format_copper
 from core.history import WorldHistory
-from core.player_effects import PlayerEffectManager
+from core.interactions import resolve_contextual_interaction
+from core.player_effects import ActiveSpellEffect, PlayerEffectManager
+from core.zone_manager import ZoneRegistry, ZoneSpec
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
@@ -47,6 +53,8 @@ from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
 from world.temple_data import TEMPLE_ENTRY_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
+from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
+from world.fortress_scene import FortressScene
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
 from world.tavern_dice_visuals import OPPONENT_SEAT_POS, TavernDiceVisuals
@@ -186,7 +194,9 @@ class MesaUrsinaApp:
         self.library_scene = LibraryScene(self.library_data)
         self.temple_data = TempleWorldData()
         self.temple_scene = TempleScene(self.temple_data)
-        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library"
+        self.fortress_data = FortressWorldData()
+        self.fortress_scene = FortressScene(self.fortress_data)
+        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
@@ -224,8 +234,88 @@ class MesaUrsinaApp:
             on_bless=self._cast_cleric_blessing,
             on_talk=self._talk_to_cleric,
         )
+        self.fortress_notes_ui = ExplorerNotesModalUI()
+        self.forestman_toll_ui = ForestmanTollUI(
+            on_pay=self._pay_forestman_toll,
+            on_refuse=self._refuse_forestman_toll,
+        )
+        self._last_toll_until: float = 0.0
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
+
+        # Centralized Zone Registry & Modal Manager (eliminates duplicated scene/modal gating boilerplate)
+        self.zones = ZoneRegistry()
+        self.zones.register(ZoneSpec("overworld", self.world_data, self.world_scene, is_safe_zone=False))
+        self.zones.register(ZoneSpec("tomb", self.tomb_scene.active_world, self.tomb_scene, is_safe_zone=False))
+        self.zones.register(
+            ZoneSpec(
+                "tavern",
+                self.tavern_data,
+                self.tavern_scene,
+                is_safe_zone=True,
+                entry_spawn=TAVERN_ENTRY_SPAWN,
+                exit_pos_fn=lambda: TAVERN_RETURN_SPAWN,
+                landmark_id="valley_tavern",
+                exit_toast="Stepped back outside into Emerald Valley",
+            )
+        )
+        self.zones.register(
+            ZoneSpec(
+                "library",
+                self.library_data,
+                self.library_scene,
+                is_safe_zone=True,
+                entry_spawn=LIBRARY_ENTRY_SPAWN,
+                exit_pos_fn=self.world_data.library_exit_pos,
+                landmark_id="crownwatch_library",
+                enter_toast="Welcome to Crownwatch Library — Approach the central lectern to read the Chronicle!",
+                exit_toast="Stepped back outside into Crownwatch Village",
+                history_entry="You entered Crownwatch Library.",
+            )
+        )
+        self.zones.register(
+            ZoneSpec(
+                "temple",
+                self.temple_data,
+                self.temple_scene,
+                is_safe_zone=True,
+                entry_spawn=TEMPLE_ENTRY_SPAWN,
+                exit_pos_fn=self.world_data.temple_exit_pos,
+                exit_cam_yaw=-35.0,
+                landmark_id="crownwatch_temple",
+                enter_toast="Welcome to Crownwatch Temple — Speak with Brother Aldric for a Blessing!",
+                exit_toast="Stepped back outside into Crownwatch Village",
+                history_entry="You entered Crownwatch Temple.",
+            )
+        )
+        self.zones.register(
+            ZoneSpec(
+                "fortress",
+                self.fortress_data,
+                self.fortress_scene,
+                is_safe_zone=True,
+                entry_spawn=FORTRESS_ENTRY_SPAWN,
+                exit_pos_fn=self.world_data.fortress_exit_pos,
+                exit_cam_yaw=145.0,
+                landmark_id="dark_forest_fortress",
+                enter_toast="Inside Hollow Tree Fortress — Inspect the Explorer Notes or Forestmen Chest!",
+                exit_toast="Stepped back outside into the Dark Forest",
+                history_entry="You entered the Hollow Tree Fortress in Dark Forest.",
+            )
+        )
+
+        self.modals = ModalManager()
+        self.modals.register("catch_book", self.catch_book, close_on_zone_change=False)
+        self.modals.register("full_map", self.full_map, close_on_zone_change=True)
+        self.modals.register("tavern_dice", self.tavern_dice, close_on_zone_change=False)
+        self.modals.register("tavern_darts", self.tavern_darts, close_on_zone_change=False)
+        self.modals.register("inn_lodging", self.inn_lodging_ui, close_on_zone_change=True)
+        self.modals.register("stash", self.stash_ui, close_on_zone_change=True)
+        self.modals.register("notice_board", self.notice_board_ui, close_on_zone_change=True)
+        self.modals.register("history_book", self.history_book_ui, close_on_zone_change=True)
+        self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
+        self.modals.register("fortress_notes", self.fortress_notes_ui, close_on_zone_change=True)
+        self.modals.register("forestman_toll", self.forestman_toll_ui, close_on_zone_change=True)
         self.mmo = MMOSimulator(self.world_data)
         self.mmo.emergence = self.profile.emergence
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -280,20 +370,12 @@ class MesaUrsinaApp:
 
     @property
     def is_indoor_safe_zone(self) -> bool:
-        """True for peaceful interiors (The Pinecrest Inn, Crownwatch Library, Crownwatch Temple)."""
-        return self.current_zone in ("tavern", "library", "temple")
+        """True for peaceful interiors registered as safe zones in `ZoneRegistry`."""
+        return self.zones.is_safe_zone(self.current_zone)
 
     @property
     def active_world(self):
-        if self.current_zone == "tomb":
-            return self.tomb_scene.active_world
-        if self.current_zone == "tavern":
-            return self.tavern_data
-        if self.current_zone == "library":
-            return self.library_data
-        if self.current_zone == "temple":
-            return self.temple_data
-        return self.world_data
+        return self.zones.active_world(self.current_zone, tomb_active_world=self.tomb_scene.active_world)
 
     @property
     def active_deposits(self):
@@ -526,32 +608,22 @@ class MesaUrsinaApp:
             self.tomb_dungeon = target_dungeon
             self.tomb_scene.set_dungeon(target_dungeon)
 
-        self.world_scene.root.enabled = False
+        self.modals.close_zone_modals()
+        self.zones.set_only_active_scene("tomb")
         self.overworld_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(True)
         self.atmo.set_outdoor_enabled(False)
-        self.tomb_scene.set_active(True)
 
         self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
 
-        lm_key = (
-            "dwarven_minehead"
-            if theme == "echoing_caverns"
-            else (
-                "caldera_vault"
-                if theme == "ancient_vault"
-                else (
-                    "badlands_keep"
-                    if theme == "shattered_keep"
-                    else (
-                        "coast_grotto"
-                        if theme == "smugglers_grotto"
-                        else ("hollow_sanctum" if theme == "sporecap_sanctum" else "sun_tomb")
-                    )
-                )
-            )
-        )
+        lm_key = {
+            "echoing_caverns": "dwarven_minehead",
+            "ancient_vault": "caldera_vault",
+            "shattered_keep": "badlands_keep",
+            "smugglers_grotto": "coast_grotto",
+            "sporecap_sanctum": "hollow_sanctum",
+        }.get(theme, "sun_tomb")
         if lm_key not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(lm_key)
             self.persist()
@@ -618,35 +690,67 @@ class MesaUrsinaApp:
         self.cam_rig.snap_to(self.player, yaw_deg=rf)
         self.set_toast(f"Emerged into {dest_label}", 2.6)
 
-    def enter_tavern(self) -> None:
-        """Zone into the cozy two-story interior of The Pinecrest Inn."""
+    def enter_interior(self, zone_id: str) -> None:
+        """Unified entry transition for any registered peaceful interior building."""
+        spec = self.zones.get(zone_id)
+        if spec is None or spec.entry_spawn is None:
+            return
         self.fishing.cancel()
         self.mining.cancel()
         self.combat.clear_projectiles(currency=self.profile.currency)
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
-        if self.full_map.is_open:
-            self.full_map.close_map()
+        self.modals.close_zone_modals()
 
-        self.current_zone = "tavern"
-        self.world_scene.root.enabled = False
-        self.tomb_scene.set_active(False)
+        self.current_zone = zone_id
+        self.zones.set_only_active_scene(zone_id)
         self.overworld_minimap.set_visible(False)
         self.tomb_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(False)
         self.atmo.set_outdoor_enabled(False)
-        self.tavern_scene.set_active(True)
 
-        self.player.world = self.tavern_data
-        sx, sz, sf = TAVERN_ENTRY_SPAWN
+        self.player.world = spec.data
+        sx, sz, sf = spec.entry_spawn
         self.player.teleport(sx, sz, sf)
         self.cam_rig.snap_to(self.player, yaw_deg=sf)
 
-        if "valley_tavern" not in self.profile.discovered_landmarks:
-            self.profile.discovered_landmarks.add("valley_tavern")
+        if spec.landmark_id and spec.landmark_id not in self.profile.discovered_landmarks:
+            self.profile.discovered_landmarks.add(spec.landmark_id)
             self.persist()
+        if spec.history_entry:
+            self.world_history.record(spec.history_entry, category="travel")
+        if spec.enter_toast:
+            self.set_toast(spec.enter_toast, 3.6)
 
+    def exit_interior(self, zone_id: str | None = None) -> None:
+        """Unified exit transition returning from a peaceful interior back to the overworld."""
+        zid = zone_id or self.current_zone
+        spec = self.zones.get(zid)
+        if self.tavern_dice.is_active:
+            self.stop_tavern_dice()
+        if self.tavern_darts.is_active:
+            self.stop_tavern_darts()
+        self.modals.close_zone_modals()
+
+        self.current_zone = "overworld"
+        self.zones.set_only_active_scene("overworld")
+        self.atmo.set_outdoor_enabled(True)
+        self.mmo_vis.set_world_visible(True)
+        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
+
+        self.player.world = self.world_data
+        if spec is not None and spec.exit_pos_fn is not None:
+            rx, rz, rf = spec.exit_pos_fn()
+            self.player.teleport(rx, rz, rf)
+            cam_yaw = rf if (self.cam_rig.mode == "first_person" or spec.exit_cam_yaw is None) else spec.exit_cam_yaw
+            self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
+        if spec is not None and spec.exit_toast:
+            self.set_toast(spec.exit_toast, 2.4)
+
+    def enter_tavern(self) -> None:
+        """Zone into the cozy two-story interior of The Pinecrest Inn."""
+        self.enter_interior("tavern")
         was_no_vac = self.tavern_data.no_vacancy_hours_remaining > 0.0
         now_no_vac = self.tavern_data.maybe_roll_occupancy_on_enter()
         self.tavern_data.sync_visiting_explorer()
@@ -664,130 +768,19 @@ class MesaUrsinaApp:
             self.set_toast(f"Welcome to {self.tavern_data.name} — Warm hearth downstairs, guest rooms upstairs!", 3.4)
 
     def exit_tavern(self) -> None:
-        """Step back outside from The Pinecrest Inn into Emerald Valley."""
-        if self.tavern_dice.is_active:
-            self.stop_tavern_dice()
-        if self.tavern_darts.is_active:
-            self.stop_tavern_darts()
-        if self.inn_lodging_ui.is_open:
-            self.inn_lodging_ui.close()
-        if self.stash_ui.is_open:
-            self.stash_ui.close()
-        if self.notice_board_ui.is_open:
-            self.notice_board_ui.close()
-        self.current_zone = "overworld"
-        self.tavern_scene.set_active(False)
-        self.world_scene.root.enabled = True
-        self.atmo.set_outdoor_enabled(True)
-        self.mmo_vis.set_world_visible(True)
-        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
-
-        self.player.world = self.world_data
-        rx, rz, rf = TAVERN_RETURN_SPAWN
-        self.player.teleport(rx, rz, rf)
-        self.cam_rig.snap_to(self.player, yaw_deg=rf)
-        self.set_toast("Stepped back outside into Emerald Valley", 2.4)
+        self.exit_interior("tavern")
 
     def enter_library(self) -> None:
-        """Step inside the candlelit Crownwatch Library to browse the Chronicle of World History."""
-        self.fishing.cancel()
-        self.mining.cancel()
-        self.combat.clear_projectiles(currency=self.profile.currency)
-        self.combat_vis.clear_projectiles()
-        self.combat_vis.clear_popups()
-        if self.full_map.is_open:
-            self.full_map.close_map()
-
-        self.current_zone = "library"
-        self.world_scene.root.enabled = False
-        self.tomb_scene.set_active(False)
-        self.tavern_scene.set_active(False)
-        self.overworld_minimap.set_visible(False)
-        self.tomb_minimap.set_visible(False)
-        self.mmo_vis.set_world_visible(False)
-        self.mmo_vis.set_dungeon_layout(False)
-        self.atmo.set_outdoor_enabled(False)
-        self.library_scene.set_active(True)
-
-        self.player.world = self.library_data
-        sx, sz, sf = LIBRARY_ENTRY_SPAWN
-        self.player.teleport(sx, sz, sf)
-        self.cam_rig.snap_to(self.player, yaw_deg=sf)
-
-        if "crownwatch_library" not in self.profile.discovered_landmarks:
-            self.profile.discovered_landmarks.add("crownwatch_library")
-            self.persist()
-        self.world_history.record("You entered Crownwatch Library.", category="travel")
-        self.set_toast("Welcome to Crownwatch Library — Approach the central lectern to read the Chronicle!", 3.6)
+        self.enter_interior("library")
 
     def exit_library(self) -> None:
-        """Step back outside from Crownwatch Library into Crownwatch Village."""
-        if self.history_book_ui.is_open:
-            self.history_book_ui.close()
-        self.current_zone = "overworld"
-        self.library_scene.set_active(False)
-        self.world_scene.root.enabled = True
-        self.atmo.set_outdoor_enabled(True)
-        self.mmo_vis.set_world_visible(True)
-        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
-
-        self.player.world = self.world_data
-        rx, rz, rf = self.world_data.library_exit_pos()
-        self.player.teleport(rx, rz, rf)
-        self.cam_rig.snap_to(self.player, yaw_deg=rf)
-        self.set_toast("Stepped back outside into Crownwatch Village", 2.4)
+        self.exit_interior("library")
 
     def enter_temple(self) -> None:
-        """Step inside Crownwatch Temple to visit the blue-robed Town Cleric."""
-        self.fishing.cancel()
-        self.mining.cancel()
-        self.combat.clear_projectiles(currency=self.profile.currency)
-        self.combat_vis.clear_projectiles()
-        self.combat_vis.clear_popups()
-        if self.full_map.is_open:
-            self.full_map.close_map()
-
-        self.current_zone = "temple"
-        self.world_scene.root.enabled = False
-        self.tomb_scene.set_active(False)
-        self.tavern_scene.set_active(False)
-        self.library_scene.set_active(False)
-        self.overworld_minimap.set_visible(False)
-        self.tomb_minimap.set_visible(False)
-        self.mmo_vis.set_world_visible(False)
-        self.mmo_vis.set_dungeon_layout(False)
-        self.atmo.set_outdoor_enabled(False)
-        self.temple_scene.set_active(True)
-
-        self.player.world = self.temple_data
-        sx, sz, sf = TEMPLE_ENTRY_SPAWN
-        self.player.teleport(sx, sz, sf)
-        self.cam_rig.snap_to(self.player, yaw_deg=sf)
-
-        if "crownwatch_temple" not in self.profile.discovered_landmarks:
-            self.profile.discovered_landmarks.add("crownwatch_temple")
-            self.persist()
-        self.world_history.record("You entered Crownwatch Temple.", category="travel")
-        self.set_toast("Welcome to Crownwatch Temple — Speak with Brother Aldric for a Blessing!", 3.6)
+        self.enter_interior("temple")
 
     def exit_temple(self) -> None:
-        """Step back outside from Crownwatch Temple into Crownwatch Market Square."""
-        if self.cleric_dialog_ui.is_open:
-            self.cleric_dialog_ui.close()
-        self.current_zone = "overworld"
-        self.temple_scene.set_active(False)
-        self.world_scene.root.enabled = True
-        self.atmo.set_outdoor_enabled(True)
-        self.mmo_vis.set_world_visible(True)
-        self.mmo_vis.set_visible(self.show_hud and not self.show_help and not self.catch_book.is_open)
-
-        self.player.world = self.world_data
-        rx, rz, rf = self.world_data.temple_exit_pos()
-        self.player.teleport(rx, rz, rf)
-        # Keep 3rd-person / isometric camera in the open Crownwatch Square instead of behind the temple portico
-        cam_yaw = rf if self.cam_rig.mode == "first_person" else -35.0
-        self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
-        self.set_toast("Stepped back outside into Crownwatch Village", 2.4)
+        self.exit_interior("temple")
 
     def _cast_cleric_blessing(self) -> None:
         """Brother Aldric casts Apprentice's Bless (10 min) on the player."""
@@ -809,6 +802,73 @@ class MesaUrsinaApp:
         cleric.chat_text = line
         cleric.chat_until = self.elapsed + 5.5
         self.mmo.push_dialogue(cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
+
+    def enter_fortress(self) -> None:
+        self.enter_interior("fortress")
+
+    def exit_fortress(self) -> None:
+        self.exit_interior("fortress")
+
+    def _open_fortress_chest(self) -> None:
+        if self.fortress_data.chest_looted:
+            self.set_toast("The Forestmen treasure chest is empty for now.", 2.4)
+            return
+        self.fortress_data.chest_looted = True
+        self.fortress_scene.sync_chest()
+        loot_c = random.randint(25, 45)
+        self.profile.currency.add(loot_c)
+        self.inventory_ui.refresh_currency()
+        self.profile.emergence.record_event(f"Someone raided the hidden Forestmen chest inside Hollow Tree Fortress (+{loot_c}c)")
+        self.world_history.record(f"Looted {format_copper(loot_c)} from the Hollow Tree Fortress treasure chest.", category="discovery")
+        self.persist()
+        self.set_toast(f"Opened the Forestmen Treasure Chest! Found +{format_copper(loot_c)}!", 3.8)
+
+    def _read_fortress_notes(self) -> None:
+        notes = self.profile.emergence.generate_fortress_explorer_notes()
+        self.fortress_notes_ui.open(notes)
+        done_msgs = self.profile.emergence.record_message_delivery("fortress_notes", "Hollow Tree Fortress")
+        if done_msgs:
+            self.persist()
+            self.set_toast(f"Notice Ready: {done_msgs[0].title}! Claim reward at The Pinecrest Inn.", 4.0)
+
+    def _pay_forestman_toll(self) -> None:
+        cost = ForestmanTollUI.TOLL_COPPER
+        if not self.profile.currency.spend(cost):
+            self._refuse_forestman_toll()
+            return
+        self.inventory_ui.refresh_currency()
+        self.player_effects.active["greenwood_favor"] = ActiveSpellEffect(
+            spell_id="greenwood_favor",
+            name="Greenwood Favor",
+            effect_type="buff",
+            remaining_s=300.0,
+            duration_s=300.0,
+            dispellable=True,
+            is_debuff=False,
+            speed_multiplier=1.15,
+            color_rgb=(74, 224, 122),
+            core_rgb=(194, 255, 210),
+            icon_style="green_cross",
+            caster_name="Forestman",
+        )
+        self.profile.emergence.record_event("A traveler paid the Toll of the Greenwood to Forestmen scouts in Dark Forest")
+        self.mmo.push_dialogue(
+            "Forestman Scout",
+            "Dark Forest",
+            "Much obliged, friend! May the canopy hide your steps — Greenwood Favor be with you!",
+            rgb=(168, 242, 174),
+        )
+        self.persist()
+        self.set_toast(f"Paid {cost}c Toll — gained Greenwood Favor (+15% Speed, 5 min)!", 3.8)
+
+    def _refuse_forestman_toll(self) -> None:
+        if not self.combat.weapon_drawn:
+            self.combat.toggle_sheath()
+        for m in self.world_data.monsters:
+            if m.alive and m.species_id == "forestman" and math.hypot(m.x - self.player.x, m.z - self.player.z) <= 16.0:
+                m.engaged = True
+        self.mmo.push_combat("You refused the Toll of the Greenwood — nearby Forestmen draw steel!", rgb=(255, 168, 106))
+        self.set_toast("Forestmen turn hostile!", 2.8)
 
     def start_tavern_dice(self, opponent=None) -> None:
         """Sit down at the Tavern Dice Table in first-person view for a tabletop match."""
@@ -1182,8 +1242,27 @@ class MesaUrsinaApp:
                 if bonus_c > 0 or done_notices:
                     self.persist()
 
+    def _resolve_interaction(self, *, include_professions: bool = True):
+        return resolve_contextual_interaction(
+            zone=self.current_zone,
+            px=self.player.x,
+            py=self.player.y,
+            pz=self.player.z,
+            facing_deg=self.player.facing_deg,
+            world_data=self.world_data,
+            tomb_active_world=self.tomb_scene.active_world,
+            tomb_dungeon=self.tomb_dungeon,
+            active_dungeon_theme=self.active_dungeon_theme,
+            active_deposits=self.active_deposits,
+            tavern_data=self.tavern_data,
+            library_data=self.library_data,
+            temple_data=self.temple_data,
+            fortress_data=self.fortress_data,
+            include_professions=include_professions,
+        )
+
     def _handle_contextual_action(self) -> None:
-        """Execute [F] contextually: active reel/strike -> Tomb doorway -> Ore deposit -> Water."""
+        """Execute [F] contextually using the unified engine-agnostic interaction resolver."""
         if self.fishing.is_active:
             self._handle_fish_button()
             return
@@ -1191,162 +1270,110 @@ class MesaUrsinaApp:
             self._handle_mine_button()
             return
 
-        if self.current_zone == "tomb":
-            if self.tomb_scene.active_world.is_near_return_portal(self.player.x, self.player.z):
-                self._transition_tomb_room(0, entry_dir="S")
-                self.set_toast("Return Portal activated — warped back to Room 01 (Sunlit Vestibule)!", 3.2)
-                return
-            near_door = self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z)
-            if near_door is not None:
-                direction, target_id = near_door
-                if target_id == OVERWORLD_EXIT_ID:
-                    self.exit_tomb()
-                else:
-                    self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
-                return
-            if find_nearby_deposit(self.player.x, self.player.z, self.active_deposits, include_depleted=True) is not None:
-                self._handle_mine_button()
+        ix = self._resolve_interaction(include_professions=True)
+        if ix is None:
             return
 
-        if self.current_zone == "tavern":
-            if self.tavern_data.is_near_exit(self.player.x, self.player.y, self.player.z):
-                self.exit_tavern()
-                return
-            near_door = self.tavern_data.find_nearby_door(self.player.x, self.player.y, self.player.z)
-            if near_door is not None:
-                was_locked = near_door.is_locked and not near_door.is_open
-                now_open, reaction = self.tavern_data.toggle_door(near_door, sim_time=self.elapsed)
-                if was_locked and not now_open:
-                    self.set_toast(reaction or f"{near_door.label} door is locked.", 3.0)
-                else:
-                    state_lbl = "Opened" if now_open else "Closed"
-                    self.set_toast(f"{state_lbl} {near_door.label} door", 2.0)
-                if reaction:
-                    guest = next((n for n in self.tavern_data.npcs if n.room_number == near_door.room_number), None)
-                    if guest is not None:
-                        self.mmo.push_dialogue(guest.name, "Tavern", reaction, rgb=(248, 224, 168))
-                return
-            near_win = self.tavern_data.find_nearby_window(self.player.x, self.player.y, self.player.z, radius=2.05)
-            if near_win is not None:
-                now_open = self.tavern_data.toggle_window_curtain(near_win)
-                verb = "Opened" if now_open else "Drew"
-                self.set_toast(f"{verb} Room {near_win.room_number} window curtains", 2.0)
-                return
-            near_bed = self.tavern_data.find_nearby_bed(self.player.x, self.player.y, self.player.z)
-            if near_bed is not None:
-                self._try_sleep_in_room(near_bed)
-                return
-            near_chest = self.tavern_data.find_nearby_chest(self.player.x, self.player.y, self.player.z)
-            if near_chest is not None:
-                self._try_open_room_chest(near_chest)
-                return
-            near_npc = self.tavern_data.find_nearby_npc(self.player.x, self.player.y, self.player.z)
-            if near_npc is not None:
-                line = self.tavern_data.talk_to_npc(
-                    near_npc,
-                    self.player.x,
-                    self.player.z,
-                    self.elapsed,
-                    player_weapon_drawn=self.combat.weapon_drawn,
-                )
-                self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
-                self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
-                return
-            if self.tavern_data.is_near_notice_board(self.player.x, self.player.y, self.player.z):
-                self.notice_board_ui.open(self.profile.emergence)
-                return
-            if self.tavern_data.is_near_dice_table(self.player.x, self.player.y, self.player.z):
-                self.start_tavern_dice()
-                return
-            if self.tavern_data.is_near_darts_lane(self.player.x, self.player.y, self.player.z):
-                self.start_tavern_darts()
-            return
-
-        # Overworld priority: Tavern / Dungeon Entrance -> Nearby Ore Deposit -> Nearby Water
-        if self.current_zone == "library":
-            if self.history_book_ui.is_open:
-                self.history_book_ui.close()
-                return
-            if self.library_data.is_near_exit(self.player.x, self.player.z):
-                self.exit_library()
-                return
-            if self.library_data.is_near_chronicle_lectern(self.player.x, self.player.z):
-                self.history_book_ui.open(self.world_history)
-                return
-            near_lib_npc = self.library_data.find_nearby_npc(self.player.x, self.player.z)
-            if near_lib_npc is not None:
-                done_msgs = self.profile.emergence.record_message_delivery(near_lib_npc.npc_id, near_lib_npc.name)
-                if done_msgs:
-                    notice = done_msgs[0]
-                    line = f"Ah, thank you for bringing {notice.author}'s '{notice.title}'! I'll tend to it right away."
-                    self.persist()
-                    self.set_toast(f"Delivered '{notice.title}' to {near_lib_npc.name}! Claim reward at The Pinecrest Inn.", 4.2)
-                else:
-                    line = near_lib_npc.next_dialogue_line()
-                near_lib_npc.chat_text = line
-                near_lib_npc.chat_until = self.elapsed + 5.5
-                self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
-                return
-            return
-
-        if self.current_zone == "temple":
-            if self.cleric_dialog_ui.is_open:
-                self.cleric_dialog_ui.close()
-                return
-            if self.temple_data.is_near_exit(self.player.x, self.player.z):
-                self.exit_temple()
-                return
-            near_cleric = self.temple_data.find_nearby_npc(self.player.x, self.player.z)
-            if near_cleric is not None:
-                done_msgs = self.profile.emergence.record_message_delivery(near_cleric.npc_id, near_cleric.name)
-                if done_msgs:
-                    notice = done_msgs[0]
-                    line = f"Blessings upon you for delivering {notice.author}'s '{notice.title}'!"
-                    near_cleric.chat_text = line
-                    near_cleric.chat_until = self.elapsed + 5.5
-                    self.mmo.push_dialogue(near_cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
-                    self.persist()
-                    self.set_toast(f"Delivered '{notice.title}' to {near_cleric.name}! Claim reward at The Pinecrest Inn.", 4.2)
-                self.cleric_dialog_ui.open()
-                return
-            return
-
-        if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
-            self.enter_tavern()
-            return
-        if self.world_data.is_near_library_entrance(self.player.x, self.player.z):
-            self.enter_library()
-            return
-        if self.world_data.is_near_temple_entrance(self.player.x, self.player.z):
-            self.enter_temple()
-            return
-        if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
-            self.enter_tomb(theme="sun_tomb")
-            return
-        if self.world_data.is_near_caverns_entrance(self.player.x, self.player.z):
-            self.enter_tomb(theme="echoing_caverns")
-            return
-        if self.world_data.is_near_vault_entrance(self.player.x, self.player.z):
-            self.enter_tomb(theme="ancient_vault")
-            return
-        if self.world_data.is_near_keep_entrance(self.player.x, self.player.z):
-            self.enter_tomb(theme="shattered_keep")
-            return
-        if self.world_data.is_near_grotto_entrance(self.player.x, self.player.z):
-            self.enter_tomb(theme="smugglers_grotto")
-            return
-        if self.world_data.is_near_sanctum_entrance(self.player.x, self.player.z):
-            self.enter_tomb(theme="sporecap_sanctum")
-            return
-        if find_nearby_deposit(self.player.x, self.player.z, self.world_data.ore_deposits, include_depleted=True) is not None:
+        k = ix.kind
+        if k == "tomb_return":
+            self._transition_tomb_room(0, entry_dir="S")
+            self.set_toast("Return Portal activated — warped back to Room 01 (Sunlit Vestibule)!", 3.2)
+        elif k == "tomb_exit":
+            self.exit_tomb()
+        elif k == "tomb_door":
+            direction, target_id = ix.target
+            self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
+        elif k == "tavern_exit":
+            self.exit_tavern()
+        elif k == "tavern_door":
+            near_door = ix.target
+            was_locked = near_door.is_locked and not near_door.is_open
+            now_open, reaction = self.tavern_data.toggle_door(near_door, sim_time=self.elapsed)
+            if was_locked and not now_open:
+                self.set_toast(reaction or f"{near_door.label} door is locked.", 3.0)
+            else:
+                state_lbl = "Opened" if now_open else "Closed"
+                self.set_toast(f"{state_lbl} {near_door.label} door", 2.0)
+            if reaction:
+                guest = next((n for n in self.tavern_data.npcs if n.room_number == near_door.room_number), None)
+                if guest is not None:
+                    self.mmo.push_dialogue(guest.name, "Tavern", reaction, rgb=(248, 224, 168))
+        elif k == "tavern_window":
+            near_win = ix.target
+            now_open = self.tavern_data.toggle_window_curtain(near_win)
+            verb = "Opened" if now_open else "Drew"
+            self.set_toast(f"{verb} Room {near_win.room_number} window curtains", 2.0)
+        elif k == "tavern_bed":
+            self._try_sleep_in_room(ix.target)
+        elif k == "tavern_chest":
+            self._try_open_room_chest(ix.target)
+        elif k == "tavern_npc":
+            near_npc = ix.target
+            line = self.tavern_data.talk_to_npc(
+                near_npc,
+                self.player.x,
+                self.player.z,
+                self.elapsed,
+                player_weapon_drawn=self.combat.weapon_drawn,
+            )
+            self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
+            self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
+        elif k == "tavern_notice_board":
+            self.notice_board_ui.open(self.profile.emergence)
+        elif k == "tavern_dice":
+            self.start_tavern_dice()
+        elif k == "tavern_darts":
+            self.start_tavern_darts()
+        elif k == "library_exit":
+            self.exit_library()
+        elif k == "library_chronicle":
+            self.history_book_ui.open(self.world_history)
+        elif k == "library_npc":
+            near_lib_npc = ix.target
+            done_msgs = self.profile.emergence.record_message_delivery(near_lib_npc.npc_id, near_lib_npc.name)
+            if done_msgs:
+                notice = done_msgs[0]
+                line = f"Ah, thank you for bringing {notice.author}'s '{notice.title}'! I'll tend to it right away."
+                self.persist()
+                self.set_toast(f"Delivered '{notice.title}' to {near_lib_npc.name}! Claim reward at The Pinecrest Inn.", 4.2)
+            else:
+                line = near_lib_npc.next_dialogue_line()
+            near_lib_npc.chat_text = line
+            near_lib_npc.chat_until = self.elapsed + 5.5
+            self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
+        elif k == "temple_exit":
+            self.exit_temple()
+        elif k == "temple_cleric":
+            near_cleric = ix.target
+            done_msgs = self.profile.emergence.record_message_delivery(near_cleric.npc_id, near_cleric.name)
+            if done_msgs:
+                notice = done_msgs[0]
+                line = f"Blessings upon you for delivering {notice.author}'s '{notice.title}'!"
+                near_cleric.chat_text = line
+                near_cleric.chat_until = self.elapsed + 5.5
+                self.mmo.push_dialogue(near_cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
+                self.persist()
+                self.set_toast(f"Delivered '{notice.title}' to {near_cleric.name}! Claim reward at The Pinecrest Inn.", 4.2)
+            self.cleric_dialog_ui.open()
+        elif k == "fortress_exit":
+            self.exit_fortress()
+        elif k == "fortress_chest":
+            self._open_fortress_chest()
+        elif k == "fortress_notes":
+            self._read_fortress_notes()
+        elif k == "enter_zone":
+            if ix.target == "tavern":
+                self.enter_tavern()
+            else:
+                self.enter_interior(ix.target)
+        elif k == "enter_dungeon":
+            self.enter_tomb(theme=ix.target)
+        elif k == "mine":
             self._handle_mine_button()
-            return
-        if find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False) is not None:
+        elif k == "herb":
             self._handle_herb_button()
-            return
-        if find_cast_target(self.player.x, self.player.z, self.player.facing_deg, self.world_data) is not None:
+        elif k == "fish":
             self._handle_fish_button()
-            return
 
     def try_pitch_camp(self) -> bool:
         """Pitch a 3D camp ~2.85u ahead, or pack up an adjacent player-placed campfire."""
@@ -1487,6 +1514,13 @@ class MesaUrsinaApp:
             return
         if self.cleric_dialog_ui.is_open:
             self.cleric_dialog_ui.handle_input(key)
+            return
+        if self.fortress_notes_ui.is_open:
+            if key in ("escape", "f"):
+                self.fortress_notes_ui.close()
+            return
+        if self.forestman_toll_ui.is_open:
+            self.forestman_toll_ui.handle_input(key)
             return
 
         if self.inn_lodging_ui.is_open:
@@ -1787,135 +1821,12 @@ class MesaUrsinaApp:
 
     def _compute_contextual_hint(self) -> tuple[str, tuple[int, int, int], tuple[int, int, int]] | None:
         """Return (label, text_rgb, bg_rgb) for the closest interactable object, or None."""
-        if self.is_profession_busy or self.show_help or self.full_map.is_open:
+        if self.is_profession_busy or self.show_help or self.modals.blocks_hint():
             return None
-
-        if self.current_zone == "tomb":
-            if self.tomb_scene.active_world.is_near_return_portal(self.player.x, self.player.z):
-                return "[F] Return Portal -> Entrance (Room 01)", (148, 244, 255), (18, 38, 52)
-            near_door = self.tomb_scene.active_world.find_nearby_door(self.player.x, self.player.z)
-            if near_door is not None:
-                direction, target_id = near_door
-                if target_id == OVERWORLD_EXIT_ID:
-                    exit_dest = (
-                        "Dwarven Mountains"
-                        if self.active_dungeon_theme == "echoing_caverns"
-                        else (
-                            "Obsidian Caldera"
-                            if self.active_dungeon_theme == "ancient_vault"
-                            else (
-                                "Petrified Badlands"
-                                if self.active_dungeon_theme == "shattered_keep"
-                                else (
-                                    "Coral Cove"
-                                    if self.active_dungeon_theme == "smugglers_grotto"
-                                    else ("Mushroom Hollow" if self.active_dungeon_theme == "sporecap_sanctum" else "Red-Rock Mesa")
-                                )
-                            )
-                        )
-                    )
-                    return f"[F] Exit to {exit_dest}", (255, 224, 134), (48, 32, 18)
-                tgt = self.tomb_dungeon.get_room(target_id)
-                dest_lbl = f"Room {target_id + 1:02d}" if tgt.visited else "Unexplored"
-                return f"[F] {DIR_LABELS[direction]} Door -> {dest_lbl}", (166, 242, 224), (24, 38, 36)
+        ix = self._resolve_interaction(include_professions=False)
+        if ix is None or not ix.show_hint:
             return None
-
-        if self.current_zone == "tavern":
-            if (
-                self.tavern_dice.is_active
-                or self.tavern_darts.is_active
-                or self.inn_lodging_ui.is_open
-                or self.stash_ui.is_open
-                or self.notice_board_ui.is_open
-            ):
-                return None
-            if self.tavern_data.is_near_exit(self.player.x, self.player.y, self.player.z):
-                return "[F] Exit to Emerald Valley", (255, 224, 134), (48, 32, 18)
-            near_door = self.tavern_data.find_nearby_door(self.player.x, self.player.y, self.player.z)
-            if near_door is not None:
-                if near_door.is_locked and not near_door.is_open:
-                    return f"[F] Try {near_door.label} Door (Locked)", (246, 178, 128), (52, 28, 22)
-                verb = "Close" if near_door.is_open else "Open"
-                tag = " (Yours)" if near_door.room_number in (self.tavern_data.owned_room_number, self.tavern_data.rented_room_number) else ""
-                return f"[F] {verb} {near_door.label}{tag} Door", (246, 214, 138), (46, 30, 20)
-            near_win = self.tavern_data.find_nearby_window(self.player.x, self.player.y, self.player.z, radius=2.05)
-            if near_win is not None:
-                verb = "Draw" if near_win.curtain_open else "Open"
-                return f"[F] {verb} Curtains (Room {near_win.room_number})", (196, 232, 255), (28, 38, 52)
-            near_bed = self.tavern_data.find_nearby_bed(self.player.x, self.player.y, self.player.z)
-            if near_bed is not None:
-                return f"[F] Sleep in Bed (Room {near_bed.room_number})", (168, 228, 255), (24, 38, 52)
-            near_chest = self.tavern_data.find_nearby_chest(self.player.x, self.player.y, self.player.z)
-            if near_chest is not None:
-                if near_chest.room_number == self.tavern_data.owned_room_number:
-                    return f"[F] Open Personal Stash (Room {near_chest.room_number})", (255, 224, 134), (52, 36, 18)
-                return f"[F] Inspect Chest (Room {near_chest.room_number})", (224, 212, 186), (42, 32, 24)
-            near_npc = self.tavern_data.find_nearby_npc(self.player.x, self.player.y, self.player.z)
-            if near_npc is not None:
-                if near_npc.role == "innkeeper":
-                    return f"[F] Talk to {near_npc.name}  |  [R] Rooms & Lodging", (255, 234, 166), (48, 30, 18)
-                if near_npc.floor == 1:
-                    return f"[F] Talk to {near_npc.name}  |  [R] Play Dice", (255, 234, 166), (42, 28, 18)
-                return f"[F] Talk to {near_npc.name} ({near_npc.title})", (255, 234, 166), (42, 28, 18)
-            if self.tavern_data.is_near_notice_board(self.player.x, self.player.y, self.player.z):
-                return "[F] Read Tavern Notice Board", (255, 224, 134), (48, 32, 18)
-            if self.tavern_data.is_near_dice_table(self.player.x, self.player.y, self.player.z):
-                opp = self.tavern_data.pick_dice_opponent(self.player.x, self.player.z)
-                return f"[F] Play Tavern Dice vs {opp.name}", (166, 244, 184), (24, 46, 30)
-            if self.tavern_data.is_near_darts_lane(self.player.x, self.player.y, self.player.z):
-                return "[F] Play Tavern Darts (Under-Stairs Corridor)", (255, 214, 134), (48, 28, 22)
-            return None
-
-        if self.current_zone == "library":
-            if self.history_book_ui.is_open:
-                return None
-            if self.library_data.is_near_exit(self.player.x, self.player.z):
-                return "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18)
-            if self.library_data.is_near_chronicle_lectern(self.player.x, self.player.z):
-                return "[F] Read World History Chronicle", (255, 232, 152), (46, 30, 22)
-            near_lib_npc = self.library_data.find_nearby_npc(self.player.x, self.player.z)
-            if near_lib_npc is not None:
-                return f"[F] Talk to {near_lib_npc.name}", (214, 232, 255), (32, 36, 56)
-            return None
-
-        if self.current_zone == "temple":
-            if self.cleric_dialog_ui.is_open:
-                return None
-            if self.temple_data.is_near_exit(self.player.x, self.player.z):
-                return "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18)
-            near_cleric = self.temple_data.find_nearby_npc(self.player.x, self.player.z)
-            if near_cleric is not None:
-                return f"[F] Ask {near_cleric.name} for a Blessing", (186, 226, 255), (28, 42, 74)
-            return None
-
-        if self.world_data.is_near_tavern_entrance(self.player.x, self.player.z):
-            return "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)
-
-        if self.world_data.is_near_library_entrance(self.player.x, self.player.z):
-            return "[F] Enter Crownwatch Library", (184, 220, 255), (28, 36, 56)
-
-        if self.world_data.is_near_temple_entrance(self.player.x, self.player.z):
-            return "[F] Enter Crownwatch Temple", (186, 228, 255), (26, 44, 78)
-
-        if self.world_data.is_near_tomb_entrance(self.player.x, self.player.z):
-            return "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)
-
-        if self.world_data.is_near_caverns_entrance(self.player.x, self.player.z):
-            return "[F] Enter Echoing Caverns", (142, 232, 255), (20, 34, 52)
-
-        if self.world_data.is_near_vault_entrance(self.player.x, self.player.z):
-            return "[F] Enter Ancient Tech Vault", (102, 240, 248), (18, 34, 44)
-
-        if self.world_data.is_near_keep_entrance(self.player.x, self.player.z):
-            return "[F] Enter Shattered Keep", (246, 178, 128), (48, 28, 24)
-
-        if self.world_data.is_near_grotto_entrance(self.player.x, self.player.z):
-            return "[F] Enter Smuggler's Grotto", (128, 238, 224), (20, 42, 46)
-
-        if self.world_data.is_near_sanctum_entrance(self.player.x, self.player.z):
-            return "[F] Enter Sporecap Sanctum", (255, 198, 96), (48, 28, 34)
-
-        return None
+        return ix.label, ix.text_rgb, ix.bg_rgb
 
     def _compute_profession_thought(self) -> str | None:
         """Return 'mining' or 'fishing' when near a profession node (for the overhead thought bubble)."""
@@ -2033,15 +1944,8 @@ class MesaUrsinaApp:
 
         if (
             not self.show_help
-            and not self.full_map.is_open
             and not self.show_fast_travel
-            and not self.tavern_dice.is_active
-            and not self.tavern_darts.is_active
-            and not self.inn_lodging_ui.is_open
-            and not self.stash_ui.is_open
-            and not self.notice_board_ui.is_open
-            and not self.history_book_ui.is_open
-            and not self.cleric_dialog_ui.is_open
+            and not self.modals.blocks_movement()
         ):
             move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
             move_r = (1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0)
@@ -2072,6 +1976,7 @@ class MesaUrsinaApp:
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
+            cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
             combat_events = self.combat.update(
                 dt,
                 self.player.x,
@@ -2080,9 +1985,13 @@ class MesaUrsinaApp:
                 self.active_monsters,
                 self.active_world,
                 currency=self.profile.currency,
+                biome_id=cur_biome_upd,
             )
             self.combat_vis.trigger_events(combat_events)
             for ev in combat_events:
+                if ev.kind == "alert" and ev.message:
+                    self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
+                    self.set_toast(ev.message, 3.0)
                 if ev.kind == "player_ko":
                     if self.current_zone == "tomb":
                         self._transition_tomb_room(0, entry_dir="S")
@@ -2209,7 +2118,33 @@ class MesaUrsinaApp:
             )
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.cleric_dialog_ui.is_open))
+        elif self.current_zone == "fortress":
+            from ursina import scene as u_scene
+
+            u_scene.fog_density = 0.0
+            self.atmo.sun_light.color = color.rgb32(236, 206, 156)
+            self.atmo.ambient_light.color = color.rgb32(142, 130, 112)
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.fortress_notes_ui.is_open))
         else:
+            # Dusk/Night 'Toll of the Greenwood' encounter near passive Forestmen when carrying >= 30c
+            if (
+                (self.time_of_day >= 18.0 or self.time_of_day < 6.0)
+                and self.elapsed >= self._last_toll_until
+                and self.profile.currency.total_copper >= 30
+                and not self.forestman_toll_ui.is_open
+                and not self.show_help
+                and not self.full_map.is_open
+                and not self.inventory_ui.is_open
+                and dominant_biome(self.player.x, self.player.z) == "dark_forest"
+            ):
+                for fm in self.world_data.monsters:
+                    if fm.alive and not fm.engaged and fm.species_id == "forestman":
+                        if math.hypot(fm.x - self.player.x, fm.z - self.player.z) <= 5.2:
+                            self._last_toll_until = self.elapsed + 240.0
+                            self.forestman_toll_ui.open()
+                            break
+
             ppos = (self.player.x, self.player.z)
             self.profile.emergence.tick_local_ecosystem(
                 dt,

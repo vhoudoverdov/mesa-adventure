@@ -1,0 +1,184 @@
+"""Hollow Tree Fortress Explorer Notes modal & Forestman 'Toll of the Greenwood' encounter UI."""
+from __future__ import annotations
+
+import textwrap
+
+from ursina import Entity, Text, camera, color
+
+
+def _ui_layer(ent: Entity, order: int) -> Entity:
+    ent.setBin("fixed", order)
+    ent.setDepthTest(False)
+    ent.setDepthWrite(False)
+    return ent
+
+
+class ExplorerNotesModalUI:
+    """Parchment overlay displaying 3 dynamic explorer notes pinned inside the Hollow Tree Fortress."""
+
+    def __init__(self) -> None:
+        self.is_open: bool = False
+        self.root = Entity(parent=camera.ui, enabled=False)
+
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 12, 10, 165)), 120)
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(1.06, 0.74), color=color.rgba32(34, 26, 18, 248)), 122)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.33), scale=(1.06, 0.068), color=color.rgba32(38, 66, 36, 250)), 124)
+
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="HOLLOW TREE FORTRESS  —  EXPLORER NOTES",
+                origin=(0, 0),
+                position=(0, 0.33),
+                scale=0.80,
+                color=color.rgb32(236, 244, 198),
+                use_tags=False,
+            ),
+            126,
+        )
+
+        self._cards: list[tuple[Text, Text]] = []
+        for cy in (0.17, -0.02, -0.21):
+            _ui_layer(Entity(parent=self.root, model="quad", position=(0, cy), scale=(0.96, 0.156), color=color.rgba32(52, 42, 30, 242)), 124)
+            t_head = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text="",
+                    origin=(-0.5, 0),
+                    position=(-0.45, cy + 0.048),
+                    scale=0.68,
+                    color=color.rgb32(252, 224, 138),
+                    use_tags=False,
+                ),
+                126,
+            )
+            t_body = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text="",
+                    origin=(-0.5, 0.5),
+                    position=(-0.45, cy + 0.020),
+                    scale=0.56,
+                    color=color.rgb32(232, 224, 206),
+                    use_tags=False,
+                ),
+                126,
+            )
+            self._cards.append((t_head, t_body))
+
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="[F] or [Esc] Close Notes",
+                origin=(0, 0),
+                position=(0, -0.33),
+                scale=0.64,
+                color=color.rgb32(188, 212, 184),
+                use_tags=False,
+            ),
+            126,
+        )
+
+    def open(self, notes: list[tuple[str, str, str]]) -> None:
+        self.is_open = True
+        self.root.enabled = True
+        for i, (t_head, t_body) in enumerate(self._cards):
+            if i < len(notes):
+                author, title, body = notes[i]
+                t_head.text = f"{title}  —  signed by {author}"
+                t_body.text = textwrap.fill(body, width=74)
+            else:
+                t_head.text = ""
+                t_body.text = ""
+
+    def close(self) -> None:
+        self.is_open = False
+        self.root.enabled = False
+
+
+class ForestmanTollUI:
+    """Dusk/Night 'Toll of the Greenwood' encounter modal triggered by Forestmen in Dark Forest."""
+
+    TOLL_COPPER: int = 15
+
+    def __init__(self, on_pay, on_refuse) -> None:
+        self._on_pay = on_pay
+        self._on_refuse = on_refuse
+        self.is_open: bool = False
+        self.root = Entity(parent=camera.ui, enabled=False)
+
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(6, 12, 8, 158)), 132)
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(0.86, 0.42), color=color.rgba32(24, 34, 24, 248)), 134)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.175), scale=(0.86, 0.064), color=color.rgba32(36, 78, 42, 250)), 136)
+
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="TOLL OF THE GREENWOOD  —  FORESTMAN SCOUT",
+                origin=(0, 0),
+                position=(0, 0.175),
+                scale=0.72,
+                color=color.rgb32(236, 246, 188),
+                use_tags=False,
+            ),
+            138,
+        )
+        self._prompt = _ui_layer(
+            Text(
+                parent=self.root,
+                text=(
+                    '"Hold, traveler! Your purse clinks loud beneath our canopy.\n'
+                    f'A modest {self.TOLL_COPPER}c toll for the poor of Crownwatch keeps the Greenwood friendly."'
+                ),
+                origin=(0, 0),
+                position=(0, 0.06),
+                scale=0.60,
+                color=color.rgb32(228, 236, 222),
+                use_tags=False,
+            ),
+            138,
+        )
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.055), scale=(0.76, 0.062), color=color.rgba32(38, 72, 42, 240)), 136)
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text=f"[1]  Pay {self.TOLL_COPPER}c Toll  (Gain Greenwood Favor: +15% Speed, 5 min)",
+                origin=(0, 0),
+                position=(0, -0.055),
+                scale=0.60,
+                color=color.rgb32(174, 246, 178),
+                use_tags=False,
+            ),
+            138,
+        )
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.135), scale=(0.76, 0.062), color=color.rgba32(84, 34, 30, 240)), 136)
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="[2]  Refuse & Draw Steel  (Forestmen turn hostile!)",
+                origin=(0, 0),
+                position=(0, -0.135),
+                scale=0.60,
+                color=color.rgb32(252, 188, 178),
+                use_tags=False,
+            ),
+            138,
+        )
+
+    def open(self) -> None:
+        self.is_open = True
+        self.root.enabled = True
+
+    def close(self) -> None:
+        self.is_open = False
+        self.root.enabled = False
+
+    def handle_input(self, key: str) -> None:
+        if not self.is_open:
+            return
+        if key == "1":
+            self.close()
+            self._on_pay()
+        elif key in ("2", "escape"):
+            self.close()
+            self._on_refuse()

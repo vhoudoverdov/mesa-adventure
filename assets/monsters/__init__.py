@@ -13,8 +13,10 @@ from assets.monsters.bear import Bear
 from assets.monsters.brown_bear import BrownBear
 from assets.monsters.butterfly import Butterfly
 from assets.monsters.crab import Crab
+from assets.monsters.crownwatch_guard import CrownwatchGuard
 from assets.monsters.dwarven_miner import DwarvenMiner
 from assets.monsters.firefly import Firefly
+from assets.monsters.forestman import Forestman
 from assets.monsters.frog import Frog
 from assets.monsters.glow_moth import GlowMoth
 from assets.monsters.goblin import Goblin
@@ -55,6 +57,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "ogre": Ogre,
     "ogre_mage": OgreMage,
     "pirate": Pirate,
+    "forestman": Forestman,
+    "crownwatch_guard": CrownwatchGuard,
     "penguin": Penguin,
     "butterfly": Butterfly,
     "squirrel": Squirrel,
@@ -117,6 +121,8 @@ __all__ = [
     "Ogre",
     "OgreMage",
     "Pirate",
+    "Forestman",
+    "CrownwatchGuard",
     "Penguin",
     "Butterfly",
     "Squirrel",

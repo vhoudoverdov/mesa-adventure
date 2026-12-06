@@ -49,6 +49,7 @@ COAST_CENTER = (12.0, -118.0)
 HOLLOW_CENTER = (122.0, -104.0)
 CALDERA_CENTER = (-164.0, -158.0)
 DARK_FOREST_CENTER = (-64.0, 194.0)
+FORTRESS_EXTERIOR_CENTER = DARK_FOREST_CENTER
 CROWNWATCH_CENTER = (128.0, 194.0)
 LIBRARY_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1] + 15.5)
 TEMPLE_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0] - 9.2, CROWNWATCH_CENTER[1] + 0.5)
@@ -775,12 +776,13 @@ class WorldData:
 
         # 3j. DARK FOREST (Far North rectangular woodland spanning North of both Emerald Valley & Lantern Fen!)
         df_x, df_z = DARK_FOREST_CENTER
-        # Great Hollow Tree Fortress (center)
+        # Great Hollow Tree Fortress (center — enterable Forestmen stronghold!)
         self.colliders.append(CircleCollider(df_x - 3.6, df_z + 1.5, 1.9))
         self.colliders.append(CircleCollider(df_x + 4.0, df_z + 1.5, 1.8))
         df_fy = float(sample_terrain_height(df_x, df_z - 3.2))
         self.campfires.append((df_x, df_fy, df_z - 3.2))
         self.colliders.append(CircleCollider(df_x, df_z - 3.2, 0.55))
+        self.landmarks.append(Landmark("dark_forest_fortress", "Hollow Tree Fortress", "dark_forest", df_x, df_z - 1.0, 6.2, kind="building"))
         # Dark Forest Hideout (west side, North of Lantern Fen)
         dh_x, dh_z = df_x - 46.0, df_z + 2.0
         self.colliders.append(CircleCollider(dh_x, dh_z + 1.2, 1.8))
@@ -1048,6 +1050,12 @@ class WorldData:
             ("brown_bear", "dark_forest_bear_4", df_x + 34.0, df_z - 6.5, "passive", -60.0, 1304),
             ("brown_horse", "dark_forest_horse_1", df_x + 38.2, df_z - 1.5, "passive", -35.0, 1310),
             ("brown_horse", "dark_forest_horse_2", df_x + 45.2, df_z + 1.8, "passive", -145.0, 1311),
+            # Dark Forest Humanoids: Forestmen around the Hollow Tree Fortress & Hideout, plus Crownwatch Escorts by the Royal Wagon
+            ("forestman", "dark_forest_forestman_1", df_x - 6.2, df_z - 4.4, "passive", 155.0, 1321),
+            ("forestman", "dark_forest_forestman_2", df_x + 6.4, df_z - 3.6, "passive", -145.0, 1322),
+            ("forestman", "dark_forest_forestman_3", df_x - 43.0, df_z - 1.4, "passive", 125.0, 1323),
+            ("crownwatch_guard", "dark_forest_guard_1", df_x + 39.2, df_z - 6.8, "passive", 170.0, 1331),
+            ("crownwatch_guard", "dark_forest_guard_2", df_x + 45.4, df_z - 6.2, "passive", -155.0, 1332),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
@@ -1117,6 +1125,15 @@ class WorldData:
     def temple_exit_pos(self) -> tuple[float, float, float]:
         tx, tz = TEMPLE_EXTERIOR_CENTER
         return tx + 5.2, tz, 90.0
+
+    def is_near_fortress_entrance(self, px: float, pz: float, radius: float = 4.0) -> bool:
+        fx, fz = FORTRESS_EXTERIOR_CENTER
+        dx, dz = px - fx, pz - (fz - 1.2)
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def fortress_exit_pos(self) -> tuple[float, float, float]:
+        fx, fz = FORTRESS_EXTERIOR_CENTER
+        return fx, fz - 5.2, 180.0
 
     def _rebuild_collider_grid(self) -> None:
         grid: dict[tuple[int, int], list[CircleCollider]] = {}
