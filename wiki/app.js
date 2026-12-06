@@ -370,7 +370,7 @@ btnResetCam.addEventListener("click", () => {
 // Helpers
 // ---------------------------------------------------------------------------
 function familyClass(family) {
-  const known = new Set(["undead", "beast", "humanoid", "aquatic", "fiend", "critter", "destructible"]);
+  const known = new Set(["undead", "beast", "humanoid", "aquatic", "fiend", "ooze", "critter"]);
   return known.has(family) ? `fam-${family}` : "fam-generic";
 }
 
@@ -1497,7 +1497,7 @@ async function init() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
 
-    allMonsters = data.monsters || [];
+    allMonsters = (data.monsters || []).filter((m) => m.family !== "destructible");
     allBiomes = data.biomes || [];
     allProfessions = data.professions || [];
     allSpells = data.spells || [];

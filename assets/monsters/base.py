@@ -72,6 +72,9 @@ class Monster(ABC):
         self._regen_accum: float = 0.0
         self.shadow_ward_timer: float = 0.0
         self.fervor_timer: float = 0.0
+        self.enrage_timer: float = 0.0
+        self.enrage_damage_bonus: int = 0
+        self.enrage_speed_multiplier: float = 1.0
 
         self._rng = random.Random(seed ^ hash(monster_id))
         self._wander_x: float = x
@@ -155,6 +158,23 @@ class Monster(ABC):
             return
         self.shadow_ward_timer = max(self.shadow_ward_timer, float(duration))
 
+    @property
+    def is_enraged(self) -> bool:
+        return self.alive and self.enrage_timer > 0.0
+
+    def apply_enrage(
+        self,
+        duration: float = 7.0,
+        damage_bonus: int = 3,
+        speed_multiplier: float = 1.35,
+    ) -> None:
+        """Enrage this monster via Adept's Enrage (boosting melee damage & speed)."""
+        if not self.alive:
+            return
+        self.enrage_timer = max(self.enrage_timer, float(duration))
+        self.enrage_damage_bonus = max(self.enrage_damage_bonus, int(damage_bonus))
+        self.enrage_speed_multiplier = max(self.enrage_speed_multiplier, float(speed_multiplier))
+
     def apply_fervor(self, duration: float = 60.0) -> None:
         """Inspire this monster with Adept's Fervor (60s courage boost & overhead red cross)."""
         if not self.alive:
@@ -214,9 +234,14 @@ class Monster(ABC):
             self.shadow_ward_timer = max(0.0, self.shadow_ward_timer - dt)
         if self.fervor_timer > 0.0:
             self.fervor_timer = max(0.0, self.fervor_timer - dt)
-            if self.bless_timer <= 0.0:
-                self.bless_damage_bonus = 0
-                self.bless_speed_multiplier = 1.0
+        if self.enrage_timer > 0.0:
+            self.enrage_timer = max(0.0, self.enrage_timer - dt)
+            if self.enrage_timer <= 0.0:
+                self.enrage_damage_bonus = 0
+                self.enrage_speed_multiplier = 1.0
+        if self.bless_timer <= 0.0:
+            self.bless_damage_bonus = 0
+            self.bless_speed_multiplier = 1.0
         healed = 0
         if self.regen_timer > 0.0:
             self.regen_timer = max(0.0, self.regen_timer - dt)
@@ -350,7 +375,7 @@ class Monster(ABC):
             if dist_p <= self.attack_range and self.attack_cooldown_timer <= 0.0:
                 self.attack_cooldown_timer = self.attack_cooldown
                 self.attack_swing_timer = 0.30
-                damage_to_player = self.attack_damage
+                damage_to_player = self.attack_damage + (self.enrage_damage_bonus if self.is_enraged else 0) + (self.bless_damage_bonus if self.is_blessed else 0)
         else:
             wdx = self._wander_x - self.x
             wdz = self._wander_z - self.z
@@ -426,10 +451,28 @@ class Humanoid(Monster):
 
 
 class Fiend(Monster):
-    """Summoned infernal & abyssal creatures (`BrimstoneImp`): thrive in desecrated sanctuaries and dark rituals."""
+    """Summoned infernal & abyssal creatures (`BrimstoneImp`, `SootImp`, `Seer`): thrive in desecrated sanctuaries and dark rituals."""
 
     family: str = "fiend"
     indoor_allowed: bool = True
+
+
+class Ooze(Monster):
+    """Gelatinous, legless sliding creatures (`Ozone`, `InkBlot`): categorically slower than other monsters."""
+
+    family: str = "ooze"
+    indoor_allowed: bool = True
+
+    @property
+    def move_speed(self) -> float:
+        base = 1.45
+        if self.is_enraged:
+            base *= self.enrage_speed_multiplier
+        return base
+
+    @property
+    def wander_speed(self) -> float:
+        return 0.70
 
 
 class Aquatic(Monster):

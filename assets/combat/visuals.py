@@ -643,6 +643,8 @@ class CombatVisualManager:
             mode = ""
         elif getattr(m, "is_heal_flashing", False):
             mode = "heal"
+        elif getattr(m, "is_enraged", False):
+            mode = "enrage"
         elif getattr(m, "is_regenerating", False):
             mode = "regen"
         elif getattr(m, "is_blessed", False):
@@ -676,13 +678,21 @@ class CombatVisualManager:
             self._restorative_aura_mode[m.id] = mode
             if mode == "heal":
                 c1, c2 = color.rgba32(56, 144, 255, 224), color.rgba32(178, 224, 255, 238)
+            elif mode == "enrage":
+                c1, c2 = color.rgba32(236, 48, 44, 228), color.rgba32(255, 168, 128, 240)
             elif mode == "regen":
                 c1, c2 = color.rgba32(74, 224, 122, 220), color.rgba32(194, 255, 210, 236)
             else:  # bless (lighter shade of blue)
                 c1, c2 = color.rgba32(136, 212, 255, 214), color.rgba32(226, 246, 255, 232)
             for i, bar in enumerate(bars):
+                bar.model = "sphere" if mode == "enrage" else "cube"
                 bar.color = c1 if i % 2 == 0 else c2
-                if mode == "heal":
+                if mode == "enrage":
+                    # Orbiting glowing crimson spheres matching Adept's Enrage spell FX
+                    s = 0.22 if i % 2 == 0 else 0.16
+                    bar.scale = (s, s, s)
+                    bar.rotation = (0.0, 0.0, 0.0)
+                elif mode == "heal":
                     # Tall radiant bars paired with bright tumbling square sparks
                     bar.scale = (0.09, 0.38, 0.09) if i % 2 == 0 else (0.16, 0.16, 0.16)
                     bar.rotation = (0.0, 0.0, 0.0)

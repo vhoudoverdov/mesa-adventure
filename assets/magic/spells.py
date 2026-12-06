@@ -461,7 +461,7 @@ class AdeptEnrage(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ogre_mage",)
+        return ("ogre_mage", "mind_presence")
 
     @property
     def target_type(self) -> str:
@@ -1349,12 +1349,115 @@ class AdeptBolt(MagicAttack):
         ]
 
 
+class AdeptSlow(MagicAttack):
+    """Adept-rank hex cast on any target other than the caster, slowing movement speed by 50% for 5 seconds."""
+
+    @property
+    def id(self) -> str:
+        return "adept_slow"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Slow"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "debuff"
+
+    @property
+    def target_type(self) -> str:
+        return "enemy"
+
+    @property
+    def is_beneficial(self) -> bool:
+        return False
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 11.5
+
+    @property
+    def cooldown(self) -> float:
+        return 6.5
+
+    @property
+    def max_uses(self) -> int:
+        return 5
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def buff_duration(self) -> float:
+        return 5.0
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 0.50
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (196, 152, 68)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (248, 222, 118)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("ozone",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("skeleton",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Weighs down another target (never the caster) with syrupy astral viscosity, "
+            "slowing their movement speed by 50% for 5 seconds (5 casts)."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
     "adept_bolt": AdeptBolt(),
     "adept_enrage": AdeptEnrage(),
+    "adept_slow": AdeptSlow(),
     "adept_fervor": AdeptFervor(),
     "apprentice_heal": ApprenticeHeal(),
     "apprentice_bless": ApprenticeBless(),

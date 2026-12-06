@@ -273,6 +273,7 @@ class CombatController:
         world,
         currency: Currency | None = None,
         biome_id: str | None = None,
+        player_effects=None,
     ) -> list[CombatEvent]:
         """Tick weapon timers, monster AI, ranged MagicProjectiles, incoming damage, and passive regen."""
         dt = min(dt, 0.05)
@@ -322,6 +323,7 @@ class CombatController:
                 m.tick_restorative_effects(dt)
             if hasattr(m, "try_cast_ally_buff") and m.alive:
                 buffed_allies = m.try_cast_ally_buff(dt, monsters)
+                sp_name = getattr(getattr(m, "buff_spell", None), "name", "Adept's Enrage")
                 for ally in buffed_allies:
                     events.append(
                         CombatEvent(
@@ -330,7 +332,7 @@ class CombatController:
                             y=ally.y + 3.4,
                             z=ally.z,
                             target_name=ally.name,
-                            message=f"{m.name} cast Strength Buff on {ally.name} — ENRAGED!",
+                            message=f"{m.name} cast {sp_name} on {ally.name} — ENRAGED!",
                         )
                     )
             if hasattr(m, "try_cast_fervor") and m.alive:
@@ -344,6 +346,21 @@ class CombatController:
                             z=ally.z,
                             target_name=ally.name,
                             message=f"{m.name} cast {sp.name} on {ally.name} — INSPIRED!",
+                        )
+                    )
+            if hasattr(m, "try_cast_debuff") and m.alive:
+                debuff_casts = m.try_cast_debuff(dt, px, pz, player_alive=(self.hp > 0))
+                for sp in debuff_casts:
+                    if player_effects is not None:
+                        player_effects.apply_spell(sp, caster_name=m.name, is_debuff=True)
+                    events.append(
+                        CombatEvent(
+                            kind="debuff",
+                            x=px,
+                            y=py + 1.65,
+                            z=pz,
+                            target_name=m.name,
+                            message=f"{m.name} cast {sp.name} on you (-50% move speed for {int(round(sp.buff_duration))}s)!",
                         )
                     )
             if hasattr(m, "try_cast_ward") and m.alive:

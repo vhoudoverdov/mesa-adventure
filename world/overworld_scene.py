@@ -31,7 +31,7 @@ from world.overworld_data import (
     HOLLOW_CENTER,
     KEEP_EXTERIOR_CENTER,
     PRAIRIE_CENTER,
-    SANCTUM_EXTERIOR_CENTER,
+    ASTRAL_PORTAL_CENTER,
     TAIGA_CENTER,
     TAVERN_EXTERIOR_CENTER,
     TOMB_EXTERIOR_CENTER,
@@ -209,6 +209,9 @@ class WorldScene:
         ]
         self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
+        self._astral_portal_root = Entity(parent=self.root)
+        self._astral_vortex_rings: list[Entity] = []
+        self._astral_vortex_motes: list[tuple[Entity, float, float]] = []
         self._cull_accum: float = 1.0
         self._last_cull_pos: tuple[float, float] = (9999.0, 9999.0)
         self._in_snow_cached: bool = False
@@ -1617,7 +1620,7 @@ class WorldScene:
             self._box((sx_h, sy_h + 1.65, sz_h), (0.82, 0.36, 0.60), (88, 242, 232), rot_y=math.degrees(-ang), emissive=True)
 
         # Giant Bioluminescent Toadstools (teal, violet & magenta spotted caps!)
-        sn_x, sn_z = SANCTUM_EXTERIOR_CENTER
+        ap_x, ap_z = ASTRAL_PORTAL_CENTER
         cap_palettes = (
             ((68, 212, 216), (174, 252, 250)),
             ((162, 92, 236), (236, 188, 255)),
@@ -1626,7 +1629,7 @@ class WorldScene:
         for k in range(34):
             mx_h = hol_x + float(rng.uniform(-36.0, 36.0))
             mz_h = hol_z + float(rng.uniform(-34.0, 34.0))
-            if math.hypot(mx_h - hol_x, mz_h - hol_z) < 7.2 or math.hypot(mx_h - sn_x, mz_h - sn_z) < 11.0:
+            if math.hypot(mx_h - hol_x, mz_h - hol_z) < 7.2 or math.hypot(mx_h - ap_x, mz_h - ap_z) < 9.0:
                 continue
             my_h = float(sample_terrain_height(mx_h, mz_h))
             sc = float(rng.uniform(0.85, 1.95))
@@ -1639,48 +1642,71 @@ class WorldScene:
             self._box((mx_h + 0.55 * sc, my_h + 2.66 * sc, mz_h + 0.40 * sc), (0.36 * sc, 0.14 * sc, 0.36 * sc), spot_rgb, emissive=True)
             self._box((mx_h - 0.48 * sc, my_h + 2.66 * sc, mz_h - 0.36 * sc), (0.32 * sc, 0.14 * sc, 0.32 * sc), spot_rgb, emissive=True)
 
-        # SPORECAP SANCTUM: Giant orange-capped Mushroom Tomb modeled after the roaming Mushroom monster (facing North +Z)
-        sn_y = float(sample_terrain_height(sn_x, sn_z + 2.0)) - 0.14
-        sn_piv = Entity(parent=self._static_parent(sn_x, sn_z, emissive=False), position=(sn_x, sn_y, sn_z))
-        sn_piv_u = Entity(parent=self._static_parent(sn_x, sn_z, emissive=True), position=(sn_x, sn_y, sn_z))
-        stalk_cream = (232, 224, 204)
-        stalk_shade = (206, 194, 172)
-        gill_pale = (218, 200, 168)
-        cap_orange = (232, 108, 36)
-        cap_bright = (248, 138, 48)
-        cap_deep = (196, 82, 26)
-        spot_cream = (252, 236, 182)
-        # Plump bulbous mushroom-monster stalk base & ringed stem (matching the roaming Mushroom monster silhouette!)
-        self._box((0.0, 0.35, 0.0), (6.6, 0.8, 6.6), stalk_shade, parent=sn_piv)
-        self._box((0.0, 2.15, -0.4), (5.6, 3.8, 5.2), stalk_cream, parent=sn_piv)
-        self._box((-2.1, 2.0, 1.4), (1.8, 3.6, 1.8), stalk_cream, parent=sn_piv)
-        self._box((2.1, 2.0, 1.4), (1.8, 3.6, 1.8), stalk_cream, parent=sn_piv)
-        self._box((0.0, 4.15, 0.0), (6.4, 0.65, 6.2), gill_pale, parent=sn_piv)  # underside gill collar
-        # Giant rounded stepped ORANGE MUSHROOM CAP (matching the Mushroom monster silhouette!)
-        self._box((0.0, 5.05, 0.0), (11.2, 1.35, 11.0), cap_deep, parent=sn_piv)
-        self._box((0.0, 6.20, 0.0), (9.8, 1.25, 9.6), cap_orange, parent=sn_piv)
-        self._box((0.0, 7.25, 0.0), (7.6, 1.10, 7.4), cap_bright, parent=sn_piv)
-        self._box((0.0, 8.15, 0.0), (4.8, 0.80, 4.6), cap_orange, parent=sn_piv)
-        # Luminous cream-amber spots dotting the giant orange cap
-        for sx_c, sy_c, sz_c, sw_c in (
-            (-3.0, 6.65, 4.7, 1.20),
-            (2.8, 6.75, 4.6, 1.15),
-            (0.0, 7.75, 3.6, 1.25),
-            (-4.7, 6.35, 1.2, 1.15),
-            (4.7, 6.35, -1.0, 1.15),
-            (-2.2, 7.65, -3.1, 1.15),
-            (2.5, 6.65, -4.6, 1.20),
-            (0.0, 8.60, 0.0, 1.40),
-        ):
-            self._box((sx_c, sy_c, sz_c), (sw_c, 0.38, sw_c), spot_cream, parent=sn_piv_u, emissive=True)
-        # Carved dark mushroom-stalk archway doorway cleanly proud of the front stalk face (+Z = 2.55)
-        self._box((0.0, 1.95, 2.38), (2.75, 3.55, 0.55), (18, 14, 24), parent=sn_piv_u, emissive=True)
-        self._box((0.0, 1.75, 2.66), (1.85, 2.65, 0.08), (86, 52, 22), parent=sn_piv_u, emissive=True)
-        # Baby glowing orange toadstools flanking the entrance steps
-        for tx_m, tz_m, tsc in ((-2.4, 3.1, 0.85), (2.4, 3.1, 0.92), (-3.5, 2.3, 0.62), (3.5, 2.3, 0.68)):
-            self._box((tx_m, 0.48 * tsc, tz_m), (0.42 * tsc, 0.96 * tsc, 0.42 * tsc), stalk_cream, parent=sn_piv)
-            self._box((tx_m, 1.05 * tsc, tz_m), (1.18 * tsc, 0.42 * tsc, 1.18 * tsc), cap_orange, parent=sn_piv)
-            self._box((tx_m, 1.28 * tsc, tz_m), (0.38 * tsc, 0.16 * tsc, 0.38 * tsc), (255, 232, 128), parent=sn_piv_u, emissive=True)
+        # ASTRAL REALM PORTAL: Swirling cosmic vortex suspended above a carved stone pedestal
+        ap_y = float(sample_terrain_height(ap_x, ap_z)) - 0.08
+        ap_piv = Entity(parent=self._static_parent(ap_x, ap_z, emissive=False), position=(ap_x, ap_y, ap_z))
+        ap_piv_u = Entity(parent=self._static_parent(ap_x, ap_z, emissive=True), position=(ap_x, ap_y, ap_z))
+        stone_dark = (68, 72, 86)
+        stone_mid = (98, 104, 120)
+        stone_light = (132, 138, 156)
+        # Stepped octagonal-feel stone pedestal with glowing cosmic inlay
+        self._box((0.0, 0.18, 0.0), (3.4, 0.36, 3.4), stone_dark, parent=ap_piv)
+        self._box((0.0, 0.18, 0.0), (3.4, 0.34, 3.4), stone_dark, parent=ap_piv, rot_y=45.0)
+        self._box((0.0, 0.54, 0.0), (2.5, 0.38, 2.5), stone_mid, parent=ap_piv)
+        self._box((0.0, 0.90, 0.0), (1.85, 0.34, 1.85), stone_light, parent=ap_piv)
+        self._box((0.0, 1.09, 0.0), (1.55, 0.06, 1.55), (86, 224, 255), parent=ap_piv_u, emissive=True)
+        # Four low carved rune corner bollards framing the pedestal
+        for bx_p, bz_p in ((-1.35, -1.35), (1.35, -1.35), (-1.35, 1.35), (1.35, 1.35)):
+            self._box((bx_p, 0.62, bz_p), (0.34, 0.92, 0.34), stone_mid, parent=ap_piv)
+            self._box((bx_p, 1.12, bz_p), (0.20, 0.16, 0.20), (146, 112, 255), parent=ap_piv_u, emissive=True)
+
+        # Animated swirling vortex hovering above the stone pedestal
+        vortex_anchor = Entity(parent=self._astral_portal_root, position=(ap_x, ap_y + 2.65, ap_z))
+        v_outer = Entity(
+            parent=vortex_anchor,
+            model="sphere",
+            scale=(2.25, 2.55, 0.26),
+            color=color.rgba32(62, 34, 148, 175),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        v_mid = Entity(
+            parent=vortex_anchor,
+            model="cube",
+            scale=(1.65, 1.65, 0.24),
+            rotation=(0, 0, 45),
+            color=color.rgba32(72, 206, 255, 205),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        v_inner = Entity(
+            parent=vortex_anchor,
+            model="cube",
+            scale=(1.08, 1.08, 0.28),
+            rotation=(0, 0, 22),
+            color=color.rgba32(182, 118, 255, 225),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        v_core = Entity(
+            parent=vortex_anchor,
+            model="sphere",
+            scale=(0.68, 0.68, 0.34),
+            color=color.rgb32(236, 250, 255),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._astral_vortex_rings = [v_outer, v_mid, v_inner, v_core]
+        for mi in range(8):
+            mote = Entity(
+                parent=vortex_anchor,
+                model="cube",
+                scale=(0.14, 0.14, 0.14),
+                color=color.rgb32(168, 244, 255) if mi % 2 == 0 else color.rgb32(218, 152, 255),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._astral_vortex_motes.append((mote, mi * (math.pi * 2.0 / 8.0), 1.15 + (mi % 3) * 0.26))
 
         # Small glowing ground mushroom clusters
         for k in range(36):
@@ -2863,6 +2889,21 @@ class WorldScene:
                 outer_f.rotation_y = time_s * 60.0 + ph * 18.0
                 inner_f.scale_y = 0.36 * f2
                 inner_f.rotation_y = -time_s * 82.0
+
+        # 2b. Cull & animate Astral Realm swirling vortex portal in Mushroom Hollow
+        astral_near = ((ASTRAL_PORTAL_CENTER[0] - px) ** 2 + (ASTRAL_PORTAL_CENTER[1] - pz) ** 2) <= prop_r2
+        _set_enabled(self._astral_portal_root, astral_near)
+        if astral_near and len(self._astral_vortex_rings) >= 4:
+            v_outer, v_mid, v_inner, v_core = self._astral_vortex_rings
+            v_outer.rotation_y = time_s * 24.0
+            v_mid.rotation = (0.0, time_s * 24.0, time_s * 110.0)
+            v_inner.rotation = (0.0, time_s * 24.0, -time_s * 165.0)
+            pulse = 0.90 + 0.14 * math.sin(time_s * 4.5)
+            v_core.scale = (0.68 * pulse, 0.68 * pulse, 0.34)
+            for mote, base_ang, rad in self._astral_vortex_motes:
+                a = base_ang + time_s * 2.2
+                mote.position = (math.cos(a) * rad, math.sin(a) * rad * 1.12, math.sin(a * 2.0) * 0.25)
+                mote.rotation = (time_s * 180.0, time_s * 140.0, 0.0)
 
         # 3. Sync visible Ore Deposits only (culled at 10Hz above!)
         strike_dep = (

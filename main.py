@@ -66,7 +66,7 @@ from world.overworld_data import (
     FAST_TRAVEL_SPOTS,
     GROTTO_RETURN_SPAWN,
     KEEP_RETURN_SPAWN,
-    SANCTUM_RETURN_SPAWN,
+    ASTRAL_RETURN_SPAWN,
     TAVERN_RETURN_SPAWN,
     TOMB_RETURN_SPAWN,
     VAULT_RETURN_SPAWN,
@@ -171,10 +171,10 @@ class MesaUrsinaApp:
             seed=(base_seed + 4000) if base_seed is not None else None,
             theme="smugglers_grotto",
         )
-        self.sanctum_dungeon = TombDungeon.generate(
+        self.astral_dungeon = TombDungeon.generate(
             num_rooms=25,
             seed=(base_seed + 5000) if base_seed is not None else None,
-            theme="sporecap_sanctum",
+            theme="astral_realm",
         )
         self.chapel_dungeon = TombDungeon.generate(
             num_rooms=25,
@@ -359,8 +359,8 @@ class MesaUrsinaApp:
 
         if getattr(args, "tavern", False):
             self.enter_tavern()
-        elif getattr(args, "sanctum", False):
-            self.enter_tomb(theme="sporecap_sanctum")
+        elif getattr(args, "astral", False) or getattr(args, "sanctum", False):
+            self.enter_tomb(theme="astral_realm")
         elif getattr(args, "grotto", False):
             self.enter_tomb(theme="smugglers_grotto")
         elif getattr(args, "keep", False):
@@ -606,8 +606,8 @@ class MesaUrsinaApp:
             target_dungeon = self.keep_dungeon
         elif theme == "smugglers_grotto":
             target_dungeon = self.grotto_dungeon
-        elif theme == "sporecap_sanctum":
-            target_dungeon = self.sanctum_dungeon
+        elif theme == "astral_realm":
+            target_dungeon = self.astral_dungeon
         elif theme == "forsaken_chapel":
             target_dungeon = self.chapel_dungeon
         else:
@@ -630,7 +630,7 @@ class MesaUrsinaApp:
             "ancient_vault": "caldera_vault",
             "shattered_keep": "badlands_keep",
             "smugglers_grotto": "coast_grotto",
-            "sporecap_sanctum": "hollow_sanctum",
+            "astral_realm": "hollow_astral",
             "forsaken_chapel": "dark_forest_chapel",
         }.get(theme, "sun_tomb")
         if lm_key not in self.profile.discovered_landmarks:
@@ -689,8 +689,8 @@ class MesaUrsinaApp:
         elif self.active_dungeon_theme == "smugglers_grotto":
             rx, rz, rf = GROTTO_RETURN_SPAWN
             dest_label = "Coral Cove"
-        elif self.active_dungeon_theme == "sporecap_sanctum":
-            rx, rz, rf = SANCTUM_RETURN_SPAWN
+        elif self.active_dungeon_theme == "astral_realm":
+            rx, rz, rf = ASTRAL_RETURN_SPAWN
             dest_label = "Mushroom Hollow"
         elif self.active_dungeon_theme == "forsaken_chapel":
             rx, rz, rf = CHAPEL_RETURN_SPAWN
@@ -1870,7 +1870,7 @@ class MesaUrsinaApp:
             or self.world_data.is_near_vault_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_keep_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_grotto_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_sanctum_entrance(self.player.x, self.player.z)
+            or self.world_data.is_near_astral_portal(self.player.x, self.player.z)
         ):
             return None
 
@@ -1985,6 +1985,7 @@ class MesaUrsinaApp:
                 cam_yaw_deg=self.cam_rig.yaw_deg,
                 sprint=sprint,
                 jump=False,
+                speed_multiplier=self.player_effects.total_speed_multiplier(),
             )
             self.cam_rig.update(dt, self.player, self.active_world, allow_input=True)
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
@@ -2000,6 +2001,7 @@ class MesaUrsinaApp:
                 self.active_world,
                 currency=self.profile.currency,
                 biome_id=cur_biome_upd,
+                player_effects=self.player_effects,
             )
             self.combat_vis.trigger_events(combat_events)
             for ev in combat_events:
@@ -2018,6 +2020,8 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
                 elif ev.kind == "buff":
                     self.mmo.push_combat(ev.message, rgb=(255, 118, 86))
+                elif ev.kind == "debuff":
+                    self.mmo.push_combat(ev.message, rgb=(246, 206, 108))
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()

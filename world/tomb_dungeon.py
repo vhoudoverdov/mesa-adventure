@@ -78,12 +78,12 @@ _GROTTO_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[
     ((48, 66, 78),  (70, 96, 112),  (96, 126, 144)),   # deep cove slate
 )
 
-# Bioluminescent fungal mycelium palettes for Sporecap Sanctum (twilight plum-moss, warm stalk-cream, ember-amber)
-_SANCTUM_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
-    ((58, 46, 68),  (86, 68, 96),   (118, 94, 126)),   # twilight mycelium plum
-    ((52, 58, 64),  (76, 86, 92),   (106, 118, 122)),  # mossy spore-cavern slate
-    ((68, 50, 56),  (102, 74, 78),  (136, 100, 98)),   # warm gill-shadow stone
-    ((48, 52, 72),  (72, 78, 106),  (102, 108, 138)),  # deep hollow indigo
+# Metallic space-technology palettes for Astral Realm (crisp neutral steel, brushed silver-gray, orbital titanium)
+_ASTRAL_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((78, 84, 92),  (116, 122, 130), (154, 160, 168)),  # brushed titanium gray
+    ((70, 76, 84),  (108, 114, 122), (146, 152, 160)),  # starship hull steel
+    ((84, 88, 96),  (124, 128, 136), (162, 166, 174)),  # orbital chrome alloy
+    ((74, 80, 88),  (112, 118, 126), (150, 156, 164)),  # deckplate gunmetal
 )
 
 # Forsaken Chapel palettes: pale Crownwatch white-limestone aesthetic muted by creeping shadow
@@ -381,48 +381,48 @@ _GROTTO_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-_SANCTUM_TITLE_PARTS: dict[str, tuple[str, ...]] = {
-    "entry_vestibule": ("Giant Stalk Vestibule",),
-    "sun_sanctum": ("Heart of the Great Sporecap",),
+_ASTRAL_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Astral Airlock",),
+    "sun_sanctum": ("Orbital Command Core",),
     "pillared_hall": (
-        "Mycelium Pillar Hall",
-        "Orange-Cap Colonnade",
-        "Glowing Gill Gallery",
-        "Spore-Drift Passage",
-        "Rooted Stalk Corridor",
-        "Amber Toadstool Hall",
+        "Starport Bulkhead Deck",
+        "Titanium Telemetry Corridor",
+        "Orbital Conduit Bay",
+        "Void-Window Gallery",
+        "Zero-G Sensor Hall",
+        "Alloy Relay Deck",
     ),
     "sunken_mosaic": (
-        "Spore-Ring Rotunda",
-        "Fungal Cap Court",
-        "Amber Mycelium Crossing",
-        "Luminous Gill Floor",
-        "Hollow Toadstool Ring",
-        "Golden Spore Nexus",
+        "Astrogation Rotunda",
+        "Star-Chart Junction",
+        "Telemetry Array Deck",
+        "Subspace Transit Hub",
+        "Chromium Control Court",
+        "Cosmic Sensor Nexus",
     ),
     "obelisk_chamber": (
-        "Towering Stalk Spire",
-        "Orange Cap Monolith",
-        "Spore-Column Chamber",
-        "Bioluminescent Stem Vault",
-        "Mushroom Pillar Hollow",
-        "Gilded Fungus Spire",
+        "Reactor Pylon Chamber",
+        "Hologram Beacon Bay",
+        "Warp-Core Monolith",
+        "Astral Antenna Deck",
+        "Deep-Space Relay Core",
+        "Ion Spire Room",
     ),
     "catacomb_vault": (
-        "Dormant Spore Vault",
-        "Mycelium Root Cellar",
-        "Ancient Fungus Crypt",
-        "Overgrown Cap Chamber",
-        "Amber Mold Repository",
-        "Silent Stalk Vault",
+        "Specimen Containment Bay",
+        "Cryo-Pod Archive",
+        "Sealed Telemetry Vault",
+        "Cargo Lock Sector",
+        "Data-Core Storage",
+        "Orbital Armory Bay",
     ),
     "oasis_grotto": (
-        "Glowing Spore Pool",
-        "Twilight Mycelium Spring",
-        "Luminous Dew Cistern",
-        "Fungal Mist Grotto",
-        "Amber Basin Hollow",
-        "Subterranean Moss Pool",
+        "Coolant Reservoir Deck",
+        "Hydroponic Containment Bay",
+        "Liquid-Neon Basin",
+        "Starlight Observation Pool",
+        "Biolab Coolant Chamber",
+        "Cryo-Condenser Room",
     ),
 }
 
@@ -519,8 +519,8 @@ class TombDungeon:
             return "Shattered Keep"
         if self.theme == "smugglers_grotto":
             return "Smuggler's Grotto"
-        if self.theme == "sporecap_sanctum":
-            return "Sporecap Sanctum"
+        if self.theme == "astral_realm":
+            return "Astral Realm"
         if self.theme == "forsaken_chapel":
             return "Forsaken Chapel"
         return "Sunken Sun Tomb"
@@ -686,9 +686,10 @@ class TombDungeon:
                     else:
                         hx = round(rng.uniform(11.4, 13.2), 1)
                         hz = round(rng.uniform(7.2, 8.6), 1)
-            elif theme == "sporecap_sanctum":
-                title_table = _SANCTUM_TITLE_PARTS
-                palette_table = _SANCTUM_PALETTES
+            elif theme == "astral_realm":
+                title_table = _ASTRAL_TITLE_PARTS
+                palette_table = _ASTRAL_PALETTES
+                cy = max(cy, 7.2)
             elif theme == "forsaken_chapel":
                 title_table = _CHAPEL_TITLE_PARTS
                 palette_table = _CHAPEL_PALETTES
@@ -823,25 +824,42 @@ class TombDungeon:
                                 seed=seed + rid * 37 + m_i,
                             )
                         )
-                elif theme == "sporecap_sanctum":
-                    # Populated with roaming Mushroom monsters (casting yellow SporeBolts when provoked!)
-                    n_shrooms = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.55 else (1 if rng.random() < 0.85 else 0))
-                    for m_i in range(min(n_shrooms, len(spawn_slots))):
-                        mx, mz = spawn_slots[m_i]
-                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8):
-                            continue
-                        rm_monsters.append(
-                            spawn_monster(
-                                species_id="mushroom",
-                                monster_id=f"{theme}_r{rid:02d}_mushroom_{m_i}",
-                                x=round(mx, 2),
-                                z=round(mz, 2),
-                                y=0.0,
-                                temperament="passive",
-                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                seed=seed + rid * 41 + m_i,
+                elif theme == "astral_realm":
+                    # Astral Realm: Mind Presence (Humanoid) + Ozone & Ink Blot (Ooze)
+                    clear_slots = [
+                        (mx, mz)
+                        for mx, mz in spawn_slots
+                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
+                    ]
+                    if clear_slots:
+                        room_species: list[str] = []
+                        if archetype == "sun_sanctum":
+                            room_species = ["mind_presence", "ozone", "ink_blot"][: len(clear_slots)]
+                        elif rng.random() < 0.88:
+                            if len(clear_slots) >= 2 and rng.random() < 0.52:
+                                # Mind Presence paired with 1–2 Oozes (Ozone / Ink Blot) it can enrage
+                                room_species.append("mind_presence")
+                                n_oz = 2 if (len(clear_slots) >= 3 and rng.random() < 0.55) else 1
+                                for _ in range(n_oz):
+                                    room_species.append(rng.choice(["ozone", "ink_blot"]))
+                            else:
+                                # 1–2 sliding Oozes (mix of Ozone and Ink Blot)
+                                n_oz = 2 if (len(clear_slots) >= 2 and rng.random() < 0.58) else 1
+                                for _ in range(n_oz):
+                                    room_species.append(rng.choice(["ozone", "ink_blot"]))
+                        for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
+                            rm_monsters.append(
+                                spawn_monster(
+                                    species_id=sp_id,
+                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                    x=round(mx, 2),
+                                    z=round(mz, 2),
+                                    y=0.0,
+                                    temperament="aggressive",
+                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                    seed=seed + rid * 41 + m_i,
+                                )
                             )
-                        )
                 elif theme == "forsaken_chapel":
                     # Populated with all 6 Forsaken Chapel denizens:
                     # Acolytes, Hierophants, Censer-Bearers, Brimstone Imps (<= 1/room),
