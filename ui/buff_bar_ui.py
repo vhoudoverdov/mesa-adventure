@@ -408,7 +408,7 @@ class PlayerSpellAuraVisual:
             )
             for _ in range(6)
         ]
-        # Reusable rising-circle aura (1 glowing ring rising from feet -> head and dissipating)
+        # Reusable rising-circle aura pool (1 ring for Apprentice/Greenwood, 2 for Adept, up to 4 for higher tiers)
         self._rings: list[Entity] = [
             Entity(
                 parent=self.root,
@@ -419,8 +419,9 @@ class PlayerSpellAuraVisual:
                 double_sided=True,
                 enabled=False,
             )
-            for _ in range(1)
+            for _ in range(4)
         ]
+        self._active_ring_count: int = 1
         self._last_spell_id: str = ""
         self._aura_kind: str = "bless"
 
@@ -451,10 +452,11 @@ class PlayerSpellAuraVisual:
             self._last_spell_id = eff.spell_id
             self._aura_kind = self._classify_aura(eff)
             use_rings = self._aura_kind == "rising_rings"
+            self._active_ring_count = max(1, min(len(self._rings), int(getattr(eff, "aura_ring_count", 1))))
             for bar in self._bars:
                 bar.enabled = not use_rings
-            for ring in self._rings:
-                ring.enabled = use_rings
+            for idx_r, ring in enumerate(self._rings):
+                ring.enabled = use_rings and (idx_r < self._active_ring_count)
             if not use_rings:
                 c1 = color.rgba32(*eff.color_rgb, 216)
                 c2 = color.rgba32(*eff.core_rgb, 234)
@@ -482,11 +484,12 @@ class PlayerSpellAuraVisual:
 
         kind = self._aura_kind
         if kind == "rising_rings":
-            # 3 staggered glowing circles rising from the character's feet upward and dissipating at the top
-            n_rings = len(self._rings)
+            # Staggered glowing circle(s) rising from the character's feet upward and dissipating at the top
+            n_rings = self._active_ring_count
             r0, g0, b0 = eff.color_rgb
             r1, g1, b1 = eff.core_rgb
-            for i, ring in enumerate(self._rings):
+            for i in range(n_rings):
+                ring = self._rings[i]
                 p = (time_s * 0.56 + i / float(n_rings)) % 1.0
                 ry = py + 0.08 + p * 1.78
                 rad_sc = 0.88 + 0.32 * p

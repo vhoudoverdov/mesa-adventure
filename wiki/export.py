@@ -1299,26 +1299,28 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(proj_children)
         elif is_rising_ring:
-            # Single glowing horizontal ring rising from feet to head and dissipating smoothly
-            ring_children = [
-                {
-                    "m": "torus",
+            # Staggered glowing horizontal ring(s) rising from feet to head and dissipating smoothly
+            ring_count = max(1, int(getattr(sp, "aura_ring_count", 1)))
+            for r_idx in range(ring_count):
+                fx_group = {
                     "p": [0, 0, 0],
-                    "r": [90, 0, 0],
-                    "s": [1.0, 1.0, 1.0],
-                    "c": [cr, cg, cb, 0.90],
-                    "u": True,
+                    "r": [0, 0, 0],
+                    "s": [1, 1, 1],
+                    "fx": "rising_ring",
+                    "phase": round(r_idx / float(ring_count), 3),
+                    "ch": [
+                        {
+                            "m": "torus",
+                            "p": [0, 0, 0],
+                            "r": [90, 0, 0],
+                            "s": [1.0, 1.0, 1.0],
+                            "c": [cr, cg, cb, 0.90],
+                            "u": True,
+                        }
+                    ],
                 }
-            ]
-            fx_group = {
-                "p": [0, 0, 0],
-                "r": [0, 0, 0],
-                "s": [1, 1, 1],
-                "fx": "rising_ring",
-                "ch": ring_children,
-            }
-            model_tree.setdefault("ch", []).append(fx_group)
-            part_count += len(ring_children)
+                model_tree.setdefault("ch", []).append(fx_group)
+                part_count += 1
         else:
             # Buff / restorative aura spell: distinct animated shapes per spell
             # - Enrage: glowing crimson spheres/circles
