@@ -6226,8 +6226,8 @@ class OzoneVisual:
         caramel_bottom = (64, 28, 12)     # even deeper dark brown caramel dragging along the floor
         caramel_rim = (84, 38, 16)
         mouth_void = (52, 24, 12)
-        eye_teal = (46, 152, 126)
-        eye_glow = (124, 232, 196)
+        eye_orange = (228, 104, 24)
+        eye_glow = (255, 178, 68)
 
         # Deep dark brown caramel pad on the very BOTTOM (no legs — slides across the floor on this!)
         part((0.0, 0.035, 0.0), (1.10, 0.07, 1.06), caramel_bottom)
@@ -6240,14 +6240,14 @@ class OzoneVisual:
         # Slightly browner flat toasted-custard top cap
         part((0.0, 0.65, 0.0), (0.76, 0.07, 0.72), top_toasted)
 
-        # Oversized chunky melted teal-green eyes with glowing pale-cyan centers
-        part((-0.19, 0.43, 0.46), (0.24, 0.22, 0.08), eye_teal, rot=(0, 0, -8))
+        # Oversized chunky melted orange eyes with warm glowing amber centers
+        part((-0.19, 0.43, 0.46), (0.24, 0.22, 0.08), eye_orange, rot=(0, 0, -8))
         part((-0.17, 0.44, 0.51), (0.10, 0.10, 0.04), eye_glow, emissive=True)
-        part((-0.24, 0.30, 0.47), (0.09, 0.09, 0.06), eye_teal)
+        part((-0.24, 0.30, 0.47), (0.09, 0.09, 0.06), eye_orange)
 
-        part((0.19, 0.45, 0.46), (0.24, 0.22, 0.08), eye_teal, rot=(0, 0, 10))
+        part((0.19, 0.45, 0.46), (0.24, 0.22, 0.08), eye_orange, rot=(0, 0, 10))
         part((0.17, 0.46, 0.51), (0.10, 0.10, 0.04), eye_glow, emissive=True)
-        part((0.23, 0.32, 0.47), (0.09, 0.08, 0.06), eye_teal)
+        part((0.23, 0.32, 0.47), (0.09, 0.08, 0.06), eye_orange)
 
         # Single continuous zig-zag mouth line across the lower front face
         self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.21, 0.48))
@@ -6396,12 +6396,12 @@ class InkBlotVisual:
         part((0.0, 0.56, 0.0), (0.82, 0.14, 0.78), ink_deep)
         part((0.0, 0.65, 0.0), (0.76, 0.07, 0.72), ink_sheen)
 
-        # Stark glowing white melted eyes
-        part((-0.19, 0.43, 0.46), (0.24, 0.22, 0.08), eye_white, rot=(0, 0, -8), emissive=True)
-        part((-0.24, 0.30, 0.47), (0.09, 0.09, 0.06), eye_drip, emissive=True)
+        # Smaller stark glowing white melted eyes
+        part((-0.17, 0.44, 0.46), (0.14, 0.13, 0.07), eye_white, rot=(0, 0, -8), emissive=True)
+        part((-0.20, 0.35, 0.47), (0.055, 0.055, 0.05), eye_drip, emissive=True)
 
-        part((0.19, 0.45, 0.46), (0.24, 0.22, 0.08), eye_white, rot=(0, 0, 10), emissive=True)
-        part((0.23, 0.32, 0.47), (0.09, 0.08, 0.06), eye_drip, emissive=True)
+        part((0.17, 0.45, 0.46), (0.14, 0.13, 0.07), eye_white, rot=(0, 0, 10), emissive=True)
+        part((0.20, 0.36, 0.47), (0.055, 0.05, 0.05), eye_drip, emissive=True)
 
         # Single continuous zig-zag mouth line across the lower front face (pale silver-white so it reads on jet-black!)
         self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.21, 0.48))
@@ -6501,6 +6501,118 @@ class InkBlotVisual:
             _set_enabled(self.label_text, False)
 
 
+class SaraVisual:
+    """Small black-and-brown mottled tortoiseshell cat (Sara) residing in The Pinecrest Inn."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.3) % 6.28
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            return Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+
+        coat_black = (20, 18, 20)
+        coat_espresso = (72, 44, 24)      # rich dark espresso-brown brindle
+        coat_russet = (132, 72, 30)       # deep burnt-orange / dark amber tortoiseshell
+        coat_tawny = (176, 122, 68)       # soft warm tawny-tan (brow tufts & chin ruff)
+        eye_sage = (178, 210, 150)        # real-life Sara's pale sage-green eyes
+        pupil_dark = (12, 14, 12)
+        nose_dark = (34, 30, 32)          # dark charcoal nose
+
+        # Sleek tortoiseshell body: deep charcoal-black base with rich dark espresso & burnt-orange brindle
+        part((0.0, 0.25, 0.0), (0.24, 0.22, 0.50), coat_black)
+        part((-0.09, 0.29, 0.06), (0.12, 0.14, 0.26), coat_espresso)
+        part((0.09, 0.28, -0.06), (0.12, 0.16, 0.24), coat_russet)
+        part((0.0, 0.34, -0.08), (0.18, 0.08, 0.24), coat_espresso)
+        part((-0.06, 0.33, 0.12), (0.10, 0.09, 0.14), coat_russet)
+        # Warm tawny-tan chest ruff just under her chin
+        part((0.0, 0.23, 0.24), (0.15, 0.11, 0.08), coat_tawny)
+
+        # Four sleek dark paws with subtle dark-brown mottling
+        self.leg_fl = Entity(parent=self.body_pivot, position=(-0.08, 0.16, 0.18))
+        self.leg_fr = Entity(parent=self.body_pivot, position=(0.08, 0.16, 0.18))
+        self.leg_bl = Entity(parent=self.body_pivot, position=(-0.08, 0.16, -0.18))
+        self.leg_br = Entity(parent=self.body_pivot, position=(0.08, 0.16, -0.18))
+        part((0.0, -0.08, 0.0), (0.07, 0.16, 0.07), coat_black, par=self.leg_fl)
+        part((0.0, -0.15, 0.01), (0.075, 0.04, 0.085), coat_espresso, par=self.leg_fl)
+        part((0.0, -0.08, 0.0), (0.07, 0.16, 0.07), coat_black, par=self.leg_fr)
+        part((0.0, -0.15, 0.01), (0.075, 0.04, 0.085), coat_russet, par=self.leg_fr)
+        part((0.0, -0.08, 0.0), (0.07, 0.16, 0.08), coat_black, par=self.leg_bl)
+        part((0.0, -0.08, 0.0), (0.07, 0.16, 0.08), coat_espresso, par=self.leg_br)
+
+        # Tortoiseshell head: dark black face/nose, tawny brow tufts, dark russet cheeks & pale sage-green eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.35, 0.26))
+        part((0.0, 0.06, 0.04), (0.23, 0.21, 0.22), coat_black, par=self.head_pivot)
+        # Signature tawny brow patches above her eyes + dark russet cheek mottling
+        part((-0.06, 0.13, 0.13), (0.07, 0.05, 0.05), coat_tawny, par=self.head_pivot)
+        part((0.06, 0.13, 0.13), (0.07, 0.05, 0.05), coat_tawny, par=self.head_pivot)
+        part((0.09, 0.04, 0.08), (0.08, 0.10, 0.12), coat_russet, par=self.head_pivot)
+        part((-0.09, 0.04, 0.08), (0.08, 0.10, 0.12), coat_espresso, par=self.head_pivot)
+        # Dark charcoal muzzle & nose
+        part((0.0, 0.01, 0.15), (0.11, 0.07, 0.07), coat_black, par=self.head_pivot)
+        part((0.0, 0.03, 0.19), (0.045, 0.03, 0.03), nose_dark, par=self.head_pivot)
+        # Pale sage-green eyes with crisp vertical black slit pupils
+        part((-0.06, 0.08, 0.15), (0.06, 0.05, 0.03), eye_sage, par=self.head_pivot, emissive=True)
+        part((0.06, 0.08, 0.15), (0.06, 0.05, 0.03), eye_sage, par=self.head_pivot, emissive=True)
+        part((-0.06, 0.08, 0.17), (0.018, 0.045, 0.02), pupil_dark, par=self.head_pivot)
+        part((0.06, 0.08, 0.17), (0.018, 0.045, 0.02), pupil_dark, par=self.head_pivot)
+        # Tall sleek dark charcoal-black pointed ears
+        part((-0.08, 0.21, 0.02), (0.07, 0.12, 0.05), coat_black, par=self.head_pivot, rot=(0, 0, 14))
+        part((0.08, 0.21, 0.02), (0.07, 0.12, 0.05), coat_black, par=self.head_pivot, rot=(0, 0, -14))
+
+        # Long dark charcoal-black tail with subtle dark espresso-brown brindle flecks
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.30, -0.25))
+        part((0.0, 0.10, -0.06), (0.06, 0.24, 0.06), coat_black, par=self.tail_pivot, rot=(-28, 0, 0))
+        part((0.0, 0.27, -0.14), (0.055, 0.20, 0.055), coat_espresso, par=self.tail_pivot, rot=(-10, 0, 0))
+        part((0.0, 0.40, -0.13), (0.05, 0.14, 0.05), coat_black, par=self.tail_pivot, rot=(18, 0, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.44, 0.02, 0.62),
+            color=color.rgba32(14, 10, 12, 95),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.02, monster.z),
+        )
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            return
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, True)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.02, m.z)
+
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.02 + math.sin(time_s * 2.2 + self._phase) * 0.006
+        self.leg_fl.rotation_x = stride * 26.0
+        self.leg_br.rotation_x = stride * 26.0
+        self.leg_fr.rotation_x = -stride * 26.0
+        self.leg_bl.rotation_x = -stride * 26.0
+        self.tail_pivot.rotation_z = math.sin(time_s * 2.8 + self._phase) * 18.0
+        self.head_pivot.rotation_y = math.sin(time_s * 1.3 + self._phase) * 9.0
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -6540,6 +6652,7 @@ MONSTER_VISUAL_BUILDERS = {
     "glow_moth": GlowMothVisual,
     "firefly": FireflyVisual,
     "snake": SnakeVisual,
+    "sara": SaraVisual,
     "loot_chest": LootChestVisual,
 }
 

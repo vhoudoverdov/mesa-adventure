@@ -16,6 +16,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
+from assets.monsters import Sara
 from core.dialogue_grammar import build_emergence_context, generate_dialogue
 
 
@@ -475,6 +476,28 @@ class TavernWorldData:
         self._build_rooms_and_doors()
         self._build_colliders()
         self._spawn_npcs()
+        self.cat: Sara = self._spawn_sara()
+
+    def _spawn_sara(self) -> Sara:
+        """Spawn the unique tortoiseshell inn cat Sara (favoring the guarded 2nd-floor stair overlook)."""
+        # Weighted perches: 3 spots along the guarded 2nd-floor gallery overlooking the stairs (~67%),
+        # plus 2 cozy 1st-floor spots (~33%) near the hearth and common-room carpet.
+        perches = (
+            (-8.05, FLOOR2_Y, 1.8, -90.0),   # 2F guarded stair overlook (mid)
+            (-8.15, FLOOR2_Y, -0.3, -110.0), # 2F guarded stair overlook (south corner)
+            (-7.85, FLOOR2_Y, 4.0, -75.0),   # 2F guarded stair overlook (north end)
+            (-1.15, FLOOR1_Y, 6.2, 165.0),   # 1F warm stone hearth
+            (0.0, FLOOR1_Y, -1.2, 20.0),     # 1F red center rug
+        )
+        sx, sy, sz, sf = self.rng.choice(perches)
+        return Sara(
+            monster_id="tavern_cat_sara",
+            x=sx,
+            z=sz,
+            y=sy,
+            facing_deg=sf,
+            seed=self.rng.randint(1, 99999),
+        )
 
     def _build_rooms_and_doors(self) -> None:
         """Create 6 upstairs guest rooms (3 North row, 3 South row), half occupied & half vacant."""
@@ -1253,6 +1276,10 @@ class TavernWorldData:
         dt = min(dt, 0.05)
         self.sync_visiting_explorer()
         spoken: list[tuple[TavernNPC, str]] = []
+
+        # Tick Sara's gentle indoor cat wandering (never knocked out, stays on her current floor)
+        if getattr(self, "cat", None) is not None:
+            self.cat.update_ai(dt, px, pz, self, player_alive=True)
 
         # Smoothly animate doors swinging open/closed
         for door in self.doors:
