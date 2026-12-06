@@ -2425,8 +2425,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(cw_in_water)
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
         self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple"})
-        # All landmarks must strictly be enterable tombs/dungeons or buildings (9 total)
-        self.assertEqual(len(self.world.landmarks), 9)
+        # All landmarks must strictly be enterable tombs/dungeons or buildings (10 total)
+        self.assertEqual(len(self.world.landmarks), 10)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_weapon_sheath_inn_reactions_and_locked_rooms(self) -> None:
@@ -3051,6 +3051,171 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual([r.id for r, _ in hits], ["mush_buddy"])
         self.assertTrue(buddy.engaged)
         self.assertFalse(far_shroom.engaged)
+
+    def test_dark_forest_dynamics_and_fortress(self) -> None:
+        """Dark Forest Forestmen, Crownwatch Escorts, horse flee/guard aggro, bear pack, & Hollow Tree Fortress interior."""
+        from assets.combat import CombatController
+        from assets.monsters import BrownBear, BrownHorse, CrownwatchGuard, Forestman, MONSTER_TYPES
+        from core.emergence import EmergenceManager, evaluate_monster_reactions
+        from world.fortress_data import (
+            FORTRESS_CHEST_POS,
+            FORTRESS_ENTRY_SPAWN,
+            FORTRESS_NOTES_BOARD_POS,
+            FortressWorldData,
+        )
+        from world.overworld_data import FORTRESS_EXTERIOR_CENTER
+
+        # 1. Forestman & CrownwatchGuard registered and spawned in Dark Forest
+        self.assertIn("forestman", MONSTER_TYPES)
+        self.assertIn("crownwatch_guard", MONSTER_TYPES)
+        df_species = {m.species_id for m in self.world.monsters if m.id.startswith("dark_forest_")}
+        self.assertIn("forestman", df_species)
+        self.assertIn("crownwatch_guard", df_species)
+
+        # 2. Attacking a Brown Horse aggros nearby Crownwatch Escort & spooks other Brown Horses into fleeing
+        horse1 = BrownHorse("h1", 0.0, 1.4, temperament="passive", seed=1)
+        horse2 = BrownHorse("h2", 4.0, 1.4, temperament="passive", seed=2)
+        guard = CrownwatchGuard("g1", 6.0, 1.4, temperament="passive", seed=3)
+        combat = CombatController()
+        combat.try_attack(0.0, 0.0, 0.0, 0.0, [horse1, horse2, guard], biome_id="dark_forest")
+        self.assertTrue(guard.engaged)
+        self.assertGreater(horse2.flee_timer, 0.0)
+
+        # 3. Fighting a Brown Bear pulls nearby Brown Bear via engaged_in_combat rule
+        bear1 = BrownBear("b1", 0.0, 0.0, temperament="passive", seed=4)
+        bear2 = BrownBear("b2", 6.0, 0.0, temperament="passive", seed=5)
+        bear1.engaged = True
+        hits = evaluate_monster_reactions(
+            trigger="engaged_in_combat",
+            subject=bear1,
+            monsters=[bear1, bear2],
+            biome_id="dark_forest",
+        )
+        self.assertEqual([r.id for r, _ in hits], ["b2"])
+        self.assertTrue(bear2.engaged)
+
+        # 4. Attacking a Forestman rallies nearby Forestman
+        fm1 = Forestman("fm1", 0.0, 1.4, temperament="passive", seed=6)
+        fm2 = Forestman("fm2", 5.0, 1.4, temperament="passive", seed=7)
+        combat2 = CombatController()
+        combat2.try_attack(0.0, 0.0, 0.0, 0.0, [fm1, fm2], biome_id="dark_forest")
+        self.assertTrue(fm2.engaged)
+
+        # 5. Enterable Hollow Tree Fortress exterior landmark + interior chest & dynamic explorer notes
+        fx, fz = FORTRESS_EXTERIOR_CENTER
+        self.assertTrue(self.world.is_near_fortress_entrance(fx, fz - 1.5))
+        self.assertTrue(any(lm.id == "dark_forest_fortress" and lm.kind == "building" for lm in self.world.landmarks))
+        fort = FortressWorldData()
+        self.assertTrue(fort.is_near_chest(*FORTRESS_CHEST_POS))
+        self.assertTrue(fort.is_near_notes_board(*FORTRESS_NOTES_BOARD_POS))
+        self.assertTrue(fort.is_near_exit(*fort.exit_pos))
+        self.assertEqual(len(fort.camera_bounds_for_pos(FORTRESS_ENTRY_SPAWN[0], 0.0, FORTRESS_ENTRY_SPAWN[1])), 5)
+
+        em = EmergenceManager(seed=42)
+        notes = em.generate_fortress_explorer_notes()
+        self.assertEqual(len(notes), 3)
+        self.assertTrue(all(len(a) > 0 and len(t) > 0 and len(b) > 0 for a, t, b in notes))
+
+    def test_decoupled_interactions_modals_and_zones(self) -> None:
+        """Headless verification of core.interactions, ui.modal_manager, and core.zone_manager."""
+        from core.interactions import resolve_contextual_interaction
+        from core.zone_manager import ZoneRegistry, ZoneSpec
+        from ui.modal_manager import ModalManager
+        from world.fortress_data import FORTRESS_CHEST_POS, FORTRESS_NOTES_BOARD_POS, FortressWorldData
+        from world.overworld_data import FORTRESS_EXTERIOR_CENTER, TEMPLE_EXTERIOR_CENTER
+
+        # 1. Unified contextual interaction resolver (overworld & interior)
+        tx, tz = TEMPLE_EXTERIOR_CENTER
+        ix_temple = resolve_contextual_interaction(
+            zone="overworld",
+            px=tx + 2.6,
+            py=0.0,
+            pz=tz,
+            facing_deg=0.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix_temple)
+        self.assertEqual(ix_temple.kind, "enter_zone")
+        self.assertEqual(ix_temple.target, "temple")
+
+        fx, fz = FORTRESS_EXTERIOR_CENTER
+        ix_fort = resolve_contextual_interaction(
+            zone="overworld",
+            px=fx,
+            py=0.0,
+            pz=fz - 1.5,
+            facing_deg=0.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix_fort)
+        self.assertEqual(ix_fort.kind, "enter_zone")
+        self.assertEqual(ix_fort.target, "fortress")
+
+        fort = FortressWorldData()
+        ix_chest = resolve_contextual_interaction(
+            zone="fortress",
+            px=FORTRESS_CHEST_POS[0],
+            py=0.0,
+            pz=FORTRESS_CHEST_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            fortress_data=fort,
+        )
+        self.assertIsNotNone(ix_chest)
+        self.assertEqual(ix_chest.kind, "fortress_chest")
+
+        ix_notes = resolve_contextual_interaction(
+            zone="fortress",
+            px=FORTRESS_NOTES_BOARD_POS[0],
+            py=0.0,
+            pz=FORTRESS_NOTES_BOARD_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            fortress_data=fort,
+        )
+        self.assertIsNotNone(ix_notes)
+        self.assertEqual(ix_notes.kind, "fortress_notes")
+
+        # 2. ModalManager centralized gating & zone-exit cleanup
+        class _DummyModal:
+            def __init__(self) -> None:
+                self.is_open = False
+
+            def close(self) -> None:
+                self.is_open = False
+
+        mm = ModalManager()
+        m_zone = _DummyModal()
+        m_persist = _DummyModal()
+        mm.register("zone_m", m_zone, close_on_zone_change=True)
+        mm.register("persist_m", m_persist, close_on_zone_change=False)
+        self.assertFalse(mm.blocks_movement())
+        m_zone.is_open = True
+        m_persist.is_open = True
+        self.assertTrue(mm.blocks_movement())
+        self.assertTrue(mm.blocks_hint())
+        mm.close_zone_modals()
+        self.assertFalse(m_zone.is_open)
+        self.assertTrue(m_persist.is_open)
+
+        # 3. ZoneRegistry active_world, is_safe_zone, and exclusive scene activation
+        class _DummyScene:
+            def __init__(self) -> None:
+                self.active = False
+
+            def set_active(self, flag: bool) -> None:
+                self.active = flag
+
+        zr = ZoneRegistry()
+        s_ow, s_fort = _DummyScene(), _DummyScene()
+        zr.register(ZoneSpec("overworld", self.world, s_ow, is_safe_zone=False))
+        zr.register(ZoneSpec("fortress", fort, s_fort, is_safe_zone=True))
+        self.assertFalse(zr.is_safe_zone("overworld"))
+        self.assertTrue(zr.is_safe_zone("fortress"))
+        self.assertIs(zr.active_world("fortress"), fort)
+        zr.set_only_active_scene("fortress")
+        self.assertFalse(s_ow.active)
+        self.assertTrue(s_fort.active)
 
 
 if __name__ == "__main__":

@@ -4768,6 +4768,221 @@ class UndeadClericVisual:
             _set_enabled(self.label_text, False)
 
 
+class _DarkForestHumanoidVisual:
+    """Shared blocky flat-shaded Humanoid rig for Forestman and Crownwatch Escort Guard."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity, variant: str) -> None:
+        self.monster = monster
+        self._variant = variant
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.3 + monster.home_z * 1.7) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0)):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+            self._parts.append((ent, rgb))
+            return ent
+
+        skin = (232, 198, 166)
+        eye_dark = (26, 28, 34)
+        steel = (192, 202, 214)
+        steel_d = (128, 138, 152)
+        gold = (228, 188, 68)
+        leather = (96, 60, 34)
+        leather_d = (66, 40, 22)
+
+        if variant == "forestman":
+            tunic = (36, 114, 52)
+            tunic_d = (26, 84, 38)
+            pants = (58, 44, 30)
+            boots = (44, 30, 18)
+            cap = (30, 98, 44)
+            feather = (218, 44, 42)
+        else:  # crownwatch_guard
+            tunic = (38, 76, 164)
+            tunic_d = (28, 56, 128)
+            pants = (74, 80, 92)
+            boots = (52, 56, 66)
+            cap = steel
+            feather = gold
+
+        # Legs
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.15, 0.56, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.56, 0.0))
+        for leg in (self.leg_l, self.leg_r):
+            part((0.0, -0.22, 0.0), (0.20, 0.44, 0.22), pants, par=leg)
+            part((0.0, -0.46, 0.03), (0.21, 0.16, 0.26), boots, par=leg)
+
+        # Torso & belt
+        part((0.0, 0.94, 0.0), (0.56, 0.68, 0.34), tunic)
+        part((0.0, 0.68, 0.0), (0.58, 0.12, 0.36), leather)
+        part((0.0, 0.68, 0.19), (0.14, 0.12, 0.04), gold)
+
+        if variant == "forestman":
+            # Back quiver with white-fletched arrows + forest cape
+            part((0.0, 0.92, -0.20), (0.50, 0.62, 0.08), tunic_d)
+            part((0.14, 1.00, -0.26), (0.16, 0.44, 0.14), leather, rot=(0, 0, -14))
+            for ao in (-0.04, 0.04):
+                part((0.18 + ao, 1.24, -0.26), (0.04, 0.14, 0.04), (242, 238, 224), rot=(0, 0, -14))
+        else:
+            # Royal gold crest on surcoat + steel pauldrons
+            part((0.0, 0.98, 0.18), (0.18, 0.24, 0.04), gold)
+            part((-0.36, 1.18, 0.0), (0.22, 0.18, 0.36), steel)
+            part((0.36, 1.18, 0.0), (0.22, 0.18, 0.36), steel)
+
+        # Head + signature headgear
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.32, 0.0))
+        part((0.0, 0.20, 0.0), (0.42, 0.40, 0.40), skin, par=self.head_pivot)
+        part((-0.10, 0.23, 0.21), (0.07, 0.07, 0.04), eye_dark, par=self.head_pivot)
+        part((0.10, 0.23, 0.21), (0.07, 0.07, 0.04), eye_dark, par=self.head_pivot)
+        if variant == "forestman":
+            # Classic pointed Robin Hood Forestman cap with bright crimson feather!
+            part((0.0, 0.42, -0.02), (0.48, 0.14, 0.46), cap, par=self.head_pivot)
+            part((0.0, 0.54, -0.08), (0.34, 0.18, 0.34), cap, par=self.head_pivot, rot=(-16, 0, 0))
+            part((0.0, 0.64, -0.18), (0.20, 0.16, 0.22), tunic_d, par=self.head_pivot, rot=(-28, 0, 0))
+            part((0.20, 0.62, 0.02), (0.06, 0.34, 0.10), feather, par=self.head_pivot, rot=(10, 0, -24))
+        else:
+            # Silver Crownwatch kettle helmet with nasal guard & gold rim
+            part((0.0, 0.42, 0.0), (0.50, 0.16, 0.48), steel, par=self.head_pivot)
+            part((0.0, 0.54, 0.0), (0.40, 0.16, 0.40), steel_d, par=self.head_pivot)
+            part((0.0, 0.30, 0.22), (0.07, 0.18, 0.06), steel, par=self.head_pivot)
+            part((0.0, 0.42, 0.25), (0.46, 0.06, 0.04), gold, par=self.head_pivot)
+
+        # Left arm (curved wooden bow for Forestman; blue & gold kite shield for Crownwatch Escort)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 1.18, 0.0))
+        part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), tunic_d, par=self.arm_l)
+        part((0.0, -0.46, 0.02), (0.16, 0.14, 0.18), skin, par=self.arm_l)
+        if variant == "forestman":
+            # Wooden longbow held in left hand
+            part((-0.06, -0.44, 0.16), (0.07, 0.68, 0.09), leather, par=self.arm_l, rot=(12, 0, 0))
+            part((-0.06, -0.12, 0.06), (0.06, 0.22, 0.08), leather_d, par=self.arm_l, rot=(-32, 0, 0))
+            part((-0.06, -0.76, 0.06), (0.06, 0.22, 0.08), leather_d, par=self.arm_l, rot=(32, 0, 0))
+        else:
+            # Royal blue & gold kite shield
+            part((-0.10, -0.34, 0.14), (0.08, 0.62, 0.46), tunic, par=self.arm_l)
+            part((-0.14, -0.34, 0.14), (0.04, 0.48, 0.10), gold, par=self.arm_l)
+            part((-0.14, -0.26, 0.14), (0.04, 0.10, 0.34), gold, par=self.arm_l)
+
+        # Right arm + Short Sword
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 1.18, 0.0))
+        part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), tunic_d, par=self.arm_r)
+        part((0.0, -0.46, 0.02), (0.16, 0.14, 0.18), skin, par=self.arm_r)
+        part((0.0, -0.46, 0.22), (0.06, 0.06, 0.22), leather_d, par=self.arm_r)
+        part((0.0, -0.46, 0.34), (0.20, 0.06, 0.06), gold, par=self.arm_r)
+        part((0.0, -0.46, 0.72), (0.06, 0.10, 0.72), steel, par=self.arm_r)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.86, 0.03, 0.86),
+            color=color.rgba32(12, 14, 22, 120),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.011), color=color.rgb32(214, 58, 52), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(242, 238, 224), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.40)
+            self.body_pivot.rotation_x = -90.0 * fall
+            self.body_pivot.y = -0.10 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        speed = math.hypot(m.vx, m.vz)
+        stride = math.sin(time_s * 7.8 + self._phase) * min(1.0, speed / 2.2)
+        self.body_pivot.y = abs(stride) * 0.05
+        self.leg_l.rotation_x = stride * 28.0
+        self.leg_r.rotation_x = -stride * 28.0
+        self.arm_l.rotation_x = -stride * 18.0
+        if m.attack_swing_timer > 0.0:
+            p = 1.0 - (m.attack_swing_timer / 0.30)
+            self.arm_r.rotation_x = -82.0 + math.sin(p * math.pi) * 110.0
+        else:
+            self.arm_r.rotation_x = stride * 18.0 - (24.0 if m.engaged else 0.0)
+        self.head_pivot.rotation_y = math.sin(time_s * 1.4 + self._phase) * 7.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.15, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.14 * ratio
+            self.hp_fill.position = (ux - 0.07 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.022, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class ForestmanVisual(_DarkForestHumanoidVisual):
+    """Green-tunicked Sherwood Forestman with feathered cap, back quiver, longbow, and short sword."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, variant="forestman")
+
+
+class CrownwatchGuardVisual(_DarkForestHumanoidVisual):
+    """Royal-blue Crownwatch Escort Guard with silver kettle helmet, kite shield, and steel blade."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, variant="crownwatch_guard")
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -4786,6 +5001,8 @@ MONSTER_VISUAL_BUILDERS = {
     "ogre": OgreVisual,
     "ogre_mage": OgreMageVisual,
     "pirate": PirateVisual,
+    "forestman": ForestmanVisual,
+    "crownwatch_guard": CrownwatchGuardVisual,
     "penguin": PenguinVisual,
     "butterfly": ButterflyVisual,
     "squirrel": SquirrelVisual,

@@ -1,0 +1,233 @@
+"""Engine-agnostic contextual interaction resolver shared by HUD hints and [F] actions.
+
+Single source of truth for what the player can interact with in every zone
+(`overworld`, `tomb`, `tavern`, `library`, `temple`, `fortress`) — zero Ursina imports
+so all priority rules can be unit-tested headlessly.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from assets.professions.fishing import find_cast_target
+from assets.professions.herbalism import find_nearby_herb
+from assets.professions.mining import find_nearby_deposit
+from world.tomb_dungeon import DIR_LABELS, OVERWORLD_EXIT_ID
+
+DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {
+    "sun_tomb": "Red-Rock Mesa",
+    "echoing_caverns": "Dwarven Mountains",
+    "ancient_vault": "Obsidian Caldera",
+    "shattered_keep": "Petrified Badlands",
+    "smugglers_grotto": "Coral Cove",
+    "sporecap_sanctum": "Mushroom Hollow",
+}
+
+
+@dataclass(frozen=True)
+class ContextualInteraction:
+    """Structured description of the highest-priority interactable near the player."""
+
+    kind: str
+    label: str
+    text_rgb: tuple[int, int, int]
+    bg_rgb: tuple[int, int, int]
+    target: Any = None
+    show_hint: bool = True
+
+
+def resolve_contextual_interaction(
+    *,
+    zone: str,
+    px: float,
+    py: float,
+    pz: float,
+    facing_deg: float,
+    world_data: Any,
+    tomb_active_world: Any = None,
+    tomb_dungeon: Any = None,
+    active_dungeon_theme: str = "sun_tomb",
+    active_deposits: Any = (),
+    tavern_data: Any = None,
+    library_data: Any = None,
+    temple_data: Any = None,
+    fortress_data: Any = None,
+    include_professions: bool = True,
+) -> ContextualInteraction | None:
+    """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone."""
+    if zone == "tomb":
+        if tomb_active_world is not None:
+            if tomb_active_world.is_near_return_portal(px, pz):
+                return ContextualInteraction(
+                    kind="tomb_return",
+                    label="[F] Return Portal -> Entrance (Room 01)",
+                    text_rgb=(148, 244, 255),
+                    bg_rgb=(18, 38, 52),
+                )
+            near_door = tomb_active_world.find_nearby_door(px, pz)
+            if near_door is not None:
+                direction, target_id = near_door
+                if target_id == OVERWORLD_EXIT_ID:
+                    exit_dest = DUNGEON_EXIT_BIOME_LABELS.get(active_dungeon_theme, "Red-Rock Mesa")
+                    return ContextualInteraction(
+                        kind="tomb_exit",
+                        label=f"[F] Exit to {exit_dest}",
+                        text_rgb=(255, 224, 134),
+                        bg_rgb=(48, 32, 18),
+                    )
+                tgt = tomb_dungeon.get_room(target_id) if tomb_dungeon is not None else None
+                dest_lbl = f"Room {target_id + 1:02d}" if (tgt is not None and tgt.visited) else "Unexplored"
+                return ContextualInteraction(
+                    kind="tomb_door",
+                    label=f"[F] {DIR_LABELS[direction]} Door -> {dest_lbl}",
+                    text_rgb=(166, 242, 224),
+                    bg_rgb=(24, 38, 36),
+                    target=(direction, target_id),
+                )
+        if include_professions and find_nearby_deposit(px, pz, active_deposits, include_depleted=True) is not None:
+            return ContextualInteraction(
+                kind="mine",
+                label="[F] Mine Ore Deposit",
+                text_rgb=(244, 218, 136),
+                bg_rgb=(44, 34, 22),
+                show_hint=False,
+            )
+        return None
+
+    if zone == "tavern" and tavern_data is not None:
+        if tavern_data.is_near_exit(px, py, pz):
+            return ContextualInteraction("tavern_exit", "[F] Exit to Emerald Valley", (255, 224, 134), (48, 32, 18))
+        near_door = tavern_data.find_nearby_door(px, py, pz)
+        if near_door is not None:
+            if near_door.is_locked and not near_door.is_open:
+                lbl = f"[F] Try {near_door.label} Door (Locked)"
+                tc, bc = (246, 178, 128), (52, 28, 22)
+            else:
+                verb = "Close" if near_door.is_open else "Open"
+                tag = (
+                    " (Yours)"
+                    if near_door.room_number in (tavern_data.owned_room_number, tavern_data.rented_room_number)
+                    else ""
+                )
+                lbl = f"[F] {verb} {near_door.label}{tag} Door"
+                tc, bc = (246, 214, 138), (46, 30, 20)
+            return ContextualInteraction("tavern_door", lbl, tc, bc, target=near_door)
+        near_win = tavern_data.find_nearby_window(px, py, pz, radius=2.05)
+        if near_win is not None:
+            verb = "Draw" if near_win.curtain_open else "Open"
+            return ContextualInteraction(
+                "tavern_window",
+                f"[F] {verb} Curtains (Room {near_win.room_number})",
+                (196, 232, 255),
+                (28, 38, 52),
+                target=near_win,
+            )
+        near_bed = tavern_data.find_nearby_bed(px, py, pz)
+        if near_bed is not None:
+            return ContextualInteraction(
+                "tavern_bed",
+                f"[F] Sleep in Bed (Room {near_bed.room_number})",
+                (168, 228, 255),
+                (24, 38, 52),
+                target=near_bed,
+            )
+        near_chest = tavern_data.find_nearby_chest(px, py, pz)
+        if near_chest is not None:
+            if near_chest.room_number == tavern_data.owned_room_number:
+                lbl = f"[F] Open Personal Stash (Room {near_chest.room_number})"
+                tc, bc = (255, 224, 134), (52, 36, 18)
+            else:
+                lbl = f"[F] Inspect Chest (Room {near_chest.room_number})"
+                tc, bc = (224, 212, 186), (42, 32, 24)
+            return ContextualInteraction("tavern_chest", lbl, tc, bc, target=near_chest)
+        near_npc = tavern_data.find_nearby_npc(px, py, pz)
+        if near_npc is not None:
+            if near_npc.role == "innkeeper":
+                lbl, bc = f"[F] Talk to {near_npc.name}  |  [R] Rooms & Lodging", (48, 30, 18)
+            elif near_npc.floor == 1:
+                lbl, bc = f"[F] Talk to {near_npc.name}  |  [R] Play Dice", (42, 28, 18)
+            else:
+                lbl, bc = f"[F] Talk to {near_npc.name} ({near_npc.title})", (42, 28, 18)
+            return ContextualInteraction("tavern_npc", lbl, (255, 234, 166), bc, target=near_npc)
+        if tavern_data.is_near_notice_board(px, py, pz):
+            return ContextualInteraction("tavern_notice_board", "[F] Read Tavern Notice Board", (255, 224, 134), (48, 32, 18))
+        if tavern_data.is_near_dice_table(px, py, pz):
+            opp = tavern_data.pick_dice_opponent(px, pz)
+            return ContextualInteraction("tavern_dice", f"[F] Play Tavern Dice vs {opp.name}", (166, 244, 184), (24, 46, 30))
+        if tavern_data.is_near_darts_lane(px, py, pz):
+            return ContextualInteraction(
+                "tavern_darts",
+                "[F] Play Tavern Darts (Under-Stairs Corridor)",
+                (255, 214, 134),
+                (48, 28, 22),
+            )
+        return None
+
+    if zone == "library" and library_data is not None:
+        if library_data.is_near_exit(px, pz):
+            return ContextualInteraction("library_exit", "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18))
+        if library_data.is_near_chronicle_lectern(px, pz):
+            return ContextualInteraction("library_chronicle", "[F] Read World History Chronicle", (255, 232, 152), (46, 30, 22))
+        near_lib_npc = library_data.find_nearby_npc(px, pz)
+        if near_lib_npc is not None:
+            return ContextualInteraction(
+                "library_npc",
+                f"[F] Talk to {near_lib_npc.name}",
+                (214, 232, 255),
+                (32, 36, 56),
+                target=near_lib_npc,
+            )
+        return None
+
+    if zone == "temple" and temple_data is not None:
+        if temple_data.is_near_exit(px, pz):
+            return ContextualInteraction("temple_exit", "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18))
+        near_cleric = temple_data.find_nearby_npc(px, pz)
+        if near_cleric is not None:
+            return ContextualInteraction(
+                "temple_cleric",
+                f"[F] Ask {near_cleric.name} for a Blessing",
+                (186, 226, 255),
+                (28, 42, 74),
+                target=near_cleric,
+            )
+        return None
+
+    if zone == "fortress" and fortress_data is not None:
+        if fortress_data.is_near_exit(px, pz):
+            return ContextualInteraction("fortress_exit", "[F] Exit to Dark Forest", (255, 224, 134), (48, 32, 18))
+        if fortress_data.is_near_chest(px, pz):
+            if fortress_data.chest_looted:
+                return ContextualInteraction("fortress_chest", "Forestmen Chest (Empty)", (186, 186, 178), (38, 34, 28))
+            return ContextualInteraction("fortress_chest", "[F] Open Forestmen Treasure Chest", (255, 226, 124), (56, 40, 20))
+        if fortress_data.is_near_notes_board(px, pz):
+            return ContextualInteraction("fortress_notes", "[F] Read Explorer Notes", (214, 242, 198), (30, 48, 30))
+        return None
+
+    # Overworld entrances (buildings & dungeons)
+    overworld_entrances = (
+        ("is_near_tavern_entrance", "enter_zone", "tavern", "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)),
+        ("is_near_library_entrance", "enter_zone", "library", "[F] Enter Crownwatch Library", (184, 220, 255), (28, 36, 56)),
+        ("is_near_temple_entrance", "enter_zone", "temple", "[F] Enter Crownwatch Temple", (186, 228, 255), (26, 44, 78)),
+        ("is_near_fortress_entrance", "enter_zone", "fortress", "[F] Enter Hollow Tree Fortress", (198, 246, 182), (30, 52, 28)),
+        ("is_near_tomb_entrance", "enter_dungeon", "sun_tomb", "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)),
+        ("is_near_caverns_entrance", "enter_dungeon", "echoing_caverns", "[F] Enter Echoing Caverns", (142, 232, 255), (20, 34, 52)),
+        ("is_near_vault_entrance", "enter_dungeon", "ancient_vault", "[F] Enter Ancient Tech Vault", (102, 240, 248), (18, 34, 44)),
+        ("is_near_keep_entrance", "enter_dungeon", "shattered_keep", "[F] Enter Shattered Keep", (246, 178, 128), (48, 28, 24)),
+        ("is_near_grotto_entrance", "enter_dungeon", "smugglers_grotto", "[F] Enter Smuggler's Grotto", (128, 238, 224), (20, 42, 46)),
+        ("is_near_sanctum_entrance", "enter_dungeon", "sporecap_sanctum", "[F] Enter Sporecap Sanctum", (255, 198, 96), (48, 28, 34)),
+    )
+    for check_fn_name, kind, target_id, label, text_rgb, bg_rgb in overworld_entrances:
+        check_fn = getattr(world_data, check_fn_name, None)
+        if check_fn is not None and check_fn(px, pz):
+            return ContextualInteraction(kind=kind, label=label, text_rgb=text_rgb, bg_rgb=bg_rgb, target=target_id)
+
+    if include_professions:
+        if find_nearby_deposit(px, pz, world_data.ore_deposits, include_depleted=True) is not None:
+            return ContextualInteraction("mine", "[F] Mine Ore Deposit", (244, 218, 136), (44, 34, 22), show_hint=False)
+        if find_nearby_herb(px, pz, world_data.herb_nodes, include_depleted=False) is not None:
+            return ContextualInteraction("herb", "[F] Gather Wild Herb", (156, 242, 168), (24, 46, 30), show_hint=False)
+        if find_cast_target(px, pz, facing_deg, world_data) is not None:
+            return ContextualInteraction("fish", "[F] Cast Fishing Line", (158, 228, 255), (20, 40, 56), show_hint=False)
+
+    return None

@@ -102,6 +102,50 @@ DEFAULT_MONSTER_REACTION_RULES: tuple[MonsterReactionRule, ...] = (
         biome_id="hollow",
         message="Nearby Mushrooms stir defensively to protect the Will-o'-Wisp!",
     ),
+    # Dark Forest emergence 1: attacking a Royal Wagon Brown Horse aggros nearby Crownwatch Escorts
+    MonsterReactionRule(
+        reactor_species="crownwatch_guard",
+        trigger="attacked",
+        subject_species="brown_horse",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.2,
+        biome_id="dark_forest",
+        message="Crownwatch Escorts draw steel to defend the Royal Wagon horses!",
+    ),
+    # Dark Forest emergence 2: nearby Brown Horses bolt/flee when combat erupts in the Dark Forest
+    MonsterReactionRule(
+        reactor_species="brown_horse",
+        trigger="attacked",
+        subject_species="*",
+        reaction="flee",
+        radius_mode="sight_range",
+        radius_scale=1.0,
+        biome_id="dark_forest",
+        message="Startled Brown Horses bolt away from the skirmish!",
+    ),
+    # Dark Forest emergence 3: fighting one Brown Bear pulls nearby Brown Bears within sight range
+    MonsterReactionRule(
+        reactor_species="brown_bear",
+        trigger="engaged_in_combat",
+        subject_species="brown_bear",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.0,
+        biome_id="dark_forest",
+        message="Another Dark Forest Brown Bear roars and charges into the fray!",
+    ),
+    # Dark Forest emergence 4: Forestmen rally together if one of their band is attacked
+    MonsterReactionRule(
+        reactor_species="forestman",
+        trigger="attacked",
+        subject_species="forestman",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.2,
+        biome_id="dark_forest",
+        message="Nearby Forestmen sound a horn and rally to defend their comrade!",
+    ),
 )
 
 
@@ -159,6 +203,13 @@ def evaluate_monster_reactions(
                 reactor.engaged = True
                 triggered.append((reactor, rule))
                 break
+            elif rule.reaction == "flee":
+                if float(getattr(reactor, "flee_timer", 0.0)) > 0.5:
+                    continue
+                if hasattr(reactor, "trigger_flee"):
+                    reactor.trigger_flee(sx, sz, duration=4.5)
+                    triggered.append((reactor, rule))
+                    break
     return triggered
 
 
@@ -846,6 +897,13 @@ class EmergenceManager:
                 "Sanctuary Candle Order",
                 "Deliver Bramwell's candle order to Brother Aldric in Crownwatch Temple.",
             ),
+            (
+                "fortress_notes",
+                "Hollow Tree Fortress",
+                "forest_rowan",
+                "Hollow Tree Dead-Drop",
+                "Check the pinned explorer notes inside the Hollow Tree Fortress in Dark Forest.",
+            ),
         ])
         return TavernNotice(
             notice_id=f"notice_msg_{seq}_{npc_id}",
@@ -908,6 +966,63 @@ class EmergenceManager:
                 n.progress = n.goal
                 newly_ready.append(n)
         return newly_ready
+
+    def generate_fortress_explorer_notes(self) -> list[tuple[str, str, str]]:
+        """Generate 3 dynamic pinned explorer notes inside the Hollow Tree Fortress.
+
+        Each note is `(author, title, body)` synthesized from live world events,
+        relational pair tuples, regional pulses, and Dark Forest lore.
+        """
+        notes: list[tuple[str, str, str]] = []
+
+        # Note 1: Live rumor / recent world event signed by forest_rowan
+        if self.world_events:
+            ev = self.world_events[-1]
+            notes.append((
+                "forest_rowan",
+                "Trail Watch Dispatch",
+                f"Word along the canopy: {ev}. Keep your lanterns shuttered until sunset — the Crownwatch Escorts are watching the East road.",
+            ))
+        else:
+            notes.append((
+                "forest_rowan",
+                "Trail Watch Dispatch",
+                "Royal Tax Wagon is camped on the East forest road with two bay horses. Leave the horses be unless you want steel from the Crownwatch Escorts.",
+            ))
+
+        # Note 2: Dynamic relational pair tuple or regional World Pulse condition
+        if self.active_pulses:
+            p = self.active_pulses[0]
+            notes.append((
+                "Maren",
+                f"Scout Report: {p.biome_name}",
+                f"{p.title} — {p.rumor} If you're heading out from the Hollow Tree, pack extra provisions and watch for Brown Bears hunting in pairs.",
+            ))
+        elif self.pair_tuples:
+            a, b, verb, place = self.pair_tuples[-1]
+            notes.append((
+                a,
+                f"Chalk Mark from {place}",
+                f"Met up with {b} ({a} {verb} {b} in {place}). Left spare copper in the hollow chest for whichever traveler finds this hideout next.",
+            ))
+        else:
+            notes.append((
+                "Sable",
+                "Forager's Margin Note",
+                "Woodland Foxglove and Sword Ferns are thick along the northern roots. Pay the Forestmen's dusk toll if your purse is heavy — their goodwill goes far.",
+            ))
+
+        # Note 3: Rotating explorer tip / secret Greenwood lore
+        pair_hint = ""
+        if self.pair_tuples:
+            a, b, verb, place = self.pair_tuples[0]
+            pair_hint = f" P.S. Heard {a} {verb} {b} over in {place}."
+        notes.append((
+            "watch_garrick",
+            "Torn Greenwood Ledger",
+            f"Three lantern flashes from the west Hideout mean the road is clear after dusk. Nobody in Crownwatch knows about the chest tucked behind the roots.{pair_hint}",
+        ))
+        return notes
 
     def claim_notice(self, idx: int, currency: Currency) -> tuple[bool, str]:
         """Claim a completed Notice Board bounty for copper and rotate in a fresh posting."""

@@ -54,6 +54,9 @@ class Monster(ABC):
         self.hit_flash_timer: float = 0.0
         self.attack_cooldown_timer: float = 0.0
         self.attack_swing_timer: float = 0.0
+        self.flee_timer: float = 0.0
+        self._flee_from_x: float = 0.0
+        self._flee_from_z: float = 0.0
         self.death_timer: float = 0.0
         self.removed: bool = False
         self._pending_projectiles: list[MagicProjectile] = []
@@ -240,6 +243,15 @@ class Monster(ABC):
             self.speed_ratio = 0.0
         return actual, killed
 
+    def trigger_flee(self, from_x: float, from_z: float, duration: float = 4.5) -> None:
+        """Cause this monster to bolt away from `(from_x, from_z)` for `duration` seconds."""
+        if not self.alive:
+            return
+        self.engaged = False
+        self.flee_timer = max(self.flee_timer, float(duration))
+        self._flee_from_x = float(from_x)
+        self._flee_from_z = float(from_z)
+
     def update_ai(
         self,
         dt: float,
@@ -257,6 +269,8 @@ class Monster(ABC):
             self.attack_cooldown_timer = max(0.0, self.attack_cooldown_timer - dt)
         if self.attack_swing_timer > 0.0:
             self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
+        if self.flee_timer > 0.0:
+            self.flee_timer = max(0.0, self.flee_timer - dt)
 
         if not self.alive:
             self.death_timer += dt
@@ -289,7 +303,17 @@ class Monster(ABC):
         wish_x, wish_z = 0.0, 0.0
         target_speed = 0.0
 
-        if self.engaged and player_alive:
+        if self.flee_timer > 0.0 and not self.engaged:
+            fx = self.x - self._flee_from_x
+            fz = self.z - self._flee_from_z
+            fdist = math.hypot(fx, fz)
+            if fdist < 1e-4:
+                fx, fz, fdist = 1.0, 0.0, 1.0
+            wish_x = fx / fdist
+            wish_z = fz / fdist
+            target_speed = self.move_speed * 1.15
+            self.facing_deg = math.degrees(math.atan2(wish_x, wish_z))
+        elif self.engaged and player_alive:
             if dist_p > 1e-4:
                 self.facing_deg = math.degrees(math.atan2(dx_p, dz_p))
             if dist_p > self.attack_range * 0.86:

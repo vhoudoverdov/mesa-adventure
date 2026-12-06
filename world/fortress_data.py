@@ -1,0 +1,102 @@
+"""Engine-agnostic interior layout, collision, treasure chest & explorer notes for Hollow Tree Fortress."""
+from __future__ import annotations
+
+import math
+
+FORTRESS_HALF_X: float = 7.4
+FORTRESS_HALF_Z: float = 9.0
+FORTRESS_CEIL_Y: float = 5.4
+
+FORTRESS_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -6.4, 0.0)
+FORTRESS_EXIT_POS: tuple[float, float] = (0.0, -8.3)
+FORTRESS_CHEST_POS: tuple[float, float] = (0.0, 5.8)
+FORTRESS_NOTES_BOARD_POS: tuple[float, float] = (-5.6, 1.8)
+
+
+class FortressWorldData:
+    """Walkable hollow-tree hideout interior with a Forestmen treasure chest and pinned explorer notes."""
+
+    def __init__(self) -> None:
+        self.name: str = "Hollow Tree Fortress"
+        self.exit_pos: tuple[float, float] = FORTRESS_EXIT_POS
+        self.chest_pos: tuple[float, float] = FORTRESS_CHEST_POS
+        self.notes_board_pos: tuple[float, float] = FORTRESS_NOTES_BOARD_POS
+        self.chest_looted: bool = False
+
+        # Solid AABBs: (min_x, max_x, min_z, max_z)
+        self._aabbs: list[tuple[float, float, float, float]] = [
+            # North root dais + treasure chest
+            (-1.45, 1.45, 5.05, 6.75),
+            # East woodland planning table
+            (3.4, 5.8, -1.2, 2.2),
+            # Corner supply barrels
+            (-6.8, -5.2, 5.8, 7.6),
+            (5.2, 6.8, 5.8, 7.6),
+        ]
+
+    def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
+        return 0.0, False
+
+    def resolve_collisions(
+        self,
+        x: float,
+        z: float,
+        player_radius: float = 0.36,
+        y: float = 0.0,
+    ) -> tuple[float, float]:
+        r = player_radius
+        x = max(-FORTRESS_HALF_X + r, min(FORTRESS_HALF_X - r, x))
+        z = max(-FORTRESS_HALF_Z + r, min(FORTRESS_HALF_Z - r, z))
+
+        for min_x, max_x, min_z, max_z in self._aabbs:
+            cx = max(min_x, min(max_x, x))
+            cz = max(min_z, min(max_z, z))
+            dx = x - cx
+            dz = z - cz
+            d2 = dx * dx + dz * dz
+            if d2 < r * r:
+                if d2 > 1e-8:
+                    d = math.sqrt(d2)
+                    push = r - d
+                    x += (dx / d) * push
+                    z += (dz / d) * push
+                else:
+                    pen_l = abs(x - min_x)
+                    pen_r = abs(max_x - x)
+                    pen_b = abs(z - min_z)
+                    pen_t = abs(max_z - z)
+                    m = min(pen_l, pen_r, pen_b, pen_t)
+                    if m == pen_l:
+                        x = min_x - r
+                    elif m == pen_r:
+                        x = max_x + r
+                    elif m == pen_b:
+                        z = min_z - r
+                    else:
+                        z = max_z + r
+        return x, z
+
+    def is_near_exit(self, px: float, pz: float, radius: float = 2.15) -> bool:
+        dx = px - self.exit_pos[0]
+        dz = pz - self.exit_pos[1]
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def is_near_chest(self, px: float, pz: float, radius: float = 2.65) -> bool:
+        dx = px - self.chest_pos[0]
+        dz = pz - self.chest_pos[1]
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def is_near_notes_board(self, px: float, pz: float, radius: float = 2.85) -> bool:
+        dx = px - self.notes_board_pos[0]
+        dz = pz - self.notes_board_pos[1]
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def camera_bounds_for_pos(self, px: float, py: float, pz: float) -> tuple[float, float, float, float, float]:
+        """Keep the indoor camera strictly inside Hollow Tree Fortress walls & ceiling."""
+        return (
+            -FORTRESS_HALF_X + 0.65,
+            FORTRESS_HALF_X - 0.65,
+            -FORTRESS_HALF_Z + 0.65,
+            FORTRESS_HALF_Z - 0.65,
+            FORTRESS_CEIL_Y - 0.45,
+        )

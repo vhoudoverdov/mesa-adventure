@@ -193,6 +193,8 @@ class WorldScene:
         self._prop_chunks: dict[tuple[int, int], tuple[Entity, Entity, Entity, float, float]] = {}
 
         self._campfire_fx: list[tuple[Entity, Entity, Entity, list[Entity], tuple[float, float, float], float]] = []
+        self._dark_forest_night_lanterns: list[Entity] = []
+        self._last_df_night: bool | None = None
         # Each batched cumulus cloud stores (pivot_entity, drift_speed, upper_batch, under_batch)
         self._clouds: list[tuple[Entity, float, Entity, Entity]] = []
         self._last_cloud_phase: str | None = None
@@ -2132,6 +2134,25 @@ class WorldScene:
         self._box((0.2, 3.85, 1.5), (5.4, 0.28, 1.35), timber, parent=piv)
         self._box((0.2, 4.55, 0.88), (5.4, 0.16, 0.12), bark_d, parent=piv)
         self._box((0.2, 4.55, 2.12), (5.4, 0.16, 0.12), bark_d, parent=piv)
+
+        # Bolstered Enterable Hollow-Tree Fortress Gateway centered beneath the bridge!
+        self._box((0.1, 1.85, 1.45), (3.4, 3.1, 2.2), bark_d, parent=piv)
+        self._box((0.1, 1.72, 0.32), (2.45, 2.75, 0.36), stone, parent=piv)
+        self._box((0.1, 3.18, 0.28), (2.85, 0.36, 0.56), roof_blue, rot_x=18, parent=piv)
+        self._box((0.1, 1.48, 0.22), (1.56, 2.16, 0.16), (62, 36, 20), parent=piv)
+        # Iron hinges & brass ring handle on the heavy oak entrance door
+        for hy in (1.02, 1.98):
+            self._box((0.1, hy, 0.12), (1.42, 0.10, 0.06), black_iron, parent=piv)
+        self._box((0.52, 1.46, 0.10), (0.14, 0.14, 0.08), (224, 186, 68), parent=piv)
+        # Forestmen Archery Target Butt (straw bale + red/white/gold bullseye) & stacked barrels
+        self._box((6.2, 0.95, -0.4), (0.18, 1.35, 0.18), bark_d, rot_x=-14, parent=piv)
+        self._box((6.2, 1.32, -0.62), (1.08, 1.08, 0.28), (212, 182, 108), parent=piv)
+        self._box((6.2, 1.32, -0.78), (0.76, 0.76, 0.06), (236, 232, 224), parent=piv)
+        self._box((6.2, 1.32, -0.82), (0.48, 0.48, 0.06), flag_red, parent=piv)
+        self._box((6.2, 1.32, -0.86), (0.20, 0.20, 0.06), (242, 196, 54), parent=piv)
+        self._box((-5.4, 0.55, -0.6), (0.68, 0.88, 0.68), timber, parent=piv)
+        self._box((-4.6, 0.46, -0.9), (0.62, 0.72, 0.62), bark_d, parent=piv)
+
         # Campfire seating logs, wooden barrel & glowing wall torches
         self._box((-1.6, 0.32, -3.2), (0.55, 0.45, 1.8), bark_d, parent=piv)
         self._box((1.6, 0.32, -3.2), (0.55, 0.45, 1.8), bark_d, parent=piv)
@@ -2139,6 +2160,21 @@ class WorldScene:
         for tx_l in (-2.3, 2.7):
             self._box((tx_l, 2.6, 0.05), (0.14, 0.52, 0.14), bark_d, parent=piv)
             self._box((tx_l, 2.96, 0.05), (0.24, 0.28, 0.24), torch_glow, parent=piv_u, emissive=True)
+
+        # Dusk/Night Forestmen Signal Lanterns (light up automatically after sunset!)
+        for lx_n, ly_n, lz_n in ((-1.15, 2.35, -0.05), (1.35, 2.35, -0.05), (0.10, 4.18, 0.72)):
+            self._box((lx_n, ly_n + 0.22, lz_n), (0.08, 0.34, 0.08), black_iron, parent=piv)
+            lan = Entity(
+                parent=self.root,
+                model="cube",
+                position=(df_x + lx_n, fy + ly_n, df_z + lz_n),
+                scale=(0.24, 0.30, 0.24),
+                color=color.rgb32(255, 198, 78),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=False,
+            )
+            self._dark_forest_night_lanterns.append(lan)
 
         # --- Landmark 2: Forestman's Hideout (West side, North of Lantern Fen) ---
         dh_x, dh_z = df_x - 46.0, df_z + 2.0
@@ -2150,21 +2186,37 @@ class WorldScene:
         self._box((0.8, 3.05, 0.4), (2.9, 0.35, 2.4), roof_blue, rot_x=-14, parent=hpiv)
         self._box((-1.2, 4.6, 1.2), (2.8, 0.62, 2.6), leaf_g, parent=hpiv)
         self._box((0.4, 5.4, 1.2), (2.4, 0.62, 2.4), leaf_b, parent=hpiv)
-        # Leaning wooden ladder + red pennant + lantern
+        # Leaning wooden ladder + red pennant + archery target + dusk signal lantern
         self._box((1.65, 1.45, -0.78), (0.68, 2.75, 0.14), timber, rot_x=-16, parent=hpiv)
+        self._box((-2.2, 0.92, -0.5), (0.96, 0.96, 0.24), (212, 182, 108), parent=hpiv)
+        self._box((-2.2, 0.92, -0.64), (0.52, 0.52, 0.06), flag_red, parent=hpiv)
         self._box((-0.6, 6.25, 1.2), (0.10, 1.35, 0.10), bark_d, parent=hpiv)
         self._box((-0.12, 6.72, 1.2), (0.95, 0.32, 0.08), flag_red, parent=hpiv)
         self._box((2.1, 2.3, -0.55), (0.24, 0.28, 0.24), torch_glow, parent=hpiv_u, emissive=True)
+        for hlx, hly, hlz in ((-0.8, 3.35, -0.45), (2.0, 3.15, -0.35)):
+            hlan = Entity(
+                parent=self.root,
+                model="cube",
+                position=(dh_x + hlx, dhy + hly, dh_z + hlz),
+                scale=(0.24, 0.30, 0.24),
+                color=color.rgb32(255, 198, 78),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=False,
+            )
+            self._dark_forest_night_lanterns.append(hlan)
 
         # --- Landmark 3: Royal Forest Road Camp & Hooded Wagon (East side, North of Emerald Valley) ---
         dw_x, dw_z = df_x + 42.0, df_z - 4.0
         dwy = float(sample_terrain_height(dw_x, dw_z))
         wpiv = Entity(parent=self._static_parent(dw_x, dw_z), position=(dw_x, dwy, dw_z), rotation_y=-24.0)
         wpiv_u = Entity(parent=self._static_parent(dw_x, dw_z, emissive=True), position=(dw_x, dwy, dw_z), rotation_y=-24.0)
-        # Royal-blue lower chassis + crimson & black medieval wagon cabin + 4 brown wheels + pennants
+        # Royal-blue lower chassis + crimson & black medieval wagon cabin + 4 brown wheels + gilded tax strongbox
         self._box((0.0, 0.92, 0.0), (2.1, 0.65, 3.4), roof_blue, parent=wpiv)
         self._box((0.0, 1.85, -0.35), (1.95, 1.35, 2.35), flag_red, parent=wpiv)
         self._box((0.0, 2.62, -0.35), (2.12, 0.28, 2.55), black_iron, parent=wpiv)
+        self._box((0.0, 1.56, 1.15), (1.05, 0.62, 0.68), (82, 50, 28), parent=wpiv)
+        self._box((0.0, 1.56, 1.50), (1.08, 0.14, 0.06), (232, 192, 68), parent=wpiv)
         for wx_w in (-1.12, 1.12):
             for wz_w in (-1.05, 1.05):
                 self._box((wx_w, 0.56, wz_w), (0.22, 1.12, 1.12), bark_d, parent=wpiv)
@@ -2663,6 +2715,14 @@ class WorldScene:
                 _set_enabled(chunk_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= prop_r2)
             for camp_root, cx, cz in self._player_camp_roots:
                 _set_enabled(camp_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= (74.0 * 74.0))
+
+        # Toggle Forestmen dusk/night signal lanterns in the Dark Forest
+        if sky is not None and self._dark_forest_night_lanterns:
+            is_df_night = float(getattr(sky, "night_amount", 0.0)) >= 0.35
+            if is_df_night != self._last_df_night:
+                self._last_df_night = is_df_night
+                for lan in self._dark_forest_night_lanterns:
+                    _set_enabled(lan, is_df_night)
             # Cull ore & herb visibility at 10Hz / >1u movement instead of 60Hz
             vis_ores = []
             for ovis in self._ore_visuals:
