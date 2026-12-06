@@ -525,11 +525,14 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
             "block_reduction": int(getattr(shield, "block_reduction", 0)),
         }
 
+    from assets.magic import SPELL_CATALOG, MagicAttack, SpellSlot
+
     def _pack_monster_spell(sp_obj: Any, slot_obj: Any = None) -> dict[str, Any]:
         charges = int(getattr(slot_obj, "max_uses", 0)) if slot_obj is not None else int(getattr(sp_obj, "max_charges", 0))
         return {
             "id": getattr(sp_obj, "id", ""),
             "name": getattr(sp_obj, "name", type(sp_obj).__name__),
+            "school": getattr(sp_obj, "school", "projectile"),
             "effect_type": getattr(sp_obj, "effect_type", "damage"),
             "min_damage": int(getattr(sp_obj, "min_damage", getattr(sp_obj, "max_damage", 0))),
             "max_damage": int(getattr(sp_obj, "max_damage", 0)),
@@ -550,22 +553,30 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
         monster_spells.append(packed)
         seen_spell_ids.add(packed["id"])
 
-    for extra_attr, slot_attr in (
-        ("buff_spell", "buff_slot"),
-        ("debuff_spell", "debuff_slot"),
-        ("ward_spell", "ward_slot"),
-        ("fervor_spell", "fervor_slot"),
-        ("heal_spell", None),
-        ("bless_spell", None),
-        ("regen_spell", None),
-    ):
-        extra_sp = getattr(inst, extra_attr, None)
-        if extra_sp is not None:
-            extra_slot = getattr(inst, slot_attr, None) if slot_attr else None
-            packed = _pack_monster_spell(extra_sp, slot_obj=extra_slot)
+    # Auto-discover all SpellSlot attributes on the monster instance (buff_slot, debuff_slot, hazard_slot, etc.)
+    for val in vars(inst).values():
+        if isinstance(val, SpellSlot) and hasattr(val, "attack"):
+            packed = _pack_monster_spell(val.attack, slot_obj=val)
             if packed["id"] not in seen_spell_ids:
                 monster_spells.append(packed)
                 seen_spell_ids.add(packed["id"])
+
+    # Auto-discover any standalone MagicAttack attributes (e.g. heal_spell, bless_spell, regen_spell)
+    for val in vars(inst).values():
+        if isinstance(val, MagicAttack):
+            packed = _pack_monster_spell(val)
+            if packed["id"] not in seen_spell_ids:
+                monster_spells.append(packed)
+                seen_spell_ids.add(packed["id"])
+
+    # Final safety net: include any ranked spell in SPELL_CATALOG listing this species in `casters`
+    for sp_cat in SPELL_CATALOG.values():
+        if species_id in getattr(sp_cat, "casters", ()):
+            packed = _pack_monster_spell(sp_cat)
+            if packed["id"] not in seen_spell_ids and packed["name"] not in {s["name"] for s in monster_spells}:
+                monster_spells.append(packed)
+                seen_spell_ids.add(packed["id"])
+
     if monster_spells:
         equipment["spells"] = monster_spells
 

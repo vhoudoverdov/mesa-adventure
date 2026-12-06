@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-06T18:59:20Z",
+  "generated_at": "2026-12-06T19:10:56Z",
   "summary": {
     "total_monsters": 40,
     "total_biomes": 13,
@@ -1994,6 +1994,7 @@
         "spell": {
           "id": "apprentice_magic_bolt",
           "name": "Apprentice's Magic Bolt",
+          "school": "projectile",
           "effect_type": "damage",
           "min_damage": 1,
           "max_damage": 1,
@@ -2008,6 +2009,7 @@
           {
             "id": "apprentice_magic_bolt",
             "name": "Apprentice's Magic Bolt",
+            "school": "projectile",
             "effect_type": "damage",
             "min_damage": 1,
             "max_damage": 1,
@@ -3282,6 +3284,7 @@
           {
             "id": "apprentice_heal",
             "name": "Apprentice's Heal",
+            "school": "restorative",
             "effect_type": "healing",
             "min_damage": 0,
             "max_damage": 0,
@@ -3295,6 +3298,7 @@
           {
             "id": "apprentice_bless",
             "name": "Apprentice's Bless",
+            "school": "restorative",
             "effect_type": "buff",
             "min_damage": 0,
             "max_damage": 0,
@@ -3308,6 +3312,7 @@
           {
             "id": "apprentice_regen",
             "name": "Apprentice's Regen",
+            "school": "restorative",
             "effect_type": "regen",
             "min_damage": 0,
             "max_damage": 0,
@@ -4653,6 +4658,7 @@
         "spell": {
           "id": "adept_magic_bolt",
           "name": "Adept's Magic Bolt",
+          "school": "projectile",
           "effect_type": "damage",
           "min_damage": 2,
           "max_damage": 3,
@@ -4667,6 +4673,7 @@
           {
             "id": "adept_magic_bolt",
             "name": "Adept's Magic Bolt",
+            "school": "projectile",
             "effect_type": "damage",
             "min_damage": 2,
             "max_damage": 3,
@@ -4680,6 +4687,7 @@
           {
             "id": "adept_ward_shadow",
             "name": "Adept's Ward: Shadow",
+            "school": "buff",
             "effect_type": "buff",
             "min_damage": 0,
             "max_damage": 0,
@@ -5591,6 +5599,7 @@
           {
             "id": "adept_fervor",
             "name": "Adept's Fervor",
+            "school": "buff",
             "effect_type": "buff",
             "min_damage": 0,
             "max_damage": 0,
@@ -7573,6 +7582,7 @@
         "spell": {
           "id": "apprentice_magic_bolt",
           "name": "Apprentice's Magic Bolt",
+          "school": "projectile",
           "effect_type": "damage",
           "min_damage": 1,
           "max_damage": 1,
@@ -7587,6 +7597,7 @@
           {
             "id": "apprentice_magic_bolt",
             "name": "Apprentice's Magic Bolt",
+            "school": "projectile",
             "effect_type": "damage",
             "min_damage": 1,
             "max_damage": 1,
@@ -9422,6 +9433,7 @@
         "spell": {
           "id": "adept_bolt",
           "name": "Adept's Bolt",
+          "school": "projectile",
           "effect_type": "damage",
           "min_damage": 2,
           "max_damage": 3,
@@ -9436,6 +9448,7 @@
           {
             "id": "adept_bolt",
             "name": "Adept's Bolt",
+            "school": "projectile",
             "effect_type": "damage",
             "min_damage": 2,
             "max_damage": 3,
@@ -16536,6 +16549,7 @@
         "spell": {
           "id": "spore_bolt",
           "name": "Spore Bolt",
+          "school": "projectile",
           "effect_type": "damage",
           "min_damage": 1,
           "max_damage": 1,
@@ -16550,6 +16564,7 @@
           {
             "id": "spore_bolt",
             "name": "Spore Bolt",
+            "school": "projectile",
             "effect_type": "damage",
             "min_damage": 1,
             "max_damage": 1,
@@ -21367,6 +21382,7 @@
         "spell": {
           "id": "adept_magic_bolt",
           "name": "Adept's Magic Bolt",
+          "school": "projectile",
           "effect_type": "damage",
           "min_damage": 2,
           "max_damage": 3,
@@ -21381,6 +21397,7 @@
           {
             "id": "adept_magic_bolt",
             "name": "Adept's Magic Bolt",
+            "school": "projectile",
             "effect_type": "damage",
             "min_damage": 2,
             "max_damage": 3,
@@ -21394,6 +21411,7 @@
           {
             "id": "adept_enrage",
             "name": "Adept's Enrage",
+            "school": "buff",
             "effect_type": "buff",
             "min_damage": 0,
             "max_damage": 0,
@@ -25758,6 +25776,7 @@
           {
             "id": "adept_slow",
             "name": "Adept's Slow",
+            "school": "buff",
             "effect_type": "debuff",
             "min_damage": 0,
             "max_damage": 0,
@@ -26329,7 +26348,24 @@
         "attack_cooldown": 1.5,
         "collision_radius": 0.44
       },
-      "equipment": {},
+      "equipment": {
+        "spells": [
+          {
+            "id": "adept_void",
+            "name": "Adept's Void",
+            "school": "hazard",
+            "effect_type": "damage",
+            "min_damage": 2,
+            "max_damage": 2,
+            "cast_range": 11.5,
+            "cooldown": 7.5,
+            "max_charges": 5,
+            "buff_duration": 10.0,
+            "healing_min": 0,
+            "healing_max": 0
+          }
+        ]
+      },
       "palette": [
         {
           "name": "Glacial Snow",
