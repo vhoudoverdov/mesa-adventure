@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, Text, camera, color, mouse, window
+from ursina import Entity, Mesh, Text, Vec3, camera, color, mouse, window
 from ursina.shaders import unlit_shader
 
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
@@ -360,8 +360,40 @@ class PlayerHealthBarUI:
         return (float(self.root.x), float(self.root.y) + 0.076)
 
 
+def _make_rising_ring_mesh(
+    segments: int = 24,
+    inner_r: float = 0.58,
+    outer_r: float = 0.70,
+    band_h: float = 0.065,
+) -> Mesh:
+    """Build a crisp hollow glowing circle (horizontal ring + thin vertical rim) visible from all camera angles."""
+    verts: list[Vec3] = []
+    half_h = band_h * 0.5
+    for i in range(segments):
+        a0 = (2.0 * math.pi * i) / segments
+        a1 = (2.0 * math.pi * (i + 1)) / segments
+        c0, s0 = math.cos(a0), math.sin(a0)
+        c1, s1 = math.cos(a1), math.sin(a1)
+
+        # Horizontal annulus quad (2 triangles) — reads clearly from isometric & elevated 3rd-person
+        i0 = Vec3(c0 * inner_r, 0.0, s0 * inner_r)
+        o0 = Vec3(c0 * outer_r, 0.0, s0 * outer_r)
+        i1 = Vec3(c1 * inner_r, 0.0, s1 * inner_r)
+        o1 = Vec3(c1 * outer_r, 0.0, s1 * outer_r)
+        verts.extend([i0, o0, o1, i0, o1, i1])
+
+        # Thin vertical outer ribbon (2 triangles) — reads clearly from low/side-on 3rd-person
+        ob0 = Vec3(c0 * outer_r, -half_h, s0 * outer_r)
+        ot0 = Vec3(c0 * outer_r, half_h, s0 * outer_r)
+        ob1 = Vec3(c1 * outer_r, -half_h, s1 * outer_r)
+        ot1 = Vec3(c1 * outer_r, half_h, s1 * outer_r)
+        verts.extend([ob0, ot0, ot1, ob0, ot1, ob1])
+
+    return Mesh(vertices=verts, mode="triangle", static=True)
+
+
 class PlayerSpellAuraVisual:
-    """Lightweight 6-mote orbiting aura around the player with distinct shapes per spell (Bless, Regen, Heal, Enrage)."""
+    """Lightweight player spell aura supporting orbiting motes AND reusable rising glowing circles (`rising_rings`)."""
 
     def __init__(self) -> None:
         self.root = Entity(enabled=False)
@@ -376,12 +408,29 @@ class PlayerSpellAuraVisual:
             )
             for _ in range(6)
         ]
+        # Reusable rising-circle aura (1 glowing ring rising from feet -> head and dissipating)
+        self._rings: list[Entity] = [
+            Entity(
+                parent=self.root,
+                model=_make_rising_ring_mesh(),
+                color=color.rgba32(74, 224, 122, 210),
+                shader=unlit_shader,
+                unlit=True,
+                double_sided=True,
+                enabled=False,
+            )
+            for _ in range(1)
+        ]
         self._last_spell_id: str = ""
         self._aura_kind: str = "bless"
 
     @staticmethod
     def _classify_aura(eff: ActiveSpellEffect) -> str:
+        if eff.aura_style:
+            return eff.aura_style
         sid = eff.spell_id.lower()
+        if "greenwood" in sid:
+            return "rising_rings"
         if "enrage" in sid or eff.effect_type == "enrage":
             return "enrage"
         if eff.effect_type == "regen" or "regen" in sid:
@@ -401,31 +450,64 @@ class PlayerSpellAuraVisual:
         if self._last_spell_id != eff.spell_id:
             self._last_spell_id = eff.spell_id
             self._aura_kind = self._classify_aura(eff)
-            c1 = color.rgba32(*eff.color_rgb, 216)
-            c2 = color.rgba32(*eff.core_rgb, 234)
-            for i, bar in enumerate(self._bars):
-                bar.color = c1 if i % 2 == 0 else c2
-                if self._aura_kind == "enrage":
-                    bar.model = "sphere"
-                    s = 0.21 if i % 2 == 0 else 0.15
-                    bar.scale = (s, s, s)
-                    bar.rotation = (0.0, 0.0, 0.0)
-                elif self._aura_kind == "regen":
-                    bar.model = "cube"
-                    # Alternating floating emerald squares & slender vertical motes
-                    bar.scale = (0.16, 0.16, 0.06) if i % 2 == 0 else (0.07, 0.26, 0.07)
-                    bar.rotation = (0.0, 0.0, 45.0 if i % 2 == 0 else 0.0)
-                elif self._aura_kind == "heal":
-                    bar.model = "cube"
-                    # Tall light shafts paired with tumbling healing squares
-                    bar.scale = (0.08, 0.36, 0.08) if i % 2 == 0 else (0.15, 0.15, 0.15)
-                    bar.rotation = (0.0, 0.0, 0.0)
-                else:  # bless: alternating vertical celestial bars & rotated diamond squares
-                    bar.model = "cube"
-                    bar.scale = (0.08, 0.34, 0.08) if i % 2 == 0 else (0.14, 0.14, 0.14)
-                    bar.rotation = (0.0, 0.0, 0.0 if i % 2 == 0 else 45.0)
+            use_rings = self._aura_kind == "rising_rings"
+            for bar in self._bars:
+                bar.enabled = not use_rings
+            for ring in self._rings:
+                ring.enabled = use_rings
+            if not use_rings:
+                c1 = color.rgba32(*eff.color_rgb, 216)
+                c2 = color.rgba32(*eff.core_rgb, 234)
+                for i, bar in enumerate(self._bars):
+                    bar.color = c1 if i % 2 == 0 else c2
+                    if self._aura_kind == "enrage":
+                        bar.model = "sphere"
+                        s = 0.21 if i % 2 == 0 else 0.15
+                        bar.scale = (s, s, s)
+                        bar.rotation = (0.0, 0.0, 0.0)
+                    elif self._aura_kind == "regen":
+                        bar.model = "cube"
+                        # Alternating floating emerald squares & slender vertical motes
+                        bar.scale = (0.16, 0.16, 0.06) if i % 2 == 0 else (0.07, 0.26, 0.07)
+                        bar.rotation = (0.0, 0.0, 45.0 if i % 2 == 0 else 0.0)
+                    elif self._aura_kind == "heal":
+                        bar.model = "cube"
+                        # Tall light shafts paired with tumbling healing squares
+                        bar.scale = (0.08, 0.36, 0.08) if i % 2 == 0 else (0.15, 0.15, 0.15)
+                        bar.rotation = (0.0, 0.0, 0.0)
+                    else:  # bless: alternating vertical celestial bars & rotated diamond squares
+                        bar.model = "cube"
+                        bar.scale = (0.08, 0.34, 0.08) if i % 2 == 0 else (0.14, 0.14, 0.14)
+                        bar.rotation = (0.0, 0.0, 0.0 if i % 2 == 0 else 45.0)
 
         kind = self._aura_kind
+        if kind == "rising_rings":
+            # 3 staggered glowing circles rising from the character's feet upward and dissipating at the top
+            n_rings = len(self._rings)
+            r0, g0, b0 = eff.color_rgb
+            r1, g1, b1 = eff.core_rgb
+            for i, ring in enumerate(self._rings):
+                p = (time_s * 0.56 + i / float(n_rings)) % 1.0
+                ry = py + 0.08 + p * 1.78
+                rad_sc = 0.88 + 0.32 * p
+                # Smooth fade-in near feet, bright mid-rise, smooth dissipation toward top
+                if p < 0.14:
+                    fade = p / 0.14
+                elif p > 0.66:
+                    fade = max(0.0, (1.0 - p) / 0.34)
+                else:
+                    fade = 1.0
+                alpha = int(round(220 * fade))
+                # Blend toward brighter core tint as the ring rises
+                cr = int(r0 + (r1 - r0) * (0.45 * p))
+                cg = int(g0 + (g1 - g0) * (0.45 * p))
+                cb = int(b0 + (b1 - b0) * (0.45 * p))
+                ring.position = (px, ry, pz)
+                ring.scale = (rad_sc, 1.0 - 0.35 * p, rad_sc)
+                ring.rotation_y = time_s * 48.0 + i * 60.0
+                ring.color = color.rgba32(cr, cg, cb, alpha)
+            return
+
         rad = 0.80 if kind == "enrage" else 0.78
         spin = time_s * (3.1 if kind == "enrage" else (2.4 if kind == "heal" else 1.85))
         for i, bar in enumerate(self._bars):

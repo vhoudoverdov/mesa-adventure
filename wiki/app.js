@@ -111,6 +111,7 @@ const GEO_CACHE = {
   sphere: new THREE.SphereGeometry(0.5, 18, 14),
   cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 16),
   cone: new THREE.ConeGeometry(0.5, 1, 16),
+  torus: new THREE.TorusGeometry(0.64, 0.055, 10, 28),
 };
 
 function getGeometry(modelName) {
@@ -268,6 +269,21 @@ function animate() {
       obj.position.y = Math.sin(t * 3.2) * 0.14;
       const pulse = 0.94 + 0.10 * Math.sin(t * 6.5);
       obj.scale.set(pulse, 1.0 + 0.12 * Math.sin(t * 5.0), pulse);
+    } else if (fx === "rising_ring") {
+      const p = (t * 0.56) % 1.0;
+      obj.position.y = 0.08 + p * 1.78;
+      const sc = 0.88 + 0.32 * p;
+      obj.scale.set(sc, 1.0 - 0.35 * p, sc);
+      obj.rotation.y = t * 0.85;
+      let fade = 1.0;
+      if (p < 0.14) fade = p / 0.14;
+      else if (p > 0.66) fade = Math.max(0.0, (1.0 - p) / 0.34);
+      obj.traverse((ch) => {
+        if (ch.isMesh && ch.material) {
+          ch.material.transparent = true;
+          ch.material.opacity = 0.90 * fade;
+        }
+      });
     }
   });
   controls.update();

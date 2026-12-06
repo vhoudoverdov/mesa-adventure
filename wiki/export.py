@@ -1214,13 +1214,18 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "allies": "Allied Targets (Others)",
             "self": "Self",
             "self_or_allies": "Caster or Allied Target",
+            "any": "Player or Monster",
         }
         target_label = target_labels.get(sp.target_type, "Hostile Target")
 
-        # For ally-targeting spells (e.g. Enrage/Bloodlust), showcase the affected target monster
-        # AFTER the spell is cast (red-tinted enraged Ogre + fury aura). Otherwise showcase the first caster!
+        # Showcase the affected target monster for ally-targeting or rising-ring Ward spells; otherwise the first caster
         is_ally_target = sp.target_type == "allies" and bool(sp.target_monsters)
-        showcase_id = sp.target_monsters[0] if is_ally_target else (sp.casters[0] if sp.casters else None)
+        is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
+        showcase_id = (
+            sp.target_monsters[0]
+            if ((is_ally_target or is_rising_ring) and sp.target_monsters)
+            else (sp.casters[0] if sp.casters else None)
+        )
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
 
         cr, cg, cb = [c / 255.0 for c in sp.color_rgb]
@@ -1293,6 +1298,27 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(proj_children)
+        elif is_rising_ring:
+            # Single glowing horizontal ring rising from feet to head and dissipating smoothly
+            ring_children = [
+                {
+                    "m": "torus",
+                    "p": [0, 0, 0],
+                    "r": [90, 0, 0],
+                    "s": [1.0, 1.0, 1.0],
+                    "c": [cr, cg, cb, 0.90],
+                    "u": True,
+                }
+            ]
+            fx_group = {
+                "p": [0, 0, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "rising_ring",
+                "ch": ring_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += len(ring_children)
         else:
             # Buff / restorative aura spell: distinct animated shapes per spell
             # - Enrage: glowing crimson spheres/circles
@@ -1363,7 +1389,11 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         showcase_badge = (
             f"Target: Enraged {showcase_name}"
             if (is_ally_target and showcase_name)
-            else (f"Cast by {showcase_name}" if showcase_name else None)
+            else (
+                f"Preview on {showcase_name}"
+                if (is_rising_ring and showcase_name)
+                else (f"Cast by {showcase_name}" if showcase_name else None)
+            )
         )
 
         spells.append({

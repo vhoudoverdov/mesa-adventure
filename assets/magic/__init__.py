@@ -9,6 +9,9 @@ from assets.magic.spells import (
     ApprenticeHeal,
     ApprenticeMagicBolt,
     ApprenticeRegen,
+    ApprenticeWardFire,
+    ApprenticeWardShadow,
+    ApprenticeWardWater,
     MagicAttack,
     MagicBolt,
     MagicProjectile,
@@ -16,6 +19,7 @@ from assets.magic.spells import (
     SpellRank,
     SpellSlot,
     SporeBolt,
+    WardSpell,
 )
 
 __all__ = [
@@ -31,6 +35,10 @@ __all__ = [
     "ApprenticeHeal",
     "ApprenticeBless",
     "ApprenticeRegen",
+    "WardSpell",
+    "ApprenticeWardFire",
+    "ApprenticeWardWater",
+    "ApprenticeWardShadow",
     "SporeBolt",
     "SpellSlot",
     "SPELL_CATALOG",

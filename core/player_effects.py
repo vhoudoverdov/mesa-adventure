@@ -25,6 +25,7 @@ class ActiveSpellEffect:
     color_rgb: tuple[int, int, int] = (136, 212, 255)
     core_rgb: tuple[int, int, int] = (226, 246, 255)
     icon_style: str = "blue_cross"  # "blue_cross" | "green_cross" | "red_orb"
+    aura_style: str = ""            # "" (auto) | "bless" | "regen" | "heal" | "enrage" | "rising_rings"
     caster_name: str = ""
 
     @property
@@ -80,6 +81,7 @@ class PlayerEffectManager:
             color_rgb=spell.color_rgb,
             core_rgb=spell.core_rgb,
             icon_style=_icon_style_for_spell(spell),
+            aura_style=str(getattr(spell, "aura_style", "")),
             caster_name=caster_name,
         )
         self.active[spell.id] = eff
