@@ -945,15 +945,28 @@ class TombDungeon:
                             else:
                                 sp_id = rng.choices(["mage", "skeleton", "zombie", "undead_cleric"], weights=[0.30, 0.30, 0.25, 0.15], k=1)[0]
                         else:
-                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.65) else "passive"
+                            # Sunken Tomb (Red-Rock Mesa): Mummy, Ghost, Skeleton, and Zombie common; Skeleton Mage uncommon
+                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.68) else "passive"
                             if archetype == "sun_sanctum":
-                                sp_id = "mage" if m_i == 0 else ("undead_cleric" if m_i == 1 else "zombie")
+                                sp_id = "mummy" if m_i == 0 else ("ghost" if m_i == 1 else "mage")
                             elif archetype in ("obelisk_chamber", "sunken_mosaic"):
-                                sp_id = rng.choices(["skeleton", "zombie", "mage", "undead_cleric"], weights=[0.26, 0.22, 0.37, 0.15], k=1)[0]
+                                sp_id = rng.choices(
+                                    ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
+                                    weights=[0.22, 0.24, 0.20, 0.18, 0.10, 0.06],
+                                    k=1,
+                                )[0]
                             elif archetype in ("catacomb_vault", "oasis_grotto"):
-                                sp_id = rng.choices(["skeleton", "zombie", "mage", "undead_cleric"], weights=[0.26, 0.44, 0.16, 0.14], k=1)[0]
+                                sp_id = rng.choices(
+                                    ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
+                                    weights=[0.26, 0.22, 0.18, 0.22, 0.07, 0.05],
+                                    k=1,
+                                )[0]
                             else:
-                                sp_id = rng.choices(["skeleton", "zombie", "mage", "undead_cleric"], weights=[0.34, 0.30, 0.22, 0.14], k=1)[0]
+                                sp_id = rng.choices(
+                                    ["mummy", "ghost", "skeleton", "zombie", "mage", "undead_cleric"],
+                                    weights=[0.22, 0.22, 0.22, 0.20, 0.09, 0.05],
+                                    k=1,
+                                )[0]
                         rm_monsters.append(
                             spawn_monster(
                                 species_id=sp_id,

@@ -1833,6 +1833,60 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(ts.is_shadow_warded)
         self.assertEqual(ts.ward_slot.uses_remaining, 2)
 
+        # 4h. Sunken Tomb Undead: Mummy (slow, no spells) & Ghost (incorporeal miss vs non-bludgeoning, room blink)
+        import random as _rnd
+        from assets.monsters import Ghost, Mummy, Undead
+        from assets.weapons import ShortSword
+
+        mummy = Mummy("mummy_probe", 0.0, 0.0, seed=21)
+        ghost = Ghost("ghost_probe", 0.0, 1.4, seed=22)
+        self.assertIsInstance(mummy, Undead)
+        self.assertIsInstance(ghost, Undead)
+        self.assertFalse(mummy.can_cast_magic)
+        self.assertFalse(ghost.can_cast_magic)
+        self.assertLess(mummy.move_speed, 1.6)
+        self.assertAlmostEqual(ghost.incorporeal_miss_chance, 0.50, places=2)
+
+        # Non-bludgeoning ShortSword misses Ghost roughly half the time; bludgeoning weapon never misses!
+        class _ProbeMace(ShortSword):
+            @property
+            def id(self) -> str:
+                return "probe_mace"
+
+            @property
+            def name(self) -> str:
+                return "Probe Mace"
+
+            @property
+            def damage_type(self) -> str:
+                return "bludgeoning"
+
+        sword_c = CombatController(weapon=ShortSword())
+        rng_probe = _rnd.Random(7)
+        phased_misses = 0
+        for _ in range(30):
+            ghost.hp = ghost.max_hp
+            sword_c.cooldown_timer = 0.0
+            evs_g = sword_c.try_attack(0.0, 0.0, 0.0, 0.0, [ghost], rng=rng_probe)
+            if any(ev.kind == "miss" and ev.target_name == "Ghost" for ev in evs_g):
+                phased_misses += 1
+        self.assertGreater(phased_misses, 5)
+        self.assertLess(phased_misses, 25)
+
+        mace_c = CombatController(weapon=_ProbeMace())
+        for _ in range(20):
+            ghost.hp = ghost.max_hp
+            mace_c.cooldown_timer = 0.0
+            evs_m = mace_c.try_attack(0.0, 0.0, 0.0, 0.0, [ghost], rng=rng_probe)
+            self.assertFalse(any(ev.kind == "miss" for ev in evs_m))
+
+        # Sunken Tomb populates Mummy, Ghost, Skeleton, Zombie commonly (and Mage uncommonly)
+        sunken = TombDungeon.generate(num_rooms=25, seed=42)
+        sunken_species = [m.species_id for rm in sunken.rooms for m in rm.monsters if m.species_id != "loot_chest"]
+        for req_sp in ("mummy", "ghost", "skeleton", "zombie"):
+            self.assertIn(req_sp, sunken_species)
+        self.assertGreater(sunken_species.count("mummy") + sunken_species.count("ghost"), sunken_species.count("mage"))
+
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)
         ko_events: list = []

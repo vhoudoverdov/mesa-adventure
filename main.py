@@ -1298,6 +1298,8 @@ class MesaUrsinaApp:
                 self.set_toast(ev.message, 3.0)
             elif ev.kind == "kill" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
+            elif ev.kind == "miss" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(168, 236, 255))
                 cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
                 bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
                 if bonus_c > 0:

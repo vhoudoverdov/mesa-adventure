@@ -196,6 +196,25 @@ class CombatController:
             if self.weapon.can_hit(px, pz, facing_deg, m.x, m.z, target_radius=m.collision_radius):
                 hit_any = True
                 self.out_of_combat_timer = 0.0
+                # Incorporeal monsters (e.g. Ghost) have an increased miss chance vs non-bludgeoning weapons
+                miss_chance = float(getattr(m, "incorporeal_miss_chance", 0.0))
+                is_bludgeoning = str(getattr(self.weapon, "damage_type", "")).lower().strip() == "bludgeoning"
+                r = rng or random
+                if miss_chance > 0.0 and not is_bludgeoning and r.random() < miss_chance:
+                    m.engaged = True
+                    events.append(
+                        CombatEvent(
+                            kind="miss",
+                            damage=0,
+                            damage_type=self.weapon.damage_type,
+                            x=m.x,
+                            y=m.y + 1.5,
+                            z=m.z,
+                            target_name=m.name,
+                            message=f"Your {self.weapon.name} passed right through {m.name}!",
+                        )
+                    )
+                    continue
                 dmg = self.weapon.roll_damage(rng=rng)
                 actual, killed = m.take_damage(dmg, px, pz, knockback=self.weapon.knockback)
                 if killed:
