@@ -8,7 +8,7 @@ from ursina import Entity, Text, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.combat.controller import CombatController, CombatEvent
-from assets.magic import GroundHazard, MagicProjectile
+from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import Monster
 from assets.monsters.visuals import (
     MONSTER_VISUAL_BUILDERS,
@@ -287,6 +287,129 @@ class _VoidHazardVisual:
         destroy(self.root)
 
 
+class _ChainLightningVisual:
+    """Persistent, violently vibrating yellow chain of lightning tethered between caster and player."""
+
+    _SEGMENTS = 12
+
+    def __init__(self, beam: ChanneledBeam, world_root: Entity) -> None:
+        self.root = Entity(parent=world_root)
+        self._outer_segs: list[Entity] = []
+        self._core_segs: list[Entity] = []
+        for _ in range(self._SEGMENTS):
+            self._outer_segs.append(
+                Entity(
+                    parent=self.root,
+                    model="cube",
+                    scale=(0.11, 0.11, 0.4),
+                    color=color.rgba32(255, 228, 42, 236),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+            )
+            self._core_segs.append(
+                Entity(
+                    parent=self.root,
+                    model="cube",
+                    scale=(0.048, 0.048, 0.4),
+                    color=color.rgb32(255, 254, 222),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+            )
+        self._origin_spark = Entity(
+            parent=self.root,
+            model="cube",
+            scale=(0.28, 0.28, 0.28),
+            color=color.rgba32(255, 240, 96, 232),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._target_spark = Entity(
+            parent=self.root,
+            model="cube",
+            scale=(0.32, 0.32, 0.32),
+            color=color.rgba32(255, 246, 132, 236),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+    def sync(self, beam: ChanneledBeam, time_s: float) -> None:
+        ox, oy, oz = beam.ox, beam.oy, beam.oz
+        tx, ty, tz = beam.tx, beam.ty, beam.tz
+        dx, dy, dz = tx - ox, ty - oy, tz - oz
+        dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if dist < 1e-3:
+            return
+        fx, fy, fz = dx / dist, dy / dist, dz / dist
+
+        # Build orthonormal perpendicular basis (right, up) for high-frequency lateral/vertical vibration
+        rx, ry, rz = -fz, 0.0, fx
+        r_len = math.hypot(rx, rz)
+        if r_len < 1e-4:
+            rx, ry, rz = 1.0, 0.0, 0.0
+        else:
+            rx, rz = rx / r_len, rz / r_len
+        ux = ry * fz - rz * fy
+        uy = rz * fx - rx * fz
+        uz = rx * fy - ry * fx
+
+        amp = min(0.36, 0.14 + dist * 0.024)
+        pts: list[tuple[float, float, float]] = []
+        n = self._SEGMENTS
+        for i in range(n + 1):
+            frac = i / float(n)
+            bx = ox + dx * frac
+            by = oy + dy * frac
+            bz = oz + dz * frac
+            if 0 < i < n:
+                env = math.sin(frac * math.pi)
+                lat = env * amp * (
+                    0.68 * math.sin(time_s * 44.0 + i * 2.15)
+                    + 0.32 * math.cos(time_s * 73.0 - i * 3.45)
+                )
+                vrt = env * amp * (
+                    0.62 * math.cos(time_s * 38.0 + i * 2.65)
+                    + 0.38 * math.sin(time_s * 61.0 + i * 1.95)
+                )
+                bx += rx * lat + ux * vrt
+                by += ry * lat + uy * vrt
+                bz += rz * lat + uz * vrt
+            pts.append((bx, by, bz))
+
+        pulse = 0.86 + 0.30 * math.sin(time_s * 54.0)
+        for i in range(n):
+            p0 = pts[i]
+            p1 = pts[i + 1]
+            mx = (p0[0] + p1[0]) * 0.5
+            my = (p0[1] + p1[1]) * 0.5
+            mz = (p0[2] + p1[2]) * 0.5
+            sdx, sdy, sdz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+            seg_len = max(0.05, math.sqrt(sdx * sdx + sdy * sdy + sdz * sdz))
+            yaw = math.degrees(math.atan2(sdx, sdz))
+            pitch = -math.degrees(math.atan2(sdy, max(1e-5, math.hypot(sdx, sdz))))
+
+            outer = self._outer_segs[i]
+            core = self._core_segs[i]
+            outer.position = (mx, my, mz)
+            outer.rotation = (pitch, yaw, 0.0)
+            outer.scale = (0.11 * pulse, 0.11 * pulse, seg_len * 1.14)
+            core.position = (mx, my, mz)
+            core.rotation = (pitch, yaw, 0.0)
+            core.scale = (0.048 * pulse, 0.048 * pulse, seg_len * 1.12)
+
+        sp_sc = 0.26 + 0.10 * math.sin(time_s * 48.0)
+        self._origin_spark.position = (ox, oy, oz)
+        self._origin_spark.rotation = (time_s * 240.0, time_s * 310.0, 45.0)
+        self._origin_spark.scale = (sp_sc, sp_sc, sp_sc)
+        self._target_spark.position = (tx, ty, tz)
+        self._target_spark.rotation = (-time_s * 260.0, time_s * 290.0, 20.0)
+        self._target_spark.scale = (sp_sc * 1.15, sp_sc * 1.15, sp_sc * 1.15)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+
 
 @dataclass
 class _DamagePopup:
@@ -431,6 +554,7 @@ class CombatVisualManager:
         self._fervor_cross_auras: dict[str, Entity] = {}
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
         self._hazard_visuals: dict[str, _VoidHazardVisual] = {}
+        self._beam_visuals: dict[str, _ChainLightningVisual] = {}
         self._coin_visuals: dict[str, _CoinDropVisual] = {}
         self._popups: list[_DamagePopup] = []
 
@@ -474,6 +598,9 @@ class CombatVisualManager:
         for hvis in self._hazard_visuals.values():
             hvis.destroy_all()
         self._hazard_visuals.clear()
+        for bmv in self._beam_visuals.values():
+            bmv.destroy_all()
+        self._beam_visuals.clear()
         for cvis in self._coin_visuals.values():
             cvis.destroy_all()
         self._coin_visuals.clear()
@@ -707,6 +834,16 @@ class CombatVisualManager:
             if hid not in self._hazard_visuals:
                 self._hazard_visuals[hid] = _VoidHazardVisual(hz, self.world_root)
             self._hazard_visuals[hid].sync(hz, time_s)
+
+        # 1b-iii. Sync active channeled lightning beams (e.g. Overseer's Archmage's Chain Lightning)
+        active_beams = {bm.beam_id: bm for bm in getattr(combat, "beams", ()) if bm.alive}
+        stale_beams = [bid for bid in self._beam_visuals if bid not in active_beams]
+        for bid in stale_beams:
+            self._beam_visuals.pop(bid).destroy_all()
+        for bid, bm in active_beams.items():
+            if bid not in self._beam_visuals:
+                self._beam_visuals[bid] = _ChainLightningVisual(bm, self.world_root)
+            self._beam_visuals[bid].sync(bm, time_s)
 
         # 1c. Sync active bouncing currency drops
         active_coins = {c.drop_id: c for c in combat.coin_drops if c.alive}

@@ -1,6 +1,9 @@
-"""Overseer monster definition (Astral Realm Fiend: triad of 3 smaller floating eyes sharing one health pool)."""
+"""Overseer monster definition (Astral Realm Fiend: triad of 3 smaller floating eyes channeling Archmage's Chain Lightning)."""
 from __future__ import annotations
 
+import math
+
+from assets.magic import ArchmageChainLightning, ChanneledBeam, SpellSlot
 from assets.monsters.base import Fiend
 
 
@@ -8,11 +11,12 @@ class Overseer(Fiend):
     """Floating triad of three smaller eldritch eyeballs haunting the Astral Realm.
     All three eyes share a single health pool and hover tightly together: when the Overseer
     loses 1/3 of its HP one eye dies and the remaining two grow larger, and at 2/3 HP lost
-    a second eye dies while the final eye swells larger still.
+    a second eye dies while the final eye swells larger still. Channels Archmage's Chain Lightning
+    (5 casts, 5s channel) while rooted in place.
     """
 
     native_biomes: tuple[str, ...] = ("hollow",)
-    can_cast_magic: bool = False
+    can_cast_magic: bool = True
 
     def __init__(
         self,
@@ -33,6 +37,14 @@ class Overseer(Fiend):
             facing_deg=facing_deg,
             seed=seed,
         )
+        self.channel_spell: ArchmageChainLightning = ArchmageChainLightning()
+        self.channel_slot: SpellSlot = SpellSlot(self.channel_spell, max_uses=5, recharge_seconds=None)
+        self.channel_timer: float = 0.0
+        self._channel_seq: int = 0
+
+    @property
+    def is_channeling(self) -> bool:
+        return self.alive and self.channel_timer > 0.0
 
     @property
     def species_id(self) -> str:
@@ -100,3 +112,59 @@ class Overseer(Fiend):
         if n == 1:
             return 1.95
         return 1.0
+
+    def update_ai(self, dt: float, px: float, pz: float, world, player_alive: bool = True) -> int:
+        """Root the Overseer completely in place while channeling Archmage's Chain Lightning."""
+        if self.is_channeling:
+            dt_c = min(dt, 0.05)
+            if self.hit_flash_timer > 0.0:
+                self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt_c)
+            if self.attack_cooldown_timer > 0.0:
+                self.attack_cooldown_timer = max(0.0, self.attack_cooldown_timer - dt_c)
+            self.vx = 0.0
+            self.vz = 0.0
+            self.speed_ratio = 0.0
+            if player_alive:
+                dx = px - self.x
+                dz = pz - self.z
+                if dx * dx + dz * dz > 1e-4:
+                    self.facing_deg = math.degrees(math.atan2(dx, dz))
+            return 0
+        return super().update_ai(dt, px, pz, world, player_alive=player_alive)
+
+    def try_cast_channel(
+        self,
+        dt: float,
+        px: float,
+        py: float,
+        pz: float,
+        player_alive: bool = True,
+    ) -> list[ChanneledBeam]:
+        """Begin channeling Archmage's Chain Lightning (5 casts, 5s duration) while engaged within range."""
+        dt = min(dt, 0.05)
+        self.channel_slot.tick(dt)
+        if self.channel_timer > 0.0:
+            self.channel_timer = max(0.0, self.channel_timer - dt)
+        if not self.alive or not player_alive:
+            self.channel_timer = 0.0
+            return []
+        if self.channel_timer > 0.0 or not self.engaged or not self.channel_slot.can_cast:
+            return []
+
+        dist_p = math.hypot(px - self.x, pz - self.z)
+        if dist_p > float(self.channel_spell.cast_range):
+            return []
+
+        self.channel_slot.uses_remaining = max(0, self.channel_slot.uses_remaining - 1)
+        self.channel_slot.cooldown_timer = float(self.channel_spell.cooldown)
+        self.channel_timer = float(self.channel_spell.buff_duration)
+        self._channel_seq += 1
+        return [
+            self.channel_spell.spawn_beam(
+                owner_id=self.id,
+                owner_name=self.name,
+                origin=(self.x, self.y + 1.38, self.z),
+                target=(px, py + 1.05, pz),
+                seq=self._channel_seq,
+            )
+        ]

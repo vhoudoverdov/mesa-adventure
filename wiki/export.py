@@ -1246,6 +1246,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
         is_falling_arrows = getattr(sp, "aura_style", "") == "falling_arrows"
         is_void_maw = getattr(sp, "aura_style", "") == "void_maw"
+        is_chain_lightning = getattr(sp, "aura_style", "") == "chain_lightning"
         showcase_id = (
             sp.target_monsters[0]
             if ((is_ally_target or is_rising_ring or is_overhead_cross or is_sky_bolt or is_falling_arrows) and sp.target_monsters)
@@ -1443,6 +1444,39 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(maw_children)
+        elif is_chain_lightning:
+            # Persistent vibrating yellow chain of lightning extending forward from the Overseer
+            chain_children = [
+                # Origin spark at the triad center
+                {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [25, 35, 15], "s": [0.26, 0.26, 0.26], "c": [kr, kg, kb, 0.96], "u": True},
+            ]
+            n_seg = 10
+            total_len = 2.85
+            seg_len = total_len / n_seg
+            for i in range(n_seg):
+                zc = (i + 0.5) * seg_len
+                zig_x = (0.14 if i % 2 == 0 else -0.14) * (1.0 - abs((i + 0.5) / n_seg - 0.5) * 1.4)
+                zig_y = (0.09 if i % 3 == 0 else -0.07)
+                # Outer electric yellow bolt segment + white-hot inner core
+                chain_children.append(
+                    {"m": "cube", "p": [round(zig_x, 3), round(zig_y, 3), round(zc, 3)], "r": [0, 0, 0], "s": [0.10, 0.10, round(seg_len * 1.22, 3)], "c": [cr, cg, cb, 0.94], "u": True}
+                )
+                chain_children.append(
+                    {"m": "cube", "p": [round(zig_x, 3), round(zig_y, 3), round(zc, 3)], "r": [0, 0, 0], "s": [0.045, 0.045, round(seg_len * 1.18, 3)], "c": [kr, kg, kb, 1.0], "u": True}
+                )
+            # Charged impact spark at far end
+            chain_children.append(
+                {"m": "cube", "p": [0.0, 0.0, total_len], "r": [15, 45, 30], "s": [0.30, 0.30, 0.30], "c": [cr, cg, cb, 0.96], "u": True}
+            )
+            fx_group = {
+                "p": [0.0, 1.38, 0.45],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "chain_lightning",
+                "ch": chain_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += len(chain_children)
         elif is_rising_ring:
             # Staggered glowing horizontal ring(s) rising from feet to head and dissipating smoothly
             ring_count = max(1, int(getattr(sp, "aura_ring_count", 1)))

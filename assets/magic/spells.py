@@ -86,6 +86,34 @@ class GroundHazard:
     core_rgb: tuple[int, int, int] = (106, 54, 178)
 
 
+@dataclass
+class ChanneledBeam:
+    """Persistent channeled tether between a stationary caster and the player (e.g. Archmage's Chain Lightning)."""
+
+    beam_id: str
+    spell_id: str
+    owner_id: str
+    owner_name: str
+    ox: float
+    oy: float
+    oz: float
+    tx: float
+    ty: float
+    tz: float
+    min_damage: int = 3
+    max_damage: int = 4
+    damage_type: str = "lightning"
+    tick_interval: float = 1.0
+    age: float = 0.0
+    max_age: float = 5.0
+    max_range: float = 17.5
+    breaks_on_los: bool = True
+    alive: bool = True
+    tick_timer: float = 0.0
+    color_rgb: tuple[int, int, int] = (255, 232, 58)
+    core_rgb: tuple[int, int, int] = (255, 254, 214)
+
+
 class MagicAttack(ABC):
     """Abstract base class for magical attacks (distinct from physical `Weapon`s, with usage limits)."""
 
@@ -1611,12 +1639,151 @@ class AdeptVoid(MagicAttack):
         return []
 
 
+class ArchmageChainLightning(MagicAttack):
+    """Archmage-rank channeled lightning tether cast by the Overseer (3 casts, 5s channel, heavy lightning/sec)."""
+
+    @property
+    def id(self) -> str:
+        return "archmage_chain_lightning"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Chain Lightning"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "channeled"
+
+    @property
+    def effect_type(self) -> str:
+        return "damage"
+
+    @property
+    def target_type(self) -> str:
+        return "enemy"
+
+    @property
+    def damage_type(self) -> str:
+        return "lightning"
+
+    @property
+    def min_damage(self) -> int:
+        return 3
+
+    @property
+    def max_damage(self) -> int:
+        return 4
+
+    @property
+    def cast_range(self) -> float:
+        return 13.5
+
+    @property
+    def max_tether_range(self) -> float:
+        return 17.5
+
+    @property
+    def cooldown(self) -> float:
+        return 9.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def tick_interval(self) -> float:
+        return 1.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 5.0
+
+    @property
+    def max_uses(self) -> int:
+        return 5
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def aura_style(self) -> str:
+        return "chain_lightning"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 232, 58)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 254, 214)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("overseer",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Channels a persistent, violently vibrating yellow chain of lightning directly into an explorer "
+            "for 5 seconds, dealing heavy Lightning damage every second (never hitting other monsters). "
+            "The caster is rooted in place while channeling (5 casts)."
+        )
+
+    def spawn_beam(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+    ) -> ChanneledBeam:
+        ox, oy, oz = origin
+        tx, ty, tz = target
+        return ChanneledBeam(
+            beam_id=f"{owner_id}_{self.id}_{seq}",
+            spell_id=self.id,
+            owner_id=owner_id,
+            owner_name=owner_name,
+            ox=ox,
+            oy=oy,
+            oz=oz,
+            tx=tx,
+            ty=ty,
+            tz=tz,
+            min_damage=self.min_damage,
+            max_damage=self.max_damage,
+            damage_type=self.damage_type,
+            tick_interval=self.tick_interval,
+            max_age=self.buff_duration,
+            max_range=self.max_tether_range,
+            color_rgb=self.color_rgb,
+            core_rgb=self.core_rgb,
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
     "adept_bolt": AdeptBolt(),
     "adept_void": AdeptVoid(),
+    "archmage_chain_lightning": ArchmageChainLightning(),
     "adept_enrage": AdeptEnrage(),
     "adept_slow": AdeptSlow(),
     "adept_fervor": AdeptFervor(),

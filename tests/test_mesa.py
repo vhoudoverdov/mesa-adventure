@@ -1719,6 +1719,68 @@ class TestMesaUrsinaCore(unittest.TestCase):
             v_combat.update(0.05, px_v, gy_v, pz_v, [ib, oz_bystander], self.world, player_effects=v_effects)
         self.assertEqual(v_combat.hp, hp_with_ward)
 
+        # 4c. Overseer channels Archmage's Chain Lightning (3 casts, 5s channel, heavy lightning/sec, rooted while casting)
+        from world.tomb_dungeon import TombRoomWorldData
+
+        entry_world = TombRoomWorldData(astral.rooms[0])
+        ov_cast = Overseer("ov_channel", -3.0, 0.0, seed=11)
+        self.assertTrue(ov_cast.can_cast_magic)
+        self.assertEqual(ov_cast.channel_spell.id, "archmage_chain_lightning")
+        self.assertEqual(ov_cast.channel_spell.rank.id, "archmage")
+        self.assertEqual(ov_cast.channel_slot.max_uses, 5)
+        self.assertIsNone(ov_cast.channel_slot.recharge_seconds)
+        c_combat = CombatController(max_hp=30)
+        ov_cast.engaged = True
+        bystander_oz = Ozone("oz_near_ov", 1.0, 0.0, seed=12)
+        bystander_oz.temperament = "passive"
+        bystander_oz.engaged = False
+        bystander_hp0 = bystander_oz.hp
+        c_evs = c_combat.update(0.05, 3.0, 0.0, 0.0, [ov_cast, bystander_oz], entry_world)
+        self.assertTrue(any(ev.kind == "channel" for ev in c_evs))
+        self.assertEqual(len(c_combat.beams), 1)
+        self.assertEqual(ov_cast.channel_slot.uses_remaining, 4)
+        self.assertTrue(ov_cast.is_channeling)
+        # Snapshot position once channeling begins; Overseer must stay completely rooted while channeling
+        start_ox, start_oz = ov_cast.x, ov_cast.z
+        # Initial heavy lightning tick (3-4 damage)
+        self.assertLessEqual(c_combat.hp, 27)
+        self.assertGreaterEqual(c_combat.hp, 26)
+        hp_after_tick1 = c_combat.hp
+        # Player moves to (4.0, 2.0) while Overseer channels: Overseer stays rooted, beam tracks player, ticks again at 1s
+        for _ in range(21):
+            c_combat.update(0.05, 4.0, 0.0, 2.0, [ov_cast, bystander_oz], entry_world)
+        self.assertAlmostEqual(ov_cast.x, start_ox, places=4)
+        self.assertAlmostEqual(ov_cast.z, start_oz, places=4)
+        self.assertAlmostEqual(c_combat.beams[0].tx, 4.0, places=2)
+        self.assertAlmostEqual(c_combat.beams[0].tz, 2.0, places=2)
+        self.assertLess(c_combat.hp, hp_after_tick1)
+        self.assertEqual(bystander_oz.hp, bystander_hp0)
+        # Breaking beyond tether range snaps the beam cleanly
+        c_combat.update(0.05, 25.0, 0.0, 0.0, [ov_cast, bystander_oz], entry_world)
+        self.assertEqual(len(c_combat.beams), 0)
+        self.assertFalse(ov_cast.is_channeling)
+
+        # 4d. Pillar / obstacle line-of-sight breaks channeled chain spells and consumes the cast!
+        pillared_rm = next((rm for rm in astral.rooms if rm.pillar_coords), None)
+        self.assertIsNotNone(pillared_rm, "Astral Realm should have at least one room with pillars!")
+        rm_world = TombRoomWorldData(pillared_rm)
+        pil_x, pil_z = pillared_rm.pillar_coords[0]
+        ov_pil = Overseer("ov_pillar", pil_x - 2.6, pil_z, seed=13)
+        ov_pil.engaged = True
+        p_combat = CombatController(max_hp=30)
+        # Start channeling with clear LOS (player on same side of pillar as Overseer)
+        p_evs_start = p_combat.update(0.05, pil_x - 2.6, 0.0, pil_z + 2.2, [ov_pil], rm_world)
+        self.assertTrue(any(ev.kind == "channel" for ev in p_evs_start))
+        self.assertEqual(len(p_combat.beams), 1)
+        self.assertTrue(ov_pil.is_channeling)
+        self.assertEqual(ov_pil.channel_slot.uses_remaining, 4)
+        # Player ducks directly behind the pillar: line-of-sight breaks, beam snaps, cast stays consumed!
+        p_evs_break = p_combat.update(0.05, pil_x + 2.6, 0.0, pil_z, [ov_pil], rm_world)
+        self.assertEqual(len(p_combat.beams), 0)
+        self.assertFalse(ov_pil.is_channeling)
+        self.assertEqual(ov_pil.channel_slot.uses_remaining, 4)
+        self.assertTrue(any("disrupted" in ev.message.lower() for ev in p_evs_break))
+
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)
         ko_events: list = []

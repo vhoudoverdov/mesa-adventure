@@ -758,7 +758,6 @@ class MesaUrsinaApp:
             spot = FAST_TRAVEL_SPOTS["mesa"]
             self.player.teleport(spot.x, spot.z, spot.facing_deg)
             self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
-        self.set_toast("Recovered at full HP.", 2.6)
 
     def enter_interior(self, zone_id: str) -> None:
         """Unified entry transition for any registered peaceful interior building."""
@@ -2086,6 +2085,8 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(246, 206, 108))
                 elif ev.kind == "hazard":
                     self.mmo.push_combat(ev.message, rgb=(192, 128, 255))
+                elif ev.kind == "channel":
+                    self.mmo.push_combat(ev.message, rgb=(255, 232, 84))
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()
