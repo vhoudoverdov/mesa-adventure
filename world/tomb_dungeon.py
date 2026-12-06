@@ -843,24 +843,47 @@ class TombDungeon:
                             )
                         )
                 elif theme == "forsaken_chapel":
-                    # Populated exclusively with hunched crimson-and-gold Acolytes!
-                    n_aco = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.55 else (1 if rng.random() < 0.85 else 0))
-                    for m_i in range(min(n_aco, len(spawn_slots))):
-                        mx, mz = spawn_slots[m_i]
-                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8):
-                            continue
-                        rm_monsters.append(
-                            spawn_monster(
-                                species_id="acolyte",
-                                monster_id=f"{theme}_r{rid:02d}_acolyte_{m_i}",
-                                x=round(mx, 2),
-                                z=round(mz, 2),
-                                y=0.0,
-                                temperament="aggressive",
-                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
-                                seed=seed + rid * 43 + m_i,
+                    # Populated with the 4 Forsaken Chapel denizens: Acolytes, Hierophants, Censer-Bearers,
+                    # and solitary-per-room Brimstone Imps (at most 1 imp per room, commonly appearing alongside others).
+                    n_mobs = 3 if archetype == "sun_sanctum" else (2 if rng.random() < 0.65 else (1 if rng.random() < 0.88 else 0))
+                    clear_slots: list[tuple[float, float]] = [
+                        (mx, mz)
+                        for mx, mz in spawn_slots[: max(n_mobs, 1)]
+                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
+                    ]
+                    if n_mobs > 0 and clear_slots:
+                        if archetype == "sun_sanctum":
+                            # High Altar: Censer-Bearer vanguard, Acolyte caster, Hierophant inspiring them
+                            room_species = ["censer_bearer", "acolyte", "hierophant"][: len(clear_slots)]
+                        else:
+                            room_species = []
+                            has_imp = False
+                            # Brimstone Imps show up somewhat commonly (~48% of rooms), always solitary w.r.t. other imps
+                            if rng.random() < 0.48:
+                                room_species.append("brimstone_imp")
+                                has_imp = True
+                            # Fill remaining slots with Acolytes, Censer-Bearers, and (in multi-mob rooms) Hierophants
+                            while len(room_species) < len(clear_slots):
+                                is_last = len(room_species) == len(clear_slots) - 1
+                                if is_last and len(clear_slots) >= 2 and "hierophant" not in room_species and rng.random() < 0.55:
+                                    room_species.append("hierophant")
+                                else:
+                                    room_species.append(rng.choices(["acolyte", "censer_bearer"], weights=[0.55, 0.45], k=1)[0])
+                            rng.shuffle(room_species)
+
+                        for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
+                            rm_monsters.append(
+                                spawn_monster(
+                                    species_id=sp_id,
+                                    monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                    x=round(mx, 2),
+                                    z=round(mz, 2),
+                                    y=0.0,
+                                    temperament="aggressive",
+                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                    seed=seed + rid * 43 + m_i,
+                                )
                             )
-                        )
                 else:
                     if archetype == "sun_sanctum":
                         n_mon = 2

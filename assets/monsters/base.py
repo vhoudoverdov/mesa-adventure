@@ -71,6 +71,7 @@ class Monster(ABC):
         self.regen_tick_interval: float = 4.0
         self._regen_accum: float = 0.0
         self.shadow_ward_timer: float = 0.0
+        self.fervor_timer: float = 0.0
 
         self._rng = random.Random(seed ^ hash(monster_id))
         self._wander_x: float = x
@@ -144,11 +145,22 @@ class Monster(ABC):
     def is_shadow_warded(self) -> bool:
         return self.shadow_ward_timer > 0.0
 
+    @property
+    def is_fervor_inspired(self) -> bool:
+        return self.fervor_timer > 0.0
+
     def apply_shadow_ward(self, duration: float = 600.0) -> None:
         """Apply Adept's Ward: Shadow (deep-violet rising rings) to this monster."""
         if not self.alive:
             return
         self.shadow_ward_timer = max(self.shadow_ward_timer, float(duration))
+
+    def apply_fervor(self, duration: float = 60.0) -> None:
+        """Inspire this monster with Adept's Fervor (60s courage boost & overhead red cross)."""
+        if not self.alive:
+            return
+        self.fervor_timer = max(self.fervor_timer, float(duration))
+        self.flee_timer = 0.0
 
     def apply_heal(self, amount: int, fx_duration: float = 1.6) -> int:
         """Restore HP (up to `max_hp`) and activate blue cast-time restoration bars."""
@@ -200,6 +212,8 @@ class Monster(ABC):
             self.bless_timer = max(0.0, self.bless_timer - dt)
         if self.shadow_ward_timer > 0.0:
             self.shadow_ward_timer = max(0.0, self.shadow_ward_timer - dt)
+        if self.fervor_timer > 0.0:
+            self.fervor_timer = max(0.0, self.fervor_timer - dt)
             if self.bless_timer <= 0.0:
                 self.bless_damage_bonus = 0
                 self.bless_speed_multiplier = 1.0
@@ -408,6 +422,13 @@ class Humanoid(Monster):
     """Intelligent humanoid foes (future bandits, cultists, goblins)."""
 
     family: str = "humanoid"
+    indoor_allowed: bool = True
+
+
+class Fiend(Monster):
+    """Summoned infernal & abyssal creatures (`BrimstoneImp`): thrive in desecrated sanctuaries and dark rituals."""
+
+    family: str = "fiend"
     indoor_allowed: bool = True
 
 

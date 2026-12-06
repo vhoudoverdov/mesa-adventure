@@ -287,7 +287,7 @@ class MagicBolt(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("mage",)
+        return ("mage", "brimstone_imp")
 
     @property
     def description(self) -> str:
@@ -1124,11 +1124,113 @@ class ArchmageWardShadow(WardSpell):
         return "Surrounds a player or monster with three rising midnight-violet rings of warding energy that shield against Shadow for 15 minutes."
 
 
+class AdeptFervor(MagicAttack):
+    """Adept-rank inspiration buff cast by Hierophants on other monsters (never self), granting 60s of courage."""
+
+    @property
+    def id(self) -> str:
+        return "adept_fervor"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Fervor"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "allies"
+
+    @property
+    def aura_style(self) -> str:
+        return "overhead_cross"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def cast_range(self) -> float:
+        return 16.0
+
+    @property
+    def cooldown(self) -> float:
+        return 7.0
+
+    @property
+    def max_uses(self) -> int:
+        return 10
+
+    @property
+    def buff_duration(self) -> float:
+        return 60.0  # 60 seconds
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (224, 38, 44)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 134, 118)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("hierophant",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("acolyte",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Inspires another nearby monster (never the caster) with unwavering courage for 60 seconds, "
+            "manifesting as a glowing crimson cross above the target's head."
+        )
+
+    def cast(
+        self,
+        caster_id: str,
+        caster_name: str,
+        x: float,
+        y: float,
+        z: float,
+        target_x: float,
+        target_y: float,
+        target_z: float,
+        rng: random.Random | None = None,
+    ) -> MagicProjectile | None:
+        return None
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
     "adept_enrage": AdeptEnrage(),
+    "adept_fervor": AdeptFervor(),
     "apprentice_heal": ApprenticeHeal(),
     "apprentice_bless": ApprenticeBless(),
     "apprentice_regen": ApprenticeRegen(),

@@ -5156,12 +5156,541 @@ class AcolyteVisual:
             _set_enabled(self.label_text, False)
 
 
+class HierophantVisual:
+    """Upright Undead cult leader in black-and-gold robes, obscured shadow face with glowing red eyes, carrying a yellow tome."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.4 + monster.home_z * 1.8) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        robe_black = (24, 24, 30)
+        robe_deep = (14, 14, 20)
+        robe_accent = (38, 36, 46)
+        gold = (232, 192, 66)
+        gold_d = (182, 144, 46)
+        void_face = (8, 8, 12)
+        eye_red = (252, 42, 46)
+        book_yellow = (244, 204, 52)
+        book_spine = (186, 138, 28)
+        book_pages = (244, 236, 208)
+
+        # Tall upright black-and-gold robe skirt & legs
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.48, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.48, 0.0))
+        part((0.0, -0.24, 0.0), (0.20, 0.46, 0.22), robe_deep, par=self.leg_l)
+        part((0.0, -0.24, 0.0), (0.20, 0.46, 0.22), robe_deep, par=self.leg_r)
+        part((0.0, 0.44, 0.0), (0.62, 0.62, 0.42), robe_black)
+        part((0.0, 0.14, 0.0), (0.65, 0.10, 0.45), gold)
+
+        # Upright stately torso with ceremonial gold stole, sash & shoulder mantle
+        part((0.0, 1.06, 0.0), (0.56, 0.68, 0.36), robe_black)
+        part((0.0, 1.06, 0.19), (0.16, 0.66, 0.04), gold)
+        part((0.0, 0.78, 0.0), (0.59, 0.11, 0.39), robe_accent)
+        part((0.0, 0.78, 0.20), (0.18, 0.12, 0.05), gold_d)
+        # Broad gold-trimmed shoulder mantle
+        part((0.0, 1.36, 0.0), (0.72, 0.16, 0.42), robe_deep)
+        part((0.0, 1.30, 0.21), (0.68, 0.07, 0.05), gold)
+
+        # Tall upright black-and-gold hood framing obscured void-black face + two glowing red eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.44, 0.0))
+        part((0.0, 0.18, 0.04), (0.34, 0.34, 0.30), void_face, par=self.head_pivot)
+        part((-0.09, 0.20, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        part((0.09, 0.20, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        # Hood walls & gold border + tall ceremonial mitered peak
+        part((0.0, 0.40, -0.02), (0.48, 0.14, 0.48), robe_black, par=self.head_pivot)
+        part((0.0, 0.52, -0.04), (0.32, 0.16, 0.34), robe_deep, par=self.head_pivot)
+        part((-0.22, 0.20, 0.0), (0.10, 0.44, 0.44), robe_black, par=self.head_pivot)
+        part((0.22, 0.20, 0.0), (0.10, 0.44, 0.44), robe_black, par=self.head_pivot)
+        part((0.0, 0.20, -0.22), (0.46, 0.44, 0.12), robe_deep, par=self.head_pivot)
+        part((0.0, 0.36, 0.22), (0.48, 0.06, 0.05), gold, par=self.head_pivot)
+        part((-0.22, 0.18, 0.22), (0.06, 0.40, 0.05), gold, par=self.head_pivot)
+        part((0.22, 0.18, 0.22), (0.06, 0.40, 0.05), gold, par=self.head_pivot)
+
+        # Left arm holding a bright YELLOW BOOK (golden-yellow ceremonial tome!)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 1.28, 0.0), rotation=(-34, 0, 0))
+        part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_black, par=self.arm_l)
+        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), gold, par=self.arm_l)
+        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_l)
+        # Yellow book held upright/cradled in left hand
+        part((-0.02, -0.46, 0.20), (0.24, 0.32, 0.09), book_yellow, par=self.arm_l, rot=(18, 12, 0))
+        part((-0.14, -0.46, 0.20), (0.05, 0.32, 0.10), book_spine, par=self.arm_l, rot=(18, 12, 0))
+        part((0.08, -0.46, 0.20), (0.04, 0.28, 0.07), book_pages, par=self.arm_l, rot=(18, 12, 0))
+
+        # Right arm (unarmed — raised high when channeling Adept's Fervor)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 1.28, 0.0))
+        part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_black, par=self.arm_r)
+        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), gold, par=self.arm_r)
+        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_r)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.90, 0.03, 0.90),
+            color=color.rgba32(12, 10, 18, 128),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.011), color=color.rgb32(214, 58, 52), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(246, 232, 188), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.40)
+            self.body_pivot.rotation_x = -90.0 * fall
+            self.body_pivot.y = -0.10 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        speed = math.hypot(m.vx, m.vz)
+        stride = math.sin(time_s * 6.4 + self._phase) * min(1.0, speed / 2.0)
+        self.body_pivot.y = abs(stride) * 0.04
+        self.leg_l.rotation_x = stride * 18.0
+        self.leg_r.rotation_x = -stride * 18.0
+        casting = getattr(m, "cast_anim_timer", 0.0) > 0.0
+        self.arm_l.rotation_x = -42.0 if casting else -32.0
+        self.arm_r.rotation_x = (-108.0 + math.sin(time_s * 14.0) * 10.0) if casting else (stride * 14.0)
+        self.head_pivot.rotation_y = math.sin(time_s * 1.1 + self._phase) * 5.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.25, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.14 * ratio
+            self.hp_fill.position = (ux - 0.07 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.022, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class BrimstoneImpVisual:
+    """Tiny vivid-crimson Fiend with curled dark horns, bat wings, forked tail, and glowing yellow eyes."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 2.1 + monster.home_z * 1.7) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        skin_red = (218, 36, 40)
+        skin_dark = (152, 20, 26)
+        skin_bright = (242, 62, 54)
+        horn_black = (34, 26, 32)
+        wing_mem = (118, 18, 28)
+        eye_yellow = (255, 224, 62)
+
+        # Tiny scampering digitigrade legs with charcoal hooves
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.11, 0.30, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.11, 0.30, 0.0))
+        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_dark, par=self.leg_l)
+        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_black, par=self.leg_l)
+        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_dark, par=self.leg_r)
+        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_black, par=self.leg_r)
+
+        # Compact hunched imp torso
+        part((0.0, 0.48, 0.02), (0.32, 0.34, 0.24), skin_red, rot=(10, 0, 0))
+        part((0.0, 0.45, 0.13), (0.20, 0.22, 0.06), skin_bright, rot=(10, 0, 0))
+
+        # Big mischievous imp head with pointed ears, curled dark horns & glowing yellow eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.68, 0.06))
+        part((0.0, 0.14, 0.0), (0.30, 0.26, 0.28), skin_red, par=self.head_pivot)
+        # Snout / impish grin ridge
+        part((0.0, 0.07, 0.15), (0.18, 0.09, 0.08), skin_dark, par=self.head_pivot)
+        # Glowing sulfur-yellow eyes
+        part((-0.08, 0.17, 0.15), (0.065, 0.055, 0.04), eye_yellow, par=self.head_pivot, emissive=True)
+        part((0.08, 0.17, 0.15), (0.065, 0.055, 0.04), eye_yellow, par=self.head_pivot, emissive=True)
+        # Pointed ears
+        part((-0.20, 0.16, 0.0), (0.14, 0.07, 0.06), skin_dark, par=self.head_pivot, rot=(0, 0, 22))
+        part((0.20, 0.16, 0.0), (0.14, 0.07, 0.06), skin_dark, par=self.head_pivot, rot=(0, 0, -22))
+        # Curled dark devil horns
+        part((-0.11, 0.32, -0.02), (0.07, 0.16, 0.07), horn_black, par=self.head_pivot, rot=(-16, 0, 22))
+        part((-0.16, 0.42, -0.06), (0.05, 0.12, 0.05), horn_black, par=self.head_pivot, rot=(-28, 0, 34))
+        part((0.11, 0.32, -0.02), (0.07, 0.16, 0.07), horn_black, par=self.head_pivot, rot=(-16, 0, -22))
+        part((0.16, 0.42, -0.06), (0.05, 0.12, 0.05), horn_black, par=self.head_pivot, rot=(-28, 0, -34))
+
+        # Small clawed imp arms
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.21, 0.58, 0.04))
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.21, 0.58, 0.04))
+        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_red, par=self.arm_l)
+        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_black, par=self.arm_l)
+        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_red, par=self.arm_r)
+        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_black, par=self.arm_r)
+
+        # Pair of angled bat-like wings on back
+        self.wing_l = Entity(parent=self.body_pivot, position=(-0.10, 0.56, -0.12))
+        self.wing_r = Entity(parent=self.body_pivot, position=(0.10, 0.56, -0.12))
+        part((-0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_l, rot=(0, 24, 18))
+        part((-0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_black, par=self.wing_l, rot=(0, 24, 24))
+        part((0.16, 0.08, -0.08), (0.30, 0.20, 0.04), wing_mem, par=self.wing_r, rot=(0, -24, -18))
+        part((0.18, 0.18, -0.08), (0.28, 0.04, 0.05), horn_black, par=self.wing_r, rot=(0, -24, -24))
+
+        # Pointed spade-tip devil tail
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.34, -0.12))
+        part((0.0, -0.04, -0.14), (0.06, 0.06, 0.28), skin_dark, par=self.tail_pivot, rot=(-16, 0, 0))
+        part((0.0, 0.04, -0.30), (0.05, 0.05, 0.18), skin_red, par=self.tail_pivot, rot=(28, 0, 0))
+        part((0.0, 0.08, -0.40), (0.12, 0.04, 0.12), horn_black, par=self.tail_pivot, rot=(24, 45, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.56, 0.03, 0.56),
+            color=color.rgba32(14, 8, 12, 120),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(255, 198, 186), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.35)
+            self.body_pivot.rotation_x = -90.0 * fall
+            self.body_pivot.y = -0.06 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        speed = math.hypot(m.vx, m.vz)
+        scamper = math.sin(time_s * 12.5 + self._phase) * min(1.0, speed / 1.8)
+        self.body_pivot.y = abs(scamper) * 0.07
+        self.leg_l.rotation_x = scamper * 34.0
+        self.leg_r.rotation_x = -scamper * 34.0
+
+        # Rapid mischievous wing flutter & tail flick
+        flap = math.sin(time_s * 11.0 + self._phase) * 18.0
+        self.wing_l.rotation_y = flap
+        self.wing_r.rotation_y = -flap
+        self.tail_pivot.rotation_y = math.sin(time_s * 6.5 + self._phase) * 22.0
+        self.head_pivot.rotation_y = math.sin(time_s * 2.8 + self._phase) * 8.0
+
+        if m.attack_swing_timer > 0.0:
+            self.arm_l.rotation_x = -88.0
+            self.arm_r.rotation_x = -88.0
+        else:
+            self.arm_l.rotation_x = -24.0 - scamper * 22.0
+            self.arm_r.rotation_x = -24.0 + scamper * 22.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 200, 140) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 1.42, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.126 * ratio
+            self.hp_fill.position = (ux - 0.063 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.020, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class CenserBearerVisual:
+    """Hooded charcoal-and-crimson Forsaken Chapel Undead wielding a heavy chained brass censer flail."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.3 + monster.home_z * 2.2) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        robe_charcoal = (40, 36, 44)
+        robe_dark = (26, 24, 30)
+        crimson = (146, 24, 34)
+        brass = (206, 162, 58)
+        brass_dark = (148, 112, 42)
+        iron_chain = (64, 62, 72)
+        void_face = (8, 8, 12)
+        eye_red = (252, 42, 46)
+        ember_glow = (255, 118, 40)
+
+        # Sturdy robe skirt & striding legs
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.15, 0.48, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.48, 0.0))
+        part((0.0, -0.24, 0.0), (0.21, 0.46, 0.23), robe_dark, par=self.leg_l)
+        part((0.0, -0.24, 0.0), (0.21, 0.46, 0.23), robe_dark, par=self.leg_r)
+        part((0.0, 0.44, 0.0), (0.64, 0.58, 0.44), robe_charcoal)
+        part((0.0, 0.16, 0.0), (0.66, 0.10, 0.46), crimson)
+
+        # Broad-shouldered cultist torso with crimson tabard & tarnished brass pauldrons
+        part((0.0, 1.04, 0.0), (0.60, 0.66, 0.40), robe_charcoal)
+        part((0.0, 1.02, 0.21), (0.22, 0.64, 0.05), crimson)
+        part((0.0, 0.78, 0.0), (0.63, 0.12, 0.43), robe_dark)
+        part((0.0, 0.78, 0.22), (0.16, 0.13, 0.05), brass)
+        part((-0.34, 1.32, 0.0), (0.24, 0.16, 0.36), brass_dark)
+        part((0.34, 1.32, 0.0), (0.24, 0.16, 0.36), brass_dark)
+
+        # Heavy dark hood with void-black face & two glowing red eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.40, 0.02))
+        part((0.0, 0.16, 0.04), (0.34, 0.34, 0.30), void_face, par=self.head_pivot)
+        part((-0.09, 0.18, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        part((0.09, 0.18, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        part((0.0, 0.38, -0.02), (0.48, 0.14, 0.48), robe_charcoal, par=self.head_pivot)
+        part((-0.22, 0.18, 0.0), (0.10, 0.42, 0.44), robe_charcoal, par=self.head_pivot)
+        part((0.22, 0.18, 0.0), (0.10, 0.42, 0.44), robe_charcoal, par=self.head_pivot)
+        part((0.0, 0.18, -0.22), (0.46, 0.42, 0.12), robe_dark, par=self.head_pivot)
+        part((0.0, 0.34, 0.22), (0.48, 0.06, 0.05), crimson, par=self.head_pivot)
+
+        # Left balancing arm
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 1.24, 0.0))
+        part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_charcoal, par=self.arm_l)
+        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), brass, par=self.arm_l)
+        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_l)
+
+        # Right weapon arm wielding a CHAINED BRASS CENSER FLAIL
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 1.24, 0.0))
+        part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_charcoal, par=self.arm_r)
+        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), brass, par=self.arm_r)
+        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_r)
+        # Flail handle grip held forward
+        part((0.0, -0.50, 0.24), (0.08, 0.08, 0.48), iron_chain, par=self.arm_r)
+        part((0.0, -0.50, 0.46), (0.11, 0.11, 0.08), brass_dark, par=self.arm_r)
+
+        # Swinging iron chain + heavy brass censer orb with glowing ember core
+        self.censer_chain = Entity(parent=self.arm_r, position=(0.0, -0.50, 0.48))
+        part((0.0, -0.10, 0.0), (0.05, 0.14, 0.05), iron_chain, par=self.censer_chain)
+        part((0.0, -0.24, 0.0), (0.05, 0.14, 0.05), iron_chain, par=self.censer_chain, rot=(0, 45, 0))
+        part((0.0, -0.38, 0.0), (0.05, 0.14, 0.05), iron_chain, par=self.censer_chain)
+        # Heavy ornate brass censer head
+        part((0.0, -0.54, 0.0), (0.24, 0.26, 0.24), brass, par=self.censer_chain)
+        part((0.0, -0.42, 0.0), (0.16, 0.08, 0.16), brass_dark, par=self.censer_chain)
+        part((0.0, -0.68, 0.0), (0.12, 0.09, 0.12), brass_dark, par=self.censer_chain)
+        # Glowing ember slits inside the smoking censer
+        part((0.0, -0.54, 0.0), (0.26, 0.10, 0.14), ember_glow, par=self.censer_chain, emissive=True)
+        part((0.0, -0.54, 0.0), (0.14, 0.10, 0.26), ember_glow, par=self.censer_chain, emissive=True)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.94, 0.03, 0.94),
+            color=color.rgba32(12, 10, 18, 128),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.011), color=color.rgb32(214, 58, 52), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(246, 224, 198), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.rotation_x = -90.0 * fall
+            self.body_pivot.y = -0.10 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        speed = math.hypot(m.vx, m.vz)
+        stride = math.sin(time_s * 6.8 + self._phase) * min(1.0, speed / 2.2)
+        self.body_pivot.y = abs(stride) * 0.045
+        self.leg_l.rotation_x = stride * 20.0
+        self.leg_r.rotation_x = -stride * 20.0
+        self.arm_l.rotation_x = -stride * 18.0
+        self.head_pivot.rotation_y = math.sin(time_s * 1.2 + self._phase) * 5.0
+
+        # Heavy chained flail swing animation
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.38)) * math.pi)
+            self.arm_r.rotation_x = -112.0 * p
+            self.censer_chain.rotation_x = -68.0 * p
+        else:
+            self.arm_r.rotation_x = -18.0 + stride * 16.0
+            self.censer_chain.rotation_x = math.sin(time_s * 4.2 + self._phase) * 18.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.18, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.14 * ratio
+            self.hp_fill.position = (ux - 0.07 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.022, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
     "mage": MageVisual,
     "undead_cleric": UndeadClericVisual,
     "acolyte": AcolyteVisual,
+    "hierophant": HierophantVisual,
+    "censer_bearer": CenserBearerVisual,
+    "brimstone_imp": BrimstoneImpVisual,
     "badger": BadgerVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,

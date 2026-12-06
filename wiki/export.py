@@ -553,6 +553,7 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
     for extra_attr, slot_attr in (
         ("buff_spell", "buff_slot"),
         ("ward_spell", "ward_slot"),
+        ("fervor_spell", "fervor_slot"),
         ("heal_spell", None),
         ("bless_spell", None),
         ("regen_spell", None),
@@ -1229,9 +1230,10 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         # Showcase the affected target monster for ally-targeting or rising-ring Ward spells; otherwise the first caster
         is_ally_target = sp.target_type == "allies" and bool(sp.target_monsters)
         is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
+        is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
         showcase_id = (
             sp.target_monsters[0]
-            if ((is_ally_target or is_rising_ring) and sp.target_monsters)
+            if ((is_ally_target or is_rising_ring or is_overhead_cross) and sp.target_monsters)
             else (sp.casters[0] if sp.casters else None)
         )
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
@@ -1246,7 +1248,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             cast_x = 0.68 if is_tall else 0.36
             cast_z = 1.10 if is_tall else 0.68
             part_count = int(base_monster.get("part_count", 0))
-            if is_ally_target:
+            if is_ally_target and "enrage" in sp.id.lower():
                 # Tint target monster with the enraged crimson glow (matching OgreVisual enraged state!)
                 def _tint_enraged(node: dict[str, Any]) -> None:
                     c = node.get("c")
@@ -1306,6 +1308,21 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(proj_children)
+        elif is_overhead_cross:
+            # Glowing red cross hovering cleanly above the target's head (e.g. Adept's Fervor on Acolyte)
+            cross_y = 3.85 if is_tall else 2.28
+            fx_group = {
+                "p": [0, cross_y, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "overhead_cross",
+                "ch": [
+                    {"m": "cube", "p": [0, 0, 0], "r": [0, 0, 0], "s": [0.11, 0.52, 0.11], "c": [cr, cg, cb, 0.96], "u": True},
+                    {"m": "cube", "p": [0, 0.08, 0], "r": [0, 0, 0], "s": [0.38, 0.11, 0.11], "c": [cr, cg, cb, 0.96], "u": True},
+                ],
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += 2
         elif is_rising_ring:
             # Staggered glowing horizontal ring(s) rising from feet to head and dissipating smoothly
             ring_count = max(1, int(getattr(sp, "aura_ring_count", 1)))
@@ -1398,11 +1415,15 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
         showcase_badge = (
             f"Target: Enraged {showcase_name}"
-            if (is_ally_target and showcase_name)
+            if (is_ally_target and "enrage" in sp.id.lower() and showcase_name)
             else (
-                f"Preview on {showcase_name}"
-                if (is_rising_ring and showcase_name)
-                else (f"Cast by {showcase_name}" if showcase_name else None)
+                f"Target: Inspired {showcase_name}"
+                if (is_overhead_cross and showcase_name)
+                else (
+                    f"Preview on {showcase_name}"
+                    if (is_rising_ring and showcase_name)
+                    else (f"Cast by {showcase_name}" if showcase_name else None)
+                )
             )
         )
 
