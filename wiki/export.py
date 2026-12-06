@@ -1228,14 +1228,15 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         }
         target_label = target_labels.get(sp.target_type, "Hostile Target")
 
-        # Showcase the affected target monster for ally-targeting, sky-bolt, or rising-ring Ward spells; otherwise the first caster
+        # Showcase the affected target monster for ally-targeting, sky-bolt, falling-arrows, or rising-ring Ward spells
         is_ally_target = sp.target_type == "allies" and bool(sp.target_monsters)
         is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
         is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
         is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
+        is_falling_arrows = getattr(sp, "aura_style", "") == "falling_arrows"
         showcase_id = (
             sp.target_monsters[0]
-            if ((is_ally_target or is_rising_ring or is_overhead_cross or is_sky_bolt) and sp.target_monsters)
+            if ((is_ally_target or is_rising_ring or is_overhead_cross or is_sky_bolt or is_falling_arrows) and sp.target_monsters)
             else (sp.casters[0] if sp.casters else None)
         )
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
@@ -1352,6 +1353,32 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += 2
+        elif is_falling_arrows:
+            # 4 crisp geometric downward-pointed orange arrows (matching Fervor's bold cross silhouette)
+            arrow_children = []
+            for ax, az, rot_y in ((0.88, 0.0, 90), (-0.88, 0.0, -90), (0.0, 0.88, 0), (0.0, -0.88, 180)):
+                arrow_children.append(
+                    {
+                        "p": [ax, 0.0, az],
+                        "r": [0, rot_y, 0],
+                        "s": [1, 1, 1],
+                        "ch": [
+                            {"m": "cube", "p": [0.0, 0.24, 0.0], "r": [0, 0, 0], "s": [0.09, 0.32, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
+                            {"m": "cube", "p": [0.0, 0.05, 0.0], "r": [0, 0, 0], "s": [0.30, 0.08, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
+                            {"m": "cube", "p": [0.0, -0.03, 0.0], "r": [0, 0, 0], "s": [0.20, 0.08, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
+                            {"m": "cube", "p": [0.0, -0.11, 0.0], "r": [0, 0, 0], "s": [0.10, 0.08, 0.09], "c": [cr, cg, cb, 0.96], "u": True},
+                        ],
+                    }
+                )
+            fx_group = {
+                "p": [0, 1.92, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "falling_arrows",
+                "ch": arrow_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += 16
         elif is_rising_ring:
             # Staggered glowing horizontal ring(s) rising from feet to head and dissipating smoothly
             ring_count = max(1, int(getattr(sp, "aura_ring_count", 1)))

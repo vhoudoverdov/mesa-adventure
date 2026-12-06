@@ -461,7 +461,7 @@ class AdeptEnrage(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("ogre_mage", "mind_presence")
+        return ("ogre_mage",)
 
     @property
     def target_type(self) -> str:
@@ -1417,12 +1417,16 @@ class AdeptSlow(MagicAttack):
         return True
 
     @property
+    def aura_style(self) -> str:
+        return "falling_arrows"
+
+    @property
     def color_rgb(self) -> tuple[int, int, int]:
-        return (196, 152, 68)
+        return (244, 134, 34)
 
     @property
     def core_rgb(self) -> tuple[int, int, int]:
-        return (248, 222, 118)
+        return (255, 206, 86)
 
     @property
     def casters(self) -> tuple[str, ...]:
@@ -1430,7 +1434,7 @@ class AdeptSlow(MagicAttack):
 
     @property
     def target_monsters(self) -> tuple[str, ...]:
-        return ("skeleton",)
+        return ("crownwatch_guard",)
 
     @property
     def description(self) -> str:

@@ -644,57 +644,104 @@ class TombScene:
         self._box(unlit_b, (hx - 1.05, 0.034, 0.0), (0.08, 0.015, hz * 1.72), circuit_blue, emissive=True)
         self._box(unlit_b, (-hx + 1.05, 0.034, 0.0), (0.08, 0.015, hz * 1.72), circuit_blue, emissive=True)
 
-        # 2. Wide Spaceport Windows looking out onto pitch-black outer space & stars!
-        def _add_spaceport_window(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float, seed_off: int) -> None:
-            win_w = 5.4
-            win_h = 2.35
+        # 2. Varied Spaceport Windows looking out onto pitch-black outer space (stars, ringed planets, nebulae, comets, binary moons!)
+        def _add_spaceport_window(
+            wx: float,
+            wy: float,
+            wz: float,
+            is_ns: bool,
+            in_sign: float,
+            seed_off: int,
+            win_w: float = 4.6,
+            win_h: float = 2.25,
+        ) -> None:
             if is_ns:
-                self._box(lit_b, (wx, wy, wz), (win_w + 0.44, win_h + 0.40, 0.22), frame_chrome)
+                self._box(lit_b, (wx, wy, wz), (win_w + 0.38, win_h + 0.36, 0.22), frame_chrome)
                 self._box(unlit_b, (wx, wy, wz + in_sign * 0.09), (win_w, win_h, 0.06), space_black, emissive=True)
-                self._box(unlit_b, (wx, wy + win_h * 0.5 + 0.06, wz + in_sign * 0.11), (win_w, 0.06, 0.05), circuit_white, emissive=True)
-                self._box(unlit_b, (wx, wy - win_h * 0.5 - 0.06, wz + in_sign * 0.11), (win_w, 0.06, 0.05), circuit_blue, emissive=True)
+                self._box(unlit_b, (wx, wy + win_h * 0.5 + 0.05, wz + in_sign * 0.11), (win_w, 0.05, 0.05), circuit_white, emissive=True)
+                self._box(unlit_b, (wx, wy - win_h * 0.5 - 0.05, wz + in_sign * 0.11), (win_w, 0.05, 0.05), circuit_blue, emissive=True)
             else:
-                self._box(lit_b, (wx, wy, wz), (0.22, win_h + 0.40, win_w + 0.44), frame_chrome)
+                self._box(lit_b, (wx, wy, wz), (0.22, win_h + 0.36, win_w + 0.38), frame_chrome)
                 self._box(unlit_b, (wx + in_sign * 0.09, wy, wz), (0.06, win_h, win_w), space_black, emissive=True)
-                self._box(unlit_b, (wx + in_sign * 0.11, wy + win_h * 0.5 + 0.06, wz), (0.05, 0.06, win_w), circuit_white, emissive=True)
-                self._box(unlit_b, (wx + in_sign * 0.11, wy - win_h * 0.5 - 0.06, wz), (0.05, 0.06, win_w), circuit_blue, emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.11, wy + win_h * 0.5 + 0.05, wz), (0.05, 0.05, win_w), circuit_white, emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.11, wy - win_h * 0.5 - 0.05, wz), (0.05, 0.05, win_w), circuit_blue, emissive=True)
 
-            for si in range(18):
+            def _win_dot(u: float, v: float, su: float, sv: float, col: tuple[int, int, int], depth_off: float = 0.13, rot_ang: float = 0.0) -> None:
+                if is_ns:
+                    self._box(unlit_b, (wx + u, wy + v, wz + in_sign * depth_off), (su, sv, 0.03), col, rot=(0, 0, rot_ang), emissive=True)
+                else:
+                    self._box(unlit_b, (wx + in_sign * depth_off, wy + v, wz + u), (0.03, sv, su), col, rot=(rot_ang, 0, 0), emissive=True)
+
+            # Rich starfield with varied sizes + 4-point cross-flares on the brightest stars
+            n_stars = max(12, int(win_w * 4.5))
+            for si in range(n_stars):
                 h = (rid * 31 + seed_off * 17 + si * 13) % 97
-                u = ((h / 97.0) - 0.5) * (win_w - 0.45)
-                v = ((((h * 7 + si * 19) % 83) / 83.0) - 0.5) * (win_h - 0.35)
-                sz = 0.075 if si % 4 == 0 else 0.048
-                scol = star_palette[(si + rid) % len(star_palette)]
-                if is_ns:
-                    self._box(unlit_b, (wx + u, wy + v, wz + in_sign * 0.13), (sz, sz, 0.03), scol, emissive=True)
-                else:
-                    self._box(unlit_b, (wx + in_sign * 0.13, wy + v, wz + u), (0.03, sz, sz), scol, emissive=True)
+                u = ((h / 97.0) - 0.5) * (win_w - 0.36)
+                v = ((((h * 7 + si * 19) % 83) / 83.0) - 0.5) * (win_h - 0.30)
+                sz = 0.085 if si % 5 == 0 else 0.045
+                scol = star_palette[(si + rid + seed_off) % len(star_palette)]
+                _win_dot(u, v, sz, sz, scol)
+                if si % 7 == 0:
+                    # Bright star cross-glint
+                    _win_dot(u, v, sz * 2.4, 0.025, scol, depth_off=0.135)
+                    _win_dot(u, v, 0.025, sz * 2.4, scol, depth_off=0.135)
 
-            if (rid + seed_off) % 2 == 0:
-                pu = (0.32 if seed_off % 2 == 0 else -0.30) * win_w
-                pv = 0.22 * win_h
-                pcol = (112, 168, 255) if rid % 2 == 0 else (184, 112, 242)
-                if is_ns:
-                    self._box(unlit_b, (wx + pu, wy + pv, wz + in_sign * 0.13), (0.44, 0.44, 0.04), pcol, emissive=True)
-                else:
-                    self._box(unlit_b, (wx + in_sign * 0.13, wy + pv, wz + pu), (0.04, 0.44, 0.44), pcol, emissive=True)
+            # Distinct cosmic vista feature per window!
+            vista = (rid + seed_off) % 5
+            if vista == 0:
+                # Ringed gas giant (banded planet + tilted glowing ring!)
+                pu = (0.22 if seed_off % 2 == 0 else -0.22) * win_w
+                pv = 0.12 * win_h
+                p_body = (218, 166, 98) if rid % 2 == 0 else (112, 178, 246)
+                p_band = (178, 122, 68) if rid % 2 == 0 else (76, 132, 204)
+                p_ring = (242, 224, 176) if rid % 2 == 0 else (188, 232, 255)
+                _win_dot(pu, pv, 0.52, 0.52, p_body, depth_off=0.132)
+                _win_dot(pu, pv + 0.06, 0.50, 0.10, p_band, depth_off=0.136)
+                _win_dot(pu, pv, 1.08, 0.11, p_ring, depth_off=0.140, rot_ang=22.0)
+            elif vista == 1:
+                # Glowing deep-space nebula ribbon (layered violet/magenta or teal/blue cosmic clouds)
+                neb_a, neb_b = ((126, 48, 176), (212, 86, 198)) if rid % 2 == 0 else ((32, 118, 148), (78, 212, 224))
+                for ni, (nu, nv, nw, nh) in enumerate(((-0.24, -0.10, 1.35, 0.42), (0.04, 0.06, 1.50, 0.48), (0.26, 0.18, 1.10, 0.34))):
+                    _win_dot(nu * win_w * 0.7, nv * win_h, nw, nh, neb_a if ni % 2 == 0 else neb_b, depth_off=0.122, rot_ang=16.0)
+            elif vista == 2:
+                # Binary planets (large crimson/terracotta world + small pale-silver moon)
+                pu = -0.20 * win_w
+                pv = 0.10 * win_h
+                _win_dot(pu, pv, 0.62, 0.62, (206, 92, 74), depth_off=0.132)
+                _win_dot(pu - 0.10, pv + 0.12, 0.24, 0.18, (238, 146, 112), depth_off=0.136)
+                _win_dot(pu + 0.68, pv + 0.26, 0.22, 0.22, (214, 224, 240), depth_off=0.134)
+            elif vista == 3:
+                # Bright cyan-white comet streaking diagonally across the starfield
+                cu = 0.18 * win_w
+                cv = 0.20 * win_h
+                _win_dot(cu, cv, 0.16, 0.16, (236, 252, 255), depth_off=0.138)
+                _win_dot(cu - 0.38, cv - 0.20, 0.72, 0.09, (124, 226, 255), depth_off=0.134, rot_ang=28.0)
+                _win_dot(cu - 0.72, cv - 0.38, 0.56, 0.05, (76, 162, 232), depth_off=0.132, rot_ang=28.0)
+            else:
+                # Distant emerald/azure ocean exoplanet with polar ice cap + tiny orbiting satellite glint
+                pu = 0.16 * win_w
+                pv = -0.06 * win_h
+                _win_dot(pu, pv, 0.58, 0.58, (54, 152, 218), depth_off=0.132)
+                _win_dot(pu + 0.06, pv - 0.04, 0.26, 0.22, (72, 192, 134), depth_off=0.135)
+                _win_dot(pu, pv + 0.24, 0.30, 0.09, (236, 248, 255), depth_off=0.136)
 
-        # 3. Dense Clustered Indicator-Light Banks (2 rows x 8 circular bulbs in red/green/yellow/white/blue!) + Telemetry Screens
-        def _add_led_bank(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float, seed_off: int) -> None:
-            bank_w = 2.05
-            bank_h = 0.88
+        # 3. Dense Clustered Indicator-Light Banks (heavily covering walls in red/green/yellow/white/blue blocks!)
+        def _add_led_bank(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float, seed_off: int, cols: int = 8) -> None:
+            bank_w = cols * 0.22 + 0.26
+            bank_h = 0.84
             if is_ns:
                 self._box(lit_b, (wx, wy, wz), (bank_w, bank_h, 0.16), panel_steel)
-                self._box(lit_b, (wx, wy, wz + in_sign * 0.08), (bank_w - 0.14, bank_h - 0.14, 0.04), panel_dark)
+                self._box(lit_b, (wx, wy, wz + in_sign * 0.08), (bank_w - 0.12, bank_h - 0.12, 0.04), panel_dark)
             else:
                 self._box(lit_b, (wx, wy, wz), (0.16, bank_h, bank_w), panel_steel)
-                self._box(lit_b, (wx + in_sign * 0.08, wy, wz), (0.04, bank_h - 0.14, bank_w - 0.14), panel_dark)
+                self._box(lit_b, (wx + in_sign * 0.08, wy, wz), (0.04, bank_h - 0.12, bank_w - 0.12), panel_dark)
+            u_start = -((cols - 1) * 0.22) * 0.5
             for row_i in range(2):
                 ly = wy + (0.17 if row_i == 0 else -0.17)
-                for col_i in range(8):
-                    lu = -0.77 + col_i * 0.22
+                for col_i in range(cols):
+                    lu = u_start + col_i * 0.22
                     hv = (rid * 19 + seed_off * 11 + row_i * 7 + col_i * 5) % 13
-                    is_lit = hv < 8  # mix of bright glowing red/green/yellow/white/blue bulbs & dim glass lenses
+                    is_lit = hv < 9  # dense mix of glowing red/green/yellow/white/blue bulbs & dim glass lenses
                     lcol = led_lit_palette[(hv + col_i + row_i) % len(led_lit_palette)] if is_lit else led_dim_palette[hv % len(led_dim_palette)]
                     b_parent = unlit_b if is_lit else lit_b
                     if is_ns:
@@ -707,52 +754,60 @@ class TombScene:
 
         def _add_telemetry_screen(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float) -> None:
             if is_ns:
-                self._box(lit_b, (wx, wy, wz), (1.45, 1.05, 0.18), panel_dark)
-                self._box(unlit_b, (wx, wy, wz + in_sign * 0.10), (1.22, 0.82, 0.04), (24, 72, 112), emissive=True)
-                self._box(unlit_b, (wx - 0.12, wy + 0.18, wz + in_sign * 0.12), (0.82, 0.07, 0.03), (118, 224, 255), emissive=True)
+                self._box(lit_b, (wx, wy, wz), (1.45, 0.96, 0.18), panel_dark)
+                self._box(unlit_b, (wx, wy, wz + in_sign * 0.10), (1.22, 0.74, 0.04), (24, 72, 112), emissive=True)
+                self._box(unlit_b, (wx - 0.12, wy + 0.16, wz + in_sign * 0.12), (0.82, 0.07, 0.03), (118, 224, 255), emissive=True)
                 self._box(unlit_b, (wx - 0.20, wy, wz + in_sign * 0.12), (0.64, 0.06, 0.03), (88, 242, 132), emissive=True)
-                self._box(unlit_b, (wx - 0.06, wy - 0.18, wz + in_sign * 0.12), (0.90, 0.06, 0.03), (255, 232, 92), emissive=True)
+                self._box(unlit_b, (wx - 0.06, wy - 0.16, wz + in_sign * 0.12), (0.90, 0.06, 0.03), (255, 232, 92), emissive=True)
             else:
-                self._box(lit_b, (wx, wy, wz), (0.18, 1.05, 1.45), panel_dark)
-                self._box(unlit_b, (wx + in_sign * 0.10, wy, wz), (0.04, 0.82, 1.22), (24, 72, 112), emissive=True)
-                self._box(unlit_b, (wx + in_sign * 0.12, wy + 0.18, wz - 0.12), (0.03, 0.07, 0.82), (118, 224, 255), emissive=True)
+                self._box(lit_b, (wx, wy, wz), (0.18, 0.96, 1.45), panel_dark)
+                self._box(unlit_b, (wx + in_sign * 0.10, wy, wz), (0.04, 0.74, 1.22), (24, 72, 112), emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.12, wy + 0.16, wz - 0.12), (0.03, 0.07, 0.82), (118, 224, 255), emissive=True)
                 self._box(unlit_b, (wx + in_sign * 0.12, wy, wz - 0.20), (0.03, 0.06, 0.64), (88, 242, 132), emissive=True)
-                self._box(unlit_b, (wx + in_sign * 0.12, wy - 0.18, wz - 0.06), (0.03, 0.06, 0.90), (255, 232, 92), emissive=True)
+                self._box(unlit_b, (wx + in_sign * 0.12, wy - 0.16, wz - 0.06), (0.03, 0.06, 0.90), (255, 232, 92), emissive=True)
 
-        win_y = min(3.45, cy - 2.10)
-        if "N" not in spec.doors:
-            _add_spaceport_window(0.0, win_y, hz - 0.04, True, -1.0, 1)
-            _add_led_bank(-hx + 2.25, 1.75, hz - 0.05, True, -1.0, 5)
-            _add_led_bank(hx - 2.25, 1.75, hz - 0.05, True, -1.0, 6)
-            _add_telemetry_screen(0.0, 1.35, hz - 0.05, True, -1.0)
-        else:
-            _add_led_bank(-hx + 2.25, 1.95, hz - 0.05, True, -1.0, 5)
-            _add_led_bank(hx - 2.25, 1.95, hz - 0.05, True, -1.0, 6)
+        # Populate ALL 4 walls heavily with spaceport windows, telemetry screens & stacked clustered light banks!
+        win_y = min(3.75, cy - 2.05)
+        upper_led_y = min(5.45, cy - 1.45)
 
-        if "S" not in spec.doors:
-            _add_spaceport_window(0.0, win_y, -hz + 0.04, True, 1.0, 2)
-            _add_led_bank(-hx + 2.25, 1.75, -hz + 0.05, True, 1.0, 7)
-            _add_led_bank(hx - 2.25, 1.75, -hz + 0.05, True, 1.0, 8)
-        else:
-            _add_led_bank(-hx + 2.25, 1.95, -hz + 0.05, True, 1.0, 7)
-            _add_led_bank(hx - 2.25, 1.95, -hz + 0.05, True, 1.0, 8)
+        def _populate_wall(direction: str, seed_base: int) -> None:
+            is_ns = direction in ("N", "S")
+            has_door = direction in spec.doors
+            span = hx if is_ns else hz
+            in_sign = -1.0 if direction in ("N", "E") else 1.0
+            wall_c = (hz - 0.05) if direction == "N" else ((-hz + 0.05) if direction == "S" else ((hx - 0.05) if direction == "E" else (-hx + 0.05)))
 
-        if "E" not in spec.doors:
-            _add_spaceport_window(hx - 0.04, win_y, 0.0, False, -1.0, 3)
-            _add_led_bank(hx - 0.05, 1.75, -hz + 2.25, False, -1.0, 9)
-            _add_led_bank(hx - 0.05, 1.75, hz - 2.25, False, -1.0, 10)
-            _add_telemetry_screen(hx - 0.05, 1.35, 0.0, False, -1.0)
-        else:
-            _add_led_bank(hx - 0.05, 1.95, -hz + 2.25, False, -1.0, 9)
-            _add_led_bank(hx - 0.05, 1.95, hz - 2.25, False, -1.0, 10)
+            def _at(u: float, y: float) -> tuple[float, float, float]:
+                return (u, y, wall_c) if is_ns else (wall_c, y, u)
 
-        if "W" not in spec.doors:
-            _add_spaceport_window(-hx + 0.04, win_y, 0.0, False, 1.0, 4)
-            _add_led_bank(-hx + 0.05, 1.75, -hz + 2.25, False, 1.0, 11)
-            _add_led_bank(-hx + 0.05, 1.75, hz - 2.25, False, 1.0, 12)
-        else:
-            _add_led_bank(-hx + 0.05, 1.95, -hz + 2.25, False, 1.0, 11)
-            _add_led_bank(-hx + 0.05, 1.95, hz - 2.25, False, 1.0, 12)
+            if not has_door:
+                # Two wide side-by-side spaceport windows across the wall!
+                if span >= 8.2:
+                    _add_spaceport_window(*_at(-span * 0.34, win_y), is_ns, in_sign, seed_base + 1, win_w=4.4, win_h=2.25)
+                    _add_spaceport_window(*_at(span * 0.34, win_y), is_ns, in_sign, seed_base + 2, win_w=4.4, win_h=2.25)
+                else:
+                    _add_spaceport_window(*_at(0.0, win_y), is_ns, in_sign, seed_base + 1, win_w=5.2, win_h=2.25)
+                # Heavy row of clustered LED light banks along the lower wall + upper wall + center screen!
+                for bi, bu in enumerate((-span + 1.85, -span * 0.34, span * 0.34, span - 1.85)):
+                    _add_led_bank(*_at(bu, 1.15), is_ns, in_sign, seed_base + 10 + bi, cols=8)
+                    _add_led_bank(*_at(bu, 2.05), is_ns, in_sign, seed_base + 20 + bi, cols=8)
+                    _add_led_bank(*_at(bu, upper_led_y), is_ns, in_sign, seed_base + 30 + bi, cols=8)
+                _add_telemetry_screen(*_at(0.0, 1.55), is_ns, in_sign)
+            else:
+                # Doorway wall: flank left & right bays with outer-space viewports AND stacked clustered LED banks!
+                bay_u = max(3.6, span * 0.56)
+                bay_w = max(2.2, min(3.4, (span - 2.3) * 0.72))
+                for side_i, sgn in enumerate((-1.0, 1.0)):
+                    bu = sgn * bay_u
+                    _add_spaceport_window(*_at(bu, win_y), is_ns, in_sign, seed_base + 40 + side_i, win_w=bay_w, win_h=2.05)
+                    _add_led_bank(*_at(bu, 1.15), is_ns, in_sign, seed_base + 50 + side_i, cols=8)
+                    _add_led_bank(*_at(bu, 2.05), is_ns, in_sign, seed_base + 60 + side_i, cols=8)
+                    _add_led_bank(*_at(bu, upper_led_y), is_ns, in_sign, seed_base + 70 + side_i, cols=8)
+
+        _populate_wall("N", 100)
+        _populate_wall("S", 200)
+        _populate_wall("E", 300)
+        _populate_wall("W", 400)
 
     def _build_return_portal(
         self,

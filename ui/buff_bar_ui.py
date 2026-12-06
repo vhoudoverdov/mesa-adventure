@@ -421,6 +421,29 @@ class PlayerSpellAuraVisual:
             )
             for _ in range(4)
         ]
+        # Reusable 4-arrow downward falling pool (crisp geometric ↓ shape matching Fervor's cross polish)
+        self._arrows: list[tuple[Entity, list[Entity]]] = []
+        arrow_parts_spec = (
+            ((0.0, 0.24, 0.0), (0.09, 0.32, 0.09)),   # vertical shaft
+            ((0.0, 0.05, 0.0), (0.30, 0.08, 0.09)),   # arrowhead wide shoulders
+            ((0.0, -0.03, 0.0), (0.20, 0.08, 0.09)),  # arrowhead mid taper
+            ((0.0, -0.11, 0.0), (0.10, 0.08, 0.09)),  # arrowhead sharp tip
+        )
+        for _ in range(4):
+            a_root = Entity(parent=self.root, enabled=False)
+            parts = [
+                Entity(
+                    parent=a_root,
+                    model="cube",
+                    position=pos,
+                    scale=scl,
+                    color=color.rgba32(244, 134, 34, 224),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+                for pos, scl in arrow_parts_spec
+            ]
+            self._arrows.append((a_root, parts))
         self._active_ring_count: int = 1
         self._last_spell_id: str = ""
         self._aura_kind: str = "bless"
@@ -468,12 +491,15 @@ class PlayerSpellAuraVisual:
             self._last_spell_id = eff.spell_id
             self._aura_kind = self._classify_aura(eff)
             use_rings = self._aura_kind == "rising_rings"
+            use_arrows = self._aura_kind == "falling_arrows"
             self._active_ring_count = max(1, min(len(self._rings), int(getattr(eff, "aura_ring_count", 1))))
             for bar in self._bars:
-                bar.enabled = not use_rings
+                bar.enabled = (not use_rings) and (not use_arrows)
             for idx_r, ring in enumerate(self._rings):
                 ring.enabled = use_rings and (idx_r < self._active_ring_count)
-            if not use_rings:
+            for a_root, _ in self._arrows:
+                a_root.enabled = use_arrows
+            if (not use_rings) and (not use_arrows):
                 c1 = color.rgba32(*eff.color_rgb, 216)
                 c2 = color.rgba32(*eff.core_rgb, 234)
                 for i, bar in enumerate(self._bars):
@@ -529,6 +555,28 @@ class PlayerSpellAuraVisual:
                 ring.scale = (rad_sc, 1.0 - 0.35 * p, rad_sc)
                 ring.rotation_y = time_s * 48.0 + i * 60.0
                 ring.color = color.rgba32(cr, cg, cb, alpha)
+            return
+
+        if kind == "falling_arrows":
+            # 4 crisp downward-pointed orange arrows slowly descending from top to bottom and phasing out
+            p = slot_p if cycling else ((time_s * 0.22) % 1.0)
+            ay = py + 1.92 - p * 1.72
+            if p < 0.16:
+                fade = p / 0.16
+            elif p > 0.64:
+                fade = max(0.0, (1.0 - p) / 0.36)
+            else:
+                fade = 1.0
+            alpha = int(round(228 * fade))
+            r0, g0, b0 = eff.color_rgb
+            c_arrow = color.rgba32(r0, g0, b0, alpha)
+            rad = 0.88
+            for i, (a_root, parts) in enumerate(self._arrows):
+                ang = i * (math.pi * 0.5)
+                a_root.position = (px + math.cos(ang) * rad, ay, pz + math.sin(ang) * rad)
+                a_root.rotation_y = math.degrees(ang) + 90.0
+                for pt in parts:
+                    pt.color = c_arrow
             return
 
         # Smooth fade-in/out at slot transitions when cycling between multiple active buffs

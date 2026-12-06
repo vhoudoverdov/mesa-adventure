@@ -1592,7 +1592,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
 
     def test_astral_realm_space_tomb_and_monsters(self) -> None:
         from assets.combat import CombatController
-        from assets.monsters import Humanoid, InkBlot, MindPresence, Ooze, Ozone
+        from assets.monsters import Fiend, InkBlot, Ooze, Overseer, Ozone
         from core.player_effects import PlayerEffectManager
         from world.overworld_data import ASTRAL_PORTAL_TRIGGER
         from world.tomb_dungeon import TombDungeon
@@ -1605,7 +1605,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         _, in_water = self.world.sample_ground(ax, az)
         self.assertFalse(in_water, "Astral Realm portal pedestal is in water!")
 
-        # 2. 25-room outer-space dungeon ("Astral Realm") with Compass Chest, zero ore, Mind Presence + Oozes
+        # 2. 25-room outer-space dungeon ("Astral Realm") with Compass Chest, zero ore, Overseer + Oozes
         astral = TombDungeon.generate(num_rooms=25, seed=108, theme="astral_realm")
         self.assertEqual(len(astral.rooms), 25)
         self.assertEqual(astral.theme, "astral_realm")
@@ -1614,7 +1614,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(astral.has_compass)
         self.assertEqual(len(astral.all_deposits), 0)
 
-        astral_roster = ("mind_presence", "ozone", "ink_blot")
+        astral_roster = ("overseer", "ozone", "ink_blot")
         combat_mobs = [m for rm in astral.rooms for m in rm.monsters if m.species_id != "loot_chest"]
         self.assertGreaterEqual(len(combat_mobs), 10)
         self.assertTrue(all(m.species_id in astral_roster for m in combat_mobs))
@@ -1622,11 +1622,29 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("loot_chest", {m.species_id for rm in astral.rooms for m in rm.monsters})
         self.assertFalse(any(m.species_id in astral_roster for m in self.world.monsters))
 
-        # 3. Mind Presence (Humanoid) casts Adept's Enrage on Oozes (Ozone & InkBlot), never self
-        mp = MindPresence("mp_probe", 0.0, 0.0, seed=2)
+        # 3. Overseer (Fiend triad of 3 smaller eyes sharing one HP pool: dies & grows at 1/3 and 2/3 HP lost!)
+        ov = Overseer("ov_probe", 0.0, 0.0, seed=2)
         oz = Ozone("oz_probe", 2.0, 0.0, seed=3)
         ib = InkBlot("ib_probe", 2.0, 1.0, seed=4)
-        self.assertIsInstance(mp, Humanoid)
+        self.assertIsInstance(ov, Fiend)
+        self.assertEqual(ov.family, "fiend")
+        self.assertEqual(ov.max_hp, 15)
+        self.assertEqual(ov.active_eye_count, 3)
+        self.assertAlmostEqual(ov.eye_scale, 1.0, places=2)
+        # Lose 1/3 HP (15 -> 10): 1 eye dies, remaining 2 grow larger
+        ov.take_damage(5, 1.0, 0.0)
+        self.assertEqual(ov.active_eye_count, 2)
+        self.assertGreater(ov.eye_scale, 1.15)
+        scale_2 = ov.eye_scale
+        # Lose 2/3 HP (10 -> 5): 2nd eye dies, final surviving eye grows larger still
+        ov.take_damage(5, 1.0, 0.0)
+        self.assertEqual(ov.active_eye_count, 1)
+        self.assertGreater(ov.eye_scale, scale_2)
+        # Final 1/3 HP lost (5 -> 0): dead with 0 active eyes
+        ov.take_damage(5, 1.0, 0.0)
+        self.assertFalse(ov.alive)
+        self.assertEqual(ov.active_eye_count, 0)
+
         self.assertIsInstance(oz, Ooze)
         self.assertIsInstance(ib, Ooze)
         self.assertEqual(oz.family, "ooze")
@@ -1634,13 +1652,6 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertLess(oz.move_speed, 2.0)
         self.assertLess(ib.move_speed, 2.0)
         self.assertFalse(ib.can_cast_magic)
-        self.assertEqual(mp.try_cast_ally_buff(0.05, [mp]), [])
-        mp.engaged = True
-        buffed = mp.try_cast_ally_buff(0.05, [mp, oz])
-        self.assertEqual(len(buffed), 1)
-        self.assertIs(buffed[0], oz)
-        self.assertTrue(oz.is_enraged)
-        self.assertFalse(mp.is_enraged)
 
         # 4. Ozone casts Adept's Slow (50% slow for 5s, 5 casts, non-dispellable debuff on player)
         self.assertEqual(oz.debuff_spell.id, "adept_slow")
@@ -1659,6 +1670,21 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertAlmostEqual(slow_eff.duration_s, 5.0, places=1)
         self.assertAlmostEqual(effects.total_speed_multiplier(), 0.50, places=2)
         self.assertEqual(oz.debuff_slot.uses_remaining, 4)
+
+        # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
+        ko_combat = CombatController(max_hp=3)
+        ko_events: list = []
+        ko_combat._apply_player_damage(5, "Overseer", 0.0, 0.0, 0.0, [oz], ko_events)
+        self.assertTrue(ko_combat.is_ko)
+        self.assertEqual(ko_combat.hp, 0)
+        self.assertEqual(ko_events[0].kind, "player_ko")
+        # Combat updates and attacks are paused while KO'd
+        self.assertEqual(ko_combat.update(0.05, 0.0, 0.0, 0.0, [oz], self.world), [])
+        self.assertEqual(ko_combat.try_attack(0.0, 0.0, 0.0, 0.0, [oz]), [])
+        # Acknowledging respawn restores full HP and unpauses
+        ko_combat.respawn([oz])
+        self.assertFalse(ko_combat.is_ko)
+        self.assertEqual(ko_combat.hp, ko_combat.max_hp)
 
     def test_currency_taxonomy_monster_drops_auto_pickup_and_persistence(self) -> None:
         import random

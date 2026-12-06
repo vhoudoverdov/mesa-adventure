@@ -825,7 +825,7 @@ class TombDungeon:
                             )
                         )
                 elif theme == "astral_realm":
-                    # Astral Realm: Mind Presence (Humanoid) + Ozone & Ink Blot (Ooze)
+                    # Astral Realm: Overseer (3-eye Fiend triad) + Ozone & Ink Blot (Ooze)
                     clear_slots = [
                         (mx, mz)
                         for mx, mz in spawn_slots
@@ -834,16 +834,14 @@ class TombDungeon:
                     if clear_slots:
                         room_species: list[str] = []
                         if archetype == "sun_sanctum":
-                            room_species = ["mind_presence", "ozone", "ink_blot"][: len(clear_slots)]
+                            room_species = ["overseer", "ozone", "ink_blot"][: len(clear_slots)]
                         elif rng.random() < 0.88:
                             if len(clear_slots) >= 2 and rng.random() < 0.52:
-                                # Mind Presence paired with 1–2 Oozes (Ozone / Ink Blot) it can enrage
-                                room_species.append("mind_presence")
+                                room_species.append("overseer")
                                 n_oz = 2 if (len(clear_slots) >= 3 and rng.random() < 0.55) else 1
                                 for _ in range(n_oz):
                                     room_species.append(rng.choice(["ozone", "ink_blot"]))
                             else:
-                                # 1–2 sliding Oozes (mix of Ozone and Ink Blot)
                                 n_oz = 2 if (len(clear_slots) >= 2 and rng.random() < 0.58) else 1
                                 for _ in range(n_oz):
                                     room_species.append(rng.choice(["ozone", "ink_blot"]))

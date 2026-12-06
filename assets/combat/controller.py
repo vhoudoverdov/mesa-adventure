@@ -51,6 +51,22 @@ class CombatController:
         self.coin_drops: list[CoinDrop] = []
         self._coin_seq: int = 0
         self.weapon_drawn: bool = True
+        self.is_ko: bool = False
+        self.ko_attacker_name: str = ""
+        self.ko_summary: str = ""
+
+    def respawn(self, monsters: list[Monster] | None = None) -> None:
+        """Acknowledge a KO, restore full HP, and clear active projectiles/aggro."""
+        self.is_ko = False
+        self.hp = self.max_hp
+        self.hurt_grace_timer = 1.0
+        self.out_of_combat_timer = 0.0
+        self.swing_timer = 0.0
+        self.cooldown_timer = 0.0
+        self.projectiles.clear()
+        if monsters is not None:
+            for om in monsters:
+                om.engaged = False
 
     def toggle_sheath(self) -> bool:
         """Sheath or unsheath the active weapon (returns new `weapon_drawn` state)."""
@@ -120,7 +136,7 @@ class CombatController:
         biome_id: str | None = None,
     ) -> list[CombatEvent]:
         """Swing the equipped weapon and resolve damage against all contacted alive monsters."""
-        if self.cooldown_timer > 0.0:
+        if self.is_ko or self.cooldown_timer > 0.0:
             return []
 
         if not self.weapon_drawn:
@@ -233,7 +249,10 @@ class CombatController:
         self.out_of_combat_timer = 0.0
         self.hp = max(0, self.hp - dmg_in)
         if self.hp <= 0:
-            self.hp = self.max_hp
+            self.hp = 0
+            self.is_ko = True
+            self.ko_attacker_name = attacker_name
+            self.ko_summary = f"Knocked out by {attacker_name} (-{dmg_in} HP)"
             self.projectiles.clear()
             for om in monsters:
                 om.engaged = False
@@ -246,7 +265,7 @@ class CombatController:
                     y=py + 1.5,
                     z=pz,
                     target_name=attacker_name,
-                    message=f"Knocked out by {attacker_name}! Recovered at full HP.",
+                    message=f"Knocked out by {attacker_name} (-{dmg_in} HP)! Review the log and press [Space] or [Enter] to respawn.",
                 )
             )
         else:
@@ -276,6 +295,8 @@ class CombatController:
         player_effects=None,
     ) -> list[CombatEvent]:
         """Tick weapon timers, monster AI, ranged MagicProjectiles, incoming damage, and passive regen."""
+        if self.is_ko:
+            return []
         dt = min(dt, 0.05)
         events: list[CombatEvent] = []
 

@@ -310,6 +310,19 @@ function animate() {
           }
         });
       }
+    } else if (fx === "falling_arrows") {
+      // 4 crisp downward-pointed orange arrows languidly descending from top to bottom and phasing out
+      const p = (t * 0.22) % 1.0;
+      obj.position.y = 1.92 - p * 1.72;
+      let fade = 1.0;
+      if (p < 0.16) fade = p / 0.16;
+      else if (p > 0.64) fade = Math.max(0.0, (1.0 - p) / 0.36);
+      obj.traverse((ch) => {
+        if (ch.isMesh && ch.material) {
+          ch.material.transparent = true;
+          ch.material.opacity = 0.96 * fade;
+        }
+      });
     } else if (fx === "rising_ring") {
       const phase = obj.userData?.phase || 0;
       const p = (t * 0.56 + phase) % 1.0;

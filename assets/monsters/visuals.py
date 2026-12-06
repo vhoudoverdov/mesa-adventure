@@ -1802,6 +1802,8 @@ class ZombieDwarfVisual:
         )
         self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         # Gross corpse-blue / sickly slate-teal decaying dwarf palette
@@ -4779,6 +4781,8 @@ class _DarkForestHumanoidVisual:
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.3 + monster.home_z * 1.7) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0)):
@@ -4993,6 +4997,8 @@ class AcolyteVisual:
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.5 + monster.home_z * 1.9) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
@@ -5166,6 +5172,8 @@ class HierophantVisual:
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.4 + monster.home_z * 1.8) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
@@ -5336,6 +5344,8 @@ class BrimstoneImpVisual:
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 2.1 + monster.home_z * 1.7) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
@@ -5512,6 +5522,8 @@ class CenserBearerVisual:
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.3 + monster.home_z * 2.2) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
@@ -5692,6 +5704,8 @@ class SootImpVisual:
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 2.5 + monster.home_z * 1.9) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
@@ -5867,6 +5881,8 @@ class SeerVisual:
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.3) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
         def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "sphere"):
@@ -6010,21 +6026,23 @@ class SeerVisual:
             _set_enabled(self.label_text, False)
 
 
-class MindPresenceVisual:
-    """Blue-gray Cthulhu-like eldritch Humanoid with head tendrils and a pendant-topped cosmic staff."""
+class OverseerVisual:
+    """Floating triad of 3 smaller eldritch eyeballs sharing one HP pool; eyes die & grow at 2/3 and 1/3 HP."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
-        self.body_pivot = Entity(parent=self.root)
+        self.cluster_pivot = Entity(parent=self.root, position=(0.0, 1.38, 0.0))
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
-        self._phase: float = (monster.home_x * 1.7 + monster.home_z * 2.1) % 6.28
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.1) % 6.28
         self._was_flashing: bool = False
+        self._last_eye_count: int = 3
+        self._iris_ents: list[tuple[Entity, Entity]] = []
         self._last_label: str = ""
 
-        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "cube"):
+        def part(pos, scale, rgb, par, rot=(0, 0, 0), emissive: bool = False, model: str = "sphere"):
             ent = Entity(
-                parent=par or self.body_pivot,
+                parent=par,
                 model=model,
                 position=pos,
                 scale=scale,
@@ -6037,79 +6055,46 @@ class MindPresenceVisual:
                 self._parts.append((ent, rgb))
             return ent
 
-        skin = (104, 124, 152)
-        skin_dark = (74, 92, 118)
-        robe = (30, 34, 56)
-        robe_dark = (20, 22, 38)
-        trim_cyan = (118, 204, 232)
-        eye_violet = (212, 134, 255)
-        staff_steel = (118, 128, 146)
-        pendant_glow = (255, 92, 126)
+        sclera = (226, 224, 240)
+        vein_indigo = (104, 42, 138)
+        vein_crimson = (168, 38, 68)
+        flesh_rim = (128, 48, 92)
+        iris_cyan = (88, 224, 255)
+        iris_core = (196, 248, 255)
+        pupil_black = (10, 10, 16)
+        glint_white = (255, 255, 255)
 
-        # Tall dark cosmic robe skirt & legs
-        self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.48, 0.0))
-        self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.48, 0.0))
-        part((0.0, -0.24, 0.0), (0.18, 0.46, 0.20), robe_dark, par=self.leg_l)
-        part((0.0, -0.24, 0.0), (0.18, 0.46, 0.20), robe_dark, par=self.leg_r)
-        part((0.0, 0.44, 0.0), (0.60, 0.60, 0.40), robe)
-        part((0.0, 0.14, 0.0), (0.62, 0.08, 0.42), trim_cyan)
-
-        # High-collared eldritch torso with metallic silver chestplate & pauldrons + dramatic flared crimson-lined collar!
-        armor_silver = (146, 154, 168)
-        collar_crimson = (138, 30, 44)
-        part((0.0, 1.06, 0.0), (0.54, 0.68, 0.34), robe)
-        part((0.0, 1.16, 0.16), (0.48, 0.34, 0.08), armor_silver)
-        part((-0.34, 1.32, 0.0), (0.24, 0.16, 0.34), armor_silver, rot=(0, 0, 12))
-        part((0.34, 1.32, 0.0), (0.24, 0.16, 0.34), armor_silver, rot=(0, 0, -12))
-        # Dramatic flared high collar framing the head (charcoal outer, crimson inner lining!)
-        part((0.0, 1.62, -0.24), (0.64, 0.44, 0.08), robe_dark, rot=(18, 0, 0))
-        part((0.0, 1.62, -0.19), (0.56, 0.38, 0.05), collar_crimson, rot=(18, 0, 0))
-        part((-0.34, 1.64, -0.10), (0.10, 0.44, 0.36), robe_dark, rot=(12, -24, 24))
-        part((-0.30, 1.64, -0.09), (0.05, 0.38, 0.30), collar_crimson, rot=(12, -24, 24))
-        part((0.34, 1.64, -0.10), (0.10, 0.44, 0.36), robe_dark, rot=(12, 24, -24))
-        part((0.30, 1.64, -0.09), (0.05, 0.38, 0.30), collar_crimson, rot=(12, 24, -24))
-
-        # Blue-gray ovular Cthulhu head + glowing violet eyes + 2 prominent writhing facial tentacles
-        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.44, 0.02))
-        part((0.0, 0.27, 0.0), (0.37, 0.56, 0.41), skin, par=self.head_pivot, model="sphere")
-        part((0.0, 0.40, -0.05), (0.33, 0.42, 0.39), skin_dark, par=self.head_pivot, model="sphere")
-        part((-0.10, 0.26, 0.18), (0.085, 0.06, 0.05), eye_violet, par=self.head_pivot, emissive=True, model="sphere")
-        part((0.10, 0.26, 0.18), (0.085, 0.06, 0.05), eye_violet, par=self.head_pivot, emissive=True, model="sphere")
-
-        self.tendrils: list[Entity] = []
-        tendril_specs = [
-            (-0.11, 0.11, 0.21, 0.085, 0.44, skin),
-            (0.11, 0.11, 0.21, 0.085, 0.44, skin),
-        ]
-        for tx, ty, tz, tw, th, trgb in tendril_specs:
-            piv = Entity(parent=self.head_pivot, position=(tx, ty, tz))
-            part((0.0, -th * 0.5, 0.03), (tw, th, tw), trgb, par=piv, model="sphere")
-            self.tendrils.append(piv)
-
-        # Left arm (channeling)
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 1.26, 0.0))
-        part((0.0, -0.22, 0.0), (0.18, 0.46, 0.18), robe, par=self.arm_l)
-        part((0.0, -0.48, 0.02), (0.13, 0.13, 0.13), skin, par=self.arm_l, model="sphere")
-
-        # Right arm holding cosmic staff with hanging glowing pendant on top!
-        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 1.26, 0.0))
-        part((0.0, -0.22, 0.0), (0.18, 0.46, 0.18), robe, par=self.arm_r)
-        part((0.0, -0.48, 0.02), (0.13, 0.13, 0.13), skin, par=self.arm_r, model="sphere")
-        # Tall staff shaft
-        part((0.02, -0.10, 0.22), (0.07, 1.75, 0.07), staff_steel, par=self.arm_r)
-        # Crescent / ring finial at top of staff
-        part((0.02, 0.80, 0.22), (0.28, 0.07, 0.07), staff_steel, par=self.arm_r)
-        part((-0.10, 0.90, 0.22), (0.06, 0.22, 0.06), staff_steel, par=self.arm_r)
-        part((0.14, 0.90, 0.22), (0.06, 0.22, 0.06), staff_steel, par=self.arm_r)
-        part((0.02, 1.00, 0.22), (0.28, 0.06, 0.06), staff_steel, par=self.arm_r)
-        # Hanging glowing astral pendant suspended inside the finial!
-        self.pendant = part((0.02, 0.89, 0.22), (0.14, 0.18, 0.14), pendant_glow, par=self.arm_r, rot=(0, 45, 0), emissive=True)
+        # Build 3 smaller spherical eldritch eyeballs (each ~0.56u vs Seer's ~0.98u) in a tight triad
+        self.eye_pivots: list[Entity] = []
+        self._base_offsets: tuple[tuple[float, float, float], ...] = (
+            (0.0, 0.24, 0.14),     # Top-front eye (last survivor!)
+            (-0.44, -0.14, -0.10), # Lower-left eye (dies at <= 1/3 HP)
+            (0.44, -0.14, -0.10),  # Lower-right eye (dies at <= 2/3 HP)
+        )
+        for ox, oy, oz in self._base_offsets:
+            ep = Entity(parent=self.cluster_pivot, position=(ox, oy, oz))
+            part((0.0, 0.0, 0.0), (0.56, 0.54, 0.58), sclera, par=ep)
+            # Subtle organic veins hugging the smaller eyeball
+            part((0.22, 0.06, -0.04), (0.16, 0.06, 0.34), vein_indigo, par=ep, rot=(14, 12, 0))
+            part((-0.22, -0.06, -0.04), (0.16, 0.06, 0.34), vein_crimson, par=ep, rot=(-16, -12, 0))
+            part((0.0, 0.22, -0.04), (0.06, 0.14, 0.32), vein_indigo, par=ep, rot=(0, 16, 0))
+            # Glowing electric-cyan iris (turns bright yellow when down to 1 eye!) + vertical slit pupil + gleam
+            part((0.0, 0.0, 0.20), (0.32, 0.32, 0.22), flesh_rim, par=ep)
+            iris_o = part((0.0, 0.0, 0.22), (0.27, 0.27, 0.20), iris_cyan, par=ep, emissive=True)
+            iris_i = part((0.0, 0.0, 0.24), (0.18, 0.20, 0.16), iris_core, par=ep, emissive=True)
+            self._iris_ents.append((iris_o, iris_i))
+            part((0.0, 0.0, 0.28), (0.055, 0.17, 0.10), pupil_black, par=ep)
+            part((0.05, 0.06, 0.31), (0.04, 0.04, 0.04), glint_white, par=ep, emissive=True)
+            # Pair of short trailing tendrils under each eye
+            part((-0.08, -0.34, -0.02), (0.055, 0.24, 0.055), vein_indigo, par=ep)
+            part((0.08, -0.32, -0.02), (0.05, 0.20, 0.05), vein_crimson, par=ep)
+            self.eye_pivots.append(ep)
 
         self.shadow = Entity(
             parent=world_root,
             model="cube",
-            scale=(0.88, 0.03, 0.88),
-            color=color.rgba32(10, 12, 22, 124),
+            scale=(1.05, 0.03, 1.05),
+            color=color.rgba32(10, 12, 22, 118),
             shader=unlit_shader,
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
@@ -6117,7 +6102,7 @@ class MindPresenceVisual:
         self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
         self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.011), color=color.rgb32(214, 58, 52), enabled=False), 9)
         self.label_text = _ui_layer(
-            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(204, 224, 255), use_tags=False, enabled=False),
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(198, 242, 255), use_tags=False, enabled=False),
             10,
         )
 
@@ -6141,37 +6126,65 @@ class MindPresenceVisual:
 
         if not m.alive:
             fall = min(1.0, m.death_timer / 0.42)
-            self.body_pivot.rotation_x = -90.0 * fall
-            self.body_pivot.y = -0.10 * fall
+            self.cluster_pivot.y = 1.38 * (1.0 - fall) + 0.25 * fall
+            for ep in self.eye_pivots:
+                _set_enabled(ep, False)
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
             _set_enabled(self.label_text, False)
             return
 
-        self.body_pivot.rotation_x = 0.0
-        speed = math.hypot(m.vx, m.vz)
-        stride = math.sin(time_s * 6.0 + self._phase) * min(1.0, speed / 2.0)
-        self.body_pivot.y = abs(stride) * 0.04
-        self.leg_l.rotation_x = stride * 18.0
-        self.leg_r.rotation_x = -stride * 18.0
-        self.head_pivot.rotation_y = math.sin(time_s * 1.4 + self._phase) * 7.0
+        # Dynamic triad state: eyes die at 1/3 and 2/3 HP lost and remaining eyes grow larger!
+        n_eyes = int(getattr(m, "active_eye_count", 3))
+        eye_sc = float(getattr(m, "eye_scale", 1.0))
+        self.cluster_pivot.y = 1.38 + math.sin(time_s * 2.2 + self._phase) * 0.12
 
-        for idx, piv in enumerate(self.tendrils):
-            piv.rotation_x = math.sin(time_s * 4.2 + self._phase + idx * 1.0) * 18.0
-            piv.rotation_z = math.cos(time_s * 3.5 + self._phase + idx * 0.8) * 14.0
-
-        casting = getattr(m, "buff_cast_anim_timer", 0.0) > 0.0
-        self.arm_r.rotation_x = -62.0 if casting else (-18.0 + stride * 12.0)
-        self.arm_l.rotation_x = -86.0 if casting else (-stride * 14.0)
-        self.pendant.rotation_y = time_s * (260.0 if casting else 90.0)
+        for idx, ep in enumerate(self.eye_pivots):
+            alive_eye = idx < n_eyes
+            _set_enabled(ep, alive_eye)
+            if not alive_eye:
+                continue
+            ep.scale = (eye_sc, eye_sc, eye_sc)
+            bob = math.sin(time_s * 3.1 + self._phase + idx * 2.1) * 0.09
+            if n_eyes == 1:
+                ep.position = (0.0, bob, 0.0)
+            elif n_eyes == 2:
+                sgn = -1.0 if idx == 0 else 1.0
+                ep.position = (sgn * 0.56, bob, math.cos(time_s * 2.4 + idx * math.pi) * 0.12)
+            else:
+                bx, by, bz = self._base_offsets[idx]
+                ep.position = (
+                    bx + math.sin(time_s * 2.1 + idx * 2.1) * 0.08,
+                    by + bob,
+                    bz + math.cos(time_s * 2.0 + idx * 2.1) * 0.08,
+                )
+            ep.rotation_x = math.sin(time_s * 1.8 + idx) * 6.0
 
         flashing = m.hit_flash_timer > 0.0
-        if flashing != self._was_flashing:
+        if flashing != self._was_flashing or n_eyes != self._last_eye_count:
             self._was_flashing = flashing
+            self._last_eye_count = n_eyes
             for ent, rgb in self._parts:
-                ent.color = color.rgb32(255, 130, 140) if flashing else color.rgb32(*rgb)
+                if flashing:
+                    ent.color = color.rgb32(255, 160, 168)
+                elif n_eyes == 2:
+                    # Light red / bloodshot flush when 2 eyes remain
+                    ent.color = color.rgb32(min(255, int(rgb[0] * 1.15 + 32)), int(rgb[1] * 0.66), int(rgb[2] * 0.66))
+                elif n_eyes == 1:
+                    # Deep crimson red tint when only 1 giant eye remains
+                    ent.color = color.rgb32(min(255, int(rgb[0] * 1.08 + 26)), int(rgb[1] * 0.34), int(rgb[2] * 0.34))
+                else:
+                    ent.color = color.rgb32(*rgb)
+            # Final surviving eye's iris turns bright glowing yellow!
+            for iris_o, iris_i in self._iris_ents:
+                if n_eyes == 1:
+                    iris_o.color = color.rgb32(255, 222, 36)
+                    iris_i.color = color.rgb32(255, 250, 152)
+                else:
+                    iris_o.color = color.rgb32(88, 224, 255)
+                    iris_i.color = color.rgb32(196, 248, 255)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.30, m.z)) if show_ui else None
+        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.25, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -6624,7 +6637,7 @@ MONSTER_VISUAL_BUILDERS = {
     "brimstone_imp": BrimstoneImpVisual,
     "soot_imp": SootImpVisual,
     "seer": SeerVisual,
-    "mind_presence": MindPresenceVisual,
+    "overseer": OverseerVisual,
     "ozone": OzoneVisual,
     "ink_blot": InkBlotVisual,
     "badger": BadgerVisual,
