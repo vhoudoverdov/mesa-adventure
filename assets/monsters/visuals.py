@@ -6626,6 +6626,558 @@ class SaraVisual:
         self.head_pivot.rotation_y = math.sin(time_s * 1.3 + self._phase) * 9.0
 
 
+class QuicksilverVisual:
+    """Gleaming liquid-chrome/mercury Ooze extending the squat gelatinous silhouette with specular
+    metallic highlights, orbiting mercury beads, glowing cyan melted eyes, and 50% split scaling.
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 2.3 + monster.home_z * 1.9) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "cube"):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model=model,
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        chrome_base = (124, 136, 152)
+        chrome_mid = (188, 200, 214)
+        chrome_bright = (224, 234, 246)
+        chrome_spec = (248, 252, 255)
+        eye_cyan = (68, 236, 255)
+        eye_drip = (168, 248, 255)
+        mouth_steel = (52, 62, 76)
+
+        # Wide gleaming liquid-mercury puddle base
+        part((0.0, 0.035, 0.0), (1.16, 0.07, 1.12), chrome_base)
+        part((0.0, 0.085, 0.0), (1.06, 0.055, 1.02), chrome_mid)
+
+        # Squat layered chrome dome tapering upward with specular sheen bands
+        part((0.0, 0.21, 0.0), (1.02, 0.22, 0.98), chrome_mid)
+        part((0.0, 0.41, 0.0), (0.94, 0.20, 0.90), chrome_bright)
+        part((0.0, 0.58, 0.0), (0.84, 0.14, 0.80), chrome_mid)
+        part((0.0, 0.68, 0.0), (0.74, 0.08, 0.70), chrome_spec, emissive=True)
+        # Bright specular mirror streaks across the dome
+        part((-0.26, 0.48, 0.36), (0.20, 0.18, 0.14), chrome_spec, rot=(0, 12, 0), emissive=True)
+        part((0.28, 0.34, -0.30), (0.18, 0.14, 0.14), chrome_spec, rot=(0, -16, 0), emissive=True)
+
+        # 4 orbiting liquid mercury droplets around the puddle rim
+        self._droplets: list[Entity] = []
+        for idx in range(4):
+            ang = idx * (math.tau / 4.0) + 0.4
+            dr = part(
+                (math.cos(ang) * 0.66, 0.14 + (idx % 2) * 0.10, math.sin(ang) * 0.66),
+                (0.14, 0.12, 0.14),
+                chrome_bright,
+                model="sphere",
+            )
+            self._droplets.append(dr)
+
+        # Glowing electric-cyan melted eyes
+        part((-0.18, 0.46, 0.48), (0.15, 0.13, 0.07), eye_cyan, rot=(0, 0, -8), emissive=True)
+        part((-0.21, 0.37, 0.49), (0.055, 0.055, 0.05), eye_drip, emissive=True)
+        part((0.18, 0.47, 0.48), (0.15, 0.13, 0.07), eye_cyan, rot=(0, 0, 10), emissive=True)
+        part((0.21, 0.38, 0.49), (0.055, 0.05, 0.05), eye_drip, emissive=True)
+
+        # Continuous zig-zag mouth line in dark polished steel
+        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.22, 0.50))
+        for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):
+            z_rot = 38 if zi % 2 == 0 else -38
+            part((zx, 0.0, 0.02), (0.115, 0.032, 0.04), mouth_steel, par=self.scoop_lip, rot=(0, 0, z_rot))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.00, 0.03, 1.00),
+            color=color.rgba32(36, 46, 62, 130),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(228, 244, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        b_sc = float(getattr(m, "body_scale", 1.0))
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+        self.shadow.scale = (1.00 * b_sc, 0.03, 1.00 * b_sc)
+
+        if not m.alive:
+            splat = min(1.0, m.death_timer / 0.40)
+            self.body_pivot.scale = (b_sc * (1.0 + 0.45 * splat), b_sc * max(0.18, 1.0 - 0.80 * splat), b_sc * (1.0 + 0.45 * splat))
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Quick liquid-mercury shimmer undulation
+        wobble = math.sin(time_s * 6.8 + self._phase)
+        wobble_z = math.cos(time_s * 6.2 + self._phase)
+        self.body_pivot.scale = (b_sc * (1.0 + 0.15 * wobble), b_sc * (1.0 - 0.13 * wobble), b_sc * (1.0 + 0.13 * wobble_z))
+        self.body_pivot.rotation_z = math.sin(time_s * 4.5 + self._phase) * 5.0
+
+        for idx, dr in enumerate(self._droplets):
+            ang = idx * (math.tau / 4.0) + time_s * 1.45 + self._phase
+            dr.position = (math.cos(ang) * 0.66, 0.14 + 0.08 * math.sin(time_s * 4.0 + idx * 1.4), math.sin(ang) * 0.66)
+
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.scoop_lip.rotation_x = -46.0 * p
+            self.scoop_lip.y = 0.22 + 0.14 * p
+            self.body_pivot.rotation_x = -14.0 * p
+        else:
+            self.scoop_lip.rotation_x = 0.0
+            self.scoop_lip.y = 0.22
+            self.body_pivot.rotation_x = 0.0
+
+        flashing = m.hit_flash_timer > 0.0
+        enraged = m.is_enraged
+        if flashing != self._was_flashing or enraged != self._was_enraged:
+            self._was_flashing = flashing
+            self._was_enraged = enraged
+            for ent, rgb in self._parts:
+                if flashing:
+                    ent.color = color.rgb32(255, 255, 255)
+                elif enraged:
+                    ent.color = color.rgb32(min(255, int(rgb[0] * 1.18 + 30)), int(rgb[1] * 0.72), int(rgb[2] * 0.72))
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 1.18 * b_sc, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = p2d
+                fw = 0.13 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = Vec3(p2d.x - (0.13 - fw) * 0.5, p2d.y, p2d.z)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class CosmicTearVisual:
+    """Larger translucent midnight-indigo Ooze representing a living tear in the fabric of space:
+    suspended glowing stars, pink/cyan nebula specks, a miniature orbiting ringed planet inside,
+    and jagged starlight rift seams around its undulating silhouette.
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.5) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgba, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "cube"):
+            if len(rgba) == 3:
+                col = color.rgb32(*rgba)
+                rgba_t = (rgba[0], rgba[1], rgba[2], 255)
+            else:
+                col = color.rgba32(*rgba)
+                rgba_t = rgba
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model=model,
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=col,
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgba_t))
+            return ent
+
+        # Larger (~1.22x) translucent deep-space membrane layers
+        void_base = (12, 8, 28, 224)
+        neb_outer = (22, 12, 52, 182)
+        neb_mid = (36, 18, 78, 168)
+        neb_crown = (54, 24, 108, 158)
+        rift_glow = (188, 124, 255)
+        star_white = (252, 250, 255)
+        neb_pink = (255, 118, 214)
+        neb_cyan = (96, 232, 255)
+
+        part((0.0, 0.045, 0.0), (1.36, 0.09, 1.32), void_base)
+        part((0.0, 0.24, 0.0), (1.24, 0.30, 1.20), neb_outer)
+        part((0.0, 0.50, 0.0), (1.12, 0.26, 1.08), neb_mid)
+        part((0.0, 0.72, 0.0), (0.98, 0.18, 0.94), neb_crown)
+        part((0.0, 0.85, 0.0), (0.86, 0.08, 0.82), (82, 42, 148, 164))
+
+        # Jagged starlight rift seams tearing along the flanks
+        for rx, ry, rz, rrot in (
+            (-0.62, 0.42, 0.14, (0, 0, 24)),
+            (0.62, 0.48, -0.10, (0, 0, -28)),
+            (0.0, 0.88, -0.18, (18, 25, 0)),
+        ):
+            part((rx, ry, rz), (0.06, 0.34, 0.08), rift_glow, rot=rrot, emissive=True)
+
+        # Miniature ringed planet floating inside the translucent cosmic core!
+        self._planet_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.46, 0.0))
+        part((0.0, 0.0, 0.0), (0.28, 0.28, 0.28), (242, 178, 96), par=self._planet_pivot, model="sphere", emissive=True)
+        part((0.0, 0.0, 0.0), (0.56, 0.035, 0.56), (255, 224, 152), par=self._planet_pivot, rot=(22, 0, 18), emissive=True)
+
+        # 10 tiny glowing suspended stars & pink/cyan nebula specks drifting inside
+        self._stars: list[tuple[Entity, float, float, float]] = []
+        star_pal = (star_white, neb_pink, neb_cyan, star_white, rift_glow)
+        for i in range(10):
+            ang = i * (math.tau / 10.0) + 0.2
+            rad = 0.26 + (i % 3) * 0.12
+            sy = 0.22 + (i % 5) * 0.13
+            sc = 0.055 if i % 2 == 0 else 0.042
+            st = part(
+                (math.cos(ang) * rad, sy, math.sin(ang) * rad),
+                (sc, sc, sc),
+                star_pal[i % len(star_pal)],
+                rot=(20 * i, 35 * i, 15 * i),
+                emissive=True,
+            )
+            self._stars.append((st, ang, rad, sy))
+
+        # Bright star-white melted eyes with violet nebula drips
+        part((-0.22, 0.56, 0.58), (0.17, 0.15, 0.08), star_white, rot=(0, 0, -9), emissive=True)
+        part((-0.26, 0.45, 0.59), (0.065, 0.065, 0.05), neb_cyan, emissive=True)
+        part((0.22, 0.57, 0.58), (0.17, 0.15, 0.08), star_white, rot=(0, 0, 11), emissive=True)
+        part((0.26, 0.46, 0.59), (0.065, 0.06, 0.05), neb_pink, emissive=True)
+
+        # Glowing violet-pink zig-zag mouth line across the front
+        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.27, 0.60))
+        for zi, zx in enumerate((-0.26, -0.156, -0.052, 0.052, 0.156, 0.26)):
+            z_rot = 38 if zi % 2 == 0 else -38
+            part((zx, 0.0, 0.02), (0.135, 0.036, 0.04), rift_glow, par=self.scoop_lip, rot=(0, 0, z_rot), emissive=True)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.22, 0.03, 1.22),
+            color=color.rgba32(18, 10, 36, 150),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(232, 206, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            splat = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.scale = (1.0 + 0.45 * splat, max(0.18, 1.0 - 0.80 * splat), 1.0 + 0.45 * splat)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        wobble = math.sin(time_s * 4.6 + self._phase)
+        wobble_z = math.cos(time_s * 4.2 + self._phase)
+        self.body_pivot.scale = (1.0 + 0.13 * wobble, 1.0 - 0.11 * wobble, 1.0 + 0.12 * wobble_z)
+        self.body_pivot.rotation_z = math.sin(time_s * 3.0 + self._phase) * 4.5
+        self._planet_pivot.rotation_y = time_s * 48.0
+        self._planet_pivot.y = 0.46 + math.sin(time_s * 2.4 + self._phase) * 0.05
+
+        for idx, (st, base_ang, rad, sy) in enumerate(self._stars):
+            ang = base_ang + time_s * (0.45 if idx % 2 == 0 else -0.35)
+            st.position = (math.cos(ang) * rad, sy + 0.03 * math.sin(time_s * 3.1 + idx), math.sin(ang) * rad)
+
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.scoop_lip.rotation_x = -46.0 * p
+            self.scoop_lip.y = 0.27 + 0.15 * p
+            self.body_pivot.rotation_x = -12.0 * p
+        else:
+            self.scoop_lip.rotation_x = 0.0
+            self.scoop_lip.y = 0.27
+            self.body_pivot.rotation_x = 0.0
+
+        flashing = m.hit_flash_timer > 0.0
+        enraged = m.is_enraged
+        if flashing != self._was_flashing or enraged != self._was_enraged:
+            self._was_flashing = flashing
+            self._was_enraged = enraged
+            for ent, rgba in self._parts:
+                if flashing:
+                    ent.color = color.rgba32(236, 206, 255, rgba[3])
+                elif enraged:
+                    ent.color = color.rgba32(min(255, rgba[0] + 75), max(0, rgba[1] - 6), rgba[2], rgba[3])
+                else:
+                    ent.color = color.rgba32(*rgba)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 1.42, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = p2d
+                fw = 0.14 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = Vec3(p2d.x - (0.14 - fw) * 0.5, p2d.y, p2d.z)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class TesseractVisual:
+    """Floating 4D hypercube anomaly: nested counter-rotating geometric wireframe cube frame,
+    translucent glowing starlight core, and blinking retro red/green/amber/cyan LED nodes.
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.outer_pivot = Entity(parent=self.root, position=(0.0, 1.45, 0.0))
+        self.inner_pivot = Entity(parent=self.root, position=(0.0, 1.45, 0.0))
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 2.1 + monster.home_z * 1.7) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        frame_rgb = (176, 194, 218)
+        frame_hi = (224, 238, 255)
+        edge_t = 0.068
+        half = 0.58
+
+        # 12 outer wireframe cube edges
+        edge_specs = []
+        for sx in (-half, half):
+            for sy in (-half, half):
+                edge_specs.append(((sx, sy, 0.0), (edge_t, edge_t, half * 2.0 + edge_t)))
+        for sx in (-half, half):
+            for sz in (-half, half):
+                edge_specs.append(((sx, 0.0, sz), (edge_t, half * 2.0 + edge_t, edge_t)))
+        for sy in (-half, half):
+            for sz in (-half, half):
+                edge_specs.append(((0.0, sy, sz), (half * 2.0 + edge_t, edge_t, edge_t)))
+
+        for pos, sc in edge_specs:
+            ent = Entity(
+                parent=self.outer_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                color=color.rgb32(*frame_rgb),
+                shader=lit_with_shadows_shader,
+            )
+            self._parts.append((ent, frame_rgb))
+
+        # 8 glowing vertex nodes on the outer hypercube frame (vintage Astral LED palette!)
+        led_palette = (
+            (255, 68, 56),
+            (62, 238, 124),
+            (255, 214, 58),
+            (72, 224, 255),
+        )
+        self._leds: list[tuple[Entity, tuple[int, int, int], int]] = []
+        v_idx = 0
+        for sx in (-half, half):
+            for sy in (-half, half):
+                for sz in (-half, half):
+                    lrgb = led_palette[v_idx % len(led_palette)]
+                    led = Entity(
+                        parent=self.outer_pivot,
+                        model="cube",
+                        position=(sx, sy, sz),
+                        scale=(0.14, 0.14, 0.14),
+                        color=color.rgb32(*lrgb),
+                        shader=unlit_shader,
+                        unlit=True,
+                    )
+                    self._leds.append((led, lrgb, v_idx))
+                    v_idx += 1
+
+        # Nested counter-rotating translucent starlight hypercube core + bright inner prism
+        Entity(
+            parent=self.inner_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.0),
+            scale=(0.62, 0.62, 0.62),
+            color=color.rgba32(118, 76, 244, 152),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        Entity(
+            parent=self.inner_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.0),
+            scale=(0.30, 0.30, 0.30),
+            rotation=(45, 45, 0),
+            color=color.rgb32(*frame_hi),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.05, 0.03, 1.05),
+            color=color.rgba32(28, 22, 56, 130),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(198, 232, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            collapse = max(0.05, 1.0 - min(1.0, m.death_timer / 0.45))
+            self.outer_pivot.scale = (collapse, collapse, collapse)
+            self.inner_pivot.scale = (collapse, collapse, collapse)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        bob = math.sin(time_s * 2.4 + self._phase) * 0.14
+        blink_boost = 1.25 if getattr(m, "blink_flash_timer", 0.0) > 0.0 else 1.0
+        self.outer_pivot.position = (0.0, 1.45 + bob, 0.0)
+        self.inner_pivot.position = (0.0, 1.45 + bob, 0.0)
+        self.outer_pivot.scale = (blink_boost, blink_boost, blink_boost)
+        self.inner_pivot.scale = (blink_boost, blink_boost, blink_boost)
+        self.outer_pivot.rotation = (time_s * 24.0, time_s * 38.0, time_s * 16.0)
+        self.inner_pivot.rotation = (-time_s * 46.0, -time_s * 54.0, time_s * 32.0)
+
+        for led, lrgb, idx in self._leds:
+            on = math.sin(time_s * 4.5 + idx * 1.35 + self._phase) > -0.25
+            k = 1.0 if on else 0.35
+            led.color = color.rgb32(int(lrgb[0] * k), int(lrgb[1] * k), int(lrgb[2] * k))
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 2.45 + bob, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = p2d
+                fw = 0.14 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = Vec3(p2d.x - (0.14 - fw) * 0.5, p2d.y, p2d.z)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -6638,8 +7190,11 @@ MONSTER_VISUAL_BUILDERS = {
     "soot_imp": SootImpVisual,
     "seer": SeerVisual,
     "overseer": OverseerVisual,
+    "tesseract": TesseractVisual,
     "ozone": OzoneVisual,
     "ink_blot": InkBlotVisual,
+    "quicksilver": QuicksilverVisual,
+    "cosmic_tear": CosmicTearVisual,
     "badger": BadgerVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,

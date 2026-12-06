@@ -376,7 +376,8 @@ class CombatController:
         engaged_rules = tuple(r for r in self.reaction_rules if r.trigger == "engaged_in_combat")
         any_engaged = False
         active_r2 = 68.0 * 68.0
-        for m in monsters:
+        newly_spawned_monsters: list[Monster] = []
+        for m in list(monsters):
             if m.removed:
                 continue
             if m.alive and m.engaged:
@@ -408,6 +409,62 @@ class CombatController:
             dmg_in = m.update_ai(dt, px, pz, world, player_alive=(self.hp > 0))
             if m.alive:
                 m.tick_restorative_effects(dt)
+            if hasattr(m, "try_split") and m.alive:
+                split_clones = m.try_split(world)
+                if split_clones:
+                    newly_spawned_monsters.extend(split_clones)
+                    events.append(
+                        CombatEvent(
+                            kind="alert",
+                            x=m.x,
+                            y=m.y + 1.2,
+                            z=m.z,
+                            target_name=m.name,
+                            message=f"{m.name} split into two!",
+                        )
+                    )
+            if hasattr(m, "try_cast_haste") and m.alive:
+                haste_casts = m.try_cast_haste(dt, monsters)
+                for sp, ally in haste_casts:
+                    tgt_label = "itself" if ally is m else ally.name
+                    events.append(
+                        CombatEvent(
+                            kind="buff",
+                            x=ally.x,
+                            y=ally.y + 1.8,
+                            z=ally.z,
+                            target_name=ally.name,
+                            message=f"{m.name} cast {sp.name} on {tgt_label}!",
+                        )
+                    )
+            if hasattr(m, "try_cast_nova") and m.alive:
+                nova_casts = m.try_cast_nova(dt, px, py, pz, player_alive=(self.hp > 0))
+                for sp, nova_dmg in nova_casts:
+                    events.append(
+                        CombatEvent(
+                            kind="nova",
+                            damage=nova_dmg,
+                            damage_type=sp.damage_type,
+                            x=m.x,
+                            y=m.y + 0.35,
+                            z=m.z,
+                            target_name=m.name,
+                            message=f"{m.name} erupted with {sp.name}!",
+                        )
+                    )
+                    if nova_dmg > 0:
+                        self._apply_player_damage(
+                            nova_dmg,
+                            f"{m.name}'s Nova",
+                            px,
+                            py,
+                            pz,
+                            monsters,
+                            events,
+                            verb="blasted",
+                            damage_type=sp.damage_type,
+                            player_effects=player_effects,
+                        )
             if hasattr(m, "try_cast_ally_buff") and m.alive:
                 buffed_allies = m.try_cast_ally_buff(dt, monsters)
                 sp_name = getattr(getattr(m, "buff_spell", None), "name", "Adept's Enrage")
@@ -536,6 +593,9 @@ class CombatController:
                     verb="struck",
                     player_effects=player_effects,
                 )
+
+        if newly_spawned_monsters:
+            monsters.extend(newly_spawned_monsters)
 
         alive_bolts: list[MagicProjectile] = []
         for bolt in self.projectiles:

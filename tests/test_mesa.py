@@ -1592,7 +1592,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
 
     def test_astral_realm_space_tomb_and_monsters(self) -> None:
         from assets.combat import CombatController
-        from assets.monsters import Fiend, InkBlot, Ooze, Overseer, Ozone
+        from assets.monsters import CosmicTear, Fiend, InkBlot, Ooze, Overseer, Ozone, Quicksilver, Tesseract
         from core.player_effects import PlayerEffectManager
         from world.overworld_data import ASTRAL_PORTAL_TRIGGER
         from world.tomb_dungeon import TombDungeon
@@ -1614,7 +1614,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(astral.has_compass)
         self.assertEqual(len(astral.all_deposits), 0)
 
-        astral_roster = ("overseer", "ozone", "ink_blot")
+        astral_roster = ("overseer", "tesseract", "ozone", "ink_blot", "quicksilver", "cosmic_tear")
         combat_mobs = [m for rm in astral.rooms for m in rm.monsters if m.species_id != "loot_chest"]
         self.assertGreaterEqual(len(combat_mobs), 10)
         self.assertTrue(all(m.species_id in astral_roster for m in combat_mobs))
@@ -1780,6 +1780,58 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(ov_pil.is_channeling)
         self.assertEqual(ov_pil.channel_slot.uses_remaining, 4)
         self.assertTrue(any("disrupted" in ev.message.lower() for ev in p_evs_break))
+
+        # 4e. Quicksilver (Ooze): splits at <= 50% HP and ONLY THEN casts Apprentice's Haste (3 charges, self & allies)
+        qs = Quicksilver("qs_probe", -2.0, 0.0, seed=14)
+        ally_oz = Ozone("oz_ally_qs", -0.5, 0.0, seed=15)
+        ally_oz.temperament = "passive"
+        qs.engaged = True
+        qs_combat = CombatController(max_hp=30)
+        qs_list = [qs, ally_oz]
+        # Above 50% HP: does not split and does not cast Haste
+        qs_combat.update(0.05, 4.0, 0.0, 0.0, qs_list, entry_world)
+        self.assertFalse(qs.has_split)
+        self.assertEqual(len(qs_list), 2)
+        self.assertFalse(qs.is_hasted)
+        self.assertEqual(qs.haste_slot.uses_remaining, 3)
+        # Drop Quicksilver to <= 50% HP (18 -> 9): splits into 2 and immediately casts Apprentice's Haste on itself!
+        qs.take_damage(9, 4.0, 0.0)
+        qs_evs = qs_combat.update(0.05, 4.0, 0.0, 0.0, qs_list, entry_world)
+        self.assertTrue(qs.has_split)
+        self.assertEqual(len(qs_list), 3)
+        self.assertAlmostEqual(qs.body_scale, 0.72, places=2)
+        self.assertTrue(qs.is_hasted)
+        self.assertEqual(qs.haste_slot.uses_remaining, 2)
+        self.assertTrue(any("split into two" in ev.message.lower() for ev in qs_evs))
+        # Once cooldown expires, Quicksilver hastes a nearby allied monster (its split twin or Ozone)!
+        qs.haste_slot.cooldown_timer = 0.0
+        qs_combat.update(0.05, 4.0, 0.0, 0.0, qs_list, entry_world)
+        self.assertTrue(any(m.is_hasted for m in qs_list if m is not qs))
+        self.assertEqual(qs.haste_slot.uses_remaining, 1)
+
+        # 4f. Cosmic Tear (Ooze): erupts with Archmage's Nova (4 casts, heavy radial Magic damage)
+        ct = CosmicTear("ct_probe", 0.0, 0.0, seed=16)
+        self.assertIsInstance(ct, Ooze)
+        self.assertEqual(ct.nova_spell.id, "archmage_nova")
+        self.assertEqual(ct.nova_slot.max_uses, 4)
+        ct.engaged = True
+        ct_combat = CombatController(max_hp=30)
+        ct_evs = ct_combat.update(0.05, 2.5, 0.0, 0.0, [ct], entry_world)
+        self.assertTrue(any(ev.kind == "nova" for ev in ct_evs))
+        self.assertEqual(ct.nova_slot.uses_remaining, 3)
+        self.assertLess(ct_combat.hp, 30)
+
+        # 4g. Tesseract (Fiend): casts Archmage's Ward: Shadow (3 casts) & Adept's Magic Bolt (6 casts) and Phase-Blinks
+        ts = Tesseract("ts_probe", -3.0, 0.0, seed=17)
+        self.assertIsInstance(ts, Fiend)
+        self.assertEqual(ts.ward_spell.id, "archmage_ward_shadow")
+        self.assertEqual(ts.ward_slot.max_uses, 3)
+        self.assertEqual(ts.spell_slot.attack.id, "adept_magic_bolt")
+        ts.engaged = True
+        ts_combat = CombatController(max_hp=30)
+        ts_combat.update(0.05, 3.0, 0.0, 0.0, [ts], entry_world)
+        self.assertTrue(ts.is_shadow_warded)
+        self.assertEqual(ts.ward_slot.uses_remaining, 2)
 
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)

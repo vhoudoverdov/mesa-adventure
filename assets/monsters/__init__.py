@@ -15,6 +15,7 @@ from assets.monsters.brimstone_imp import BrimstoneImp
 from assets.monsters.brown_bear import BrownBear
 from assets.monsters.butterfly import Butterfly
 from assets.monsters.censer_bearer import CenserBearer
+from assets.monsters.cosmic_tear import CosmicTear
 from assets.monsters.crab import Crab
 from assets.monsters.crownwatch_guard import CrownwatchGuard
 from assets.monsters.dwarven_miner import DwarvenMiner
@@ -37,6 +38,7 @@ from assets.monsters.overseer import Overseer
 from assets.monsters.ozone import Ozone
 from assets.monsters.penguin import Penguin
 from assets.monsters.pirate import Pirate
+from assets.monsters.quicksilver import Quicksilver
 from assets.monsters.red_salamander import RedSalamander
 from assets.monsters.sara import Sara
 from assets.monsters.seer import Seer
@@ -45,6 +47,7 @@ from assets.monsters.snake import Snake
 from assets.monsters.soot_imp import SootImp
 from assets.monsters.squirrel import Squirrel
 from assets.monsters.stoat import Stoat
+from assets.monsters.tesseract import Tesseract
 from assets.monsters.undead_cleric import UndeadCleric
 from assets.monsters.zombie import Zombie
 from assets.monsters.zombie_dwarf import ZombieDwarf
@@ -61,6 +64,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "soot_imp": SootImp,
     "seer": Seer,
     "overseer": Overseer,
+    "tesseract": Tesseract,
     "badger": Badger,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -78,6 +82,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "crownwatch_guard": CrownwatchGuard,
     "ozone": Ozone,
     "ink_blot": InkBlot,
+    "quicksilver": Quicksilver,
+    "cosmic_tear": CosmicTear,
     "penguin": Penguin,
     "butterfly": Butterfly,
     "squirrel": Squirrel,
@@ -136,6 +142,7 @@ __all__ = [
     "SootImp",
     "Seer",
     "Overseer",
+    "Tesseract",
     "Badger",
     "Bear",
     "BrownBear",
@@ -154,6 +161,8 @@ __all__ = [
     "CrownwatchGuard",
     "Ozone",
     "InkBlot",
+    "Quicksilver",
+    "CosmicTear",
     "Penguin",
     "Butterfly",
     "Squirrel",
