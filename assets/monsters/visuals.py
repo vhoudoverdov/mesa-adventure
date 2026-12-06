@@ -7508,6 +7508,86 @@ class GhostVisual:
             _set_enabled(self.label_text, False)
 
 
+class ChurchMouseVisual:
+    """Ultra-lightweight blocky Church Mouse critter in brown, black, white, or tan/beige coats."""
+
+    _COAT_PALETTES = {
+        "brown": ((124, 86, 56), (98, 66, 42)),
+        "black": ((34, 34, 40), (22, 22, 28)),
+        "white": ((238, 236, 232), (212, 208, 202)),
+        "tan": ((198, 174, 134), (170, 146, 108)),
+    }
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._phase: float = (monster.home_x * 3.1 + monster.home_z * 2.7) % 6.28
+
+        coat_key = str(getattr(monster, "coat_variant", "brown"))
+        body_rgb, dark_rgb = self._COAT_PALETTES.get(coat_key, self._COAT_PALETTES["brown"])
+        pink_ear = (224, 162, 168)
+        tail_rgb = (196, 152, 158)
+        eye_rgb = (18, 16, 20)
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0)):
+            return Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+
+        # Compact rounded mouse torso & tapered snout (only 9 total parts for low draw cost!)
+        part((0.0, 0.075, -0.02), (0.14, 0.11, 0.22), body_rgb)
+        part((0.0, 0.085, 0.12), (0.10, 0.085, 0.11), body_rgb)
+        part((0.0, 0.072, 0.185), (0.045, 0.04, 0.04), pink_ear)
+        # Perky round mouse ears
+        part((-0.062, 0.145, 0.085), (0.06, 0.06, 0.028), dark_rgb, rot=(0, 14, 10))
+        part((0.062, 0.145, 0.085), (0.06, 0.06, 0.028), dark_rgb, rot=(0, -14, -10))
+        # Tiny dark bead eyes
+        part((-0.052, 0.102, 0.145), (0.022, 0.022, 0.022), eye_rgb)
+        part((0.052, 0.102, 0.145), (0.022, 0.022, 0.022), eye_rgb)
+        # Slender trailing tail
+        self.tail = part((0.0, 0.055, -0.22), (0.026, 0.024, 0.24), tail_rgb, rot=(8, 0, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.22, 0.015, 0.28),
+            color=color.rgba32(14, 12, 16, 95),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.02, monster.z),
+        )
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            return
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.02, m.z)
+        if not m.alive:
+            self.body_pivot.rotation_z = 90.0
+            self.body_pivot.y = -0.02
+            return
+        skitter = math.sin(m.walk_phase * 2.2) * m.speed_ratio
+        self.body_pivot.y = abs(skitter) * 0.022
+        self.tail.rotation_y = math.sin(time_s * 9.0 + self._phase) * (20.0 if m.speed_ratio > 0.15 else 6.0)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -7553,6 +7633,7 @@ MONSTER_VISUAL_BUILDERS = {
     "firefly": FireflyVisual,
     "snake": SnakeVisual,
     "sara": SaraVisual,
+    "church_mouse": ChurchMouseVisual,
     "loot_chest": LootChestVisual,
 }
 
