@@ -63,6 +63,29 @@ class MagicProjectile:
     alive: bool = True
 
 
+@dataclass
+class GroundHazard:
+    """Persistent ground zone spawned by a ground-hazard spell (e.g. Adept's Void)."""
+
+    hazard_id: str
+    spell_id: str
+    owner_id: str
+    owner_name: str
+    x: float
+    y: float
+    z: float
+    radius: float = 2.4
+    damage: int = 2
+    damage_type: str = "shadow"
+    tick_interval: float = 1.0
+    age: float = 0.0
+    max_age: float = 10.0
+    alive: bool = True
+    player_tick_timer: float = 0.0
+    color_rgb: tuple[int, int, int] = (14, 10, 22)
+    core_rgb: tuple[int, int, int] = (106, 54, 178)
+
+
 class MagicAttack(ABC):
     """Abstract base class for magical attacks (distinct from physical `Weapon`s, with usage limits)."""
 
@@ -1455,11 +1478,145 @@ class AdeptSlow(MagicAttack):
         return []
 
 
+class AdeptVoid(MagicAttack):
+    """Adept-rank ground hazard cast by Ink Blots, tearing open a nebulous black-hole void on the floor."""
+
+    @property
+    def id(self) -> str:
+        return "adept_void"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Void"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def school(self) -> str:
+        return "hazard"
+
+    @property
+    def effect_type(self) -> str:
+        return "damage"
+
+    @property
+    def target_type(self) -> str:
+        return "enemy"
+
+    @property
+    def damage_type(self) -> str:
+        return "shadow"
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 2
+
+    @property
+    def cast_range(self) -> float:
+        return 11.5
+
+    @property
+    def cooldown(self) -> float:
+        return 7.5
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def zone_radius(self) -> float:
+        return 2.4
+
+    @property
+    def tick_interval(self) -> float:
+        return 1.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 10.0
+
+    @property
+    def max_uses(self) -> int:
+        return 5
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def aura_style(self) -> str:
+        return "void_maw"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (12, 8, 18)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (118, 58, 196)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("ink_blot",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Tears open a nebulous expanse of pitch-black void on the ground for 10 seconds. "
+            "Explorers standing in or stepping into the gaping maw suffer 2 Shadow damage every second; "
+            "enemies are unaffected."
+        )
+
+    def spawn_hazard(
+        self,
+        owner_id: str,
+        owner_name: str,
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> GroundHazard:
+        tx, ty, tz = target
+        return GroundHazard(
+            hazard_id=f"{owner_id}_{self.id}_{seq}",
+            spell_id=self.id,
+            owner_id=owner_id,
+            owner_name=owner_name,
+            x=tx,
+            y=ty,
+            z=tz,
+            radius=self.zone_radius,
+            damage=self.roll_damage(rng=rng),
+            damage_type=self.damage_type,
+            tick_interval=self.tick_interval,
+            max_age=self.buff_duration,
+            color_rgb=self.color_rgb,
+            core_rgb=self.core_rgb,
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
     "adept_bolt": AdeptBolt(),
+    "adept_void": AdeptVoid(),
     "adept_enrage": AdeptEnrage(),
     "adept_slow": AdeptSlow(),
     "adept_fervor": AdeptFervor(),

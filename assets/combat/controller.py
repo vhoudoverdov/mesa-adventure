@@ -5,7 +5,7 @@ import math
 import random
 from dataclasses import dataclass
 
-from assets.magic import MagicProjectile
+from assets.magic import GroundHazard, MagicProjectile
 from assets.monsters import Monster
 from assets.weapons import ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
@@ -48,6 +48,7 @@ class CombatController:
         self.out_of_combat_timer: float = 0.0
         self.total_defeated: int = 0
         self.projectiles: list[MagicProjectile] = []
+        self.hazards: list[GroundHazard] = []
         self.coin_drops: list[CoinDrop] = []
         self._coin_seq: int = 0
         self.weapon_drawn: bool = True
@@ -64,6 +65,7 @@ class CombatController:
         self.swing_timer = 0.0
         self.cooldown_timer = 0.0
         self.projectiles.clear()
+        self.hazards.clear()
         if monsters is not None:
             for om in monsters:
                 om.engaged = False
@@ -75,6 +77,7 @@ class CombatController:
 
     def clear_projectiles(self, currency: Currency | None = None) -> None:
         self.projectiles.clear()
+        self.hazards.clear()
         if currency is not None:
             for c in self.coin_drops:
                 if c.alive and c.amount_copper > 0:
@@ -242,9 +245,28 @@ class CombatController:
         events: list[CombatEvent],
         verb: str = "struck",
         damage_type: str = "physical",
+        player_effects=None,
     ) -> None:
         if dmg_in <= 0 or self.hurt_grace_timer > 0.0:
             return
+        ward_name = ""
+        if player_effects is not None and hasattr(player_effects, "mitigate_damage"):
+            dmg_in, ward_name = player_effects.mitigate_damage(dmg_in, damage_type)
+            if dmg_in <= 0:
+                self.hurt_grace_timer = 0.45
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        damage=0,
+                        damage_type=damage_type,
+                        x=px,
+                        y=py + 1.5,
+                        z=pz,
+                        target_name=attacker_name,
+                        message=f"{ward_name} absorbed {attacker_name}'s {damage_type} damage!",
+                    )
+                )
+                return
         self.hurt_grace_timer = 0.65
         self.out_of_combat_timer = 0.0
         self.hp = max(0, self.hp - dmg_in)
@@ -254,6 +276,7 @@ class CombatController:
             self.ko_attacker_name = attacker_name
             self.ko_summary = f"Knocked out by {attacker_name} (-{dmg_in} HP)"
             self.projectiles.clear()
+            self.hazards.clear()
             for om in monsters:
                 om.engaged = False
             events.append(
@@ -269,6 +292,7 @@ class CombatController:
                 )
             )
         else:
+            ward_note = f" [{ward_name}]" if ward_name else ""
             events.append(
                 CombatEvent(
                     kind="player_hurt",
@@ -278,7 +302,7 @@ class CombatController:
                     y=py + 1.5,
                     z=pz,
                     target_name=attacker_name,
-                    message=f"{attacker_name} {verb} you for -{dmg_in} HP ({self.hp}/{self.max_hp})",
+                    message=f"{attacker_name} {verb} you for -{dmg_in} HP{ward_note} ({self.hp}/{self.max_hp})",
                 )
             )
 
@@ -418,11 +442,37 @@ class CombatController:
                             message=msg,
                         )
                     )
+            if hasattr(m, "try_cast_ground_hazard") and m.alive:
+                gy_p, _ = world.sample_ground(px, pz)
+                new_hazards = m.try_cast_ground_hazard(dt, px, gy_p, pz, player_alive=(self.hp > 0))
+                for hz in new_hazards:
+                    self.hazards.append(hz)
+                    events.append(
+                        CombatEvent(
+                            kind="hazard",
+                            damage_type=hz.damage_type,
+                            x=hz.x,
+                            y=hz.y + 0.1,
+                            z=hz.z,
+                            target_name=m.name,
+                            message=f"{m.name} tore open Adept's Void beneath you!",
+                        )
+                    )
             new_bolts = m.pop_projectiles()
             if new_bolts:
                 self.projectiles.extend(new_bolts)
             if dmg_in > 0:
-                self._apply_player_damage(dmg_in, m.name, px, py, pz, monsters, events, verb="struck")
+                self._apply_player_damage(
+                    dmg_in,
+                    m.name,
+                    px,
+                    py,
+                    pz,
+                    monsters,
+                    events,
+                    verb="struck",
+                    player_effects=player_effects,
+                )
 
         alive_bolts: list[MagicProjectile] = []
         for bolt in self.projectiles:
@@ -454,11 +504,47 @@ class CombatController:
                     events,
                     verb="blasted",
                     damage_type=bolt.damage_type,
+                    player_effects=player_effects,
                 )
                 continue
 
             alive_bolts.append(bolt)
         self.projectiles = alive_bolts
+
+        # Update persistent ground hazards (player-only; enemies are unaffected)
+        alive_hazards: list[GroundHazard] = []
+        for hz in self.hazards:
+            if not hz.alive:
+                continue
+            hz.age += dt
+            if hz.age >= hz.max_age:
+                hz.alive = False
+                continue
+            in_zone = (
+                math.hypot(px - hz.x, pz - hz.z) <= (hz.radius + 0.25)
+                and abs(py - hz.y) <= 1.6
+            )
+            if in_zone:
+                if hz.player_tick_timer > 0.0:
+                    hz.player_tick_timer = max(0.0, hz.player_tick_timer - dt)
+                if hz.player_tick_timer <= 0.0 and self.hurt_grace_timer <= 0.0 and not self.is_ko:
+                    hz.player_tick_timer = hz.tick_interval
+                    self._apply_player_damage(
+                        hz.damage,
+                        f"{hz.owner_name}'s Void",
+                        px,
+                        py,
+                        pz,
+                        monsters,
+                        events,
+                        verb="seared",
+                        damage_type=hz.damage_type,
+                        player_effects=player_effects,
+                    )
+            else:
+                hz.player_tick_timer = 0.0
+            alive_hazards.append(hz)
+        self.hazards = alive_hazards
 
         # Update playful bouncing currency drops & magnetically auto-pickup into player pouch
         alive_coins: list[CoinDrop] = []

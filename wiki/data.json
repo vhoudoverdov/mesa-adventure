@@ -1,11 +1,11 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-06T18:38:45Z",
+  "generated_at": "2026-12-06T18:59:20Z",
   "summary": {
     "total_monsters": 40,
     "total_biomes": 13,
     "total_professions": 74,
-    "total_spells": 18,
+    "total_spells": 19,
     "families": {
       "undead": 7,
       "fiend": 4,
@@ -26306,13 +26306,13 @@
       "name": "Ink Blot",
       "class_name": "InkBlot",
       "family": "ooze",
-      "description": "Jet-black gelatinous Ooze with stark white melted eyes that slides slowly across metallic decks.\nAttacks by scooping upward with a dark inky maw; spellcasting reserved for a future update.",
+      "description": "Jet-black gelatinous Ooze with stark white melted eyes that slides slowly across metallic decks.\nAttacks by scooping upward with a dark inky maw and tears open nebulous black-hole void zones\n(`Adept's Void`, 5 casts) beneath slowed or stationary explorers.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
         "indoor_allowed": true,
         "aquatic": false,
-        "can_cast_magic": false,
+        "can_cast_magic": true,
         "native_biomes": [
           "hollow"
         ]
@@ -82447,6 +82447,9 @@
         "buff_duration": 0.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": false,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 12.5,
         "cooldown": 1.95,
         "projectile_speed": 9.5,
@@ -83822,6 +83825,9 @@
         "buff_duration": 0.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": false,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 1.85,
         "projectile_speed": 11.2,
@@ -85504,6 +85510,9 @@
         "buff_duration": 0.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": false,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.5,
         "cooldown": 2.35,
         "projectile_speed": 19.0,
@@ -86482,6 +86491,990 @@
       }
     },
     {
+      "id": "adept_void",
+      "name": "Adept's Void",
+      "rank": "adept",
+      "rank_label": "Adept",
+      "rank_tier": 2,
+      "school": "hazard",
+      "effect_type": "damage",
+      "target_type": "enemy",
+      "target_label": "Hostile Target",
+      "description": "Tears open a nebulous expanse of pitch-black void on the ground for 10 seconds. Explorers standing in or stepping into the gaping maw suffer 2 Shadow damage every second; enemies are unaffected.",
+      "casters": [
+        {
+          "id": "ink_blot",
+          "name": "Ink Blot"
+        }
+      ],
+      "targets": [],
+      "showcase_caster": "Ink Blot",
+      "showcase_badge": "Cast by Ink Blot",
+      "stats": {
+        "damage_min": 2,
+        "damage_max": 2,
+        "healing_min": 0,
+        "healing_max": 0,
+        "regen_tick_hp": 0,
+        "regen_tick_interval": 0.0,
+        "damage_bonus": 0,
+        "speed_multiplier": 1.0,
+        "buff_duration": 10.0,
+        "cast_fx_duration": 1.6,
+        "persistent_fx": false,
+        "zone_radius": 2.4,
+        "tick_interval": 1.0,
+        "damage_type": "shadow",
+        "cast_range": 11.5,
+        "cooldown": 7.5,
+        "projectile_speed": 0.0,
+        "max_uses": 5,
+        "recharge_seconds": 0.0
+      },
+      "palette": [
+        {
+          "name": "Jet Black",
+          "enum": "JET_BLACK",
+          "rgb": [
+            12,
+            8,
+            18
+          ]
+        },
+        {
+          "name": "Amethyst Dusk",
+          "enum": "AMETHYST_DUSK",
+          "rgb": [
+            118,
+            58,
+            196
+          ]
+        }
+      ],
+      "part_count": 34,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "ch": [
+              {
+                "p": [
+                  0.0,
+                  0.035,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.1,
+                  0.07,
+                  1.06
+                ],
+                "m": "cube",
+                "c": [
+                  0.0314,
+                  0.0314,
+                  0.0471,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.08,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.02,
+                  0.05,
+                  0.98
+                ],
+                "m": "cube",
+                "c": [
+                  0.0549,
+                  0.0549,
+                  0.0784,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.2,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.98,
+                  0.22,
+                  0.94
+                ],
+                "m": "cube",
+                "c": [
+                  0.0549,
+                  0.0549,
+                  0.0784,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.4,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.9,
+                  0.2,
+                  0.86
+                ],
+                "m": "cube",
+                "c": [
+                  0.0863,
+                  0.0863,
+                  0.1176,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.56,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.82,
+                  0.14,
+                  0.78
+                ],
+                "m": "cube",
+                "c": [
+                  0.0549,
+                  0.0549,
+                  0.0784,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.65,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.76,
+                  0.07,
+                  0.72
+                ],
+                "m": "cube",
+                "c": [
+                  0.1333,
+                  0.1333,
+                  0.1804,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  -0.17,
+                  0.44,
+                  0.46
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  -8.0
+                ],
+                "s": [
+                  0.14,
+                  0.13,
+                  0.07
+                ],
+                "m": "cube",
+                "c": [
+                  0.9725,
+                  0.9804,
+                  1.0,
+                  1.0
+                ],
+                "u": true
+              },
+              {
+                "p": [
+                  -0.2,
+                  0.35,
+                  0.47
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.055,
+                  0.055,
+                  0.05
+                ],
+                "m": "cube",
+                "c": [
+                  0.8314,
+                  0.8549,
+                  0.8941,
+                  1.0
+                ],
+                "u": true
+              },
+              {
+                "p": [
+                  0.17,
+                  0.45,
+                  0.46
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  10.0
+                ],
+                "s": [
+                  0.14,
+                  0.13,
+                  0.07
+                ],
+                "m": "cube",
+                "c": [
+                  0.9725,
+                  0.9804,
+                  1.0,
+                  1.0
+                ],
+                "u": true
+              },
+              {
+                "p": [
+                  0.2,
+                  0.36,
+                  0.47
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.055,
+                  0.05,
+                  0.05
+                ],
+                "m": "cube",
+                "c": [
+                  0.8314,
+                  0.8549,
+                  0.8941,
+                  1.0
+                ],
+                "u": true
+              },
+              {
+                "p": [
+                  0.0,
+                  0.21,
+                  0.48
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "ch": [
+                  {
+                    "p": [
+                      -0.22,
+                      0.0,
+                      0.02
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      38.0
+                    ],
+                    "s": [
+                      0.115,
+                      0.032,
+                      0.04
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8314,
+                      0.8549,
+                      0.8941,
+                      1.0
+                    ],
+                    "u": true
+                  },
+                  {
+                    "p": [
+                      -0.132,
+                      0.0,
+                      0.02
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      -38.0
+                    ],
+                    "s": [
+                      0.115,
+                      0.032,
+                      0.04
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8314,
+                      0.8549,
+                      0.8941,
+                      1.0
+                    ],
+                    "u": true
+                  },
+                  {
+                    "p": [
+                      -0.044,
+                      0.0,
+                      0.02
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      38.0
+                    ],
+                    "s": [
+                      0.115,
+                      0.032,
+                      0.04
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8314,
+                      0.8549,
+                      0.8941,
+                      1.0
+                    ],
+                    "u": true
+                  },
+                  {
+                    "p": [
+                      0.044,
+                      0.0,
+                      0.02
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      -38.0
+                    ],
+                    "s": [
+                      0.115,
+                      0.032,
+                      0.04
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8314,
+                      0.8549,
+                      0.8941,
+                      1.0
+                    ],
+                    "u": true
+                  },
+                  {
+                    "p": [
+                      0.132,
+                      0.0,
+                      0.02
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      38.0
+                    ],
+                    "s": [
+                      0.115,
+                      0.032,
+                      0.04
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8314,
+                      0.8549,
+                      0.8941,
+                      1.0
+                    ],
+                    "u": true
+                  },
+                  {
+                    "p": [
+                      0.22,
+                      0.0,
+                      0.02
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      -38.0
+                    ],
+                    "s": [
+                      0.115,
+                      0.032,
+                      0.04
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8314,
+                      0.8549,
+                      0.8941,
+                      1.0
+                    ],
+                    "u": true
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.01,
+              1.55
+            ],
+            "r": [
+              0,
+              0,
+              0
+            ],
+            "s": [
+              1,
+              1,
+              1
+            ],
+            "fx": "void_maw",
+            "ch": [
+              {
+                "m": "cube",
+                "p": [
+                  0.0,
+                  0.012,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  0,
+                  0
+                ],
+                "s": [
+                  1.5869999999999997,
+                  0.02,
+                  1.5869999999999997
+                ],
+                "c": [
+                  0.012,
+                  0.008,
+                  0.024,
+                  0.98
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.0,
+                  0.016,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  30,
+                  0
+                ],
+                "s": [
+                  1.518,
+                  0.02,
+                  1.518
+                ],
+                "c": [
+                  0.016,
+                  0.01,
+                  0.032,
+                  0.97
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.0,
+                  0.02,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  60,
+                  0
+                ],
+                "s": [
+                  1.426,
+                  0.02,
+                  1.426
+                ],
+                "c": [
+                  0.024,
+                  0.014,
+                  0.048,
+                  0.95
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.0,
+                  0.026,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  18,
+                  0
+                ],
+                "s": [
+                  1.012,
+                  0.016,
+                  1.012
+                ],
+                "c": [
+                  0.045,
+                  0.02,
+                  0.085,
+                  0.92
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.897,
+                  0.034,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  25.0,
+                  0
+                ],
+                "s": [
+                  0.414,
+                  0.032,
+                  0.323
+                ],
+                "c": [
+                  0.065,
+                  0.032,
+                  0.115,
+                  0.82
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.764,
+                  0.034,
+                  0.764
+                ],
+                "r": [
+                  0,
+                  70.0,
+                  0
+                ],
+                "s": [
+                  0.299,
+                  0.032,
+                  0.233
+                ],
+                "c": [
+                  0.18,
+                  0.065,
+                  0.31,
+                  0.72
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.0,
+                  0.034,
+                  0.897
+                ],
+                "r": [
+                  0,
+                  115.0,
+                  0
+                ],
+                "s": [
+                  0.414,
+                  0.032,
+                  0.323
+                ],
+                "c": [
+                  0.065,
+                  0.032,
+                  0.115,
+                  0.82
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.764,
+                  0.034,
+                  0.764
+                ],
+                "r": [
+                  0,
+                  160.0,
+                  0
+                ],
+                "s": [
+                  0.299,
+                  0.032,
+                  0.233
+                ],
+                "c": [
+                  0.18,
+                  0.065,
+                  0.31,
+                  0.72
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.897,
+                  0.034,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  205.0,
+                  0
+                ],
+                "s": [
+                  0.414,
+                  0.032,
+                  0.323
+                ],
+                "c": [
+                  0.065,
+                  0.032,
+                  0.115,
+                  0.82
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.764,
+                  0.034,
+                  -0.764
+                ],
+                "r": [
+                  0,
+                  250.0,
+                  0
+                ],
+                "s": [
+                  0.299,
+                  0.032,
+                  0.233
+                ],
+                "c": [
+                  0.18,
+                  0.065,
+                  0.31,
+                  0.72
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.0,
+                  0.034,
+                  -0.897
+                ],
+                "r": [
+                  0,
+                  295.0,
+                  0
+                ],
+                "s": [
+                  0.414,
+                  0.032,
+                  0.323
+                ],
+                "c": [
+                  0.065,
+                  0.032,
+                  0.115,
+                  0.82
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.764,
+                  0.034,
+                  -0.764
+                ],
+                "r": [
+                  0,
+                  340.0,
+                  0
+                ],
+                "s": [
+                  0.299,
+                  0.032,
+                  0.233
+                ],
+                "c": [
+                  0.18,
+                  0.065,
+                  0.31,
+                  0.72
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.517,
+                  0.1,
+                  0.0
+                ],
+                "r": [
+                  25,
+                  0.0,
+                  35
+                ],
+                "s": [
+                  0.11,
+                  0.11,
+                  0.11
+                ],
+                "c": [
+                  0.4627450980392157,
+                  0.22745098039215686,
+                  0.7686274509803922,
+                  0.9
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.385,
+                  0.16,
+                  0.667
+                ],
+                "r": [
+                  25,
+                  40.0,
+                  35
+                ],
+                "s": [
+                  0.11,
+                  0.11,
+                  0.11
+                ],
+                "c": [
+                  0.34,
+                  0.14,
+                  0.58,
+                  0.84
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.512,
+                  0.22,
+                  0.886
+                ],
+                "r": [
+                  25,
+                  80.0,
+                  35
+                ],
+                "s": [
+                  0.11,
+                  0.11,
+                  0.11
+                ],
+                "c": [
+                  0.4627450980392157,
+                  0.22745098039215686,
+                  0.7686274509803922,
+                  0.9
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.517,
+                  0.1,
+                  0.0
+                ],
+                "r": [
+                  25,
+                  120.0,
+                  35
+                ],
+                "s": [
+                  0.11,
+                  0.11,
+                  0.11
+                ],
+                "c": [
+                  0.34,
+                  0.14,
+                  0.58,
+                  0.84
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.385,
+                  0.16,
+                  -0.667
+                ],
+                "r": [
+                  25,
+                  160.0,
+                  35
+                ],
+                "s": [
+                  0.11,
+                  0.11,
+                  0.11
+                ],
+                "c": [
+                  0.4627450980392157,
+                  0.22745098039215686,
+                  0.7686274509803922,
+                  0.9
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.512,
+                  0.22,
+                  -0.886
+                ],
+                "r": [
+                  25,
+                  200.0,
+                  35
+                ],
+                "s": [
+                  0.11,
+                  0.11,
+                  0.11
+                ],
+                "c": [
+                  0.34,
+                  0.14,
+                  0.58,
+                  0.84
+                ],
+                "u": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "adept_enrage",
       "name": "Adept's Enrage",
       "rank": "adept",
@@ -86518,6 +87511,9 @@
         "buff_duration": 9.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": false,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 16.0,
         "cooldown": 7.5,
         "projectile_speed": 0.0,
@@ -88131,6 +89127,9 @@
         "buff_duration": 5.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 11.5,
         "cooldown": 6.5,
         "projectile_speed": 9.5,
@@ -89473,6 +90472,9 @@
         "buff_duration": 60.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 16.0,
         "cooldown": 7.0,
         "projectile_speed": 0.0,
@@ -90429,6 +91431,9 @@
         "buff_duration": 0.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": false,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 6.0,
         "projectile_speed": 0.0,
@@ -91968,6 +92973,9 @@
         "buff_duration": 600.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 12.0,
         "projectile_speed": 0.0,
@@ -93507,6 +94515,9 @@
         "buff_duration": 120.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 10.0,
         "projectile_speed": 0.0,
@@ -95046,6 +96057,9 @@
         "buff_duration": 300.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -95933,6 +96947,9 @@
         "buff_duration": 600.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -96866,6 +97883,9 @@
         "buff_duration": 900.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -97845,6 +98865,9 @@
         "buff_duration": 300.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -98732,6 +99755,9 @@
         "buff_duration": 600.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -99665,6 +100691,9 @@
         "buff_duration": 900.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -100644,6 +101673,9 @@
         "buff_duration": 300.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -101536,6 +102568,9 @@
         "buff_duration": 600.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,
@@ -102469,6 +103504,9 @@
         "buff_duration": 900.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
         "cast_range": 14.0,
         "cooldown": 8.0,
         "projectile_speed": 0.0,

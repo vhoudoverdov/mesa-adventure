@@ -8,7 +8,7 @@ from ursina import Entity, Text, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.combat.controller import CombatController, CombatEvent
-from assets.magic import MagicProjectile
+from assets.magic import GroundHazard, MagicProjectile
 from assets.monsters import Monster
 from assets.monsters.visuals import (
     MONSTER_VISUAL_BUILDERS,
@@ -174,6 +174,119 @@ class _BoltFlashVisual:
         return True
 
 
+class _VoidHazardVisual:
+    """Nebulous pitch-black gaping maw / black-hole void expanse on the ground (Adept's Void)."""
+
+    def __init__(self, hazard: GroundHazard, world_root: Entity) -> None:
+        self.root = Entity(parent=world_root, position=(hazard.x, hazard.y + 0.02, hazard.z))
+        r = max(0.8, float(hazard.radius))
+        self.radius = r
+
+        # 3 overlapped pitch-black unlit flat slabs forming a jagged 12-point light-eating void hole
+        self._core_slabs: list[Entity] = []
+        for idx, (ang, sc_mult, y_off) in enumerate(((0.0, 1.38, 0.004), (30.0, 1.32, 0.008), (60.0, 1.24, 0.012))):
+            self._core_slabs.append(
+                Entity(
+                    parent=self.root,
+                    model="cube",
+                    position=(0.0, y_off, 0.0),
+                    scale=(r * sc_mult, 0.016, r * sc_mult),
+                    rotation=(0.0, ang, 0.0),
+                    color=color.rgba32(3, 2, 6, 250),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+            )
+
+        # Inner counter-rotating abyssal funnel rim for sunken black-hole depth
+        self._inner_ring = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.018, 0.0),
+            scale=(r * 0.92, 0.012, r * 0.92),
+            rotation=(0.0, 18.0, 0.0),
+            color=color.rgba32(10, 5, 18, 242),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # 10 ragged nebulous shadow wisps breathing around the jagged perimeter
+        self._wisps: list[tuple[Entity, float, float, float]] = []
+        for i in range(10):
+            ang = i * (math.tau / 10.0)
+            dist = r * (0.76 + (i % 3) * 0.14)
+            w_sc = r * (0.34 if i % 2 == 0 else 0.25)
+            col = color.rgba32(16, 8, 28, 196) if i % 2 == 0 else color.rgba32(44, 16, 78, 168)
+            ent = Entity(
+                parent=self.root,
+                model="cube",
+                position=(math.cos(ang) * dist, 0.028 + (i % 2) * 0.012, math.sin(ang) * dist),
+                scale=(w_sc, 0.028, w_sc * 0.78),
+                rotation=(0.0, math.degrees(ang) + 25.0, 0.0),
+                color=col,
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._wisps.append((ent, ang, dist, w_sc))
+
+        # 6 eerie violet accretion motes spiraling inward and sinking into the gaping center
+        self._motes: list[tuple[Entity, float]] = []
+        for i in range(6):
+            phase = i / 6.0
+            m_col = color.rgba32(142, 76, 224, 210) if i % 2 == 0 else color.rgba32(82, 34, 146, 190)
+            ent = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.12, 0.0),
+                scale=(0.14, 0.14, 0.14),
+                color=m_col,
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._motes.append((ent, phase))
+
+    def sync(self, hazard: GroundHazard, time_s: float) -> None:
+        self.root.position = (hazard.x, hazard.y + 0.02, hazard.z)
+        # Smooth spawn-in and collapse-out envelope
+        if hazard.age < 0.35:
+            env = 0.15 + 0.85 * (hazard.age / 0.35)
+        elif hazard.age > (hazard.max_age - 0.65):
+            rem = max(0.0, hazard.max_age - hazard.age)
+            env = max(0.05, rem / 0.65)
+        else:
+            env = 1.0 + 0.04 * math.sin(time_s * 2.8)
+        self.root.scale = (env, 1.0, env)
+
+        # Slowly swirl the pitch-black chasm layers in opposing directions
+        for idx, slab in enumerate(self._core_slabs):
+            spd = 14.0 if idx % 2 == 0 else -11.0
+            slab.rotation_y = idx * 30.0 + time_s * spd
+        self._inner_ring.rotation_y = -time_s * 24.0
+
+        # Nebulous outer tendrils breathe in and out organically
+        for idx, (wisp, base_ang, base_dist, base_sc) in enumerate(self._wisps):
+            ang = base_ang + time_s * (0.28 if idx % 2 == 0 else -0.22)
+            pulse = 1.0 + 0.14 * math.sin(time_s * 2.3 + idx * 1.1)
+            d = base_dist * (0.94 + 0.09 * math.sin(time_s * 1.8 + idx * 0.9))
+            wisp.position = (math.cos(ang) * d, 0.028 + 0.018 * math.sin(time_s * 2.6 + idx), math.sin(ang) * d)
+            wisp.rotation_y = math.degrees(ang) + time_s * 18.0
+            wisp.scale = (base_sc * pulse, 0.032, base_sc * 0.78 * pulse)
+
+        # Accretion motes spiral inward toward the black center and sink into the void
+        for idx, (mote, phase) in enumerate(self._motes):
+            p = (time_s * 0.42 + phase) % 1.0
+            ang = phase * math.tau + time_s * 1.45 + p * 2.6
+            rad = self.radius * (1.02 - 0.94 * p)
+            my = 0.24 * (1.0 - p) + 0.02
+            ms = 0.15 * (1.0 - 0.55 * p)
+            mote.position = (math.cos(ang) * rad, my, math.sin(ang) * rad)
+            mote.scale = (ms, ms, ms)
+            mote.rotation = (time_s * 90.0, time_s * 130.0, idx * 35.0)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+
 
 @dataclass
 class _DamagePopup:
@@ -317,6 +430,7 @@ class CombatVisualManager:
         self._ward_ring_auras: dict[str, list[Entity]] = {}
         self._fervor_cross_auras: dict[str, Entity] = {}
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
+        self._hazard_visuals: dict[str, _VoidHazardVisual] = {}
         self._coin_visuals: dict[str, _CoinDropVisual] = {}
         self._popups: list[_DamagePopup] = []
 
@@ -357,6 +471,9 @@ class CombatVisualManager:
         for bvis in self._bolt_visuals.values():
             bvis.destroy_all()
         self._bolt_visuals.clear()
+        for hvis in self._hazard_visuals.values():
+            hvis.destroy_all()
+        self._hazard_visuals.clear()
         for cvis in self._coin_visuals.values():
             cvis.destroy_all()
         self._coin_visuals.clear()
@@ -580,6 +697,16 @@ class CombatVisualManager:
             self._bolt_visuals[bid].sync(bolt, time_s)
         if self._bolt_flashes:
             self._bolt_flashes = [f for f in self._bolt_flashes if f.update(dt)]
+
+        # 1b-ii. Sync active ground hazards (e.g. Ink Blot's Adept's Void)
+        active_hazards = {h.hazard_id: h for h in getattr(combat, "hazards", ()) if h.alive}
+        stale_hazards = [hid for hid in self._hazard_visuals if hid not in active_hazards]
+        for hid in stale_hazards:
+            self._hazard_visuals.pop(hid).destroy_all()
+        for hid, hz in active_hazards.items():
+            if hid not in self._hazard_visuals:
+                self._hazard_visuals[hid] = _VoidHazardVisual(hz, self.world_root)
+            self._hazard_visuals[hid].sync(hz, time_s)
 
         # 1c. Sync active bouncing currency drops
         active_coins = {c.drop_id: c for c in combat.coin_drops if c.alive}

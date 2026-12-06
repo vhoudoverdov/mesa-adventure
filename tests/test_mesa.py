@@ -1651,7 +1651,11 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(ib.family, "ooze")
         self.assertLess(oz.move_speed, 2.0)
         self.assertLess(ib.move_speed, 2.0)
-        self.assertFalse(ib.can_cast_magic)
+        self.assertTrue(ib.can_cast_magic)
+        self.assertEqual(ib.hazard_spell.id, "adept_void")
+        self.assertEqual(ib.hazard_spell.damage_type, "shadow")
+        self.assertEqual(ib.hazard_slot.max_uses, 5)
+        self.assertIsNone(ib.hazard_slot.recharge_seconds)
 
         # 4. Ozone casts Adept's Slow (50% slow for 5s, 5 casts, non-dispellable debuff on player)
         self.assertEqual(oz.debuff_spell.id, "adept_slow")
@@ -1670,6 +1674,50 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertAlmostEqual(slow_eff.duration_s, 5.0, places=1)
         self.assertAlmostEqual(effects.total_speed_multiplier(), 0.50, places=2)
         self.assertEqual(oz.debuff_slot.uses_remaining, 4)
+
+        # 4b. Ink Blot casts Adept's Void ground hazard: deals Shadow damage every 1s to player,
+        #     ignores enemies, and automatically mitigates via Ward: Shadow taxonomy!
+        from assets.magic import AdeptWardShadow, ApprenticeWardShadow, ArchmageWardShadow
+
+        v_combat = CombatController(max_hp=20)
+        v_effects = PlayerEffectManager()
+        ib.x, ib.z = -2.0, 1.0
+        ib.engaged = True
+        px_v, pz_v = 5.0, 1.0
+        gy_v, _ = self.world.sample_ground(px_v, pz_v)
+        # Keep Ozone standing right on top of the void to confirm enemies are unaffected
+        oz_bystander = Ozone("oz_bystander", px_v, pz_v, y=gy_v, seed=9)
+        oz_bystander.temperament = "passive"
+        oz_bystander.engaged = False
+        oz_hp_before = oz_bystander.hp
+        v_evs = v_combat.update(0.05, px_v, gy_v, pz_v, [ib, oz_bystander], self.world, player_effects=v_effects)
+        self.assertTrue(any(ev.kind == "hazard" for ev in v_evs))
+        self.assertEqual(len(v_combat.hazards), 1)
+        self.assertEqual(ib.hazard_slot.uses_remaining, 4)
+        # Initial shadow tick hit the player immediately upon opening beneath them (-2 HP)
+        self.assertEqual(v_combat.hp, 18)
+        self.assertEqual(oz_bystander.hp, oz_hp_before)
+        # Tick forward 1.05s while standing inside: takes another -2 Shadow damage
+        for _ in range(21):
+            v_combat.update(0.05, px_v, gy_v, pz_v, [ib, oz_bystander], self.world, player_effects=v_effects)
+        self.assertEqual(v_combat.hp, 16)
+        self.assertEqual(oz_bystander.hp, oz_hp_before)
+        # Generic Ward: Shadow taxonomy automatically mitigates Shadow damage (no Ink Blot special-casing)
+        v_effects.apply_spell(ApprenticeWardShadow(), caster_name="Acolyte")
+        mit_app, name_app = v_effects.mitigate_damage(2, "shadow")
+        self.assertEqual(mit_app, 1)
+        self.assertEqual(name_app, "Apprentice's Ward: Shadow")
+        v_effects.apply_spell(AdeptWardShadow(), caster_name="Acolyte")
+        mit_adp, _ = v_effects.mitigate_damage(2, "shadow")
+        self.assertEqual(mit_adp, 1)
+        v_effects.apply_spell(ArchmageWardShadow(), caster_name="Archmage")
+        mit_arc, _ = v_effects.mitigate_damage(2, "shadow")
+        self.assertEqual(mit_arc, 0)
+        # Standing in the void with Archmage's Ward: Shadow absorbs the next 1s tick cleanly
+        hp_with_ward = v_combat.hp
+        for _ in range(21):
+            v_combat.update(0.05, px_v, gy_v, pz_v, [ib, oz_bystander], self.world, player_effects=v_effects)
+        self.assertEqual(v_combat.hp, hp_with_ward)
 
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)

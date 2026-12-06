@@ -2084,6 +2084,8 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 118, 86))
                 elif ev.kind == "debuff":
                     self.mmo.push_combat(ev.message, rgb=(246, 206, 108))
+                elif ev.kind == "hazard":
+                    self.mmo.push_combat(ev.message, rgb=(192, 128, 255))
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()
