@@ -38,6 +38,7 @@ class Hierophant(Humanoid):
         self.fervor_spell: MagicAttack = AdeptFervor()
         self.fervor_slot: SpellSlot = SpellSlot(self.fervor_spell, max_uses=10, recharge_seconds=None)
         self.cast_anim_timer: float = 0.0
+        self._has_allies: bool = False
 
     @property
     def species_id(self) -> str:
@@ -76,13 +77,86 @@ class Hierophant(Humanoid):
     def attack_cooldown(self) -> float:
         return 2.0
 
+    def update_ai(self, dt: float, px: float, pz: float, world, player_alive: bool = True) -> int:
+        """Pure support AI: stands back to buff allies, and flees from the player when alone."""
+        dt = min(dt, 0.05)
+        if self.hit_flash_timer > 0.0:
+            self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        if self.attack_swing_timer > 0.0:
+            self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
+        if self.attack_cooldown_timer > 0.0:
+            self.attack_cooldown_timer = max(0.0, self.attack_cooldown_timer - dt)
+        if self.flee_timer > 0.0:
+            self.flee_timer = max(0.0, self.flee_timer - dt)
+
+        if not self.alive:
+            self.death_timer += dt
+            if self.death_timer < 0.30:
+                nx = self.x + self.vx * dt
+                nz = self.z + self.vz * dt
+                nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+                self.x, self.z = nx, nz
+                self.y = world.sample_ground(self.x, self.z)[0]
+                damp = math.exp(-8.0 * dt)
+                self.vx *= damp
+                self.vz *= damp
+            if self.death_timer >= 1.25:
+                self.removed = True
+            return 0
+
+        # Hierophant does not readily engage in melee combat
+        self.engaged = False
+        dx_p = px - self.x
+        dz_p = pz - self.z
+        dist_p = math.hypot(dx_p, dz_p)
+        wish_x, wish_z = 0.0, 0.0
+        target_speed = 0.0
+
+        if not self._has_allies:
+            # No allies left to buff (spawned alone or all allies defeated): run away from the player!
+            if player_alive and dist_p <= self.sight_range:
+                self._flee_from_x = px
+                self._flee_from_z = pz
+                self.flee_timer = max(self.flee_timer, 1.0)
+            if self.flee_timer > 0.0:
+                fx = self.x - self._flee_from_x
+                fz = self.z - self._flee_from_z
+                fdist = math.hypot(fx, fz)
+                if fdist < 1e-4:
+                    fx, fz, fdist = 1.0, 0.0, 1.0
+                wish_x = fx / fdist
+                wish_z = fz / fdist
+                target_speed = self.move_speed * 1.15
+                self.facing_deg = math.degrees(math.atan2(wish_x, wish_z))
+        else:
+            # Allies are present: stand back and cast buffs (backpedal if player gets too close)
+            if player_alive and dist_p > 1e-4:
+                self.facing_deg = math.degrees(math.atan2(dx_p, dz_p))
+                if dist_p < 5.5:
+                    wish_x = -dx_p / dist_p
+                    wish_z = -dz_p / dist_p
+                    target_speed = self.move_speed * 0.85
+
+        blend = min(1.0, 9.0 * dt)
+        self.vx += (wish_x * target_speed - self.vx) * blend
+        self.vz += (wish_z * target_speed - self.vz) * blend
+        nx, nz = world.resolve_collisions(self.x + self.vx * dt, self.z + self.vz * dt, player_radius=self.collision_radius)
+        self.x, self.z = nx, nz
+        self.y = world.sample_ground(self.x, self.z)[0]
+        horiz_spd = math.hypot(self.vx, self.vz)
+        self.speed_ratio = min(1.0, horiz_spd / max(0.1, self.move_speed))
+        if horiz_spd > 0.12:
+            self.walk_phase += dt * (4.2 + horiz_spd * 1.8)
+        return 0
+
     def try_cast_fervor(self, dt: float, monsters: list[Monster]) -> list[tuple[MagicAttack, Monster]]:
         """Cast Adept's Fervor on another living monster in the same room (never on self, up to 10 casts)."""
         dt = min(dt, 0.05)
         self.fervor_slot.tick(dt)
         if self.cast_anim_timer > 0.0:
             self.cast_anim_timer = max(0.0, self.cast_anim_timer - dt)
-        if not self.alive or not self.fervor_slot.can_cast:
+        if not self.alive:
+            self._has_allies = False
             return []
 
         cast_r = float(self.fervor_spell.cast_range)
@@ -96,7 +170,8 @@ class Hierophant(Humanoid):
             and m.is_spell_targetable
             and math.hypot(m.x - self.x, m.z - self.z) <= cast_r
         ]
-        if not others:
+        self._has_allies = bool(others)
+        if not others or not self.fervor_slot.can_cast:
             return []
 
         # Only inspire un-inspired allies in the room

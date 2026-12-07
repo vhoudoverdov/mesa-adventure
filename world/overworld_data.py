@@ -1008,11 +1008,14 @@ class WorldData:
             ("lizard", "badlands_lizard_2", bad_x + 9.5, bad_z + 3.0, "passive", 80.0, 1052),
             ("lizard", "badlands_lizard_3", bad_x - 7.5, bad_z - 5.0, "passive", 145.0, 1053),
             ("lizard", "badlands_lizard_4", bad_x + 1.5, bad_z + 9.5, "passive", -110.0, 1054),
-            # Coral Cove Critters: scuttling Beach Crabs (Coral Cove only!)
+            # Coral Cove Critters: scuttling Beach Crabs & a few passive Seaweed oozes along the shoreline
             ("crab", "coast_crab_1", coa_x - 2.5, coa_z + 6.5, "passive", 90.0, 1101),
             ("crab", "coast_crab_2", coa_x + 1.5, coa_z + 8.0, "passive", -70.0, 1102),
             ("crab", "coast_crab_3", coa_x - 7.0, coa_z + 4.5, "passive", 20.0, 1103),
             ("crab", "coast_crab_4", coa_x + 9.0, coa_z + 6.0, "passive", -135.0, 1104),
+            ("seaweed", "coast_seaweed_1", coa_x - 5.5, coa_z + 7.5, "passive", 45.0, 1111),
+            ("seaweed", "coast_seaweed_2", coa_x + 6.5, coa_z + 7.2, "passive", -60.0, 1112),
+            ("seaweed", "coast_seaweed_3", coa_x + 14.0, coa_z + 9.0, "passive", 120.0, 1113),
             # Mushroom Hollow Critters: bioluminescent Will-o'-Wisps & passive Mushroom Monsters!
             ("glow_moth", "hollow_moth_1", hol_x - 3.5, hol_z + 3.0, "passive", 45.0, 1151),
             ("glow_moth", "hollow_moth_2", hol_x + 3.0, hol_z + 4.5, "passive", -80.0, 1152),

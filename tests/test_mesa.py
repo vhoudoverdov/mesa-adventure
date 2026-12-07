@@ -1931,6 +1931,60 @@ class TestMesaUrsinaCore(unittest.TestCase):
         uc_nb.apply_bless(600.0)
         self.assertEqual(uc_nb.try_cast_restorative(0.05, [uc_nb, chest]), [])
 
+        # 4k. Seaweed (Ooze): passive, Tidal Bolt (Water damage mitigated by Ward: Water), Ward: Water on self/allies, Regen
+        from assets.magic import ApprenticeWardWater
+        from assets.monsters import Pirate, Seaweed
+
+        sw = Seaweed("sw_probe", 0.0, 0.0, temperament="aggressive", seed=31)
+        self.assertIsInstance(sw, Ooze)
+        self.assertEqual(sw.family, "ooze")
+        self.assertEqual(sw.temperament, "passive")
+        self.assertEqual(sw.spell_slot.attack.id, "apprentice_tidal_bolt")
+        self.assertEqual(sw.spell_slot.attack.damage_type, "water")
+        self.assertEqual(sw.ward_spell.id, "apprentice_ward_water")
+        # Provoked Seaweed fires Tidal Bolt at player and wards self & nearby pirate (never chest!)
+        sw.engaged = True
+        sw.update_ai(0.05, 5.0, 0.0, self.world, player_alive=True)
+        tidal_bolts = sw.pop_projectiles()
+        self.assertEqual(len(tidal_bolts), 1)
+        self.assertEqual(tidal_bolts[0].damage_type, "water")
+        pir = Pirate("pir_ally", 2.0, 0.0, seed=32)
+        w1 = sw.try_cast_ward(0.05, [sw, pir, chest])
+        self.assertEqual(len(w1), 1)
+        self.assertTrue(sw.is_water_warded)
+        sw.ward_slot.cooldown_timer = 0.0
+        w2 = sw.try_cast_ward(0.05, [sw, pir, chest])
+        self.assertEqual(len(w2), 1)
+        self.assertTrue(pir.is_water_warded)
+        self.assertFalse(chest.is_water_warded)
+        # Ward: Water mitigates Tidal Bolt Water damage automatically
+        w_eff = PlayerEffectManager()
+        w_eff.apply_spell(ApprenticeWardWater(), caster_name="Seaweed")
+        mit_w, w_name = w_eff.mitigate_damage(3, "water")
+        self.assertEqual(mit_w, 2)
+        self.assertEqual(w_name, "Apprentice's Ward: Water")
+        # Spawns sparingly on Coral Cove beach (<= 4) and more commonly in Smuggler's Grotto
+        coast_sw = [m for m in self.world.monsters if m.species_id == "seaweed"]
+        self.assertEqual(len(coast_sw), 3)
+        grotto_sw = TombDungeon.generate(num_rooms=25, seed=42, theme="smugglers_grotto")
+        grotto_sw_count = sum(1 for rm in grotto_sw.rooms for m in rm.monsters if m.species_id == "seaweed")
+        self.assertGreaterEqual(grotto_sw_count, 10)
+
+        # 4l. Room-entry grace (~0.95s, <= 1.0s) pauses monster combat & spells right after entering a new room
+        grace_c = CombatController(max_hp=20)
+        grace_c.begin_room_entry_grace(0.95)
+        self.assertLessEqual(grace_c.room_entry_grace_timer, 1.0)
+        ov_wait = Overseer("ov_grace", -2.0, 0.0, seed=40)
+        ov_wait.engaged = True
+        # During the 0.95s grace window, no spells or combat events fire
+        for _ in range(18):  # 0.90s
+            self.assertEqual(grace_c.update(0.05, 3.0, 0.0, 0.0, [ov_wait], entry_world), [])
+        self.assertEqual(len(grace_c.beams), 0)
+        # Once the 0.95s grace expires, combat resumes normally
+        grace_c.update(0.05, 3.0, 0.0, 0.0, [ov_wait], entry_world)
+        post_evs = grace_c.update(0.05, 3.0, 0.0, 0.0, [ov_wait], entry_world)
+        self.assertTrue(any(ev.kind == "channel" for ev in post_evs))
+
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)
         ko_events: list = []
@@ -3101,7 +3155,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertIsInstance(sp, RestorativeSpell)
             self.assertTrue(sp.is_restorative)
             self.assertEqual(sp.target_type, "self_or_allies")
-            self.assertEqual(sp.casters, ("undead_cleric",))
+            self.assertIn("undead_cleric", sp.casters)
             # Faction casting rules: monsters only heal monsters; NPC explorers never heal monsters; manual player can cast on anyone
             self.assertTrue(sp.can_cast_on("monster", "monster"))
             self.assertFalse(sp.can_cast_on("monster", "explorer"))
@@ -3661,6 +3715,22 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertAlmostEqual(aco.fervor_timer, 60.0, places=1)
         self.assertFalse(hie.is_fervor_inspired)
         self.assertEqual(hie.fervor_slot.uses_remaining, 9)
+        # With allies alive, Hierophant stands back (does not charge into melee); when alone, it flees from the player!
+        from world.tomb_dungeon import TombRoomWorldData
+
+        chapel_w = TombRoomWorldData(chapel.rooms[0])
+        hie.x, hie.z = 0.0, 0.0
+        aco.x, aco.z = 2.0, 0.0
+        hie.try_cast_fervor(0.05, [hie, aco])
+        hie.update_ai(0.05, 8.0, 0.0, chapel_w, player_alive=True)
+        self.assertFalse(hie.engaged)
+        self.assertAlmostEqual(hie.x, 0.0, places=2)
+        # Now alone (no allies left): flees away from the player at (4.0, 0.0) -> moves toward negative X
+        hie.try_cast_fervor(0.05, [hie])
+        for _ in range(10):
+            hie.update_ai(0.05, 4.0, 0.0, chapel_w, player_alive=True)
+        self.assertLess(hie.x, -0.3)
+        self.assertFalse(hie.engaged)
 
         # Censer-Bearer: hooded Humanoid melee bruiser wielding chained censer flail
         self.assertIsInstance(cen, _Hum)

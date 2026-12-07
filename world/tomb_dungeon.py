@@ -798,15 +798,15 @@ class TombDungeon:
                             )
                         )
                 elif theme == "smugglers_grotto":
-                    # Sea-cavern hallways filled with aggressive Pirates & scuttling Beach Crabs!
+                    # Sea-cavern hallways filled with aggressive Pirates, scuttling Beach Crabs, & passive Seaweed oozes!
                     if archetype == "sun_sanctum":
-                        grotto_roster = ["pirate", "pirate", "crab"]
+                        grotto_roster = ["pirate", "pirate", "seaweed", "crab"]
                     elif rid % 3 == 0:
-                        grotto_roster = ["pirate", "pirate"]
+                        grotto_roster = ["pirate", "pirate", "seaweed"]
                     elif rid % 3 == 1:
-                        grotto_roster = ["pirate", "crab", "crab"]
+                        grotto_roster = ["pirate", "seaweed", "crab"]
                     else:
-                        grotto_roster = ["pirate", "crab"] if rng.random() < 0.82 else ["crab", "crab"]
+                        grotto_roster = ["pirate", "crab", "seaweed"] if rng.random() < 0.72 else ["seaweed", "crab"]
 
                     for m_i, sp_id in enumerate(grotto_roster[: len(spawn_slots)]):
                         mx, mz = spawn_slots[m_i]
