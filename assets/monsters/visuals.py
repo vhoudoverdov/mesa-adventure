@@ -8360,6 +8360,330 @@ class SnowWolfVisual:
             _set_enabled(self.label_text, False)
 
 
+class EchoShadeVisual:
+    """Uncanny space-doppelganger humanoid silhouette: void-black body, silver-violet starlight rim,
+    eyeless mirror-mask with a fractured reflection slit, and an eerie out-of-phase trailing afterimage.
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int], int]] = []
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.7) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), alpha: int = 165):
+            col = color.rgba32(*rgb, alpha) if alpha < 255 else color.rgb32(*rgb)
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=col,
+                shader=unlit_shader if alpha < 255 else lit_with_shadows_shader,
+                unlit=(alpha < 255),
+            )
+            self._parts.append((ent, rgb, alpha))
+            return ent
+
+        void_blk = (22, 18, 42)
+        void_mid = (36, 28, 64)
+        echo_body = (146, 118, 224)
+        echo_head = (186, 168, 248)
+        echo_limb = (132, 108, 208)
+
+        # Primary darker semi-translucent ethereal silhouette (smooth, featureless)
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.13, 0.72, 0.0))
+        part((0.0, -0.34, 0.0), (0.16, 0.66, 0.18), void_blk, par=self.leg_l, alpha=158)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.13, 0.72, 0.0))
+        part((0.0, -0.34, 0.0), (0.16, 0.66, 0.18), void_blk, par=self.leg_r, alpha=158)
+
+        part((0.0, 1.06, 0.0), (0.46, 0.66, 0.24), void_blk, alpha=168)
+        part((0.0, 1.06, 0.0), (0.50, 0.68, 0.14), void_mid, alpha=132)
+
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.32, 1.32, 0.0))
+        part((0.0, -0.34, 0.0), (0.14, 0.68, 0.16), void_blk, par=self.arm_l, alpha=152)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.32, 1.32, 0.0))
+        part((0.0, -0.34, 0.0), (0.14, 0.68, 0.16), void_blk, par=self.arm_r, alpha=152)
+
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.44, 0.0))
+        part((0.0, 0.20, 0.0), (0.36, 0.40, 0.36), void_blk, par=self.head_pivot, alpha=172)
+
+        # Secondary lighter semi-translucent doppelganger body trailing out-of-phase
+        self.ghost_echo = Entity(parent=self.root, position=(0.18, 0.04, -0.32))
+        part((0.0, 1.06, 0.0), (0.44, 0.66, 0.20), echo_body, par=self.ghost_echo, alpha=96)
+        part((0.0, 1.64, 0.0), (0.34, 0.38, 0.32), echo_head, par=self.ghost_echo, alpha=108)
+        part((-0.30, 1.00, 0.0), (0.12, 0.62, 0.14), echo_limb, par=self.ghost_echo, alpha=84)
+        part((0.30, 1.00, 0.0), (0.12, 0.62, 0.14), echo_limb, par=self.ghost_echo, alpha=84)
+        part((-0.12, 0.38, 0.0), (0.14, 0.62, 0.16), echo_limb, par=self.ghost_echo, alpha=80)
+        part((0.12, 0.38, 0.0), (0.14, 0.62, 0.16), echo_limb, par=self.ghost_echo, alpha=80)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            scale=(0.86, 0.03, 0.86),
+            color=color.rgba32(36, 20, 68, 118),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.009), color=color.rgb32(188, 126, 255), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(224, 216, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.scale = (max(0.05, 1.0 - fall * 0.85), 1.0 + fall * 0.5, max(0.05, 1.0 - fall * 0.85))
+            _set_enabled(self.ghost_echo, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        _set_enabled(self.ghost_echo, True)
+        # Uncanny gliding hover + eerie slow head-tilt + lagging doppelganger afterimage
+        self.body_pivot.y = 0.08 + 0.07 * math.sin(time_s * 2.2 + self._phase)
+        self.head_pivot.rotation_z = math.sin(time_s * 1.4 + self._phase) * 14.0
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        self.leg_l.rotation_x = stride * 18.0
+        self.leg_r.rotation_x = -stride * 18.0
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.arm_l.rotation_x = -82.0 * p
+            self.arm_r.rotation_x = -82.0 * p
+        else:
+            self.arm_l.rotation_x = -stride * 10.0
+            self.arm_r.rotation_x = stride * 10.0
+
+        # Out-of-phase trailing echo shifts eerily around the main silhouette
+        self.ghost_echo.position = (
+            math.sin(time_s * 1.9 + self._phase) * 0.24,
+            0.06 + 0.08 * math.cos(time_s * 2.4 + self._phase),
+            -0.30 + math.cos(time_s * 1.5 + self._phase) * 0.12,
+        )
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb, alpha in self._parts:
+                ent.color = color.rgba32(255, 255, 255, min(255, alpha + 70)) if flashing else color.rgba32(*rgb, alpha)
+
+        if show_ui and dist2 <= 28.0 * 28.0:
+            proj = _world_to_ui(Vec3(m.x, m.y + 2.15, m.z))
+            if proj is not None:
+                ux, uy = proj
+                frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, frac > 0.0)
+                _set_enabled(self.label_text, True)
+                self.hp_bg.position = (ux, uy, 0.0)
+                self.hp_fill.scale_x = max(0.002, 0.126 * frac)
+                self.hp_fill.position = (ux - 0.126 * 0.5 * (1.0 - frac), uy, 0.0)
+                lbl = f"{m.name} ({m.hp}/{m.max_hp})"
+                if self._last_label != lbl:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.020, 0.0)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class ArchTesseractVisual:
+    """Colossal obsidian-and-gold 4D Hypercube / Shattered Comet guardian with nested counter-rotating
+    golden frames, blazing violet-white singularity core, and 6 orbiting comet shards.
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.pivot = Entity(parent=self.root, position=(0.0, 1.85, 0.0))
+        self.outer_frame = Entity(parent=self.pivot)
+        self.inner_frame = Entity(parent=self.pivot)
+        self.comet_ring = Entity(parent=self.pivot)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._shards: list[tuple[Entity, float, float]] = []
+        self._phase: float = (monster.home_x * 1.4 + monster.home_z * 2.1) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        obs = (28, 22, 44)
+        gold = (248, 206, 74)
+        violet = (196, 112, 255)
+        star_white = (255, 250, 232)
+
+        def edge(par, pos, sc, rgb, emissive=False):
+            e = Entity(
+                parent=par,
+                model="cube",
+                position=pos,
+                scale=sc,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        # Outer colossal hypercube wireframe (12 obsidian-gold edges)
+        s_o = 0.78
+        t_o = 0.10
+        for a in (-s_o, s_o):
+            for b in (-s_o, s_o):
+                edge(self.outer_frame, (0.0, a, b), (s_o * 2.0 + t_o, t_o, t_o), obs)
+                edge(self.outer_frame, (a, 0.0, b), (t_o, s_o * 2.0 + t_o, t_o), gold, emissive=True)
+                edge(self.outer_frame, (a, b, 0.0), (t_o, t_o, s_o * 2.0 + t_o), obs)
+
+        # Inner counter-rotating radiant violet-gold hypercube (12 glowing edges)
+        s_i = 0.44
+        t_i = 0.07
+        for a in (-s_i, s_i):
+            for b in (-s_i, s_i):
+                edge(self.inner_frame, (0.0, a, b), (s_i * 2.0 + t_i, t_i, t_i), violet, emissive=True)
+                edge(self.inner_frame, (a, 0.0, b), (t_i, s_i * 2.0 + t_i, t_i), gold, emissive=True)
+                edge(self.inner_frame, (a, b, 0.0), (t_i, t_i, s_i * 2.0 + t_i), violet, emissive=True)
+
+        # Blazing Shattered Comet singularity core
+        self.core = Entity(
+            parent=self.pivot,
+            model="cube",
+            scale=(0.36, 0.36, 0.36),
+            rotation=(45, 45, 0),
+            color=color.rgb32(*star_white),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # 6 orbiting jagged obsidian & gold comet shards
+        for si in range(6):
+            ang = si * (math.tau / 6.0)
+            rad = 1.28 + (si % 2) * 0.22
+            sh = Entity(
+                parent=self.comet_ring,
+                model="cube",
+                position=(math.cos(ang) * rad, math.sin(ang * 2.0) * 0.35, math.sin(ang) * rad),
+                scale=(0.24, 0.14, 0.34),
+                rotation=(si * 24, si * 60, 18),
+                color=color.rgb32(*(gold if si % 2 == 0 else obs)),
+                shader=unlit_shader if si % 2 == 0 else lit_with_shadows_shader,
+                unlit=(si % 2 == 0),
+            )
+            self._shards.append((sh, ang, rad))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            scale=(1.55, 0.03, 1.55),
+            color=color.rgba32(42, 22, 68, 128),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.168, 0.016), color=color.rgba32(14, 16, 24, 225), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.162, 0.011), color=color.rgb32(248, 198, 66), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.60, color=color.rgb32(255, 232, 138), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.pivot.scale = max(0.04, 1.0 - fall * 0.92)
+            self.pivot.y = 1.85 * (1.0 - fall * 0.7)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        self.pivot.y = 1.85 + 0.22 * math.sin(time_s * 1.9 + self._phase)
+        self.outer_frame.rotation = (time_s * 28.0, time_s * 42.0, time_s * 18.0)
+        self.inner_frame.rotation = (-time_s * 54.0, -time_s * 38.0, time_s * 46.0)
+        self.comet_ring.rotation = (18.0, time_s * 68.0, -14.0)
+        pulse = 1.0 + 0.18 * math.sin(time_s * 5.4 + self._phase)
+        self.core.scale = (0.36 * pulse, 0.36 * pulse, 0.36 * pulse)
+        self.core.rotation = (time_s * 90.0, time_s * 120.0, 0.0)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
+
+        if show_ui and dist2 <= 32.0 * 32.0:
+            proj = _world_to_ui(Vec3(m.x, m.y + 3.15, m.z))
+            if proj is not None:
+                ux, uy = proj
+                frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, frac > 0.0)
+                _set_enabled(self.label_text, True)
+                self.hp_bg.position = (ux, uy, 0.0)
+                self.hp_fill.scale_x = max(0.002, 0.162 * frac)
+                self.hp_fill.position = (ux - 0.162 * 0.5 * (1.0 - frac), uy, 0.0)
+                lbl = f"{m.name} ({m.hp}/{m.max_hp})"
+                if self._last_label != lbl:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.022, 0.0)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -8375,6 +8699,8 @@ MONSTER_VISUAL_BUILDERS = {
     "seer": SeerVisual,
     "overseer": OverseerVisual,
     "tesseract": TesseractVisual,
+    "arch_tesseract": ArchTesseractVisual,
+    "echo_shade": EchoShadeVisual,
     "ozone": OzoneVisual,
     "ink_blot": InkBlotVisual,
     "quicksilver": QuicksilverVisual,

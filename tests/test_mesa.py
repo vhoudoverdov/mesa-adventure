@@ -1604,7 +1604,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(astral.has_compass)
         self.assertEqual(len(astral.all_deposits), 0)
 
-        astral_roster = ("overseer", "tesseract", "ozone", "ink_blot", "quicksilver", "cosmic_tear")
+        astral_roster = ("overseer", "tesseract", "arch_tesseract", "echo_shade", "ozone", "ink_blot", "quicksilver", "cosmic_tear")
         combat_mobs = [m for rm in astral.rooms for m in rm.monsters if m.species_id != "loot_chest"]
         self.assertGreaterEqual(len(combat_mobs), 10)
         self.assertTrue(all(m.species_id in astral_roster for m in combat_mobs))
@@ -4116,7 +4116,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 111)
+        self.assertEqual(len(wiki_data["items"]), 112)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 80)
         for it in armor_wiki:
@@ -4267,7 +4267,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
-        self.assertEqual(len(trinket_wiki), 20)
+        self.assertEqual(len(trinket_wiki), 21)
         for it in trinket_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
 
@@ -4831,32 +4831,47 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertGreaterEqual(by_mid["yeti"]["part_count"], 18)
         self.assertGreaterEqual(by_mid["snow_wolf"]["part_count"], 15)
 
-    def test_all_trinket_3d_models_are_connected(self):
-        """Verify every exported trinket 3D model forms a single connected component (no disjointed/floating parts)."""
+    def test_all_item_3d_models_are_connected(self):
+        """Verify every exported item 3D model (weapons, tools, armor, trinkets, consumables) forms a single connected component."""
         import json
         import math
         from pathlib import Path
 
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
-        trinkets = [it for it in wiki_data["items"] if it["category"] == "trinket"]
-        self.assertEqual(len(trinkets), 20)
+        items = wiki_data["items"]
+        self.assertGreaterEqual(len(items), 110)
 
         def _world_aabb(node: dict) -> tuple[float, float, float, float, float, float]:
             px, py, pz = node.get("p", [0.0, 0.0, 0.0])
-            _rx, _ry, rz = node.get("r", [0.0, 0.0, 0.0])
+            rx, ry, rz = node.get("r", [0.0, 0.0, 0.0])
             sx, sy, sz = node.get("s", [1.0, 1.0, 1.0])
-            # Match `wiki/app.js` line 140: Three.js rotation.z = -rz * DEG2RAD
-            th = -math.radians(rz)
-            ct, st = math.cos(th), math.sin(th)
+            # Match `wiki/app.js` line 139-140: Euler YXZ with (rx, ry, -rz)
+            ax, ay, az = math.radians(rx), math.radians(ry), -math.radians(rz)
+            cx, s_x = math.cos(ax), math.sin(ax)
+            cy, s_y = math.cos(ay), math.sin(ay)
+            cz, s_z = math.cos(az), math.sin(az)
             hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
             xs: list[float] = []
             ys: list[float] = []
+            zs: list[float] = []
             for dx in (-hx, hx):
                 for dy in (-hy, hy):
-                    xs.append(px + dx * ct - dy * st)
-                    ys.append(py + dx * st + dy * ct)
-            return (min(xs), max(xs), min(ys), max(ys), pz - hz, pz + hz)
+                    for dz in (-hz, hz):
+                        # Intrinsic YXZ == apply Z, then X, then Y
+                        x1 = dx * cz - dy * s_z
+                        y1 = dx * s_z + dy * cz
+                        z1 = dz
+                        y2 = y1 * cx - z1 * s_x
+                        z2 = y1 * s_x + z1 * cx
+                        x2 = x1
+                        x3 = x2 * cy + z2 * s_y
+                        z3 = -x2 * s_y + z2 * cy
+                        y3 = y2
+                        xs.append(px + x3)
+                        ys.append(py + y3)
+                        zs.append(pz + z3)
+            return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
 
         def _aabb_touches(a, b, tol: float = 0.015) -> bool:
             return (
@@ -4865,11 +4880,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 and a[4] <= b[5] + tol and a[5] >= b[4] - tol
             )
 
-        for it in trinkets:
+        for it in items:
             parts = it["model"].get("ch", [])
-            self.assertGreaterEqual(len(parts), 4, f"Trinket {it['id']} has too few 3D parts")
+            self.assertGreaterEqual(len(parts), 2, f"Item {it['id']} has too few 3D parts")
             boxes = [_world_aabb(p) for p in parts]
-            # BFS from part 0: every part must belong to the same connected component
             visited = {0}
             queue = [0]
             while queue:
@@ -4881,8 +4895,71 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertEqual(
                 len(visited),
                 len(boxes),
-                f"Trinket '{it['name']}' ({it['id']}) has disjointed 3D parts ({len(visited)}/{len(boxes)} connected)!",
+                f"Item '{it['name']}' ({it['id']}, category={it['category']}) has disjointed 3D parts ({len(visited)}/{len(boxes)} connected)!",
             )
+
+    def test_astral_arch_tesseract_echo_shade_dead_star_and_astrid_tie_in(self):
+        from assets.combat import CombatController
+        from assets.items import ITEM_CATALOG, ItemRarity, make_inventory_item
+        from assets.monsters import ArchTesseract, EchoShade, Fiend
+        from assets.npcs.townsfolk import pick_astrid_dialogue
+        from world.tomb_dungeon import TombDungeon
+
+        # 1. Echo Shade: double-bodied space doppelganger Fiend, always aggressive, does NOT flee,
+        #    and has a high (70%) chance to phase through physical weapon strikes
+        import random as _rand
+
+        es = EchoShade("es_1", 12.0, -4.0, temperament="passive", seed=1)
+        self.assertIsInstance(es, Fiend)
+        self.assertEqual(es.temperament, "aggressive")
+        self.assertIsNone(es.flee_hp_ratio)
+        self.assertAlmostEqual(es.physical_phase_chance, 0.70, places=2)
+        es.hp = 2
+        self.assertFalse(es.should_flee_combat(16.0, -4.0, monsters=[es], player_alive=True))
+
+        combat = CombatController()
+        rng = _rand.Random(42)
+        misses = 0
+        hits = 0
+        for _ in range(100):
+            es.hp = es.max_hp
+            es.x, es.z = 12.0, -4.0
+            combat.cooldown_timer = 0.0
+            evs = combat.try_attack(12.0, 0.0, -5.4, 0.0, [es], rng=rng)
+            if any(ev.kind == "miss" and "phased" in ev.message for ev in evs):
+                misses += 1
+            elif any(ev.kind in ("hit", "kill") for ev in evs):
+                hits += 1
+        self.assertGreaterEqual(misses, 55)
+        self.assertGreaterEqual(hits, 15)
+
+        # 2. The Arch-Tesseract spawns in the deepest Astral Realm sanctum, and Echo Shades haunt the Astral Realm
+        astral = TombDungeon.generate(num_rooms=25, seed=108, theme="astral_realm")
+        sanctum = next(r for r in astral.rooms if r.archetype == "sun_sanctum")
+        self.assertTrue(any(isinstance(m, ArchTesseract) for m in sanctum.monsters))
+        all_astral = [m for r in astral.rooms for m in r.monsters]
+        self.assertTrue(any(isinstance(m, EchoShade) for m in all_astral))
+
+        # 3. Fragment of a Dead Star: Renowned cosmic charm trinket
+        star_item = ITEM_CATALOG["fragment_of_a_dead_star"]
+        self.assertEqual(star_item.rarity, ItemRarity.RENOWNED)
+        self.assertEqual(star_item.trinket_slot, "charm")
+        inv_star = make_inventory_item("fragment_of_a_dead_star")
+        self.assertEqual(inv_star.item_id, "fragment_of_a_dead_star")
+
+        # 4. Cross-world Star Sanctum <-> Astral Realm reactive dialogue for Astrid
+        astrid = next(npc for npc in self.world.overworld_npcs if npc.npc_id == "stargazer_astrid")
+        line_default = pick_astrid_dialogue(astrid, [], has_dead_star=False)
+        self.assertIn(line_default, astrid.dialogue_lines)
+        line_visited = pick_astrid_dialogue(astrid, ["You entered Astral Realm."], has_dead_star=False)
+        self.assertIn("purple fog gate", line_visited)
+        line_slain = pick_astrid_dialogue(
+            astrid,
+            ["You shattered The Arch-Tesseract in the depths of the Astral Realm."],
+            has_dead_star=True,
+        )
+        self.assertIn("Arch-Tesseract", line_slain)
+        self.assertIn("Fragment of a Dead Star", line_slain)
 
 
 if __name__ == "__main__":

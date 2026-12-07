@@ -2046,8 +2046,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         parts.append(_diorama_part("cube", (0.0, 0.54, -0.26), (0.66, 0.36, 0.16), p_dark))
 
         elif slot == "chest":
-            # Humanoid torso armor displayed on a subtle timber armor-stand peg
-            parts.append(_diorama_part("cube", (0.0, 0.22, 0.0), (0.12, 0.44, 0.12), stand_wood))
+            # Humanoid torso armor displayed on a sturdy timber armor-stand peg seated into the torso
+            parts.append(_diorama_part("cube", (0.0, 0.36, 0.0), (0.12, 0.72, 0.12), stand_wood))
             if acls == "caster":
                 # Draped robe / cassock / shroud / vestment / mantle with flared lower hem & sleeves
                 parts.extend([
@@ -2238,6 +2238,15 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (0.075, 1.08, 0.0), (0.30, 0.10, 0.30), p_dark, rot=(0, 0, 12)),
                     _diorama_part("cube", (-0.075, 0.36, 0.0), (0.30, 0.10, 0.30), p_dark, rot=(0, 0, 12)),
                     _diorama_part("cube", (0.0, 0.72, 0.14), (0.14, 0.14, 0.06), a_rgb),
+                ])
+            elif shape == "dead_star":
+                # Jagged obsidian comet shard veined with radiant golden starlight & violet core
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.72, 0.0), (0.36, 0.68, 0.24), p_rgb, rot=(0, 0, 14)),
+                    _diorama_part("cube", (0.0, 0.72, 0.0), (0.50, 0.34, 0.20), p_dark, rot=(0, 0, -28)),
+                    _diorama_part("cube", (0.0, 0.72, 0.0), (0.28, 0.28, 0.28), a_rgb, rot=(0, 0, 45), unlit=True),
+                    _diorama_part("cube", (0.0, 0.72, 0.13), (0.14, 0.44, 0.05), a_rgb, rot=(0, 0, 14), unlit=True),
+                    _diorama_part("cube", (0.0, 1.06, 0.0), (0.18, 0.18, 0.12), (248, 206, 74)),
                 ])
             else:
                 # Rabbit's foot, knot cord, birch tally, lodestone, incantation bowl shard

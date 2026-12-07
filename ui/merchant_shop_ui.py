@@ -33,13 +33,13 @@ def get_armor_merchant_stock() -> list[InventoryItem]:
 
 
 def get_trinket_merchant_stock() -> list[InventoryItem]:
-    """Return the Trinket Merchant's stock: all defined Trinkets (Necklaces & Charms) in `ITEM_CATALOG`."""
-    from assets.items import ITEM_CATALOG
+    """Return the Trinket Merchant's stock: all Common Faire Trinkets (excluding rare boss drops)."""
+    from assets.items import ITEM_CATALOG, ItemRarity
 
     return [
         item.to_inventory_item()
         for item in ITEM_CATALOG.values()
-        if item.category == "trinket"
+        if item.category == "trinket" and item.rarity == ItemRarity.COMMON
     ]
 
 

@@ -1498,6 +1498,22 @@ class MesaUrsinaApp:
                     self.profile.emergence.record_event("A brave explorer slew the rare Yeti Stalker in Alpine Peaks")
                     self.set_toast("Rare Encounter Defeated: Yeti Stalker! Recorded in the Chronicle.", 4.2)
                     self.persist()
+                elif ev.target_name == "The Arch-Tesseract":
+                    from assets.items.catalog import make_inventory_item
+
+                    self.world_history.record(
+                        "You shattered The Arch-Tesseract in the depths of the Astral Realm.",
+                        category="combat",
+                    )
+                    self.profile.emergence.record_event("A brave explorer shattered The Arch-Tesseract in the Astral Realm")
+                    relic = make_inventory_item("fragment_of_a_dead_star")
+                    slot_i = self.profile.inventory.add_item(relic)
+                    if slot_i is not None:
+                        self.inventory_ui.refresh()
+                        self.set_toast("The Arch-Tesseract shattered! Obtained Fragment of a Dead Star & recorded in Chronicle.", 4.8)
+                    else:
+                        self.set_toast("The Arch-Tesseract shattered! Recorded in the Chronicle (pack full).", 4.2)
+                    self.persist()
                 elif any(k in ev.message for k in ("Ogre", "Orc", "Pirate", "Zombie")):
                     self.profile.emergence.record_event(f"You {ev.message.lower()}")
                 if bonus_c > 0 or done_notices:
@@ -1631,10 +1647,23 @@ class MesaUrsinaApp:
                 self._active_merchant = npc
                 self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id)
             else:
-                line = npc.next_dialogue_line()
+                if npc.npc_id == "stargazer_astrid":
+                    from assets.npcs.townsfolk import pick_astrid_dialogue
+
+                    hist_texts = [e.text for e in self.world_history.entries]
+                    has_star = any(
+                        (it is not None and it.item_id == "fragment_of_a_dead_star")
+                        for i in range(self.profile.inventory.capacity)
+                        for it in (self.profile.inventory.get_slot(i),)
+                    )
+                    line = pick_astrid_dialogue(npc, hist_texts, has_dead_star=has_star)
+                    loc_lbl = "The Star Sanctum"
+                else:
+                    line = npc.next_dialogue_line()
+                    loc_lbl = "Grand Merchant Faire"
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5
-                self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", line, rgb=(246, 232, 198))
+                self.mmo.push_dialogue(npc.name, loc_lbl, line, rgb=(246, 232, 198))
         elif k == "enter_zone":
             if ix.target == "tavern":
                 self.enter_tavern()

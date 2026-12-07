@@ -384,3 +384,25 @@ def make_alpine_residents(
             ),
         ),
     ]
+
+
+def pick_astrid_dialogue(
+    npc: TownsfolkNPC,
+    history_texts: list[str] | tuple[str, ...],
+    *,
+    has_dead_star: bool = False,
+) -> str:
+    """Cross-world Star Sanctum <-> Astral Realm reactive dialogue for Astrid."""
+    slain_arch = has_dead_star or any("Arch-Tesseract" in t for t in history_texts)
+    if slain_arch:
+        return (
+            "Wait — the Shattered Comet constellation just went dark in my lens! You actually broke "
+            "The Arch-Tesseract beyond the veil?! Keep that Fragment of a Dead Star close..."
+        )
+    visited_astral = any("Astral Realm" in t for t in history_texts)
+    if visited_astral:
+        return (
+            "My brass prism hummed the moment you stepped through the purple fog gate in Mushroom Hollow! "
+            "Did you see the reflections moving on their own in the starlight?"
+        )
+    return npc.next_dialogue_line()

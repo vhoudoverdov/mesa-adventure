@@ -225,10 +225,29 @@ class CombatController:
             if self.weapon.can_hit(px, pz, facing_deg, m.x, m.z, target_radius=m.collision_radius):
                 hit_any = True
                 self.out_of_combat_timer = 0.0
+                # Phasing monsters (e.g. Echo Shade) have a high chance to phase through physical weapons
+                phase_chance = float(getattr(m, "physical_phase_chance", 0.0))
+                dmg_type = str(getattr(self.weapon, "damage_type", "")).lower().strip()
+                is_physical = dmg_type in ("", "physical", "slashing", "piercing", "bludgeoning")
+                r = rng or random
+                if phase_chance > 0.0 and is_physical and r.random() < phase_chance:
+                    m.engaged = True
+                    events.append(
+                        CombatEvent(
+                            kind="miss",
+                            damage=0,
+                            damage_type=self.weapon.damage_type,
+                            x=m.x,
+                            y=m.y + 1.5,
+                            z=m.z,
+                            target_name=m.name,
+                            message=f"{m.name} phased right through your {self.weapon.name}!",
+                        )
+                    )
+                    continue
                 # Incorporeal monsters (e.g. Ghost) have an increased miss chance vs non-bludgeoning weapons
                 miss_chance = float(getattr(m, "incorporeal_miss_chance", 0.0))
-                is_bludgeoning = str(getattr(self.weapon, "damage_type", "")).lower().strip() == "bludgeoning"
-                r = rng or random
+                is_bludgeoning = dmg_type == "bludgeoning"
                 if miss_chance > 0.0 and not is_bludgeoning and r.random() < miss_chance:
                     m.engaged = True
                     events.append(
