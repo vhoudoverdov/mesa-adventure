@@ -3,10 +3,22 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, Vec3, camera, color, held_keys, mouse
+from ursina import Entity, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData
+
+
+# Extensible visual palette registry for equipped Armor items (keyed by item_id or armor subtype).
+# Each entry defines (torso_rgb, sleeve_rgb, trim_rgb, style) where style is "robe" | "plate" | "tunic".
+ARMOR_VISUAL_STYLES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], str]] = {
+    "robe": ((62, 78, 152), (52, 66, 134), (218, 182, 74), "robe"),
+    "tunic": ((76, 126, 78), (64, 108, 66), (168, 126, 68), "tunic"),
+    "mail": ((148, 158, 174), (128, 138, 154), (92, 98, 112), "plate"),
+    "plate": ((176, 188, 206), (154, 166, 184), (224, 182, 68), "plate"),
+}
+_DEFAULT_EXPLORER_TORSO_RGB = (38, 198, 218)
+_DEFAULT_EXPLORER_SLEEVE_RGB = (32, 168, 192)
 
 
 def _wrap_deg(a: float) -> float:
@@ -91,15 +103,19 @@ class ExplorerController:
         self.leg_r_piv = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
         part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_r_piv)
 
-        # Teal cloak / torso
-        part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), (38, 198, 218))
+        # Teal cloak / torso (stored so equipped Armor can re-tint & layer overlays cleanly)
+        self._torso_mesh = part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), _DEFAULT_EXPLORER_TORSO_RGB)
 
         # Swinging arms
         self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.36, 0.96, 0.0))
-        part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), (32, 168, 192), parent=self.arm_l_piv)
+        self._arm_l_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_l_piv)
 
         self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.36, 0.96, 0.0))
-        part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), (32, 168, 192), parent=self.arm_r_piv)
+        self._arm_r_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_r_piv)
+
+        # Dynamic Armor overlay container (robes, pauldrons, cuirass trim) — empty when unarmored
+        self._armor_overlay_parts: list[Entity] = []
+        self._equipped_armor_key: str | None = None
 
         # Warm amber adventurer backpack on back (-Z in local facing +Z frame)
         part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), (244, 174, 54))
@@ -126,6 +142,64 @@ class ExplorerController:
     def set_visible(self, vis: bool) -> None:
         self.root.enabled = vis
         self.contact_shadow.enabled = vis
+
+    def set_equipped_armor(self, armor_item) -> None:
+        """Reflect the currently equipped Armor item on the 3D explorer rig (or restore default explorer garb)."""
+        key = None
+        if armor_item is not None:
+            item_id = str(getattr(armor_item, "item_id", "") or "").lower()
+            subtype = str(getattr(armor_item, "subtype", "") or "").lower()
+            key = f"{item_id}|{subtype}"
+        if key == self._equipped_armor_key:
+            return
+        self._equipped_armor_key = key
+
+        for ent in self._armor_overlay_parts:
+            destroy(ent)
+        self._armor_overlay_parts.clear()
+
+        if armor_item is None:
+            self._torso_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_TORSO_RGB)
+            self._arm_l_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
+            self._arm_r_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
+            return
+
+        item_id = str(getattr(armor_item, "item_id", "") or "").lower()
+        subtype = str(getattr(armor_item, "subtype", "") or "").lower()
+        torso_rgb, sleeve_rgb, trim_rgb, style = ARMOR_VISUAL_STYLES.get(
+            item_id,
+            ARMOR_VISUAL_STYLES.get(subtype, ARMOR_VISUAL_STYLES["robe"]),
+        )
+        self._torso_mesh.color = color.rgb32(*torso_rgb)
+        self._arm_l_mesh.color = color.rgb32(*sleeve_rgb)
+        self._arm_r_mesh.color = color.rgb32(*sleeve_rgb)
+
+        def overlay(pos, sc, rgb, parent=None) -> Entity:
+            ent = Entity(
+                parent=parent or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+            self._armor_overlay_parts.append(ent)
+            return ent
+
+        if style == "robe":
+            # Flared robe hem skirt + vertical front trim stole
+            overlay((0.0, 0.36, 0.0), (0.58, 0.36, 0.40), torso_rgb)
+            overlay((0.0, 0.20, 0.0), (0.60, 0.08, 0.42), trim_rgb)
+            overlay((0.0, 0.78, 0.19), (0.14, 0.56, 0.04), trim_rgb)
+        elif style == "plate":
+            # Armored breastplate ridge + shoulder pauldrons
+            overlay((0.0, 0.80, 0.0), (0.60, 0.52, 0.40), torso_rgb)
+            overlay((0.0, 0.86, 0.21), (0.26, 0.22, 0.04), trim_rgb)
+            overlay((0.0, 0.04, 0.0), (0.22, 0.16, 0.24), trim_rgb, parent=self.arm_l_piv)
+            overlay((0.0, 0.04, 0.0), (0.22, 0.16, 0.24), trim_rgb, parent=self.arm_r_piv)
+        else:
+            # Tunic belt + trim hem
+            overlay((0.0, 0.54, 0.0), (0.59, 0.09, 0.39), trim_rgb)
 
     def teleport(self, x: float, z: float, facing_deg: float) -> None:
         self.x = x

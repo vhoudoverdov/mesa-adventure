@@ -14,6 +14,7 @@ from assets.weapons.base import (
     SmallClub,
     Trident,
     Weapon,
+    weapon_from_inventory_item,
 )
 
 __all__ = [
@@ -31,4 +32,5 @@ __all__ = [
     "GreatAxe",
     "Shield",
     "WEAPON_CATALOG",
+    "weapon_from_inventory_item",
 ]

@@ -1687,149 +1687,212 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
-    """Build a crisp blocky 3D specimen model for any Item in `ITEM_CATALOG`."""
+    """Build a crisp, solidly connected blocky 3D specimen model for any Item in `ITEM_CATALOG`."""
+    import math as _m
+
     parts: list[dict[str, Any]] = []
     icon = getattr(item_obj, "icon_key", "") or getattr(item_obj, "id", "")
     sub = getattr(item_obj, "subtype", "")
 
+    def _add_chain(
+        pts: list[tuple[float, float]],
+        widths: list[float],
+        thickness: float,
+        colors: list[tuple[int, int, int]],
+        overlap: float = 0.04,
+    ) -> None:
+        """Connect consecutive 2D `(x, y)` control points with exact midpoints, angles, and overlap so segments never gap."""
+        for i in range(len(pts) - 1):
+            x0, y0 = pts[i]
+            x1, y1 = pts[i + 1]
+            dx, dy = x1 - x0, y1 - y0
+            seg_len = max(0.04, _m.hypot(dx, dy)) + overlap
+            ang_deg = -_m.degrees(_m.atan2(dx, dy))
+            w = widths[min(i, len(widths) - 1)]
+            rgb = colors[min(i, len(colors) - 1)]
+            parts.append(
+                _diorama_part("cube", ((x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.0), (w, seg_len, thickness), rgb, rot=(0.0, 0.0, ang_deg))
+            )
+
     if icon == "short_sword":
         # Leather hilt + golden pommel & crossguard + gleaming steel blade
         parts.extend([
-            _diorama_part("cube", (0.0, 0.24, 0.0), (0.12, 0.42, 0.12), (118, 72, 42)),
-            _diorama_part("cube", (0.0, 0.04, 0.0), (0.17, 0.12, 0.17), (238, 192, 68)),
-            _diorama_part("cube", (0.0, 0.48, 0.0), (0.62, 0.13, 0.15), (242, 198, 72)),
-            _diorama_part("cube", (0.0, 1.18, 0.0), (0.22, 1.28, 0.075), (218, 228, 242)),
-            _diorama_part("cube", (0.0, 1.18, 0.0), (0.09, 1.20, 0.09), (186, 198, 214)),
-            _diorama_part("cube", (0.0, 1.92, 0.0), (0.13, 0.24, 0.06), (240, 246, 255)),
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.17, 0.12, 0.17), (238, 192, 68)),
+            _diorama_part("cube", (0.0, 0.28, 0.0), (0.12, 0.42, 0.12), (118, 72, 42)),
+            _diorama_part("cube", (0.0, 0.50, 0.0), (0.62, 0.13, 0.15), (242, 198, 72)),
+            _diorama_part("cube", (0.0, 1.18, 0.0), (0.22, 1.32, 0.075), (218, 228, 242)),
+            _diorama_part("cube", (0.0, 1.16, 0.0), (0.09, 1.22, 0.09), (186, 198, 214)),
+            _diorama_part("cube", (0.0, 1.90, 0.0), (0.13, 0.24, 0.06), (240, 246, 255)),
         ])
     elif icon == "estoc":
         # Extended two-hand grip + crisp steel guard + long, rigid, ultra-narrow diamond-section spike blade
         parts.extend([
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.14, 0.14, 0.14), (154, 164, 178), rot=(0, 45, 0)),
             _diorama_part("cube", (0.0, 0.36, 0.0), (0.095, 0.56, 0.095), (62, 52, 48)),
-            _diorama_part("cube", (0.0, 0.66, 0.0), (0.58, 0.09, 0.11), (168, 178, 192)),
-            _diorama_part("cube", (0.0, 1.56, 0.0), (0.09, 1.76, 0.09), (212, 224, 240), rot=(0, 45, 0)),
-            _diorama_part("cube", (0.0, 2.54, 0.0), (0.052, 0.28, 0.052), (242, 248, 255), rot=(0, 45, 0)),
+            _diorama_part("cube", (0.0, 0.65, 0.0), (0.58, 0.09, 0.11), (168, 178, 192)),
+            _diorama_part("cube", (0.0, 1.54, 0.0), (0.09, 1.78, 0.09), (212, 224, 240), rot=(0, 45, 0)),
+            _diorama_part("cube", (0.0, 2.50, 0.0), (0.052, 0.26, 0.052), (242, 248, 255), rot=(0, 45, 0)),
         ])
     elif icon == "falchion":
-        # Single-edged chopping blade flaring wide toward a clipped cleaver-style tip
+        # Single-edged chopping blade flaring smoothly toward a broad clipped cleaver tip
         parts.extend([
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.16, 0.12, 0.14), (146, 152, 162)),
             _diorama_part("cube", (0.0, 0.28, 0.0), (0.11, 0.38, 0.11), (108, 68, 42)),
-            _diorama_part("cube", (0.02, 0.50, 0.0), (0.52, 0.10, 0.13), (156, 164, 174), rot=(0, 0, -6)),
-            # Lower narrow waist widening into broad chopping belly and clipped back
-            _diorama_part("cube", (0.0, 0.86, 0.0), (0.19, 0.66, 0.07), (196, 206, 220)),
-            _diorama_part("cube", (0.06, 1.44, 0.0), (0.31, 0.58, 0.07), (212, 222, 236), rot=(0, 0, -4)),
-            _diorama_part("cube", (0.12, 1.84, 0.0), (0.36, 0.30, 0.065), (226, 236, 248), rot=(0, 0, -10)),
-            _diorama_part("cube", (0.06, 2.04, 0.0), (0.20, 0.16, 0.055), (242, 248, 255), rot=(0, 0, 22)),
-            # Dark flat spine along the unsharpened back edge
-            _diorama_part("cube", (-0.08, 1.24, 0.0), (0.055, 1.38, 0.085), (124, 132, 146)),
+            _diorama_part("cube", (0.0, 0.49, 0.0), (0.50, 0.10, 0.13), (156, 164, 174)),
         ])
+        _add_chain(
+            [(0.0, 0.50), (0.02, 1.02), (0.08, 1.52), (0.11, 1.88), (0.04, 2.08)],
+            [0.20, 0.28, 0.34, 0.22],
+            0.068,
+            [(202, 212, 226), (214, 224, 238), (226, 236, 248), (242, 248, 255)],
+            overlap=0.06,
+        )
+        # Continuous dark spine along the back edge
+        _add_chain(
+            [(-0.08, 0.52), (-0.09, 1.02), (-0.07, 1.52), (-0.04, 1.92)],
+            [0.055, 0.055, 0.052],
+            0.082,
+            [(118, 126, 140), (118, 126, 140), (128, 136, 150)],
+            overlap=0.05,
+        )
     elif icon == "tulwar":
-        # Indian curved sabre with iconic flat disc pommel, finial spike, knuckle-bow, and curved broad blade
+        # Indian curved sabre with iconic flat disc pommel, knuckle-bow, and continuous curved blade
         parts.extend([
-            # Iconic flat disc pommel + finial button
-            _diorama_part("cube", (0.0, 0.06, 0.0), (0.30, 0.055, 0.30), (206, 170, 74)),
-            _diorama_part("cube", (0.0, 0.06, 0.0), (0.30, 0.055, 0.30), (206, 170, 74), rot=(0, 45, 0)),
-            _diorama_part("cube", (0.0, -0.02, 0.0), (0.06, 0.10, 0.06), (232, 198, 96)),
-            # Iron grip + short quillons + curved knuckle-bow
-            _diorama_part("cube", (0.0, 0.27, 0.0), (0.11, 0.36, 0.10), (144, 128, 92)),
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.28, 0.055, 0.28), (206, 170, 74)),
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.28, 0.055, 0.28), (206, 170, 74), rot=(0, 45, 0)),
+            _diorama_part("cube", (0.0, 0.00, 0.0), (0.06, 0.09, 0.06), (232, 198, 96)),
+            _diorama_part("cube", (0.0, 0.27, 0.0), (0.11, 0.38, 0.10), (144, 128, 92)),
             _diorama_part("cube", (0.0, 0.46, 0.0), (0.44, 0.08, 0.11), (206, 170, 74)),
-            _diorama_part("cube", (0.22, 0.26, 0.0), (0.055, 0.36, 0.07), (206, 170, 74), rot=(0, 0, 10)),
-            # Moderately curved sabre blade (4 smooth segments)
-            _diorama_part("cube", (0.0, 0.78, 0.0), (0.20, 0.56, 0.065), (212, 222, 236), rot=(0, 0, -4)),
-            _diorama_part("cube", (0.07, 1.28, 0.0), (0.20, 0.52, 0.062), (222, 232, 244), rot=(0, 0, -14)),
-            _diorama_part("cube", (0.22, 1.72, 0.0), (0.17, 0.46, 0.058), (230, 240, 250), rot=(0, 0, -24)),
-            _diorama_part("cube", (0.40, 2.04, 0.0), (0.11, 0.28, 0.05), (244, 250, 255), rot=(0, 0, -34)),
         ])
+        # Connected knuckle-bow curving cleanly from guard to disc pommel
+        _add_chain(
+            [(0.18, 0.46), (0.24, 0.27), (0.12, 0.06)],
+            [0.052, 0.052],
+            0.068,
+            [(206, 170, 74), (206, 170, 74)],
+            overlap=0.04,
+        )
+        # Seamless 5-segment moderately curved sabre blade
+        _add_chain(
+            [(0.0, 0.48), (0.02, 0.88), (0.10, 1.28), (0.23, 1.66), (0.39, 1.98), (0.50, 2.16)],
+            [0.20, 0.19, 0.175, 0.145, 0.095],
+            0.062,
+            [(210, 220, 234), (218, 228, 242), (226, 236, 248), (234, 242, 252), (246, 250, 255)],
+            overlap=0.06,
+        )
     elif icon == "shamshir":
-        # Persian deeply curved scimitar with 90-degree bent pistol-grip pommel and dramatic crescent sweep
+        # Persian deeply curved scimitar with connected pistol-grip pommel and smooth crescent blade
+        _add_chain(
+            [(-0.20, 0.02), (-0.04, 0.11), (0.0, 0.46)],
+            [0.092, 0.095],
+            0.095,
+            [(96, 62, 40), (96, 62, 40)],
+            overlap=0.04,
+        )
         parts.extend([
-            # Pistol-grip bent pommel + compact brass crossguard
-            _diorama_part("cube", (-0.11, 0.08, 0.0), (0.22, 0.095, 0.095), (96, 62, 40), rot=(0, 0, 26)),
-            _diorama_part("cube", (-0.21, 0.03, 0.0), (0.09, 0.09, 0.10), (224, 184, 72)),
-            _diorama_part("cube", (0.0, 0.28, 0.0), (0.095, 0.34, 0.095), (96, 62, 40)),
+            _diorama_part("cube", (-0.21, 0.02, 0.0), (0.10, 0.10, 0.105), (224, 184, 72)),
             _diorama_part("cube", (0.0, 0.47, 0.0), (0.46, 0.075, 0.10), (228, 188, 76)),
-            # Deeply curved slender crescent blade (5 progressively sweeping segments)
-            _diorama_part("cube", (0.02, 0.74, 0.0), (0.15, 0.48, 0.058), (216, 226, 240), rot=(0, 0, -8)),
-            _diorama_part("cube", (0.12, 1.16, 0.0), (0.145, 0.46, 0.055), (224, 234, 246), rot=(0, 0, -20)),
-            _diorama_part("cube", (0.31, 1.54, 0.0), (0.135, 0.44, 0.052), (232, 242, 252), rot=(0, 0, -34)),
-            _diorama_part("cube", (0.58, 1.84, 0.0), (0.115, 0.40, 0.048), (238, 246, 255), rot=(0, 0, -48)),
-            _diorama_part("cube", (0.86, 2.04, 0.0), (0.08, 0.26, 0.042), (248, 252, 255), rot=(0, 0, -60)),
         ])
+        # Seamless 6-segment deeply curved Persian crescent blade
+        _add_chain(
+            [
+                (0.0, 0.48),
+                (0.04, 0.82),
+                (0.14, 1.16),
+                (0.30, 1.48),
+                (0.51, 1.76),
+                (0.76, 1.98),
+                (0.96, 2.10),
+            ],
+            [0.15, 0.145, 0.138, 0.125, 0.105, 0.072],
+            0.056,
+            [(214, 224, 238), (220, 230, 244), (226, 236, 248), (232, 242, 252), (238, 246, 255), (248, 252, 255)],
+            overlap=0.06,
+        )
     elif icon == "longsword":
         # Classic European cruciform two-handed knightly sword
         parts.extend([
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.19, 0.19, 0.12), (168, 178, 192), rot=(0, 0, 45)),
-            _diorama_part("cube", (0.0, 0.38, 0.0), (0.11, 0.56, 0.11), (78, 52, 38)),
+            _diorama_part("cube", (0.0, 0.38, 0.0), (0.11, 0.58, 0.11), (78, 52, 38)),
             _diorama_part("cube", (0.0, 0.68, 0.0), (0.78, 0.10, 0.12), (176, 186, 200)),
-            _diorama_part("cube", (0.0, 1.66, 0.0), (0.21, 1.88, 0.072), (218, 228, 242)),
-            _diorama_part("cube", (0.0, 1.62, 0.0), (0.075, 1.72, 0.088), (174, 186, 204)),
-            _diorama_part("cube", (0.0, 2.72, 0.0), (0.12, 0.28, 0.058), (242, 248, 255)),
+            _diorama_part("cube", (0.0, 1.66, 0.0), (0.21, 1.90, 0.072), (218, 228, 242)),
+            _diorama_part("cube", (0.0, 1.62, 0.0), (0.075, 1.74, 0.088), (174, 186, 204)),
+            _diorama_part("cube", (0.0, 2.70, 0.0), (0.12, 0.28, 0.058), (242, 248, 255)),
         ])
     elif icon == "claymore":
-        # Scottish Highland greatsword with iconic forward-sloping V-shaped quillons & quatrefoil terminals
+        # Scottish Highland greatsword with connected forward-sloping V-shaped quillons & quatrefoil tips
         parts.extend([
             _diorama_part("sphere", (0.0, 0.06, 0.0), (0.20, 0.20, 0.20), (164, 174, 188)),
-            _diorama_part("cube", (0.0, 0.42, 0.0), (0.12, 0.64, 0.12), (92, 56, 36)),
-            _diorama_part("cube", (0.0, 0.76, 0.0), (0.24, 0.16, 0.14), (164, 174, 188)),
-            # Sloping V-shaped Highland quillons angling upward toward the blade + quatrefoil tips
-            _diorama_part("cube", (-0.34, 0.92, 0.0), (0.58, 0.095, 0.10), (172, 182, 196), rot=(0, 0, -28)),
-            _diorama_part("cube", (0.34, 0.92, 0.0), (0.58, 0.095, 0.10), (172, 182, 196), rot=(0, 0, 28)),
-            _diorama_part("cube", (-0.60, 1.06, 0.0), (0.16, 0.16, 0.08), (204, 214, 228), rot=(0, 0, 45)),
-            _diorama_part("cube", (0.60, 1.06, 0.0), (0.16, 0.16, 0.08), (204, 214, 228), rot=(0, 0, 45)),
-            # Long broad Highland blade
-            _diorama_part("cube", (0.0, 1.88, 0.0), (0.25, 2.12, 0.078), (218, 228, 242)),
-            _diorama_part("cube", (0.0, 1.84, 0.0), (0.085, 1.94, 0.092), (172, 184, 202)),
-            _diorama_part("cube", (0.0, 3.08, 0.0), (0.14, 0.30, 0.062), (242, 248, 255)),
+            _diorama_part("cube", (0.0, 0.42, 0.0), (0.12, 0.66, 0.12), (92, 56, 36)),
+            _diorama_part("cube", (0.0, 0.76, 0.0), (0.26, 0.15, 0.14), (164, 174, 188)),
+        ])
+        _add_chain([(0.0, 0.76), (-0.56, 1.04)], [0.095], 0.10, [(172, 182, 196)], overlap=0.04)
+        _add_chain([(0.0, 0.76), (0.56, 1.04)], [0.095], 0.10, [(172, 182, 196)], overlap=0.04)
+        parts.extend([
+            _diorama_part("cube", (-0.58, 1.05, 0.0), (0.15, 0.15, 0.08), (204, 214, 228), rot=(0, 0, 45)),
+            _diorama_part("cube", (0.58, 1.05, 0.0), (0.15, 0.15, 0.08), (204, 214, 228), rot=(0, 0, 45)),
+            _diorama_part("cube", (0.0, 1.88, 0.0), (0.25, 2.16, 0.078), (218, 228, 242)),
+            _diorama_part("cube", (0.0, 1.84, 0.0), (0.085, 1.96, 0.092), (172, 184, 202)),
+            _diorama_part("cube", (0.0, 3.06, 0.0), (0.14, 0.30, 0.062), (242, 248, 255)),
         ])
     elif icon == "zweihander":
-        # Colossal Renaissance greatsword with wide guard, leather-wrapped ricasso, and Parierhaken parrying hooks!
+        # Colossal Renaissance greatsword with wide guard, leather-wrapped ricasso, and Parierhaken parrying hooks
         parts.extend([
             _diorama_part("sphere", (0.0, 0.06, 0.0), (0.22, 0.24, 0.22), (168, 178, 194)),
-            _diorama_part("cube", (0.0, 0.48, 0.0), (0.125, 0.76, 0.125), (84, 48, 34)),
-            # Wide sweeping main crossguard + side parrying ring
+            _diorama_part("cube", (0.0, 0.48, 0.0), (0.125, 0.78, 0.125), (84, 48, 34)),
             _diorama_part("cube", (0.0, 0.88, 0.0), (1.16, 0.11, 0.13), (176, 186, 202)),
-            _diorama_part("cube", (-0.58, 0.94, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
-            _diorama_part("cube", (0.58, 0.94, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
-            # Leather-wrapped ricasso above the main guard
-            _diorama_part("cube", (0.0, 1.18, 0.0), (0.18, 0.52, 0.095), (96, 58, 38)),
-            # Distinctive Parierhaken (parrying hooks) jutting out above the ricasso
-            _diorama_part("cube", (-0.24, 1.48, 0.0), (0.34, 0.09, 0.085), (186, 196, 212), rot=(0, 0, -24)),
-            _diorama_part("cube", (0.24, 1.48, 0.0), (0.34, 0.09, 0.085), (186, 196, 212), rot=(0, 0, 24)),
-            # Colossal broad double-edged blade
-            _diorama_part("cube", (0.0, 2.48, 0.0), (0.27, 2.16, 0.082), (222, 232, 246)),
-            _diorama_part("cube", (0.0, 2.44, 0.0), (0.09, 1.98, 0.096), (176, 188, 206)),
-            _diorama_part("cube", (0.0, 3.70, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
+            _diorama_part("cube", (-0.58, 0.90, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
+            _diorama_part("cube", (0.58, 0.90, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
+            _diorama_part("cube", (0.0, 1.18, 0.0), (0.19, 0.56, 0.095), (96, 58, 38)),
+        ])
+        # Connected Parierhaken parrying hooks jutting cleanly from the blade above the ricasso
+        _add_chain([(0.0, 1.44), (-0.32, 1.58)], [0.085], 0.085, [(186, 196, 212)], overlap=0.04)
+        _add_chain([(0.0, 1.44), (0.32, 1.58)], [0.085], 0.085, [(186, 196, 212)], overlap=0.04)
+        parts.extend([
+            _diorama_part("cube", (0.0, 2.48, 0.0), (0.27, 2.18, 0.082), (222, 232, 246)),
+            _diorama_part("cube", (0.0, 2.44, 0.0), (0.09, 2.00, 0.096), (176, 188, 206)),
+            _diorama_part("cube", (0.0, 3.68, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
         ])
     elif sub == "sword":
-        # Fallback generic sword
         parts.extend([
             _diorama_part("cube", (0.0, 0.24, 0.0), (0.12, 0.42, 0.12), (118, 72, 42)),
             _diorama_part("cube", (0.0, 0.48, 0.0), (0.62, 0.13, 0.15), (206, 214, 226)),
             _diorama_part("cube", (0.0, 1.18, 0.0), (0.22, 1.28, 0.075), (218, 228, 242)),
         ])
     elif icon == "pickaxe" or sub == "pickaxe":
-        # Sturdy carved timber haft + iron collar + arched forged steel pickaxe head
+        # Sturdy carved timber haft + iron collar + smoothly arched connected pickaxe head
         parts.extend([
-            _diorama_part("cube", (0.0, 0.88, 0.0), (0.13, 1.68, 0.13), (132, 86, 50)),
+            _diorama_part("cube", (0.0, 0.86, 0.0), (0.13, 1.68, 0.13), (132, 86, 50)),
             _diorama_part("cube", (0.0, 1.56, 0.0), (0.24, 0.22, 0.22), (96, 104, 116)),
-            _diorama_part("cube", (0.0, 1.60, 0.0), (0.76, 0.16, 0.14), (176, 186, 200)),
-            _diorama_part("cube", (-0.52, 1.48, 0.0), (0.42, 0.13, 0.12), (192, 202, 216), rot=(0, 0, 26)),
-            _diorama_part("cube", (0.52, 1.48, 0.0), (0.42, 0.13, 0.12), (192, 202, 216), rot=(0, 0, -26)),
-            _diorama_part("cube", (-0.76, 1.32, 0.0), (0.20, 0.08, 0.09), (226, 234, 244), rot=(0, 0, 42)),
-            _diorama_part("cube", (0.76, 1.32, 0.0), (0.20, 0.08, 0.09), (226, 234, 244), rot=(0, 0, -42)),
         ])
+        _add_chain(
+            [(-0.84, 1.24), (-0.42, 1.52), (0.0, 1.60), (0.42, 1.52), (0.84, 1.24)],
+            [0.10, 0.145, 0.145, 0.10],
+            0.13,
+            [(224, 232, 244), (186, 196, 210), (186, 196, 210), (224, 232, 244)],
+            overlap=0.06,
+        )
     elif icon == "fishing_rod" or sub == "fishing_rod":
-        # Angled canyon-timber rod + brass reel + taut fishing line + red-and-white bobber
+        # Continuous gently curving timber rod + brass reel + line anchored at tip + red-and-white bobber
+        rod_pts = [(-0.56, 0.08), (-0.36, 0.50), (-0.12, 1.04), (0.16, 1.54), (0.46, 1.92)]
+        _add_chain(
+            rod_pts,
+            [0.105, 0.078, 0.058, 0.042],
+            0.095,
+            [(104, 66, 38), (146, 100, 58), (168, 120, 72), (192, 144, 92)],
+            overlap=0.05,
+        )
+        tip_x, tip_y = rod_pts[-1]
+        bob_y = 0.78
+        line_len = tip_y - bob_y
         parts.extend([
-            _diorama_part("cube", (-0.42, 0.28, 0.0), (0.11, 0.44, 0.11), (104, 66, 38), rot=(0, 0, -24)),
-            _diorama_part("cube", (-0.12, 0.96, 0.0), (0.075, 1.12, 0.075), (154, 108, 64), rot=(0, 0, -24)),
-            _diorama_part("cube", (0.24, 1.68, 0.0), (0.048, 0.68, 0.048), (186, 138, 86), rot=(0, 0, -30)),
-            _diorama_part("cube", (-0.28, 0.56, 0.10), (0.15, 0.15, 0.12), (228, 184, 68)),
-            _diorama_part("cube", (0.42, 1.38, 0.0), (0.022, 1.18, 0.022), (236, 244, 250), unlit=True),
-            _diorama_part("cube", (0.42, 0.78, 0.0), (0.16, 0.10, 0.16), (232, 54, 48)),
-            _diorama_part("cube", (0.42, 0.68, 0.0), (0.16, 0.10, 0.16), (246, 248, 252)),
+            # Brass reel mounted cleanly on the lower grip
+            _diorama_part("cube", (-0.34, 0.52, 0.09), (0.15, 0.15, 0.11), (228, 184, 68)),
+            # Taut white fishing line anchored directly at the rod tip down to the bobber
+            _diorama_part("cube", (tip_x, bob_y + line_len * 0.5, 0.0), (0.022, line_len, 0.022), (238, 246, 252), unlit=True),
+            # Red-and-white bobber attached cleanly to the bottom of the line
+            _diorama_part("sphere", (tip_x, bob_y, 0.0), (0.17, 0.10, 0.17), (232, 54, 48)),
+            _diorama_part("sphere", (tip_x, bob_y - 0.06, 0.0), (0.17, 0.10, 0.17), (246, 248, 252)),
         ])
     else:
         # Generic chest/relic icon fallback for future Armor, Trinket, or Weapon items

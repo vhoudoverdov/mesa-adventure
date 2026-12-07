@@ -973,9 +973,7 @@ function renderRoster() {
         <div class="card-top">
           <div>
             <div class="card-title" style="color:rgb(${(it.rarity_rgb || [226, 232, 240]).join(",")})">${it.name}</div>
-            <div class="card-sub">${it.rarity_label} · ${it.category_label} &gt; ${it.subtype_label}</div>
           </div>
-          <span class="badge item-rarity-${it.rarity}">${it.value_label}</span>
         </div>
         <p class="card-desc">${it.description}</p>
       `;
@@ -1868,7 +1866,7 @@ function selectItem(id) {
 
   const tempEl = document.getElementById("detail-temperament");
   tempEl.className = `temp-pill item-rarity-${it.rarity}`;
-  tempEl.textContent = `${it.rarity_label} · Tier ${it.rarity_tier}`;
+  tempEl.textContent = it.rarity_label;
 
   const paletteSec = document.getElementById("palette-section");
   const paletteEl = document.getElementById("detail-palette");

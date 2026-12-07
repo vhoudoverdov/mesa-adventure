@@ -1,6 +1,7 @@
 """RuneScape / Warcraft-inspired 5x5 (25-slot) Inventory UI with click-to-move and drag-to-swap."""
 from __future__ import annotations
 
+import time
 from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, mouse, window
@@ -27,6 +28,59 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(-0.009, -0.009), scale=(0.009, 0.028), rotation_z=-45, color=color.rgb32(236, 186, 62)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.019, -0.019), scale=(0.018, 0.0075), rotation_z=-45, color=color.rgb32(126, 78, 44)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.026, -0.026), scale=(0.010, 0.010), rotation_z=-45, color=color.rgb32(246, 204, 78)), bin_base + 2)
+    elif icon_key == "estoc":
+        # Long, needle-narrow thrusting blade + compact iron crossguard
+        _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.064, 0.0065), rotation_z=-45, color=color.rgb32(204, 218, 236)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.012), scale=(0.056, 0.0028), rotation_z=-45, color=color.rgb32(244, 250, 255)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.011, -0.011), scale=(0.007, 0.026), rotation_z=-45, color=color.rgb32(138, 152, 174)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.021), scale=(0.018, 0.006), rotation_z=-45, color=color.rgb32(84, 58, 42)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.028, -0.028), scale=(0.009, 0.009), rotation_z=-45, color=color.rgb32(166, 178, 196)), bin_base + 2)
+    elif icon_key == "falchion":
+        # Single-edged European chopping sword with flared cleaver-like tip
+        _ui_layer(Entity(parent=root, model="quad", position=(0.005, 0.005), scale=(0.048, 0.012), rotation_z=-45, color=color.rgb32(176, 190, 210)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.019, 0.016), scale=(0.024, 0.020), rotation_z=-42, color=color.rgb32(206, 220, 238)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.011, -0.011), scale=(0.009, 0.028), rotation_z=-45, color=color.rgb32(198, 152, 62)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.020, -0.020), scale=(0.017, 0.008), rotation_z=-45, color=color.rgb32(114, 70, 38)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.027, -0.027), scale=(0.010, 0.010), rotation_z=-45, color=color.rgb32(198, 152, 62)), bin_base + 2)
+    elif icon_key == "tulwar":
+        # Curved Indian sabre + brass disc pommel & knuckle-bow
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.001, 0.003), scale=(0.030, 0.010), rotation_z=-48, color=color.rgb32(196, 210, 228)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, 0.018), scale=(0.032, 0.009), rotation_z=-26, color=color.rgb32(226, 238, 252)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.013, -0.011), scale=(0.008, 0.026), rotation_z=-48, color=color.rgb32(226, 178, 64)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.020), scale=(0.016, 0.007), rotation_z=-48, color=color.rgb32(138, 38, 44)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.028, -0.027), scale=(0.012, 0.012), rotation_z=-45, color=color.rgb32(238, 194, 74)), bin_base + 2)
+    elif icon_key == "shamshir":
+        # Deeply curved crescent Persian scimitar + pistol-grip pommel
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.003, 0.002), scale=(0.028, 0.0085), rotation_z=-56, color=color.rgb32(198, 214, 232)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.011, 0.017), scale=(0.026, 0.008), rotation_z=-32, color=color.rgb32(222, 236, 250)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.024, 0.021), scale=(0.020, 0.007), rotation_z=-4, color=color.rgb32(240, 248, 255)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.013, -0.012), scale=(0.007, 0.024), rotation_z=-52, color=color.rgb32(226, 178, 64)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.021), scale=(0.017, 0.007), rotation_z=-32, color=color.rgb32(96, 54, 34)), bin_base + 1)
+    elif icon_key == "longsword":
+        # Long balanced two-handed cruciform blade + wide steel crossguard
+        _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.060, 0.010), rotation_z=-45, color=color.rgb32(194, 208, 228)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.012), scale=(0.052, 0.004), rotation_z=-45, color=color.rgb32(240, 248, 255)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.009, -0.009), scale=(0.008, 0.036), rotation_z=-45, color=color.rgb32(174, 186, 204)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.021), scale=(0.022, 0.0075), rotation_z=-45, color=color.rgb32(96, 60, 36)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.030, -0.030), scale=(0.011, 0.011), rotation_z=-45, color=color.rgb32(214, 174, 72)), bin_base + 2)
+    elif icon_key == "claymore":
+        # Towering Scottish Highland greatsword with forward-sloping V-quillons
+        _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.064, 0.012), rotation_z=-45, color=color.rgb32(188, 204, 224)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.012), scale=(0.056, 0.0045), rotation_z=-45, color=color.rgb32(238, 246, 255)), bin_base + 1)
+        # Forward-sloping V-quillons
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.013, 0.002), scale=(0.007, 0.022), rotation_z=-20, color=color.rgb32(172, 184, 202)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.002, -0.013), scale=(0.022, 0.007), rotation_z=-25, color=color.rgb32(172, 184, 202)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.022), scale=(0.024, 0.008), rotation_z=-45, color=color.rgb32(118, 66, 38)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.031, -0.031), scale=(0.011, 0.011), rotation_z=-45, color=color.rgb32(198, 208, 222)), bin_base + 2)
+    elif icon_key == "zweihander":
+        # Colossal greatsword with wide guard + jutting parrying hooks (Parierhaken)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.011, 0.011), scale=(0.068, 0.013), rotation_z=-45, color=color.rgb32(196, 212, 232)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.013, 0.013), scale=(0.060, 0.005), rotation_z=-45, color=color.rgb32(246, 252, 255)), bin_base + 1)
+        # Main crossguard + secondary Parierhaken parrying hooks further up the blade
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.010, -0.010), scale=(0.008, 0.040), rotation_z=-45, color=color.rgb32(224, 178, 68)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.003, 0.003), scale=(0.006, 0.024), rotation_z=-45, color=color.rgb32(214, 168, 62)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.022), scale=(0.024, 0.008), rotation_z=-45, color=color.rgb32(124, 34, 42)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.032, -0.032), scale=(0.012, 0.012), rotation_z=-45, color=color.rgb32(236, 192, 74)), bin_base + 2)
     elif icon_key == "pickaxe":
         # Classic blocky mining pickaxe with one continuous forged steel arch head
         _ui_layer(Entity(parent=root, model="quad", position=(-0.006, -0.006), scale=(0.056, 0.0085), rotation_z=-45, color=color.rgb32(142, 88, 48)), bin_base)
@@ -65,15 +119,23 @@ class InventoryUI:
         inventory: Inventory,
         currency: Currency | None = None,
         on_changed: Callable[[], None] | None = None,
+        on_equip: Callable[[int, str], None] | None = None,
+        on_drop_outside: Callable[[int, tuple[float, float]], bool] | None = None,
+        on_double_click_override: Callable[[int], bool] | None = None,
     ) -> None:
         self.inventory: Inventory = inventory
         self.currency: Currency = currency if currency is not None else Currency()
         self._on_changed = on_changed
+        self._on_equip = on_equip
+        self._on_drop_outside = on_drop_outside
+        self._on_double_click_override = on_double_click_override
         self.is_open: bool = False
         self.selected_slot: int | None = None
         self._drag_src: int | None = None
         self._drag_started: bool = False
         self._was_mouse_left: bool = False
+        self._last_click_slot: int | None = None
+        self._last_click_time: float = 0.0
         self._hovered_slot: int | None = None
         self._hover_timer_slot: int | None = None
         self._hover_timer: float = 0.0
@@ -127,9 +189,11 @@ class InventoryUI:
         # 5x5 slot grid
         self._slot_centers: list[tuple[float, float]] = []
         self._slot_borders: list[Entity] = []
+        self._slot_equip_frames: list[Entity] = []
         self._slot_bgs: list[Entity] = []
         self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
         self._slot_qty_texts: list[Text] = []
+        self._slot_equip_badges: list[Text] = []
 
         grid_top_y = 0.254
         grid_left_x = -((self._COLS - 1) * 0.5) * self._SLOT_STEP
@@ -147,6 +211,17 @@ class InventoryUI:
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
                     color=color.rgba32(64, 72, 92, 220),
+                ),
+                51,
+            )
+            eq_frame = _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(sx, sy),
+                    scale=(self._SLOT_SZ + 0.011, self._SLOT_SZ + 0.011),
+                    color=color.rgba32(94, 232, 142, 245),
+                    enabled=False,
                 ),
                 51,
             )
@@ -172,9 +247,24 @@ class InventoryUI:
                 ),
                 62,
             )
+            eq_badge = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text="E",
+                    origin=(-0.5, 0.5),
+                    position=(sx - self._SLOT_SZ * 0.42, sy + self._SLOT_SZ * 0.42),
+                    scale=0.50,
+                    color=color.rgb32(118, 250, 162),
+                    use_tags=False,
+                    enabled=False,
+                ),
+                63,
+            )
             self._slot_borders.append(border)
+            self._slot_equip_frames.append(eq_frame)
             self._slot_bgs.append(bg)
             self._slot_qty_texts.append(qty)
+            self._slot_equip_badges.append(eq_badge)
 
         # Item Inspector footer box
         _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, -0.252), scale=(self._PANEL_W - 0.044, 0.096), color=color.rgba32(12, 14, 22, 236)), 51)
@@ -324,8 +414,13 @@ class InventoryUI:
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
+                is_eq = bool(getattr(item, "equipped", False))
+                self._slot_equip_frames[idx].enabled = is_eq
+                self._slot_equip_badges[idx].enabled = is_eq
             else:
                 self._slot_qty_texts[idx].text = ""
+                self._slot_equip_frames[idx].enabled = False
+                self._slot_equip_badges[idx].enabled = False
         self.refresh_currency()
         self._refresh_highlights()
 
@@ -390,7 +485,8 @@ class InventoryUI:
         body_s = "\n".join(lines)
         sub_raw = getattr(show_item, "subtype", "")
         sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
-        cat_s = f"{rar.label} · {show_item.category.replace('_', ' ').title()}{sub_lbl}"
+        eq_lbl = " · Equipped" if getattr(show_item, "equipped", False) else ""
+        cat_s = f"{rar.label} · {show_item.category.replace('_', ' ').title()}{sub_lbl}{eq_lbl}"
         tip_key = f"{show_item.item_id}|{show_item.name}|{rar.id}|{cat_s}|{body_s}"
         if self._last_tip_key != tip_key:
             self._last_tip_key = tip_key
@@ -444,11 +540,12 @@ class InventoryUI:
             title_s = f"Moving: {sel_item.name}  [{sel_item.category.title()}]"
             desc_s = "Click any slot to move or swap  |  Right-click to cancel"
         elif item is not None:
-            title_s = f"{item.name}  [{item.category.title()}]"
+            eq_tag = " [Equipped]" if getattr(item, "equipped", False) else ""
+            title_s = f"{item.name}{eq_tag}  [{item.category.title()}]"
             desc_s = item.description[:52]
         else:
             title_s = "Backpack"
-            desc_s = "Click or drag an item to move it between slots."
+            desc_s = "Click/drag to move  |  Double-click to equip"
 
         combined = f"{title_s}|{desc_s}"
         if self._last_info_str != combined:
@@ -534,19 +631,37 @@ class InventoryUI:
 
         if left_now and not self._was_mouse_left:
             # Mouse button just pressed
+            now_t = time.monotonic()
             if hov is not None:
                 if self.selected_slot is not None:
                     if hov == self.selected_slot:
-                        self.selected_slot = None
+                        # Double-click on the same slot -> sell (if shop open) or equip!
+                        if self._last_click_slot == hov and (now_t - self._last_click_time) <= 0.38:
+                            self.selected_slot = None
+                            self._last_click_slot = None
+                            self._handle_slot_double_click(hov)
+                        else:
+                            self.selected_slot = None
                     else:
                         self._perform_move(self.selected_slot, hov)
                     self._drag_src = None
                     self._drag_started = False
                 elif self.inventory.get_slot(hov) is not None:
-                    self._drag_src = hov
-                    self._drag_started = False
+                    if self._last_click_slot == hov and (now_t - self._last_click_time) <= 0.38:
+                        self._last_click_slot = None
+                        self._drag_src = None
+                        self._drag_started = False
+                        self._handle_slot_double_click(hov)
+                    else:
+                        self._drag_src = hov
+                        self._drag_started = False
             else:
-                self.selected_slot = None
+                if self.selected_slot is not None and self._on_drop_outside is not None:
+                    src = self.selected_slot
+                    self.selected_slot = None
+                    self._on_drop_outside(src, (float(mouse.x), float(mouse.y)))
+                else:
+                    self.selected_slot = None
                 self._drag_src = None
                 self._drag_started = False
         elif left_now and self._drag_src is not None:
@@ -563,9 +678,13 @@ class InventoryUI:
             if self._drag_src is not None:
                 if self._drag_started and hov is not None and hov != self._drag_src:
                     self._perform_move(self._drag_src, hov)
+                elif self._drag_started and hov is None and self._on_drop_outside is not None:
+                    self._on_drop_outside(self._drag_src, (float(mouse.x), float(mouse.y)))
                 elif not self._drag_started and hov == self._drag_src:
-                    # Short click on an occupied slot -> enter click-to-move selection mode!
+                    # Short click on an occupied slot -> enter click-to-move selection mode & record for double-click!
                     self.selected_slot = self._drag_src
+                    self._last_click_slot = self._drag_src
+                    self._last_click_time = time.monotonic()
                 self._drag_src = None
                 self._drag_started = False
                 self._clear_ghost()
@@ -573,3 +692,16 @@ class InventoryUI:
         self._was_mouse_left = left_now
         self._refresh_highlights()
         self._update_hover_tooltip(dt)
+
+    def _handle_slot_double_click(self, slot_idx: int) -> None:
+        """Handle double-click on an inventory slot: sell if shop override handles it, else equip/unequip."""
+        if self.inventory.get_slot(slot_idx) is None:
+            return
+        if self._on_double_click_override is not None and self._on_double_click_override(slot_idx):
+            return
+        ok, msg = self.inventory.equip_slot(slot_idx)
+        self.refresh()
+        if ok and self._on_changed is not None:
+            self._on_changed()
+        if self._on_equip is not None:
+            self._on_equip(slot_idx, msg)

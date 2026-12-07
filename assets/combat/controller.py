@@ -72,6 +72,7 @@ class CombatController:
         reaction_rules: tuple[MonsterReactionRule, ...] = DEFAULT_MONSTER_REACTION_RULES,
     ) -> None:
         self.weapon: Weapon = weapon or ShortSword()
+        self.has_weapon_equipped: bool = True
         self.reaction_rules: tuple[MonsterReactionRule, ...] = reaction_rules
         self.max_hp: int = max_hp
         self.hp: int = max_hp
@@ -114,8 +115,25 @@ class CombatController:
                 if hasattr(om, "channel_timer"):
                     om.channel_timer = 0.0
 
+    @property
+    def is_weapon_visibly_drawn(self) -> bool:
+        """True only when a weapon is both equipped and currently unsheathed."""
+        return bool(self.has_weapon_equipped and self.weapon_drawn)
+
+    def set_equipped_weapon(self, weapon: Weapon | None) -> None:
+        """Update the player's equipped combat weapon, or pass None for unarmed/empty hands."""
+        if weapon is None:
+            self.has_weapon_equipped = False
+            self.swing_timer = 0.0
+        else:
+            self.weapon = weapon
+            self.has_weapon_equipped = True
+
     def toggle_sheath(self) -> bool:
-        """Sheath or unsheath the active weapon (returns new `weapon_drawn` state)."""
+        """Sheath or unsheath the active weapon (returns new `weapon_drawn` state; False if unarmed)."""
+        if not self.has_weapon_equipped:
+            self.weapon_drawn = False
+            return False
         self.weapon_drawn = not self.weapon_drawn
         return self.weapon_drawn
 

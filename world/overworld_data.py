@@ -53,6 +53,7 @@ FORTRESS_EXTERIOR_CENTER = DARK_FOREST_CENTER
 CHAPEL_EXTERIOR_CENTER = (DARK_FOREST_CENTER[0] - 72.0, DARK_FOREST_CENTER[1] - 12.0)
 CHAPEL_RETURN_SPAWN = (CHAPEL_EXTERIOR_CENTER[0] + 5.6, CHAPEL_EXTERIOR_CENTER[1], 90.0)
 CROWNWATCH_CENTER = (128.0, 194.0)
+FAIRE_CENTER = (62.0, 195.0)
 LIBRARY_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1] + 15.5)
 TEMPLE_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0] - 9.2, CROWNWATCH_CENTER[1] + 0.5)
 
@@ -528,7 +529,7 @@ def _crownwatch_height(x, z):
 def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
     """Vectorized continuous terrain elevation across all 13 connected biomes and borderlands."""
     wm, wv, wa, wt, wp, wd, wfen, wbad, wcoa, whol, wcal, wdf, wcw = biome_weights(x, z)
-    return (
+    raw = (
         wm * _mesa_height(x, z)
         + wv * _valley_height(x, z)
         + wa * _alpine_height(x, z)
@@ -543,6 +544,11 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
         + wdf * _dark_forest_height(x, z)
         + wcw * _crownwatch_height(x, z)
     )
+    # Gently level a verdant meadow clearing for the Grand Merchant Faire between Crownwatch & Dark Forest
+    fx, fz = FAIRE_CENTER
+    fr = np.hypot((x - fx) / 22.0, (z - fz) / 16.0)
+    f_blend = np.exp(-np.clip(fr, 0.0, 4.0) ** 3.2)
+    return raw * (1.0 - f_blend) + 0.62 * f_blend
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
@@ -820,6 +826,23 @@ class WorldData:
         self.colliders.append(CircleCollider(cw_x + 5.2, cw_z - 3.5, 0.55))
         self.landmarks.append(Landmark("crownwatch_library", "Crownwatch Library", "crownwatch", cw_x, cw_z + 13.0, 5.5, kind="building"))
         self.landmarks.append(Landmark("crownwatch_temple", "Crownwatch Temple", "crownwatch", cw_x - 6.8, cw_z + 0.5, 5.0, kind="building"))
+
+        # 3l. GRAND MERCHANT FAIRE (Between Crownwatch Village & Dark Forest: traveling pavilions, tents & wares!)
+        fx, fz = FAIRE_CENTER
+        for ox, oz, rad in (
+            (0.0, 6.2, 2.0),     # Grand Weapon Pavilion display counter & back rack
+            (-11.5, 5.6, 2.8),   # Blue-and-white striped conical round pavilion tent
+            (11.8, 5.4, 2.9),    # Red-and-white scalloped marquee tent
+            (-8.5, -6.4, 2.1),   # Apothecary / Curio open pavilion & potion tables
+        ):
+            self.colliders.append(CircleCollider(fx + ox, fz + oz, rad))
+        faire_fy = float(sample_terrain_height(fx + 2.2, fz - 5.2))
+        self.campfires.append((fx + 2.2, faire_fy, fz - 5.2))
+        self.colliders.append(CircleCollider(fx + 2.2, fz - 5.2, 0.55))
+        self.landmarks.append(Landmark("crownwatch_faire", "Grand Merchant Faire", "crownwatch", fx, fz, 12.0, kind="building"))
+
+        from assets.npcs.townsfolk import make_faire_merchants
+        self.overworld_npcs = make_faire_merchants(fx, fz, sample_terrain_height)
 
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         # Spread across each biome's wider wilderness, well clear of spawn, tombs, dungeons, and towns.
@@ -1262,3 +1285,14 @@ class WorldData:
                     return False, "Too close to another explorer to pitch camp!", center_y
 
         return True, "Camp pitched!", center_y
+
+    def find_nearby_overworld_npc(self, px: float, pz: float, radius: float = 3.8):
+        """Return the closest stationary overworld Townsfolk/Merchant NPC within `radius`, or None."""
+        best = None
+        best_d2 = radius * radius
+        for npc in getattr(self, "overworld_npcs", ()):
+            d2 = (px - npc.x) ** 2 + (pz - npc.z) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = npc
+        return best

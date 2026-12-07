@@ -9,8 +9,10 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from ursina import Color, Entity, Mesh, Vec3, color, destroy
+from ursina import Color, Entity, Mesh, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.atmosphere import SkyState
 from assets.professions.herbalism_visuals import HerbNodeVisual
@@ -23,6 +25,7 @@ from world.overworld_data import (
     CHAPEL_EXTERIOR_CENTER,
     CROWNWATCH_CENTER,
     DARK_FOREST_CENTER,
+    FAIRE_CENTER,
     COAST_CENTER,
     DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
@@ -206,6 +209,11 @@ class WorldScene:
         self._ore_visuals: list[OreDepositNodeVisual] = []
         self._herb_visuals: list[HerbNodeVisual] = [
             HerbNodeVisual(hn, parent=self.root) for hn in self.data.herb_nodes
+        ]
+        self._npc_ui_root = Entity(parent=camera.ui)
+        self._overworld_npc_visuals: list[TownsfolkVisual] = [
+            TownsfolkVisual(npc, self.root, self._npc_ui_root)
+            for npc in getattr(self.data, "overworld_npcs", ())
         ]
         self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
@@ -2085,6 +2093,9 @@ class WorldScene:
         # --- 13. CROWNWATCH VILLAGE: Half-timbered medieval border hamlet with red & blue pennants ---
         self._build_crownwatch_village(rng)
 
+        # --- 14. GRAND MERCHANT FAIRE: Traveling medieval pavilions, striped tents & display wares ---
+        self._build_medieval_faire(rng)
+
     def _add_dark_forest_tree(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
         """Thick chocolate-brown ancient medieval tree with flared roots & lush layered green foliage pads."""
         y = float(sample_terrain_height(x, z))
@@ -2734,10 +2745,239 @@ class WorldScene:
                 continue
             if abs(tz_v - (cw_z + 1.0)) < 5.5 and tx_v < cw_x:
                 continue
+            if abs(tx_v - FAIRE_CENTER[0]) < 24.0 and abs(tz_v - FAIRE_CENTER[1]) < 18.0:
+                continue
             self._add_dark_forest_tree(
                 tx_v,
                 tz_v,
                 sc=float(rng.uniform(0.75, 1.15)),
+                rot_deg=float(rng.uniform(0.0, 360.0)),
+            )
+
+    def _build_medieval_faire(self, rng: np.random.Generator) -> None:
+        """Build the Grand Merchant Faire between Crownwatch Village and the Dark Forest.
+
+        Features a dirt & gravel faire road, a richly draped open-sided Weapon Pavilion,
+        a blue-and-white striped conical round pavilion, a red-and-white scalloped marquee,
+        an apothecary curio stall lined with colorful bottles, canvas A-frame tents,
+        trestle tables, barrels, banner poles, and a leafy meadow tree border.
+        """
+        fx, fz = FAIRE_CENTER
+        timber = (86, 58, 36)
+        timber_d = (62, 42, 26)
+        wood_table = (128, 86, 50)
+        cream = (238, 230, 212)
+        canvas_tan = (214, 198, 168)
+        royal_blue = (38, 82, 186)
+        crimson = (176, 36, 46)
+        burgundy = (124, 24, 42)
+        teal = (58, 118, 128)
+        saffron = (232, 152, 52)
+        gold = (224, 182, 68)
+        steel = (194, 206, 222)
+        dirt_a = (132, 102, 72)
+        dirt_b = (120, 92, 64)
+
+        def _h(x: float, z: float) -> float:
+            return float(sample_terrain_height(x, z))
+
+        # 1. Dirt & gravel faire trade road connecting Crownwatch West Gatehouse (x~105) through Faire to Dark Forest (x~34)
+        for rx in range(34, 106, 2):
+            rz = fz + math.sin((rx - fx) * 0.08) * 0.85
+            ry = _h(float(rx), rz)
+            self._box((float(rx), ry + 0.035, rz), (2.4, 0.09, 3.8), dirt_a if (rx // 2) % 2 == 0 else dirt_b)
+        # Central packed-earth faire plaza widening around the pavilions
+        py0 = _h(fx, fz)
+        self._box((fx, py0 + 0.03, fz), (16.0, 0.08, 7.6), dirt_a)
+
+        # Low timber posts & guide ropes lining the eastern and western faire approaches
+        for side_z in (-2.5, 2.5):
+            for px_off in (-22.0, -18.5, -15.0, 15.0, 18.5, 22.0):
+                px = fx + px_off
+                pz = fz + side_z
+                py = _h(px, pz)
+                self._box((px, py + 0.48, pz), (0.14, 0.96, 0.14), timber)
+                if px_off in (-22.0, -18.5, 15.0, 18.5):
+                    self._box((px + 1.75, py + 0.70, pz), (3.5, 0.07, 0.07), canvas_tan)
+
+        # Tall heraldic banner poles welcoming travelers from both directions
+        for bx, bz, bcol in (
+            (fx - 15.5, fz - 3.1, royal_blue),
+            (fx - 15.5, fz + 3.1, crimson),
+            (fx + 15.5, fz - 3.1, crimson),
+            (fx + 15.5, fz + 3.1, gold),
+            (fx - 4.8, fz + 3.4, crimson),
+            (fx + 4.8, fz + 3.4, gold),
+        ):
+            by = _h(bx, bz)
+            self._box((bx, by + 2.35, bz), (0.14, 4.7, 0.14), timber_d)
+            self._box((bx, by + 4.76, bz), (0.24, 0.24, 0.24), gold)
+            self._box((bx + 0.58, by + 3.72, bz), (1.06, 1.48, 0.08), bcol)
+            self._box((bx + 0.58, by + 3.72, bz + 0.05), (0.48, 0.48, 0.04), gold if bcol != gold else crimson)
+
+        # 2. GRAND OPEN-SIDED WEAPON PAVILION (North-center — Master Garrick's stall, inspired by Photo #1)
+        wx, wz = fx, fz + 6.4
+        wy = _h(wx, wz)
+        pw, pd, ph = 6.8, 4.2, 3.15
+        # 4 corner timber posts + draped burgundy/crimson brocade curtains
+        for sx in (-pw * 0.5 + 0.2, pw * 0.5 - 0.2):
+            for sz in (-pd * 0.5 + 0.2, pd * 0.5 - 0.2):
+                self._box((wx + sx, wy + ph * 0.5, wz + sz), (0.22, ph, 0.22), timber_d)
+                # Richly draped patterned curtain folds wrapping each corner post
+                self._box((wx + sx * 0.94, wy + ph * 0.48, wz + sz * 0.94), (0.58, ph - 0.18, 0.46), burgundy)
+                self._box((wx + sx * 0.90, wy + ph * 0.48, wz + sz * 0.96), (0.22, ph - 0.28, 0.52), crimson)
+                self._box((wx + sx * 0.92, wy + ph * 0.80, wz + sz * 0.92), (0.64, 0.24, 0.54), teal)
+        # Teal-blue pitched pavilion roof + warm saffron/crimson brocade front valance + fringe
+        self._box((wx, wy + ph + 0.18, wz), (pw + 0.45, 0.22, pd + 0.45), teal)
+        self._box((wx, wy + ph + 0.52, wz), (pw * 0.68, 0.48, pd * 0.68), (72, 134, 142))
+        self._box((wx, wy + ph + 0.88, wz), (pw * 0.32, 0.34, pd * 0.32), (88, 148, 152))
+        self._box((wx, wy + ph + 1.15, wz), (0.22, 0.32, 0.22), gold)
+        # Decorative saffron-orange & crimson valance across the front & sides
+        self._box((wx, wy + ph - 0.16, wz - pd * 0.5 - 0.12), (pw + 0.18, 0.46, 0.12), saffron)
+        self._box((wx, wy + ph - 0.14, wz - pd * 0.5 - 0.17), (pw - 0.4, 0.26, 0.08), crimson)
+        self._box((wx, wy + ph - 0.42, wz - pd * 0.5 - 0.14), (pw + 0.1, 0.14, 0.08), teal)
+        # Hanging woven tapestries along the back beam
+        for tx_o, tcol in ((-1.7, burgundy), (0.0, teal), (1.7, crimson)):
+            self._box((wx + tx_o, wy + 1.85, wz + pd * 0.5 - 0.14), (1.05, 1.55, 0.08), tcol)
+            self._box((wx + tx_o, wy + 1.85, wz + pd * 0.5 - 0.19), (0.68, 0.26, 0.05), gold)
+            self._box((wx + tx_o, wy + 1.38, wz + pd * 0.5 - 0.19), (0.78, 0.18, 0.05), cream)
+        # Warm hanging pavilion lanterns (emissive!)
+        for lx_o in (-2.4, 2.4):
+            self._box((wx + lx_o, wy + ph - 0.58, wz - pd * 0.5 + 0.35), (0.26, 0.34, 0.26), (255, 212, 108), emissive=True)
+
+        # Front wooden trestle display table (z = fz + 4.55, right in front of Master Garrick)
+        tb_z = wz - 1.85
+        self._box((wx, wy + 0.88, tb_z), (4.6, 0.14, 1.15), wood_table)
+        for leg_x in (-1.9, 1.9):
+            self._box((wx + leg_x, wy + 0.44, tb_z), (0.18, 0.88, 0.92), timber)
+        self._box((wx, wy + 0.30, tb_z), (3.8, 0.12, 0.14), timber_d)
+        # Display swords laid neatly across the weapon counter + wooden stands
+        for sw_x, sw_len, guard_col in (
+            (-1.55, 0.95, gold),
+            (-0.55, 1.18, (182, 152, 74)),
+            (0.50, 1.35, gold),
+            (1.55, 1.52, (162, 174, 190)),
+        ):
+            self._box((wx + sw_x, wy + 0.99, tb_z), (0.14, 0.08, 0.62), timber_d)
+            self._box((wx + sw_x, wy + 1.06, tb_z + 0.08), (0.09, 0.05, sw_len), steel)
+            self._box((wx + sw_x, wy + 1.06, tb_z - sw_len * 0.34), (0.34, 0.06, 0.08), guard_col)
+            self._box((wx + sw_x, wy + 1.06, tb_z - sw_len * 0.48), (0.08, 0.06, 0.22), timber)
+        # Small ironbound coin box on the table corner + barrel & stool beside it
+        self._box((wx + 2.02, wy + 1.06, tb_z - 0.18), (0.38, 0.24, 0.28), (118, 128, 142))
+        self._box((wx - 2.65, wy + 0.44, tb_z - 0.18), (0.76, 0.72, 0.76), (138, 92, 52), rot_z=90)
+        self._box((wx - 2.65, wy + 0.16, tb_z - 0.18), (0.68, 0.26, 0.56), timber_d)
+        self._box((wx + 2.68, wy + 0.44, tb_z - 0.35), (0.48, 0.09, 0.48), wood_table)
+        self._box((wx + 2.68, wy + 0.22, tb_z - 0.35), (0.14, 0.44, 0.14), timber)
+
+        # Back vertical weapon rack displaying tall greatswords behind Master Garrick
+        self._box((wx, wy + 0.82, wz + 1.55), (3.4, 0.14, 0.42), timber)
+        self._box((wx, wy + 1.52, wz + 1.62), (3.4, 0.12, 0.22), timber)
+        for rx_o in (-1.2, -0.4, 0.4, 1.2):
+            self._box((wx + rx_o, wy + 1.38, wz + 1.54), (0.11, 1.58, 0.06), steel)
+            self._box((wx + rx_o, wy + 0.76, wz + 1.54), (0.42, 0.08, 0.08), gold)
+
+        # 3. BLUE-AND-WHITE STRIPED CONICAL ROUND PAVILION TENT (NW — Photo #2 centerpiece!)
+        bx, bz = fx - 11.5, fz + 5.6
+        by = _h(bx, bz)
+        tent_r = 2.65
+        wall_h = 2.25
+        for i in range(12):
+            ang = i * (2.0 * math.pi / 12.0)
+            # Leave front doorway panel (facing south-southeast) open!
+            if i in (9, 10):
+                continue
+            pcol = royal_blue if i % 2 == 0 else cream
+            px = bx + math.cos(ang) * tent_r
+            pz = bz + math.sin(ang) * tent_r
+            rot_y = -math.degrees(ang) + 90.0
+            self._box((px, by + wall_h * 0.5, pz), (1.42, wall_h, 0.16), pcol, rot_y=rot_y)
+            self._box((px, by + wall_h + 0.06, pz), (1.46, 0.22, 0.20), royal_blue if i % 2 == 1 else cream, rot_y=rot_y)
+        # Conical striped roof panels sloping up to the gilded center finial
+        for i in range(12):
+            ang = i * (2.0 * math.pi / 12.0)
+            pcol = royal_blue if i % 2 == 0 else cream
+            rm = tent_r * 0.54
+            rx = bx + math.cos(ang) * rm
+            rz = bz + math.sin(ang) * rm
+            rot_y = -math.degrees(ang) + 90.0
+            self._box((rx, by + wall_h + 1.05, rz), (1.34, 0.14, 3.15), pcol, rot_x=38.0, rot_y=rot_y)
+        self._box((bx, by + wall_h + 2.25, bz), (0.18, 0.75, 0.18), timber_d)
+        self._box((bx, by + wall_h + 2.65, bz), (0.30, 0.30, 0.30), gold)
+        # Wooden bucket & rolled silk bolts outside the blue-and-white tent
+        self._box((bx + 2.2, by + 0.28, bz - 2.1), (0.48, 0.56, 0.48), (154, 102, 58))
+        self._box((bx - 2.1, by + 0.24, bz - 2.2), (0.95, 0.34, 0.34), royal_blue)
+        self._box((bx - 2.1, by + 0.54, bz - 2.2), (0.95, 0.30, 0.30), crimson)
+
+        # 4. RED-AND-WHITE SCALLOPED MARQUEE TENT (NE — Photo #2 marquee!)
+        mx, mz = fx + 11.8, fz + 5.4
+        my = _h(mx, mz)
+        mw, md, mh = 5.8, 4.2, 2.25
+        for seg in range(5):
+            sx = mx - mw * 0.4 + seg * (mw * 0.2)
+            col = crimson if seg % 2 == 0 else cream
+            self._box((sx, my + mh * 0.5, mz + md * 0.5), (mw * 0.21, mh, 0.14), col)
+        for seg in range(4):
+            sz = mz - md * 0.375 + seg * (md * 0.25)
+            col = crimson if seg % 2 == 0 else cream
+            self._box((mx - mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.26), col)
+            self._box((mx + mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.26), col)
+        # Cream pitched marquee roof + crimson scalloped front valance
+        self._box((mx, my + mh + 0.46, mz - md * 0.25), (mw + 0.35, 0.16, md * 0.62), cream, rot_x=22.0)
+        self._box((mx, my + mh + 0.46, mz + md * 0.25), (mw + 0.35, 0.16, md * 0.62), cream, rot_x=-22.0)
+        self._box((mx, my + mh + 0.98, mz), (mw + 0.25, 0.22, 0.36), cream)
+        self._box((mx, my + mh + 0.02, mz - md * 0.5 - 0.06), (mw + 0.35, 0.36, 0.12), crimson)
+        # Outdoor wooden merchant table with pottery jugs & bowls (Photo #2 left foreground)
+        mt_z = mz - md * 0.5 - 1.35
+        self._box((mx - 0.4, my + 0.82, mt_z), (2.8, 0.12, 1.05), wood_table)
+        self._box((mx - 1.5, my + 0.41, mt_z), (0.16, 0.82, 0.85), timber)
+        self._box((mx + 0.7, my + 0.41, mt_z), (0.16, 0.82, 0.85), timber)
+        for jx, jh, jcol in ((-1.1, 0.34, (176, 86, 54)), (-0.5, 0.24, (194, 146, 92)), (0.1, 0.38, (158, 62, 46)), (0.65, 0.22, (112, 74, 46))):
+            self._box((mx - 0.4 + jx, my + 0.88 + jh * 0.5, mt_z), (0.24, jh, 0.24), jcol)
+
+        # 5. APOTHECARY & CURIO OPEN PAVILION (SW — colorful glass bottles & shelves, Photo #1!)
+        ax, az = fx - 8.5, fz - 6.4
+        ay = _h(ax, az)
+        aw, ad, ah = 5.4, 3.6, 2.85
+        for sx in (-aw * 0.5 + 0.18, aw * 0.5 - 0.18):
+            for sz in (-ad * 0.5 + 0.18, ad * 0.5 - 0.18):
+                self._box((ax + sx, ay + ah * 0.5, az + sz), (0.18, ah, 0.18), timber_d)
+                self._box((ax + sx * 0.94, ay + ah * 0.46, az + sz * 0.94), (0.46, ah - 0.16, 0.42), crimson)
+        self._box((ax, ay + ah + 0.16, az), (aw + 0.35, 0.18, ad + 0.35), teal)
+        self._box((ax, ay + ah + 0.46, az), (aw * 0.62, 0.42, ad * 0.62), (76, 138, 148))
+        self._box((ax, ay + ah - 0.16, az + ad * 0.5 + 0.08), (aw + 0.16, 0.40, 0.10), saffron)
+        # Front display table facing north onto the road, lined with emerald/ruby/sapphire/amber glass bottles!
+        at_z = az + 1.55
+        self._box((ax, ay + 0.84, at_z), (3.6, 0.12, 1.02), wood_table)
+        self._box((ax - 1.45, ay + 0.42, at_z), (0.16, 0.84, 0.84), timber)
+        self._box((ax + 1.45, ay + 0.42, at_z), (0.16, 0.84, 0.84), timber)
+        bottle_colors = (
+            (46, 152, 74),    # emerald bottle
+            (188, 38, 52),    # ruby bottle
+            (42, 84, 198),    # sapphire bottle
+            (226, 174, 48),   # amber gold bottle
+            (58, 174, 148),   # sea-glass phial
+            (164, 52, 156),   # violet tincture
+        )
+        for bi, bcol in enumerate(bottle_colors):
+            bx_o = -1.25 + bi * 0.48
+            self._box((ax + bx_o, ay + 1.04, at_z + (0.14 if bi % 2 == 0 else -0.14)), (0.16, 0.28, 0.16), bcol)
+            self._box((ax + bx_o, ay + 1.22, at_z + (0.14 if bi % 2 == 0 else -0.14)), (0.08, 0.10, 0.08), cream)
+        # Back upright curio shelf + wooden barrel
+        self._box((ax - 1.6, ay + 1.05, az - 1.3), (1.35, 2.05, 0.36), timber)
+        self._box((ax + 2.25, ay + 0.40, at_z + 0.12), (0.68, 0.64, 0.68), (138, 92, 52), rot_z=90)
+        self._box((ax, ay + ah - 0.50, az + ad * 0.5 - 0.25), (0.24, 0.30, 0.24), (255, 214, 112), emissive=True)
+
+        # 6. Lush greenwood tree border framing the outer Faire clearing (keeping road & tents wide open)
+        for angle_deg in range(0, 360, 20):
+            rad = math.radians(angle_deg)
+            rx = fx + math.cos(rad) * 24.5 + float(rng.uniform(-2.2, 2.2))
+            rz = fz + math.sin(rad) * 16.5 + float(rng.uniform(-1.8, 1.8))
+            if abs(rz - fz) < 4.6:
+                continue
+            self._add_dark_forest_tree(
+                rx,
+                rz,
+                sc=float(rng.uniform(0.78, 1.12)),
                 rot_deg=float(rng.uniform(0.0, 360.0)),
             )
 
@@ -2821,6 +3061,11 @@ class WorldScene:
             )
             self._snowflakes.append((fl, ox, oz, ph))
 
+    def set_npc_ui_enabled(self, enabled: bool) -> None:
+        """Show or hide overworld stationary NPC nameplates & speech bubbles."""
+        if getattr(self, "_npc_ui_root", None) is not None:
+            self._npc_ui_root.enabled = bool(enabled)
+
     def update(
         self,
         dt: float,
@@ -2828,6 +3073,7 @@ class WorldScene:
         sky: SkyState | None = None,
         mining_session: MiningSession | None = None,
         player_pos: tuple[float, float] = (0.0, 0.0),
+        show_npc_ui: bool = True,
     ) -> None:
         px, pz = player_pos
         prop_r2 = CHUNK_VIEW_RADIUS * CHUNK_VIEW_RADIUS
@@ -2970,3 +3216,13 @@ class WorldScene:
                     10.5 * (1.0 - fall) - 0.5,
                     oz + math.cos(time_s * 1.1 + ph) * 0.6,
                 )
+
+        # 7. Update stationary overworld Faire Merchants (idle sway, nameplates & speech bubbles)
+        if self._overworld_npc_visuals:
+            self._npc_ui_root.enabled = bool(self.root.enabled and show_npc_ui)
+            for nvis in self._overworld_npc_visuals:
+                dx = nvis.npc.x - px
+                dz = nvis.npc.z - pz
+                near = (dx * dx + dz * dz) <= (60.0 * 60.0)
+                _set_enabled(nvis.root, near)
+                nvis.update(time_s, show_ui=(near and bool(self.root.enabled) and show_npc_ui))
