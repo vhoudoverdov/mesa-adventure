@@ -22,6 +22,7 @@ from core.currency import CoinDrop
 
 _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
     "magic_bolt": ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
+    "apprentice_tidal_bolt": ((214, 250, 255), (42, 196, 238), (24, 134, 212)),
     "adept_bolt": ((255, 254, 214), (255, 226, 48), (255, 194, 28)),
     "spore_bolt": ((255, 252, 212), (255, 216, 54), (232, 168, 28)),
 }
@@ -1153,8 +1154,10 @@ class CombatVisualManager:
                 bar.rotation_z = 45.0 + time_s * 50.0
 
     def _sync_ward_aura(self, m: Monster, time_s: float) -> None:
-        """Render 2 staggered deep-violet rising rings on monsters protected by Adept's Ward: Shadow."""
-        active = bool(m.alive and getattr(m, "is_shadow_warded", False))
+        """Render rising ward rings on monsters protected by Shadow Ward (violet) or Water Ward (azure)."""
+        is_shadow = bool(m.alive and getattr(m, "is_shadow_warded", False))
+        is_water = bool(m.alive and getattr(m, "is_water_warded", False))
+        active = is_shadow or is_water
         rings = self._ward_ring_auras.get(m.id)
         if not active:
             if rings is not None:
@@ -1179,7 +1182,13 @@ class CombatVisualManager:
             ]
             self._ward_ring_auras[m.id] = rings
 
+        n_show = 2 if is_shadow else 1
+        c_base = (98, 28, 168) if is_shadow else (56, 148, 244)
+        c_hi = (168, 96, 224) if is_shadow else (186, 232, 255)
         for i, ring in enumerate(rings):
+            if i >= n_show:
+                _set_enabled(ring, False)
+                continue
             _set_enabled(ring, True)
             p = (time_s * 0.56 + i * 0.5) % 1.0
             ry = m.y + 0.08 + p * 1.72
@@ -1191,9 +1200,9 @@ class CombatVisualManager:
             else:
                 fade = 1.0
             alpha = int(round(218 * fade))
-            cr = int(98 + (168 - 98) * (0.45 * p))
-            cg = int(28 + (96 - 28) * (0.45 * p))
-            cb = int(168 + (224 - 168) * (0.45 * p))
+            cr = int(c_base[0] + (c_hi[0] - c_base[0]) * (0.45 * p))
+            cg = int(c_base[1] + (c_hi[1] - c_base[1]) * (0.45 * p))
+            cb = int(c_base[2] + (c_hi[2] - c_base[2]) * (0.45 * p))
             ring.position = (m.x, ry, m.z)
             ring.scale = (rad_sc, 1.0 - 0.35 * p, rad_sc)
             ring.rotation_y = time_s * 48.0 + i * 90.0

@@ -685,6 +685,7 @@ class MesaUrsinaApp:
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
         room_world = self.tomb_scene.load_room(room_id)
+        self.combat.begin_room_entry_grace(0.95)
         spec = self.tomb_scene.active_spec
 
         self.player.world = room_world
@@ -705,6 +706,7 @@ class MesaUrsinaApp:
         """Return cleanly from the active dungeon back to its exterior overworld entrance."""
         self.mining.cancel()
         self.combat.clear_projectiles(currency=self.profile.currency)
+        self.combat.room_entry_grace_timer = 0.0
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
         self.current_zone = "overworld"

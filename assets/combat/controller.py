@@ -79,6 +79,7 @@ class CombatController:
         self.swing_timer: float = 0.0
         self.cooldown_timer: float = 0.0
         self.hurt_grace_timer: float = 0.0
+        self.room_entry_grace_timer: float = 0.0
         self.out_of_combat_timer: float = 0.0
         self.total_defeated: int = 0
         self.projectiles: list[MagicProjectile] = []
@@ -91,11 +92,16 @@ class CombatController:
         self.ko_attacker_name: str = ""
         self.ko_summary: str = ""
 
+    def begin_room_entry_grace(self, seconds: float = 0.95) -> None:
+        """Pause the room's monster combat/spell loop briefly (~1s max) right after entering a new room."""
+        self.room_entry_grace_timer = max(0.0, min(1.0, float(seconds)))
+
     def respawn(self, monsters: list[Monster] | None = None) -> None:
         """Acknowledge a KO, restore full HP, and clear active projectiles/aggro."""
         self.is_ko = False
         self.hp = self.max_hp
         self.hurt_grace_timer = 1.0
+        self.room_entry_grace_timer = 0.0
         self.out_of_combat_timer = 0.0
         self.swing_timer = 0.0
         self.cooldown_timer = 0.0
@@ -183,6 +189,8 @@ class CombatController:
 
         if not self.weapon_drawn:
             self.weapon_drawn = True
+        # Swinging ends any remaining room-entry grace immediately
+        self.room_entry_grace_timer = 0.0
 
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = self.weapon.cooldown
@@ -391,6 +399,9 @@ class CombatController:
             self.cooldown_timer = max(0.0, self.cooldown_timer - dt)
         if self.hurt_grace_timer > 0.0:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
+        if self.room_entry_grace_timer > 0.0:
+            self.room_entry_grace_timer = max(0.0, self.room_entry_grace_timer - dt)
+            return events
 
         engaged_rules = tuple(r for r in self.reaction_rules if r.trigger == "engaged_in_combat")
         any_engaged = False

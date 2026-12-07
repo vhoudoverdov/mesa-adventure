@@ -6784,16 +6784,17 @@ class QuicksilverVisual:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
                 _set_enabled(self.label_text, True)
+                ux, uy = p2d
                 ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = p2d
+                self.hp_bg.position = (ux, uy)
                 fw = 0.13 * ratio
                 self.hp_fill.scale = (max(0.0001, fw), 0.010)
-                self.hp_fill.position = Vec3(p2d.x - (0.13 - fw) * 0.5, p2d.y, p2d.z)
+                self.hp_fill.position = (ux - (0.13 - fw) * 0.5, uy)
                 lbl = f"{m.name}  {m.hp}/{m.max_hp}"
                 if lbl != self._last_label:
                     self._last_label = lbl
                     self.label_text.text = lbl
-                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+                self.label_text.position = (ux, uy + 0.022)
             else:
                 _set_enabled(self.hp_bg, False)
                 _set_enabled(self.hp_fill, False)
@@ -6997,16 +6998,17 @@ class CosmicTearVisual:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
                 _set_enabled(self.label_text, True)
+                ux, uy = p2d
                 ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = p2d
+                self.hp_bg.position = (ux, uy)
                 fw = 0.14 * ratio
                 self.hp_fill.scale = (max(0.0001, fw), 0.010)
-                self.hp_fill.position = Vec3(p2d.x - (0.14 - fw) * 0.5, p2d.y, p2d.z)
+                self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
                 lbl = f"{m.name}  {m.hp}/{m.max_hp}"
                 if lbl != self._last_label:
                     self._last_label = lbl
                     self.label_text.text = lbl
-                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+                self.label_text.position = (ux, uy + 0.022)
             else:
                 _set_enabled(self.hp_bg, False)
                 _set_enabled(self.hp_fill, False)
@@ -7211,16 +7213,17 @@ class TesseractVisual:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
                 _set_enabled(self.label_text, True)
+                ux, uy = p2d
                 ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = p2d
+                self.hp_bg.position = (ux, uy)
                 fw = 0.14 * ratio
                 self.hp_fill.scale = (max(0.0001, fw), 0.010)
-                self.hp_fill.position = Vec3(p2d.x - (0.14 - fw) * 0.5, p2d.y, p2d.z)
+                self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
                 lbl = f"{m.name}  {m.hp}/{m.max_hp}"
                 if lbl != self._last_label:
                     self._last_label = lbl
                     self.label_text.text = lbl
-                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+                self.label_text.position = (ux, uy + 0.022)
             else:
                 _set_enabled(self.hp_bg, False)
                 _set_enabled(self.hp_fill, False)
@@ -7388,16 +7391,17 @@ class MummyVisual:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
                 _set_enabled(self.label_text, True)
+                ux, uy = p2d
                 ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = p2d
+                self.hp_bg.position = (ux, uy)
                 fw = 0.13 * ratio
                 self.hp_fill.scale = (max(0.0001, fw), 0.010)
-                self.hp_fill.position = Vec3(p2d.x - (0.13 - fw) * 0.5, p2d.y, p2d.z)
+                self.hp_fill.position = (ux - (0.13 - fw) * 0.5, uy)
                 lbl = f"{m.name}  {m.hp}/{m.max_hp}"
                 if lbl != self._last_label:
                     self._last_label = lbl
                     self.label_text.text = lbl
-                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+                self.label_text.position = (ux, uy + 0.022)
             else:
                 _set_enabled(self.hp_bg, False)
                 _set_enabled(self.hp_fill, False)
@@ -7541,16 +7545,17 @@ class GhostVisual:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
                 _set_enabled(self.label_text, True)
+                ux, uy = p2d
                 ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = p2d
+                self.hp_bg.position = (ux, uy)
                 fw = 0.13 * ratio
                 self.hp_fill.scale = (max(0.0001, fw), 0.010)
-                self.hp_fill.position = Vec3(p2d.x - (0.13 - fw) * 0.5, p2d.y, p2d.z)
+                self.hp_fill.position = (ux - (0.13 - fw) * 0.5, uy)
                 lbl = f"{m.name}  {m.hp}/{m.max_hp}"
                 if lbl != self._last_label:
                     self._last_label = lbl
                     self.label_text.text = lbl
-                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+                self.label_text.position = (ux, uy + 0.022)
             else:
                 _set_enabled(self.hp_bg, False)
                 _set_enabled(self.hp_fill, False)
@@ -7817,16 +7822,212 @@ class ChapelGuardianVisual:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
                 _set_enabled(self.label_text, True)
+                ux, uy = p2d
                 ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = p2d
+                self.hp_bg.position = (ux, uy)
                 fw = 0.14 * ratio
                 self.hp_fill.scale = (max(0.0001, fw), 0.010)
-                self.hp_fill.position = Vec3(p2d.x - (0.14 - fw) * 0.5, p2d.y, p2d.z)
+                self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
                 lbl = f"{m.name}  {m.hp}/{m.max_hp}"
                 if lbl != self._last_label:
                     self._last_label = lbl
                     self.label_text.text = lbl
-                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+                self.label_text.position = (ux, uy + 0.022)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class SeaweedVisual:
+    """Semi-translucent sea-green jelly Ooze with a bright coral-orange starfish and colorful shells suspended inside."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int, int]]] = []
+        self._phase: float = (monster.home_x * 2.1 + monster.home_z * 1.7) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgba, par=None, rot=(0, 0, 0), emissive: bool = False, model: str = "cube"):
+            if len(rgba) == 3:
+                col = color.rgb32(*rgba)
+                rgba_t = (rgba[0], rgba[1], rgba[2], 255)
+            else:
+                col = color.rgba32(*rgba)
+                rgba_t = rgba
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model=model,
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=col,
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgba_t))
+            return ent
+
+        # Semi-translucent sea-green / kelp-emerald gelatinous Ooze membrane
+        kelp_base = (22, 86, 56, 222)
+        kelp_outer = (34, 132, 82, 174)
+        kelp_mid = (52, 168, 106, 158)
+        kelp_crown = (76, 198, 132, 148)
+        eye_foam = (242, 255, 250)
+        eye_aqua = (134, 242, 224)
+        mouth_col = (164, 248, 212)
+
+        part((0.0, 0.04, 0.0), (1.18, 0.08, 1.14), kelp_base)
+        part((0.0, 0.21, 0.0), (1.08, 0.26, 1.04), kelp_outer)
+        part((0.0, 0.44, 0.0), (0.98, 0.22, 0.94), kelp_mid)
+        part((0.0, 0.62, 0.0), (0.86, 0.15, 0.82), kelp_crown)
+        part((0.0, 0.72, 0.0), (0.76, 0.07, 0.72), (104, 218, 156, 152))
+
+        # Bright coral-orange 5-pointed starfish suspended inside the translucent jelly!
+        self._starfish_pivot = Entity(parent=self.body_pivot, position=(0.04, 0.40, 0.02), rotation=(18, 12, -16))
+        star_col = (252, 112, 62)
+        star_center = (255, 164, 88)
+        part((0.0, 0.0, 0.0), (0.12, 0.06, 0.12), star_center, par=self._starfish_pivot, emissive=True)
+        for si in range(5):
+            ang = si * (math.tau / 5.0)
+            part(
+                (math.cos(ang) * 0.12, 0.0, math.sin(ang) * 0.12),
+                (0.18, 0.045, 0.055),
+                star_col,
+                par=self._starfish_pivot,
+                rot=(0.0, -math.degrees(ang), 0.0),
+                emissive=True,
+            )
+
+        # Colorful pastel seashells & tiny air bubbles suspended inside the jelly
+        self._shells: list[tuple[Entity, float, float, float]] = []
+        shell_specs = (
+            (-0.24, 0.26, 0.14, (0.14, 0.06, 0.12), (248, 160, 194)),   # Shell-pink scallop
+            (0.24, 0.24, -0.16, (0.12, 0.10, 0.10), (252, 218, 76)),    # Sunny-yellow spiral shell
+            (-0.18, 0.54, -0.18, (0.13, 0.07, 0.11), (192, 148, 244)),  # Lavender clam shell
+            (0.20, 0.52, 0.16, (0.11, 0.06, 0.10), (84, 218, 232)),     # Turquoise shell
+            (-0.04, 0.20, -0.22, (0.06, 0.06, 0.06), (236, 252, 255)),  # Pearl bubble
+            (0.12, 0.60, -0.04, (0.05, 0.05, 0.05), (236, 252, 255)),   # Pearl bubble
+        )
+        for idx, (sx, sy, sz, ssc, srgb) in enumerate(shell_specs):
+            ang0 = math.atan2(sz, sx)
+            rad0 = math.hypot(sx, sz)
+            sh = part((sx, sy, sz), ssc, srgb, rot=(18 * idx, 32 * idx, 14 * idx), emissive=True)
+            self._shells.append((sh, ang0, rad0, sy))
+
+        # Soft seafoam-white melted eyes & pale aqua zig-zag mouth
+        part((-0.18, 0.46, 0.49), (0.14, 0.13, 0.07), eye_foam, rot=(0, 0, -8), emissive=True)
+        part((-0.21, 0.37, 0.50), (0.055, 0.055, 0.05), eye_aqua, emissive=True)
+        part((0.18, 0.47, 0.49), (0.14, 0.13, 0.07), eye_foam, rot=(0, 0, 10), emissive=True)
+        part((0.21, 0.38, 0.50), (0.055, 0.05, 0.05), eye_aqua, emissive=True)
+
+        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.22, 0.51))
+        for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):
+            z_rot = 38 if zi % 2 == 0 else -38
+            part((zx, 0.0, 0.02), (0.115, 0.032, 0.04), mouth_col, par=self.scoop_lip, rot=(0, 0, z_rot), emissive=True)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.04, 0.03, 1.04),
+            color=color.rgba32(18, 56, 38, 128),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(188, 250, 216), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            splat = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.scale = (1.0 + 0.45 * splat, max(0.18, 1.0 - 0.80 * splat), 1.0 + 0.45 * splat)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        wobble = math.sin(time_s * 5.0 + self._phase)
+        wobble_z = math.cos(time_s * 4.5 + self._phase)
+        self.body_pivot.scale = (1.0 + 0.14 * wobble, 1.0 - 0.12 * wobble, 1.0 + 0.12 * wobble_z)
+        self.body_pivot.rotation_z = math.sin(time_s * 3.2 + self._phase) * 4.8
+        self._starfish_pivot.rotation_y = time_s * 24.0
+        self._starfish_pivot.y = 0.40 + math.sin(time_s * 2.6 + self._phase) * 0.04
+
+        for idx, (sh, ang0, rad0, sy) in enumerate(self._shells):
+            ang = ang0 + time_s * (0.28 if idx % 2 == 0 else -0.22)
+            sh.position = (math.cos(ang) * rad0, sy + 0.025 * math.sin(time_s * 2.8 + idx), math.sin(ang) * rad0)
+
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.scoop_lip.rotation_x = -46.0 * p
+            self.scoop_lip.y = 0.22 + 0.14 * p
+            self.body_pivot.rotation_x = -12.0 * p
+        else:
+            self.scoop_lip.rotation_x = 0.0
+            self.scoop_lip.y = 0.22
+            self.body_pivot.rotation_x = 0.0
+
+        flashing = m.hit_flash_timer > 0.0
+        enraged = m.is_enraged
+        if flashing != self._was_flashing or enraged != self._was_enraged:
+            self._was_flashing = flashing
+            self._was_enraged = enraged
+            for ent, rgba in self._parts:
+                if flashing:
+                    ent.color = color.rgba32(210, 255, 232, rgba[3])
+                elif enraged:
+                    ent.color = color.rgba32(min(255, rgba[0] + 95), max(0, rgba[1] - 20), rgba[2], rgba[3])
+                else:
+                    ent.color = color.rgba32(*rgba)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 1.24, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ux, uy = p2d
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = (ux, uy)
+                fw = 0.13 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = (ux - (0.13 - fw) * 0.5, uy)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.022)
             else:
                 _set_enabled(self.hp_bg, False)
                 _set_enabled(self.hp_fill, False)
@@ -7856,6 +8057,7 @@ MONSTER_VISUAL_BUILDERS = {
     "ink_blot": InkBlotVisual,
     "quicksilver": QuicksilverVisual,
     "cosmic_tear": CosmicTearVisual,
+    "seaweed": SeaweedVisual,
     "badger": BadgerVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,

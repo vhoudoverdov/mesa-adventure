@@ -45,6 +45,7 @@ from assets.monsters.pirate import Pirate
 from assets.monsters.quicksilver import Quicksilver
 from assets.monsters.red_salamander import RedSalamander
 from assets.monsters.sara import Sara
+from assets.monsters.seaweed import Seaweed
 from assets.monsters.seer import Seer
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.snake import Snake
@@ -91,6 +92,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "ink_blot": InkBlot,
     "quicksilver": Quicksilver,
     "cosmic_tear": CosmicTear,
+    "seaweed": Seaweed,
     "penguin": Penguin,
     "butterfly": Butterfly,
     "squirrel": Squirrel,
@@ -174,6 +176,7 @@ __all__ = [
     "InkBlot",
     "Quicksilver",
     "CosmicTear",
+    "Seaweed",
     "Penguin",
     "Butterfly",
     "Squirrel",

@@ -391,6 +391,70 @@ class ApprenticeMagicBolt(MagicBolt):
         return "Apprentice's Magic Bolt"
 
 
+class ApprenticeTidalBolt(MagicBolt):
+    """Apprentice-rank foaming Water bolt cast by provoked Seaweed oozes at players (never monsters)."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_tidal_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Tidal Bolt"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def damage_type(self) -> str:
+        return "water"
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 3
+
+    @property
+    def cast_range(self) -> float:
+        return 12.0
+
+    @property
+    def cooldown(self) -> float:
+        return 2.1
+
+    @property
+    def projectile_speed(self) -> float:
+        return 9.8
+
+    @property
+    def max_uses(self) -> int:
+        return 6
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (42, 186, 232)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (210, 248, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("seaweed",)
+
+    @property
+    def description(self) -> str:
+        return "Launches a pressurized orb of foaming turquoise sea-water at an attacker, dealing 2–3 Water damage (6 casts)."
+
+
 class AdeptMagicBolt(MagicBolt):
     """Adept-rank ember-charged Magic Bolt cast by Ogre Mages: faster, longer range, and heavier impact."""
 
@@ -770,7 +834,7 @@ class ApprenticeRegen(RestorativeSpell):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("undead_cleric",)
+        return ("undead_cleric", "seaweed")
 
     @property
     def description(self) -> str:
@@ -917,6 +981,10 @@ class ApprenticeWardWater(WardSpell):
     @property
     def core_rgb(self) -> tuple[int, int, int]:
         return (186, 232, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("seaweed",)
 
     @property
     def description(self) -> str:
@@ -1984,6 +2052,7 @@ class ArchmageNova(MagicAttack):
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
+    "apprentice_tidal_bolt": ApprenticeTidalBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
     "adept_bolt": AdeptBolt(),
     "adept_void": AdeptVoid(),
