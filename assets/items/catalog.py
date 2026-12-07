@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, CatalogArmorItem
 from assets.items.base import (
     FishingRodItem,
     Item,
@@ -409,6 +410,7 @@ ITEM_CATALOG: dict[str, Item] = {
     "zweihander": ZweihanderItem(),
     "pickaxe": ExplorerPickaxeItem(),
     "fishing_rod": ExplorerFishingRodItem(),
+    **ARMOR_CATALOG,
 }
 
 

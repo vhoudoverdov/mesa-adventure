@@ -99,10 +99,10 @@ class ExplorerController:
 
         # Articulated leg & arm pivots for crisp stride swing
         self.leg_l_piv = Entity(parent=self.body_pivot, position=(-0.14, 0.50, 0.0))
-        part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_l_piv)
+        self._leg_l_mesh = part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_l_piv)
 
         self.leg_r_piv = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
-        part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_r_piv)
+        self._leg_r_mesh = part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_r_piv)
 
         # Teal cloak / torso (stored so equipped Armor can re-tint & layer overlays cleanly)
         self._torso_mesh = part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), _DEFAULT_EXPLORER_TORSO_RGB)
@@ -124,10 +124,10 @@ class ExplorerController:
         # Coral scarf
         part((0.0, 1.09, 0.0), (0.48, 0.14, 0.40), (246, 86, 86))
 
-        # Head + western mesa wide-brim explorer hat
+        # Head + western mesa wide-brim explorer hat (hat hides when a Helm/Hood/Crown is equipped!)
         part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), (246, 208, 174))
-        part((0.0, 1.54, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
-        part((0.0, 1.65, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
+        self._hat_brim = part((0.0, 1.54, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
+        self._hat_crown = part((0.0, 1.65, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
 
         # Soft ground-projected contact shadow directly beneath feet (helps judge jumps!)
         self.contact_shadow = Entity(
@@ -144,13 +144,16 @@ class ExplorerController:
         self.root.enabled = vis
         self.contact_shadow.enabled = vis
 
-    def set_equipped_armor(self, armor_item) -> None:
-        """Reflect the currently equipped Armor item on the 3D explorer rig (or restore default explorer garb)."""
-        key = None
-        if armor_item is not None:
-            item_id = str(getattr(armor_item, "item_id", "") or "").lower()
-            subtype = str(getattr(armor_item, "subtype", "") or "").lower()
-            key = f"{item_id}|{subtype}"
+    def set_equipped_armor(self, armor_item=None, *, head_item=None, legs_item=None) -> None:
+        """Reflect equipped Head, Chest, and Leg Armor items on the 3D explorer rig."""
+        from assets.items import get_item
+
+        def _item_key(it) -> str:
+            if it is None:
+                return ""
+            return f"{getattr(it, 'item_id', '')}|{getattr(it, 'subtype', '')}"
+
+        key = f"{_item_key(head_item)}/{_item_key(armor_item)}/{_item_key(legs_item)}"
         if key == self._equipped_armor_key:
             return
         self._equipped_armor_key = key
@@ -158,22 +161,6 @@ class ExplorerController:
         for ent in self._armor_overlay_parts:
             destroy(ent)
         self._armor_overlay_parts.clear()
-
-        if armor_item is None:
-            self._torso_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_TORSO_RGB)
-            self._arm_l_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
-            self._arm_r_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
-            return
-
-        item_id = str(getattr(armor_item, "item_id", "") or "").lower()
-        subtype = str(getattr(armor_item, "subtype", "") or "").lower()
-        torso_rgb, sleeve_rgb, trim_rgb, style = ARMOR_VISUAL_STYLES.get(
-            item_id,
-            ARMOR_VISUAL_STYLES.get(subtype, ARMOR_VISUAL_STYLES["robe"]),
-        )
-        self._torso_mesh.color = color.rgb32(*torso_rgb)
-        self._arm_l_mesh.color = color.rgb32(*sleeve_rgb)
-        self._arm_r_mesh.color = color.rgb32(*sleeve_rgb)
 
         def overlay(pos, sc, rgb, parent=None) -> Entity:
             ent = Entity(
@@ -187,20 +174,72 @@ class ExplorerController:
             self._armor_overlay_parts.append(ent)
             return ent
 
-        if style == "robe":
-            # Flared robe hem skirt + vertical front trim stole
-            overlay((0.0, 0.36, 0.0), (0.58, 0.36, 0.40), torso_rgb)
-            overlay((0.0, 0.20, 0.0), (0.60, 0.08, 0.42), trim_rgb)
-            overlay((0.0, 0.78, 0.19), (0.14, 0.56, 0.04), trim_rgb)
-        elif style == "plate":
-            # Armored breastplate ridge + shoulder pauldrons
-            overlay((0.0, 0.80, 0.0), (0.60, 0.52, 0.40), torso_rgb)
-            overlay((0.0, 0.86, 0.21), (0.26, 0.22, 0.04), trim_rgb)
-            overlay((0.0, 0.04, 0.0), (0.22, 0.16, 0.24), trim_rgb, parent=self.arm_l_piv)
-            overlay((0.0, 0.04, 0.0), (0.22, 0.16, 0.24), trim_rgb, parent=self.arm_r_piv)
+        def _palette(it, fallback_style: str) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], str]:
+            iid = str(getattr(it, "item_id", "") or "").lower()
+            cat_it = get_item(iid)
+            if cat_it is not None and hasattr(cat_it, "primary_rgb"):
+                pr = tuple(cat_it.primary_rgb)
+                ar = tuple(cat_it.accent_rgb)
+                sl = tuple(max(12, int(c * 0.84)) for c in pr)
+                acls = getattr(cat_it, "armor_class", "caster")
+                st = "robe" if acls == "caster" else ("plate" if acls == "fighter" else "tunic")
+                return pr, sl, ar, st
+            sub = str(getattr(it, "subtype", "") or "").lower()
+            return ARMOR_VISUAL_STYLES.get(iid, ARMOR_VISUAL_STYLES.get(sub, ARMOR_VISUAL_STYLES[fallback_style]))
+
+        # 1. Chest Armor
+        if armor_item is None:
+            self._torso_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_TORSO_RGB)
+            self._arm_l_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
+            self._arm_r_mesh.color = color.rgb32(*_DEFAULT_EXPLORER_SLEEVE_RGB)
         else:
-            # Tunic belt + trim hem
-            overlay((0.0, 0.54, 0.0), (0.59, 0.09, 0.39), trim_rgb)
+            torso_rgb, sleeve_rgb, trim_rgb, style = _palette(armor_item, "robe")
+            self._torso_mesh.color = color.rgb32(*torso_rgb)
+            self._arm_l_mesh.color = color.rgb32(*sleeve_rgb)
+            self._arm_r_mesh.color = color.rgb32(*sleeve_rgb)
+            if style == "robe":
+                overlay((0.0, 0.36, 0.0), (0.58, 0.36, 0.40), torso_rgb)
+                overlay((0.0, 0.20, 0.0), (0.60, 0.08, 0.42), trim_rgb)
+                overlay((0.0, 0.78, 0.19), (0.14, 0.56, 0.04), trim_rgb)
+            elif style == "plate":
+                overlay((0.0, 0.80, 0.0), (0.60, 0.52, 0.40), torso_rgb)
+                overlay((0.0, 0.86, 0.21), (0.26, 0.22, 0.04), trim_rgb)
+                overlay((0.0, 0.04, 0.0), (0.22, 0.16, 0.24), trim_rgb, parent=self.arm_l_piv)
+                overlay((0.0, 0.04, 0.0), (0.22, 0.16, 0.24), trim_rgb, parent=self.arm_r_piv)
+            else:
+                overlay((0.0, 0.54, 0.0), (0.59, 0.09, 0.39), trim_rgb)
+
+        # 2. Head Armor (hides explorer hat when wearing a Helm, Hood, Crown, or Cap)
+        if head_item is None:
+            self._hat_brim.enabled = True
+            self._hat_crown.enabled = True
+        else:
+            self._hat_brim.enabled = False
+            self._hat_crown.enabled = False
+            h_rgb, _, h_acc, h_style = _palette(head_item, "robe")
+            if h_style == "plate":
+                overlay((0.0, 1.38, 0.0), (0.44, 0.42, 0.44), h_rgb)
+                overlay((0.0, 1.38, 0.23), (0.34, 0.06, 0.03), (24, 28, 36))
+                overlay((0.0, 1.60, 0.0), (0.10, 0.10, 0.38), h_acc)
+            elif h_style == "robe":
+                overlay((0.0, 1.48, 0.0), (0.46, 0.16, 0.46), h_rgb)
+                overlay((0.0, 1.36, -0.20), (0.44, 0.34, 0.10), h_rgb)
+                overlay((0.0, 1.50, 0.24), (0.42, 0.07, 0.04), h_acc)
+            else:
+                overlay((0.0, 1.48, 0.0), (0.44, 0.22, 0.44), h_rgb)
+                overlay((0.0, 1.38, 0.0), (0.46, 0.07, 0.46), h_acc)
+
+        # 3. Leg Armor
+        if legs_item is None:
+            self._leg_l_mesh.color = color.rgb32(52, 60, 86)
+            self._leg_r_mesh.color = color.rgb32(52, 60, 86)
+        else:
+            l_rgb, _, l_acc, l_style = _palette(legs_item, "tunic")
+            self._leg_l_mesh.color = color.rgb32(*l_rgb)
+            self._leg_r_mesh.color = color.rgb32(*l_rgb)
+            if l_style == "plate":
+                overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_l_piv)
+                overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_r_piv)
 
     def teleport(self, x: float, z: float, facing_deg: float) -> None:
         self.x = x

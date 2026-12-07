@@ -96,6 +96,39 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(0.016, 0.004), scale=(0.003, 0.030), color=color.rgb32(118, 206, 242)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.016, -0.011), scale=(0.014, 0.008), color=color.rgb32(228, 56, 52)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(0.016, -0.018), scale=(0.014, 0.007), color=color.rgb32(242, 246, 252)), bin_base + 1)
+    elif icon_key.startswith("armor_"):
+        # Distinct 2D blocky humanoid armor icons by class (caster/leather/fighter) & slot (head/chest/legs)
+        _, acls, aslot = (icon_key.split("_") + ["caster", "chest"])[:3]
+        pal = {
+            "caster": ((88, 108, 178), (226, 188, 82)),
+            "leather": ((142, 92, 54), (206, 168, 86)),
+            "fighter": ((176, 188, 206), (222, 184, 76)),
+        }.get(acls, ((130, 140, 160), (210, 180, 90)))
+        c_main, c_acc = color.rgb32(*pal[0]), color.rgb32(*pal[1])
+        if aslot == "head":
+            if acls == "caster":
+                # Hood / Crown / Circlet silhouette
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.004), scale=(0.044, 0.032), color=c_main), bin_base)
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.012), scale=(0.052, 0.010), color=c_acc), bin_base + 1)
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.022), scale=(0.020, 0.012), color=c_acc), bin_base + 1)
+            elif acls == "leather":
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.004), scale=(0.046, 0.034), color=c_main), bin_base)
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.010), scale=(0.052, 0.010), color=c_acc), bin_base + 1)
+            else:
+                # Steel Fighter Helm with visor slit
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.002), scale=(0.046, 0.046), color=c_main), bin_base)
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.004), scale=(0.034, 0.007), color=color.rgb32(22, 26, 36)), bin_base + 1)
+                _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.024), scale=(0.010, 0.010), color=c_acc), bin_base + 1)
+        elif aslot == "chest":
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.038, 0.050), color=c_main), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(-0.024, 0.010), scale=(0.014, 0.026), color=c_main), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.024, 0.010), scale=(0.014, 0.026), color=c_main), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.040, 0.008), color=c_acc), bin_base + 1)
+        else:
+            # Pants / Greaves twin-leg silhouette
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.044, 0.014), color=c_acc), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(-0.012, -0.006), scale=(0.017, 0.042), color=c_main), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.012, -0.006), scale=(0.017, 0.042), color=c_main), bin_base)
     else:
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.036, 0.036), rotation_z=45, color=color.rgb32(236, 188, 72)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.020, 0.020), rotation_z=45, color=color.rgb32(255, 232, 138)), bin_base + 1)
