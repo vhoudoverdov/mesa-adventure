@@ -909,9 +909,11 @@ class MesaUrsinaApp:
         else:
             self.combat.set_equipped_weapon(weapon_from_inventory_item(eq_wpn))
             self.combat_vis.set_equipped_weapon(eq_wpn.item_id)
-        eq_armor = self.profile.inventory.get_equipped("armor")
+        eq_head = self.profile.inventory.get_equipped("armor", "head")
+        eq_chest = self.profile.inventory.get_equipped("armor", "chest")
+        eq_legs = self.profile.inventory.get_equipped("armor", "legs")
         if getattr(self, "player", None) is not None:
-            self.player.set_equipped_armor(eq_armor)
+            self.player.set_equipped_armor(eq_chest, head_item=eq_head, legs_item=eq_legs)
 
     def _on_inventory_equip(self, _slot_idx: int, msg: str) -> None:
         self._sync_equipped_gear()

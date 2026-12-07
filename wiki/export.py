@@ -1894,8 +1894,254 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("sphere", (tip_x, bob_y, 0.0), (0.17, 0.10, 0.17), (232, 54, 48)),
             _diorama_part("sphere", (tip_x, bob_y - 0.06, 0.0), (0.17, 0.10, 0.17), (246, 248, 252)),
         ])
+    elif getattr(item_obj, "category", "") == "armor":
+        # Humanoid armor piece 3D models (inspired by Undead Cleric armor & Acolyte/Hierophant cloth)
+        slot = getattr(item_obj, "armor_slot", "chest")
+        acls = getattr(item_obj, "armor_class", "caster")
+        shape = getattr(item_obj, "visual_shape", "robe")
+        p_rgb = tuple(getattr(item_obj, "primary_rgb", (120, 130, 150)))
+        a_rgb = tuple(getattr(item_obj, "accent_rgb", (206, 174, 78)))
+        p_dark = tuple(max(12, int(c * 0.72)) for c in p_rgb)
+        p_hi = tuple(min(255, int(c * 1.16)) for c in p_rgb)
+        stand_wood = (92, 66, 44)
+        shadow_in = (26, 28, 36)
+
+        if slot == "head":
+            # Subtle dark interior head form so hoods/helms/crowns read cleanly as wearable headwear
+            if acls == "caster":
+                if shape in ("circlet", "chaplet", "tiara"):
+                    # Open browband / filigree crown / tiara (no fighter faceplate!)
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.72, 0.34), (0.68, 0.12, 0.08), p_rgb),
+                        _diorama_part("cube", (0.0, 0.72, -0.34), (0.68, 0.12, 0.08), p_rgb),
+                        _diorama_part("cube", (-0.34, 0.72, 0.0), (0.08, 0.12, 0.68), p_rgb),
+                        _diorama_part("cube", (0.34, 0.72, 0.0), (0.08, 0.12, 0.68), p_rgb),
+                        _diorama_part("cube", (0.0, 0.86, 0.34), (0.24, 0.18, 0.09), p_hi),
+                        _diorama_part("cube", (0.0, 0.86, 0.38), (0.10, 0.10, 0.05), a_rgb),
+                    ])
+                    if shape in ("tiara", "chaplet"):
+                        parts.extend([
+                            _diorama_part("cube", (-0.22, 0.82, 0.34), (0.10, 0.12, 0.08), p_hi),
+                            _diorama_part("cube", (0.22, 0.82, 0.34), (0.10, 0.12, 0.08), p_hi),
+                            _diorama_part("cube", (0.0, 0.98, 0.34), (0.10, 0.12, 0.08), p_hi),
+                        ])
+                elif shape == "mitre":
+                    # Tall twin-peaked ceremonial cloth mitre with embroidered bands & back lappets
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.62, 0.0), (0.68, 0.24, 0.62), p_rgb),
+                        _diorama_part("cube", (0.0, 0.96, 0.14), (0.62, 0.48, 0.22), p_rgb),
+                        _diorama_part("cube", (0.0, 1.24, 0.14), (0.34, 0.22, 0.18), p_rgb),
+                        _diorama_part("cube", (0.0, 0.96, -0.14), (0.62, 0.48, 0.22), p_dark),
+                        _diorama_part("cube", (0.0, 0.62, 0.32), (0.68, 0.10, 0.05), a_rgb),
+                        _diorama_part("cube", (0.0, 0.96, 0.26), (0.12, 0.56, 0.05), a_rgb),
+                        _diorama_part("cube", (-0.16, 0.34, -0.28), (0.12, 0.42, 0.06), a_rgb),
+                        _diorama_part("cube", (0.16, 0.34, -0.28), (0.12, 0.42, 0.06), a_rgb),
+                    ])
+                elif shape == "coronet":
+                    # Plush velvet cap encircled by a scalloped bronze/gold coronet rim
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.80, 0.0), (0.64, 0.34, 0.64), p_rgb),
+                        _diorama_part("cube", (0.0, 0.64, 0.0), (0.72, 0.16, 0.72), a_rgb),
+                        _diorama_part("cube", (-0.28, 0.76, 0.34), (0.12, 0.12, 0.06), a_rgb),
+                        _diorama_part("cube", (0.0, 0.78, 0.34), (0.14, 0.16, 0.06), a_rgb),
+                        _diorama_part("cube", (0.28, 0.76, 0.34), (0.12, 0.12, 0.06), a_rgb),
+                    ])
+                else:
+                    # Draped cloth hood / headscarf / chaperon / cloth coif / wimple (open face)
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.96, -0.02), (0.72, 0.22, 0.72), p_rgb),
+                        _diorama_part("cube", (-0.31, 0.66, -0.04), (0.14, 0.52, 0.64), p_rgb),
+                        _diorama_part("cube", (0.31, 0.66, -0.04), (0.14, 0.52, 0.64), p_rgb),
+                        _diorama_part("cube", (0.0, 0.66, -0.32), (0.68, 0.58, 0.16), p_dark),
+                        _diorama_part("cube", (0.0, 0.38, -0.08), (0.86, 0.18, 0.68), p_dark),
+                        _diorama_part("cube", (0.0, 0.98, 0.35), (0.70, 0.08, 0.06), a_rgb),
+                    ])
+                    if shape in ("hood", "chaperon"):
+                        parts.append(_diorama_part("cube", (0.0, 0.88, -0.44), (0.38, 0.28, 0.26), p_dark, rot=(18, 0, 0)))
+                    elif shape == "wimple":
+                        parts.append(_diorama_part("cube", (0.0, 0.44, 0.24), (0.56, 0.22, 0.12), p_hi))
+            elif acls == "leather":
+                # Fitted leather cap / arming cap / coif / cowl / huntsman brim / brigandine cap
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.34, 0.0), (0.12, 0.68, 0.12), stand_wood),
+                    _diorama_part("cube", (0.0, 0.04, 0.0), (0.44, 0.08, 0.44), stand_wood),
+                    _diorama_part("cube", (0.0, 0.88, 0.0), (0.66, 0.34, 0.66), p_rgb),
+                    _diorama_part("cube", (0.0, 1.04, 0.0), (0.52, 0.12, 0.52), p_hi),
+                    _diorama_part("cube", (0.0, 0.72, 0.0), (0.70, 0.10, 0.70), a_rgb),
+                ])
+                if shape in ("leather_coif", "leather_cowl", "buff_hood", "studded_coif"):
+                    parts.extend([
+                        _diorama_part("cube", (-0.30, 0.56, -0.06), (0.12, 0.34, 0.52), p_dark),
+                        _diorama_part("cube", (0.30, 0.56, -0.06), (0.12, 0.34, 0.52), p_dark),
+                        _diorama_part("cube", (0.0, 0.52, -0.28), (0.62, 0.42, 0.14), p_dark),
+                    ])
+                if shape == "huntsman_cap":
+                    parts.append(_diorama_part("cube", (0.0, 0.72, 0.22), (0.86, 0.08, 0.96), p_dark))
+                if shape in ("studded_coif", "brigandine_cap", "banded_cap"):
+                    for rx in (-0.22, 0.0, 0.22):
+                        parts.append(_diorama_part("cube", (rx, 0.88, 0.34), (0.08, 0.08, 0.04), a_rgb))
+                    if shape == "banded_cap":
+                        parts.append(_diorama_part("cube", (0.0, 0.92, 0.0), (0.70, 0.38, 0.10), a_rgb))
+                        parts.append(_diorama_part("cube", (0.0, 0.92, 0.0), (0.10, 0.38, 0.70), a_rgb))
+            else:
+                # Fighter steel helms with distinct historical medieval silhouettes!
+                if shape == "kettle_hat":
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.34, 0.0), (0.12, 0.68, 0.12), stand_wood),
+                        _diorama_part("cube", (0.0, 0.04, 0.0), (0.44, 0.08, 0.44), stand_wood),
+                        _diorama_part("cube", (0.0, 0.88, 0.0), (0.62, 0.36, 0.62), p_rgb),
+                        _diorama_part("cube", (0.0, 1.08, 0.0), (0.44, 0.12, 0.44), p_hi),
+                        _diorama_part("cube", (0.0, 0.68, 0.0), (1.06, 0.09, 1.06), p_dark),
+                        _diorama_part("cube", (0.0, 0.73, 0.0), (0.68, 0.07, 0.68), a_rgb),
+                    ])
+                elif shape == "great_helm":
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.74, 0.0), (0.68, 0.76, 0.68), p_rgb),
+                        _diorama_part("cube", (0.0, 1.12, 0.0), (0.64, 0.06, 0.64), p_hi),
+                        # Eye slit + cruciform brass reinforcement cross
+                        _diorama_part("cube", (0.0, 0.82, 0.34), (0.54, 0.07, 0.04), shadow_in),
+                        _diorama_part("cube", (0.0, 0.74, 0.35), (0.10, 0.66, 0.04), a_rgb),
+                        _diorama_part("cube", (0.0, 0.74, 0.35), (0.58, 0.08, 0.04), a_rgb),
+                    ])
+                elif shape == "sallet":
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.88, 0.02), (0.66, 0.44, 0.72), p_rgb),
+                        _diorama_part("cube", (0.0, 0.76, 0.36), (0.58, 0.20, 0.10), p_hi),
+                        _diorama_part("cube", (0.0, 0.78, 0.41), (0.48, 0.05, 0.04), shadow_in),
+                        # Swept lobster-tail neck guard
+                        _diorama_part("cube", (0.0, 0.62, -0.44), (0.62, 0.14, 0.44), p_dark, rot=(26, 0, 0)),
+                        _diorama_part("cube", (0.0, 1.08, 0.0), (0.10, 0.10, 0.62), a_rgb),
+                    ])
+                elif shape in ("armet", "close_helm"):
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.84, 0.0), (0.66, 0.56, 0.66), p_rgb),
+                        _diorama_part("cube", (0.0, 1.10, 0.0), (0.12, 0.14, 0.58), a_rgb),
+                        # Pointed pivoted visor + gorget collar
+                        _diorama_part("cube", (0.0, 0.76, 0.38), (0.56, 0.28, 0.16), p_hi),
+                        _diorama_part("cube", (0.0, 0.82, 0.46), (0.44, 0.05, 0.04), shadow_in),
+                        _diorama_part("cube", (0.0, 0.48, 0.0), (0.76, 0.16, 0.72), p_dark),
+                    ])
+                else:
+                    # Cervelliere, Spangenhelm, Nasal Helm, Bascinet, Barbute
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 0.34, 0.0), (0.12, 0.68, 0.12), stand_wood),
+                        _diorama_part("cube", (0.0, 0.04, 0.0), (0.44, 0.08, 0.44), stand_wood),
+                        _diorama_part("cube", (0.0, 0.88, 0.0), (0.66, 0.42, 0.66), p_rgb),
+                        _diorama_part("cube", (0.0, 1.10, 0.0), (0.48, 0.14, 0.48), p_hi),
+                        _diorama_part("cube", (0.0, 0.68, 0.0), (0.70, 0.09, 0.70), a_rgb),
+                    ])
+                    if shape == "spangenhelm":
+                        parts.append(_diorama_part("cube", (0.0, 0.92, 0.0), (0.70, 0.44, 0.10), a_rgb))
+                        parts.append(_diorama_part("cube", (0.0, 0.92, 0.0), (0.10, 0.44, 0.70), a_rgb))
+                    elif shape == "nasal_helm":
+                        parts.append(_diorama_part("cube", (0.0, 0.56, 0.34), (0.10, 0.34, 0.07), p_hi))
+                    elif shape == "bascinet":
+                        parts.append(_diorama_part("cube", (0.0, 1.22, 0.0), (0.28, 0.14, 0.28), p_hi))
+                        parts.append(_diorama_part("cube", (0.0, 0.46, -0.06), (0.74, 0.32, 0.66), p_dark))
+                    elif shape == "barbute":
+                        parts.append(_diorama_part("cube", (-0.24, 0.54, 0.22), (0.22, 0.36, 0.26), p_rgb))
+                        parts.append(_diorama_part("cube", (0.24, 0.54, 0.22), (0.22, 0.36, 0.26), p_rgb))
+                        parts.append(_diorama_part("cube", (0.0, 0.54, -0.26), (0.66, 0.36, 0.16), p_dark))
+
+        elif slot == "chest":
+            # Humanoid torso armor displayed on a subtle timber armor-stand peg
+            parts.append(_diorama_part("cube", (0.0, 0.22, 0.0), (0.12, 0.44, 0.12), stand_wood))
+            if acls == "caster":
+                # Draped robe / cassock / shroud / vestment / mantle with flared lower hem & sleeves
+                parts.extend([
+                    _diorama_part("cube", (0.0, 1.12, 0.0), (0.66, 0.66, 0.38), p_rgb),
+                    _diorama_part("cube", (0.0, 0.56, 0.0), (0.76, 0.52, 0.44), p_rgb),
+                    _diorama_part("cube", (0.0, 0.32, 0.0), (0.80, 0.10, 0.48), a_rgb),
+                    _diorama_part("cube", (0.0, 0.84, 0.0), (0.70, 0.10, 0.42), a_rgb),
+                    # Vertical embroidered stole / orphrey band down the front
+                    _diorama_part("cube", (0.0, 0.90, 0.20), (0.16, 1.06, 0.05), a_rgb),
+                    # Draped sleeves
+                    _diorama_part("cube", (-0.46, 1.14, 0.0), (0.26, 0.56, 0.28), p_dark, rot=(0, 0, 10)),
+                    _diorama_part("cube", (0.46, 1.14, 0.0), (0.26, 0.56, 0.28), p_dark, rot=(0, 0, -10)),
+                    _diorama_part("cube", (0.0, 1.46, 0.0), (0.56, 0.12, 0.34), a_rgb),
+                ])
+                if shape in ("mantle", "shroud", "houppelande"):
+                    parts.append(_diorama_part("cube", (0.0, 1.24, -0.22), (0.82, 0.48, 0.12), p_dark))
+            elif acls == "leather":
+                # Tailored tunic / jerkin / gambeson / buff coat / cuir bouilli / brigandine
+                parts.extend([
+                    _diorama_part("cube", (0.0, 1.06, 0.0), (0.68, 0.76, 0.40), p_rgb),
+                    _diorama_part("cube", (0.0, 0.64, 0.0), (0.74, 0.22, 0.44), p_dark),
+                    _diorama_part("cube", (0.0, 0.78, 0.0), (0.72, 0.10, 0.44), a_rgb),
+                    _diorama_part("cube", (0.0, 0.78, 0.23), (0.14, 0.12, 0.05), a_rgb),
+                ])
+                if shape not in ("jerkin", "studded_jerkin"):
+                    parts.extend([
+                        _diorama_part("cube", (-0.45, 1.14, 0.0), (0.22, 0.52, 0.24), p_dark, rot=(0, 0, 8)),
+                        _diorama_part("cube", (0.45, 1.14, 0.0), (0.22, 0.52, 0.24), p_dark, rot=(0, 0, -8)),
+                    ])
+                if shape in ("gambeson", "aketon"):
+                    for gx in (-0.20, 0.0, 0.20):
+                        parts.append(_diorama_part("cube", (gx, 1.08, 0.21), (0.05, 0.66, 0.04), a_rgb))
+                elif shape in ("studded_jerkin", "brigandine", "jack_of_plates"):
+                    for ry in (0.94, 1.10, 1.26):
+                        for rx in (-0.20, 0.0, 0.20):
+                            parts.append(_diorama_part("cube", (rx, ry, 0.21), (0.07, 0.07, 0.04), a_rgb))
+                elif shape == "cuir_bouilli":
+                    parts.append(_diorama_part("cube", (0.0, 1.14, 0.18), (0.58, 0.48, 0.12), p_hi))
+            else:
+                # Fighter metal chest armor (mail, scale, lamellar, coat of plates, breastplate, gothic/maximilian)
+                parts.extend([
+                    _diorama_part("cube", (0.0, 1.08, 0.0), (0.72, 0.78, 0.44), p_rgb),
+                    _diorama_part("cube", (0.0, 0.62, 0.0), (0.76, 0.24, 0.46), p_dark),
+                    # Shoulder pauldrons (like Undead Cleric's!)
+                    _diorama_part("cube", (-0.48, 1.32, 0.0), (0.28, 0.28, 0.34), p_hi, rot=(0, 0, 14)),
+                    _diorama_part("cube", (0.48, 1.32, 0.0), (0.28, 0.28, 0.34), p_hi, rot=(0, 0, -14)),
+                    _diorama_part("cube", (0.0, 0.76, 0.0), (0.76, 0.09, 0.48), a_rgb),
+                ])
+                if shape in ("byrnie", "hauberk", "scale_armor", "lamellar"):
+                    parts.extend([
+                        _diorama_part("cube", (-0.46, 1.04, 0.0), (0.22, 0.42, 0.24), p_dark),
+                        _diorama_part("cube", (0.46, 1.04, 0.0), (0.22, 0.42, 0.24), p_dark),
+                    ])
+                    for ry in (0.86, 1.04, 1.22):
+                        parts.append(_diorama_part("cube", (0.0, ry, 0.23), (0.64, 0.06, 0.04), a_rgb))
+                else:
+                    # Sculpted steel breastplate ridge + gorget + tasset flaps
+                    parts.extend([
+                        _diorama_part("cube", (0.0, 1.14, 0.20), (0.58, 0.52, 0.12), p_hi),
+                        _diorama_part("cube", (0.0, 1.48, 0.0), (0.52, 0.12, 0.36), a_rgb),
+                        _diorama_part("cube", (-0.22, 0.52, 0.20), (0.26, 0.22, 0.08), p_hi),
+                        _diorama_part("cube", (0.22, 0.52, 0.20), (0.26, 0.22, 0.08), p_hi),
+                    ])
+                    if shape in ("gothic_plate", "maximilian_plate"):
+                        for fx in (-0.18, 0.0, 0.18):
+                            parts.append(_diorama_part("cube", (fx, 1.14, 0.27), (0.05, 0.46, 0.04), a_rgb))
+
+        else:
+            # Humanoid Leg Armor (Leather Pants & Fighter Greaves/Leg Harness)
+            parts.extend([
+                # Waist belt / hip yoke connecting both legs
+                _diorama_part("cube", (0.0, 1.18, 0.0), (0.70, 0.22, 0.38), p_dark),
+                _diorama_part("cube", (0.0, 1.24, 0.0), (0.74, 0.09, 0.42), a_rgb),
+                _diorama_part("cube", (0.0, 1.24, 0.22), (0.14, 0.12, 0.05), a_rgb),
+                # Left & right thighs + shins
+                _diorama_part("cube", (-0.20, 0.84, 0.0), (0.26, 0.52, 0.28), p_rgb),
+                _diorama_part("cube", (0.20, 0.84, 0.0), (0.26, 0.52, 0.28), p_rgb),
+                _diorama_part("cube", (-0.20, 0.34, 0.0), (0.24, 0.50, 0.26), p_dark if acls == "leather" else p_rgb),
+                _diorama_part("cube", (0.20, 0.34, 0.0), (0.24, 0.50, 0.26), p_dark if acls == "leather" else p_rgb),
+            ])
+            # Knee cops / poleyns or leather knee patches
+            if acls == "fighter" or shape in ("leather_cuisses", "studded_leggings", "splinted_leather", "brigandine_legs"):
+                parts.extend([
+                    _diorama_part("cube", (-0.20, 0.60, 0.14), (0.26, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
+                    _diorama_part("cube", (0.20, 0.60, 0.14), (0.26, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
+                ])
+            if acls == "fighter" and shape in ("poleyn_legs", "tasset_cuisses", "milanese_legs", "gothic_legs", "maximilian_legs"):
+                # Winged poleyns & hip tassets
+                parts.extend([
+                    _diorama_part("cube", (-0.34, 0.60, 0.04), (0.08, 0.16, 0.16), a_rgb),
+                    _diorama_part("cube", (0.34, 0.60, 0.04), (0.08, 0.16, 0.16), a_rgb),
+                    _diorama_part("cube", (-0.22, 1.04, 0.18), (0.28, 0.22, 0.08), a_rgb),
+                    _diorama_part("cube", (0.22, 1.04, 0.18), (0.28, 0.22, 0.08), a_rgb),
+                ])
     else:
-        # Generic chest/relic icon fallback for future Armor, Trinket, or Weapon items
+        # Generic chest/relic icon fallback for future Trinket or Weapon items
         rr, rg, rb = item_obj.rarity.color_rgb
         parts.extend([
             _diorama_part("cube", (0.0, 0.72, 0.0), (0.64, 0.64, 0.64), (rr, rg, rb)),

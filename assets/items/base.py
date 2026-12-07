@@ -207,10 +207,15 @@ class MaceItem(WeaponItem, ABC):
 
 
 class ArmorItem(Item, ABC):
-    """Item > Armor — protective wearable gear (Robes, Tunics, Helms, etc.)."""
+    """Item > Armor — protective wearable gear (Caster, Leather, and Fighter head/chest/leg pieces)."""
 
     category: str = "armor"
     subtype: str = "armor"
+    armor_slot: str = "chest"      # "head" | "chest" | "legs"
+    armor_class: str = "caster"    # "caster" | "leather" | "fighter"
+    visual_shape: str = "robe"
+    primary_rgb: tuple[int, int, int] = (72, 92, 148)
+    accent_rgb: tuple[int, int, int] = (212, 174, 76)
 
     @property
     def defense(self) -> int:
@@ -218,9 +223,32 @@ class ArmorItem(Item, ABC):
 
 
 class RobeItem(ArmorItem, ABC):
-    """Item > Armor > Robe."""
+    """Item > Armor > Robe (Caster chest vestments)."""
 
     subtype: str = "robe"
+    armor_slot: str = "chest"
+    armor_class: str = "caster"
+
+
+class HelmItem(ArmorItem, ABC):
+    """Item > Armor > Helm (Caster headwear, Leather caps/coifs, Fighter helms)."""
+
+    subtype: str = "helm"
+    armor_slot: str = "head"
+
+
+class ChestArmorItem(ArmorItem, ABC):
+    """Item > Armor > Chest Armor (Leather tunics/gambesons and Fighter hauberks/cuirasses)."""
+
+    subtype: str = "chest_armor"
+    armor_slot: str = "chest"
+
+
+class LegArmorItem(ArmorItem, ABC):
+    """Item > Armor > Leg Armor (Leather breeches/chausses and Fighter greaves/leg harness)."""
+
+    subtype: str = "leg_armor"
+    armor_slot: str = "legs"
 
 
 class TrinketItem(Item, ABC):

@@ -4043,6 +4043,71 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(sh_inv.get_equipped("offhand").item_id, "iron_shield")
         self.assertIsNone(sh_inv.get_equipped("weapon"))
 
+    def test_common_medieval_armor_ecosystem(self) -> None:
+        import json
+        from collections import Counter
+        from pathlib import Path
+        from assets.items import ARMOR_CATALOG, ITEM_CATALOG, ItemRarity, make_inventory_item
+        from core.inventory import default_starter_inventory
+
+        # 1. Exactly 80 common non-magic armor pieces: 10 each across all 8 categories
+        self.assertEqual(len(ARMOR_CATALOG), 80)
+        by_sub = Counter(it.subtype for it in ARMOR_CATALOG.values())
+        expected_subs = (
+            "caster_helm",
+            "caster_chest",
+            "leather_helm",
+            "leather_chest",
+            "leather_legs",
+            "fighter_helm",
+            "fighter_chest",
+            "fighter_legs",
+        )
+        for sub in expected_subs:
+            self.assertEqual(by_sub[sub], 10, f"Expected 10 items in {sub}, got {by_sub[sub]}")
+            group = [it for it in ARMOR_CATALOG.values() if it.subtype == sub]
+            # Every piece is Common, non-magic, and spans a value & armor spectrum with distinct traits
+            for it in group:
+                self.assertEqual(it.rarity, ItemRarity.COMMON)
+                self.assertEqual(it.category, "armor")
+                self.assertGreater(it.value_copper, 0)
+                self.assertGreater(it.defense, 0)
+                self.assertIn("Trait", it.stats)
+            vals = [it.value_copper for it in group]
+            defs = [it.defense for it in group]
+            self.assertEqual(vals, sorted(vals), f"{sub} values should form an ascending spectrum")
+            self.assertEqual(defs, sorted(defs), f"{sub} defense should form an ascending spectrum")
+            self.assertEqual(len({it.stats["Trait"] for it in group}), 10, f"{sub} traits should motivate choice")
+
+        # 2. Head, Chest, and Legs equip slots work independently in Inventory
+        inv = default_starter_inventory()
+        h1 = inv.add_item(make_inventory_item("novice_cloth_hood"))
+        h2 = inv.add_item(make_inventory_item("gothic_sallet"))
+        c1 = inv.add_item(make_inventory_item("padded_gambeson"))
+        l1 = inv.add_item(make_inventory_item("hinged_steel_greaves"))
+        inv.equip_slot(h1)
+        inv.equip_slot(c1)
+        inv.equip_slot(l1)
+        self.assertEqual(inv.get_equipped("armor", "head").item_id, "novice_cloth_hood")
+        self.assertEqual(inv.get_equipped("armor", "chest").item_id, "padded_gambeson")
+        self.assertEqual(inv.get_equipped("armor", "legs").item_id, "hinged_steel_greaves")
+        # Swapping helmet replaces only head, leaving chest and legs equipped
+        inv.equip_slot(h2)
+        self.assertEqual(inv.get_equipped("armor", "head").item_id, "gothic_sallet")
+        self.assertFalse(inv.get_slot(h1).equipped)
+        self.assertEqual(inv.get_equipped("armor", "chest").item_id, "padded_gambeson")
+        self.assertEqual(inv.get_equipped("armor", "legs").item_id, "hinged_steel_greaves")
+
+        # 3. Wiki data.json exports all 90 items with valid humanoid 3D armor models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
+        self.assertEqual(len(wiki_data["items"]), 90)
+        armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
+        self.assertEqual(len(armor_wiki), 80)
+        for it in armor_wiki:
+            self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
+
 
 if __name__ == "__main__":
     unittest.main()
