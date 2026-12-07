@@ -49,6 +49,7 @@ class ShortSwordItem(SwordItem):
     @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "One-Handed",
             "Damage": "1-5 Physical",
             "Reach": "2.4u Melee",
             "Attack Speed": "Fast (0.42s)",
@@ -85,6 +86,7 @@ class EstocItem(SwordItem):
     @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "One-Handed",
             "Damage": "3-6 Piercing",
             "Reach": "2.7u Melee",
             "Attack Speed": "Fast (0.44s)",
@@ -122,6 +124,7 @@ class FalchionItem(SwordItem):
     @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "One-Handed",
             "Damage": "3-7 Slashing",
             "Reach": "2.5u Melee",
             "Attack Speed": "Medium (0.48s)",
@@ -159,6 +162,7 @@ class TulwarItem(SwordItem):
     @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "One-Handed",
             "Damage": "4-7 Slashing",
             "Reach": "2.6u Melee",
             "Attack Speed": "Fast (0.46s)",
@@ -196,6 +200,7 @@ class ShamshirItem(SwordItem):
     @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "One-Handed",
             "Damage": "4-8 Slashing",
             "Reach": "2.65u Melee",
             "Attack Speed": "Fast (0.46s)",
@@ -233,10 +238,11 @@ class LongswordItem(SwordItem):
     @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "One-Handed",
             "Damage": "5-9 Physical",
             "Reach": "2.9u Melee",
             "Attack Speed": "Medium (0.54s)",
-            "Style": "Two-Handed",
+            "Style": "Cruciform",
         }
 
 
@@ -270,10 +276,11 @@ class ClaymoreItem(SwordItem):
     @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "One-Handed",
             "Damage": "6-11 Physical",
             "Reach": "3.15u Melee",
             "Attack Speed": "Heavy (0.62s)",
-            "Style": "Greatsword",
+            "Style": "Broadblade",
         }
 
 
@@ -305,8 +312,13 @@ class ZweihanderItem(SwordItem):
         return "Colossal two-handed greatsword with a leather-wrapped ricasso and jutting parrying hooks (Parierhaken) for cleaving polearms."
 
     @property
+    def handedness(self) -> str:
+        return "two_handed"
+
+    @property
     def stats(self) -> dict[str, str]:
         return {
+            "Hands": "Two-Handed (No Shield)",
             "Damage": "8-14 Physical",
             "Reach": "3.45u Melee",
             "Attack Speed": "Very Heavy (0.72s)",

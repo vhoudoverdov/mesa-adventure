@@ -76,6 +76,11 @@ class Weapon(ABC):
     def knockback(self) -> float:
         return 3.2
 
+    @property
+    def two_handed(self) -> bool:
+        """True if this weapon requires both hands and cannot be used together with a shield."""
+        return False
+
     def roll_damage(self, rng: random.Random | None = None) -> int:
         r = rng or random
         return r.randint(self.min_damage, self.max_damage)
@@ -464,6 +469,7 @@ class InventorySwordWeapon(MeleeWeapon):
         reach: float = 2.6,
         cooldown: float = 0.45,
         knockback: float = 3.2,
+        two_handed: bool = False,
     ) -> None:
         self._id = item_id
         self._name = name
@@ -472,6 +478,7 @@ class InventorySwordWeapon(MeleeWeapon):
         self._reach = float(reach)
         self._cooldown = float(cooldown)
         self._knockback = float(knockback)
+        self._two_handed = bool(two_handed)
 
     @property
     def id(self) -> str:
@@ -501,16 +508,20 @@ class InventorySwordWeapon(MeleeWeapon):
     def knockback(self) -> float:
         return self._knockback
 
+    @property
+    def two_handed(self) -> bool:
+        return self._two_handed
 
-_SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {
-    "short_sword": (1, 5, 2.40, 0.42, 3.0),
-    "estoc":       (3, 6, 2.70, 0.44, 3.0),
-    "falchion":    (3, 7, 2.50, 0.48, 3.5),
-    "tulwar":      (4, 7, 2.60, 0.46, 3.3),
-    "shamshir":    (4, 8, 2.65, 0.46, 3.3),
-    "longsword":   (5, 9, 2.90, 0.54, 3.8),
-    "claymore":    (6, 11, 3.15, 0.62, 4.4),
-    "zweihander":  (8, 14, 3.45, 0.72, 5.0),
+
+_SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
+    "short_sword": (1, 5, 2.40, 0.42, 3.0, False),
+    "estoc":       (3, 6, 2.70, 0.44, 3.0, False),
+    "falchion":    (3, 7, 2.50, 0.48, 3.5, False),
+    "tulwar":      (4, 7, 2.60, 0.46, 3.3, False),
+    "shamshir":    (4, 8, 2.65, 0.46, 3.3, False),
+    "longsword":   (5, 9, 2.90, 0.54, 3.8, False),
+    "claymore":    (6, 11, 3.15, 0.62, 4.4, False),
+    "zweihander":  (8, 14, 3.45, 0.72, 5.0, True),
 }
 
 
@@ -523,8 +534,8 @@ def weapon_from_inventory_item(item) -> Weapon:
         return ShortSword()
     spec = _SWORD_COMBAT_SPECS.get(item_id)
     if spec is not None:
-        mn, mx, rch, cd, kb = spec
-        return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), mn, mx, rch, cd, kb)
+        mn, mx, rch, cd, kb, two_h = spec
+        return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), mn, mx, rch, cd, kb, two_handed=two_h)
     if item_id in WEAPON_CATALOG:
         return WEAPON_CATALOG[item_id]
     return ShortSword()

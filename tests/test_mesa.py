@@ -4011,6 +4011,38 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for sub in ("robe", "tunic", "mail", "plate"):
             self.assertIn(sub, ARMOR_VISUAL_STYLES)
 
+        # 11. Two-handed vs one-handed weapons & shield mutual-exclusion rules
+        from assets.items import ITEM_CATALOG
+
+        two_handed_ids = {
+            iid for iid, it in ITEM_CATALOG.items() if it.category == "weapon" and getattr(it, "is_two_handed", False)
+        }
+        self.assertEqual(two_handed_ids, {"zweihander"})
+        self.assertTrue(zwei.two_handed)
+        self.assertFalse(weapon_from_inventory_item(longsword).two_handed)
+        self.assertFalse(weapon_from_inventory_item(estoc).two_handed)
+
+        # Shield pairs cleanly with a one-handed sword, but unequips / is unequipped by Zweihander
+        sh_inv = default_starter_inventory()
+        sh_idx = sh_inv.add_item(InventoryItem(item_id="iron_shield", name="Iron Shield", category="shield", subtype="shield"))
+        zwei_idx = sh_inv.add_item(InventoryItem.from_dict(zweihander.to_dict()))
+        ok_sh, _ = sh_inv.equip_slot(sh_idx)
+        self.assertTrue(ok_sh)
+        self.assertEqual(sh_inv.get_equipped("weapon").item_id, "short_sword")
+        self.assertEqual(sh_inv.get_equipped("offhand").item_id, "iron_shield")
+        # Equipping Zweihander automatically unequips the shield
+        ok_zw, zw_msg = sh_inv.equip_slot(zwei_idx)
+        self.assertTrue(ok_zw)
+        self.assertIn("two-handed", zw_msg.lower())
+        self.assertEqual(sh_inv.get_equipped("weapon").item_id, "zweihander")
+        self.assertIsNone(sh_inv.get_equipped("offhand"))
+        # Equipping the shield back automatically unequips Zweihander
+        ok_sh2, sh2_msg = sh_inv.equip_slot(sh_idx)
+        self.assertTrue(ok_sh2)
+        self.assertIn("two-handed", sh2_msg.lower())
+        self.assertEqual(sh_inv.get_equipped("offhand").item_id, "iron_shield")
+        self.assertIsNone(sh_inv.get_equipped("weapon"))
+
 
 if __name__ == "__main__":
     unittest.main()

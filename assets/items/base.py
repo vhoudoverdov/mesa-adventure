@@ -172,6 +172,15 @@ class WeaponItem(Item, ABC):
         """Optional link to `assets.weapons.WEAPON_CATALOG`."""
         return ""
 
+    @property
+    def handedness(self) -> str:
+        """Return `'one_handed'` or `'two_handed'` (two-handed weapons cannot be paired with a shield)."""
+        return "one_handed"
+
+    @property
+    def is_two_handed(self) -> bool:
+        return self.handedness == "two_handed"
+
 
 class SwordItem(WeaponItem, ABC):
     """Item > Weapon > Sword."""
