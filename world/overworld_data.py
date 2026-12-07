@@ -818,7 +818,6 @@ class WorldData:
             (8.4, 10.8, 2.8),
             (0.0, 15.5, 3.1),
             (0.0, 1.0, 1.7),    # Central town fountain / well
-            (-21.0, 0.0, 2.2),  # West Gatehouse tower
         ):
             self.colliders.append(CircleCollider(cw_x + hx_off, cw_z + hz_off, hrad))
         cw_fy = float(sample_terrain_height(cw_x + 5.2, cw_z - 3.5))
@@ -831,9 +830,10 @@ class WorldData:
         fx, fz = FAIRE_CENTER
         for ox, oz, rad in (
             (0.0, 6.2, 2.0),     # Grand Weapon Pavilion display counter & back rack
-            (-11.5, 5.6, 2.8),   # Blue-and-white striped conical round pavilion tent
-            (11.8, 5.4, 2.9),    # Red-and-white scalloped marquee tent
+            (-11.5, 6.7, 1.5),   # Madame Sybil's Fortune Teller tent back wall (doorway & crystal ball open!)
+            (11.8, 6.0, 2.0),    # Toren's Armor Vendor Pavilion & armor stands
             (-8.5, -6.4, 2.1),   # Apothecary / Curio open pavilion & potion tables
+            (-16.0, -6.4, 2.1),  # Vespera's garish Trinket Pavilion & display counter
         ):
             self.colliders.append(CircleCollider(fx + ox, fz + oz, rad))
         faire_fy = float(sample_terrain_height(fx + 2.2, fz - 5.2))
@@ -1080,6 +1080,10 @@ class WorldData:
             ("brown_bear", "dark_forest_bear_4", df_x + 34.0, df_z - 6.5, "passive", -60.0, 1304),
             ("brown_horse", "dark_forest_horse_1", df_x + 38.2, df_z - 1.5, "passive", -35.0, 1310),
             ("brown_horse", "dark_forest_horse_2", df_x + 45.2, df_z + 1.8, "passive", -145.0, 1311),
+            # Grand Merchant Faire: traveling merchants' horses grazing across the path from Garrick & Toren
+            ("brown_horse", "faire_horse_1", fx + 6.8, fz - 6.6, "passive", 25.0, 1410),
+            ("brown_horse", "faire_horse_2", fx + 10.6, fz - 8.2, "passive", -40.0, 1411),
+            ("brown_horse", "faire_horse_3", fx + 13.8, fz - 6.0, "passive", 140.0, 1412),
             # Dark Forest Humanoids: Forestmen around the Hollow Tree Fortress & Hideout, plus Crownwatch Escorts by the Royal Wagon
             ("forestman", "dark_forest_forestman_1", df_x - 6.2, df_z - 4.4, "passive", 155.0, 1321),
             ("forestman", "dark_forest_forestman_2", df_x + 6.4, df_z - 3.6, "passive", -145.0, 1322),
@@ -1099,8 +1103,16 @@ class WorldData:
                 facing_deg=fdeg,
                 seed=mseed,
             )
-            if mid == "dark_forest_horse_2":
+            if mid == "dark_forest_horse_1":
+                m_inst.coat_variant = "bay"
+            elif mid == "dark_forest_horse_2":
                 m_inst.coat_variant = "light"
+            elif mid == "faire_horse_1":
+                m_inst.coat_variant = "palomino"
+            elif mid == "faire_horse_2":
+                m_inst.coat_variant = "dapple_gray"
+            elif mid == "faire_horse_3":
+                m_inst.coat_variant = "chestnut"
             self.monsters.append(m_inst)
 
     def is_near_tomb_entrance(self, px: float, pz: float) -> bool:

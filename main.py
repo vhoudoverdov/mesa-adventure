@@ -935,6 +935,7 @@ class MesaUrsinaApp:
         npc = self._active_merchant
         name = npc.name if npc is not None else "Master Garrick"
         purse = npc.purse if npc is not None else None
+        shop_id = getattr(npc, "shop_id", "faire_weapons") if npc is not None else "faire_weapons"
         # Open player inventory on the right side for side-by-side bartering!
         self._inv_pre_shop_state = (
             self.inventory_ui.is_open,
@@ -947,7 +948,7 @@ class MesaUrsinaApp:
             self.inventory_ui.open()
         else:
             self.inventory_ui.refresh()
-        self.merchant_shop_ui.open(merchant_name=name, merchant_purse=purse)
+        self.merchant_shop_ui.open(merchant_name=name, merchant_purse=purse, shop_id=shop_id)
 
     def _on_merchant_shop_closed(self) -> None:
         if self._inv_pre_shop_state is not None:
@@ -1476,7 +1477,10 @@ class MesaUrsinaApp:
             self.exit_tomb()
         elif k == "tomb_door":
             direction, target_id = ix.target
-            self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
+            if not self.tomb_dungeon.is_door_blocked(self.tomb_scene.current_room_id, direction):
+                self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
+        elif k == "tomb_door_blocked":
+            pass
         elif k == "tavern_exit":
             self.exit_tavern()
         elif k == "tavern_door":
@@ -1559,7 +1563,7 @@ class MesaUrsinaApp:
             npc = ix.target
             if getattr(npc, "shop_id", ""):
                 self._active_merchant = npc
-                self.merchant_dialog_ui.open(npc.name, npc.title)
+                self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id)
             else:
                 line = npc.next_dialogue_line()
                 npc.chat_text = line

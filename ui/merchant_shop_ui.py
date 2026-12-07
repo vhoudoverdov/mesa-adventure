@@ -1,10 +1,13 @@
 """Merchant dialogue and read-only 5x5 grid Shop UI for the Grand Merchant Faire."""
 from __future__ import annotations
 
+import math
 from typing import Callable
 
 from core.currency import Currency, format_copper
 from core.inventory import Inventory, InventoryItem
+
+MERCHANT_PAGE_SIZE: int = 25
 
 
 def get_weapon_merchant_stock() -> list[InventoryItem]:
@@ -16,6 +19,53 @@ def get_weapon_merchant_stock() -> list[InventoryItem]:
         for item in ITEM_CATALOG.values()
         if item.category == "weapon" and item.subtype == "sword"
     ]
+
+
+def get_armor_merchant_stock() -> list[InventoryItem]:
+    """Return the Armor Merchant's stock: all defined Armor pieces in `ITEM_CATALOG`."""
+    from assets.items import ITEM_CATALOG
+
+    return [
+        item.to_inventory_item()
+        for item in ITEM_CATALOG.values()
+        if item.category == "armor"
+    ]
+
+
+def get_trinket_merchant_stock() -> list[InventoryItem]:
+    """Return the Trinket Merchant's stock: all defined Trinkets (Necklaces & Charms) in `ITEM_CATALOG`."""
+    from assets.items import ITEM_CATALOG
+
+    return [
+        item.to_inventory_item()
+        for item in ITEM_CATALOG.values()
+        if item.category == "trinket"
+    ]
+
+
+def get_merchant_stock(shop_id: str) -> list[InventoryItem]:
+    """Resolve a merchant's full stock list by `shop_id`."""
+    if shop_id == "faire_armor":
+        return get_armor_merchant_stock()
+    if shop_id == "faire_trinkets":
+        return get_trinket_merchant_stock()
+    return get_weapon_merchant_stock()
+
+
+def paginate_merchant_stock(
+    stock: list[InventoryItem],
+    page: int,
+    page_size: int = MERCHANT_PAGE_SIZE,
+) -> tuple[list[InventoryItem], int, int]:
+    """Slice a vendor's stock into a 0-indexed page of at most `page_size` items.
+
+    Returns `(page_items, clamped_page, total_pages)`.
+    """
+    sz = max(1, int(page_size))
+    total_pages = max(1, int(math.ceil(len(stock) / float(sz))))
+    clamped = max(0, min(total_pages - 1, int(page)))
+    start = clamped * sz
+    return stock[start : start + sz], clamped, total_pages
 
 
 def purchase_merchant_item(
@@ -168,7 +218,7 @@ class MerchantDialogUI:
             ),
             128,
         )
-        _ui_layer(
+        self.browse_btn_text = _ui_layer(
             Text(
                 parent=self.root,
                 text="[1]  Show me your wares  (Browse Swords)",
@@ -233,10 +283,24 @@ class MerchantDialogUI:
             132,
         )
 
-    def open(self, merchant_name: str = "Master Garrick", merchant_title: str = "Weapons Merchant") -> None:
+    def open(
+        self,
+        merchant_name: str = "Master Garrick",
+        merchant_title: str = "Weapons Merchant",
+        shop_id: str = "faire_weapons",
+    ) -> None:
         self.merchant_name = merchant_name
         self.merchant_title = merchant_title
         self.title_text.text = f"{merchant_name.upper()}  —  {merchant_title.upper()}"
+        if shop_id == "faire_armor":
+            self.sub_text.text = "Cloth, leather, and forged steel plate! Care to inspect my armor?"
+            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Armor)"
+        elif shop_id == "faire_trinkets":
+            self.sub_text.text = "Amulets, scarabs, and lucky pocket charms! Care to see my trinkets?"
+            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Trinkets)"
+        else:
+            self.sub_text.text = "Finest blades from across the realm! Care to see my wares?"
+            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Swords)"
         self.is_open = True
         self.root.enabled = True
 
@@ -278,7 +342,7 @@ class MerchantShopUI:
     _ROWS: int = 5
     _PANEL_POS: tuple[float, float] = (-0.34, 0.02)
     _PANEL_W: float = 0.56
-    _PANEL_H: float = 0.78
+    _PANEL_H: float = 0.82
     _SLOT_SZ: float = 0.088
     _SLOT_STEP: float = 0.100
     _TOOLTIP_DELAY_S: float = 0.45
@@ -305,6 +369,9 @@ class MerchantShopUI:
 
         self.is_open: bool = False
         self.stock: list[InventoryItem] = []
+        self.shop_id: str = "faire_weapons"
+        self.page: int = 0
+        self.total_pages: int = 1
         self.selected_slot: int | None = None
         self.confirm_slot: int | None = None
         self._hovered_slot: int | None = None
@@ -394,7 +461,7 @@ class MerchantShopUI:
         self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
         self._slot_price_texts: list[Text] = []
 
-        grid_top_y = 0.258
+        grid_top_y = 0.278
         grid_left_x = -((self._COLS - 1) * 0.5) * self._SLOT_STEP
         for idx in range(self._COLS * self._ROWS):
             r = idx // self._COLS
@@ -439,13 +506,40 @@ class MerchantShopUI:
             self._slot_bgs.append(bg)
             self._slot_price_texts.append(price_txt)
 
+        # Vendor-only Pagination Bar (shown whenever stock exceeds 25 slots, e.g., Toren's 80 armors!)
+        self._page_root = Entity(parent=self.root, enabled=False)
+        page_y = -0.192
+        self._prev_btn_pos: tuple[float, float] = (-0.155, page_y)
+        self._next_btn_pos: tuple[float, float] = (0.155, page_y)
+        self._page_btn_size: tuple[float, float] = (0.115, 0.034)
+        self._prev_btn_bg = _ui_layer(
+            Entity(parent=self._page_root, model="quad", position=self._prev_btn_pos, scale=self._page_btn_size, color=color.rgba32(46, 54, 74, 240)),
+            86,
+        )
+        self._prev_btn_txt = _ui_layer(
+            Text(parent=self._page_root, text="< Prev", origin=(0, 0), position=self._prev_btn_pos, scale=0.54, color=color.rgb32(238, 244, 255), use_tags=False),
+            88,
+        )
+        self._page_label = _ui_layer(
+            Text(parent=self._page_root, text="Page 1 / 1", origin=(0, 0), position=(0.0, page_y), scale=0.58, color=color.rgb32(252, 224, 134), use_tags=False),
+            88,
+        )
+        self._next_btn_bg = _ui_layer(
+            Entity(parent=self._page_root, model="quad", position=self._next_btn_pos, scale=self._page_btn_size, color=color.rgba32(46, 54, 74, 240)),
+            86,
+        )
+        self._next_btn_txt = _ui_layer(
+            Text(parent=self._page_root, text="Next >", origin=(0, 0), position=self._next_btn_pos, scale=0.54, color=color.rgb32(238, 244, 255), use_tags=False),
+            88,
+        )
+
         # Item Inspector footer box
         _ui_layer(
             Entity(
                 parent=self.root,
                 model="quad",
-                position=(0.0, -0.252),
-                scale=(self._PANEL_W - 0.044, 0.096),
+                position=(0.0, -0.268),
+                scale=(self._PANEL_W - 0.044, 0.092),
                 color=color.rgba32(12, 14, 22, 238),
             ),
             85,
@@ -454,7 +548,7 @@ class MerchantShopUI:
             Text(
                 parent=self.root,
                 text="",
-                position=(-self._PANEL_W * 0.5 + 0.036, -0.218),
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.236),
                 scale=0.66,
                 color=color.rgb32(255, 224, 128),
                 use_tags=False,
@@ -464,8 +558,8 @@ class MerchantShopUI:
         self._info_desc = _ui_layer(
             Text(
                 parent=self.root,
-                text="Select a weapon to purchase. Items cannot be moved.",
-                position=(-self._PANEL_W * 0.5 + 0.036, -0.248),
+                text="Select an item to purchase. Items cannot be moved.",
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.266),
                 scale=0.54,
                 color=color.rgb32(186, 198, 218),
                 use_tags=False,
@@ -474,7 +568,7 @@ class MerchantShopUI:
         )
 
         # Merchant Purse bar at bottom (shows how much coin the vendor has to buy your items!)
-        bar_y = -0.336
+        bar_y = -0.354
         _ui_layer(
             Entity(
                 parent=self.root,
@@ -602,13 +696,18 @@ class MerchantShopUI:
         merchant_name: str = "Master Garrick",
         stock: list[InventoryItem] | None = None,
         merchant_purse: Currency | None = None,
+        shop_id: str = "faire_weapons",
     ) -> None:
         from ursina import mouse
 
         self.merchant_name = merchant_name
+        self.shop_id = shop_id
         self.merchant_purse = merchant_purse if merchant_purse is not None else Currency()
-        self.stock = list(stock) if stock is not None else get_weapon_merchant_stock()
-        self._title.text = f"{merchant_name.upper()}'S WARES  ({len(self.stock)} Swords)"
+        self.stock = list(stock) if stock is not None else get_merchant_stock(shop_id)
+        self.page = 0
+        _, self.page, self.total_pages = paginate_merchant_stock(self.stock, 0, self._COLS * self._ROWS)
+        noun = {"faire_armor": "Armors", "faire_trinkets": "Trinkets"}.get(shop_id, "Swords")
+        self._title.text = f"{merchant_name.upper()}'S WARES  ({len(self.stock)} {noun})"
         self.is_open = True
         self.root.enabled = True
         self.selected_slot = None
@@ -618,6 +717,21 @@ class MerchantShopUI:
         self._hover_timer = 0.0
         self._tip_root.enabled = False
         self._was_mouse_left = bool(mouse.left)
+        self.refresh()
+
+    def set_page(self, new_page: int) -> None:
+        """Navigate to a different page of the vendor's stock (vendor-only pagination)."""
+        _, clamped, total = paginate_merchant_stock(self.stock, new_page, self._COLS * self._ROWS)
+        self.total_pages = total
+        if clamped == self.page:
+            return
+        self.page = clamped
+        self.selected_slot = None
+        self.confirm_slot = None
+        self._confirm_root.enabled = False
+        self._hovered_slot = None
+        self._hover_timer = 0.0
+        self._tip_root.enabled = False
         self.refresh()
 
     def is_pointer_over(self, pos: tuple[float, float] | None = None) -> bool:
@@ -660,9 +774,12 @@ class MerchantShopUI:
             self._on_close()
 
     def _item_at(self, idx: int | None) -> InventoryItem | None:
-        if idx is None or not (0 <= idx < len(self.stock)):
+        if idx is None or not (0 <= idx < self._COLS * self._ROWS):
             return None
-        return self.stock[idx]
+        abs_idx = self.page * (self._COLS * self._ROWS) + idx
+        if not (0 <= abs_idx < len(self.stock)):
+            return None
+        return self.stock[abs_idx]
 
     def _slot_at_cursor(self) -> int | None:
         from ursina import mouse
@@ -700,6 +817,18 @@ class MerchantShopUI:
                 )
             else:
                 self._slot_price_texts[idx].text = ""
+        # Sync vendor-only pagination bar
+        _, self.page, self.total_pages = paginate_merchant_stock(self.stock, self.page, self._COLS * self._ROWS)
+        show_pages = self.total_pages > 1
+        self._page_root.enabled = show_pages
+        if show_pages:
+            self._page_label.text = f"Page {self.page + 1} / {self.total_pages}"
+            can_prev = self.page > 0
+            can_next = self.page < (self.total_pages - 1)
+            self._prev_btn_bg.color = color.rgba32(52, 62, 86, 244) if can_prev else color.rgba32(28, 32, 42, 190)
+            self._prev_btn_txt.color = color.rgb32(238, 244, 255) if can_prev else color.rgb32(108, 114, 128)
+            self._next_btn_bg.color = color.rgba32(52, 62, 86, 244) if can_next else color.rgba32(28, 32, 42, 190)
+            self._next_btn_txt.color = color.rgb32(238, 244, 255) if can_next else color.rgb32(108, 114, 128)
         self.refresh_currency()
         self._refresh_highlights()
 
@@ -791,12 +920,12 @@ class MerchantShopUI:
                 self._info_title.color = color.rgb32(*rar.color_rgb)
                 self._info_desc.text = desc_s[:64] + ("..." if len(desc_s) > 64 else "")
         else:
-            key = "__empty__"
+            key = f"__empty__|{self.shop_id}|{self.page}"
             if self._last_info_str != key:
                 self._last_info_str = key
-                self._info_title.text = "Weapons Merchant's Stock"
+                self._info_title.text = f"{self.merchant_name}'s Stock"
                 self._info_title.color = color.rgb32(252, 220, 128)
-                self._info_desc.text = "Click a sword to buy  |  Drag/double-click pack item to sell"
+                self._info_desc.text = "Click an item to buy  |  Drag/double-click pack item to sell"
 
     def _update_hover_tooltip(self, dt: float) -> None:
         from ursina import color, mouse, window
@@ -838,7 +967,9 @@ class MerchantShopUI:
                 lines.append(cur)
 
         body_s = "\n".join(lines)
-        cat_s = f"{rar.label} · Weapon > Sword"
+        sub_raw = getattr(show_item, "subtype", "")
+        sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
+        cat_s = f"{rar.label} · {show_item.category.replace('_', ' ').title()}{sub_lbl}"
         tip_key = f"{show_item.item_id}|{body_s}"
         if self._last_tip_key != tip_key:
             self._last_tip_key = tip_key
@@ -879,6 +1010,13 @@ class MerchantShopUI:
         if key in ("escape", "f", "i"):
             self.close()
             return True
+        if self.total_pages > 1:
+            if key in ("left arrow", "page up", "[", "scroll up"):
+                self.set_page(self.page - 1)
+                return True
+            if key in ("right arrow", "page down", "]", "scroll down"):
+                self.set_page(self.page + 1)
+                return True
         return True
 
     def update(self, dt: float = 0.0, block_buy_clicks: bool = False) -> None:
@@ -902,12 +1040,19 @@ class MerchantShopUI:
                     self._close_confirm()
             return
 
-        # Close button click
+        # Close button & pagination buttons click
         lx = mx - float(self.root.x)
         ly = my - float(self.root.y)
         if just_pressed and self._point_in_box(lx, ly, self._close_pos, self._close_size):
             self.close()
             return
+        if just_pressed and self.total_pages > 1:
+            if self._point_in_box(lx, ly, self._prev_btn_pos, self._page_btn_size):
+                self.set_page(self.page - 1)
+                return
+            if self._point_in_box(lx, ly, self._next_btn_pos, self._page_btn_size):
+                self.set_page(self.page + 1)
+                return
 
         slot = self._slot_at_cursor()
         if slot != self._hovered_slot:

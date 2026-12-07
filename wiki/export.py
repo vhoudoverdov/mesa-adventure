@@ -2140,8 +2140,97 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (-0.22, 1.04, 0.18), (0.28, 0.22, 0.08), a_rgb),
                     _diorama_part("cube", (0.22, 1.04, 0.18), (0.28, 0.22, 0.08), a_rgb),
                 ])
+    elif getattr(item_obj, "category", "") == "trinket":
+        # 3D models for Necklaces (chain loop + sculpted amulet/pendant) and Charms (pocket talismans)
+        tslot = getattr(item_obj, "trinket_slot", getattr(item_obj, "subtype", "necklace"))
+        shape = getattr(item_obj, "visual_shape", "medallion")
+        p_rgb = tuple(getattr(item_obj, "primary_rgb", (224, 184, 72)))
+        a_rgb = tuple(getattr(item_obj, "accent_rgb", (64, 132, 214)))
+        p_dark = tuple(max(12, int(c * 0.72)) for c in p_rgb)
+        p_hi = tuple(min(255, int(c * 1.16)) for c in p_rgb)
+        chain_col = (214, 182, 92) if shape not in ("hag_stone", "nazar", "beads") else (168, 146, 108)
+
+        if tslot == "necklace":
+            # Connected chain loop arching above the pendant
+            _add_chain(
+                [(-0.08, 0.78), (-0.34, 1.04), (-0.36, 1.44), (-0.16, 1.72), (0.16, 1.72), (0.36, 1.44), (0.34, 1.04), (0.08, 0.78)],
+                [0.055] * 7,
+                0.055,
+                [chain_col] * 7,
+                overlap=0.04,
+            )
+            if shape == "cornicello":
+                _add_chain(
+                    [(0.0, 0.78), (-0.04, 0.56), (-0.10, 0.36), (-0.04, 0.18)],
+                    [0.14, 0.11, 0.07],
+                    0.10,
+                    [p_rgb, p_rgb, p_hi],
+                    overlap=0.04,
+                )
+                parts.append(_diorama_part("cube", (0.0, 0.80, 0.0), (0.16, 0.10, 0.14), a_rgb))
+            elif shape == "phylactery":
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.62, 0.0), (0.54, 0.22, 0.22), p_rgb),
+                    _diorama_part("cube", (-0.28, 0.62, 0.0), (0.08, 0.26, 0.26), a_rgb),
+                    _diorama_part("cube", (0.28, 0.62, 0.0), (0.08, 0.26, 0.26), a_rgb),
+                ])
+            elif shape == "beads":
+                for bx, by in ((-0.26, 0.88), (-0.14, 0.72), (0.0, 0.64), (0.14, 0.72), (0.26, 0.88)):
+                    parts.append(_diorama_part("sphere", (bx, by, 0.0), (0.18, 0.18, 0.18), p_rgb))
+            else:
+                # Medallion, Nazar eye, Hag stone, Bulla, Scarab, Carnelian gem, Seal of Solomon
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.78, 0.0), (0.12, 0.12, 0.10), a_rgb),
+                    _diorama_part("cube", (0.0, 0.48, 0.0), (0.44, 0.46, 0.14), p_rgb, rot=(0, 0, 45 if shape in ("star_seal", "gem_pendant") else 0)),
+                    _diorama_part("cube", (0.0, 0.48, 0.07), (0.24, 0.24, 0.06), a_rgb),
+                    _diorama_part("cube", (0.0, 0.48, 0.10), (0.11, 0.11, 0.04), (24, 28, 38) if shape in ("nazar", "hag_stone") else p_hi),
+                ])
+        else:
+            # Pocket Charms (horseshoe, clover, sachet, scroll, lead roll, lodestone, knot cord, bowl shard)
+            if shape == "horseshoe":
+                _add_chain(
+                    [(-0.26, 1.06), (-0.30, 0.62), (-0.16, 0.36), (0.16, 0.36), (0.30, 0.62), (0.26, 1.06)],
+                    [0.13] * 5,
+                    0.10,
+                    [p_rgb, p_rgb, p_hi, p_rgb, p_rgb],
+                    overlap=0.05,
+                )
+            elif shape == "clover":
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.38, 0.0), (0.08, 0.44, 0.08), p_dark),
+                    _diorama_part("cube", (-0.18, 0.82, 0.0), (0.24, 0.24, 0.08), p_rgb, rot=(0, 0, 22)),
+                    _diorama_part("cube", (0.18, 0.82, 0.0), (0.24, 0.24, 0.08), p_rgb, rot=(0, 0, -22)),
+                    _diorama_part("cube", (-0.16, 0.56, 0.0), (0.22, 0.22, 0.08), p_hi, rot=(0, 0, -18)),
+                    _diorama_part("cube", (0.16, 0.56, 0.0), (0.22, 0.22, 0.08), p_hi, rot=(0, 0, 18)),
+                    _diorama_part("cube", (0.0, 0.68, 0.05), (0.12, 0.12, 0.08), a_rgb),
+                ])
+            elif shape == "sachet":
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.54, 0.0), (0.48, 0.54, 0.38), p_rgb),
+                    _diorama_part("cube", (0.0, 0.86, 0.0), (0.28, 0.14, 0.26), a_rgb),
+                    _diorama_part("cube", (0.0, 1.02, 0.0), (0.36, 0.20, 0.30), p_dark),
+                    _diorama_part("cube", (-0.18, 0.78, 0.18), (0.08, 0.24, 0.06), a_rgb, rot=(0, 0, 18)),
+                    _diorama_part("cube", (0.18, 0.78, 0.18), (0.08, 0.24, 0.06), a_rgb, rot=(0, 0, -18)),
+                ])
+            elif shape in ("scroll_charm", "lead_roll"):
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.72, 0.0), (0.26, 0.74, 0.26), p_rgb, rot=(0, 0, 12)),
+                    _diorama_part("cube", (0.0, 0.72, 0.0), (0.30, 0.12, 0.30), a_rgb, rot=(0, 0, 12)),
+                    _diorama_part("cube", (-0.06, 1.08, 0.0), (0.30, 0.10, 0.30), p_dark, rot=(0, 0, 12)),
+                    _diorama_part("cube", (0.06, 0.36, 0.0), (0.30, 0.10, 0.30), p_dark, rot=(0, 0, 12)),
+                    _diorama_part("cube", (0.0, 0.72, 0.14), (0.14, 0.14, 0.06), a_rgb),
+                ])
+            else:
+                # Rabbit's foot, knot cord, birch tally, lodestone, incantation bowl shard
+                parts.extend([
+                    _diorama_part("cube", (0.0, 0.68, 0.0), (0.46, 0.56, 0.24), p_rgb),
+                    _diorama_part("cube", (0.0, 0.96, 0.0), (0.32, 0.14, 0.28), a_rgb),
+                    _diorama_part("cube", (0.0, 0.68, 0.13), (0.28, 0.32, 0.06), a_rgb),
+                    _diorama_part("cube", (0.0, 0.68, -0.13), (0.28, 0.32, 0.06), p_dark),
+                    _diorama_part("cube", (0.0, 1.12, 0.0), (0.16, 0.16, 0.10), chain_col),
+                ])
     else:
-        # Generic chest/relic icon fallback for future Trinket or Weapon items
+        # Generic chest/relic icon fallback for future Weapon or misc items
         rr, rg, rb = item_obj.rarity.color_rgb
         parts.extend([
             _diorama_part("cube", (0.0, 0.72, 0.0), (0.64, 0.64, 0.64), (rr, rg, rb)),

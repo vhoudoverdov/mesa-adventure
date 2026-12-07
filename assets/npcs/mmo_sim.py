@@ -22,6 +22,7 @@ from world.overworld_data import (
     CROWNWATCH_CENTER,
     DARK_FOREST_CENTER,
     DWARVEN_CENTER,
+    FAIRE_CENTER,
     FEN_CENTER,
     HOLLOW_CENTER,
     PRAIRIE_CENTER,
@@ -146,6 +147,7 @@ _BX, _BZ = BADLANDS_CENTER
 _KLX, _KLZ = CALDERA_CENTER
 _DFX, _DFZ = DARK_FOREST_CENTER
 _CWX, _CWZ = CROWNWATCH_CENTER
+_FX, _FZ = FAIRE_CENTER
 
 _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
     # --- Red-Rock Mesa Canyon (2 explorers) ---
@@ -466,7 +468,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(136, 92, 54),
         hat_rgb=(236, 226, 204),
         role="roamer",
-        waypoints=((_CWX - 2.5, _CWZ + 3.0), (_CWX + 3.2, _CWZ + 4.5), (_CWX + 2.8, _CWZ - 5.0), (_CWX - 3.0, _CWZ - 6.0)),
+        waypoints=((_FX - 1.5, _FZ + 2.4), (_FX + 9.5, _FZ + 1.8), (_FX + 6.2, _FZ - 2.6), (_FX - 7.8, _FZ - 2.2)),
         personality="hype",
         gender="female",
         hair_rgb=(228, 186, 96),
@@ -502,7 +504,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(118, 82, 52),
         hat_rgb=(44, 72, 132),
         role="roamer",
-        waypoints=((_CWX - 2.0, _CWZ + 9.5), (_CWX + 3.0, _CWZ + 9.5), (_CWX + 1.5, _CWZ + 3.5), (_CWX - 2.5, _CWZ + 4.0)),
+        waypoints=((_FX - 11.5, _FZ + 1.6), (_FX - 15.2, _FZ - 2.4), (_FX - 2.2, _FZ - 1.4), (_FX + 4.5, _FZ + 2.2)),
         personality="zen",
         gender="female",
         hair_rgb=(92, 56, 38),

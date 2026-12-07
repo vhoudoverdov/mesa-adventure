@@ -2724,18 +2724,7 @@ class WorldScene:
             self._box((px_w + 0.68, py_w + 4.05, pz_w), (1.32, 0.44, 0.08), pcol)
             self._box((px_w, py_w + 2.65, pz_w + 0.22), (0.24, 0.30, 0.24), (255, 214, 96), emissive=True)
 
-        # 6. West Stone Gatehouse Tower facing Dark Forest (twin red & blue banners)
-        gx, gz = cw_x - 21.0, cw_z + 1.0
-        gy = float(sample_terrain_height(gx, gz))
-        self._box((gx, gy + 2.4, gz - 2.6), (2.4, 4.8, 2.2), stone_d)
-        self._box((gx, gy + 2.4, gz + 2.6), (2.4, 4.8, 2.2), stone_d)
-        self._box((gx, gy + 4.4, gz), (2.5, 1.25, 7.2), stone)
-        self._box((gx, gy + 5.75, gz - 2.6), (0.12, 1.75, 0.12), timber)
-        self._box((gx, gy + 6.32, gz - 2.02), (0.08, 0.42, 1.15), flag_red)
-        self._box((gx, gy + 5.75, gz + 2.6), (0.12, 1.75, 0.12), timber)
-        self._box((gx, gy + 6.32, gz + 3.18), (0.08, 0.42, 1.15), flag_blue)
-
-        # 7. Cozy village perimeter leafy trees (framing the hamlet nicely)
+        # 6. Cozy village perimeter leafy trees (framing the hamlet nicely)
         for _ in range(26):
             tx_v = cw_x + float(rng.uniform(-44.0, 44.0))
             tz_v = cw_z + float(rng.uniform(-26.0, 26.0))
@@ -2876,42 +2865,70 @@ class WorldScene:
             self._box((wx + rx_o, wy + 1.38, wz + 1.54), (0.11, 1.58, 0.06), steel)
             self._box((wx + rx_o, wy + 0.76, wz + 1.54), (0.42, 0.08, 0.08), gold)
 
-        # 3. BLUE-AND-WHITE STRIPED CONICAL ROUND PAVILION TENT (NW — Photo #2 centerpiece!)
+        # 3. MADAME SYBIL'S FORTUNE TELLER CONICAL PAVILION (NW — starlit midnight-navy, celestial slate-blue & spherical crystal ball!)
         bx, bz = fx - 11.5, fz + 5.6
         by = _h(bx, bz)
         tent_r = 2.65
         wall_h = 2.25
+        mystic_navy = (20, 32, 76)
+        mystic_slate = (42, 72, 118)
+        moon_silver = (204, 214, 232)
         for i in range(12):
             ang = i * (2.0 * math.pi / 12.0)
-            # Leave front doorway panel (facing south-southeast) open!
-            if i in (9, 10):
+            # Leave front doorway panels (facing south toward the faire road) wide open!
+            if i in (8, 9, 10):
                 continue
-            pcol = royal_blue if i % 2 == 0 else cream
+            pcol = mystic_navy if i % 2 == 0 else mystic_slate
             px = bx + math.cos(ang) * tent_r
             pz = bz + math.sin(ang) * tent_r
             rot_y = -math.degrees(ang) + 90.0
             self._box((px, by + wall_h * 0.5, pz), (1.42, wall_h, 0.16), pcol, rot_y=rot_y)
-            self._box((px, by + wall_h + 0.06, pz), (1.46, 0.22, 0.20), royal_blue if i % 2 == 1 else cream, rot_y=rot_y)
-        # Conical striped roof panels sloping up to the gilded center finial
+            self._box((px, by + wall_h + 0.06, pz), (1.46, 0.22, 0.20), gold if i % 2 == 0 else moon_silver, rot_y=rot_y)
+        # Conical striped mystic roof panels sloping up to the gilded celestial spire
         for i in range(12):
             ang = i * (2.0 * math.pi / 12.0)
-            pcol = royal_blue if i % 2 == 0 else cream
+            pcol = mystic_navy if i % 2 == 0 else mystic_slate
             rm = tent_r * 0.54
             rx = bx + math.cos(ang) * rm
             rz = bz + math.sin(ang) * rm
             rot_y = -math.degrees(ang) + 90.0
             self._box((rx, by + wall_h + 1.05, rz), (1.34, 0.14, 3.15), pcol, rot_x=38.0, rot_y=rot_y)
         self._box((bx, by + wall_h + 2.25, bz), (0.18, 0.75, 0.18), timber_d)
-        self._box((bx, by + wall_h + 2.65, bz), (0.30, 0.30, 0.30), gold)
-        # Wooden bucket & rolled silk bolts outside the blue-and-white tent
-        self._box((bx + 2.2, by + 0.28, bz - 2.1), (0.48, 0.56, 0.48), (154, 102, 58))
-        self._box((bx - 2.1, by + 0.24, bz - 2.2), (0.95, 0.34, 0.34), royal_blue)
-        self._box((bx - 2.1, by + 0.54, bz - 2.2), (0.95, 0.30, 0.30), crimson)
+        self._box((bx, by + wall_h + 2.68, bz), (0.34, 0.34, 0.34), gold, rot_y=45.0)
+        # Inside the Fortune Teller tent: starlit navy rug, round fortune table & spherical Crystal Ball on a brass platform!
+        self._box((bx, by + 0.04, bz - 0.35), (2.6, 0.06, 3.0), mystic_navy)
+        self._box((bx, by + 0.05, bz - 0.35), (2.2, 0.06, 2.6), gold)
+        self._box((bx, by + 0.06, bz - 0.35), (2.0, 0.06, 2.4), mystic_slate)
+        # Round velvet-draped table in front of Madame Sybil (z = bz - 0.15)
+        cb_z = bz - 0.15
+        self._box((bx, by + 0.44, cb_z), (0.34, 0.88, 0.34), timber_d)
+        self._box((bx, by + 0.88, cb_z), (1.42, 0.12, 1.42), mystic_navy, rot_y=45.0)
+        self._box((bx, by + 0.74, cb_z), (1.38, 0.22, 1.38), mystic_slate, rot_y=45.0)
+        self._box((bx, by + 0.84, cb_z), (1.46, 0.06, 1.46), gold, rot_y=45.0)
+        # Sculpted wooden-and-brass tiered pedestal platform + true spherical glowing Crystal Ball!
+        self._box((bx, by + 0.98, cb_z), (0.48, 0.08, 0.48), timber_d, rot_y=45.0)
+        self._box((bx, by + 1.05, cb_z), (0.36, 0.09, 0.36), gold, rot_y=45.0)
+        self._box((bx, by + 1.12, cb_z), (0.24, 0.08, 0.24), (186, 146, 52))
+        Entity(
+            parent=self._static_parent(bx, cb_z, emissive=True),
+            model="sphere",
+            position=(bx, by + 1.38, cb_z),
+            scale=0.46,
+            color=color.rgb32(174, 232, 255),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        # Warm mystic lantern hanging inside the doorway arch
+        self._box((bx, by + wall_h - 0.28, bz - tent_r + 0.35), (0.26, 0.34, 0.26), (255, 224, 134), emissive=True)
 
-        # 4. RED-AND-WHITE SCALLOPED MARQUEE TENT (NE — Photo #2 marquee!)
-        mx, mz = fx + 11.8, fz + 5.4
+        # 4. TOREN'S ARMOR VENDOR PAVILION (NE — red-and-white scalloped marquee outfitted with armor stands & helms!)
+        mx, mz = fx + 11.8, fz + 6.0
         my = _h(mx, mz)
-        mw, md, mh = 5.8, 4.2, 2.25
+        mw, md, mh = 6.6, 4.2, 3.05
+        # 4 sturdy timber corner posts + crimson/cream striped back & side curtains
+        for sx in (-mw * 0.5 + 0.18, mw * 0.5 - 0.18):
+            for sz in (-md * 0.5 + 0.18, md * 0.5 - 0.18):
+                self._box((mx + sx, my + mh * 0.5, mz + sz), (0.22, mh, 0.22), timber_d)
         for seg in range(5):
             sx = mx - mw * 0.4 + seg * (mw * 0.2)
             col = crimson if seg % 2 == 0 else cream
@@ -2921,18 +2938,63 @@ class WorldScene:
             col = crimson if seg % 2 == 0 else cream
             self._box((mx - mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.26), col)
             self._box((mx + mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.26), col)
-        # Cream pitched marquee roof + crimson scalloped front valance
-        self._box((mx, my + mh + 0.46, mz - md * 0.25), (mw + 0.35, 0.16, md * 0.62), cream, rot_x=22.0)
-        self._box((mx, my + mh + 0.46, mz + md * 0.25), (mw + 0.35, 0.16, md * 0.62), cream, rot_x=-22.0)
-        self._box((mx, my + mh + 0.98, mz), (mw + 0.25, 0.22, 0.36), cream)
-        self._box((mx, my + mh + 0.02, mz - md * 0.5 - 0.06), (mw + 0.35, 0.36, 0.12), crimson)
-        # Outdoor wooden merchant table with pottery jugs & bowls (Photo #2 left foreground)
-        mt_z = mz - md * 0.5 - 1.35
-        self._box((mx - 0.4, my + 0.82, mt_z), (2.8, 0.12, 1.05), wood_table)
-        self._box((mx - 1.5, my + 0.41, mt_z), (0.16, 0.82, 0.85), timber)
-        self._box((mx + 0.7, my + 0.41, mt_z), (0.16, 0.82, 0.85), timber)
-        for jx, jh, jcol in ((-1.1, 0.34, (176, 86, 54)), (-0.5, 0.24, (194, 146, 92)), (0.1, 0.38, (158, 62, 46)), (0.65, 0.22, (112, 74, 46))):
-            self._box((mx - 0.4 + jx, my + 0.88 + jh * 0.5, mt_z), (0.24, jh, 0.24), jcol)
+        # Cream pitched marquee roof + gilded finial + crimson scalloped front valance + glowing lanterns
+        self._box((mx, my + mh + 0.48, mz - md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=22.0)
+        self._box((mx, my + mh + 0.48, mz + md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=-22.0)
+        self._box((mx, my + mh + 1.02, mz), (mw + 0.30, 0.22, 0.38), cream)
+        self._box((mx, my + mh + 1.24, mz), (0.22, 0.28, 0.22), gold)
+        self._box((mx, my + mh - 0.08, mz - md * 0.5 - 0.08), (mw + 0.36, 0.40, 0.12), crimson)
+        self._box((mx, my + mh - 0.34, mz - md * 0.5 - 0.10), (mw + 0.26, 0.14, 0.08), gold)
+        for lx_o in (-2.3, 2.3):
+            self._box((mx + lx_o, my + mh - 0.56, mz - md * 0.5 + 0.35), (0.26, 0.34, 0.26), (255, 212, 108), emissive=True)
+
+        # Front wooden trestle armor counter (z = fz + 4.15, right in front of Toren!)
+        mt_z = mz - 1.85
+        self._box((mx, my + 0.88, mt_z), (4.6, 0.14, 1.15), wood_table)
+        for leg_x in (-1.9, 1.9):
+            self._box((mx + leg_x, my + 0.44, mt_z), (0.18, 0.88, 0.92), timber)
+        self._box((mx, my + 0.30, mt_z), (3.8, 0.12, 0.14), timber_d)
+        # Display armor wares on the counter: Steel Great Helm, Kettle Hat, folded Leather Gambeson, folded Cloth Mantle & coin box
+        # 1) Steel Great Helm with brass cross
+        self._box((mx - 1.55, my + 1.16, mt_z), (0.42, 0.44, 0.42), steel)
+        self._box((mx - 1.55, my + 1.16, mt_z - 0.22), (0.34, 0.06, 0.04), gold)
+        self._box((mx - 1.55, my + 1.16, mt_z - 0.22), (0.06, 0.38, 0.04), gold)
+        # 2) Infantry Kettle Hat
+        self._box((mx - 0.55, my + 1.12, mt_z), (0.40, 0.28, 0.40), (168, 178, 194))
+        self._box((mx - 0.55, my + 1.00, mt_z), (0.64, 0.06, 0.64), (132, 142, 158))
+        # 3) Folded Leather Gambeson + brass buckle
+        self._box((mx + 0.48, my + 1.05, mt_z), (0.68, 0.22, 0.56), (142, 96, 56))
+        self._box((mx + 0.48, my + 1.17, mt_z), (0.58, 0.06, 0.12), gold)
+        # 4) Folded Royal-Blue Caster Mantle + coin box
+        self._box((mx + 1.38, my + 1.04, mt_z + 0.08), (0.56, 0.20, 0.52), royal_blue)
+        self._box((mx + 1.38, my + 1.15, mt_z + 0.08), (0.14, 0.04, 0.52), gold)
+        self._box((mx + 2.02, my + 1.06, mt_z - 0.18), (0.38, 0.24, 0.28), (118, 128, 142))
+        # Barrel & stool flanking Toren's counter (matching Garrick's stall)
+        self._box((mx - 2.65, my + 0.44, mt_z - 0.18), (0.76, 0.72, 0.76), (138, 92, 52), rot_z=90)
+        self._box((mx - 2.65, my + 0.16, mt_z - 0.18), (0.68, 0.26, 0.56), timber_d)
+        self._box((mx + 2.68, my + 0.44, mt_z - 0.35), (0.48, 0.09, 0.48), wood_table)
+        self._box((mx + 2.68, my + 0.22, mt_z - 0.35), (0.14, 0.44, 0.14), timber)
+
+        # Back row of 3 wooden armor display stands behind Toren (Steel Plate, Leather Brigandine, Caster Robe)
+        for st_x, body_c, acc_c, is_plate in (
+            (-1.85, (186, 196, 212), gold, True),
+            (0.0, (124, 52, 46), (212, 176, 78), False),
+            (1.85, (52, 78, 146), gold, False),
+        ):
+            sz = mz + 1.48
+            self._box((mx + st_x, my + 0.72, sz), (0.14, 1.44, 0.14), timber_d)
+            self._box((mx + st_x, my + 0.08, sz), (0.56, 0.14, 0.56), timber)
+            # Torso armor piece + shoulder crossbar
+            self._box((mx + st_x, my + 1.24, sz), (0.68, 0.72, 0.36), body_c)
+            self._box((mx + st_x, my + 1.02, sz), (0.72, 0.10, 0.40), acc_c)
+            if is_plate:
+                # Steel shoulder pauldrons + helm atop the stand!
+                self._box((mx + st_x - 0.44, my + 1.46, sz), (0.24, 0.24, 0.30), (206, 216, 232))
+                self._box((mx + st_x + 0.44, my + 1.46, sz), (0.24, 0.24, 0.30), (206, 216, 232))
+                self._box((mx + st_x, my + 1.78, sz), (0.36, 0.36, 0.36), (196, 206, 222))
+            else:
+                self._box((mx + st_x - 0.42, my + 1.32, sz), (0.20, 0.42, 0.22), body_c)
+                self._box((mx + st_x + 0.42, my + 1.32, sz), (0.20, 0.42, 0.22), body_c)
 
         # 5. APOTHECARY & CURIO OPEN PAVILION (SW — colorful glass bottles & shelves, Photo #1!)
         ax, az = fx - 8.5, fz - 6.4
@@ -2966,6 +3028,70 @@ class WorldScene:
         self._box((ax - 1.6, ay + 1.05, az - 1.3), (1.35, 2.05, 0.36), timber)
         self._box((ax + 2.25, ay + 0.40, at_z + 0.12), (0.68, 0.64, 0.68), (138, 92, 52), rot_z=90)
         self._box((ax, ay + ah - 0.50, az + ad * 0.5 - 0.25), (0.24, 0.30, 0.24), (255, 214, 112), emissive=True)
+
+        # 5a. VESPERA'S TRINKET PAVILION (SW right next to Mireille — rich dark purple & bold gold!)
+        vx, vz = fx - 16.0, fz - 6.4
+        vy = _h(vx, vz)
+        vw, vd, vh = 5.6, 3.8, 3.05
+        dark_purple = (78, 28, 118)
+        deep_plum = (52, 18, 84)
+        bold_gold = (248, 198, 42)
+        rich_amber = (224, 132, 34)
+        for sx in (-vw * 0.5 + 0.18, vw * 0.5 - 0.18):
+            for sz in (-vd * 0.5 + 0.18, vd * 0.5 - 0.18):
+                self._box((vx + sx, vy + vh * 0.5, vz + sz), (0.20, vh, 0.20), timber_d)
+                # Dark purple corner drapes tied with bold gold sashes
+                self._box((vx + sx * 0.94, vy + vh * 0.48, vz + sz * 0.94), (0.50, vh - 0.16, 0.44), dark_purple)
+                self._box((vx + sx * 0.90, vy + vh * 0.52, vz + sz * 0.92), (0.54, 0.22, 0.48), bold_gold)
+        # Alternating dark purple, deep plum & bold gold roof stripes + tall pennant spire
+        for seg in range(5):
+            rx = vx - vw * 0.4 + seg * (vw * 0.2)
+            rcol = (dark_purple, bold_gold, deep_plum, bold_gold, dark_purple)[seg]
+            self._box((rx, vy + vh + 0.18, vz), (vw * 0.21, 0.22, vd + 0.42), rcol)
+        self._box((vx, vy + vh + 0.56, vz), (vw * 0.64, 0.46, vd * 0.64), deep_plum)
+        self._box((vx, vy + vh + 0.96, vz), (vw * 0.30, 0.36, vd * 0.30), bold_gold)
+        self._box((vx, vy + vh + 1.48, vz), (0.14, 0.92, 0.14), timber_d)
+        self._box((vx + 0.54, vy + vh + 1.72, vz), (0.98, 0.38, 0.08), dark_purple)
+        # Bold gold & amber scalloped front valance facing the faire road
+        self._box((vx, vy + vh - 0.14, vz + vd * 0.5 + 0.10), (vw + 0.22, 0.42, 0.12), dark_purple)
+        self._box((vx, vy + vh - 0.14, vz + vd * 0.5 + 0.15), (vw - 0.36, 0.20, 0.08), bold_gold)
+        self._box((vx, vy + vh - 0.40, vz + vd * 0.5 + 0.12), (vw + 0.14, 0.14, 0.08), rich_amber)
+        # Glowing lanterns + hanging charm banners
+        for lx_o in (-2.0, 2.0):
+            self._box((vx + lx_o, vy + vh - 0.54, vz + vd * 0.5 - 0.22), (0.26, 0.32, 0.26), (255, 224, 96), emissive=True)
+        # Front trinket display table covered in deep plum velvet cloth, gleaming medallions, scarabs & charm pouches
+        vt_z = vz + 1.55
+        self._box((vx, vy + 0.84, vt_z), (3.8, 0.12, 1.04), wood_table)
+        self._box((vx, vy + 0.92, vt_z), (3.4, 0.05, 0.86), deep_plum)
+        self._box((vx - 1.55, vy + 0.42, vt_z), (0.16, 0.84, 0.84), timber)
+        self._box((vx + 1.55, vy + 0.42, vt_z), (0.16, 0.84, 0.84), timber)
+        for ti, (tx_o, tcol) in enumerate((
+            (-1.25, bold_gold),
+            (-0.72, rich_amber),
+            (-0.18, (186, 42, 48)),
+            (0.36, (238, 194, 72)),
+            (0.90, (54, 152, 86)),
+            (1.38, dark_purple),
+        )):
+            self._box((vx + tx_o, vy + 1.02, vt_z + (0.12 if ti % 2 == 0 else -0.12)), (0.24, 0.14, 0.24), tcol)
+            self._box((vx + tx_o, vy + 1.12, vt_z + (0.12 if ti % 2 == 0 else -0.12)), (0.10, 0.08, 0.10), gold)
+        # Back display board hung with colorful talismans
+        self._box((vx, vy + 1.48, vz - 1.45), (3.0, 1.45, 0.16), deep_plum)
+        for bx_o, bcol in ((-1.0, bold_gold), (-0.35, rich_amber), (0.35, (186, 42, 48)), (1.0, bold_gold)):
+            self._box((vx + bx_o, vy + 1.56, vz - 1.34), (0.28, 0.34, 0.08), bcol)
+
+        # 5b. Merchant Horses' Grazing Area (SE across the lane from Garrick & Toren: hitching rail & water trough)
+        hx, hz = fx + 9.8, fz - 4.4
+        hy = _h(hx, hz)
+        self._box((hx - 2.2, hy + 0.52, hz), (0.16, 1.04, 0.16), timber_d)
+        self._box((hx + 2.2, hy + 0.52, hz), (0.16, 1.04, 0.16), timber_d)
+        self._box((hx, hy + 0.92, hz), (4.7, 0.14, 0.14), timber)
+        # Wooden water trough with clear blue water beside the hitching rail
+        self._box((hx + 3.4, hy + 0.28, hz - 0.4), (1.45, 0.52, 0.72), timber)
+        self._box((hx + 3.4, hy + 0.46, hz - 0.4), (1.25, 0.14, 0.52), (68, 168, 224))
+        # Stacked hay bales for the grazing horses
+        self._box((hx - 3.2, hy + 0.32, hz - 1.2), (0.95, 0.62, 0.72), (206, 174, 78), rot_y=14.0)
+        self._box((hx - 2.4, hy + 0.30, hz - 1.7), (0.85, 0.58, 0.68), (196, 164, 72), rot_y=-12.0)
 
         # 6. Lush greenwood tree border framing the outer Faire clearing (keeping road & tents wide open)
         for angle_deg in range(0, 360, 20):

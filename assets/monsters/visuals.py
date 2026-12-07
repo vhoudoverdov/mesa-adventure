@@ -4308,20 +4308,21 @@ class HorseVisual:
         self.body_pivot = Entity(parent=self.root)
         self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
 
-        coat = self._COAT_MAIN
-        coat_d = self._COAT_DARK
-        coat_l = self._COAT_LIGHT
-        stock = self._STOCKING
-        mane = self._MANE_TAIL
+        from assets.monsters.horse import HORSE_COAT_PALETTES
+
+        variant_key = str(getattr(monster, "coat_variant", "bay") or "bay")
+        pal = HORSE_COAT_PALETTES.get(variant_key)
+        if pal is not None:
+            coat, coat_d, coat_l, stock, mane, muzzle = pal
+        else:
+            coat = self._COAT_MAIN
+            coat_d = self._COAT_DARK
+            coat_l = self._COAT_LIGHT
+            stock = self._STOCKING
+            mane = self._MANE_TAIL
+            muzzle = self._MUZZLE
         hoof = self._HOOF
-        muzzle = self._MUZZLE
         eye = self._EYE
-        # Support lighter buckskin-brown coat variant on individual Horse instances
-        if getattr(monster, "coat_variant", "bay") == "light":
-            coat = (174, 128, 82)
-            coat_d = (134, 92, 54)
-            coat_l = (198, 154, 104)
-            muzzle = (96, 68, 48)
 
         def part(pos, sc, rgb=coat, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
             e = Entity(
