@@ -250,49 +250,74 @@ def make_faire_merchants(
             ),
         ),
         TownsfolkNPC(
-            npc_id="merchant_cedric",
-            name="Cedric the Weaver",
-            title="Silk & Tapestry Merchant",
+            npc_id="merchant_sybil",
+            name="Madame Sybil",
+            title="Fortune Teller",
             role="merchant",
             zone="overworld",
-            x=center_x - 11.4,
-            y=_y(center_x - 11.4, center_z + 2.1),
-            z=center_z + 2.1,
-            facing_deg=155.0,
-            robe_primary_rgb=(38, 76, 158),     # royal cobalt pavilion tunic
-            robe_accent_rgb=(240, 234, 218),    # cream linen trim
-            hair_rgb=(196, 192, 184),           # silver-blond hair
+            x=center_x - 11.5,
+            y=_y(center_x - 11.5, center_z + 6.45),
+            z=center_z + 6.45,
+            facing_deg=180.0,
+            robe_primary_rgb=(36, 30, 92),      # midnight-indigo mystic robe
+            robe_accent_rgb=(236, 196, 74),     # celestial gold starlight trim
+            hair_rgb=(196, 192, 210),           # silver-violet hair
             hair_style="shoulder",
-            skin_rgb=(224, 188, 158),
+            skin_rgb=(224, 188, 162),
             held_item="none",
-            purse=Currency(total_copper=40 * COPPER_PER_SILVER),
+            purse=Currency(total_copper=45 * COPPER_PER_SILVER),
             dialogue_lines=(
-                "Blue-and-white stripes can be spotted half a league down the Crownwatch road!",
-                "We're still unrolling bolts of brocade and woven banners — stop back soon once our stalls open for trade.",
-                "Master Garrick opened his weapon pavilion first; eager adventurers always ask for swords before silks.",
+                "Peer into the crystal, traveler... I see steel forged in fire and deep chambers beneath the red sands.",
+                "The stars shift above the Dark Forest tonight — carry a lucky charm in your pocket before you wander west.",
+                "Few step beneath my indigo canopy without learning something they already half-suspected.",
             ),
         ),
         TownsfolkNPC(
             npc_id="merchant_toren",
             name="Toren",
-            title="Faire Provisioner",
+            title="Armor Merchant",
             role="merchant",
             zone="overworld",
-            x=center_x + 11.6,
-            y=_y(center_x + 11.6, center_z + 2.1),
-            z=center_z + 2.1,
-            facing_deg=-155.0,
-            robe_primary_rgb=(156, 56, 44),     # banner-red tunic
-            robe_accent_rgb=(236, 224, 196),    # cream trim
+            x=center_x + 11.8,
+            y=_y(center_x + 11.8, center_z + 5.2),
+            z=center_z + 5.2,
+            facing_deg=180.0,
+            robe_primary_rgb=(156, 46, 44),     # armorer's crimson surcoat
+            robe_accent_rgb=(188, 198, 214),    # polished steel-trim collar & cuffs
             hair_rgb=(54, 38, 28),              # dark brown hair
             hair_style="parted",
             skin_rgb=(216, 178, 146),
             held_item="none",
-            purse=Currency(total_copper=30 * COPPER_PER_SILVER),
+            shop_id="faire_armor",
+            purse=Currency(total_copper=150 * COPPER_PER_SILVER),  # 150 silver
             dialogue_lines=(
-                "Welcome to the Grand Merchant Faire! Caravans travel from coast to caldera just to set up camp here.",
-                "We've got stoneware, casks, and travel rations stacked to the eaves — Master Garrick handles all the weaponry.",
-                "Crownwatch Village lies just east through the stone gatehouse, and the Dark Forest begins to the west.",
+                "Cloth vestments, supple leathers, and forged steel plate — every piece fitted to travel the realm!",
+                "Page through my ledger, adventurer: helms, hoods, cuirasses, gambesons, chausses, and greaves all in stock.",
+                "Master Garrick sells the steel that strikes; I sell the armor that keeps you standing to strike back!",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="merchant_vespera",
+            name="Vespera",
+            title="Trinket Merchant",
+            role="merchant",
+            zone="overworld",
+            x=center_x - 16.0,
+            y=_y(center_x - 16.0, center_z - 5.4),
+            z=center_z - 5.4,
+            facing_deg=0.0,
+            robe_primary_rgb=(82, 30, 122),     # dark royal-purple merchant gown
+            robe_accent_rgb=(248, 198, 42),     # bold gold trim
+            hair_rgb=(36, 28, 48),              # midnight-violet hair
+            hair_style="bun",
+            skin_rgb=(226, 188, 156),
+            held_item="none",
+            shop_id="faire_trinkets",
+            purse=Currency(total_copper=120 * COPPER_PER_SILVER),  # 120 silver
+            dialogue_lines=(
+                "Step right up! You couldn't miss my pavilion from half a league away — amulets, scarabs, and pocket charms!",
+                "Wear one necklace round your throat and tuck one lucky charm in your pocket — tradition says never mix two of a kind!",
+                "Mireille brews the phials next door, while I collect every hag stone, nazar, and incantation slip on the road!",
             ),
         ),
     ]

@@ -129,6 +129,18 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
             _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.044, 0.014), color=c_acc), bin_base + 1)
             _ui_layer(Entity(parent=root, model="quad", position=(-0.012, -0.006), scale=(0.017, 0.042), color=c_main), bin_base)
             _ui_layer(Entity(parent=root, model="quad", position=(0.012, -0.006), scale=(0.017, 0.042), color=c_main), bin_base)
+    elif icon_key == "trinket_necklace":
+        # Golden chain loop + glowing sapphire/gold amulet pendant
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.016), scale=(0.036, 0.006), color=color.rgb32(236, 194, 78)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.016, 0.004), scale=(0.006, 0.026), color=color.rgb32(236, 194, 78)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, 0.004), scale=(0.006, 0.026), color=color.rgb32(236, 194, 78)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.014), scale=(0.024, 0.024), rotation_z=45, color=color.rgb32(242, 198, 72)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.014), scale=(0.014, 0.014), rotation_z=45, color=color.rgb32(68, 178, 224)), bin_base + 2)
+    elif icon_key == "trinket_charm":
+        # Lucky pocket charm / talisman pouch with bright magenta-gold seal
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.034, 0.038), color=color.rgb32(198, 62, 128)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.022, 0.010), color=color.rgb32(242, 198, 72)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.016, 0.016), rotation_z=45, color=color.rgb32(252, 222, 92)), bin_base + 2)
     else:
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.036, 0.036), rotation_z=45, color=color.rgb32(236, 188, 72)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.020, 0.020), rotation_z=45, color=color.rgb32(255, 232, 138)), bin_base + 1)

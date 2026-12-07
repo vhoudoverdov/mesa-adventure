@@ -3058,7 +3058,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(issubclass(BrownHorse, Horse))
         self.assertIn("brown_horse", MONSTER_TYPES)
 
-        horses = [m for m in self.world.monsters if m.species_id == "brown_horse"]
+        horses = [m for m in self.world.monsters if m.species_id == "brown_horse" and m.id.startswith("dark_forest_horse_")]
         self.assertEqual(len(horses), 2)
         self.assertEqual({getattr(h, "coat_variant", "bay") for h in horses}, {"bay", "light"})
         h = horses[0]
@@ -4102,11 +4102,408 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 90)
+        self.assertEqual(len(wiki_data["items"]), 110)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 80)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
+
+        # 4. Toren is the Faire's Armor Vendor selling all 80 armors with 4-page vendor pagination (25/page)
+        from core.currency import COPPER_PER_SILVER, Currency
+        from core.interactions import resolve_contextual_interaction
+        from ui.merchant_shop_ui import (
+            get_merchant_stock,
+            paginate_merchant_stock,
+            purchase_merchant_item,
+        )
+
+        by_npc_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        toren = by_npc_id["merchant_toren"]
+        self.assertEqual(toren.title, "Armor Merchant")
+        self.assertEqual(toren.shop_id, "faire_armor")
+        self.assertEqual(toren.purse.total_copper, 150 * COPPER_PER_SILVER)
+
+        ix_toren = resolve_contextual_interaction(
+            zone="overworld",
+            px=toren.x,
+            py=toren.y,
+            pz=toren.z - 2.2,
+            facing_deg=0.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix_toren)
+        self.assertEqual(ix_toren.kind, "overworld_npc")
+        self.assertIs(ix_toren.target, toren)
+
+        armor_stock = get_merchant_stock("faire_armor")
+        self.assertEqual(len(armor_stock), 80)
+        self.assertEqual({it.item_id for it in armor_stock}, set(ARMOR_CATALOG.keys()))
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 8)
+
+        # Pagination slices 80 items into 4 pages: 25, 25, 25, 5 (with clamping)
+        p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
+        p1, c1, _ = paginate_merchant_stock(armor_stock, 1)
+        p2, c2, _ = paginate_merchant_stock(armor_stock, 2)
+        p3, c3, _ = paginate_merchant_stock(armor_stock, 3)
+        p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
+        self.assertEqual((tot, c0, c1, c2, c3, c_over), (4, 0, 1, 2, 3, 3))
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p_over)], [25, 25, 25, 5, 5])
+        # Weapon stock (8 items) stays single-page
+        _, _, w_tot = paginate_merchant_stock(get_merchant_stock("faire_weapons"), 0)
+        self.assertEqual(w_tot, 1)
+
+        # Buying an armor piece from Toren credits Toren's purse and adds it to player inventory
+        t_purse = Currency(total_copper=toren.purse.total_copper)
+        buyer_cur = Currency(total_copper=300)
+        buyer_inv = default_starter_inventory()
+        sallet = next(it for it in armor_stock if it.item_id == "gothic_sallet")
+        ok_b, _ = purchase_merchant_item(sallet, buyer_inv, buyer_cur, merchant_purse=t_purse)
+        self.assertTrue(ok_b)
+        self.assertEqual(t_purse.total_copper, toren.purse.total_copper + sallet.value_copper)
+        self.assertEqual(buyer_cur.total_copper, 300 - sallet.value_copper)
+
+        # 5. Three passive grazing horses spawn across the path from Garrick & Toren with varied coats & manes
+        from assets.monsters.horse import HORSE_COAT_PALETTES
+
+        faire_horses = [m for m in self.world.monsters if m.id.startswith("faire_horse_")]
+        self.assertEqual(len(faire_horses), 3)
+        for fh in faire_horses:
+            self.assertEqual(fh.species_id, "brown_horse")
+            self.assertEqual(fh.temperament, "passive")
+            self.assertIn(fh.coat_variant, HORSE_COAT_PALETTES)
+        self.assertEqual(len({fh.coat_variant for fh in faire_horses}), 3)
+        self.assertEqual(len({HORSE_COAT_PALETTES[fh.coat_variant][4] for fh in faire_horses}), 3)
+
+    def test_trinket_vendor_necklaces_and_charms(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.items import ITEM_CATALOG, TRINKET_CATALOG, ItemRarity, make_inventory_item
+        from core.currency import COPPER_PER_SILVER, Currency
+        from core.interactions import resolve_contextual_interaction
+        from core.inventory import default_starter_inventory
+        from ui.merchant_shop_ui import get_merchant_stock, paginate_merchant_stock, purchase_merchant_item
+
+        # 1. 20 Common trinkets: 10 Necklaces + 10 Charms
+        self.assertEqual(len(TRINKET_CATALOG), 20)
+        necklaces = [it for it in TRINKET_CATALOG.values() if it.subtype == "necklace"]
+        charms = [it for it in TRINKET_CATALOG.values() if it.subtype == "charm"]
+        self.assertEqual(len(necklaces), 10)
+        self.assertEqual(len(charms), 10)
+        for it in TRINKET_CATALOG.values():
+            self.assertEqual(it.category, "trinket")
+            self.assertEqual(it.rarity, ItemRarity.COMMON)
+            self.assertGreater(it.value_copper, 0)
+
+        # 2. Player can equip 1 Necklace AND 1 Charm independently; equipping another of the same subtype replaces it
+        inv = default_starter_inventory()
+        n1 = inv.add_item(make_inventory_item("cobalt_nazar_pendant"))
+        n2 = inv.add_item(make_inventory_item("solomon_seal_pendant"))
+        c1 = inv.add_item(make_inventory_item("pocket_iron_horseshoe"))
+        c2 = inv.add_item(make_inventory_item("pocket_lodestone"))
+        inv.equip_slot(n1)
+        inv.equip_slot(c1)
+        self.assertEqual(inv.get_equipped("trinket", "necklace").item_id, "cobalt_nazar_pendant")
+        self.assertEqual(inv.get_equipped("trinket", "charm").item_id, "pocket_iron_horseshoe")
+        # Equipping a second necklace replaces only the necklace, leaving the charm equipped
+        inv.equip_slot(n2)
+        self.assertEqual(inv.get_equipped("trinket", "necklace").item_id, "solomon_seal_pendant")
+        self.assertFalse(inv.get_slot(n1).equipped)
+        self.assertEqual(inv.get_equipped("trinket", "charm").item_id, "pocket_iron_horseshoe")
+        # Equipping a second charm replaces only the charm, leaving the necklace equipped
+        inv.equip_slot(c2)
+        self.assertEqual(inv.get_equipped("trinket", "charm").item_id, "pocket_lodestone")
+        self.assertFalse(inv.get_slot(c1).equipped)
+        self.assertEqual(inv.get_equipped("trinket", "necklace").item_id, "solomon_seal_pendant")
+
+        # 3. Vespera is positioned next to Mireille with shop_id="faire_trinkets" and sells all 20 trinkets
+        by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        self.assertIn("merchant_vespera", by_id)
+        vespera = by_id["merchant_vespera"]
+        self.assertEqual(vespera.title, "Trinket Merchant")
+        self.assertEqual(vespera.shop_id, "faire_trinkets")
+        self.assertEqual(vespera.purse.total_copper, 120 * COPPER_PER_SILVER)
+        ix = resolve_contextual_interaction(
+            zone="overworld",
+            px=vespera.x,
+            py=vespera.y,
+            pz=vespera.z + 2.2,
+            facing_deg=180.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix)
+        self.assertEqual(ix.kind, "overworld_npc")
+        self.assertIs(ix.target, vespera)
+
+        stock = get_merchant_stock("faire_trinkets")
+        self.assertEqual(len(stock), 20)
+        self.assertEqual({it.item_id for it in stock}, set(TRINKET_CATALOG.keys()))
+        _, _, tot_pages = paginate_merchant_stock(stock, 0)
+        self.assertEqual(tot_pages, 1)
+
+        # Purchase from Vespera credits her purse
+        v_purse = Currency(total_copper=vespera.purse.total_copper)
+        p_cur = Currency(total_copper=200)
+        p_inv = default_starter_inventory()
+        scarab = next(it for it in stock if it.item_id == "faience_scarab_amulet")
+        ok, _ = purchase_merchant_item(scarab, p_inv, p_cur, merchant_purse=v_purse)
+        self.assertTrue(ok)
+        self.assertEqual(v_purse.total_copper, vespera.purse.total_copper + scarab.value_copper)
+
+        # 4. Wiki exports all 20 trinkets with valid 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
+        self.assertEqual(len(trinket_wiki), 20)
+        for it in trinket_wiki:
+            self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
+
+    def test_tomb_room_solved_and_option_b_door_barriers(self) -> None:
+        from assets.monsters import ChurchMouse, LootChest, Skeleton
+        from core.interactions import resolve_contextual_interaction
+        from world.tomb_dungeon import OVERWORLD_EXIT_ID, RoomPuzzle, TombDungeon, TombRoomWorldData
+
+        dun = TombDungeon.generate(num_rooms=25, seed=42, theme="sun_tomb")
+        # Pick a non-entrance room that has at least 2 room-to-room doors
+        rm = next(
+            r for r in dun.rooms
+            if r.room_id != 0 and sum(1 for tid in r.doors.values() if tid != OVERWORLD_EXIT_ID) >= 2
+        )
+        rm.visited = True
+        door_dirs = [d for d, tid in rm.doors.items() if tid != OVERWORLD_EXIT_ID]
+        d_prev, d_unexp = door_dirs[0], door_dirs[1]
+        prev_rm = dun.get_room(rm.doors[d_prev])
+        unexp_rm = dun.get_room(rm.doors[d_unexp])
+        prev_rm.visited = True
+        unexp_rm.visited = False
+
+        # 1. Room with ONLY a LootChest (destructible) and ChurchMouse (critter) counts as solved!
+        rm.monsters = [
+            LootChest("test_chest", 0.0, 0.0),
+            ChurchMouse("test_mouse", 1.0, 0.0),
+        ]
+        rm.puzzles = []
+        self.assertTrue(rm.combat_cleared)
+        self.assertTrue(rm.puzzles_solved)
+        self.assertTrue(rm.is_solved)
+        self.assertFalse(dun.is_door_blocked(rm.room_id, d_unexp))
+
+        # 2. Adding a live combat monster marks room unsolved: blocks unexplored door (Option B) but keeps visited door open!
+        skel = Skeleton("test_skel", 2.0, 0.0)
+        rm.monsters.append(skel)
+        self.assertFalse(rm.combat_cleared)
+        self.assertFalse(rm.is_solved)
+        self.assertFalse(dun.is_door_blocked(rm.room_id, d_prev))   # already-visited room stays open!
+        self.assertTrue(dun.is_door_blocked(rm.room_id, d_unexp))   # unexplored room is sealed!
+
+        # Overworld exit (if present on Room 0) is NEVER blocked even if Room 0 has live monsters
+        rm0 = dun.get_room(0)
+        rm0.monsters.append(Skeleton("rm0_skel", 1.0, 1.0))
+        self.assertFalse(dun.is_door_blocked(0, "S"))
+
+        # Contextual interaction reports tomb_door_blocked at the sealed unexplored door
+        rw = TombRoomWorldData(rm)
+        dx, dz = rm.door_world_pos(d_unexp)
+        ix_sealed = resolve_contextual_interaction(
+            zone="tomb",
+            px=dx,
+            py=0.0,
+            pz=dz,
+            facing_deg=0.0,
+            world_data=self.world,
+            tomb_active_world=rw,
+            tomb_dungeon=dun,
+            include_professions=False,
+        )
+        self.assertIsNotNone(ix_sealed)
+        self.assertEqual(ix_sealed.kind, "tomb_door_blocked")
+
+        # 3. KO'ing the combat monster solves the room (even while LootChest & ChurchMouse remain alive) and unseals the door!
+        skel.take_damage(99, 0.0, 0.0)
+        self.assertTrue(rm.combat_cleared)
+        self.assertTrue(rm.is_solved)
+        self.assertFalse(dun.is_door_blocked(rm.room_id, d_unexp))
+        ix_open = resolve_contextual_interaction(
+            zone="tomb",
+            px=dx,
+            py=0.0,
+            pz=dz,
+            facing_deg=0.0,
+            world_data=self.world,
+            tomb_active_world=rw,
+            tomb_dungeon=dun,
+            include_professions=False,
+        )
+        self.assertIsNotNone(ix_open)
+        self.assertEqual(ix_open.kind, "tomb_door")
+
+        # 4. Future puzzle integration: an unsolved RoomPuzzle blocks unexplored doors until puzzle.solved = True
+        puz = RoomPuzzle(puzzle_id="sun_dial_1", solved=False, label="Sun Dial")
+        rm.puzzles.append(puz)
+        self.assertFalse(rm.puzzles_solved)
+        self.assertFalse(rm.is_solved)
+        self.assertTrue(dun.is_door_blocked(rm.room_id, d_unexp))
+        puz.solved = True
+        self.assertTrue(rm.puzzles_solved)
+        self.assertTrue(rm.is_solved)
+        self.assertFalse(dun.is_door_blocked(rm.room_id, d_unexp))
+
+    def test_no_undefined_names_across_codebase(self) -> None:
+        """Static AST check across all game modules (including Ursina 3D scenes & UI) to catch NameErrors."""
+        import ast
+        import builtins
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        builtin_names = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__package__", "__spec__"}
+        scan_paths: list[Path] = [root / "main.py"]
+        for sub in ("core", "world", "assets", "ui", "wiki"):
+            sub_dir = root / sub
+            if sub_dir.is_dir():
+                scan_paths.extend(sorted(sub_dir.rglob("*.py")))
+
+        def _collect_targets(node: ast.AST, out: set[str]) -> None:
+            if isinstance(node, ast.Name):
+                out.add(node.id)
+            elif isinstance(node, (ast.Tuple, ast.List)):
+                for elt in node.elts:
+                    _collect_targets(elt, out)
+            elif isinstance(node, ast.Starred):
+                _collect_targets(node.value, out)
+
+        def _collect_scope_bindings(stmts: list[ast.AST]) -> set[str]:
+            """Collect all names bound directly in a scope (excluding nested function/class bodies)."""
+            bound: set[str] = set()
+
+            def _walk(n: ast.AST) -> None:
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    bound.add(n.name)
+                    return
+                if isinstance(n, ast.Lambda):
+                    return
+                if isinstance(n, ast.Import):
+                    for alias in n.names:
+                        bound.add(alias.asname or alias.name.split(".")[0])
+                    return
+                if isinstance(n, ast.ImportFrom):
+                    for alias in n.names:
+                        if alias.name != "*":
+                            bound.add(alias.asname or alias.name)
+                    return
+                if isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+                    if isinstance(n, ast.Assign):
+                        for tgt in n.targets:
+                            _collect_targets(tgt, bound)
+                    else:
+                        _collect_targets(n.target, bound)
+                elif isinstance(n, ast.NamedExpr):
+                    _collect_targets(n.target, bound)
+                elif isinstance(n, (ast.For, ast.AsyncFor)):
+                    _collect_targets(n.target, bound)
+                elif isinstance(n, (ast.With, ast.AsyncWith)):
+                    for item in n.items:
+                        if item.optional_vars is not None:
+                            _collect_targets(item.optional_vars, bound)
+                elif isinstance(n, ast.ExceptHandler) and n.name:
+                    bound.add(n.name)
+                elif isinstance(n, (ast.Global, ast.Nonlocal)):
+                    bound.update(n.names)
+                elif isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                    return
+                for ch in ast.iter_child_nodes(n):
+                    _walk(ch)
+
+            for s in stmts:
+                _walk(s)
+            return bound
+
+        def _arg_names(args: ast.arguments) -> set[str]:
+            out = {a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs)}
+            if args.vararg:
+                out.add(args.vararg.arg)
+            if args.kwarg:
+                out.add(args.kwarg.arg)
+            return out
+
+        errors: list[str] = []
+
+        for py_file in scan_paths:
+            src = py_file.read_text(encoding="utf-8")
+            tree = ast.parse(src, filename=str(py_file))
+            has_future_ann = any(
+                isinstance(n, ast.ImportFrom)
+                and n.module == "__future__"
+                and any(a.name == "annotations" for a in n.names)
+                for n in tree.body[:8]
+            )
+            rel = py_file.relative_to(root)
+
+            def _check_node(node: ast.AST, env: set[str]) -> None:
+                if isinstance(node, ast.Name):
+                    if isinstance(node.ctx, ast.Load) and node.id not in env:
+                        errors.append(f"{rel}:{node.lineno}: undefined name '{node.id}'")
+                    return
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for dec in node.decorator_list:
+                        _check_node(dec, env)
+                    for d in (*node.args.defaults, *[x for x in node.args.kw_defaults if x is not None]):
+                        _check_node(d, env)
+                    if not has_future_ann:
+                        for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                            if a.annotation is not None:
+                                _check_node(a.annotation, env)
+                        if node.returns is not None:
+                            _check_node(node.returns, env)
+                    fn_env = env | _arg_names(node.args) | _collect_scope_bindings(node.body)
+                    for st in node.body:
+                        _check_node(st, fn_env)
+                    return
+                if isinstance(node, ast.ClassDef):
+                    for dec in node.decorator_list:
+                        _check_node(dec, env)
+                    for b in node.bases:
+                        _check_node(b, env)
+                    for kw in node.keywords:
+                        _check_node(kw.value, env)
+                    cls_env = env | _collect_scope_bindings(node.body)
+                    for st in node.body:
+                        _check_node(st, cls_env)
+                    return
+                if isinstance(node, ast.Lambda):
+                    for d in (*node.args.defaults, *[x for x in node.args.kw_defaults if x is not None]):
+                        _check_node(d, env)
+                    _check_node(node.body, env | _arg_names(node.args))
+                    return
+                if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+                    comp_env = set(env)
+                    for gen in node.generators:
+                        _check_node(gen.iter, comp_env)
+                        _collect_targets(gen.target, comp_env)
+                        for if_clause in gen.ifs:
+                            _check_node(if_clause, comp_env)
+                    if isinstance(node, ast.DictComp):
+                        _check_node(node.key, comp_env)
+                        _check_node(node.value, comp_env)
+                    else:
+                        _check_node(node.elt, comp_env)
+                    return
+                if isinstance(node, ast.AnnAssign):
+                    if not has_future_ann and node.annotation is not None:
+                        _check_node(node.annotation, env)
+                    if node.value is not None:
+                        _check_node(node.value, env)
+                    return
+                if isinstance(node, ast.If):
+                    # Skip `if TYPE_CHECKING:` blocks since those are type-only imports
+                    if isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+                        return
+                for ch in ast.iter_child_nodes(node):
+                    _check_node(ch, env)
+
+            mod_env = builtin_names | _collect_scope_bindings(tree.body)
+            for st in tree.body:
+                _check_node(st, mod_env)
+
+        self.assertEqual(errors, [], "Undefined names found:\n" + "\n".join(errors[:20]))
 
 
 if __name__ == "__main__":

@@ -76,6 +76,17 @@ def resolve_contextual_interaction(
                         text_rgb=(255, 224, 134),
                         bg_rgb=(48, 32, 18),
                     )
+                if (
+                    tomb_dungeon is not None
+                    and tomb_dungeon.is_door_blocked(tomb_active_world.spec.room_id, direction)
+                ):
+                    return ContextualInteraction(
+                        kind="tomb_door_blocked",
+                        label=f"{DIR_LABELS[direction]} Door -> Sealed",
+                        text_rgb=(196, 204, 218),
+                        bg_rgb=(44, 48, 56),
+                        target=(direction, target_id),
+                    )
                 tgt = tomb_dungeon.get_room(target_id) if tomb_dungeon is not None else None
                 dest_lbl = f"Room {target_id + 1:02d}" if (tgt is not None and tgt.visited) else "Unexplored"
                 return ContextualInteraction(

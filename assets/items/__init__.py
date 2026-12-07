@@ -3,6 +3,7 @@ from assets.items.base import (
     ITEM_RARITIES,
     ArmorItem,
     AxeItem,
+    CharmItem,
     ChestArmorItem,
     FishingRodItem,
     HelmItem,
@@ -21,6 +22,7 @@ from assets.items.base import (
     parse_item_rarity,
 )
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, ArmorSpec, CatalogArmorItem
+from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem, TrinketSpec
 from assets.items.catalog import (
     ITEM_CATALOG,
     ClaymoreItem,
@@ -58,6 +60,11 @@ __all__ = [
     "ARMOR_CATALOG",
     "TrinketItem",
     "NecklaceItem",
+    "CharmItem",
+    "TrinketSpec",
+    "CatalogTrinketItem",
+    "TRINKET_SPECS",
+    "TRINKET_CATALOG",
     "ProfessionItem",
     "FishingRodItem",
     "PickaxeItem",

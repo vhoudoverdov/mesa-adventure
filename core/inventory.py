@@ -54,6 +54,10 @@ def equip_slot_key(item: InventoryItem) -> str | None:
         if "leg" in sub or "pant" in sub or "greave" in sub or "chauss" in sub:
             return "armor:legs"
         return "armor:chest"
+    if cat == "trinket":
+        if "charm" in sub or "charm" in str(item.stats.get("Slot", "")).lower():
+            return "trinket:charm"
+        return "trinket:necklace"
     if cat == "profession":
         return f"profession:{sub or (item.item_id or '').strip().lower()}"
     return cat
@@ -267,13 +271,19 @@ class Inventory:
             target_key = f"armor:{sub}"
         elif cat == "armor" and not sub:
             target_key = "armor:chest"
+        elif cat == "trinket" and sub in ("necklace", "charm"):
+            target_key = f"trinket:{sub}"
         else:
             target_key = cat
         for bag in self.bags:
             for item in bag.slots:
                 if item is not None and item.equipped:
                     k = equip_slot_key(item)
-                    if k == target_key or (cat == "profession" and not sub and (k or "").startswith("profession:")):
+                    if (
+                        k == target_key
+                        or (cat == "profession" and not sub and (k or "").startswith("profession:"))
+                        or (cat == "trinket" and not sub and (k or "").startswith("trinket:"))
+                    ):
                         return item
         return None
 

@@ -427,6 +427,18 @@ _ASTRAL_TITLE_PARTS: dict[str, tuple[str, ...]] = {
 }
 
 
+NON_REQUIRED_ROOM_FAMILIES: frozenset[str] = frozenset({"destructible", "critter"})
+
+
+@dataclass
+class RoomPuzzle:
+    """Extensible placeholder for future tomb room puzzles (levers, runes, pressure plates, riddles)."""
+
+    puzzle_id: str
+    solved: bool = False
+    label: str = ""
+
+
 @dataclass
 class TombRoomSpec:
     """Complete architectural blueprint for one room in a 25-room dungeon."""
@@ -449,9 +461,34 @@ class TombRoomSpec:
     puzzle_slot: str
     ore_deposits: list[OreDeposit] = field(default_factory=list)
     monsters: list[Monster] = field(default_factory=list)
+    puzzles: list[RoomPuzzle] = field(default_factory=list)
     return_portal_pos: tuple[float, float] | None = None
     visited: bool = False
     theme: str = "sun_tomb"
+
+    @property
+    def remaining_combat_monsters(self) -> int:
+        """Count alive combat monsters required to clear this room (excludes destructible chests & passive critters)."""
+        return sum(
+            1
+            for m in self.monsters
+            if m.alive and getattr(m, "family", "") not in NON_REQUIRED_ROOM_FAMILIES
+        )
+
+    @property
+    def combat_cleared(self) -> bool:
+        """True when all required combat monsters in this room have been KO'd (or none spawned)."""
+        return self.remaining_combat_monsters == 0
+
+    @property
+    def puzzles_solved(self) -> bool:
+        """True when all puzzles in this room are solved (or no puzzles exist)."""
+        return all(p.solved for p in self.puzzles)
+
+    @property
+    def is_solved(self) -> bool:
+        """True when both combat monsters and room puzzles are cleared."""
+        return self.combat_cleared and self.puzzles_solved
 
     def door_world_pos(self, direction: str) -> tuple[float, float]:
         """Return the floor center (x, z) directly in front of the requested wall doorway."""
@@ -534,6 +571,22 @@ class TombDungeon:
 
     def get_room(self, room_id: int) -> TombRoomSpec:
         return self.rooms[room_id]
+
+    def is_door_blocked(self, room_id: int, direction: str) -> bool:
+        """Option B door-sealing rule: while `room_id` is unsolved, block doors leading to unexplored rooms.
+
+        Overworld exits and doors leading to already-visited rooms remain open.
+        """
+        room = self.get_room(room_id)
+        target_id = room.doors.get(direction)
+        if target_id is None or target_id == OVERWORLD_EXIT_ID:
+            return False
+        if room.is_solved:
+            return False
+        tgt = self.get_room(target_id)
+        if tgt.visited:
+            return False
+        return True
 
     def room_at_grid(self, gx: int, gz: int) -> TombRoomSpec | None:
         return self._by_grid.get((gx, gz))

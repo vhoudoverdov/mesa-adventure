@@ -252,16 +252,28 @@ class LegArmorItem(ArmorItem, ABC):
 
 
 class TrinketItem(Item, ABC):
-    """Item > Trinket — magical/ornamental accessories (Necklaces, Rings, Charms, etc.)."""
+    """Item > Trinket — wearable amulets, necklaces, and pocket charms."""
 
     category: str = "trinket"
     subtype: str = "trinket"
+    trinket_slot: str = "necklace"  # "necklace" | "charm"
+    visual_shape: str = "medallion"
+    primary_rgb: tuple[int, int, int] = (224, 184, 72)
+    accent_rgb: tuple[int, int, int] = (64, 132, 214)
 
 
 class NecklaceItem(TrinketItem, ABC):
     """Item > Trinket > Necklace."""
 
     subtype: str = "necklace"
+    trinket_slot: str = "necklace"
+
+
+class CharmItem(TrinketItem, ABC):
+    """Item > Trinket > Charm."""
+
+    subtype: str = "charm"
+    trinket_slot: str = "charm"
 
 
 class ProfessionItem(Item, ABC):

@@ -9,6 +9,30 @@ from __future__ import annotations
 from assets.monsters.base import Beast
 
 
+# Natural equine coat & mane/tail visual variance palettes (no separate Monster subclasses needed!).
+# Each entry maps variant_id -> (coat_main, coat_dark, coat_light, stocking, mane_tail, muzzle).
+HORSE_COAT_PALETTES: dict[
+    str,
+    tuple[
+        tuple[int, int, int],
+        tuple[int, int, int],
+        tuple[int, int, int],
+        tuple[int, int, int],
+        tuple[int, int, int],
+        tuple[int, int, int],
+    ],
+] = {
+    "bay":         ((118, 68, 38),   (82, 44, 24),   (142, 86, 48),  (28, 24, 22),   (22, 18, 18),   (62, 38, 28)),
+    "light":       ((174, 128, 82),  (134, 92, 54),  (198, 154, 104), (38, 30, 24),  (30, 22, 18),   (96, 68, 48)),
+    "palomino":    ((212, 172, 102), (176, 136, 72), (232, 198, 134), (226, 216, 194), (242, 234, 212), (168, 138, 96)),
+    "chestnut":    ((154, 72, 40),   (116, 50, 26),  (182, 94, 54),  (110, 52, 30),  (192, 124, 68), (94, 48, 32)),
+    "dapple_gray": ((178, 184, 194), (138, 144, 156), (206, 212, 220), (102, 108, 120), (64, 68, 78), (112, 116, 126)),
+    "black":       ((36, 34, 40),    (22, 20, 26),   (56, 54, 62),   (20, 18, 22),   (16, 16, 20),   (44, 42, 48)),
+    "cream":       ((232, 226, 214), (198, 190, 176), (246, 242, 234), (186, 178, 166), (210, 202, 188), (162, 150, 140)),
+}
+HORSE_COAT_VARIANTS: tuple[str, ...] = tuple(HORSE_COAT_PALETTES.keys())
+
+
 class Horse(Beast):
     """Graceful quadruped Beast that grazes peacefully near trails and camps unless provoked."""
 
@@ -23,7 +47,7 @@ class Horse(Beast):
         temperament: str = "passive",
         facing_deg: float = 0.0,
         seed: int = 0,
-        coat_variant: str = "bay",
+        coat_variant: str | None = None,
     ) -> None:
         super().__init__(
             monster_id=monster_id,
@@ -34,7 +58,10 @@ class Horse(Beast):
             facing_deg=facing_deg,
             seed=seed,
         )
-        self.coat_variant: str = coat_variant
+        if coat_variant and coat_variant in HORSE_COAT_PALETTES:
+            self.coat_variant: str = coat_variant
+        else:
+            self.coat_variant = HORSE_COAT_VARIANTS[abs(int(seed)) % len(HORSE_COAT_VARIANTS)]
 
     @property
     def species_id(self) -> str:

@@ -58,6 +58,8 @@ class TombScene:
         self._idol_entity: Entity | None = None
         self._portal_rings: list[Entity] = []
         self._portal_sparks: list[tuple[Entity, float, float, float]] = []
+        self._door_barriers: dict[str, dict] = {}
+        self._last_time_s: float = 0.0
 
         self.load_room(0)
 
@@ -76,6 +78,7 @@ class TombScene:
         self._idol_entity = None
         self._portal_rings.clear()
         self._portal_sparks.clear()
+        self._door_barriers.clear()
 
         self.current_room_id = room_id
         self.active_spec = self.dungeon.get_room(room_id)
@@ -283,6 +286,58 @@ class TombScene:
                     for tz in (-1.0, -0.35, 0.35, 1.0):
                         self._box(lit_b, (frame_c, door_h - 0.32, tz), (0.14, 0.68, 0.12), keep_iron)
                     self._box(lit_b, (frame_c, door_h - 0.18, 0.0), (0.16, 0.12, 2.75), keep_iron)
+
+            # Gray cloudy barrier sealing doorways to unexplored rooms until this room is solved!
+            if self.dungeon.is_door_blocked(spec.room_id, direction):
+                b_root = Entity(parent=self._room_root)
+                b_c = frame_c + inward * 0.08
+                puffs: list[tuple[Entity, tuple[float, float, float], tuple[float, float, float], tuple[int, int, int, int], float]] = []
+                # Base misty gray veil spanning the archway
+                veil_pos = (0.0, door_h * 0.5, b_c) if is_ns else (b_c, door_h * 0.5, 0.0)
+                veil_sc = (door_w - 0.08, door_h - 0.06, 0.26) if is_ns else (0.26, door_h - 0.06, door_w - 0.08)
+                veil_rgba = (156, 162, 174, 142)
+                veil = Entity(
+                    parent=b_root,
+                    model="cube",
+                    position=veil_pos,
+                    scale=veil_sc,
+                    color=color.rgba32(*veil_rgba),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+                puffs.append((veil, veil_pos, veil_sc, veil_rgba, 0.0))
+                # 6 overlapping puffy gray clouds billowing across the doorway
+                cloud_specs = (
+                    (-0.78, 0.72, (1.18, 1.05, 0.72), (174, 180, 192, 162), 0.4),
+                    (0.76,  0.84, (1.22, 1.08, 0.72), (146, 152, 164, 158), 1.7),
+                    (0.0,   1.55, (1.42, 1.24, 0.78), (194, 200, 212, 150), 2.9),
+                    (-0.74, 2.18, (1.16, 1.02, 0.70), (162, 168, 180, 156), 4.1),
+                    (0.74,  2.26, (1.20, 1.06, 0.70), (186, 192, 204, 148), 5.2),
+                    (0.04,  2.88, (1.32, 0.96, 0.68), (150, 156, 168, 152), 0.9),
+                )
+                for lat, cy_p, sc_ns, rgba_p, ph_p in cloud_specs:
+                    if is_ns:
+                        p_pos = (lat, cy_p, b_c + inward * 0.06)
+                        p_sc = sc_ns
+                    else:
+                        p_pos = (b_c + inward * 0.06, cy_p, lat)
+                        p_sc = (sc_ns[2], sc_ns[1], sc_ns[0])
+                    ent = Entity(
+                        parent=b_root,
+                        model="sphere",
+                        position=p_pos,
+                        scale=p_sc,
+                        color=color.rgba32(*rgba_p),
+                        shader=unlit_shader,
+                        unlit=True,
+                    )
+                    puffs.append((ent, p_pos, p_sc, rgba_p, ph_p))
+                self._door_barriers[direction] = {
+                    "root": b_root,
+                    "is_ns": is_ns,
+                    "puffs": puffs,
+                    "dissolve_t": 0.0,
+                }
 
         for d in ("N", "S", "E", "W"):
             build_wall(d)
@@ -959,3 +1014,44 @@ class TombScene:
         )
         for vis in self._ore_visuals:
             vis.sync(time_s, is_striking_target=(vis.deposit is strike_dep))
+
+        # Animate & silently dissolve gray cloudy doorway barriers once the room is solved!
+        dt = max(0.0, min(0.05, time_s - self._last_time_s)) if self._last_time_s > 0.0 else 0.016
+        self._last_time_s = time_s
+        for d_key, b_info in self._door_barriers.items():
+            b_root = b_info["root"]
+            if not b_root.enabled:
+                continue
+            still_blocked = self.dungeon.is_door_blocked(self.current_room_id, d_key)
+            is_ns = b_info["is_ns"]
+            if still_blocked:
+                for idx_p, (ent, (bx_p, by_p, bz_p), (sx_p, sy_p, sz_p), (r, g, b, a), ph_p) in enumerate(b_info["puffs"]):
+                    if idx_p == 0:
+                        # Subtle pulsing opacity on the base mist veil
+                        ent.color = color.rgba32(r, g, b, int(a * (0.90 + 0.10 * math.sin(time_s * 2.1))))
+                    else:
+                        sway = math.sin(time_s * 1.45 + ph_p) * 0.14
+                        bob = math.cos(time_s * 1.15 + ph_p * 1.3) * 0.10
+                        pulse = 0.94 + 0.09 * math.sin(time_s * 1.9 + ph_p)
+                        if is_ns:
+                            ent.position = (bx_p + sway, by_p + bob, bz_p)
+                        else:
+                            ent.position = (bx_p, by_p + bob, bz_p + sway)
+                        ent.scale = (sx_p * pulse, sy_p * pulse, sz_p * pulse)
+            else:
+                b_info["dissolve_t"] = min(1.0, b_info["dissolve_t"] + dt / 0.85)
+                t = b_info["dissolve_t"]
+                fade = max(0.0, 1.0 - t)
+                expand = 1.0 + 0.35 * t
+                rise = 0.45 * t
+                for idx_p, (ent, (bx_p, by_p, bz_p), (sx_p, sy_p, sz_p), (r, g, b, a), ph_p) in enumerate(b_info["puffs"]):
+                    ent.color = color.rgba32(r, g, b, int(a * fade))
+                    if idx_p > 0:
+                        drift = math.sin(ph_p) * 0.28 * t
+                        if is_ns:
+                            ent.position = (bx_p + drift, by_p + rise, bz_p)
+                        else:
+                            ent.position = (bx_p, by_p + rise, bz_p + drift)
+                        ent.scale = (sx_p * expand, sy_p * expand, sz_p * expand)
+                if t >= 1.0:
+                    b_root.enabled = False

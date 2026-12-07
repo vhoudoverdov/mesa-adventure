@@ -1,0 +1,58 @@
+"""Offscreen OpenGL smoke test for MesaUrsinaApp startup, overworld frame, tomb entry, and merchant UI.
+
+Run on demand or before merging PRs (zero impact on game runtime performance):
+    python -m unittest tests/test_smoke.py
+"""
+from __future__ import annotations
+
+import unittest
+
+
+class TestOffscreenStartupSmoke(unittest.TestCase):
+    """Boot real Ursina in offscreen mode and verify core scenes & UIs initialize and tick cleanly."""
+
+    def test_app_startup_overworld_tomb_and_merchant_shop(self) -> None:
+        from panda3d.core import loadPrcFileData
+
+        loadPrcFileData("", "window-type offscreen")
+        loadPrcFileData("", "audio-library-name null")
+
+        from unittest.mock import PropertyMock, patch
+        from ursina import Ursina, mouse
+        import main
+
+        _app = Ursina(window_type="offscreen")
+        args = main.build_parser().parse_args(["--biome", "crownwatch"])
+        game = main.MesaUrsinaApp(args)
+
+        # Offscreen GraphicsBuffer has no OS mouse pointer; stub mouse x/y for UI hover/click ticks
+        with (
+            patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=0.0),
+            patch.object(type(mouse), "y", new_callable=PropertyMock, return_value=0.0),
+        ):
+            # 1. Tick overworld frames cleanly
+            game.update()
+            self.assertEqual(game.current_zone, "overworld")
+
+            # 2. Open and close Armor Vendor (paginated) & Trinket Vendor shops cleanly
+            for npc_id in ("merchant_toren", "merchant_vespera", "merchant_garrick"):
+                npc = next(n for n in game.world_data.overworld_npcs if n.npc_id == npc_id)
+                game._active_merchant = npc
+                game._open_active_merchant_shop()
+                self.assertTrue(game.merchant_shop_ui.is_open)
+                self.assertTrue(game.inventory_ui.is_open)
+                game.update()
+                game.merchant_shop_ui.close()
+                self.assertFalse(game.merchant_shop_ui.is_open)
+
+            # 3. Enter Sunken Sun Tomb, tick a frame (verifies TombScene + cloudy barriers), and exit cleanly
+            game.enter_tomb(theme="sun_tomb")
+            self.assertEqual(game.current_zone, "tomb")
+            game.update()
+            game.exit_tomb()
+            self.assertEqual(game.current_zone, "overworld")
+            game.update()
+
+
+if __name__ == "__main__":
+    unittest.main()
