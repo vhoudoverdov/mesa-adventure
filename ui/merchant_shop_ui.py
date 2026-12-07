@@ -43,12 +43,25 @@ def get_trinket_merchant_stock() -> list[InventoryItem]:
     ]
 
 
+def get_apothecary_merchant_stock() -> list[InventoryItem]:
+    """Return the Apothecary's stock: all defined Consumable items (potions, salves, balms) in `ITEM_CATALOG`."""
+    from assets.items import ITEM_CATALOG
+
+    return [
+        item.to_inventory_item()
+        for item in ITEM_CATALOG.values()
+        if item.category == "consumable"
+    ]
+
+
 def get_merchant_stock(shop_id: str) -> list[InventoryItem]:
     """Resolve a merchant's full stock list by `shop_id`."""
     if shop_id == "faire_armor":
         return get_armor_merchant_stock()
     if shop_id == "faire_trinkets":
         return get_trinket_merchant_stock()
+    if shop_id == "faire_apothecary":
+        return get_apothecary_merchant_stock()
     return get_weapon_merchant_stock()
 
 
@@ -120,9 +133,14 @@ def sell_item_to_merchant(
             f"{merchant_name} doesn't have enough coin! (Needs {format_copper(sell_price)}, has {merchant_purse.format_short()})",
             None,
         )
-    sold = inventory.remove_slot(slot_idx)
-    if sold is None:
-        return False, "Could not remove item from backpack.", None
+    if item.stackable and item.quantity > 1:
+        item.quantity -= 1
+        sold = InventoryItem.from_dict(item.to_dict())
+        sold.quantity = 1
+    else:
+        sold = inventory.remove_slot(slot_idx)
+        if sold is None:
+            return False, "Could not remove item from backpack.", None
     merchant_purse.spend(sell_price)
     player_currency.add(sell_price)
     return True, f"Sold {sold.name} to {merchant_name} for {format_copper(sell_price)}!", sold
@@ -298,6 +316,9 @@ class MerchantDialogUI:
         elif shop_id == "faire_trinkets":
             self.sub_text.text = "Amulets, scarabs, and lucky pocket charms! Care to see my trinkets?"
             self.browse_btn_text.text = "[1]  Show me your wares  (Browse Trinkets)"
+        elif shop_id == "faire_apothecary":
+            self.sub_text.text = "Freshly brewed potions and healing draughts! Care to see my wares?"
+            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Potions)"
         else:
             self.sub_text.text = "Finest blades from across the realm! Care to see my wares?"
             self.browse_btn_text.text = "[1]  Show me your wares  (Browse Swords)"
@@ -706,7 +727,11 @@ class MerchantShopUI:
         self.stock = list(stock) if stock is not None else get_merchant_stock(shop_id)
         self.page = 0
         _, self.page, self.total_pages = paginate_merchant_stock(self.stock, 0, self._COLS * self._ROWS)
-        noun = {"faire_armor": "Armors", "faire_trinkets": "Trinkets"}.get(shop_id, "Swords")
+        noun = {
+            "faire_armor": "Armors",
+            "faire_trinkets": "Trinkets",
+            "faire_apothecary": "Potions",
+        }.get(shop_id, "Swords")
         self._title.text = f"{merchant_name.upper()}'S WARES  ({len(self.stock)} {noun})"
         self.is_open = True
         self.root.enabled = True

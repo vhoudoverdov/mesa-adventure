@@ -296,3 +296,26 @@ class PickaxeItem(ProfessionItem, ABC):
 
     subtype: str = "pickaxe"
     profession: str = "Mining"
+
+
+class ConsumableItem(Item, ABC):
+    """Item > Consumable — stackable (up to 99) single-use items consumed from inventory (never equipped)."""
+
+    category: str = "consumable"
+    subtype: str = "consumable"
+    liquid_rgb: tuple[int, int, int] = (204, 34, 38)
+    stopper_rgb: tuple[int, int, int] = (206, 166, 74)
+
+    @property
+    def stackable(self) -> bool:
+        return True
+
+    @property
+    def heal_hp(self) -> int:
+        return 0
+
+
+class PotionItem(ConsumableItem, ABC):
+    """Item > Consumable > Potion — glass-vial elixirs, salves, and healing draughts."""
+
+    subtype: str = "potion"

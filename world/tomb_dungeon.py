@@ -543,7 +543,7 @@ class TombDungeon:
         self.seed: int = seed
         self.theme: str = theme
         self.compass_room_id: int | None = compass_room_id
-        self.has_compass: bool = False
+        self.has_compass: bool = True
         self._by_grid: dict[tuple[int, int], TombRoomSpec] = {(r.grid_x, r.grid_z): r for r in rooms}
 
     @property
@@ -1143,8 +1143,7 @@ class TombDungeon:
                 )
             )
 
-        # Compasses are no longer dropped from dungeon chests (future NPC purchase item;
-        # until then, compasses exist on the World Map only).
+        # The dungeon compass is always active as a persistent HUD feature (never looted from chests).
         return cls(rooms=rooms, seed=seed, compass_room_id=None, theme=theme)
 
 

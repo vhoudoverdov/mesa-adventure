@@ -2229,6 +2229,25 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (0.0, 0.68, -0.13), (0.28, 0.32, 0.06), p_dark),
                     _diorama_part("cube", (0.0, 1.12, 0.0), (0.16, 0.16, 0.10), chain_col),
                 ])
+    elif getattr(item_obj, "category", "") == "consumable":
+        # Round ruby-red glass potion flask with brass neck collar, flared stopper & top ring
+        liq = tuple(getattr(item_obj, "liquid_rgb", (204, 34, 38)))
+        stp = tuple(getattr(item_obj, "stopper_rgb", (206, 166, 74)))
+        stp_d = tuple(max(12, int(c * 0.76)) for c in stp)
+        glass = (218, 232, 244)
+        parts.extend([
+            # Translucent-looking glass outer flask bulb + rich liquid core + bright highlight
+            _diorama_part("sphere", (0.0, 0.56, 0.0), (0.86, 0.86, 0.86), liq),
+            _diorama_part("sphere", (0.0, 0.86, 0.0), (0.44, 0.34, 0.44), glass),
+            _diorama_part("cube", (-0.24, 0.68, 0.34), (0.10, 0.24, 0.06), (255, 198, 198), rot=(0, 0, 18), unlit=True),
+            # Ornate brass neck collar + side loops + flared stopper + top ring
+            _diorama_part("cube", (0.0, 1.12, 0.0), (0.28, 0.34, 0.28), stp_d),
+            _diorama_part("cube", (-0.18, 1.04, 0.0), (0.09, 0.09, 0.06), stp),
+            _diorama_part("cube", (0.18, 1.04, 0.0), (0.09, 0.09, 0.06), stp),
+            _diorama_part("cube", (0.0, 1.32, 0.0), (0.38, 0.12, 0.38), stp),
+            _diorama_part("cube", (0.0, 1.44, 0.0), (0.26, 0.14, 0.26), stp_d),
+            _diorama_part("cube", (0.0, 1.62, 0.0), (0.22, 0.22, 0.07), stp),
+        ])
     else:
         # Generic chest/relic icon fallback for future Weapon or misc items
         rr, rg, rb = item_obj.rarity.color_rgb

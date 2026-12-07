@@ -242,11 +242,12 @@ def make_faire_merchants(
             hair_style="braid",
             skin_rgb=(234, 200, 172),
             held_item="none",
-            purse=Currency(total_copper=35 * COPPER_PER_SILVER),
+            shop_id="faire_apothecary",
+            purse=Currency(total_copper=80 * COPPER_PER_SILVER),
             dialogue_lines=(
-                "Tinctures, glass phials, and rare spices from beyond the Dwarven Mountains! My ledger isn't quite unpacked yet.",
+                "Freshly stoppered Healing Potions — fifty copper a vial! Double-click one in your pack whenever you take a hit.",
                 "We pitch our pavilions here whenever the road between Crownwatch and the Dark Forest clears.",
-                "If it's cold steel you're after, Master Garrick's crimson pavilion is right across the lane!",
+                "Stock up on red vials before stepping into the Sunken Sun Tomb or Forsaken Chapel!",
             ),
         ),
         TownsfolkNPC(

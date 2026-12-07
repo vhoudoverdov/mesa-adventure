@@ -36,6 +36,7 @@ from ui.history_book_ui import HistoryBookUI
 from ui.modal_manager import ModalManager
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper
+from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
 from core.interactions import resolve_contextual_interaction
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
@@ -232,6 +233,7 @@ class MesaUrsinaApp:
             currency=self.profile.currency,
             on_changed=self.persist,
             on_equip=self._on_inventory_equip,
+            on_consume=self._on_inventory_consume,
             on_drop_outside=self._on_inventory_drop_outside,
             on_double_click_override=self._on_inventory_double_click_override,
         )
@@ -270,6 +272,8 @@ class MesaUrsinaApp:
             on_refuse=self._refuse_forestman_toll,
         )
         self._last_toll_until: float = 0.0
+        self._toll_demander_id: str | None = None
+        self._was_campfire_resting: bool = False
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
 
@@ -919,6 +923,30 @@ class MesaUrsinaApp:
         self._sync_equipped_gear()
         self.set_toast(msg, 2.4)
 
+    def _on_inventory_consume(self, slot_idx: int) -> None:
+        from assets.items import get_item
+
+        ok, msg, consumed = self.profile.inventory.consume_slot(slot_idx)
+        if not ok or consumed is None:
+            self.set_toast(msg, 2.2)
+            return
+        cat_item = get_item(consumed.item_id)
+        heal_amt = int(getattr(cat_item, "heal_hp", 0)) if cat_item is not None else 0
+        if heal_amt > 0:
+            before = self.combat.hp
+            self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
+            gained = self.combat.hp - before
+            toast_msg = (
+                f"Drank {consumed.name} (+{gained} HP!)"
+                if gained > 0
+                else f"Drank {consumed.name} (HP full)."
+            )
+        else:
+            toast_msg = f"Used {consumed.name}."
+        self.inventory_ui.refresh()
+        self.persist()
+        self.set_toast(toast_msg, 2.4)
+
     def _on_inventory_drop_outside(self, slot_idx: int, pos: tuple[float, float]) -> bool:
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over(pos):
             self.merchant_shop_ui.sell_player_slot(slot_idx)
@@ -1059,11 +1087,41 @@ class MesaUrsinaApp:
     def _refuse_forestman_toll(self) -> None:
         if self.combat.has_weapon_equipped and not self.combat.weapon_drawn:
             self.combat.toggle_sheath()
-        for m in self.world_data.monsters:
-            if m.alive and m.species_id == "forestman" and math.hypot(m.x - self.player.x, m.z - self.player.z) <= 16.0:
-                m.engaged = True
-        self.mmo.push_combat("You refused the Toll of the Greenwood — nearby Forestmen draw steel!", rgb=(255, 168, 106))
-        self.set_toast("Forestmen turn hostile!", 2.8)
+        demander = None
+        if self._toll_demander_id is not None:
+            for m in self.world_data.monsters:
+                if m.alive and m.id == self._toll_demander_id:
+                    demander = m
+                    break
+        if demander is None:
+            nearby = [
+                m
+                for m in self.world_data.monsters
+                if m.alive and m.species_id == "forestman" and math.hypot(m.x - self.player.x, m.z - self.player.z) <= 16.0
+            ]
+            if nearby:
+                demander = min(nearby, key=lambda m: math.hypot(m.x - self.player.x, m.z - self.player.z))
+        self._toll_demander_id = None
+
+        rallied: list = []
+        if demander is not None:
+            demander.engaged = True
+            rallied = evaluate_monster_reactions(
+                trigger="engaged_in_combat",
+                subject=demander,
+                monsters=self.world_data.monsters,
+                rules=self.combat.reaction_rules,
+                biome_id="dark_forest",
+            )
+        if rallied:
+            self.mmo.push_combat(
+                "You refused the Toll of the Greenwood — the Forestman sounds a horn and nearby allies join the fray!",
+                rgb=(255, 168, 106),
+            )
+            self.set_toast("Nearby Forestmen rally into the fray!", 3.0)
+        else:
+            self.mmo.push_combat("You refused the Toll of the Greenwood — the Forestman draws steel!", rgb=(255, 168, 106))
+            self.set_toast("Forestman turns hostile!", 2.8)
 
     def start_tavern_dice(self, opponent=None) -> None:
         """Sit down at the Tavern Dice Table in first-person view for a tabletop match."""
@@ -2011,6 +2069,10 @@ class MesaUrsinaApp:
         elif key == "t":
             self.time_speed_idx = (self.time_speed_idx + 1) % len(TIME_SPEEDS)
             self.set_toast(f"Day/Night Cycle: {TIME_SPEEDS[self.time_speed_idx][1]}")
+        elif key == "scroll up" and self.mmo_vis.is_pointer_over_chat():
+            self.mmo_vis.scroll_chat(3 if self.mmo_vis.is_chat_expanded else 1)
+        elif key == "scroll down" and self.mmo_vis.is_pointer_over_chat():
+            self.mmo_vis.scroll_chat(-(3 if self.mmo_vis.is_chat_expanded else 1))
         elif key in ("+", "=", "scroll up"):
             self.cam_rig.adjust_zoom(1.12)
         elif key in ("-", "_", "scroll down"):
@@ -2204,6 +2266,14 @@ class MesaUrsinaApp:
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
             cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+            resting_near_campfire = (
+                self.current_zone == "overworld"
+                and math.hypot(self.player.vx, self.player.vz) <= 0.35
+                and self.world_data.is_near_campfire(self.player.x, self.player.z, radius=4.0)
+            )
+            if resting_near_campfire and self.combat.hp < self.combat.max_hp and not self._was_campfire_resting:
+                self.set_toast("Resting by the campfire — regenerating health faster.", 2.6)
+            self._was_campfire_resting = resting_near_campfire and (self.combat.hp < self.combat.max_hp)
             combat_events = self.combat.update(
                 dt,
                 self.player.x,
@@ -2214,6 +2284,7 @@ class MesaUrsinaApp:
                 currency=self.profile.currency,
                 biome_id=cur_biome_upd,
                 player_effects=self.player_effects,
+                resting_near_campfire=resting_near_campfire,
             )
             self.combat_vis.trigger_events(combat_events)
             for ev in combat_events:
@@ -2236,6 +2307,8 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 232, 84))
                 elif ev.kind == "nova":
                     self.mmo.push_combat(ev.message, rgb=(222, 134, 255))
+                elif ev.kind == "flee":
+                    self.mmo.push_combat(ev.message, rgb=(246, 214, 134))
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()
@@ -2380,6 +2453,7 @@ class MesaUrsinaApp:
                     if fm.alive and not fm.engaged and fm.species_id == "forestman":
                         if math.hypot(fm.x - self.player.x, fm.z - self.player.z) <= 5.2:
                             self._last_toll_until = self.elapsed + 240.0
+                            self._toll_demander_id = fm.id
                             self.forestman_toll_ui.open()
                             break
 

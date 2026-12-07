@@ -141,6 +141,14 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.034, 0.038), color=color.rgb32(198, 62, 128)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.022, 0.010), color=color.rgb32(242, 198, 72)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.016, 0.016), rotation_z=45, color=color.rgb32(252, 222, 92)), bin_base + 2)
+    elif icon_key == "healing_potion" or icon_key.endswith("_potion"):
+        # Round ruby-red glass potion vial with brass neck collar, flared stopper & top ring
+        _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.009), scale=(0.044, 0.044), color=color.rgb32(214, 228, 240)), bin_base)
+        _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.011), scale=(0.038, 0.038), color=color.rgb32(196, 28, 34)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.009, -0.003), scale=(0.008, 0.014), rotation_z=22, color=color.rgb32(255, 168, 168)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.016), scale=(0.014, 0.014), color=color.rgb32(196, 152, 62)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.024), scale=(0.020, 0.006), color=color.rgb32(226, 184, 78)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.030), scale=(0.011, 0.008), color=color.rgb32(214, 170, 70)), bin_base + 2)
     else:
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.036, 0.036), rotation_z=45, color=color.rgb32(236, 188, 72)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.020, 0.020), rotation_z=45, color=color.rgb32(255, 232, 138)), bin_base + 1)
@@ -165,6 +173,7 @@ class InventoryUI:
         currency: Currency | None = None,
         on_changed: Callable[[], None] | None = None,
         on_equip: Callable[[int, str], None] | None = None,
+        on_consume: Callable[[int], None] | None = None,
         on_drop_outside: Callable[[int, tuple[float, float]], bool] | None = None,
         on_double_click_override: Callable[[int], bool] | None = None,
     ) -> None:
@@ -172,6 +181,7 @@ class InventoryUI:
         self.currency: Currency = currency if currency is not None else Currency()
         self._on_changed = on_changed
         self._on_equip = on_equip
+        self._on_consume = on_consume
         self._on_drop_outside = on_drop_outside
         self._on_double_click_override = on_double_click_override
         self.is_open: bool = False
@@ -739,10 +749,20 @@ class InventoryUI:
         self._update_hover_tooltip(dt)
 
     def _handle_slot_double_click(self, slot_idx: int) -> None:
-        """Handle double-click on an inventory slot: sell if shop override handles it, else equip/unequip."""
-        if self.inventory.get_slot(slot_idx) is None:
+        """Handle double-click on an inventory slot: sell if shop open, consume if consumable, else equip/unequip."""
+        item = self.inventory.get_slot(slot_idx)
+        if item is None:
             return
         if self._on_double_click_override is not None and self._on_double_click_override(slot_idx):
+            return
+        if (item.category or "").strip().lower() == "consumable":
+            if self._on_consume is not None:
+                self._on_consume(slot_idx)
+            else:
+                ok, _msg, _consumed = self.inventory.consume_slot(slot_idx)
+                self.refresh()
+                if ok and self._on_changed is not None:
+                    self._on_changed()
             return
         ok, msg = self.inventory.equip_slot(slot_idx)
         self.refresh()

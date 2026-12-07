@@ -23,12 +23,13 @@ class Mage(Undead):
         seed: int = 0,
         spell: MagicAttack | None = None,
     ) -> None:
+        # Skeleton Mages are always aggressive regardless of caller argument
         super().__init__(
             monster_id=monster_id,
             x=x,
             z=z,
             y=y,
-            temperament=temperament,
+            temperament="aggressive",
             facing_deg=facing_deg,
             seed=seed,
         )

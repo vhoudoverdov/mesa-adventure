@@ -135,16 +135,26 @@ DEFAULT_MONSTER_REACTION_RULES: tuple[MonsterReactionRule, ...] = (
         biome_id="dark_forest",
         message="Another Dark Forest Brown Bear roars and charges into the fray!",
     ),
-    # Dark Forest emergence 4: Forestmen rally together if one of their band is attacked
+    # Dark Forest emergence 4: Forestmen rally together if one of their band is attacked or engaged (e.g. refused bribe)
     MonsterReactionRule(
         reactor_species="forestman",
         trigger="attacked",
         subject_species="forestman",
         reaction="aggro",
         radius_mode="sight_range",
-        radius_scale=1.2,
+        radius_scale=2.0,
         biome_id="dark_forest",
         message="Nearby Forestmen sound a horn and rally to defend their comrade!",
+    ),
+    MonsterReactionRule(
+        reactor_species="forestman",
+        trigger="engaged_in_combat",
+        subject_species="forestman",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=2.0,
+        biome_id="dark_forest",
+        message="Nearby Forestmen sound a horn and join the fray!",
     ),
 )
 

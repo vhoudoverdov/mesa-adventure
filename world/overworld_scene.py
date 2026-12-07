@@ -9,7 +9,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from ursina import Color, Entity, Mesh, Vec3, camera, color, destroy
+from panda3d.core import Texture as PandaTexture
+from ursina import Color, Entity, Mesh, Texture, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
@@ -184,6 +185,50 @@ _BLOSSOM_COLORS = [
 ]
 
 
+_ASTRAL_FOG_TEX: Texture | None = None
+
+
+def _get_astral_fog_texture(size: int = 64) -> Texture:
+    """Build and cache a seamless tileable purple-and-gold swirling nebula fog texture for the Astral Realm gate."""
+    global _ASTRAL_FOG_TEX
+    if _ASTRAL_FOG_TEX is not None:
+        return _ASTRAL_FOG_TEX
+
+    u = np.linspace(0.0, 2.0 * math.pi, size, endpoint=False, dtype=np.float32)
+    v = np.linspace(0.0, 2.0 * math.pi, size, endpoint=False, dtype=np.float32)
+    uu, vv = np.meshgrid(u, v)
+    # Exaggerated multi-octave swirling cosmic mist waves (100% seamless under WM_repeat!)
+    swirl_u = uu + 0.95 * np.sin(vv + 0.6 * np.cos(uu))
+    swirl_v = vv + 0.95 * np.cos(uu - 0.6 * np.sin(vv))
+    n1 = 0.5 + 0.5 * np.sin(swirl_u) * np.cos(swirl_v)
+    n2 = 0.5 + 0.5 * np.sin(2.0 * swirl_u - swirl_v + 1.2) * np.cos(swirl_u + 2.0 * swirl_v + 0.4)
+    n3 = 0.5 + 0.5 * np.sin(3.0 * uu + 2.0 * vv) * np.sin(2.0 * uu - 3.0 * vv + 1.8)
+    cloud = np.clip(0.46 * n1 + 0.34 * n2 + 0.20 * n3, 0.0, 1.0)
+    # Gold ribbon factor highlights swirling crests in bright yellow-gold over deep royal purple mist
+    gold_mix = np.clip((cloud - 0.48) * 2.2, 0.0, 1.0)
+
+    r = (92.0 + 92.0 * cloud + 70.0 * gold_mix).clip(0.0, 255.0).astype(np.uint8)
+    g = (32.0 + 56.0 * cloud + 148.0 * gold_mix).clip(0.0, 255.0).astype(np.uint8)
+    b = (158.0 + 78.0 * (1.0 - gold_mix) - 66.0 * gold_mix).clip(0.0, 255.0).astype(np.uint8)
+    a = (188.0 + 64.0 * cloud).clip(0.0, 255.0).astype(np.uint8)
+
+    rgba = np.empty((size, size, 4), dtype=np.uint8)
+    rgba[..., 0] = r
+    rgba[..., 1] = g
+    rgba[..., 2] = b
+    rgba[..., 3] = a
+
+    ptex = PandaTexture("astral_fog_gate_tex")
+    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
+    ptex.setRamImageAs(rgba.tobytes(), "RGBA")
+    ptex.setWrapU(PandaTexture.WM_repeat)
+    ptex.setWrapV(PandaTexture.WM_repeat)
+    ptex.setMagfilter(PandaTexture.FT_linear)
+    ptex.setMinfilter(PandaTexture.FT_linear)
+    _ASTRAL_FOG_TEX = Texture(ptex)
+    return _ASTRAL_FOG_TEX
+
+
 class WorldScene:
     """Constructs and animates the expansive Ursina 3D world backed by WorldData."""
 
@@ -218,8 +263,9 @@ class WorldScene:
         self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
         self._astral_portal_root = Entity(parent=self.root)
-        self._astral_vortex_rings: list[Entity] = []
+        self._astral_fog_sheets: list[Entity] = []
         self._astral_vortex_motes: list[tuple[Entity, float, float]] = []
+        self._crystal_ball_swirls: list[tuple[Entity, float, float, float]] = []
         self._cull_accum: float = 1.0
         self._last_cull_pos: tuple[float, float] = (9999.0, 9999.0)
         self._in_snow_cached: bool = False
@@ -621,7 +667,7 @@ class WorldScene:
                 shader=lit_with_shadows_shader,
                 double_sided=True,
             )
-        self.data.add_collider(tx, tz, 0.30 * sc)
+        self.data.add_collider(tx, tz, 0.36 * sc)
 
     def _add_broadleaf_tree(self, tx: float, tz: float, sc: float = 1.0, palette_idx: int = 0) -> None:
         """Sculpted multi-cluster deciduous / autumn tree with warm seasonal canopy colors."""
@@ -657,7 +703,7 @@ class WorldScene:
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
-        self.data.add_collider(tx, tz, 0.34 * sc)
+        self.data.add_collider(tx, tz, 0.38 * sc)
 
     def _add_cairn(self, cx: float, cz: float) -> None:
         cy = float(sample_terrain_height(cx, cz))
@@ -728,6 +774,7 @@ class WorldScene:
         tz_w = cz - math.cos(rad) * 0.55
         tent_col = self.data.add_collider(tx_w, tz_w, 1.15)
         fire_col = self.data.add_collider(fx, fz, 0.58)
+        self.data.campfires.append((fx, fy, fz))
         self._player_camp_roots.append((piv, cx, cz))
         self._player_camp_records.append((piv, cx, cz, fire_piv, fx, fz, tent_col, fire_col))
         return fx, fy, fz
@@ -742,6 +789,9 @@ class WorldScene:
                 self._campfire_fx = [cf for cf in self._campfire_fx if cf[0] is not fire_piv]
                 self.data.remove_collider(tent_col)
                 self.data.remove_collider(fire_col)
+                self.data.campfires = [
+                    cf for cf in self.data.campfires if not (abs(cf[0] - fx) < 0.05 and abs(cf[2] - fz) < 0.05)
+                ]
                 destroy(piv)
                 destroy(fire_piv)
                 return fx, fz
@@ -1419,6 +1469,7 @@ class WorldScene:
             self._box((cx_f, cy_f + 3.55 * sc, cz_f), (1.9 * sc, 0.60 * sc, 1.9 * sc), (68, 126, 78))
             for mx_o, mz_o in ((-0.95, 0.75), (0.85, -0.85), (-0.75, -0.85)):
                 self._box((cx_f + mx_o * sc, cy_f + 2.15 * sc, cz_f + mz_o * sc), (0.16 * sc, 1.15 * sc, 0.16 * sc), (94, 148, 86))
+            self.data.add_collider(cx_f, cz_f, 0.50 * sc)
 
         # Floating lily pads & occasional marsh blossom on shallow bog water
         for k in range(30):
@@ -1457,6 +1508,7 @@ class WorldScene:
                 # Standing fossilized stump with pale stone rings
                 self._box((px_b, py_b + 0.72 * sc, pz_b), (0.76 * sc, 1.45 * sc, 0.76 * sc), (196, 186, 166))
                 self._box((px_b, py_b + 1.46 * sc, pz_b), (0.64 * sc, 0.14 * sc, 0.64 * sc), (162, 134, 114))
+                self.data.add_collider(px_b, pz_b, 0.42 * sc)
 
         # Jagged badlands spires
         for k in range(16):
@@ -1649,72 +1701,81 @@ class WorldScene:
             self._box((mx_h, my_h + 2.74 * sc, mz_h), (1.75 * sc, 0.38 * sc, 1.75 * sc), cap_rgb)
             self._box((mx_h + 0.55 * sc, my_h + 2.66 * sc, mz_h + 0.40 * sc), (0.36 * sc, 0.14 * sc, 0.36 * sc), spot_rgb, emissive=True)
             self._box((mx_h - 0.48 * sc, my_h + 2.66 * sc, mz_h - 0.36 * sc), (0.32 * sc, 0.14 * sc, 0.32 * sc), spot_rgb, emissive=True)
+            self.data.add_collider(mx_h, mz_h, 0.34 * sc)
 
-        # ASTRAL REALM PORTAL: Swirling cosmic vortex suspended above a carved stone pedestal
+        # ASTRAL REALM PORTAL: Free-standing purple & yellow phantom fog gate rising from a carved stone pedestal
         ap_y = float(sample_terrain_height(ap_x, ap_z)) - 0.08
         ap_piv = Entity(parent=self._static_parent(ap_x, ap_z, emissive=False), position=(ap_x, ap_y, ap_z))
         ap_piv_u = Entity(parent=self._static_parent(ap_x, ap_z, emissive=True), position=(ap_x, ap_y, ap_z))
         stone_dark = (68, 72, 86)
         stone_mid = (98, 104, 120)
         stone_light = (132, 138, 156)
-        # Stepped octagonal-feel stone pedestal with glowing cosmic inlay
+        # Stepped octagonal-feel stone pedestal with glowing purple-and-gold astral inlay
         self._box((0.0, 0.18, 0.0), (3.4, 0.36, 3.4), stone_dark, parent=ap_piv)
         self._box((0.0, 0.18, 0.0), (3.4, 0.34, 3.4), stone_dark, parent=ap_piv, rot_y=45.0)
         self._box((0.0, 0.54, 0.0), (2.5, 0.38, 2.5), stone_mid, parent=ap_piv)
         self._box((0.0, 0.90, 0.0), (1.85, 0.34, 1.85), stone_light, parent=ap_piv)
-        self._box((0.0, 1.09, 0.0), (1.55, 0.06, 1.55), (86, 224, 255), parent=ap_piv_u, emissive=True)
-        # Four low carved rune corner bollards framing the pedestal
-        for bx_p, bz_p in ((-1.35, -1.35), (1.35, -1.35), (-1.35, 1.35), (1.35, 1.35)):
+        self._box((0.0, 1.09, 0.0), (1.55, 0.06, 1.55), (250, 208, 86), parent=ap_piv_u, emissive=True)
+        # Four low carved rune corner bollards framing the pedestal (alternating purple & yellow-gold gems)
+        for bi, (bx_p, bz_p) in enumerate(((-1.35, -1.35), (1.35, -1.35), (-1.35, 1.35), (1.35, 1.35))):
             self._box((bx_p, 0.62, bz_p), (0.34, 0.92, 0.34), stone_mid, parent=ap_piv)
-            self._box((bx_p, 1.12, bz_p), (0.20, 0.16, 0.20), (146, 112, 255), parent=ap_piv_u, emissive=True)
+            gem_c = (182, 92, 255) if bi % 2 == 0 else (255, 214, 88)
+            self._box((bx_p, 1.12, bz_p), (0.20, 0.16, 0.20), gem_c, parent=ap_piv_u, emissive=True)
 
-        # Animated swirling vortex hovering above the stone pedestal
-        vortex_anchor = Entity(parent=self._astral_portal_root, position=(ap_x, ap_y + 2.65, ap_z))
-        v_outer = Entity(
-            parent=vortex_anchor,
-            model="sphere",
-            scale=(2.25, 2.55, 0.26),
-            color=color.rgba32(62, 34, 148, 175),
+        # Free-standing multi-layer phantom fog gate standing directly atop the stone pedestal
+        fog_anchor = Entity(parent=self._astral_portal_root, position=(ap_x, ap_y + 2.66, ap_z))
+        astral_tex = _get_astral_fog_texture()
+        # 1) Primary purple-dominant phantom fog veil
+        fg_front = Entity(
+            parent=fog_anchor,
+            model="quad",
+            texture=astral_tex,
+            texture_scale=(1.25, 1.45),
+            position=(0.0, 0.0, 0.10),
+            scale=(2.32, 3.16, 1.0),
+            color=color.rgba32(214, 166, 255, 224),
             shader=unlit_shader,
             unlit=True,
+            double_sided=True,
         )
-        v_mid = Entity(
-            parent=vortex_anchor,
-            model="cube",
-            scale=(1.65, 1.65, 0.24),
-            rotation=(0, 0, 45),
-            color=color.rgba32(72, 206, 255, 205),
+        # 2) Counter-drifting golden-yellow phantom fog veil
+        fg_back = Entity(
+            parent=fog_anchor,
+            model="quad",
+            texture=astral_tex,
+            texture_scale=(1.55, 1.20),
+            position=(0.0, 0.0, -0.10),
+            scale=(2.20, 3.04, 1.0),
+            color=color.rgba32(255, 228, 128, 188),
             shader=unlit_shader,
             unlit=True,
+            double_sided=True,
         )
-        v_inner = Entity(
-            parent=vortex_anchor,
-            model="cube",
-            scale=(1.08, 1.08, 0.28),
-            rotation=(0, 0, 22),
-            color=color.rgba32(182, 118, 255, 225),
+        # 3) Crossed phantom mist plane so the free-standing fog gate has rich volume from every angle
+        fg_cross = Entity(
+            parent=fog_anchor,
+            model="quad",
+            texture=astral_tex,
+            texture_scale=(1.40, 1.35),
+            position=(0.0, 0.0, 0.0),
+            rotation_y=90.0,
+            scale=(1.92, 2.96, 1.0),
+            color=color.rgba32(228, 188, 255, 152),
             shader=unlit_shader,
             unlit=True,
+            double_sided=True,
         )
-        v_core = Entity(
-            parent=vortex_anchor,
-            model="sphere",
-            scale=(0.68, 0.68, 0.34),
-            color=color.rgb32(236, 250, 255),
-            shader=unlit_shader,
-            unlit=True,
-        )
-        self._astral_vortex_rings = [v_outer, v_mid, v_inner, v_core]
+        self._astral_fog_sheets = [fg_front, fg_back, fg_cross]
         for mi in range(8):
             mote = Entity(
-                parent=vortex_anchor,
+                parent=fog_anchor,
                 model="cube",
-                scale=(0.14, 0.14, 0.14),
-                color=color.rgb32(168, 244, 255) if mi % 2 == 0 else color.rgb32(218, 152, 255),
+                scale=(0.11, 0.11, 0.11),
+                color=color.rgb32(255, 226, 102) if mi % 2 == 0 else color.rgb32(204, 122, 255),
                 shader=unlit_shader,
                 unlit=True,
             )
-            self._astral_vortex_motes.append((mote, mi * (math.pi * 2.0 / 8.0), 1.15 + (mi % 3) * 0.26))
+            self._astral_vortex_motes.append((mote, mi * (math.pi * 2.0 / 8.0), 1.05 + (mi % 3) * 0.24))
 
         # Small glowing ground mushroom clusters
         for k in range(36):
@@ -2118,6 +2179,7 @@ class WorldScene:
         self._box((0.95 * sc, 4.25 * sc, 0.35 * sc), (2.10 * sc, 0.72 * sc, 2.05 * sc), leaf_mid, parent=piv)
         self._box((-0.95 * sc, 4.45 * sc, -0.35 * sc), (2.00 * sc, 0.72 * sc, 1.95 * sc), leaf_mid, parent=piv)
         self._box((0.0, 5.75 * sc, 0.0), (2.35 * sc, 0.82 * sc, 2.25 * sc), leaf_bright, parent=piv)
+        self.data.add_collider(x, z, 0.72 * sc)
 
     def _build_dark_forest_structures(self, rng: np.random.Generator) -> None:
         """Build the cozy medieval Dark Forest landmarks & thick brown ancient woodland."""
@@ -2899,25 +2961,42 @@ class WorldScene:
         self._box((bx, by + 0.04, bz - 0.35), (2.6, 0.06, 3.0), mystic_navy)
         self._box((bx, by + 0.05, bz - 0.35), (2.2, 0.06, 2.6), gold)
         self._box((bx, by + 0.06, bz - 0.35), (2.0, 0.06, 2.4), mystic_slate)
-        # Round velvet-draped table in front of Madame Sybil (z = bz - 0.15)
+        # Lowered round velvet-draped table in front of Madame Sybil so she is clearly visible behind the crystal ball!
         cb_z = bz - 0.15
-        self._box((bx, by + 0.44, cb_z), (0.34, 0.88, 0.34), timber_d)
-        self._box((bx, by + 0.88, cb_z), (1.42, 0.12, 1.42), mystic_navy, rot_y=45.0)
-        self._box((bx, by + 0.74, cb_z), (1.38, 0.22, 1.38), mystic_slate, rot_y=45.0)
-        self._box((bx, by + 0.84, cb_z), (1.46, 0.06, 1.46), gold, rot_y=45.0)
-        # Sculpted wooden-and-brass tiered pedestal platform + true spherical glowing Crystal Ball!
-        self._box((bx, by + 0.98, cb_z), (0.48, 0.08, 0.48), timber_d, rot_y=45.0)
-        self._box((bx, by + 1.05, cb_z), (0.36, 0.09, 0.36), gold, rot_y=45.0)
-        self._box((bx, by + 1.12, cb_z), (0.24, 0.08, 0.24), (186, 146, 52))
+        self._box((bx, by + 0.28, cb_z), (0.30, 0.56, 0.30), timber_d)
+        self._box((bx, by + 0.56, cb_z), (1.36, 0.10, 1.36), mystic_navy, rot_y=45.0)
+        self._box((bx, by + 0.45, cb_z), (1.32, 0.18, 1.32), mystic_slate, rot_y=45.0)
+        self._box((bx, by + 0.53, cb_z), (1.40, 0.05, 1.40), gold, rot_y=45.0)
+        # Sculpted wooden-and-brass tiered pedestal platform + animated swirling Crystal Ball!
+        self._box((bx, by + 0.64, cb_z), (0.44, 0.07, 0.44), timber_d, rot_y=45.0)
+        self._box((bx, by + 0.70, cb_z), (0.32, 0.08, 0.32), gold, rot_y=45.0)
+        self._box((bx, by + 0.76, cb_z), (0.20, 0.06, 0.20), (186, 146, 52))
+        cb_center = (bx, by + 0.98, cb_z)
+        cb_root = Entity(parent=self.root, position=cb_center)
+        # Translucent glass outer orb
         Entity(
-            parent=self._static_parent(bx, cb_z, emissive=True),
+            parent=cb_root,
             model="sphere",
-            position=(bx, by + 1.38, cb_z),
-            scale=0.46,
-            color=color.rgb32(174, 232, 255),
+            scale=0.40,
+            color=color.rgba32(174, 228, 255, 148),
             shader=unlit_shader,
             unlit=True,
         )
+        # Inner swirling nebula ribbons & luminous core wisps rotated continuously in update()
+        for sw_sc, sw_rgba, sx_spd, sy_spd, sz_spd in (
+            ((0.26, 0.14, 0.26), (132, 198, 255, 220), 42.0, 95.0, 28.0),
+            ((0.22, 0.24, 0.12), (196, 148, 255, 210), -58.0, -76.0, 44.0),
+            ((0.15, 0.15, 0.15), (236, 248, 255, 240), 75.0, -110.0, 62.0),
+        ):
+            sw = Entity(
+                parent=cb_root,
+                model="sphere",
+                scale=sw_sc,
+                color=color.rgba32(*sw_rgba),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._crystal_ball_swirls.append((sw, sx_spd, sy_spd, sz_spd))
         # Warm mystic lantern hanging inside the doorway arch
         self._box((bx, by + wall_h - 0.28, bz - tent_r + 0.35), (0.26, 0.34, 0.26), (255, 224, 134), emissive=True)
 
@@ -3059,26 +3138,48 @@ class WorldScene:
         # Glowing lanterns + hanging charm banners
         for lx_o in (-2.0, 2.0):
             self._box((vx + lx_o, vy + vh - 0.54, vz + vd * 0.5 - 0.22), (0.26, 0.32, 0.26), (255, 224, 96), emissive=True)
-        # Front trinket display table covered in deep plum velvet cloth, gleaming medallions, scarabs & charm pouches
+        # Front trinket display table covered in deep plum velvet cloth with necklaces, rings, medallions & charms!
         vt_z = vz + 1.55
         self._box((vx, vy + 0.84, vt_z), (3.8, 0.12, 1.04), wood_table)
         self._box((vx, vy + 0.92, vt_z), (3.4, 0.05, 0.86), deep_plum)
         self._box((vx - 1.55, vy + 0.42, vt_z), (0.16, 0.84, 0.84), timber)
         self._box((vx + 1.55, vy + 0.42, vt_z), (0.16, 0.84, 0.84), timber)
-        for ti, (tx_o, tcol) in enumerate((
-            (-1.25, bold_gold),
-            (-0.72, rich_amber),
-            (-0.18, (186, 42, 48)),
-            (0.36, (238, 194, 72)),
-            (0.90, (54, 152, 86)),
-            (1.38, dark_purple),
-        )):
-            self._box((vx + tx_o, vy + 1.02, vt_z + (0.12 if ti % 2 == 0 else -0.12)), (0.24, 0.14, 0.24), tcol)
-            self._box((vx + tx_o, vy + 1.12, vt_z + (0.12 if ti % 2 == 0 else -0.12)), (0.10, 0.08, 0.10), gold)
-        # Back display board hung with colorful talismans
+
+        # 1) Two slanted velvet necklace display stands with golden chains & jeweled pendants (left & right-center)
+        for nx_o, gem_c in ((-1.15, (42, 108, 218)), (0.35, (198, 42, 52))):
+            nx = vx + nx_o
+            self._box((nx, vy + 1.12, vt_z - 0.06), (0.48, 0.42, 0.07), (44, 18, 68), rot_x=-26.0)
+            # U-shaped golden chain draped over the slanted display board + diamond pendant
+            self._box((nx - 0.12, vy + 1.16, vt_z + 0.01), (0.04, 0.24, 0.03), bold_gold, rot_x=-26.0)
+            self._box((nx + 0.12, vy + 1.16, vt_z + 0.01), (0.04, 0.24, 0.03), bold_gold, rot_x=-26.0)
+            self._box((nx, vy + 1.04, vt_z + 0.06), (0.24, 0.04, 0.03), bold_gold, rot_x=-26.0)
+            self._box((nx, vy + 1.00, vt_z + 0.09), (0.12, 0.12, 0.05), gem_c, rot_x=-26.0, rot_z=45.0)
+
+        # 2) Flat velvet ring tray with 3 tiny gold & silver rings (center-left)
+        rx0 = vx - 0.42
+        self._box((rx0, vy + 0.96, vt_z + 0.08), (0.68, 0.04, 0.42), (38, 16, 58))
+        self._box((rx0, vy + 0.97, vt_z + 0.08), (0.72, 0.03, 0.46), gold)
+        for r_off, r_metal, r_gem in (
+            (-0.20, bold_gold, (226, 48, 56)),
+            (0.0,   (208, 218, 232), (56, 178, 118)),
+            (0.20,  bold_gold, (238, 168, 42)),
+        ):
+            # Hollow-looking miniature ring band standing slightly angled on the tray + tiny jewel crown
+            self._box((rx0 + r_off, vy + 1.02, vt_z + 0.08), (0.11, 0.03, 0.11), r_metal)
+            self._box((rx0 + r_off, vy + 1.04, vt_z + 0.08), (0.05, 0.035, 0.05), (38, 16, 58))
+            self._box((rx0 + r_off, vy + 1.05, vt_z + 0.13), (0.05, 0.05, 0.05), r_gem)
+
+        # 3) Flat bronze medallion, jade scarab amulet & coiled gold bracelet lying on the right side of the velvet cloth
+        self._box((vx + 1.02, vy + 0.96, vt_z + 0.12), (0.26, 0.03, 0.26), (196, 152, 64), rot_y=22.0)
+        self._box((vx + 1.02, vy + 0.98, vt_z + 0.12), (0.12, 0.03, 0.12), deep_plum, rot_y=22.0)
+        self._box((vx + 1.38, vy + 0.97, vt_z - 0.06), (0.20, 0.05, 0.26), (48, 164, 114), rot_y=-16.0)
+        self._box((vx + 1.38, vy + 0.96, vt_z + 0.22), (0.22, 0.04, 0.22), bold_gold)
+        self._box((vx + 1.38, vy + 0.97, vt_z + 0.22), (0.12, 0.045, 0.12), deep_plum)
+        # Back display board hung with flat hanging necklaces & medallions
         self._box((vx, vy + 1.48, vz - 1.45), (3.0, 1.45, 0.16), deep_plum)
         for bx_o, bcol in ((-1.0, bold_gold), (-0.35, rich_amber), (0.35, (186, 42, 48)), (1.0, bold_gold)):
-            self._box((vx + bx_o, vy + 1.56, vz - 1.34), (0.28, 0.34, 0.08), bcol)
+            self._box((vx + bx_o, vy + 1.66, vz - 1.35), (0.24, 0.04, 0.04), gold)
+            self._box((vx + bx_o, vy + 1.50, vz - 1.34), (0.18, 0.18, 0.06), bcol, rot_z=45.0)
 
         # 5b. Merchant Horses' Grazing Area (SE across the lane from Garrick & Toren: hitching rail & water trough)
         hx, hz = fx + 9.8, fz - 4.4
@@ -3262,20 +3363,38 @@ class WorldScene:
                 inner_f.scale_y = 0.36 * f2
                 inner_f.rotation_y = -time_s * 82.0
 
-        # 2b. Cull & animate Astral Realm swirling vortex portal in Mushroom Hollow
+        # 2b. Cull & animate Astral Realm purple-and-yellow phantom fog gate in Mushroom Hollow
         astral_near = ((ASTRAL_PORTAL_CENTER[0] - px) ** 2 + (ASTRAL_PORTAL_CENTER[1] - pz) ** 2) <= prop_r2
         _set_enabled(self._astral_portal_root, astral_near)
-        if astral_near and len(self._astral_vortex_rings) >= 4:
-            v_outer, v_mid, v_inner, v_core = self._astral_vortex_rings
-            v_outer.rotation_y = time_s * 24.0
-            v_mid.rotation = (0.0, time_s * 24.0, time_s * 110.0)
-            v_inner.rotation = (0.0, time_s * 24.0, -time_s * 165.0)
-            pulse = 0.90 + 0.14 * math.sin(time_s * 4.5)
-            v_core.scale = (0.68 * pulse, 0.68 * pulse, 0.34)
+        if astral_near and len(self._astral_fog_sheets) >= 3:
+            fg_front, fg_back, fg_cross = self._astral_fog_sheets
+            # Exaggerated counter-shifting & swirling UV drift across the three phantom fog veils
+            fg_front.texture_offset = (
+                (time_s * 0.24 + 0.14 * math.sin(time_s * 1.45)) % 1.0,
+                (time_s * 0.19 + 0.11 * math.cos(time_s * 1.15)) % 1.0,
+            )
+            fg_back.texture_offset = (
+                (-time_s * 0.29 + 0.16 * math.cos(time_s * 1.75)) % 1.0,
+                (-time_s * 0.17 + 0.12 * math.sin(time_s * 1.35)) % 1.0,
+            )
+            fg_cross.texture_offset = (
+                (time_s * 0.21 - 0.15 * math.sin(time_s * 1.60)) % 1.0,
+                (-time_s * 0.23 + 0.13 * math.cos(time_s * 1.25)) % 1.0,
+            )
+            # Subtle ethereal breathing sway on the fog gate sheets
+            sway_w = 1.0 + 0.04 * math.sin(time_s * 2.1)
+            sway_h = 1.0 + 0.03 * math.cos(time_s * 1.7)
+            fg_front.scale = (2.32 * sway_w, 3.16 * sway_h, 1.0)
+            fg_back.scale = (2.20 / sway_w, 3.04 * sway_h, 1.0)
             for mote, base_ang, rad in self._astral_vortex_motes:
-                a = base_ang + time_s * 2.2
-                mote.position = (math.cos(a) * rad, math.sin(a) * rad * 1.12, math.sin(a * 2.0) * 0.25)
-                mote.rotation = (time_s * 180.0, time_s * 140.0, 0.0)
+                a = base_ang + time_s * 1.65
+                mote.position = (math.cos(a) * rad, math.sin(a) * rad * 1.22, math.sin(a * 2.0) * 0.35)
+                mote.rotation = (time_s * 140.0, time_s * 110.0, 0.0)
+
+        # 2c. Animate swirling mist ribbons inside Madame Sybil's Crystal Ball
+        if self._crystal_ball_swirls:
+            for sw, rx_s, ry_s, rz_s in self._crystal_ball_swirls:
+                sw.rotation = (time_s * rx_s, time_s * ry_s, time_s * rz_s)
 
         # 3. Sync visible Ore Deposits only (culled at 10Hz above!)
         strike_dep = (

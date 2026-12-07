@@ -65,6 +65,9 @@ class CombatEvent:
 class CombatController:
     """Tracks player health, equipped weapon, active swing timing, magic projectiles, and monster combat ticks."""
 
+    DEFAULT_REGEN_INTERVAL_S: float = 3.5
+    CAMPFIRE_REGEN_INTERVAL_S: float = 1.6
+
     def __init__(
         self,
         weapon: Weapon | None = None,
@@ -404,6 +407,7 @@ class CombatController:
         currency: Currency | None = None,
         biome_id: str | None = None,
         player_effects=None,
+        resting_near_campfire: bool = False,
     ) -> list[CombatEvent]:
         """Tick weapon timers, monster AI, ranged MagicProjectiles, incoming damage, and passive regen."""
         if self.is_ko:
@@ -454,6 +458,17 @@ class CombatController:
                 dz_p = m.z - pz
                 if (dx_p * dx_p + dz_p * dz_p) > active_r2:
                     continue
+            if m.alive and m.evaluate_combat_flee(px, pz, monsters=monsters, player_alive=(self.hp > 0)):
+                events.append(
+                    CombatEvent(
+                        kind="flee",
+                        x=m.x,
+                        y=m.y + 1.6,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"{m.name} flees from combat.",
+                    )
+                )
             dmg_in = m.update_ai(dt, px, pz, world, player_alive=(self.hp > 0))
             if m.alive and hasattr(m, "sense_activity"):
                 m.sense_activity(dt, px, pz, monsters)
@@ -837,8 +852,9 @@ class CombatController:
             )
 
         if not any_engaged and self.hp < self.max_hp:
+            regen_interval = self.CAMPFIRE_REGEN_INTERVAL_S if resting_near_campfire else self.DEFAULT_REGEN_INTERVAL_S
             self.out_of_combat_timer += dt
-            if self.out_of_combat_timer >= 3.5:
+            if self.out_of_combat_timer >= regen_interval:
                 self.out_of_combat_timer = 0.0
                 self.hp = min(self.max_hp, self.hp + 1)
 

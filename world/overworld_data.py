@@ -1298,6 +1298,16 @@ class WorldData:
 
         return True, "Camp pitched!", center_y
 
+    def is_near_campfire(self, x: float, z: float, radius: float = 4.0) -> bool:
+        """True if `(x, z)` is within `radius` units of any lit overworld or player-pitched campfire."""
+        r2 = float(radius) * float(radius)
+        for fx, _fy, fz in self.campfires:
+            dx = x - fx
+            dz = z - fz
+            if dx * dx + dz * dz <= r2:
+                return True
+        return False
+
     def find_nearby_overworld_npc(self, px: float, pz: float, radius: float = 3.8):
         """Return the closest stationary overworld Townsfolk/Merchant NPC within `radius`, or None."""
         best = None
