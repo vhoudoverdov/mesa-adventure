@@ -64,17 +64,12 @@ def format_chat_message(msg: ChatMessage) -> str:
     return f"[{msg.biome}] {msg.sender}: {msg.text}"
 
 
-def wrap_chat_messages(
+def wrap_all_chat_messages(
     messages: list[ChatMessage],
     max_chars: int,
-    max_lines: int,
 ) -> list[tuple[str, tuple[int, int, int]]]:
-    """Word-wrap chronological ChatMessages into up to `max_lines` most recent visual lines.
-
-    Continuation lines are indented by two spaces so multi-line messages stay easy to scan.
-    """
+    """Word-wrap all chronological ChatMessages into visual lines without truncating."""
     width = max(16, int(max_chars))
-    limit = max(1, int(max_lines))
     wrapped: list[tuple[str, tuple[int, int, int]]] = []
     for m in messages:
         full = format_chat_message(m)
@@ -87,7 +82,38 @@ def wrap_chat_messages(
         ) or [full]
         for ln in parts:
             wrapped.append((ln, m.rgb))
-    return wrapped[-limit:]
+    return wrapped
+
+
+def slice_chat_window(
+    wrapped_lines: list[tuple[str, tuple[int, int, int]]],
+    visible_lines: int,
+    scroll_from_bottom: int = 0,
+) -> tuple[list[tuple[str, tuple[int, int, int]]], int, int]:
+    """Return `(window_lines, clamped_scroll_from_bottom, max_scroll)` for a scrollable chat view.
+
+    `scroll_from_bottom == 0` stays pinned to the newest messages at the bottom; larger values
+    scroll upward into older chat history.
+    """
+    vis = max(1, int(visible_lines))
+    max_scroll = max(0, len(wrapped_lines) - vis)
+    clamped = max(0, min(max_scroll, int(scroll_from_bottom)))
+    end = len(wrapped_lines) - clamped
+    start = max(0, end - vis)
+    return wrapped_lines[start:end], clamped, max_scroll
+
+
+def wrap_chat_messages(
+    messages: list[ChatMessage],
+    max_chars: int,
+    max_lines: int,
+) -> list[tuple[str, tuple[int, int, int]]]:
+    """Word-wrap chronological ChatMessages into up to `max_lines` most recent visual lines.
+
+    Continuation lines are indented by two spaces so multi-line messages stay easy to scan.
+    """
+    limit = max(1, int(max_lines))
+    return wrap_all_chat_messages(messages, max_chars=max_chars)[-limit:]
 
 
 NATURAL_SKIN_TONES: tuple[tuple[int, int, int], ...] = (
@@ -864,16 +890,20 @@ class MMOSimulator:
             )
         )
 
-    def recent_messages(self, tab: str = "all", limit: int = 6) -> list[ChatMessage]:
-        """Return up to `limit` most recent chat entries filtered by tab ('all' | 'dialogue' | 'combat')."""
+    def all_messages(self, tab: str = "all") -> list[ChatMessage]:
+        """Return all stored chat entries filtered by tab ('all' | 'dialogue' | 'combat')."""
         if tab == "combat":
-            return [m for m in self.chat_log if m.channel == "combat"][-limit:]
+            return [m for m in self.chat_log if m.channel == "combat"]
         if tab == "dialogue":
             return [
                 m for m in self.chat_log
                 if m.channel == "dialogue" or (m.channel == "general" and not m.is_system)
-            ][-limit:]
-        return self.chat_log[-limit:]
+            ]
+        return list(self.chat_log)
+
+    def recent_messages(self, tab: str = "all", limit: int = 6) -> list[ChatMessage]:
+        """Return up to `limit` most recent chat entries filtered by tab ('all' | 'dialogue' | 'combat')."""
+        return self.all_messages(tab=tab)[-limit:]
 
     def _say(self, sp: SimulatedPlayer, text: str, duration: float = 4.6, to_log: bool = True) -> None:
         sp.speech_text = text

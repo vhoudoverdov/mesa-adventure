@@ -102,7 +102,7 @@ def _render_tomb_grid_blocks(
     bin_base: int,
     show_labels: bool = False,
     facing_deg: float = 0.0,
-    has_compass: bool = False,
+    has_compass: bool = True,
 ) -> tuple[list[Entity], Entity | None]:
     """Render ONLY explored (visited) tomb rooms as a clean block-based grid with doorway connectors.
 
@@ -419,10 +419,10 @@ class TombBlockMiniMap(_DraggableCornerPanel):
         self._player_arrow: Entity | None = None
         self._last_facing_deg: float = 0.0
         self._last_hdg_str: str = ""
-        self._has_compass: bool = False
+        self._has_compass: bool = True
 
-        # Compact Compass Rose in top-right corner of the minimap panel (hidden until Tomb Compass is obtained!)
-        self._compass_root = Entity(parent=self.root, enabled=False)
+        # Compact Compass Rose in top-right corner of the minimap panel (always active inside tombs!)
+        self._compass_root = Entity(parent=self.root, enabled=True)
         cx_c, cy_c = -0.515, -0.155
         _ui_layer(
             Entity(

@@ -21,6 +21,12 @@ class Monster(ABC):
     can_cast_magic: bool = False
     never_engages: bool = False
     native_biomes: tuple[str, ...] = ()
+    # Generalized combat-flee criteria (opt-in per monster species or via overriding `should_flee_combat`):
+    # - `flee_hp_ratio`: if set (e.g. 0.25), flee when `hp / max_hp <= flee_hp_ratio` while player is in sight.
+    # - `flee_when_alone`: if True, flee when no other living combat allies remain within sight range.
+    flee_hp_ratio: float | None = None
+    flee_when_alone: bool = False
+    flee_speed_multiplier: float = 1.15
 
     def __init__(
         self,
@@ -55,6 +61,7 @@ class Monster(ABC):
         self.attack_cooldown_timer: float = 0.0
         self.attack_swing_timer: float = 0.0
         self.flee_timer: float = 0.0
+        self.is_fleeing_combat: bool = False
         self._flee_from_x: float = 0.0
         self._flee_from_z: float = 0.0
         self.death_timer: float = 0.0
@@ -214,6 +221,71 @@ class Monster(ABC):
             return
         self.fervor_timer = max(self.fervor_timer, float(duration))
         self.flee_timer = 0.0
+        self.is_fleeing_combat = False
+
+    def has_living_combat_allies(
+        self,
+        monsters: list[Monster] | tuple[Monster, ...] | None,
+        radius: float | None = None,
+    ) -> bool:
+        """True if at least one other alive, combat-capable monster is within `radius` (defaults to `sight_range`)."""
+        if not monsters:
+            return False
+        r = float(self.sight_range if radius is None else radius)
+        r2 = r * r
+        for m in monsters:
+            if m is self or not m.alive or m.removed or m.never_engages or not m.is_spell_targetable:
+                continue
+            dx = m.x - self.x
+            dz = m.z - self.z
+            if dx * dx + dz * dz <= r2:
+                return True
+        return False
+
+    def should_flee_combat(
+        self,
+        px: float,
+        pz: float,
+        monsters: list[Monster] | tuple[Monster, ...] | None = None,
+        player_alive: bool = True,
+    ) -> bool:
+        """General overridable criterion for whether this monster should flee from combat.
+
+        Supports declarative `flee_hp_ratio` and `flee_when_alone` attributes on any Monster
+        subclass, and automatically respects `Adept's Fervor` courage immunity.
+        """
+        if not self.alive or not player_alive or self.never_engages or self.is_fervor_inspired:
+            return False
+        if self.flee_hp_ratio is None and not self.flee_when_alone:
+            return False
+        if math.hypot(px - self.x, pz - self.z) > self.sight_range:
+            return False
+        if self.flee_hp_ratio is not None and (self.hp / max(1, self.max_hp)) <= float(self.flee_hp_ratio):
+            return True
+        if self.flee_when_alone and not self.has_living_combat_allies(monsters):
+            return True
+        return False
+
+    def evaluate_combat_flee(
+        self,
+        px: float,
+        pz: float,
+        monsters: list[Monster] | tuple[Monster, ...] | None = None,
+        player_alive: bool = True,
+    ) -> bool:
+        """Update combat-flee state from `should_flee_combat`; returns True only when newly fleeing."""
+        if self.should_flee_combat(px, pz, monsters=monsters, player_alive=player_alive):
+            self.engaged = False
+            self._flee_from_x = px
+            self._flee_from_z = pz
+            self.flee_timer = max(self.flee_timer, 1.5)
+            if not self.is_fleeing_combat:
+                self.is_fleeing_combat = True
+                return True
+            return False
+        if self.flee_timer <= 0.0:
+            self.is_fleeing_combat = False
+        return False
 
     def apply_heal(self, amount: int, fx_duration: float = 1.6) -> int:
         """Restore HP (up to `max_hp`) and activate blue cast-time restoration bars."""
@@ -385,6 +457,8 @@ class Monster(ABC):
 
         if self.never_engages:
             self.engaged = False
+        elif self.is_fleeing_combat and self.flee_timer > 0.0:
+            self.engaged = False
         elif player_alive and self.temperament == "aggressive" and dist_p <= self.sight_range:
             self.engaged = True
         elif not player_alive or dist_p > self.leash_range or dist_home > self.leash_range * 1.4:
@@ -402,7 +476,7 @@ class Monster(ABC):
                 fx, fz, fdist = 1.0, 0.0, 1.0
             wish_x = fx / fdist
             wish_z = fz / fdist
-            target_speed = self.move_speed * 1.15
+            target_speed = self.move_speed * self.flee_speed_multiplier
             self.facing_deg = math.degrees(math.atan2(wish_x, wish_z))
         elif self.engaged and player_alive:
             if dist_p > 1e-4:

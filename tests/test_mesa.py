@@ -417,55 +417,65 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(sword.can_hit(0.0, 0.0, 0.0, 0.0, -2.2))     # behind explorer
         self.assertFalse(sword.can_hit(0.0, 0.0, 0.0, 0.0, 8.0))      # out of reach
 
-        # Passive Skeleton ignores player standing nearby until provoked
-        passive_sk = spawn_monster("skeleton", "test_passive", 12.0, -4.0, temperament="passive", seed=1)
-        self.assertIsInstance(passive_sk, Monster)
-        self.assertIsInstance(passive_sk, Skeleton)
-        self.assertEqual(passive_sk.max_hp, 5)
-        self.assertEqual(passive_sk.hp, 5)
+        # Passive monster (Bear) ignores player standing nearby until provoked
+        passive_z = spawn_monster("bear", "test_passive", 12.0, -4.0, temperament="passive", seed=1)
+        self.assertIsInstance(passive_z, Monster)
+        self.assertEqual(passive_z.temperament, "passive")
 
-        dmg_from_passive = passive_sk.update_ai(0.05, 12.0, -5.0, self.world)
-        self.assertFalse(passive_sk.engaged)
+        dmg_from_passive = passive_z.update_ai(0.05, 12.0, -5.0, self.world)
+        self.assertFalse(passive_z.engaged)
         self.assertEqual(dmg_from_passive, 0)
 
-        # Aggressive Skeleton engages immediately when player enters sight range
-        aggro_sk = spawn_monster("skeleton", "test_aggro", 12.0, -4.0, temperament="aggressive", seed=2)
-        aggro_sk.update_ai(0.05, 12.0, -8.0, self.world)
-        self.assertTrue(aggro_sk.engaged)
+        # Skeletons and Skeleton Mages are ALWAYS aggressive even if spawned with temperament="passive"
+        sk_always = spawn_monster("skeleton", "test_sk_always", 12.0, -4.0, temperament="passive", seed=1)
+        mg_always = spawn_monster("mage", "test_mg_always", 12.0, -4.0, temperament="passive", seed=2)
+        self.assertIsInstance(sk_always, Skeleton)
+        self.assertEqual(sk_always.max_hp, 5)
+        self.assertEqual(sk_always.hp, 5)
+        self.assertEqual(sk_always.temperament, "aggressive")
+        self.assertEqual(mg_always.temperament, "aggressive")
+        sk_always.update_ai(0.05, 12.0, -8.0, self.world)
+        mg_always.update_ai(0.05, 12.0, -8.0, self.world)
+        self.assertTrue(sk_always.engaged)
+        self.assertTrue(mg_always.engaged)
 
-        # CombatController swings Short Sword, provokes passive Skeleton, and kills it when HP hits 0
+        # CombatController swings Short Sword, provokes passive Zombie, and kills it when HP hits 0
         combat = CombatController(weapon=sword)
         killed = False
-        for _ in range(10):
+        for _ in range(15):
             combat.cooldown_timer = 0.0
             evs = combat.try_attack(
-                passive_sk.x,
-                passive_sk.y,
-                passive_sk.z - 1.4,
+                passive_z.x,
+                passive_z.y,
+                passive_z.z - 1.4,
                 0.0,
-                [passive_sk],
+                [passive_z],
                 rng=rng,
             )
             self.assertTrue(any(e.kind in ("hit", "kill") for e in evs))
-            self.assertTrue(passive_sk.engaged)
+            self.assertTrue(passive_z.engaged)
             if any(e.kind == "kill" for e in evs):
                 killed = True
                 break
         self.assertTrue(killed)
-        self.assertFalse(passive_sk.alive)
-        self.assertEqual(passive_sk.hp, 0)
+        self.assertFalse(passive_z.alive)
+        self.assertEqual(passive_z.hp, 0)
         self.assertEqual(combat.total_defeated, 1)
 
         # Death topple timer cleanly marks defeated monster as removed
         for _ in range(30):
-            passive_sk.update_ai(0.05, 0.0, 0.0, self.world)
-        self.assertTrue(passive_sk.removed)
+            passive_z.update_ai(0.05, 0.0, 0.0, self.world)
+        self.assertTrue(passive_z.removed)
 
-        # Overworld & Tomb rooms contain Skeleton spawns (while Room 0 stays safe)
+        # Overworld & Tomb rooms contain Skeleton spawns (while Room 0 stays safe); all Skeletons & Mages are aggressive
         self.assertGreaterEqual(len(self.world.monsters), 2)
         dungeon = TombDungeon.generate(num_rooms=25, seed=42)
         self.assertEqual(len(dungeon.get_room(0).monsters), 0)
         self.assertGreaterEqual(sum(len(r.monsters) for r in dungeon.rooms), 15)
+        for r in dungeon.rooms:
+            for m in r.monsters:
+                if m.species_id in ("skeleton", "mage"):
+                    self.assertEqual(m.temperament, "aggressive")
 
         # Final Sun Sanctum room has a breakable 1-HP Metal Loot Chest + Return Portal to Room 0!
         sanctum = next(r for r in dungeon.rooms if r.archetype == "sun_sanctum")
@@ -681,9 +691,9 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(cycle_overworld_map_mode("full"), "minimap")
         self.assertEqual(cycle_overworld_map_mode("minimap"), "off")
 
-        # Dungeon Compass Chests are removed (future NPC purchase item; compasses exist on World Map only)
+        # Tomb Compass is always active as a persistent HUD feature (never dropped from chests)
         d1 = TombDungeon.generate(num_rooms=25, seed=42)
-        self.assertFalse(d1.has_compass)
+        self.assertTrue(d1.has_compass)
         self.assertIsNone(d1.compass_room_id)
         compass_chests = [
             m for rm in d1.rooms for m in rm.monsters
@@ -691,9 +701,9 @@ class TestMesaUrsinaCore(unittest.TestCase):
         ]
         self.assertEqual(len(compass_chests), 0)
 
-        # Regenerating the Tomb starts without any dungeon compass
+        # Regenerating the Tomb keeps the persistent dungeon compass active without spawning chests
         d2 = TombDungeon.generate(num_rooms=25, seed=99)
-        self.assertFalse(d2.has_compass)
+        self.assertTrue(d2.has_compass)
         self.assertIsNone(d2.compass_room_id)
 
     def test_taiga_biome_and_passive_bears(self) -> None:
@@ -803,7 +813,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(caverns.display_name, "Echoing Caverns")
         self.assertEqual(len(caverns.all_deposits), 0)
         self.assertIsNone(caverns.compass_room_id)
-        self.assertFalse(caverns.has_compass)
+        self.assertTrue(caverns.has_compass)
         # Distinct cavern palette from the warm sandstone Sunken Sun Tomb
         self.assertNotEqual(caverns.get_room(0).palette, sun_tomb.get_room(0).palette)
 
@@ -1023,7 +1033,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 d = TombDungeon.generate(num_rooms=25, seed=seed, theme=theme)
                 self.assertEqual(len(d.rooms), 25)
                 self.assertEqual(d.display_name, expected_name)
-                self.assertFalse(d.has_compass)
+                self.assertTrue(d.has_compass)
                 self.assertIsNone(d.compass_room_id)
 
                 compass_chests = [
@@ -1511,7 +1521,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(keep.theme, "shattered_keep")
         self.assertEqual(keep.display_name, "Shattered Keep")
         self.assertIsNone(keep.compass_room_id)
-        self.assertFalse(keep.has_compass)
+        self.assertTrue(keep.has_compass)
         self.assertEqual(len(keep.all_deposits), 0)
 
         species_inside = {m.species_id for rm in keep.rooms for m in rm.monsters}
@@ -1550,7 +1560,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(grotto.theme, "smugglers_grotto")
         self.assertEqual(grotto.display_name, "Smuggler's Grotto")
         self.assertIsNone(grotto.compass_room_id)
-        self.assertFalse(grotto.has_compass)
+        self.assertTrue(grotto.has_compass)
         self.assertEqual(len(grotto.all_deposits), 0)
 
         species_inside = {m.species_id for rm in grotto.rooms for m in rm.monsters}
@@ -1587,7 +1597,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(astral.theme, "astral_realm")
         self.assertEqual(astral.display_name, "Astral Realm")
         self.assertIsNone(astral.compass_room_id)
-        self.assertFalse(astral.has_compass)
+        self.assertTrue(astral.has_compass)
         self.assertEqual(len(astral.all_deposits), 0)
 
         astral_roster = ("overseer", "tesseract", "ozone", "ink_blot", "quicksilver", "cosmic_tear")
@@ -4102,7 +4112,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 110)
+        self.assertEqual(len(wiki_data["items"]), 111)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 80)
         for it in armor_wiki:
@@ -4504,6 +4514,237 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 _check_node(st, mod_env)
 
         self.assertEqual(errors, [], "Undefined names found:\n" + "\n".join(errors[:20]))
+
+    def test_consumables_healing_potion_stacking_and_mireille(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.items import ConsumableItem, HealingPotionItem, ITEM_CATALOG, ItemRarity, make_inventory_item
+        from core.currency import COPPER_PER_SILVER, Currency
+        from core.inventory import MAX_STACK_SIZE, default_starter_inventory
+        from ui.merchant_shop_ui import get_merchant_stock, purchase_merchant_item, sell_item_to_merchant
+
+        # 1. Taxonomy: Item > Consumable > Healing Potion (Common, 50c, +20 HP, stackable up to 99)
+        pot = ITEM_CATALOG["healing_potion"]
+        self.assertIsInstance(pot, ConsumableItem)
+        self.assertIsInstance(pot, HealingPotionItem)
+        self.assertEqual(pot.taxonomy_path, "Item > Consumable > Healing Potion")
+        self.assertEqual(pot.rarity, ItemRarity.COMMON)
+        self.assertEqual(pot.value_copper, 50)
+        self.assertEqual(pot.heal_hp, 20)
+        self.assertTrue(pot.stackable)
+        self.assertEqual(MAX_STACK_SIZE, 99)
+
+        # 2. Never equippable; stacks up to 99 per slot and overflows cleanly into a second slot
+        inv = default_starter_inventory()
+        s1 = inv.add_item(make_inventory_item("healing_potion", quantity=95))
+        self.assertIsNotNone(s1)
+        ok_eq, _ = inv.equip_slot(s1)
+        self.assertFalse(ok_eq)
+        self.assertFalse(inv.get_slot(s1).equipped)
+        inv.add_item(make_inventory_item("healing_potion", quantity=10))
+        pot_slots = [inv.get_slot(i) for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "healing_potion"]
+        self.assertEqual(sorted(p.quantity for p in pot_slots), [6, 99])
+
+        # 3. Consuming decrements stack by 1 and removes slot when depleted
+        s_small = next(i for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "healing_potion" and it.quantity == 6)
+        ok_c, _, consumed = inv.consume_slot(s_small)
+        self.assertTrue(ok_c)
+        self.assertEqual(consumed.item_id, "healing_potion")
+        self.assertEqual(inv.get_slot(s_small).quantity, 5)
+        for _ in range(5):
+            ok_c, _, _ = inv.consume_slot(s_small)
+            self.assertTrue(ok_c)
+        self.assertIsNone(inv.get_slot(s_small))
+
+        # 4. Mireille sells Healing Potions at 50c; selling 1 from a stack decrements by 1
+        by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        mireille = by_id["merchant_mireille"]
+        self.assertEqual(mireille.shop_id, "faire_apothecary")
+        self.assertEqual(mireille.purse.total_copper, 80 * COPPER_PER_SILVER)
+        stock = get_merchant_stock("faire_apothecary")
+        self.assertIn("healing_potion", {it.item_id for it in stock})
+
+        p_inv = default_starter_inventory()
+        p_cur = Currency(total_copper=200)
+        m_purse = Currency(total_copper=mireille.purse.total_copper)
+        hp_stock = next(it for it in stock if it.item_id == "healing_potion")
+        for _ in range(3):
+            ok_b, _ = purchase_merchant_item(hp_stock, p_inv, p_cur, merchant_purse=m_purse)
+            self.assertTrue(ok_b)
+        self.assertEqual(p_cur.total_copper, 50)
+        pot_idx = next(i for i in range(p_inv.capacity) if (it := p_inv.get_slot(i)) is not None and it.item_id == "healing_potion")
+        self.assertEqual(p_inv.get_slot(pot_idx).quantity, 3)
+
+        ok_s, _, sold = sell_item_to_merchant(pot_idx, p_inv, p_cur, m_purse, merchant_name="Mireille")
+        self.assertTrue(ok_s)
+        self.assertEqual(sold.item_id, "healing_potion")
+        self.assertEqual(p_inv.get_slot(pot_idx).quantity, 2)
+        self.assertEqual(p_cur.total_copper, 100)
+
+        # 5. Wiki exports Healing Potion with 3D model
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_wid = {it["id"]: it for it in wiki_data["items"]}
+        self.assertIn("healing_potion", by_wid)
+        self.assertEqual(by_wid["healing_potion"]["category"], "consumable")
+        self.assertGreaterEqual(by_wid["healing_potion"]["part_count"], 5)
+
+    def test_scrollable_chat_window_slicing_and_history(self):
+        from assets.npcs.mmo_sim import (
+            MMOSimulator,
+            slice_chat_window,
+            wrap_all_chat_messages,
+        )
+
+        sim = MMOSimulator(self.world, seed=11)
+        # Clear any initial greeting so message ordering is deterministic
+        sim.chat_log.clear()
+        for i in range(1, 31):
+            sim.push_dialogue(f"Hero{i}", "General", f"Message number {i}", rgb=(220, 220, 220))
+
+        # 1. all_messages returns full filtered history (not truncated to 8)
+        all_msgs = sim.all_messages("all")
+        self.assertEqual(len(all_msgs), 30)
+        self.assertEqual(all_msgs[0].text, "Message number 1")
+        self.assertEqual(all_msgs[-1].text, "Message number 30")
+
+        # 2. Compact mode (7 visible lines): scroll_from_bottom=0 pins to latest 7
+        wrapped_compact = wrap_all_chat_messages(all_msgs, max_chars=72)
+        self.assertEqual(len(wrapped_compact), 30)
+        vis_bottom, clamped_0, max_sc_c = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=0)
+        self.assertEqual(clamped_0, 0)
+        self.assertEqual(max_sc_c, 23)
+        self.assertEqual(len(vis_bottom), 7)
+        self.assertIn("Message number 24", vis_bottom[0][0])
+        self.assertIn("Message number 30", vis_bottom[-1][0])
+
+        # Scrolling up by 5 lines shifts window 5 lines earlier
+        vis_mid, clamped_5, _ = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=5)
+        self.assertEqual(clamped_5, 5)
+        self.assertIn("Message number 19", vis_mid[0][0])
+        self.assertIn("Message number 25", vis_mid[-1][0])
+
+        # Scrolling past the top clamps cleanly to max_scroll and shows oldest lines
+        vis_top, clamped_top, _ = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=999)
+        self.assertEqual(clamped_top, 23)
+        self.assertIn("Message number 1", vis_top[0][0])
+        self.assertIn("Message number 7", vis_top[-1][0])
+
+        # Scrolling below 0 clamps cleanly to 0
+        _, clamped_neg, _ = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=-10)
+        self.assertEqual(clamped_neg, 0)
+
+        # 3. Expanded mode (20 visible lines): max_scroll = 10
+        wrapped_exp = wrap_all_chat_messages(all_msgs, max_chars=108)
+        vis_exp_bot, _, max_sc_e = slice_chat_window(wrapped_exp, visible_lines=20, scroll_from_bottom=0)
+        self.assertEqual(max_sc_e, 10)
+        self.assertEqual(len(vis_exp_bot), 20)
+        self.assertIn("Message number 11", vis_exp_bot[0][0])
+        self.assertIn("Message number 30", vis_exp_bot[-1][0])
+
+        vis_exp_top, clamped_e_top, _ = slice_chat_window(wrapped_exp, visible_lines=20, scroll_from_bottom=10)
+        self.assertEqual(clamped_e_top, 10)
+        self.assertIn("Message number 1", vis_exp_top[0][0])
+        self.assertIn("Message number 20", vis_exp_top[-1][0])
+
+    def test_forestman_bribe_refusal_rallies_nearby_allies(self):
+        from assets.combat import CombatController
+        from assets.monsters.forestman import Forestman
+        from core.emergence import evaluate_monster_reactions
+
+        # Place two Forestmen across the Hollow Tree clearing (~18u apart) and a third far away (~38u)
+        fm1 = Forestman("fm_1", 0.0, 0.0, seed=1)
+        fm2 = Forestman("fm_2", 18.0, 0.0, seed=2)
+        fm3 = Forestman("fm_3", -38.0, 0.0, seed=3)
+        monsters = [fm1, fm2, fm3]
+
+        # Player stands 4u west of fm1 (so 22u from fm2) and refuses the bribe -> fm1 engages
+        fm1.engaged = True
+        rallied = evaluate_monster_reactions(
+            trigger="engaged_in_combat",
+            subject=fm1,
+            monsters=monsters,
+            biome_id="dark_forest",
+        )
+        rallied_ids = {r.id for r, _ in rallied}
+        self.assertIn("fm_2", rallied_ids)
+        self.assertNotIn("fm_3", rallied_ids)
+        self.assertTrue(fm2.engaged)
+        self.assertFalse(fm3.engaged)
+
+        # Verify both fm1 and rallied fm2 remain engaged through CombatController.update() ticks
+        combat = CombatController()
+        fm1.x, fm1.z = 0.0, 0.0
+        fm2.x, fm2.z = 18.0, 0.0
+        fm2.engaged = False  # Let CombatController's engaged_in_combat loop rally fm2 automatically too!
+        evs = combat.update(0.05, -4.0, 0.0, 0.0, monsters, self.world, biome_id="dark_forest")
+        self.assertTrue(fm1.engaged)
+        self.assertTrue(fm2.engaged)
+        self.assertFalse(fm3.engaged)
+        self.assertTrue(any(ev.kind == "alert" for ev in evs))
+
+    def test_generalized_monster_flee_from_combat(self):
+        from assets.combat import CombatController
+        from assets.monsters import Goblin, Hierophant
+
+        combat = CombatController()
+        # 1. Hierophant uses `flee_when_alone = True` and emits "<Name> flees from combat." once when alone
+        hie = Hierophant("hie_flee_1", 0.0, 0.0, seed=1)
+        self.assertTrue(hie.flee_when_alone)
+        evs1 = combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
+        flee_evs1 = [ev for ev in evs1 if ev.kind == "flee"]
+        self.assertEqual(len(flee_evs1), 1)
+        self.assertEqual(flee_evs1[0].message, "Hierophant flees from combat.")
+        self.assertTrue(hie.is_fleeing_combat)
+
+        # Subsequent ticks while already fleeing must NOT spam duplicate combat log messages
+        evs2 = combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
+        self.assertEqual([ev for ev in evs2 if ev.kind == "flee"], [])
+        for _ in range(10):
+            combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
+        self.assertLess(hie.x, -0.3)
+
+        # 2. Any other monster opting into `flee_hp_ratio` flees at low HP, logs "<Name> flees from combat.",
+        #    and Adept's Fervor cancels fleeing!
+        gob = Goblin("gob_coward", 12.0, -4.0, temperament="aggressive", seed=2)
+        gob.flee_hp_ratio = 0.35
+        gob.hp = max(1, int(gob.max_hp * 0.25))
+        evs_g = combat.update(0.05, 16.0, 0.0, -4.0, [gob], self.world)
+        flee_g = [ev for ev in evs_g if ev.kind == "flee"]
+        self.assertEqual(len(flee_g), 1)
+        self.assertEqual(flee_g[0].message, "Goblin flees from combat.")
+        self.assertTrue(gob.is_fleeing_combat)
+        self.assertFalse(gob.engaged)
+        for _ in range(10):
+            combat.update(0.05, 16.0, 0.0, -4.0, [gob], self.world)
+        self.assertLess(gob.x, 11.4)
+
+        # Inspiring with Adept's Fervor restores courage and stops fleeing
+        gob.apply_fervor(60.0)
+        self.assertFalse(gob.is_fleeing_combat)
+        self.assertFalse(gob.should_flee_combat(16.0, -4.0, monsters=[gob], player_alive=True))
+
+    def test_campfire_accelerated_health_regeneration(self):
+        from assets.combat import CombatController
+
+        # 1. WorldData.is_near_campfire detects proximity to any lit overworld campfire
+        self.assertGreater(len(self.world.campfires), 0)
+        fx, _fy, fz = self.world.campfires[0]
+        self.assertTrue(self.world.is_near_campfire(fx + 1.5, fz, radius=4.0))
+        self.assertFalse(self.world.is_near_campfire(fx + 12.0, fz + 12.0, radius=4.0))
+
+        # 2. Resting near a campfire regenerates HP faster than default out-of-combat regen
+        c_default = CombatController(max_hp=20)
+        c_camp = CombatController(max_hp=20)
+        c_default.hp = 10
+        c_camp.hp = 10
+        # Tick 3.3s (66 frames @ 0.05s): default (3.5s/HP) hasn't ticked yet; campfire (1.6s/HP) has healed +2 HP!
+        for _ in range(66):
+            c_default.update(0.05, 0.0, 0.0, 0.0, [], self.world, resting_near_campfire=False)
+            c_camp.update(0.05, fx + 1.5, 0.0, fz, [], self.world, resting_near_campfire=True)
+        self.assertEqual(c_default.hp, 10)
+        self.assertEqual(c_camp.hp, 12)
+        self.assertGreater(c_camp.hp, c_default.hp)
 
 
 if __name__ == "__main__":

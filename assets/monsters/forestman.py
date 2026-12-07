@@ -59,6 +59,10 @@ class Forestman(Humanoid):
         return 12.5
 
     @property
+    def leash_range(self) -> float:
+        return 28.0
+
+    @property
     def attack_range(self) -> float:
         return 2.30
 

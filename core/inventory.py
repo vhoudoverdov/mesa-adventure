@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 DEFAULT_BAG_SLOTS: int = 25  # 5x5 grid
+MAX_STACK_SIZE: int = 99     # max quantity per stackable inventory slot
 
 
 EQUIPPABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "trinket", "profession", "shield", "offhand"})
@@ -160,12 +161,34 @@ class InventoryBag:
         return False
 
     def add_item(self, item: InventoryItem) -> int | None:
-        """Place `item` in a matching stack (if stackable) or the first open slot; return slot index or None."""
+        """Place `item` in matching stack(s) up to `MAX_STACK_SIZE` (99) or open slot(s); return first slot index or None."""
         if item.stackable:
+            remaining = max(1, int(item.quantity))
+            first_slot: int | None = None
+            # 1. Top up existing matching stacks below MAX_STACK_SIZE
             for idx, existing in enumerate(self.slots):
-                if existing is not None and existing.item_id == item.item_id:
-                    existing.quantity += item.quantity
-                    return idx
+                if existing is not None and existing.item_id == item.item_id and existing.quantity < MAX_STACK_SIZE:
+                    space = MAX_STACK_SIZE - existing.quantity
+                    add_n = min(space, remaining)
+                    existing.quantity += add_n
+                    remaining -= add_n
+                    if first_slot is None:
+                        first_slot = idx
+                    if remaining <= 0:
+                        return first_slot
+            # 2. Spill any remaining quantity into empty slots (up to 99 per slot)
+            for idx, existing in enumerate(self.slots):
+                if existing is None:
+                    chunk = min(MAX_STACK_SIZE, remaining)
+                    placed = InventoryItem.from_dict(item.to_dict())
+                    placed.quantity = chunk
+                    self.slots[idx] = placed
+                    remaining -= chunk
+                    if first_slot is None:
+                        first_slot = idx
+                    if remaining <= 0:
+                        return first_slot
+            return first_slot
         for idx, existing in enumerate(self.slots):
             if existing is None:
                 self.slots[idx] = item
@@ -173,7 +196,7 @@ class InventoryBag:
         return None
 
     def move_or_swap(self, src_idx: int, dst_idx: int) -> bool:
-        """Move item from `src_idx` to `dst_idx`, swapping if `dst_idx` is occupied."""
+        """Move item from `src_idx` to `dst_idx`, merging matching stacks up to 99 or swapping."""
         if not (0 <= src_idx < self.capacity and 0 <= dst_idx < self.capacity):
             return False
         if src_idx == dst_idx:
@@ -183,9 +206,14 @@ class InventoryBag:
             return False
         dst_item = self.slots[dst_idx]
         if dst_item is not None and src_item.stackable and dst_item.item_id == src_item.item_id:
-            dst_item.quantity += src_item.quantity
-            self.slots[src_idx] = None
-            return True
+            if dst_item.quantity < MAX_STACK_SIZE:
+                space = MAX_STACK_SIZE - dst_item.quantity
+                moved = min(space, src_item.quantity)
+                dst_item.quantity += moved
+                src_item.quantity -= moved
+                if src_item.quantity <= 0:
+                    self.slots[src_idx] = None
+                return True
         self.slots[dst_idx], self.slots[src_idx] = src_item, dst_item
         return True
 
@@ -260,6 +288,21 @@ class Inventory:
         if item is not None:
             item.equipped = False
         return item
+
+    def consume_slot(self, slot_idx: int) -> tuple[bool, str, InventoryItem | None]:
+        """Consume 1 unit of a consumable item at `slot_idx`, removing the stack if depleted."""
+        item = self.get_slot(slot_idx)
+        if item is None:
+            return False, "No item in that slot.", None
+        if (item.category or "").strip().lower() != "consumable":
+            return False, f"{item.name} cannot be consumed.", None
+        consumed = InventoryItem.from_dict(item.to_dict())
+        consumed.quantity = 1
+        if item.quantity > 1:
+            item.quantity -= 1
+        else:
+            self.active_bag.remove(slot_idx)
+        return True, f"Consumed {consumed.name}.", consumed
 
     def get_equipped(self, category: str, subtype: str = "") -> InventoryItem | None:
         """Return the currently equipped item for `category` (and optional `subtype` or armor slot)."""

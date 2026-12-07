@@ -15,6 +15,7 @@ class Hierophant(Humanoid):
 
     native_biomes: tuple[str, ...] = ("dark_forest",)
     can_cast_magic: bool = True
+    flee_when_alone: bool = True
 
     def __init__(
         self,
@@ -112,7 +113,7 @@ class Hierophant(Humanoid):
         wish_x, wish_z = 0.0, 0.0
         target_speed = 0.0
 
-        if not self._has_allies:
+        if not self._has_allies or self.is_fleeing_combat:
             # No allies left to buff (spawned alone or all allies defeated): run away from the player!
             if player_alive and dist_p <= self.sight_range:
                 self._flee_from_x = px
@@ -126,7 +127,7 @@ class Hierophant(Humanoid):
                     fx, fz, fdist = 1.0, 0.0, 1.0
                 wish_x = fx / fdist
                 wish_z = fz / fdist
-                target_speed = self.move_speed * 1.15
+                target_speed = self.move_speed * self.flee_speed_multiplier
                 self.facing_deg = math.degrees(math.atan2(wish_x, wish_z))
         else:
             # Allies are present: stand back and cast buffs (backpedal if player gets too close)

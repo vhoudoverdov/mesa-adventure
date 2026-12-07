@@ -5,7 +5,28 @@ from assets.monsters.base import Undead
 
 
 class Skeleton(Undead):
-    """Rattling bony skeleton prowling ancient ruins and desert sands."""
+    """Always-aggressive rattling bony skeleton prowling ancient ruins and desert sands."""
+
+    def __init__(
+        self,
+        monster_id: str,
+        x: float,
+        z: float,
+        y: float = 0.0,
+        temperament: str = "aggressive",
+        facing_deg: float = 0.0,
+        seed: int = 0,
+    ) -> None:
+        # Skeletons are always aggressive regardless of caller argument
+        super().__init__(
+            monster_id=monster_id,
+            x=x,
+            z=z,
+            y=y,
+            temperament="aggressive",
+            facing_deg=facing_deg,
+            seed=seed,
+        )
 
     @property
     def species_id(self) -> str:

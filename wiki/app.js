@@ -721,6 +721,7 @@ function renderFamilyFilters() {
       ["armor", "Armor"],
       ["weapon", "Weapons"],
       ["trinket", "Trinkets"],
+      ["consumable", "Consumables"],
       ["profession", "Professions"],
     ];
     const counts = new Map();
@@ -1049,6 +1050,7 @@ function renderRoster() {
       ["armor", "Armor"],
       ["weapon", "Weapons"],
       ["trinket", "Trinkets"],
+      ["consumable", "Consumables"],
       ["profession", "Professions"],
     ];
     const counts = new Map();

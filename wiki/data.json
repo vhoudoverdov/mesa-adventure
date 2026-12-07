@@ -1,12 +1,12 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-07T17:22:30Z",
+  "generated_at": "2026-12-07T19:21:20Z",
   "summary": {
     "total_monsters": 48,
     "total_biomes": 13,
     "total_professions": 74,
     "total_spells": 23,
-    "total_items": 110,
+    "total_items": 111,
     "families": {
       "undead": 6,
       "humanoid": 10,
@@ -120514,6 +120514,307 @@
               0.9647,
               0.9725,
               0.9882,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "healing_potion",
+      "name": "Healing Potion",
+      "category": "consumable",
+      "category_label": "Consumable",
+      "subtype": "healing_potion",
+      "subtype_label": "Healing Potion",
+      "taxonomy_path": "Item > Consumable > Healing Potion",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 50,
+      "value_label": "50c",
+      "icon_key": "healing_potion",
+      "description": "Round ruby-red glass vial sealed with a brass stopper. Double-click in your inventory to immediately restore 20 HP.",
+      "stats": {
+        "Effect": "Restores 20 HP",
+        "Use": "Double-click to consume",
+        "Max Stack": "99"
+      },
+      "palette": [
+        {
+          "name": "Prairie Gold",
+          "enum": "PRAIRIE_GOLD",
+          "rgb": [
+            206,
+            166,
+            74
+          ]
+        },
+        {
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
+          "rgb": [
+            156,
+            126,
+            56
+          ]
+        },
+        {
+          "name": "Crimson Red",
+          "enum": "CRIMSON_RED",
+          "rgb": [
+            204,
+            34,
+            38
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            218,
+            232,
+            244
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.86,
+              0.86,
+              0.86
+            ],
+            "m": "sphere",
+            "c": [
+              0.8,
+              0.1333,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.86,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.34,
+              0.44
+            ],
+            "m": "sphere",
+            "c": [
+              0.8549,
+              0.9098,
+              0.9569,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.24,
+              0.68,
+              0.34
+            ],
+            "r": [
+              0.0,
+              0.0,
+              18.0
+            ],
+            "s": [
+              0.1,
+              0.24,
+              0.06
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.7765,
+              0.7765,
+              1.0
+            ],
+            "u": true
+          },
+          {
+            "p": [
+              0.0,
+              1.12,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.34,
+              0.28
+            ],
+            "m": "cube",
+            "c": [
+              0.6118,
+              0.4941,
+              0.2196,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.18,
+              1.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.09,
+              0.09,
+              0.06
+            ],
+            "m": "cube",
+            "c": [
+              0.8078,
+              0.651,
+              0.2902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.18,
+              1.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.09,
+              0.09,
+              0.06
+            ],
+            "m": "cube",
+            "c": [
+              0.8078,
+              0.651,
+              0.2902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.32,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.38,
+              0.12,
+              0.38
+            ],
+            "m": "cube",
+            "c": [
+              0.8078,
+              0.651,
+              0.2902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.44,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.26,
+              0.14,
+              0.26
+            ],
+            "m": "cube",
+            "c": [
+              0.6118,
+              0.4941,
+              0.2196,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.62,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.22,
+              0.22,
+              0.07
+            ],
+            "m": "cube",
+            "c": [
+              0.8078,
+              0.651,
+              0.2902,
               1.0
             ]
           }

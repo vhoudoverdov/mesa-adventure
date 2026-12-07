@@ -34,8 +34,8 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
             self.assertEqual(game.current_zone, "overworld")
 
-            # 2. Open and close Armor Vendor (paginated) & Trinket Vendor shops cleanly
-            for npc_id in ("merchant_toren", "merchant_vespera", "merchant_garrick"):
+            # 2. Open and close Armor, Trinket, Apothecary & Weapon Vendor shops cleanly
+            for npc_id in ("merchant_toren", "merchant_vespera", "merchant_mireille", "merchant_garrick"):
                 npc = next(n for n in game.world_data.overworld_npcs if n.npc_id == npc_id)
                 game._active_merchant = npc
                 game._open_active_merchant_shop()

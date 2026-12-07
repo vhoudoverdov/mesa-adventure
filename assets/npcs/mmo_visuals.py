@@ -11,7 +11,13 @@ from ursina import Entity, Text, Vec3, camera, color, destroy, mouse, scene, win
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.fishing_visuals import create_fish_entity
-from assets.npcs.mmo_sim import MMOSimulator, SimulatedPlayer, cycle_chat_mode, wrap_chat_messages
+from assets.npcs.mmo_sim import (
+    MMOSimulator,
+    SimulatedPlayer,
+    cycle_chat_mode,
+    slice_chat_window,
+    wrap_all_chat_messages,
+)
 from ui.padlock_widget import PadlockToggleButton
 
 
@@ -427,12 +433,12 @@ class MMOVisuals:
     _COMPACT_W: float = 0.82
     _COMPACT_H: float = 0.24
     _COMPACT_LINES: int = 7
-    _COMPACT_CHARS: int = 76
+    _COMPACT_CHARS: int = 72
 
     _EXPANDED_W: float = 1.24
     _EXPANDED_H: float = 0.66
     _EXPANDED_LINES: int = 20
-    _EXPANDED_CHARS: int = 112
+    _EXPANDED_CHARS: int = 108
 
     _MAX_VISUAL_LINES: int = 20
     _DEFAULT_POS: tuple[float, float] = (-0.465, -0.315)
@@ -453,6 +459,19 @@ class MMOVisuals:
         self._custom_pos_set: bool = False
         self._compact_pos: tuple[float, float] = self._DEFAULT_POS
         self._in_dungeon: bool = False
+        self._scroll_from_bottom: int = 0
+        self._max_scroll: int = 0
+        self._total_wrapped_lines: int = 0
+        self._dragging_scroll: bool = False
+        self._scroll_drag_offset_y: float = 0.0
+        self._prev_mouse_left: bool = False
+        self._sb_x: float = 0.0
+        self._sb_track_y: float = 0.0
+        self._sb_track_h: float = 0.12
+        self._sb_thumb_y: float = 0.0
+        self._sb_thumb_h: float = 0.06
+        self._sb_btn_h: float = 0.022
+        self._sb_w: float = 0.022
 
         self.wanderers = [WandererVisual(sp, self.world_root, self.ui_root) for sp in sim.players]
 
@@ -588,6 +607,76 @@ class MMOVisuals:
             )
             self.chat_lines.append(t)
 
+        # Vertical Scrollbar + Directional Up/Down Arrows (active in BOTH Compact & Expanded chat!)
+        self.scroll_up_bg = _ui_layer(
+            Entity(
+                parent=self.chat_root,
+                model="quad",
+                collider="box",
+                position=(0.0, 0.0),
+                scale=(self._sb_w, self._sb_btn_h),
+                color=color.rgba32(42, 54, 76, 235),
+                on_click=self._on_scroll_up_click,
+            ),
+            24,
+        )
+        self.scroll_up_txt = _ui_layer(
+            Text(
+                parent=self.chat_root,
+                text="^",
+                origin=(0, 0),
+                position=(0.0, 0.0),
+                scale=0.58,
+                color=color.rgb32(226, 238, 255),
+                use_tags=False,
+            ),
+            28,
+        )
+        self.scroll_track = _ui_layer(
+            Entity(
+                parent=self.chat_root,
+                model="quad",
+                position=(0.0, 0.0, -0.01),
+                scale=(self._sb_w * 0.86, 0.12),
+                color=color.rgba32(24, 32, 48, 224),
+            ),
+            22,
+        )
+        self.scroll_thumb = _ui_layer(
+            Entity(
+                parent=self.chat_root,
+                model="quad",
+                position=(0.0, 0.0, -0.02),
+                scale=(self._sb_w * 0.78, 0.06),
+                color=color.rgba32(118, 152, 206, 242),
+            ),
+            26,
+        )
+        self.scroll_down_bg = _ui_layer(
+            Entity(
+                parent=self.chat_root,
+                model="quad",
+                collider="box",
+                position=(0.0, 0.0),
+                scale=(self._sb_w, self._sb_btn_h),
+                color=color.rgba32(42, 54, 76, 235),
+                on_click=self._on_scroll_down_click,
+            ),
+            24,
+        )
+        self.scroll_down_txt = _ui_layer(
+            Text(
+                parent=self.chat_root,
+                text="v",
+                origin=(0, 0),
+                position=(0.0, 0.0),
+                scale=0.54,
+                color=color.rgb32(226, 238, 255),
+                use_tags=False,
+            ),
+            28,
+        )
+
         self._apply_chat_layout()
 
     @property
@@ -649,6 +738,28 @@ class MMOVisuals:
             else:
                 txt.enabled = False
 
+        # Position vertical scrollbar + directional Up/Down arrows on right edge of text area
+        self._sb_w = 0.024 if expanded else 0.020
+        self._sb_btn_h = 0.026 if expanded else 0.020
+        self._sb_x = hw - (0.020 if expanded else 0.017)
+        sb_top_edge = hh - (0.042 if expanded else 0.038)
+        sb_bot_edge = -hh + (0.016 if expanded else 0.012)
+        up_y = sb_top_edge - self._sb_btn_h * 0.5
+        dn_y = sb_bot_edge + self._sb_btn_h * 0.5
+        track_top = up_y - self._sb_btn_h * 0.5 - 0.004
+        track_bot = dn_y + self._sb_btn_h * 0.5 + 0.004
+        self._sb_track_h = max(0.030, track_top - track_bot)
+        self._sb_track_y = (track_top + track_bot) * 0.5
+
+        self.scroll_up_bg.position = (self._sb_x, up_y)
+        self.scroll_up_bg.scale = (self._sb_w, self._sb_btn_h)
+        self.scroll_up_txt.position = (self._sb_x, up_y - 0.001)
+        self.scroll_down_bg.position = (self._sb_x, dn_y)
+        self.scroll_down_bg.scale = (self._sb_w, self._sb_btn_h)
+        self.scroll_down_txt.position = (self._sb_x, dn_y + 0.001)
+        self.scroll_track.position = (self._sb_x, self._sb_track_y, -0.01)
+        self.scroll_track.scale = (self._sb_w * 0.86, self._sb_track_h)
+
         self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
         self._refresh_chat_lines()
 
@@ -677,6 +788,7 @@ class MMOVisuals:
         self.tab_dialogue_txt.color = color.rgb32(148, 246, 204) if is_dlg else color.rgb32(168, 182, 204)
         self.tab_combat_bg.color = color.rgba32(96, 40, 40, 240) if is_cbt else color.rgba32(26, 32, 46, 220)
         self.tab_combat_txt.color = color.rgb32(255, 212, 134) if is_cbt else color.rgb32(168, 182, 204)
+        self._scroll_from_bottom = 0
         self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
         self._refresh_chat_lines()
         return self.active_tab
@@ -717,14 +829,102 @@ class MMOVisuals:
         )
 
     def _pointer_over_chat_buttons(self) -> bool:
-        """Avoid starting a drag when the user clicks one of the header tabs or Lock button."""
+        """Avoid starting a drag when the user clicks header tabs, Lock button, or the scrollbar/arrows."""
         w, h, _, _ = self._current_chat_dims()
         hw, hh = w * 0.5, h * 0.5
         header_y = hh - 0.020
         mx, my = float(mouse.x) - float(self.chat_root.x), float(mouse.y) - float(self.chat_root.y)
+        if mx >= hw - 0.042:
+            return True
         if abs(my - header_y) > 0.016:
             return False
         return (mx <= -hw + 0.315) or (mx >= hw - 0.110)
+
+    def scroll_chat(self, delta_up: int) -> None:
+        """Scroll chat history: positive `delta_up` moves toward older messages, negative toward latest."""
+        self._scroll_from_bottom = max(0, min(self._max_scroll, self._scroll_from_bottom + int(delta_up)))
+        self._refresh_chat_lines()
+
+    def scroll_chat_to_ratio(self, ratio_from_top: float) -> None:
+        """Jump scrollbar thumb to `ratio_from_top` in [0.0 (oldest) .. 1.0 (latest)]."""
+        r = max(0.0, min(1.0, float(ratio_from_top)))
+        self._scroll_from_bottom = int(round(self._max_scroll * (1.0 - r)))
+        self._refresh_chat_lines()
+
+    def _on_scroll_up_click(self) -> None:
+        step = 3 if self.chat_mode == "expanded" else 1
+        self.scroll_chat(step)
+
+    def _on_scroll_down_click(self) -> None:
+        step = 3 if self.chat_mode == "expanded" else 1
+        self.scroll_chat(-step)
+
+    def _ratio_from_center_y(self, target_center_y: float) -> float:
+        travel = max(0.0, self._sb_track_h - self._sb_thumb_h)
+        if travel <= 1e-5:
+            return 1.0
+        top_center = self._sb_track_y + travel * 0.5
+        return max(0.0, min(1.0, (top_center - target_center_y) / travel))
+
+    def _update_scroll_drag(self) -> None:
+        left_down = bool(mouse.left)
+        just_pressed = left_down and not self._prev_mouse_left
+        self._prev_mouse_left = left_down
+
+        if not self.chat_root.enabled or not left_down:
+            self._dragging_scroll = False
+            return
+
+        local_x = float(mouse.x) - float(self.chat_root.x)
+        local_y = float(mouse.y) - float(self.chat_root.y)
+
+        if just_pressed:
+            track_top = self._sb_track_y + self._sb_track_h * 0.5
+            track_bot = self._sb_track_y - self._sb_track_h * 0.5
+            if abs(local_x - self._sb_x) <= self._sb_w * 0.85 and track_bot <= local_y <= track_top:
+                self._dragging_scroll = True
+                if abs(local_y - self._sb_thumb_y) <= self._sb_thumb_h * 0.5 + 0.004:
+                    # Grabbed thumb directly: keep cursor-to-thumb offset so it doesn't jump
+                    self._scroll_drag_offset_y = self._sb_thumb_y - local_y
+                else:
+                    # Clicked open track: jump thumb center to cursor and continue dragging
+                    self._scroll_drag_offset_y = 0.0
+                    self.scroll_chat_to_ratio(self._ratio_from_center_y(local_y))
+                return
+
+        if self._dragging_scroll:
+            target_center_y = local_y + self._scroll_drag_offset_y
+            self.scroll_chat_to_ratio(self._ratio_from_center_y(target_center_y))
+
+    def _sync_scrollbar_visuals(self, n_lines: int) -> None:
+        total = max(1, self._total_wrapped_lines)
+        max_sc = self._max_scroll
+        frac = min(1.0, n_lines / float(total))
+        min_thumb = min(self._sb_track_h, 0.024)
+        thumb_h = max(min_thumb, self._sb_track_h * frac)
+        if max_sc <= 0:
+            thumb_y = self._sb_track_y
+        else:
+            ratio_from_top = 1.0 - (self._scroll_from_bottom / float(max_sc))
+            travel = max(0.0, self._sb_track_h - thumb_h)
+            top_center = self._sb_track_y + travel * 0.5
+            thumb_y = top_center - ratio_from_top * travel
+        self._sb_thumb_h = thumb_h
+        self._sb_thumb_y = thumb_y
+        self.scroll_thumb.scale = (self._sb_w * 0.78, thumb_h)
+        self.scroll_thumb.position = (self._sb_x, thumb_y, -0.02)
+        can_up = self._scroll_from_bottom < max_sc
+        can_dn = self._scroll_from_bottom > 0
+        self.scroll_up_bg.color = color.rgba32(48, 64, 92, 238) if can_up else color.rgba32(26, 32, 46, 195)
+        self.scroll_up_txt.color = color.rgb32(236, 246, 255) if can_up else color.rgb32(104, 114, 132)
+        self.scroll_down_bg.color = color.rgba32(48, 64, 92, 238) if can_dn else color.rgba32(26, 32, 46, 195)
+        self.scroll_down_txt.color = color.rgb32(236, 246, 255) if can_dn else color.rgb32(104, 114, 132)
+        if self._dragging_scroll and max_sc > 0:
+            self.scroll_thumb.color = color.rgba32(168, 206, 255, 252)
+        elif max_sc > 0:
+            self.scroll_thumb.color = color.rgba32(124, 166, 224, 244)
+        else:
+            self.scroll_thumb.color = color.rgba32(76, 94, 124, 210)
 
     def _update_drag(self) -> None:
         if self.chat_locked or self.chat_mode != "compact" or not self.chat_root.enabled:
@@ -775,12 +975,18 @@ class MMOVisuals:
 
     def _refresh_chat_lines(self) -> None:
         _, _, n_lines, max_chars = self._current_chat_dims()
-        recent = self.sim.recent_messages(tab=self.active_tab, limit=n_lines)
-        wrapped = wrap_chat_messages(recent, max_chars=max_chars, max_lines=n_lines)
+        msgs = self.sim.all_messages(tab=self.active_tab)
+        all_wrapped = wrap_all_chat_messages(msgs, max_chars=max_chars)
+        self._total_wrapped_lines = len(all_wrapped)
+        window_lines, self._scroll_from_bottom, self._max_scroll = slice_chat_window(
+            all_wrapped,
+            visible_lines=n_lines,
+            scroll_from_bottom=self._scroll_from_bottom,
+        )
         for idx in range(n_lines):
             txt = self.chat_lines[idx]
-            if idx < len(wrapped):
-                new_s, rgb = wrapped[idx]
+            if idx < len(window_lines):
+                new_s, rgb = window_lines[idx]
                 state = (new_s, rgb)
                 if self._last_chat_state[idx] != state:
                     self._last_chat_state[idx] = state
@@ -789,6 +995,7 @@ class MMOVisuals:
             elif self._last_chat_state[idx][0] != "":
                 self._last_chat_state[idx] = ("", (0, 0, 0))
                 txt.text = ""
+        self._sync_scrollbar_visuals(n_lines)
 
     def update_chat_only(self, show_chat: bool) -> None:
         """Keep the Chat / Combat Log box live even when indoors inside a dungeon."""
@@ -796,6 +1003,7 @@ class MMOVisuals:
         if self.chat_root.enabled != vis:
             self.chat_root.enabled = vis
         if vis:
+            self._update_scroll_drag()
             self._update_drag()
             self._refresh_chat_lines()
 
@@ -828,5 +1036,6 @@ class MMOVisuals:
             w.update(time_s, self.sim.elapsed, show_ui=ui_visible)
 
         if self.chat_root.enabled:
+            self._update_scroll_drag()
             self._update_drag()
             self._refresh_chat_lines()
