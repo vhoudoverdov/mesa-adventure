@@ -450,3 +450,81 @@ WEAPON_CATALOG: dict[str, Weapon] = {
     "cutlass": Cutlass(),
     "great_axe": GreatAxe(),
 }
+
+
+class InventorySwordWeapon(MeleeWeapon):
+    """Runtime `MeleeWeapon` adapter constructed from an equipped sword `InventoryItem`."""
+
+    def __init__(
+        self,
+        item_id: str,
+        name: str,
+        min_dmg: int,
+        max_dmg: int,
+        reach: float = 2.6,
+        cooldown: float = 0.45,
+        knockback: float = 3.2,
+    ) -> None:
+        self._id = item_id
+        self._name = name
+        self._min_dmg = max(1, int(min_dmg))
+        self._max_dmg = max(self._min_dmg, int(max_dmg))
+        self._reach = float(reach)
+        self._cooldown = float(cooldown)
+        self._knockback = float(knockback)
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def min_damage(self) -> int:
+        return self._min_dmg
+
+    @property
+    def max_damage(self) -> int:
+        return self._max_dmg
+
+    @property
+    def reach(self) -> float:
+        return self._reach
+
+    @property
+    def cooldown(self) -> float:
+        return self._cooldown
+
+    @property
+    def knockback(self) -> float:
+        return self._knockback
+
+
+_SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {
+    "short_sword": (1, 5, 2.40, 0.42, 3.0),
+    "estoc":       (3, 6, 2.70, 0.44, 3.0),
+    "falchion":    (3, 7, 2.50, 0.48, 3.5),
+    "tulwar":      (4, 7, 2.60, 0.46, 3.3),
+    "shamshir":    (4, 8, 2.65, 0.46, 3.3),
+    "longsword":   (5, 9, 2.90, 0.54, 3.8),
+    "claymore":    (6, 11, 3.15, 0.62, 4.4),
+    "zweihander":  (8, 14, 3.45, 0.72, 5.0),
+}
+
+
+def weapon_from_inventory_item(item) -> Weapon:
+    """Resolve an equipped `InventoryItem` into a `Weapon` instance for `CombatController`."""
+    if item is None:
+        return ShortSword()
+    item_id = str(getattr(item, "item_id", "") or "")
+    if item_id == "short_sword":
+        return ShortSword()
+    spec = _SWORD_COMBAT_SPECS.get(item_id)
+    if spec is not None:
+        mn, mx, rch, cd, kb = spec
+        return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), mn, mx, rch, cd, kb)
+    if item_id in WEAPON_CATALOG:
+        return WEAPON_CATALOG[item_id]
+    return ShortSword()

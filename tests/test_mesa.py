@@ -2881,9 +2881,9 @@ class TestMesaUrsinaCore(unittest.TestCase):
         _, cw_in_water = self.world.sample_ground(cw_spot.x, cw_spot.z)
         self.assertFalse(cw_in_water)
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
-        self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple"})
+        self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple", "crownwatch_faire"})
         # All landmarks must strictly be enterable tombs/dungeons or buildings (11 total)
-        self.assertEqual(len(self.world.landmarks), 11)
+        self.assertEqual(len(self.world.landmarks), 12)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_weapon_sheath_inn_reactions_and_locked_rooms(self) -> None:
@@ -3830,6 +3830,186 @@ class TestMesaUrsinaCore(unittest.TestCase):
 
         # None of the 6 Forsaken Chapel denizens spawn in the overworld
         self.assertFalse(any(m.species_id in chapel_roster for m in self.world.monsters))
+
+    def test_grand_merchant_faire_and_weapon_shop(self) -> None:
+        from core.currency import Currency
+        from core.interactions import resolve_contextual_interaction
+        from core.inventory import Inventory, InventoryItem
+        from ui.merchant_shop_ui import get_weapon_merchant_stock, purchase_merchant_item
+        from world.overworld_data import CROWNWATCH_CENTER, DARK_FOREST_CENTER, FAIRE_CENTER, sample_terrain_height
+
+        # 1. Faire lies cleanly between Dark Forest and Crownwatch on level dry meadow terrain
+        fx, fz = FAIRE_CENTER
+        self.assertGreater(fx, DARK_FOREST_CENTER[0])
+        self.assertLess(fx, CROWNWATCH_CENTER[0])
+        h_center = float(sample_terrain_height(fx, fz))
+        self.assertAlmostEqual(h_center, 0.62, delta=0.05)
+        _, in_water = self.world.sample_ground(fx, fz)
+        self.assertFalse(in_water)
+        self.assertTrue(any(lm.id == "crownwatch_faire" for lm in self.world.landmarks))
+
+        # 2. Faire merchants are present, with Master Garrick as the Weapons Merchant
+        merchants = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        self.assertIn("merchant_garrick", merchants)
+        garrick = merchants["merchant_garrick"]
+        self.assertEqual(garrick.role, "merchant")
+        self.assertEqual(garrick.shop_id, "faire_weapons")
+        self.assertGreaterEqual(len(merchants), 4)
+
+        # 3. Standing in front of Master Garrick's counter resolves contextual interaction to overworld_npc
+        ix = resolve_contextual_interaction(
+            zone="overworld",
+            px=garrick.x,
+            py=garrick.y,
+            pz=garrick.z - 2.2,
+            facing_deg=0.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix)
+        self.assertEqual(ix.kind, "overworld_npc")
+        self.assertIs(ix.target, garrick)
+
+        # 4. Weapons Merchant stocks ONLY defined swords (no pickaxe, no fishing rod)
+        stock = get_weapon_merchant_stock()
+        stock_ids = {it.item_id for it in stock}
+        expected_swords = {
+            "short_sword",
+            "estoc",
+            "falchion",
+            "tulwar",
+            "shamshir",
+            "longsword",
+            "claymore",
+            "zweihander",
+        }
+        self.assertEqual(stock_ids, expected_swords)
+        self.assertNotIn("pickaxe", stock_ids)
+        self.assertNotIn("fishing_rod", stock_ids)
+
+        # 5. Purchase validation: affordable purchase deducts coin and adds a copy to player inventory
+        inv = Inventory()
+        cur = Currency(total_copper=100)
+        longsword = next(it for it in stock if it.item_id == "longsword")
+        ok, msg = purchase_merchant_item(longsword, inv, cur)
+        self.assertTrue(ok, msg)
+        self.assertEqual(cur.total_copper, 100 - longsword.value_copper)
+        self.assertTrue(any((s := inv.get_slot(i)) is not None and s.item_id == "longsword" for i in range(inv.capacity)))
+
+        # 6. Insufficient funds rejected cleanly
+        zweihander = next(it for it in stock if it.item_id == "zweihander")
+        ok_poor, msg_poor = purchase_merchant_item(zweihander, inv, cur)
+        self.assertFalse(ok_poor)
+        self.assertIn("Not enough coin", msg_poor)
+
+        # 7. Full backpack rejected cleanly without deducting coin
+        full_inv = Inventory()
+        for i in range(full_inv.capacity):
+            full_inv.add_item(InventoryItem(item_id=f"filler_{i}", name=f"Filler {i}"))
+        rich = Currency(total_copper=500)
+        ok_full, msg_full = purchase_merchant_item(longsword, full_inv, rich)
+        self.assertFalse(ok_full)
+        self.assertIn("full", msg_full.lower())
+        self.assertEqual(rich.total_copper, 500)
+
+        # 8. NPC purses: Garrick starts with 100 silver (10,000c); buying credits his purse; selling deducts from his purse
+        from assets.professions.core import PlayerProfile
+        from assets.weapons import weapon_from_inventory_item
+        from core.currency import COPPER_PER_SILVER
+        from core.inventory import default_starter_inventory
+        from ui.merchant_shop_ui import sell_item_to_merchant
+
+        self.assertEqual(garrick.purse.total_copper, 100 * COPPER_PER_SILVER)
+        m_purse = Currency(total_copper=100 * COPPER_PER_SILVER)
+        p_cur = Currency(total_copper=200)
+        p_inv = default_starter_inventory()
+        estoc = next(it for it in stock if it.item_id == "estoc")
+        ok_buy, _ = purchase_merchant_item(estoc, p_inv, p_cur, merchant_purse=m_purse)
+        self.assertTrue(ok_buy)
+        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER + estoc.value_copper)
+
+        # Sell the purchased Estoc back to Garrick
+        estoc_slot = next(i for i in range(p_inv.capacity) if (s := p_inv.get_slot(i)) is not None and s.item_id == "estoc")
+        ok_sell, sell_msg, sold_item = sell_item_to_merchant(estoc_slot, p_inv, p_cur, m_purse, merchant_name="Master Garrick")
+        self.assertTrue(ok_sell, sell_msg)
+        self.assertEqual(sold_item.item_id, "estoc")
+        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER)
+        self.assertEqual(p_cur.total_copper, 200)
+        self.assertIsNone(p_inv.get_slot(estoc_slot))
+
+        # Reject sale if merchant purse lacks enough coin
+        broke_purse = Currency(total_copper=10)
+        ok_broke, broke_msg, _ = sell_item_to_merchant(0, p_inv, p_cur, broke_purse, merchant_name="Master Garrick")
+        self.assertFalse(ok_broke)
+        self.assertIn("enough coin", broke_msg.lower())
+        self.assertIsNotNone(p_inv.get_slot(0))
+
+        # 9. Equipping items across categories (Weapons, Armor, Trinkets, Profession tools)
+        eq_inv = default_starter_inventory()
+        self.assertEqual(eq_inv.get_equipped("weapon").item_id, "short_sword")
+        self.assertEqual(eq_inv.get_equipped("profession", "pickaxe").item_id, "pickaxe")
+        self.assertEqual(eq_inv.get_equipped("profession", "fishing_rod").item_id, "fishing_rod")
+
+        # Equipping Estoc replaces Short Sword (Short Sword stays in inventory unequipped)
+        estoc_idx = eq_inv.add_item(InventoryItem.from_dict(estoc.to_dict()))
+        ok_eq, _ = eq_inv.equip_slot(estoc_idx)
+        self.assertTrue(ok_eq)
+        self.assertEqual(eq_inv.get_equipped("weapon").item_id, "estoc")
+        self.assertFalse(eq_inv.get_slot(0).equipped)
+        self.assertTrue(eq_inv.get_slot(estoc_idx).equipped)
+        wpn = weapon_from_inventory_item(eq_inv.get_equipped("weapon"))
+        self.assertEqual(wpn.id, "estoc")
+        self.assertEqual((wpn.min_damage, wpn.max_damage), (3, 6))
+
+        # Equipping Armor & Trinket slots independently + replacing Armor
+        r1 = eq_inv.add_item(InventoryItem(item_id="robe_1", name="Linen Robe", category="armor", subtype="robe"))
+        r2 = eq_inv.add_item(InventoryItem(item_id="robe_2", name="Silk Robe", category="armor", subtype="robe"))
+        t1 = eq_inv.add_item(InventoryItem(item_id="neck_1", name="Amber Pendant", category="trinket", subtype="necklace"))
+        eq_inv.equip_slot(r1)
+        eq_inv.equip_slot(t1)
+        self.assertEqual(eq_inv.get_equipped("armor").item_id, "robe_1")
+        self.assertEqual(eq_inv.get_equipped("trinket").item_id, "neck_1")
+        eq_inv.equip_slot(r2)
+        self.assertEqual(eq_inv.get_equipped("armor").item_id, "robe_2")
+        self.assertFalse(eq_inv.get_slot(r1).equipped)
+        self.assertEqual(eq_inv.get_equipped("weapon").item_id, "estoc")
+
+        # Equipping a new Pickaxe replaces Pickaxe without unequipping Fishing Rod
+        pk2 = eq_inv.add_item(InventoryItem(item_id="steel_pick", name="Steel Pickaxe", category="profession", subtype="pickaxe"))
+        eq_inv.equip_slot(pk2)
+        self.assertEqual(eq_inv.get_equipped("profession", "pickaxe").item_id, "steel_pick")
+        self.assertEqual(eq_inv.get_equipped("profession", "fishing_rod").item_id, "fishing_rod")
+
+        # Save/load round-trip preserves equipped flags and npc_purses
+        prof = PlayerProfile(inventory=eq_inv, npc_purses={"merchant_garrick": 9850})
+        loaded = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(loaded.npc_purses["merchant_garrick"], 9850)
+        self.assertEqual(loaded.inventory.get_equipped("weapon").item_id, "estoc")
+        self.assertEqual(loaded.inventory.get_equipped("profession", "pickaxe").item_id, "steel_pick")
+
+        # 10. CombatController unarmed/equipped state & sheath rules + Armor visual styles
+        from assets.combat import CombatController
+        from core.player import ARMOR_VISUAL_STYLES
+
+        ctrl = CombatController()
+        self.assertTrue(ctrl.has_weapon_equipped)
+        self.assertTrue(ctrl.is_weapon_visibly_drawn)
+        # Unequipping weapon hides weapon visually and prevents drawing an empty hand
+        ctrl.set_equipped_weapon(None)
+        self.assertFalse(ctrl.has_weapon_equipped)
+        self.assertFalse(ctrl.is_weapon_visibly_drawn)
+        self.assertFalse(ctrl.toggle_sheath())
+        # Equipping Zweihander restores drawn state and sheath/unsheath toggling
+        zwei = weapon_from_inventory_item(next(it for it in stock if it.item_id == "zweihander"))
+        ctrl.set_equipped_weapon(zwei)
+        self.assertTrue(ctrl.has_weapon_equipped)
+        self.assertEqual(ctrl.weapon.id, "zweihander")
+        self.assertTrue(ctrl.toggle_sheath())
+        self.assertTrue(ctrl.is_weapon_visibly_drawn)
+        self.assertFalse(ctrl.toggle_sheath())
+        self.assertFalse(ctrl.is_weapon_visibly_drawn)
+        # Extensible armor visual registry covers future armor subtypes
+        for sub in ("robe", "tunic", "mail", "plate"):
+            self.assertIn(sub, ARMOR_VISUAL_STYLES)
 
 
 if __name__ == "__main__":

@@ -20,12 +20,14 @@ from world.atmosphere import AtmosphereController, install_fixed_lit_shader
 from ui.catch_book import CatchBookUI
 from assets.combat import CombatController
 from assets.combat.visuals import CombatVisualManager
+from assets.weapons import weapon_from_inventory_item
 from assets.monsters import LootChest
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
 from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tick_herbs
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
+from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
 from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, PlayerHealthBarUI, PlayerSpellAuraVisual
@@ -219,11 +221,19 @@ class MesaUrsinaApp:
         self.mining_vis = MiningVisuals()
         self.combat = CombatController()
         self.combat_vis = CombatVisualManager()
+        self._sync_equipped_gear()
+        # Restore persisted NPC purses (e.g., Master Garrick's 100 silver starting purse)
+        for npc in getattr(self.world_data, "overworld_npcs", ()):
+            if npc.npc_id in self.profile.npc_purses:
+                npc.purse.total_copper = max(0, int(self.profile.npc_purses[npc.npc_id]))
         self.catch_book = CatchBookUI(self.profile)
         self.inventory_ui = InventoryUI(
             self.profile.inventory,
             currency=self.profile.currency,
             on_changed=self.persist,
+            on_equip=self._on_inventory_equip,
+            on_drop_outside=self._on_inventory_drop_outside,
+            on_double_click_override=self._on_inventory_double_click_override,
         )
         self.inn_lodging_ui = InnLodgingUI()
         self.stash_ui = PersonalStashUI(
@@ -239,6 +249,20 @@ class MesaUrsinaApp:
         self.cleric_dialog_ui = ClericDialogUI(
             on_bless=self._cast_cleric_blessing,
             on_talk=self._talk_to_cleric,
+        )
+        self._active_merchant = None
+        self._inv_pre_shop_state: tuple[bool, float, float] | None = None
+        self.merchant_dialog_ui = MerchantDialogUI(
+            on_browse=self._open_active_merchant_shop,
+            on_talk=self._talk_to_active_merchant,
+        )
+        self.merchant_shop_ui = MerchantShopUI(
+            self.profile.inventory,
+            self.profile.currency,
+            on_purchased=self._on_merchant_item_purchased,
+            on_sold=self._on_merchant_item_sold,
+            on_error=lambda msg: self.set_toast(msg, 3.0),
+            on_close=self._on_merchant_shop_closed,
         )
         self.fortress_notes_ui = ExplorerNotesModalUI()
         self.forestman_toll_ui = ForestmanTollUI(
@@ -320,6 +344,8 @@ class MesaUrsinaApp:
         self.modals.register("notice_board", self.notice_board_ui, close_on_zone_change=True)
         self.modals.register("history_book", self.history_book_ui, close_on_zone_change=True)
         self.modals.register("cleric_dialog", self.cleric_dialog_ui, close_on_zone_change=True)
+        self.modals.register("merchant_dialog", self.merchant_dialog_ui, close_on_zone_change=True)
+        self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True)
         self.modals.register("fortress_notes", self.fortress_notes_ui, close_on_zone_change=True)
         self.modals.register("forestman_toll", self.forestman_toll_ui, close_on_zone_change=True)
         self.mmo = MMOSimulator(self.world_data)
@@ -874,6 +900,100 @@ class MesaUrsinaApp:
         cleric.chat_until = self.elapsed + 5.5
         self.mmo.push_dialogue(cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
 
+    def _sync_equipped_gear(self) -> None:
+        """Sync combat stats, 3D held weapon, and 3D armor visuals to the player's equipped inventory items."""
+        eq_wpn = self.profile.inventory.get_equipped("weapon")
+        if eq_wpn is None:
+            self.combat.set_equipped_weapon(None)
+            self.combat_vis.set_equipped_weapon(None)
+        else:
+            self.combat.set_equipped_weapon(weapon_from_inventory_item(eq_wpn))
+            self.combat_vis.set_equipped_weapon(eq_wpn.item_id)
+        eq_armor = self.profile.inventory.get_equipped("armor")
+        if getattr(self, "player", None) is not None:
+            self.player.set_equipped_armor(eq_armor)
+
+    def _on_inventory_equip(self, _slot_idx: int, msg: str) -> None:
+        self._sync_equipped_gear()
+        self.set_toast(msg, 2.4)
+
+    def _on_inventory_drop_outside(self, slot_idx: int, pos: tuple[float, float]) -> bool:
+        if self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over(pos):
+            self.merchant_shop_ui.sell_player_slot(slot_idx)
+            return True
+        return False
+
+    def _on_inventory_double_click_override(self, slot_idx: int) -> bool:
+        if self.merchant_shop_ui.is_open:
+            self.merchant_shop_ui.sell_player_slot(slot_idx)
+            return True
+        return False
+
+    def _open_active_merchant_shop(self) -> None:
+        npc = self._active_merchant
+        name = npc.name if npc is not None else "Master Garrick"
+        purse = npc.purse if npc is not None else None
+        # Open player inventory on the right side for side-by-side bartering!
+        self._inv_pre_shop_state = (
+            self.inventory_ui.is_open,
+            float(self.inventory_ui.root.x),
+            float(self.inventory_ui.root.y),
+        )
+        self.inventory_ui.root.x = 0.34
+        self.inventory_ui.root.y = 0.02
+        if not self.inventory_ui.is_open:
+            self.inventory_ui.open()
+        else:
+            self.inventory_ui.refresh()
+        self.merchant_shop_ui.open(merchant_name=name, merchant_purse=purse)
+
+    def _on_merchant_shop_closed(self) -> None:
+        if self._inv_pre_shop_state is not None:
+            was_open, old_x, old_y = self._inv_pre_shop_state
+            self._inv_pre_shop_state = None
+            self.inventory_ui.root.x = old_x
+            self.inventory_ui.root.y = old_y
+            if not was_open and self.inventory_ui.is_open:
+                self.inventory_ui.close()
+
+    def _talk_to_active_merchant(self) -> None:
+        npc = self._active_merchant
+        if npc is None:
+            return
+        line = npc.next_dialogue_line()
+        npc.chat_text = line
+        npc.chat_until = self.elapsed + 5.5
+        self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", line, rgb=(252, 230, 178))
+
+    def _on_merchant_item_purchased(self, item, msg: str) -> None:
+        if self._active_merchant is not None:
+            self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
+        self.inventory_ui.refresh()
+        self.inventory_ui.refresh_currency()
+        self.persist()
+        self.set_toast(msg, 3.2)
+        if self._active_merchant is not None:
+            thanks = f"A fine choice! May that {item.name} serve you well on the road."
+            self._active_merchant.chat_text = thanks
+            self._active_merchant.chat_until = self.elapsed + 5.0
+            self.mmo.push_dialogue(self._active_merchant.name, "Grand Merchant Faire", thanks, rgb=(252, 230, 178))
+        self.world_history.record(f"You purchased a {item.name} at the Grand Merchant Faire.", category="trade")
+
+    def _on_merchant_item_sold(self, item, msg: str) -> None:
+        if self._active_merchant is not None:
+            self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
+        self._sync_equipped_gear()
+        self.inventory_ui.refresh()
+        self.inventory_ui.refresh_currency()
+        self.persist()
+        self.set_toast(msg, 3.2)
+        if self._active_merchant is not None:
+            thanks = f"Pleasure doing business! I'll take that {item.name} off your hands."
+            self._active_merchant.chat_text = thanks
+            self._active_merchant.chat_until = self.elapsed + 5.0
+            self.mmo.push_dialogue(self._active_merchant.name, "Grand Merchant Faire", thanks, rgb=(252, 230, 178))
+        self.world_history.record(f"You sold a {item.name} at the Grand Merchant Faire.", category="trade")
+
     def enter_fortress(self) -> None:
         self.enter_interior("fortress")
 
@@ -934,7 +1054,7 @@ class MesaUrsinaApp:
         self.set_toast(f"Paid {cost}c Toll — gained Greenwood Favor (+15% Speed, 5 min)!", 3.8)
 
     def _refuse_forestman_toll(self) -> None:
-        if not self.combat.weapon_drawn:
+        if self.combat.has_weapon_equipped and not self.combat.weapon_drawn:
             self.combat.toggle_sheath()
         for m in self.world_data.monsters:
             if m.alive and m.species_id == "forestman" and math.hypot(m.x - self.player.x, m.z - self.player.z) <= 16.0:
@@ -996,6 +1116,7 @@ class MesaUrsinaApp:
         self.set_toast("Stepped away from the Darts Corridor.", 1.8)
 
     def _on_stash_changed(self) -> None:
+        self._sync_equipped_gear()
         self.inventory_ui.refresh()
         self.persist()
 
@@ -1170,6 +1291,9 @@ class MesaUrsinaApp:
 
     def _handle_fish_button(self) -> None:
         if not self.fishing.is_active:
+            if self.profile.inventory.get_equipped("profession", "fishing_rod") is None:
+                self.set_toast("Equip a Fishing Rod in your inventory [I] (double-click) to fish!", 2.6)
+                return
             st = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z))
             ok, msg = self.fishing.try_cast(
                 self.player.x,
@@ -1207,6 +1331,9 @@ class MesaUrsinaApp:
 
     def _handle_mine_button(self) -> None:
         if not self.mining.is_active:
+            if self.profile.inventory.get_equipped("profession", "pickaxe") is None:
+                self.set_toast("Equip a Pickaxe in your inventory [I] (double-click) to mine!", 2.6)
+                return
             b_id = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
             ok, msg = self.mining.try_start(
                 self.player.x,
@@ -1260,7 +1387,10 @@ class MesaUrsinaApp:
         return True
 
     def _handle_attack_button(self) -> None:
-        """Swing the explorer's currently equipped weapon (Short Sword) at enemies in front."""
+        """Swing the explorer's currently equipped weapon at enemies in front."""
+        if not self.combat.has_weapon_equipped:
+            self.set_toast("No weapon equipped! Double-click a weapon in your inventory [I] to equip it.", 2.6)
+            return
         if self.fishing.is_active:
             self.fishing.cancel()
         if self.mining.is_active:
@@ -1376,7 +1506,7 @@ class MesaUrsinaApp:
                 self.player.x,
                 self.player.z,
                 self.elapsed,
-                player_weapon_drawn=self.combat.weapon_drawn,
+                player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
             )
             self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
             self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
@@ -1423,6 +1553,16 @@ class MesaUrsinaApp:
             self._open_fortress_chest()
         elif k == "fortress_notes":
             self._read_fortress_notes()
+        elif k == "overworld_npc":
+            npc = ix.target
+            if getattr(npc, "shop_id", ""):
+                self._active_merchant = npc
+                self.merchant_dialog_ui.open(npc.name, npc.title)
+            else:
+                line = npc.next_dialogue_line()
+                npc.chat_text = line
+                npc.chat_until = self.elapsed + 5.5
+                self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", line, rgb=(246, 232, 198))
         elif k == "enter_zone":
             if ix.target == "tavern":
                 self.enter_tavern()
@@ -1584,6 +1724,12 @@ class MesaUrsinaApp:
             return
         if self.cleric_dialog_ui.is_open:
             self.cleric_dialog_ui.handle_input(key)
+            return
+        if self.merchant_dialog_ui.is_open:
+            self.merchant_dialog_ui.handle_input(key)
+            return
+        if self.merchant_shop_ui.is_open:
+            self.merchant_shop_ui.handle_input(key)
             return
         if self.fortress_notes_ui.is_open:
             if key in ("escape", "f"):
@@ -1826,8 +1972,11 @@ class MesaUrsinaApp:
                     self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
                 self.set_toast(wave_msg, 2.2)
         elif key == "z":
-            drawn = self.combat.toggle_sheath()
-            self.set_toast("Weapon Drawn" if drawn else "Weapon Sheathed", 1.6)
+            if not self.combat.has_weapon_equipped:
+                self.set_toast("No weapon equipped.", 1.6)
+            else:
+                drawn = self.combat.toggle_sheath()
+                self.set_toast("Weapon Drawn" if drawn else "Weapon Sheathed", 1.6)
         elif key == "g":
             mode = self.mmo_vis.cycle_chat_mode()
             lbl = {"compact": "Compact", "expanded": "Expanded", "off": "Hidden"}.get(mode, mode.title())
@@ -2095,7 +2244,7 @@ class MesaUrsinaApp:
                 self.player.y,
                 self.player.z,
                 self.player.facing_deg,
-                show_sword=(self.combat.weapon_drawn and not self.is_profession_busy),
+                show_sword=(self.combat.is_weapon_visibly_drawn and not self.is_profession_busy),
                 first_person=(self.cam_rig.mode == "first_person"),
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
                 show_health_bars=self.profile.show_enemy_health_bars,
@@ -2153,7 +2302,7 @@ class MesaUrsinaApp:
                 self.player.x,
                 self.player.y,
                 self.player.z,
-                player_weapon_drawn=self.combat.weapon_drawn,
+                player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
             )
             for npc, line in spoken:
                 self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(248, 226, 168))
@@ -2231,7 +2380,14 @@ class MesaUrsinaApp:
                 campfires=self.world_data.campfires,
                 phase_name=sky.phase_name,
             )
-            self.world_scene.update(dt, self.elapsed, sky=sky, mining_session=self.mining, player_pos=ppos)
+            self.world_scene.update(
+                dt,
+                self.elapsed,
+                sky=sky,
+                mining_session=self.mining,
+                player_pos=ppos,
+                show_npc_ui=(not self.merchant_dialog_ui.is_open and not self.merchant_shop_ui.is_open and not self.inventory_ui.is_open),
+            )
             self.mmo.update(
                 dt,
                 self.player.x,
@@ -2406,7 +2562,11 @@ class MesaUrsinaApp:
                 (self.player.x, self.player.y, self.player.z),
                 first_person=(self.cam_rig.mode == "first_person"),
             )
+            had_inv_sel = bool(self.inventory_ui.selected_slot is not None or self.inventory_ui._drag_started)
             self.inventory_ui.update(dt)
+            self.merchant_shop_ui.update(dt, block_buy_clicks=had_inv_sel)
+            if self.current_zone != "overworld":
+                self.world_scene.set_npc_ui_enabled(False)
 
 
 def build_parser() -> argparse.ArgumentParser:

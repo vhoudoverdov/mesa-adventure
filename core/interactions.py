@@ -205,6 +205,19 @@ def resolve_contextual_interaction(
             return ContextualInteraction("fortress_notes", "[F] Read Explorer Notes", (214, 242, 198), (30, 48, 30))
         return None
 
+    # Overworld stationary Townsfolk / Faire Merchants
+    find_ow_npc = getattr(world_data, "find_nearby_overworld_npc", None)
+    if find_ow_npc is not None:
+        near_ow_npc = find_ow_npc(px, pz)
+        if near_ow_npc is not None:
+            if getattr(near_ow_npc, "shop_id", ""):
+                lbl = f"[F] Speak with {near_ow_npc.name} ({near_ow_npc.title})"
+                tc, bc = (255, 224, 134), (56, 32, 24)
+            else:
+                lbl = f"[F] Talk to {near_ow_npc.name} ({near_ow_npc.title})"
+                tc, bc = (232, 240, 255), (34, 42, 58)
+            return ContextualInteraction("overworld_npc", lbl, tc, bc, target=near_ow_npc)
+
     # Overworld entrances (buildings & dungeons)
     overworld_entrances = (
         ("is_near_tavern_entrance", "enter_zone", "tavern", "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)),

@@ -610,49 +610,11 @@ class CombatVisualManager:
         self.world_root = Entity()
         self.ui_root = Entity(parent=camera.ui)
 
-        # 1. Player's 3D Short Sword + Translucent Slash Arc
+        # 1. Player's 3D Equipped Weapon + Translucent Slash Arc (dynamically rebuilt per weapon_id!)
         self.sword_pivot = Entity(parent=self.world_root)
-        # Leather hilt + golden pommel & crossguard + gleaming steel blade extending along +Z
-        Entity(
-            parent=self.sword_pivot,
-            model="cube",
-            position=(0.0, 0.0, 0.08),
-            scale=(0.07, 0.07, 0.28),
-            color=color.rgb32(118, 72, 42),
-            shader=lit_with_shadows_shader,
-        )
-        Entity(
-            parent=self.sword_pivot,
-            model="cube",
-            position=(0.0, 0.0, -0.08),
-            scale=(0.10, 0.10, 0.08),
-            color=color.rgb32(238, 192, 68),
-            shader=lit_with_shadows_shader,
-        )
-        Entity(
-            parent=self.sword_pivot,
-            model="cube",
-            position=(0.0, 0.0, 0.24),
-            scale=(0.36, 0.09, 0.08),
-            color=color.rgb32(242, 198, 72),
-            shader=lit_with_shadows_shader,
-        )
-        Entity(
-            parent=self.sword_pivot,
-            model="cube",
-            position=(0.0, 0.0, 0.68),
-            scale=(0.13, 0.045, 0.84),
-            color=color.rgb32(218, 228, 242),
-            shader=lit_with_shadows_shader,
-        )
-        Entity(
-            parent=self.sword_pivot,
-            model="cube",
-            position=(0.0, 0.0, 1.15),
-            scale=(0.08, 0.035, 0.16),
-            color=color.rgb32(240, 246, 255),
-            shader=lit_with_shadows_shader,
-        )
+        self._weapon_model_root = Entity(parent=self.sword_pivot)
+        self._weapon_parts: list[Entity] = []
+        self._equipped_weapon_id: str | None = "__unset__"
 
         # Crisp translucent slash glow ribbon visible during the active swing!
         self.slash_arc = Entity(
@@ -665,6 +627,7 @@ class CombatVisualManager:
             unlit=True,
             enabled=False,
         )
+        self.set_equipped_weapon("short_sword")
 
         # Impact sparks on sword contact
         self._sword_in_camera: bool = False
@@ -699,6 +662,157 @@ class CombatVisualManager:
         self._beam_visuals: dict[str, _ChainLightningVisual] = {}
         self._coin_visuals: dict[str, _CoinDropVisual] = {}
         self._popups: list[_DamagePopup] = []
+
+    def set_equipped_weapon(self, weapon_id: str | None) -> None:
+        """Rebuild the 3D weapon geometry held in `self.sword_pivot` to match `weapon_id` (or empty if None)."""
+        if weapon_id == self._equipped_weapon_id:
+            return
+        self._equipped_weapon_id = weapon_id
+        for p in self._weapon_parts:
+            destroy(p)
+        self._weapon_parts.clear()
+
+        if not weapon_id:
+            _set_enabled(self.sword_pivot, False)
+            _set_enabled(self.slash_arc, False)
+            return
+
+        def part(pos, sc, rgb, rot=(0.0, 0.0, 0.0)) -> Entity:
+            ent = Entity(
+                parent=self._weapon_model_root,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+            self._weapon_parts.append(ent)
+            return ent
+
+        def chain_xz(pts: list[tuple[float, float]], widths: list[float], thickness: float, colors: list[tuple[int, int, int]], overlap: float = 0.04) -> None:
+            """Connect consecutive (x, z) spine points into a seamless curved blade along +Z."""
+            for i in range(len(pts) - 1):
+                x0, z0 = pts[i]
+                x1, z1 = pts[i + 1]
+                dx, dz = x1 - x0, z1 - z0
+                seg_len = math.hypot(dx, dz)
+                if seg_len < 1e-4:
+                    continue
+                mx, mz = (x0 + x1) * 0.5, (z0 + z1) * 0.5
+                rot_y = math.degrees(math.atan2(dx, dz))
+                w = widths[min(i, len(widths) - 1)]
+                col = colors[min(i, len(colors) - 1)]
+                part((mx, 0.0, mz), (w, thickness, seg_len + overlap), col, rot=(0.0, rot_y, 0.0))
+
+        steel = (214, 224, 240)
+        steel_hi = (240, 246, 255)
+        steel_dark = (146, 158, 178)
+        gold = (238, 192, 68)
+        brass = (206, 162, 64)
+        leather = (118, 72, 42)
+        leather_dark = (78, 48, 30)
+        crimson = (138, 34, 44)
+
+        slash_z, slash_len, slash_w = 0.86, 0.92, 0.55
+
+        if weapon_id == "estoc":
+            # Long, stiff, needle-narrow armor-piercing thrusting blade
+            part((0.0, 0.0, 0.08), (0.06, 0.06, 0.30), leather_dark)
+            part((0.0, 0.0, -0.09), (0.09, 0.09, 0.09), steel_dark)
+            part((0.0, 0.0, 0.25), (0.34, 0.07, 0.07), steel_dark)
+            part((0.0, 0.0, 0.80), (0.065, 0.048, 1.08), steel)
+            part((0.0, 0.0, 1.38), (0.038, 0.032, 0.16), steel_hi)
+            slash_z, slash_len, slash_w = 0.96, 1.15, 0.38
+        elif weapon_id == "falchion":
+            # Single-edged European chopping sword with broad cleaver-flared tip
+            part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
+            part((0.0, 0.0, -0.08), (0.11, 0.10, 0.09), brass)
+            part((0.0, 0.0, 0.24), (0.36, 0.08, 0.08), brass)
+            chain_xz(
+                [(0.0, 0.28), (0.01, 0.62), (0.04, 0.94), (0.05, 1.16), (0.01, 1.26)],
+                widths=[0.12, 0.15, 0.21, 0.17],
+                thickness=0.045,
+                colors=[steel, steel, steel_hi, steel_hi],
+                overlap=0.05,
+            )
+            slash_z, slash_len, slash_w = 0.92, 1.02, 0.62
+        elif weapon_id == "tulwar":
+            # Curved Indian sabre with brass disc pommel, crimson grip & knuckle-bow
+            part((0.0, 0.0, 0.08), (0.065, 0.065, 0.26), crimson)
+            part((0.0, 0.0, -0.08), (0.15, 0.14, 0.05), gold)
+            part((0.0, 0.0, 0.23), (0.34, 0.08, 0.07), gold)
+            # Connected knuckle-bow guard curving from crossguard back toward disc pommel
+            chain_xz(
+                [(0.15, 0.23), (0.17, 0.08), (0.12, -0.06)],
+                widths=[0.04, 0.04],
+                thickness=0.045,
+                colors=[gold, gold],
+                overlap=0.03,
+            )
+            chain_xz(
+                [(0.0, 0.26), (0.02, 0.50), (0.07, 0.74), (0.16, 0.96), (0.28, 1.16), (0.38, 1.28)],
+                widths=[0.11, 0.105, 0.10, 0.085, 0.06],
+                thickness=0.04,
+                colors=[steel, steel, steel, steel_hi, steel_hi],
+                overlap=0.05,
+            )
+            slash_z, slash_len, slash_w = 0.94, 1.08, 0.62
+        elif weapon_id == "shamshir":
+            # Deeply curved Persian scimitar with bent pistol-grip pommel
+            part((0.0, 0.0, 0.09), (0.06, 0.06, 0.24), leather_dark)
+            part((-0.05, 0.0, -0.05), (0.065, 0.065, 0.14), leather_dark, rot=(0.0, 38.0, 0.0))
+            part((0.0, 0.0, 0.23), (0.32, 0.07, 0.065), gold)
+            chain_xz(
+                [(0.0, 0.26), (0.03, 0.48), (0.10, 0.70), (0.22, 0.90), (0.38, 1.08), (0.54, 1.20), (0.64, 1.24)],
+                widths=[0.095, 0.09, 0.085, 0.08, 0.07, 0.05],
+                thickness=0.038,
+                colors=[steel, steel, steel, steel_hi, steel_hi, steel_hi],
+                overlap=0.05,
+            )
+            slash_z, slash_len, slash_w = 0.94, 1.10, 0.68
+        elif weapon_id == "longsword":
+            # Balanced two-handed cruciform European knightly blade
+            part((0.0, 0.0, 0.06), (0.07, 0.07, 0.36), leather_dark)
+            part((0.0, 0.0, -0.14), (0.12, 0.11, 0.10), gold)
+            part((0.0, 0.0, 0.26), (0.48, 0.085, 0.08), steel_dark)
+            part((0.0, 0.0, 0.86), (0.13, 0.045, 1.16), steel)
+            part((0.0, 0.0, 1.49), (0.075, 0.035, 0.18), steel_hi)
+            slash_z, slash_len, slash_w = 1.04, 1.24, 0.64
+        elif weapon_id == "claymore":
+            # Towering Scottish Highland two-handed greatsword with forward-sloping V-quillons
+            part((0.0, 0.0, 0.04), (0.075, 0.075, 0.42), leather)
+            part((0.0, 0.0, -0.19), (0.13, 0.12, 0.11), steel_dark)
+            # Forward-sloping V-quillons + quatrefoil tip blocks
+            part((-0.17, 0.0, 0.34), (0.34, 0.075, 0.075), steel_dark, rot=(0.0, -28.0, 0.0))
+            part((0.17, 0.0, 0.34), (0.34, 0.075, 0.075), steel_dark, rot=(0.0, 28.0, 0.0))
+            part((-0.31, 0.0, 0.42), (0.09, 0.09, 0.09), steel_hi)
+            part((0.31, 0.0, 0.42), (0.09, 0.09, 0.09), steel_hi)
+            part((0.0, 0.0, 0.96), (0.15, 0.05, 1.34), steel)
+            part((0.0, 0.0, 1.68), (0.085, 0.038, 0.20), steel_hi)
+            slash_z, slash_len, slash_w = 1.16, 1.42, 0.72
+        elif weapon_id == "zweihander":
+            # Colossal Renaissance two-handed greatsword with leather ricasso & Parierhaken parrying hooks
+            part((0.0, 0.0, 0.02), (0.08, 0.08, 0.48), crimson)
+            part((0.0, 0.0, -0.24), (0.14, 0.13, 0.12), gold)
+            part((0.0, 0.0, 0.28), (0.62, 0.09, 0.085), gold)
+            # Leather-wrapped ricasso + jutting Parierhaken parrying hooks
+            part((0.0, 0.0, 0.44), (0.11, 0.06, 0.28), leather_dark)
+            part((-0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, -24.0, 0.0))
+            part((0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, 24.0, 0.0))
+            part((0.0, 0.0, 1.18), (0.16, 0.052, 1.32), steel)
+            part((0.0, 0.0, 1.90), (0.09, 0.04, 0.22), steel_hi)
+            slash_z, slash_len, slash_w = 1.30, 1.64, 0.80
+        else:
+            # Default: trusty Short Sword
+            part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
+            part((0.0, 0.0, -0.08), (0.10, 0.10, 0.08), gold)
+            part((0.0, 0.0, 0.24), (0.36, 0.09, 0.08), gold)
+            part((0.0, 0.0, 0.68), (0.13, 0.045, 0.84), steel)
+            part((0.0, 0.0, 1.15), (0.08, 0.035, 0.16), steel_hi)
+
+        self.slash_arc.position = (0.0, 0.0, slash_z)
+        self.slash_arc.scale = (slash_w, 0.04, slash_len)
 
     def set_ui_visible(self, vis: bool) -> None:
         _set_enabled(self.ui_root, vis)
@@ -1022,9 +1136,16 @@ class CombatVisualManager:
                 self._coin_visuals[cid] = _CoinDropVisual(coin, self.world_root)
             self._coin_visuals[cid].sync(coin, time_s)
 
-        # 2. Update Player's 3D Short Sword & Slash Arc
-        _set_enabled(self.sword_pivot, show_sword)
-        if show_sword:
+        # 2. Update Player's 3D Equipped Weapon & Slash Arc (hidden when unarmed or sheathed!)
+        has_wpn = bool(getattr(combat, "has_weapon_equipped", True))
+        target_wpn_id = combat.weapon.id if (has_wpn and combat.weapon is not None) else None
+        if target_wpn_id != self._equipped_weapon_id:
+            self.set_equipped_weapon(target_wpn_id)
+        effective_show = bool(show_sword and has_wpn and self._equipped_weapon_id is not None)
+        _set_enabled(self.sword_pivot, effective_show)
+        if not effective_show:
+            _set_enabled(self.slash_arc, False)
+        if effective_show:
             if first_person:
                 self._update_first_person_sword(dt, time_s, combat)
             else:

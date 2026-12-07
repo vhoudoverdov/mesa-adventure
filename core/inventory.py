@@ -11,6 +11,24 @@ from typing import Any
 DEFAULT_BAG_SLOTS: int = 25  # 5x5 grid
 
 
+EQUIPPABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "trinket", "profession"})
+
+
+def equip_slot_key(item: InventoryItem) -> str | None:
+    """Return the unique equipment slot key for `item`, or None if it is not equippable.
+
+    - Weapons, Armor, and Trinkets each allow one equipped item per category.
+    - Profession tools allow one equipped item per profession subtype (e.g. one pickaxe and one fishing rod).
+    """
+    cat = (item.category or "").strip().lower()
+    if cat not in EQUIPPABLE_CATEGORIES:
+        return None
+    if cat == "profession":
+        sub = (item.subtype or item.item_id or "").strip().lower()
+        return f"profession:{sub}"
+    return cat
+
+
 @dataclass
 class InventoryItem:
     """Single item occupying one inventory grid slot."""
@@ -25,6 +43,7 @@ class InventoryItem:
     description: str = ""
     quantity: int = 1
     stackable: bool = False
+    equipped: bool = False
     stats: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -39,6 +58,7 @@ class InventoryItem:
             "description": self.description,
             "quantity": int(self.quantity),
             "stackable": bool(self.stackable),
+            "equipped": bool(self.equipped),
         }
         if self.stats:
             d["stats"] = dict(self.stats)
@@ -59,6 +79,7 @@ class InventoryItem:
             description=str(data.get("description", "")),
             quantity=max(1, int(data.get("quantity", 1))),
             stackable=bool(data.get("stackable", False)),
+            equipped=bool(data.get("equipped", False)),
             stats=stats,
         )
 
@@ -199,6 +220,49 @@ class Inventory:
     def move_or_swap(self, src_idx: int, dst_idx: int) -> bool:
         return self.active_bag.move_or_swap(src_idx, dst_idx)
 
+    def remove_slot(self, idx: int) -> InventoryItem | None:
+        """Remove and return the item at `idx` in the active bag, clearing its equipped flag."""
+        item = self.active_bag.remove(idx)
+        if item is not None:
+            item.equipped = False
+        return item
+
+    def get_equipped(self, category: str, subtype: str = "") -> InventoryItem | None:
+        """Return the currently equipped item for `category` (and optional `subtype` for professions)."""
+        cat = (category or "").strip().lower()
+        sub = (subtype or "").strip().lower()
+        target_key = f"profession:{sub}" if (cat == "profession" and sub) else cat
+        for bag in self.bags:
+            for item in bag.slots:
+                if item is not None and item.equipped:
+                    k = equip_slot_key(item)
+                    if k == target_key or (cat == "profession" and not sub and (k or "").startswith("profession:")):
+                        return item
+        return None
+
+    def equip_slot(self, slot_idx: int) -> tuple[bool, str]:
+        """Equip (or toggle unequip) the item at `slot_idx`, replacing any currently equipped item in that slot."""
+        item = self.get_slot(slot_idx)
+        if item is None:
+            return False, "No item in that slot."
+        key = equip_slot_key(item)
+        if key is None:
+            return False, f"{item.name} cannot be equipped."
+        if item.equipped:
+            item.equipped = False
+            return True, f"Unequipped {item.name}."
+
+        replaced_name = ""
+        for bag in self.bags:
+            for other in bag.slots:
+                if other is not None and other is not item and other.equipped and equip_slot_key(other) == key:
+                    other.equipped = False
+                    replaced_name = other.name
+        item.equipped = True
+        if replaced_name:
+            return True, f"Equipped {item.name} (unequipped {replaced_name})."
+        return True, f"Equipped {item.name}."
+
     def has_item(self, item_id: str) -> bool:
         return any(
             item is not None and item.item_id == item_id
@@ -206,8 +270,8 @@ class Inventory:
             for item in bag.slots
         )
 
-    def ensure_starter_items(self) -> None:
-        """Ensure core starter tools exist in loaded saves and have up-to-date taxonomy/stat metadata."""
+    def ensure_starter_items(self, *, backfill_missing: bool = True, auto_equip_defaults: bool = True) -> None:
+        """Refresh starter item metadata; on legacy saves, also backfill missing starters and equip defaults."""
         defaults = {m().item_id: m() for m in (make_starter_sword, make_starter_pickaxe, make_starter_fishing_rod)}
         for bag in self.bags:
             for item in bag.slots:
@@ -225,13 +289,31 @@ class Inventory:
                         item.value_copper = canon.value_copper
                     if item.item_id == "fishing_rod" and item.name == "Fishing Rod":
                         item.name = canon.name
-        for item_id, starter in defaults.items():
-            if not self.has_item(item_id):
-                self.add_item(starter)
+        if backfill_missing:
+            for item_id, starter in defaults.items():
+                if not self.has_item(item_id):
+                    self.add_item(starter)
+        if auto_equip_defaults:
+            # Ensure legacy saves (before the equip system) have a default equipped weapon & profession tools
+            for cat, sub, default_id in (
+                ("weapon", "", "short_sword"),
+                ("profession", "pickaxe", "pickaxe"),
+                ("profession", "fishing_rod", "fishing_rod"),
+            ):
+                if self.get_equipped(cat, sub) is None:
+                    for bag in self.bags:
+                        for item in bag.slots:
+                            if item is not None and item.item_id == default_id:
+                                item.equipped = True
+                                break
+                        else:
+                            continue
+                        break
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "active_bag_idx": self.active_bag_idx,
+            "starters_seeded": True,
             "bags": [b.to_dict() for b in self.bags],
         }
 
@@ -244,14 +326,24 @@ class Inventory:
         inv = cls(bags=bags)
         inv.active_bag_idx = max(0, min(len(bags) - 1, int(data.get("active_bag_idx", 0))))
         if ensure_starters:
-            inv.ensure_starter_items()
+            is_modern = bool(data.get("starters_seeded", False))
+            inv.ensure_starter_items(
+                backfill_missing=not is_modern,
+                auto_equip_defaults=not is_modern,
+            )
         return inv
 
 
 def default_starter_inventory() -> Inventory:
-    """Create a fresh 25-slot inventory pre-stocked with Short Sword, Pickaxe, and Fishing Rod."""
+    """Create a fresh 25-slot inventory pre-stocked with equipped Short Sword, Pickaxe, and Fishing Rod."""
     bag = InventoryBag(name="Backpack", capacity=DEFAULT_BAG_SLOTS)
-    bag.set(0, make_starter_sword())
-    bag.set(1, make_starter_pickaxe())
-    bag.set(2, make_starter_fishing_rod())
+    sw = make_starter_sword()
+    sw.equipped = True
+    pk = make_starter_pickaxe()
+    pk.equipped = True
+    fr = make_starter_fishing_rod()
+    fr.equipped = True
+    bag.set(0, sw)
+    bag.set(1, pk)
+    bag.set(2, fr)
     return Inventory(bags=[bag])

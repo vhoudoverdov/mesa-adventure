@@ -1,7 +1,9 @@
 """Static Townsfolk NPC taxonomy (Librarians, Town Clerics, etc. — stationary civic NPCs distinct from Explorers)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from core.currency import COPPER_PER_SILVER, Currency
 
 TOWNSFOLK_CATEGORY: str = "townsfolk"
 TOWNSFOLK_ROLES: tuple[str, ...] = (
@@ -40,6 +42,8 @@ class TownsfolkNPC:
     book_rgb: tuple[int, int, int] = (142, 42, 46)
     dialogue_lines: tuple[str, ...] = ()
     can_cast_restorative: bool = False
+    shop_id: str = ""
+    purse: Currency = field(default_factory=Currency)
     stationary: bool = True
     faction: str = "friendly"
     category: str = TOWNSFOLK_CATEGORY
@@ -185,3 +189,110 @@ def make_crownwatch_temple_cleric() -> TownsfolkNPC:
         ),
         can_cast_restorative=True,
     )
+
+
+def make_faire_merchants(
+    center_x: float,
+    center_z: float,
+    height_fn,
+) -> list[TownsfolkNPC]:
+    """Build stationary Merchant NPCs staffing the Grand Merchant Faire between Crownwatch and Dark Forest."""
+
+    def _y(x: float, z: float) -> float:
+        return float(height_fn(x, z))
+
+    return [
+        TownsfolkNPC(
+            npc_id="merchant_garrick",
+            name="Master Garrick",
+            title="Weapons Merchant",
+            role="merchant",
+            zone="overworld",
+            x=center_x,
+            y=_y(center_x, center_z + 5.6),
+            z=center_z + 5.6,
+            facing_deg=180.0,
+            robe_primary_rgb=(138, 34, 46),     # rich burgundy-crimson merchant coat
+            robe_accent_rgb=(224, 178, 68),     # warm gilded trim
+            hair_rgb=(78, 52, 34),              # dark chestnut hair
+            hair_style="parted",
+            skin_rgb=(228, 192, 162),
+            held_item="none",
+            shop_id="faire_weapons",
+            purse=Currency(total_copper=100 * COPPER_PER_SILVER),  # 100 silver (1g)
+            dialogue_lines=(
+                "Steel from every corner of the realm — Short Swords, Estocs, Tulwars, even mighty Zweihanders!",
+                "Every blade on my rack is balanced, oiled, and ready for the Dark Forest or Sunken Sun Tomb.",
+                "Take your time inspecting the racks, traveler. A good sword earns its weight in copper ten times over.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="merchant_mireille",
+            name="Mireille",
+            title="Traveling Apothecary",
+            role="merchant",
+            zone="overworld",
+            x=center_x - 8.5,
+            y=_y(center_x - 8.5, center_z - 5.4),
+            z=center_z - 5.4,
+            facing_deg=0.0,
+            robe_primary_rgb=(44, 108, 114),    # deep teal-emerald merchant gown
+            robe_accent_rgb=(218, 142, 66),     # saffron-gold brocade
+            hair_rgb=(146, 74, 42),             # warm auburn hair
+            hair_style="braid",
+            skin_rgb=(234, 200, 172),
+            held_item="none",
+            purse=Currency(total_copper=35 * COPPER_PER_SILVER),
+            dialogue_lines=(
+                "Tinctures, glass phials, and rare spices from beyond the Dwarven Mountains! My ledger isn't quite unpacked yet.",
+                "We pitch our pavilions here whenever the road between Crownwatch and the Dark Forest clears.",
+                "If it's cold steel you're after, Master Garrick's crimson pavilion is right across the lane!",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="merchant_cedric",
+            name="Cedric the Weaver",
+            title="Silk & Tapestry Merchant",
+            role="merchant",
+            zone="overworld",
+            x=center_x - 11.4,
+            y=_y(center_x - 11.4, center_z + 2.1),
+            z=center_z + 2.1,
+            facing_deg=155.0,
+            robe_primary_rgb=(38, 76, 158),     # royal cobalt pavilion tunic
+            robe_accent_rgb=(240, 234, 218),    # cream linen trim
+            hair_rgb=(196, 192, 184),           # silver-blond hair
+            hair_style="shoulder",
+            skin_rgb=(224, 188, 158),
+            held_item="none",
+            purse=Currency(total_copper=40 * COPPER_PER_SILVER),
+            dialogue_lines=(
+                "Blue-and-white stripes can be spotted half a league down the Crownwatch road!",
+                "We're still unrolling bolts of brocade and woven banners — stop back soon once our stalls open for trade.",
+                "Master Garrick opened his weapon pavilion first; eager adventurers always ask for swords before silks.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="merchant_toren",
+            name="Toren",
+            title="Faire Provisioner",
+            role="merchant",
+            zone="overworld",
+            x=center_x + 11.6,
+            y=_y(center_x + 11.6, center_z + 2.1),
+            z=center_z + 2.1,
+            facing_deg=-155.0,
+            robe_primary_rgb=(156, 56, 44),     # banner-red tunic
+            robe_accent_rgb=(236, 224, 196),    # cream trim
+            hair_rgb=(54, 38, 28),              # dark brown hair
+            hair_style="parted",
+            skin_rgb=(216, 178, 146),
+            held_item="none",
+            purse=Currency(total_copper=30 * COPPER_PER_SILVER),
+            dialogue_lines=(
+                "Welcome to the Grand Merchant Faire! Caravans travel from coast to caldera just to set up camp here.",
+                "We've got stoneware, casks, and travel rations stacked to the eaves — Master Garrick handles all the weaponry.",
+                "Crownwatch Village lies just east through the stone gatehouse, and the Dark Forest begins to the west.",
+            ),
+        ),
+    ]

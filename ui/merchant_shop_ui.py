@@ -1,0 +1,922 @@
+"""Merchant dialogue and read-only 5x5 grid Shop UI for the Grand Merchant Faire."""
+from __future__ import annotations
+
+from typing import Callable
+
+from core.currency import Currency, format_copper
+from core.inventory import Inventory, InventoryItem
+
+
+def get_weapon_merchant_stock() -> list[InventoryItem]:
+    """Return the Weapons Merchant's stock: all defined Swords in `ITEM_CATALOG` (no pickaxes or fishing rods)."""
+    from assets.items import ITEM_CATALOG
+
+    return [
+        item.to_inventory_item()
+        for item in ITEM_CATALOG.values()
+        if item.category == "weapon" and item.subtype == "sword"
+    ]
+
+
+def purchase_merchant_item(
+    item: InventoryItem,
+    inventory: Inventory,
+    currency: Currency,
+    merchant_purse: Currency | None = None,
+) -> tuple[bool, str]:
+    """Attempt to purchase `item` from a merchant into `inventory`, deducting from `currency`.
+
+    If `merchant_purse` is provided, the merchant's purse receives the payment.
+    Engine-agnostic and unit-testable. Returns `(ok, message)`.
+    """
+    cost = max(0, int(item.value_copper))
+    if not currency.can_afford(cost):
+        return False, f"Not enough coin! {item.name} costs {format_copper(cost)} (you have {currency.format_short()})."
+
+    # Create a fresh copy so the merchant's display stock remains intact for browsing/future purchases
+    bought = InventoryItem.from_dict(item.to_dict())
+    bought.equipped = False
+    slot_idx = inventory.add_item(bought)
+    if slot_idx is None:
+        return False, "Your backpack is full! Free up an inventory slot first."
+
+    currency.spend(cost)
+    if merchant_purse is not None:
+        merchant_purse.add(cost)
+    return True, f"Purchased {item.name} for {format_copper(cost)}!"
+
+
+def sell_item_to_merchant(
+    slot_idx: int,
+    inventory: Inventory,
+    player_currency: Currency,
+    merchant_purse: Currency,
+    merchant_name: str = "Merchant",
+) -> tuple[bool, str, InventoryItem | None]:
+    """Attempt to sell the item at `slot_idx` from `inventory` to a merchant.
+
+    Succeeds only if the item has value > 0 and `merchant_purse` can afford it.
+    Engine-agnostic and unit-testable. Returns `(ok, message, sold_item)`.
+    """
+    item = inventory.get_slot(slot_idx)
+    if item is None:
+        return False, "No item in that slot to sell.", None
+    sell_price = max(0, int(item.value_copper))
+    if sell_price <= 0:
+        return False, f"{item.name} has no coin value.", None
+    if not merchant_purse.can_afford(sell_price):
+        return (
+            False,
+            f"{merchant_name} doesn't have enough coin! (Needs {format_copper(sell_price)}, has {merchant_purse.format_short()})",
+            None,
+        )
+    sold = inventory.remove_slot(slot_idx)
+    if sold is None:
+        return False, "Could not remove item from backpack.", None
+    merchant_purse.spend(sell_price)
+    player_currency.add(sell_price)
+    return True, f"Sold {sold.name} to {merchant_name} for {format_copper(sell_price)}!", sold
+
+
+def _ui_layer(ent, order: int):
+    ent.setBin("fixed", order)
+    ent.setDepthTest(False)
+    ent.setDepthWrite(False)
+    return ent
+
+
+class MerchantDialogUI:
+    """Compact dialog when speaking with a Faire Merchant (Browse Wares / Speak / Farewell)."""
+
+    def __init__(self, on_browse: Callable[[], None], on_talk: Callable[[], None], on_close: Callable[[], None] | None = None) -> None:
+        from ursina import Entity, Text, camera, color
+
+        self._on_browse = on_browse
+        self._on_talk = on_talk
+        self._on_close = on_close
+        self.is_open: bool = False
+        self.merchant_name: str = "Master Garrick"
+        self.merchant_title: str = "Weapons Merchant"
+
+        self.root = Entity(parent=camera.ui, enabled=False)
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(0.0, 0.0, -0.18),
+                scale=(2.2, 1.2),
+                color=color.rgba32(8, 10, 16, 148),
+            ),
+            120,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0, -0.20),
+                scale=(0.68, 0.44),
+                color=color.rgba32(168, 132, 76, 240),
+            ),
+            122,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0, -0.21),
+                scale=(0.65, 0.41),
+                color=color.rgba32(22, 20, 28, 248),
+            ),
+            124,
+        )
+        self.title_text = _ui_layer(
+            Text(
+                parent=self.root,
+                text="MASTER GARRICK  —  WEAPONS MERCHANT",
+                origin=(0, 0),
+                position=(0.0, 0.145, -0.25),
+                scale=0.80,
+                color=color.rgb32(252, 220, 128),
+                use_tags=False,
+            ),
+            130,
+        )
+        self.sub_text = _ui_layer(
+            Text(
+                parent=self.root,
+                text="Finest blades from across the realm! Care to see my wares?",
+                origin=(0, 0),
+                position=(0.0, 0.088, -0.25),
+                scale=0.60,
+                color=color.rgb32(218, 212, 198),
+                use_tags=False,
+            ),
+            130,
+        )
+
+        # Button 1: Browse Wares
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(0.0, 0.008, -0.24),
+                scale=(0.52, 0.062),
+                color=color.rgba32(138, 44, 48, 246),
+                on_click=self._handle_browse,
+            ),
+            128,
+        )
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="[1]  Show me your wares  (Browse Swords)",
+                origin=(0, 0),
+                position=(0.0, 0.008, -0.26),
+                scale=0.66,
+                color=color.rgb32(255, 240, 204),
+                use_tags=False,
+            ),
+            132,
+        )
+
+        # Button 2: Speak with Merchant
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(0.0, -0.070, -0.24),
+                scale=(0.52, 0.056),
+                color=color.rgba32(46, 48, 66, 242),
+                on_click=self._handle_talk,
+            ),
+            128,
+        )
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="[2]  Chat about the Faire",
+                origin=(0, 0),
+                position=(0.0, -0.070, -0.26),
+                scale=0.62,
+                color=color.rgb32(226, 232, 244),
+                use_tags=False,
+            ),
+            132,
+        )
+
+        # Button 3: Leave
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(0.0, -0.144, -0.24),
+                scale=(0.30, 0.048),
+                color=color.rgba32(34, 34, 44, 235),
+                on_click=self.close,
+            ),
+            128,
+        )
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="[Esc]  Farewell",
+                origin=(0, 0),
+                position=(0.0, -0.144, -0.26),
+                scale=0.58,
+                color=color.rgb32(186, 194, 208),
+                use_tags=False,
+            ),
+            132,
+        )
+
+    def open(self, merchant_name: str = "Master Garrick", merchant_title: str = "Weapons Merchant") -> None:
+        self.merchant_name = merchant_name
+        self.merchant_title = merchant_title
+        self.title_text.text = f"{merchant_name.upper()}  —  {merchant_title.upper()}"
+        self.is_open = True
+        self.root.enabled = True
+
+    def close(self) -> None:
+        if not self.is_open:
+            return
+        self.is_open = False
+        self.root.enabled = False
+        if self._on_close is not None:
+            self._on_close()
+
+    def _handle_browse(self) -> None:
+        self.close()
+        self._on_browse()
+
+    def _handle_talk(self) -> None:
+        self.close()
+        self._on_talk()
+
+    def handle_input(self, key: str) -> bool:
+        if not self.is_open:
+            return False
+        if key in ("escape", "f"):
+            self.close()
+            return True
+        if key in ("1", "enter", "space"):
+            self._handle_browse()
+            return True
+        if key == "2":
+            self._handle_talk()
+            return True
+        return True
+
+
+class MerchantShopUI:
+    """Read-only 5x5 merchant inventory grid modeled after `InventoryUI` with click-to-buy confirmation."""
+
+    _COLS: int = 5
+    _ROWS: int = 5
+    _PANEL_POS: tuple[float, float] = (-0.34, 0.02)
+    _PANEL_W: float = 0.56
+    _PANEL_H: float = 0.78
+    _SLOT_SZ: float = 0.088
+    _SLOT_STEP: float = 0.100
+    _TOOLTIP_DELAY_S: float = 0.45
+
+    def __init__(
+        self,
+        player_inventory: Inventory,
+        currency: Currency,
+        on_purchased: Callable[[InventoryItem, str], None] | None = None,
+        on_sold: Callable[[InventoryItem, str], None] | None = None,
+        on_error: Callable[[str], None] | None = None,
+        on_close: Callable[[], None] | None = None,
+    ) -> None:
+        from ursina import Entity, Text, camera, color
+
+        self.player_inventory: Inventory = player_inventory
+        self.currency: Currency = currency
+        self.merchant_purse: Currency = Currency()
+        self.merchant_name: str = "Master Garrick"
+        self._on_purchased = on_purchased
+        self._on_sold = on_sold
+        self._on_error = on_error
+        self._on_close = on_close
+
+        self.is_open: bool = False
+        self.stock: list[InventoryItem] = []
+        self.selected_slot: int | None = None
+        self.confirm_slot: int | None = None
+        self._hovered_slot: int | None = None
+        self._hover_timer_slot: int | None = None
+        self._hover_timer: float = 0.0
+        self._was_mouse_left: bool = False
+        self._last_info_str: str = ""
+        self._last_tip_key: str = ""
+
+        px, py = self._PANEL_POS
+        self.root = Entity(parent=camera.ui, position=(px, py), enabled=False)
+
+        # Subtle backdrop dim behind both side-by-side panels (InventoryUI sits at bin 48+)
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(-px, -py),
+                scale=(2.4, 1.4),
+                color=color.rgba32(6, 8, 14, 120),
+            ),
+            42,
+        )
+        # Bronze outer border + dark RPG slate backing (matches InventoryUI!)
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(self._PANEL_W + 0.014, self._PANEL_H + 0.014),
+                color=color.rgba32(168, 132, 76, 238),
+            ),
+            82,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(self._PANEL_W, self._PANEL_H),
+                color=color.rgba32(18, 20, 28, 248),
+            ),
+            83,
+        )
+
+        # Header + Close button
+        self._title = _ui_layer(
+            Text(
+                parent=self.root,
+                text="MASTER GARRICK'S WARES",
+                position=(-self._PANEL_W * 0.5 + 0.03, self._PANEL_H * 0.5 - 0.030),
+                scale=0.78,
+                color=color.rgb32(252, 220, 128),
+                use_tags=False,
+            ),
+            88,
+        )
+        self._close_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.044, self._PANEL_H * 0.5 - 0.038)
+        self._close_size: tuple[float, float] = (0.048, 0.032)
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=self._close_pos,
+                scale=self._close_size,
+                color=color.rgba32(96, 36, 40, 235),
+            ),
+            86,
+        )
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="ESC",
+                origin=(0, 0),
+                position=self._close_pos,
+                scale=0.52,
+                color=color.rgb32(246, 224, 212),
+                use_tags=False,
+            ),
+            88,
+        )
+
+        # 5x5 read-only merchant slot grid
+        self._slot_centers: list[tuple[float, float]] = []
+        self._slot_borders: list[Entity] = []
+        self._slot_bgs: list[Entity] = []
+        self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
+        self._slot_price_texts: list[Text] = []
+
+        grid_top_y = 0.258
+        grid_left_x = -((self._COLS - 1) * 0.5) * self._SLOT_STEP
+        for idx in range(self._COLS * self._ROWS):
+            r = idx // self._COLS
+            c = idx % self._COLS
+            sx = grid_left_x + c * self._SLOT_STEP
+            sy = grid_top_y - r * self._SLOT_STEP
+            self._slot_centers.append((sx, sy))
+
+            border = _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(sx, sy),
+                    scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
+                    color=color.rgba32(64, 72, 92, 220),
+                ),
+                85,
+            )
+            bg = _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(sx, sy),
+                    scale=(self._SLOT_SZ, self._SLOT_SZ),
+                    color=color.rgba32(28, 32, 44, 240),
+                ),
+                86,
+            )
+            price_txt = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text="",
+                    origin=(0.5, -0.5),
+                    position=(sx + self._SLOT_SZ * 0.44, sy - self._SLOT_SZ * 0.44),
+                    scale=0.46,
+                    color=color.rgb32(252, 216, 104),
+                    use_tags=False,
+                ),
+                94,
+            )
+            self._slot_borders.append(border)
+            self._slot_bgs.append(bg)
+            self._slot_price_texts.append(price_txt)
+
+        # Item Inspector footer box
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, -0.252),
+                scale=(self._PANEL_W - 0.044, 0.096),
+                color=color.rgba32(12, 14, 22, 238),
+            ),
+            85,
+        )
+        self._info_title = _ui_layer(
+            Text(
+                parent=self.root,
+                text="",
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.218),
+                scale=0.66,
+                color=color.rgb32(255, 224, 128),
+                use_tags=False,
+            ),
+            88,
+        )
+        self._info_desc = _ui_layer(
+            Text(
+                parent=self.root,
+                text="Select a weapon to purchase. Items cannot be moved.",
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.248),
+                scale=0.54,
+                color=color.rgb32(186, 198, 218),
+                use_tags=False,
+            ),
+            88,
+        )
+
+        # Merchant Purse bar at bottom (shows how much coin the vendor has to buy your items!)
+        bar_y = -0.336
+        _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, bar_y),
+                scale=(self._PANEL_W - 0.044, 0.048),
+                color=color.rgba32(12, 15, 24, 242),
+            ),
+            85,
+        )
+        _ui_layer(
+            Text(
+                parent=self.root,
+                text="PURSE:",
+                origin=(-0.5, 0.0),
+                position=(-self._PANEL_W * 0.5 + 0.032, bar_y),
+                scale=0.52,
+                color=color.rgb32(198, 184, 146),
+                use_tags=False,
+            ),
+            90,
+        )
+        self._currency_texts: dict[str, Text] = {}
+        coin_specs = (
+            ("platinum", -0.115, (186, 240, 255), "p"),
+            ("gold",     -0.015, (252, 206, 56),  "g"),
+            ("silver",    0.085, (212, 224, 238), "s"),
+            ("copper",    0.185, (226, 132, 68),  "c"),
+        )
+        for key, cx, rgb, suffix in coin_specs:
+            _ui_layer(Entity(parent=self.root, model="quad", position=(cx - 0.018, bar_y), scale=(0.015, 0.015), color=color.rgb32(*rgb)), 88)
+            _ui_layer(Entity(parent=self.root, model="quad", position=(cx - 0.020, bar_y + 0.002), scale=(0.005, 0.005), color=color.rgb32(255, 255, 255)), 89)
+            self._currency_texts[key] = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text=f"0{suffix}",
+                    origin=(-0.5, 0.0),
+                    position=(cx - 0.004, bar_y),
+                    scale=0.58,
+                    color=color.rgb32(*rgb),
+                    use_tags=False,
+                ),
+                90,
+            )
+
+        # Floating RPG item tooltip pane
+        self._tip_w: float = 0.36
+        self._tip_h: float = 0.20
+        self._tip_root = Entity(parent=camera.ui, enabled=False)
+        self._tip_border = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(216, 174, 86, 240)),
+            104,
+        )
+        self._tip_bg = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(14, 17, 26, 248)),
+            105,
+        )
+        self._tip_title = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(255, 224, 118), use_tags=False),
+            106,
+        )
+        self._tip_cat = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(138, 186, 224), use_tags=False),
+            106,
+        )
+        self._tip_body = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            106,
+        )
+
+        # Purchase Confirmation Modal overlay (appears when clicking a weapon in the merchant's grid)
+        self._confirm_root = Entity(parent=camera.ui, enabled=False)
+        _ui_layer(
+            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.0), scale=(2.4, 1.4), color=color.rgba32(6, 8, 14, 145)),
+            110,
+        )
+        _ui_layer(
+            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.54, 0.34), color=color.rgba32(216, 174, 86, 246)),
+            112,
+        )
+        _ui_layer(
+            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.52, 0.32), color=color.rgba32(18, 22, 32, 250)),
+            113,
+        )
+        self._confirm_header = _ui_layer(
+            Text(parent=self._confirm_root, text="CONFIRM PURCHASE", origin=(0, 0), position=(0.0, 0.140), scale=0.76, color=color.rgb32(252, 220, 128), use_tags=False),
+            116,
+        )
+        self._confirm_item_text = _ui_layer(
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.082), scale=0.78, color=color.rgb32(232, 238, 248), use_tags=False),
+            116,
+        )
+        self._confirm_stats_text = _ui_layer(
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.032), scale=0.56, color=color.rgb32(186, 210, 228), use_tags=False),
+            116,
+        )
+        self._confirm_price_text = _ui_layer(
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, -0.022), scale=0.64, color=color.rgb32(252, 210, 94), use_tags=False),
+            116,
+        )
+
+        # Buy & Cancel buttons inside confirmation popup
+        self._buy_btn_pos: tuple[float, float] = (-0.115, -0.092)
+        self._cancel_btn_pos: tuple[float, float] = (0.115, -0.092)
+        self._confirm_btn_size: tuple[float, float] = (0.19, 0.056)
+        self._buy_btn_bg = _ui_layer(
+            Entity(parent=self._confirm_root, model="quad", position=self._buy_btn_pos, scale=self._confirm_btn_size, color=color.rgba32(42, 122, 68, 248)),
+            115,
+        )
+        self._buy_btn_txt = _ui_layer(
+            Text(parent=self._confirm_root, text="[Y] Buy", origin=(0, 0), position=self._buy_btn_pos, scale=0.66, color=color.rgb32(246, 255, 246), use_tags=False),
+            117,
+        )
+        self._cancel_btn_bg = _ui_layer(
+            Entity(parent=self._confirm_root, model="quad", position=self._cancel_btn_pos, scale=self._confirm_btn_size, color=color.rgba32(114, 42, 46, 244)),
+            115,
+        )
+        _ui_layer(
+            Text(parent=self._confirm_root, text="[N] Cancel", origin=(0, 0), position=self._cancel_btn_pos, scale=0.66, color=color.rgb32(255, 236, 236), use_tags=False),
+            117,
+        )
+
+    def open(
+        self,
+        merchant_name: str = "Master Garrick",
+        stock: list[InventoryItem] | None = None,
+        merchant_purse: Currency | None = None,
+    ) -> None:
+        from ursina import mouse
+
+        self.merchant_name = merchant_name
+        self.merchant_purse = merchant_purse if merchant_purse is not None else Currency()
+        self.stock = list(stock) if stock is not None else get_weapon_merchant_stock()
+        self._title.text = f"{merchant_name.upper()}'S WARES  ({len(self.stock)} Swords)"
+        self.is_open = True
+        self.root.enabled = True
+        self.selected_slot = None
+        self.confirm_slot = None
+        self._confirm_root.enabled = False
+        self._hovered_slot = None
+        self._hover_timer = 0.0
+        self._tip_root.enabled = False
+        self._was_mouse_left = bool(mouse.left)
+        self.refresh()
+
+    def is_pointer_over(self, pos: tuple[float, float] | None = None) -> bool:
+        from ursina import mouse
+
+        if not self.is_open:
+            return False
+        mx, my = pos if pos is not None else (float(mouse.x), float(mouse.y))
+        lx = mx - float(self.root.x)
+        ly = my - float(self.root.y)
+        return abs(lx) <= self._PANEL_W * 0.5 + 0.015 and abs(ly) <= self._PANEL_H * 0.5 + 0.015
+
+    def sell_player_slot(self, slot_idx: int) -> bool:
+        """Sell the player's inventory item at `slot_idx` to the active merchant."""
+        ok, msg, sold = sell_item_to_merchant(
+            slot_idx,
+            self.player_inventory,
+            self.currency,
+            self.merchant_purse,
+            merchant_name=self.merchant_name,
+        )
+        self.refresh()
+        if ok and sold is not None:
+            if self._on_sold is not None:
+                self._on_sold(sold, msg)
+        elif self._on_error is not None:
+            self._on_error(msg)
+        return ok
+
+    def close(self) -> None:
+        if not self.is_open:
+            return
+        self.is_open = False
+        self.root.enabled = False
+        self._confirm_root.enabled = False
+        self._tip_root.enabled = False
+        self.selected_slot = None
+        self.confirm_slot = None
+        if self._on_close is not None:
+            self._on_close()
+
+    def _item_at(self, idx: int | None) -> InventoryItem | None:
+        if idx is None or not (0 <= idx < len(self.stock)):
+            return None
+        return self.stock[idx]
+
+    def _slot_at_cursor(self) -> int | None:
+        from ursina import mouse
+
+        mx = float(mouse.x) - float(self.root.x)
+        my = float(mouse.y) - float(self.root.y)
+        half = self._SLOT_SZ * 0.5 + 0.004
+        for idx, (sx, sy) in enumerate(self._slot_centers):
+            if abs(mx - sx) <= half and abs(my - sy) <= half:
+                return idx
+        return None
+
+    @staticmethod
+    def _point_in_box(mx: float, my: float, center: tuple[float, float], size: tuple[float, float]) -> bool:
+        return abs(mx - center[0]) <= size[0] * 0.5 and abs(my - center[1]) <= size[1] * 0.5
+
+    def refresh(self) -> None:
+        from ursina import color, destroy
+        from ui.inventory_ui import _build_item_icon
+
+        for idx in range(self._COLS * self._ROWS):
+            if self._slot_icons[idx] is not None:
+                destroy(self._slot_icons[idx])
+                self._slot_icons[idx] = None
+            item = self._item_at(idx)
+            if item is not None:
+                sx, sy = self._slot_centers[idx]
+                icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=90)
+                icon_ent.position = (sx, sy + 0.006)
+                self._slot_icons[idx] = icon_ent
+                self._slot_price_texts[idx].text = format_copper(item.value_copper)
+                can_buy = self.currency.can_afford(item.value_copper)
+                self._slot_price_texts[idx].color = (
+                    color.rgb32(252, 218, 108) if can_buy else color.rgb32(236, 118, 112)
+                )
+            else:
+                self._slot_price_texts[idx].text = ""
+        self.refresh_currency()
+        self._refresh_highlights()
+
+    def refresh_currency(self) -> None:
+        self._currency_texts["platinum"].text = f"{self.merchant_purse.platinum}p"
+        self._currency_texts["gold"].text = f"{self.merchant_purse.gold}g"
+        self._currency_texts["silver"].text = f"{self.merchant_purse.silver}s"
+        self._currency_texts["copper"].text = f"{self.merchant_purse.copper}c"
+
+    def _open_confirm(self, idx: int) -> None:
+        from ursina import color
+        from assets.items import parse_item_rarity
+
+        item = self._item_at(idx)
+        if item is None:
+            return
+        self.selected_slot = idx
+        self.confirm_slot = idx
+        self._tip_root.enabled = False
+        rar = parse_item_rarity(getattr(item, "rarity", "common"))
+        self._confirm_item_text.text = f"Buy {item.name}?"
+        self._confirm_item_text.color = color.rgb32(*rar.color_rgb)
+        stat_parts = [f"{k}: {v}" for k, v in list(item.stats.items())[:2]]
+        self._confirm_stats_text.text = "  ·  ".join(stat_parts)
+        cost = int(item.value_copper)
+        can_buy = self.currency.can_afford(cost)
+        self._confirm_price_text.text = f"Cost: {format_copper(cost)}   (Your Purse: {self.currency.format_short()})"
+        self._confirm_price_text.color = color.rgb32(252, 214, 96) if can_buy else color.rgb32(246, 122, 116)
+        self._buy_btn_bg.color = color.rgba32(42, 128, 72, 248) if can_buy else color.rgba32(62, 58, 66, 220)
+        self._buy_btn_txt.color = color.rgb32(246, 255, 246) if can_buy else color.rgb32(168, 166, 174)
+        self._confirm_root.enabled = True
+        self._refresh_highlights()
+
+    def _close_confirm(self) -> None:
+        self.confirm_slot = None
+        self._confirm_root.enabled = False
+        self._refresh_highlights()
+
+    def _execute_confirm_purchase(self) -> None:
+        item = self._item_at(self.confirm_slot)
+        self._close_confirm()
+        if item is None:
+            return
+        ok, msg = purchase_merchant_item(
+            item,
+            self.player_inventory,
+            self.currency,
+            merchant_purse=self.merchant_purse,
+        )
+        self.refresh()
+        if ok:
+            if self._on_purchased is not None:
+                self._on_purchased(item, msg)
+        else:
+            if self._on_error is not None:
+                self._on_error(msg)
+
+    def _refresh_highlights(self) -> None:
+        from ursina import color
+        from assets.items import parse_item_rarity
+
+        for idx in range(self._COLS * self._ROWS):
+            is_sel = idx == self.selected_slot
+            is_hov = idx == self._hovered_slot and self.confirm_slot is None
+            has_item = self._item_at(idx) is not None
+            if is_sel and has_item:
+                self._slot_borders[idx].color = color.rgba32(252, 206, 76, 255)
+                self._slot_bgs[idx].color = color.rgba32(52, 46, 30, 245)
+            elif is_hov and has_item:
+                self._slot_borders[idx].color = color.rgba32(142, 212, 248, 240)
+                self._slot_bgs[idx].color = color.rgba32(38, 46, 62, 245)
+            elif has_item:
+                self._slot_borders[idx].color = color.rgba32(96, 108, 134, 232)
+                self._slot_bgs[idx].color = color.rgba32(32, 38, 52, 242)
+            else:
+                self._slot_borders[idx].color = color.rgba32(54, 60, 76, 185)
+                self._slot_bgs[idx].color = color.rgba32(22, 26, 36, 225)
+
+        focus_idx = self._hovered_slot if (self._hovered_slot is not None and self._item_at(self._hovered_slot) is not None) else self.selected_slot
+        item = self._item_at(focus_idx)
+        if item is not None:
+            rar = parse_item_rarity(getattr(item, "rarity", "common"))
+            title_s = f"{item.name}  —  {format_copper(item.value_copper)}"
+            desc_s = item.description or "Click to buy this weapon."
+            key = f"{title_s}|{desc_s}|{rar.id}"
+            if self._last_info_str != key:
+                self._last_info_str = key
+                self._info_title.text = title_s
+                self._info_title.color = color.rgb32(*rar.color_rgb)
+                self._info_desc.text = desc_s[:64] + ("..." if len(desc_s) > 64 else "")
+        else:
+            key = "__empty__"
+            if self._last_info_str != key:
+                self._last_info_str = key
+                self._info_title.text = "Weapons Merchant's Stock"
+                self._info_title.color = color.rgb32(252, 220, 128)
+                self._info_desc.text = "Click a sword to buy  |  Drag/double-click pack item to sell"
+
+    def _update_hover_tooltip(self, dt: float) -> None:
+        from ursina import color, mouse, window
+        from assets.items import parse_item_rarity
+
+        show_item = self._item_at(self._hovered_slot) if (self.is_open and self.confirm_slot is None) else None
+        if show_item is None:
+            self._hover_timer_slot = None
+            self._hover_timer = 0.0
+            if self._tip_root.enabled:
+                self._tip_root.enabled = False
+            return
+
+        if self._hover_timer_slot != self._hovered_slot:
+            self._hover_timer_slot = self._hovered_slot
+            self._hover_timer = 0.0
+        else:
+            self._hover_timer += max(0.0, dt)
+
+        if self._hover_timer < self._TOOLTIP_DELAY_S:
+            if self._tip_root.enabled:
+                self._tip_root.enabled = False
+            return
+
+        rar = parse_item_rarity(getattr(show_item, "rarity", "common"))
+        lines: list[str] = [f"{k}: {v}" for k, v in show_item.stats.items()]
+        lines.append(f"Price: {format_copper(show_item.value_copper)}")
+        if show_item.description:
+            lines.append("")
+            words = show_item.description.split()
+            cur = ""
+            for w in words:
+                if cur and len(cur) + 1 + len(w) > 34:
+                    lines.append(cur)
+                    cur = w
+                else:
+                    cur = f"{cur} {w}".strip()
+            if cur:
+                lines.append(cur)
+
+        body_s = "\n".join(lines)
+        cat_s = f"{rar.label} · Weapon > Sword"
+        tip_key = f"{show_item.item_id}|{body_s}"
+        if self._last_tip_key != tip_key:
+            self._last_tip_key = tip_key
+            self._tip_title.text = show_item.name
+            self._tip_title.color = color.rgb32(*rar.color_rgb)
+            self._tip_border.color = color.rgba32(*rar.color_rgb, 235)
+            self._tip_cat.text = cat_s
+            self._tip_body.text = body_s
+            n_lines = max(2, len(lines))
+            self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
+            self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
+            self._tip_bg.scale = (self._tip_w, self._tip_h)
+            self._tip_title.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018)
+            self._tip_cat.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044)
+            self._tip_body.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072)
+
+        mx, my = float(mouse.x), float(mouse.y)
+        half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+        tx = mx + self._tip_w * 0.5 + 0.026
+        if tx + self._tip_w * 0.5 > half_screen_w - 0.015:
+            tx = mx - self._tip_w * 0.5 - 0.026
+        ty = max(-0.5 + 0.06 + self._tip_h * 0.5, min(0.5 - 0.065 - self._tip_h * 0.5, my - 0.015))
+        self._tip_root.position = (tx, ty)
+        if not self._tip_root.enabled:
+            self._tip_root.enabled = True
+
+    def handle_input(self, key: str) -> bool:
+        if not self.is_open:
+            return False
+        if self.confirm_slot is not None:
+            if key in ("y", "enter"):
+                self._execute_confirm_purchase()
+                return True
+            if key in ("n", "escape"):
+                self._close_confirm()
+                return True
+            return True
+        if key in ("escape", "f", "i"):
+            self.close()
+            return True
+        return True
+
+    def update(self, dt: float = 0.0, block_buy_clicks: bool = False) -> None:
+        from ursina import mouse
+
+        if not self.is_open:
+            return
+
+        left_now = bool(mouse.left)
+        just_pressed = left_now and not self._was_mouse_left
+        self._was_mouse_left = left_now
+
+        mx, my = float(mouse.x), float(mouse.y)
+
+        # If confirmation popup is active, handle clicks on Buy / Cancel only
+        if self.confirm_slot is not None:
+            if just_pressed:
+                if self._point_in_box(mx, my, self._buy_btn_pos, self._confirm_btn_size):
+                    self._execute_confirm_purchase()
+                elif self._point_in_box(mx, my, self._cancel_btn_pos, self._confirm_btn_size):
+                    self._close_confirm()
+            return
+
+        # Close button click
+        lx = mx - float(self.root.x)
+        ly = my - float(self.root.y)
+        if just_pressed and self._point_in_box(lx, ly, self._close_pos, self._close_size):
+            self.close()
+            return
+
+        slot = self._slot_at_cursor()
+        if slot != self._hovered_slot:
+            self._hovered_slot = slot
+            self._refresh_highlights()
+
+        # Selecting (clicking) an occupied slot opens the purchase confirmation popup (no dragging/moving!)
+        if just_pressed and not block_buy_clicks and slot is not None and self._item_at(slot) is not None:
+            self._open_confirm(slot)
+            return
+
+        self._update_hover_tooltip(dt)
