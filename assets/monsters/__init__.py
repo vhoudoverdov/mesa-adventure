@@ -8,6 +8,7 @@ To add a new monster:
 from __future__ import annotations
 
 from assets.monsters.acolyte import Acolyte
+from assets.monsters.arch_tesseract import ArchTesseract
 from assets.monsters.badger import Badger
 from assets.monsters.base import Aquatic, Beast, Critter, Fiend, Humanoid, Monster, Ooze, Undead
 from assets.monsters.bear import Bear
@@ -21,6 +22,7 @@ from assets.monsters.cosmic_tear import CosmicTear
 from assets.monsters.crab import Crab
 from assets.monsters.crownwatch_guard import CrownwatchGuard
 from assets.monsters.dwarven_miner import DwarvenMiner
+from assets.monsters.echo_shade import EchoShade
 from assets.monsters.firefly import Firefly
 from assets.monsters.forestman import Forestman
 from assets.monsters.frog import Frog
@@ -74,6 +76,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "seer": Seer,
     "overseer": Overseer,
     "tesseract": Tesseract,
+    "arch_tesseract": ArchTesseract,
+    "echo_shade": EchoShade,
     "badger": Badger,
     "bear": Bear,
     "brown_bear": BrownBear,
@@ -159,6 +163,8 @@ __all__ = [
     "Seer",
     "Overseer",
     "Tesseract",
+    "ArchTesseract",
+    "EchoShade",
     "Badger",
     "Bear",
     "BrownBear",

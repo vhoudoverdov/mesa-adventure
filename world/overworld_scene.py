@@ -237,6 +237,7 @@ class WorldScene:
         self._astral_portal_root = Entity(parent=self.root)
         self._astral_fog_sheets: list[Entity] = []
         self._astral_vortex_motes: list[tuple[Entity, float, float]] = []
+        self._astral_monoliths: list[tuple[Entity, float, float, float, list[tuple[Entity, float, float]]]] = []
         self._crystal_ball_swirls: list[tuple[Entity, float, float, float]] = []
         self._cull_accum: float = 1.0
         self._last_cull_pos: tuple[float, float] = (9999.0, 9999.0)
@@ -1831,6 +1832,40 @@ class WorldScene:
                 unlit=True,
             )
             self._astral_vortex_motes.append((mote, mi * (math.pi * 2.0 / 8.0), 1.05 + (mi % 3) * 0.24))
+
+        # Floating gravity-warped obsidian monoliths hovering in an arc around the Astral fog gate!
+        for m_i, (m_ang_deg, m_rad, m_h, m_tilt) in enumerate((
+            (-135.0, 5.1, 1.75, 11.0),
+            (-72.0, 4.6, 2.15, -9.0),
+            (-12.0, 5.4, 1.55, 13.0),
+            (62.0, 4.9, 2.00, -12.0),
+            (132.0, 5.2, 1.65, 8.0),
+        )):
+            mrad = math.radians(m_ang_deg)
+            mx_m = ap_x + math.cos(mrad) * m_rad
+            mz_m = ap_z + math.sin(mrad) * m_rad
+            my_base = float(sample_terrain_height(mx_m, mz_m)) + m_h
+            m_piv = Entity(parent=self._astral_portal_root, position=(mx_m, my_base, mz_m), rotation=(m_tilt, m_ang_deg, -m_tilt * 0.6))
+            # Fractured dark obsidian shaft + glowing purple/gold astral vein
+            Entity(parent=m_piv, model="cube", scale=(0.64, 1.68, 0.56), color=color.rgb32(34, 28, 48), shader=lit_with_shadows_shader)
+            Entity(parent=m_piv, model="cube", position=(0.0, 0.88, 0.0), scale=(0.44, 0.42, 0.40), rotation=(0, 35, 0), color=color.rgb32(48, 40, 68), shader=lit_with_shadows_shader)
+            Entity(parent=m_piv, model="cube", position=(0.0, -0.82, 0.0), scale=(0.36, 0.34, 0.34), rotation=(0, -25, 0), color=color.rgb32(28, 22, 42), shader=lit_with_shadows_shader)
+            vein_rgb = (188, 102, 255) if m_i % 2 == 0 else (250, 206, 78)
+            Entity(parent=m_piv, model="cube", position=(0.0, 0.08, 0.0), scale=(0.68, 0.14, 0.60), color=color.rgb32(*vein_rgb), shader=unlit_shader, unlit=True)
+            Entity(parent=m_piv, model="cube", position=(0.0, -0.34, 0.0), scale=(0.66, 0.08, 0.58), color=color.rgb32(250, 206, 78), shader=unlit_shader, unlit=True)
+            pebbles: list[tuple[Entity, float, float]] = []
+            for p_i in range(2):
+                p_ang = p_i * math.pi + m_i * 0.9
+                p_r = 0.72 + p_i * 0.20
+                peb = Entity(
+                    parent=m_piv,
+                    model="cube",
+                    scale=(0.14, 0.12, 0.14),
+                    color=color.rgb32(58, 48, 82),
+                    shader=lit_with_shadows_shader,
+                )
+                pebbles.append((peb, p_ang, p_r))
+            self._astral_monoliths.append((m_piv, my_base, m_i * 1.25, 16.0 if m_i % 2 == 0 else -14.0, pebbles))
 
         # Small glowing ground mushroom clusters
         for k in range(36):
@@ -3442,6 +3477,13 @@ class WorldScene:
                 a = base_ang + time_s * 1.65
                 mote.position = (math.cos(a) * rad, math.sin(a) * rad * 1.22, math.sin(a * 2.0) * 0.35)
                 mote.rotation = (time_s * 140.0, time_s * 110.0, 0.0)
+            for m_piv, my_base, m_ph, m_spin, pebbles in self._astral_monoliths:
+                m_piv.y = my_base + 0.24 * math.sin(time_s * 1.35 + m_ph)
+                m_piv.rotation_y = (time_s * m_spin + m_ph * 40.0) % 360.0
+                for peb, p_ang, p_r in pebbles:
+                    pa = p_ang + time_s * 1.9
+                    peb.position = (math.cos(pa) * p_r, 0.22 * math.sin(pa * 1.5), math.sin(pa) * p_r)
+                    peb.rotation = (time_s * 90.0, time_s * 110.0, 0.0)
 
         # 2c. Animate swirling mist ribbons inside Madame Sybil's Crystal Ball
         if self._crystal_ball_swirls:

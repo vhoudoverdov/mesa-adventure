@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, CatalogArmorItem
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem
 from assets.items.base import (
+    CharmItem,
     FishingRodItem,
     Item,
     ItemRarity,
@@ -445,6 +446,49 @@ class HealingPotionItem(PotionItem):
         }
 
 
+class FragmentOfDeadStarItem(CharmItem):
+    """Rare cosmic charm dropped upon shattering The Arch-Tesseract in the Astral Realm."""
+
+    visual_shape: str = "dead_star"
+    primary_rgb: tuple[int, int, int] = (36, 26, 62)
+    accent_rgb: tuple[int, int, int] = (250, 208, 74)
+
+    @property
+    def id(self) -> str:
+        return "fragment_of_a_dead_star"
+
+    @property
+    def name(self) -> str:
+        return "Fragment of a Dead Star"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.RENOWNED
+
+    @property
+    def value_copper(self) -> int:
+        return 350
+
+    @property
+    def icon_key(self) -> str:
+        return "trinket_charm"
+
+    @property
+    def description(self) -> str:
+        return (
+            "A jagged shard of cold obsidian veined with faint golden starlight, recovered from "
+            "The Arch-Tesseract in the deepest chamber of the Astral Realm."
+        )
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Slot": "Charm",
+            "Origin": "The Arch-Tesseract (Astral Realm)",
+            "Aura": "Shattered Comet Relic",
+        }
+
+
 ITEM_CATALOG: dict[str, Item] = {
     "short_sword": ShortSwordItem(),
     "estoc": EstocItem(),
@@ -457,6 +501,7 @@ ITEM_CATALOG: dict[str, Item] = {
     "pickaxe": ExplorerPickaxeItem(),
     "fishing_rod": ExplorerFishingRodItem(),
     "healing_potion": HealingPotionItem(),
+    "fragment_of_a_dead_star": FragmentOfDeadStarItem(),
     **ARMOR_CATALOG,
     **TRINKET_CATALOG,
 }

@@ -887,14 +887,16 @@ class TombDungeon:
                     if clear_slots:
                         room_species: list[str] = []
                         if archetype == "sun_sanctum":
-                            room_species = ["tesseract", "cosmic_tear", "overseer"][: len(clear_slots)]
+                            room_species = ["arch_tesseract", "cosmic_tear", "overseer"][: len(clear_slots)]
                         elif rid in (4, 8):
                             room_species = ["quicksilver", "ozone", "ink_blot"][: len(clear_slots)]
+                        elif rid in (6, 15):
+                            room_species = ["echo_shade", "ozone", "ink_blot"][: len(clear_slots)]
                         elif rid in (12, 18):
                             room_species = ["cosmic_tear", "quicksilver", "tesseract"][: len(clear_slots)]
                         elif rng.random() < 0.88:
                             deep_room = rid >= 9
-                            fiend_pool = ["overseer", "tesseract"] if deep_room else ["overseer"]
+                            fiend_pool = ["overseer", "tesseract", "echo_shade"] if deep_room else ["overseer", "echo_shade"]
                             ooze_pool = (
                                 ["ozone", "ink_blot", "quicksilver", "cosmic_tear"]
                                 if deep_room
