@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-07T04:52:23Z",
+  "generated_at": "2026-12-07T05:19:02Z",
   "summary": {
     "total_monsters": 48,
     "total_biomes": 13,
@@ -117665,6 +117665,7 @@
       "icon_key": "short_sword",
       "description": "Trusty steel blade for fending off canyon foes.",
       "stats": {
+        "Hands": "One-Handed",
         "Damage": "1-5 Physical",
         "Reach": "2.4u Melee",
         "Attack Speed": "Fast (0.42s)"
@@ -117893,6 +117894,7 @@
       "icon_key": "estoc",
       "description": "Long, rigid, edgeless thrusting blade forged to slip between links of mail and gaps in plate.",
       "stats": {
+        "Hands": "One-Handed",
         "Damage": "3-6 Piercing",
         "Reach": "2.7u Melee",
         "Attack Speed": "Fast (0.44s)",
@@ -118098,6 +118100,7 @@
       "icon_key": "falchion",
       "description": "Heavy single-edged chopping sword whose wide, cleaver-like tip delivers ferocious hacking blows.",
       "stats": {
+        "Hands": "One-Handed",
         "Damage": "3-7 Slashing",
         "Reach": "2.5u Melee",
         "Attack Speed": "Medium (0.48s)",
@@ -118423,6 +118426,7 @@
       "icon_key": "tulwar",
       "description": "Curved sabre fitted with a signature disc hilt and knuckle-bow that locks the wrist into crisp draw-cuts.",
       "stats": {
+        "Hands": "One-Handed",
         "Damage": "4-7 Slashing",
         "Reach": "2.6u Melee",
         "Attack Speed": "Fast (0.46s)",
@@ -118796,6 +118800,7 @@
       "icon_key": "shamshir",
       "description": "Radically curved scimitar with a slender sweeping blade and bent pistol-grip pommel built for fluid slashes.",
       "stats": {
+        "Hands": "One-Handed",
         "Damage": "4-8 Slashing",
         "Reach": "2.65u Melee",
         "Attack Speed": "Fast (0.46s)",
@@ -119121,10 +119126,11 @@
       "icon_key": "longsword",
       "description": "Versatile cruciform hand-and-a-half sword with a long straight double-edged blade for both cuts and thrusts.",
       "stats": {
+        "Hands": "One-Handed",
         "Damage": "5-9 Physical",
         "Reach": "2.9u Melee",
         "Attack Speed": "Medium (0.54s)",
-        "Style": "Two-Handed"
+        "Style": "Cruciform"
       },
       "palette": [
         {
@@ -119350,10 +119356,11 @@
       "icon_key": "claymore",
       "description": "Towering Highland two-handed greatsword distinguished by its forward-sloping quillons and quatrefoil tips.",
       "stats": {
+        "Hands": "One-Handed",
         "Damage": "6-11 Physical",
         "Reach": "3.15u Melee",
         "Attack Speed": "Heavy (0.62s)",
-        "Style": "Greatsword"
+        "Style": "Broadblade"
       },
       "palette": [
         {
@@ -119675,6 +119682,7 @@
       "icon_key": "zweihander",
       "description": "Colossal two-handed greatsword with a leather-wrapped ricasso and jutting parrying hooks (Parierhaken) for cleaving polearms.",
       "stats": {
+        "Hands": "Two-Handed (No Shield)",
         "Damage": "8-14 Physical",
         "Reach": "3.45u Melee",
         "Attack Speed": "Very Heavy (0.72s)",

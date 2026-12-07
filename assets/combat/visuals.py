@@ -945,17 +945,28 @@ class CombatVisualManager:
         rad = math.radians(facing_deg)
         right_x, right_z = math.cos(rad), -math.sin(rad)
         fwd_x, fwd_z = math.sin(rad), math.cos(rad)
+        is_two_handed = bool(getattr(combat.weapon, "two_handed", False))
         if combat.is_swinging:
             prog = combat.swing_progress
             # Crisp 160-degree horizontal-diagonal slash across the explorer's front!
             sweep_yaw = -78.0 + 162.0 * (1.0 - (1.0 - prog) ** 2)
             self.sword_pivot.position = Vec3(
-                px + right_x * 0.28 + fwd_x * 0.38,
-                py + 0.92,
-                pz + right_z * 0.28 + fwd_z * 0.38,
+                px + right_x * (0.14 if is_two_handed else 0.28) + fwd_x * 0.42,
+                py + (0.96 if is_two_handed else 0.92),
+                pz + right_z * (0.14 if is_two_handed else 0.28) + fwd_z * 0.42,
             )
             self.sword_pivot.rotation = (8.0 - 18.0 * prog, facing_deg + sweep_yaw, 18.0)
             _set_enabled(self.slash_arc, True)
+        elif is_two_handed:
+            # Colossal two-handed weapon held straight upright in front of the explorer with both hands!
+            bob = math.sin(time_s * 3.0) * 0.025
+            self.sword_pivot.position = Vec3(
+                px + fwd_x * 0.40,
+                py + 0.84 + bob,
+                pz + fwd_z * 0.40,
+            )
+            self.sword_pivot.rotation = (-88.0, facing_deg, 0.0)
+            _set_enabled(self.slash_arc, False)
         else:
             # Carried casually at right hand, pointing gently forward-down
             bob = math.sin(time_s * 3.0) * 0.03
@@ -996,9 +1007,12 @@ class CombatVisualManager:
                 # Blend in from the resting pose, then back out again so there's no pop
                 swing_w = max(0.0, min(1.0, p / 0.18, (1.0 - p) / 0.25))
 
-        # Resting pose: blade raised at the lower right of the view
+        # Resting pose: two-handed greatswords stand straight upright; 1H blades rest angled at lower right
         bob = math.sin(time_s * 2.6) * 0.012
-        idle = (0.50, -0.52 + bob, 0.88, -52.0, -12.0, 12.0)
+        if bool(getattr(weapon, "two_handed", False)):
+            idle = (0.32, -0.62 + bob, 0.94, -88.0, -4.0, 3.0)
+        else:
+            idle = (0.50, -0.52 + bob, 0.88, -52.0, -12.0, 12.0)
         # Slash pose: wind up high on the right, chop diagonally down across to the left
         sw = (
             0.55 - 0.85 * q,

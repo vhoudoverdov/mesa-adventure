@@ -2235,6 +2235,12 @@ class MesaUrsinaApp:
                     self.inventory_ui.refresh_currency()
                     self.mmo.push_combat(f"Looted {ev.message}", rgb=(255, 224, 118))
 
+            self.player.two_handed_grip = bool(
+                self.combat.is_weapon_visibly_drawn
+                and getattr(self.combat.weapon, "two_handed", False)
+                and not self.is_profession_busy
+                and not self.combat.is_swinging
+            )
             self.combat_vis.update(
                 dt,
                 self.elapsed,

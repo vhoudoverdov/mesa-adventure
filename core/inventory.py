@@ -11,21 +11,41 @@ from typing import Any
 DEFAULT_BAG_SLOTS: int = 25  # 5x5 grid
 
 
-EQUIPPABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "trinket", "profession"})
+EQUIPPABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "trinket", "profession", "shield", "offhand"})
+
+
+def is_two_handed_item(item: InventoryItem | None) -> bool:
+    """Return True if `item` is a two-handed weapon that cannot be paired with a shield/off-hand."""
+    if item is None or (item.category or "").strip().lower() != "weapon":
+        return False
+    hands_stat = str(item.stats.get("Hands", "")).lower()
+    if "two-handed" in hands_stat or "two_handed" in hands_stat:
+        return True
+    try:
+        from assets.items import get_item
+
+        cat_item = get_item(item.item_id)
+        if cat_item is not None and bool(getattr(cat_item, "is_two_handed", False)):
+            return True
+    except Exception:
+        pass
+    return False
 
 
 def equip_slot_key(item: InventoryItem) -> str | None:
     """Return the unique equipment slot key for `item`, or None if it is not equippable.
 
-    - Weapons, Armor, and Trinkets each allow one equipped item per category.
+    - Weapons, Armor, Trinkets, and Off-Hand/Shields each allow one equipped item per slot.
     - Profession tools allow one equipped item per profession subtype (e.g. one pickaxe and one fishing rod).
     """
     cat = (item.category or "").strip().lower()
+    sub = (item.subtype or "").strip().lower()
     if cat not in EQUIPPABLE_CATEGORIES:
         return None
+    if cat in ("shield", "offhand") or sub == "shield":
+        return "offhand"
     if cat == "profession":
-        sub = (item.subtype or item.item_id or "").strip().lower()
-        return f"profession:{sub}"
+        return f"profession:{sub or (item.item_id or '').strip().lower()}"
     return cat
 
 
@@ -252,15 +272,26 @@ class Inventory:
             item.equipped = False
             return True, f"Unequipped {item.name}."
 
-        replaced_name = ""
+        replaced_names: list[str] = []
         for bag in self.bags:
             for other in bag.slots:
-                if other is not None and other is not item and other.equipped and equip_slot_key(other) == key:
+                if other is None or other is item or not other.equipped:
+                    continue
+                other_key = equip_slot_key(other)
+                if other_key == key:
                     other.equipped = False
-                    replaced_name = other.name
+                    replaced_names.append(other.name)
+                elif key == "weapon" and is_two_handed_item(item) and other_key == "offhand":
+                    # Two-handed weapons cannot be used together with a shield/off-hand!
+                    other.equipped = False
+                    replaced_names.append(f"{other.name} (two-handed)")
+                elif key == "offhand" and other_key == "weapon" and is_two_handed_item(other):
+                    # Equipping a shield unequips any two-handed weapon!
+                    other.equipped = False
+                    replaced_names.append(f"{other.name} (two-handed)")
         item.equipped = True
-        if replaced_name:
-            return True, f"Equipped {item.name} (unequipped {replaced_name})."
+        if replaced_names:
+            return True, f"Equipped {item.name} (unequipped {', '.join(replaced_names)})."
         return True, f"Equipped {item.name}."
 
     def has_item(self, item_id: str) -> bool:

@@ -81,6 +81,7 @@ class ExplorerController:
         self.ground_y: float = 0.0
         self.walk_phase: float = 0.0
         self.speed_ratio: float = 0.0
+        self.two_handed_grip: bool = False
 
         # Build Ursina 3D articulated explorer rig
         self.root = Entity()
@@ -321,8 +322,14 @@ class ExplorerController:
         self.body_pivot.y = bob
         self.leg_l_piv.rotation_x = swing
         self.leg_r_piv.rotation_x = -swing
-        self.arm_l_piv.rotation_x = -swing * 0.85
-        self.arm_r_piv.rotation_x = swing * 0.85
+        if self.two_handed_grip:
+            # Both hands reach forward and inward to grip an upright two-handed greatsword hilt!
+            sway = math.sin(self.walk_phase) * 4.5 * self.speed_ratio if self.grounded else 0.0
+            self.arm_l_piv.rotation = (-56.0 + sway, 28.0, -14.0)
+            self.arm_r_piv.rotation = (-50.0 + sway, -28.0, 14.0)
+        else:
+            self.arm_l_piv.rotation = (-swing * 0.85, 0.0, 0.0)
+            self.arm_r_piv.rotation = (swing * 0.85, 0.0, 0.0)
 
         jump_h = max(0.0, self.y - self.ground_y)
         sc = max(0.40, 1.0 - jump_h * 0.20)
