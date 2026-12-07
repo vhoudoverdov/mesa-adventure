@@ -9,12 +9,12 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from panda3d.core import Texture as PandaTexture
 from ursina import Entity, Texture, Vec3, color, destroy, scene
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
+from world.fog_gate import get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
 
@@ -42,41 +42,17 @@ def _batch_room_bucket(bucket: Entity, emissive: bool = False) -> None:
     bucket.double_sided = True
 
 
-_FOG_GATE_TEX: Texture | None = None
-
-
 def _get_fog_gate_texture(size: int = 64) -> Texture:
-    """Build and cache a seamless tileable cloudy-gray fog-gate texture for sealed tomb doorways."""
-    global _FOG_GATE_TEX
-    if _FOG_GATE_TEX is not None:
-        return _FOG_GATE_TEX
-
-    u = np.linspace(0.0, 2.0 * math.pi, size, endpoint=False, dtype=np.float32)
-    v = np.linspace(0.0, 2.0 * math.pi, size, endpoint=False, dtype=np.float32)
-    uu, vv = np.meshgrid(u, v)
-    # Multi-octave periodic cloudy mist waves (100% seamless under WM_repeat!)
-    n1 = 0.5 + 0.5 * np.sin(uu + 0.7 * np.cos(vv)) * np.cos(vv - 0.6 * np.sin(uu))
-    n2 = 0.5 + 0.5 * np.sin(2.0 * uu - vv + 1.1) * np.cos(uu + 2.0 * vv + 0.5)
-    n3 = 0.5 + 0.5 * np.sin(3.0 * uu + 2.0 * vv) * np.sin(2.0 * uu - 3.0 * vv + 1.7)
-    cloud = np.clip(0.50 * n1 + 0.32 * n2 + 0.18 * n3, 0.0, 1.0)
-
-    lum = (118.0 + 98.0 * cloud).astype(np.uint8)
-    alpha = (196.0 + 56.0 * cloud).astype(np.uint8)
-    rgba = np.empty((size, size, 4), dtype=np.uint8)
-    rgba[..., 0] = lum
-    rgba[..., 1] = np.clip(lum.astype(np.int16) - 2, 0, 255).astype(np.uint8)
-    rgba[..., 2] = np.clip(lum.astype(np.int16) + 3, 0, 255).astype(np.uint8)
-    rgba[..., 3] = alpha
-
-    ptex = PandaTexture("tomb_fog_gate_tex")
-    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
-    ptex.setRamImageAs(rgba.tobytes(), "RGBA")
-    ptex.setWrapU(PandaTexture.WM_repeat)
-    ptex.setWrapV(PandaTexture.WM_repeat)
-    ptex.setMagfilter(PandaTexture.FT_linear)
-    ptex.setMinfilter(PandaTexture.FT_linear)
-    _FOG_GATE_TEX = Texture(ptex)
-    return _FOG_GATE_TEX
+    """Build and cache a seamless domain-warped smoky-gray fog-gate texture for sealed tomb doorways."""
+    return get_swirling_fog_texture(
+        "tomb_gray",
+        trough_rgb=(54.0, 58.0, 70.0),
+        body_rgb=(136.0, 138.0, 148.0),
+        crest_rgb=(232.0, 228.0, 220.0),
+        alpha_min=192.0,
+        alpha_span=60.0,
+        size=size,
+    )
 
 
 class TombScene:
@@ -325,60 +301,57 @@ class TombScene:
                         self._box(lit_b, (frame_c, door_h - 0.32, tz), (0.14, 0.68, 0.12), keep_iron)
                     self._box(lit_b, (frame_c, door_h - 0.18, 0.0), (0.16, 0.12, 2.75), keep_iron)
 
-            # Smooth opaque gray cloudy fog-gate sealing doorways to unexplored rooms until solved!
+            # Exaggerated swirling smoky-gray fog-gate sealing doorways to unexplored rooms until solved!
             if self.dungeon.is_door_blocked(spec.room_id, direction):
                 b_root = Entity(parent=self._room_root)
                 fog_tex = _get_fog_gate_texture()
-                b_c = frame_c + inward * 0.06
                 rot_y = 0.0 if is_ns else 90.0
-                layers: list[tuple[Entity, tuple[int, int, int, int], float, float]] = []
-                # Layer 1: Dense smoky gray fog plane filling the entire doorway archway
-                p1 = (0.0, door_h * 0.5, b_c) if is_ns else (b_c, door_h * 0.5, 0.0)
-                c1 = (138, 134, 140, 238)
-                e1 = Entity(
-                    parent=b_root,
-                    model="quad",
-                    texture=fog_tex,
-                    position=p1,
-                    rotation_y=rot_y,
-                    scale=(door_w + 0.14, door_h + 0.08),
-                    color=color.rgba32(*c1),
-                    shader=unlit_shader,
-                    unlit=True,
-                    double_sided=True,
+                # Three counter-shifting mist veils with varied UV tiling & cool-slate / silver-ash / warm-smoke tints
+                layer_specs = (
+                    (0.05, (148, 152, 164, 232), (1.25, 1.45), (0.21, 0.16, 0.12, 0.09, 1.45, 1.15, False)),
+                    (0.14, (206, 204, 198, 168), (1.55, 1.20), (-0.26, -0.15, 0.14, 0.10, 1.75, 1.35, True)),
+                    (0.22, (176, 182, 196, 118), (1.40, 1.35), (0.18, -0.20, -0.13, 0.11, 1.60, 1.25, False)),
                 )
-                layers.append((e1, c1, 0.032, 0.022))
-                # Layer 2: Counter-drifting translucent mist plane for living cloudy depth
-                b_c2 = frame_c + inward * 0.16
-                p2 = (0.0, door_h * 0.5, b_c2) if is_ns else (b_c2, door_h * 0.5, 0.0)
-                c2 = (176, 174, 182, 132)
-                e2 = Entity(
-                    parent=b_root,
-                    model="quad",
-                    texture=fog_tex,
-                    position=p2,
-                    rotation_y=rot_y,
-                    scale=(door_w + 0.14, door_h + 0.08),
-                    color=color.rgba32(*c2),
-                    shader=unlit_shader,
-                    unlit=True,
-                    double_sided=True,
-                )
-                layers.append((e2, c2, -0.040, 0.028))
-                # Subtle floating ember-dust motes suspended in the gray fog
-                motes: list[tuple[Entity, tuple[float, float, float], float]] = []
-                for m_lat, m_y, m_ph in ((-0.52, 2.55, 0.4), (0.62, 2.15, 2.3), (0.08, 1.55, 4.1)):
-                    mp = (m_lat, m_y, b_c2 + inward * 0.04) if is_ns else (b_c2 + inward * 0.04, m_y, m_lat)
+                layers: list[tuple[Entity, tuple[int, int, int, int], tuple[float, float, float, float, float, float, bool]]] = []
+                for depth_off, col_rgba, uv_sc, anim_p in layer_specs:
+                    b_pos = frame_c + inward * depth_off
+                    pos = (0.0, door_h * 0.5, b_pos) if is_ns else (b_pos, door_h * 0.5, 0.0)
+                    ent = Entity(
+                        parent=b_root,
+                        model="quad",
+                        texture=fog_tex,
+                        texture_scale=uv_sc,
+                        position=pos,
+                        rotation_y=rot_y,
+                        scale=(door_w + 0.16, door_h + 0.10),
+                        color=color.rgba32(*col_rgba),
+                        shader=unlit_shader,
+                        unlit=True,
+                        double_sided=True,
+                    )
+                    layers.append((ent, col_rgba, anim_p))
+                # Subtle floating ash & silver-smoke motes drifting across the fog gate
+                b_mote = frame_c + inward * 0.25
+                motes: list[tuple[Entity, tuple[float, float, float], float, tuple[int, int, int, int]]] = []
+                for m_idx, (m_lat, m_y, m_ph) in enumerate((
+                    (-0.62, 2.65, 0.4),
+                    (0.68, 2.25, 2.1),
+                    (0.06, 1.65, 3.8),
+                    (-0.36, 1.10, 5.0),
+                    (0.42, 2.95, 1.3),
+                )):
+                    mp = (m_lat, m_y, b_mote) if is_ns else (b_mote, m_y, m_lat)
+                    mc = (224, 228, 238, 198) if m_idx % 2 == 0 else (238, 222, 198, 188)
                     me = Entity(
                         parent=b_root,
                         model="cube",
                         position=mp,
-                        scale=0.05,
-                        color=color.rgba32(236, 212, 188, 195),
+                        scale=0.055,
+                        color=color.rgba32(*mc),
                         shader=unlit_shader,
                         unlit=True,
                     )
-                    motes.append((me, mp, m_ph))
+                    motes.append((me, mp, m_ph, mc))
                 self._door_barriers[direction] = {
                     "root": b_root,
                     "is_ns": is_ns,
@@ -1073,21 +1046,41 @@ class TombScene:
             still_blocked = self.dungeon.is_door_blocked(self.current_room_id, d_key)
             is_ns = b_info["is_ns"]
             if still_blocked:
-                for ent, (r, g, b, a), su, sv in b_info["layers"]:
-                    ent.texture_offset = ((time_s * su) % 1.0, (time_s * sv) % 1.0)
-                    ent.color = color.rgba32(r, g, b, int(a * (0.94 + 0.06 * math.sin(time_s * 1.6))))
-                for me, (mx_p, my_p, mz_p), m_ph in b_info["motes"]:
-                    drift_l = math.sin(time_s * 0.9 + m_ph) * 0.14
-                    drift_y = math.cos(time_s * 0.7 + m_ph) * 0.12
+                for l_idx, (ent, (r, g, b, a), (su, sv, wu, wv, fu, fv, use_cos)) in enumerate(b_info["layers"]):
+                    ent.texture_offset = swirling_fog_uv_offset(
+                        time_s,
+                        speed_u=su,
+                        speed_v=sv,
+                        wave_u=wu,
+                        wave_v=wv,
+                        freq_u=fu,
+                        freq_v=fv,
+                        use_cos_u=use_cos,
+                    )
+                    ent.color = color.rgba32(r, g, b, int(a * (0.91 + 0.09 * math.sin(time_s * 1.9 + l_idx * 1.7))))
+                for me, (mx_p, my_p, mz_p), m_ph, _mc in b_info["motes"]:
+                    drift_l = math.sin(time_s * 1.35 + m_ph) * 0.22
+                    drift_y = math.cos(time_s * 1.05 + m_ph) * 0.18
                     me.position = (mx_p + drift_l, my_p + drift_y, mz_p) if is_ns else (mx_p, my_p + drift_y, mz_p + drift_l)
+                    me.rotation = (time_s * 110.0, time_s * 85.0, 0.0)
             else:
                 b_info["dissolve_t"] = min(1.0, b_info["dissolve_t"] + dt / 0.85)
                 t = b_info["dissolve_t"]
                 fade = max(0.0, 1.0 - t)
-                for ent, (r, g, b, a), su, sv in b_info["layers"]:
-                    ent.texture_offset = ((time_s * su) % 1.0, (time_s * sv + t * 0.35) % 1.0)
+                for ent, (r, g, b, a), (su, sv, wu, wv, fu, fv, use_cos) in b_info["layers"]:
+                    ent.texture_offset = swirling_fog_uv_offset(
+                        time_s,
+                        speed_u=su,
+                        speed_v=sv,
+                        wave_u=wu,
+                        wave_v=wv,
+                        freq_u=fu,
+                        freq_v=fv,
+                        use_cos_u=use_cos,
+                        extra_v=t * 0.42,
+                    )
                     ent.color = color.rgba32(r, g, b, int(a * fade))
-                for me, (mx_p, my_p, mz_p), m_ph in b_info["motes"]:
-                    me.color = color.rgba32(236, 212, 188, int(195 * fade))
+                for me, (mx_p, my_p, mz_p), m_ph, (mr, mg, mb, ma) in b_info["motes"]:
+                    me.color = color.rgba32(mr, mg, mb, int(ma * fade))
                 if t >= 1.0:
                     b_root.enabled = False

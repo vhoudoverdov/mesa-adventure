@@ -60,7 +60,7 @@ def get_merchant_stock(shop_id: str) -> list[InventoryItem]:
         return get_armor_merchant_stock()
     if shop_id == "faire_trinkets":
         return get_trinket_merchant_stock()
-    if shop_id == "faire_apothecary":
+    if shop_id in ("faire_apothecary", "alpine_hermit"):
         return get_apothecary_merchant_stock()
     return get_weapon_merchant_stock()
 
@@ -319,6 +319,9 @@ class MerchantDialogUI:
         elif shop_id == "faire_apothecary":
             self.sub_text.text = "Freshly brewed potions and healing draughts! Care to see my wares?"
             self.browse_btn_text.text = "[1]  Show me your wares  (Browse Potions)"
+        elif shop_id == "alpine_hermit":
+            self.sub_text.text = "Warm your hands by the fire! I keep a few Healing Potions for mountain travelers."
+            self.browse_btn_text.text = "[1]  Show me your supplies  (Browse Potions)"
         else:
             self.sub_text.text = "Finest blades from across the realm! Care to see my wares?"
             self.browse_btn_text.text = "[1]  Show me your wares  (Browse Swords)"
@@ -731,6 +734,7 @@ class MerchantShopUI:
             "faire_armor": "Armors",
             "faire_trinkets": "Trinkets",
             "faire_apothecary": "Potions",
+            "alpine_hermit": "Supplies",
         }.get(shop_id, "Swords")
         self._title.text = f"{merchant_name.upper()}'S WARES  ({len(self.stock)} {noun})"
         self.is_open = True

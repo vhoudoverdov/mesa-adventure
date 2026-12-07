@@ -426,18 +426,22 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(passive_z.engaged)
         self.assertEqual(dmg_from_passive, 0)
 
-        # Skeletons and Skeleton Mages are ALWAYS aggressive even if spawned with temperament="passive"
+        # Skeletons, Skeleton Mages, and Undead Clerics are ALWAYS aggressive even if spawned with temperament="passive"
         sk_always = spawn_monster("skeleton", "test_sk_always", 12.0, -4.0, temperament="passive", seed=1)
         mg_always = spawn_monster("mage", "test_mg_always", 12.0, -4.0, temperament="passive", seed=2)
+        uc_always = spawn_monster("undead_cleric", "test_uc_always", 12.0, -4.0, temperament="passive", seed=3)
         self.assertIsInstance(sk_always, Skeleton)
         self.assertEqual(sk_always.max_hp, 5)
         self.assertEqual(sk_always.hp, 5)
         self.assertEqual(sk_always.temperament, "aggressive")
         self.assertEqual(mg_always.temperament, "aggressive")
+        self.assertEqual(uc_always.temperament, "aggressive")
         sk_always.update_ai(0.05, 12.0, -8.0, self.world)
         mg_always.update_ai(0.05, 12.0, -8.0, self.world)
+        uc_always.update_ai(0.05, 12.0, -8.0, self.world)
         self.assertTrue(sk_always.engaged)
         self.assertTrue(mg_always.engaged)
+        self.assertTrue(uc_always.engaged)
 
         # CombatController swings Short Sword, provokes passive Zombie, and kills it when HP hits 0
         combat = CombatController(weapon=sword)
@@ -2893,7 +2897,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
         self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple", "crownwatch_faire"})
         # All landmarks must strictly be enterable tombs/dungeons or buildings (11 total)
-        self.assertEqual(len(self.world.landmarks), 12)
+        self.assertEqual(len(self.world.landmarks), 14)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_weapon_sheath_inn_reactions_and_locked_rooms(self) -> None:
@@ -4745,6 +4749,140 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(c_default.hp, 10)
         self.assertEqual(c_camp.hp, 12)
         self.assertGreater(c_camp.hp, c_default.hp)
+
+    def test_alpine_peaks_hermit_star_sanctum_yeti_and_snow_wolves(self):
+        import json
+        import math
+        from pathlib import Path
+        from assets.monsters import Beast, SnowWolf, Yeti, spawn_monster
+        from core.emergence import evaluate_monster_reactions
+        from ui.merchant_shop_ui import get_merchant_stock
+        from world.overworld_data import ALPINE_CENTER, HERMIT_CABIN_CENTER, STAR_SANCTUM_CENTER, YETI_LAIR_CENTER
+
+        # 1. Hermit Ice-Fisher (Old Halvar) & Star Sanctum Astronomer (Astrid) + Landmarks
+        npcs_by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        self.assertIn("hermit_halvar", npcs_by_id)
+        self.assertIn("stargazer_astrid", npcs_by_id)
+        halvar = npcs_by_id["hermit_halvar"]
+        astrid = npcs_by_id["stargazer_astrid"]
+        self.assertEqual(halvar.shop_id, "alpine_hermit")
+        self.assertIn("healing_potion", {it.item_id for it in get_merchant_stock("alpine_hermit")})
+        self.assertTrue(self.world.is_near_campfire(halvar.x, halvar.z, radius=5.0))
+
+        lm_ids = {lm.id for lm in self.world.landmarks}
+        self.assertIn("alpine_hermit_cabin", lm_ids)
+        self.assertIn("star_sanctum", lm_ids)
+
+        # 2. Rare Yeti Stalker: exactly 1, always aggressive, no weapon/spells, gargoyle-sized melee brute, secluded far from people
+        yetis = [m for m in self.world.monsters if m.species_id == "yeti"]
+        self.assertEqual(len(yetis), 1)
+        yeti = yetis[0]
+        self.assertIsInstance(yeti, Yeti)
+        self.assertIsInstance(yeti, Beast)
+        self.assertEqual(yeti.temperament, "aggressive")
+        self.assertFalse(yeti.can_cast_magic)
+        self.assertIsNone(getattr(yeti, "weapon", None))
+        self.assertGreaterEqual(yeti.attack_damage, 4)
+        self.assertAlmostEqual(yeti.collision_radius, 0.62, places=2)
+        # Always aggressive even if caller passes temperament="passive"
+        yeti_probe = spawn_monster("yeti", "y_probe", 0.0, 0.0, temperament="passive", seed=1)
+        self.assertEqual(yeti_probe.temperament, "aggressive")
+        # Remote from Halvar, Astrid, cabin, Star Sanctum, and Alpine dock
+        for px_ref, pz_ref in (
+            (halvar.x, halvar.z),
+            (astrid.x, astrid.z),
+            HERMIT_CABIN_CENTER,
+            STAR_SANCTUM_CENTER,
+            (ALPINE_CENTER[0] - 4.4, ALPINE_CENTER[1] - 1.5),
+        ):
+            self.assertGreater(math.hypot(yeti.x - px_ref, yeti.z - pz_ref), 25.0)
+        self.assertAlmostEqual(yeti.x, YETI_LAIR_CENTER[0], places=1)
+        self.assertAlmostEqual(yeti.z, YETI_LAIR_CENTER[1], places=1)
+
+        # 3. Snow Wolves: exactly 1 tight pack of <= 4 wolves, with pack rally emergence
+        wolves = [m for m in self.world.monsters if m.species_id == "snow_wolf"]
+        self.assertGreaterEqual(len(wolves), 2)
+        self.assertLessEqual(len(wolves), 4)
+        for w in wolves:
+            self.assertIsInstance(w, SnowWolf)
+            self.assertIsInstance(w, Beast)
+            # Tight single group (within 10u of packmate 0)
+            self.assertLess(math.hypot(w.x - wolves[0].x, w.z - wolves[0].z), 10.0)
+        w0 = SnowWolf("w_0", 0.0, 0.0, seed=1)
+        w1 = SnowWolf("w_1", 5.0, 0.0, seed=2)
+        w0.engaged = True
+        rallied = evaluate_monster_reactions(
+            trigger="engaged_in_combat",
+            subject=w0,
+            monsters=[w0, w1],
+            biome_id="alpine",
+        )
+        self.assertEqual({r.id for r, _ in rallied}, {"w_1"})
+        self.assertTrue(w1.engaged)
+
+        # 4. Wiki exports Yeti Stalker & Snow Wolf with full 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_mid = {m["id"]: m for m in wiki_data["monsters"]}
+        self.assertIn("yeti", by_mid)
+        self.assertIn("snow_wolf", by_mid)
+        self.assertEqual(by_mid["yeti"]["family"], "beast")
+        self.assertEqual(by_mid["snow_wolf"]["family"], "beast")
+        self.assertGreaterEqual(by_mid["yeti"]["part_count"], 18)
+        self.assertGreaterEqual(by_mid["snow_wolf"]["part_count"], 15)
+
+    def test_all_trinket_3d_models_are_connected(self):
+        """Verify every exported trinket 3D model forms a single connected component (no disjointed/floating parts)."""
+        import json
+        import math
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        trinkets = [it for it in wiki_data["items"] if it["category"] == "trinket"]
+        self.assertEqual(len(trinkets), 20)
+
+        def _world_aabb(node: dict) -> tuple[float, float, float, float, float, float]:
+            px, py, pz = node.get("p", [0.0, 0.0, 0.0])
+            _rx, _ry, rz = node.get("r", [0.0, 0.0, 0.0])
+            sx, sy, sz = node.get("s", [1.0, 1.0, 1.0])
+            # Match `wiki/app.js` line 140: Three.js rotation.z = -rz * DEG2RAD
+            th = -math.radians(rz)
+            ct, st = math.cos(th), math.sin(th)
+            hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+            xs: list[float] = []
+            ys: list[float] = []
+            for dx in (-hx, hx):
+                for dy in (-hy, hy):
+                    xs.append(px + dx * ct - dy * st)
+                    ys.append(py + dx * st + dy * ct)
+            return (min(xs), max(xs), min(ys), max(ys), pz - hz, pz + hz)
+
+        def _aabb_touches(a, b, tol: float = 0.015) -> bool:
+            return (
+                a[0] <= b[1] + tol and a[1] >= b[0] - tol
+                and a[2] <= b[3] + tol and a[3] >= b[2] - tol
+                and a[4] <= b[5] + tol and a[5] >= b[4] - tol
+            )
+
+        for it in trinkets:
+            parts = it["model"].get("ch", [])
+            self.assertGreaterEqual(len(parts), 4, f"Trinket {it['id']} has too few 3D parts")
+            boxes = [_world_aabb(p) for p in parts]
+            # BFS from part 0: every part must belong to the same connected component
+            visited = {0}
+            queue = [0]
+            while queue:
+                cur = queue.pop()
+                for nxt in range(len(boxes)):
+                    if nxt not in visited and _aabb_touches(boxes[cur], boxes[nxt]):
+                        visited.add(nxt)
+                        queue.append(nxt)
+            self.assertEqual(
+                len(visited),
+                len(boxes),
+                f"Trinket '{it['name']}' ({it['id']}) has disjointed 3D parts ({len(visited)}/{len(boxes)} connected)!",
+            )
 
 
 if __name__ == "__main__":

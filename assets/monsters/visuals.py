@@ -8039,6 +8039,327 @@ class SeaweedVisual:
             _set_enabled(self.label_text, False)
 
 
+class YetiVisual:
+    """Towering woolly snow-white & frost-slate Alpine brute (~gargoyle size, unarmed pure melee)."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.7 + monster.home_z * 2.1) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        fur_bright = (238, 244, 250)
+        fur_mid = (206, 218, 232)
+        fur_shadow = (164, 180, 198)
+        skin_slate = (82, 98, 118)
+        claw_dark = (52, 62, 78)
+        eye_ice = (104, 232, 255)
+        fang_ivory = (248, 244, 228)
+
+        # Heavy shaggy legs (~1.25x player height, matching Gargoyle scale)
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.26, 0.86, 0.0))
+        part((0.0, -0.32, 0.0), (0.34, 0.64, 0.36), fur_mid, par=self.leg_l)
+        part((0.0, -0.72, 0.06), (0.34, 0.24, 0.44), fur_shadow, par=self.leg_l)
+        part((0.0, -0.80, 0.28), (0.28, 0.08, 0.08), claw_dark, par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.26, 0.86, 0.0))
+        part((0.0, -0.32, 0.0), (0.34, 0.64, 0.36), fur_mid, par=self.leg_r)
+        part((0.0, -0.72, 0.06), (0.34, 0.24, 0.44), fur_shadow, par=self.leg_r)
+        part((0.0, -0.80, 0.28), (0.28, 0.08, 0.08), claw_dark, par=self.leg_r)
+
+        # Massive barrel torso & layered woolly shoulder hump
+        part((0.0, 1.02, 0.0), (0.78, 0.38, 0.50), fur_shadow)
+        part((0.0, 1.44, 0.04), (1.04, 0.64, 0.62), fur_mid)
+        part((0.0, 1.72, 0.02), (1.14, 0.34, 0.66), fur_bright)
+        part((0.0, 1.50, 0.32), (0.68, 0.42, 0.14), skin_slate)  # dark frost-weathered chest patch
+
+        # Fierce shaggy head tucked into broad hunched shoulders
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.84, 0.16))
+        part((0.0, 0.18, 0.0), (0.54, 0.48, 0.50), fur_bright, par=self.head_pivot)
+        part((0.0, 0.38, -0.02), (0.48, 0.16, 0.48), fur_mid, par=self.head_pivot)
+        part((0.0, 0.14, 0.24), (0.38, 0.28, 0.12), skin_slate, par=self.head_pivot)
+        part((0.0, 0.28, 0.26), (0.44, 0.10, 0.14), fur_bright, par=self.head_pivot)  # heavy shaggy brow
+        part((-0.11, 0.20, 0.31), (0.08, 0.06, 0.04), eye_ice, par=self.head_pivot, emissive=True)
+        part((0.11, 0.20, 0.31), (0.08, 0.06, 0.04), eye_ice, par=self.head_pivot, emissive=True)
+        part((-0.09, 0.03, 0.30), (0.05, 0.10, 0.05), fang_ivory, par=self.head_pivot)
+        part((0.09, 0.03, 0.30), (0.05, 0.10, 0.05), fang_ivory, par=self.head_pivot)
+
+        # Massive ape-like woolly arms with heavy slate fists & claws
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.64, 1.66, 0.04))
+        part((0.0, -0.34, 0.0), (0.32, 0.68, 0.34), fur_bright, par=self.arm_l)
+        part((0.0, -0.82, 0.04), (0.34, 0.42, 0.36), fur_mid, par=self.arm_l)
+        part((0.0, -1.04, 0.08), (0.30, 0.20, 0.34), skin_slate, par=self.arm_l)
+        part((0.0, -1.14, 0.20), (0.24, 0.08, 0.10), claw_dark, par=self.arm_l)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.64, 1.66, 0.04))
+        part((0.0, -0.34, 0.0), (0.32, 0.68, 0.34), fur_bright, par=self.arm_r)
+        part((0.0, -0.82, 0.04), (0.34, 0.42, 0.36), fur_mid, par=self.arm_r)
+        part((0.0, -1.04, 0.08), (0.30, 0.20, 0.34), skin_slate, par=self.arm_r)
+        part((0.0, -1.14, 0.20), (0.24, 0.08, 0.10), claw_dark, par=self.arm_r)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            scale=(1.38, 0.03, 1.38),
+            color=color.rgba32(12, 16, 26, 118),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.152, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(218, 240, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed or dist2 > 70.0 * 70.0:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_x = 88.0 * fall
+            self.body_pivot.y = -0.34 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.06
+        self.leg_l.rotation_x = stride * 26.0
+        self.leg_r.rotation_x = -stride * 26.0
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            # Crushing two-handed overhead Yeti smash
+            self.arm_l.rotation_x = -24.0 - 94.0 * p
+            self.arm_r.rotation_x = -24.0 - 94.0 * p
+        else:
+            self.arm_l.rotation_x = -stride * 22.0
+            self.arm_r.rotation_x = stride * 22.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
+
+        if show_ui and dist2 <= 28.0 * 28.0:
+            proj = _world_to_ui(Vec3(m.x, m.y + 2.55, m.z))
+            if proj is not None:
+                ux, uy = proj
+                frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, frac > 0.0)
+                _set_enabled(self.label_text, True)
+                self.hp_bg.position = (ux, uy, 0.0)
+                self.hp_fill.scale_x = max(0.002, 0.146 * frac)
+                self.hp_fill.position = (ux - 0.146 * 0.5 * (1.0 - frac), uy, 0.0)
+                lbl = f"{m.name} ({m.hp}/{m.max_hp})"
+                if self._last_label != lbl:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.022, 0.0)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class SnowWolfVisual:
+    """Sleek snow-white & silver-gray quadruped Alpine Snow Wolf with pointed ears & bushy tail."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.3 + monster.home_z * 1.9) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        fur_white = (234, 240, 248)
+        fur_silver = (188, 198, 212)
+        fur_slate = (132, 144, 162)
+        nose_dark = (32, 34, 42)
+        eye_amber = (252, 196, 56)
+
+        # Four agile wolf legs
+        self.leg_fl = Entity(parent=self.body_pivot, position=(-0.18, 0.44, 0.34))
+        part((0.0, -0.22, 0.0), (0.12, 0.44, 0.13), fur_white, par=self.leg_fl)
+        part((0.0, -0.42, 0.03), (0.13, 0.08, 0.17), fur_silver, par=self.leg_fl)
+
+        self.leg_fr = Entity(parent=self.body_pivot, position=(0.18, 0.44, 0.34))
+        part((0.0, -0.22, 0.0), (0.12, 0.44, 0.13), fur_white, par=self.leg_fr)
+        part((0.0, -0.42, 0.03), (0.13, 0.08, 0.17), fur_silver, par=self.leg_fr)
+
+        self.leg_bl = Entity(parent=self.body_pivot, position=(-0.18, 0.44, -0.36))
+        part((0.0, -0.22, 0.0), (0.12, 0.44, 0.13), fur_white, par=self.leg_bl)
+        part((0.0, -0.42, 0.03), (0.13, 0.08, 0.17), fur_silver, par=self.leg_bl)
+
+        self.leg_br = Entity(parent=self.body_pivot, position=(0.18, 0.44, -0.36))
+        part((0.0, -0.22, 0.0), (0.12, 0.44, 0.13), fur_white, par=self.leg_br)
+        part((0.0, -0.42, 0.03), (0.13, 0.08, 0.17), fur_silver, par=self.leg_br)
+
+        # Lean wolf torso, thick silver ruff & bushy swishing tail
+        part((0.0, 0.56, -0.02), (0.44, 0.38, 0.96), fur_white)
+        part((0.0, 0.64, 0.24), (0.50, 0.40, 0.40), fur_silver)  # thick winter neck ruff
+        part((0.0, 0.72, -0.04), (0.34, 0.10, 0.68), fur_slate)   # silver-slate dorsal stripe
+
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.62, -0.48))
+        part((0.0, -0.04, -0.24), (0.16, 0.16, 0.48), fur_white, par=self.tail_pivot, rot=(-16, 0, 0))
+        part((0.0, -0.10, -0.44), (0.12, 0.12, 0.18), fur_slate, par=self.tail_pivot, rot=(-16, 0, 0))
+
+        # Sharp canine head, pointed ears, dark nose & glowing amber eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.74, 0.48))
+        part((0.0, 0.04, 0.10), (0.34, 0.30, 0.34), fur_white, par=self.head_pivot)
+        part((0.0, -0.02, 0.34), (0.20, 0.16, 0.28), fur_silver, par=self.head_pivot)
+        part((0.0, 0.02, 0.49), (0.09, 0.07, 0.06), nose_dark, par=self.head_pivot)
+        part((-0.11, 0.24, 0.04), (0.09, 0.16, 0.08), fur_slate, par=self.head_pivot, rot=(0, 0, 8))
+        part((0.11, 0.24, 0.04), (0.09, 0.16, 0.08), fur_slate, par=self.head_pivot, rot=(0, 0, -8))
+        part((-0.09, 0.09, 0.27), (0.055, 0.045, 0.04), eye_amber, par=self.head_pivot, emissive=True)
+        part((0.09, 0.09, 0.27), (0.055, 0.045, 0.04), eye_amber, par=self.head_pivot, emissive=True)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            position=(monster.x, monster.y + 0.03, monster.z),
+            scale=(0.86, 0.03, 1.18),
+            color=color.rgba32(12, 16, 26, 102),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.013), color=color.rgba32(14, 16, 24, 210), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.120, 0.009), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.54, color=color.rgb32(236, 242, 250), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed or dist2 > 68.0 * 68.0:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.38)
+            self.body_pivot.rotation_z = 86.0 * fall
+            self.body_pivot.y = -0.22 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        stride = math.sin(m.walk_phase * 1.15) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.05
+        self.leg_fl.rotation_x = stride * 34.0
+        self.leg_br.rotation_x = stride * 34.0
+        self.leg_fr.rotation_x = -stride * 34.0
+        self.leg_bl.rotation_x = -stride * 34.0
+        self.tail_pivot.rotation_y = math.sin(time_s * 5.2 + self._phase) * 16.0
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.head_pivot.rotation_x = 24.0 * p
+        else:
+            self.head_pivot.rotation_x = 0.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
+
+        if show_ui and dist2 <= 24.0 * 24.0:
+            proj = _world_to_ui(Vec3(m.x, m.y + 1.38, m.z))
+            if proj is not None:
+                ux, uy = proj
+                frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, frac > 0.0)
+                _set_enabled(self.label_text, True)
+                self.hp_bg.position = (ux, uy, 0.0)
+                self.hp_fill.scale_x = max(0.002, 0.120 * frac)
+                self.hp_fill.position = (ux - 0.120 * 0.5 * (1.0 - frac), uy, 0.0)
+                lbl = f"{m.name} ({m.hp}/{m.max_hp})"
+                if self._last_label != lbl:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.020, 0.0)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -8062,6 +8383,8 @@ MONSTER_VISUAL_BUILDERS = {
     "badger": BadgerVisual,
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,
+    "yeti": YetiVisual,
+    "snow_wolf": SnowWolfVisual,
     "brown_horse": BrownHorseVisual,
     "chapel_guardian": ChapelGuardianVisual,
     "dwarven_miner": DwarvenMinerVisual,

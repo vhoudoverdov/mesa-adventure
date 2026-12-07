@@ -156,6 +156,27 @@ DEFAULT_MONSTER_REACTION_RULES: tuple[MonsterReactionRule, ...] = (
         biome_id="dark_forest",
         message="Nearby Forestmen sound a horn and join the fray!",
     ),
+    # Alpine Peaks emergence: Snow Wolves hunt as a coordinated pack
+    MonsterReactionRule(
+        reactor_species="snow_wolf",
+        trigger="attacked",
+        subject_species="snow_wolf",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.5,
+        biome_id="alpine",
+        message="Nearby Snow Wolves howl and rush to defend their packmate!",
+    ),
+    MonsterReactionRule(
+        reactor_species="snow_wolf",
+        trigger="engaged_in_combat",
+        subject_species="snow_wolf",
+        reaction="aggro",
+        radius_mode="sight_range",
+        radius_scale=1.5,
+        biome_id="alpine",
+        message="Nearby Snow Wolves howl and join the pack!",
+    ),
 )
 
 

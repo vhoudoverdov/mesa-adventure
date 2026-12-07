@@ -49,11 +49,13 @@ from assets.monsters.seaweed import Seaweed
 from assets.monsters.seer import Seer
 from assets.monsters.skeleton import Skeleton
 from assets.monsters.snake import Snake
+from assets.monsters.snow_wolf import SnowWolf
 from assets.monsters.soot_imp import SootImp
 from assets.monsters.squirrel import Squirrel
 from assets.monsters.stoat import Stoat
 from assets.monsters.tesseract import Tesseract
 from assets.monsters.undead_cleric import UndeadCleric
+from assets.monsters.yeti import Yeti
 from assets.monsters.zombie import Zombie
 from assets.monsters.zombie_dwarf import ZombieDwarf
 
@@ -75,6 +77,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "badger": Badger,
     "bear": Bear,
     "brown_bear": BrownBear,
+    "yeti": Yeti,
+    "snow_wolf": SnowWolf,
     "brown_horse": BrownHorse,
     "chapel_guardian": ChapelGuardian,
     "dwarven_miner": DwarvenMiner,
@@ -158,6 +162,8 @@ __all__ = [
     "Badger",
     "Bear",
     "BrownBear",
+    "Yeti",
+    "SnowWolf",
     "Horse",
     "BrownHorse",
     "ChapelGuardian",
