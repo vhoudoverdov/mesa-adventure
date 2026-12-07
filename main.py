@@ -1280,28 +1280,16 @@ class MesaUrsinaApp:
             biome_id=cur_biome,
         )
         self.combat_vis.trigger_events(events)
-        unlocked_compass = False
-        if self.current_zone == "tomb" and not self.tomb_dungeon.has_compass:
-            for m in self.active_monsters:
-                if isinstance(m, LootChest) and m.special_item == "tomb_compass" and not m.alive:
-                    if self.tomb_dungeon.obtain_compass():
-                        unlocked_compass = True
-                        self._refresh_tomb_card()
-                        self.set_toast(
-                            f"Found the Dungeon Compass! Your {self.tomb_dungeon.display_name} map now shows direction!",
-                            3.8,
-                        )
-                    break
         for ev in events:
             if ev.kind == "hit" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
             elif ev.kind == "alert" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
                 self.set_toast(ev.message, 3.0)
-            elif ev.kind == "kill" and ev.message:
-                self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
             elif ev.kind == "miss" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(168, 236, 255))
+            elif ev.kind == "kill" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                 cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
                 bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
                 if bonus_c > 0:

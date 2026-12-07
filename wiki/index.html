@@ -10,7 +10,7 @@
     href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="styles.css?v=20261206i" />
+  <link rel="stylesheet" href="styles.css?v=20261206l" />
   <script type="importmap">
     {
       "imports": {
@@ -45,6 +45,9 @@
         </button>
         <button id="tab-spells" class="tab-btn" type="button">
           Spells <span id="spell-count-pill" class="count-pill">0</span>
+        </button>
+        <button id="tab-items" class="tab-btn" type="button">
+          Items <span id="item-count-pill" class="count-pill">0</span>
         </button>
         <button id="tab-map" class="tab-btn" type="button">
           World Map
@@ -219,6 +222,19 @@
               <div id="spell-casters" class="traits-wrap"></div>
             </div>
           </div>
+
+          <!-- Item-specific sections -->
+          <div id="item-details-wrap" class="hidden">
+            <div class="detail-section">
+              <h3>Item Properties</h3>
+              <div id="item-stats" class="atmo-grid"></div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Taxonomy &amp; Rarity</h3>
+              <div id="item-traits" class="traits-wrap"></div>
+            </div>
+          </div>
         </div>
       </div>
     </aside>
@@ -230,6 +246,6 @@
     </p>
   </footer>
 
-  <script type="module" src="app.js?v=20261206k"></script>
+  <script type="module" src="app.js?v=20261206l"></script>
 </body>
 </html>

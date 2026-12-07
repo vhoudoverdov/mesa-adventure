@@ -983,6 +983,26 @@ button.equip-item.clickable:hover {
   background: #ffe83a;
   box-shadow: 0 0 8px rgba(255, 232, 58, 0.85);
 }
+.item-rarity-common {
+  color: #e2e8f0;
+  border-color: rgba(226, 232, 240, 0.35);
+  background: rgba(226, 232, 240, 0.10);
+}
+.item-rarity-magic {
+  color: #60b2ff;
+  border-color: rgba(96, 178, 255, 0.45);
+  background: rgba(96, 178, 255, 0.14);
+}
+.item-rarity-renowned {
+  color: #ba70ff;
+  border-color: rgba(186, 112, 255, 0.48);
+  background: rgba(186, 112, 255, 0.14);
+}
+.item-rarity-sacred {
+  color: #ffcc48;
+  border-color: rgba(255, 204, 72, 0.55);
+  background: rgba(255, 204, 72, 0.15);
+}
 
 /* ---------------------------------------------------------------------------
    Interactive Fantasy World Map View
