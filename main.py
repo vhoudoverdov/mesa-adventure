@@ -1490,7 +1490,15 @@ class MesaUrsinaApp:
                 done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
                 if done_notices:
                     self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
-                if any(k in ev.message for k in ("Ogre", "Orc", "Pirate", "Zombie")):
+                if ev.target_name == "Yeti Stalker":
+                    self.world_history.record(
+                        "You slew the rare Yeti Stalker in the remote ridges of Alpine Peaks.",
+                        category="combat",
+                    )
+                    self.profile.emergence.record_event("A brave explorer slew the rare Yeti Stalker in Alpine Peaks")
+                    self.set_toast("Rare Encounter Defeated: Yeti Stalker! Recorded in the Chronicle.", 4.2)
+                    self.persist()
+                elif any(k in ev.message for k in ("Ogre", "Orc", "Pirate", "Zombie")):
                     self.profile.emergence.record_event(f"You {ev.message.lower()}")
                 if bonus_c > 0 or done_notices:
                     self.persist()

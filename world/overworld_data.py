@@ -41,6 +41,9 @@ MESA_CENTER = (0.0, 2.0)
 PRAIRIE_CENTER = (42.0, 52.0)
 VALLEY_CENTER = (-8.0, 124.0)
 ALPINE_CENTER = (118.0, 108.0)
+HERMIT_CABIN_CENTER = (ALPINE_CENTER[0] - 11.2, ALPINE_CENTER[1] - 4.2)
+STAR_SANCTUM_CENTER = (ALPINE_CENTER[0] + 26.0, ALPINE_CENTER[1] + 24.0)
+YETI_LAIR_CENTER = (ALPINE_CENTER[0] - 22.0, ALPINE_CENTER[1] + 26.5)
 TAIGA_CENTER = (126.0, 18.0)
 DWARVEN_CENTER = (-76.0, -72.0)
 FEN_CENTER = (-118.0, 114.0)
@@ -708,6 +711,24 @@ class WorldData:
         self.colliders.append(CircleCollider(shx, shz, 0.90))
         self.shrine_lights.append((shx, shy + 1.5, shz, (0.35, 0.95, 1.0)))
 
+        # Hermit Ice-Fisher's Cabin (Old Halvar) + Permanent Warming Campfire
+        hcx, hcz = HERMIT_CABIN_CENTER
+        self.colliders.append(CircleCollider(hcx, hcz, 1.55))
+        hcf_x, hcf_z = ax - 8.2, az - 3.6
+        hcf_y = float(sample_terrain_height(hcf_x, hcf_z))
+        self.campfires.append((hcf_x, hcf_y, hcf_z))
+        self.colliders.append(CircleCollider(hcf_x, hcf_z, 0.62))
+        self.colliders.append(CircleCollider(107.0, 101.0, 0.52))  # Old Halvar personal space
+        self.landmarks.append(Landmark("alpine_hermit_cabin", "Halvar's Ice-Fishing Cabin", "alpine", hcx + 1.0, hcz, 5.5, kind="building"))
+
+        # The Star Sanctum (High-Ridge Alpine Observatory Tower)
+        ssx, ssz = STAR_SANCTUM_CENTER
+        ssy = float(sample_terrain_height(ssx, ssz))
+        self.colliders.append(CircleCollider(ssx, ssz, 2.45))
+        self.colliders.append(CircleCollider(ax + 23.5, az + 21.5, 0.52))  # Astrid personal space
+        self.shrine_lights.append((ssx, ssy + 5.2, ssz, (1.0, 0.86, 0.48)))
+        self.landmarks.append(Landmark("star_sanctum", "The Star Sanctum", "alpine", ssx, ssz, 6.8, kind="building"))
+
         # 3b. BOREAL TAIGA (Far SE, extending gradually South from Alpine Peaks around (86, -34))
         tx, tz = TAIGA_CENTER
         t_creek_x = tx + 1.8 + 2.6 * math.sin(-1.5 * 0.16)
@@ -841,8 +862,11 @@ class WorldData:
         self.colliders.append(CircleCollider(fx + 2.2, fz - 5.2, 0.55))
         self.landmarks.append(Landmark("crownwatch_faire", "Grand Merchant Faire", "crownwatch", fx, fz, 12.0, kind="building"))
 
-        from assets.npcs.townsfolk import make_faire_merchants
-        self.overworld_npcs = make_faire_merchants(fx, fz, sample_terrain_height)
+        from assets.npcs.townsfolk import make_alpine_residents, make_faire_merchants
+        self.overworld_npcs = (
+            make_faire_merchants(fx, fz, sample_terrain_height)
+            + make_alpine_residents(ax, az, sample_terrain_height)
+        )
 
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
         # Spread across each biome's wider wilderness, well clear of spawn, tombs, dungeons, and towns.
@@ -1090,6 +1114,11 @@ class WorldData:
             ("forestman", "dark_forest_forestman_3", df_x - 43.0, df_z - 1.4, "passive", 125.0, 1323),
             ("crownwatch_guard", "dark_forest_guard_1", df_x + 39.2, df_z - 6.8, "passive", 170.0, 1331),
             ("crownwatch_guard", "dark_forest_guard_2", df_x + 45.4, df_z - 6.2, "passive", -155.0, 1332),
+            # Alpine Peaks: 1 tight-knit pack of 3 Snow Wolves on the outer SE ridge + 1 rare secluded Yeti Stalker in the far NW pines
+            ("snow_wolf", "alpine_snow_wolf_1", ax + 18.0, az - 16.5, "aggressive", -45.0, 1501),
+            ("snow_wolf", "alpine_snow_wolf_2", ax + 21.5, az - 14.2, "aggressive", -110.0, 1502),
+            ("snow_wolf", "alpine_snow_wolf_3", ax + 16.8, az - 19.2, "aggressive", 25.0, 1503),
+            ("yeti", "alpine_yeti_stalker", YETI_LAIR_CENTER[0], YETI_LAIR_CENTER[1], "aggressive", 140.0, 1510),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

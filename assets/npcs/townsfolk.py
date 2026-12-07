@@ -322,3 +322,65 @@ def make_faire_merchants(
             ),
         ),
     ]
+
+
+def make_alpine_residents(
+    alpine_x: float,
+    alpine_z: float,
+    sample_y,
+) -> list[TownsfolkNPC]:
+    """Create the Hermit Ice-Fisher (Old Halvar) and Star Sanctum astronomer (Astrid) in Alpine Peaks."""
+    def _y(px: float, pz: float) -> float:
+        return float(sample_y(px, pz))
+
+    hx, hz = 107.0, 101.0
+    ax_n, az_n = alpine_x + 23.5, alpine_z + 21.5
+    return [
+        TownsfolkNPC(
+            npc_id="hermit_halvar",
+            name="Old Halvar",
+            title="Hermit Ice-Fisher",
+            role="merchant",
+            zone="overworld",
+            x=hx,
+            y=_y(hx, hz),
+            z=hz,
+            facing_deg=74.0,
+            robe_primary_rgb=(54, 78, 108),     # weathered frost-navy wool parka
+            robe_accent_rgb=(218, 224, 232),    # thick snow-white fur trim
+            hair_rgb=(224, 228, 236),           # frosty silver-white hair
+            hair_style="parted",
+            skin_rgb=(222, 184, 158),
+            held_item="none",
+            shop_id="alpine_hermit",
+            purse=Currency(total_copper=60 * COPPER_PER_SILVER),
+            dialogue_lines=(
+                "Pull up a spot by my fire, traveler — the glacial wind bites, and warm coals mend bruised ribs fast!",
+                "Best ice-fishing in the realm right off that wooden dock. Just don't wander too far northwest into the deep pines...",
+                "Saw massive white tracks up in the far northwest timberline last snowfall. A Yeti Stalker — twice a man's breadth, no weapon needed.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="stargazer_astrid",
+            name="Astrid",
+            title="Star Sanctum Astronomer",
+            role="astronomer",
+            zone="overworld",
+            x=ax_n,
+            y=_y(ax_n, az_n),
+            z=az_n,
+            facing_deg=-135.0,
+            robe_primary_rgb=(34, 40, 104),     # deep celestial indigo cloak
+            robe_accent_rgb=(242, 198, 72),     # brass & starlight gold trim
+            hair_rgb=(212, 178, 114),           # pale honey-gold hair
+            hair_style="braid",
+            skin_rgb=(234, 204, 178),
+            held_item="book",
+            book_rgb=(36, 48, 112),
+            dialogue_lines=(
+                "Welcome to the Star Sanctum! Up here above the timberline, the brass lens catches stars you'd never spot from the valley.",
+                "Every night the constellations drift closer to the veil — some say the purple fog gate in Mushroom Hollow opens straight into them.",
+                "Keep to the south path if you hear howling on the lower ridge; a pack of Snow Wolves has claimed the southeast pines.",
+            ),
+        ),
+    ]

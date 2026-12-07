@@ -9,18 +9,21 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from panda3d.core import Texture as PandaTexture
 from ursina import Color, Entity, Mesh, Texture, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.atmosphere import SkyState
+from world.fog_gate import get_swirling_fog_texture, swirling_fog_uv_offset
 from assets.professions.herbalism_visuals import HerbNodeVisual
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
 from world.overworld_data import (
     ALPINE_CENTER,
+    HERMIT_CABIN_CENTER,
+    STAR_SANCTUM_CENTER,
+    YETI_LAIR_CENTER,
     BADLANDS_CENTER,
     CALDERA_CENTER,
     CHAPEL_EXTERIOR_CENTER,
@@ -185,48 +188,17 @@ _BLOSSOM_COLORS = [
 ]
 
 
-_ASTRAL_FOG_TEX: Texture | None = None
-
-
 def _get_astral_fog_texture(size: int = 64) -> Texture:
     """Build and cache a seamless tileable purple-and-gold swirling nebula fog texture for the Astral Realm gate."""
-    global _ASTRAL_FOG_TEX
-    if _ASTRAL_FOG_TEX is not None:
-        return _ASTRAL_FOG_TEX
-
-    u = np.linspace(0.0, 2.0 * math.pi, size, endpoint=False, dtype=np.float32)
-    v = np.linspace(0.0, 2.0 * math.pi, size, endpoint=False, dtype=np.float32)
-    uu, vv = np.meshgrid(u, v)
-    # Exaggerated multi-octave swirling cosmic mist waves (100% seamless under WM_repeat!)
-    swirl_u = uu + 0.95 * np.sin(vv + 0.6 * np.cos(uu))
-    swirl_v = vv + 0.95 * np.cos(uu - 0.6 * np.sin(vv))
-    n1 = 0.5 + 0.5 * np.sin(swirl_u) * np.cos(swirl_v)
-    n2 = 0.5 + 0.5 * np.sin(2.0 * swirl_u - swirl_v + 1.2) * np.cos(swirl_u + 2.0 * swirl_v + 0.4)
-    n3 = 0.5 + 0.5 * np.sin(3.0 * uu + 2.0 * vv) * np.sin(2.0 * uu - 3.0 * vv + 1.8)
-    cloud = np.clip(0.46 * n1 + 0.34 * n2 + 0.20 * n3, 0.0, 1.0)
-    # Gold ribbon factor highlights swirling crests in bright yellow-gold over deep royal purple mist
-    gold_mix = np.clip((cloud - 0.48) * 2.2, 0.0, 1.0)
-
-    r = (92.0 + 92.0 * cloud + 70.0 * gold_mix).clip(0.0, 255.0).astype(np.uint8)
-    g = (32.0 + 56.0 * cloud + 148.0 * gold_mix).clip(0.0, 255.0).astype(np.uint8)
-    b = (158.0 + 78.0 * (1.0 - gold_mix) - 66.0 * gold_mix).clip(0.0, 255.0).astype(np.uint8)
-    a = (188.0 + 64.0 * cloud).clip(0.0, 255.0).astype(np.uint8)
-
-    rgba = np.empty((size, size, 4), dtype=np.uint8)
-    rgba[..., 0] = r
-    rgba[..., 1] = g
-    rgba[..., 2] = b
-    rgba[..., 3] = a
-
-    ptex = PandaTexture("astral_fog_gate_tex")
-    ptex.setup2dTexture(size, size, PandaTexture.T_unsigned_byte, PandaTexture.F_rgba8)
-    ptex.setRamImageAs(rgba.tobytes(), "RGBA")
-    ptex.setWrapU(PandaTexture.WM_repeat)
-    ptex.setWrapV(PandaTexture.WM_repeat)
-    ptex.setMagfilter(PandaTexture.FT_linear)
-    ptex.setMinfilter(PandaTexture.FT_linear)
-    _ASTRAL_FOG_TEX = Texture(ptex)
-    return _ASTRAL_FOG_TEX
+    return get_swirling_fog_texture(
+        "astral_purple_gold",
+        trough_rgb=(92.0, 32.0, 158.0),
+        body_rgb=(184.0, 88.0, 236.0),
+        crest_rgb=(254.0, 236.0, 92.0),
+        alpha_min=188.0,
+        alpha_span=64.0,
+        size=size,
+    )
 
 
 class WorldScene:
@@ -1137,6 +1109,72 @@ class WorldScene:
         self._box((shx, shy + 1.25, shz), (0.96, 2.0, 0.58), (102, 122, 152))
         self._box((shx, shy + 1.35, shz), (0.48, 0.78, 0.64), (88, 244, 255), emissive=True)
 
+        # Hermit Ice-Fisher's Cabin (Old Halvar) + Snow-Dusted Roof + Fish-Drying Rack
+        hcx, hcz = HERMIT_CABIN_CENTER
+        hcy = float(sample_terrain_height(hcx, hcz))
+        self._add_cabin(hcx, hcz, rot_deg=65.0)
+        # Heavy snow drift cap crowning Halvar's cabin roof
+        self._box((hcx, hcy + 2.08, hcz), (2.35, 0.22, 1.85), (236, 244, 252), rot_y=65.0)
+        # Wooden fish-drying rack beside the cabin with hanging frosted silver fish
+        rkx, rkz = hcx + 1.9, hcz - 2.3
+        rky = float(sample_terrain_height(rkx, rkz))
+        self._box((rkx - 0.65, rky + 0.62, rkz), (0.12, 1.24, 0.12), (108, 72, 46))
+        self._box((rkx + 0.65, rky + 0.62, rkz), (0.12, 1.24, 0.12), (108, 72, 46))
+        self._box((rkx, rky + 1.18, rkz), (1.50, 0.10, 0.10), (128, 86, 54))
+        for fi, fox in enumerate((-0.38, 0.0, 0.38)):
+            f_rgb = (188, 214, 232) if fi % 2 == 0 else (216, 178, 146)
+            self._box((rkx + fox, rky + 0.88, rkz), (0.14, 0.38, 0.08), f_rgb)
+            self._box((rkx + fox, rky + 0.64, rkz), (0.20, 0.12, 0.06), (146, 168, 188))
+        # Stacked split firewood beside the cabin wall
+        self._box((hcx - 1.55, hcy + 0.26, hcz + 1.15), (0.72, 0.50, 0.54), (118, 78, 48), rot_y=20.0)
+        self._box((hcx - 1.55, hcy + 0.54, hcz + 1.15), (0.74, 0.10, 0.56), (236, 244, 252), rot_y=20.0)
+
+        # THE STAR SANCTUM: High-Ridge Alpine Stone Observatory with Brass Telescope & Celestial Dome
+        ssx, ssz = STAR_SANCTUM_CENTER
+        ssy = float(sample_terrain_height(ssx, ssz)) - 0.12
+        ss_piv = Entity(parent=self._static_parent(ssx, ssz, emissive=False), position=(ssx, ssy, ssz), rotation_y=-35.0)
+        ss_piv_u = Entity(parent=self._static_parent(ssx, ssz, emissive=True), position=(ssx, ssy, ssz), rotation_y=-35.0)
+        obs_dark = (68, 78, 98)
+        obs_mid = (106, 118, 140)
+        obs_light = (154, 166, 188)
+        dome_navy = (32, 42, 96)
+        brass = (212, 172, 74)
+        brass_hi = (244, 210, 108)
+        snow_c = (238, 244, 252)
+        # Deep stone mountain foundation skirt + stepped octagonal terrace (zero floating corners on the slope)
+        self._box((0.0, -1.15, 0.0), (6.0, 2.50, 6.0), obs_dark, parent=ss_piv)
+        self._box((0.0, -1.15, 0.0), (6.0, 2.48, 6.0), obs_dark, rot_y=45.0, parent=ss_piv)
+        self._box((0.0, 0.22, 0.0), (5.8, 0.44, 5.8), obs_dark, parent=ss_piv)
+        self._box((0.0, 0.22, 0.0), (5.8, 0.42, 5.8), obs_dark, rot_y=45.0, parent=ss_piv)
+        self._box((0.0, 0.56, 0.0), (4.6, 0.30, 4.6), obs_mid, parent=ss_piv)
+        # Main octagonal-feel stone tower shaft
+        self._box((0.0, 2.55, 0.0), (3.4, 3.80, 3.4), obs_mid, parent=ss_piv)
+        self._box((0.0, 2.55, 0.0), (3.4, 3.76, 3.4), obs_light, rot_y=45.0, parent=ss_piv)
+        # Tall glowing celestial windows around the tower
+        for wy_ang in (0.0, 90.0, 180.0, 270.0):
+            wrad = math.radians(wy_ang)
+            wx, wz = math.sin(wrad) * 1.74, math.cos(wrad) * 1.74
+            self._box((wx, 2.75, wz), (0.54, 1.35, 0.14), (255, 224, 128), rot_y=wy_ang, parent=ss_piv_u, emissive=True)
+            self._box((wx, 3.48, wz), (0.68, 0.14, 0.20), brass, rot_y=wy_ang, parent=ss_piv)
+        # Stone balcony ring & brass railing at observatory deck (y = 4.50)
+        self._box((0.0, 4.50, 0.0), (4.2, 0.34, 4.2), obs_light, parent=ss_piv)
+        self._box((0.0, 4.50, 0.0), (4.2, 0.32, 4.2), obs_light, rot_y=45.0, parent=ss_piv)
+        self._box((0.0, 4.70, 0.0), (4.28, 0.10, 4.28), brass, parent=ss_piv)
+        # Midnight-navy split observatory dome with brass ribs & snow dusting
+        self._box((0.0, 5.45, 0.0), (3.1, 1.55, 3.1), dome_navy, parent=ss_piv)
+        self._box((0.0, 6.45, 0.0), (2.2, 0.72, 2.2), dome_navy, parent=ss_piv)
+        self._box((0.0, 6.86, 0.0), (1.2, 0.24, 1.2), snow_c, parent=ss_piv)
+        self._box((0.0, 5.55, 0.0), (3.22, 0.12, 0.18), brass, parent=ss_piv)
+        self._box((0.0, 5.55, 0.0), (0.18, 0.12, 3.22), brass, parent=ss_piv)
+        # Gleaming angled brass telescope jutting out of the dome slit toward the night sky!
+        self._box((0.0, 6.05, 1.45), (0.44, 0.44, 2.65), brass, rot_x=-32.0, parent=ss_piv)
+        self._box((0.0, 6.72, 2.48), (0.56, 0.56, 0.32), brass_hi, rot_x=-32.0, parent=ss_piv)
+        self._box((0.0, 6.80, 2.62), (0.42, 0.42, 0.08), (118, 226, 255), rot_x=-32.0, parent=ss_piv_u, emissive=True)
+        # Front star-chart lectern & glowing golden astrolabe beside Astrid's terrace spot
+        self._box((0.0, 0.85, -2.45), (0.68, 0.78, 0.58), obs_dark, parent=ss_piv)
+        self._box((0.0, 1.48, -2.45), (0.56, 0.56, 0.08), brass_hi, rot_z=45.0, parent=ss_piv)
+        self._box((0.0, 1.48, -2.45), (0.22, 0.22, 0.22), (255, 224, 118), parent=ss_piv_u, emissive=True)
+
         alpine_pines = [
             (-7.5, -4.5, 1.45, 0), (-6.8, 3.2, 1.85, 1), (-0.5, 5.0, 1.25, 2),
             (4.5, -0.5, 0.78, 0), (2.2, -5.5, 1.55, 1), (-8.8, -8.5, 0.95, 2),
@@ -1149,10 +1187,27 @@ class WorldScene:
         for k in range(38):
             px = ax + float(rng.uniform(-26.0, 34.0))
             pz = az + float(rng.uniform(-24.0, 32.0))
-            if math.hypot(px - (ax - 3.8), pz - (az - 7.0)) < 4.5 or math.hypot(px - shx, pz - shz) < 3.5:
+            if (
+                math.hypot(px - (ax - 3.8), pz - (az - 7.0)) < 4.5
+                or math.hypot(px - shx, pz - shz) < 3.5
+                or math.hypot(px - hcx, pz - hcz) < 5.5
+                or math.hypot(px - ssx, pz - ssz) < 7.0
+            ):
                 continue
             sc = float(rng.uniform(0.60, 2.05))
             self._add_pine(px, pz, sc=sc, snow=True, palette_idx=k, tall_tiers=(sc > 1.42))
+
+        # Dense secluded snow-pine grove isolating the remote NW Yeti Stalker ridge away from people & activity
+        yx, yz = YETI_LAIR_CENTER
+        for k in range(18):
+            ang = (k / 18.0) * math.tau + float(rng.uniform(-0.14, 0.14))
+            rad = float(rng.uniform(4.8, 12.5))
+            tx_y = yx + math.cos(ang) * rad
+            tz_y = yz + math.sin(ang) * rad
+            if math.hypot(tx_y - hcx, tz_y - hcz) < 7.0 or math.hypot(tx_y - ssx, tz_y - ssz) < 8.0:
+                continue
+            sc = float(rng.uniform(1.15, 2.25))
+            self._add_pine(tx_y, tz_y, sc=sc, snow=True, palette_idx=k, tall_tiers=(sc > 1.38))
 
         # Alpine frostbells & winter berry shrubs
         for k in range(28):
@@ -3369,17 +3424,14 @@ class WorldScene:
         if astral_near and len(self._astral_fog_sheets) >= 3:
             fg_front, fg_back, fg_cross = self._astral_fog_sheets
             # Exaggerated counter-shifting & swirling UV drift across the three phantom fog veils
-            fg_front.texture_offset = (
-                (time_s * 0.24 + 0.14 * math.sin(time_s * 1.45)) % 1.0,
-                (time_s * 0.19 + 0.11 * math.cos(time_s * 1.15)) % 1.0,
+            fg_front.texture_offset = swirling_fog_uv_offset(
+                time_s, speed_u=0.24, speed_v=0.19, wave_u=0.14, wave_v=0.11, freq_u=1.45, freq_v=1.15, use_cos_u=False
             )
-            fg_back.texture_offset = (
-                (-time_s * 0.29 + 0.16 * math.cos(time_s * 1.75)) % 1.0,
-                (-time_s * 0.17 + 0.12 * math.sin(time_s * 1.35)) % 1.0,
+            fg_back.texture_offset = swirling_fog_uv_offset(
+                time_s, speed_u=-0.29, speed_v=-0.17, wave_u=0.16, wave_v=0.12, freq_u=1.75, freq_v=1.35, use_cos_u=True
             )
-            fg_cross.texture_offset = (
-                (time_s * 0.21 - 0.15 * math.sin(time_s * 1.60)) % 1.0,
-                (-time_s * 0.23 + 0.13 * math.cos(time_s * 1.25)) % 1.0,
+            fg_cross.texture_offset = swirling_fog_uv_offset(
+                time_s, speed_u=0.21, speed_v=-0.23, wave_u=-0.15, wave_v=0.13, freq_u=1.60, freq_v=1.25, use_cos_u=False
             )
             # Subtle ethereal breathing sway on the fog gate sheets
             sway_w = 1.0 + 0.04 * math.sin(time_s * 2.1)
