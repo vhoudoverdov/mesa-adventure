@@ -6857,18 +6857,34 @@ class CosmicTearVisual:
         part((0.0, 0.72, 0.0), (0.98, 0.18, 0.94), neb_crown)
         part((0.0, 0.85, 0.0), (0.86, 0.08, 0.82), (82, 42, 148, 164))
 
-        # Jagged starlight rift seams tearing along the flanks
-        for rx, ry, rz, rrot in (
-            (-0.62, 0.42, 0.14, (0, 0, 24)),
-            (0.62, 0.48, -0.10, (0, 0, -28)),
-            (0.0, 0.88, -0.18, (18, 25, 0)),
+        # Tiny glowing star sparkles drifting just outside the translucent cosmic membrane
+        for sx, sy, sz, s_col, s_sz in (
+            (-0.68, 0.44, 0.16, star_white, 0.055),
+            (-0.60, 0.62, -0.18, neb_cyan, 0.045),
+            (0.66, 0.50, -0.12, star_white, 0.055),
+            (0.58, 0.34, 0.24, neb_pink, 0.045),
+            (0.06, 0.96, -0.16, star_white, 0.052),
+            (-0.14, 0.92, 0.12, neb_cyan, 0.042),
         ):
-            part((rx, ry, rz), (0.06, 0.34, 0.08), rift_glow, rot=rrot, emissive=True)
+            part((sx, sy, sz), (s_sz, s_sz, s_sz), s_col, rot=(35, 45, 20), emissive=True)
 
-        # Miniature ringed planet floating inside the translucent cosmic core!
+        # Miniature golden-yellow ringed planet with a circular copper-amber ring floating inside the core!
         self._planet_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.46, 0.0))
-        part((0.0, 0.0, 0.0), (0.28, 0.28, 0.28), (242, 178, 96), par=self._planet_pivot, model="sphere", emissive=True)
-        part((0.0, 0.0, 0.0), (0.56, 0.035, 0.56), (255, 224, 152), par=self._planet_pivot, rot=(22, 0, 18), emissive=True)
+        part((0.0, 0.0, 0.0), (0.28, 0.28, 0.28), (255, 218, 54), par=self._planet_pivot, model="sphere", emissive=True)
+        ring_tilt = Entity(parent=self._planet_pivot, rotation=(24, 0, 18))
+        ring_col = (236, 118, 48)
+        n_ring = 10
+        ring_r = 0.27
+        for ri in range(n_ring):
+            ang = ri * (math.tau / n_ring)
+            part(
+                (math.cos(ang) * ring_r, 0.0, math.sin(ang) * ring_r),
+                (0.065, 0.024, 0.19),
+                ring_col,
+                par=ring_tilt,
+                rot=(0.0, -math.degrees(ang), 0.0),
+                emissive=True,
+            )
 
         # 10 tiny glowing suspended stars & pink/cyan nebula specks drifting inside
         self._stars: list[tuple[Entity, float, float, float]] = []
@@ -7017,34 +7033,41 @@ class TesseractVisual:
         self._last_label: str = ""
 
         frame_rgb = (176, 194, 218)
+        inner_frame_rgb = (148, 168, 196)
+        strut_rgb = (132, 150, 178)
         frame_hi = (224, 238, 255)
-        edge_t = 0.068
-        half = 0.58
+        edge_t = 0.064
+        half = 0.62
+        in_edge_t = 0.038
+        in_half = 0.29
 
-        # 12 outer wireframe cube edges
-        edge_specs = []
-        for sx in (-half, half):
-            for sy in (-half, half):
-                edge_specs.append(((sx, sy, 0.0), (edge_t, edge_t, half * 2.0 + edge_t)))
-        for sx in (-half, half):
-            for sz in (-half, half):
-                edge_specs.append(((sx, 0.0, sz), (edge_t, half * 2.0 + edge_t, edge_t)))
-        for sy in (-half, half):
-            for sz in (-half, half):
-                edge_specs.append(((0.0, sy, sz), (half * 2.0 + edge_t, edge_t, edge_t)))
+        def _add_wire_cube(h: float, t_bar: float, rgb: tuple[int, int, int]) -> None:
+            specs = []
+            for sx in (-h, h):
+                for sy in (-h, h):
+                    specs.append(((sx, sy, 0.0), (t_bar, t_bar, h * 2.0 + t_bar)))
+            for sx in (-h, h):
+                for sz in (-h, h):
+                    specs.append(((sx, 0.0, sz), (t_bar, h * 2.0 + t_bar, t_bar)))
+            for sy in (-h, h):
+                for sz in (-h, h):
+                    specs.append(((0.0, sy, sz), (h * 2.0 + t_bar, t_bar, t_bar)))
+            for pos, sc in specs:
+                ent = Entity(
+                    parent=self.outer_pivot,
+                    model="cube",
+                    position=pos,
+                    scale=sc,
+                    color=color.rgb32(*rgb),
+                    shader=lit_with_shadows_shader,
+                )
+                self._parts.append((ent, rgb))
 
-        for pos, sc in edge_specs:
-            ent = Entity(
-                parent=self.outer_pivot,
-                model="cube",
-                position=pos,
-                scale=sc,
-                color=color.rgb32(*frame_rgb),
-                shader=lit_with_shadows_shader,
-            )
-            self._parts.append((ent, frame_rgb))
+        # 12 outer wireframe edges + 12 inner wireframe edges
+        _add_wire_cube(half, edge_t, frame_rgb)
+        _add_wire_cube(in_half, in_edge_t, inner_frame_rgb)
 
-        # 8 glowing vertex nodes on the outer hypercube frame (vintage Astral LED palette!)
+        # 8 diagonal corner-to-corner struts + 8 outer & 8 inner glowing vertex nodes (32-edge hypercube!)
         led_palette = (
             (255, 68, 56),
             (62, 238, 124),
@@ -7053,29 +7076,59 @@ class TesseractVisual:
         )
         self._leds: list[tuple[Entity, tuple[int, int, int], int]] = []
         v_idx = 0
-        for sx in (-half, half):
-            for sy in (-half, half):
-                for sz in (-half, half):
-                    lrgb = led_palette[v_idx % len(led_palette)]
-                    led = Entity(
+        for sx in (-1.0, 1.0):
+            for sy in (-1.0, 1.0):
+                for sz in (-1.0, 1.0):
+                    ox, oy, oz = sx * half, sy * half, sz * half
+                    ix, iy, iz = sx * in_half, sy * in_half, sz * in_half
+                    # Exact diagonal strut from outer vertex to inner vertex
+                    mx, my, mz = (ox + ix) * 0.5, (oy + iy) * 0.5, (oz + iz) * 0.5
+                    dx, dy, dz = ix - ox, iy - oy, iz - oz
+                    seg_len = math.sqrt(dx * dx + dy * dy + dz * dz)
+                    yaw = math.degrees(math.atan2(dx, dz))
+                    pitch = -math.degrees(math.atan2(dy, max(1e-5, math.hypot(dx, dz))))
+                    strut = Entity(
                         parent=self.outer_pivot,
                         model="cube",
-                        position=(sx, sy, sz),
-                        scale=(0.14, 0.14, 0.14),
+                        position=(mx, my, mz),
+                        rotation=(pitch, yaw, 0.0),
+                        scale=(0.042, 0.042, seg_len),
+                        color=color.rgb32(*strut_rgb),
+                        shader=lit_with_shadows_shader,
+                    )
+                    self._parts.append((strut, strut_rgb))
+
+                    lrgb = led_palette[v_idx % len(led_palette)]
+                    led_out = Entity(
+                        parent=self.outer_pivot,
+                        model="sphere",
+                        position=(ox, oy, oz),
+                        scale=(0.145, 0.145, 0.145),
                         color=color.rgb32(*lrgb),
                         shader=unlit_shader,
                         unlit=True,
                     )
-                    self._leds.append((led, lrgb, v_idx))
+                    led_in = Entity(
+                        parent=self.outer_pivot,
+                        model="sphere",
+                        position=(ix, iy, iz),
+                        scale=(0.085, 0.085, 0.085),
+                        color=color.rgb32(*lrgb),
+                        shader=unlit_shader,
+                        unlit=True,
+                    )
+                    self._leds.append((led_out, lrgb, v_idx))
+                    self._leds.append((led_in, lrgb, v_idx + 4))
                     v_idx += 1
 
-        # Nested counter-rotating translucent starlight hypercube core + bright inner prism
+        # Compact counter-rotating translucent starlight energy prism suspended inside the inner cube
         Entity(
             parent=self.inner_pivot,
             model="cube",
             position=(0.0, 0.0, 0.0),
-            scale=(0.62, 0.62, 0.62),
-            color=color.rgba32(118, 76, 244, 152),
+            scale=(0.24, 0.24, 0.24),
+            rotation=(45, 45, 0),
+            color=color.rgba32(132, 92, 255, 168),
             shader=unlit_shader,
             unlit=True,
         )
@@ -7083,8 +7136,8 @@ class TesseractVisual:
             parent=self.inner_pivot,
             model="cube",
             position=(0.0, 0.0, 0.0),
-            scale=(0.30, 0.30, 0.30),
-            rotation=(45, 45, 0),
+            scale=(0.12, 0.12, 0.12),
+            rotation=(20, 35, 45),
             color=color.rgb32(*frame_hi),
             shader=unlit_shader,
             unlit=True,
@@ -7588,6 +7641,202 @@ class ChurchMouseVisual:
         self.tail.rotation_y = math.sin(time_s * 9.0 + self._phase) * (20.0 if m.speed_ratio > 0.15 else 6.0)
 
 
+class ChapelGuardianVisual:
+    """Towering gray/dark-gray winged stone gargoyle wielding a massive double-bit Great Axe."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.3) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        stone_hi = (146, 150, 158)
+        stone_mid = (112, 116, 124)
+        stone_dark = (78, 82, 90)
+        stone_deep = (54, 58, 66)
+        axe_haft = (64, 54, 48)
+        axe_steel = (162, 170, 182)
+        axe_edge = (214, 222, 234)
+        eye_glow = (252, 128, 42)
+
+        # Heavy clawed stone legs (~1.25x player scale)
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.22, 0.86, 0.0))
+        part((0.0, -0.34, 0.0), (0.28, 0.62, 0.30), stone_mid, par=self.leg_l)
+        part((0.0, -0.74, 0.05), (0.26, 0.24, 0.36), stone_dark, par=self.leg_l)
+
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.22, 0.86, 0.0))
+        part((0.0, -0.34, 0.0), (0.28, 0.62, 0.30), stone_mid, par=self.leg_r)
+        part((0.0, -0.74, 0.05), (0.26, 0.24, 0.36), stone_dark, par=self.leg_r)
+
+        # Broad muscular granite torso & tapered waist + stone tail
+        part((0.0, 1.00, 0.0), (0.64, 0.34, 0.38), stone_dark)
+        part((0.0, 1.38, 0.02), (0.86, 0.56, 0.48), stone_mid)
+        part((0.0, 1.54, 0.14), (0.76, 0.26, 0.28), stone_hi)
+        part((0.0, 0.90, -0.32), (0.14, 0.14, 0.48), stone_dark, rot=(-24, 0, 0))
+
+        # Fierce horned gargoyle head with jutting stone brow, snout, and glowing amber-crimson eyes
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.74, 0.10))
+        part((0.0, 0.22, 0.0), (0.46, 0.44, 0.46), stone_mid, par=self.head_pivot)
+        part((0.0, 0.36, 0.08), (0.50, 0.12, 0.42), stone_hi, par=self.head_pivot)
+        part((0.0, 0.12, 0.24), (0.30, 0.20, 0.22), stone_dark, par=self.head_pivot)
+        part((-0.11, 0.26, 0.24), (0.09, 0.065, 0.04), eye_glow, par=self.head_pivot, emissive=True)
+        part((0.11, 0.26, 0.24), (0.09, 0.065, 0.04), eye_glow, par=self.head_pivot, emissive=True)
+        # Swept-back curved stone horns
+        part((-0.20, 0.46, -0.04), (0.10, 0.28, 0.11), stone_deep, par=self.head_pivot, rot=(-28, 0, 22))
+        part((0.20, 0.46, -0.04), (0.10, 0.28, 0.11), stone_deep, par=self.head_pivot, rot=(-28, 0, -22))
+        part((-0.28, 0.62, -0.14), (0.07, 0.20, 0.08), stone_dark, par=self.head_pivot, rot=(-42, 0, 16))
+        part((0.28, 0.62, -0.14), (0.07, 0.20, 0.08), stone_dark, par=self.head_pivot, rot=(-42, 0, -16))
+
+        # Large articulated bat-like stone wings extending from the back
+        self.wing_l = Entity(parent=self.body_pivot, position=(-0.34, 1.56, -0.22), rotation=(8, 22, 16))
+        part((-0.44, 0.24, -0.06), (0.86, 0.14, 0.12), stone_dark, par=self.wing_l, rot=(0, 0, 26))
+        part((-0.94, 0.10, -0.10), (0.64, 0.12, 0.10), stone_deep, par=self.wing_l, rot=(0, 0, -28))
+        part((-0.46, -0.06, -0.08), (0.76, 0.56, 0.05), stone_deep, par=self.wing_l, rot=(0, 0, 10))
+        part((-0.98, -0.22, -0.10), (0.56, 0.48, 0.045), stone_dark, par=self.wing_l, rot=(0, 0, -14))
+
+        self.wing_r = Entity(parent=self.body_pivot, position=(0.34, 1.56, -0.22), rotation=(8, -22, -16))
+        part((0.44, 0.24, -0.06), (0.86, 0.14, 0.12), stone_dark, par=self.wing_r, rot=(0, 0, -26))
+        part((0.94, 0.10, -0.10), (0.64, 0.12, 0.10), stone_deep, par=self.wing_r, rot=(0, 0, 28))
+        part((0.46, -0.06, -0.08), (0.76, 0.56, 0.05), stone_deep, par=self.wing_r, rot=(0, 0, -10))
+        part((0.98, -0.22, -0.10), (0.56, 0.48, 0.045), stone_dark, par=self.wing_r, rot=(0, 0, 14))
+
+        # Muscular stone arms
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.56, 1.52, 0.02))
+        part((0.0, -0.34, 0.0), (0.26, 0.72, 0.26), stone_mid, par=self.arm_l)
+        part((0.0, -0.72, 0.04), (0.24, 0.20, 0.24), stone_dark, par=self.arm_l)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.56, 1.52, 0.02), rotation=(-26, 0, -6))
+        part((0.0, -0.34, 0.0), (0.26, 0.72, 0.26), stone_mid, par=self.arm_r)
+        part((0.0, -0.72, 0.04), (0.24, 0.20, 0.24), stone_dark, par=self.arm_r)
+
+        # Massive double-bit Great Axe gripped in right hand!
+        axe_root = Entity(parent=self.arm_r, position=(0.0, -0.72, 0.10), rotation=(68, 0, 0))
+        part((0.0, 0.42, 0.0), (0.10, 1.72, 0.10), axe_haft, par=axe_root)
+        part((0.0, 1.12, 0.0), (0.18, 0.22, 0.18), stone_deep, par=axe_root)
+        # Twin broad axe blades + gleaming honed edges
+        part((0.0, 1.12, 0.28), (0.08, 0.56, 0.36), axe_steel, par=axe_root)
+        part((0.0, 1.12, 0.48), (0.045, 0.62, 0.09), axe_edge, par=axe_root)
+        part((0.0, 1.12, -0.28), (0.08, 0.56, 0.36), axe_steel, par=axe_root)
+        part((0.0, 1.12, -0.48), (0.045, 0.62, 0.09), axe_edge, par=axe_root)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.22, 0.03, 1.22),
+            color=color.rgba32(18, 20, 24, 140),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(226, 230, 238), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_x = 88.0 * fall
+            self.body_pivot.y = -0.34 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.05
+        self.leg_l.rotation_x = stride * 26.0
+        self.leg_r.rotation_x = -stride * 26.0
+        self.arm_l.rotation_x = -stride * 20.0
+
+        wing_flap = math.sin(time_s * 2.6 + self._phase) * 7.0
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
+            self.arm_r.rotation_x = -26.0 - 98.0 * p
+            self.wing_l.rotation_y = 22.0 + 26.0 * p
+            self.wing_r.rotation_y = -22.0 - 26.0 * p
+        else:
+            self.arm_r.rotation_x = -26.0 + stride * 16.0
+            self.wing_l.rotation_y = 22.0 + wing_flap
+            self.wing_r.rotation_y = -22.0 - wing_flap
+
+        flashing = m.hit_flash_timer > 0.0
+        enraged = m.is_enraged
+        if flashing != self._was_flashing or enraged != self._was_enraged:
+            self._was_flashing = flashing
+            self._was_enraged = enraged
+            for ent, rgb in self._parts:
+                if flashing:
+                    ent.color = color.rgb32(255, 255, 255)
+                elif enraged:
+                    ent.color = color.rgb32(min(255, int(rgb[0] * 1.2 + 45)), int(rgb[1] * 0.65), int(rgb[2] * 0.65))
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 2.52, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = p2d
+                fw = 0.14 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = Vec3(p2d.x - (0.14 - fw) * 0.5, p2d.y, p2d.z)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = Vec3(p2d.x, p2d.y + 0.022, p2d.z)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -7611,6 +7860,7 @@ MONSTER_VISUAL_BUILDERS = {
     "bear": BearVisual,
     "brown_bear": BrownBearVisual,
     "brown_horse": BrownHorseVisual,
+    "chapel_guardian": ChapelGuardianVisual,
     "dwarven_miner": DwarvenMinerVisual,
     "zombie_dwarf": ZombieDwarfVisual,
     "mushroom": MushroomVisual,

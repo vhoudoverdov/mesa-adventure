@@ -1,15 +1,15 @@
-"""Acolyte monster definition (hunched crimson-and-gold Undead caster in the Forsaken Chapel)."""
+"""Acolyte monster definition (hunched crimson-and-gold Humanoid caster in the Forsaken Chapel)."""
 from __future__ import annotations
 
 import math
 
 from assets.magic import AdeptMagicBolt, AdeptWardShadow, MagicAttack, SpellSlot
-from assets.monsters.base import Monster
+from assets.monsters.base import Humanoid, Monster
 from assets.monsters.mage import Mage
 
 
-class Acolyte(Mage):
-    """Hunched, shadow-faced Undead cultist in crimson-red and gold robes haunting the Forsaken Chapel.
+class Acolyte(Humanoid):
+    """Hunched, shadow-faced Humanoid cultist in crimson-red and gold robes haunting the Forsaken Chapel.
     Wields no weapon; casts Adept's Magic Bolt (12 charges) and Adept's Ward: Shadow (4 charges).
     """
 
@@ -35,9 +35,8 @@ class Acolyte(Mage):
             temperament=temperament,
             facing_deg=facing_deg,
             seed=seed,
-            spell=spell or AdeptMagicBolt(),
         )
-        # Override primary offensive spell slot to 12 casts of Adept's Magic Bolt
+        # Primary offensive spell slot: 12 casts of Adept's Magic Bolt
         self.spell_slot: SpellSlot = SpellSlot(spell or AdeptMagicBolt(), max_uses=12)
         # Defensive ward spell slot: 4 fixed casts of Adept's Ward: Shadow
         self.ward_spell: MagicAttack = AdeptWardShadow()
@@ -68,6 +67,36 @@ class Acolyte(Mage):
     def leash_range(self) -> float:
         return 24.0
 
+    @property
+    def attack_range(self) -> float:
+        return self.spell_slot.attack.cast_range
+
+    @property
+    def preferred_range(self) -> float:
+        return 8.0
+
+    @property
+    def retreat_range(self) -> float:
+        return 4.2
+
+    @property
+    def attack_damage(self) -> int:
+        return self.spell_slot.attack.max_damage
+
+    @property
+    def attack_cooldown(self) -> float:
+        return self.spell_slot.attack.cooldown
+
+    def update_ai(
+        self,
+        dt: float,
+        px: float,
+        pz: float,
+        world,
+        player_alive: bool = True,
+    ) -> int:
+        return Mage.update_ai(self, dt, px, pz, world, player_alive=player_alive)
+
     def try_cast_ward(self, dt: float, monsters: list[Monster]) -> list[tuple[MagicAttack, Monster]]:
         """Cast Adept's Ward: Shadow on self or a nearby unwarded ally when combat is active (up to 4 casts)."""
         dt = min(dt, 0.05)
@@ -84,6 +113,7 @@ class Acolyte(Mage):
             if m.alive
             and not m.removed
             and not m.never_engages
+            and m.is_spell_targetable
             and math.hypot(m.x - self.x, m.z - self.z) <= cast_r
         ]
         if self not in candidates:

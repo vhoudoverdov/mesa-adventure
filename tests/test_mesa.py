@@ -1911,6 +1911,26 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(all(1 <= n <= 3 for n in non_zero_groups))
         self.assertFalse(any(m.species_id == "church_mouse" for m in self.world.monsters))
 
+        # 4j. Destructibles (e.g. Metal Loot Chest) are excluded from all monster spell targeting & buffs
+        from assets.monsters import Acolyte, LootChest, UndeadCleric
+
+        chest = LootChest("chest_no_buff", 0.0, 0.0)
+        self.assertFalse(chest.is_spell_targetable)
+        chest.apply_bless(600.0)
+        chest.apply_shadow_ward(600.0)
+        chest.apply_haste(8.0)
+        self.assertFalse(chest.is_blessed)
+        self.assertFalse(chest.is_shadow_warded)
+        self.assertFalse(chest.is_hasted)
+        ac_nb = Acolyte("ac_nb", 2.0, 0.0, seed=5)
+        ac_nb.engaged = True
+        ac_nb.apply_shadow_ward(600.0)
+        self.assertEqual(ac_nb.try_cast_ward(0.05, [ac_nb, chest]), [])
+        uc_nb = UndeadCleric("uc_nb", 2.0, 0.0, seed=6)
+        uc_nb.engaged = True
+        uc_nb.apply_bless(600.0)
+        self.assertEqual(uc_nb.try_cast_restorative(0.05, [uc_nb, chest]), [])
+
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)
         ko_events: list = []
@@ -3572,19 +3592,27 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(chapel.rooms), 25)
         combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_mobs), 0)
-        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer", "church_mouse")
+        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer", "chapel_guardian", "church_mouse")
         self.assertTrue(all(m.species_id in chapel_roster for m in combat_mobs))
-        # Brimstone Imps and Seers are at most 1 per room; across a couple seeds all 6 Forsaken Chapel species appear
+        # Brimstone Imps, Seers, and Chapel Guardians are at most 1 per room; across a couple seeds all Forsaken Chapel species appear
         all_species_multi = {m.species_id for m in combat_mobs}
         for extra_seed in (778, 779):
             c2 = TombDungeon.generate(num_rooms=25, seed=extra_seed, theme="forsaken_chapel")
             for r in c2.rooms:
                 self.assertLessEqual(sum(1 for m in r.monsters if m.species_id == "brimstone_imp"), 1)
                 self.assertLessEqual(sum(1 for m in r.monsters if m.species_id == "seer"), 1)
+                self.assertLessEqual(sum(1 for m in r.monsters if m.species_id == "chapel_guardian"), 1)
                 for m in r.monsters:
                     if m.species_id != "loot_chest":
                         all_species_multi.add(m.species_id)
         self.assertEqual(all_species_multi, set(chapel_roster))
+        from assets.monsters import Beast, ChapelGuardian
+
+        cg = ChapelGuardian("cg_probe", 0.0, 0.0, seed=1)
+        self.assertIsInstance(cg, Beast)
+        self.assertEqual(cg.family, "beast")
+        self.assertFalse(cg.can_cast_magic)
+        self.assertEqual(cg.weapon.id, "great_axe")
         for r in chapel.rooms:
             imp_count = sum(1 for m in r.monsters if m.species_id == "brimstone_imp")
             self.assertLessEqual(imp_count, 1)
@@ -3596,7 +3624,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         hie = next(m for m in combat_mobs if isinstance(m, Hierophant))
         cen = next(m for m in combat_mobs if isinstance(m, CenserBearer))
         imp = next(m for m in combat_mobs if isinstance(m, BrimstoneImp))
-        self.assertIsInstance(aco, Undead)
+        from assets.monsters import Humanoid as _Hum
+
+        self.assertIsInstance(aco, _Hum)
+        self.assertEqual(aco.family, "humanoid")
         self.assertIsNone(getattr(aco, "weapon", None))
         self.assertEqual(aco.spell_slot.attack.id, "adept_magic_bolt")
         self.assertEqual(aco.spell_slot.max_uses, 12)
@@ -3609,8 +3640,9 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(aco.ward_slot.uses_remaining, 3)
         self.assertTrue(aco.is_shadow_warded)
 
-        # Hierophant: upright black-and-gold Undead, no offensive spells/weapons, 10x Adept's Fervor (others only!)
-        self.assertIsInstance(hie, Undead)
+        # Hierophant: upright black-and-gold Humanoid, no offensive spells/weapons, 10x Adept's Fervor (others only!)
+        self.assertIsInstance(hie, _Hum)
+        self.assertEqual(hie.family, "humanoid")
         self.assertIsNone(getattr(hie, "weapon", None))
         self.assertIsNone(getattr(hie, "spell_slot", None))
         self.assertEqual(hie.attack_damage, 0)
@@ -3630,9 +3662,9 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertFalse(hie.is_fervor_inspired)
         self.assertEqual(hie.fervor_slot.uses_remaining, 9)
 
-        # Censer-Bearer: hooded Undead melee bruiser wielding chained censer flail
-        self.assertIsInstance(cen, Undead)
-        self.assertEqual(cen.family, "undead")
+        # Censer-Bearer: hooded Humanoid melee bruiser wielding chained censer flail
+        self.assertIsInstance(cen, _Hum)
+        self.assertEqual(cen.family, "humanoid")
         self.assertEqual(cen.attack_damage, 3)
         self.assertAlmostEqual(cen.attack_range, 2.65, places=2)
 

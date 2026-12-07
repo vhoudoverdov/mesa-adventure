@@ -338,18 +338,103 @@ function animate() {
         }
       });
     } else if (fx === "cosmic_nova") {
-      // Expanding radial starlight shockwave pulse around Cosmic Tear
-      const p = (t * 0.68) % 1.0;
-      const sc = 0.55 + p * 2.15;
+      // Expanding radial starlight shockwave rings + 6 crackling plasma-lightning spokes (like Chain Lightning)
+      const p = (t * 0.62) % 1.0;
+      const rad = 0.52 + p * 2.15;
       const fade = Math.max(0.0, 1.0 - p);
-      obj.scale.set(sc, 1.0, sc);
-      obj.rotation.y = t * 1.4;
-      obj.traverse((ch) => {
-        if (ch.isMesh && ch.material) {
-          ch.material.transparent = true;
-          ch.material.opacity = 0.92 * fade;
+      // Children 0 & 1 are the two expanding shockwave torus rings
+      if (obj.children[0]) {
+        obj.children[0].scale.set(rad, rad, 1.0);
+        obj.children[0].rotation.z = t * 1.1;
+        if (obj.children[0].material) {
+          obj.children[0].material.transparent = true;
+          obj.children[0].material.opacity = 0.88 * fade;
         }
-      });
+      }
+      if (obj.children[1]) {
+        obj.children[1].scale.set(rad * 0.76, rad * 0.76, 1.0);
+        obj.children[1].rotation.z = -t * 1.4;
+        if (obj.children[1].material) {
+          obj.children[1].material.transparent = true;
+          obj.children[1].material.opacity = 0.92 * fade;
+        }
+      }
+      const nSpokes = 6;
+      const nSeg = 4;
+      const pulse = 0.86 + 0.28 * Math.sin(t * 56.0);
+      const amp = 0.12 + rad * 0.055;
+      let cursor = 2;
+      for (let sIdx = 0; sIdx < nSpokes; sIdx++) {
+        const baseAng = (sIdx * Math.PI * 2.0) / nSpokes + t * 0.65;
+        const fxv = Math.cos(baseAng);
+        const fzv = Math.sin(baseAng);
+        const rxv = -fzv;
+        const rzv = fxv;
+        const pts = [];
+        for (let i = 0; i <= nSeg; i++) {
+          const frac = i / nSeg;
+          const rCur = 0.24 + (rad - 0.24) * frac;
+          let bx = fxv * rCur;
+          let by = 0.26 + 0.12 * Math.sin(frac * Math.PI);
+          let bz = fzv * rCur;
+          if (i > 0 && i < nSeg) {
+            const env = Math.sin(frac * Math.PI);
+            const lat =
+              env * amp * (0.68 * Math.sin(t * 46.0 + sIdx * 1.9 + i * 2.3) + 0.32 * Math.cos(t * 74.0 - sIdx * 2.7 - i * 3.1));
+            const vrt =
+              env * amp * (0.62 * Math.cos(t * 40.0 + sIdx * 2.2 + i * 2.7) + 0.38 * Math.sin(t * 62.0 + i * 1.8));
+            bx += rxv * lat;
+            by += vrt;
+            bz += rzv * lat;
+          }
+          pts.push([bx, by, bz]);
+        }
+        for (let i = 0; i < nSeg; i++) {
+          const p0 = pts[i];
+          const p1 = pts[i + 1];
+          const mx = (p0[0] + p1[0]) * 0.5;
+          const my = (p0[1] + p1[1]) * 0.5;
+          const mz = (p0[2] + p1[2]) * 0.5;
+          const dx = p1[0] - p0[0];
+          const dy = p1[1] - p0[1];
+          const dz = p1[2] - p0[2];
+          const len = Math.max(0.05, Math.sqrt(dx * dx + dy * dy + dz * dz));
+          const yaw = Math.atan2(dx, dz);
+          const pitch = -Math.atan2(dy, Math.max(1e-4, Math.hypot(dx, dz)));
+          const outer = obj.children[cursor++];
+          const core = obj.children[cursor++];
+          if (outer) {
+            outer.position.set(mx, my, mz);
+            outer.rotation.set(pitch, yaw, 0);
+            outer.scale.set(0.088 * pulse, 0.088 * pulse, len * 1.18);
+            if (outer.material) {
+              outer.material.transparent = true;
+              outer.material.opacity = 0.92 * fade;
+            }
+          }
+          if (core) {
+            core.position.set(mx, my, mz);
+            core.rotation.set(pitch, yaw, 0);
+            core.scale.set(0.04 * pulse, 0.04 * pulse, len * 1.14);
+            if (core.material) {
+              core.material.transparent = true;
+              core.material.opacity = 0.98 * fade;
+            }
+          }
+        }
+        const tipSpark = obj.children[cursor++];
+        if (tipSpark) {
+          const tip = pts[nSeg];
+          const sp = (0.16 + 0.07 * Math.sin(t * 50.0 + sIdx)) * (0.45 + 0.55 * fade);
+          tipSpark.position.set(tip[0], tip[1], tip[2]);
+          tipSpark.scale.set(sp, sp, sp);
+          tipSpark.rotation.set(t * 4.5, t * 5.2, sIdx * 0.6);
+          if (tipSpark.material) {
+            tipSpark.material.transparent = true;
+            tipSpark.material.opacity = 0.95 * fade;
+          }
+        }
+      }
     } else if (fx === "void_maw") {
       // Nebulous black-hole expanse swirling and pulsing on the floor
       obj.rotation.y = t * 0.35;

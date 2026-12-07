@@ -1,11 +1,11 @@
-"""Censer-Bearer monster definition (hooded Forsaken Chapel Undead swinging a chained brass censer flail)."""
+"""Censer-Bearer monster definition (hooded Forsaken Chapel Humanoid swinging a chained brass censer flail)."""
 from __future__ import annotations
 
-from assets.monsters.base import Undead
+from assets.monsters.base import Humanoid
 
 
-class CenserBearer(Undead):
-    """Hooded charcoal-and-crimson cultist swinging a smoking chained brass censer like a heavy flail.
+class CenserBearer(Humanoid):
+    """Hooded charcoal-and-crimson Humanoid cultist swinging a smoking chained brass censer like a heavy flail.
     Sturdy melee guardian of the Forsaken Chapel who pairs with Hierophants and Acolytes.
     """
 

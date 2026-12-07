@@ -1,14 +1,14 @@
-"""Hierophant monster definition (upright black-and-gold Undead support caster carrying a yellow tome)."""
+"""Hierophant monster definition (upright black-and-gold Humanoid support caster carrying a yellow tome)."""
 from __future__ import annotations
 
 import math
 
 from assets.magic import AdeptFervor, MagicAttack, SpellSlot
-from assets.monsters.base import Monster, Undead
+from assets.monsters.base import Humanoid, Monster
 
 
-class Hierophant(Undead):
-    """Upright, shadow-faced Undead cult leader in black and gold robes carrying a yellow book.
+class Hierophant(Humanoid):
+    """Upright, shadow-faced Humanoid cult leader in black and gold robes carrying a yellow book.
     Has no offensive spells or weapons; inspires other nearby monsters (never itself) with
     Adept's Fervor (10 casts, 60s courage boost).
     """
@@ -93,7 +93,7 @@ class Hierophant(Undead):
             and m.alive
             and not m.removed
             and not m.never_engages
-            and m.species_id != "loot_chest"
+            and m.is_spell_targetable
             and math.hypot(m.x - self.x, m.z - self.z) <= cast_r
         ]
         if not others:
