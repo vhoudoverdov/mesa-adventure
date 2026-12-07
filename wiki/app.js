@@ -8,8 +8,9 @@ let allMonsters = [];
 let allBiomes = [];
 let allProfessions = [];
 let allSpells = [];
+let allItems = [];
 let statMaxes = {};
-let activeTab = "monsters"; // "monsters" | "biomes" | "professions" | "spells" | "map"
+let activeTab = "monsters"; // "monsters" | "biomes" | "professions" | "spells" | "items" | "map"
 
 // Exact percentage coordinates & region hotspot sizes for all 13 biomes on wiki/world-map.jpg
 const WORLD_MAP_PINS = [
@@ -29,7 +30,9 @@ const WORLD_MAP_PINS = [
 ];
 let activeFamily = "all";
 let activeProfFilter = "all"; // "all" | "fishing" | "mining" | "herbalism"
-let activeSpellRank = "all"; // "all" | "apprentice" | "adept" | "archmage" | "wizard"
+let activeSpellRank = "all";
+let activeItemCat = "all";
+let selectedItemId = null; // "all" | "apprentice" | "adept" | "archmage" | "wizard"
 let searchQuery = "";
 let sortMode = "default";
 let selectedMonsterId = null;
@@ -713,6 +716,40 @@ function renderFamilyFilters() {
     return;
   }
 
+  if (activeTab === "items") {
+    const catOrder = [
+      ["armor", "Armor"],
+      ["weapon", "Weapons"],
+      ["trinket", "Trinkets"],
+      ["profession", "Professions"],
+    ];
+    const counts = new Map();
+    for (const it of allItems) {
+      counts.set(it.category, (counts.get(it.category) || 0) + 1);
+    }
+    const buttons = [
+      { id: "all", label: `All (${allItems.length})` },
+      ...catOrder.map(([cid, clbl]) => ({
+        id: cid,
+        label: `${clbl} (${counts.get(cid) || 0})`,
+      })),
+    ];
+    for (const b of buttons) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = `filter-pill${activeItemCat === b.id ? " active" : ""}`;
+      el.textContent = b.label;
+      el.addEventListener("click", () => {
+        activeItemCat = b.id;
+        rosterPage = 0;
+        renderFamilyFilters();
+        renderRoster();
+      });
+      container.appendChild(el);
+    }
+    return;
+  }
+
   if (activeTab === "spells") {
     const rankOrder = [
       ["apprentice", "Apprentice"],
@@ -825,6 +862,27 @@ function getFilteredBiomes() {
   });
 }
 
+function getFilteredItems() {
+  const q = searchQuery.trim().toLowerCase();
+  return allItems.filter((it) => {
+    if (activeItemCat !== "all" && it.category !== activeItemCat) return false;
+    if (!q) return true;
+    const haystack = [
+      it.name,
+      it.id,
+      it.category,
+      it.subtype,
+      it.taxonomy_path,
+      it.rarity,
+      it.description,
+      ...Object.entries(it.stats || {}).flat(),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
 function getFilteredProfessions() {
   const q = searchQuery.trim().toLowerCase();
   return allProfessions.filter((p) => {
@@ -900,6 +958,34 @@ function renderRoster() {
   const empty = document.getElementById("empty-state");
   grid.innerHTML = "";
 
+  if (activeTab === "items") {
+    const filtered = getFilteredItems();
+    empty.classList.toggle("hidden", filtered.length > 0);
+    empty.textContent = "No items match your current filter. Try selecting another category.";
+
+    for (const it of paginateItems(filtered)) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `monster-card${it.id === selectedItemId ? " selected" : ""}`;
+      card.setAttribute("role", "listitem");
+
+      card.innerHTML = `
+        <div class="card-top">
+          <div>
+            <div class="card-title" style="color:rgb(${(it.rarity_rgb || [226, 232, 240]).join(",")})">${it.name}</div>
+            <div class="card-sub">${it.rarity_label} · ${it.category_label} &gt; ${it.subtype_label}</div>
+          </div>
+          <span class="badge item-rarity-${it.rarity}">${it.value_label}</span>
+        </div>
+        <p class="card-desc">${it.description}</p>
+      `;
+
+      card.addEventListener("click", () => selectItem(it.id));
+      grid.appendChild(card);
+    }
+    return;
+  }
+
   if (activeTab === "biomes") {
     const filtered = getFilteredBiomes();
     empty.classList.toggle("hidden", filtered.length > 0);
@@ -956,6 +1042,40 @@ function renderRoster() {
 
       card.addEventListener("click", () => selectProfession(p.id));
       grid.appendChild(card);
+    }
+    return;
+  }
+
+  if (activeTab === "items") {
+    const catOrder = [
+      ["armor", "Armor"],
+      ["weapon", "Weapons"],
+      ["trinket", "Trinkets"],
+      ["profession", "Professions"],
+    ];
+    const counts = new Map();
+    for (const it of allItems) {
+      counts.set(it.category, (counts.get(it.category) || 0) + 1);
+    }
+    const buttons = [
+      { id: "all", label: `All (${allItems.length})` },
+      ...catOrder.map(([cid, clbl]) => ({
+        id: cid,
+        label: `${clbl} (${counts.get(cid) || 0})`,
+      })),
+    ];
+    for (const b of buttons) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = `filter-pill${activeItemCat === b.id ? " active" : ""}`;
+      el.textContent = b.label;
+      el.addEventListener("click", () => {
+        activeItemCat = b.id;
+        rosterPage = 0;
+        renderFamilyFilters();
+        renderRoster();
+      });
+      container.appendChild(el);
     }
     return;
   }
@@ -1091,6 +1211,7 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   document.getElementById("tab-biomes").classList.toggle("active", tab === "biomes");
   document.getElementById("tab-professions").classList.toggle("active", tab === "professions");
   document.getElementById("tab-spells").classList.toggle("active", tab === "spells");
+  document.getElementById("tab-items").classList.toggle("active", tab === "items");
   document.getElementById("tab-map").classList.toggle("active", tab === "map");
 
   const isMap = tab === "map";
@@ -1112,6 +1233,8 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   document.getElementById("biome-details-wrap").classList.toggle("hidden", tab !== "biomes");
   document.getElementById("profession-details-wrap").classList.toggle("hidden", tab !== "professions");
   document.getElementById("spell-details-wrap").classList.toggle("hidden", tab !== "spells");
+  document.getElementById("item-details-wrap").classList.toggle("hidden", tab !== "items");
+  document.getElementById("detail-name").style.color = "";
   btnShiny.classList.toggle("hidden", tab !== "professions");
 
   const searchInput = document.getElementById("search-input");
@@ -1122,7 +1245,9 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
         ? "Search fish, ores, herbs, biomes, rarity..."
         : tab === "spells"
           ? "Search spells, ranks, casters..."
-          : "Search monsters, biomes, weapons...";
+          : tab === "items"
+            ? "Search items, weapons, armor, trinkets, rarity..."
+            : "Search monsters, biomes, weapons...";
 
   renderFamilyFilters();
   renderRoster();
@@ -1136,6 +1261,9 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
     } else if (tab === "spells") {
       const target = selectedSpellId || allSpells[0]?.id;
       if (target) selectSpell(target);
+    } else if (tab === "items") {
+      const target = selectedItemId || allItems[0]?.id;
+      if (target) selectItem(target);
     } else {
       const target = selectedMonsterId || allMonsters[0]?.id;
       if (target) selectMonster(target);
@@ -1698,6 +1826,82 @@ function selectSpell(id) {
   }
 }
 
+function selectItem(id) {
+  const it = allItems.find((x) => x.id === id);
+  if (!it) return;
+  if (activeTab !== "items") {
+    setActiveTab("items", { selectDefault: false });
+  }
+  selectedItemId = id;
+
+  if (window.location.hash !== `#item:${id}`) {
+    history.replaceState(null, "", `#item:${id}`);
+  }
+
+  renderRoster();
+  load3DModel(it.model, { isDiorama: false });
+
+  btnShiny.classList.add("hidden");
+
+  const famBadge = document.getElementById("viewer-family-badge");
+  famBadge.className = `badge item-rarity-${it.rarity}`;
+  famBadge.textContent = it.rarity_label;
+
+  const partsBadgeI = document.getElementById("viewer-parts-badge");
+  partsBadgeI.classList.remove("hidden");
+  partsBadgeI.textContent = `${it.part_count} 3D parts`;
+
+  const detailNameEl = document.getElementById("detail-name");
+  detailNameEl.textContent = it.name;
+  detailNameEl.className = "";
+  detailNameEl.style.color = `rgb(${(it.rarity_rgb || [226, 232, 240]).join(",")})`;
+  document.getElementById("detail-id").textContent = it.id;
+
+  const callout = document.querySelector(".hp-callout");
+  if (callout) callout.classList.remove("hidden");
+  document.getElementById("detail-region-badge")?.classList.add("hidden");
+  document.getElementById("detail-callout-label").textContent = "VALUE";
+  document.getElementById("detail-hp").textContent = it.value_label || "—";
+
+  document.getElementById("detail-description").textContent =
+    it.description || "No field appraisal recorded yet.";
+
+  const tempEl = document.getElementById("detail-temperament");
+  tempEl.className = `temp-pill item-rarity-${it.rarity}`;
+  tempEl.textContent = `${it.rarity_label} · Tier ${it.rarity_tier}`;
+
+  const paletteSec = document.getElementById("palette-section");
+  const paletteEl = document.getElementById("detail-palette");
+  paletteEl.innerHTML = renderSwatches(it.palette || []);
+  paletteSec.classList.toggle("hidden", !(it.palette && it.palette.length));
+
+  const itemStatsEl = document.getElementById("item-stats");
+  const statEntries = Object.entries(it.stats || {});
+  itemStatsEl.innerHTML = statEntries
+    .map(
+      ([k, v]) => `
+      <div class="atmo-box">
+        <span class="atmo-label">${k}</span>
+        <span class="atmo-val">${v}</span>
+      </div>
+    `
+    )
+    .join("");
+
+  const traitsEl = document.getElementById("item-traits");
+  traitsEl.innerHTML = "";
+  for (const [label, cls] of [
+    [it.taxonomy_path, "trait-chip"],
+    [`Rarity: ${it.rarity_label}`, `trait-chip item-rarity-${it.rarity}`],
+    [`Value: ${it.value_label}`, "trait-chip ore"],
+  ]) {
+    const chip = document.createElement("span");
+    chip.className = cls;
+    chip.textContent = label;
+    traitsEl.appendChild(chip);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Wire controls & boot
 // ---------------------------------------------------------------------------
@@ -1705,6 +1909,7 @@ document.getElementById("tab-monsters").addEventListener("click", () => setActiv
 document.getElementById("tab-biomes").addEventListener("click", () => setActiveTab("biomes"));
 document.getElementById("tab-professions").addEventListener("click", () => setActiveTab("professions"));
 document.getElementById("tab-spells").addEventListener("click", () => setActiveTab("spells"));
+document.getElementById("tab-items").addEventListener("click", () => setActiveTab("items"));
 document.getElementById("tab-map").addEventListener("click", () => setActiveTab("map"));
 
 document.getElementById("search-input").addEventListener("input", (e) => {
@@ -1741,12 +1946,14 @@ async function init() {
     allBiomes = data.biomes || [];
     allProfessions = data.professions || [];
     allSpells = data.spells || [];
+    allItems = data.items || [];
     statMaxes = computeStatMaxes(allMonsters);
 
     document.getElementById("monster-count-pill").textContent = allMonsters.length;
     document.getElementById("biome-count-pill").textContent = allBiomes.length;
     document.getElementById("prof-count-pill").textContent = allProfessions.length;
     document.getElementById("spell-count-pill").textContent = allSpells.length;
+    document.getElementById("item-count-pill").textContent = allItems.length;
     document.getElementById("generated-at").textContent = data.generated_at
       ? new Date(data.generated_at).toLocaleString()
       : "—";
@@ -1762,6 +1969,10 @@ async function init() {
       const sid = hash.slice(6);
       const targetSpell = allSpells.find((s) => s.id === sid) || allSpells[0];
       if (targetSpell) selectSpell(targetSpell.id);
+    } else if (hash.startsWith("item:")) {
+      const iid = hash.slice(5);
+      const targetItem = allItems.find((x) => x.id === iid) || allItems[0];
+      if (targetItem) selectItem(targetItem.id);
     } else if (hash.startsWith("biome:")) {
       const bid = hash.slice(6);
       const targetBiome = allBiomes.find((b) => b.id === bid) || allBiomes[0];

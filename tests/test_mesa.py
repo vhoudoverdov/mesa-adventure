@@ -681,32 +681,20 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(cycle_overworld_map_mode("full"), "minimap")
         self.assertEqual(cycle_overworld_map_mode("minimap"), "off")
 
-        # Per-dungeon Tomb Compass: starts unowned, placed in one random non-entry/non-sanctum room, resets on regen
+        # Dungeon Compass Chests are removed (future NPC purchase item; compasses exist on World Map only)
         d1 = TombDungeon.generate(num_rooms=25, seed=42)
         self.assertFalse(d1.has_compass)
-        self.assertIsNotNone(d1.compass_room_id)
-        self.assertNotEqual(d1.compass_room_id, 0)
-        compass_room = d1.get_room(d1.compass_room_id)
-        self.assertNotEqual(compass_room.archetype, "sun_sanctum")
+        self.assertIsNone(d1.compass_room_id)
         compass_chests = [
-            m for m in compass_room.monsters
+            m for rm in d1.rooms for m in rm.monsters
             if isinstance(m, LootChest) and m.special_item == "tomb_compass"
         ]
-        self.assertEqual(len(compass_chests), 1)
-        cc = compass_chests[0]
-        self.assertEqual(cc.name, "Compass Chest")
+        self.assertEqual(len(compass_chests), 0)
 
-        # Breaking the Compass Chest drops a compass item and unlocks the dungeon compass
-        cc.take_damage(1, cc.x, cc.z - 1.0)
-        self.assertFalse(cc.alive)
-        self.assertTrue(any(item.kind == "compass" for item in cc.dropped_loot))
-        self.assertTrue(d1.obtain_compass())
-        self.assertTrue(d1.has_compass)
-        self.assertFalse(d1.obtain_compass())  # already owned
-
-        # Regenerating the Tomb starts fresh without the compass
+        # Regenerating the Tomb starts without any dungeon compass
         d2 = TombDungeon.generate(num_rooms=25, seed=99)
         self.assertFalse(d2.has_compass)
+        self.assertIsNone(d2.compass_room_id)
 
     def test_taiga_biome_and_passive_bears(self) -> None:
         self.assertIn("taiga", FAST_TRAVEL_SPOTS)
@@ -814,7 +802,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(caverns.theme, "echoing_caverns")
         self.assertEqual(caverns.display_name, "Echoing Caverns")
         self.assertEqual(len(caverns.all_deposits), 0)
-        self.assertIsNotNone(caverns.compass_room_id)
+        self.assertIsNone(caverns.compass_room_id)
         self.assertFalse(caverns.has_compass)
         # Distinct cavern palette from the warm sandstone Sunken Sun Tomb
         self.assertNotEqual(caverns.get_room(0).palette, sun_tomb.get_room(0).palette)
@@ -1031,30 +1019,18 @@ class TestMesaUrsinaCore(unittest.TestCase):
             ("echoing_caverns", "Echoing Caverns"),
             ("ancient_vault", "Ancient Tech Vault"),
         ):
-            compass_rooms: set[int] = set()
             for seed in (11, 42, 108, 777):
                 d = TombDungeon.generate(num_rooms=25, seed=seed, theme=theme)
                 self.assertEqual(len(d.rooms), 25)
                 self.assertEqual(d.display_name, expected_name)
                 self.assertFalse(d.has_compass)
-                self.assertIsNotNone(d.compass_room_id)
-                self.assertNotEqual(d.compass_room_id, 0)
-                crm = d.get_room(d.compass_room_id)
-                self.assertNotEqual(crm.archetype, "sun_sanctum")
+                self.assertIsNone(d.compass_room_id)
 
                 compass_chests = [
                     m for rm in d.rooms for m in rm.monsters
                     if isinstance(m, LootChest) and m.special_item == "tomb_compass"
                 ]
-                self.assertEqual(len(compass_chests), 1, f"{theme} seed={seed} must have exactly 1 Compass Chest")
-                self.assertIn(compass_chests[0], crm.monsters)
-                compass_rooms.add(d.compass_room_id)
-
-                self.assertTrue(d.obtain_compass())
-                self.assertTrue(d.has_compass)
-                self.assertFalse(d.obtain_compass())
-
-            self.assertGreater(len(compass_rooms), 1, f"{theme} Compass Chest room should randomize across seeds")
+                self.assertEqual(len(compass_chests), 0, f"{theme} seed={seed} should not spawn a Compass Chest")
 
         # Ancient Tech Vault room titles reflect abandoned ancient technology
         vault = TombDungeon.generate(num_rooms=25, seed=42, theme="ancient_vault")
@@ -1534,7 +1510,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(keep.rooms), 25)
         self.assertEqual(keep.theme, "shattered_keep")
         self.assertEqual(keep.display_name, "Shattered Keep")
-        self.assertIsNotNone(keep.compass_room_id)
+        self.assertIsNone(keep.compass_room_id)
         self.assertFalse(keep.has_compass)
         self.assertEqual(len(keep.all_deposits), 0)
 
@@ -1573,7 +1549,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(grotto.rooms), 25)
         self.assertEqual(grotto.theme, "smugglers_grotto")
         self.assertEqual(grotto.display_name, "Smuggler's Grotto")
-        self.assertIsNotNone(grotto.compass_room_id)
+        self.assertIsNone(grotto.compass_room_id)
         self.assertFalse(grotto.has_compass)
         self.assertEqual(len(grotto.all_deposits), 0)
 
@@ -1610,7 +1586,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(astral.rooms), 25)
         self.assertEqual(astral.theme, "astral_realm")
         self.assertEqual(astral.display_name, "Astral Realm")
-        self.assertIsNotNone(astral.compass_room_id)
+        self.assertIsNone(astral.compass_room_id)
         self.assertFalse(astral.has_compass)
         self.assertEqual(len(astral.all_deposits), 0)
 
@@ -1984,6 +1960,82 @@ class TestMesaUrsinaCore(unittest.TestCase):
         grace_c.update(0.05, 3.0, 0.0, 0.0, [ov_wait], entry_world)
         post_evs = grace_c.update(0.05, 3.0, 0.0, 0.0, [ov_wait], entry_world)
         self.assertTrue(any(ev.kind == "channel" for ev in post_evs))
+
+        # 4m. Item taxonomy (Weapon/Armor/Trinket/Profession) & ItemRarity (Common < Magic < Renowned < Sacred)
+        from assets.items import (
+            ITEM_CATALOG,
+            ITEM_RARITIES,
+            ArmorItem,
+            FishingRodItem,
+            Item,
+            ItemRarity,
+            NecklaceItem,
+            PickaxeItem,
+            ProfessionItem,
+            RobeItem,
+            SwordItem,
+            TrinketItem,
+            WeaponItem,
+            parse_item_rarity,
+        )
+        from core.inventory import Inventory, default_starter_inventory
+
+        self.assertEqual(ITEM_RARITIES, (ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED, ItemRarity.SACRED))
+        self.assertTrue(ItemRarity.COMMON < ItemRarity.MAGIC < ItemRarity.RENOWNED < ItemRarity.SACRED)
+        self.assertEqual(parse_item_rarity("sacred"), ItemRarity.SACRED)
+        self.assertEqual(parse_item_rarity("unknown"), ItemRarity.COMMON)
+
+        self.assertTrue(issubclass(SwordItem, WeaponItem) and issubclass(WeaponItem, Item))
+        self.assertTrue(issubclass(RobeItem, ArmorItem) and issubclass(ArmorItem, Item))
+        self.assertTrue(issubclass(NecklaceItem, TrinketItem) and issubclass(TrinketItem, Item))
+        self.assertTrue(issubclass(FishingRodItem, ProfessionItem) and issubclass(PickaxeItem, ProfessionItem))
+
+        sw_item = ITEM_CATALOG["short_sword"]
+        rod_item = ITEM_CATALOG["fishing_rod"]
+        pk_item = ITEM_CATALOG["pickaxe"]
+        self.assertEqual(sw_item.taxonomy_path, "Item > Weapon > Sword")
+        self.assertEqual(rod_item.name, "Explorer's Fishing Rod")
+        self.assertEqual(rod_item.taxonomy_path, "Item > Profession > Fishing Rod")
+        self.assertEqual(pk_item.taxonomy_path, "Item > Profession > Pickaxe")
+        for it in (sw_item, rod_item, pk_item):
+            self.assertEqual(it.rarity, ItemRarity.COMMON)
+            self.assertGreater(it.value_copper, 0)
+
+        # Historical sword catalog entries (all Common, ordered by strength with Zweihander > Claymore > ...)
+        for sid in ("estoc", "falchion", "tulwar", "shamshir", "longsword", "claymore", "zweihander"):
+            self.assertIn(sid, ITEM_CATALOG)
+            s_it = ITEM_CATALOG[sid]
+            self.assertIsInstance(s_it, SwordItem)
+            self.assertEqual(s_it.rarity, ItemRarity.COMMON)
+            self.assertEqual(s_it.taxonomy_path, "Item > Weapon > Sword")
+        self.assertGreater(ITEM_CATALOG["zweihander"].value_copper, ITEM_CATALOG["claymore"].value_copper)
+        self.assertGreater(ITEM_CATALOG["claymore"].value_copper, ITEM_CATALOG["longsword"].value_copper)
+
+        inv = default_starter_inventory()
+        self.assertEqual(inv.get_slot(0).name, "Short Sword")
+        self.assertEqual(inv.get_slot(0).rarity, "common")
+        self.assertEqual(inv.get_slot(2).name, "Explorer's Fishing Rod")
+        self.assertEqual(inv.get_slot(2).category, "profession")
+        self.assertEqual(inv.get_slot(2).subtype, "fishing_rod")
+        # Legacy save migration upgrades old "Fishing Rod" / "tool" into the new taxonomy cleanly
+        legacy_dict = {
+            "active_bag_idx": 0,
+            "bags": [
+                {
+                    "name": "Backpack",
+                    "capacity": 25,
+                    "slots": {
+                        "2": {"item_id": "fishing_rod", "name": "Fishing Rod", "category": "tool", "icon_key": "fishing_rod"}
+                    },
+                }
+            ],
+        }
+        migrated = Inventory.from_dict(legacy_dict)
+        migrated_rod = migrated.get_slot(2)
+        self.assertEqual(migrated_rod.name, "Explorer's Fishing Rod")
+        self.assertEqual(migrated_rod.category, "profession")
+        self.assertEqual(migrated_rod.subtype, "fishing_rod")
+        self.assertEqual(migrated_rod.rarity, "common")
 
         # 5. Player KO pauses combat at 0 HP until explicitly acknowledged via respawn()
         ko_combat = CombatController(max_hp=3)

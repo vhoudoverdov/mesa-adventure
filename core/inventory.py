@@ -17,7 +17,10 @@ class InventoryItem:
 
     item_id: str
     name: str
-    category: str = "misc"       # "weapon" | "tool" | "consumable" | "material" | "misc"
+    category: str = "misc"       # "weapon" | "armor" | "trinket" | "profession" | "misc"
+    subtype: str = ""            # "sword" | "axe" | "robe" | "necklace" | "fishing_rod" | "pickaxe" | ...
+    rarity: str = "common"       # "common" | "magic" | "renowned" | "sacred"
+    value_copper: int = 0
     icon_key: str = "generic"    # "short_sword" | "pickaxe" | "fishing_rod" | "generic"
     description: str = ""
     quantity: int = 1
@@ -29,6 +32,9 @@ class InventoryItem:
             "item_id": self.item_id,
             "name": self.name,
             "category": self.category,
+            "subtype": self.subtype,
+            "rarity": self.rarity,
+            "value_copper": int(self.value_copper),
             "icon_key": self.icon_key,
             "description": self.description,
             "quantity": int(self.quantity),
@@ -46,6 +52,9 @@ class InventoryItem:
             item_id=str(data.get("item_id", "")),
             name=str(data.get("name", "Unknown Item")),
             category=str(data.get("category", "misc")),
+            subtype=str(data.get("subtype", "")),
+            rarity=str(data.get("rarity", "common")),
+            value_copper=max(0, int(data.get("value_copper", 0))),
             icon_key=str(data.get("icon_key", "generic")),
             description=str(data.get("description", "")),
             quantity=max(1, int(data.get("quantity", 1))),
@@ -55,54 +64,21 @@ class InventoryItem:
 
 
 def make_starter_sword() -> InventoryItem:
-    return InventoryItem(
-        item_id="short_sword",
-        name="Short Sword",
-        category="weapon",
-        icon_key="short_sword",
-        description="Trusty steel blade for fending off canyon foes.",
-        quantity=1,
-        stackable=False,
-        stats={
-            "Damage": "1-5 Physical",
-            "Reach": "2.4u Melee",
-            "Attack Speed": "Fast (0.42s)",
-        },
-    )
+    from assets.items import make_inventory_item
+
+    return make_inventory_item("short_sword")
 
 
 def make_starter_pickaxe() -> InventoryItem:
-    return InventoryItem(
-        item_id="pickaxe",
-        name="Pickaxe",
-        category="tool",
-        icon_key="pickaxe",
-        description="Sturdy iron pickaxe for cracking ore and crystal veins.",
-        quantity=1,
-        stackable=False,
-        stats={
-            "Profession": "Mining",
-            "Use": "[F] Near Ore Vein",
-            "Grade": "Iron Standard",
-        },
-    )
+    from assets.items import make_inventory_item
+
+    return make_inventory_item("pickaxe")
 
 
 def make_starter_fishing_rod() -> InventoryItem:
-    return InventoryItem(
-        item_id="fishing_rod",
-        name="Fishing Rod",
-        category="tool",
-        icon_key="fishing_rod",
-        description="Flexible wooden rod with line and bobber for angling.",
-        quantity=1,
-        stackable=False,
-        stats={
-            "Profession": "Fishing",
-            "Use": "[F] Near Water",
-            "Grade": "Canyon Timber",
-        },
-    )
+    from assets.items import make_inventory_item
+
+    return make_inventory_item("fishing_rod")
 
 
 class InventoryBag:
@@ -231,12 +207,24 @@ class Inventory:
         )
 
     def ensure_starter_items(self) -> None:
-        """Ensure core starter tools exist in loaded saves and have up-to-date stat metadata."""
+        """Ensure core starter tools exist in loaded saves and have up-to-date taxonomy/stat metadata."""
         defaults = {m().item_id: m() for m in (make_starter_sword, make_starter_pickaxe, make_starter_fishing_rod)}
         for bag in self.bags:
             for item in bag.slots:
-                if item is not None and item.item_id in defaults and not item.stats:
-                    item.stats = dict(defaults[item.item_id].stats)
+                if item is not None and item.item_id in defaults:
+                    canon = defaults[item.item_id]
+                    if not item.stats:
+                        item.stats = dict(canon.stats)
+                    if not item.subtype:
+                        item.subtype = canon.subtype
+                    if item.category == "tool":
+                        item.category = canon.category
+                    if not item.rarity:
+                        item.rarity = canon.rarity
+                    if item.value_copper <= 0:
+                        item.value_copper = canon.value_copper
+                    if item.item_id == "fishing_rod" and item.name == "Fishing Rod":
+                        item.name = canon.name
         for item_id, starter in defaults.items():
             if not self.has_item(item_id):
                 self.add_item(starter)

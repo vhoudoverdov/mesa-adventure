@@ -1,0 +1,411 @@
+"""Concrete Item definitions & `ITEM_CATALOG` registry for mesa-adventure."""
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from assets.items.base import (
+    FishingRodItem,
+    Item,
+    ItemRarity,
+    PickaxeItem,
+    SwordItem,
+)
+
+if TYPE_CHECKING:
+    from core.inventory import InventoryItem
+
+
+class ShortSwordItem(SwordItem):
+    """Item > Weapon > Sword (Common): the explorer's trusty starting Short Sword."""
+
+    @property
+    def id(self) -> str:
+        return "short_sword"
+
+    @property
+    def name(self) -> str:
+        return "Short Sword"
+
+    @property
+    def weapon_id(self) -> str:
+        return "short_sword"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 25
+
+    @property
+    def icon_key(self) -> str:
+        return "short_sword"
+
+    @property
+    def description(self) -> str:
+        return "Trusty steel blade for fending off canyon foes."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "1-5 Physical",
+            "Reach": "2.4u Melee",
+            "Attack Speed": "Fast (0.42s)",
+        }
+
+
+class EstocItem(SwordItem):
+    """Item > Weapon > Sword (Common): stiff, narrow armor-piercing thrusting sword."""
+
+    @property
+    def id(self) -> str:
+        return "estoc"
+
+    @property
+    def name(self) -> str:
+        return "Estoc"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 40
+
+    @property
+    def icon_key(self) -> str:
+        return "estoc"
+
+    @property
+    def description(self) -> str:
+        return "Long, rigid, edgeless thrusting blade forged to slip between links of mail and gaps in plate."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "3-6 Piercing",
+            "Reach": "2.7u Melee",
+            "Attack Speed": "Fast (0.44s)",
+            "Style": "Thrusting",
+        }
+
+
+class FalchionItem(SwordItem):
+    """Item > Weapon > Sword (Common): single-edged European chopping blade with a broad flared tip."""
+
+    @property
+    def id(self) -> str:
+        return "falchion"
+
+    @property
+    def name(self) -> str:
+        return "Falchion"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 45
+
+    @property
+    def icon_key(self) -> str:
+        return "falchion"
+
+    @property
+    def description(self) -> str:
+        return "Heavy single-edged chopping sword whose wide, cleaver-like tip delivers ferocious hacking blows."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "3-7 Slashing",
+            "Reach": "2.5u Melee",
+            "Attack Speed": "Medium (0.48s)",
+            "Style": "Chopping",
+        }
+
+
+class TulwarItem(SwordItem):
+    """Item > Weapon > Sword (Common): curved Indian sabre with a distinctive disc pommel and knuckle-bow."""
+
+    @property
+    def id(self) -> str:
+        return "tulwar"
+
+    @property
+    def name(self) -> str:
+        return "Tulwar"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 52
+
+    @property
+    def icon_key(self) -> str:
+        return "tulwar"
+
+    @property
+    def description(self) -> str:
+        return "Curved sabre fitted with a signature disc hilt and knuckle-bow that locks the wrist into crisp draw-cuts."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "4-7 Slashing",
+            "Reach": "2.6u Melee",
+            "Attack Speed": "Fast (0.46s)",
+            "Style": "Curved Sabre",
+        }
+
+
+class ShamshirItem(SwordItem):
+    """Item > Weapon > Sword (Common): deeply curved Persian scimitar with a pistol-grip pommel."""
+
+    @property
+    def id(self) -> str:
+        return "shamshir"
+
+    @property
+    def name(self) -> str:
+        return "Shamshir"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 60
+
+    @property
+    def icon_key(self) -> str:
+        return "shamshir"
+
+    @property
+    def description(self) -> str:
+        return "Radically curved scimitar with a slender sweeping blade and bent pistol-grip pommel built for fluid slashes."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "4-8 Slashing",
+            "Reach": "2.65u Melee",
+            "Attack Speed": "Fast (0.46s)",
+            "Style": "Deep Curve",
+        }
+
+
+class LongswordItem(SwordItem):
+    """Item > Weapon > Sword (Common): balanced two-handed cruciform European knightly blade."""
+
+    @property
+    def id(self) -> str:
+        return "longsword"
+
+    @property
+    def name(self) -> str:
+        return "Longsword"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 75
+
+    @property
+    def icon_key(self) -> str:
+        return "longsword"
+
+    @property
+    def description(self) -> str:
+        return "Versatile cruciform hand-and-a-half sword with a long straight double-edged blade for both cuts and thrusts."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "5-9 Physical",
+            "Reach": "2.9u Melee",
+            "Attack Speed": "Medium (0.54s)",
+            "Style": "Two-Handed",
+        }
+
+
+class ClaymoreItem(SwordItem):
+    """Item > Weapon > Sword (Common): Scottish two-handed Highland greatsword with sloping quatrefoil quillons."""
+
+    @property
+    def id(self) -> str:
+        return "claymore"
+
+    @property
+    def name(self) -> str:
+        return "Claymore"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 95
+
+    @property
+    def icon_key(self) -> str:
+        return "claymore"
+
+    @property
+    def description(self) -> str:
+        return "Towering Highland two-handed greatsword distinguished by its forward-sloping quillons and quatrefoil tips."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "6-11 Physical",
+            "Reach": "3.15u Melee",
+            "Attack Speed": "Heavy (0.62s)",
+            "Style": "Greatsword",
+        }
+
+
+class ZweihanderItem(SwordItem):
+    """Item > Weapon > Sword (Common): colossal Renaissance two-handed greatsword with parrying hooks (Parierhaken)."""
+
+    @property
+    def id(self) -> str:
+        return "zweihander"
+
+    @property
+    def name(self) -> str:
+        return "Zweihander"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 125
+
+    @property
+    def icon_key(self) -> str:
+        return "zweihander"
+
+    @property
+    def description(self) -> str:
+        return "Colossal two-handed greatsword with a leather-wrapped ricasso and jutting parrying hooks (Parierhaken) for cleaving polearms."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Damage": "8-14 Physical",
+            "Reach": "3.45u Melee",
+            "Attack Speed": "Very Heavy (0.72s)",
+            "Style": "Colossal Greatsword",
+        }
+
+
+class ExplorerPickaxeItem(PickaxeItem):
+    """Item > Profession > Pickaxe (Common): sturdy iron pickaxe for mining veins."""
+
+    @property
+    def id(self) -> str:
+        return "pickaxe"
+
+    @property
+    def name(self) -> str:
+        return "Pickaxe"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 20
+
+    @property
+    def icon_key(self) -> str:
+        return "pickaxe"
+
+    @property
+    def description(self) -> str:
+        return "Sturdy iron pickaxe for cracking ore and crystal veins."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Profession": "Mining",
+            "Use": "[F] Near Ore Vein",
+            "Grade": "Iron Standard",
+        }
+
+
+class ExplorerFishingRodItem(FishingRodItem):
+    """Item > Profession > Fishing Rod (Common): flexible wooden rod for angling."""
+
+    @property
+    def id(self) -> str:
+        return "fishing_rod"
+
+    @property
+    def name(self) -> str:
+        return "Explorer's Fishing Rod"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 15
+
+    @property
+    def icon_key(self) -> str:
+        return "fishing_rod"
+
+    @property
+    def description(self) -> str:
+        return "Flexible wooden rod with line and bobber for angling."
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Profession": "Fishing",
+            "Use": "[F] Near Water",
+            "Grade": "Canyon Timber",
+        }
+
+
+ITEM_CATALOG: dict[str, Item] = {
+    "short_sword": ShortSwordItem(),
+    "estoc": EstocItem(),
+    "falchion": FalchionItem(),
+    "tulwar": TulwarItem(),
+    "shamshir": ShamshirItem(),
+    "longsword": LongswordItem(),
+    "claymore": ClaymoreItem(),
+    "zweihander": ZweihanderItem(),
+    "pickaxe": ExplorerPickaxeItem(),
+    "fishing_rod": ExplorerFishingRodItem(),
+}
+
+
+def get_item(item_id: str) -> Item | None:
+    """Look up an `Item` definition by its canonical `item_id`."""
+    return ITEM_CATALOG.get(item_id)
+
+
+def make_inventory_item(item_id: str, quantity: int = 1) -> InventoryItem:
+    """Instantiate an `InventoryItem` slot entry from `ITEM_CATALOG`."""
+    item = ITEM_CATALOG[item_id]
+    return item.to_inventory_item(quantity=quantity)

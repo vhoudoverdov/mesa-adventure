@@ -1686,6 +1686,195 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return spells
 
 
+def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
+    """Build a crisp blocky 3D specimen model for any Item in `ITEM_CATALOG`."""
+    parts: list[dict[str, Any]] = []
+    icon = getattr(item_obj, "icon_key", "") or getattr(item_obj, "id", "")
+    sub = getattr(item_obj, "subtype", "")
+
+    if icon == "short_sword":
+        # Leather hilt + golden pommel & crossguard + gleaming steel blade
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.24, 0.0), (0.12, 0.42, 0.12), (118, 72, 42)),
+            _diorama_part("cube", (0.0, 0.04, 0.0), (0.17, 0.12, 0.17), (238, 192, 68)),
+            _diorama_part("cube", (0.0, 0.48, 0.0), (0.62, 0.13, 0.15), (242, 198, 72)),
+            _diorama_part("cube", (0.0, 1.18, 0.0), (0.22, 1.28, 0.075), (218, 228, 242)),
+            _diorama_part("cube", (0.0, 1.18, 0.0), (0.09, 1.20, 0.09), (186, 198, 214)),
+            _diorama_part("cube", (0.0, 1.92, 0.0), (0.13, 0.24, 0.06), (240, 246, 255)),
+        ])
+    elif icon == "estoc":
+        # Extended two-hand grip + crisp steel guard + long, rigid, ultra-narrow diamond-section spike blade
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.14, 0.14, 0.14), (154, 164, 178), rot=(0, 45, 0)),
+            _diorama_part("cube", (0.0, 0.36, 0.0), (0.095, 0.56, 0.095), (62, 52, 48)),
+            _diorama_part("cube", (0.0, 0.66, 0.0), (0.58, 0.09, 0.11), (168, 178, 192)),
+            _diorama_part("cube", (0.0, 1.56, 0.0), (0.09, 1.76, 0.09), (212, 224, 240), rot=(0, 45, 0)),
+            _diorama_part("cube", (0.0, 2.54, 0.0), (0.052, 0.28, 0.052), (242, 248, 255), rot=(0, 45, 0)),
+        ])
+    elif icon == "falchion":
+        # Single-edged chopping blade flaring wide toward a clipped cleaver-style tip
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.16, 0.12, 0.14), (146, 152, 162)),
+            _diorama_part("cube", (0.0, 0.28, 0.0), (0.11, 0.38, 0.11), (108, 68, 42)),
+            _diorama_part("cube", (0.02, 0.50, 0.0), (0.52, 0.10, 0.13), (156, 164, 174), rot=(0, 0, -6)),
+            # Lower narrow waist widening into broad chopping belly and clipped back
+            _diorama_part("cube", (0.0, 0.86, 0.0), (0.19, 0.66, 0.07), (196, 206, 220)),
+            _diorama_part("cube", (0.06, 1.44, 0.0), (0.31, 0.58, 0.07), (212, 222, 236), rot=(0, 0, -4)),
+            _diorama_part("cube", (0.12, 1.84, 0.0), (0.36, 0.30, 0.065), (226, 236, 248), rot=(0, 0, -10)),
+            _diorama_part("cube", (0.06, 2.04, 0.0), (0.20, 0.16, 0.055), (242, 248, 255), rot=(0, 0, 22)),
+            # Dark flat spine along the unsharpened back edge
+            _diorama_part("cube", (-0.08, 1.24, 0.0), (0.055, 1.38, 0.085), (124, 132, 146)),
+        ])
+    elif icon == "tulwar":
+        # Indian curved sabre with iconic flat disc pommel, finial spike, knuckle-bow, and curved broad blade
+        parts.extend([
+            # Iconic flat disc pommel + finial button
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.30, 0.055, 0.30), (206, 170, 74)),
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.30, 0.055, 0.30), (206, 170, 74), rot=(0, 45, 0)),
+            _diorama_part("cube", (0.0, -0.02, 0.0), (0.06, 0.10, 0.06), (232, 198, 96)),
+            # Iron grip + short quillons + curved knuckle-bow
+            _diorama_part("cube", (0.0, 0.27, 0.0), (0.11, 0.36, 0.10), (144, 128, 92)),
+            _diorama_part("cube", (0.0, 0.46, 0.0), (0.44, 0.08, 0.11), (206, 170, 74)),
+            _diorama_part("cube", (0.22, 0.26, 0.0), (0.055, 0.36, 0.07), (206, 170, 74), rot=(0, 0, 10)),
+            # Moderately curved sabre blade (4 smooth segments)
+            _diorama_part("cube", (0.0, 0.78, 0.0), (0.20, 0.56, 0.065), (212, 222, 236), rot=(0, 0, -4)),
+            _diorama_part("cube", (0.07, 1.28, 0.0), (0.20, 0.52, 0.062), (222, 232, 244), rot=(0, 0, -14)),
+            _diorama_part("cube", (0.22, 1.72, 0.0), (0.17, 0.46, 0.058), (230, 240, 250), rot=(0, 0, -24)),
+            _diorama_part("cube", (0.40, 2.04, 0.0), (0.11, 0.28, 0.05), (244, 250, 255), rot=(0, 0, -34)),
+        ])
+    elif icon == "shamshir":
+        # Persian deeply curved scimitar with 90-degree bent pistol-grip pommel and dramatic crescent sweep
+        parts.extend([
+            # Pistol-grip bent pommel + compact brass crossguard
+            _diorama_part("cube", (-0.11, 0.08, 0.0), (0.22, 0.095, 0.095), (96, 62, 40), rot=(0, 0, 26)),
+            _diorama_part("cube", (-0.21, 0.03, 0.0), (0.09, 0.09, 0.10), (224, 184, 72)),
+            _diorama_part("cube", (0.0, 0.28, 0.0), (0.095, 0.34, 0.095), (96, 62, 40)),
+            _diorama_part("cube", (0.0, 0.47, 0.0), (0.46, 0.075, 0.10), (228, 188, 76)),
+            # Deeply curved slender crescent blade (5 progressively sweeping segments)
+            _diorama_part("cube", (0.02, 0.74, 0.0), (0.15, 0.48, 0.058), (216, 226, 240), rot=(0, 0, -8)),
+            _diorama_part("cube", (0.12, 1.16, 0.0), (0.145, 0.46, 0.055), (224, 234, 246), rot=(0, 0, -20)),
+            _diorama_part("cube", (0.31, 1.54, 0.0), (0.135, 0.44, 0.052), (232, 242, 252), rot=(0, 0, -34)),
+            _diorama_part("cube", (0.58, 1.84, 0.0), (0.115, 0.40, 0.048), (238, 246, 255), rot=(0, 0, -48)),
+            _diorama_part("cube", (0.86, 2.04, 0.0), (0.08, 0.26, 0.042), (248, 252, 255), rot=(0, 0, -60)),
+        ])
+    elif icon == "longsword":
+        # Classic European cruciform two-handed knightly sword
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.06, 0.0), (0.19, 0.19, 0.12), (168, 178, 192), rot=(0, 0, 45)),
+            _diorama_part("cube", (0.0, 0.38, 0.0), (0.11, 0.56, 0.11), (78, 52, 38)),
+            _diorama_part("cube", (0.0, 0.68, 0.0), (0.78, 0.10, 0.12), (176, 186, 200)),
+            _diorama_part("cube", (0.0, 1.66, 0.0), (0.21, 1.88, 0.072), (218, 228, 242)),
+            _diorama_part("cube", (0.0, 1.62, 0.0), (0.075, 1.72, 0.088), (174, 186, 204)),
+            _diorama_part("cube", (0.0, 2.72, 0.0), (0.12, 0.28, 0.058), (242, 248, 255)),
+        ])
+    elif icon == "claymore":
+        # Scottish Highland greatsword with iconic forward-sloping V-shaped quillons & quatrefoil terminals
+        parts.extend([
+            _diorama_part("sphere", (0.0, 0.06, 0.0), (0.20, 0.20, 0.20), (164, 174, 188)),
+            _diorama_part("cube", (0.0, 0.42, 0.0), (0.12, 0.64, 0.12), (92, 56, 36)),
+            _diorama_part("cube", (0.0, 0.76, 0.0), (0.24, 0.16, 0.14), (164, 174, 188)),
+            # Sloping V-shaped Highland quillons angling upward toward the blade + quatrefoil tips
+            _diorama_part("cube", (-0.34, 0.92, 0.0), (0.58, 0.095, 0.10), (172, 182, 196), rot=(0, 0, -28)),
+            _diorama_part("cube", (0.34, 0.92, 0.0), (0.58, 0.095, 0.10), (172, 182, 196), rot=(0, 0, 28)),
+            _diorama_part("cube", (-0.60, 1.06, 0.0), (0.16, 0.16, 0.08), (204, 214, 228), rot=(0, 0, 45)),
+            _diorama_part("cube", (0.60, 1.06, 0.0), (0.16, 0.16, 0.08), (204, 214, 228), rot=(0, 0, 45)),
+            # Long broad Highland blade
+            _diorama_part("cube", (0.0, 1.88, 0.0), (0.25, 2.12, 0.078), (218, 228, 242)),
+            _diorama_part("cube", (0.0, 1.84, 0.0), (0.085, 1.94, 0.092), (172, 184, 202)),
+            _diorama_part("cube", (0.0, 3.08, 0.0), (0.14, 0.30, 0.062), (242, 248, 255)),
+        ])
+    elif icon == "zweihander":
+        # Colossal Renaissance greatsword with wide guard, leather-wrapped ricasso, and Parierhaken parrying hooks!
+        parts.extend([
+            _diorama_part("sphere", (0.0, 0.06, 0.0), (0.22, 0.24, 0.22), (168, 178, 194)),
+            _diorama_part("cube", (0.0, 0.48, 0.0), (0.125, 0.76, 0.125), (84, 48, 34)),
+            # Wide sweeping main crossguard + side parrying ring
+            _diorama_part("cube", (0.0, 0.88, 0.0), (1.16, 0.11, 0.13), (176, 186, 202)),
+            _diorama_part("cube", (-0.58, 0.94, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
+            _diorama_part("cube", (0.58, 0.94, 0.0), (0.14, 0.14, 0.14), (206, 216, 232), rot=(0, 0, 45)),
+            # Leather-wrapped ricasso above the main guard
+            _diorama_part("cube", (0.0, 1.18, 0.0), (0.18, 0.52, 0.095), (96, 58, 38)),
+            # Distinctive Parierhaken (parrying hooks) jutting out above the ricasso
+            _diorama_part("cube", (-0.24, 1.48, 0.0), (0.34, 0.09, 0.085), (186, 196, 212), rot=(0, 0, -24)),
+            _diorama_part("cube", (0.24, 1.48, 0.0), (0.34, 0.09, 0.085), (186, 196, 212), rot=(0, 0, 24)),
+            # Colossal broad double-edged blade
+            _diorama_part("cube", (0.0, 2.48, 0.0), (0.27, 2.16, 0.082), (222, 232, 246)),
+            _diorama_part("cube", (0.0, 2.44, 0.0), (0.09, 1.98, 0.096), (176, 188, 206)),
+            _diorama_part("cube", (0.0, 3.70, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
+        ])
+    elif sub == "sword":
+        # Fallback generic sword
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.24, 0.0), (0.12, 0.42, 0.12), (118, 72, 42)),
+            _diorama_part("cube", (0.0, 0.48, 0.0), (0.62, 0.13, 0.15), (206, 214, 226)),
+            _diorama_part("cube", (0.0, 1.18, 0.0), (0.22, 1.28, 0.075), (218, 228, 242)),
+        ])
+    elif icon == "pickaxe" or sub == "pickaxe":
+        # Sturdy carved timber haft + iron collar + arched forged steel pickaxe head
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.88, 0.0), (0.13, 1.68, 0.13), (132, 86, 50)),
+            _diorama_part("cube", (0.0, 1.56, 0.0), (0.24, 0.22, 0.22), (96, 104, 116)),
+            _diorama_part("cube", (0.0, 1.60, 0.0), (0.76, 0.16, 0.14), (176, 186, 200)),
+            _diorama_part("cube", (-0.52, 1.48, 0.0), (0.42, 0.13, 0.12), (192, 202, 216), rot=(0, 0, 26)),
+            _diorama_part("cube", (0.52, 1.48, 0.0), (0.42, 0.13, 0.12), (192, 202, 216), rot=(0, 0, -26)),
+            _diorama_part("cube", (-0.76, 1.32, 0.0), (0.20, 0.08, 0.09), (226, 234, 244), rot=(0, 0, 42)),
+            _diorama_part("cube", (0.76, 1.32, 0.0), (0.20, 0.08, 0.09), (226, 234, 244), rot=(0, 0, -42)),
+        ])
+    elif icon == "fishing_rod" or sub == "fishing_rod":
+        # Angled canyon-timber rod + brass reel + taut fishing line + red-and-white bobber
+        parts.extend([
+            _diorama_part("cube", (-0.42, 0.28, 0.0), (0.11, 0.44, 0.11), (104, 66, 38), rot=(0, 0, -24)),
+            _diorama_part("cube", (-0.12, 0.96, 0.0), (0.075, 1.12, 0.075), (154, 108, 64), rot=(0, 0, -24)),
+            _diorama_part("cube", (0.24, 1.68, 0.0), (0.048, 0.68, 0.048), (186, 138, 86), rot=(0, 0, -30)),
+            _diorama_part("cube", (-0.28, 0.56, 0.10), (0.15, 0.15, 0.12), (228, 184, 68)),
+            _diorama_part("cube", (0.42, 1.38, 0.0), (0.022, 1.18, 0.022), (236, 244, 250), unlit=True),
+            _diorama_part("cube", (0.42, 0.78, 0.0), (0.16, 0.10, 0.16), (232, 54, 48)),
+            _diorama_part("cube", (0.42, 0.68, 0.0), (0.16, 0.10, 0.16), (246, 248, 252)),
+        ])
+    else:
+        # Generic chest/relic icon fallback for future Armor, Trinket, or Weapon items
+        rr, rg, rb = item_obj.rarity.color_rgb
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.72, 0.0), (0.64, 0.64, 0.64), (rr, rg, rb)),
+            _diorama_part("cube", (0.0, 0.72, 0.0), (0.42, 0.42, 0.42), (246, 248, 255), rot=(45, 45, 0), unlit=True),
+        ])
+
+    root = {"p": [0.0, 0.0, 0.0], "r": [0.0, 0.0, 0.0], "s": [1.0, 1.0, 1.0], "ch": parts}
+    return root, len(parts)
+
+
+def _extract_items() -> list[dict[str, Any]]:
+    """Auto-discover all registered items from `assets.items.ITEM_CATALOG`."""
+    from assets.items import ITEM_CATALOG
+    from core.currency import format_copper
+
+    items: list[dict[str, Any]] = []
+    for item_id, it in ITEM_CATALOG.items():
+        model_tree, part_count = _build_item_3d_model(it)
+        items.append({
+            "id": item_id,
+            "name": it.name,
+            "category": it.category,
+            "category_label": it.category_label,
+            "subtype": it.subtype,
+            "subtype_label": it.subtype_label,
+            "taxonomy_path": it.taxonomy_path,
+            "rarity": it.rarity.id,
+            "rarity_label": it.rarity.label,
+            "rarity_tier": it.rarity.tier,
+            "rarity_rgb": list(it.rarity.color_rgb),
+            "value_copper": int(it.value_copper),
+            "value_label": format_copper(int(it.value_copper)) if it.value_copper > 0 else "—",
+            "icon_key": it.icon_key,
+            "description": it.description,
+            "stats": dict(it.stats),
+            "palette": _extract_model_palette(model_tree),
+            "part_count": part_count,
+            "model": model_tree,
+        })
+    return items
+
+
 def export_bestiary(output_path: Path) -> dict[str, Any]:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
@@ -1707,6 +1896,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
     biomes = _extract_biomes(monsters)
     professions = _extract_professions()
     spells = _extract_spells(monsters)
+    items = _extract_items()
     prof_counts: dict[str, int] = {}
     for p in professions:
         pk = p["profession"]
@@ -1720,6 +1910,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
             "total_biomes": len(biomes),
             "total_professions": len(professions),
             "total_spells": len(spells),
+            "total_items": len(items),
             "families": family_counts,
             "professions": prof_counts,
         },
@@ -1727,6 +1918,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         "biomes": biomes,
         "professions": professions,
         "spells": spells,
+        "items": items,
     }
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1749,7 +1941,8 @@ def main() -> None:
     total_b = payload["summary"]["total_biomes"]
     total_p = payload["summary"]["total_professions"]
     total_s = payload["summary"]["total_spells"]
-    print(f"Exported {total_m} monsters, {total_b} biomes, {total_p} profession specimens, and {total_s} spells to {args.out}")
+    total_i = payload["summary"]["total_items"]
+    print(f"Exported {total_m} monsters, {total_b} biomes, {total_p} profession specimens, {total_s} spells, and {total_i} items to {args.out}")
     for m in payload["monsters"]:
         print(f"  [Monster] {m['name']} ({m['id']}, family={m['family']}, HP={m['stats']['max_hp']}, parts={m['part_count']})")
     for s in payload["spells"]:

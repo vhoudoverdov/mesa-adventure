@@ -70,8 +70,6 @@ class LootChest(Monster):
 
     @property
     def name(self) -> str:
-        if self.special_item == "tomb_compass":
-            return "Compass Chest"
         return "Metal Loot Chest"
 
     @property
@@ -106,13 +104,10 @@ class LootChest(Monster):
         self.vx = 0.0
         self.vz = 0.0
         if killed and not self.dropped_loot:
-            if self.special_item == "tomb_compass":
-                kinds = ["compass", "gold", "sapphire", "gold"]
-            else:
-                n_items = self._rng.randint(8, 11)
-                guaranteed = ["sword", "gold", "ruby", "emerald", "chalice"]
-                kinds = list(guaranteed) + [self._rng.choice(_LOOT_KINDS) for _ in range(max(0, n_items - len(guaranteed)))]
-                self._rng.shuffle(kinds)
+            n_items = self._rng.randint(8, 11)
+            guaranteed = ["sword", "gold", "ruby", "emerald", "chalice"]
+            kinds = list(guaranteed) + [self._rng.choice(_LOOT_KINDS) for _ in range(max(0, n_items - len(guaranteed)))]
+            self._rng.shuffle(kinds)
             for idx, kind in enumerate(kinds):
                 base_ang = (2.0 * math.pi * idx) / len(kinds) + self._rng.uniform(-0.28, 0.28)
                 spd = self._rng.uniform(1.65, 3.15)

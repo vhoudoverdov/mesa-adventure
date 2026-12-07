@@ -360,12 +360,18 @@ class InventoryUI:
                 self._tip_root.enabled = False
             return
 
-        # Format stats + wrapped description cleanly
+        # Format stats + value + wrapped description cleanly
+        from assets.items import parse_item_rarity
+        from core.currency import format_copper
+
+        rar = parse_item_rarity(getattr(show_item, "rarity", "common"))
         lines: list[str] = []
         for k, v in show_item.stats.items():
             lines.append(f"{k}: {v}")
         if show_item.quantity > 1:
             lines.append(f"Quantity: {show_item.quantity}")
+        if getattr(show_item, "value_copper", 0) > 0:
+            lines.append(f"Value: {format_copper(show_item.value_copper)}")
         if show_item.description:
             if lines:
                 lines.append("")
@@ -382,11 +388,15 @@ class InventoryUI:
                 lines.append(cur)
 
         body_s = "\n".join(lines)
-        cat_s = show_item.category.title()
-        tip_key = f"{show_item.item_id}|{show_item.name}|{cat_s}|{body_s}"
+        sub_raw = getattr(show_item, "subtype", "")
+        sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
+        cat_s = f"{rar.label} · {show_item.category.replace('_', ' ').title()}{sub_lbl}"
+        tip_key = f"{show_item.item_id}|{show_item.name}|{rar.id}|{cat_s}|{body_s}"
         if self._last_tip_key != tip_key:
             self._last_tip_key = tip_key
             self._tip_title.text = show_item.name
+            self._tip_title.color = color.rgb32(*rar.color_rgb)
+            self._tip_border.color = color.rgba32(*rar.color_rgb, 235)
             self._tip_cat.text = cat_s
             self._tip_body.text = body_s
             n_lines = max(2, len(lines))

@@ -1,0 +1,249 @@
+"""Engine-agnostic Item taxonomy and ItemRarity hierarchy (`Common < Magic < Renowned < Sacred`).
+
+Thin taxonomy:
+    Item
+      ├── WeaponItem       (SwordItem, AxeItem, StaffItem, MaceItem, ...)
+      ├── ArmorItem        (RobeItem, ...)
+      ├── TrinketItem      (NecklaceItem, ...)
+      └── ProfessionItem   (FishingRodItem, PickaxeItem, ...)
+
+Every concrete item can be placed in an inventory slot (`to_inventory_item()`),
+dropped from chests or monsters, or sold by vendors.
+"""
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from enum import Enum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from core.inventory import InventoryItem
+
+
+class ItemRarity(Enum):
+    """Canonical item rarity hierarchy: Common < Magic < Renowned < Sacred."""
+
+    COMMON = ("common", "Common", 1, (226, 232, 240))
+    MAGIC = ("magic", "Magic", 2, (96, 178, 255))
+    RENOWNED = ("renowned", "Renowned", 3, (186, 112, 255))
+    SACRED = ("sacred", "Sacred", 4, (255, 204, 72))
+
+    @property
+    def id(self) -> str:
+        return self.value[0]
+
+    @property
+    def label(self) -> str:
+        return self.value[1]
+
+    @property
+    def tier(self) -> int:
+        return self.value[2]
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return self.value[3]
+
+    def __lt__(self, other: object) -> bool:
+        if isinstance(other, ItemRarity):
+            return self.tier < other.tier
+        return NotImplemented
+
+    def __le__(self, other: object) -> bool:
+        if isinstance(other, ItemRarity):
+            return self.tier <= other.tier
+        return NotImplemented
+
+    def __gt__(self, other: object) -> bool:
+        if isinstance(other, ItemRarity):
+            return self.tier > other.tier
+        return NotImplemented
+
+    def __ge__(self, other: object) -> bool:
+        if isinstance(other, ItemRarity):
+            return self.tier >= other.tier
+        return NotImplemented
+
+
+ITEM_RARITIES: tuple[ItemRarity, ...] = (
+    ItemRarity.COMMON,
+    ItemRarity.MAGIC,
+    ItemRarity.RENOWNED,
+    ItemRarity.SACRED,
+)
+
+_RARITY_BY_ID: dict[str, ItemRarity] = {r.id: r for r in ITEM_RARITIES}
+
+
+def parse_item_rarity(raw: str | ItemRarity | None) -> ItemRarity:
+    """Resolve a rarity id string or enum into an `ItemRarity` (defaults to `COMMON`)."""
+    if isinstance(raw, ItemRarity):
+        return raw
+    if not raw:
+        return ItemRarity.COMMON
+    return _RARITY_BY_ID.get(str(raw).lower().strip(), ItemRarity.COMMON)
+
+
+class Item(ABC):
+    """Abstract base class for every inventory-slottable, droppable, or purchasable item."""
+
+    category: str = "misc"
+    subtype: str = "item"
+
+    @property
+    @abstractmethod
+    def id(self) -> str:
+        ...
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        ...
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        """Base trade/appraisal value in copper coins."""
+        return 0
+
+    @property
+    def icon_key(self) -> str:
+        return "generic"
+
+    @property
+    def description(self) -> str:
+        return ""
+
+    @property
+    def stackable(self) -> bool:
+        return False
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {}
+
+    @property
+    def subtype_label(self) -> str:
+        return self.subtype.replace("_", " ").title()
+
+    @property
+    def category_label(self) -> str:
+        return self.category.replace("_", " ").title()
+
+    @property
+    def taxonomy_path(self) -> str:
+        return f"Item > {self.category_label} > {self.subtype_label}"
+
+    def to_inventory_item(self, quantity: int = 1) -> InventoryItem:
+        """Create an `InventoryItem` slot instance representing this `Item`."""
+        from core.inventory import InventoryItem
+
+        return InventoryItem(
+            item_id=self.id,
+            name=self.name,
+            category=self.category,
+            subtype=self.subtype,
+            rarity=self.rarity.id,
+            value_copper=int(self.value_copper),
+            icon_key=self.icon_key,
+            description=self.description,
+            quantity=max(1, int(quantity)) if self.stackable else 1,
+            stackable=self.stackable,
+            stats=dict(self.stats),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Category Base Classes (1 level below `Item`)
+# ---------------------------------------------------------------------------
+
+
+class WeaponItem(Item, ABC):
+    """Item > Weapon — equippable combat weapons (Swords, Axes, Staffs, Maces, etc.)."""
+
+    category: str = "weapon"
+    subtype: str = "weapon"
+
+    @property
+    def weapon_id(self) -> str:
+        """Optional link to `assets.weapons.WEAPON_CATALOG`."""
+        return ""
+
+
+class SwordItem(WeaponItem, ABC):
+    """Item > Weapon > Sword."""
+
+    subtype: str = "sword"
+
+
+class AxeItem(WeaponItem, ABC):
+    """Item > Weapon > Axe."""
+
+    subtype: str = "axe"
+
+
+class StaffItem(WeaponItem, ABC):
+    """Item > Weapon > Staff."""
+
+    subtype: str = "staff"
+
+
+class MaceItem(WeaponItem, ABC):
+    """Item > Weapon > Mace."""
+
+    subtype: str = "mace"
+
+
+class ArmorItem(Item, ABC):
+    """Item > Armor — protective wearable gear (Robes, Tunics, Helms, etc.)."""
+
+    category: str = "armor"
+    subtype: str = "armor"
+
+    @property
+    def defense(self) -> int:
+        return 0
+
+
+class RobeItem(ArmorItem, ABC):
+    """Item > Armor > Robe."""
+
+    subtype: str = "robe"
+
+
+class TrinketItem(Item, ABC):
+    """Item > Trinket — magical/ornamental accessories (Necklaces, Rings, Charms, etc.)."""
+
+    category: str = "trinket"
+    subtype: str = "trinket"
+
+
+class NecklaceItem(TrinketItem, ABC):
+    """Item > Trinket > Necklace."""
+
+    subtype: str = "necklace"
+
+
+class ProfessionItem(Item, ABC):
+    """Item > Profession — gathering & crafting tools (Fishing Rods, Pickaxes, etc.)."""
+
+    category: str = "profession"
+    subtype: str = "tool"
+    profession: str = ""
+
+
+class FishingRodItem(ProfessionItem, ABC):
+    """Item > Profession > Fishing Rod."""
+
+    subtype: str = "fishing_rod"
+    profession: str = "Fishing"
+
+
+class PickaxeItem(ProfessionItem, ABC):
+    """Item > Profession > Pickaxe."""
+
+    subtype: str = "pickaxe"
+    profession: str = "Mining"

@@ -1090,48 +1090,9 @@ class TombDungeon:
                 )
             )
 
-        # Place a Compass Chest in one random non-entry, non-sanctum room (per-dungeon item!)
-        compass_candidates = [r.room_id for r in rooms if r.room_id != 0 and r.archetype != "sun_sanctum"]
-        compass_room_id: int | None = None
-        if compass_candidates:
-            compass_room_id = rng.choice(compass_candidates)
-            crm = rooms[compass_room_id]
-            chx, chz = crm.half_x, crm.half_z
-            spot_candidates = [
-                (-chx * 0.44, chz * 0.42),
-                (chx * 0.44, -chz * 0.42),
-                (chx * 0.44, chz * 0.42),
-                (-chx * 0.44, -chz * 0.42),
-                (0.0, chz * 0.45),
-                (0.0, -chz * 0.45),
-            ]
-            cx, cz = (-chx * 0.40, chz * 0.40)
-            for sx, sz in spot_candidates:
-                if not _is_clear_of_doors(sx, sz, chx, chz, crm.doors, clearance=3.0):
-                    continue
-                if any((sx - px) ** 2 + (sz - pz) ** 2 < 2.1 ** 2 for px, pz in crm.pillar_coords):
-                    continue
-                if any((sx - bx) ** 2 + (sz - bz) ** 2 < 1.9 ** 2 for bx, bz in crm.brazier_coords):
-                    continue
-                if any((sx - dep.x) ** 2 + (sz - dep.z) ** 2 < 2.2 ** 2 for dep in crm.ore_deposits):
-                    continue
-                cx, cz = sx, sz
-                break
-            cyaw = math.degrees(math.atan2(-cx, -cz))
-            crm.monsters.append(
-                LootChest(
-                    monster_id=f"{theme}_r{compass_room_id:02d}_compass_chest",
-                    x=round(cx, 2),
-                    z=round(cz, 2),
-                    y=0.0,
-                    temperament="passive",
-                    facing_deg=round(cyaw, 1),
-                    seed=seed + compass_room_id * 131,
-                    special_item="tomb_compass",
-                )
-            )
-
-        return cls(rooms=rooms, seed=seed, compass_room_id=compass_room_id, theme=theme)
+        # Compasses are no longer dropped from dungeon chests (future NPC purchase item;
+        # until then, compasses exist on the World Map only).
+        return cls(rooms=rooms, seed=seed, compass_room_id=None, theme=theme)
 
 
 class TombRoomWorldData:
