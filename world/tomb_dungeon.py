@@ -899,6 +899,9 @@ class TombDungeon:
                             # Seer: uncommon floating eldritch eyeball (at most 1 per room)
                             if len(room_species) < len(clear_slots) and rng.random() < 0.18:
                                 room_species.append("seer")
+                            # Chapel Guardian: winged stone gargoyle (can spawn with other monsters, NEVER with another gargoyle!)
+                            if len(room_species) < len(clear_slots) and rng.random() < 0.28:
+                                room_species.append("chapel_guardian")
                             # Fill remaining slots with Acolytes, Censer-Bearers, and (in multi-mob rooms) Hierophants
                             while len(room_species) < len(clear_slots):
                                 is_last = len(room_species) == len(clear_slots) - 1

@@ -139,6 +139,11 @@ class Monster(ABC):
         return self.heal_fx_timer > 0.0
 
     @property
+    def is_spell_targetable(self) -> bool:
+        """Destructibles (e.g. Metal Loot Chests) are excluded from spell targeting."""
+        return self.family != "destructible"
+
+    @property
     def is_blessed(self) -> bool:
         return self.bless_timer > 0.0
 
@@ -156,7 +161,7 @@ class Monster(ABC):
 
     def apply_shadow_ward(self, duration: float = 600.0) -> None:
         """Apply Adept's Ward: Shadow (deep-violet rising rings) to this monster."""
-        if not self.alive:
+        if not self.alive or not self.is_spell_targetable:
             return
         self.shadow_ward_timer = max(self.shadow_ward_timer, float(duration))
 
@@ -174,7 +179,7 @@ class Monster(ABC):
         speed_multiplier: float = 1.45,
     ) -> None:
         """Apply Apprentice's Haste (upward cyan arrows, boosting movement speed)."""
-        if not self.alive:
+        if not self.alive or not self.is_spell_targetable:
             return
         self.haste_timer = max(self.haste_timer, float(duration))
         self.haste_speed_multiplier = max(self.haste_speed_multiplier, float(speed_multiplier))
@@ -186,7 +191,7 @@ class Monster(ABC):
         speed_multiplier: float = 1.35,
     ) -> None:
         """Enrage this monster via Adept's Enrage (boosting melee damage & speed)."""
-        if not self.alive:
+        if not self.alive or not self.is_spell_targetable:
             return
         self.enrage_timer = max(self.enrage_timer, float(duration))
         self.enrage_damage_bonus = max(self.enrage_damage_bonus, int(damage_bonus))
@@ -194,14 +199,14 @@ class Monster(ABC):
 
     def apply_fervor(self, duration: float = 60.0) -> None:
         """Inspire this monster with Adept's Fervor (60s courage boost & overhead red cross)."""
-        if not self.alive:
+        if not self.alive or not self.is_spell_targetable:
             return
         self.fervor_timer = max(self.fervor_timer, float(duration))
         self.flee_timer = 0.0
 
     def apply_heal(self, amount: int, fx_duration: float = 1.6) -> int:
         """Restore HP (up to `max_hp`) and activate blue cast-time restoration bars."""
-        if not self.alive:
+        if not self.alive or not self.is_spell_targetable:
             return 0
         heal = max(0, int(amount))
         before = self.hp
@@ -216,7 +221,7 @@ class Monster(ABC):
         speed_multiplier: float = 1.15,
     ) -> None:
         """Apply a persistent Bless aura (light blue bars, default 10 minutes)."""
-        if not self.alive:
+        if not self.alive or not self.is_spell_targetable:
             return
         self.bless_timer = max(self.bless_timer, float(duration))
         self.bless_damage_bonus = max(self.bless_damage_bonus, int(damage_bonus))
@@ -229,7 +234,7 @@ class Monster(ABC):
         tick_interval: float = 4.0,
     ) -> None:
         """Apply a persistent Regen aura (green bars, default 2 minutes)."""
-        if not self.alive:
+        if not self.alive or not self.is_spell_targetable:
             return
         self.regen_timer = max(self.regen_timer, float(duration))
         self.regen_tick_hp = max(self.regen_tick_hp, int(tick_hp))

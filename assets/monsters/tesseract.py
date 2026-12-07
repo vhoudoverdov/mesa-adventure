@@ -141,7 +141,7 @@ class Tesseract(Fiend):
         target: Monster | None = None
         best_d = float(self.ward_spell.cast_range)
         for m in monsters:
-            if not m.alive or m.removed or m.species_id == "loot_chest":
+            if not m.alive or m.removed or not m.is_spell_targetable:
                 continue
             if getattr(m, "is_shadow_warded", False):
                 continue

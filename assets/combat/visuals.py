@@ -175,19 +175,22 @@ class _BoltFlashVisual:
 
 
 class _CosmicNovaVisual:
-    """Expanding radial indigo/magenta starlight shockwave ring for Cosmic Tear's Archmage's Nova."""
+    """Expanding radial indigo/magenta starlight shockwave with crackling plasma-lightning spokes (Archmage's Nova)."""
+
+    _SPOKES = 6
+    _SEGS = 4
 
     def __init__(self, x: float, y: float, z: float, world_root: Entity, max_radius: float = 3.8) -> None:
         self.age = 0.0
-        self.duration = 0.65
+        self.duration = 0.72
         self.max_radius = max_radius
-        self.root = Entity(parent=world_root, position=(x, y + 0.12, z))
+        self.root = Entity(parent=world_root, position=(x, y + 0.14, z))
         from ui.buff_bar_ui import _make_rising_ring_mesh
 
         self.ring_outer = Entity(
             parent=self.root,
             model=_make_rising_ring_mesh(),
-            scale=(0.5, 1.6, 0.5),
+            scale=(0.5, 1.5, 0.5),
             color=color.rgba32(176, 86, 255, 224),
             shader=unlit_shader,
             unlit=True,
@@ -197,26 +200,116 @@ class _CosmicNovaVisual:
             parent=self.root,
             model=_make_rising_ring_mesh(),
             position=(0.0, 0.10, 0.0),
-            scale=(0.35, 1.2, 0.35),
+            scale=(0.35, 1.15, 0.35),
             color=color.rgba32(255, 168, 244, 232),
             shader=unlit_shader,
             unlit=True,
             double_sided=True,
         )
 
+        # 6 radial crackling plasma arcs bursting outward along the shockwave
+        self._spokes: list[list[tuple[Entity, Entity]]] = []
+        self._sparks: list[Entity] = []
+        for _ in range(self._SPOKES):
+            segs: list[tuple[Entity, Entity]] = []
+            for _ in range(self._SEGS):
+                outer = Entity(
+                    parent=self.root,
+                    model="cube",
+                    scale=(0.095, 0.095, 0.35),
+                    color=color.rgba32(188, 92, 255, 236),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+                core = Entity(
+                    parent=self.root,
+                    model="cube",
+                    scale=(0.042, 0.042, 0.35),
+                    color=color.rgba32(255, 228, 255, 248),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+                segs.append((outer, core))
+            self._spokes.append(segs)
+            self._sparks.append(
+                Entity(
+                    parent=self.root,
+                    model="cube",
+                    scale=(0.20, 0.20, 0.20),
+                    color=color.rgba32(255, 206, 255, 238),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+            )
+
     def update(self, dt: float) -> bool:
         self.age += dt
         if self.age >= self.duration:
             destroy(self.root)
             return False
-        p = self.age / self.duration
-        sc = 0.45 + self.max_radius * p
+        t = self.age
+        p = t / self.duration
+        rad = 0.45 + self.max_radius * p
         fade = max(0.0, 1.0 - p)
-        self.ring_outer.scale = (sc, 1.4 * fade + 0.25, sc)
-        self.ring_outer.color = color.rgba32(176, 86, 255, int(224 * fade))
-        self.ring_inner.scale = (sc * 0.78, 1.1 * fade + 0.20, sc * 0.78)
-        self.ring_inner.color = color.rgba32(255, 168, 244, int(232 * fade))
-        self.root.rotation_y += dt * 110.0
+        alpha_o = int(232 * fade)
+        alpha_c = int(248 * fade)
+
+        self.ring_outer.scale = (rad, 1.35 * fade + 0.25, rad)
+        self.ring_outer.color = color.rgba32(176, 86, 255, int(218 * fade))
+        self.ring_inner.scale = (rad * 0.78, 1.05 * fade + 0.20, rad * 0.78)
+        self.ring_inner.color = color.rgba32(255, 168, 244, int(228 * fade))
+
+        pulse = 0.86 + 0.28 * math.sin(t * 58.0)
+        amp = 0.14 + rad * 0.055
+        for s_idx, segs in enumerate(self._spokes):
+            base_ang = s_idx * (math.tau / self._SPOKES) + t * 0.85
+            fx, fz = math.cos(base_ang), math.sin(base_ang)
+            rx, rz = -fz, fx
+            pts: list[tuple[float, float, float]] = []
+            for i in range(self._SEGS + 1):
+                frac = i / float(self._SEGS)
+                r_cur = 0.22 + (rad - 0.22) * frac
+                bx = fx * r_cur
+                by = 0.22 + 0.12 * math.sin(frac * math.pi)
+                bz = fz * r_cur
+                if 0 < i < self._SEGS:
+                    env = math.sin(frac * math.pi)
+                    lat = env * amp * (
+                        0.68 * math.sin(t * 48.0 + s_idx * 1.9 + i * 2.4)
+                        + 0.32 * math.cos(t * 76.0 - s_idx * 2.7 - i * 3.1)
+                    )
+                    vrt = env * amp * (
+                        0.64 * math.cos(t * 42.0 + s_idx * 2.2 + i * 2.8)
+                        + 0.36 * math.sin(t * 64.0 + i * 1.7)
+                    )
+                    bx += rx * lat
+                    by += vrt
+                    bz += rz * lat
+                pts.append((bx, by, bz))
+
+            for i, (outer, core) in enumerate(segs):
+                p0, p1 = pts[i], pts[i + 1]
+                mx, my, mz = (p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5, (p0[2] + p1[2]) * 0.5
+                sdx, sdy, sdz = p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]
+                seg_len = max(0.05, math.sqrt(sdx * sdx + sdy * sdy + sdz * sdz))
+                yaw = math.degrees(math.atan2(sdx, sdz))
+                pitch = -math.degrees(math.atan2(sdy, max(1e-5, math.hypot(sdx, sdz))))
+                outer.position = (mx, my, mz)
+                outer.rotation = (pitch, yaw, 0.0)
+                outer.scale = (0.095 * pulse, 0.095 * pulse, seg_len * 1.18)
+                outer.color = color.rgba32(188, 92, 255, alpha_o)
+                core.position = (mx, my, mz)
+                core.rotation = (pitch, yaw, 0.0)
+                core.scale = (0.042 * pulse, 0.042 * pulse, seg_len * 1.14)
+                core.color = color.rgba32(255, 228, 255, alpha_c)
+
+            tip = pts[-1]
+            sp = self._sparks[s_idx]
+            sp_sc = (0.18 + 0.08 * math.sin(t * 52.0 + s_idx)) * (0.5 + 0.5 * fade)
+            sp.position = tip
+            sp.rotation = (t * 280.0, t * 340.0, s_idx * 35.0)
+            sp.scale = (sp_sc, sp_sc, sp_sc)
+            sp.color = color.rgba32(255, 206, 255, alpha_c)
         return True
 
 

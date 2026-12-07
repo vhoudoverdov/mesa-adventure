@@ -1421,11 +1421,29 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += 16
         elif is_cosmic_nova:
-            # Expanding radial indigo/magenta starlight shockwave rings around Cosmic Tear (Archmage's Nova)
+            # Expanding radial indigo/magenta starlight shockwave rings + 6 crackling plasma-lightning spokes
+            import math as _m
+
             nova_children = [
-                {"m": "torus", "p": [0, 0.22, 0], "r": [90, 0, 0], "s": [1.0, 1.0, 1.0], "c": [cr, cg, cb, 0.92], "u": True},
-                {"m": "torus", "p": [0, 0.34, 0], "r": [90, 0, 0], "s": [0.76, 0.76, 1.0], "c": [kr, kg, kb, 0.95], "u": True},
+                {"m": "torus", "p": [0, 0.22, 0], "r": [90, 0, 0], "s": [1.0, 1.0, 1.0], "c": [cr, cg, cb, 0.90], "u": True},
+                {"m": "torus", "p": [0, 0.34, 0], "r": [90, 0, 0], "s": [0.76, 0.76, 1.0], "c": [kr, kg, kb, 0.94], "u": True},
             ]
+            # 6 radial crackling arcs (each 4 outer + 4 core segments) + 6 leading-edge spark nodes
+            for s_idx in range(6):
+                ang = s_idx * (_m.pi * 2.0 / 6.0)
+                for seg_i in range(4):
+                    dist = 0.45 + seg_i * 0.38
+                    px_s = round(_m.cos(ang) * dist, 3)
+                    pz_s = round(_m.sin(ang) * dist, 3)
+                    nova_children.append(
+                        {"m": "cube", "p": [px_s, 0.28, pz_s], "r": [0, round(_m.degrees(ang), 1), 0], "s": [0.09, 0.09, 0.38], "c": [cr, cg, cb, 0.94], "u": True}
+                    )
+                    nova_children.append(
+                        {"m": "cube", "p": [px_s, 0.28, pz_s], "r": [0, round(_m.degrees(ang), 1), 0], "s": [0.04, 0.04, 0.36], "c": [1.0, 0.88, 1.0, 0.98], "u": True}
+                    )
+                nova_children.append(
+                    {"m": "cube", "p": [round(_m.cos(ang) * 1.9, 3), 0.26, round(_m.sin(ang) * 1.9, 3)], "r": [25, 35, 15], "s": [0.18, 0.18, 0.18], "c": [kr, kg, kb, 0.96], "u": True}
+                )
             fx_group = {
                 "p": [0, 0.0, 0],
                 "r": [0, 0, 0],
@@ -1434,7 +1452,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "ch": nova_children,
             }
             model_tree.setdefault("ch", []).append(fx_group)
-            part_count += 2
+            part_count += len(nova_children)
         elif is_void_maw:
             # Nebulous pitch-black gaping maw / black hole expanse on the ground in front of Ink Blot
             import math as _m

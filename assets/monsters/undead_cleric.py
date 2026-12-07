@@ -107,6 +107,7 @@ class UndeadCleric(Undead):
             if m.alive
             and not m.removed
             and not m.never_engages
+            and m.is_spell_targetable
             and math.hypot(m.x - self.x, m.z - self.z) <= cast_r
         ]
         if self not in candidates:
