@@ -5,6 +5,8 @@ from assets.weapons.base import (
     GreatAxe,
     GreatSword,
     HugeClub,
+    InventoryStaffWeapon,
+    InventorySwordWeapon,
     MagicWeapon,
     MeleeWeapon,
     Pickaxe,
@@ -31,6 +33,8 @@ __all__ = [
     "Cutlass",
     "GreatAxe",
     "Shield",
+    "InventorySwordWeapon",
+    "InventoryStaffWeapon",
     "WEAPON_CATALOG",
     "weapon_from_inventory_item",
 ]

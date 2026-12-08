@@ -81,6 +81,21 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(0.003, 0.003), scale=(0.006, 0.024), rotation_z=-45, color=color.rgb32(214, 168, 62)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.022), scale=(0.024, 0.008), rotation_z=-45, color=color.rgb32(124, 34, 42)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.032, -0.032), scale=(0.012, 0.012), rotation_z=-45, color=color.rgb32(236, 192, 74)), bin_base + 2)
+    elif icon_key == "simple_wooden_staff":
+        # Diagonal seasoned ashwood stick with dark leather grip wrap & brass end caps
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.068, 0.0085), rotation_z=-45, color=color.rgb32(150, 106, 62)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.002, 0.002), scale=(0.064, 0.0032), rotation_z=-45, color=color.rgb32(182, 134, 84)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.006, -0.006), scale=(0.016, 0.0105), rotation_z=-45, color=color.rgb32(92, 56, 34)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.024, -0.024), scale=(0.006, 0.0095), rotation_z=-45, color=color.rgb32(198, 162, 74)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.024, 0.024), scale=(0.006, 0.0095), rotation_z=-45, color=color.rgb32(198, 162, 74)), bin_base + 2)
+    elif icon_key == "cantors_apprentice_stave" or icon_key.endswith("_staff") or icon_key.endswith("_stave"):
+        # Diagonal walnut arcane stave with blue wrap, gold collar & glowing sapphire crystal tip
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.004, -0.004), scale=(0.062, 0.0085), rotation_z=-45, color=color.rgb32(92, 58, 36)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.010, -0.010), scale=(0.015, 0.0105), rotation_z=-45, color=color.rgb32(42, 74, 152)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.026, -0.026), scale=(0.006, 0.0095), rotation_z=-45, color=color.rgb32(224, 182, 72)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, 0.016), scale=(0.008, 0.015), rotation_z=-45, color=color.rgb32(232, 190, 76)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.023, 0.023), scale=(0.016, 0.016), rotation_z=45, color=color.rgb32(84, 208, 255)), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.023, 0.023), scale=(0.008, 0.008), rotation_z=45, color=color.rgb32(218, 248, 255)), bin_base + 4)
     elif icon_key == "pickaxe":
         # Classic blocky mining pickaxe with one continuous forged steel arch head
         _ui_layer(Entity(parent=root, model="quad", position=(-0.006, -0.006), scale=(0.056, 0.0085), rotation_z=-45, color=color.rgb32(142, 88, 48)), bin_base)
@@ -191,6 +206,8 @@ class InventoryUI:
         self._was_mouse_left: bool = False
         self._last_click_slot: int | None = None
         self._last_click_time: float = 0.0
+        self._last_dbl_time: float = 0.0
+        self._input_driven: bool = False
         self._hovered_slot: int | None = None
         self._hover_timer_slot: int | None = None
         self._hover_timer: float = 0.0
@@ -650,6 +667,104 @@ class InventoryUI:
         cy = max(-0.5 + 0.010 + half_h, min(0.5 - 0.010 - half_h, y))
         return (cx, cy)
 
+    def _on_left_press(self, hov: int | None, now_t: float) -> None:
+        if hov is not None:
+            is_dbl = self._last_click_slot == hov and (now_t - self._last_click_time) <= 0.50
+            if is_dbl and self.inventory.get_slot(hov) is not None:
+                self.selected_slot = None
+                self._last_click_slot = None
+                self._drag_src = None
+                self._drag_started = False
+                self._clear_ghost()
+                if (now_t - self._last_dbl_time) > 0.15:
+                    self._last_dbl_time = now_t
+                    self._handle_slot_double_click(hov)
+                return
+
+            if self.selected_slot is not None:
+                if hov == self.selected_slot:
+                    self.selected_slot = None
+                    self._last_click_slot = hov
+                    self._last_click_time = now_t
+                else:
+                    self._perform_move(self.selected_slot, hov)
+                    self._last_click_slot = None
+                self._drag_src = None
+                self._drag_started = False
+            elif self.inventory.get_slot(hov) is not None:
+                self._drag_src = hov
+                self._drag_started = False
+                self._last_click_slot = hov
+                self._last_click_time = now_t
+        else:
+            if self.selected_slot is not None and self._on_drop_outside is not None:
+                src = self.selected_slot
+                self.selected_slot = None
+                self._on_drop_outside(src, (float(mouse.x), float(mouse.y)))
+            else:
+                self.selected_slot = None
+            self._drag_src = None
+            self._drag_started = False
+            self._last_click_slot = None
+
+    def _on_left_release(self, hov: int | None) -> None:
+        if self._drag_src is not None:
+            if self._drag_started and hov is not None and hov != self._drag_src:
+                self._perform_move(self._drag_src, hov)
+                self._last_click_slot = None
+            elif self._drag_started and hov is None and self._on_drop_outside is not None:
+                self._on_drop_outside(self._drag_src, (float(mouse.x), float(mouse.y)))
+                self._last_click_slot = None
+            elif not self._drag_started and hov == self._drag_src:
+                # Short click on an occupied slot -> enter click-to-move selection mode & record for double-click!
+                self.selected_slot = self._drag_src
+                self._last_click_slot = self._drag_src
+                self._last_click_time = time.monotonic()
+            self._drag_src = None
+            self._drag_started = False
+            self._clear_ghost()
+
+    def handle_input(self, key: str) -> bool:
+        """Synchronously handle mouse click/double-click events so rapid double-clicks are never dropped between frames."""
+        if not self.is_open or not self.panel_locked:
+            return False
+        if key not in ("left mouse down", "left mouse up", "double click"):
+            return False
+        if self._pointer_over_lock_btn():
+            return False
+        self._input_driven = True
+        hov = self._slot_at_cursor()
+        self._hovered_slot = hov
+        now_t = time.monotonic()
+        if key == "double click":
+            if hov is not None and self.inventory.get_slot(hov) is not None:
+                self.selected_slot = None
+                self._last_click_slot = None
+                self._drag_src = None
+                self._drag_started = False
+                self._clear_ghost()
+                if (now_t - self._last_dbl_time) > 0.15:
+                    self._last_dbl_time = now_t
+                    self._handle_slot_double_click(hov)
+                self._refresh_highlights()
+                return True
+            return False
+        if key == "left mouse down":
+            if not self.is_pointer_over() and self.selected_slot is None:
+                return False
+            self._on_left_press(hov, now_t)
+            self._was_mouse_left = True
+            self._refresh_highlights()
+            return True
+        if key == "left mouse up":
+            if self._drag_src is None and not self._was_mouse_left:
+                return False
+            self._on_left_release(hov)
+            self._was_mouse_left = False
+            self._refresh_highlights()
+            return True
+        return False
+
     def update(self, dt: float = 0.016) -> None:
         """Process panel drag (when unlocked) or hover/click/drag item moves (when locked)."""
         if not self.is_open:
@@ -684,42 +799,13 @@ class InventoryUI:
         hov = self._slot_at_cursor()
         self._hovered_slot = hov
 
-        if left_now and not self._was_mouse_left:
-            # Mouse button just pressed
-            now_t = time.monotonic()
-            if hov is not None:
-                if self.selected_slot is not None:
-                    if hov == self.selected_slot:
-                        # Double-click on the same slot -> sell (if shop open) or equip!
-                        if self._last_click_slot == hov and (now_t - self._last_click_time) <= 0.38:
-                            self.selected_slot = None
-                            self._last_click_slot = None
-                            self._handle_slot_double_click(hov)
-                        else:
-                            self.selected_slot = None
-                    else:
-                        self._perform_move(self.selected_slot, hov)
-                    self._drag_src = None
-                    self._drag_started = False
-                elif self.inventory.get_slot(hov) is not None:
-                    if self._last_click_slot == hov and (now_t - self._last_click_time) <= 0.38:
-                        self._last_click_slot = None
-                        self._drag_src = None
-                        self._drag_started = False
-                        self._handle_slot_double_click(hov)
-                    else:
-                        self._drag_src = hov
-                        self._drag_started = False
-            else:
-                if self.selected_slot is not None and self._on_drop_outside is not None:
-                    src = self.selected_slot
-                    self.selected_slot = None
-                    self._on_drop_outside(src, (float(mouse.x), float(mouse.y)))
-                else:
-                    self.selected_slot = None
-                self._drag_src = None
-                self._drag_started = False
-        elif left_now and self._drag_src is not None:
+        if not self._input_driven:
+            if left_now and not self._was_mouse_left:
+                self._on_left_press(hov, time.monotonic())
+            elif not left_now and self._was_mouse_left:
+                self._on_left_release(hov)
+
+        if left_now and self._drag_src is not None:
             # Held down: if cursor moved off source slot, activate visual drag ghost
             if hov != self._drag_src and not self._drag_started:
                 src_item = self.inventory.get_slot(self._drag_src)
@@ -728,21 +814,6 @@ class InventoryUI:
                     self._set_ghost(src_item.icon_key)
             if self._drag_started:
                 self._ghost_root.position = (float(mouse.x), float(mouse.y))
-        elif not left_now and self._was_mouse_left:
-            # Mouse button released
-            if self._drag_src is not None:
-                if self._drag_started and hov is not None and hov != self._drag_src:
-                    self._perform_move(self._drag_src, hov)
-                elif self._drag_started and hov is None and self._on_drop_outside is not None:
-                    self._on_drop_outside(self._drag_src, (float(mouse.x), float(mouse.y)))
-                elif not self._drag_started and hov == self._drag_src:
-                    # Short click on an occupied slot -> enter click-to-move selection mode & record for double-click!
-                    self.selected_slot = self._drag_src
-                    self._last_click_slot = self._drag_src
-                    self._last_click_time = time.monotonic()
-                self._drag_src = None
-                self._drag_started = False
-                self._clear_ghost()
 
         self._was_mouse_left = left_now
         self._refresh_highlights()

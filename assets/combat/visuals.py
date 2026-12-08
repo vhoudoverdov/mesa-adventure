@@ -677,16 +677,18 @@ class CombatVisualManager:
             _set_enabled(self.slash_arc, False)
             return
 
-        def part(pos, sc, rgb, rot=(0.0, 0.0, 0.0)) -> Entity:
-            ent = Entity(
-                parent=self._weapon_model_root,
-                model="cube",
-                position=pos,
-                scale=sc,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-                shader=lit_with_shadows_shader,
-            )
+        def part(pos, sc, rgb, rot=(0.0, 0.0, 0.0), unlit: bool = False) -> Entity:
+            kwargs = {
+                "parent": self._weapon_model_root,
+                "model": "cube",
+                "position": pos,
+                "scale": sc,
+                "rotation": rot,
+                "color": color.rgb32(*rgb),
+            }
+            if not unlit:
+                kwargs["shader"] = lit_with_shadows_shader
+            ent = Entity(**kwargs)
             self._weapon_parts.append(ent)
             return ent
 
@@ -803,6 +805,27 @@ class CombatVisualManager:
             part((0.0, 0.0, 1.18), (0.16, 0.052, 1.32), steel)
             part((0.0, 0.0, 1.90), (0.09, 0.04, 0.22), steel_hi)
             slash_z, slash_len, slash_w = 1.30, 1.64, 0.80
+        elif weapon_id == "simple_wooden_staff":
+            # Seasoned ashwood one-handed walking staff with leather grip wrap & brass end ferrules
+            wood_ash = (146, 104, 62)
+            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), wood_ash)
+            part((0.0, 0.0, 0.06), (0.098, 0.098, 0.36), leather)
+            part((0.0, 0.0, -0.28), (0.096, 0.096, 0.10), brass)
+            part((0.0, 0.0, 1.40), (0.105, 0.105, 0.12), brass)
+            slash_z, slash_len, slash_w = 0.92, 1.24, 0.56
+        elif weapon_id == "cantors_apprentice_stave":
+            # Carved walnut arcane stave crowned with gilded prongs & glowing sapphire crystal orb
+            walnut = (84, 54, 34)
+            sapphire_wrap = (36, 62, 128)
+            sapphire_glow = (96, 214, 255)
+            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.64), walnut)
+            part((0.0, 0.0, 0.06), (0.10, 0.10, 0.34), sapphire_wrap)
+            part((0.0, 0.0, -0.26), (0.10, 0.10, 0.10), gold)
+            part((0.0, 0.0, 1.38), (0.15, 0.15, 0.14), gold)
+            part((-0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
+            part((0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
+            part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), sapphire_glow, unlit=True)
+            slash_z, slash_len, slash_w = 0.98, 1.26, 0.58
         else:
             # Default: trusty Short Sword
             part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)

@@ -34,8 +34,8 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
             self.assertEqual(game.current_zone, "overworld")
 
-            # 2. Open and close Armor, Trinket, Apothecary & Weapon Vendor shops cleanly
-            for npc_id in ("merchant_toren", "merchant_vespera", "merchant_mireille", "merchant_garrick"):
+            # 2. Open and close Armor, Trinket, Apothecary, Magic Weapons & Weapon Vendor shops cleanly
+            for npc_id in ("merchant_toren", "merchant_vespera", "merchant_mireille", "merchant_orin", "merchant_garrick"):
                 npc = next(n for n in game.world_data.overworld_npcs if n.npc_id == npc_id)
                 game._active_merchant = npc
                 game._open_active_merchant_shop()
@@ -44,6 +44,11 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.update()
                 game.merchant_shop_ui.close()
                 self.assertFalse(game.merchant_shop_ui.is_open)
+
+            # 2b. Equip every new staff 3D viewmodel cleanly (verifies CombatVisuals.set_equipped_weapon)
+            for wid in ("simple_wooden_staff", "cantors_apprentice_stave", "short_sword"):
+                game.combat_vis.set_equipped_weapon(wid)
+                game.update()
 
             # 3. Enter Sunken Sun Tomb, tick a frame (verifies TombScene + cloudy barriers), and exit cleanly
             game.enter_tomb(theme="sun_tomb")

@@ -27,6 +27,7 @@ from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, ArmorSpec, Ca
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem, TrinketSpec
 from assets.items.catalog import (
     ITEM_CATALOG,
+    CantorsApprenticeStaveItem,
     ClaymoreItem,
     EstocItem,
     ExplorerFishingRodItem,
@@ -36,6 +37,7 @@ from assets.items.catalog import (
     LongswordItem,
     ShamshirItem,
     ShortSwordItem,
+    SimpleWoodenStaffItem,
     TulwarItem,
     ZweihanderItem,
     get_item,
@@ -81,6 +83,8 @@ __all__ = [
     "LongswordItem",
     "ClaymoreItem",
     "ZweihanderItem",
+    "SimpleWoodenStaffItem",
+    "CantorsApprenticeStaveItem",
     "ExplorerPickaxeItem",
     "ExplorerFishingRodItem",
     "HealingPotionItem",

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import Monster
-from assets.weapons import ShortSword, Weapon
+from assets.weapons import InventoryStaffWeapon, ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core.emergence import (
     DEFAULT_MONSTER_REACTION_RULES,
@@ -91,6 +91,7 @@ class CombatController:
         self.beams: list[ChanneledBeam] = []
         self.coin_drops: list[CoinDrop] = []
         self._coin_seq: int = 0
+        self._proj_seq: int = 0
         self.weapon_drawn: bool = True
         self.is_ko: bool = False
         self.ko_attacker_name: str = ""
@@ -216,6 +217,86 @@ class CombatController:
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = self.weapon.cooldown
         events: list[CombatEvent] = []
+
+        # Magic staff active spell cast: consumes 1 charge and launches a player-owned spell projectile.
+        # When out of charges (or for non-magic staves), falls through cleanly to physical melee swing!
+        if isinstance(self.weapon, InventoryStaffWeapon) and self.weapon.can_cast_spell:
+            spell = self.weapon.get_active_spell()
+            if spell is not None and self.weapon.consume_spell_charge():
+                self.out_of_combat_timer = 0.0
+                yaw_rad = math.radians(facing_deg)
+                dir_x = math.sin(yaw_rad)
+                dir_z = math.cos(yaw_rad)
+                ox = px + dir_x * 0.65
+                oy = py + 1.28
+                oz = pz + dir_z * 0.65
+                dir_y = 0.0
+
+                # Gentle forward aim assist toward the closest alive monster within a narrow forward cone
+                best_m = None
+                best_score = 1e9
+                max_rng = float(getattr(spell, "cast_range", 14.0))
+                for m in monsters:
+                    if not m.alive or m.removed:
+                        continue
+                    mdx = m.x - px
+                    mdz = m.z - pz
+                    mdist = math.hypot(mdx, mdz)
+                    if mdist < 0.4 or mdist > max_rng:
+                        continue
+                    dot = (mdx / mdist) * dir_x + (mdz / mdist) * dir_z
+                    if dot >= 0.88:  # ~28 deg cone
+                        score = mdist * (1.25 - dot)
+                        if score < best_score:
+                            best_score = score
+                            best_m = m
+                if best_m is not None:
+                    tx = best_m.x
+                    ty = best_m.y + 1.05
+                    tz = best_m.z
+                    ddx, ddy, ddz = tx - ox, ty - oy, tz - oz
+                    dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
+                    dir_x, dir_y, dir_z = ddx / dlen, ddy / dlen, ddz / dlen
+
+                spd = float(getattr(spell, "projectile_speed", 11.0))
+                dmg = spell.roll_damage(rng=rng) if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
+                dmg_type = str(getattr(spell, "damage_type", "magic"))
+                self._proj_seq += 1
+                self.projectiles.append(
+                    MagicProjectile(
+                        projectile_id=f"pbolt_{self._proj_seq}",
+                        spell_id=spell.id,
+                        owner_id="player",
+                        owner_name=self.weapon.name,
+                        x=ox,
+                        y=oy,
+                        z=oz,
+                        vx=dir_x * spd,
+                        vy=dir_y * spd,
+                        vz=dir_z * spd,
+                        damage=dmg,
+                        damage_type=dmg_type,
+                        radius=0.34,
+                        max_age=max(1.4, min(3.2, max_rng / max(1.0, spd) + 0.35)),
+                        from_player=True,
+                    )
+                )
+                rem = self.weapon.current_charges
+                max_c = self.weapon.max_charges
+                depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
+                events.append(
+                    CombatEvent(
+                        kind="cast",
+                        damage=dmg,
+                        damage_type=dmg_type,
+                        x=ox,
+                        y=oy,
+                        z=oz,
+                        target_name=spell.name,
+                        message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+                    )
+                )
+                return events
 
         hit_any = False
         alerted_messages: set[str] = set()
@@ -706,7 +787,91 @@ class CombatController:
                 bolt.alive = False
                 continue
 
-            if math.hypot(bolt.x - px, bolt.z - pz) <= (bolt.radius + 0.48) and abs(bolt.y - (py + 0.95)) <= 1.15:
+            if bolt.from_player:
+                hit_monster = None
+                for m in monsters:
+                    if not m.alive or m.removed:
+                        continue
+                    hit_r = bolt.radius + float(getattr(m, "collision_radius", 0.45)) + 0.22
+                    if math.hypot(bolt.x - m.x, bolt.z - m.z) <= hit_r and abs(bolt.y - (m.y + 1.0)) <= 1.35:
+                        hit_monster = m
+                        break
+                if hit_monster is not None:
+                    bolt.alive = False
+                    self.out_of_combat_timer = 0.0
+                    actual, killed = hit_monster.take_damage(bolt.damage, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
+                    if killed:
+                        is_chest = hit_monster.species_id == "loot_chest"
+                        if not is_chest:
+                            self.total_defeated += 1
+                            dropped_c = roll_monster_currency_drop(hit_monster)
+                            if dropped_c > 0:
+                                self._spawn_coin_burst(hit_monster.x, hit_monster.y, hit_monster.z, dropped_c)
+                        msg_k = (
+                            f"Shattered {hit_monster.name}! Treasure bursts onto the floor!"
+                            if is_chest
+                            else f"Defeated {hit_monster.name} with {bolt.owner_name} (-{actual} magic dmg)!"
+                        )
+                        events.append(
+                            CombatEvent(
+                                kind="kill",
+                                damage=actual,
+                                damage_type=bolt.damage_type,
+                                x=hit_monster.x,
+                                y=hit_monster.y + 1.5,
+                                z=hit_monster.z,
+                                target_name=hit_monster.name,
+                                message=msg_k,
+                            )
+                        )
+                    else:
+                        events.append(
+                            CombatEvent(
+                                kind="hit",
+                                damage=actual,
+                                damage_type=bolt.damage_type,
+                                x=hit_monster.x,
+                                y=hit_monster.y + 1.5,
+                                z=hit_monster.z,
+                                target_name=hit_monster.name,
+                                message=f"Blasted {hit_monster.name} for {actual} magic damage ({hit_monster.hp}/{hit_monster.max_hp} HP)",
+                            )
+                        )
+                    react_hits = evaluate_monster_reactions(
+                        trigger="attacked",
+                        subject=hit_monster,
+                        monsters=monsters,
+                        rules=self.reaction_rules,
+                        biome_id=biome_id,
+                        player_pos=(px, pz),
+                    )
+                    if killed:
+                        react_hits.extend(
+                            evaluate_monster_reactions(
+                                trigger="killed",
+                                subject=hit_monster,
+                                monsters=monsters,
+                                rules=self.reaction_rules,
+                                biome_id=biome_id,
+                                player_pos=(px, pz),
+                            )
+                        )
+                    for reactor, rule in react_hits:
+                        alert_msg = rule.message or f"Nearby {reactor.name} reacts aggressively!"
+                        if alert_msg not in alerted_messages:
+                            alerted_messages.add(alert_msg)
+                            events.append(
+                                CombatEvent(
+                                    kind="alert",
+                                    x=reactor.x,
+                                    y=reactor.y + 1.6,
+                                    z=reactor.z,
+                                    target_name=reactor.name,
+                                    message=alert_msg,
+                                )
+                            )
+                    continue
+            elif math.hypot(bolt.x - px, bolt.z - pz) <= (bolt.radius + 0.48) and abs(bolt.y - (py + 0.95)) <= 1.15:
                 bolt.alive = False
                 self._apply_player_damage(
                     bolt.damage,

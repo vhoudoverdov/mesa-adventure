@@ -12,6 +12,7 @@ from assets.items.base import (
     ItemRarity,
     PickaxeItem,
     PotionItem,
+    StaffItem,
     SwordItem,
 )
 
@@ -489,6 +490,101 @@ class FragmentOfDeadStarItem(CharmItem):
         }
 
 
+class SimpleWoodenStaffItem(StaffItem):
+    """Item > Weapon > Staff (Common): sturdy one-handed wooden staff with no magical abilities."""
+
+    @property
+    def id(self) -> str:
+        return "simple_wooden_staff"
+
+    @property
+    def name(self) -> str:
+        return "Simple Wooden Staff"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 22
+
+    @property
+    def icon_key(self) -> str:
+        return "simple_wooden_staff"
+
+    @property
+    def description(self) -> str:
+        return (
+            "A well-seasoned ashwood walking staff bound with leather and a brass ferrule. "
+            "Devoid of arcane enchantment, it strikes reliably as a light one-handed bludgeon."
+        )
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Hands": "One-Handed",
+            "Damage": "2-5 Bludgeoning",
+            "Reach": "2.7u Melee",
+            "Attack Speed": "Medium (0.48s)",
+            "Magic": "None (Physical)",
+        }
+
+
+class CantorsApprenticeStaveItem(StaffItem):
+    """Item > Weapon > Staff (Magic): enchanted apprentice stave holding 15 charges of Apprentice's Magic Bolt."""
+
+    @property
+    def id(self) -> str:
+        return "cantors_apprentice_stave"
+
+    @property
+    def name(self) -> str:
+        return "Cantor's Apprentice Stave"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.MAGIC
+
+    @property
+    def value_copper(self) -> int:
+        return 85
+
+    @property
+    def icon_key(self) -> str:
+        return "cantors_apprentice_stave"
+
+    @property
+    def spell_id(self) -> str | None:
+        return "apprentice_magic_bolt"
+
+    @property
+    def max_charges(self) -> int:
+        return 15
+
+    @property
+    def charge_regen_seconds(self) -> float:
+        return 45.0
+
+    @property
+    def description(self) -> str:
+        return (
+            "A carved walnut stave crowned with a sapphire focus crystal. Swinging it unleashes "
+            "Apprentice's Magic Bolt (15 charges); when spent, it swings as a physical staff while "
+            "slowly recharging or until restored by Cantor Orin at the Grand Merchant Faire."
+        )
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Hands": "One-Handed",
+            "Spell": "Apprentice's Magic Bolt",
+            "Charges": "15 / 15",
+            "Melee Fallback": "2-5 Bludgeoning",
+            "Cast Speed": "Medium (0.56s)",
+        }
+
+
 ITEM_CATALOG: dict[str, Item] = {
     "short_sword": ShortSwordItem(),
     "estoc": EstocItem(),
@@ -498,6 +594,8 @@ ITEM_CATALOG: dict[str, Item] = {
     "longsword": LongswordItem(),
     "claymore": ClaymoreItem(),
     "zweihander": ZweihanderItem(),
+    "simple_wooden_staff": SimpleWoodenStaffItem(),
+    "cantors_apprentice_stave": CantorsApprenticeStaveItem(),
     "pickaxe": ExplorerPickaxeItem(),
     "fishing_rod": ExplorerFishingRodItem(),
     "healing_potion": HealingPotionItem(),

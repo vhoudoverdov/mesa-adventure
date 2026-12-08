@@ -855,11 +855,12 @@ class WorldData:
             (11.8, 6.0, 2.0),    # Toren's Armor Vendor Pavilion & armor stands
             (-8.5, -6.4, 2.1),   # Apothecary / Curio open pavilion & potion tables
             (-16.0, -6.4, 2.1),  # Vespera's garish Trinket Pavilion & display counter
+            (10.5, -6.4, 2.1),   # Cantor Orin's Magic Weapons Pavilion & staff rack
         ):
             self.colliders.append(CircleCollider(fx + ox, fz + oz, rad))
-        faire_fy = float(sample_terrain_height(fx + 2.2, fz - 5.2))
-        self.campfires.append((fx + 2.2, faire_fy, fz - 5.2))
-        self.colliders.append(CircleCollider(fx + 2.2, fz - 5.2, 0.55))
+        faire_fy = float(sample_terrain_height(fx - 1.5, fz - 14.5))
+        self.campfires.append((fx - 1.5, faire_fy, fz - 14.5))
+        self.colliders.append(CircleCollider(fx - 1.5, fz - 14.5, 0.55))
         self.landmarks.append(Landmark("crownwatch_faire", "Grand Merchant Faire", "crownwatch", fx, fz, 12.0, kind="building"))
 
         from assets.npcs.townsfolk import make_alpine_residents, make_faire_merchants
@@ -1104,10 +1105,10 @@ class WorldData:
             ("brown_bear", "dark_forest_bear_4", df_x + 34.0, df_z - 6.5, "passive", -60.0, 1304),
             ("brown_horse", "dark_forest_horse_1", df_x + 38.2, df_z - 1.5, "passive", -35.0, 1310),
             ("brown_horse", "dark_forest_horse_2", df_x + 45.2, df_z + 1.8, "passive", -145.0, 1311),
-            # Grand Merchant Faire: traveling merchants' horses grazing across the path from Garrick & Toren
-            ("brown_horse", "faire_horse_1", fx + 6.8, fz - 6.6, "passive", 25.0, 1410),
-            ("brown_horse", "faire_horse_2", fx + 10.6, fz - 8.2, "passive", -40.0, 1411),
-            ("brown_horse", "faire_horse_3", fx + 13.8, fz - 6.0, "passive", 140.0, 1412),
+            # Grand Merchant Faire: traveling merchants' horses grazing by the south paddock & campfire (~62, 1, 180)
+            ("brown_horse", "faire_horse_1", fx - 1.2, fz - 16.5, "passive", 25.0, 1410),
+            ("brown_horse", "faire_horse_2", fx + 2.0, fz - 17.2, "passive", -40.0, 1411),
+            ("brown_horse", "faire_horse_3", fx + 4.4, fz - 15.4, "passive", 140.0, 1412),
             # Dark Forest Humanoids: Forestmen around the Hollow Tree Fortress & Hideout, plus Crownwatch Escorts by the Royal Wagon
             ("forestman", "dark_forest_forestman_1", df_x - 6.2, df_z - 4.4, "passive", 155.0, 1321),
             ("forestman", "dark_forest_forestman_2", df_x + 6.4, df_z - 3.6, "passive", -145.0, 1322),

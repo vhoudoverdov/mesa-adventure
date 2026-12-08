@@ -195,9 +195,48 @@ class AxeItem(WeaponItem, ABC):
 
 
 class StaffItem(WeaponItem, ABC):
-    """Item > Weapon > Staff."""
+    """Item > Weapon > Staff — one-handed physical or enchanted staves.
+
+    A staff may be purely physical (`spell_id=None`, `passive_spell_id=None`, `max_charges=0`)
+    or imbued with a passive spell buff and/or an active spell from `SPELL_CATALOG` with
+    between 6 and 24 charges. When active charges are spent, the staff swings physically
+    until its charges slowly refresh over time or are recharged at the Grand Merchant Faire.
+    """
 
     subtype: str = "staff"
+
+    @property
+    def spell_id(self) -> str | None:
+        """Optional active spell id from `assets.magic.SPELL_CATALOG` cast on swing."""
+        return None
+
+    @property
+    def passive_spell_id(self) -> str | None:
+        """Optional passive buff spell id from `assets.magic.SPELL_CATALOG` active while equipped."""
+        return None
+
+    @property
+    def max_charges(self) -> int:
+        """Maximum spell charges (6-24 for active magic staves, 0 for non-magic staves)."""
+        return 0
+
+    @property
+    def charge_regen_seconds(self) -> float:
+        """Seconds required to passively refresh 1 charge over time."""
+        return 45.0
+
+    @property
+    def has_magic(self) -> bool:
+        return bool(self.spell_id or self.passive_spell_id)
+
+    def to_inventory_item(self, quantity: int = 1) -> InventoryItem:
+        inv_item = super().to_inventory_item(quantity=quantity)
+        max_c = max(0, int(self.max_charges))
+        if max_c > 0:
+            inv_item.max_charges = max_c
+            inv_item.charges = max_c
+            inv_item.sync_charge_stat()
+        return inv_item
 
 
 class MaceItem(WeaponItem, ABC):

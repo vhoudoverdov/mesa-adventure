@@ -257,6 +257,7 @@ class MesaUrsinaApp:
         self.merchant_dialog_ui = MerchantDialogUI(
             on_browse=self._open_active_merchant_shop,
             on_talk=self._talk_to_active_merchant,
+            on_recharge=self._recharge_active_merchant_staves,
         )
         self.merchant_shop_ui = MerchantShopUI(
             self.profile.inventory,
@@ -996,6 +997,35 @@ class MesaUrsinaApp:
         npc.chat_until = self.elapsed + 5.5
         self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", line, rgb=(252, 230, 178))
 
+    def _recharge_active_merchant_staves(self) -> None:
+        from ui.merchant_shop_ui import recharge_player_staves
+
+        npc = self._active_merchant
+        purse = npc.purse if npc is not None else None
+        ok, msg, restored = recharge_player_staves(
+            self.profile.inventory,
+            self.profile.currency,
+            merchant_purse=purse,
+            copper_per_charge=1,
+        )
+        if ok:
+            if npc is not None:
+                self.profile.npc_purses[npc.npc_id] = npc.purse.total_copper
+                reply = f"A touch of focus crystal and a steady chant — {restored} arcane charge(s) restored!"
+                npc.chat_text = reply
+                npc.chat_until = self.elapsed + 5.2
+                self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", reply, rgb=(188, 236, 255))
+            self.inventory_ui.refresh()
+            self.inventory_ui.refresh_currency()
+            self.persist()
+            self.set_toast(msg, 3.2)
+        else:
+            if npc is not None:
+                npc.chat_text = msg
+                npc.chat_until = self.elapsed + 4.5
+                self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", msg, rgb=(252, 230, 178))
+            self.set_toast(msg, 3.0)
+
     def _on_merchant_item_purchased(self, item, msg: str) -> None:
         if self._active_merchant is not None:
             self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
@@ -1472,7 +1502,11 @@ class MesaUrsinaApp:
         )
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind == "hit" and ev.message:
+            if ev.kind == "cast" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(138, 224, 255))
+                if self.inventory_ui.is_open:
+                    self.inventory_ui.refresh()
+            elif ev.kind == "hit" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
             elif ev.kind == "alert" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
@@ -1829,6 +1863,9 @@ class MesaUrsinaApp:
         if self.merchant_dialog_ui.is_open:
             self.merchant_dialog_ui.handle_input(key)
             return
+        if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click"):
+            if self.inventory_ui.handle_input(key):
+                return
         if self.merchant_shop_ui.is_open:
             self.merchant_shop_ui.handle_input(key)
             return
@@ -2325,7 +2362,20 @@ class MesaUrsinaApp:
             )
             self.combat_vis.trigger_events(combat_events)
             for ev in combat_events:
-                if ev.kind == "alert" and ev.message:
+                if ev.kind == "hit" and ev.message:
+                    self.mmo.push_combat(ev.message, rgb=(168, 224, 255))
+                elif ev.kind == "kill" and ev.message:
+                    self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
+                    cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+                    bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
+                    if bonus_c > 0:
+                        self.profile.currency.add_copper(bonus_c)
+                        self.inventory_ui.refresh_currency()
+                        self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
+                    done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
+                    if done_notices:
+                        self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
+                elif ev.kind == "alert" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
                     self.set_toast(ev.message, 3.0)
                 if ev.kind == "player_ko":
@@ -2373,6 +2423,9 @@ class MesaUrsinaApp:
             )
             self._check_landmarks()
 
+        refreshed_staves = self.profile.inventory.tick_staff_charges(dt)
+        if refreshed_staves and self.inventory_ui.is_open:
+            self.inventory_ui.refresh()
         self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
         if self.current_zone == "tomb":

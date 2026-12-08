@@ -61,6 +61,7 @@ class MagicProjectile:
     age: float = 0.0
     max_age: float = 2.6
     alive: bool = True
+    from_player: bool = False
 
 
 @dataclass
