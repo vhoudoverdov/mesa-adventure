@@ -6,11 +6,12 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 // ---------------------------------------------------------------------------
 let allMonsters = [];
 let allBiomes = [];
+let allTombs = [];
 let allProfessions = [];
 let allSpells = [];
 let allItems = [];
 let statMaxes = {};
-let activeTab = "monsters"; // "monsters" | "biomes" | "professions" | "spells" | "items" | "map"
+let activeTab = "monsters"; // "monsters" | "biomes" | "tombs" | "professions" | "spells" | "items" | "map"
 
 // Exact percentage coordinates & region hotspot sizes for all 13 biomes on wiki/world-map.jpg
 const WORLD_MAP_PINS = [
@@ -37,6 +38,7 @@ let searchQuery = "";
 let sortMode = "default";
 let selectedMonsterId = null;
 let selectedBiomeId = null;
+let selectedTombId = null;
 let selectedProfId = null;
 let selectedSpellId = null;
 let showShinyVariant = false;
@@ -680,6 +682,10 @@ function renderFamilyFilters() {
   const container = document.getElementById("family-filters");
   container.innerHTML = "";
 
+  if (activeTab === "biomes" || activeTab === "tombs") {
+    return;
+  }
+
   if (activeTab === "professions") {
     const counts = new Map();
     for (const p of allProfessions) {
@@ -824,6 +830,7 @@ function getFilteredMonsters() {
       m.family,
       m.description,
       ...(m.traits?.native_biomes || []),
+      ...(m.tombs || []).map((t) => t.name),
       m.equipment?.weapon?.name || "",
       m.equipment?.shield?.name || "",
       m.equipment?.spell?.name || "",
@@ -856,6 +863,25 @@ function getFilteredBiomes() {
       ...(b.landmarks || []).map((l) => l.name),
       ...(b.ores || []),
       ...(b.monsters || []).map((m) => m.name),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+function getFilteredTombs() {
+  const q = searchQuery.trim().toLowerCase();
+  if (!q) return allTombs;
+  return allTombs.filter((t) => {
+    const haystack = [
+      t.name,
+      t.id,
+      t.theme_label,
+      t.biome_name,
+      t.entry_room_name,
+      t.description,
+      ...(t.monsters || []).map((m) => m.name),
     ]
       .join(" ")
       .toLowerCase();
@@ -1006,6 +1032,32 @@ function renderRoster() {
       `;
 
       card.addEventListener("click", () => selectBiome(b.id));
+      grid.appendChild(card);
+    }
+    return;
+  }
+
+  if (activeTab === "tombs") {
+    const filtered = getFilteredTombs();
+    empty.classList.toggle("hidden", filtered.length > 0);
+    empty.textContent = "No tombs match your search. Try clearing the search box.";
+
+    for (const t of paginateItems(filtered)) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = `monster-card${t.id === selectedTombId ? " selected" : ""}`;
+      card.setAttribute("role", "listitem");
+
+      card.innerHTML = `
+        <div class="card-top">
+          <div>
+            <div class="card-title">⚔️ ${t.name}</div>
+          </div>
+        </div>
+        <p class="card-desc">${t.description}</p>
+      `;
+
+      card.addEventListener("click", () => selectTomb(t.id));
       grid.appendChild(card);
     }
     return;
@@ -1209,6 +1261,7 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   rosterPage = 0;
   document.getElementById("tab-monsters").classList.toggle("active", tab === "monsters");
   document.getElementById("tab-biomes").classList.toggle("active", tab === "biomes");
+  document.getElementById("tab-tombs").classList.toggle("active", tab === "tombs");
   document.getElementById("tab-professions").classList.toggle("active", tab === "professions");
   document.getElementById("tab-spells").classList.toggle("active", tab === "spells");
   document.getElementById("tab-items").classList.toggle("active", tab === "items");
@@ -1227,10 +1280,11 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   // Ensure Three.js canvas resizes cleanly when returning from World Map
   requestAnimationFrame(resizeRenderer);
 
-  document.getElementById("family-filters").classList.toggle("hidden", tab === "biomes");
+  document.getElementById("family-filters").classList.toggle("hidden", tab === "biomes" || tab === "tombs");
   document.getElementById("sort-select").classList.toggle("hidden", tab !== "monsters");
   document.getElementById("monster-details-wrap").classList.toggle("hidden", tab !== "monsters");
   document.getElementById("biome-details-wrap").classList.toggle("hidden", tab !== "biomes");
+  document.getElementById("tomb-details-wrap").classList.toggle("hidden", tab !== "tombs");
   document.getElementById("profession-details-wrap").classList.toggle("hidden", tab !== "professions");
   document.getElementById("spell-details-wrap").classList.toggle("hidden", tab !== "spells");
   document.getElementById("item-details-wrap").classList.toggle("hidden", tab !== "items");
@@ -1241,13 +1295,15 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
   searchInput.placeholder =
     tab === "biomes"
       ? "Search biomes, landmarks, ores, monsters..."
-      : tab === "professions"
-        ? "Search fish, ores, herbs, biomes, rarity..."
-        : tab === "spells"
-          ? "Search spells, ranks, casters..."
-          : tab === "items"
-            ? "Search items, weapons, armor, trinkets, rarity..."
-            : "Search monsters, biomes, weapons...";
+      : tab === "tombs"
+        ? "Search tombs, biomes, themes, monsters..."
+        : tab === "professions"
+          ? "Search fish, ores, herbs, biomes, rarity..."
+          : tab === "spells"
+            ? "Search spells, ranks, casters..."
+            : tab === "items"
+              ? "Search items, weapons, armor, trinkets, rarity..."
+              : "Search monsters, biomes, tombs, weapons...";
 
   renderFamilyFilters();
   renderRoster();
@@ -1255,6 +1311,9 @@ function setActiveTab(tab, { selectDefault = true } = {}) {
     if (tab === "biomes") {
       const target = selectedBiomeId || allBiomes[0]?.id;
       if (target) selectBiome(target);
+    } else if (tab === "tombs") {
+      const target = selectedTombId || allTombs[0]?.id;
+      if (target) selectTomb(target);
     } else if (tab === "professions") {
       const target = selectedProfId || allProfessions[0]?.id;
       if (target) selectProfession(target);
@@ -1429,6 +1488,20 @@ function selectMonster(id) {
     traitsEl.appendChild(chip);
   }
 
+  const tombRefs = m.tombs || [];
+  for (const tRef of tombRefs) {
+    const knownTomb = allTombs.find((x) => x.id === tRef.id);
+    const chip = document.createElement(knownTomb ? "button" : "span");
+    if (knownTomb) chip.type = "button";
+    chip.className = `trait-chip${knownTomb ? " clickable" : ""}`;
+    chip.textContent = `⚔️ ${tRef.name}${knownTomb ? " →" : ""}`;
+    if (knownTomb) {
+      chip.title = `Explore ${tRef.name} in Tombs`;
+      chip.addEventListener("click", () => selectTomb(tRef.id));
+    }
+    traitsEl.appendChild(chip);
+  }
+
   const indoorChip = document.createElement("span");
   indoorChip.className = "trait-chip";
   indoorChip.textContent = m.traits?.indoor_allowed ? "🏛️ Indoors & Outdoors" : "🌲 Outdoors Only";
@@ -1502,14 +1575,34 @@ function selectBiome(id) {
   paletteEl.innerHTML = renderSwatches(biomePalette);
   paletteSec.classList.toggle("hidden", biomePalette.length === 0);
 
-  // Landmarks (enterable tombs/dungeons & buildings only)
+  // Landmarks (enterable tombs/dungeons & buildings; tombs hyperlink directly to the Tombs tab!)
   const lmEl = document.getElementById("biome-landmarks");
+  lmEl.innerHTML = "";
   const landmarks = b.landmarks || [];
-  lmEl.innerHTML = landmarks.length
-    ? landmarks
-        .map((l) => `<span class="trait-chip">${l.kind === "tomb" ? "⚔️" : "🏛️"} ${l.name}</span>`)
-        .join("")
-    : `<span class="trait-chip">No enterable landmarks</span>`;
+  if (landmarks.length > 0) {
+    for (const l of landmarks) {
+      const knownTomb = l.tomb_id ? allTombs.find((x) => x.id === l.tomb_id) : null;
+      if (knownTomb) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "trait-chip clickable";
+        btn.textContent = `⚔️ ${l.name} →`;
+        btn.title = `Explore ${knownTomb.name} in Tombs`;
+        btn.addEventListener("click", () => selectTomb(knownTomb.id));
+        lmEl.appendChild(btn);
+      } else {
+        const chip = document.createElement("span");
+        chip.className = "trait-chip";
+        chip.textContent = `${l.kind === "tomb" ? "⚔️" : "🏛️"} ${l.name}`;
+        lmEl.appendChild(chip);
+      }
+    }
+  } else {
+    const emptyLm = document.createElement("span");
+    emptyLm.className = "trait-chip";
+    emptyLm.textContent = "No enterable landmarks";
+    lmEl.appendChild(emptyLm);
+  }
 
   // Native Monsters (clickable -> jumps to Monsters tab!)
   const monEl = document.getElementById("biome-monsters");
@@ -1571,6 +1664,114 @@ function selectBiome(id) {
       </span>
     </div>
   `;
+}
+
+function selectTomb(id) {
+  const t = allTombs.find((x) => x.id === id);
+  if (!t) return;
+  if (activeTab !== "tombs") {
+    setActiveTab("tombs", { selectDefault: false });
+  }
+  selectedTombId = id;
+
+  if (window.location.hash !== `#tomb:${id}`) {
+    history.replaceState(null, "", `#tomb:${id}`);
+  }
+
+  renderRoster();
+  load3DModel(t.model, { isDiorama: true, skyColors: t.atmosphere });
+
+  const famBadge = document.getElementById("viewer-family-badge");
+  famBadge.className = "badge fam-generic";
+  famBadge.textContent = t.theme_label || "Tomb";
+
+  const partsBadgeT = document.getElementById("viewer-parts-badge");
+  partsBadgeT.classList.remove("hidden");
+  partsBadgeT.textContent = `${t.part_count} 3D parts`;
+
+  const detailNameEl = document.getElementById("detail-name");
+  detailNameEl.textContent = t.name;
+  detailNameEl.className = "";
+  document.getElementById("detail-id").textContent = t.id;
+  document.querySelector(".hp-callout")?.classList.remove("hidden");
+  document.getElementById("detail-callout-label").textContent = "ROOMS";
+  document.getElementById("detail-hp").textContent = `${t.room_count ?? 25}`;
+  const regionBadge = document.getElementById("detail-region-badge");
+  if (regionBadge) {
+    regionBadge.textContent = t.biome_name || formatBiome(t.biome_id);
+    regionBadge.classList.remove("hidden");
+  }
+  document.getElementById("detail-description").textContent = t.description;
+
+  const tempEl = document.getElementById("detail-temperament");
+  tempEl.className = "temp-pill hidden";
+  tempEl.textContent = "";
+
+  // Paint Palette swatches
+  const paletteSec = document.getElementById("palette-section");
+  const paletteEl = document.getElementById("detail-palette");
+  const tombPalette = t.palette || [];
+  paletteEl.innerHTML = renderSwatches(tombPalette);
+  paletteSec.classList.toggle("hidden", tombPalette.length === 0);
+
+  // Location & Architecture (clickable Biome hyperlink)
+  const locEl = document.getElementById("tomb-location");
+  locEl.innerHTML = "";
+  const knownBiome = allBiomes.find((x) => x.id === t.biome_id);
+  const biomeBtn = document.createElement(knownBiome ? "button" : "span");
+  if (knownBiome) biomeBtn.type = "button";
+  biomeBtn.className = `trait-chip biome${knownBiome ? " clickable" : ""}`;
+  biomeBtn.textContent = `🗺️ ${knownBiome ? knownBiome.name : t.biome_name || formatBiome(t.biome_id)}${knownBiome ? " →" : ""}`;
+  if (knownBiome) {
+    biomeBtn.title = `View ${knownBiome.name} in Biomes`;
+    biomeBtn.addEventListener("click", () => selectBiome(t.biome_id));
+  }
+  locEl.appendChild(biomeBtn);
+
+  const specsEl = document.getElementById("tomb-specs");
+  specsEl.innerHTML = `
+    <div class="atmo-box">
+      <span class="stat-label">Initial Chamber</span>
+      <span class="stat-val">${t.entry_room_name || "Entry Hall"}</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Dungeon Depth</span>
+      <span class="stat-val">${t.room_count ?? 25} Procedural Rooms</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Architecture</span>
+      <span class="stat-val">${t.theme_label || "Ancient Stone"}</span>
+    </div>
+    <div class="atmo-box">
+      <span class="stat-label">Tomb Palette</span>
+      <span class="card-swatches">
+        ${renderSwatches(tombPalette)}
+      </span>
+    </div>
+  `;
+
+  // Monsters Inside (clickable -> jumps to Monsters tab!)
+  const monEl = document.getElementById("tomb-monsters");
+  monEl.innerHTML = "";
+  const tombMons = t.monsters || [];
+  if (tombMons.length > 0) {
+    for (const ref of tombMons) {
+      const mObj = allMonsters.find((x) => x.id === ref.id);
+      const isAggro = mObj?.default_temperament === "aggressive";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `trait-chip clickable ${isAggro ? "name-aggressive" : "name-passive"}`;
+      btn.textContent = `${ref.name} →`;
+      btn.title = `Inspect ${ref.name} in Monsters`;
+      btn.addEventListener("click", () => selectMonster(ref.id));
+      monEl.appendChild(btn);
+    }
+  } else {
+    const emptyChip = document.createElement("span");
+    emptyChip.className = "trait-chip";
+    emptyChip.textContent = "No hostile inhabitants recorded";
+    monEl.appendChild(emptyChip);
+  }
 }
 
 function selectProfession(id, { keepShiny = false } = {}) {
@@ -1907,6 +2108,7 @@ function selectItem(id) {
 // ---------------------------------------------------------------------------
 document.getElementById("tab-monsters").addEventListener("click", () => setActiveTab("monsters"));
 document.getElementById("tab-biomes").addEventListener("click", () => setActiveTab("biomes"));
+document.getElementById("tab-tombs").addEventListener("click", () => setActiveTab("tombs"));
 document.getElementById("tab-professions").addEventListener("click", () => setActiveTab("professions"));
 document.getElementById("tab-spells").addEventListener("click", () => setActiveTab("spells"));
 document.getElementById("tab-items").addEventListener("click", () => setActiveTab("items"));
@@ -1944,6 +2146,7 @@ async function init() {
 
     allMonsters = (data.monsters || []).filter((m) => m.family !== "destructible");
     allBiomes = data.biomes || [];
+    allTombs = data.tombs || [];
     allProfessions = data.professions || [];
     allSpells = data.spells || [];
     allItems = data.items || [];
@@ -1951,6 +2154,7 @@ async function init() {
 
     document.getElementById("monster-count-pill").textContent = allMonsters.length;
     document.getElementById("biome-count-pill").textContent = allBiomes.length;
+    document.getElementById("tomb-count-pill").textContent = allTombs.length;
     document.getElementById("prof-count-pill").textContent = allProfessions.length;
     document.getElementById("spell-count-pill").textContent = allSpells.length;
     document.getElementById("item-count-pill").textContent = allItems.length;
@@ -1977,6 +2181,10 @@ async function init() {
       const bid = hash.slice(6);
       const targetBiome = allBiomes.find((b) => b.id === bid) || allBiomes[0];
       if (targetBiome) selectBiome(targetBiome.id);
+    } else if (hash.startsWith("tomb:")) {
+      const tid = hash.slice(5);
+      const targetTomb = allTombs.find((t) => t.id === tid) || allTombs[0];
+      if (targetTomb) selectTomb(targetTomb.id);
     } else if (hash.startsWith("prof:")) {
       const pid = hash.slice(5);
       const targetProf = allProfessions.find((p) => p.id === pid) || allProfessions[0];

@@ -40,6 +40,9 @@
         <button id="tab-biomes" class="tab-btn" type="button">
           Biomes <span id="biome-count-pill" class="count-pill">0</span>
         </button>
+        <button id="tab-tombs" class="tab-btn" type="button">
+          Tombs <span id="tomb-count-pill" class="count-pill">0</span>
+        </button>
         <button id="tab-professions" class="tab-btn" type="button">
           Professions <span id="prof-count-pill" class="count-pill">0</span>
         </button>
@@ -197,6 +200,20 @@
             </div>
           </div>
 
+          <!-- Tomb-specific sections -->
+          <div id="tomb-details-wrap" class="hidden">
+            <div class="detail-section">
+              <h3>Location &amp; Architecture</h3>
+              <div id="tomb-location" class="traits-wrap"></div>
+              <div id="tomb-specs" class="atmo-grid"></div>
+            </div>
+
+            <div class="detail-section">
+              <h3>Monsters Inside</h3>
+              <div id="tomb-monsters" class="traits-wrap"></div>
+            </div>
+          </div>
+
           <!-- Profession-specific sections -->
           <div id="profession-details-wrap" class="hidden">
             <div class="detail-section">
@@ -246,6 +263,6 @@
     </p>
   </footer>
 
-  <script type="module" src="app.js?v=20261207a"></script>
+  <script type="module" src="app.js?v=20261207b"></script>
 </body>
 </html>

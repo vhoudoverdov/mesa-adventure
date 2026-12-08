@@ -4810,15 +4810,27 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertLess(math.hypot(w.x - wolves[0].x, w.z - wolves[0].z), 10.0)
         w0 = SnowWolf("w_0", 0.0, 0.0, seed=1)
         w1 = SnowWolf("w_1", 5.0, 0.0, seed=2)
+        w2 = SnowWolf("w_2", 6.0, 2.0, seed=3)
+        w_far = SnowWolf("w_far", 16.0, 0.0, seed=4)  # within 1.5*sight_range of w0, but > leash_range from player at -10
         w0.engaged = True
-        rallied = evaluate_monster_reactions(
-            trigger="engaged_in_combat",
-            subject=w0,
-            monsters=[w0, w1],
-            biome_id="alpine",
-        )
-        self.assertEqual({r.id for r, _ in rallied}, {"w_1"})
-        self.assertTrue(w1.engaged)
+        combat = CombatController()
+        # First update rallies w1 & w2 together -> emits the pack-join alert ONCE (not once per wolf),
+        # and does not ping-pong re-aggro w_far (which is beyond its leash_range from the player at x=-10)
+        evs1 = combat.update(0.05, -10.0, 0.0, 0.0, [w0, w1, w2, w_far], self.world, biome_id="alpine")
+        alerts1 = [ev for ev in evs1 if ev.kind == "alert"]
+        self.assertEqual(len(alerts1), 1)
+        self.assertIn("Nearby Snow Wolves", alerts1[0].message)
+        self.assertTrue(w1.engaged and w2.engaged)
+        self.assertFalse(w_far.engaged)
+        # Subsequent ticks emit zero duplicate pack-join alerts
+        evs2 = combat.update(0.05, -10.0, 0.0, 0.0, [w0, w1, w2, w_far], self.world, biome_id="alpine")
+        self.assertEqual([ev for ev in evs2 if ev.kind == "alert"], [])
+        # Only when a separate unengaged wolf enters leash range does it join and emit once
+        w_far.x = 8.0
+        evs3 = combat.update(0.05, -10.0, 0.0, 0.0, [w0, w1, w2, w_far], self.world, biome_id="alpine")
+        alerts3 = [ev for ev in evs3 if ev.kind == "alert"]
+        self.assertEqual(len(alerts3), 1)
+        self.assertTrue(w_far.engaged)
 
         # 4. Wiki exports Yeti Stalker & Snow Wolf with full 3D models
         root = Path(__file__).resolve().parent.parent
@@ -4960,6 +4972,73 @@ class TestMesaUrsinaCore(unittest.TestCase):
         )
         self.assertIn("Arch-Tesseract", line_slain)
         self.assertIn("Fragment of a Dead Star", line_slain)
+
+        # 5. Two-handed swords (currently Zweihander) inherit heavier/slower attack cadence,
+        #    while allowing explicit per-weapon override
+        from assets.weapons.base import InventorySwordWeapon, weapon_from_inventory_item
+
+        zwei_w = weapon_from_inventory_item(make_inventory_item("zweihander"))
+        clay_w = weapon_from_inventory_item(make_inventory_item("claymore"))
+        self.assertTrue(zwei_w.two_handed)
+        self.assertAlmostEqual(zwei_w.cooldown, 0.90, places=2)
+        self.assertGreater(zwei_w.cooldown, clay_w.cooldown)
+        self.assertGreater(zwei_w.swing_duration, clay_w.swing_duration)
+        fast_2h = InventorySwordWeapon("fast_2h", "Fast 2H", 4, 8, cooldown=0.60, two_handed=True, heavy_two_handed_cadence=False)
+        self.assertAlmostEqual(fast_2h.cooldown, 0.60, places=2)
+
+    def test_wiki_tombs_export_and_crosslinks(self):
+        """Wiki data.json exports all 7 tombs with initial-room 3D dioramas and bidirectional Biome/Monster cross-links."""
+        import json
+        from pathlib import Path
+
+        data_path = Path(__file__).resolve().parent.parent / "wiki" / "data.json"
+        data = json.loads(data_path.read_text(encoding="utf-8"))
+
+        tombs = data.get("tombs", [])
+        self.assertEqual(len(tombs), 7)
+        self.assertEqual(data["summary"]["total_tombs"], 7)
+
+        biome_ids = {b["id"] for b in data["biomes"]}
+        monster_by_id = {m["id"]: m for m in data["monsters"]}
+        tomb_by_id = {t["id"]: t for t in tombs}
+
+        expected_tomb_ids = {
+            "sun_tomb",
+            "echoing_caverns",
+            "ancient_vault",
+            "shattered_keep",
+            "smugglers_grotto",
+            "astral_realm",
+            "forsaken_chapel",
+        }
+        self.assertEqual(set(tomb_by_id.keys()), expected_tomb_ids)
+
+        for t in tombs:
+            self.assertIn(t["biome_id"], biome_ids)
+            self.assertEqual(t["room_count"], 25)
+            self.assertTrue(t["entry_room_name"])
+            self.assertGreaterEqual(t["part_count"], 15)
+            self.assertGreater(len(t["monsters"]), 0)
+            for mref in t["monsters"]:
+                self.assertIn(mref["id"], monster_by_id)
+                # Bidirectional cross-link: monster entry links back to this tomb
+                back_ids = {x["id"] for x in monster_by_id[mref["id"]].get("tombs", [])}
+                self.assertIn(t["id"], back_ids)
+
+        # Every biome tomb landmark carries a valid tomb_id hyperlink
+        linked_tomb_landmarks = set()
+        for b in data["biomes"]:
+            for lm in b.get("landmarks", []):
+                if lm.get("kind") == "tomb":
+                    self.assertIn(lm.get("tomb_id"), tomb_by_id)
+                    linked_tomb_landmarks.add(lm["tomb_id"])
+        self.assertEqual(linked_tomb_landmarks, expected_tomb_ids)
+
+        # Spot-check signature tomb monsters
+        self.assertIn("astral_realm", {x["id"] for x in monster_by_id["arch_tesseract"]["tombs"]})
+        self.assertIn("astral_realm", {x["id"] for x in monster_by_id["echo_shade"]["tombs"]})
+        self.assertIn("sun_tomb", {x["id"] for x in monster_by_id["mummy"]["tombs"]})
+        self.assertIn("echoing_caverns", {x["id"] for x in monster_by_id["zombie_dwarf"]["tombs"]})
 
 
 if __name__ == "__main__":

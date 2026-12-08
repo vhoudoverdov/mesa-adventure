@@ -187,6 +187,7 @@ def evaluate_monster_reactions(
     monsters: Sequence[Any],
     rules: Sequence[MonsterReactionRule] = DEFAULT_MONSTER_REACTION_RULES,
     biome_id: str | None = None,
+    player_pos: tuple[float, float] | None = None,
 ) -> list[tuple[Any, MonsterReactionRule]]:
     """Evaluate general monster reaction rules when `subject` triggers `trigger`.
 
@@ -231,6 +232,20 @@ def evaluate_monster_reactions(
             if rule.reaction == "aggro":
                 if getattr(reactor, "engaged", False):
                     continue
+                if getattr(reactor, "never_engages", False):
+                    continue
+                if getattr(reactor, "is_fleeing_combat", False) and float(getattr(reactor, "flee_timer", 0.0)) > 0.0:
+                    continue
+                # Never re-aggro a monster that update_ai() would immediately leash/disengage on the same frame
+                leash_r = float(getattr(reactor, "leash_range", 24.0))
+                if player_pos is not None:
+                    if math.hypot(rx - player_pos[0], rz - player_pos[1]) > leash_r:
+                        continue
+                home_x = getattr(reactor, "home_x", None)
+                home_z = getattr(reactor, "home_z", None)
+                if home_x is not None and home_z is not None:
+                    if math.hypot(rx - float(home_x), rz - float(home_z)) > leash_r * 1.4:
+                        continue
                 reactor.engaged = True
                 triggered.append((reactor, rule))
                 break
