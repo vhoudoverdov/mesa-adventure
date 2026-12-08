@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-07T22:31:16Z",
+  "generated_at": "2026-12-08T01:11:42Z",
   "summary": {
     "total_monsters": 52,
     "total_biomes": 13,
@@ -14712,7 +14712,7 @@
       "name": "Echo Shade",
       "class_name": "EchoShade",
       "family": "fiend",
-      "description": "Featureless, shimmering void-and-mirror humanoid doppelganger haunting the Astral Realm.\nStalks explorers in eerie silence with an out-of-phase afterimage, and flees from combat\nwhen badly fractured (<= 25% HP).",
+      "description": "Double-bodied semi-translucent void doppelganger haunting the Astral Realm.\nStalks explorers in eerie silence with an out-of-phase afterimage and has a very high\nchance (70%) to phase right through physical weapon strikes.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
       "traits": {
@@ -14724,7 +14724,7 @@
         ]
       },
       "stats": {
-        "max_hp": 13,
+        "max_hp": 4,
         "damage_min": 3,
         "damage_max": 3,
         "move_speed": 2.85,
@@ -46550,8 +46550,8 @@
       "region": "Southeast Grove",
       "description": "Indigo-violet mossy hills dotted with giant glowing toadstools, runed standing stones, and drifting will-o'-wisps.",
       "coordinates": {
-        "x": 116.0,
-        "z": -96.0
+        "x": 130.0,
+        "z": -83.0
       },
       "landmarks": [
         {

@@ -44,7 +44,7 @@ class EchoShade(Fiend):
 
     @property
     def max_hp(self) -> int:
-        return 13
+        return 4
 
     @property
     def move_speed(self) -> float:

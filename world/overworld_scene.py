@@ -15,7 +15,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.atmosphere import SkyState
-from world.fog_gate import get_swirling_fog_texture, swirling_fog_uv_offset
+from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from assets.professions.herbalism_visuals import HerbNodeVisual
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
@@ -1833,7 +1833,8 @@ class WorldScene:
             )
             self._astral_vortex_motes.append((mote, mi * (math.pi * 2.0 / 8.0), 1.05 + (mi % 3) * 0.24))
 
-        # Floating gravity-warped obsidian monoliths hovering in an arc around the Astral fog gate!
+        # Floating gravity-warped obsidian monoliths etched with thin white ancient hieroglyphs!
+        glyph_tex = get_monolith_glyph_texture()
         for m_i, (m_ang_deg, m_rad, m_h, m_tilt) in enumerate((
             (-135.0, 5.1, 1.75, 11.0),
             (-72.0, 4.6, 2.15, -9.0),
@@ -1846,13 +1847,13 @@ class WorldScene:
             mz_m = ap_z + math.sin(mrad) * m_rad
             my_base = float(sample_terrain_height(mx_m, mz_m)) + m_h
             m_piv = Entity(parent=self._astral_portal_root, position=(mx_m, my_base, mz_m), rotation=(m_tilt, m_ang_deg, -m_tilt * 0.6))
-            # Fractured dark obsidian shaft + glowing purple/gold astral vein
-            Entity(parent=m_piv, model="cube", scale=(0.64, 1.68, 0.56), color=color.rgb32(34, 28, 48), shader=lit_with_shadows_shader)
+            # Fractured dark obsidian shaft etched with crisp thin white ancient glyphs + glowing purple/gold astral vein
+            Entity(parent=m_piv, model="cube", texture=glyph_tex, scale=(0.64, 1.68, 0.56), color=color.white, shader=unlit_shader, unlit=True)
             Entity(parent=m_piv, model="cube", position=(0.0, 0.88, 0.0), scale=(0.44, 0.42, 0.40), rotation=(0, 35, 0), color=color.rgb32(48, 40, 68), shader=lit_with_shadows_shader)
             Entity(parent=m_piv, model="cube", position=(0.0, -0.82, 0.0), scale=(0.36, 0.34, 0.34), rotation=(0, -25, 0), color=color.rgb32(28, 22, 42), shader=lit_with_shadows_shader)
             vein_rgb = (188, 102, 255) if m_i % 2 == 0 else (250, 206, 78)
-            Entity(parent=m_piv, model="cube", position=(0.0, 0.08, 0.0), scale=(0.68, 0.14, 0.60), color=color.rgb32(*vein_rgb), shader=unlit_shader, unlit=True)
-            Entity(parent=m_piv, model="cube", position=(0.0, -0.34, 0.0), scale=(0.66, 0.08, 0.58), color=color.rgb32(250, 206, 78), shader=unlit_shader, unlit=True)
+            Entity(parent=m_piv, model="cube", position=(0.0, 0.08, 0.0), scale=(0.68, 0.10, 0.60), color=color.rgb32(*vein_rgb), shader=unlit_shader, unlit=True)
+            Entity(parent=m_piv, model="cube", position=(0.0, -0.34, 0.0), scale=(0.66, 0.06, 0.58), color=color.rgb32(250, 206, 78), shader=unlit_shader, unlit=True)
             pebbles: list[tuple[Entity, float, float]] = []
             for p_i in range(2):
                 p_ang = p_i * math.pi + m_i * 0.9
@@ -1867,7 +1868,7 @@ class WorldScene:
                 pebbles.append((peb, p_ang, p_r))
             self._astral_monoliths.append((m_piv, my_base, m_i * 1.25, 16.0 if m_i % 2 == 0 else -14.0, pebbles))
 
-        # Small glowing ground mushroom clusters
+        # Small glowing ground mushroom clusters (inner hollow + sporadic outer ring filling out the biome)
         for k in range(36):
             gx_h = hol_x + float(rng.uniform(-34.0, 34.0))
             gz_h = hol_z + float(rng.uniform(-32.0, 32.0))
@@ -1875,6 +1876,43 @@ class WorldScene:
             cap_rgb = (84, 242, 232) if k % 2 == 0 else (206, 118, 255)
             self._box((gx_h, gy_h + 0.16, gz_h), (0.14, 0.30, 0.14), (218, 214, 206))
             self._box((gx_h, gy_h + 0.34, gz_h), (0.38, 0.16, 0.38), cap_rgb, emissive=True)
+
+        # Sporadic outer giant bioluminescent toadstools filling out the wider Mushroom Hollow perimeter
+        for k in range(24):
+            ang_o = float(rng.uniform(0.0, math.tau))
+            rad_o = float(rng.uniform(28.0, 56.0))
+            mx_o = hol_x + math.cos(ang_o) * rad_o
+            mz_o = hol_z + math.sin(ang_o) * rad_o
+            if math.hypot(mx_o - ap_x, mz_o - ap_z) < 9.5 or math.hypot(mx_o - 130.0, mz_o + 83.0) < 5.5:
+                continue
+            my_o = float(sample_terrain_height(mx_o, mz_o))
+            if my_o < float(sample_water_level(mx_o, mz_o)) + 0.16:
+                continue
+            sc = float(rng.uniform(0.75, 1.75))
+            cap_rgb, spot_rgb = cap_palettes[k % len(cap_palettes)]
+            self._box((mx_o, my_o + 1.15 * sc, mz_o), (0.58 * sc, 2.35 * sc, 0.58 * sc), (222, 216, 206))
+            self._box((mx_o, my_o + 2.35 * sc, mz_o), (2.45 * sc, 0.58 * sc, 2.45 * sc), cap_rgb)
+            self._box((mx_o, my_o + 2.74 * sc, mz_o), (1.75 * sc, 0.38 * sc, 1.75 * sc), cap_rgb)
+            self._box((mx_o + 0.52 * sc, my_o + 2.66 * sc, mz_o + 0.38 * sc), (0.34 * sc, 0.14 * sc, 0.34 * sc), spot_rgb, emissive=True)
+            self._box((mx_o - 0.46 * sc, my_o + 2.66 * sc, mz_o - 0.34 * sc), (0.30 * sc, 0.14 * sc, 0.30 * sc), spot_rgb, emissive=True)
+            self.data.add_collider(mx_o, mz_o, 0.34 * sc)
+
+        # Sporadic outer small glowing ground mushrooms & twin clusters
+        for k in range(48):
+            ang_s = float(rng.uniform(0.0, math.tau))
+            rad_s = float(rng.uniform(24.0, 58.0))
+            gx_o = hol_x + math.cos(ang_s) * rad_s
+            gz_o = hol_z + math.sin(ang_s) * rad_s
+            gy_o = float(sample_terrain_height(gx_o, gz_o))
+            if gy_o < float(sample_water_level(gx_o, gz_o)) + 0.14:
+                continue
+            cap_rgb = ((84, 242, 232), (206, 118, 255), (236, 108, 188))[k % 3]
+            h_m = float(rng.uniform(0.24, 0.44))
+            self._box((gx_o, gy_o + h_m * 0.5, gz_o), (0.14, h_m, 0.14), (218, 214, 206))
+            self._box((gx_o, gy_o + h_m + 0.04, gz_o), (0.40, 0.16, 0.40), cap_rgb, emissive=True)
+            if k % 3 == 0:
+                self._box((gx_o + 0.30, gy_o + 0.12, gz_o + 0.24), (0.10, 0.22, 0.10), (218, 214, 206))
+                self._box((gx_o + 0.30, gy_o + 0.25, gz_o + 0.24), (0.26, 0.12, 0.26), cap_rgb, emissive=True)
 
         # =====================================================================
         # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures, Forge & Ancient Tech Vault)
