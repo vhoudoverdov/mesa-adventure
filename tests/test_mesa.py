@@ -5241,6 +5241,122 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(inv.has_item(target.item.item_id))
         self.assertNotIn(target, ctrl.item_drops)
 
+    def test_character_4_stats_tattooed_affixes_bazaar_charges_and_monster_drops(self):
+        """Verify 4-stat engine, Diablo-style tattooed affixes (Magic 1 / Renowned 3-5 / Sacred 4-7), Vendor Bazaar, right-click charges & sporadic monster drops."""
+        import random as _rnd
+
+        from assets.combat import CombatController
+        from assets.items import ItemRarity, make_inventory_item
+        from assets.items.rolls import roll_rarity_affixes
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import Butterfly, Ogre, Skeleton, Yeti
+        from core.inventory import Inventory, InventoryItem
+        from core.player_effects import PlayerEffectManager
+        from core.stats import BASE_STAT_VALUE, compute_character_stats
+        from ui.merchant_shop_ui import get_merchant_stock
+
+        # 1. Tattooed affix counts by rarity: Common=0, Magic=1, Renowned=3..5, Sacred=4..7
+        common_sw = make_inventory_item("short_sword", rng=_rnd.Random(1))
+        self.assertEqual(len(common_sw.affixes), 0)
+
+        magic_stats_seen: set[tuple[str, int]] = set()
+        for s in range(30):
+            mh = make_inventory_item("vesper_chant_hood", rng=_rnd.Random(200 + s))
+            self.assertEqual(len(mh.affixes), 1)
+            afx = mh.affixes[0]
+            self.assertIn(afx["stat"], ("strength", "dexterity", "magic", "vitality"))
+            self.assertGreaterEqual(afx["value"], 1)
+            self.assertLessEqual(afx["value"], 4)
+            magic_stats_seen.add((afx["stat"], afx["value"]))
+        self.assertGreater(len(magic_stats_seen), 4)
+
+        renowned_charge_seen = False
+        for s in range(40):
+            ri = make_inventory_item("diadem_of_the_seven_litanies", rng=_rnd.Random(300 + s))
+            self.assertGreaterEqual(len(ri.affixes), 3)
+            self.assertLessEqual(len(ri.affixes), 5)
+            if ri.has_usable_spell_charges:
+                renowned_charge_seen = True
+                self.assertIn(ri.spell_id, SPELL_CATALOG)
+                self.assertGreaterEqual(ri.max_charges, 4)
+                before_c = ri.charges
+                self.assertTrue(ri.consume_charge())
+                self.assertEqual(ri.charges, before_c - 1)
+                self.assertIn("Right-Click Spell", ri.stats)
+        self.assertTrue(renowned_charge_seen, "Expected Renowned non-weapon items to occasionally roll right-click spell charges")
+
+        # Sacred rolls 4..7 distinct affixes
+        for s in range(20):
+            sac_afx, _, _, _ = roll_rarity_affixes(ItemRarity.SACRED, category="armor", rng=_rnd.Random(400 + s))
+            self.assertGreaterEqual(len(sac_afx), 4)
+            self.assertLessEqual(len(sac_afx), 7)
+
+        # Tattooed affixes persist cleanly across to_dict/from_dict
+        sample_r = make_inventory_item("aegis_plate_of_the_bastion", rng=_rnd.Random(77))
+        reloaded = InventoryItem.from_dict(sample_r.to_dict())
+        self.assertEqual(reloaded.affixes, sample_r.affixes)
+        self.assertEqual(reloaded.value_copper, sample_r.value_copper)
+
+        # 2. 4-Stat Character System responds to equipped tattooed gear + active buffs/debuffs
+        inv = Inventory()
+        effects = PlayerEffectManager()
+        base_st = compute_character_stats(inv, effects)
+        self.assertEqual(
+            (base_st.strength, base_st.dexterity, base_st.magic, base_st.vitality),
+            (BASE_STAT_VALUE, BASE_STAT_VALUE, BASE_STAT_VALUE, BASE_STAT_VALUE),
+        )
+        self.assertEqual(base_st.max_hp, 20)
+
+        custom_helm = make_inventory_item("vesper_chant_hood", rng=_rnd.Random(10))
+        custom_helm.affixes = [
+            {"stat": "strength", "value": 6, "label": "Increases Strength by 6"},
+            {"stat": "vitality", "value": 5, "label": "Increases Vitality by 5"},
+            {"stat": "magic", "value": 3, "label": "Increases Magic by 3"},
+        ]
+        slot_h = inv.add_item(custom_helm)
+        inv.equip_slot(slot_h)
+        effects.apply_spell(SPELL_CATALOG["apprentice_haste"], caster_name="Test")
+        buffed_st = compute_character_stats(inv, effects)
+        self.assertEqual(buffed_st.strength, 16)
+        self.assertEqual(buffed_st.dexterity, 13)
+        self.assertEqual(buffed_st.magic, 13)
+        self.assertEqual(buffed_st.vitality, 15)
+        self.assertEqual(buffed_st.max_hp, 25)
+        self.assertEqual(buffed_st.melee_damage_bonus, 2)
+        self.assertEqual(buffed_st.spell_damage_bonus, 1)
+        self.assertGreater(buffed_st.move_speed_multiplier, 1.0)
+        self.assertGreater(buffed_st.charge_regen_multiplier, 1.0)
+
+        ctrl = CombatController()
+        ctrl.apply_character_stats(buffed_st)
+        self.assertEqual(ctrl.max_hp, 25)
+        self.assertEqual(ctrl.hp, 25)
+
+        # 3. Vendor Bazaar rolls fresh instances each time a shop window opens
+        seen_hood_affixes = set()
+        for _ in range(12):
+            stock = get_merchant_stock("faire_armor")
+            hood = next(it for it in stock if it.item_id == "vesper_chant_hood")
+            seen_hood_affixes.add((hood.affixes[0]["stat"], hood.affixes[0]["value"]))
+        self.assertGreater(len(seen_hood_affixes), 1)
+
+        # 4. Sporadic monster item drops (critters never drop, standard monsters sporadic, apex bosses always drop)
+        drop_ctrl = CombatController()
+        bfly = Butterfly("bf_drop", 0.0, 0.0, seed=1)
+        self.assertEqual(drop_ctrl.spawn_monster_item_drop(bfly, rng=_rnd.Random(1), force_drop=True), [])
+
+        skel_drops = 0
+        for s in range(100):
+            sk = Skeleton(f"sk_d_{s}", 0.0, 0.0, seed=s)
+            skel_drops += len(drop_ctrl.spawn_monster_item_drop(sk, rng=_rnd.Random(600 + s)))
+        self.assertGreaterEqual(skel_drops, 3)
+        self.assertLessEqual(skel_drops, 25)
+
+        yeti = Yeti("yeti_drop", 2.0, 2.0, seed=5)
+        y_drops = drop_ctrl.spawn_monster_item_drop(yeti, rng=_rnd.Random(42))
+        self.assertEqual(len(y_drops), 1)
+        self.assertFalse(y_drops[0].picked_up)
+
 
 if __name__ == "__main__":
     unittest.main()

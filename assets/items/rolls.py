@@ -101,3 +101,150 @@ def roll_stat_specs(
         q_sum += 1.0 if hi == lo else (val - lo) / float(hi - lo)
         extra_c += (val - lo) * int(sp.unit_copper)
     return out, q_sum / float(len(specs)), extra_c
+
+
+# ---------------------------------------------------------------------------
+# Diablo II-Style Doubly-Random Tattooed Affixes & Non-Weapon Spell Charges
+# ---------------------------------------------------------------------------
+
+# Primary 4-stat affix pool (every Magic item rolls 1 from here; Renowned/Sacred roll 3-5 / 4-7)
+_CORE_STAT_POOL: tuple[tuple[str, str], ...] = (
+    ("strength", "Strength"),
+    ("dexterity", "Dexterity"),
+    ("magic", "Magic"),
+    ("vitality", "Vitality"),
+)
+
+# Extra secondary affix pool available to Renowned (3-5) and Sacred (4-7) items so all affixes stay distinct
+_EXTRA_AFFIX_POOL: tuple[tuple[str, str, int, int, str, int], ...] = (
+    ("fire_ward", "Fire Ward", 1, 3, "Increases Fire Ward by {v}", 14),
+    ("water_ward", "Water Ward", 1, 3, "Increases Water Ward by {v}", 14),
+    ("shadow_ward", "Shadow Ward", 1, 3, "Increases Shadow Ward by {v}", 14),
+    ("coin_find", "Coin Find", 5, 15, "Increases Coin Find by {v}%", 6),
+    ("charge_refresh", "Charge Refresh", 6, 18, "Speeds Charge Refresh by {v}%", 7),
+)
+
+# Beneficial spells from SPELL_CATALOG that rare non-weapon items (armor/trinkets) can carry as right-click charges
+NON_WEAPON_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
+    SpellPoolEntry("apprentice_heal", 10.0, 24),
+    SpellPoolEntry("apprentice_bless", 9.0, 26),
+    SpellPoolEntry("apprentice_regen", 8.0, 28),
+    SpellPoolEntry("apprentice_haste", 7.0, 30),
+    SpellPoolEntry("adept_ward_fire", 5.0, 42),
+    SpellPoolEntry("adept_ward_water", 5.0, 42),
+    SpellPoolEntry("adept_ward_shadow", 5.0, 46),
+    SpellPoolEntry("adept_fervor", 4.0, 48),
+    SpellPoolEntry("archmage_ward_fire", 1.2, 88),
+    SpellPoolEntry("archmage_ward_water", 1.2, 88),
+    SpellPoolEntry("archmage_ward_shadow", 1.2, 95),
+)
+
+
+def roll_rarity_affixes(
+    rarity: ItemRarity,
+    category: str = "",
+    rng: random.Random | None = None,
+    *,
+    allow_non_weapon_charges: bool = True,
+) -> tuple[list[dict[str, object]], float, int, tuple[str, int, int] | None]:
+    """Roll Diablo II-style doubly-random tattooed affixes based on `rarity`.
+
+    - COMMON: 0 affixes.
+    - MAGIC: exactly 1 random core stat affix (`Strength`/`Dexterity`/`Magic`/`Vitality`, +1..+4).
+    - RENOWNED: 3-5 distinct random affixes (+2..+6 core stats & wards), plus rare chance of non-weapon spell charges.
+    - SACRED: 4-7 distinct random affixes (+3..+8 core stats & wards), plus high chance of non-weapon spell charges.
+
+    Returns `(affixes, avg_quality_01, extra_copper, optional_charge_tuple)` where
+    `optional_charge_tuple` is `(spell_id, max_charges, value_bonus)` or `None`.
+    """
+    if rarity == ItemRarity.COMMON:
+        return [], 0.5, 0, None
+
+    r = rng or random
+    affixes: list[dict[str, object]] = []
+    q_terms: list[float] = []
+    extra_c = 0
+
+    if rarity == ItemRarity.MAGIC:
+        stat_k, stat_lbl = r.choice(_CORE_STAT_POOL)
+        lo, hi = 1, 4
+        val = r.randint(lo, hi)
+        affixes.append({"stat": stat_k, "value": val, "label": f"Increases {stat_lbl} by {val}"})
+        q_terms.append((val - lo) / float(hi - lo))
+        extra_c += val * 10
+        return affixes, q_terms[0], extra_c, None
+
+    if rarity == ItemRarity.RENOWNED:
+        target_n = r.randint(3, 5)
+        core_lo, core_hi = 2, 6
+        charge_prob = 0.35
+        chg_lo, chg_hi = 4, 8
+    else:
+        # SACRED
+        target_n = r.randint(4, 7)
+        core_lo, core_hi = 3, 8
+        charge_prob = 0.65
+        chg_lo, chg_hi = 6, 12
+
+    # Build combined candidate pool (4 core stats + 5 secondary affixes = 9 distinct candidates)
+    candidates: list[tuple[str, str, int, int, str, int]] = [
+        (sk, sl, core_lo, core_hi, f"Increases {sl} by {{v}}", 14) for sk, sl in _CORE_STAT_POOL
+    ] + list(_EXTRA_AFFIX_POOL)
+    r.shuffle(candidates)
+    # Guarantee at least 2 core character stats on Renowned/Sacred items so they always shape the 4-stat build
+    core_cands = [c for c in candidates if c[0] in ("strength", "dexterity", "magic", "vitality")]
+    extra_cands = [c for c in candidates if c[0] not in ("strength", "dexterity", "magic", "vitality")]
+    chosen = core_cands[:2] + (core_cands[2:] + extra_cands)[: max(0, target_n - 2)]
+    chosen = chosen[:target_n]
+
+    for sk, _sl, lo, hi, fmt, unit_c in chosen:
+        val = r.randint(lo, hi)
+        affixes.append({"stat": sk, "value": val, "label": fmt.format(v=val)})
+        q_terms.append(1.0 if hi <= lo else (val - lo) / float(hi - lo))
+        extra_c += (val - lo) * unit_c
+
+    charge_grant: tuple[str, int, int] | None = None
+    cat_l = (category or "").strip().lower()
+    if allow_non_weapon_charges and cat_l in ("armor", "trinket") and r.random() < charge_prob:
+        picked = pick_weighted_spell(NON_WEAPON_CHARGE_SPELL_POOL, rng=r)
+        max_c = r.randint(chg_lo, chg_hi)
+        charge_grant = (picked.spell_id, max_c, int(picked.value_bonus_copper) + max_c * 4)
+
+    avg_q = sum(q_terms) / float(max(1, len(q_terms)))
+    return affixes, avg_q, extra_c, charge_grant
+
+
+def apply_tattooed_affixes(
+    inv_item,
+    rarity: ItemRarity,
+    rng: random.Random | None = None,
+    *,
+    allow_non_weapon_charges: bool = True,
+) -> None:
+    """Roll and permanently tattoo Diablo-style affixes (and optional non-weapon spell charges) onto `inv_item`."""
+    if rarity == ItemRarity.COMMON:
+        return
+    affixes, afx_q, afx_extra, chg_grant = roll_rarity_affixes(
+        rarity,
+        category=getattr(inv_item, "category", ""),
+        rng=rng,
+        allow_non_weapon_charges=allow_non_weapon_charges,
+    )
+    if affixes:
+        inv_item.affixes = affixes
+    if chg_grant is not None and not getattr(inv_item, "spell_id", ""):
+        sp_id, max_c, chg_bonus = chg_grant
+        inv_item.spell_id = sp_id
+        inv_item.max_charges = max_c
+        inv_item.charges = max_c
+        inv_item.sync_charge_stat()
+        afx_extra += chg_bonus
+    prev_q = float(getattr(inv_item, "roll_quality", -1.0))
+    combined_q = afx_q if prev_q < 0.0 else 0.5 * (prev_q + afx_q)
+    inv_item.roll_quality = combined_q
+    inv_item.value_copper = compute_rolled_value_copper(
+        max(1, int(inv_item.value_copper)),
+        rarity,
+        combined_q,
+        extra_copper=afx_extra,
+    )

@@ -86,12 +86,25 @@ class InventoryItem:
     rolled_min_damage: int = 0
     rolled_max_damage: int = 0
     roll_quality: float = -1.0
+    affixes: list[dict[str, Any]] = field(default_factory=list)
     stats: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def has_usable_spell_charges(self) -> bool:
+        """True if this non-weapon item (armor/trinket) carries castable spell charges invoked via right-click."""
+        return (self.category or "").strip().lower() != "weapon" and bool(self.spell_id) and self.max_charges > 0
 
     def sync_charge_stat(self) -> None:
         """Keep the human-readable `Charges` tooltip stat synchronized with live charge counts."""
         if self.max_charges > 0:
-            self.stats["Charges"] = f"{self.charges} / {self.max_charges}"
+            if self.has_usable_spell_charges:
+                from assets.magic import SPELL_CATALOG
+
+                sp = SPELL_CATALOG.get(self.spell_id)
+                sp_name = sp.name if sp is not None else self.spell_id
+                self.stats["Right-Click Spell"] = f"{sp_name} ({self.charges}/{self.max_charges})"
+            else:
+                self.stats["Charges"] = f"{self.charges} / {self.max_charges}"
 
     def consume_charge(self) -> bool:
         """Consume 1 spell charge if available and update tooltip stats."""
@@ -152,6 +165,8 @@ class InventoryItem:
             d["rolled_max_damage"] = int(self.rolled_max_damage)
         if self.roll_quality >= 0.0:
             d["roll_quality"] = round(float(self.roll_quality), 3)
+        if self.affixes:
+            d["affixes"] = [dict(a) for a in self.affixes]
         if self.stats:
             d["stats"] = dict(self.stats)
         return d
@@ -160,6 +175,8 @@ class InventoryItem:
     def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
         raw_stats = data.get("stats", {})
         stats = {str(k): str(v) for k, v in raw_stats.items()} if isinstance(raw_stats, dict) else {}
+        raw_affixes = data.get("affixes", [])
+        affixes = [dict(a) for a in raw_affixes if isinstance(a, dict)] if isinstance(raw_affixes, list) else []
         max_c = max(0, int(data.get("max_charges", 0)))
         cur_c = max(0, min(max_c, int(data.get("charges", max_c)))) if max_c > 0 else 0
         item = cls(
@@ -180,6 +197,7 @@ class InventoryItem:
             rolled_min_damage=max(0, int(data.get("rolled_min_damage", 0))),
             rolled_max_damage=max(0, int(data.get("rolled_max_damage", 0))),
             roll_quality=float(data.get("roll_quality", -1.0)),
+            affixes=affixes,
             stats=stats,
         )
         if max_c > 0:

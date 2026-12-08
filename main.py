@@ -40,6 +40,7 @@ from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
 from core.interactions import resolve_contextual_interaction
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
+from core.stats import CharacterStats, compute_character_stats
 from core.zone_manager import ZoneRegistry, ZoneSpec
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
 from assets.professions.mining_visuals import MiningVisuals
@@ -234,6 +235,7 @@ class MesaUrsinaApp:
             on_changed=self.persist,
             on_equip=self._on_inventory_equip,
             on_consume=self._on_inventory_consume,
+            on_use_charge=self._on_inventory_use_charge,
             on_drop_outside=self._on_inventory_drop_outside,
             on_double_click_override=self._on_inventory_double_click_override,
         )
@@ -248,6 +250,7 @@ class MesaUrsinaApp:
         self.player_effects = PlayerEffectManager()
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
+        self._sync_character_stats()
         self.cleric_dialog_ui = ClericDialogUI(
             on_bless=self._cast_cleric_blessing,
             on_talk=self._talk_to_cleric,
@@ -785,6 +788,7 @@ class MesaUrsinaApp:
         self.combat.respawn(self.active_monsters)
         self.combat_vis.clear_projectiles()
         self.player_effects.dispel_all()
+        self._sync_character_stats()
         if self.current_zone == "tomb":
             self._transition_tomb_room(0, entry_dir="S")
         else:
@@ -891,6 +895,7 @@ class MesaUrsinaApp:
         if not spell.can_cast_on(cleric.faction, "player"):
             return
         self.player_effects.apply_spell(spell, caster_name=cleric.name)
+        self._sync_character_stats()
         line = "May clear skies guide your steps — Apprentice's Bless be upon you!"
         cleric.chat_text = line
         cleric.chat_until = self.elapsed + 5.5
@@ -919,6 +924,46 @@ class MesaUrsinaApp:
         eq_legs = self.profile.inventory.get_equipped("armor", "legs")
         if getattr(self, "player", None) is not None:
             self.player.set_equipped_armor(eq_chest, head_item=eq_head, legs_item=eq_legs)
+        self._sync_character_stats()
+
+    def _sync_character_stats(self) -> None:
+        """Recompute live 4-stat character state (STR/DEX/MAG/VIT) from equipped gear + active buffs/debuffs."""
+        effects = getattr(self, "player_effects", None)
+        self.player_stats = compute_character_stats(self.profile.inventory, effects)
+        self.combat.apply_character_stats(self.player_stats)
+        if getattr(self, "inventory_ui", None) is not None:
+            self.inventory_ui.refresh_stats(self.player_stats)
+
+    def _on_inventory_use_charge(self, slot_idx: int) -> None:
+        """Invoke 1 spell charge on a right-clicked non-weapon item (armor or trinket)."""
+        from assets.magic import SPELL_CATALOG
+
+        item = self.profile.inventory.get_slot(slot_idx)
+        if item is None or not getattr(item, "has_usable_spell_charges", False):
+            return
+        if item.charges <= 0:
+            self.set_toast(f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.", 3.0)
+            return
+        spell = SPELL_CATALOG.get(item.spell_id)
+        if spell is None:
+            self.set_toast(f"Unknown spell on {item.name}.", 2.4)
+            return
+        if not item.consume_charge():
+            return
+        if spell.effect_type == "healing":
+            heal_amt = spell.roll_healing() if hasattr(spell, "roll_healing") else max(1, int(getattr(spell, "healing_max", 6)))
+            before = self.combat.hp
+            self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
+            gained = self.combat.hp - before
+            msg = f"Invoked {spell.name} from {item.name} (+{gained} HP, {item.charges}/{item.max_charges} left)!"
+        else:
+            self.player_effects.apply_spell(spell, caster_name=item.name)
+            self._sync_character_stats()
+            msg = f"Invoked {spell.name} from {item.name} ({item.charges}/{item.max_charges} left)!"
+        self.inventory_ui.refresh()
+        self.persist()
+        self.mmo.push_combat(msg, rgb=(152, 226, 255))
+        self.set_toast(msg, 3.0)
 
     def _on_inventory_equip(self, _slot_idx: int, msg: str) -> None:
         self._sync_equipped_gear()
@@ -1104,6 +1149,7 @@ class MesaUrsinaApp:
             aura_style="rising_rings",
             caster_name="Forestman",
         )
+        self._sync_character_stats()
         self.profile.emergence.record_event("A traveler paid the Toll of the Greenwood to Forestmen scouts in Dark Forest")
         self.mmo.push_dialogue(
             "Forestman Scout",
@@ -2072,6 +2118,7 @@ class MesaUrsinaApp:
             handled_buff, cancelled_buff = self.buff_bar_ui.handle_right_click(self.player_effects)
             if handled_buff:
                 if cancelled_buff is not None:
+                    self._sync_character_stats()
                     self.player_aura_vis.update(
                         self.player_effects,
                         self.player.x,
@@ -2357,7 +2404,7 @@ class MesaUrsinaApp:
                 cam_yaw_deg=self.cam_rig.yaw_deg,
                 sprint=sprint,
                 jump=False,
-                speed_multiplier=self.player_effects.total_speed_multiplier(),
+                speed_multiplier=self.player_effects.total_speed_multiplier() * getattr(self, "player_stats", CharacterStats()).move_speed_multiplier,
             )
             self.cam_rig.update(dt, self.player, self.active_world, allow_input=True)
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
@@ -2448,7 +2495,8 @@ class MesaUrsinaApp:
             )
             self._check_landmarks()
 
-        refreshed_staves = self.profile.inventory.tick_staff_charges(dt)
+        charge_dt = dt * getattr(self, "player_stats", CharacterStats()).charge_regen_multiplier
+        refreshed_staves = self.profile.inventory.tick_staff_charges(charge_dt)
         if refreshed_staves and self.inventory_ui.is_open:
             self.inventory_ui.refresh()
         self.profile.emergence.tick_npc_needs(dt, self.time_of_day)
@@ -2604,6 +2652,8 @@ class MesaUrsinaApp:
 
         # Tick active player spell effects (Bless, Regen, etc.), orbiting aura FX, & bottom-of-screen Buff Bar HUD
         regen_hp, expired_spells = self.player_effects.tick(dt)
+        if expired_spells:
+            self._sync_character_stats()
         if regen_hp > 0 and self.combat.hp > 0:
             self.combat.hp = min(self.combat.max_hp, self.combat.hp + regen_hp)
         for exp_name in expired_spells:
