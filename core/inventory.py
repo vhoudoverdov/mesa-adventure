@@ -416,6 +416,20 @@ class Inventory:
                         return item
         return None
 
+    def get_equipped_for_item(self, item: InventoryItem | None) -> InventoryItem | None:
+        """Return the currently equipped item sharing `item`'s equipment slot, or None if
+        `item` is already equipped, not equippable, or no item is equipped in that slot."""
+        if item is None or getattr(item, "equipped", False):
+            return None
+        key = equip_slot_key(item)
+        if key is None:
+            return None
+        for bag in self.bags:
+            for eq in bag.slots:
+                if eq is not None and eq.equipped and eq is not item and equip_slot_key(eq) == key:
+                    return eq
+        return None
+
     def equip_slot(self, slot_idx: int) -> tuple[bool, str]:
         """Equip (or toggle unequip) the item at `slot_idx`, replacing any currently equipped item in that slot."""
         item = self.get_slot(slot_idx)

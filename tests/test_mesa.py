@@ -5689,6 +5689,55 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(any(e.kind == "entropic_dissipate" for e in evs3))
         self.assertEqual(len(combat.projectiles), 0)
 
+    def test_inventory_get_equipped_for_item_ctrl_compare(self) -> None:
+        from core.inventory import Inventory, InventoryItem
+
+        inv = Inventory()
+        # Equip a pair of pants (armor:legs) and a weapon
+        eq_pants = InventoryItem(
+            item_id="leather_greaves",
+            name="Leather Greaves",
+            category="armor",
+            subtype="legs",
+            stats={"Defense": "+2", "Slot": "Legs"},
+            equipped=True,
+        )
+        inv.add_item(eq_pants)
+
+        # Unequipped prospective pants (e.g. from backpack or merchant stock) match equipped pants
+        shop_pants = InventoryItem(
+            item_id="iron_greaves",
+            name="Iron Greaves",
+            category="armor",
+            subtype="legs",
+            stats={"Defense": "+4", "Slot": "Legs"},
+            equipped=False,
+        )
+        self.assertIs(inv.get_equipped_for_item(shop_pants), eq_pants)
+
+        # Already-equipped item returns None (no redundant self-comparison)
+        self.assertIsNone(inv.get_equipped_for_item(eq_pants))
+
+        # Different armor slot (head) with nothing equipped returns None
+        shop_helm = InventoryItem(
+            item_id="iron_helm",
+            name="Iron Helm",
+            category="armor",
+            subtype="helm",
+            stats={"Defense": "+3", "Slot": "Head"},
+            equipped=False,
+        )
+        self.assertIsNone(inv.get_equipped_for_item(shop_helm))
+
+        # Non-equippable consumable returns None
+        potion = InventoryItem(
+            item_id="health_potion",
+            name="Health Potion",
+            category="consumable",
+            subtype="potion",
+        )
+        self.assertIsNone(inv.get_equipped_for_item(potion))
+
 
 if __name__ == "__main__":
     unittest.main()
