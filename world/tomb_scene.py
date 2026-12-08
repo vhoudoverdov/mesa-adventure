@@ -14,7 +14,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
-from world.fog_gate import get_swirling_fog_texture, swirling_fog_uv_offset
+from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
 
@@ -433,11 +433,23 @@ class TombScene:
                 self._box(lit_b, (px, cy * 0.42, pz), (1.10, 0.24, 1.10), (168, 142, 92))
                 self._box(lit_b, (px, cy - 0.45, pz), (1.48, 0.56, 1.48), timber_dark)
             elif is_astral:
-                # Metallic starship structural column with vertical glowing cyan light strip
-                self._box(lit_b, (px, 0.34, pz), (1.52, 0.68, 1.52), (56, 66, 82))
-                self._box(lit_b, (px, cy * 0.50, pz), (0.96, cy - 1.25, 0.96), (96, 108, 128))
-                self._box(unlit_b, (px, cy * 0.50, pz), (1.02, cy - 1.85, 0.14), (72, 232, 255), emissive=True)
-                self._box(lit_b, (px, cy - 0.45, pz), (1.52, 0.58, 1.52), (56, 66, 82))
+                # Standing black-obsidian architectural column etched with thin white ancient hieroglyphs
+                self._box(lit_b, (px, 0.34, pz), (1.54, 0.68, 1.54), (24, 20, 36))
+                Entity(
+                    parent=self._room_root,
+                    model="cube",
+                    texture=get_monolith_glyph_texture(),
+                    texture_scale=(1.0, 2.4),
+                    position=(px, cy * 0.50, pz),
+                    scale=(1.02, cy - 1.22, 1.02),
+                    color=color.white,
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+                vein_c = (188, 102, 255) if idx % 2 == 0 else (250, 206, 78)
+                self._box(unlit_b, (px, cy * 0.34, pz), (1.08, 0.14, 1.08), vein_c, emissive=True)
+                self._box(unlit_b, (px, cy * 0.66, pz), (1.08, 0.10, 1.08), (250, 206, 78), emissive=True)
+                self._box(lit_b, (px, cy - 0.45, pz), (1.54, 0.58, 1.54), (24, 20, 36))
             else:
                 self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), sand_dark)
                 self._box(lit_b, (px, 0.78, pz), (1.38, 0.24, 1.38), sand_trim)
