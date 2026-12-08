@@ -586,10 +586,12 @@ class InventoryUI:
         lines: list[str] = []
         for k, v in show_item.stats.items():
             lines.append(f"{k}: {v}")
+        from assets.items.rolls import format_affix_label
+
         for afx in getattr(show_item, "affixes", ()) or ():
-            lbl = afx.get("label") if isinstance(afx, dict) else None
+            lbl = format_affix_label(afx)
             if lbl:
-                lines.append(f"+ {lbl}")
+                lines.append(lbl)
         if show_item.quantity > 1:
             lines.append(f"Quantity: {show_item.quantity}")
         if getattr(show_item, "value_copper", 0) > 0:
@@ -642,18 +644,30 @@ class InventoryUI:
             self._tip_root.enabled = True
 
     def _refresh_highlights(self) -> None:
+        from assets.items import ItemRarity, parse_item_rarity
+
         for idx in range(self._COLS * self._ROWS):
             is_sel = idx == self.selected_slot or (self._drag_started and idx == self._drag_src)
             is_hov = idx == self._hovered_slot
-            has_item = self.inventory.get_slot(idx) is not None
+            slot_item = self.inventory.get_slot(idx)
+            has_item = slot_item is not None
+            rar = parse_item_rarity(getattr(slot_item, "rarity", "common")) if has_item else ItemRarity.COMMON
+            has_rar_outline = has_item and rar > ItemRarity.COMMON
             if is_sel:
                 self._slot_borders[idx].color = color.rgba32(252, 206, 76, 255)
                 self._slot_bgs[idx].color = color.rgba32(52, 46, 30, 245)
             elif is_hov:
-                self._slot_borders[idx].color = color.rgba32(142, 212, 248, 240)
-                self._slot_bgs[idx].color = color.rgba32(38, 46, 62, 245)
+                if has_rar_outline:
+                    self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 255)
+                    self._slot_bgs[idx].color = color.rgba32(42, 48, 66, 245)
+                else:
+                    self._slot_borders[idx].color = color.rgba32(142, 212, 248, 240)
+                    self._slot_bgs[idx].color = color.rgba32(38, 46, 62, 245)
             elif has_item:
-                self._slot_borders[idx].color = color.rgba32(96, 108, 134, 232)
+                if has_rar_outline:
+                    self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 238)
+                else:
+                    self._slot_borders[idx].color = color.rgba32(96, 108, 134, 232)
                 self._slot_bgs[idx].color = color.rgba32(32, 38, 52, 242)
             else:
                 self._slot_borders[idx].color = color.rgba32(54, 60, 76, 205)

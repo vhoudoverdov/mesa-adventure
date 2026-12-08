@@ -731,6 +731,7 @@ class _GroundItemCalloutOverlay:
             return
 
         from assets.items import parse_item_rarity
+        from assets.items.rolls import format_affix_label
         from core.currency import format_copper
 
         item = drop.item
@@ -739,9 +740,9 @@ class _GroundItemCalloutOverlay:
         for k, v in (getattr(item, "stats", None) or {}).items():
             lines.append(f"{k}: {v}")
         for afx in getattr(item, "affixes", ()) or ():
-            lbl = afx.get("label") if isinstance(afx, dict) else None
+            lbl = format_affix_label(afx)
             if lbl:
-                lines.append(f"+ {lbl}")
+                lines.append(lbl)
         if getattr(item, "value_copper", 0) > 0:
             lines.append(f"Value: {format_copper(item.value_copper)}")
         desc = getattr(item, "description", "") or ""

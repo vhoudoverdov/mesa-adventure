@@ -5416,6 +5416,16 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("apprentice_haste", haste_fx.active)
         self.assertEqual(haste_staff_item.charges, 7)
 
+        # 7. Concise affix label formatting ("+4 Magic", "+2 Dexterity", "+12% Charge Refresh") including legacy normalization
+        from assets.items.rolls import format_affix_label
+
+        self.assertEqual(format_affix_label({"stat": "magic", "value": 4, "label": "Increases Magic by 4"}), "+4 Magic")
+        self.assertEqual(format_affix_label({"stat": "dexterity", "value": 2, "label": "+2 Dexterity"}), "+2 Dexterity")
+        self.assertEqual(format_affix_label({"stat": "charge_refresh", "value": 12, "label": "Speeds Charge Refresh by 12%"}), "+12% Charge Refresh")
+        fresh_magic = make_inventory_item("vesper_chant_hood", rng=_rnd.Random(99))
+        self.assertTrue(fresh_magic.affixes[0]["label"].startswith("+"))
+        self.assertNotIn("Increases", fresh_magic.affixes[0]["label"])
+
 
 if __name__ == "__main__":
     unittest.main()
