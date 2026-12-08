@@ -86,7 +86,7 @@ class Ogre(Humanoid):
 
     @property
     def attack_range(self) -> float:
-        return 3.35
+        return 2.65
 
     @property
     def attack_damage(self) -> int:
@@ -98,7 +98,7 @@ class Ogre(Humanoid):
 
     @property
     def collision_radius(self) -> float:
-        return 0.92
+        return 0.62
 
     def update_ai(
         self,

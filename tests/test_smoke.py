@@ -35,12 +35,30 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertEqual(game.current_zone, "overworld")
 
             # 2. Open and close Armor, Trinket, Apothecary, Magic Weapons & Weapon Vendor shops cleanly
+            #    and verify Ctrl-Compare tooltip displays equipped counterpart in MerchantShopUI & InventoryUI
+            from ursina import held_keys
+
             for npc_id in ("merchant_toren", "merchant_vespera", "merchant_mireille", "merchant_orin", "merchant_garrick"):
                 npc = next(n for n in game.world_data.overworld_npcs if n.npc_id == npc_id)
                 game._active_merchant = npc
                 game._open_active_merchant_shop()
                 self.assertTrue(game.merchant_shop_ui.is_open)
                 self.assertTrue(game.inventory_ui.is_open)
+                if npc_id == "merchant_garrick" and game.merchant_shop_ui.stock:
+                    # Hover a weapon for sale while holding Ctrl -> companion comparison card appears!
+                    game.merchant_shop_ui._hovered_slot = 0
+                    game.merchant_shop_ui._hover_timer_slot = 0
+                    game.merchant_shop_ui._hover_timer = 1.5
+                    held_keys["control"] = 1
+                    try:
+                        game.merchant_shop_ui._update_hover_tooltip(0.05)
+                        self.assertTrue(game.merchant_shop_ui._tip_root.enabled)
+                        if game.profile.inventory.get_equipped_for_item(game.merchant_shop_ui.stock[0]) is not None:
+                            self.assertTrue(game.merchant_shop_ui._cmp_root.enabled)
+                    finally:
+                        held_keys["control"] = 0
+                        game.merchant_shop_ui._update_hover_tooltip(0.05)
+                        self.assertFalse(game.merchant_shop_ui._cmp_root.enabled)
                 game.update()
                 game.merchant_shop_ui.close()
                 self.assertFalse(game.merchant_shop_ui.is_open)

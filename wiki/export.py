@@ -1272,10 +1272,10 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
         if base_monster is not None and base_monster.get("model"):
             model_tree = copy.deepcopy(base_monster["model"])
-            is_tall = showcase_id in ("ogre_mage", "ogre")
-            cast_y = 2.05 if is_tall else 1.28
-            cast_x = 0.68 if is_tall else 0.36
-            cast_z = 1.10 if is_tall else 0.68
+            is_tall = False
+            cast_y = 1.48 if showcase_id in ("ogre_mage", "ogre") else 1.28
+            cast_x = 0.44 if showcase_id in ("ogre_mage", "ogre") else 0.36
+            cast_z = 0.78 if showcase_id in ("ogre_mage", "ogre") else 0.68
             part_count = int(base_monster.get("part_count", 0))
             if is_target_showcase and "enrage" in sp.id.lower():
                 # Tint target monster with the enraged crimson glow (matching OgreVisual enraged state!)

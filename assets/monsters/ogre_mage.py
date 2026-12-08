@@ -16,7 +16,7 @@ class OgreMage(Humanoid):
     native_biomes: tuple[str, ...] = ("badlands",)
     can_cast_magic: bool = True
     has_melee_fallback_weapon: bool = True
-    melee_fallback_range: float = 2.65
+    melee_fallback_range: float = 2.25
     melee_fallback_damage: int = 4
     melee_fallback_cooldown: float = 1.45
     BUFF_RANGE: float = 16.0
@@ -100,7 +100,7 @@ class OgreMage(Humanoid):
 
     @property
     def collision_radius(self) -> float:
-        return 0.88
+        return 0.60
 
     def try_cast_ally_buff(self, dt: float, monsters: list[Monster]) -> list[Ogre]:
         """Cast Strength Buff on nearby non-mage Ogres when combat is active, making them Enraged."""

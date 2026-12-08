@@ -3552,14 +3552,14 @@ class OrcVisual:
 
 
 class OgreVisual:
-    """Towering beige-skinned Humanoid Ogre (~2x Orc height) with half-closed big white eyes,
-    forged armor, a crimson mohawk, Huge Club, and fiery Enraged visual effects.
+    """Stocky beige-skinned Humanoid Ogre (scaled to ~2.2u — larger than the player without towering
+    like a giant) with half-closed big white eyes, forged armor, a crimson mohawk, Huge Club, and Enraged FX.
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
-        self.body_pivot = Entity(parent=self.root)
+        self.body_pivot = Entity(parent=self.root, scale=0.55)
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
 
         skin = (212, 184, 148)
@@ -3681,7 +3681,7 @@ class OgreVisual:
         self.shadow = Entity(
             parent=world_root,
             model="cube",
-            scale=(2.05, 0.03, 2.05),
+            scale=(1.18, 0.03, 1.18),
             color=color.rgba32(12, 14, 22, 125),
             shader=unlit_shader,
             unlit=True,
@@ -3744,7 +3744,7 @@ class OgreVisual:
         if not m.alive:
             p = min(1.0, m.death_timer / 0.85)
             self.body_pivot.rotation_x = p * 88.0
-            self.body_pivot.y = -0.62 * p
+            self.body_pivot.y = -0.34 * p
             for spk in self._rage_sparks:
                 _set_enabled(spk, False)
             _set_enabled(self.hp_bg, False)
@@ -3757,7 +3757,7 @@ class OgreVisual:
         stride_freq = 9.5 if enraged else 6.4
         stride = math.sin(time_s * stride_freq + self._phase) * min(1.0, speed / 2.2)
         self.body_pivot.rotation_x = 4.0 if enraged else 0.0
-        self.body_pivot.y = abs(stride) * 0.09
+        self.body_pivot.y = abs(stride) * 0.05
         self.leg_l.rotation_x = stride * 28.0
         self.leg_r.rotation_x = -stride * 28.0
         self.arm_l.rotation_x = -stride * 24.0
@@ -3799,7 +3799,7 @@ class OgreVisual:
                 spk.scale = (base_s * pulse, base_s * pulse, base_s * pulse)
 
         ui_near = show_ui and d2 <= (32.0 * 32.0)
-        proj = _world_to_ui(Vec3(m.x, m.y + 4.35, m.z)) if ui_near else None
+        proj = _world_to_ui(Vec3(m.x, m.y + 2.50, m.z)) if ui_near else None
         if proj is not None:
             ux, uy = proj
             _set_enabled(self.hp_bg, True)
@@ -3823,14 +3823,14 @@ class OgreVisual:
 
 
 class OgreMageVisual:
-    """Towering bald beige-skinned Ogre Mage (~2x Orc height) with big half-closed white eyes,
-    a dramatic crimson cape, shamanic sash, and a glowing rune staff.
+    """Stocky bald beige-skinned Ogre Mage (scaled to ~2.2u — larger than the player without towering
+    like a giant) with big half-closed white eyes, crimson cape, shamanic sash, and glowing rune staff.
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
-        self.body_pivot = Entity(parent=self.root)
+        self.body_pivot = Entity(parent=self.root, scale=0.55)
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
 
         skin = (212, 184, 148)
@@ -3945,7 +3945,7 @@ class OgreMageVisual:
         self.shadow = Entity(
             parent=world_root,
             model="cube",
-            scale=(1.98, 0.03, 1.98),
+            scale=(1.14, 0.03, 1.14),
             color=color.rgba32(12, 14, 22, 120),
             shader=unlit_shader,
             unlit=True,
@@ -4008,7 +4008,7 @@ class OgreMageVisual:
         if not m.alive:
             p = min(1.0, m.death_timer / 0.85)
             self.body_pivot.rotation_x = p * 88.0
-            self.body_pivot.y = -0.60 * p
+            self.body_pivot.y = -0.34 * p
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
             _set_enabled(self.label_text, False)
@@ -4017,7 +4017,7 @@ class OgreMageVisual:
         speed = math.hypot(m.vx, m.vz)
         stride = math.sin(time_s * 6.0 + self._phase) * min(1.0, speed / 2.2)
         self.body_pivot.rotation_x = 0.0
-        self.body_pivot.y = abs(stride) * 0.07
+        self.body_pivot.y = abs(stride) * 0.04
         self.leg_l.rotation_x = stride * 26.0
         self.leg_r.rotation_x = -stride * 26.0
         self.arm_l.rotation_x = -stride * 22.0
@@ -4041,7 +4041,7 @@ class OgreMageVisual:
                 ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
 
         ui_near = show_ui and d2 <= (32.0 * 32.0)
-        proj = _world_to_ui(Vec3(m.x, m.y + 4.25, m.z)) if ui_near else None
+        proj = _world_to_ui(Vec3(m.x, m.y + 2.45, m.z)) if ui_near else None
         if proj is not None:
             ux, uy = proj
             _set_enabled(self.hp_bg, True)

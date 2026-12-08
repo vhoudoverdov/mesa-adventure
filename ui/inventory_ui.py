@@ -4,11 +4,59 @@ from __future__ import annotations
 import time
 from typing import Callable
 
-from ursina import Entity, Text, camera, color, destroy, mouse, window
+from ursina import Entity, Text, camera, color, destroy, held_keys, mouse, window
 
 from core.currency import Currency
 from core.inventory import Inventory, InventoryItem
 from ui.padlock_widget import PadlockToggleButton
+
+
+def _is_ctrl_held() -> bool:
+    """Return True while either Left or Right Control is held."""
+    return bool(
+        held_keys.get("control")
+        or held_keys.get("left control")
+        or held_keys.get("right control")
+    )
+
+
+def format_item_tooltip_lines(
+    item: InventoryItem,
+    *,
+    price_label: str = "Value",
+    compare_hint: bool = False,
+) -> list[str]:
+    """Build wrapped RPG stat, affix, price, and description lines for an item tooltip card."""
+    from assets.items.rolls import format_affix_label
+    from core.currency import format_copper
+
+    lines: list[str] = [f"{k}: {v}" for k, v in item.stats.items()]
+    for afx in getattr(item, "affixes", ()) or ():
+        lbl = format_affix_label(afx)
+        if lbl:
+            lines.append(lbl)
+    if getattr(item, "quantity", 1) > 1:
+        lines.append(f"Quantity: {item.quantity}")
+    if getattr(item, "value_copper", 0) > 0:
+        lines.append(f"{price_label}: {format_copper(item.value_copper)}")
+    if item.description:
+        if lines:
+            lines.append("")
+        words = item.description.split()
+        cur = ""
+        for w in words:
+            if cur and len(cur) + 1 + len(w) > 34:
+                lines.append(cur)
+                cur = w
+            else:
+                cur = f"{cur} {w}".strip()
+        if cur:
+            lines.append(cur)
+    if compare_hint:
+        if lines:
+            lines.append("")
+        lines.append("[Hold Ctrl to compare]")
+    return lines
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
@@ -454,6 +502,36 @@ class InventoryUI:
         )
         self._last_tip_key: str = ""
 
+        # Companion Ctrl-Compare tooltip pane (shows currently equipped item for the hovered slot)
+        self._cmp_w: float = 0.36
+        self._cmp_h: float = 0.22
+        self._cmp_root = Entity(parent=camera.ui, enabled=False)
+        self._cmp_border = _ui_layer(
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(138, 186, 224, 240)),
+            74,
+        )
+        self._cmp_bg = _ui_layer(
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=color.rgba32(12, 16, 26, 248)),
+            75,
+        )
+        self._cmp_tag = _ui_layer(
+            Text(parent=self._cmp_root, text="CURRENTLY EQUIPPED", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014), scale=0.46, color=color.rgb32(142, 224, 178), use_tags=False),
+            76,
+        )
+        self._cmp_title = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(255, 224, 118), use_tags=False),
+            76,
+        )
+        self._cmp_cat = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(138, 186, 224), use_tags=False),
+            76,
+        )
+        self._cmp_body = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            76,
+        )
+        self._last_cmp_key: str = ""
+
     def open(self) -> None:
         self.is_open = True
         self.root.enabled = True
@@ -471,6 +549,7 @@ class InventoryUI:
         self._drag_src = None
         self._drag_started = False
         self._tip_root.enabled = False
+        self._cmp_root.enabled = False
         self._clear_ghost()
 
     def toggle(self) -> bool:
@@ -565,6 +644,8 @@ class InventoryUI:
             self._hover_timer = 0.0
             if self._tip_root.enabled:
                 self._tip_root.enabled = False
+            if self._cmp_root.enabled:
+                self._cmp_root.enabled = False
             return
 
         if self._hover_timer_slot != self._hovered_slot:
@@ -576,40 +657,21 @@ class InventoryUI:
         if self._hover_timer < self._TOOLTIP_DELAY_S:
             if self._tip_root.enabled:
                 self._tip_root.enabled = False
+            if self._cmp_root.enabled:
+                self._cmp_root.enabled = False
             return
 
         # Format stats + value + wrapped description cleanly
         from assets.items import parse_item_rarity
-        from core.currency import format_copper
 
+        eq_item = self.inventory.get_equipped_for_item(show_item)
+        ctrl_held = _is_ctrl_held()
         rar = parse_item_rarity(getattr(show_item, "rarity", "common"))
-        lines: list[str] = []
-        for k, v in show_item.stats.items():
-            lines.append(f"{k}: {v}")
-        from assets.items.rolls import format_affix_label
-
-        for afx in getattr(show_item, "affixes", ()) or ():
-            lbl = format_affix_label(afx)
-            if lbl:
-                lines.append(lbl)
-        if show_item.quantity > 1:
-            lines.append(f"Quantity: {show_item.quantity}")
-        if getattr(show_item, "value_copper", 0) > 0:
-            lines.append(f"Value: {format_copper(show_item.value_copper)}")
-        if show_item.description:
-            if lines:
-                lines.append("")
-            # Soft word-wrap at ~34 chars
-            words = show_item.description.split()
-            cur = ""
-            for w in words:
-                if cur and len(cur) + 1 + len(w) > 34:
-                    lines.append(cur)
-                    cur = w
-                else:
-                    cur = f"{cur} {w}".strip()
-            if cur:
-                lines.append(cur)
+        lines = format_item_tooltip_lines(
+            show_item,
+            price_label="Value",
+            compare_hint=(eq_item is not None and not ctrl_held),
+        )
 
         body_s = "\n".join(lines)
         sub_raw = getattr(show_item, "subtype", "")
@@ -642,6 +704,43 @@ class InventoryUI:
         self._tip_root.position = (tx, ty)
         if not self._tip_root.enabled:
             self._tip_root.enabled = True
+
+        # Optional Ctrl-Compare card showing currently equipped gear for this slot
+        if eq_item is not None and ctrl_held:
+            eq_rar = parse_item_rarity(getattr(eq_item, "rarity", "common"))
+            eq_lines = format_item_tooltip_lines(eq_item, price_label="Value", compare_hint=False)
+            eq_body = "\n".join(eq_lines)
+            eq_sub = getattr(eq_item, "subtype", "")
+            eq_sub_lbl = f" > {eq_sub.replace('_', ' ').title()}" if eq_sub else ""
+            eq_cat = f"{eq_rar.label} · {eq_item.category.replace('_', ' ').title()}{eq_sub_lbl} · Equipped"
+            cmp_key = f"{eq_item.item_id}|{eq_item.name}|{eq_rar.id}|{eq_cat}|{eq_body}"
+            if self._last_cmp_key != cmp_key:
+                self._last_cmp_key = cmp_key
+                self._cmp_title.text = eq_item.name
+                self._cmp_title.color = color.rgb32(*eq_rar.color_rgb)
+                self._cmp_border.color = color.rgba32(*eq_rar.color_rgb, 235)
+                self._cmp_cat.text = eq_cat
+                self._cmp_body.text = eq_body
+                n_eq = max(2, len(eq_lines))
+                self._cmp_h = max(0.17, 0.106 + n_eq * 0.024)
+                self._cmp_border.scale = (self._cmp_w + 0.010, self._cmp_h + 0.010)
+                self._cmp_bg.scale = (self._cmp_w, self._cmp_h)
+                self._cmp_tag.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014)
+                self._cmp_title.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036)
+                self._cmp_cat.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062)
+                self._cmp_body.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090)
+
+            # Place companion card beside primary tooltip (prefer left of primary; flip right if off-screen)
+            cx = tx - self._tip_w * 0.5 - self._cmp_w * 0.5 - 0.018
+            if cx - self._cmp_w * 0.5 < -half_screen_w + 0.015:
+                cx = tx + self._tip_w * 0.5 + self._cmp_w * 0.5 + 0.018
+            cy = ty + (self._tip_h - self._cmp_h) * 0.5
+            cy = max(-0.5 + 0.06 + self._cmp_h * 0.5, min(0.5 - 0.065 - self._cmp_h * 0.5, cy))
+            self._cmp_root.position = (cx, cy)
+            if not self._cmp_root.enabled:
+                self._cmp_root.enabled = True
+        elif self._cmp_root.enabled:
+            self._cmp_root.enabled = False
 
     def _refresh_highlights(self) -> None:
         from assets.items import ItemRarity, parse_item_rarity
