@@ -50,9 +50,13 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.combat_vis.set_equipped_weapon(wid)
                 game.update()
 
-            # 3. Enter Sunken Sun Tomb, tick a frame (verifies TombScene + cloudy barriers), and exit cleanly
+            # 3. Enter Sunken Sun Tomb, spawn & land a floor item drop (verifies 3D drop + floating tethered stat pane), and exit
             game.enter_tomb(theme="sun_tomb")
             self.assertEqual(game.current_zone, "tomb")
+            drops = game.combat.spawn_tomb_chest_items(game.player.x, game.player.y, game.player.z + 1.4, count=2)
+            for d in drops:
+                d.landed = True
+                d.x, d.y, d.z = game.player.x, game.player.y + 0.16, game.player.z + 1.4
             game.update()
             game.exit_tomb()
             self.assertEqual(game.current_zone, "overworld")

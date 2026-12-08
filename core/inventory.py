@@ -82,6 +82,10 @@ class InventoryItem:
     charges: int = 0
     max_charges: int = 0
     charge_regen_accum: float = 0.0
+    spell_id: str = ""
+    rolled_min_damage: int = 0
+    rolled_max_damage: int = 0
+    roll_quality: float = -1.0
     stats: dict[str, str] = field(default_factory=dict)
 
     def sync_charge_stat(self) -> None:
@@ -141,6 +145,13 @@ class InventoryItem:
         if self.max_charges > 0:
             d["charges"] = int(self.charges)
             d["max_charges"] = int(self.max_charges)
+        if self.spell_id:
+            d["spell_id"] = str(self.spell_id)
+        if self.rolled_min_damage > 0 and self.rolled_max_damage > 0:
+            d["rolled_min_damage"] = int(self.rolled_min_damage)
+            d["rolled_max_damage"] = int(self.rolled_max_damage)
+        if self.roll_quality >= 0.0:
+            d["roll_quality"] = round(float(self.roll_quality), 3)
         if self.stats:
             d["stats"] = dict(self.stats)
         return d
@@ -165,6 +176,10 @@ class InventoryItem:
             equipped=bool(data.get("equipped", False)),
             charges=cur_c,
             max_charges=max_c,
+            spell_id=str(data.get("spell_id", "") or ""),
+            rolled_min_damage=max(0, int(data.get("rolled_min_damage", 0))),
+            rolled_max_damage=max(0, int(data.get("rolled_max_damage", 0))),
+            roll_quality=float(data.get("roll_quality", -1.0)),
             stats=stats,
         )
         if max_c > 0:

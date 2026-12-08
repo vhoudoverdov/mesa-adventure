@@ -7,7 +7,7 @@ Categories (inspired by Wikipedia's Category:Medieval armour):
   4. Leather Chest Armor (bard tunics, rogue doublets, gambesons, buff coats, brigandines)
   5. Leather Pants (deerskin hose, breeches, leggings, chausses, cuir bouilli cuisses)
   6. Fighter Helms (cervelliere, spangenhelm, nasal helm, kettle hat, bascinet, barbute, sallet, great helm, armet, close helm)
-  7. Fighter Armor (byrnie, hauberk, scale, lamellar, coat of plates, breastplate, steel/milanese/gothic/maximilian plate)
+  7. Fighter Armor (byrnie, hauberk, scale, lamellar, coat of plates, breastplate, asymmetrical/gothic/maximilian plate)
   8. Fighter Pants (mail chausses, padded cuisses, splinted/hinged greaves, poleyn leggings, full leg harness)
 """
 from __future__ import annotations
@@ -432,7 +432,7 @@ ARMOR_SPECS: tuple[ArmorSpec, ...] = (
         (152, 162, 176), (192, 154, 72),
     ),
     ArmorSpec(
-        "norman_nasal_helm", "Norman Nasal Helm", "fighter", "head", "fighter_helm", "nasal_helm",
+        "riveted_nasal_helm", "Riveted Nasal Helm", "fighter", "head", "fighter_helm", "nasal_helm",
         48, 6, "Medium", "Nasal Bar & Full Sight",
         "Conical steel helm with a forged vertical nose guard that shields the face without sacrificing breathing.",
         (162, 172, 188), (112, 122, 138),
@@ -450,9 +450,9 @@ ARMOR_SPECS: tuple[ArmorSpec, ...] = (
         (172, 182, 198), (118, 126, 142),
     ),
     ArmorSpec(
-        "italian_barbute", "Italian Barbute", "fighter", "head", "fighter_helm", "barbute",
+        "sculpted_barbute", "Sculpted Barbute", "fighter", "head", "fighter_helm", "barbute",
         96, 9, "Medium-Heavy", "T-Slit Cheekplates",
-        "Sleek visorless Italian helm sculpted with a narrow T-shaped facial opening for strong jaw protection.",
+        "Sleek visorless barbute helm sculpted with a narrow T-shaped facial opening for strong jaw protection.",
         (178, 188, 204), (126, 134, 150),
     ),
     ArmorSpec(
@@ -526,15 +526,15 @@ ARMOR_SPECS: tuple[ArmorSpec, ...] = (
         (182, 192, 208), (126, 136, 154),
     ),
     ArmorSpec(
-        "milanese_plate_cuirass", "Milanese Plate Cuirass", "fighter", "chest", "fighter_chest", "milanese_plate",
+        "asymmetrical_plate_cuirass", "Asymmetrical Plate Cuirass", "fighter", "chest", "fighter_chest", "curved_plate",
         186, 14, "Heavy", "Broad Rounded Pauldrons",
-        "Smooth Italian-style steel cuirass paired with oversized asymmetrical shoulder pauldrons for battlefield durability.",
+        "Smooth contoured steel cuirass paired with oversized asymmetrical shoulder pauldrons for battlefield durability.",
         (188, 198, 214), (196, 164, 76),
     ),
     ArmorSpec(
         "gothic_fluted_cuirass", "Gothic Fluted Cuirass", "fighter", "chest", "fighter_chest", "gothic_plate",
         218, 15, "Heavy", "Ribbed Weight-Saving Steel",
-        "Slender German Gothic cuirass embossed with radiating flutes that boost rigidity while trimming excess weight.",
+        "Slender fluted Gothic cuirass embossed with radiating ridges that boost rigidity while trimming excess weight.",
         (194, 204, 220), (218, 180, 74),
     ),
     ArmorSpec(
@@ -590,15 +590,15 @@ ARMOR_SPECS: tuple[ArmorSpec, ...] = (
         (182, 192, 208), (128, 138, 156),
     ),
     ArmorSpec(
-        "milanese_leg_harness", "Milanese Leg Harness", "fighter", "legs", "fighter_legs", "milanese_legs",
+        "curved_plate_leg_harness", "Curved Plate Leg Harness", "fighter", "legs", "fighter_legs", "curved_plate_legs",
         166, 12, "Heavy", "Rounded Steel Cuisses",
-        "Smooth Italian full-leg plate combining curved cuisses, compact poleyns, and closed greaves.",
+        "Smooth full-leg steel plate combining curved cuisses, compact poleyns, and closed greaves.",
         (188, 198, 214), (196, 164, 76),
     ),
     ArmorSpec(
         "gothic_fluted_leg_harness", "Gothic Fluted Leg Harness", "fighter", "legs", "fighter_legs", "gothic_legs",
         196, 13, "Heavy", "Ridged Knee & Greave",
-        "Sharply ridged German Gothic leg armor with pointed poleyn wings and fluted thigh plates.",
+        "Sharply ridged fluted Gothic leg armor with pointed poleyn wings and contoured thigh plates.",
         (194, 204, 220), (218, 180, 74),
     ),
     ArmorSpec(

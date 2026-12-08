@@ -630,8 +630,16 @@ class InventoryStaffWeapon(MeleeWeapon):
         return self._fallback_charges
 
     @property
+    def active_spell_id(self) -> str | None:
+        if self.source_item is not None:
+            sid = str(getattr(self.source_item, "spell_id", "") or "")
+            if sid:
+                return sid
+        return self.spell_id
+
+    @property
     def has_active_spell(self) -> bool:
-        return bool(self.spell_id and self.max_charges > 0)
+        return bool(self.active_spell_id and self.max_charges > 0)
 
     @property
     def can_cast_spell(self) -> bool:
@@ -648,11 +656,12 @@ class InventoryStaffWeapon(MeleeWeapon):
         return False
 
     def get_active_spell(self):
-        if not self.spell_id:
+        sid = self.active_spell_id
+        if not sid:
             return None
         from assets.magic import SPELL_CATALOG
 
-        return SPELL_CATALOG.get(self.spell_id)
+        return SPELL_CATALOG.get(sid)
 
     def get_passive_spell(self):
         if not self.passive_spell_id:
@@ -689,11 +698,32 @@ def weapon_from_inventory_item(item) -> Weapon:
     spec = _SWORD_COMBAT_SPECS.get(item_id)
     if spec is not None:
         mn, mx, rch, cd, kb, two_h = spec
+        r_mn = int(getattr(item, "rolled_min_damage", 0))
+        r_mx = int(getattr(item, "rolled_max_damage", 0))
+        if r_mn > 0 and r_mx >= r_mn:
+            mn, mx = r_mn, r_mx
         return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), mn, mx, rch, cd, kb, two_handed=two_h)
     sub = str(getattr(item, "subtype", "") or "").lower().strip()
+    if sub == "sword":
+        r_mn = int(getattr(item, "rolled_min_damage", 0)) or 4
+        r_mx = max(r_mn, int(getattr(item, "rolled_max_damage", 0)) or 8)
+        two_h = False
+        rch, cd, kb = 2.75, 0.48, 3.5
+        try:
+            from assets.items import get_item
+
+            cat = get_item(item_id)
+            if cat is not None:
+                two_h = bool(getattr(cat, "is_two_handed", False))
+                rch = float(getattr(cat, "reach", rch))
+                cd = float(getattr(cat, "cooldown", cd))
+                kb = float(getattr(cat, "knockback", kb))
+        except Exception:
+            pass
+        return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), r_mn, r_mx, rch, cd, kb, two_handed=two_h)
     if item_id in _STAFF_COMBAT_SPECS or sub == "staff":
         mn, mx, rch, cd, kb = _STAFF_COMBAT_SPECS.get(item_id, (2, 5, 2.70, 0.50, 3.0))
-        spell_id = None
+        spell_id = str(getattr(item, "spell_id", "") or "") or None
         passive_spell_id = None
         max_charges = int(getattr(item, "max_charges", 0))
         regen_s = 45.0
@@ -702,7 +732,8 @@ def weapon_from_inventory_item(item) -> Weapon:
 
             cat = get_item(item_id)
             if cat is not None:
-                spell_id = getattr(cat, "spell_id", None)
+                if not spell_id:
+                    spell_id = getattr(cat, "spell_id", None)
                 passive_spell_id = getattr(cat, "passive_spell_id", None)
                 if max_charges <= 0:
                     max_charges = int(getattr(cat, "max_charges", 0))
