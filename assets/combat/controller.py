@@ -999,6 +999,21 @@ class CombatController:
                             damage_type=sp.damage_type,
                             player_effects=player_effects,
                         )
+            if hasattr(m, "try_cast_archmage_war_chant") and m.alive:
+                chant_casts = m.try_cast_archmage_war_chant(dt, monsters)
+                for sp, allies in chant_casts:
+                    tag = "ENRAGED" if "enrage" in sp.id else "HASTED"
+                    ally_summary = f"{len(allies)} allies" if len(allies) > 1 else allies[0].name
+                    events.append(
+                        CombatEvent(
+                            kind="buff",
+                            x=m.x,
+                            y=m.y + 2.6,
+                            z=m.z,
+                            target_name=ally_summary,
+                            message=f"{m.name} cast {sp.name} on {ally_summary} — {tag}!",
+                        )
+                    )
             if hasattr(m, "try_cast_ally_buff") and m.alive:
                 buffed_allies = m.try_cast_ally_buff(dt, monsters)
                 sp_name = getattr(getattr(m, "buff_spell", None), "name", "Adept's Enrage")
@@ -1112,6 +1127,14 @@ class CombatController:
                             message=f"{m.name} began channeling Archmage's Chain Lightning on you!",
                         )
                     )
+            if hasattr(m, "try_ranged_attack") and m.alive:
+                ranged_projs = m.try_ranged_attack(dt, px, py, pz, player_alive=(self.hp > 0))
+                if ranged_projs:
+                    self.projectiles.extend(ranged_projs)
+            if hasattr(m, "try_cast_spell") and m.alive:
+                spell_projs = m.try_cast_spell(dt, px, py, pz, player_alive=(self.hp > 0))
+                if spell_projs:
+                    self.projectiles.extend(spell_projs)
             new_bolts = m.pop_projectiles()
             if new_bolts:
                 self.projectiles.extend(new_bolts)
@@ -1139,6 +1162,8 @@ class CombatController:
             if bolt.age >= bolt.max_age:
                 bolt.alive = False
                 continue
+            if getattr(bolt, "gravity", 0.0) > 0.0:
+                bolt.vy -= bolt.gravity * dt
             bolt.x += bolt.vx * dt
             bolt.y += bolt.vy * dt
             bolt.z += bolt.vz * dt
@@ -1147,6 +1172,34 @@ class CombatController:
             gy, _ = world.sample_ground(bolt.x, bolt.z)
             if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05 or bolt.y <= gy + 0.05:
                 bolt.alive = False
+                if getattr(bolt, "is_explosive", False):
+                    ey = max(gy + 0.18, bolt.y)
+                    events.append(
+                        CombatEvent(
+                            kind="explosion",
+                            damage=bolt.damage,
+                            damage_type=bolt.damage_type,
+                            x=bolt.x,
+                            y=ey,
+                            z=bolt.z,
+                            target_name=bolt.owner_name,
+                            message="",
+                        )
+                    )
+                    splash_r = float(getattr(bolt, "splash_radius", 0.0))
+                    if not bolt.from_player and splash_r > 0.0 and math.hypot(bolt.x - px, bolt.z - pz) <= splash_r and abs(ey - (py + 0.6)) <= 1.8:
+                        self._apply_player_damage(
+                            bolt.damage,
+                            bolt.owner_name,
+                            px,
+                            py,
+                            pz,
+                            monsters,
+                            events,
+                            verb="blasted",
+                            damage_type=bolt.damage_type,
+                            player_effects=player_effects,
+                        )
                 continue
 
             if bolt.from_player:
@@ -1238,6 +1291,19 @@ class CombatController:
                     continue
             elif math.hypot(bolt.x - px, bolt.z - pz) <= (bolt.radius + 0.48) and abs(bolt.y - (py + 0.95)) <= 1.15:
                 bolt.alive = False
+                if getattr(bolt, "is_explosive", False):
+                    events.append(
+                        CombatEvent(
+                            kind="explosion",
+                            damage=bolt.damage,
+                            damage_type=bolt.damage_type,
+                            x=bolt.x,
+                            y=bolt.y,
+                            z=bolt.z,
+                            target_name=bolt.owner_name,
+                            message="",
+                        )
+                    )
                 self._apply_player_damage(
                     bolt.damage,
                     bolt.owner_name,

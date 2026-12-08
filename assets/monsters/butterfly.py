@@ -17,6 +17,7 @@ class Butterfly(Critter):
     """Colorful fluttering Golden Prairie butterfly drifting lazily over sunlit wildflowers."""
 
     native_biomes: tuple[str, ...] = ("prairie",)
+    floats: bool = True
 
     def __init__(
         self,

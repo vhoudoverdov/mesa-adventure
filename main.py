@@ -696,7 +696,7 @@ class MesaUrsinaApp:
         self.overworld_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(True)
-        self.atmo.set_outdoor_enabled(False)
+        self.atmo.set_outdoor_enabled(theme == "shattered_keep")
 
         self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
 
@@ -1430,7 +1430,10 @@ class MesaUrsinaApp:
         if self.catch_book.is_open:
             self.catch_book.close_book()
             self.hud_root.enabled = self.show_hud
-            self.atmo.set_outdoor_enabled(self.current_zone == "overworld")
+            self.atmo.set_outdoor_enabled(
+                self.current_zone == "overworld"
+                or (self.current_zone == "tomb" and self.active_dungeon_theme == "shattered_keep")
+            )
             self.mmo_vis.set_visible(self.show_hud and self.current_zone == "overworld")
             self.combat_vis.set_world_visible(True)
             self.combat_vis.set_ui_visible(self.show_hud)

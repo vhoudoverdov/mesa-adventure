@@ -8,6 +8,7 @@ class Firefly(Critter):
     """Tiny glowing yellow Lantern Fen firefly that drifts above the marsh and blinks its light on and off."""
 
     native_biomes: tuple[str, ...] = ("fen",)
+    floats: bool = True
 
     def __init__(
         self,

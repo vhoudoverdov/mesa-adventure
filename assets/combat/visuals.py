@@ -30,6 +30,7 @@ _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int
     "adept_slow": ((208, 244, 255), (96, 186, 236), (54, 126, 196)),
     "archmage_chain_lightning": ((248, 254, 255), (112, 226, 255), (244, 226, 98)),
     "archmage_nova": ((255, 246, 214), (244, 168, 86), (186, 94, 244)),
+    "sapper_bomb": ((255, 224, 96), (246, 102, 28), (58, 56, 62)),
     "spore_bolt": ((255, 252, 212), (255, 216, 54), (232, 168, 28)),
 }
 
@@ -93,6 +94,43 @@ class _MagicProjectileVisual:
                 scale=(0.32, 0.32, 0.32),
                 rotation=(45, 45, 0),
                 color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 220),
+                shader=unlit_shader,
+                unlit=True,
+            )
+        elif proj.spell_id == "sapper_bomb":
+            # Tumbling dark-iron black-powder bomb with sputtering bright fuse spark!
+            self.core = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.24, 0.24, 0.24),
+                color=color.rgb32(34, 36, 42),
+                shader=lit_with_shadows_shader,
+            )
+            self.aura = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.18, 0.0),
+                scale=(0.14, 0.14, 0.14),
+                rotation=(45, 45, 0),
+                color=color.rgb32(255, 224, 82),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail1 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.24, -0.14),
+                scale=(0.09, 0.09, 0.14),
+                color=color.rgba32(255, 112, 32, 220),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail2 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.20, -0.28),
+                scale=(0.07, 0.07, 0.10),
+                color=color.rgba32(92, 86, 82, 165),
                 shader=unlit_shader,
                 unlit=True,
             )
@@ -187,6 +225,84 @@ class _BoltFlashVisual:
         sc = 0.92 + 0.35 * (1.0 - t)
         self.shell.scale = (1.05 * sc, 1.95, 1.05 * sc)
         self.halo.scale = (1.55 * sc, 0.06, 1.55 * sc)
+        return True
+
+
+class _BombExplosionVisual:
+    """Short punchy fiery explosion + smoke puff + flying embers where a Sapper bomb detonates."""
+
+    DURATION: float = 0.48
+
+    def __init__(self, x: float, y: float, z: float, world_root: Entity) -> None:
+        self.age: float = 0.0
+        self.root = Entity(parent=world_root, position=(x, y, z))
+        self.core = Entity(
+            parent=self.root,
+            model="cube",
+            scale=0.45,
+            rotation=(35, 45, 25),
+            color=color.rgba32(255, 244, 152, 245),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.fire_ring = Entity(
+            parent=self.root,
+            model="cube",
+            scale=(0.85, 0.42, 0.85),
+            rotation=(0, 22, 0),
+            color=color.rgba32(255, 112, 28, 225),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.smoke = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.28, 0.0),
+            scale=0.70,
+            rotation=(18, 45, 12),
+            color=color.rgba32(64, 58, 56, 175),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.embers: list[tuple[Entity, float, float, float]] = []
+        for i in range(6):
+            ang = i * (2.0 * math.pi / 6.0) + 0.35
+            e = Entity(
+                parent=self.root,
+                model="cube",
+                scale=0.14,
+                color=color.rgb32(255, 198, 58) if i % 2 == 0 else color.rgb32(255, 96, 26),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.embers.append((e, math.cos(ang) * 2.1, 1.3 + (i % 3) * 0.45, math.sin(ang) * 2.1))
+
+    def update(self, dt: float) -> bool:
+        self.age += dt
+        t = self.age / self.DURATION
+        if t >= 1.0:
+            destroy(self.root)
+            return False
+        fade = max(0.0, 1.0 - t)
+        core_sc = 0.45 + 1.55 * (1.0 - (1.0 - t) ** 2)
+        self.core.scale = (core_sc, core_sc * 0.9, core_sc)
+        self.core.rotation_y += 220.0 * dt
+        self.core.color = color.rgba32(255, 244, 152, int(245 * fade * fade))
+
+        ring_sc = 0.75 + 2.45 * t
+        self.fire_ring.scale = (ring_sc, max(0.12, 0.55 * fade), ring_sc)
+        self.fire_ring.rotation_y -= 160.0 * dt
+        self.fire_ring.color = color.rgba32(255, 106, 24, int(225 * fade))
+
+        sm_sc = 0.65 + 1.95 * t
+        self.smoke.y = 0.25 + 1.15 * t
+        self.smoke.scale = (sm_sc, sm_sc * 0.85, sm_sc)
+        self.smoke.color = color.rgba32(58, 54, 52, int(170 * fade))
+
+        for e, vx, vy, vz in self.embers:
+            e.position = (vx * t, max(0.0, vy * t - 2.4 * t * t), vz * t)
+            esc = max(0.02, 0.14 * fade)
+            e.scale = (esc, esc, esc)
         return True
 
 
@@ -1165,6 +1281,8 @@ class CombatVisualManager:
                 self._popups.append(_DamagePopup(text_entity=t, world_pos=Vec3(ev.x, ev.y, ev.z)))
             if ev.kind == "nova":
                 self._nova_waves.append(_CosmicNovaVisual(ev.x, ev.y, ev.z, self.world_root))
+            if ev.kind == "explosion":
+                self._nova_waves.append(_BombExplosionVisual(ev.x, ev.y, ev.z, self.world_root))
             if ev.kind in ("hit", "kill"):
                 self._spark_origin = Vec3(ev.x, ev.y - 0.5, ev.z)
                 self._spark_timer = 0.28

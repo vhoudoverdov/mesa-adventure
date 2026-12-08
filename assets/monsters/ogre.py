@@ -41,9 +41,19 @@ class Ogre(Humanoid):
     def is_enraged(self) -> bool:
         return self.enraged_timer > 0.0
 
-    def apply_enrage(self, duration: float = 9.0) -> None:
-        """Apply the Ogre Mage's Strength Buff, increasing damage and movement speed."""
+    def apply_enrage(
+        self,
+        duration: float = 9.0,
+        damage_bonus: int = 2,
+        speed_multiplier: float = 1.35,
+    ) -> None:
+        """Apply Adept's/Archmage's Enrage, increasing damage and movement speed."""
         self.enraged_timer = max(self.enraged_timer, float(duration))
+        super().apply_enrage(
+            duration=duration,
+            damage_bonus=damage_bonus,
+            speed_multiplier=speed_multiplier,
+        )
 
     @property
     def species_id(self) -> str:

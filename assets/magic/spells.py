@@ -62,6 +62,9 @@ class MagicProjectile:
     max_age: float = 2.6
     alive: bool = True
     from_player: bool = False
+    gravity: float = 0.0
+    splash_radius: float = 0.0
+    is_explosive: bool = False
 
 
 @dataclass
@@ -2051,6 +2054,182 @@ class ArchmageNova(MagicAttack):
         return []
 
 
+class ArchmageHaste(MagicAttack):
+    """Archmage-rank multi-target haste chant that accelerates all nearby allied monsters in a single cast."""
+
+    @property
+    def id(self) -> str:
+        return "archmage_haste"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Haste"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "all_allies"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 16.0
+
+    @property
+    def cooldown(self) -> float:
+        return 11.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def buff_duration(self) -> float:
+        return 12.0
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 1.68
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (126, 232, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (238, 252, 255)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("Banner Shaman",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Archmage-rank multi-target war-wind incantation: in a single cast, surges all nearby allied "
+            "monsters with heightened velocity (+68% move speed for 12s)."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
+class ArchmageEnrage(MagicAttack):
+    """Archmage-rank multi-target battle-frenzy chant that enrages all nearby allied monsters in a single cast."""
+
+    @property
+    def id(self) -> str:
+        return "archmage_enrage"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Enrage"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "buff"
+
+    @property
+    def target_type(self) -> str:
+        return "all_allies"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def damage_bonus(self) -> int:
+        return 4
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 1.50
+
+    @property
+    def buff_duration(self) -> float:
+        return 12.0
+
+    @property
+    def cast_range(self) -> float:
+        return 16.0
+
+    @property
+    def cooldown(self) -> float:
+        return 12.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 58, 38)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 224, 96)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("Banner Shaman",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Archmage-rank multi-target war-chant: in a single cast, ignites every nearby allied monster "
+            "with blazing battle fury (+4 damage and +50% speed for 12s)."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
@@ -2061,8 +2240,10 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "archmage_chain_lightning": ArchmageChainLightning(),
     "archmage_nova": ArchmageNova(),
     "adept_enrage": AdeptEnrage(),
+    "archmage_enrage": ArchmageEnrage(),
     "adept_slow": AdeptSlow(),
     "apprentice_haste": ApprenticeHaste(),
+    "archmage_haste": ArchmageHaste(),
     "adept_fervor": AdeptFervor(),
     "apprentice_heal": ApprenticeHeal(),
     "apprentice_bless": ApprenticeBless(),

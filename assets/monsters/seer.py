@@ -13,6 +13,7 @@ class Seer(Fiend):
     """
 
     native_biomes: tuple[str, ...] = ("dark_forest",)
+    floats: bool = True
     can_cast_magic: bool = True
 
     def __init__(
@@ -189,13 +190,9 @@ class Seer(Fiend):
         nx = self.x + self.vx * dt
         nz = self.z + self.vz * dt
         nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
-        gy, in_water = world.sample_ground(nx, nz)
-        if not in_water:
-            self.x, self.z = nx, nz
-            self.y = gy
-        else:
-            self.vx *= -0.25
-            self.vz *= -0.25
+        gy, _in_water = world.sample_ground(nx, nz)
+        self.x, self.z = nx, nz
+        self.y = gy
 
         h_spd = math.hypot(self.vx, self.vz)
         self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))

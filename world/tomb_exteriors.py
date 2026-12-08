@@ -165,35 +165,90 @@ def emit_shattered_keep_exterior(add_box: BoxEmitter) -> None:
 
 
 def emit_smugglers_grotto_exterior(add_box: BoxEmitter) -> None:
-    """Smuggler's Grotto: coastal sea-cave mouth framed in driftwood with ship lantern & rum barrels."""
-    hill_sand = (168, 152, 128)
-    hill_rock = (118, 114, 108)
-    hill_dark = (84, 86, 90)
-    drift_dark = (92, 66, 44)
-    drift_mid = (124, 90, 58)
-    # Natural rock brow & flanking hillside ledges
-    add_box((-2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=-10.0)
-    add_box((2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=10.0)
-    add_box((0.0, 4.6, 0.4), (7.6, 1.8, 5.2), hill_rock, rot_x=14.0)
-    add_box((0.0, 5.4, -1.0), (8.8, 1.4, 4.2), hill_sand, rot_x=18.0)
-    # Sloping sand-and-stone cheeks
-    add_box((-4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=-14.0, rot_z=18.0)
-    add_box((4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=14.0, rot_z=-18.0)
-    # Weathered driftwood timber frame bracing the carved cave mouth
-    add_box((-1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=-4.0)
-    add_box((1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=4.0)
-    add_box((0.0, 3.95, 2.55), (4.4, 0.46, 0.52), drift_dark)
-    # Hanging golden ship lantern dangling from the driftwood lintel
-    add_box((1.12, 3.46, 2.82), (0.08, 0.50, 0.08), (58, 62, 70))
-    add_box((1.12, 3.08, 2.82), (0.34, 0.44, 0.34), (255, 212, 92), emissive=True)
-    # Deep shadowed sea-cave opening
-    add_box((0.0, 1.90, 2.15), (3.1, 3.85, 0.65), (14, 18, 22), emissive=True)
-    add_box((0.0, 1.60, 1.82), (2.1, 2.85, 0.16), (62, 54, 34), emissive=True)
-    # Smuggler rum barrels & weathered crate tucked beside the cave mouth
-    add_box((-2.55, 0.48, 3.15), (0.76, 0.94, 0.76), drift_mid, rot_y=20.0)
-    add_box((-2.55, 0.30, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20.0)
-    add_box((-2.55, 0.68, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20.0)
-    add_box((2.45, 0.38, 3.20), (0.84, 0.76, 0.84), drift_dark, rot_y=-22.0)
+    """Smuggler's Grotto: dramatic coastal sea-cliff cavern framed by shipwreck ribs, timber shoring,
+    twin ship's lanterns, barnacle-and-kelp ledges, a skull warning crest, and smuggler cargo pier."""
+    hill_sand = (174, 156, 128)
+    hill_rock = (114, 112, 108)
+    hill_dark = (76, 80, 86)
+    cliff_wet = (62, 74, 78)
+    drift_dark = (84, 58, 38)
+    drift_mid = (122, 86, 54)
+    drift_light = (154, 114, 76)
+    iron = (52, 56, 64)
+    kelp = (42, 114, 74)
+    barnacle = (206, 200, 180)
+    coral = (232, 104, 102)
+    bone = (232, 224, 204)
+    crimson = (176, 42, 44)
+
+    # 1. Towering tiered sea-cliff arch & jagged coastal bluff cheeks
+    add_box((-2.85, 2.35, 1.0), (2.4, 4.9, 4.0), hill_rock, rot_y=-12.0)
+    add_box((2.85, 2.35, 1.0), (2.4, 4.9, 4.0), hill_rock, rot_y=12.0)
+    add_box((-2.25, 0.75, 2.1), (1.8, 1.6, 2.0), cliff_wet, rot_y=-8.0)
+    add_box((2.25, 0.75, 2.1), (1.8, 1.6, 2.0), cliff_wet, rot_y=8.0)
+    add_box((0.0, 5.05, 0.4), (8.6, 2.0, 5.6), hill_rock, rot_x=12.0)
+    add_box((-1.6, 6.25, -0.4), (5.2, 1.5, 4.4), hill_sand, rot_x=16.0, rot_z=6.0)
+    add_box((2.0, 6.05, -0.7), (4.8, 1.4, 4.0), hill_sand, rot_x=18.0, rot_z=-7.0)
+    add_box((-5.0, 1.45, 0.5), (3.2, 3.2, 4.4), hill_sand, rot_y=-16.0, rot_z=20.0)
+    add_box((5.0, 1.45, 0.5), (3.2, 3.2, 4.4), hill_sand, rot_y=16.0, rot_z=-20.0)
+
+    # Hanging sea-kelp drapes, calcareous barnacles & reef coral clinging to the wet cliff face
+    for kx, ky, kh in ((-2.1, 4.1, 1.8), (-1.4, 4.3, 1.2), (1.5, 4.2, 1.5), (2.3, 3.9, 1.9)):
+        add_box((kx, ky - kh * 0.45, 2.78), (0.28, kh, 0.14), kelp, rot_z=kx * 2.5)
+    for bx, by, bz in ((-2.4, 1.25, 2.95), (2.3, 1.45, 2.92), (-3.1, 2.6, 2.55), (3.0, 2.4, 2.58)):
+        add_box((bx, by, bz), (0.38, 0.34, 0.34), barnacle, rot_y=22.0)
+    add_box((-3.2, 0.55, 3.35), (0.52, 0.64, 0.48), coral, rot_y=18.0)
+    add_box((3.25, 0.48, 3.30), (0.44, 0.52, 0.42), (244, 168, 74), rot_y=-24.0)
+
+    # 2. Shattered shipwreck prow & curved hull ribs wedged into the left cliff bluff!
+    add_box((-4.2, 2.65, 2.45), (0.34, 3.4, 0.34), drift_dark, rot_x=18.0, rot_z=-28.0)
+    add_box((-3.6, 2.95, 2.25), (0.28, 2.8, 0.28), drift_mid, rot_x=14.0, rot_z=-20.0)
+    add_box((-4.7, 2.25, 2.75), (0.30, 2.5, 0.30), drift_dark, rot_x=22.0, rot_z=-34.0)
+    add_box((-4.2, 3.55, 2.85), (1.85, 0.32, 0.24), drift_mid, rot_y=16.0, rot_z=-18.0)
+    # Tattered crimson pirate pennant fluttering from the snapped prow spar
+    add_box((-4.85, 4.15, 3.05), (1.05, 0.42, 0.08), crimson, rot_y=14.0, rot_z=-10.0)
+
+    # 3. Heavy cross-braced timber mine-shoring archway & pirate skull crest over the cavern mouth
+    add_box((-1.82, 2.05, 2.68), (0.48, 4.2, 0.48), drift_mid, rot_z=-4.0)
+    add_box((1.82, 2.05, 2.68), (0.48, 4.2, 0.48), drift_mid, rot_z=4.0)
+    add_box((0.0, 4.15, 2.68), (4.85, 0.54, 0.62), drift_dark)
+    add_box((-1.35, 3.55, 2.68), (0.28, 1.15, 0.34), drift_dark, rot_z=-42.0)
+    add_box((1.35, 3.55, 2.68), (0.28, 1.15, 0.34), drift_dark, rot_z=42.0)
+    # Iron corner straps & weathered skull-and-cutlass crest nailed to the lintel
+    add_box((-1.78, 4.15, 2.98), (0.54, 0.58, 0.08), iron)
+    add_box((1.78, 4.15, 2.98), (0.54, 0.58, 0.08), iron)
+    add_box((0.0, 4.24, 3.04), (1.28, 0.16, 0.10), (186, 194, 204), rot_z=24.0)
+    add_box((0.0, 4.24, 3.04), (1.28, 0.16, 0.10), (186, 194, 204), rot_z=-24.0)
+    add_box((0.0, 4.30, 3.12), (0.46, 0.48, 0.28), bone)
+    add_box((-0.10, 4.32, 3.26), (0.09, 0.09, 0.05), iron)
+    add_box((0.10, 4.32, 3.26), (0.09, 0.09, 0.05), iron)
+
+    # Twin hanging golden ship's lanterns dangling from iron hooks on both sides
+    for lx in (-1.22, 1.22):
+        add_box((lx, 3.64, 2.96), (0.08, 0.52, 0.08), iron)
+        add_box((lx, 3.36, 2.96), (0.42, 0.08, 0.42), iron)
+        add_box((lx, 3.10, 2.96), (0.34, 0.44, 0.34), (255, 212, 92), emissive=True)
+        add_box((lx, 2.86, 2.96), (0.38, 0.08, 0.38), iron)
+
+    # 4. Deep shadowed sea-cave maw with luminous turquoise-teal tidal shimmer inside!
+    add_box((0.0, 1.98, 2.24), (3.35, 4.0, 0.68), (10, 16, 22), emissive=True)
+    add_box((0.0, 1.65, 1.90), (2.35, 3.05, 0.18), (22, 108, 126), emissive=True)
+    add_box((0.0, 0.14, 2.65), (3.15, 0.12, 1.25), (34, 162, 178), emissive=True)
+
+    # 5. Planked smuggler landing boardwalk, rum barrels, contraband crates & rusted ship's anchor
+    for pk in range(4):
+        add_box((0.0, 0.08, 3.35 + pk * 0.52), (2.65, 0.12, 0.42), drift_light if pk % 2 == 0 else drift_mid)
+    # Rum barrel stack (left)
+    add_box((-2.55, 0.48, 3.35), (0.78, 0.96, 0.78), drift_mid, rot_y=20.0)
+    add_box((-2.55, 0.30, 3.35), (0.84, 0.11, 0.84), iron, rot_y=20.0)
+    add_box((-2.55, 0.68, 3.35), (0.84, 0.11, 0.84), iron, rot_y=20.0)
+    add_box((-3.25, 0.44, 3.85), (0.72, 0.88, 0.72), drift_dark, rot_y=-14.0)
+    # Contraband crate stack + rusted anchor leaning on right
+    add_box((2.55, 0.42, 3.35), (0.90, 0.84, 0.90), drift_dark, rot_y=-22.0)
+    add_box((2.65, 1.12, 3.25), (0.64, 0.58, 0.64), drift_light, rot_y=12.0)
+    add_box((3.55, 1.05, 3.55), (0.14, 1.85, 0.14), iron, rot_z=18.0)
+    add_box((3.72, 1.68, 3.55), (0.62, 0.14, 0.14), iron, rot_z=18.0)
+    add_box((3.35, 0.28, 3.55), (0.88, 0.18, 0.16), iron, rot_z=18.0)
 
 
 def emit_astral_realm_exterior(add_box: BoxEmitter, *, include_dynamic: bool = True) -> None:

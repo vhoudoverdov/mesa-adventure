@@ -5426,6 +5426,139 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(fresh_magic.affixes[0]["label"].startswith("+"))
         self.assertNotIn("Increases", fresh_magic.affixes[0]["label"])
 
+    def test_smugglers_grotto_tide_and_shattered_keep_shaman_spells(self) -> None:
+        """Verify Smuggler's Grotto tidewater + new monsters, and Shattered Keep Banner Shaman multi-target Archmage spells & Sapper."""
+        from assets.combat import CombatController
+        from assets.magic import SPELL_CATALOG, SpellRank
+        from assets.monsters import (
+            MONSTER_TYPES,
+            BannerShaman,
+            BarnacledHulk,
+            DrownedDeckhand,
+            KeepSapper,
+            Ogre,
+            SeaHag,
+        )
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from world.tomb_dungeon import TombDungeon, TombRoomWorldData
+
+        # 1. Archmage's Haste & Archmage's Enrage are registered Archmage multi-target buffs stronger than lower ranks
+        arch_h = SPELL_CATALOG["archmage_haste"]
+        arch_e = SPELL_CATALOG["archmage_enrage"]
+        self.assertEqual(arch_h.rank, SpellRank.ARCHMAGE)
+        self.assertEqual(arch_e.rank, SpellRank.ARCHMAGE)
+        self.assertEqual(arch_h.target_type, "all_allies")
+        self.assertEqual(arch_e.target_type, "all_allies")
+        self.assertGreater(arch_h.speed_multiplier, SPELL_CATALOG["apprentice_haste"].speed_multiplier)
+        self.assertGreater(arch_e.damage_bonus, SPELL_CATALOG["adept_enrage"].damage_bonus)
+
+        # 2. All 5 new monsters are registered in MONSTER_TYPES and MONSTER_VISUAL_BUILDERS
+        for sp_id in ("barnacled_hulk", "sea_hag", "drowned_deckhand", "keep_sapper", "banner_shaman"):
+            self.assertIn(sp_id, MONSTER_TYPES)
+            self.assertIn(sp_id, MONSTER_VISUAL_BUILDERS)
+
+        # 3. Banner Shaman single-cast multi-target Archmage's Enrage / Archmage's Haste hits multiple allies at once
+        shaman = BannerShaman("bs_1", 0.0, 0.0, seed=2)
+        shaman.engaged = True
+        sapper = KeepSapper("ks_1", 3.0, 0.0, seed=3)
+        ogre = Ogre("og_1", -3.0, 0.0, seed=4)
+        casts = shaman.try_cast_archmage_war_chant(0.016, [shaman, sapper, ogre])
+        self.assertEqual(len(casts), 1)
+        sp_cast, affected = casts[0]
+        self.assertIn(sp_cast.id, ("archmage_enrage", "archmage_haste"))
+        self.assertEqual(len(affected), 2)
+        if sp_cast.id == "archmage_enrage":
+            self.assertTrue(sapper.is_enraged and ogre.is_enraged)
+            self.assertEqual(ogre.enrage_damage_bonus, arch_e.damage_bonus)
+        else:
+            self.assertTrue(sapper.is_hasted and ogre.is_hasted)
+            self.assertAlmostEqual(ogre.haste_speed_multiplier, arch_h.speed_multiplier)
+
+        # 4. Goblin Sapper uses non-spell ranged physical bomb throw + hit-and-run cycle + explosive detonation;
+        #    Sea Hag casts Tidal Bolt & Adept's Slow
+        self.assertFalse(sapper.can_cast_magic)
+        sapper.engaged = True
+        sapper.bomb_cooldown_timer = 0.0
+        bombs = sapper.try_ranged_attack(0.016, 8.0, 0.0, 0.0, player_alive=True)
+        self.assertEqual(len(bombs), 1)
+        self.assertEqual(bombs[0].spell_id, "sapper_bomb")
+        self.assertEqual(bombs[0].damage_type, "fire")
+        self.assertTrue(bombs[0].is_explosive)
+        self.assertGreater(bombs[0].gravity, 0.0)
+        # Immediately transitions to "run" phase after throwing, then cycles back to "approach"
+        self.assertEqual(sapper.ai_phase, "run")
+        keep_room = TombRoomWorldData(TombDungeon.generate(seed=42, theme="shattered_keep").get_room(0))
+        for _ in range(50):
+            sapper.update_ai(0.05, 8.0, 0.0, keep_room, player_alive=True)
+        self.assertEqual(sapper.ai_phase, "approach")
+        # Explosive bomb landing near the player emits an "explosion" CombatEvent
+        exp_ctrl = CombatController()
+        exp_ctrl.projectiles.append(bombs[0])
+        saw_explosion = False
+        for _ in range(45):
+            evs = exp_ctrl.update(0.05, 8.0, 0.0, 0.0, [], keep_room)
+            if any(e.kind == "explosion" for e in evs):
+                saw_explosion = True
+                break
+        self.assertTrue(saw_explosion)
+
+        hag = SeaHag("sh_1", 0.0, 0.0, seed=5)
+        hag.engaged = True
+        bolts = hag.try_cast_spell(0.016, 6.0, 0.0, 0.0, player_alive=True)
+        self.assertEqual(len(bolts), 1)
+        self.assertEqual(bolts[0].spell_id, "apprentice_tidal_bolt")
+        debuffs = hag.try_cast_debuff(0.016, 6.0, 0.0, player_alive=True)
+        self.assertEqual(len(debuffs), 1)
+        self.assertEqual(debuffs[0].id, "adept_slow")
+
+        # 5. Smuggler's Grotto populates Barnacled Hulk, Sea Hag & Drowned Deckhand + rising/ebbing tidewater affects sample_ground()
+        grotto = TombDungeon.generate(seed=42, theme="smugglers_grotto")
+        grotto_species = {m.species_id for rm in grotto.rooms for m in rm.monsters}
+        self.assertTrue({"barnacled_hulk", "sea_hag", "drowned_deckhand"}.issubset(grotto_species))
+
+        g_world = TombRoomWorldData(grotto.get_room(0))
+        g_world.update_tide(0.0)
+        _, low_in_water = g_world.sample_ground(0.0, 0.0)
+        self.assertFalse(low_in_water)
+        g_world.update_tide(TombRoomWorldData.TIDE_PERIOD_S * 0.5)
+        _, high_in_water = g_world.sample_ground(0.0, 0.0)
+        self.assertTrue(high_in_water)
+
+        # At high tide, ground monsters wade at 0.65x instead of stopping, while floating monsters/critters stay at 1.0x
+        from assets.monsters import Butterfly, Overseer, Seer
+
+        deckhand = DrownedDeckhand("dh_tide", -4.0, 0.0, seed=1)
+        from assets.monsters import Pirate
+
+        living_pirate = Pirate("p_cmp", 0.0, 0.0, seed=1)
+        self.assertLess(deckhand.move_speed, living_pirate.move_speed - 0.8)
+        self.assertGreater(
+            sum(deckhand.attack_damage for _ in range(20)),
+            sum(living_pirate.attack_damage for _ in range(20)),
+        )
+        deckhand.engaged = True
+        self.assertAlmostEqual(deckhand.water_speed_multiplier(g_world, -4.0, 0.0), 0.65)
+        start_x = deckhand.x
+        for _ in range(15):
+            deckhand.update_ai(0.05, 4.0, 0.0, g_world, player_alive=True)
+        self.assertGreater(deckhand.x, start_x + 0.5)
+
+        hulk = BarnacledHulk("bh_tide", -4.0, 0.0, seed=2)
+        hulk.engaged = True
+        self.assertAlmostEqual(hulk.water_speed_multiplier(g_world, -4.0, 0.0), 0.65)
+        for _ in range(15):
+            hulk.update_ai(0.05, 4.0, 0.0, g_world, player_alive=True)
+        self.assertGreater(hulk.x, -3.6)
+
+        for flt in (Seer("sr_f", 0.0, 0.0, seed=1), Overseer("ov_f", 0.0, 0.0, seed=2), Butterfly("bf_f", 0.0, 0.0, seed=3)):
+            self.assertTrue(flt.floats)
+            self.assertAlmostEqual(flt.water_speed_multiplier(g_world, 0.0, 0.0), 1.0)
+
+        # 6. Shattered Keep populates Banner Shaman & Keep Sapper
+        keep = TombDungeon.generate(seed=42, theme="shattered_keep")
+        keep_species = {m.species_id for rm in keep.rooms for m in rm.monsters}
+        self.assertTrue({"banner_shaman", "keep_sapper"}.issubset(keep_species))
+
 
 if __name__ == "__main__":
     unittest.main()
