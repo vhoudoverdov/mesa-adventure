@@ -81,34 +81,77 @@ def emit_echoing_caverns_exterior(add_box: BoxEmitter) -> None:
         add_box((side, 2.58, 0.92), (0.34, 0.10, 0.34), (72, 62, 54))
 
 
-def emit_ancient_vault_exterior(add_box: BoxEmitter) -> None:
-    """Ancient Tech Vault: half-buried obsidian-steel airlock bunker with cyan conduits & capacitor pylons."""
-    v_steel = (44, 48, 58)
-    v_plate = (62, 68, 82)
-    v_brass = (146, 112, 66)
-    v_cyan = (64, 232, 242)
-    # Volcanic basalt bunker mound & slanted alloy roof
-    add_box((0.0, 2.8, -2.0), (9.8, 6.2, 4.8), (36, 32, 44))
-    add_box((0.0, 5.4, -0.8), (8.2, 1.1, 3.6), v_steel)
-    # Entry deck apron + floor conduit strips leading into the airlock
-    add_box((0.0, 0.10, 2.1), (6.0, 0.26, 2.8), v_steel)
-    add_box((-0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, emissive=True)
-    add_box((0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, emissive=True)
-    # Heavy riveted blast-door bulkheads & tarnished bronze arch frame
-    add_box((-2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate)
-    add_box((2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate)
-    add_box((-1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass)
-    add_box((1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass)
-    add_box((0.0, 4.35, 1.10), (4.4, 0.72, 0.88), v_brass)
-    # Glowing cyan airlock energy threshold & status beacon array
-    add_box((0.0, 2.1, 0.82), (2.55, 3.8, 0.22), (28, 124, 146), emissive=True)
-    add_box((0.0, 2.1, 0.94), (1.75, 2.9, 0.12), v_cyan, emissive=True)
-    add_box((0.0, 4.95, 1.38), (1.6, 0.36, 0.22), (248, 168, 52), emissive=True)
-    # Twin flanking ancient capacitor pylons with vertical cyan tubes
-    for sx in (-3.3, 3.3):
-        add_box((sx, 1.9, 1.45), (0.76, 3.8, 0.76), v_steel)
-        add_box((sx, 1.9, 1.45), (0.24, 2.6, 0.82), v_cyan, emissive=True)
-        add_box((sx, 3.9, 1.45), (0.92, 0.28, 0.92), v_brass)
+def emit_ossuary_exterior(add_box: BoxEmitter) -> None:
+    """The Ossuary: colossal curving fossilized rib-arches framing a skull-carved petrified-stone
+    crypt portal inlaid with glowing amber resin veins and flanked by bone-fire braziers."""
+    stone_dark = (104, 88, 72)
+    stone_mid = (142, 122, 98)
+    stone_pale = (176, 158, 132)
+    bone_ivory = (224, 214, 190)
+    bone_shade = (188, 176, 152)
+    bone_bright = (242, 234, 214)
+    amber_deep = (196, 114, 28)
+    amber_glow = (255, 186, 56)
+    amber_core = (255, 232, 126)
+
+    # Rear petrified badlands crypt mound & stepped bone-sandstone dais
+    add_box((0.0, 2.9, -2.8), (11.6, 6.2, 4.4), stone_dark)
+    add_box((0.0, 5.9, -2.4), (8.8, 1.4, 3.4), stone_mid)
+    add_box((0.0, 0.14, 2.6), (7.6, 0.30, 3.6), stone_mid)
+    add_box((0.0, 0.32, 1.6), (5.8, 0.22, 2.2), stone_pale)
+
+    # Flanking petrified-stone crypt pylons inlaid with vertical glowing amber fossil veins
+    for sx in (-3.2, 3.2):
+        add_box((sx, 2.6, 0.7), (2.2, 5.2, 2.2), stone_mid)
+        add_box((sx, 5.35, 0.7), (2.5, 0.48, 2.5), stone_pale)
+        add_box((sx, 2.4, 1.82), (0.34, 3.2, 0.16), amber_deep)
+        add_box((sx, 2.4, 1.88), (0.16, 2.6, 0.10), amber_glow, emissive=True)
+        # Carved fossil rib reliefs inset into the pylon sides
+        for ry in (1.3, 2.3, 3.3, 4.3):
+            add_box((sx, ry, 1.80), (1.35, 0.20, 0.18), bone_shade)
+
+    # Heavy stone lintel & shadowed crypt threshold with warm amber depth glow
+    add_box((0.0, 5.15, 0.8), (5.4, 1.15, 2.3), stone_pale)
+    add_box((0.0, 2.35, 0.95), (3.4, 4.4, 0.65), (18, 14, 16), emissive=True)
+    add_box((0.0, 2.05, 0.72), (2.3, 3.2, 0.18), (94, 52, 20), emissive=True)
+
+    # Colossal Beast-Skull Pediment crowning the gateway lintel
+    add_box((0.0, 6.55, 1.45), (2.6, 1.85, 1.35), bone_ivory)  # Cranium
+    add_box((0.0, 5.65, 1.72), (1.65, 0.85, 0.95), bone_bright)  # Snout / upper jaw
+    for tx in (-0.52, -0.18, 0.18, 0.52):
+        add_box((tx, 5.14, 2.08), (0.20, 0.42, 0.20), bone_bright)  # Fangs overhanging gateway
+    for ex in (-0.62, 0.62):
+        add_box((ex, 6.45, 2.12), (0.58, 0.48, 0.16), (26, 18, 16))
+        add_box((ex, 6.45, 2.18), (0.34, 0.24, 0.10), amber_glow, emissive=True)
+        # Sweeping fossil horns curving outward and up from skull temples
+        sgn = -1.0 if ex < 0 else 1.0
+        add_box((sgn * 1.65, 7.15, 1.45), (0.95, 0.42, 0.42), bone_shade, rot_z=sgn * 26.0)
+        add_box((sgn * 2.45, 7.85, 1.45), (0.85, 0.34, 0.34), bone_ivory, rot_z=sgn * 54.0)
+        add_box((sgn * 2.85, 8.65, 1.45), (0.48, 0.26, 0.26), bone_bright, rot_z=sgn * 74.0)
+
+    # 3 Pairs of Colossal Curving Fossilized Rib-Arches framing the outer sanctum approach
+    for rz, r_span, r_h in ((3.1, 4.5, 6.8), (1.7, 4.9, 7.6), (0.2, 5.1, 8.2)):
+        for sgn in (-1.0, 1.0):
+            # Lower rib segment rising out of the badlands sandstone
+            add_box((sgn * r_span, 1.45, rz), (0.58, 2.9, 0.56), bone_shade, rot_z=sgn * 12.0)
+            # Mid rib curving strongly inward
+            add_box((sgn * (r_span - 0.85), 3.95, rz), (0.52, 2.6, 0.50), bone_ivory, rot_z=sgn * -24.0)
+            # Upper rib arching over the gateway toward the crest
+            add_box((sgn * (r_span - 2.35), r_h - 1.05, rz), (0.44, 2.3, 0.44), bone_bright, rot_z=sgn * -56.0)
+        # Dorsal vertebra keystone linking each rib pair overhead
+        add_box((0.0, r_h + 0.15, rz), (0.88, 0.72, 0.78), bone_ivory)
+        add_box((0.0, r_h + 0.72, rz), (0.28, 0.62, 0.48), bone_shade)
+
+    # Twin bone-cairn braziers with glowing amber bone-fire flanking the entrance steps
+    for bx in (-2.5, 2.5):
+        add_box((bx, 0.55, 3.65), (1.05, 1.05, 1.05), stone_dark)
+        add_box((bx, 1.24, 3.65), (1.16, 0.30, 1.16), bone_shade)
+        add_box((bx, 1.62, 3.65), (0.54, 0.56, 0.54), amber_glow, emissive=True)
+        add_box((bx, 1.84, 3.65), (0.28, 0.36, 0.28), amber_core, emissive=True)
+        # Flanking bone cairn & amber shard beside each brazier
+        sgn = -1.0 if bx < 0 else 1.0
+        add_box((bx + sgn * 1.35, 0.36, 4.15), (0.72, 0.72, 0.72), bone_ivory, rot_y=sgn * 22.0)
+        add_box((bx + sgn * 1.95, 0.48, 3.75), (0.34, 0.96, 0.34), amber_glow, rot_z=sgn * -16.0, emissive=True)
 
 
 def emit_shattered_keep_exterior(add_box: BoxEmitter) -> None:
@@ -390,7 +433,7 @@ def emit_forsaken_chapel_exterior(add_box: BoxEmitter) -> None:
 TOMB_EXTERIOR_BUILDERS: dict[str, Callable[..., None]] = {
     "sun_tomb": emit_sun_tomb_exterior,
     "echoing_caverns": emit_echoing_caverns_exterior,
-    "ancient_vault": emit_ancient_vault_exterior,
+    "the_ossuary": emit_ossuary_exterior,
     "shattered_keep": emit_shattered_keep_exterior,
     "smugglers_grotto": emit_smugglers_grotto_exterior,
     "astral_realm": emit_astral_realm_exterior,

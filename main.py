@@ -73,7 +73,7 @@ from world.overworld_data import (
     ASTRAL_RETURN_SPAWN,
     TAVERN_RETURN_SPAWN,
     TOMB_RETURN_SPAWN,
-    VAULT_RETURN_SPAWN,
+    OSSUARY_RETURN_SPAWN,
     WorldData,
     dominant_biome,
 )
@@ -150,7 +150,7 @@ class MesaUrsinaApp:
         self.profile.get_profession("mining")
         self.profile.get_profession("herbalism")
 
-        # 1. Overworld + 25-Room Roguelike Dungeons (Sunken Sun Tomb, Echoing Caverns & Ancient Tech Vault) + atmosphere
+        # 1. Overworld + 25-Room Roguelike Dungeons (Sunken Sun Tomb, Echoing Caverns, The Ossuary, etc.) + atmosphere
         self.world_data = WorldData()
         self.world_scene = WorldScene(self.world_data)
         base_seed = getattr(args, "tomb_seed", None)
@@ -160,10 +160,10 @@ class MesaUrsinaApp:
             seed=(base_seed + 1000) if base_seed is not None else None,
             theme="echoing_caverns",
         )
-        self.vault_dungeon = TombDungeon.generate(
+        self.ossuary_dungeon = TombDungeon.generate(
             num_rooms=25,
             seed=(base_seed + 2000) if base_seed is not None else None,
-            theme="ancient_vault",
+            theme="the_ossuary",
         )
         self.keep_dungeon = TombDungeon.generate(
             num_rooms=25,
@@ -399,8 +399,8 @@ class MesaUrsinaApp:
             self.enter_tomb(theme="smugglers_grotto")
         elif getattr(args, "keep", False):
             self.enter_tomb(theme="shattered_keep")
-        elif getattr(args, "vault", False):
-            self.enter_tomb(theme="ancient_vault")
+        elif getattr(args, "ossuary", False):
+            self.enter_tomb(theme="the_ossuary")
         elif getattr(args, "caverns", False):
             self.enter_tomb(theme="echoing_caverns")
         elif getattr(args, "tomb", False):
@@ -668,15 +668,15 @@ class MesaUrsinaApp:
         self.toast_until = self.elapsed + duration
 
     def enter_tomb(self, room_id: int = 0, entry_dir: str = "S", theme: str = "sun_tomb") -> None:
-        """Transition cleanly from the overworld into a 25-room dungeon (`sun_tomb`, `echoing_caverns`, or `ancient_vault`)."""
+        """Transition cleanly from the overworld into a 25-room dungeon."""
         self.fishing.cancel()
         self.mining.cancel()
         self.current_zone = "tomb"
         self.active_dungeon_theme = theme
         if theme == "echoing_caverns":
             target_dungeon = self.caverns_dungeon
-        elif theme == "ancient_vault":
-            target_dungeon = self.vault_dungeon
+        elif theme == "the_ossuary":
+            target_dungeon = self.ossuary_dungeon
         elif theme == "shattered_keep":
             target_dungeon = self.keep_dungeon
         elif theme == "smugglers_grotto":
@@ -702,8 +702,8 @@ class MesaUrsinaApp:
 
         lm_key = {
             "echoing_caverns": "dwarven_minehead",
-            "ancient_vault": "caldera_vault",
-            "shattered_keep": "badlands_keep",
+            "the_ossuary": "badlands_ossuary",
+            "shattered_keep": "caldera_keep",
             "smugglers_grotto": "coast_grotto",
             "astral_realm": "hollow_astral",
             "forsaken_chapel": "dark_forest_chapel",
@@ -757,12 +757,12 @@ class MesaUrsinaApp:
         if self.active_dungeon_theme == "echoing_caverns":
             rx, rz, rf = CAVERNS_RETURN_SPAWN
             dest_label = "Dwarven Mountains"
-        elif self.active_dungeon_theme == "ancient_vault":
-            rx, rz, rf = VAULT_RETURN_SPAWN
-            dest_label = "Obsidian Caldera"
+        elif self.active_dungeon_theme == "the_ossuary":
+            rx, rz, rf = OSSUARY_RETURN_SPAWN
+            dest_label = "Petrified Badlands"
         elif self.active_dungeon_theme == "shattered_keep":
             rx, rz, rf = KEEP_RETURN_SPAWN
-            dest_label = "Petrified Badlands"
+            dest_label = "Obsidian Caldera"
         elif self.active_dungeon_theme == "smugglers_grotto":
             rx, rz, rf = GROTTO_RETURN_SPAWN
             dest_label = "Coral Cove"
@@ -2306,7 +2306,7 @@ class MesaUrsinaApp:
             self.world_data.is_near_tavern_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_tomb_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_caverns_entrance(self.player.x, self.player.z)
-            or self.world_data.is_near_vault_entrance(self.player.x, self.player.z)
+            or self.world_data.is_near_ossuary_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_keep_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_grotto_entrance(self.player.x, self.player.z)
             or self.world_data.is_near_astral_portal(self.player.x, self.player.z)
@@ -2855,7 +2855,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
     p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")
-    p.add_argument("--vault", action="store_true", help="Launch directly inside the 25-room Ancient Tech Vault")
+    p.add_argument("--ossuary", action="store_true", help="Launch directly inside the 25-room The Ossuary")
     p.add_argument("--keep", action="store_true", help="Launch directly inside the 25-room Shattered Keep")
     p.add_argument("--grotto", action="store_true", help="Launch directly inside the 25-room Smuggler's Grotto")
     p.add_argument("--sanctum", action="store_true", help="Launch directly inside the 25-room Sporecap Sanctum")

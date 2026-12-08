@@ -15,6 +15,10 @@ class OgreMage(Humanoid):
 
     native_biomes: tuple[str, ...] = ("badlands",)
     can_cast_magic: bool = True
+    has_melee_fallback_weapon: bool = True
+    melee_fallback_range: float = 2.65
+    melee_fallback_damage: int = 4
+    melee_fallback_cooldown: float = 1.45
     BUFF_RANGE: float = 16.0
     BUFF_COOLDOWN: float = 7.5
     BUFF_DURATION: float = 9.0
@@ -149,6 +153,8 @@ class OgreMage(Humanoid):
         if self.attack_swing_timer > 0.0:
             self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
         self.spell_slot.tick(dt)
+        if self.alive and self.should_engage_melee_fallback():
+            return super().update_ai(dt, px, pz, world, player_alive=player_alive)
         self.attack_cooldown_timer = self.spell_slot.cooldown_timer
 
         if not self.alive:

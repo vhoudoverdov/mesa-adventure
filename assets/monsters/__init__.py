@@ -59,8 +59,10 @@ from assets.monsters.tesseract import Tesseract
 from assets.monsters.undead_cleric import UndeadCleric
 from assets.monsters.banner_shaman import BannerShaman
 from assets.monsters.barnacled_hulk import BarnacledHulk
+from assets.monsters.dread_skull import DreadSkull
 from assets.monsters.drowned_deckhand import DrownedDeckhand
 from assets.monsters.keep_sapper import KeepSapper
+from assets.monsters.petrified_golem import PetrifiedGolem
 from assets.monsters.sea_hag import SeaHag
 from assets.monsters.yeti import Yeti
 from assets.monsters.zombie import Zombie
@@ -104,6 +106,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "drowned_deckhand": DrownedDeckhand,
     "keep_sapper": KeepSapper,
     "banner_shaman": BannerShaman,
+    "petrified_golem": PetrifiedGolem,
+    "dread_skull": DreadSkull,
     "forestman": Forestman,
     "crownwatch_guard": CrownwatchGuard,
     "ozone": Ozone,
@@ -197,6 +201,8 @@ __all__ = [
     "DrownedDeckhand",
     "KeepSapper",
     "BannerShaman",
+    "PetrifiedGolem",
+    "DreadSkull",
     "Forestman",
     "CrownwatchGuard",
     "Ozone",

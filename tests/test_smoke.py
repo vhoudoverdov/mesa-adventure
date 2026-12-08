@@ -62,15 +62,19 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertEqual(game.current_zone, "overworld")
             game.update()
 
-            # 4. Enter Smuggler's Grotto (verifies tidewater + Barnacled Hulk/Sea Hag/Drowned Deckhand visuals)
-            #    and Shattered Keep (verifies open-sky ruins + Banner Shaman/Keep Sapper visuals)
-            for theme_id in ("smugglers_grotto", "shattered_keep"):
+            # 4. Enter Smuggler's Grotto, Shattered Keep, and The Ossuary
+            #    (verifies Barnacled Hulk/Sea Hag/Drowned Deckhand, Banner Shaman/Keep Sapper, and Petrified Golem/Bone Stalker visuals)
+            for theme_id in ("smugglers_grotto", "shattered_keep", "the_ossuary"):
                 game.enter_tomb(theme=theme_id)
                 self.assertEqual(game.current_zone, "tomb")
-                # Jump to sanctum room so all signature theme monsters render in Ursina
+                # Jump to sanctum room and clear entry grace so all signature monsters & spell casts execute in Ursina
                 sanctum_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.archetype == "sun_sanctum"), 0)
                 game._transition_tomb_room(sanctum_id, entry_dir="S")
-                game.update()
+                game.combat.room_entry_grace_timer = 0.0
+                for m in game.tomb_scene.active_spec.monsters:
+                    m.engaged = True
+                for _ in range(3):
+                    game.update()
                 game.exit_tomb()
                 game.update()
 

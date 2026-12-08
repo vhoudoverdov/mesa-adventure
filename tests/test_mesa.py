@@ -1014,24 +1014,33 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 self.assertTrue(entry["name"])
                 self.assertEqual(len(entry["rgb"]), 3)
 
-    def test_ancient_tech_vault_and_random_compass_in_all_dungeons(self) -> None:
-        from world.overworld_data import VAULT_EXTERIOR_PORTAL, VAULT_RETURN_SPAWN, BIOME_DISPLAY_NAMES
+    def test_the_ossuary_and_random_compass_in_all_dungeons(self) -> None:
+        import math
+        from world.overworld_data import OSSUARY_EXTERIOR_CENTER, OSSUARY_EXTERIOR_PORTAL, OSSUARY_RETURN_SPAWN, BIOME_DISPLAY_NAMES
 
-        # Overworld portal & landmark inside Obsidian Caldera on dry land
-        self.assertIn("ancient_vault", BIOME_DISPLAY_NAMES)
-        vx, vz, _ = VAULT_EXTERIOR_PORTAL
-        self.assertEqual(dominant_biome(vx, vz), "caldera")
-        self.assertTrue(self.world.is_near_vault_entrance(vx, vz))
-        _, in_water = self.world.sample_ground(VAULT_RETURN_SPAWN[0], VAULT_RETURN_SPAWN[1])
-        self.assertFalse(in_water, "Ancient Tech Vault return spawn must be on dry land!")
-        self.assertTrue(any(lm.id == "caldera_vault" and lm.biome == "caldera" for lm in self.world.landmarks))
+        # Overworld portal, Ogre guards & landmark inside Petrified Badlands on dry land
+        self.assertIn("the_ossuary", BIOME_DISPLAY_NAMES)
+        ox, oz, _ = OSSUARY_EXTERIOR_PORTAL
+        self.assertEqual(dominant_biome(ox, oz), "badlands")
+        self.assertTrue(self.world.is_near_ossuary_entrance(ox, oz))
+        _, in_water = self.world.sample_ground(OSSUARY_RETURN_SPAWN[0], OSSUARY_RETURN_SPAWN[1])
+        self.assertFalse(in_water, "The Ossuary return spawn must be on dry land!")
+        self.assertTrue(any(lm.id == "badlands_ossuary" and lm.biome == "badlands" for lm in self.world.landmarks))
 
-        # Every dungeon (Sunken Sun Tomb, Echoing Caverns, Ancient Tech Vault) is 25 rooms
-        # and spawns a lootable Compass Chest in a random non-entry, non-sanctum room!
+        guards = [m for m in self.world.monsters if m.id in ("badlands_ossuary_guard_l", "badlands_ossuary_guard_r")]
+        self.assertEqual(len(guards), 2)
+        for g in guards:
+            self.assertEqual(g.species_id, "ogre")
+            self.assertEqual(g.temperament, "aggressive")
+            _, g_water = self.world.sample_ground(g.x, g.z)
+            self.assertFalse(g_water, f"Ossuary guard {g.id} spawned in water!")
+            self.assertLessEqual(math.hypot(g.x - OSSUARY_EXTERIOR_CENTER[0], g.z - OSSUARY_EXTERIOR_CENTER[1]), 8.0)
+
+        # Every dungeon (Sunken Sun Tomb, Echoing Caverns, The Ossuary) is 25 rooms
         for theme, expected_name in (
             ("sun_tomb", "Sunken Sun Tomb"),
             ("echoing_caverns", "Echoing Caverns"),
-            ("ancient_vault", "Ancient Tech Vault"),
+            ("the_ossuary", "The Ossuary"),
         ):
             for seed in (11, 42, 108, 777):
                 d = TombDungeon.generate(num_rooms=25, seed=seed, theme=theme)
@@ -1046,11 +1055,14 @@ class TestMesaUrsinaCore(unittest.TestCase):
                 ]
                 self.assertEqual(len(compass_chests), 0, f"{theme} seed={seed} should not spawn a Compass Chest")
 
-        # Ancient Tech Vault room titles reflect abandoned ancient technology
-        vault = TombDungeon.generate(num_rooms=25, seed=42, theme="ancient_vault")
-        self.assertEqual(vault.get_room(0).name, "Collapsed Airlock")
-        sanctum = next(r for r in vault.rooms if r.archetype == "sun_sanctum")
-        self.assertEqual(sanctum.name, "Dormant Core Chamber")
+        # The Ossuary room titles and cohesive Petrified Badlands monster roster
+        ossuary = TombDungeon.generate(num_rooms=25, seed=42, theme="the_ossuary")
+        self.assertEqual(ossuary.get_room(0).name, "Rib-Arch Vestibule")
+        sanctum = next(r for r in ossuary.rooms if r.archetype == "sun_sanctum")
+        self.assertEqual(sanctum.name, "Sanctum of the Petrified Titan")
+        species_inside = {m.species_id for rm in ossuary.rooms for m in rm.monsters}
+        for req_sp in ("petrified_golem", "dread_skull", "ogre", "ogre_mage", "loot_chest"):
+            self.assertIn(req_sp, species_inside, f"The Ossuary missing {req_sp}!")
 
     def test_chat_dialogue_filter_excludes_combat_and_system_status(self) -> None:
         mmo = MMOSimulator(self.world, seed=19)
@@ -1398,8 +1410,8 @@ class TestMesaUrsinaCore(unittest.TestCase):
             mates = [o for o in goblins if o is not g and math.hypot(o.x - g.x, o.z - g.z) <= 4.5]
             self.assertEqual(len(mates), 2, f"Goblin {g.id} should be in a group of 3!")
 
-        # Orcs spawn solitary in Obsidian Caldera on dry land (spaced well apart)
-        orcs = [m for m in self.world.monsters if m.species_id == "orc"]
+        # Roaming Orcs spawn solitary in Obsidian Caldera on dry land (spaced well apart; gatehouse sentinels flank the Keep)
+        orcs = [m for m in self.world.monsters if m.species_id == "orc" and not m.id.startswith("caldera_keep_guard")]
         self.assertGreaterEqual(len(orcs), 3)
         for idx, o in enumerate(orcs):
             self.assertEqual(dominant_biome(o.x, o.z), "caldera")
@@ -1497,29 +1509,30 @@ class TestMesaUrsinaCore(unittest.TestCase):
             for _ in range(2):
                 m.update_ai(0.05, 2.0, 0.0, fresh_world, player_alive=True)
 
-    def test_shattered_keep_ruined_castle_dungeon_and_ogre_guards(self) -> None:
+    def test_shattered_keep_ruined_castle_dungeon_and_orc_guards(self) -> None:
         import math
         from world.overworld_data import KEEP_EXTERIOR_CENTER, KEEP_EXTERIOR_PORTAL
         from world.tomb_dungeon import TombDungeon
 
-        # 1. Exterior portal triggers cleanly in Petrified Badlands
+        # 1. Exterior portal triggers cleanly in Obsidian Caldera
         kx, kz, _ = KEEP_EXTERIOR_PORTAL
-        self.assertEqual(dominant_biome(kx, kz), "badlands")
+        self.assertEqual(dominant_biome(kx, kz), "caldera")
         self.assertTrue(self.world.is_near_keep_entrance(kx, kz))
         self.assertFalse(self.world.is_near_keep_entrance(0.0, 0.0))
+        self.assertTrue(any(lm.id == "caldera_keep" and lm.biome == "caldera" for lm in self.world.landmarks))
 
-        # 2. Front of Shattered Keep is always guarded by two Ogre warriors on dry land
-        guards = [m for m in self.world.monsters if m.id in ("badlands_keep_guard_l", "badlands_keep_guard_r")]
+        # 2. Front of Shattered Keep is guarded by two armored Orc warriors on dry land
+        guards = [m for m in self.world.monsters if m.id in ("caldera_keep_guard_l", "caldera_keep_guard_r")]
         self.assertEqual(len(guards), 2)
         for g in guards:
-            self.assertEqual(g.species_id, "ogre")
+            self.assertEqual(g.species_id, "orc")
             self.assertEqual(g.temperament, "aggressive")
             _, in_water = self.world.sample_ground(g.x, g.z)
             self.assertFalse(in_water, f"Keep guard {g.id} spawned in water!")
             dist_to_keep = math.hypot(g.x - KEEP_EXTERIOR_CENTER[0], g.z - KEEP_EXTERIOR_CENTER[1])
             self.assertLessEqual(dist_to_keep, 8.0)
 
-        # 3. 25-room roguelike dungeon with Compass Chest, zero ore, and Ogres/Ogre Mages/Orcs/Goblins
+        # 3. 25-room roguelike dungeon with zero ore and cohesive Orc/Goblin warbands
         keep = TombDungeon.generate(num_rooms=25, seed=88, theme="shattered_keep")
         self.assertEqual(len(keep.rooms), 25)
         self.assertEqual(keep.theme, "shattered_keep")
@@ -1529,7 +1542,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(keep.all_deposits), 0)
 
         species_inside = {m.species_id for rm in keep.rooms for m in rm.monsters}
-        for req_sp in ("ogre", "ogre_mage", "orc", "goblin", "loot_chest"):
+        for req_sp in ("banner_shaman", "keep_sapper", "orc", "goblin", "loot_chest"):
             self.assertIn(req_sp, species_inside, f"Shattered Keep missing {req_sp}!")
 
     def test_smugglers_grotto_pirates_crabs_and_beach_cave(self) -> None:
@@ -3270,7 +3283,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(ally.is_blessed)
         self.assertAlmostEqual(ally.bless_timer, 600.0, places=1)
 
-        # 3. Wiki exports Undead Cleric and shows Undead Cleric (caster) for all 3 restorative spells
+        # 3. Wiki exports Undead Cleric and shows default target (Crownwatch Escort) for targetable/self_or_allies spells
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         monster_ids = {m["id"] for m in wiki_data.get("monsters", [])}
@@ -3279,9 +3292,13 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for sid in ("apprentice_heal", "apprentice_bless", "apprentice_regen"):
             self.assertIn(sid, by_id)
             self.assertEqual(by_id[sid]["target_type"], "self_or_allies")
-            self.assertEqual(by_id[sid]["showcase_caster"], "Undead Cleric")
+            self.assertEqual(by_id[sid]["showcase_caster"], "Crownwatch Escort")
             fx = next(ch for ch in by_id[sid]["model"]["ch"] if ch.get("fx") == "aura")
             self.assertEqual(len(fx["ch"]), 8)
+        self.assertEqual(by_id["archmage_enrage"]["showcase_caster"], "Crownwatch Escort")
+        self.assertEqual(by_id["archmage_enrage"]["showcase_badge"], "Target: Enraged Crownwatch Escort")
+        self.assertEqual(by_id["archmage_haste"]["showcase_caster"], "Crownwatch Escort")
+        self.assertEqual(by_id["archmage_haste"]["showcase_badge"], "Target: Crownwatch Escort")
 
     def test_crownwatch_library_static_townsfolk_librarians(self) -> None:
         from assets.npcs.townsfolk import TOWNSFOLK_CATEGORY, TOWNSFOLK_ROLES, TownsfolkNPC
@@ -5491,6 +5508,26 @@ class TestMesaUrsinaCore(unittest.TestCase):
         for _ in range(50):
             sapper.update_ai(0.05, 8.0, 0.0, keep_room, player_alive=True)
         self.assertEqual(sapper.ai_phase, "approach")
+
+        # Cornered sapper does NOT stutter left/right: randomly either halts cleanly or locks one escape direction
+        corner_halts = 0
+        corner_locks = 0
+        hx_c = keep_room.spec.half_x - 0.8
+        hz_c = keep_room.spec.half_z - 0.8
+        for seed_i in range(20):
+            cs = KeepSapper(f"cs_{seed_i}", hx_c, hz_c, seed=100 + seed_i)
+            cs.engaged = True
+            cs.ai_phase = "run"
+            cs.run_timer = 2.0
+            for _ in range(10):
+                cs.update_ai(0.05, 0.0, 0.0, keep_room, player_alive=True)
+            if cs.ai_phase == "approach":
+                corner_halts += 1
+            elif cs._flee_lock_dir is not None:
+                corner_locks += 1
+        self.assertGreater(corner_halts, 0)
+        self.assertGreater(corner_locks, 0)
+        self.assertEqual(corner_halts + corner_locks, 20)
         # Explosive bomb landing near the player emits an "explosion" CombatEvent
         exp_ctrl = CombatController()
         exp_ctrl.projectiles.append(bombs[0])
@@ -5510,6 +5547,17 @@ class TestMesaUrsinaCore(unittest.TestCase):
         debuffs = hag.try_cast_debuff(0.016, 6.0, 0.0, player_alive=True)
         self.assertEqual(len(debuffs), 1)
         self.assertEqual(debuffs[0].id, "adept_slow")
+
+        # When a staff-bearing caster (Sea Hag) exhausts all spell charges, she closes in and engages in melee!
+        hag.spell_slot.uses_remaining = 0
+        hag.debuff_slot.uses_remaining = 0
+        self.assertTrue(hag.should_engage_melee_fallback())
+        hag_room = TombRoomWorldData(TombDungeon.generate(seed=42, theme="smugglers_grotto").get_room(0))
+        hag_melee_dmg = 0
+        for _ in range(60):
+            hag_melee_dmg += hag.update_ai(0.05, 4.0, 0.0, hag_room, player_alive=True)
+        self.assertGreater(hag.x, 1.5)
+        self.assertGreater(hag_melee_dmg, 0)
 
         # 5. Smuggler's Grotto populates Barnacled Hulk, Sea Hag & Drowned Deckhand + rising/ebbing tidewater affects sample_ground()
         grotto = TombDungeon.generate(seed=42, theme="smugglers_grotto")
@@ -5558,6 +5606,88 @@ class TestMesaUrsinaCore(unittest.TestCase):
         keep = TombDungeon.generate(seed=42, theme="shattered_keep")
         keep_species = {m.species_id for rm in keep.rooms for m in rm.monsters}
         self.assertTrue({"banner_shaman", "keep_sapper"}.issubset(keep_species))
+
+    def test_dread_skull_and_archmage_entropic_decay(self) -> None:
+        from assets.combat import CombatController
+        from assets.magic import SPELL_CATALOG, SpellRank
+        from assets.monsters import DreadSkull
+        from world.overworld_data import CircleCollider
+
+        # 1. Spell catalog entry & Dread Skull stats
+        spell = SPELL_CATALOG["archmage_entropic_decay"]
+        self.assertEqual(spell.name, "Archmage's Entropic Decay")
+        self.assertEqual(spell.rank, SpellRank.ARCHMAGE)
+        self.assertEqual(spell.damage_type, "shadow")
+
+        skull = DreadSkull("ds_test", 0.0, -8.0, seed=7)
+        self.assertTrue(skull.floats)
+        self.assertEqual(skull.spell_slots[0].max_uses, 2)
+        self.assertEqual(skull.spell_slots[0].uses_remaining, 2)
+        skull.engaged = True
+
+        # 2. Casting spawns slow 20s homing shadow orb with 50% current-HP hit & dissipation FX
+        projs = skull.try_cast_spell(0.05, 0.0, 0.0, 0.0, player_alive=True)
+        self.assertEqual(len(projs), 1)
+        orb = projs[0]
+        self.assertEqual(orb.spell_id, "archmage_entropic_decay")
+        self.assertAlmostEqual(orb.max_age, 20.0)
+        self.assertAlmostEqual(orb.current_hp_pct, 0.5)
+        self.assertTrue(orb.dissipate_fx)
+        self.assertGreater(orb.homing_speed, 0.0)
+        self.assertLess(orb.homing_speed, 3.0)
+        self.assertEqual(skull.spell_slots[0].uses_remaining, 1)
+
+        # 3. Homing steers toward a displaced player & player hit halves current HP (rounded down) + dissipates
+        class _OpenWorld:
+            def __init__(self, colliders=()):
+                self.colliders = list(colliders)
+
+            def sample_ground(self, x: float, z: float):
+                return 0.0, False
+
+            def resolve_collisions(self, x: float, z: float, player_radius: float = 0.45):
+                for c in self.colliders:
+                    dx, dz = x - c.x, z - c.z
+                    d = (dx * dx + dz * dz) ** 0.5
+                    min_d = c.radius + player_radius
+                    if d < min_d:
+                        if d < 1e-6:
+                            return c.x + min_d, c.z
+                        return c.x + (dx / d) * min_d, c.z + (dz / d) * min_d
+                return x, z
+
+        combat = CombatController(max_hp=25)
+        combat.hp = 21  # 50% rounded down = 10 dmg -> 11 HP remaining
+        combat.projectiles.append(orb)
+        ow = _OpenWorld()
+        # Steer orb toward player moved off-axis to (3.0, 0.0, -7.5)
+        evs = combat.update(0.05, 3.0, 0.0, -7.5, [], ow)
+        self.assertGreater(orb.vx, 1.5, "Entropic Decay orb must home toward player's new X position")
+        # Now place player right in the orb's path -> deals 10 dmg and dissipates
+        orb.x, orb.y, orb.z = 3.0, 1.0, -7.5
+        evs = combat.update(0.05, 3.0, 0.0, -7.5, [], ow)
+        self.assertEqual(combat.hp, 11)
+        self.assertTrue(any(e.kind == "entropic_dissipate" for e in evs))
+        self.assertEqual(len(combat.projectiles), 0)
+
+        # 4. Obstacle collision dissipates the orb without harming the player
+        pillar_world = _OpenWorld(colliders=[CircleCollider(0.0, -4.0, 1.0)])
+        orb2 = spell.cast("ds_test", "Dread Skull", (0.0, 1.0, -5.2), (0.0, 1.0, 0.0), seq=2)[0]
+        combat.projectiles.append(orb2)
+        hp_before = combat.hp
+        evs2 = combat.update(0.05, 0.0, 0.0, 4.0, [], pillar_world)
+        self.assertEqual(combat.hp, hp_before)
+        self.assertTrue(any(e.kind == "entropic_dissipate" for e in evs2))
+        self.assertEqual(len(combat.projectiles), 0)
+
+        # 5. Duration expiry (20s) dissipates the orb cleanly without harming the player
+        orb3 = spell.cast("ds_test", "Dread Skull", (0.0, 1.0, -10.0), (0.0, 1.0, 10.0), seq=3)[0]
+        orb3.age = 19.98
+        combat.projectiles.append(orb3)
+        evs3 = combat.update(0.05, 0.0, 0.0, 10.0, [], ow)
+        self.assertEqual(combat.hp, hp_before)
+        self.assertTrue(any(e.kind == "entropic_dissipate" for e in evs3))
+        self.assertEqual(len(combat.projectiles), 0)
 
 
 if __name__ == "__main__":

@@ -17,10 +17,10 @@ from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world.atmosphere import SkyState
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_exteriors import (
-    emit_ancient_vault_exterior,
     emit_astral_realm_exterior,
     emit_echoing_caverns_exterior,
     emit_forsaken_chapel_exterior,
+    emit_ossuary_exterior,
     emit_shattered_keep_exterior,
     emit_smugglers_grotto_exterior,
     emit_sun_tomb_exterior,
@@ -46,13 +46,13 @@ from world.overworld_data import (
     GROTTO_EXTERIOR_CENTER,
     HOLLOW_CENTER,
     KEEP_EXTERIOR_CENTER,
+    OSSUARY_EXTERIOR_CENTER,
     PRAIRIE_CENTER,
     ASTRAL_PORTAL_CENTER,
     TAIGA_CENTER,
     TAVERN_EXTERIOR_CENTER,
     TOMB_EXTERIOR_CENTER,
     VALLEY_CENTER,
-    VAULT_EXTERIOR_CENTER,
     WATER_LEVEL_ALPINE,
     WATER_LEVEL_COAST,
     WATER_LEVEL_FEN,
@@ -1544,11 +1544,11 @@ class WorldScene:
             self._box((gx_b + sx_o, gy_b + sy_o, gz_b + sz_o), (ssc, ssc * 0.7, ssc), (226, 236, 242), rot_y=si * 32)
 
         # Pale petrified tree stumps & fallen fossilized logs
-        kp_x, kp_z = KEEP_EXTERIOR_CENTER
+        os_x, os_z = OSSUARY_EXTERIOR_CENTER
         for k in range(38):
             px_b = bad_x + float(rng.uniform(-34.0, 34.0))
             pz_b = bad_z + float(rng.uniform(-34.0, 34.0))
-            if math.hypot(px_b - gx_b, pz_b - gz_b) < 6.0 or math.hypot(px_b - kp_x, pz_b - kp_z) < 11.5:
+            if math.hypot(px_b - gx_b, pz_b - gz_b) < 6.0 or math.hypot(px_b - os_x, pz_b - os_z) < 11.5:
                 continue
             py_b = float(sample_terrain_height(px_b, pz_b))
             sc = float(rng.uniform(0.75, 1.55))
@@ -1565,18 +1565,29 @@ class WorldScene:
         for k in range(16):
             sx_b = bad_x + float(rng.uniform(-38.0, 38.0))
             sz_b = bad_z + float(rng.uniform(-38.0, 38.0))
-            if math.hypot(sx_b - bad_x, sz_b - bad_z) < 9.0 or math.hypot(sx_b - kp_x, sz_b - kp_z) < 12.0:
+            if math.hypot(sx_b - bad_x, sz_b - bad_z) < 9.0 or math.hypot(sx_b - os_x, sz_b - os_z) < 12.0:
                 continue
             sy_b = float(sample_terrain_height(sx_b, sz_b))
             h_s = float(rng.uniform(2.8, 5.8))
             self._box((sx_b, sy_b + h_s * 0.5, sz_b), (1.8, h_s, 1.8), (168, 138, 108), rot_y=float(rng.uniform(0, 90)))
             self._box((sx_b, sy_b + h_s + 0.6, sz_b), (1.0, 1.4, 1.0), (198, 174, 140), rot_y=float(rng.uniform(0, 90)))
 
-        # SHATTERED KEEP: Ruined castle-in-shambles dungeon entrance (shared exterior builder)
-        kp_y = float(sample_terrain_height(kp_x, kp_z + 2.0)) - 0.15
-        kp_piv = Entity(parent=self._static_parent(kp_x, kp_z, emissive=False), position=(kp_x, kp_y, kp_z))
-        kp_piv_u = Entity(parent=self._static_parent(kp_x, kp_z, emissive=True), position=(kp_x, kp_y, kp_z))
-        emit_shattered_keep_exterior(self._make_exterior_emitter(kp_piv, kp_piv_u))
+        # THE OSSUARY: Colossal fossilized rib-arch bone sanctum entrance (shared exterior builder)
+        os_y = float(sample_terrain_height(os_x, os_z + 2.0)) - 0.15
+        os_piv = Entity(parent=self._static_parent(os_x, os_z, emissive=False), position=(os_x, os_y, os_z))
+        os_piv_u = Entity(parent=self._static_parent(os_x, os_z, emissive=True), position=(os_x, os_y, os_z))
+        emit_ossuary_exterior(self._make_exterior_emitter(os_piv, os_piv_u))
+
+        # Sun-bleached bone-cairn approach markers leading north from The Ossuary
+        for dz_m in (7.4, 11.0):
+            for side in (-1.0, 1.0):
+                mx_o = os_x + side * 4.2
+                mz_o = os_z + dz_m
+                my_o = float(sample_terrain_height(mx_o, mz_o))
+                self._box((mx_o, my_o + 0.24, mz_o), (1.05, 0.48, 1.05), (146, 128, 104))
+                self._box((mx_o, my_o + 0.96, mz_o), (0.34, 1.12, 0.34), (222, 212, 188), rot_z=side * 12)
+                self._box((mx_o + side * 0.10, my_o + 1.56, mz_o), (0.42, 0.38, 0.46), (236, 228, 206), rot_y=side * -22)
+                self._box((mx_o + side * 0.10, my_o + 1.58, mz_o + 0.22), (0.24, 0.10, 0.08), (255, 178, 56), emissive=True)
 
         # =====================================================================
         # 10. CORAL COVE (South: Lighthouse, Fishing Pier, Shipwreck & Coral)
@@ -1819,7 +1830,7 @@ class WorldScene:
                 self._box((gx_o + 0.30, gy_o + 0.25, gz_o + 0.24), (0.26, 0.12, 0.26), cap_rgb, emissive=True)
 
         # =====================================================================
-        # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures, Forge & Ancient Tech Vault)
+        # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures, Emberforge & Shattered Keep)
         # =====================================================================
         cal_x, cal_z = CALDERA_CENTER
         # Emberforge Caldera Ruins (ancient volcanic dwarven forge hearth & obsidian anvil)
@@ -1830,18 +1841,84 @@ class WorldScene:
         self._box((efx, efy + 1.05, efz - 1.05), (2.2, 1.1, 0.45), (255, 116, 36), emissive=True)
         self._box((efx, efy + 0.92, efz + 1.0), (1.15, 0.85, 0.72), (34, 34, 42))  # Obsidian Anvil
 
-        # Ancient Tech Vault Airlock Facade (shared exterior builder)
-        vx, vz = VAULT_EXTERIOR_CENTER
-        vy = float(sample_terrain_height(vx, vz + 1.4)) - 0.12
-        vpiv = Entity(parent=self._static_parent(vx, vz, emissive=False), position=(vx, vy, vz))
-        vpiv_u = Entity(parent=self._static_parent(vx, vz, emissive=True), position=(vx, vy, vz))
-        emit_ancient_vault_exterior(self._make_exterior_emitter(vpiv, vpiv_u))
+        # SHATTERED KEEP: Ruined Orc & Goblin fortress gatehouse embedded on the SE basalt ridge
+        kp_x, kp_z = KEEP_EXTERIOR_CENTER
+        kp_y = float(sample_terrain_height(kp_x, kp_z + 2.0)) - 0.15
+        kp_piv = Entity(parent=self._static_parent(kp_x, kp_z, emissive=False), position=(kp_x, kp_y, kp_z))
+        kp_piv_u = Entity(parent=self._static_parent(kp_x, kp_z, emissive=True), position=(kp_x, kp_y, kp_z))
+        emit_shattered_keep_exterior(self._make_exterior_emitter(kp_piv, kp_piv_u))
+
+        # Charred basalt flagstone causeway leading north from Shattered Keep, flanked by war-braziers & crimson banners
+        for si, dz_s in enumerate((4.6, 6.8, 9.0, 11.2, 13.4)):
+            sx_p = kp_x + (0.22 if si % 2 else -0.22)
+            sz_p = kp_z + dz_s
+            sy_p = float(sample_terrain_height(sx_p, sz_p))
+            self._box((sx_p, sy_p + 0.06, sz_p), (3.6, 0.14, 1.65), (52, 48, 58), rot_y=(-4 if si % 2 else 3))
+            if si in (1, 3):
+                for side in (-1.0, 1.0):
+                    bx_k = kp_x + side * 3.1
+                    bz_k = sz_p
+                    by_k = float(sample_terrain_height(bx_k, bz_k))
+                    # Iron war-brazier on basalt plinth
+                    self._box((bx_k, by_k + 0.42, bz_k), (0.86, 0.84, 0.86), (48, 44, 54))
+                    self._box((bx_k, by_k + 1.04, bz_k), (0.98, 0.34, 0.98), (38, 38, 46))
+                    self._box((bx_k, by_k + 1.38, bz_k), (0.58, 0.56, 0.58), (255, 118, 28), emissive=True)
+                    self._box((bx_k, by_k + 1.72, bz_k), (0.28, 0.36, 0.28), (255, 218, 86), emissive=True)
+                    # Tattered crimson Orc war-banner on spiked iron pole behind brazier
+                    px_b = bx_k + side * 1.15
+                    pz_b = bz_k - 0.55
+                    py_b = float(sample_terrain_height(px_b, pz_b))
+                    self._box((px_b, py_b + 2.1, pz_b), (0.14, 4.2, 0.14), (66, 48, 34))
+                    self._box((px_b, py_b + 3.8, pz_b), (1.15, 0.12, 0.12), (56, 54, 62))
+                    self._box((px_b, py_b + 2.75, pz_b + 0.08), (0.92, 1.85, 0.06), (168, 34, 28))
+                    self._box((px_b, py_b + 2.85, pz_b + 0.12), (0.34, 0.52, 0.05), (224, 198, 152))  # Skull sigil
+
+        # Orc & Goblin volcanic siege encampment near the approach campfire (barricades, kegs, bomb crates & war-totems)
+        camp_x, camp_z = cal_x + 5.6, cal_z - 2.6
+        for bar_x, bar_z, bar_ry in (
+            (camp_x - 3.4, camp_z + 1.6, 28.0),
+            (camp_x + 2.6, camp_z + 3.4, -22.0),
+            (kp_x - 6.8, kp_z + 7.2, 18.0),
+            (kp_x + 6.8, kp_z + 7.2, -18.0),
+        ):
+            bar_y = float(sample_terrain_height(bar_x, bar_z))
+            bpiv = Entity(parent=self._static_parent(bar_x, bar_z, emissive=False), position=(bar_x, bar_y, bar_z), rotation_y=bar_ry)
+            self._box((0.0, 0.42, 0.0), (2.6, 0.30, 0.34), (78, 52, 34), parent=bpiv)
+            for sp_x in (-0.95, -0.32, 0.32, 0.95):
+                self._box((sp_x, 0.82, 0.18), (0.18, 1.65, 0.18), (94, 64, 40), rot_x=24, parent=bpiv)
+                self._box((sp_x, 1.56, 0.50), (0.14, 0.24, 0.14), (168, 162, 156), rot_x=24, parent=bpiv)  # Iron tip
+            self.data.add_collider(bar_x, bar_z, 1.2)
+
+        # Black-powder kegs & goblin sapper bomb crates stacked by the siege campfire
+        kx, kz = camp_x + 2.1, camp_z - 1.4
+        ky = float(sample_terrain_height(kx, kz))
+        for dx_k, dz_k, h_k in ((0.0, 0.0, 0.78), (0.68, 0.22, 0.78), (0.34, -0.56, 0.78)):
+            self._box((kx + dx_k, ky + h_k * 0.5, kz + dz_k), (0.56, h_k, 0.56), (96, 56, 32))
+            self._box((kx + dx_k, ky + h_k * 0.28, kz + dz_k), (0.60, 0.08, 0.60), (48, 48, 56))
+            self._box((kx + dx_k, ky + h_k * 0.72, kz + dz_k), (0.60, 0.08, 0.60), (48, 48, 56))
+        self._box((kx - 0.85, ky + 0.32, kz + 0.35), (0.88, 0.64, 0.68), (112, 74, 42), rot_y=16)
+        self._box((kx - 0.85, ky + 0.74, kz + 0.35), (0.28, 0.28, 0.28), (34, 34, 40))  # Iron bomb resting on crate
+        self._box((kx - 0.85, ky + 0.92, kz + 0.35), (0.10, 0.12, 0.10), (255, 196, 62), emissive=True)
+
+        # Bubbling molten magma cauldron pool rimmed with jagged basalt in the NW Caldera basin
+        mx_p, mz_p = cal_x - 10.0, cal_z + 4.0
+        my_p = float(sample_terrain_height(mx_p, mz_p))
+        self._box((mx_p, my_p + 0.16, mz_p), (6.4, 0.36, 5.6), (38, 34, 46), rot_y=14)
+        self._box((mx_p, my_p + 0.32, mz_p), (4.6, 0.18, 3.8), (244, 88, 24), rot_y=14, emissive=True)
+        self._box((mx_p + 0.4, my_p + 0.38, mz_p - 0.3), (2.2, 0.12, 1.7), (255, 204, 62), rot_y=26, emissive=True)
+        for rx_o, rz_o, rh in ((-2.8, -1.8, 1.3), (2.9, -1.5, 1.6), (-2.4, 2.2, 1.1), (2.5, 2.1, 1.4)):
+            self._box((mx_p + rx_o, my_p + rh * 0.5, mz_p + rz_o), (1.15, rh, 1.05), (44, 38, 54), rot_y=rx_o * 19)
 
         # Jagged volcanic obsidian crystal spires & dark basalt boulders
         for k in range(28):
             ox_c = cal_x + float(rng.uniform(-38.0, 36.0))
             oz_c = cal_z + float(rng.uniform(-38.0, 36.0))
-            if math.hypot(ox_c - efx, oz_c - efz) < 7.0 or math.hypot(ox_c - vx, oz_c - vz) < 8.5:
+            if (
+                math.hypot(ox_c - efx, oz_c - efz) < 7.0
+                or math.hypot(ox_c - kp_x, oz_c - kp_z) < 12.5
+                or math.hypot(ox_c - camp_x, oz_c - camp_z) < 6.0
+                or math.hypot(ox_c - mx_p, oz_c - mz_p) < 5.5
+            ):
                 continue
             oy_c = float(sample_terrain_height(ox_c, oz_c))
             sc = float(rng.uniform(0.9, 2.2))
@@ -1852,7 +1929,11 @@ class WorldScene:
         for k in range(22):
             fx_c = cal_x + float(rng.uniform(-34.0, 34.0))
             fz_c = cal_z + float(rng.uniform(-34.0, 34.0))
-            if math.hypot(fx_c - efx, fz_c - efz) < 5.5 or math.hypot(fx_c - vx, fz_c - vz) < 7.5:
+            if (
+                math.hypot(fx_c - efx, fz_c - efz) < 5.5
+                or math.hypot(fx_c - kp_x, fz_c - kp_z) < 11.5
+                or math.hypot(fx_c - camp_x, fz_c - camp_z) < 5.0
+            ):
                 continue
             fy_c = float(sample_terrain_height(fx_c, fz_c))
             rot_f = float(rng.uniform(0, 180))
@@ -2304,19 +2385,21 @@ class WorldScene:
                 ccol = (196, 112, 255) if k % 3 == 0 else (76, 232, 228)
                 self._box((hx_m, hy_m + 0.34, hz_m), (0.24, 0.68, 0.24), ccol, rot_y=float(rng.uniform(0, 180)), emissive=True)
 
-        # --- 11. OBSIDIAN CALDERA: Ruined ancient tech relay conduits & glowing ember geodes ---
+        # --- 11. OBSIDIAN CALDERA: Orc war-totems, charred siege stakes & glowing ember geodes ---
         cal_x, cal_z = CALDERA_CENTER
         for k in range(26):
             cx_v = cal_x + float(rng.uniform(-34.0, 34.0))
             cz_v = cal_z + float(rng.uniform(-34.0, 34.0))
-            if math.hypot(cx_v - VAULT_EXTERIOR_CENTER[0], cz_v - VAULT_EXTERIOR_CENTER[1]) < 7.5:
+            if math.hypot(cx_v - KEEP_EXTERIOR_CENTER[0], cz_v - KEEP_EXTERIOR_CENTER[1]) < 11.0:
                 continue
             cy_v = float(sample_terrain_height(cx_v, cz_v))
             if k % 3 == 0:
-                # Half-buried ancient bronze & cyan tech relay pylon hinting at the Ancient Tech Vault!
-                self._box((cx_v, cy_v + 0.56, cz_v), (0.52, 1.12, 0.52), (54, 58, 70), rot_y=float(rng.uniform(0, 180)))
-                self._box((cx_v, cy_v + 0.88, cz_v), (0.58, 0.18, 0.58), (146, 112, 66), rot_y=float(rng.uniform(0, 180)))
-                self._box((cx_v, cy_v + 0.56, cz_v), (0.18, 0.72, 0.58), (64, 232, 242), rot_y=float(rng.uniform(0, 180)), emissive=True)
+                # Orc war-totem pole with bleached skull trophy & crimson cloth strips
+                ry_t = float(rng.uniform(0, 180))
+                self._box((cx_v, cy_v + 0.95, cz_v), (0.22, 1.90, 0.22), (72, 48, 32), rot_y=ry_t)
+                self._box((cx_v, cy_v + 1.48, cz_v), (0.92, 0.14, 0.16), (78, 52, 34), rot_y=ry_t)
+                self._box((cx_v, cy_v + 1.88, cz_v), (0.38, 0.36, 0.38), (222, 212, 192), rot_y=ry_t)
+                self._box((cx_v, cy_v + 1.15, cz_v), (0.34, 0.56, 0.26), (164, 34, 28), rot_y=ry_t)
             else:
                 # Glowing volcanic ember geode cluster
                 self._box((cx_v, cy_v + 0.28, cz_v), (0.64, 0.56, 0.64), (38, 34, 46), rot_y=float(rng.uniform(0, 180)))

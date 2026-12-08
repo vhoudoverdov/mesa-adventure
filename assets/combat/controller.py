@@ -1161,7 +1161,30 @@ class CombatController:
             bolt.age += dt
             if bolt.age >= bolt.max_age:
                 bolt.alive = False
+                if getattr(bolt, "dissipate_fx", False):
+                    events.append(
+                        CombatEvent(
+                            kind="entropic_dissipate",
+                            damage=0,
+                            damage_type=bolt.damage_type,
+                            x=bolt.x,
+                            y=bolt.y,
+                            z=bolt.z,
+                            target_name=bolt.owner_name,
+                            message="",
+                        )
+                    )
                 continue
+            homing_spd = float(getattr(bolt, "homing_speed", 0.0))
+            if homing_spd > 0.0 and not bolt.from_player:
+                hdx = px - bolt.x
+                hdy = (py + 1.05) - bolt.y
+                hdz = pz - bolt.z
+                hdist = math.sqrt(hdx * hdx + hdy * hdy + hdz * hdz)
+                if hdist > 1e-4:
+                    bolt.vx = (hdx / hdist) * homing_spd
+                    bolt.vy = (hdy / hdist) * homing_spd
+                    bolt.vz = (hdz / hdist) * homing_spd
             if getattr(bolt, "gravity", 0.0) > 0.0:
                 bolt.vy -= bolt.gravity * dt
             bolt.x += bolt.vx * dt
@@ -1172,6 +1195,19 @@ class CombatController:
             gy, _ = world.sample_ground(bolt.x, bolt.z)
             if math.hypot(rx - bolt.x, rz - bolt.z) > 0.05 or bolt.y <= gy + 0.05:
                 bolt.alive = False
+                if getattr(bolt, "dissipate_fx", False):
+                    events.append(
+                        CombatEvent(
+                            kind="entropic_dissipate",
+                            damage=0,
+                            damage_type=bolt.damage_type,
+                            x=bolt.x,
+                            y=max(gy + 0.25, bolt.y),
+                            z=bolt.z,
+                            target_name=bolt.owner_name,
+                            message="",
+                        )
+                    )
                 if getattr(bolt, "is_explosive", False):
                     ey = max(gy + 0.18, bolt.y)
                     events.append(
@@ -1291,6 +1327,19 @@ class CombatController:
                     continue
             elif math.hypot(bolt.x - px, bolt.z - pz) <= (bolt.radius + 0.48) and abs(bolt.y - (py + 0.95)) <= 1.15:
                 bolt.alive = False
+                if getattr(bolt, "dissipate_fx", False):
+                    events.append(
+                        CombatEvent(
+                            kind="entropic_dissipate",
+                            damage=0,
+                            damage_type=bolt.damage_type,
+                            x=bolt.x,
+                            y=bolt.y,
+                            z=bolt.z,
+                            target_name=bolt.owner_name,
+                            message="",
+                        )
+                    )
                 if getattr(bolt, "is_explosive", False):
                     events.append(
                         CombatEvent(
@@ -1304,15 +1353,17 @@ class CombatController:
                             message="",
                         )
                     )
+                pct = float(getattr(bolt, "current_hp_pct", 0.0))
+                hit_dmg = max(1, int(self.hp * pct)) if pct > 0.0 else bolt.damage
                 self._apply_player_damage(
-                    bolt.damage,
+                    hit_dmg,
                     bolt.owner_name,
                     px,
                     py,
                     pz,
                     monsters,
                     events,
-                    verb="blasted",
+                    verb="withered" if pct > 0.0 else "blasted",
                     damage_type=bolt.damage_type,
                     player_effects=player_effects,
                 )

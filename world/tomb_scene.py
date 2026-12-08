@@ -144,16 +144,16 @@ class TombScene:
     def _build_room_geometry(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
         hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
         is_cavern = spec.theme == "echoing_caverns"
-        is_vault = spec.theme == "ancient_vault"
+        is_ossuary = spec.theme == "the_ossuary"
         is_keep = spec.theme == "shattered_keep"
         is_grotto = spec.theme == "smugglers_grotto"
         is_astral = spec.theme == "astral_realm"
         is_chapel = spec.theme == "forsaken_chapel"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
-            min(255, sand_warm[0] + (14 if is_keep else (18 if is_vault else (16 if is_cavern else 24)))),
-            min(255, sand_warm[1] + (14 if is_keep else (20 if is_vault else (20 if is_cavern else 22)))),
-            min(255, sand_warm[2] + (14 if is_keep else (24 if is_vault else (28 if is_cavern else 14)))),
+            min(255, sand_warm[0] + (14 if is_keep else (26 if is_ossuary else (16 if is_cavern else 24)))),
+            min(255, sand_warm[1] + (14 if is_keep else (24 if is_ossuary else (20 if is_cavern else 22)))),
+            min(255, sand_warm[2] + (14 if is_keep else (18 if is_ossuary else (28 if is_cavern else 14)))),
         )
         gold_inlay = (
             (196, 46, 44)
@@ -164,7 +164,7 @@ class TombScene:
                 else (
                     (244, 198, 68)
                     if is_grotto
-                    else ((64, 232, 242) if is_vault else ((88, 224, 244) if is_cavern else (228, 178, 62)))
+                    else ((248, 176, 52) if is_ossuary else ((88, 224, 244) if is_cavern else (228, 178, 62)))
                 )
             )
         )
@@ -173,13 +173,13 @@ class TombScene:
         keep_iron = (52, 54, 60)
         keep_banner = (168, 34, 36)
         keep_banner_dark = (118, 24, 28)
-        vault_brass = (146, 112, 66)
-        vault_brass_dark = (96, 74, 46)
-        vault_amber = (248, 168, 52)
+        bone_ivory = (224, 214, 190)
+        bone_shade = (182, 170, 146)
+        ossuary_amber = (248, 176, 52)
         timber_dark = (88, 62, 42)
         timber_mid = (114, 78, 50)
 
-        # 1. Floor slab + tiled decking (cracked flagstones for Keep, steel-basalt for Vault, slate for Caverns, sandstone for Tomb)
+        # 1. Floor slab + tiled decking (cracked flagstones for Keep, bone-sandstone for Ossuary, slate for Caverns, sandstone for Tomb)
         floor_base = (
             (58, 60, 72)
             if is_chapel
@@ -192,7 +192,7 @@ class TombScene:
                     else (
                         (44, 62, 66)
                         if is_grotto
-                        else ((24, 28, 36) if is_vault else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+                        else ((66, 54, 44) if is_ossuary else ((34, 40, 50) if is_cavern else (82, 60, 44)))
                     )
                 )
             )
@@ -219,10 +219,10 @@ class TombScene:
             # Smooth seamless brushed metallic deckplate surface (no square tiles!)
             self._box(lit_b, (0.0, 0.01, 0.0), (hx * 2.0 - 0.1, 0.03, hz * 2.0 - 0.1), (112, 118, 126))
             self._box(lit_b, (0.0, 0.025, 0.0), (hx * 1.92, 0.012, hz * 1.92), (124, 130, 138))
-        if is_vault:
-            # Recessed glowing cyan power conduits inlaid along the cardinal floor walkways
-            self._box(unlit_b, (0.0, 0.035, 0.0), (0.16, 0.02, hz * 1.85), (46, 186, 204), emissive=True)
-            self._box(unlit_b, (0.0, 0.035, 0.0), (hx * 1.85, 0.02, 0.16), (46, 186, 204), emissive=True)
+        if is_ossuary:
+            # Recessed glowing amber fossil-resin veins inlaid along the cardinal stone walkways
+            self._box(unlit_b, (0.0, 0.035, 0.0), (0.18, 0.02, hz * 1.85), ossuary_amber, emissive=True)
+            self._box(unlit_b, (0.0, 0.035, 0.0), (hx * 1.85, 0.02, 0.18), ossuary_amber, emissive=True)
         elif is_chapel:
             self._build_chapel_details(spec, lit_b, unlit_b)
         elif is_astral:
@@ -269,20 +269,20 @@ class TombScene:
                 and self.dungeon.get_room(target_id).archetype == "sun_sanctum"
             )
             portal_rgb = (
-                ((255, 134, 62) if is_vault else ((168, 218, 246) if is_cavern else (255, 208, 132)))
+                ((255, 198, 96) if is_ossuary else ((168, 218, 246) if is_cavern else (255, 208, 132)))
                 if is_exit
                 else (
-                    ((42, 118, 138) if is_vault else ((52, 96, 128) if is_cavern else (112, 74, 28)))
+                    ((164, 96, 28) if is_ossuary else ((52, 96, 128) if is_cavern else (112, 74, 28)))
                     if is_sanctum
-                    else ((12, 16, 22) if (is_vault or is_cavern) else (24, 18, 22))
+                    else ((12, 16, 22) if is_cavern else (24, 18, 22))
                 )
             )
             glyph_rgb = (
-                (vault_amber if (is_exit or is_sanctum) else (64, 232, 242))
-                if is_vault
+                ((255, 224, 114) if (is_exit or is_sanctum) else ossuary_amber)
+                if is_ossuary
                 else ((118, 242, 255) if is_cavern else ((255, 224, 108) if (is_exit or is_sanctum) else (106, 226, 198)))
             )
-            frame_rgb = vault_brass if is_vault else (timber_mid if (is_cavern or is_grotto) else sand_trim)
+            frame_rgb = bone_ivory if is_ossuary else (timber_mid if (is_cavern or is_grotto) else sand_trim)
 
             inward = -sign
             frame_c = sign * (hz - 0.12) if is_ns else sign * (hx - 0.12)
@@ -371,8 +371,8 @@ class TombScene:
         for d in ("N", "S", "E", "W"):
             build_wall(d)
 
-        # Horizontal frieze / conduit bands along ceiling & upper walls
-        band_pair = ((cy - 0.72, vault_brass_dark), (cy - 1.55, sand_dark)) if is_vault else ((cy - 0.72, sand_dark), (cy - 1.55, sand_trim))
+        # Horizontal frieze / bone-rib bands along ceiling & upper walls
+        band_pair = ((cy - 0.72, bone_shade), (cy - 1.55, sand_dark)) if is_ossuary else ((cy - 0.72, sand_dark), (cy - 1.55, sand_trim))
         for band_y, col in band_pair:
             self._box(lit_b, (-hx + 0.08, band_y, 0.0), (0.24, 0.32, hz * 2.0), col)
             self._box(lit_b, (hx - 0.08, band_y, 0.0), (0.24, 0.32, hz * 2.0), col)
@@ -386,13 +386,13 @@ class TombScene:
             else (
                 (44, 46, 50)
                 if is_keep
-                else ((30, 46, 52) if is_grotto else ((22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34))))
+                else ((30, 46, 52) if is_grotto else ((52, 42, 34) if is_ossuary else ((28, 34, 44) if is_cavern else (58, 44, 34))))
             )
         )
         beam_rgb = (
             (108, 114, 124)
             if is_astral
-            else (timber_dark if (is_keep or is_cavern or is_grotto) else ((44, 48, 58) if is_vault else sand_dark))
+            else (timber_dark if (is_keep or is_cavern or is_grotto) else (bone_ivory if is_ossuary else sand_dark))
         )
         if is_keep:
             # Shattered Keep: collapsed open-sky ruin roof!
@@ -427,10 +427,19 @@ class TombScene:
                 self._box(lit_b, (b_x, cy - 1.9, -hz + 0.08), (0.82, 2.2, 0.06), keep_banner)
         else:
             self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
-            for bz in (-hz * 0.55, 0.0, hz * 0.55):
-                self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
-                if is_vault:
-                    self._box(unlit_b, (0.0, cy - 0.62, bz), (hx * 1.75, 0.10, 0.16), (56, 212, 228), emissive=True)
+            if is_ossuary:
+                # Colossal curving fossilized rib-arches spanning the chamber overhead + central dorsal spine beam
+                self._box(lit_b, (0.0, cy - 0.34, 0.0), (0.95, 0.68, hz * 2.0 - 0.4), bone_shade)
+                for bz in (-hz * 0.56, 0.0, hz * 0.56):
+                    self._box(lit_b, (0.0, cy - 0.42, bz), (1.28, 0.86, 0.92), bone_ivory)
+                    for sgn in (-1.0, 1.0):
+                        # Sweeping rib curving down from the ceiling spine toward the side wall
+                        self._box(lit_b, (sgn * hx * 0.32, cy - 0.72, bz), (hx * 0.66, 0.44, 0.56), bone_ivory, rot=(0, 0, sgn * -14.0))
+                        self._box(lit_b, (sgn * hx * 0.78, cy - 1.92, bz), (hx * 0.48, 0.46, 0.58), bone_shade, rot=(0, 0, sgn * -46.0))
+                        self._box(lit_b, (sgn * (hx - 0.38), cy - 3.65, bz), (0.50, 2.35, 0.56), bone_shade, rot=(0, 0, sgn * 8.0))
+            else:
+                for bz in (-hz * 0.55, 0.0, hz * 0.55):
+                    self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
 
         if is_grotto:
             # Smuggler's Grotto rising/ebbing translucent tidewater plane (animated every frame in TombScene.update)
@@ -455,20 +464,22 @@ class TombScene:
                 enabled=False,
             )
 
-        # 3. Pillars (Ancient Power Pylons in Vault, Timber-Braced Supports in Caverns, Fluted Sandstone in Tomb)
-        flame_outer_rgb = (64, 226, 242) if is_vault else ((78, 212, 248) if is_cavern else (255, 144, 42))
-        flame_inner_rgb = (255, 206, 98) if is_vault else ((196, 250, 255) if is_cavern else (255, 236, 134))
+        # 3. Pillars (Bone-and-Amber Totems in Ossuary, Timber-Braced Supports in Caverns, Fluted Sandstone in Tomb)
+        flame_outer_rgb = (255, 174, 44) if is_ossuary else ((78, 212, 248) if is_cavern else (255, 144, 42))
+        flame_inner_rgb = (255, 236, 134) if is_ossuary else ((196, 250, 255) if is_cavern else (255, 236, 134))
         for idx, (px, pz) in enumerate(spec.pillar_coords):
-            if is_vault:
-                self._box(lit_b, (px, 0.34, pz), (1.64, 0.68, 1.64), (36, 40, 48))
-                self._box(lit_b, (px, 0.78, pz), (1.36, 0.22, 1.36), vault_brass)
-                self._box(lit_b, (px, cy * 0.52, pz), (0.98, cy - 1.35, 0.98), (52, 58, 70))
-                # Glowing vertical ancient energy glass-tube inlaid into the pylon shaft
-                self._box(unlit_b, (px, cy * 0.50, pz), (1.06, cy - 2.4, 0.22), (56, 222, 238), emissive=True)
-                self._box(unlit_b, (px, cy * 0.50, pz), (0.22, cy - 2.4, 1.06), (56, 222, 238), emissive=True)
-                self._box(lit_b, (px, cy * 0.36, pz), (1.18, 0.24, 1.18), vault_brass_dark)
-                self._box(lit_b, (px, cy - 1.08, pz), (1.22, 0.24, 1.22), vault_brass)
-                self._box(lit_b, (px, cy - 0.45, pz), (1.58, 0.58, 1.58), (36, 40, 48))
+            if is_ossuary:
+                # Petrified sandstone & bone totem column inlaid with glowing amber veins and skull collar
+                self._box(lit_b, (px, 0.36, pz), (1.68, 0.72, 1.68), sand_dark)
+                self._box(lit_b, (px, 0.82, pz), (1.36, 0.24, 1.36), bone_shade)
+                self._box(lit_b, (px, cy * 0.52, pz), (1.02, cy - 1.35, 1.02), sand_warm)
+                # Vertical glowing amber resin fissures inlaid down the petrified column
+                self._box(unlit_b, (px, cy * 0.50, pz), (1.08, cy - 2.6, 0.18), ossuary_amber, emissive=True)
+                self._box(unlit_b, (px, cy * 0.50, pz), (0.18, cy - 2.6, 1.08), ossuary_amber, emissive=True)
+                # Carved ivory bone-rib rings & capital skull relief
+                self._box(lit_b, (px, cy * 0.34, pz), (1.22, 0.24, 1.22), bone_ivory)
+                self._box(lit_b, (px, cy - 1.12, pz), (1.28, 0.32, 1.28), bone_ivory)
+                self._box(lit_b, (px, cy - 0.45, pz), (1.62, 0.58, 1.62), sand_dark)
             elif is_cavern:
                 self._box(lit_b, (px, 0.34, pz), (1.56, 0.68, 1.56), (48, 54, 66))
                 self._box(lit_b, (px, cy * 0.52, pz), (0.96, cy - 1.25, 0.96), timber_mid)
@@ -525,18 +536,18 @@ class TombScene:
                 inward = 0.70 if px < 0 else -0.70
                 tx = px + inward
                 ty = 2.65
-                self._box(lit_b, (px + inward * 0.58, ty - 0.14, pz), (0.44, 0.12, 0.14), vault_brass_dark if is_vault else (62, 66, 74))
-                self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), vault_brass if is_vault else ((86, 94, 108) if is_cavern else (112, 72, 42)))
+                self._box(lit_b, (px + inward * 0.58, ty - 0.14, pz), (0.44, 0.12, 0.14), bone_shade if is_ossuary else (62, 66, 74))
+                self._box(lit_b, (tx, ty - 0.10, pz), (0.14, 0.58, 0.14), bone_ivory if is_ossuary else ((86, 94, 108) if is_cavern else (112, 72, 42)))
                 outer = self._box(self._room_root, (tx, ty + 0.34, pz), (0.26, 0.42, 0.26), flame_outer_rgb, emissive=True)
                 inner = self._box(self._room_root, (tx, ty + 0.38, pz), (0.14, 0.28, 0.14), flame_inner_rgb, emissive=True)
                 self._torch_flames.append((outer, inner, idx * 1.45))
 
-        # 4. Floor Relays / Braziers (skipped in Astral Realm — no torches/candles/flames!)
+        # 4. Floor Braziers (skipped in Astral Realm — no torches/candles/flames!)
         if not is_astral:
-            ember_rgb = (248, 168, 52) if is_vault else ((54, 186, 224) if is_cavern else (218, 84, 34))
+            ember_rgb = ossuary_amber if is_ossuary else ((54, 186, 224) if is_cavern else (218, 84, 34))
             for idx, (bx, bz) in enumerate(spec.brazier_coords):
-                self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), (44, 48, 58) if is_vault else ((56, 62, 74) if is_cavern else sand_dark))
-                self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), vault_brass if is_vault else ((72, 78, 92) if is_cavern else (76, 62, 52)))
+                self._box(lit_b, (bx, 0.54, bz), (0.82, 1.08, 0.82), sand_dark if is_ossuary else ((56, 62, 74) if is_cavern else sand_dark))
+                self._box(lit_b, (bx, 1.16, bz), (1.02, 0.24, 1.02), bone_ivory if is_ossuary else ((72, 78, 92) if is_cavern else (76, 62, 52)))
                 self._box(unlit_b, (bx, 1.30, bz), (0.62, 0.12, 0.62), ember_rgb, emissive=True)
                 outer = self._box(self._room_root, (bx, 1.56, bz), (0.40, 0.54, 0.40), flame_outer_rgb, emissive=True)
                 inner = self._box(self._room_root, (bx, 1.64, bz), (0.22, 0.36, 0.22), flame_inner_rgb, emissive=True)
@@ -547,12 +558,14 @@ class TombScene:
         if spec.return_portal_pos is not None:
             self._build_return_portal(spec.return_portal_pos, lit_b, unlit_b, sand_dark, sand_trim, gold_inlay)
 
-        # 6. Weathered corner debris & hanging cables/vines
+        # 6. Weathered corner debris & hanging vines/tendrils
         for rx, rz, rsc, rrot in spec.rubble_coords:
-            if is_vault:
-                # Fallen rusted alloy plating & broken brass relay box
-                self._box(lit_b, (rx, 0.28 * rsc, rz), (1.15 * rsc, 0.56 * rsc, 0.92 * rsc), (44, 48, 58), rot=(8, rrot, -10))
-                self._box(lit_b, (rx + 0.15, 0.58 * rsc, rz), (0.48 * rsc, 0.18 * rsc, 0.48 * rsc), vault_brass_dark, rot=(0, rrot + 22, 0))
+            if is_ossuary:
+                # Sun-bleached bone cairn, tilted fossil rib fragment & glowing amber shard
+                self._box(lit_b, (rx, 0.30 * rsc, rz), (1.12 * rsc, 0.60 * rsc, 0.92 * rsc), sand_dark, rot=(6, rrot, -8))
+                self._box(lit_b, (rx + 0.18, 0.66 * rsc, rz), (0.44 * rsc, 0.42 * rsc, 0.48 * rsc), bone_ivory, rot=(0, rrot + 22, 0))
+                self._box(lit_b, (rx - 0.36, 0.52 * rsc, rz + 0.24), (0.20 * rsc, 0.96 * rsc, 0.20 * rsc), bone_shade, rot=(18, rrot, -26))
+                self._box(unlit_b, (rx + 0.42, 0.40 * rsc, rz - 0.22), (0.22 * rsc, 0.58 * rsc, 0.22 * rsc), ossuary_amber, rot=(0, rrot, 14), emissive=True)
             elif is_keep:
                 # Fallen cracked castle masonry blocks & shattered battlement chunks
                 self._box(lit_b, (rx, 0.36 * rsc, rz), (1.25 * rsc, 0.72 * rsc, 0.96 * rsc), sand_dark, rot=(8, rrot, -11))
@@ -570,7 +583,7 @@ class TombScene:
                 self._box(unlit_b, (rx, 0.52 * rsc, rz), (0.34 * rsc, 0.12 * rsc, 0.88 * rsc), (84, 242, 255), rot=(0, rrot, 0), emissive=True)
             else:
                 self._box(lit_b, (rx, 0.32 * rsc, rz), (1.1 * rsc, 0.64 * rsc, 0.9 * rsc), sand_dark, rot=(6, rrot, -8))
-        cable_rgb = (54, 60, 72) if is_vault else (58, 92, 54)
+        cable_rgb = bone_shade if is_ossuary else (58, 92, 54)
         for vx, vz, vh in ((-hx + 3.0, -hz + 3.2, 2.2), (hx - 3.0, hz - 3.2, 2.0)):
             self._box(lit_b, (vx, cy - vh * 0.5, vz), (0.14, vh, 0.14), cable_rgb)
 
@@ -617,12 +630,13 @@ class TombScene:
             self._box(lit_b, (0.0, 1.48, 0.0), (1.22, 0.34, 1.22), sand_trim)
 
             self._idol_entity = Entity(parent=self._room_root, position=(0.0, 2.08, 0.0))
-            if spec.theme == "ancient_vault":
-                # Hovering Ancient Gyro-Core (brass gimbal rings + glowing cyan-amber reactor crystal)
-                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.98, 0.14, 0.98), (156, 120, 68), rot=(0, 45, 0))
-                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.14, 0.98, 0.98), (146, 112, 66), rot=(45, 0, 0))
-                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.56, 0.56, 0.56), (64, 236, 248), rot=(45, 45, 0), emissive=True)
-                self._box(self._idol_entity, (0.0, 0.20, 0.0), (0.30, 0.30, 0.30), (255, 224, 118), emissive=True)
+            if spec.theme == "the_ossuary":
+                # Hovering Petrified Titan's Heart: curved ivory rib-claws cradling a radiant golden-amber crystal
+                for sgn in (-1.0, 1.0):
+                    self._box(self._idol_entity, (sgn * 0.48, 0.16, 0.0), (0.16, 0.86, 0.18), (224, 214, 190), rot=(0, 0, sgn * 24))
+                    self._box(self._idol_entity, (0.0, 0.16, sgn * 0.48), (0.18, 0.86, 0.16), (224, 214, 190), rot=(sgn * -24, 0, 0))
+                self._box(self._idol_entity, (0.0, 0.22, 0.0), (0.56, 0.72, 0.56), (248, 168, 42), rot=(45, 45, 0), emissive=True)
+                self._box(self._idol_entity, (0.0, 0.22, 0.0), (0.30, 0.36, 0.30), (255, 236, 134), emissive=True)
             elif spec.theme == "shattered_keep":
                 # Hovering Shattered War-Crown above the ruined castle dais
                 self._box(self._idol_entity, (0.0, 0.08, 0.0), (0.92, 0.26, 0.92), (226, 178, 54))
@@ -1061,14 +1075,14 @@ class TombScene:
         torch_pulse = 0.93 + 0.07 * math.sin(time_s * 9.2) + 0.04 * math.cos(time_s * 14.5)
         sun_light.position = Vec3(2.5, 6.2, 4.5)
         sun_light.look_at(Vec3(0.0, 0.0, 0.0))
-        if self.dungeon.theme == "ancient_vault":
+        if self.dungeon.theme == "the_ossuary":
             sun_light.color = color.rgb32(
-                min(255, int(134 * torch_pulse)),
-                min(255, int(208 * torch_pulse)),
-                min(255, int(226 * torch_pulse)),
+                min(255, int(236 * torch_pulse)),
+                min(255, int(186 * torch_pulse)),
+                min(255, int(112 * torch_pulse)),
             )
-            ambient_light.color = color.rgb32(44, 56, 70)
-            scene.fog_color = color.rgb32(8, 12, 18)
+            ambient_light.color = color.rgb32(72, 58, 44)
+            scene.fog_color = color.rgb32(22, 16, 12)
         elif self.dungeon.theme == "echoing_caverns":
             sun_light.color = color.rgb32(
                 min(255, int(146 * torch_pulse)),

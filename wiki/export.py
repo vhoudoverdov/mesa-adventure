@@ -1233,14 +1233,17 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         target_labels = {
             "enemy": "Hostile Target",
             "allies": "Allied Targets (Others)",
+            "all_allies": "All Nearby Allies",
             "self": "Self",
             "self_or_allies": "Caster or Allied Target",
             "any": "Player or Monster",
         }
         target_label = target_labels.get(sp.target_type, "Hostile Target")
 
-        # Showcase the affected target monster for ally-targeting, sky-bolt, falling-arrows, or rising-ring Ward spells
-        is_ally_target = sp.target_type == "allies" and bool(sp.target_monsters)
+        # Showcase the affected target monster whenever a spell targets another monster (including
+        # spells that can target either the caster or others). Default to Crownwatch Escort when no
+        # specific target monster is declared; self-only and projectile/AoE enemy spells show the caster.
+        default_target_id = "crownwatch_guard"
         is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
         is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
         is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
@@ -1249,11 +1252,19 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         is_void_maw = getattr(sp, "aura_style", "") == "void_maw"
         is_chain_lightning = getattr(sp, "aura_style", "") == "chain_lightning"
         is_cosmic_nova = getattr(sp, "aura_style", "") == "cosmic_nova"
-        showcase_id = (
-            sp.target_monsters[0]
-            if ((is_ally_target or is_rising_ring or is_overhead_cross or is_sky_bolt or is_falling_arrows) and sp.target_monsters)
-            else (sp.casters[0] if sp.casters else None)
+        is_target_showcase = (
+            sp.target_type in ("allies", "all_allies", "self_or_allies", "any")
+            or is_rising_ring
+            or is_overhead_cross
+            or is_sky_bolt
+            or is_falling_arrows
+            or is_rising_arrows
         )
+        if is_target_showcase:
+            explicit_target = next((tid for tid in sp.target_monsters if tid in monster_by_id), None)
+            showcase_id = explicit_target or (default_target_id if default_target_id in monster_by_id else None)
+        else:
+            showcase_id = next((cid for cid in sp.casters if cid in monster_by_id), None)
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
 
         cr, cg, cb = [c / 255.0 for c in sp.color_rgb]
@@ -1266,7 +1277,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             cast_x = 0.68 if is_tall else 0.36
             cast_z = 1.10 if is_tall else 0.68
             part_count = int(base_monster.get("part_count", 0))
-            if is_ally_target and "enrage" in sp.id.lower():
+            if is_target_showcase and "enrage" in sp.id.lower():
                 # Tint target monster with the enraged crimson glow (matching OgreVisual enraged state!)
                 def _tint_enraged(node: dict[str, Any]) -> None:
                     c = node.get("c")
@@ -1630,14 +1641,18 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
         showcase_badge = (
             f"Target: Enraged {showcase_name}"
-            if (is_ally_target and "enrage" in sp.id.lower() and showcase_name)
+            if (is_target_showcase and "enrage" in sp.id.lower() and showcase_name)
             else (
                 f"Target: Inspired {showcase_name}"
                 if (is_overhead_cross and showcase_name)
                 else (
                     f"Preview on {showcase_name}"
                     if (is_rising_ring and showcase_name)
-                    else (f"Cast by {showcase_name}" if showcase_name else None)
+                    else (
+                        f"Target: {showcase_name}"
+                        if (is_target_showcase and showcase_name)
+                        else (f"Cast by {showcase_name}" if showcase_name else None)
+                    )
                 )
             )
         )

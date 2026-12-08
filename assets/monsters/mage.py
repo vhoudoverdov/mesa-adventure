@@ -11,6 +11,10 @@ class Mage(Undead):
     """Crowned, purple-caped skeletal spellcaster that keeps its distance and hurls arcane bolts."""
 
     can_cast_magic: bool = True
+    has_melee_fallback_weapon: bool = True
+    melee_fallback_range: float = 2.25
+    melee_fallback_damage: int = 2
+    melee_fallback_cooldown: float = 1.35
 
     def __init__(
         self,
@@ -95,6 +99,8 @@ class Mage(Undead):
         if self.attack_swing_timer > 0.0:
             self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
         self.spell_slot.tick(dt)
+        if self.alive and self.should_engage_melee_fallback():
+            return Undead.update_ai(self, dt, px, pz, world, player_alive=player_alive)
         self.attack_cooldown_timer = self.spell_slot.cooldown_timer
 
         if not self.alive:
