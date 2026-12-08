@@ -1056,11 +1056,24 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
             if nb in biome_monster_ids:
                 biome_monster_ids[nb].add(m_entry["id"])
 
+    _LANDMARK_TO_TOMB: dict[str, str] = {
+        "sun_tomb": "sun_tomb",
+        "dwarven_minehead": "echoing_caverns",
+        "caldera_vault": "ancient_vault",
+        "badlands_keep": "shattered_keep",
+        "coast_grotto": "smugglers_grotto",
+        "hollow_astral": "astral_realm",
+        "dark_forest_chapel": "forsaken_chapel",
+    }
+
     # Map enterable landmarks (tombs/dungeons & enterable buildings) & ore deposits -> biome_id
     biome_landmarks: dict[str, list[dict[str, Any]]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
     for lm in world.landmarks:
         if lm.biome in biome_landmarks:
-            biome_landmarks[lm.biome].append({"id": lm.id, "name": lm.name, "kind": getattr(lm, "kind", "building")})
+            lm_entry: dict[str, Any] = {"id": lm.id, "name": lm.name, "kind": getattr(lm, "kind", "building")}
+            if lm.id in _LANDMARK_TO_TOMB:
+                lm_entry["tomb_id"] = _LANDMARK_TO_TOMB[lm.id]
+            biome_landmarks[lm.biome].append(lm_entry)
 
     biome_ores: dict[str, list[str]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
     for dep in world.ore_deposits:
@@ -2320,6 +2333,262 @@ def _extract_items() -> list[dict[str, Any]]:
     return items
 
 
+_TOMB_META: tuple[dict[str, Any], ...] = (
+    {
+        "id": "sun_tomb",
+        "biome_id": "mesa",
+        "theme_label": "Ancient Sandstone Crypt",
+        "description": (
+            "A sun-baked 25-room roguelike sandstone tomb buried beneath the Red-Rock Mesa. "
+            "Torch-lit pillared chambers, sealed fog doorways, and undead guardians protect the deep Sun Sanctum."
+        ),
+        "sky": {"sky_zenith": [34, 24, 18], "sky_horizon": [94, 62, 36]},
+    },
+    {
+        "id": "echoing_caverns",
+        "biome_id": "dwarven",
+        "theme_label": "Flooded Dwarven Mine",
+        "description": (
+            "Deep timber-braced mine shafts beneath the Dwarven Mountains lit by glowing blue crystal clusters "
+            "and overrun by relentless Zombie Dwarves."
+        ),
+        "sky": {"sky_zenith": [18, 26, 38], "sky_horizon": [44, 62, 82]},
+    },
+    {
+        "id": "ancient_vault",
+        "biome_id": "caldera",
+        "theme_label": "Subterranean Tech Bunker",
+        "description": (
+            "An obsidian-and-brass subterranean relay complex beneath the Obsidian Caldera humming with cyan "
+            "power conduits, arcane automatons, and skeletal spellcasters."
+        ),
+        "sky": {"sky_zenith": [16, 20, 30], "sky_horizon": [36, 56, 70]},
+    },
+    {
+        "id": "shattered_keep",
+        "biome_id": "badlands",
+        "theme_label": "Ruined Warlord Fortress",
+        "description": (
+            "A crumbling war-torn castle beneath the Petrified Badlands draped in tattered crimson banners "
+            "and held by packs of Goblins, Orcs, Ogres, and Ogre Mages."
+        ),
+        "sky": {"sky_zenith": [26, 22, 24], "sky_horizon": [66, 48, 44]},
+    },
+    {
+        "id": "smugglers_grotto",
+        "biome_id": "coast",
+        "theme_label": "Flooded Sea-Cave Hideout",
+        "description": (
+            "A brine-soaked coastal sea cavern cut into the cliffs of Coral Cove, braced with weathered "
+            "driftwood beams and fiercely guarded by Cutlass-wielding Pirates and Beach Crabs."
+        ),
+        "sky": {"sky_zenith": [16, 30, 38], "sky_horizon": [44, 78, 86]},
+    },
+    {
+        "id": "astral_realm",
+        "biome_id": "hollow",
+        "theme_label": "Outer-Space Dimensional Vault",
+        "description": (
+            "An impossible starship-sanctum beyond the purple-and-gold phantom fog gate in Mushroom Hollow, "
+            "lined with starfield viewports, black-obsidian glyph columns, phasing Echo Shades, and The Arch-Tesseract."
+        ),
+        "sky": {"sky_zenith": [10, 12, 24], "sky_horizon": [34, 24, 58]},
+    },
+    {
+        "id": "forsaken_chapel",
+        "biome_id": "dark_forest",
+        "theme_label": "Gothic Cult Sanctuary",
+        "description": (
+            "A candlelit Gothic stone nave hidden deep within the Dark Forest, filled with stained glass, "
+            "imposing Chapel Guardians, chanting Hierophants, Acolytes, and darting Imps."
+        ),
+        "sky": {"sky_zenith": [20, 18, 28], "sky_horizon": [52, 38, 48]},
+    },
+)
+
+
+def _build_tomb_entry_diorama(theme: str, entry_spec) -> tuple[dict[str, Any], int]:
+    """Build a crisp 3D cutaway diorama representing the initial entry room (Room #01) of a tomb."""
+    parts: list[dict[str, Any]] = []
+    pal = getattr(entry_spec, "palette", None)
+    sand_mid = pal[0] if pal else (166, 134, 94)
+    sand_dark = pal[1] if pal else (112, 84, 58)
+    sand_trim = pal[2] if pal else (196, 162, 114)
+
+    # Theme-specific floor, wall, pillar, and accent colors
+    if theme == "echoing_caverns":
+        floor_c, wall_c, trim_c = (42, 48, 60), (62, 68, 82), (88, 96, 112)
+        pil_c, accent_c = (114, 78, 48), (82, 218, 248)
+    elif theme == "ancient_vault":
+        floor_c, wall_c, trim_c = (28, 34, 44), (48, 54, 66), (168, 134, 72)
+        pil_c, accent_c = (56, 62, 74), (62, 224, 242)
+    elif theme == "shattered_keep":
+        floor_c, wall_c, trim_c = (48, 46, 48), (88, 84, 80), (122, 118, 112)
+        pil_c, accent_c = (104, 100, 94), (178, 38, 42)
+    elif theme == "smugglers_grotto":
+        floor_c, wall_c, trim_c = (46, 66, 72), (82, 74, 62), (118, 84, 52)
+        pil_c, accent_c = (114, 78, 48), (244, 194, 88)
+    elif theme == "astral_realm":
+        floor_c, wall_c, trim_c = (104, 110, 120), (88, 96, 108), (156, 164, 176)
+        pil_c, accent_c = (26, 22, 40), (188, 102, 255)
+    elif theme == "forsaken_chapel":
+        floor_c, wall_c, trim_c = (58, 60, 72), (76, 78, 90), (114, 112, 126)
+        pil_c, accent_c = (94, 96, 110), (174, 42, 52)
+    else:
+        floor_c, wall_c, trim_c = (106, 80, 56), sand_mid, sand_trim
+        pil_c, accent_c = sand_mid, (255, 166, 56)
+
+    # 1. Cutaway chamber floor platform + beveled plinth
+    parts.extend([
+        _diorama_part("cube", (0.0, -0.14, 0.0), (4.6, 0.28, 4.6), sand_dark),
+        _diorama_part("cube", (0.0, 0.02, 0.0), (4.3, 0.08, 4.3), floor_c),
+    ])
+    if theme == "astral_realm":
+        # Glowing blue deckplate circuit border
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.07, 1.85), (3.6, 0.03, 0.08), (118, 206, 255), unlit=True),
+            _diorama_part("cube", (0.0, 0.07, -1.85), (3.6, 0.03, 0.08), (118, 206, 255), unlit=True),
+            _diorama_part("cube", (1.85, 0.07, 0.0), (0.08, 0.03, 3.6), (118, 206, 255), unlit=True),
+            _diorama_part("cube", (-1.85, 0.07, 0.0), (0.08, 0.03, 3.6), (118, 206, 255), unlit=True),
+        ])
+    elif theme == "forsaken_chapel":
+        # Crimson cathedral runner carpet down the nave
+        parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.95, 0.03, 3.9), (146, 30, 38)))
+        parts.append(_diorama_part("cube", (0.0, 0.075, 0.0), (0.78, 0.03, 3.8), (218, 174, 72)))
+    elif theme == "ancient_vault":
+        parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.14, 0.03, 3.9), accent_c, unlit=True))
+        parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (3.9, 0.03, 0.14), accent_c, unlit=True))
+
+    # 2. Cutaway North & West architectural walls with carved Entry Archway + glowing portal/exit glyph
+    parts.extend([
+        # North wall flanking doorway
+        _diorama_part("cube", (-1.45, 1.15, -2.05), (1.45, 2.25, 0.28), wall_c),
+        _diorama_part("cube", (1.45, 1.15, -2.05), (1.45, 2.25, 0.28), wall_c),
+        _diorama_part("cube", (0.0, 1.98, -2.05), (1.50, 0.60, 0.30), wall_c),
+        # Doorway jambs, lintel, & shadowed entry threshold
+        _diorama_part("cube", (-0.68, 0.90, -1.96), (0.24, 1.80, 0.36), trim_c),
+        _diorama_part("cube", (0.68, 0.90, -1.96), (0.24, 1.80, 0.36), trim_c),
+        _diorama_part("cube", (0.0, 1.76, -1.96), (1.64, 0.24, 0.38), trim_c),
+        _diorama_part("cube", (0.0, 0.86, -2.06), (1.14, 1.62, 0.10), (18, 18, 26), unlit=True),
+        _diorama_part("cube", (0.0, 2.02, -1.88), (0.36, 0.22, 0.10), accent_c, unlit=True),
+        # West cutaway wall + frieze band
+        _diorama_part("cube", (-2.05, 1.15, 0.0), (0.28, 2.25, 4.35), wall_c),
+        _diorama_part("cube", (-1.90, 2.05, 0.0), (0.12, 0.16, 4.20), trim_c),
+        _diorama_part("cube", (0.0, 2.05, -1.90), (4.20, 0.16, 0.12), trim_c),
+    ])
+
+    # 3. Theme-distinctive wall feature on West wall
+    if theme == "astral_realm":
+        # Outer-space viewport window with planet & stars + lower LED console bank
+        parts.extend([
+            _diorama_part("cube", (-1.88, 1.25, 0.10), (0.10, 1.05, 2.10), trim_c),
+            _diorama_part("cube", (-1.84, 1.25, 0.10), (0.06, 0.88, 1.90), (6, 8, 16), unlit=True),
+            _diorama_part("cube", (-1.80, 1.32, -0.25), (0.04, 0.28, 0.28), (218, 164, 96), unlit=True),
+            _diorama_part("cube", (-1.80, 1.32, -0.25), (0.04, 0.06, 0.56), (242, 224, 176), rot=(20, 0, 0), unlit=True),
+            _diorama_part("cube", (-1.80, 1.48, 0.55), (0.04, 0.07, 0.07), (255, 255, 255), unlit=True),
+            _diorama_part("cube", (-1.80, 1.02, 0.72), (0.04, 0.06, 0.06), (184, 236, 255), unlit=True),
+            _diorama_part("cube", (-1.88, 0.45, 0.10), (0.12, 0.34, 1.50), (46, 52, 62)),
+            _diorama_part("cube", (-1.81, 0.48, -0.35), (0.05, 0.09, 0.09), (242, 56, 56), unlit=True),
+            _diorama_part("cube", (-1.81, 0.48, 0.05), (0.05, 0.09, 0.09), (66, 232, 104), unlit=True),
+            _diorama_part("cube", (-1.81, 0.48, 0.45), (0.05, 0.09, 0.09), (255, 232, 82), unlit=True),
+        ])
+    elif theme == "forsaken_chapel":
+        # Glowing Gothic stained-glass rose/lancet window
+        parts.extend([
+            _diorama_part("cube", (-1.88, 1.25, 0.10), (0.12, 1.28, 1.05), (42, 44, 54)),
+            _diorama_part("cube", (-1.83, 1.25, 0.10), (0.06, 1.08, 0.82), (168, 42, 62), unlit=True),
+            _diorama_part("cube", (-1.80, 1.40, 0.10), (0.05, 0.38, 0.38), (248, 202, 76), unlit=True),
+        ])
+    elif theme == "shattered_keep":
+        # Tattered crimson warlord banner on West wall
+        parts.extend([
+            _diorama_part("cube", (-1.86, 1.58, 0.15), (0.10, 0.10, 0.88), (52, 54, 60)),
+            _diorama_part("cube", (-1.84, 0.98, 0.15), (0.06, 1.12, 0.66), (178, 38, 42)),
+        ])
+
+    # 4. Two architectural columns standing inside the initial room
+    for cx_p, cz_p in ((-1.05, 0.95), (1.15, -0.85)):
+        parts.append(_diorama_part("cube", (cx_p, 0.18, cz_p), (0.62, 0.28, 0.62), sand_dark if theme == "sun_tomb" else trim_c))
+        parts.append(_diorama_part("cube", (cx_p, 1.12, cz_p), (0.44, 1.66, 0.44), pil_c))
+        parts.append(_diorama_part("cube", (cx_p, 2.02, cz_p), (0.60, 0.24, 0.60), sand_dark if theme == "sun_tomb" else trim_c))
+        if theme == "astral_realm":
+            # Black-obsidian glyph column veins (purple & gold)
+            parts.append(_diorama_part("cube", (cx_p, 0.86, cz_p), (0.48, 0.08, 0.48), (188, 102, 255), unlit=True))
+            parts.append(_diorama_part("cube", (cx_p, 1.42, cz_p), (0.48, 0.06, 0.48), (250, 206, 78), unlit=True))
+            parts.append(_diorama_part("cube", (cx_p, 1.14, cz_p + 0.23), (0.24, 0.05, 0.03), (242, 246, 255), unlit=True))
+        elif theme == "ancient_vault":
+            parts.append(_diorama_part("cube", (cx_p, 1.12, cz_p), (0.48, 1.24, 0.10), accent_c, unlit=True))
+        elif theme == "echoing_caverns":
+            parts.append(_diorama_part("cube", (cx_p + 0.28, 0.34, cz_p + 0.16), (0.16, 0.36, 0.16), accent_c, rot=(12, 20, -10), unlit=True))
+        else:
+            # Warm brazier / torch glow beside the column
+            parts.append(_diorama_part("cube", (cx_p, 1.24, cz_p + 0.28), (0.14, 0.22, 0.14), accent_c, unlit=True))
+
+    # 5. Subtle sealed smoky-gray fog gate preview inside the doorway threshold
+    parts.append(_diorama_part("cube", (0.0, 0.88, -1.96), (1.10, 1.56, 0.08), (156, 158, 168), unlit=True))
+
+    root = {"p": [0.0, 0.0, 0.0], "r": [0.0, 0.0, 0.0], "s": [1.0, 1.0, 1.0], "ch": parts}
+    return root, len(parts)
+
+
+def _extract_tombs(
+    monsters_payload: list[dict[str, Any]],
+    biomes_payload: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Auto-discover all 7 procedural tombs/dungeons, their biomes, monster rosters, and initial-room 3D dioramas."""
+    from world.tomb_dungeon import TombDungeon
+
+    monster_name_map = {m["id"]: m["name"] for m in monsters_payload}
+    biome_name_map = {b["id"]: b["name"] for b in biomes_payload}
+    monster_tombs: dict[str, list[dict[str, str]]] = {m["id"]: [] for m in monsters_payload}
+
+    tombs: list[dict[str, Any]] = []
+    for meta in _TOMB_META:
+        tid = meta["id"]
+        biome_id = meta["biome_id"]
+        # Sample 3 deterministic seeds to gather the complete monster roster for this tomb
+        sample_dungeon = TombDungeon.generate(num_rooms=25, seed=42, theme=tid)
+        species_ids: set[str] = set()
+        for seed in (42, 77, 108):
+            d_s = sample_dungeon if seed == 42 else TombDungeon.generate(num_rooms=25, seed=seed, theme=tid)
+            for rm in d_s.rooms:
+                for m in rm.monsters:
+                    if m.species_id != "loot_chest":
+                        species_ids.add(m.species_id)
+
+        entry_room = sample_dungeon.get_room(0)
+        diorama_model, part_count = _build_tomb_entry_diorama(tid, entry_room)
+        tomb_monsters = [
+            {"id": mid, "name": monster_name_map.get(mid, mid)}
+            for mid in sorted(species_ids)
+            if mid in monster_name_map
+        ]
+        for ref in tomb_monsters:
+            monster_tombs.setdefault(ref["id"], []).append({"id": tid, "name": sample_dungeon.display_name})
+
+        tombs.append({
+            "id": tid,
+            "name": sample_dungeon.display_name,
+            "theme_label": meta["theme_label"],
+            "biome_id": biome_id,
+            "biome_name": biome_name_map.get(biome_id, biome_id),
+            "room_count": len(sample_dungeon.rooms),
+            "entry_room_name": entry_room.name,
+            "description": meta["description"],
+            "monsters": tomb_monsters,
+            "atmosphere": meta["sky"],
+            "palette": _extract_model_palette(diorama_model),
+            "part_count": part_count,
+            "model": diorama_model,
+        })
+
+    # Attach `tombs` cross-links directly onto each monster entry!
+    for m_entry in monsters_payload:
+        m_entry["tombs"] = monster_tombs.get(m_entry["id"], [])
+
+    return tombs
+
+
 def export_bestiary(output_path: Path) -> dict[str, Any]:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
@@ -2339,6 +2608,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         family_counts[fam] = family_counts.get(fam, 0) + 1
 
     biomes = _extract_biomes(monsters)
+    tombs = _extract_tombs(monsters, biomes)
     professions = _extract_professions()
     spells = _extract_spells(monsters)
     items = _extract_items()
@@ -2353,6 +2623,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         "summary": {
             "total_monsters": len(monsters),
             "total_biomes": len(biomes),
+            "total_tombs": len(tombs),
             "total_professions": len(professions),
             "total_spells": len(spells),
             "total_items": len(items),
@@ -2361,6 +2632,7 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         },
         "monsters": monsters,
         "biomes": biomes,
+        "tombs": tombs,
         "professions": professions,
         "spells": spells,
         "items": items,

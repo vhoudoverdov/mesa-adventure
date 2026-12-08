@@ -310,6 +310,7 @@ class CombatController:
                     monsters=monsters,
                     rules=self.reaction_rules,
                     biome_id=biome_id,
+                    player_pos=(px, pz),
                 )
                 if killed:
                     react_hits.extend(
@@ -319,6 +320,7 @@ class CombatController:
                             monsters=monsters,
                             rules=self.reaction_rules,
                             biome_id=biome_id,
+                            player_pos=(px, pz),
                         )
                     )
                 for reactor, rule in react_hits:
@@ -445,6 +447,7 @@ class CombatController:
             return events
 
         engaged_rules = tuple(r for r in self.reaction_rules if r.trigger == "engaged_in_combat")
+        alerted_messages: set[str] = set()
         any_engaged = False
         active_r2 = 68.0 * 68.0
         newly_spawned_monsters: list[Monster] = []
@@ -453,24 +456,28 @@ class CombatController:
                 continue
             if m.alive and m.engaged:
                 any_engaged = True
-                if engaged_rules:
+                if engaged_rules and self.hp > 0:
                     for reactor, rule in evaluate_monster_reactions(
                         trigger="engaged_in_combat",
                         subject=m,
                         monsters=monsters,
                         rules=engaged_rules,
                         biome_id=biome_id,
+                        player_pos=(px, pz),
                     ):
-                        events.append(
-                            CombatEvent(
-                                kind="alert",
-                                x=reactor.x,
-                                y=reactor.y + 1.6,
-                                z=reactor.z,
-                                target_name=reactor.name,
-                                message=rule.message or f"Nearby {reactor.name} joins the fray!",
+                        alert_msg = rule.message or f"Nearby {reactor.name} joins the fray!"
+                        if alert_msg not in alerted_messages:
+                            alerted_messages.add(alert_msg)
+                            events.append(
+                                CombatEvent(
+                                    kind="alert",
+                                    x=reactor.x,
+                                    y=reactor.y + 1.6,
+                                    z=reactor.z,
+                                    target_name=reactor.name,
+                                    message=alert_msg,
+                                )
                             )
-                        )
             elif m.alive:
                 # Skip off-screen movement/terrain AI beyond 68u (respawn timers on dead monsters still tick!)
                 dx_p = m.x - px

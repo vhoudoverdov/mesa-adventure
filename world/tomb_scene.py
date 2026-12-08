@@ -73,6 +73,8 @@ class TombScene:
         self._portal_rings: list[Entity] = []
         self._portal_sparks: list[tuple[Entity, float, float, float]] = []
         self._door_barriers: dict[str, dict] = {}
+        self._astral_blinkers: list[list] = []
+        self._astral_blink_accum: float = 0.0
         self._last_time_s: float = 0.0
 
         self.load_room(0)
@@ -93,6 +95,8 @@ class TombScene:
         self._portal_rings.clear()
         self._portal_sparks.clear()
         self._door_barriers.clear()
+        self._astral_blinkers.clear()
+        self._astral_blink_accum = 0.0
 
         self.current_room_id = room_id
         self.active_spec = self.dungeon.get_room(room_id)
@@ -754,13 +758,23 @@ class TombScene:
                 self._box(unlit_b, (wx + in_sign * 0.11, wy + win_h * 0.5 + 0.05, wz), (0.05, 0.05, win_w), circuit_white, emissive=True)
                 self._box(unlit_b, (wx + in_sign * 0.11, wy - win_h * 0.5 - 0.05, wz), (0.05, 0.05, win_w), circuit_blue, emissive=True)
 
-            def _win_dot(u: float, v: float, su: float, sv: float, col: tuple[int, int, int], depth_off: float = 0.13, rot_ang: float = 0.0) -> None:
+            def _win_dot(
+                u: float,
+                v: float,
+                su: float,
+                sv: float,
+                col: tuple[int, int, int],
+                depth_off: float = 0.13,
+                rot_ang: float = 0.0,
+                parent_ent: Entity | None = None,
+            ) -> Entity:
+                par = unlit_b if parent_ent is None else parent_ent
                 if is_ns:
-                    self._box(unlit_b, (wx + u, wy + v, wz + in_sign * depth_off), (su, sv, 0.03), col, rot=(0, 0, rot_ang), emissive=True)
-                else:
-                    self._box(unlit_b, (wx + in_sign * depth_off, wy + v, wz + u), (0.03, sv, su), col, rot=(rot_ang, 0, 0), emissive=True)
+                    return self._box(par, (wx + u, wy + v, wz + in_sign * depth_off), (su, sv, 0.03), col, rot=(0, 0, rot_ang), emissive=True)
+                return self._box(par, (wx + in_sign * depth_off, wy + v, wz + u), (0.03, sv, su), col, rot=(rot_ang, 0, 0), emissive=True)
 
-            # Rich starfield with varied sizes + 4-point cross-flares on the brightest stars
+            # Rich starfield with varied sizes + 4-point cross-flares on the brightest stars;
+            # a lightweight subset periodically twinkles/flickers at ~4.5 Hz!
             n_stars = max(12, int(win_w * 4.5))
             for si in range(n_stars):
                 h = (rid * 31 + seed_off * 17 + si * 13) % 97
@@ -768,7 +782,15 @@ class TombScene:
                 v = ((((h * 7 + si * 19) % 83) / 83.0) - 0.5) * (win_h - 0.30)
                 sz = 0.085 if si % 5 == 0 else 0.045
                 scol = star_palette[(si + rid + seed_off) % len(star_palette)]
-                _win_dot(u, v, sz, sz, scol)
+                if si % 6 == 0 and len(self._astral_blinkers) < 28:
+                    star_ent = _win_dot(u, v, sz, sz, scol, parent_ent=self._room_root)
+                    lit_c = color.rgb32(*scol)
+                    dim_c = color.rgb32(max(10, scol[0] // 6), max(10, scol[1] // 6), max(16, scol[2] // 5))
+                    period = 1.2 + ((h % 9) * 0.22)
+                    phase = (h * 0.37 + si * 0.71) % period
+                    self._astral_blinkers.append([star_ent, lit_c, dim_c, period, phase, 0.72, True])
+                else:
+                    _win_dot(u, v, sz, sz, scol)
                 if si % 7 == 0:
                     # Bright star cross-glint
                     _win_dot(u, v, sz * 2.4, 0.025, scol, depth_off=0.135)
@@ -838,7 +860,15 @@ class TombScene:
                     else:
                         pos = (wx + in_sign * 0.12, ly, wz + lu)
                         scl = (0.06, 0.11, 0.11)
-                    self._box(b_parent, pos, scl, lcol, emissive=is_lit)
+                    if is_lit and (hv + col_i + row_i) % 7 == 0 and len(self._astral_blinkers) < 46:
+                        led_ent = self._box(self._room_root, pos, scl, lcol, emissive=True)
+                        lit_c = color.rgb32(*lcol)
+                        dim_c = color.rgb32(max(24, lcol[0] // 4), max(24, lcol[1] // 4), max(28, lcol[2] // 4))
+                        period = 1.0 + (((hv + col_i) % 8) * 0.25)
+                        phase = (seed_off * 0.43 + col_i * 0.61 + row_i * 1.1) % period
+                        self._astral_blinkers.append([led_ent, lit_c, dim_c, period, phase, 0.52, True])
+                    else:
+                        self._box(b_parent, pos, scl, lcol, emissive=is_lit)
 
         def _add_telemetry_screen(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float) -> None:
             if is_ns:
@@ -856,7 +886,6 @@ class TombScene:
 
         # Populate ALL 4 walls heavily with spaceport windows, telemetry screens & stacked clustered light banks!
         win_y = min(3.75, cy - 2.05)
-        upper_led_y = min(5.45, cy - 1.45)
 
         def _populate_wall(direction: str, seed_base: int) -> None:
             is_ns = direction in ("N", "S")
@@ -875,11 +904,10 @@ class TombScene:
                     _add_spaceport_window(*_at(span * 0.34, win_y), is_ns, in_sign, seed_base + 2, win_w=4.4, win_h=2.25)
                 else:
                     _add_spaceport_window(*_at(0.0, win_y), is_ns, in_sign, seed_base + 1, win_w=5.2, win_h=2.25)
-                # Heavy row of clustered LED light banks along the lower wall + upper wall + center screen!
+                # Heavy row of clustered LED light banks along the lower wall + center screen!
                 for bi, bu in enumerate((-span + 1.85, -span * 0.34, span * 0.34, span - 1.85)):
                     _add_led_bank(*_at(bu, 1.15), is_ns, in_sign, seed_base + 10 + bi, cols=8)
                     _add_led_bank(*_at(bu, 2.05), is_ns, in_sign, seed_base + 20 + bi, cols=8)
-                    _add_led_bank(*_at(bu, upper_led_y), is_ns, in_sign, seed_base + 30 + bi, cols=8)
                 _add_telemetry_screen(*_at(0.0, 1.55), is_ns, in_sign)
             else:
                 # Doorway wall: flank left & right bays with outer-space viewports AND stacked clustered LED banks!
@@ -890,7 +918,6 @@ class TombScene:
                     _add_spaceport_window(*_at(bu, win_y), is_ns, in_sign, seed_base + 40 + side_i, win_w=bay_w, win_h=2.05)
                     _add_led_bank(*_at(bu, 1.15), is_ns, in_sign, seed_base + 50 + side_i, cols=8)
                     _add_led_bank(*_at(bu, 2.05), is_ns, in_sign, seed_base + 60 + side_i, cols=8)
-                    _add_led_bank(*_at(bu, upper_led_y), is_ns, in_sign, seed_base + 70 + side_i, cols=8)
 
         _populate_wall("N", 100)
         _populate_wall("S", 200)
@@ -1051,6 +1078,18 @@ class TombScene:
         # Animate & silently dissolve smooth cloudy gray fog-gate barriers once the room is solved!
         dt = max(0.0, min(0.05, time_s - self._last_time_s)) if self._last_time_s > 0.0 else 0.016
         self._last_time_s = time_s
+
+        # Low-frequency (~4.5 Hz) twinkle/blink for a subset of Astral window stars & wall LEDs
+        if self._astral_blinkers:
+            self._astral_blink_accum += dt
+            if self._astral_blink_accum >= 0.22:
+                self._astral_blink_accum = 0.0
+                for rec in self._astral_blinkers:
+                    ent, lit_c, dim_c, period, phase, duty, was_on = rec
+                    is_on = ((time_s + phase) % period) < (period * duty)
+                    if is_on != was_on:
+                        rec[6] = is_on
+                        ent.color = lit_c if is_on else dim_c
         for d_key, b_info in self._door_barriers.items():
             b_root = b_info["root"]
             if not b_root.enabled:

@@ -458,7 +458,15 @@ WEAPON_CATALOG: dict[str, Weapon] = {
 
 
 class InventorySwordWeapon(MeleeWeapon):
-    """Runtime `MeleeWeapon` adapter constructed from an equipped sword `InventoryItem`."""
+    """Runtime `MeleeWeapon` adapter constructed from an equipped sword `InventoryItem`.
+
+    Two-handed swords automatically inherit a heavier, slower attack cadence (both
+    `cooldown` and `swing_duration`) unless explicitly overridden via
+    `heavy_two_handed_cadence=False` or a custom `swing_duration`.
+    """
+
+    TWO_HANDED_SWORD_COOLDOWN_MULT: float = 1.25
+    TWO_HANDED_SWORD_SWING_MULT: float = 1.40
 
     def __init__(
         self,
@@ -470,15 +478,27 @@ class InventorySwordWeapon(MeleeWeapon):
         cooldown: float = 0.45,
         knockback: float = 3.2,
         two_handed: bool = False,
+        *,
+        swing_duration: float | None = None,
+        heavy_two_handed_cadence: bool = True,
     ) -> None:
         self._id = item_id
         self._name = name
         self._min_dmg = max(1, int(min_dmg))
         self._max_dmg = max(self._min_dmg, int(max_dmg))
         self._reach = float(reach)
-        self._cooldown = float(cooldown)
-        self._knockback = float(knockback)
         self._two_handed = bool(two_handed)
+        apply_heavy = self._two_handed and bool(heavy_two_handed_cadence)
+        self._cooldown = round(
+            float(cooldown) * (self.TWO_HANDED_SWORD_COOLDOWN_MULT if apply_heavy else 1.0),
+            3,
+        )
+        base_swing = super().swing_duration if swing_duration is None else float(swing_duration)
+        self._swing_duration = round(
+            base_swing * (self.TWO_HANDED_SWORD_SWING_MULT if (apply_heavy and swing_duration is None) else 1.0),
+            3,
+        )
+        self._knockback = float(knockback)
 
     @property
     def id(self) -> str:
@@ -499,6 +519,10 @@ class InventorySwordWeapon(MeleeWeapon):
     @property
     def reach(self) -> float:
         return self._reach
+
+    @property
+    def swing_duration(self) -> float:
+        return self._swing_duration
 
     @property
     def cooldown(self) -> float:
