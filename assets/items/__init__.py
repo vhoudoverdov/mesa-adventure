@@ -24,6 +24,18 @@ from assets.items.base import (
     parse_item_rarity,
 )
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, ArmorSpec, CatalogArmorItem
+from assets.items.magic_catalog import (
+    MAGIC_ARMOR_CATALOG,
+    MAGIC_ITEM_CATALOG,
+    MAGIC_STAFF_CATALOG,
+    MAGIC_SWORD_CATALOG,
+    MAGIC_TRINKET_CATALOG,
+    MagicArmorItem,
+    MagicStaffItem,
+    MagicSwordItem,
+    MagicTrinketItem,
+)
+from assets.items.rolls import SpellPoolEntry, StatRollSpec, compute_rolled_value_copper
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem, TrinketSpec
 from assets.items.catalog import (
     ITEM_CATALOG,
@@ -63,6 +75,18 @@ __all__ = [
     "CatalogArmorItem",
     "ARMOR_SPECS",
     "ARMOR_CATALOG",
+    "MagicArmorItem",
+    "MagicStaffItem",
+    "MagicTrinketItem",
+    "MagicSwordItem",
+    "MAGIC_ARMOR_CATALOG",
+    "MAGIC_STAFF_CATALOG",
+    "MAGIC_TRINKET_CATALOG",
+    "MAGIC_SWORD_CATALOG",
+    "MAGIC_ITEM_CATALOG",
+    "SpellPoolEntry",
+    "StatRollSpec",
+    "compute_rolled_value_copper",
     "TrinketItem",
     "NecklaceItem",
     "CharmItem",

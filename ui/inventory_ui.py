@@ -81,6 +81,15 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(0.003, 0.003), scale=(0.006, 0.024), rotation_z=-45, color=color.rgb32(214, 168, 62)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.022), scale=(0.024, 0.008), rotation_z=-45, color=color.rgb32(124, 34, 42)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.032, -0.032), scale=(0.012, 0.012), rotation_z=-45, color=color.rgb32(236, 192, 74)), bin_base + 2)
+    elif icon_key in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
+        # Enchanted Magic/Renowned swords with luminous arcane fuller & gilded crossguard
+        blade_rgb = (168, 212, 252) if icon_key == "singing_steel_blade" else ((196, 214, 240) if icon_key == "rune_etched_longsword" else (126, 134, 174))
+        glow_rgb = (242, 216, 112) if icon_key == "starforged_claymore" else (112, 224, 255)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.009, 0.009), scale=(0.060, 0.011), rotation_z=-45, color=color.rgb32(*blade_rgb)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.011, 0.011), scale=(0.048, 0.0042), rotation_z=-45, color=color.rgb32(*glow_rgb)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.011, -0.011), scale=(0.0075, 0.034), rotation_z=-45, color=color.rgb32(236, 194, 74)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.022), scale=(0.020, 0.007), rotation_z=-45, color=color.rgb32(52, 42, 96)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.030, -0.030), scale=(0.011, 0.011), rotation_z=-45, color=color.rgb32(*glow_rgb)), bin_base + 2)
     elif icon_key == "simple_wooden_staff":
         # Diagonal seasoned ashwood stick with dark leather grip wrap & brass end caps
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.068, 0.0085), rotation_z=-45, color=color.rgb32(150, 106, 62)), bin_base)

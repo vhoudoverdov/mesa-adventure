@@ -1120,6 +1120,8 @@ class WorldData:
             ("snow_wolf", "alpine_snow_wolf_2", ax + 21.5, az - 14.2, "aggressive", -110.0, 1502),
             ("snow_wolf", "alpine_snow_wolf_3", ax + 16.8, az - 19.2, "aggressive", 25.0, 1503),
             ("yeti", "alpine_yeti_stalker", YETI_LAIR_CENTER[0], YETI_LAIR_CENTER[1], "aggressive", 140.0, 1510),
+            # Petrified Badlands: breakable Metal Loot Chest placed ~4.6u ahead of the fast-travel spawn for quick testing
+            ("loot_chest", "badlands_test_loot_chest", bad_x - 31.2, bad_z + 20.4, "passive", -55.0, 1599),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))

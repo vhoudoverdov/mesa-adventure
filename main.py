@@ -1516,14 +1516,17 @@ class MesaUrsinaApp:
             elif ev.kind == "kill" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                 cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
-                bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
-                if bonus_c > 0:
-                    self.profile.currency.add_copper(bonus_c)
-                    self.inventory_ui.refresh_currency()
-                    self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
-                done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
-                if done_notices:
-                    self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
+                bonus_c = 0
+                done_notices = []
+                if ev.target_name != "Metal Loot Chest":
+                    bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
+                    if bonus_c > 0:
+                        self.profile.currency.add(bonus_c)
+                        self.inventory_ui.refresh_currency()
+                        self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
+                    done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
+                    if done_notices:
+                        self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
                 if ev.target_name == "Yeti Stalker":
                     self.world_history.record(
                         "You slew the rare Yeti Stalker in the remote ridges of Alpine Peaks.",
@@ -1579,6 +1582,21 @@ class MesaUrsinaApp:
             return
         if self.mining.is_active:
             self._handle_mine_button()
+            return
+
+        near_drop = self.combat.find_nearest_ground_item(self.player.x, self.player.z)
+        if near_drop is not None:
+            from assets.items import parse_item_rarity
+
+            ok, msg = self.combat.pickup_ground_item(near_drop, self.profile.inventory)
+            if ok:
+                rar = parse_item_rarity(getattr(near_drop.item, "rarity", "common"))
+                self.inventory_ui.refresh()
+                self.persist()
+                self.mmo.push_combat(msg, rgb=rar.color_rgb)
+                self.set_toast(msg, 3.0)
+            else:
+                self.set_toast(msg, 2.8)
             return
 
         ix = self._resolve_interaction(include_professions=True)
@@ -2184,6 +2202,12 @@ class MesaUrsinaApp:
         """Return (label, text_rgb, bg_rgb) for the closest interactable object, or None."""
         if self.is_profession_busy or self.show_help or self.modals.blocks_hint():
             return None
+        near_drop = self.combat.find_nearest_ground_item(self.player.x, self.player.z)
+        if near_drop is not None:
+            from assets.items import parse_item_rarity
+
+            rar = parse_item_rarity(getattr(near_drop.item, "rarity", "common"))
+            return f"[F] Pick Up {near_drop.item.name}", rar.color_rgb, (22, 24, 36)
         ix = self._resolve_interaction(include_professions=False)
         if ix is None or not ix.show_hint:
             return None
@@ -2367,14 +2391,15 @@ class MesaUrsinaApp:
                 elif ev.kind == "kill" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                     cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
-                    bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
-                    if bonus_c > 0:
-                        self.profile.currency.add_copper(bonus_c)
-                        self.inventory_ui.refresh_currency()
-                        self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
-                    done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
-                    if done_notices:
-                        self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
+                    if ev.target_name != "Metal Loot Chest":
+                        bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
+                        if bonus_c > 0:
+                            self.profile.currency.add(bonus_c)
+                            self.inventory_ui.refresh_currency()
+                            self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
+                        done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
+                        if done_notices:
+                            self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
                 elif ev.kind == "alert" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
                     self.set_toast(ev.message, 3.0)

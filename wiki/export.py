@@ -1758,7 +1758,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             overlap=0.05,
         )
     elif icon == "tulwar":
-        # Indian curved sabre with iconic flat disc pommel, knuckle-bow, and continuous curved blade
+        # Curved sabre with iconic flat disc pommel, knuckle-bow, and continuous curved blade
         parts.extend([
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.28, 0.055, 0.28), (206, 170, 74)),
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.28, 0.055, 0.28), (206, 170, 74), rot=(0, 45, 0)),
@@ -1783,7 +1783,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             overlap=0.06,
         )
     elif icon == "shamshir":
-        # Persian deeply curved scimitar with connected pistol-grip pommel and smooth crescent blade
+        # Deeply curved scimitar with connected pistol-grip pommel and smooth crescent blade
         _add_chain(
             [(-0.20, 0.02), (-0.04, 0.11), (0.0, 0.46)],
             [0.092, 0.095],
@@ -1795,7 +1795,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (-0.21, 0.02, 0.0), (0.10, 0.10, 0.105), (224, 184, 72)),
             _diorama_part("cube", (0.0, 0.47, 0.0), (0.46, 0.075, 0.10), (228, 188, 76)),
         ])
-        # Seamless 6-segment deeply curved Persian crescent blade
+        # Seamless 6-segment deeply curved crescent blade
         _add_chain(
             [
                 (0.0, 0.48),
@@ -1812,7 +1812,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             overlap=0.06,
         )
     elif icon == "longsword":
-        # Classic European cruciform two-handed knightly sword
+        # Classic cruciform knightly sword
         parts.extend([
             _diorama_part("cube", (0.0, 0.06, 0.0), (0.19, 0.19, 0.12), (168, 178, 192), rot=(0, 0, 45)),
             _diorama_part("cube", (0.0, 0.38, 0.0), (0.11, 0.58, 0.11), (78, 52, 38)),
@@ -1822,7 +1822,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 2.70, 0.0), (0.12, 0.28, 0.058), (242, 248, 255)),
         ])
     elif icon == "claymore":
-        # Scottish Highland greatsword with connected forward-sloping V-shaped quillons & quatrefoil tips
+        # Broad-hilted greatsword with connected forward-sloping V-shaped quillons & quatrefoil tips
         parts.extend([
             _diorama_part("sphere", (0.0, 0.06, 0.0), (0.20, 0.20, 0.20), (164, 174, 188)),
             _diorama_part("cube", (0.0, 0.42, 0.0), (0.12, 0.66, 0.12), (92, 56, 36)),
@@ -1838,7 +1838,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 3.06, 0.0), (0.14, 0.30, 0.062), (242, 248, 255)),
         ])
     elif icon == "zweihander":
-        # Colossal Renaissance greatsword with wide guard, leather-wrapped ricasso, and Parierhaken parrying hooks
+        # Colossal greatsword with wide guard, leather-wrapped ricasso, and Parierhaken parrying hooks
         parts.extend([
             _diorama_part("sphere", (0.0, 0.06, 0.0), (0.22, 0.24, 0.22), (168, 178, 194)),
             _diorama_part("cube", (0.0, 0.48, 0.0), (0.125, 0.78, 0.125), (84, 48, 34)),
@@ -1865,15 +1865,30 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("sphere", (0.0, 2.66, 0.0), (0.16, 0.16, 0.16), (132, 92, 54)),
         ])
     elif icon == "cantors_apprentice_stave" or sub == "staff":
-        # Carved dark walnut arcane stave crowned with gilded collar, prongs & glowing sapphire focus orb
+        # Carved arcane stave crowned with gilded collar, prongs & glowing focus crystal orb
+        shaft_rgb = tuple(getattr(item_obj, "primary_rgb", (84, 54, 34)))
+        wrap_rgb = tuple(getattr(item_obj, "accent_rgb", (36, 62, 128)))
+        crys_rgb = tuple(getattr(item_obj, "crystal_rgb", (96, 214, 255)))
         parts.extend([
             _diorama_part("cube", (0.0, 0.08, 0.0), (0.15, 0.14, 0.15), (218, 178, 72)),
-            _diorama_part("cube", (0.0, 1.26, 0.0), (0.125, 2.30, 0.125), (84, 54, 34)),
-            _diorama_part("cube", (0.0, 1.02, 0.0), (0.148, 0.50, 0.148), (36, 62, 128)),
+            _diorama_part("cube", (0.0, 1.26, 0.0), (0.125, 2.30, 0.125), shaft_rgb),
+            _diorama_part("cube", (0.0, 1.02, 0.0), (0.148, 0.50, 0.148), wrap_rgb),
             _diorama_part("cube", (0.0, 2.42, 0.0), (0.24, 0.16, 0.24), (218, 178, 72)),
             _diorama_part("cube", (-0.11, 2.60, 0.0), (0.065, 0.30, 0.065), (232, 192, 82)),
             _diorama_part("cube", (0.11, 2.60, 0.0), (0.065, 0.30, 0.065), (232, 192, 82)),
-            _diorama_part("sphere", (0.0, 2.68, 0.0), (0.28, 0.30, 0.28), (96, 214, 255), unlit=True),
+            _diorama_part("sphere", (0.0, 2.68, 0.0), (0.28, 0.30, 0.28), crys_rgb, unlit=True),
+        ])
+    elif icon in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
+        blade_rgb = tuple(getattr(item_obj, "primary_rgb", (196, 212, 236)))
+        glow_rgb = tuple(getattr(item_obj, "accent_rgb", (112, 214, 255)))
+        b_len = 2.08 if icon == "starforged_claymore" else (1.78 if icon == "rune_etched_longsword" else 1.54)
+        parts.extend([
+            _diorama_part("sphere", (0.0, 0.06, 0.0), (0.20, 0.20, 0.20), glow_rgb, unlit=True),
+            _diorama_part("cube", (0.0, 0.38, 0.0), (0.12, 0.58, 0.12), (52, 42, 92)),
+            _diorama_part("cube", (0.0, 0.70, 0.0), (0.86, 0.12, 0.14), (228, 188, 74)),
+            _diorama_part("cube", (0.0, 0.72 + b_len * 0.5, 0.0), (0.24, b_len, 0.075), blade_rgb),
+            _diorama_part("cube", (0.0, 0.72 + b_len * 0.48, 0.0), (0.08, b_len * 0.84, 0.092), glow_rgb, unlit=True),
+            _diorama_part("cube", (0.0, 0.72 + b_len + 0.14, 0.0), (0.13, 0.28, 0.06), (242, 248, 255)),
         ])
     elif sub == "sword":
         parts.extend([
@@ -2154,7 +2169,7 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                     _diorama_part("cube", (-0.20, 0.60, 0.14), (0.26, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
                     _diorama_part("cube", (0.20, 0.60, 0.14), (0.26, 0.16, 0.10), p_hi if acls == "fighter" else a_rgb),
                 ])
-            if acls == "fighter" and shape in ("poleyn_legs", "tasset_cuisses", "milanese_legs", "gothic_legs", "maximilian_legs"):
+            if acls == "fighter" and shape in ("poleyn_legs", "tasset_cuisses", "curved_plate_legs", "gothic_legs", "maximilian_legs"):
                 # Winged poleyns & hip tassets
                 parts.extend([
                     _diorama_part("cube", (-0.34, 0.60, 0.04), (0.08, 0.16, 0.16), a_rgb),

@@ -4,6 +4,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, CatalogArmorItem
+from assets.items.magic_catalog import (
+    MAGIC_ARMOR_CATALOG,
+    MAGIC_ITEM_CATALOG,
+    MAGIC_STAFF_CATALOG,
+    MAGIC_SWORD_CATALOG,
+    MAGIC_TRINKET_CATALOG,
+)
+from assets.items.rolls import SpellPoolEntry, compute_rolled_value_copper, pick_weighted_spell
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem
 from assets.items.base import (
     CharmItem,
@@ -100,7 +108,7 @@ class EstocItem(SwordItem):
 
 
 class FalchionItem(SwordItem):
-    """Item > Weapon > Sword (Common): single-edged European chopping blade with a broad flared tip."""
+    """Item > Weapon > Sword (Common): single-edged medieval chopping blade with a broad flared tip."""
 
     @property
     def id(self) -> str:
@@ -138,7 +146,7 @@ class FalchionItem(SwordItem):
 
 
 class TulwarItem(SwordItem):
-    """Item > Weapon > Sword (Common): curved Indian sabre with a distinctive disc pommel and knuckle-bow."""
+    """Item > Weapon > Sword (Common): curved sabre with a distinctive disc pommel and knuckle-bow."""
 
     @property
     def id(self) -> str:
@@ -176,7 +184,7 @@ class TulwarItem(SwordItem):
 
 
 class ShamshirItem(SwordItem):
-    """Item > Weapon > Sword (Common): deeply curved Persian scimitar with a pistol-grip pommel."""
+    """Item > Weapon > Sword (Common): deeply curved crescent scimitar with a pistol-grip pommel."""
 
     @property
     def id(self) -> str:
@@ -214,7 +222,7 @@ class ShamshirItem(SwordItem):
 
 
 class LongswordItem(SwordItem):
-    """Item > Weapon > Sword (Common): balanced two-handed cruciform European knightly blade."""
+    """Item > Weapon > Sword (Common): balanced cruciform knightly blade."""
 
     @property
     def id(self) -> str:
@@ -252,7 +260,7 @@ class LongswordItem(SwordItem):
 
 
 class ClaymoreItem(SwordItem):
-    """Item > Weapon > Sword (Common): Scottish two-handed Highland greatsword with sloping quatrefoil quillons."""
+    """Item > Weapon > Sword (Common): broad-hilted greatsword with sloping quatrefoil quillons."""
 
     @property
     def id(self) -> str:
@@ -276,7 +284,7 @@ class ClaymoreItem(SwordItem):
 
     @property
     def description(self) -> str:
-        return "Towering Highland two-handed greatsword distinguished by its forward-sloping quillons and quatrefoil tips."
+        return "Towering broad-hilted greatsword distinguished by its forward-sloping quillons and quatrefoil tips."
 
     @property
     def stats(self) -> dict[str, str]:
@@ -290,7 +298,7 @@ class ClaymoreItem(SwordItem):
 
 
 class ZweihanderItem(SwordItem):
-    """Item > Weapon > Sword (Common): colossal Renaissance two-handed greatsword with parrying hooks (Parierhaken)."""
+    """Item > Weapon > Sword (Common): colossal two-handed greatsword with parrying hooks (Parierhaken)."""
 
     @property
     def id(self) -> str:
@@ -532,7 +540,14 @@ class SimpleWoodenStaffItem(StaffItem):
 
 
 class CantorsApprenticeStaveItem(StaffItem):
-    """Item > Weapon > Staff (Magic): enchanted apprentice stave holding 15 charges of Apprentice's Magic Bolt."""
+    """Item > Weapon > Staff (Magic): enchanted apprentice stave rolling 12-18 charges and a weighted spell."""
+
+    SPELL_POOL: tuple[SpellPoolEntry, ...] = (
+        SpellPoolEntry("apprentice_magic_bolt", 12.0, 0),
+        SpellPoolEntry("apprentice_tidal_bolt", 2.0, 8),
+        SpellPoolEntry("adept_magic_bolt", 1.0, 38),
+    )
+    CHARGES_RANGE: tuple[int, int] = (12, 18)
 
     @property
     def id(self) -> str:
@@ -570,19 +585,45 @@ class CantorsApprenticeStaveItem(StaffItem):
     def description(self) -> str:
         return (
             "A carved walnut stave crowned with a sapphire focus crystal. Swinging it unleashes "
-            "Apprentice's Magic Bolt (15 charges); when spent, it swings as a physical staff while "
-            "slowly recharging or until restored by Cantor Orin at the Grand Merchant Faire."
+            "its bound spell (typically Apprentice's Magic Bolt, 12-18 charges); when spent, it swings "
+            "as a physical staff while slowly recharging or until restored by Cantor Orin at the Faire."
         )
 
     @property
     def stats(self) -> dict[str, str]:
         return {
             "Hands": "One-Handed",
-            "Spell": "Apprentice's Magic Bolt",
-            "Charges": "15 / 15",
+            "Spell": "Apprentice's Magic Bolt (+Rare)",
+            "Charges": "12-18",
             "Melee Fallback": "2-5 Bludgeoning",
             "Cast Speed": "Medium (0.56s)",
         }
+
+    def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
+        import random as _rnd
+        from assets.magic import SPELL_CATALOG
+
+        r = rng or _rnd
+        inv_item = super().to_inventory_item(quantity=quantity, rng=r)
+        picked = pick_weighted_spell(self.SPELL_POOL, rng=r)
+        c_lo, c_hi = self.CHARGES_RANGE
+        rolled_c = r.randint(c_lo, c_hi)
+        chg_q = (rolled_c - c_lo) / float(max(1, c_hi - c_lo))
+
+        inv_item.spell_id = picked.spell_id
+        inv_item.max_charges = rolled_c
+        inv_item.charges = rolled_c
+        sp_obj = SPELL_CATALOG.get(picked.spell_id)
+        inv_item.stats["Spell"] = sp_obj.name if sp_obj is not None else picked.spell_id
+        inv_item.sync_charge_stat()
+        inv_item.roll_quality = chg_q
+        inv_item.value_copper = compute_rolled_value_copper(
+            self.value_copper,
+            self.rarity,
+            chg_q,
+            extra_copper=(rolled_c - c_lo) * 3 + int(picked.value_bonus_copper),
+        )
+        return inv_item
 
 
 ITEM_CATALOG: dict[str, Item] = {
@@ -602,6 +643,7 @@ ITEM_CATALOG: dict[str, Item] = {
     "fragment_of_a_dead_star": FragmentOfDeadStarItem(),
     **ARMOR_CATALOG,
     **TRINKET_CATALOG,
+    **MAGIC_ITEM_CATALOG,
 }
 
 
@@ -610,7 +652,7 @@ def get_item(item_id: str) -> Item | None:
     return ITEM_CATALOG.get(item_id)
 
 
-def make_inventory_item(item_id: str, quantity: int = 1) -> InventoryItem:
-    """Instantiate an `InventoryItem` slot entry from `ITEM_CATALOG`."""
+def make_inventory_item(item_id: str, quantity: int = 1, rng=None) -> InventoryItem:
+    """Instantiate an `InventoryItem` slot entry from `ITEM_CATALOG` (rolling stats for Magic+ items)."""
     item = ITEM_CATALOG[item_id]
-    return item.to_inventory_item(quantity=quantity)
+    return item.to_inventory_item(quantity=quantity, rng=rng)

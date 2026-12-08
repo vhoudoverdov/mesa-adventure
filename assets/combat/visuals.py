@@ -598,6 +598,195 @@ class _CoinDropVisual:
         destroy(self.root)
 
 
+class _WorldItemDropVisual:
+    """3D dropped inventory item resting on a tomb floor with a subtle rarity-tinted aura."""
+
+    def __init__(self, drop, world_root: Entity) -> None:
+        from assets.items import parse_item_rarity
+
+        self.root = Entity(parent=world_root, position=(drop.x, drop.y, drop.z))
+        item = drop.item
+        rar = parse_item_rarity(getattr(item, "rarity", "common"))
+        rar_rgb = rar.color_rgb
+        cat = (getattr(item, "category", "") or "").lower()
+        sub = (getattr(item, "subtype", "") or "").lower()
+
+        # Subtle glowing floor beacon ring tinted by item rarity
+        self.ring = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, -0.10, 0.0),
+            scale=(0.56, 0.03, 0.56),
+            rotation_y=45.0,
+            color=color.rgba32(rar_rgb[0], rar_rgb[1], rar_rgb[2], 145),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        # Category-distinct miniature 3D silhouette
+        if sub == "staff":
+            Entity(parent=self.root, model="cube", scale=(0.08, 0.08, 0.72), color=color.rgb32(114, 76, 46), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.36), scale=(0.16, 0.16, 0.16), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+        elif sub == "sword":
+            Entity(parent=self.root, model="cube", scale=(0.10, 0.04, 0.68), color=color.rgb32(214, 226, 244), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.0, -0.18), scale=(0.28, 0.06, 0.06), color=color.rgb32(236, 192, 72), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.01, 0.08), scale=(0.04, 0.05, 0.44), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+        elif cat == "armor":
+            Entity(parent=self.root, model="cube", scale=(0.38, 0.24, 0.34), color=color.rgb32(158, 170, 192), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.13, 0.0), scale=(0.40, 0.05, 0.36), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+        elif cat == "trinket":
+            Entity(parent=self.root, model="cube", scale=(0.24, 0.12, 0.24), rotation_y=45.0, color=color.rgb32(236, 196, 74), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.06, 0.0), scale=(0.14, 0.12, 0.14), rotation_y=45.0, color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+        elif cat == "consumable":
+            Entity(parent=self.root, model="cube", scale=(0.20, 0.28, 0.20), color=color.rgb32(204, 38, 44), shader=unlit_shader, unlit=True)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.17, 0.0), scale=(0.10, 0.08, 0.10), color=color.rgb32(226, 186, 78), shader=lit_with_shadows_shader)
+        else:
+            Entity(parent=self.root, model="cube", scale=(0.28, 0.20, 0.28), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+
+    def sync(self, drop, time_s: float) -> None:
+        if not drop.landed:
+            self.root.position = (drop.x, drop.y, drop.z)
+            self.root.rotation_y = drop.age * drop.spin_speed
+            self.root.rotation_x = math.sin(drop.age * 7.0) * 18.0
+        else:
+            bob = math.sin(time_s * 3.2 + drop.x * 1.7) * 0.03
+            self.root.position = (drop.x, drop.y + bob, drop.z)
+            self.root.rotation_y = time_s * 55.0 + drop.x * 20.0
+            self.root.rotation_x = 0.0
+            self.ring.y = -0.10 - bob
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+
+
+class _GroundItemCalloutOverlay:
+    """Floating inventory-styled stat pane suspended above a nearby dropped item with a thin tether line."""
+
+    _PANE_W: float = 0.34
+
+    def __init__(self, ui_root: Entity) -> None:
+        def _layer(ent: Entity, order: int) -> Entity:
+            ent.setBin("fixed", order)
+            ent.setDepthTest(False)
+            ent.setDepthWrite(False)
+            return ent
+
+        self.root = Entity(parent=ui_root, enabled=False)
+        # Thin connector line & glowing anchor dot linking the floating pane to the 3D floor item
+        self.line = _layer(
+            Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(0.10, 0.0028), color=color.rgba32(226, 232, 240, 215)),
+            42,
+        )
+        self.anchor_dot = _layer(
+            Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(0.011, 0.011), rotation_z=45.0, color=color.rgba32(255, 244, 186, 240)),
+            43,
+        )
+        # Floating RPG tooltip pane matching InventoryUI's hover modal style
+        self.pane_root = Entity(parent=self.root, position=(0.0, 0.0))
+        self.border = _layer(
+            Entity(parent=self.pane_root, model="quad", position=(0.0, 0.0), scale=(self._PANE_W + 0.010, 0.22), color=color.rgba32(226, 232, 240, 235)),
+            44,
+        )
+        self.bg = _layer(
+            Entity(parent=self.pane_root, model="quad", position=(0.0, 0.0), scale=(self._PANE_W, 0.21), color=color.rgba32(14, 16, 24, 244)),
+            45,
+        )
+        self.title = _layer(
+            Text(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.088), scale=0.62, color=color.white, use_tags=False),
+            46,
+        )
+        self.cat = _layer(
+            Text(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.062), scale=0.46, color=color.rgb32(166, 180, 206), use_tags=False),
+            46,
+        )
+        self.body = _layer(
+            Text(parent=self.pane_root, text="", origin=(-0.5, 0.5), position=(-self._PANE_W * 0.5 + 0.018, 0.034), scale=0.47, color=color.rgb32(216, 224, 238), use_tags=False),
+            46,
+        )
+        self._pane_h: float = 0.21
+        self._last_key: str = ""
+
+    def update(self, drop, *, show_ui: bool) -> None:
+        if not show_ui or drop is None or drop.picked_up or not drop.landed:
+            _set_enabled(self.root, False)
+            return
+
+        p2d = _world_to_ui(Vec3(drop.x, drop.y + 0.16, drop.z))
+        if p2d is None:
+            _set_enabled(self.root, False)
+            return
+
+        from assets.items import parse_item_rarity
+        from core.currency import format_copper
+
+        item = drop.item
+        rar = parse_item_rarity(getattr(item, "rarity", "common"))
+        lines: list[str] = []
+        for k, v in (getattr(item, "stats", None) or {}).items():
+            lines.append(f"{k}: {v}")
+        if getattr(item, "value_copper", 0) > 0:
+            lines.append(f"Value: {format_copper(item.value_copper)}")
+        desc = getattr(item, "description", "") or ""
+        if desc:
+            if lines:
+                lines.append("")
+            words = desc.split()
+            cur = ""
+            for w in words:
+                if cur and len(cur) + 1 + len(w) > 34:
+                    lines.append(cur)
+                    cur = w
+                else:
+                    cur = f"{cur} {w}".strip()
+            if cur:
+                lines.append(cur)
+        lines.append("")
+        lines.append("[F] Pick Up")
+
+        body_s = "\n".join(lines)
+        sub_raw = getattr(item, "subtype", "") or ""
+        sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
+        cat_s = f"{rar.label} · {item.category.replace('_', ' ').title()}{sub_lbl}"
+        key = f"{drop.drop_id}|{item.name}|{rar.id}|{cat_s}|{body_s}"
+        if self._last_key != key:
+            self._last_key = key
+            self.title.text = item.name
+            self.title.color = color.rgb32(*rar.color_rgb)
+            self.border.color = color.rgba32(*rar.color_rgb, 235)
+            self.line.color = color.rgba32(*rar.color_rgb, 210)
+            self.anchor_dot.color = color.rgba32(*rar.color_rgb, 245)
+            self.cat.text = cat_s
+            self.body.text = body_s
+            n_lines = max(3, len(lines))
+            self._pane_h = max(0.16, 0.088 + n_lines * 0.0225)
+            self.border.scale = (self._PANE_W + 0.010, self._pane_h + 0.010)
+            self.bg.scale = (self._PANE_W, self._pane_h)
+            self.title.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.018)
+            self.cat.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.044)
+            self.body.position = (-self._PANE_W * 0.5 + 0.018, self._pane_h * 0.5 - 0.070)
+
+        ix, iy = float(p2d[0]), float(p2d[1])
+        from ursina import window
+
+        half_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+        # Suspend the floating stat pane above & slightly to the right (or left near screen edge)
+        off_x = 0.14 if ix < half_w - self._PANE_W - 0.18 else -0.14
+        px_u = max(-half_w + self._PANE_W * 0.5 + 0.02, min(half_w - self._PANE_W * 0.5 - 0.02, ix + off_x))
+        py_u = max(-0.46 + self._pane_h * 0.5, min(0.46 - self._pane_h * 0.5, iy + self._pane_h * 0.5 + 0.11))
+        self.pane_root.position = (px_u, py_u)
+
+        # Connect bottom-center of the floating pane to the 3D floor item with a crisp thin line
+        ax = px_u
+        ay = py_u - self._pane_h * 0.5
+        dx = ax - ix
+        dy = ay - iy
+        seg_len = max(0.004, math.hypot(dx, dy))
+        self.line.position = ((ix + ax) * 0.5, (iy + ay) * 0.5)
+        self.line.scale = (seg_len, 0.0028)
+        self.line.rotation_z = -math.degrees(math.atan2(dy, dx))
+        self.anchor_dot.position = (ix, iy)
+        _set_enabled(self.root, True)
+
+
 _TINY_CRITTERS: frozenset[str] = frozenset(
     ("firefly", "butterfly", "frog", "snake", "lizard", "crab", "squirrel", "stoat", "glow_moth", "church_mouse")
 )
@@ -661,6 +850,8 @@ class CombatVisualManager:
         self._hazard_visuals: dict[str, _VoidHazardVisual] = {}
         self._beam_visuals: dict[str, _ChainLightningVisual] = {}
         self._coin_visuals: dict[str, _CoinDropVisual] = {}
+        self._item_drop_visuals: dict[str, _WorldItemDropVisual] = {}
+        self._ground_item_callout = _GroundItemCalloutOverlay(self.ui_root)
         self._popups: list[_DamagePopup] = []
 
     def set_equipped_weapon(self, weapon_id: str | None) -> None:
@@ -813,19 +1004,36 @@ class CombatVisualManager:
             part((0.0, 0.0, -0.28), (0.096, 0.096, 0.10), brass)
             part((0.0, 0.0, 1.40), (0.105, 0.105, 0.12), brass)
             slash_z, slash_len, slash_w = 0.92, 1.24, 0.56
-        elif weapon_id == "cantors_apprentice_stave":
-            # Carved walnut arcane stave crowned with gilded prongs & glowing sapphire crystal orb
-            walnut = (84, 54, 34)
-            sapphire_wrap = (36, 62, 128)
-            sapphire_glow = (96, 214, 255)
-            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.64), walnut)
-            part((0.0, 0.0, 0.06), (0.10, 0.10, 0.34), sapphire_wrap)
+        elif weapon_id == "cantors_apprentice_stave" or weapon_id.endswith(("_staff", "_stave")) or weapon_id == "sceptre_of_the_thunder_choir":
+            # Arcane stave/sceptre using item-specific shaft, wrap & glowing focus crystal palette
+            from assets.items import get_item
+
+            cat_st = get_item(weapon_id)
+            shaft_c = tuple(getattr(cat_st, "primary_rgb", (84, 54, 34))) if cat_st is not None else (84, 54, 34)
+            wrap_c = tuple(getattr(cat_st, "accent_rgb", (36, 62, 128))) if cat_st is not None else (36, 62, 128)
+            crys_c = tuple(getattr(cat_st, "crystal_rgb", (96, 214, 255))) if cat_st is not None else (96, 214, 255)
+            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.64), shaft_c)
+            part((0.0, 0.0, 0.06), (0.10, 0.10, 0.34), wrap_c)
             part((0.0, 0.0, -0.26), (0.10, 0.10, 0.10), gold)
             part((0.0, 0.0, 1.38), (0.15, 0.15, 0.14), gold)
             part((-0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
             part((0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
-            part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), sapphire_glow, unlit=True)
+            part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), crys_c, unlit=True)
             slash_z, slash_len, slash_w = 0.98, 1.26, 0.58
+        elif weapon_id in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
+            from assets.items import get_item
+
+            cat_sw = get_item(weapon_id)
+            blade_c = tuple(getattr(cat_sw, "primary_rgb", steel)) if cat_sw is not None else steel
+            glow_c = tuple(getattr(cat_sw, "accent_rgb", (112, 214, 255))) if cat_sw is not None else (112, 214, 255)
+            b_len = 1.34 if weapon_id == "starforged_claymore" else (1.14 if weapon_id == "rune_etched_longsword" else 0.96)
+            part((0.0, 0.0, 0.06), (0.075, 0.075, 0.36), (48, 42, 86))
+            part((0.0, 0.0, -0.14), (0.12, 0.12, 0.10), glow_c, unlit=True)
+            part((0.0, 0.0, 0.26), (0.46, 0.085, 0.085), gold)
+            part((0.0, 0.0, 0.28 + b_len * 0.5), (0.14, 0.048, b_len), blade_c)
+            part((0.0, 0.0, 0.28 + b_len * 0.48), (0.045, 0.056, b_len * 0.82), glow_c, unlit=True)
+            part((0.0, 0.0, 0.28 + b_len + 0.09), (0.085, 0.036, 0.18), steel_hi)
+            slash_z, slash_len, slash_w = 1.06, 1.34, 0.68
         else:
             # Default: trusty Short Sword
             part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
@@ -1172,6 +1380,18 @@ class CombatVisualManager:
             if cid not in self._coin_visuals:
                 self._coin_visuals[cid] = _CoinDropVisual(coin, self.world_root)
             self._coin_visuals[cid].sync(coin, time_s)
+
+        # 1d. Sync real tomb-chest ground item drops & floating tethered stat callout pane
+        active_drops = {d.drop_id: d for d in getattr(combat, "item_drops", ()) if not d.picked_up}
+        stale_drops = [did for did in self._item_drop_visuals if did not in active_drops]
+        for did in stale_drops:
+            self._item_drop_visuals.pop(did).destroy_all()
+        for did, drop in active_drops.items():
+            if did not in self._item_drop_visuals:
+                self._item_drop_visuals[did] = _WorldItemDropVisual(drop, self.world_root)
+            self._item_drop_visuals[did].sync(drop, time_s)
+        near_drop = combat.find_nearest_ground_item(px, pz) if hasattr(combat, "find_nearest_ground_item") else None
+        self._ground_item_callout.update(near_drop, show_ui=show_ui)
 
         # 2. Update Player's 3D Equipped Weapon & Slash Arc (hidden when unarmed or sheathed!)
         has_wpn = bool(getattr(combat, "has_weapon_equipped", True))

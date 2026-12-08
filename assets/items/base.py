@@ -137,7 +137,7 @@ class Item(ABC):
     def taxonomy_path(self) -> str:
         return f"Item > {self.category_label} > {self.subtype_label}"
 
-    def to_inventory_item(self, quantity: int = 1) -> InventoryItem:
+    def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
         """Create an `InventoryItem` slot instance representing this `Item`."""
         from core.inventory import InventoryItem
 
@@ -229,13 +229,15 @@ class StaffItem(WeaponItem, ABC):
     def has_magic(self) -> bool:
         return bool(self.spell_id or self.passive_spell_id)
 
-    def to_inventory_item(self, quantity: int = 1) -> InventoryItem:
-        inv_item = super().to_inventory_item(quantity=quantity)
+    def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
+        inv_item = super().to_inventory_item(quantity=quantity, rng=rng)
         max_c = max(0, int(self.max_charges))
         if max_c > 0:
             inv_item.max_charges = max_c
             inv_item.charges = max_c
             inv_item.sync_charge_stat()
+        if self.spell_id:
+            inv_item.spell_id = str(self.spell_id)
         return inv_item
 
 

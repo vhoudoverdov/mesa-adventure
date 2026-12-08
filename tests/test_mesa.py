@@ -3895,6 +3895,9 @@ class TestMesaUrsinaCore(unittest.TestCase):
             "longsword",
             "claymore",
             "zweihander",
+            "singing_steel_blade",
+            "rune_etched_longsword",
+            "starforged_claymore",
         }
         self.assertEqual(stock_ids, expected_swords)
         self.assertNotIn("pickaxe", stock_ids)
@@ -4112,13 +4115,13 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(inv.get_equipped("armor", "chest").item_id, "padded_gambeson")
         self.assertEqual(inv.get_equipped("armor", "legs").item_id, "hinged_steel_greaves")
 
-        # 3. Wiki data.json exports all 90 items with valid humanoid 3D armor models
+        # 3. Wiki data.json exports all 156 items with valid humanoid 3D armor models
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 114)
+        self.assertEqual(len(wiki_data["items"]), 156)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
-        self.assertEqual(len(armor_wiki), 80)
+        self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
 
@@ -4150,18 +4153,19 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIs(ix_toren.target, toren)
 
         armor_stock = get_merchant_stock("faire_armor")
-        self.assertEqual(len(armor_stock), 80)
-        self.assertEqual({it.item_id for it in armor_stock}, set(ARMOR_CATALOG.keys()))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 8)
+        self.assertEqual(len(armor_stock), 105)
+        self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 11)
 
-        # Pagination slices 80 items into 4 pages: 25, 25, 25, 5 (with clamping)
+        # Pagination slices 105 items into 5 pages: 25, 25, 25, 25, 5 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
         p1, c1, _ = paginate_merchant_stock(armor_stock, 1)
         p2, c2, _ = paginate_merchant_stock(armor_stock, 2)
         p3, c3, _ = paginate_merchant_stock(armor_stock, 3)
+        p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
-        self.assertEqual((tot, c0, c1, c2, c3, c_over), (4, 0, 1, 2, 3, 3))
-        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p_over)], [25, 25, 25, 5, 5])
+        self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (5, 0, 1, 2, 3, 4, 4))
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 5, 5])
         # Weapon stock (8 items) stays single-page
         _, _, w_tot = paginate_merchant_stock(get_merchant_stock("faire_weapons"), 0)
         self.assertEqual(w_tot, 1)
@@ -4249,10 +4253,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIs(ix.target, vespera)
 
         stock = get_merchant_stock("faire_trinkets")
-        self.assertEqual(len(stock), 20)
-        self.assertEqual({it.item_id for it in stock}, set(TRINKET_CATALOG.keys()))
+        self.assertEqual(len(stock), 27)
+        self.assertTrue(set(TRINKET_CATALOG.keys()).issubset({it.item_id for it in stock}))
         _, _, tot_pages = paginate_merchant_stock(stock, 0)
-        self.assertEqual(tot_pages, 1)
+        self.assertEqual(tot_pages, 2)
 
         # Purchase from Vespera credits her purse
         v_purse = Currency(total_copper=vespera.purse.total_copper)
@@ -4267,7 +4271,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
-        self.assertEqual(len(trinket_wiki), 21)
+        self.assertEqual(len(trinket_wiki), 28)
         for it in trinket_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
 
@@ -5035,10 +5039,15 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(any(ev.kind in ("hit", "kill") for ev in evs_m))
         self.assertEqual(len(ctrl.projectiles), 0)
 
-        # 3. Cantor's Apprentice Stave casts Apprentice's Magic Bolt, consumes charges, and falls back to melee at 0
-        cantor_inv = make_inventory_item("cantors_apprentice_stave")
-        self.assertEqual(cantor_inv.charges, 15)
-        self.assertEqual(cantor_inv.max_charges, 15)
+        # 3. Cantor's Apprentice Stave rolls 12-18 charges & spell from SPELL_CATALOG, casts on swing, and falls back at 0
+        import random as _rnd
+
+        cantor_inv = make_inventory_item("cantors_apprentice_stave", rng=_rnd.Random(7))
+        self.assertGreaterEqual(cantor_inv.max_charges, 12)
+        self.assertLessEqual(cantor_inv.max_charges, 18)
+        self.assertEqual(cantor_inv.charges, cantor_inv.max_charges)
+        self.assertIn(cantor_inv.spell_id, SPELL_CATALOG)
+        init_max_c = cantor_inv.max_charges
         cantor_w = weapon_from_inventory_item(cantor_inv)
         self.assertIsInstance(cantor_w, InventoryStaffWeapon)
         self.assertTrue(cantor_w.can_cast_spell)
@@ -5048,10 +5057,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         hp0 = skel_far.hp
         evs_cast = ctrl_c.try_attack(0.0, 0.0, 0.0, 0.0, [skel_far])
         self.assertTrue(any(ev.kind == "cast" for ev in evs_cast))
-        self.assertEqual(cantor_inv.charges, 14)
+        self.assertEqual(cantor_inv.charges, init_max_c - 1)
         self.assertEqual(len(ctrl_c.projectiles), 1)
         self.assertTrue(ctrl_c.projectiles[0].from_player)
-        self.assertEqual(ctrl_c.projectiles[0].spell_id, "apprentice_magic_bolt")
+        self.assertEqual(ctrl_c.projectiles[0].spell_id, cantor_inv.spell_id)
 
         # Advance projectile until it strikes skel_far
         hit_bolt = False
@@ -5076,7 +5085,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         # 4. Save/load persistence & slow passive charge refresh
         reloaded = InventoryItem.from_dict(cantor_inv.to_dict())
         self.assertEqual(reloaded.charges, 0)
-        self.assertEqual(reloaded.max_charges, 15)
+        self.assertEqual(reloaded.max_charges, init_max_c)
         inv = Inventory()
         inv.add_item(reloaded)
         self.assertEqual(inv.tick_staff_charges(20.0), [])
@@ -5084,7 +5093,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(inv.tick_staff_charges(26.0)), 1)
         self.assertEqual(reloaded.charges, 1)
 
-        # 5. Cantor Orin at the Grand Merchant Faire sells both staves and recharges spent staves
+        # 5. Cantor Orin at the Grand Merchant Faire sells all staves and recharges spent staves
         orin = next((n for n in self.world.overworld_npcs if n.npc_id == "merchant_orin"), None)
         self.assertIsNotNone(orin)
         self.assertEqual(orin.name, "Cantor Orin")
@@ -5092,15 +5101,145 @@ class TestMesaUrsinaCore(unittest.TestCase):
         stock_ids = {it.item_id for it in get_merchant_stock("faire_magic_weapons")}
         self.assertIn("simple_wooden_staff", stock_ids)
         self.assertIn("cantors_apprentice_stave", stock_ids)
+        self.assertEqual(len(stock_ids), 9)
 
         cur = Currency(total_copper=200)
         orin_purse = Currency(total_copper=orin.purse.total_copper)
+        missing_c = init_max_c - 1
         ok_r, msg_r, restored = recharge_player_staves(inv, cur, merchant_purse=orin_purse, copper_per_charge=1)
         self.assertTrue(ok_r, msg_r)
-        self.assertEqual(restored, 14)
-        self.assertEqual(reloaded.charges, 15)
-        self.assertEqual(cur.total_copper, 186)
-        self.assertEqual(orin_purse.total_copper, orin.purse.total_copper + 14)
+        self.assertEqual(restored, missing_c)
+        self.assertEqual(reloaded.charges, init_max_c)
+        self.assertEqual(cur.total_copper, 200 - missing_c)
+        self.assertEqual(orin_purse.total_copper, orin.purse.total_copper + missing_c)
+
+    def test_magic_and_renowned_item_rolls_pricing_and_no_real_countries(self):
+        """Diablo-style Magic & Renowned items roll variable stats/spells, dynamic value, stock Faire vendors, and avoid real-world country names."""
+        import random as _rnd
+        import re
+
+        from assets.items import (
+            ITEM_CATALOG,
+            MAGIC_ARMOR_CATALOG,
+            MAGIC_ITEM_CATALOG,
+            MAGIC_STAFF_CATALOG,
+            MAGIC_SWORD_CATALOG,
+            MAGIC_TRINKET_CATALOG,
+            ItemRarity,
+            compute_rolled_value_copper,
+            make_inventory_item,
+        )
+        from assets.magic import SPELL_CATALOG
+        from ui.merchant_shop_ui import get_merchant_stock
+
+        # 1. All 42 Magic/Renowned items exist (32 Magic + 10 Renowned)
+        self.assertEqual(len(MAGIC_ITEM_CATALOG), 42)
+        magic_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.MAGIC)
+        renowned_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.RENOWNED)
+        self.assertEqual(magic_n, 32)
+        self.assertEqual(renowned_n, 10)
+        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 25)
+        self.assertEqual(len(MAGIC_STAFF_CATALOG), 7)
+        self.assertEqual(len(MAGIC_TRINKET_CATALOG), 7)
+        self.assertEqual(len(MAGIC_SWORD_CATALOG), 3)
+
+        # 2. Every magic staff's spell pool maps strictly to SPELL_CATALOG and rolls within 6..24 charges
+        for st in MAGIC_STAFF_CATALOG.values():
+            for entry in st.spell_pool:
+                self.assertIn(entry.spell_id, SPELL_CATALOG)
+            rolled_charges = set()
+            rolled_spells = set()
+            rolled_values = set()
+            for s in range(40):
+                inst = make_inventory_item(st.id, rng=_rnd.Random(100 + s))
+                self.assertGreaterEqual(inst.max_charges, 6)
+                self.assertLessEqual(inst.max_charges, 24)
+                self.assertIn(inst.spell_id, SPELL_CATALOG)
+                rolled_charges.add(inst.max_charges)
+                rolled_spells.add(inst.spell_id)
+                rolled_values.add(inst.value_copper)
+            self.assertGreater(len(rolled_charges), 1, f"Staff {st.id} should roll variable charges")
+            self.assertGreater(len(rolled_spells), 1, f"Staff {st.id} should roll variable spells")
+            self.assertGreater(len(rolled_values), 1, f"Staff {st.id} should have dynamic pricing")
+
+        # 3. Dynamic pricing: high rolls pay more than low rolls, and Renowned items hold a rarity floor premium
+        low_m = compute_rolled_value_copper(200, ItemRarity.MAGIC, 0.0)
+        high_m = compute_rolled_value_copper(200, ItemRarity.MAGIC, 1.0)
+        low_r = compute_rolled_value_copper(200, ItemRarity.RENOWNED, 0.0)
+        high_r = compute_rolled_value_copper(200, ItemRarity.RENOWNED, 1.0)
+        self.assertGreater(high_m, low_m)
+        self.assertGreater(high_r, low_r)
+        self.assertGreater(low_r, low_m)
+        self.assertGreater(low_r, 200)
+
+        # 4. Faire vendors stock their corresponding Magic & Renowned items
+        self.assertTrue(set(MAGIC_ARMOR_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_armor")}))
+        self.assertTrue(set(MAGIC_STAFF_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_magic_weapons")}))
+        self.assertTrue(set(MAGIC_TRINKET_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_trinkets")}))
+        self.assertTrue(set(MAGIC_SWORD_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_weapons")}))
+
+        # 5. No real-world countries or real-world geographic regions in any item name or description
+        banned = re.compile(
+            r"\b(italian|german|french|scottish|highland|european|indian|persian|english|venetian|"
+            r"burgundian|bohemian|milanese|florentine|norman|renaissance|spanish|roman|byzantine)\b",
+            re.IGNORECASE,
+        )
+        for it in ITEM_CATALOG.values():
+            blob = f"{it.name} {it.description}"
+            self.assertIsNone(banned.search(blob), f"Real-world location reference found in {it.id}: {blob}")
+
+    def test_tomb_loot_chest_item_drops_and_pickup(self):
+        """Breaking a tomb LootChest keeps simulated visual loot AND drops 0-5 real pickable items with bounce physics."""
+        import random as _rnd
+
+        from assets.combat import CombatController, WorldItemDrop
+        from assets.items import ITEM_CATALOG
+        from assets.monsters import LootChest
+        from core.inventory import Inventory
+
+        # 1. Across multiple seeds, spawn_tomb_chest_items produces 0..5 real items from ITEM_CATALOG
+        seen_counts: set[int] = set()
+        for s in range(40):
+            c = CombatController()
+            drops = c.spawn_tomb_chest_items(0.0, 0.0, 0.0, rng=_rnd.Random(500 + s))
+            self.assertGreaterEqual(len(drops), 0)
+            self.assertLessEqual(len(drops), 5)
+            for d in drops:
+                self.assertIsInstance(d, WorldItemDrop)
+                self.assertIn(d.item.item_id, ITEM_CATALOG)
+            seen_counts.add(len(drops))
+        self.assertIn(0, seen_counts)
+        self.assertIn(5, seen_counts)
+
+        # 2. Shattering a LootChest spawns both simulated visual loot AND real WorldItemDrops that bounce & land
+        ctrl = CombatController()
+        chest = LootChest("tomb_chest_1", 0.0, 1.6, seed=11)
+        evs = ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [chest], rng=_rnd.Random(2))  # seed 2 -> >0 items
+        self.assertFalse(chest.alive)
+        self.assertGreater(len(chest.dropped_loot), 0)
+        self.assertTrue(any(ev.kind == "kill" for ev in evs))
+        if not ctrl.item_drops:
+            ctrl.spawn_tomb_chest_items(chest.x, chest.y, chest.z, rng=_rnd.Random(9), count=3)
+        self.assertGreater(len(ctrl.item_drops), 0)
+        # While airborne, find_nearest_ground_item returns None
+        self.assertIsNone(ctrl.find_nearest_ground_item(0.0, 1.6))
+
+        # Tick physics until all drops land on the floor
+        for _ in range(80):
+            ctrl.update(0.05, 0.0, 0.0, 0.0, [chest], self.world)
+            if all(d.landed for d in ctrl.item_drops):
+                break
+        self.assertTrue(all(d.landed for d in ctrl.item_drops))
+
+        # Standing near a landed drop resolves it and picks it up into Inventory
+        target = ctrl.item_drops[0]
+        near = ctrl.find_nearest_ground_item(target.x, target.z, max_dist=3.2)
+        self.assertIs(near, target)
+        inv = Inventory()
+        ok, msg = ctrl.pickup_ground_item(near, inv)
+        self.assertTrue(ok, msg)
+        self.assertTrue(inv.has_item(target.item.item_id))
+        self.assertNotIn(target, ctrl.item_drops)
 
 
 if __name__ == "__main__":

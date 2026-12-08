@@ -50,6 +50,25 @@ def has_line_of_sight(
     return True
 
 
+@dataclass
+class WorldItemDrop:
+    """Real pickable `InventoryItem` dropped onto the tomb floor from a shattered LootChest."""
+
+    drop_id: str
+    item: object  # core.inventory.InventoryItem
+    x: float
+    y: float
+    z: float
+    vx: float
+    vy: float
+    vz: float
+    spin_speed: float
+    landed: bool = False
+    bounced: bool = False
+    picked_up: bool = False
+    age: float = 0.0
+
+
 @dataclass(frozen=True)
 class CombatEvent:
     kind: str                      # "hit" | "kill" | "miss" | "player_hurt" | "player_ko" | "alert"
@@ -91,6 +110,8 @@ class CombatController:
         self.beams: list[ChanneledBeam] = []
         self.coin_drops: list[CoinDrop] = []
         self._coin_seq: int = 0
+        self.item_drops: list[WorldItemDrop] = []
+        self._item_drop_seq: int = 0
         self._proj_seq: int = 0
         self.weapon_drawn: bool = True
         self.is_ko: bool = False
@@ -150,6 +171,75 @@ class CombatController:
                 if c.alive and c.amount_copper > 0:
                     currency.add(c.amount_copper)
         self.coin_drops.clear()
+        self.item_drops.clear()
+
+    def spawn_tomb_chest_items(
+        self,
+        x: float,
+        y: float,
+        z: float,
+        *,
+        rng: random.Random | None = None,
+        count: int | None = None,
+    ) -> list[WorldItemDrop]:
+        """Roll 0-5 random items from the full `ITEM_CATALOG` and launch them with LootChest fountain physics."""
+        from assets.items import ITEM_CATALOG, make_inventory_item
+
+        r = rng or random
+        n_drops = r.randint(0, 5) if count is None else max(0, int(count))
+        if n_drops <= 0 or not ITEM_CATALOG:
+            return []
+        pool_ids = list(ITEM_CATALOG.keys())
+        spawned: list[WorldItemDrop] = []
+        for idx in range(n_drops):
+            item_id = r.choice(pool_ids)
+            inv_item = make_inventory_item(item_id, rng=r)
+            base_ang = (2.0 * math.pi * idx) / float(n_drops) + r.uniform(-0.30, 0.30)
+            spd = r.uniform(1.65, 3.15)
+            self._item_drop_seq += 1
+            drop = WorldItemDrop(
+                drop_id=f"itemdrop_{self._item_drop_seq}",
+                item=inv_item,
+                x=x,
+                y=y + 0.55,
+                z=z,
+                vx=math.cos(base_ang) * spd,
+                vy=r.uniform(4.2, 6.4),
+                vz=math.sin(base_ang) * spd,
+                spin_speed=r.uniform(95.0, 210.0),
+            )
+            self.item_drops.append(drop)
+            spawned.append(drop)
+        return spawned
+
+    def find_nearest_ground_item(
+        self,
+        px: float,
+        pz: float,
+        max_dist: float = 4.2,
+    ) -> WorldItemDrop | None:
+        """Return the closest landed, uncollected `WorldItemDrop` within `max_dist` units of `(px, pz)`."""
+        best: WorldItemDrop | None = None
+        best_d = float(max_dist)
+        for drop in self.item_drops:
+            if drop.picked_up or not drop.landed:
+                continue
+            d = math.hypot(drop.x - px, drop.z - pz)
+            if d <= best_d:
+                best_d = d
+                best = drop
+        return best
+
+    def pickup_ground_item(self, drop: WorldItemDrop, inventory) -> tuple[bool, str]:
+        """Attempt to pick up a landed `WorldItemDrop` into `inventory`."""
+        if drop.picked_up:
+            return False, "Item already collected."
+        slot_idx = inventory.add_item(drop.item)
+        if slot_idx is None:
+            return False, f"Backpack full! Could not pick up {drop.item.name}."
+        drop.picked_up = True
+        self.item_drops = [d for d in self.item_drops if not d.picked_up]
+        return True, f"Picked up {drop.item.name}!"
 
     def _spawn_coin_burst(self, x: float, y: float, z: float, total_copper: int, rng: random.Random | None = None) -> None:
         """Spawn 1-3 playful shiny coins popping out of a defeated monster (like chest loot)."""
@@ -348,16 +438,20 @@ class CombatController:
                 actual, killed = m.take_damage(dmg, px, pz, knockback=self.weapon.knockback)
                 if killed:
                     is_chest = m.species_id == "loot_chest"
+                    chest_drops = []
                     if not is_chest:
                         self.total_defeated += 1
                         dropped_c = roll_monster_currency_drop(m, rng=rng)
                         if dropped_c > 0:
                             self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
-                    msg_k = (
-                        f"Shattered {m.name}! Treasure bursts onto the floor!"
-                        if is_chest
-                        else f"Defeated {m.name} with {self.weapon.name} (-{actual} dmg)!"
-                    )
+                    else:
+                        chest_drops = self.spawn_tomb_chest_items(m.x, m.y, m.z, rng=rng)
+                    if is_chest:
+                        n_cd = len(chest_drops)
+                        drop_note = f" ({n_cd} item{'s' if n_cd != 1 else ''} dropped!)" if n_cd > 0 else " (No equipment inside.)"
+                        msg_k = f"Shattered {m.name}! Treasure bursts onto the floor!{drop_note}"
+                    else:
+                        msg_k = f"Defeated {m.name} with {self.weapon.name} (-{actual} dmg)!"
                     events.append(
                         CombatEvent(
                             kind="kill",
@@ -807,6 +901,8 @@ class CombatController:
                             dropped_c = roll_monster_currency_drop(hit_monster)
                             if dropped_c > 0:
                                 self._spawn_coin_burst(hit_monster.x, hit_monster.y, hit_monster.z, dropped_c)
+                        else:
+                            self.spawn_tomb_chest_items(hit_monster.x, hit_monster.y, hit_monster.z)
                         msg_k = (
                             f"Shattered {hit_monster.name}! Treasure bursts onto the floor!"
                             if is_chest
@@ -987,6 +1083,33 @@ class CombatController:
             if not self.is_ko:
                 alive_beams.append(bm)
         self.beams = alive_beams
+
+        # Update real dropped tomb-chest items using the exact same fountain-arc & floor-bounce physics as LootChest
+        for drop in self.item_drops:
+            if drop.picked_up:
+                continue
+            drop.age += dt
+            if drop.landed:
+                continue
+            drop.vy -= 14.5 * dt
+            nx = drop.x + drop.vx * dt
+            nz = drop.z + drop.vz * dt
+            nx, nz = world.resolve_collisions(nx, nz, player_radius=0.18)
+            drop.x, drop.z = nx, nz
+            drop.y += drop.vy * dt
+            gy = world.sample_ground(drop.x, drop.z)[0] + 0.16
+            if drop.y <= gy:
+                drop.y = gy
+                if not drop.bounced and abs(drop.vy) > 1.8:
+                    drop.bounced = True
+                    drop.vy = abs(drop.vy) * 0.36
+                    drop.vx *= 0.45
+                    drop.vz *= 0.45
+                else:
+                    drop.landed = True
+                    drop.vy = 0.0
+                    drop.vx = 0.0
+                    drop.vz = 0.0
 
         # Update playful bouncing currency drops & magnetically auto-pickup into player pouch
         alive_coins: list[CoinDrop] = []
