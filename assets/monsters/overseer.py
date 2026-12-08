@@ -16,6 +16,7 @@ class Overseer(Fiend):
     """
 
     native_biomes: tuple[str, ...] = ("hollow",)
+    floats: bool = True
     can_cast_magic: bool = True
 
     def __init__(

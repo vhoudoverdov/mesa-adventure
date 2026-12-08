@@ -18,6 +18,8 @@ class Monster(ABC):
     family: str = "generic"
     indoor_allowed: bool = True
     aquatic: bool = False
+    floats: bool = False
+    WATER_WADE_SPEED_MULTIPLIER: float = 0.65
     can_cast_magic: bool = False
     never_engages: bool = False
     native_biomes: tuple[str, ...] = ()
@@ -415,6 +417,13 @@ class Monster(ABC):
         self._flee_from_x = float(from_x)
         self._flee_from_z = float(from_z)
 
+    def water_speed_multiplier(self, world, x: float, z: float) -> float:
+        """Return 0.65 when wading in water (matching player physics); 1.0 for floating or aquatic monsters."""
+        if self.floats or self.aquatic:
+            return 1.0
+        _, in_w = world.sample_ground(x, z)
+        return self.WATER_WADE_SPEED_MULTIPLIER if in_w else 1.0
+
     def update_ai(
         self,
         dt: float,
@@ -509,6 +518,8 @@ class Monster(ABC):
                 diff = _wrap_deg(tgt_deg - self.facing_deg)
                 self.facing_deg = _wrap_deg(self.facing_deg + diff * (1.0 - math.exp(-7.0 * dt)))
 
+        target_speed *= self.water_speed_multiplier(world, self.x, self.z)
+
         blend = 1.0 - math.exp(-7.5 * dt)
         self.vx += (wish_x * target_speed - self.vx) * blend
         self.vz += (wish_z * target_speed - self.vz) * blend
@@ -517,7 +528,13 @@ class Monster(ABC):
         nz = self.z + self.vz * dt
         nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
         gy, in_water = world.sample_ground(nx, nz)
-        blocked_by_water = (not in_water) if self.aquatic else in_water
+        is_shallow_water = bool(getattr(world, "is_high_tide", False)) or (in_water and gy >= -0.35)
+        if self.floats:
+            blocked_by_water = False
+        elif self.aquatic:
+            blocked_by_water = not in_water
+        else:
+            blocked_by_water = in_water and not is_shallow_water
         if blocked_by_water or abs(gy - self.y) > 0.95:
             nx, nz = self.x, self.z
             self.vx *= -0.25

@@ -462,17 +462,27 @@ def _badlands_height(x, z):
 
 
 def _coast_height(x, z):
-    """Coral Cove: sandy dunes sloping south into a turquoise bay and shallow tidepools."""
+    """Coral Cove: rolling sandy dunes & coastal headland hills sloping south into a turquoise bay."""
     cx, cz = COAST_CENTER
     lx = x - cx
     lz = z - cz
     # North side (+lz) is warm sandy beach; south side (-lz) slopes smoothly into the coastal bay!
-    beach_slope = 0.85 * np.tanh((lz + 4.0) * 0.11)
+    beach_slope = 0.88 * np.tanh((lz + 4.0) * 0.11)
+    # Softly mask higher hills onto the dry back-beach & east/west headlands so the bay & lighthouse stay clear
+    land_mask = 0.5 + 0.5 * np.tanh((lz + 0.5) * 0.18)
+    headland_mask = np.clip((np.abs(lx) - 10.0) / 18.0, 0.0, 1.0)
     dunes = (
-        0.38 * np.sin(lx * 0.12 + 0.5) * np.cos(lz * 0.11)
-        + 0.18 * np.sin(lx * 0.26 - lz * 0.22)
+        0.58 * np.sin(lx * 0.11 + 0.5) * np.cos(lz * 0.10)
+        + 0.34 * np.sin(lx * 0.23 - lz * 0.19)
+        + 0.22 * np.cos(lx * 0.065 + lz * 0.08)
     )
-    return beach_slope + dunes + 0.18
+    coastal_hills = (
+        land_mask
+        * (0.85 + 1.25 * headland_mask)
+        * (0.55 + 0.45 * np.sin(lx * 0.085 - 0.6) * np.cos(lz * 0.09 + 0.3))
+        * np.maximum(0.0, np.sin(lx * 0.13 + 0.9) * 0.65 + 0.55)
+    )
+    return beach_slope + dunes + coastal_hills + 0.18
 
 
 def _hollow_height(x, z):

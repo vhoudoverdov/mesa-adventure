@@ -8684,6 +8684,781 @@ class ArchTesseractVisual:
             _set_enabled(self.label_text, False)
 
 
+class _CompactHumanoidVisual:
+    """Shared animation, hit-flash/enrage tinting, and overhead HP bar base for blocky tomb humanoids/undead."""
+
+    _HP_Y: float = 2.18
+    _SHADOW_SZ: float = 0.86
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity, label_rgb: tuple[int, int, int] = (236, 240, 248)) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.7 + monster.home_z * 2.3) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.66, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.66, 0.0))
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.44, 0.0))
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 1.28, 0.0))
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 1.28, 0.0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(self._SHADOW_SZ, 0.03, self._SHADOW_SZ),
+            color=color.rgba32(18, 16, 14, 130),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(*label_rgb), use_tags=False, enabled=False),
+            10,
+        )
+
+    def _part(self, pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+        ent = Entity(
+            parent=par or self.body_pivot,
+            model="cube",
+            position=pos,
+            scale=scale,
+            rotation=rot,
+            color=color.rgb32(*rgb),
+            shader=unlit_shader if emissive else lit_with_shadows_shader,
+            unlit=emissive,
+        )
+        if not emissive:
+            self._parts.append((ent, rgb))
+        return ent
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        pass
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.rotation_x = 88.0 * fall
+            self.body_pivot.y = -0.30 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.045
+        self.body_pivot.rotation_z = stride * 4.5
+        self.leg_l.rotation_x = stride * 28.0
+        self.leg_r.rotation_x = -stride * 28.0
+        self.head_pivot.rotation_z = math.sin(time_s * 1.6 + self._phase) * 3.0
+
+        cast_t = max(float(getattr(m, "cast_anim_timer", 0.0)), float(getattr(m, "buff_cast_anim_timer", 0.0)))
+        if cast_t > 0.0:
+            self.arm_r.rotation_x = -125.0 + math.sin(time_s * 14.0) * 10.0
+            self.arm_l.rotation_x = -85.0
+        elif m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.32)) * math.pi)
+            self.arm_r.rotation_x = -35.0 - 85.0 * p
+            self.arm_l.rotation_x = -18.0 + 22.0 * p
+        else:
+            self.arm_l.rotation_x = -stride * 22.0
+            self.arm_r.rotation_x = stride * 22.0 - 18.0
+        self._animate_custom(time_s, stride)
+
+        flashing = m.hit_flash_timer > 0.0
+        enraged = m.is_enraged
+        if flashing != self._was_flashing or enraged != self._was_enraged:
+            self._was_flashing = flashing
+            self._was_enraged = enraged
+            for ent, rgb in self._parts:
+                if flashing:
+                    ent.color = color.rgb32(255, 255, 255)
+                elif enraged:
+                    ent.color = color.rgb32(min(255, int(rgb[0] * 1.2 + 35)), int(rgb[1] * 0.65), int(rgb[2] * 0.65))
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + self._HP_Y, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ux, uy = p2d
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = (ux, uy)
+                fw = 0.13 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.010)
+                self.hp_fill.position = (ux - (0.13 - fw) * 0.5, uy)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.022)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class BarnacledHulkVisual:
+    """Giant, hulking barnacle-encrusted crab extrapolated from CrabVisual with 6 articulated legs,
+    tall eye stalks, calcareous barnacle clusters, and massive swinging melee pincers."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, position=(0.0, 0.0, 0.0))
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.7 + monster.home_z * 2.3) % 6.28
+        self._was_flashing: bool = False
+        self._was_enraged: bool = False
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        shell_red = (168, 56, 44)      # Deep weathered crab-red carapace
+        shell_dark = (116, 36, 32)     # Heavy armored underside & leg chitin
+        shell_ridge = (196, 74, 54)    # Raised dorsal ridge highlight
+        barnacle = (212, 206, 186)     # Calcareous limestone barnacle shells
+        barnacle_core = (62, 58, 52)   # Hollow barnacle aperture
+        kelp = (46, 114, 72)           # Sea-moss patches
+        coral = (224, 108, 96)         # Encrusted reef coral
+        eye_stalk = (144, 46, 38)
+        eye_glow = (255, 214, 68)
+
+        # Massive hulking crab carapace (tiered armored dome)
+        part((0.0, 0.72, 0.0), (1.76, 0.54, 1.24), shell_red)
+        part((0.0, 1.02, -0.04), (1.42, 0.30, 0.98), shell_ridge)
+        part((0.0, 0.50, 0.0), (1.48, 0.22, 1.06), shell_dark)
+        # Front serrated brow ridge
+        part((0.0, 0.80, 0.62), (1.24, 0.16, 0.14), shell_dark)
+
+        # Encrusted barnacle clusters, coral, and sea-moss across the carapace
+        for bx, by, bz, bs in (
+            (-0.48, 1.22, -0.18, 0.26),
+            (-0.30, 1.26, -0.28, 0.19),
+            (0.42, 1.22, 0.10, 0.28),
+            (0.56, 1.16, -0.10, 0.20),
+            (0.04, 1.24, -0.30, 0.24),
+            (-0.66, 0.92, 0.24, 0.22),
+            (0.68, 0.90, -0.22, 0.21),
+        ):
+            part((bx, by, bz), (bs, bs * 0.95, bs), barnacle, rot=(6, 18, -5))
+            part((bx, by + bs * 0.44, bz), (bs * 0.52, bs * 0.22, bs * 0.52), barnacle_core)
+        part((-0.18, 1.18, 0.18), (0.38, 0.10, 0.28), kelp, rot=(4, 12, 0))
+        part((0.36, 1.28, -0.26), (0.20, 0.30, 0.18), coral, rot=(-10, 16, 12))
+
+        # Twin armored eye stalks jutting from the front brow
+        for sx in (-0.36, 0.36):
+            part((sx, 1.02, 0.56), (0.12, 0.34, 0.12), eye_stalk, rot=(14, 0, -sx * 24))
+            part((sx * 1.06, 1.20, 0.62), (0.16, 0.15, 0.16), eye_glow, emissive=True)
+
+        # Six heavy articulated crab walking legs (3 per side, bent outward & downward)
+        self._legs: list[tuple[Entity, int, float]] = []
+        for side in (-1, 1):
+            for idx_l, lz in enumerate((-0.44, 0.0, 0.40)):
+                leg_piv = Entity(parent=self.body_pivot, position=(side * 0.82, 0.60, lz))
+                part((side * 0.28, 0.04, 0.0), (0.58, 0.16, 0.16), shell_dark, par=leg_piv, rot=(0, 0, side * 14))
+                part((side * 0.58, -0.28, 0.0), (0.18, 0.64, 0.16), shell_red, par=leg_piv, rot=(0, 0, -side * 18))
+                self._legs.append((leg_piv, side, idx_l * 1.9))
+
+        # Two MASSIVE front melee pincer-claws (left & right articulated pivots)
+        self.claw_l = Entity(parent=self.body_pivot, position=(-0.82, 0.72, 0.52))
+        self.claw_r = Entity(parent=self.body_pivot, position=(0.82, 0.72, 0.52))
+        for side, piv in ((-1, self.claw_l), (1, self.claw_r)):
+            # Muscular crab forearm extending forward-outward
+            part((side * 0.14, 0.02, 0.34), (0.28, 0.26, 0.64), shell_dark, par=piv, rot=(0, side * -18, 0))
+            # Huge outer crusher claw + barnacle encrustation on claw back
+            part((side * 0.10, 0.06, 0.84), (0.44, 0.42, 0.68), shell_red, par=piv, rot=(0, side * 10, 0))
+            part((side * 0.22, 0.28, 0.78), (0.20, 0.16, 0.20), barnacle, par=piv)
+            # Inner snapping pincer jaw
+            part((-side * 0.12, 0.02, 0.92), (0.20, 0.26, 0.50), shell_ridge, par=piv, rot=(0, -side * 18, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(2.15, 0.03, 1.75),
+            color=color.rgba32(14, 18, 22, 138),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.156, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.15, 0.011), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(255, 198, 174), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_z = 180.0 * fall
+            self.body_pivot.y = 0.65 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        # Heavy scuttling crab gait
+        stride = math.sin(m.walk_phase * 1.4) * m.speed_ratio
+        self.body_pivot.y = abs(stride) * 0.055
+        self.body_pivot.rotation_z = stride * 4.0
+        for leg_piv, side, ph in self._legs:
+            leg_sw = math.sin(m.walk_phase * 1.8 + ph) * m.speed_ratio
+            leg_piv.rotation_y = leg_sw * 18.0 * side
+            leg_piv.rotation_z = abs(leg_sw) * 10.0 * side
+
+        # Crushing melee claw swings when attacking, menacing pincer bob when idle
+        if m.attack_swing_timer > 0.0:
+            p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.34)) * math.pi)
+            self.claw_l.rotation_y = 42.0 * p
+            self.claw_r.rotation_y = -42.0 * p
+            self.claw_l.rotation_x = -24.0 * p
+            self.claw_r.rotation_x = -24.0 * p
+        else:
+            bob = math.sin(time_s * 3.2 + self._phase) * 8.0
+            self.claw_l.rotation_y = -6.0 + bob * 0.4
+            self.claw_r.rotation_y = 6.0 - bob * 0.4
+            self.claw_l.rotation_x = -8.0 + bob
+            self.claw_r.rotation_x = -8.0 - bob
+
+        flashing = m.hit_flash_timer > 0.0
+        enraged = m.is_enraged
+        if flashing != self._was_flashing or enraged != self._was_enraged:
+            self._was_flashing = flashing
+            self._was_enraged = enraged
+            for ent, rgb in self._parts:
+                if flashing:
+                    ent.color = color.rgb32(255, 255, 255)
+                elif enraged:
+                    ent.color = color.rgb32(min(255, int(rgb[0] * 1.2 + 35)), int(rgb[1] * 0.65), int(rgb[2] * 0.65))
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        if show_ui and dist2 < 34.0 * 34.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 1.85, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ux, uy = p2d
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = (ux, uy)
+                fw = 0.15 * ratio
+                self.hp_fill.scale = (max(0.0001, fw), 0.011)
+                self.hp_fill.position = (ux - (0.15 - fw) * 0.5, uy)
+                lbl = f"{m.name}  {m.hp}/{m.max_hp}"
+                if lbl != self._last_label:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.024)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
+class SeaHagVisual(_CompactHumanoidVisual):
+    """Hunched, menacing pirate sea-witch extrapolated from PirateVisual: normal weathered skin tone,
+    crooked hooked nose, sunken staring eyes with glowing red pinpoint pupils, jagged toothy grin,
+    stringy scraggly locks, tattered dark shawl, pointed witch-tricorn hat, and glowing sea-lantern stave."""
+
+    _HP_Y = 2.38
+    _SHADOW_SZ = 0.84
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(176, 242, 224))
+        skin = (214, 174, 138)       # Normal weathered human skin tone
+        skin_shad = (176, 138, 108)  # Wrinkled brow / hooked nose / bony chin shadow
+        blouse = (54, 34, 34)        # Dark shadowy collar/bodice
+        coat = (30, 48, 52)          # Tattered dark sea-slate witch coat
+        shawl = (66, 70, 64)         # Ragged charcoal-gray witch shawl draped over hunched shoulders
+        coat_plum = (58, 28, 52)     # Dark plum-charcoal skirt panels
+        coat_trim = (186, 146, 54)   # Tarnished pirate gold trim
+        sash_red = (152, 34, 42)
+        boot = (38, 30, 28)
+        hair_straw = (168, 158, 122) # Scraggly stringy pale-straw/gray witch locks
+        hair_dark = (122, 114, 88)
+        hat_black = (24, 26, 34)
+        socket_dark = (22, 18, 22)
+        eye_white = (246, 244, 236)
+        pupil_red = (255, 42, 42)
+        tooth = (232, 228, 206)
+        wood = (92, 68, 44)
+        lantern = (76, 242, 224)
+
+        # Two sturdy pirate sea-boots under flared tattered witch skirt
+        self.leg_l.position = (-0.14, 0.62, 0.0)
+        self.leg_r.position = (0.14, 0.62, 0.0)
+        self._part((0.0, -0.20, 0.0), (0.16, 0.36, 0.16), coat_plum, par=self.leg_l)
+        self._part((0.0, -0.46, 0.0), (0.18, 0.24, 0.18), boot, par=self.leg_l)
+        self._part((0.0, -0.58, 0.05), (0.18, 0.09, 0.26), boot, par=self.leg_l)
+        self._part((0.0, -0.20, 0.0), (0.16, 0.36, 0.16), coat_plum, par=self.leg_r)
+        self._part((0.0, -0.46, 0.0), (0.18, 0.24, 0.18), boot, par=self.leg_r)
+        self._part((0.0, -0.58, 0.05), (0.18, 0.09, 0.26), boot, par=self.leg_r)
+
+        # Flared tattered pirate-witch skirt, hunched dark coat, ragged gray shawl & crimson sash
+        self._part((0.0, 0.44, 0.0), (0.58, 0.34, 0.42), coat)
+        self._part((0.0, 0.30, 0.0), (0.64, 0.12, 0.46), coat_plum)
+        self._part((0.0, 0.94, 0.0), (0.46, 0.58, 0.28), blouse)
+        self._part((-0.16, 0.94, 0.0), (0.18, 0.60, 0.32), coat)
+        self._part((0.16, 0.94, 0.0), (0.18, 0.60, 0.32), coat)
+        self._part((0.0, 0.94, -0.11), (0.48, 0.60, 0.12), coat)
+        # Hunched upper-back hump & ragged draped witch shawl
+        self._part((0.0, 1.18, -0.10), (0.58, 0.24, 0.36), shawl, rot=(10, 0, 0))
+        self._part((-0.26, 0.96, 0.06), (0.12, 0.48, 0.24), shawl, rot=(0, 0, 6))
+        self._part((0.26, 0.96, 0.06), (0.12, 0.48, 0.24), shawl, rot=(0, 0, -6))
+        self._part((0.0, 0.68, 0.0), (0.50, 0.13, 0.34), sash_red)
+        self._part((0.0, 0.68, 0.18), (0.13, 0.10, 0.04), coat_trim)
+
+        # Menacing evil witch head jutting slightly forward from hunched shoulders
+        self.head_pivot.position = (0.0, 1.24, 0.08)
+        self._part((0.0, 0.22, 0.0), (0.38, 0.40, 0.36), skin, par=self.head_pivot)
+        # Jutting bony chin & crooked hooked witch nose
+        self._part((0.0, 0.03, 0.06), (0.20, 0.10, 0.18), skin_shad, par=self.head_pivot)
+        self._part((0.0, 0.19, 0.22), (0.085, 0.15, 0.14), skin_shad, par=self.head_pivot, rot=(22, 0, 0))
+        # Steeply angled menacing furrowed brows
+        self._part((-0.095, 0.31, 0.192), (0.13, 0.04, 0.04), skin_shad, par=self.head_pivot, rot=(0, 0, -18))
+        self._part((0.095, 0.31, 0.192), (0.13, 0.04, 0.04), skin_shad, par=self.head_pivot, rot=(0, 0, 18))
+        # Wide sunken dark-rimmed staring eyes with stark white sclera & glowing red pinpoint pupils
+        for sx in (-0.095, 0.095):
+            self._part((sx, 0.25, 0.182), (0.125, 0.105, 0.03), socket_dark, par=self.head_pivot)
+            self._part((sx, 0.25, 0.196), (0.095, 0.080, 0.025), eye_white, par=self.head_pivot, emissive=True)
+            self._part((sx, 0.25, 0.210), (0.036, 0.036, 0.02), pupil_red, par=self.head_pivot, emissive=True)
+        # Wide wicked grinning mouth with jagged uneven teeth
+        self._part((0.0, 0.105, 0.184), (0.22, 0.085, 0.03), socket_dark, par=self.head_pivot)
+        self._part((-0.065, 0.125, 0.198), (0.038, 0.036, 0.02), tooth, par=self.head_pivot, emissive=True)
+        self._part((0.005, 0.128, 0.198), (0.042, 0.038, 0.02), tooth, par=self.head_pivot, emissive=True)
+        self._part((0.068, 0.122, 0.198), (0.036, 0.032, 0.02), tooth, par=self.head_pivot, emissive=True)
+        self._part((-0.032, 0.082, 0.198), (0.034, 0.028, 0.02), tooth, par=self.head_pivot, emissive=True)
+        self._part((0.045, 0.080, 0.198), (0.036, 0.030, 0.02), tooth, par=self.head_pivot, emissive=True)
+
+        # Scraggly stringy straw-gray witch hair hanging down both sides of her face & back
+        self._part((0.0, 0.14, -0.17), (0.42, 0.56, 0.12), hair_dark, par=self.head_pivot)
+        self._part((-0.20, 0.04, 0.04), (0.08, 0.62, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, 4))
+        self._part((0.20, 0.02, 0.04), (0.08, 0.64, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, -4))
+        self._part((-0.16, 0.08, 0.11), (0.05, 0.48, 0.06), hair_dark, par=self.head_pivot, rot=(8, 0, 3))
+        self._part((0.16, 0.06, 0.11), (0.05, 0.50, 0.06), hair_dark, par=self.head_pivot, rot=(8, 0, -3))
+
+        # Wide crooked pointed witch-tricorn hat with tarnished gold band & crimson feather
+        self._part((0.0, 0.42, 0.0), (0.68, 0.06, 0.64), hat_black, par=self.head_pivot, rot=(-4, 0, 3))
+        self._part((0.0, 0.48, 0.0), (0.40, 0.07, 0.38), coat_trim, par=self.head_pivot)
+        self._part((0.0, 0.62, -0.02), (0.34, 0.24, 0.34), hat_black, par=self.head_pivot)
+        self._part((0.0, 0.84, -0.06), (0.22, 0.24, 0.22), hat_black, par=self.head_pivot, rot=(-16, 0, 10))
+        self._part((0.04, 1.02, -0.13), (0.11, 0.22, 0.11), hat_black, par=self.head_pivot, rot=(-28, 0, 16))
+        self._part((0.20, 0.58, 0.08), (0.07, 0.24, 0.07), sash_red, par=self.head_pivot, rot=(12, 0, -24))
+
+        # Tattered sleeves, gnarled clawed left hand reaching forward, and driftwood sea-lantern stave in right
+        self.arm_l.position = (-0.33, 1.14, 0.04)
+        self.arm_r.position = (0.33, 1.14, 0.04)
+        self._part((0.0, -0.20, 0.0), (0.14, 0.38, 0.14), coat, par=self.arm_l)
+        self._part((0.0, -0.37, 0.0), (0.16, 0.08, 0.16), shawl, par=self.arm_l)
+        self._part((0.0, -0.46, 0.04), (0.12, 0.11, 0.15), skin, par=self.arm_l)
+        self._part((0.0, -0.48, 0.14), (0.09, 0.04, 0.10), skin_shad, par=self.arm_l, rot=(25, 0, 0))  # clawed fingers
+
+        self._part((0.0, -0.20, 0.0), (0.14, 0.38, 0.14), coat, par=self.arm_r)
+        self._part((0.0, -0.37, 0.0), (0.16, 0.08, 0.16), shawl, par=self.arm_r)
+        self._part((0.0, -0.46, 0.02), (0.12, 0.11, 0.12), skin, par=self.arm_r)
+        # Driftwood sea-lantern stave
+        self._part((0.0, -0.06, 0.24), (0.08, 1.62, 0.08), wood, par=self.arm_r)
+        self._part((0.0, 0.72, 0.28), (0.20, 0.06, 0.20), coat_trim, par=self.arm_r)
+        self._part((0.0, 0.84, 0.30), (0.19, 0.22, 0.19), lantern, par=self.arm_r, emissive=True)
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        # Distinct hunched witch posture with subtle sinister head-bob & reaching claw
+        self.body_pivot.rotation_x = 13.5 + abs(stride) * 3.0
+        self.head_pivot.rotation_x = -8.0 + math.sin(time_s * 2.4 + self._phase) * 3.0
+        if float(getattr(self.monster, "cast_anim_timer", 0.0)) <= 0.0:
+            self.arm_l.rotation_x = -34.0 + math.sin(time_s * 2.6 + self._phase) * 7.0
+
+
+class DrownedDeckhandVisual(_CompactHumanoidVisual):
+    """Zombie pirate built directly from PirateVisual with ZombieVisual's gray-blue rotting skin,
+    tattered salt-worn coat, wooden peg leg, crooked tricorn hat, and rusted steel Cutlass."""
+
+    _HP_Y = 2.18
+    _SHADOW_SZ = 0.80
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(176, 224, 218))
+        # Exact ZombieVisual corpse-skin hues + salt-worn PirateVisual wardrobe
+        skin = (118, 142, 152)
+        skin_bruised = (86, 106, 120)
+        rot_patch = (104, 126, 94)
+        wound = (134, 56, 64)
+        socket_dark = (22, 24, 30)
+        eye_glow = (176, 232, 128)
+        shirt = (158, 154, 138)
+        coat = (34, 46, 58)
+        coat_trim = (146, 122, 62)
+        sash_faded = (128, 44, 48)
+        pants = (48, 50, 54)
+        boot = (38, 34, 34)
+        peg_wood = (92, 66, 42)
+        peg_tip = (58, 60, 64)
+        hat_black = (28, 32, 36)
+        beard = (54, 52, 48)
+        blade_rust = (146, 152, 154)
+
+        # LEFT LEG: PirateVisual's Wooden Peg Leg (waterlogged oak + rusted iron tip)
+        self.leg_l.position = (-0.16, 0.62, 0.0)
+        self._part((0.0, -0.14, 0.0), (0.18, 0.26, 0.18), pants, par=self.leg_l)
+        self._part((0.0, -0.28, 0.0), (0.14, 0.07, 0.14), coat_trim, par=self.leg_l)
+        self._part((0.0, -0.44, 0.0), (0.085, 0.30, 0.085), peg_wood, par=self.leg_l)
+        self._part((0.0, -0.59, 0.0), (0.065, 0.07, 0.065), peg_tip, par=self.leg_l)
+
+        # RIGHT LEG: Torn pirate pant leg exposing gray-blue zombie shin above sea-boot
+        self.leg_r.position = (0.16, 0.62, 0.0)
+        self._part((0.0, -0.14, 0.0), (0.18, 0.24, 0.18), pants, par=self.leg_r)
+        self._part((0.0, -0.32, 0.0), (0.15, 0.16, 0.15), skin_bruised, par=self.leg_r)
+        self._part((0.0, -0.46, 0.0), (0.20, 0.20, 0.20), boot, par=self.leg_r)
+        self._part((0.0, -0.58, 0.05), (0.20, 0.09, 0.28), boot, par=self.leg_r)
+
+        # Torso: tattered PirateVisual open coat & shirt with necrotic skin & chest wound
+        self._part((0.0, 0.94, 0.0), (0.52, 0.62, 0.30), shirt)
+        self._part((-0.18, 0.94, 0.0), (0.20, 0.64, 0.34), coat)
+        self._part((0.18, 0.94, 0.0), (0.20, 0.64, 0.34), coat)
+        self._part((0.0, 0.94, -0.12), (0.54, 0.64, 0.12), coat)
+        self._part((0.08, 0.88, 0.16), (0.18, 0.18, 0.04), wound)
+        self._part((-0.12, 1.00, 0.16), (0.16, 0.16, 0.04), rot_patch)
+        self._part((0.0, 0.68, 0.0), (0.56, 0.13, 0.35), sash_faded)
+        self._part((0.0, 0.68, 0.185), (0.14, 0.11, 0.04), coat_trim)
+
+        # Left arm (torn sleeve exposing gray-blue zombie forearm & gnarled hand)
+        self.arm_l.position = (-0.36, 1.18, 0.0)
+        self._part((0.0, -0.14, 0.0), (0.16, 0.28, 0.16), coat, par=self.arm_l)
+        self._part((0.0, -0.34, 0.0), (0.14, 0.20, 0.14), skin, par=self.arm_l)
+        self._part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin_bruised, par=self.arm_l)
+
+        # Right arm wielding PirateVisual's curved Cutlass (salt-pitted steel + tarnished guard)
+        self.arm_r.position = (0.36, 1.18, 0.0)
+        self._part((0.0, -0.18, 0.0), (0.16, 0.34, 0.16), coat, par=self.arm_r)
+        self._part((0.0, -0.37, 0.0), (0.15, 0.10, 0.15), skin, par=self.arm_r)
+        self._part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin_bruised, par=self.arm_r)
+        self.sword_pivot = Entity(parent=self.arm_r, position=(0.0, -0.48, 0.08), rotation=(60, 0, 0))
+        self._part((0.0, 0.04, 0.0), (0.06, 0.22, 0.06), beard, par=self.sword_pivot)
+        self._part((0.0, 0.16, 0.03), (0.20, 0.06, 0.12), coat_trim, par=self.sword_pivot)
+        self._part((0.0, 0.56, 0.0), (0.06, 0.74, 0.11), blade_rust, par=self.sword_pivot)
+        self._part((0.0, 0.96, 0.04), (0.055, 0.22, 0.09), (168, 174, 176), par=self.sword_pivot, rot=(18, 0, 0))
+
+        # Head: gray-blue zombie pirate face, sunken dark sockets, pale undead eye, eyepatch, ragged beard & crooked Tricorn Hat
+        self.head_pivot.position = (0.0, 1.28, 0.0)
+        self._part((0.0, 0.22, 0.0), (0.40, 0.40, 0.38), skin, par=self.head_pivot)
+        self._part((-0.14, 0.18, 0.17), (0.10, 0.10, 0.05), rot_patch, par=self.head_pivot)
+        self._part((0.0, 0.08, 0.04), (0.41, 0.15, 0.36), beard, par=self.head_pivot)
+        self._part((-0.09, 0.24, 0.196), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)     # eyepatch
+        self._part((0.0, 0.27, 0.194), (0.41, 0.03, 0.025), hat_black, par=self.head_pivot, rot=(0, 0, -10))
+        self._part((0.09, 0.24, 0.194), (0.09, 0.08, 0.025), socket_dark, par=self.head_pivot)
+        self._part((0.09, 0.24, 0.205), (0.055, 0.045, 0.02), eye_glow, par=self.head_pivot, emissive=True)
+        # Faded bandana + crooked Tricorn Hat with dangling kelp
+        self._part((0.0, 0.41, 0.0), (0.43, 0.07, 0.41), sash_faded, par=self.head_pivot)
+        self._part((0.0, 0.47, 0.0), (0.64, 0.07, 0.58), hat_black, par=self.head_pivot, rot=(0, 0, 6))
+        self._part((0.0, 0.58, -0.02), (0.44, 0.22, 0.40), hat_black, par=self.head_pivot, rot=(0, 0, 6))
+        self._part((0.0, 0.54, 0.27), (0.46, 0.14, 0.06), coat_trim, par=self.head_pivot, rot=(-16, 0, 6))
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        # Subtle zombie forward hunch and uneven shambling sway
+        self.body_pivot.rotation_x = 7.0 + abs(stride) * 3.5
+        self.body_pivot.rotation_z = stride * 7.0
+
+
+class KeepSapperVisual(_CompactHumanoidVisual):
+    """Pint-sized Goblin Sapper extended from GoblinVisual (even smaller than standard Goblins):
+    green skin, long pointed ears, snaggletooth grin, glowing golden-amber pyromaniac eyes,
+    brass blast-goggles, oversized strapped black-powder keg, and a sizzling iron powder-bomb."""
+
+    _HP_Y = 1.48
+    _SHADOW_SZ = 0.56
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(255, 212, 134))
+        self.body_pivot.scale = 0.80  # Smaller yet than regular Goblins!
+        skin = (98, 166, 72)
+        skin_shade = (76, 136, 54)
+        apron_soot = (56, 48, 44)
+        cloth_rag = (96, 72, 50)
+        leather = (78, 52, 34)
+        keg_wood = (126, 78, 42)
+        iron = (64, 68, 76)
+        brass = (204, 158, 56)
+        goggle_lens = (146, 224, 242)
+        amber_eye = (255, 206, 42)    # Distinct bright golden-amber eyes (vs regular Goblin's red)
+        ivory = (234, 226, 206)
+        spark = (255, 168, 42)
+
+        # Short agile Goblin legs with soot-stained cloth wraps & bare goblin feet
+        self.leg_l.position = (-0.12, 0.36, 0.0)
+        self.leg_r.position = (0.12, 0.36, 0.0)
+        for lp in (self.leg_l, self.leg_r):
+            self._part((0.0, -0.14, 0.0), (0.13, 0.24, 0.13), cloth_rag, par=lp)
+            self._part((0.0, -0.28, 0.0), (0.11, 0.10, 0.11), skin_shade, par=lp)
+            self._part((0.0, -0.34, 0.05), (0.13, 0.07, 0.20), skin, par=lp)
+
+        # Hunched goblin torso in soot-smudged leather sapper apron + crossed bandolier straps
+        self._part((0.0, 0.56, 0.0), (0.40, 0.40, 0.26), apron_soot)
+        self._part((0.0, 0.42, 0.0), (0.43, 0.08, 0.29), leather)
+        self._part((0.0, 0.58, 0.138), (0.09, 0.38, 0.03), leather, rot=(0, 0, 28))
+        self._part((0.0, 0.58, 0.138), (0.09, 0.38, 0.03), leather, rot=(0, 0, -28))
+
+        # Oversized iron-banded black-powder keg strapped to his tiny back + hemp fuse & sputtering spark!
+        self._part((0.0, 0.68, -0.28), (0.44, 0.52, 0.36), keg_wood)
+        self._part((0.0, 0.84, -0.28), (0.47, 0.06, 0.39), iron)
+        self._part((0.0, 0.52, -0.28), (0.47, 0.06, 0.39), iron)
+        self._part((0.0, 0.98, -0.28), (0.045, 0.14, 0.045), (186, 166, 126), rot=(12, 0, -14))
+        self._keg_spark = self._part((0.02, 1.07, -0.27), (0.10, 0.10, 0.10), spark, emissive=True)
+
+        # Left wiry green goblin arm
+        self.arm_l.position = (-0.26, 0.70, 0.0)
+        self._part((0.0, -0.16, 0.0), (0.11, 0.32, 0.11), skin, par=self.arm_l)
+        self._part((0.0, -0.26, 0.0), (0.125, 0.08, 0.125), leather, par=self.arm_l)
+        self._part((0.0, -0.34, 0.02), (0.11, 0.09, 0.12), skin_shade, par=self.arm_l)
+
+        # Right wiry green goblin arm clutching a lit round iron powder-bomb with aggressive sputtering fuse!
+        self.arm_r.position = (0.26, 0.70, 0.0)
+        self._part((0.0, -0.16, 0.0), (0.11, 0.32, 0.11), skin, par=self.arm_r)
+        self._part((0.0, -0.26, 0.0), (0.125, 0.08, 0.125), leather, par=self.arm_r)
+        self._part((0.0, -0.34, 0.02), (0.11, 0.09, 0.12), skin_shade, par=self.arm_r)
+        self._part((0.0, -0.44, 0.14), (0.24, 0.24, 0.24), (36, 38, 44), par=self.arm_r)
+        self._part((0.0, -0.30, 0.14), (0.09, 0.06, 0.09), iron, par=self.arm_r)
+        self._part((0.02, -0.21, 0.15), (0.04, 0.14, 0.04), (192, 172, 130), par=self.arm_r, rot=(14, 0, -18))
+        self._bomb_spark = self._part((0.04, -0.13, 0.17), (0.11, 0.11, 0.11), (255, 246, 178), par=self.arm_r, emissive=True)
+        self._bomb_ember_a = self._part((0.04, -0.10, 0.17), (0.055, 0.055, 0.055), (255, 118, 32), par=self.arm_r, emissive=True)
+        self._bomb_ember_b = self._part((0.04, -0.10, 0.17), (0.050, 0.050, 0.050), (255, 224, 72), par=self.arm_r, emissive=True)
+        self._fuse_palette = (
+            color.rgb32(255, 252, 214),  # white-hot flare
+            color.rgb32(255, 214, 58),   # bright yellow spark
+            color.rgb32(255, 96, 26),    # hot orange sputter
+            color.rgb32(196, 38, 18),    # brief dim ember dip
+        )
+
+        # Expressive GoblinVisual head: green skin, pointed nose, snaggletooth, long ears, amber eyes & brass blast-goggles!
+        self.head_pivot.position = (0.0, 0.78, 0.03)
+        self._part((0.0, 0.18, 0.0), (0.38, 0.34, 0.36), skin, par=self.head_pivot)
+        self._part((0.0, 0.25, 0.18), (0.34, 0.06, 0.05), skin_shade, par=self.head_pivot)
+        self._part((0.0, 0.15, 0.21), (0.08, 0.08, 0.10), skin_shade, par=self.head_pivot)
+        self._part((0.0, 0.07, 0.182), (0.20, 0.05, 0.03), (32, 24, 24), par=self.head_pivot)
+        self._part((0.05, 0.09, 0.192), (0.04, 0.05, 0.03), ivory, par=self.head_pivot)
+        self._part((-0.05, 0.09, 0.192), (0.035, 0.045, 0.03), ivory, par=self.head_pivot)
+        # Bright golden-amber pyromaniac eyes
+        self._part((-0.09, 0.20, 0.186), (0.075, 0.060, 0.03), amber_eye, par=self.head_pivot, emissive=True)
+        self._part((0.09, 0.20, 0.186), (0.075, 0.060, 0.03), amber_eye, par=self.head_pivot, emissive=True)
+        # Long pointed Goblin ears
+        self._part((-0.27, 0.21, -0.02), (0.20, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, -14, 18))
+        self._part((-0.41, 0.26, -0.05), (0.14, 0.055, 0.055), skin_shade, par=self.head_pivot, rot=(0, -18, 22))
+        self._part((0.27, 0.21, -0.02), (0.20, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, 14, -18))
+        self._part((0.41, 0.26, -0.05), (0.14, 0.055, 0.055), skin_shade, par=self.head_pivot, rot=(0, 18, -22))
+        # Brass demolitionist goggles pushed up onto his forehead
+        self._part((0.0, 0.31, 0.0), (0.41, 0.07, 0.39), leather, par=self.head_pivot)
+        self._part((-0.09, 0.32, 0.20), (0.12, 0.11, 0.06), brass, par=self.head_pivot)
+        self._part((0.09, 0.32, 0.20), (0.12, 0.11, 0.06), brass, par=self.head_pivot)
+        self._part((-0.09, 0.32, 0.225), (0.07, 0.065, 0.03), goggle_lens, par=self.head_pivot, emissive=True)
+        self._part((0.09, 0.32, 0.225), (0.07, 0.065, 0.03), goggle_lens, par=self.head_pivot, emissive=True)
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        # Aggressive high-frequency (~16 Hz) sputtering explosive fuse flicker + popping sparks!
+        tick = int((time_s + self._phase) * 16.0)
+        h1 = (tick * 37 + 13) % 7
+        flare = h1 in (0, 2, 5)
+        dip = h1 == 3
+        self._bomb_spark.color = self._fuse_palette[0 if flare else (3 if dip else (1 if h1 % 2 == 0 else 2))]
+        s1 = 0.155 if flare else (0.055 if dip else 0.105)
+        self._bomb_spark.scale = (s1, s1, s1)
+        self._bomb_spark.rotation = (tick * 47.0, tick * 71.0, 0.0)
+
+        # Two fast-popping sparks shooting off the bomb fuse tip
+        u_a = ((time_s * 5.6 + self._phase) % 1.0)
+        u_b = ((time_s * 6.8 + self._phase + 0.47) % 1.0)
+        self._bomb_ember_a.position = (0.04 + math.sin(tick * 1.9) * 0.10 * u_a, -0.12 + 0.22 * u_a, 0.17 + 0.08 * u_a)
+        sa = max(0.015, 0.068 * (1.0 - u_a))
+        self._bomb_ember_a.scale = (sa, sa, sa)
+        self._bomb_ember_b.position = (0.04 - math.cos(tick * 2.3) * 0.11 * u_b, -0.12 + 0.19 * u_b, 0.17 - 0.07 * u_b)
+        sb = max(0.015, 0.060 * (1.0 - u_b))
+        self._bomb_ember_b.scale = (sb, sb, sb)
+
+        # Secondary rapid sputter on the backpack powder keg fuse
+        h2 = ((tick + 3) * 29 + 7) % 5
+        self._keg_spark.color = self._fuse_palette[0 if h2 == 0 else (3 if h2 == 4 else 2)]
+        s2 = 0.135 if h2 == 0 else (0.050 if h2 == 4 else 0.090)
+        self._keg_spark.scale = (s2, s2, s2)
+        self._keg_spark.rotation = (tick * 53.0, -tick * 61.0, 0.0)
+
+
+class BannerShamanVisual(_CompactHumanoidVisual):
+    """Orc witch-doctor & elemental shaman extended from OrcVisual: dark-green Orc physique with tusks
+    and tribal war-paint, draped in tiger-striped animal furs, antler-and-feather headdress, bone fetishes,
+    and a gnarled elemental nature totem-banner staff."""
+
+    _HP_Y = 2.85
+    _SHADOW_SZ = 1.12
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(178, 244, 174))
+        # Exact OrcVisual dark forest-green skin + animal-fur & elemental witch-doctor palette
+        skin = (52, 102, 46)
+        skin_shade = (38, 78, 34)
+        ivory = (238, 230, 210)
+        tiger_fur = (214, 134, 48)
+        tiger_dark = (28, 24, 22)
+        wolf_fur = (138, 128, 112)
+        leather = (74, 48, 34)
+        wood = (76, 52, 34)
+        feather_red = (196, 48, 42)
+        feather_teal = (54, 188, 168)
+        war_paint = (232, 234, 222)
+        spirit_amber = (255, 198, 62)
+        spirit_teal = (82, 244, 212)
+
+        # Heavy Orc legs (~0.72u) wrapped in hide leggings & fur-trimmed boots
+        self.leg_l.position = (-0.21, 0.72, 0.0)
+        self.leg_r.position = (0.21, 0.72, 0.0)
+        for lp in (self.leg_l, self.leg_r):
+            self._part((0.0, -0.22, 0.0), (0.24, 0.42, 0.24), leather, par=lp)
+            self._part((0.0, -0.44, 0.0), (0.27, 0.14, 0.27), wolf_fur, par=lp)
+            self._part((0.0, -0.58, 0.0), (0.25, 0.20, 0.25), leather, par=lp)
+            self._part((0.0, -0.68, 0.06), (0.27, 0.12, 0.34), (58, 40, 28), par=lp)
+
+        # Broad muscular Orc torso with diagonal tiger-pelt sash, tiger-striped fur cloak & bone-tooth necklace
+        self._part((0.0, 1.12, 0.0), (0.76, 0.72, 0.46), skin)
+        # Diagonal tiger-pelt vest & bold black tiger stripes across chest and back
+        self._part((0.0, 1.16, 0.0), (0.80, 0.54, 0.50), tiger_fur)
+        self._part((-0.18, 1.28, 0.255), (0.24, 0.07, 0.03), tiger_dark, rot=(0, 0, -14))
+        self._part((0.16, 1.14, 0.255), (0.26, 0.07, 0.03), tiger_dark, rot=(0, 0, 12))
+        self._part((-0.12, 1.00, 0.255), (0.22, 0.06, 0.03), tiger_dark, rot=(0, 0, -10))
+        # Draped tiger-pelt back cloak with stripes
+        self._part((0.0, 0.88, -0.27), (0.68, 0.92, 0.08), tiger_fur, rot=(6, 0, 0))
+        self._part((0.0, 1.08, -0.31), (0.52, 0.08, 0.03), tiger_dark, rot=(6, 0, 0))
+        self._part((0.0, 0.82, -0.31), (0.56, 0.08, 0.03), tiger_dark, rot=(6, 0, 0))
+        self._part((0.0, 0.58, -0.31), (0.48, 0.08, 0.03), tiger_dark, rot=(6, 0, 0))
+        # Thick wolf-fur mantle & bone-tooth witch-doctor necklace across collar
+        self._part((0.0, 1.44, 0.0), (0.88, 0.16, 0.56), wolf_fur)
+        for nx in (-0.22, -0.08, 0.08, 0.22):
+            self._part((nx, 1.32, 0.27), (0.06, 0.14, 0.05), ivory, rot=(0, 0, nx * 35))
+        # Leather war-belt, bone fetish totem buckle & tiger-fur shaman loincloth tabard
+        self._part((0.0, 0.78, 0.0), (0.82, 0.14, 0.52), leather)
+        self._part((0.0, 0.78, 0.27), (0.18, 0.16, 0.06), ivory)
+        self._part((0.0, 0.56, 0.23), (0.44, 0.36, 0.08), tiger_fur)
+        self._part((0.0, 0.56, 0.275), (0.34, 0.06, 0.03), tiger_dark)
+        self._part((0.0, 0.44, 0.275), (0.30, 0.06, 0.03), tiger_dark)
+
+        # Left Orc arm with fur shoulder-pelt, braided bone bracer & glowing elemental focus stone
+        self.arm_l.position = (-0.50, 1.40, 0.0)
+        self._part((-0.02, 0.04, 0.0), (0.32, 0.24, 0.36), tiger_fur, par=self.arm_l, rot=(0, 0, 10))
+        self._part((-0.02, 0.08, 0.18), (0.24, 0.07, 0.04), tiger_dark, par=self.arm_l, rot=(0, 0, 10))
+        self._part((0.0, -0.24, 0.0), (0.22, 0.36, 0.22), skin, par=self.arm_l)
+        self._part((0.0, -0.46, 0.0), (0.25, 0.18, 0.25), leather, par=self.arm_l)
+        self._part((0.0, -0.46, 0.13), (0.14, 0.08, 0.05), ivory, par=self.arm_l)
+        self._part((0.0, -0.60, 0.03), (0.20, 0.14, 0.20), skin_shade, par=self.arm_l)
+        self._part((0.0, -0.66, 0.14), (0.16, 0.16, 0.16), spirit_teal, par=self.arm_l, emissive=True)
+
+        # Right Orc arm with fur pauldron, bone bracer & towering elemental totem-banner staff
+        self.arm_r.position = (0.50, 1.40, 0.0)
+        self._part((0.02, 0.04, 0.0), (0.32, 0.24, 0.36), tiger_fur, par=self.arm_r, rot=(0, 0, -10))
+        self._part((0.02, 0.08, 0.18), (0.24, 0.07, 0.04), tiger_dark, par=self.arm_r, rot=(0, 0, -10))
+        self._part((0.0, -0.24, 0.0), (0.22, 0.36, 0.22), skin, par=self.arm_r)
+        self._part((0.0, -0.46, 0.0), (0.25, 0.18, 0.25), leather, par=self.arm_r)
+        self._part((0.0, -0.60, 0.03), (0.20, 0.14, 0.20), skin_shade, par=self.arm_r)
+
+        # Gnarled elemental totem-banner staff (carved horn crossbeam, fur-trimmed elemental banner & floating spirit orb)
+        self._part((0.0, 0.14, 0.24), (0.10, 2.45, 0.10), wood, par=self.arm_r)
+        self._part((0.0, 1.18, 0.24), (0.86, 0.11, 0.11), ivory, par=self.arm_r)
+        self._part((-0.40, 1.32, 0.24), (0.09, 0.28, 0.09), feather_teal, par=self.arm_r, rot=(0, 0, 18))
+        self._part((0.40, 1.32, 0.24), (0.09, 0.28, 0.09), feather_red, par=self.arm_r, rot=(0, 0, -18))
+        self._banner_cloth = self._part((0.0, 0.70, 0.24), (0.64, 0.88, 0.06), tiger_fur, par=self.arm_r)
+        self._part((0.0, 0.74, 0.28), (0.26, 0.26, 0.04), spirit_teal, par=self.arm_r, emissive=True)
+        self._totem_orb = self._part((0.0, 1.48, 0.24), (0.24, 0.24, 0.24), spirit_amber, par=self.arm_r, emissive=True)
+
+        # OrcVisual head: dark green skin, heavy brow, lower tusks, pointed ears, tribal war-paint & beast-antler headdress!
+        self.head_pivot.position = (0.0, 1.50, 0.04)
+        self._part((0.0, 0.26, 0.0), (0.48, 0.46, 0.46), skin, par=self.head_pivot)
+        self._part((0.0, 0.35, 0.23), (0.46, 0.09, 0.07), skin_shade, par=self.head_pivot)
+        self._part((0.0, 0.10, 0.06), (0.44, 0.16, 0.42), skin_shade, par=self.head_pivot)
+        self._part((0.0, 0.12, 0.275), (0.28, 0.05, 0.03), (26, 20, 22), par=self.head_pivot)
+        # Prominent Orc lower tusks
+        self._part((-0.12, 0.18, 0.28), (0.06, 0.11, 0.06), ivory, par=self.head_pivot)
+        self._part((0.12, 0.18, 0.28), (0.06, 0.11, 0.06), ivory, par=self.head_pivot)
+        # Tribal white war-paint streaks across cheekbones & glowing elemental amber eyes
+        self._part((-0.14, 0.21, 0.236), (0.12, 0.035, 0.025), war_paint, par=self.head_pivot, rot=(0, 0, -14))
+        self._part((0.14, 0.21, 0.236), (0.12, 0.035, 0.025), war_paint, par=self.head_pivot, rot=(0, 0, 14))
+        self._part((-0.12, 0.28, 0.238), (0.085, 0.055, 0.03), spirit_amber, par=self.head_pivot, emissive=True)
+        self._part((0.12, 0.28, 0.238), (0.085, 0.055, 0.03), spirit_amber, par=self.head_pivot, emissive=True)
+        # Pointed Orc ears
+        self._part((-0.28, 0.28, -0.02), (0.11, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, -10, 14))
+        self._part((0.28, 0.28, -0.02), (0.11, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, 10, -14))
+        # Tiger-pelt witch-doctor headdress with curved antlers & spirit feathers
+        self._part((0.0, 0.48, -0.02), (0.54, 0.18, 0.52), tiger_fur, par=self.head_pivot)
+        self._part((0.0, 0.50, 0.25), (0.36, 0.07, 0.04), tiger_dark, par=self.head_pivot)
+        self._part((-0.26, 0.66, 0.02), (0.09, 0.34, 0.09), ivory, par=self.head_pivot, rot=(10, 0, 28))
+        self._part((0.26, 0.66, 0.02), (0.09, 0.34, 0.09), ivory, par=self.head_pivot, rot=(10, 0, -28))
+        self._part((-0.10, 0.68, -0.06), (0.08, 0.30, 0.06), feather_teal, par=self.head_pivot, rot=(-12, 0, 10))
+        self._part((0.10, 0.70, -0.06), (0.08, 0.34, 0.06), feather_red, par=self.head_pivot, rot=(-12, 0, -10))
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        self._banner_cloth.rotation_x = math.sin(time_s * 3.8 + self._phase) * 9.0
+        self._totem_orb.rotation_y = time_s * 95.0
+        self._totem_orb.y = 1.48 + math.sin(time_s * 3.2 + self._phase) * 0.05
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -8722,6 +9497,11 @@ MONSTER_VISUAL_BUILDERS = {
     "ogre": OgreVisual,
     "ogre_mage": OgreMageVisual,
     "pirate": PirateVisual,
+    "barnacled_hulk": BarnacledHulkVisual,
+    "sea_hag": SeaHagVisual,
+    "drowned_deckhand": DrownedDeckhandVisual,
+    "keep_sapper": KeepSapperVisual,
+    "banner_shaman": BannerShamanVisual,
     "forestman": ForestmanVisual,
     "crownwatch_guard": CrownwatchGuardVisual,
     "penguin": PenguinVisual,

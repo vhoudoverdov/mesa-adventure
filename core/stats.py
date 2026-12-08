@@ -163,12 +163,17 @@ def _effect_stat_deltas(effect) -> dict[str, int]:
     """Map an `ActiveSpellEffect` (buff or debuff) onto the 4 core character stats."""
     sid = str(getattr(effect, "spell_id", "") or "").lower()
     deltas: dict[str, int] = {}
-    if "enrage" in sid:
+    if "archmage_enrage" in sid:
+        deltas["strength"] = 5
+        deltas["dexterity"] = 2
+    elif "enrage" in sid:
         deltas["strength"] = 3
         deltas["dexterity"] = 1
     elif "fervor" in sid:
         deltas["strength"] = 2
         deltas["magic"] = 2
+    elif "archmage_haste" in sid:
+        deltas["dexterity"] = 5
     elif "haste" in sid:
         deltas["dexterity"] = 3
     elif "slow" in sid:

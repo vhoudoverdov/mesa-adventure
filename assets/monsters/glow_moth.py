@@ -8,6 +8,7 @@ class GlowMoth(Critter):
     """Luminous floating orb drifting softly between the giant bioluminescent toadstools of Mushroom Hollow."""
 
     native_biomes: tuple[str, ...] = ("hollow",)
+    floats: bool = True
 
     def __init__(
         self,

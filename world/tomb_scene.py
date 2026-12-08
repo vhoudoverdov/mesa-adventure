@@ -75,6 +75,8 @@ class TombScene:
         self._door_barriers: dict[str, dict] = {}
         self._astral_blinkers: list[list] = []
         self._astral_blink_accum: float = 0.0
+        self._grotto_tide_plane: Entity | None = None
+        self._grotto_tide_foam: Entity | None = None
         self._last_time_s: float = 0.0
 
         self.load_room(0)
@@ -97,6 +99,8 @@ class TombScene:
         self._door_barriers.clear()
         self._astral_blinkers.clear()
         self._astral_blink_accum = 0.0
+        self._grotto_tide_plane = None
+        self._grotto_tide_foam = None
 
         self.current_room_id = room_id
         self.active_spec = self.dungeon.get_room(room_id)
@@ -375,12 +379,12 @@ class TombScene:
             self._box(lit_b, (0.0, band_y, hz - 0.08), (hx * 2.0, 0.32, 0.24), col)
             self._box(lit_b, (0.0, band_y, -hz + 0.08), (hx * 2.0, 0.32, 0.24), col)
 
-        # Ceiling slab & massive transverse beams
+        # Ceiling slab & massive transverse beams (Shattered Keep leaves a jagged open-sky roof showing live sky!)
         ceil_rgb = (
             (84, 90, 98)
             if is_astral
             else (
-                (32, 32, 36)
+                (44, 46, 50)
                 if is_keep
                 else ((30, 46, 52) if is_grotto else ((22, 26, 34) if is_vault else ((28, 34, 44) if is_cavern else (58, 44, 34))))
             )
@@ -390,11 +394,66 @@ class TombScene:
             if is_astral
             else (timber_dark if (is_keep or is_cavern or is_grotto) else ((44, 48, 58) if is_vault else sand_dark))
         )
-        self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
-        for bz in (-hz * 0.55, 0.0, hz * 0.55):
-            self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
-            if is_vault:
-                self._box(unlit_b, (0.0, cy - 0.62, bz), (hx * 1.75, 0.10, 0.16), (56, 212, 228), emissive=True)
+        if is_keep:
+            # Shattered Keep: collapsed open-sky ruin roof!
+            # Narrow jagged stone overhangs along outer walls + crenellated battlements + broken timber rafters
+            ledge_w = 2.0
+            self._box(lit_b, (0.0, cy + 0.35, hz - ledge_w * 0.45), (hx * 2.0 + 1.6, 0.55, ledge_w), ceil_rgb)
+            self._box(lit_b, (0.0, cy + 0.35, -hz + ledge_w * 0.45), (hx * 2.0 + 1.6, 0.55, ledge_w), ceil_rgb)
+            self._box(lit_b, (hx - ledge_w * 0.45, cy + 0.35, 0.0), (ledge_w, 0.55, hz * 2.0 + 1.6), ceil_rgb)
+            self._box(lit_b, (-hx + ledge_w * 0.45, cy + 0.35, 0.0), (ledge_w, 0.55, hz * 2.0 + 1.6), ceil_rgb)
+            # Crenellated merlon battlements along the upper walls framing the open sky
+            merlon_step = 2.6
+            for mi in range(int(-hx + 1.5), int(hx - 0.5), 3):
+                if (mi + spec.room_id) % 5 != 0:
+                    self._box(lit_b, (float(mi), cy + 1.05, hz + 0.35), (1.35, 0.95, 0.72), sand_mid)
+                if (mi + spec.room_id + 2) % 5 != 0:
+                    self._box(lit_b, (float(mi), cy + 1.05, -hz - 0.35), (1.35, 0.95, 0.72), sand_mid)
+            for mi in range(int(-hz + 1.5), int(hz - 0.5), 3):
+                if (mi + spec.room_id + 1) % 5 != 0:
+                    self._box(lit_b, (hx + 0.35, cy + 1.05, float(mi)), (0.72, 0.95, 1.35), sand_mid)
+                if (mi + spec.room_id + 3) % 5 != 0:
+                    self._box(lit_b, (-hx - 0.35, cy + 1.05, float(mi)), (0.72, 0.95, 1.35), sand_mid)
+            # Broken timber rafters jutting partway into the open sky void
+            for bi, bz in enumerate((-hz * 0.52, 0.0, hz * 0.52)):
+                stub_l = 2.6 + ((spec.room_id + bi) % 3) * 0.95
+                stub_r = 2.4 + ((spec.room_id + bi + 1) % 3) * 0.95
+                self._box(lit_b, (-hx + stub_l * 0.5, cy - 0.18, bz), (stub_l, 0.44, 0.52), timber_dark, rot=(0, 0, -4.0))
+                self._box(lit_b, (hx - stub_r * 0.5, cy - 0.22, bz), (stub_r, 0.44, 0.52), timber_dark, rot=(0, 0, 5.0))
+            # Tattered crimson siege banners draped along upper interior walls
+            for b_x in (-hx * 0.45, hx * 0.45):
+                self._box(lit_b, (b_x, cy - 1.9, hz - 0.08), (0.82, 2.2, 0.06), keep_banner)
+                self._box(lit_b, (b_x, cy - 2.9, hz - 0.08), (0.64, 0.55, 0.06), keep_banner_dark)
+                self._box(lit_b, (b_x, cy - 1.9, -hz + 0.08), (0.82, 2.2, 0.06), keep_banner)
+        else:
+            self._box(lit_b, (0.0, cy + 0.45, 0.0), (hx * 2.0 + 2.0, 0.9, hz * 2.0 + 2.0), ceil_rgb)
+            for bz in (-hz * 0.55, 0.0, hz * 0.55):
+                self._box(lit_b, (0.0, cy - 0.28, bz), (hx * 2.0 + 0.4, 0.62, 0.88), beam_rgb)
+                if is_vault:
+                    self._box(unlit_b, (0.0, cy - 0.62, bz), (hx * 1.75, 0.10, 0.16), (56, 212, 228), emissive=True)
+
+        if is_grotto:
+            # Smuggler's Grotto rising/ebbing translucent tidewater plane (animated every frame in TombScene.update)
+            self._grotto_tide_plane = Entity(
+                parent=self._room_root,
+                model="cube",
+                position=(0.0, -0.32, 0.0),
+                scale=(hx * 2.0 - 0.12, 0.05, hz * 2.0 - 0.12),
+                color=color.rgba32(26, 128, 146, 152),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=False,
+            )
+            self._grotto_tide_foam = Entity(
+                parent=self._room_root,
+                model="cube",
+                position=(0.0, -0.30, 0.0),
+                scale=(hx * 1.96, 0.02, hz * 1.96),
+                color=color.rgba32(148, 224, 232, 48),
+                shader=unlit_shader,
+                unlit=True,
+                enabled=False,
+            )
 
         # 3. Pillars (Ancient Power Pylons in Vault, Timber-Braced Supports in Caverns, Fluted Sandstone in Tomb)
         flame_outer_rgb = (64, 226, 242) if is_vault else ((78, 212, 248) if is_cavern else (255, 144, 42))
@@ -1031,6 +1090,17 @@ class TombScene:
             sun_light.color = color.rgb32(214, 224, 238)
             ambient_light.color = color.rgb32(82, 88, 98)
             scene.fog_color = color.rgb32(10, 12, 18)
+        elif self.dungeon.theme == "shattered_keep":
+            # Open-sky ruined keep: preserve live outdoor sky sun/ambient lighting pouring through the broken roof!
+            scene.fog_density = (24.0, 68.0)
+        elif self.dungeon.theme == "smugglers_grotto":
+            sun_light.color = color.rgb32(
+                min(255, int(152 * torch_pulse)),
+                min(255, int(198 * torch_pulse)),
+                min(255, int(206 * torch_pulse)),
+            )
+            ambient_light.color = color.rgb32(54, 78, 86)
+            scene.fog_color = color.rgb32(12, 22, 28)
         else:
             sun_light.color = color.rgb32(
                 min(255, int(232 * torch_pulse)),
@@ -1039,7 +1109,25 @@ class TombScene:
             )
             ambient_light.color = color.rgb32(72, 54, 42)
             scene.fog_color = color.rgb32(18, 12, 12)
-        scene.fog_density = (16.0, 44.0)
+        if self.dungeon.theme != "shattered_keep":
+            scene.fog_density = (16.0, 44.0)
+
+        # Animate Smuggler's Grotto rising/ebbing tidewater plane & sync active_world.tide_level
+        if self.dungeon.theme == "smugglers_grotto":
+            tide_y = self.active_world.update_tide(time_s)
+            if self._grotto_tide_plane is not None:
+                vis = tide_y > -0.04
+                self._grotto_tide_plane.enabled = vis
+                if vis:
+                    ripple = math.sin(time_s * 2.8) * 0.014
+                    self._grotto_tide_plane.y = tide_y + ripple
+                    alpha = int(max(95, min(172, 115 + tide_y * 145)))
+                    self._grotto_tide_plane.color = color.rgba32(24, 132, 152, alpha)
+            if self._grotto_tide_foam is not None:
+                vis_f = tide_y > 0.02
+                self._grotto_tide_foam.enabled = vis_f
+                if vis_f:
+                    self._grotto_tide_foam.y = tide_y + 0.03 + math.cos(time_s * 3.4) * 0.010
 
         for outer, inner, ph in self._torch_flames:
             f1 = 0.86 + 0.22 * math.sin(time_s * 10.5 + ph)

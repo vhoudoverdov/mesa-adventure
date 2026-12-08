@@ -62,6 +62,18 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertEqual(game.current_zone, "overworld")
             game.update()
 
+            # 4. Enter Smuggler's Grotto (verifies tidewater + Barnacled Hulk/Sea Hag/Drowned Deckhand visuals)
+            #    and Shattered Keep (verifies open-sky ruins + Banner Shaman/Keep Sapper visuals)
+            for theme_id in ("smugglers_grotto", "shattered_keep"):
+                game.enter_tomb(theme=theme_id)
+                self.assertEqual(game.current_zone, "tomb")
+                # Jump to sanctum room so all signature theme monsters render in Ursina
+                sanctum_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.archetype == "sun_sanctum"), 0)
+                game._transition_tomb_room(sanctum_id, entry_dir="S")
+                game.update()
+                game.exit_tomb()
+                game.update()
+
 
 if __name__ == "__main__":
     unittest.main()

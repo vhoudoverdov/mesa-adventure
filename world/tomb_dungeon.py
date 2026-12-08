@@ -818,19 +818,21 @@ class TombDungeon:
                 ]
                 rng.shuffle(spawn_slots)
                 if theme == "shattered_keep":
-                    # Ruined Keep holds significant warbands: Goblins, Orcs, Ogres, and Ogre Mages!
+                    # Ruined Keep holds siege warbands: Banner Shamans, Keep Sappers, Ogres, Ogre Mages, Orcs & Goblins!
                     if archetype == "sun_sanctum":
-                        keep_roster = ["ogre_mage", "ogre", "orc"]
+                        keep_roster = ["banner_shaman", "keep_sapper", "ogre"]
                     elif depth >= 4 and rid % 3 == 0:
-                        keep_roster = ["ogre_mage", "ogre"]
-                    elif rid % 4 == 1:
-                        keep_roster = ["goblin", "goblin", "goblin"]
-                    elif rid % 4 == 2:
-                        keep_roster = ["orc", "orc"]
-                    elif rid % 4 == 3:
-                        keep_roster = ["ogre", "goblin"]
+                        keep_roster = ["banner_shaman", "ogre", "keep_sapper"]
+                    elif rid % 5 == 1:
+                        keep_roster = ["banner_shaman", "orc", "goblin"]
+                    elif rid % 5 == 2:
+                        keep_roster = ["keep_sapper", "orc", "orc"]
+                    elif rid % 5 == 3:
+                        keep_roster = ["ogre_mage", "ogre", "keep_sapper"]
+                    elif rid % 5 == 4:
+                        keep_roster = ["keep_sapper", "goblin", "goblin"]
                     elif rng.random() < 0.85:
-                        keep_roster = [rng.choice(["orc", "ogre", "goblin"]), rng.choice(["goblin", "orc"])]
+                        keep_roster = [rng.choice(["banner_shaman", "keep_sapper", "orc", "ogre"]), rng.choice(["keep_sapper", "orc", "goblin"])]
                     else:
                         keep_roster = []
 
@@ -851,16 +853,23 @@ class TombDungeon:
                             )
                         )
                 elif theme == "smugglers_grotto":
-                    # Sea-cavern hallways filled with aggressive Pirates, scuttling Beach Crabs, & passive Seaweed oozes!
+                    # Tidal sea-cavern filled with Barnacled Hulks, Sea Hags, Drowned Deckhands, Pirates, Seaweed & Crabs!
                     if archetype == "sun_sanctum":
-                        grotto_roster = ["pirate", "pirate", "seaweed", "crab"]
-                    elif rid % 3 == 0:
-                        grotto_roster = ["pirate", "pirate", "seaweed"]
-                    elif rid % 3 == 1:
-                        grotto_roster = ["pirate", "seaweed", "crab"]
+                        grotto_roster = ["barnacled_hulk", "sea_hag", "drowned_deckhand", "seaweed"]
+                    elif rid % 4 == 0:
+                        grotto_roster = ["barnacled_hulk", "sea_hag", "seaweed"]
+                    elif rid % 4 == 1:
+                        grotto_roster = ["drowned_deckhand", "sea_hag", "seaweed"]
+                    elif rid % 4 == 2:
+                        grotto_roster = ["pirate", "drowned_deckhand", "seaweed", "crab"]
                     else:
-                        grotto_roster = ["pirate", "crab", "seaweed"] if rng.random() < 0.72 else ["seaweed", "crab"]
+                        grotto_roster = (
+                            ["barnacled_hulk", "pirate", "crab"]
+                            if rng.random() < 0.65
+                            else ["sea_hag", "drowned_deckhand", "seaweed"]
+                        )
 
+                    hostile_grotto = {"pirate", "barnacled_hulk", "sea_hag", "drowned_deckhand"}
                     for m_i, sp_id in enumerate(grotto_roster[: len(spawn_slots)]):
                         mx, mz = spawn_slots[m_i]
                         if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.6):
@@ -872,7 +881,7 @@ class TombDungeon:
                                 x=round(mx, 2),
                                 z=round(mz, 2),
                                 y=0.0,
-                                temperament="aggressive" if sp_id == "pirate" else "passive",
+                                temperament="aggressive" if sp_id in hostile_grotto else "passive",
                                 facing_deg=round(rng.uniform(-180.0, 180.0), 1),
                                 seed=seed + rid * 37 + m_i,
                             )
@@ -1152,10 +1161,16 @@ class TombDungeon:
 class TombRoomWorldData:
     """Engine-agnostic ground, collision, doorway trigger, and camera-bounds adapter for one active TombRoomSpec."""
 
+    TIDE_PERIOD_S: float = 28.0
+    TIDE_LOW_Y: float = -0.32
+    TIDE_HIGH_Y: float = 0.36
+    TIDE_WADE_THRESHOLD: float = 0.06
+
     def __init__(self, spec: TombRoomSpec) -> None:
         self.spec = spec
         self.colliders: list[CircleCollider] = []
         self.ore_deposits: list[OreDeposit] = spec.ore_deposits
+        self.tide_level: float = self.TIDE_LOW_Y
         self.camera_bounds: tuple[float, float, float, float, float] = (
             -spec.half_x + 0.65,
             spec.half_x - 0.65,
@@ -1164,6 +1179,20 @@ class TombRoomWorldData:
             spec.ceil_y - 0.65,
         )
         self._build_colliders()
+
+    def update_tide(self, time_s: float) -> float:
+        """Advance Smuggler's Grotto rising/ebbing tidewater level and return current water Y."""
+        if self.spec.theme != "smugglers_grotto":
+            self.tide_level = self.TIDE_LOW_Y
+            return self.tide_level
+        phase = (float(time_s) * (2.0 * math.pi / self.TIDE_PERIOD_S)) + (self.spec.room_id * 0.55)
+        u = 0.5 - 0.5 * math.cos(phase)  # smooth 0..1..0 tidal cycle
+        self.tide_level = self.TIDE_LOW_Y + (self.TIDE_HIGH_Y - self.TIDE_LOW_Y) * u
+        return self.tide_level
+
+    @property
+    def is_high_tide(self) -> bool:
+        return self.spec.theme == "smugglers_grotto" and self.tide_level > self.TIDE_WADE_THRESHOLD
 
     def _build_colliders(self) -> None:
         s = self.spec
@@ -1181,17 +1210,22 @@ class TombRoomWorldData:
             self.colliders.append(CircleCollider(0.0, 0.0, 1.35))
 
     def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
-        """Return (floor_y, is_in_water) inside the active room."""
+        """Return (floor_y, is_in_water) inside the active room (including Smuggler's Grotto rising tidewater)."""
         feat = self.spec.center_feature
+        floor_y = 0.0
+        in_water = False
         if feat == "idol_altar":
             if abs(x) <= 2.3 and abs(z) <= 2.3:
-                return 0.56, False
-            if abs(x) <= 3.3 and abs(z) <= 3.3:
-                return 0.28, False
+                floor_y = 0.56
+            elif abs(x) <= 3.3 and abs(z) <= 3.3:
+                floor_y = 0.28
         elif feat == "oasis_pool":
             if x * x + z * z <= 2.4 * 2.4:
-                return -0.22, True
-        return 0.0, False
+                floor_y = -0.22
+                in_water = True
+        if self.spec.theme == "smugglers_grotto" and self.tide_level > floor_y + self.TIDE_WADE_THRESHOLD:
+            in_water = True
+        return floor_y, in_water
 
     def resolve_collisions(self, x: float, z: float, player_radius: float = 0.35) -> tuple[float, float]:
         """Clamp explorer inside room walls and push cleanly out of pillars, centerpieces, and ore veins."""

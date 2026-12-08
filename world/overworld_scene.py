@@ -1922,31 +1922,139 @@ class WorldScene:
 
         hull_dark = (88, 58, 36) if half_submerged else (106, 68, 42)
         hull_mid = (118, 80, 50) if half_submerged else (138, 94, 58)
+        stripe_col = (56, 86, 114) if half_submerged else (174, 48, 46)
         trim_col = (168, 128, 72)
         sail_col = (212, 206, 188) if half_submerged else (244, 238, 222)
         s = scale
 
-        # Stepped hull, bowsprit, stern cabin & gunwales
+        # Stepped hull, painted gunwale stripe, bowsprit, figurehead, stern cabin & railings
         self._box((0.0, 0.55 * s, 0.0), (2.7 * s, 1.25 * s, 6.4 * s), hull_dark, parent=piv)
-        self._box((0.0, 1.25 * s, 0.0), (2.9 * s, 0.28 * s, 6.6 * s), hull_mid, parent=piv)
+        self._box((0.0, 1.02 * s, 0.0), (2.82 * s, 0.22 * s, 6.5 * s), stripe_col, parent=piv)
+        self._box((0.0, 1.28 * s, 0.0), (2.94 * s, 0.24 * s, 6.6 * s), hull_mid, parent=piv)
+        # Side railing posts & bowsprit with carved golden figurehead
+        for rx in (-1.34 * s, 1.34 * s):
+            self._box((rx, 1.56 * s, 0.5 * s), (0.12 * s, 0.34 * s, 4.2 * s), trim_col, parent=piv)
         self._box((0.0, 0.95 * s, 3.6 * s), (1.3 * s, 0.72 * s, 1.5 * s), hull_dark, parent=piv)
+        self._box((0.0, 1.18 * s, 4.35 * s), (0.34 * s, 0.48 * s, 0.36 * s), trim_col, parent=piv)
         self._box((0.0, 1.48 * s, 4.7 * s), (0.20 * s, 0.20 * s, 2.2 * s), trim_col, rot_x=-14, parent=piv)
-        # Raised stern quarterdeck cabin
+        # Raised stern quarterdeck cabin with warm glowing cabin windows
         self._box((0.0, 1.85 * s, -2.15 * s), (2.5 * s, 1.05 * s, 2.1 * s), hull_mid, parent=piv)
         self._box((0.0, 2.42 * s, -2.15 * s), (2.65 * s, 0.20 * s, 2.25 * s), trim_col, parent=piv)
-        # Main mast, yardarms & billowing sail (snapped & tattered if half-submerged)
-        mast_h = 3.8 * s if half_submerged else 5.2 * s
-        self._box((0.0, 1.3 * s + mast_h * 0.5, 0.4 * s), (0.26 * s, mast_h, 0.26 * s), (92, 62, 38), parent=piv)
-        self._box((0.0, 1.3 * s + mast_h * 0.74, 0.4 * s), (3.4 * s, 0.18 * s, 0.18 * s), (92, 62, 38), parent=piv)
+        if not half_submerged:
+            for wx in (-0.65 * s, 0.0, 0.65 * s):
+                self._box((wx, 1.92 * s, -3.22 * s), (0.34 * s, 0.36 * s, 0.08 * s), (255, 214, 112), parent=piv_u, emissive=True)
+        # Main mast, mizzen mast, yardarms & billowing sails (snapped & tattered if half-submerged)
+        mast_h = 3.8 * s if half_submerged else 5.4 * s
+        self._box((0.0, 1.3 * s + mast_h * 0.5, 0.55 * s), (0.26 * s, mast_h, 0.26 * s), (92, 62, 38), parent=piv)
+        self._box((0.0, 1.3 * s + mast_h * 0.74, 0.55 * s), (3.5 * s, 0.18 * s, 0.18 * s), (92, 62, 38), parent=piv)
+        self._box((0.0, 1.3 * s + mast_h * 0.34, 0.55 * s), (2.8 * s, 0.15 * s, 0.15 * s), (92, 62, 38), parent=piv)
         if half_submerged:
-            self._box((-0.65 * s, 1.3 * s + mast_h * 0.48, 0.56 * s), (1.75 * s, 1.65 * s, 0.12 * s), sail_col, rot_z=14, parent=piv)
-            self._box((0.85 * s, 1.3 * s + mast_h * 0.58, 0.54 * s), (1.10 * s, 1.05 * s, 0.12 * s), sail_col, rot_z=-18, parent=piv)
+            self._box((-0.65 * s, 1.3 * s + mast_h * 0.48, 0.70 * s), (1.75 * s, 1.65 * s, 0.12 * s), sail_col, rot_z=14, parent=piv)
+            self._box((0.85 * s, 1.3 * s + mast_h * 0.58, 0.68 * s), (1.10 * s, 1.05 * s, 0.12 * s), sail_col, rot_z=-18, parent=piv)
         else:
-            self._box((0.0, 1.3 * s + mast_h * 0.52, 0.62 * s), (3.1 * s, 2.35 * s, 0.14 * s), sail_col, parent=piv)
-            self._box((0.0, 1.3 * s + mast_h * 0.88, 0.4 * s), (0.76 * s, 0.36 * s, 0.76 * s), trim_col, parent=piv)
+            self._box((0.0, 1.3 * s + mast_h * 0.54, 0.76 * s), (3.15 * s, 2.35 * s, 0.14 * s), sail_col, parent=piv)
+            self._box((0.0, 1.3 * s + mast_h * 0.88, 0.55 * s), (0.80 * s, 0.38 * s, 0.80 * s), trim_col, parent=piv)
+            # Secondary stern mizzen mast & aft sail
+            miz_h = 3.2 * s
+            self._box((0.0, 2.4 * s + miz_h * 0.5, -1.85 * s), (0.18 * s, miz_h, 0.18 * s), (92, 62, 38), parent=piv)
+            self._box((0.0, 2.4 * s + miz_h * 0.55, -1.68 * s), (2.0 * s, 1.45 * s, 0.12 * s), sail_col, parent=piv)
             # Red-and-gold pennant + glowing stern cabin lantern!
-            self._box((0.52 * s, 1.3 * s + mast_h + 0.12 * s, 0.4 * s), (1.05 * s, 0.26 * s, 0.08 * s), (216, 64, 54), parent=piv)
-            self._box((0.0, 2.75 * s, -3.15 * s), (0.30 * s, 0.36 * s, 0.30 * s), (255, 224, 112), parent=piv_u, emissive=True)
+            self._box((0.52 * s, 1.3 * s + mast_h + 0.12 * s, 0.55 * s), (1.05 * s, 0.26 * s, 0.08 * s), (216, 64, 54), parent=piv)
+            self._box((0.0, 2.80 * s, -3.20 * s), (0.30 * s, 0.36 * s, 0.30 * s), (255, 224, 112), parent=piv_u, emissive=True)
+
+    def _add_coastal_skiff(
+        self,
+        x: float,
+        y: float,
+        z: float,
+        *,
+        rot_y: float = 0.0,
+        trim_rgb: tuple[int, int, int] = (54, 126, 178),
+        has_sail: bool = False,
+        has_lantern: bool = True,
+        upended: bool = False,
+    ) -> None:
+        """Build a detailed coastal fishing skiff / smuggler rowboat with gunwales, benches, oars & lantern."""
+        rot = (14.0, rot_y, 168.0) if upended else (0.0, rot_y, 0.0)
+        y_off = y + (0.62 if upended else 0.0)
+        piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y_off, z), rotation=rot)
+        piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, y_off, z), rotation=rot)
+        hull = (122, 82, 48)
+        hull_dk = (92, 60, 36)
+        bench = (156, 114, 72)
+        rope = (196, 174, 128)
+
+        # Hollowed skiff hull: keel floor, side gunwales, painted trim stripe & tapered bow/stern
+        self._box((0.0, 0.08, 0.0), (1.12, 0.14, 2.35), hull_dk, parent=piv)
+        self._box((-0.54, 0.28, 0.0), (0.12, 0.40, 2.40), hull, parent=piv)
+        self._box((0.54, 0.28, 0.0), (0.12, 0.40, 2.40), hull, parent=piv)
+        self._box((-0.58, 0.36, 0.0), (0.06, 0.12, 2.36), trim_rgb, parent=piv)
+        self._box((0.58, 0.36, 0.0), (0.06, 0.12, 2.36), trim_rgb, parent=piv)
+        self._box((0.0, 0.28, -1.16), (1.16, 0.40, 0.14), hull, parent=piv)
+        self._box((0.0, 0.30, 1.32), (0.72, 0.42, 0.46), hull, parent=piv)
+        # Wooden thwarts (benches), crossed oars & coiled bow rope
+        self._box((0.0, 0.34, -0.45), (1.02, 0.09, 0.28), bench, parent=piv)
+        self._box((0.0, 0.34, 0.38), (1.02, 0.09, 0.28), bench, parent=piv)
+        if not upended:
+            self._box((-0.18, 0.44, 0.05), (0.08, 0.06, 2.15), (176, 138, 86), rot_y=12.0, parent=piv)
+            self._box((0.18, 0.44, -0.05), (0.08, 0.06, 2.15), (176, 138, 86), rot_y=-14.0, parent=piv)
+            self._box((0.0, 0.42, 1.18), (0.34, 0.14, 0.34), rope, parent=piv)
+            if has_sail:
+                self._box((0.0, 1.48, 0.25), (0.12, 2.45, 0.12), hull_dk, parent=piv)
+                self._box((0.0, 1.56, 0.12), (0.10, 1.75, 1.45), (242, 234, 214), rot_y=18.0, parent=piv)
+            if has_lantern:
+                self._box((0.0, 0.56, -1.14), (0.08, 0.34, 0.08), (58, 62, 70), parent=piv)
+                self._box((0.0, 0.78, -1.14), (0.20, 0.24, 0.20), (255, 218, 102), parent=piv_u, emissive=True)
+
+    def _add_coastal_palm(self, x: float, z: float, *, sc: float = 1.0, lean_deg: float = 12.0, yaw_deg: float = 0.0) -> None:
+        """Build a wind-bent coastal palm tree crowning the sandy hills of Coral Cove."""
+        y = float(sample_terrain_height(x, z))
+        if y < WATER_LEVEL_COAST + 0.28:
+            return
+        piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y, z), rotation_y=yaw_deg)
+        trunk_a = (138, 102, 66)
+        trunk_b = (118, 84, 52)
+        frond_a = (62, 148, 68)
+        frond_b = (84, 168, 76)
+        cur_y = 0.0
+        cur_z = 0.0
+        for seg in range(5):
+            h_seg = 0.85 * sc
+            tilt = lean_deg * (0.45 + seg * 0.22)
+            rad = math.radians(tilt)
+            self._box(
+                (0.0, cur_y + h_seg * 0.5, cur_z + math.sin(rad) * h_seg * 0.4),
+                ((0.38 - seg * 0.03) * sc, h_seg * 1.06, (0.38 - seg * 0.03) * sc),
+                trunk_a if seg % 2 == 0 else trunk_b,
+                rot_x=tilt,
+                parent=piv,
+            )
+            cur_y += math.cos(rad) * h_seg
+            cur_z += math.sin(rad) * h_seg
+        # Coconuts & splayed tropical palm fronds
+        self._box((0.18 * sc, cur_y - 0.14 * sc, cur_z + 0.14 * sc), (0.22 * sc, 0.22 * sc, 0.22 * sc), (104, 68, 38), parent=piv)
+        self._box((-0.16 * sc, cur_y - 0.16 * sc, cur_z - 0.10 * sc), (0.20 * sc, 0.20 * sc, 0.20 * sc), (94, 62, 34), parent=piv)
+        for fi in range(6):
+            ang = fi * 60.0 + 15.0
+            rad_f = math.radians(ang)
+            fx = math.sin(rad_f) * 1.15 * sc
+            fz = math.cos(rad_f) * 1.15 * sc
+            self._box(
+                (fx * 0.55, cur_y + 0.14 * sc, cur_z + fz * 0.55),
+                (0.46 * sc, 0.12 * sc, 1.65 * sc),
+                frond_a if fi % 2 == 0 else frond_b,
+                rot_x=22.0,
+                rot_y=ang,
+                parent=piv,
+            )
+            self._box(
+                (fx * 1.12, cur_y - 0.22 * sc, cur_z + fz * 1.12),
+                (0.36 * sc, 0.10 * sc, 1.05 * sc),
+                frond_b if fi % 2 == 0 else frond_a,
+                rot_x=44.0,
+                rot_y=ang,
+                parent=piv,
+            )
 
     def _build_extra_biome_props(self, rng: np.random.Generator) -> None:
         """Populate all 11 biomes with rich, chunk-batched stationary props (0 extra draw calls)."""
@@ -1994,25 +2102,84 @@ class WorldScene:
             self._box((hbx, hby + 0.42, hbz), (1.18, 0.84, 0.84), (218, 184, 82), rot_y=hrot)
             self._box((hbx, hby + 0.42, hbz), (1.20, 0.14, 0.86), (176, 138, 54), rot_y=hrot)
 
-        # --- 3. CORAL COVE: Anchored sailing ship, half-submerged galleon, rowboat & shoreline shells ---
+        # --- 3. CORAL COVE: Anchored ships, detailed boats, coastal palms, dune grass & rich beach items ---
         coa_x, coa_z = COAST_CENTER
-        self._add_coastal_ship(coa_x + 10.5, coa_z - 20.5, rot_y=-38.0, half_submerged=False, scale=1.08)
-        self._add_coastal_ship(coa_x - 4.5, coa_z - 22.0, rot_y=52.0, half_submerged=True, scale=1.12)
-        # Small moored fishing rowboat beside the wooden pier
-        rbx, rbz = coa_x + 7.2, coa_z - 8.5
-        self._box((rbx, WATER_LEVEL_COAST + 0.08, rbz), (1.15, 0.42, 2.35), (134, 92, 56), rot_y=22.0)
-        self._box((rbx, WATER_LEVEL_COAST + 0.24, rbz), (0.96, 0.12, 0.28), (164, 118, 72), rot_y=22.0)
-        # Shoreline driftwood logs, starfish & colorful shells
-        for k in range(28):
-            sx_c = coa_x + float(rng.uniform(-30.0, 30.0))
-            sz_c = coa_z + float(rng.uniform(-10.0, 18.0))
+        gr_x, gr_z = GROTTO_EXTERIOR_CENTER
+        self._add_coastal_ship(coa_x + 10.5, coa_z - 20.5, rot_y=-38.0, half_submerged=False, scale=1.12)
+        self._add_coastal_ship(coa_x - 4.5, coa_z - 22.0, rot_y=52.0, half_submerged=True, scale=1.15)
+        # 4 distinct characterful coastal boats along Coral Cove
+        self._add_coastal_skiff(coa_x + 7.2, WATER_LEVEL_COAST - 0.02, coa_z - 8.5, rot_y=22.0, trim_rgb=(54, 132, 186), has_lantern=True)
+        bx_sk, bz_sk = coa_x - 18.5, coa_z + 2.5
+        self._add_coastal_skiff(bx_sk, float(sample_terrain_height(bx_sk, bz_sk)), bz_sk, rot_y=-42.0, trim_rgb=(178, 48, 46), has_lantern=True)
+        up_x, up_z = coa_x - 14.2, coa_z - 1.0
+        self._add_coastal_skiff(up_x, float(sample_terrain_height(up_x, up_z)), up_z, rot_y=118.0, trim_rgb=(196, 152, 62), upended=True)
+        self._add_coastal_skiff(coa_x + 21.5, WATER_LEVEL_COAST - 0.02, coa_z - 13.5, rot_y=-64.0, trim_rgb=(48, 146, 128), has_sail=True, has_lantern=True)
+
+        # Wind-bent coastal palm trees crowning the sandy hills & bluffs across the extent of Coral Cove
+        for px_o, pz_o, psc, plean, pyaw in (
+            (-28.0, 14.0, 1.15, 14.0, 35.0),
+            (-22.5, 18.5, 0.95, 11.0, -25.0),
+            (-14.0, 16.0, 1.05, 13.0, 80.0),
+            (-4.0, 21.0, 1.10, 12.0, -55.0),
+            (11.5, 15.5, 1.08, 15.0, 145.0),
+            (19.0, 12.5, 1.18, 14.0, 210.0),
+            (26.5, 8.0, 0.96, 12.0, -110.0),
+            (31.0, 16.5, 1.12, 13.0, 18.0),
+            (-34.0, 6.5, 1.02, 15.0, 120.0),
+        ):
+            self._add_coastal_palm(coa_x + px_o, coa_z + pz_o, sc=psc, lean_deg=plean, yaw_deg=pyaw)
+
+        # Beach smuggler cargo clusters, lobster/crab traps with red/white buoys, and driftwood signal brazier
+        for tx_o, tz_o, trot in ((0.5, -2.2, 18.0), (14.0, 2.8, -26.0), (-21.0, 4.2, 34.0)):
+            tx_c, tz_c = coa_x + tx_o, coa_z + tz_o
+            ty_c = float(sample_terrain_height(tx_c, tz_c))
+            if ty_c >= WATER_LEVEL_COAST + 0.05:
+                # Slatted wooden crab/lobster trap + bright red/white painted float buoy
+                self._box((tx_c, ty_c + 0.24, tz_c), (0.92, 0.46, 0.62), (138, 102, 62), rot_y=trot)
+                self._box((tx_c, ty_c + 0.24, tz_c), (0.96, 0.12, 0.66), (92, 66, 40), rot_y=trot)
+                self._box((tx_c + 0.68, ty_c + 0.16, tz_c + 0.22), (0.24, 0.28, 0.24), (218, 56, 48))
+                self._box((tx_c + 0.68, ty_c + 0.28, tz_c + 0.22), (0.25, 0.10, 0.25), (242, 240, 232))
+        # Warm crackling beach driftwood firepit near the beached smuggler skiff
+        bfx, bfz = coa_x - 16.2, coa_z + 4.4
+        bfy = float(sample_terrain_height(bfx, bfz))
+        for si in range(6):
+            ang = si * (math.pi / 3.0)
+            self._box((bfx + math.cos(ang) * 0.62, bfy + 0.14, bfz + math.sin(ang) * 0.62), (0.34, 0.24, 0.34), (118, 122, 128), rot_y=si * 28.0)
+        self._box((bfx, bfy + 0.16, bfz), (0.85, 0.18, 0.20), (104, 70, 42), rot_y=28.0)
+        self._box((bfx, bfy + 0.16, bfz), (0.85, 0.18, 0.20), (104, 70, 42), rot_y=-34.0)
+        self._box((bfx, bfy + 0.44, bfz), (0.36, 0.56, 0.36), (255, 146, 42), emissive=True)
+        self._box((bfx, bfy + 0.50, bfz), (0.20, 0.36, 0.20), (255, 232, 126), emissive=True)
+
+        # Coastal dune-grass tufts, limestone hill boulders, driftwood, ship-ribs, starfish & conch shells
+        for k in range(58):
+            sx_c = coa_x + float(rng.uniform(-42.0, 38.0))
+            sz_c = coa_z + float(rng.uniform(-10.0, 24.0))
+            if math.hypot(sx_c - gr_x, sz_c - gr_z) < 8.5:
+                continue
             sy_c = float(sample_terrain_height(sx_c, sz_c))
             if sy_c < WATER_LEVEL_COAST + 0.06:
                 continue
-            if k % 4 == 0:
-                self._box((sx_c, sy_c + 0.16, sz_c), (0.34, 0.30, 1.85), (168, 146, 118), rot_y=float(rng.uniform(0, 180)))
+            if sy_c > WATER_LEVEL_COAST + 1.15 and k % 2 == 0:
+                # Coastal dune-grass / sea-oats tuft crowning the sandy hills
+                rg = float(rng.uniform(0, 180))
+                g_col = (126, 154, 88) if k % 4 == 0 else (158, 168, 96)
+                self._box((sx_c, sy_c + 0.30, sz_c), (0.14, 0.64, 0.14), g_col, rot_x=14.0, rot_y=rg)
+                self._box((sx_c + 0.16, sy_c + 0.26, sz_c - 0.10), (0.12, 0.54, 0.12), g_col, rot_x=-16.0, rot_y=rg + 40.0)
+                self._box((sx_c - 0.14, sy_c + 0.24, sz_c + 0.12), (0.12, 0.50, 0.12), (104, 138, 76), rot_z=18.0, rot_y=rg + 80.0)
+            elif k % 7 == 0:
+                # Half-buried curved wooden shipwreck rib-timber jutting out of the sand
+                self._box((sx_c, sy_c + 0.42, sz_c), (0.18, 1.05, 0.18), (116, 84, 54), rot_x=24.0, rot_y=float(rng.uniform(0, 180)))
+            elif k % 5 == 0:
+                # Sun-bleached driftwood log
+                self._box((sx_c, sy_c + 0.16, sz_c), (0.34, 0.30, 1.95), (168, 146, 118), rot_y=float(rng.uniform(0, 180)))
+            elif k % 3 == 0:
+                # Spiral conch / sea shell
+                sh_col = (248, 224, 186) if k % 6 == 0 else (242, 164, 146)
+                self._box((sx_c, sy_c + 0.10, sz_c), (0.26, 0.18, 0.34), sh_col, rot_y=float(rng.uniform(0, 180)))
+                self._box((sx_c, sy_c + 0.14, sz_c), (0.14, 0.12, 0.22), (218, 118, 114), rot_y=float(rng.uniform(0, 180)))
             else:
-                star_col = (242, 92, 72) if k % 2 == 0 else (248, 224, 182)
+                # Vibrant beach starfish
+                star_col = (242, 92, 72) if k % 2 == 0 else (246, 174, 68)
                 self._box((sx_c, sy_c + 0.05, sz_c), (0.34, 0.08, 0.14), star_col, rot_y=float(rng.uniform(0, 180)))
                 self._box((sx_c, sy_c + 0.05, sz_c), (0.14, 0.08, 0.34), star_col, rot_y=float(rng.uniform(0, 180)))
 
