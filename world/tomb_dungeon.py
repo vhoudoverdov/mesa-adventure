@@ -54,12 +54,12 @@ _CAVERN_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[
     ((46, 62, 62),  (68, 90, 88),   (92, 118, 114)),   # mossy subterranean basalt
 )
 
-# Abandoned ancient-technology palettes (gunmetal basalt, corroded alloy, tarnished obsidian)
-_VAULT_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
-    ((36, 40, 50),  (54, 60, 74),   (82, 92, 112)),    # gunmetal basalt & steel
-    ((42, 40, 54),  (64, 60, 80),   (94, 88, 114)),    # weathered obsidian alloy
-    ((34, 46, 52),  (50, 68, 76),   (74, 98, 108)),    # oxidized conduit plating
-    ((46, 38, 44),  (68, 56, 64),   (98, 82, 92)),     # volcanic bronze-slag vault
+# The Ossuary palettes (sun-bleached fossil sandstone, petrified wood-slate, warm bone limestone)
+_OSSUARY_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((94, 80, 66),  (136, 118, 96), (178, 162, 138)),  # petrified sandstone & bone
+    ((84, 74, 66),  (122, 108, 94), (166, 152, 134)),  # fossilized timber-slate
+    ((102, 86, 68), (146, 126, 102), (188, 170, 142)), # sun-bleached ochre crypt
+    ((88, 78, 68),  (128, 114, 98), (172, 158, 136)),  # amber-veined bone stone
 )
 
 # Ruined castle-in-disrepair palettes (weathered ashlar grey, mossy keep slate, cracked fortress stone)
@@ -246,48 +246,48 @@ _CAVERN_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     ),
 }
 
-_VAULT_TITLE_PARTS: dict[str, tuple[str, ...]] = {
-    "entry_vestibule": ("Collapsed Airlock",),
-    "sun_sanctum": ("Dormant Core Chamber",),
+_OSSUARY_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Rib-Arch Vestibule",),
+    "sun_sanctum": ("Sanctum of the Petrified Titan",),
     "pillared_hall": (
-        "Conduit Gallery",
-        "Rusted Turbine Hall",
-        "Silent Relay Corridor",
-        "Capacitor Colonnade",
-        "Broken Dynamo Passage",
-        "Vault Cableway",
+        "Gallery of Giant Ribs",
+        "Spine-Vault Colonnade",
+        "Hall of Petrified Tusks",
+        "Ivory Marrow Corridor",
+        "Titan's Ribcage Walk",
+        "Hall of Ancient Femurs",
     ),
     "sunken_mosaic": (
-        "Circuit Floor Court",
-        "Calibrated Relay Grid",
-        "Ancient Logic Array",
-        "Power Bus Junction",
-        "Brass-Inlaid Deck",
-        "Sunken Telemetry Court",
+        "Amber Resin Crossing",
+        "Fossil-Ring Rotunda",
+        "Sunken Vertebrae Court",
+        "Ochre Skull Mosaic",
+        "Petrified Amber Floor",
+        "Bone-Inlaid Crossing",
     ),
     "obelisk_chamber": (
-        "Dead Pylon Chamber",
-        "Cracked Resonator Spire",
-        "Static Beacon Vault",
-        "Inactive Amplifier Bay",
-        "Obsidian Capacitor Spire",
-        "Relay Pylon Crossing",
+        "Bone-Spire Chamber",
+        "Amber-Heart Monolith",
+        "Titan Horn Crossing",
+        "Fossil Obelisk Hall",
+        "Petrified Totem Vault",
+        "Resin-Vein Spire",
     ),
     "catacomb_vault": (
-        "Abandoned Stasis Bay",
-        "Sealed Cryo-Vault",
-        "Decommissioned Lab",
-        "Rusted Chassis Crypt",
-        "Dormant Pod Chamber",
-        "Archive Server Vault",
+        "Fossilized Crypt",
+        "Bone-Cairn Alcove",
+        "Ogre-Trophy Vault",
+        "Sealed Marrow Niche",
+        "Skull-Stacked Reliquary",
+        "Petrified Boneyard",
     ),
     "oasis_grotto": (
-        "Flooded Coolant Basin",
-        "Submerged Reactor Sump",
-        "Leaking Thermal Tank",
-        "Glowing Coolant Cistern",
-        "Condenser Pool Vault",
-        "Overgrown Cooling Bay",
+        "Mineral Geyser Basin",
+        "Calcified Spring Hollow",
+        "Steaming Fossil Pool",
+        "Amber-Seep Cistern",
+        "Petrified Wellspring",
+        "Bone-Rimmed Basin",
     ),
 }
 
@@ -550,8 +550,8 @@ class TombDungeon:
     def display_name(self) -> str:
         if self.theme == "echoing_caverns":
             return "Echoing Caverns"
-        if self.theme == "ancient_vault":
-            return "Ancient Tech Vault"
+        if self.theme == "the_ossuary":
+            return "The Ossuary"
         if self.theme == "shattered_keep":
             return "Shattered Keep"
         if self.theme == "smugglers_grotto":
@@ -721,9 +721,10 @@ class TombDungeon:
             if theme == "echoing_caverns":
                 title_table = _CAVERN_TITLE_PARTS
                 palette_table = _CAVERN_PALETTES
-            elif theme == "ancient_vault":
-                title_table = _VAULT_TITLE_PARTS
-                palette_table = _VAULT_PALETTES
+            elif theme == "the_ossuary":
+                title_table = _OSSUARY_TITLE_PARTS
+                palette_table = _OSSUARY_PALETTES
+                cy = max(cy, 7.6)
             elif theme == "shattered_keep":
                 title_table = _KEEP_TITLE_PARTS
                 palette_table = _KEEP_PALETTES
@@ -818,21 +819,21 @@ class TombDungeon:
                 ]
                 rng.shuffle(spawn_slots)
                 if theme == "shattered_keep":
-                    # Ruined Keep holds siege warbands: Banner Shamans, Keep Sappers, Ogres, Ogre Mages, Orcs & Goblins!
+                    # Volcanic Shattered Keep holds cohesive Orc & Goblin warbands: Banner Shamans, Sappers, Orcs & Goblins!
                     if archetype == "sun_sanctum":
-                        keep_roster = ["banner_shaman", "keep_sapper", "ogre"]
+                        keep_roster = ["banner_shaman", "keep_sapper", "orc", "goblin"]
                     elif depth >= 4 and rid % 3 == 0:
-                        keep_roster = ["banner_shaman", "ogre", "keep_sapper"]
+                        keep_roster = ["banner_shaman", "orc", "keep_sapper"]
                     elif rid % 5 == 1:
                         keep_roster = ["banner_shaman", "orc", "goblin"]
                     elif rid % 5 == 2:
                         keep_roster = ["keep_sapper", "orc", "orc"]
                     elif rid % 5 == 3:
-                        keep_roster = ["ogre_mage", "ogre", "keep_sapper"]
+                        keep_roster = ["banner_shaman", "keep_sapper", "goblin"]
                     elif rid % 5 == 4:
                         keep_roster = ["keep_sapper", "goblin", "goblin"]
                     elif rng.random() < 0.85:
-                        keep_roster = [rng.choice(["banner_shaman", "keep_sapper", "orc", "ogre"]), rng.choice(["keep_sapper", "orc", "goblin"])]
+                        keep_roster = [rng.choice(["banner_shaman", "keep_sapper", "orc"]), rng.choice(["keep_sapper", "orc", "goblin"])]
                     else:
                         keep_roster = []
 
@@ -850,6 +851,42 @@ class TombDungeon:
                                 temperament="aggressive",
                                 facing_deg=round(rng.uniform(-180.0, 180.0), 1),
                                 seed=seed + rid * 31 + m_i,
+                            )
+                        )
+                elif theme == "the_ossuary":
+                    # The Ossuary holds Petrified Badlands guardians: Petrified Golems, Dread Skulls, Ogres & Ogre Mages!
+                    if archetype == "sun_sanctum":
+                        ossuary_roster = ["petrified_golem", "ogre_mage", "dread_skull"]
+                    elif rid % 5 == 1:
+                        ossuary_roster = ["petrified_golem", "dread_skull"]
+                    elif rid % 5 == 2:
+                        ossuary_roster = ["ogre_mage", "ogre", "dread_skull"]
+                    elif rid % 5 == 3:
+                        ossuary_roster = ["dread_skull", "dread_skull", "ogre"]
+                    elif rid % 5 == 4:
+                        ossuary_roster = ["petrified_golem", "ogre_mage"]
+                    elif rng.random() < 0.88:
+                        ossuary_roster = [
+                            rng.choice(["petrified_golem", "ogre", "ogre_mage"]),
+                            rng.choice(["dread_skull", "ogre", "dread_skull"]),
+                        ]
+                    else:
+                        ossuary_roster = []
+
+                    for m_i, sp_id in enumerate(ossuary_roster[: len(spawn_slots)]):
+                        mx, mz = spawn_slots[m_i]
+                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                            continue
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id=sp_id,
+                                monster_id=f"{theme}_r{rid:02d}_{sp_id}_{m_i}",
+                                x=round(mx, 2),
+                                z=round(mz, 2),
+                                y=0.0,
+                                temperament="aggressive",
+                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                seed=seed + rid * 37 + m_i,
                             )
                         )
                 elif theme == "smugglers_grotto":
@@ -1010,7 +1047,7 @@ class TombDungeon:
                                     )
                                 )
                 else:
-                    is_sunken = theme not in ("echoing_caverns", "ancient_vault")
+                    is_sunken = theme != "echoing_caverns"
                     if archetype == "sun_sanctum":
                         n_mon = 3 if is_sunken else 2
                     elif is_sunken:
@@ -1031,14 +1068,6 @@ class TombDungeon:
                         if theme == "echoing_caverns":
                             sp_id = "zombie_dwarf"
                             temp = "aggressive"
-                        elif theme == "ancient_vault":
-                            temp = "aggressive" if (archetype == "sun_sanctum" or rng.random() < 0.72) else "passive"
-                            if archetype == "sun_sanctum":
-                                sp_id = "mage" if m_i == 0 else ("undead_cleric" if m_i == 1 else "skeleton")
-                            elif archetype in ("obelisk_chamber", "sunken_mosaic"):
-                                sp_id = rng.choices(["mage", "skeleton", "zombie", "undead_cleric"], weights=[0.42, 0.25, 0.18, 0.15], k=1)[0]
-                            else:
-                                sp_id = rng.choices(["mage", "skeleton", "zombie", "undead_cleric"], weights=[0.30, 0.30, 0.25, 0.15], k=1)[0]
                         else:
                             # Sunken Tomb (Red-Rock Mesa): Mummy, Ghost, Skeleton, and Zombie common; Skeleton Mage uncommon;
                             # Undead Clerics can spawn alone occasionally but strongly prefer multi-monster rooms to buff/heal allies.

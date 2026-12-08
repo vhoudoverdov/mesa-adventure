@@ -65,6 +65,9 @@ class MagicProjectile:
     gravity: float = 0.0
     splash_radius: float = 0.0
     is_explosive: bool = False
+    homing_speed: float = 0.0
+    current_hp_pct: float = 0.0
+    dissipate_fx: bool = False
 
 
 @dataclass
@@ -2118,8 +2121,12 @@ class ArchmageHaste(MagicAttack):
         return (238, 252, 255)
 
     @property
+    def aura_style(self) -> str:
+        return "rising_arrows"
+
+    @property
     def casters(self) -> tuple[str, ...]:
-        return ("Banner Shaman",)
+        return ("banner_shaman",)
 
     @property
     def description(self) -> str:
@@ -2209,7 +2216,7 @@ class ArchmageEnrage(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("Banner Shaman",)
+        return ("banner_shaman",)
 
     @property
     def description(self) -> str:
@@ -2231,6 +2238,110 @@ class ArchmageEnrage(MagicAttack):
 
 
 # Primary ranked Spell Taxonomy catalog (exported to the Explorer's Guide Spells tab)
+class ArchmageEntropicDecay(MagicAttack):
+    """Archmage-rank ranged shadow spell: a very slow-moving, pulsing nebulous orb of void magic
+    that relentlessly homes in on its target for up to 20 seconds. On hitting the target it dissipates
+    and deals 50% of the target's current HP (rounded down, min 1); it also dissipates on obstacle
+    impact or when its 20-second duration expires."""
+
+    @property
+    def id(self) -> str:
+        return "archmage_entropic_decay"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Entropic Decay"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def min_damage(self) -> int:
+        return 1
+
+    @property
+    def max_damage(self) -> int:
+        return 1
+
+    @property
+    def damage_type(self) -> str:
+        return "shadow"
+
+    @property
+    def cooldown(self) -> float:
+        return 4.2
+
+    @property
+    def max_uses(self) -> int:
+        return 2
+
+    @property
+    def cast_range(self) -> float:
+        return 16.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 2.05
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (126, 46, 204)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (20, 12, 32)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("dread_skull",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Conjures a slow, pulsing nebulous orb of shadow magic that relentlessly pursues the target "
+            "for 20s, dissipating on impact to sever 50% of current HP or dissolving upon hitting an obstacle."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 0,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        ox, oy, oz = origin
+        tx, ty, tz = target
+        dx, dy, dz = tx - ox, ty - oy, tz - oz
+        dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+        if dist < 1e-4:
+            dx, dy, dz, dist = 0.0, 0.0, 1.0, 1.0
+        spd = self.projectile_speed
+        return [
+            MagicProjectile(
+                projectile_id=f"{owner_id}:{self.id}:{seq}",
+                spell_id=self.id,
+                owner_id=owner_id,
+                owner_name=owner_name,
+                x=ox,
+                y=oy,
+                z=oz,
+                vx=(dx / dist) * spd,
+                vy=(dy / dist) * spd,
+                vz=(dz / dist) * spd,
+                damage=self.min_damage,
+                damage_type=self.damage_type,
+                radius=0.42,
+                max_age=20.0,
+                homing_speed=spd,
+                current_hp_pct=0.5,
+                dissipate_fx=True,
+            )
+        ]
+
+
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "apprentice_tidal_bolt": ApprenticeTidalBolt(),
@@ -2239,6 +2350,7 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "adept_void": AdeptVoid(),
     "archmage_chain_lightning": ArchmageChainLightning(),
     "archmage_nova": ArchmageNova(),
+    "archmage_entropic_decay": ArchmageEntropicDecay(),
     "adept_enrage": AdeptEnrage(),
     "archmage_enrage": ArchmageEnrage(),
     "adept_slow": AdeptSlow(),

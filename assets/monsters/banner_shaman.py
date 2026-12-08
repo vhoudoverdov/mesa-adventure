@@ -22,6 +22,10 @@ class BannerShaman(Humanoid):
 
     native_biomes: tuple[str, ...] = ("badlands",)
     can_cast_magic: bool = True
+    has_melee_fallback_weapon: bool = True
+    melee_fallback_range: float = 2.50
+    melee_fallback_damage: int = 4
+    melee_fallback_cooldown: float = 1.35
     CHANT_RANGE: float = 16.0
 
     def __init__(
@@ -115,7 +119,7 @@ class BannerShaman(Humanoid):
         self.enrage_slot.tick(dt)
         if self.buff_cast_anim_timer > 0.0:
             self.buff_cast_anim_timer = max(0.0, self.buff_cast_anim_timer - dt)
-        if not self.alive:
+        if not self.alive or self.should_engage_melee_fallback():
             return super().update_ai(dt, px, pz, world, player_alive=player_alive)
 
         dx = px - self.x

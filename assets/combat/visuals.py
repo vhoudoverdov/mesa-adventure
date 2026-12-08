@@ -97,6 +97,46 @@ class _MagicProjectileVisual:
                 shader=unlit_shader,
                 unlit=True,
             )
+        elif proj.spell_id == "archmage_entropic_decay":
+            # Slow-moving pulsing nebulous orb of shadow/void magic with swirling wisps
+            self.core = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.44, 0.44, 0.44),
+                rotation=(35, 45, 25),
+                color=color.rgb32(18, 10, 30),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.aura = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.68, 0.68, 0.68),
+                rotation=(20, 35, 50),
+                color=color.rgba32(126, 46, 204, 175),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail1 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.24, 0.14, -0.18),
+                scale=(0.30, 0.30, 0.30),
+                rotation=(15, 40, 25),
+                color=color.rgba32(186, 84, 248, 155),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail2 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(-0.24, -0.14, 0.18),
+                scale=(0.26, 0.26, 0.26),
+                rotation=(45, 20, 35),
+                color=color.rgba32(42, 18, 68, 185),
+                shader=unlit_shader,
+                unlit=True,
+            )
         elif proj.spell_id == "sapper_bomb":
             # Tumbling dark-iron black-powder bomb with sputtering bright fuse spark!
             self.core = Entity(
@@ -177,6 +217,18 @@ class _MagicProjectileVisual:
         self.root.position = (proj.x, proj.y, proj.z)
         if self.spell_id == "adept_bolt":
             self.root.rotation_y = time_s * 540.0
+        elif self.spell_id == "archmage_entropic_decay":
+            # Rhythmic nebulous void pulsing + counter-rotating shadow wisps
+            pulse = 1.0 + 0.18 * math.sin(time_s * 4.8)
+            self.core.scale = (0.44 * pulse, 0.44 * pulse, 0.44 * pulse)
+            self.aura.scale = (0.68 * (1.0 + 0.22 * math.cos(time_s * 3.6)),) * 3
+            self.core.rotation = (time_s * 75.0, time_s * 95.0, time_s * 60.0)
+            self.aura.rotation = (-time_s * 55.0, time_s * 68.0, -time_s * 48.0)
+            a1 = time_s * 2.4
+            self.tail1.position = (math.cos(a1) * 0.36, math.sin(a1 * 1.3) * 0.22, math.sin(a1) * 0.36)
+            self.tail2.position = (-math.cos(a1) * 0.34, -math.sin(a1 * 1.1) * 0.20, -math.sin(a1) * 0.34)
+            self.tail1.rotation = (time_s * 120.0, time_s * 90.0, 0.0)
+            self.tail2.rotation = (-time_s * 110.0, -time_s * 85.0, 0.0)
         else:
             yaw = math.degrees(math.atan2(proj.vx, proj.vz))
             self.root.rotation_y = yaw
@@ -225,6 +277,74 @@ class _BoltFlashVisual:
         sc = 0.92 + 0.35 * (1.0 - t)
         self.shell.scale = (1.05 * sc, 1.95, 1.05 * sc)
         self.halo.scale = (1.55 * sc, 0.06, 1.55 * sc)
+        return True
+
+
+class _EntropicDissipationVisual:
+    """Nebulous shadow-void dissipation when Archmage's Entropic Decay dissolves on player hit,
+    obstacle collision, or duration expiry (inspired by Tesseract/Echo collapse)."""
+
+    DURATION: float = 0.55
+
+    def __init__(self, x: float, y: float, z: float, world_root: Entity) -> None:
+        self.age: float = 0.0
+        self.root = Entity(parent=world_root, position=(x, y, z))
+        self.core = Entity(
+            parent=self.root,
+            model="cube",
+            scale=0.52,
+            rotation=(35, 45, 20),
+            color=color.rgba32(18, 10, 30, 235),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.shroud = Entity(
+            parent=self.root,
+            model="cube",
+            scale=0.76,
+            rotation=(20, 35, 45),
+            color=color.rgba32(138, 52, 218, 195),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.wisps: list[tuple[Entity, float, float, float]] = []
+        for i in range(8):
+            ang = i * (math.tau / 8.0)
+            vy = 0.45 if i % 2 == 0 else -0.30
+            wcol = (182, 86, 255) if i % 2 == 0 else (34, 16, 56)
+            w = Entity(
+                parent=self.root,
+                model="cube",
+                scale=0.18,
+                color=color.rgba32(wcol[0], wcol[1], wcol[2], 210),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.wisps.append((w, math.cos(ang) * 1.45, vy, math.sin(ang) * 1.45))
+
+    def update(self, dt: float) -> bool:
+        self.age += dt
+        t = self.age / self.DURATION
+        if t >= 1.0:
+            destroy(self.root)
+            return False
+        fade = max(0.0, 1.0 - t)
+        # Core collapses inward (Tesseract-style) while nebulous shroud & wisps dissolve outward
+        core_sc = max(0.04, 0.52 * (1.0 - t) ** 1.4)
+        self.core.scale = (core_sc, core_sc, core_sc)
+        self.core.rotation_y += 240.0 * dt
+        self.core.color = color.rgba32(18, 10, 30, int(235 * fade))
+
+        sh_sc = 0.76 + 1.15 * t
+        self.shroud.scale = (sh_sc, sh_sc, sh_sc)
+        self.shroud.rotation_y -= 150.0 * dt
+        self.shroud.color = color.rgba32(138, 52, 218, int(190 * fade * fade))
+
+        for w, vx, vy, vz in self.wisps:
+            w.position = (vx * t, vy * t, vz * t)
+            wsc = max(0.02, 0.18 * fade)
+            w.scale = (wsc, wsc, wsc)
+            w.rotation_y += 180.0 * dt
         return True
 
 
@@ -1283,6 +1403,8 @@ class CombatVisualManager:
                 self._nova_waves.append(_CosmicNovaVisual(ev.x, ev.y, ev.z, self.world_root))
             if ev.kind == "explosion":
                 self._nova_waves.append(_BombExplosionVisual(ev.x, ev.y, ev.z, self.world_root))
+            elif ev.kind == "entropic_dissipate":
+                self._nova_waves.append(_EntropicDissipationVisual(ev.x, ev.y, ev.z, self.world_root))
             if ev.kind in ("hit", "kill"):
                 self._spark_origin = Vec3(ev.x, ev.y - 0.5, ev.z)
                 self._spark_timer = 0.28

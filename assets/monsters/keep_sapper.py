@@ -124,6 +124,8 @@ class KeepSapper(Humanoid):
             self.run_timer = max(0.0, self.run_timer - dt)
             if self.run_timer <= 0.0:
                 self.ai_phase = "approach"
+                self._flee_lock_dir = None
+                self._wall_pin_timer = 0.0
                 self._strafe_sign = -self._strafe_sign
             else:
                 inv_d = 1.0 / max(1e-4, dist_p)
@@ -135,18 +137,21 @@ class KeepSapper(Humanoid):
                 move_x /= mlen
                 move_z /= mlen
                 run_spd = spd * 1.15
-                nx = self.x + move_x * run_spd * dt
-                nz = self.z + move_z * run_spd * dt
-                rx, rz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
-                if math.hypot(rx - nx, rz - nz) > 0.06:
-                    # Bounced off a wall: flip lateral escape direction so he never gets cornered
-                    self._strafe_sign = -self._strafe_sign
-                self.x, self.z = rx, rz
-                self.y = world.sample_ground(self.x, self.z)[0]
-                self.facing_deg = _wrap_deg(math.degrees(math.atan2(move_x, move_z)))
-                self.speed_ratio = 1.0
-                self.walk_phase += dt * 7.2
-                return 0
+                halt, rx, rz, used_x, used_z = self.step_flee_with_corner_guard(dt, move_x, move_z, run_spd, world)
+                if halt:
+                    # Backed into a wall/corner: cleanly halt the run and cycle back to face & attack!
+                    self.ai_phase = "approach"
+                    self.run_timer = 0.0
+                    self._flee_lock_dir = None
+                    self._wall_pin_timer = 0.0
+                    self.speed_ratio = 0.0
+                else:
+                    self.x, self.z = rx, rz
+                    self.y = world.sample_ground(self.x, self.z)[0]
+                    self.facing_deg = _wrap_deg(math.degrees(math.atan2(used_x, used_z)))
+                    self.speed_ratio = 1.0
+                    self.walk_phase += dt * 7.2
+                    return 0
 
         # Phase 2: "approach" — face the player, step into throwing range, ready to lob next bomb
         target_yaw = math.degrees(math.atan2(dx, dz))

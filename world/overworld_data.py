@@ -261,7 +261,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "crownwatch": "CROWNWATCH VILLAGE",
     "tomb": "SUNKEN SUN TOMB",
     "echoing_caverns": "ECHOING CAVERNS",
-    "ancient_vault": "ANCIENT TECH VAULT",
+    "the_ossuary": "THE OSSUARY",
     "shattered_keep": "SHATTERED KEEP",
     "smugglers_grotto": "SMUGGLER'S GROTTO",
     "astral_realm": "ASTRAL REALM",
@@ -278,13 +278,13 @@ CAVERNS_EXTERIOR_CENTER = (DWARVEN_CENTER[0] - 8.5, DWARVEN_CENTER[1] - 3.5)
 CAVERNS_EXTERIOR_PORTAL = (DWARVEN_CENTER[0] - 6.8, DWARVEN_CENTER[1] - 1.5, 3.2)
 CAVERNS_RETURN_SPAWN = (DWARVEN_CENTER[0] - 5.2, DWARVEN_CENTER[1] + 0.5, 36.0)
 
-# Ancient Tech Vault exterior airlock portal in Obsidian Caldera (half-buried obsidian-brass bunker facing North)
-VAULT_EXTERIOR_CENTER = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] - 2.0)
-VAULT_EXTERIOR_PORTAL = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] + 0.6, 3.2)
-VAULT_RETURN_SPAWN = (CALDERA_CENTER[0] + 12.0, CALDERA_CENTER[1] + 2.4, 0.0)
+# The Ossuary fossil-rib sanctum portal in Petrified Badlands (colossal rib-arch crypt facing North)
+OSSUARY_EXTERIOR_CENTER = (BADLANDS_CENTER[0] - 12.0, BADLANDS_CENTER[1] - 14.0)
+OSSUARY_EXTERIOR_PORTAL = (OSSUARY_EXTERIOR_CENTER[0], OSSUARY_EXTERIOR_CENTER[1] + 3.4, 3.2)
+OSSUARY_RETURN_SPAWN = (OSSUARY_EXTERIOR_CENTER[0], OSSUARY_EXTERIOR_CENTER[1] + 5.6, 0.0)
 
-# Shattered Keep ruined castle portal in Petrified Badlands (crumbling castle gatehouse facing North)
-KEEP_EXTERIOR_CENTER = (BADLANDS_CENTER[0] - 12.0, BADLANDS_CENTER[1] - 14.0)
+# Shattered Keep ruined fortress portal in Obsidian Caldera (volcanic orc/goblin stronghold facing North)
+KEEP_EXTERIOR_CENTER = (CALDERA_CENTER[0] + 14.0, CALDERA_CENTER[1] - 12.0)
 KEEP_EXTERIOR_PORTAL = (KEEP_EXTERIOR_CENTER[0], KEEP_EXTERIOR_CENTER[1] + 3.4, 3.2)
 KEEP_RETURN_SPAWN = (KEEP_EXTERIOR_CENTER[0], KEEP_EXTERIOR_CENTER[1] + 5.6, 0.0)
 
@@ -776,13 +776,13 @@ class WorldData:
         fen_deck_y = WATER_LEVEL_FEN + 0.44
         self.bridges.append(BridgeDeck(fen_x, fen_z, half_x=5.6, half_z=1.15, base_y=fen_deck_y, curve_amp=0.06))
 
-        # 3f. PETRIFIED BADLANDS (West: fossilized forest, steaming geyser basin & Shattered Keep ruined castle)
+        # 3f. PETRIFIED BADLANDS (West: fossilized forest, steaming geyser basin & The Ossuary)
         bad_x, bad_z = BADLANDS_CENTER
-        kp_x, kp_z = KEEP_EXTERIOR_CENTER
-        self.colliders.append(CircleCollider(kp_x - 5.2, kp_z + 0.4, 2.5))  # West broken spire tower
-        self.colliders.append(CircleCollider(kp_x + 5.2, kp_z + 0.4, 2.5))  # East collapsed spire tower
-        self.colliders.append(CircleCollider(kp_x, kp_z - 3.2, 4.2))        # Rear keep curtain wall
-        self.landmarks.append(Landmark("badlands_keep", "Shattered Keep", "badlands", kp_x, kp_z, 7.5, kind="tomb"))
+        os_x, os_z = OSSUARY_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(os_x - 4.8, os_z + 0.4, 2.2))  # West fossil rib-pylon
+        self.colliders.append(CircleCollider(os_x + 4.8, os_z + 0.4, 2.2))  # East fossil rib-pylon
+        self.colliders.append(CircleCollider(os_x, os_z - 3.2, 4.0))        # Rear bone-sanctum crypt wall
+        self.landmarks.append(Landmark("badlands_ossuary", "The Ossuary", "badlands", os_x, os_z, 7.5, kind="tomb"))
 
         # 3g. CORAL COVE (South: turquoise coastal bay, Wooden Lighthouse & Pier, half-buried Shipwreck)
         coa_x, coa_z = COAST_CENTER
@@ -802,14 +802,19 @@ class WorldData:
         self.colliders.append(CircleCollider(ap_x, ap_z, 1.55))  # Stone pedestal base under swirling vortex
         self.landmarks.append(Landmark("hollow_astral", "Astral Realm", "hollow", ap_x, ap_z, 7.0, kind="tomb"))
 
-        # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Ancient Forge & Tech Vault)
+        # 3i. OBSIDIAN CALDERA (Far SW: volcanic extension beyond Dwarven Mountains with Emberforge & Shattered Keep)
         cal_x, cal_z = CALDERA_CENTER
         self.colliders.append(CircleCollider(cal_x - 4.0, cal_z - 4.0, 2.0))
-        vlt_x, vlt_z = VAULT_EXTERIOR_CENTER
-        self.colliders.append(CircleCollider(vlt_x - 3.2, vlt_z - 0.6, 1.8))
-        self.colliders.append(CircleCollider(vlt_x + 3.2, vlt_z - 0.6, 1.8))
-        self.colliders.append(CircleCollider(vlt_x, vlt_z - 2.6, 2.6))
-        self.landmarks.append(Landmark("caldera_vault", "Ancient Tech Vault", "caldera", vlt_x, vlt_z, 6.0, kind="tomb"))
+        kp_x, kp_z = KEEP_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(kp_x - 5.2, kp_z + 0.4, 2.5))  # West broken spire tower
+        self.colliders.append(CircleCollider(kp_x + 5.2, kp_z + 0.4, 2.5))  # East collapsed spire tower
+        self.colliders.append(CircleCollider(kp_x, kp_z - 3.2, 4.2))        # Rear keep curtain wall
+        # Orc siege campfire along the approach to Shattered Keep
+        ccf_x, ccf_z = cal_x + 5.6, cal_z - 2.6
+        ccf_y = float(sample_terrain_height(ccf_x, ccf_z))
+        self.campfires.append((ccf_x, ccf_y, ccf_z))
+        self.colliders.append(CircleCollider(ccf_x, ccf_z, 0.65))
+        self.landmarks.append(Landmark("caldera_keep", "Shattered Keep", "caldera", kp_x, kp_z, 7.5, kind="tomb"))
 
         # 3j. DARK FOREST (Far North rectangular woodland spanning North of both Emerald Valley & Lantern Fen!)
         df_x, df_z = DARK_FOREST_CENTER
@@ -1096,15 +1101,18 @@ class WorldData:
             # Solitary Armored Orcs (spaced widely across the Obsidian Caldera)
             ("orc", "caldera_orc_1", cal_x + 2.5, cal_z - 6.5, "aggressive", 15.0, 1261),
             ("orc", "caldera_orc_2", cal_x - 12.0, cal_z + 10.5, "aggressive", 145.0, 1262),
-            ("orc", "caldera_orc_3", cal_x + 14.5, cal_z - 12.5, "aggressive", -55.0, 1263),
+            ("orc", "caldera_orc_3", cal_x - 2.0, cal_z + 18.0, "aggressive", -155.0, 1263),
+            # Shattered Keep Gatehouse Guards: two armored Orc warriors standing sentinel before the ruined stronghold
+            ("orc", "caldera_keep_guard_l", kp_x - 3.2, kp_z + 5.2, "aggressive", 14.0, 1264),
+            ("orc", "caldera_keep_guard_r", kp_x + 3.2, kp_z + 5.2, "aggressive", -14.0, 1265),
             # Petrified Badlands Humanoid Ogres (2x Orc size!) & Red-Caped Ogre Mage
             ("ogre", "badlands_ogre_1", bad_x + 10.5, bad_z - 8.5, "aggressive", -35.0, 1271),
             ("ogre", "badlands_ogre_2", bad_x + 14.8, bad_z - 5.2, "aggressive", -70.0, 1272),
             ("ogre_mage", "badlands_ogre_mage_1", bad_x + 14.2, bad_z - 11.2, "aggressive", -45.0, 1273),
             ("ogre", "badlands_ogre_3", bad_x - 12.5, bad_z + 9.5, "aggressive", 125.0, 1274),
-            # Shattered Keep Gatehouse Guards: always guarded in front by two Ogre warriors!
-            ("ogre", "badlands_keep_guard_l", kp_x - 3.4, kp_z + 5.4, "aggressive", 12.0, 1275),
-            ("ogre", "badlands_keep_guard_r", kp_x + 3.4, kp_z + 5.4, "aggressive", -12.0, 1276),
+            # The Ossuary Gatehouse Guards: always guarded in front by two towering Ogre warriors!
+            ("ogre", "badlands_ossuary_guard_l", os_x - 3.4, os_z + 5.4, "aggressive", 12.0, 1275),
+            ("ogre", "badlands_ossuary_guard_r", os_x + 3.4, os_z + 5.4, "aggressive", -12.0, 1276),
             # Dark Forest Beasts: darker espresso-coated Brown Bears + Brown Horse grazing near the Royal Wagon!
             ("brown_bear", "dark_forest_bear_1", df_x - 16.0, df_z - 6.0, "passive", 40.0, 1301),
             ("brown_bear", "dark_forest_bear_2", df_x + 18.0, df_z + 5.0, "passive", -125.0, 1302),
@@ -1164,8 +1172,8 @@ class WorldData:
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 
-    def is_near_vault_entrance(self, px: float, pz: float) -> bool:
-        ex, ez, er = VAULT_EXTERIOR_PORTAL
+    def is_near_ossuary_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = OSSUARY_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
 

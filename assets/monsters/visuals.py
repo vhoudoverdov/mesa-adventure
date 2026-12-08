@@ -9037,6 +9037,14 @@ class SeaHagVisual(_CompactHumanoidVisual):
         coat_plum = (58, 28, 52)     # Dark plum-charcoal skirt panels
         coat_trim = (186, 146, 54)   # Tarnished pirate gold trim
         sash_red = (152, 34, 42)
+        rope = (186, 162, 114)       # Coiled ship's hemp rope & netting
+        kelp_dk = (44, 102, 56)      # Draped wet dark sea-kelp fronds
+        kelp_lt = (78, 146, 74)      # Brighter mossy sea-kelp highlights
+        barnacle = (212, 206, 186)   # Calcareous barnacles clinging to hat & coat
+        barnacle_c = (62, 58, 52)
+        starfish = (238, 118, 62)    # Clinging coral-orange starfish
+        coral_pink = (228, 92, 112)  # Branching reef coral sprigs
+        iron = (62, 68, 76)
         boot = (38, 30, 28)
         hair_straw = (168, 158, 122) # Scraggly stringy pale-straw/gray witch locks
         hair_dark = (122, 114, 88)
@@ -9058,7 +9066,7 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self._part((0.0, -0.46, 0.0), (0.18, 0.24, 0.18), boot, par=self.leg_r)
         self._part((0.0, -0.58, 0.05), (0.18, 0.09, 0.26), boot, par=self.leg_r)
 
-        # Flared tattered pirate-witch skirt, hunched dark coat, ragged gray shawl & crimson sash
+        # Flared tattered pirate-witch skirt, hunched dark coat, ragged gray shawl, kelp drapes & sea life
         self._part((0.0, 0.44, 0.0), (0.58, 0.34, 0.42), coat)
         self._part((0.0, 0.30, 0.0), (0.64, 0.12, 0.46), coat_plum)
         self._part((0.0, 0.94, 0.0), (0.46, 0.58, 0.28), blouse)
@@ -9069,8 +9077,30 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self._part((0.0, 1.18, -0.10), (0.58, 0.24, 0.36), shawl, rot=(10, 0, 0))
         self._part((-0.26, 0.96, 0.06), (0.12, 0.48, 0.24), shawl, rot=(0, 0, 6))
         self._part((0.26, 0.96, 0.06), (0.12, 0.48, 0.24), shawl, rot=(0, 0, -6))
+        # Hanging wet sea-kelp fronds draped over shoulders, hem & back
+        self._kelp_strips: list[Entity] = []
+        for kx, ky, kz, kh, kc in (
+            (-0.30, 1.04, 0.12, 0.42, kelp_lt),
+            (0.30, 0.98, 0.10, 0.38, kelp_dk),
+            (-0.20, 0.42, 0.23, 0.36, kelp_dk),
+            (0.16, 0.38, 0.23, 0.32, kelp_lt),
+            (-0.14, 0.52, -0.22, 0.44, kelp_dk),
+            (0.18, 0.48, -0.22, 0.40, kelp_lt),
+        ):
+            self._kelp_strips.append(self._part((kx, ky, kz), (0.09, kh, 0.06), kc, rot=(6, 0, kx * 14)))
+        # Encrusted shoulder coral sprig, barnacles & tattered fishing-net apron strips
+        self._part((-0.28, 1.24, -0.02), (0.09, 0.22, 0.09), coral_pink, rot=(8, 0, 24))
+        self._part((-0.34, 1.32, 0.02), (0.07, 0.15, 0.07), coral_pink, rot=(0, 0, 42))
+        self._part((0.26, 1.22, 0.04), (0.11, 0.09, 0.11), barnacle)
+        self._part((0.26, 1.26, 0.04), (0.05, 0.04, 0.05), barnacle_c)
+        self._part((-0.18, 0.36, 0.24), (0.24, 0.04, 0.03), rope, rot=(0, 0, 28))
+        self._part((-0.18, 0.36, 0.24), (0.24, 0.04, 0.03), rope, rot=(0, 0, -28))
+        # Coiled hemp rope + crimson sash + tarnished gold buckle & dangling rusted hook
         self._part((0.0, 0.68, 0.0), (0.50, 0.13, 0.34), sash_red)
+        self._part((0.0, 0.72, 0.0), (0.53, 0.07, 0.36), rope, rot=(0, 0, 3))
         self._part((0.0, 0.68, 0.18), (0.13, 0.10, 0.04), coat_trim)
+        self._part((0.26, 0.50, 0.16), (0.05, 0.18, 0.05), iron)
+        self._part((0.29, 0.41, 0.16), (0.10, 0.05, 0.05), iron)
 
         # Menacing evil witch head jutting slightly forward from hunched shoulders
         self.head_pivot.position = (0.0, 1.24, 0.08)
@@ -9094,41 +9124,57 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self._part((-0.032, 0.082, 0.198), (0.034, 0.028, 0.02), tooth, par=self.head_pivot, emissive=True)
         self._part((0.045, 0.080, 0.198), (0.036, 0.030, 0.02), tooth, par=self.head_pivot, emissive=True)
 
-        # Scraggly stringy straw-gray witch hair hanging down both sides of her face & back
+        # Scraggly stringy straw-gray witch hair tangled with wet kelp strands
         self._part((0.0, 0.14, -0.17), (0.42, 0.56, 0.12), hair_dark, par=self.head_pivot)
         self._part((-0.20, 0.04, 0.04), (0.08, 0.62, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, 4))
         self._part((0.20, 0.02, 0.04), (0.08, 0.64, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, -4))
-        self._part((-0.16, 0.08, 0.11), (0.05, 0.48, 0.06), hair_dark, par=self.head_pivot, rot=(8, 0, 3))
+        self._part((-0.16, 0.08, 0.11), (0.05, 0.48, 0.06), kelp_dk, par=self.head_pivot, rot=(8, 0, 3))
         self._part((0.16, 0.06, 0.11), (0.05, 0.50, 0.06), hair_dark, par=self.head_pivot, rot=(8, 0, -3))
 
-        # Wide crooked pointed witch-tricorn hat with tarnished gold band & crimson feather
+        # Wide crooked pointed witch-tricorn hat encrusted with kelp, barnacles & a clinging starfish!
         self._part((0.0, 0.42, 0.0), (0.68, 0.06, 0.64), hat_black, par=self.head_pivot, rot=(-4, 0, 3))
         self._part((0.0, 0.48, 0.0), (0.40, 0.07, 0.38), coat_trim, par=self.head_pivot)
         self._part((0.0, 0.62, -0.02), (0.34, 0.24, 0.34), hat_black, par=self.head_pivot)
         self._part((0.0, 0.84, -0.06), (0.22, 0.24, 0.22), hat_black, par=self.head_pivot, rot=(-16, 0, 10))
         self._part((0.04, 1.02, -0.13), (0.11, 0.22, 0.11), hat_black, par=self.head_pivot, rot=(-28, 0, 16))
-        self._part((0.20, 0.58, 0.08), (0.07, 0.24, 0.07), sash_red, par=self.head_pivot, rot=(12, 0, -24))
+        # Starfish clinging to front-right of hat cone + barnacles + hanging hat-brim kelp
+        self._part((0.14, 0.60, 0.18), (0.18, 0.055, 0.05), starfish, par=self.head_pivot, rot=(0, -14, 16))
+        self._part((0.14, 0.60, 0.18), (0.055, 0.18, 0.05), starfish, par=self.head_pivot, rot=(0, -14, 16))
+        self._part((-0.14, 0.58, 0.16), (0.10, 0.09, 0.08), barnacle, par=self.head_pivot)
+        self._part((-0.14, 0.58, 0.20), (0.045, 0.045, 0.03), barnacle_c, par=self.head_pivot)
+        self._part((-0.26, 0.30, 0.16), (0.07, 0.26, 0.05), kelp_lt, par=self.head_pivot, rot=(4, 0, 8))
+        self._part((0.28, 0.28, 0.10), (0.07, 0.28, 0.05), kelp_dk, par=self.head_pivot, rot=(6, 0, -6))
+        self._part((-0.16, 0.72, 0.06), (0.06, 0.18, 0.06), coral_pink, par=self.head_pivot, rot=(10, 0, 22))
 
-        # Tattered sleeves, gnarled clawed left hand reaching forward, and driftwood sea-lantern stave in right
+        # Tattered sleeves, gnarled clawed left hand reaching forward, and crooked kelp-wrapped lantern stave
         self.arm_l.position = (-0.33, 1.14, 0.04)
         self.arm_r.position = (0.33, 1.14, 0.04)
         self._part((0.0, -0.20, 0.0), (0.14, 0.38, 0.14), coat, par=self.arm_l)
-        self._part((0.0, -0.37, 0.0), (0.16, 0.08, 0.16), shawl, par=self.arm_l)
+        self._part((0.0, -0.37, 0.0), (0.16, 0.08, 0.16), kelp_dk, par=self.arm_l)
         self._part((0.0, -0.46, 0.04), (0.12, 0.11, 0.15), skin, par=self.arm_l)
         self._part((0.0, -0.48, 0.14), (0.09, 0.04, 0.10), skin_shad, par=self.arm_l, rot=(25, 0, 0))  # clawed fingers
 
         self._part((0.0, -0.20, 0.0), (0.14, 0.38, 0.14), coat, par=self.arm_r)
         self._part((0.0, -0.37, 0.0), (0.16, 0.08, 0.16), shawl, par=self.arm_r)
         self._part((0.0, -0.46, 0.02), (0.12, 0.11, 0.12), skin, par=self.arm_r)
-        # Driftwood sea-lantern stave
+        # Crooked driftwood stave wrapped in kelp with hanging caged teal ship's lantern (POC #1/#2)
         self._part((0.0, -0.06, 0.24), (0.08, 1.62, 0.08), wood, par=self.arm_r)
-        self._part((0.0, 0.72, 0.28), (0.20, 0.06, 0.20), coat_trim, par=self.arm_r)
-        self._part((0.0, 0.84, 0.30), (0.19, 0.22, 0.19), lantern, par=self.arm_r, emissive=True)
+        self._part((0.0, 0.22, 0.24), (0.11, 0.07, 0.11), kelp_lt, par=self.arm_r, rot=(18, 0, 24))
+        self._part((0.0, 0.54, 0.24), (0.11, 0.07, 0.11), kelp_dk, par=self.arm_r, rot=(-16, 0, -22))
+        self._part((0.0, 0.80, 0.32), (0.08, 0.08, 0.24), wood, par=self.arm_r)  # hooked shepherd's crook top
+        self._lantern_piv = Entity(parent=self.arm_r, position=(0.0, 0.78, 0.42))
+        self._part((0.0, -0.06, 0.0), (0.04, 0.12, 0.04), iron, par=self._lantern_piv)
+        self._part((0.0, -0.14, 0.0), (0.22, 0.05, 0.22), iron, par=self._lantern_piv)
+        self._part((0.0, -0.26, 0.0), (0.18, 0.22, 0.18), lantern, par=self._lantern_piv, emissive=True)
+        self._part((0.0, -0.38, 0.0), (0.22, 0.05, 0.22), iron, par=self._lantern_piv)
 
     def _animate_custom(self, time_s: float, stride: float) -> None:
-        # Distinct hunched witch posture with subtle sinister head-bob & reaching claw
+        # Distinct hunched witch posture with swaying kelp fronds & swinging sea-lantern!
         self.body_pivot.rotation_x = 13.5 + abs(stride) * 3.0
         self.head_pivot.rotation_x = -8.0 + math.sin(time_s * 2.4 + self._phase) * 3.0
+        self._lantern_piv.rotation_z = math.sin(time_s * 3.1 + self._phase) * 11.0
+        for idx_k, ks in enumerate(self._kelp_strips):
+            ks.rotation_x = 6.0 + math.sin(time_s * 2.6 + self._phase + idx_k * 1.1) * 7.0
         if float(getattr(self.monster, "cast_anim_timer", 0.0)) <= 0.0:
             self.arm_l.rotation_x = -34.0 + math.sin(time_s * 2.6 + self._phase) * 7.0
 
@@ -9459,6 +9505,280 @@ class BannerShamanVisual(_CompactHumanoidVisual):
         self._totem_orb.y = 1.48 + math.sin(time_s * 3.2 + self._phase) * 0.05
 
 
+class PetrifiedGolemVisual(_CompactHumanoidVisual):
+    """Towering sandstone-and-petrified-wood monolith colossus with glowing golden-amber resin core,
+    mineral shoulder crags, amber crystal knuckles, and heavy seismic boulder fists."""
+
+    _HP_Y = 3.05
+    _SHADOW_SZ = 1.48
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        super().__init__(monster, world_root, ui_root, label_rgb=(255, 224, 152))
+        self.body_pivot.scale = 1.28
+        stone_mid = (158, 138, 114)    # Weathered badlands sandstone
+        stone_dk = (112, 96, 80)       # Deep fossilized bark/shale
+        stone_lt = (192, 174, 146)     # Pale sun-bleached limestone strata
+        bark_red = (138, 86, 62)       # Reddish petrified-wood bands
+        amber_glow = (255, 192, 54)    # Glowing fossilized resin core & rune fissures
+        amber_hot = (255, 236, 138)
+
+        # Massive pillar-like stone legs with stratified knee slabs
+        self.leg_l.position = (-0.28, 0.72, 0.0)
+        self.leg_r.position = (0.28, 0.72, 0.0)
+        for side, lp in ((-1, self.leg_l), (1, self.leg_r)):
+            self._part((0.0, -0.22, 0.0), (0.34, 0.44, 0.36), stone_dk, par=lp)
+            self._part((0.0, -0.34, 0.16), (0.28, 0.18, 0.10), stone_lt, par=lp)
+            self._part((0.0, -0.54, 0.02), (0.36, 0.28, 0.42), stone_mid, par=lp)
+            self._part((side * 0.14, -0.46, 0.0), (0.08, 0.26, 0.10), bark_red, par=lp)
+
+        # Hulking asymmetric monolithic torso with cracked glowing amber resin heart
+        self._part((0.0, 1.18, 0.0), (0.98, 0.90, 0.62), stone_mid)
+        self._part((0.0, 0.80, 0.0), (0.76, 0.24, 0.48), stone_dk)
+        self._part((-0.30, 1.32, 0.10), (0.44, 0.48, 0.56), stone_lt, rot=(6, 8, -8))
+        self._part((0.32, 1.24, -0.04), (0.42, 0.44, 0.54), bark_red, rot=(-6, -10, 8))
+        # Recessed dark chest fissure with glowing pulsing golden-amber fossilized resin core
+        self._part((0.0, 1.18, 0.30), (0.36, 0.34, 0.06), (48, 36, 28))
+        self._amber_core = self._part((0.0, 1.18, 0.33), (0.24, 0.24, 0.08), amber_glow, rot=(0, 0, 45), emissive=True)
+        self._part((0.0, 1.18, 0.36), (0.12, 0.12, 0.06), amber_hot, rot=(0, 0, 45), emissive=True)
+        # Jagged amber crystal spire jutting out of left shoulder crag
+        self._part((-0.44, 1.66, -0.06), (0.16, 0.44, 0.16), amber_glow, rot=(-12, 18, 22), emissive=True)
+        self._part((-0.32, 1.58, -0.14), (0.12, 0.28, 0.12), amber_hot, rot=(-18, -10, 12), emissive=True)
+        # Petrified rock dorsal ridge along back
+        self._part((0.0, 1.32, -0.34), (0.56, 0.62, 0.22), stone_dk, rot=(12, 0, 0))
+
+        # Low-set chiseled monolith head framed by heavy brow slab & glowing amber rune eyes
+        self.head_pivot.position = (0.0, 1.56, 0.12)
+        self._part((0.0, 0.22, 0.0), (0.48, 0.44, 0.46), stone_dk, par=self.head_pivot)
+        self._part((0.0, 0.36, 0.06), (0.54, 0.14, 0.48), stone_lt, par=self.head_pivot)
+        self._part((-0.12, 0.22, 0.24), (0.11, 0.065, 0.04), amber_hot, par=self.head_pivot, emissive=True)
+        self._part((0.12, 0.22, 0.24), (0.11, 0.065, 0.04), amber_hot, par=self.head_pivot, emissive=True)
+
+        # Massive boulder arms with amber veins & colossal stone-slab fists
+        self.arm_l.position = (-0.66, 1.46, 0.0)
+        self.arm_r.position = (0.66, 1.46, 0.0)
+        for side, ap in ((-1, self.arm_l), (1, self.arm_r)):
+            self._part((side * 0.04, 0.04, 0.0), (0.36, 0.34, 0.38), stone_lt, par=ap, rot=(0, 0, -side * 10))
+            self._part((0.0, -0.32, 0.0), (0.30, 0.50, 0.30), stone_mid, par=ap)
+            self._part((side * 0.14, -0.32, 0.06), (0.06, 0.36, 0.08), amber_glow, par=ap, emissive=True)
+            # Huge boulder fist + jagged amber knuckle spikes
+            self._part((0.0, -0.74, 0.06), (0.42, 0.40, 0.44), stone_dk, par=ap)
+            self._part((0.0, -0.82, 0.28), (0.28, 0.14, 0.10), amber_glow, par=ap, emissive=True)
+
+    def _animate_custom(self, time_s: float, stride: float) -> None:
+        pulse = 1.0 + 0.14 * math.sin(time_s * 3.4 + self._phase)
+        self._amber_core.scale = (0.24 * pulse, 0.24 * pulse, 0.08)
+
+
+class DreadSkullVisual:
+    """Oversized disembodied floating skull (~skeleton height) with no body, sculpted bone cranium,
+    void-violet crack veins, glowing eye sockets, hinged fanged jawbone, and orbiting shadow wisps."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self._phase = (abs(hash(monster.id)) % 100) * 0.21
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing = False
+
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.skull_pivot = Entity(parent=self.root, position=(0.0, 1.32, 0.0))
+        self.jaw_pivot = Entity(parent=self.skull_pivot, position=(0.0, -0.34, -0.06))
+
+        bone_lt = (232, 224, 202)      # Sun-bleached ivory cranium
+        bone_mid = (196, 184, 158)     # Aged bone shading
+        bone_dk = (146, 134, 112)      # Deep cranial recesses & sutures
+        socket_dk = (18, 12, 24)       # Abyssal eye/nose/mouth void
+        void_violet = (158, 62, 244)   # Entropic shadow magic glow
+        void_hot = (232, 132, 255)     # Bright eye/cast core
+        fang_white = (246, 242, 228)
+
+        def part(pos, scl, rgb, *, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+            e = Entity(
+                parent=self.skull_pivot if par is None else par,
+                model="cube",
+                position=pos,
+                scale=scl,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        # Oversized sculpted cranium (~1.55u tall overall — equivalent to a full skeleton!)
+        part((0.0, 0.14, 0.0), (1.02, 0.88, 1.02), bone_lt)          # Main cranium block
+        part((0.0, 0.62, -0.04), (0.84, 0.22, 0.86), bone_mid)       # Rounded parietal crown
+        part((0.0, 0.18, -0.44), (0.86, 0.66, 0.24), bone_mid)       # Occipital backplate
+        part((0.0, 0.34, 0.44), (1.08, 0.18, 0.26), bone_lt)         # Heavy overhanging brow ridge
+        # Sculpted cheekbones & hollow temple recesses
+        part((0.0, -0.10, 0.28), (1.10, 0.28, 0.56), bone_mid)
+        for side in (-1, 1):
+            part((side * 0.52, 0.14, 0.12), (0.10, 0.42, 0.44), bone_dk)  # Sunken temporal fossae
+            part((side * 0.44, -0.14, 0.46), (0.24, 0.22, 0.22), bone_lt) # Cheekbone flare
+
+        # Glowing void-violet entropic fracture cracks across the forehead & temples
+        part((0.04, 0.48, 0.52), (0.06, 0.28, 0.04), void_violet, rot=(0, 0, 14), emissive=True)
+        part((-0.14, 0.54, 0.51), (0.045, 0.18, 0.04), void_violet, rot=(0, 0, -24), emissive=True)
+        part((0.48, 0.30, 0.22), (0.05, 0.26, 0.05), void_violet, rot=(18, 0, 0), emissive=True)
+
+        # Deep cavernous eye sockets + pulsing entropic violet eyes
+        self._eyes: list[Entity] = []
+        for sx in (-0.25, 0.25):
+            part((sx, 0.14, 0.50), (0.28, 0.26, 0.10), socket_dk)
+            eye = part((sx, 0.14, 0.54), (0.14, 0.12, 0.06), void_hot, emissive=True)
+            self._eyes.append(eye)
+
+        # Inverted-heart nasal cavity & protruding upper jaw with jagged fangs
+        part((0.0, -0.05, 0.53), (0.14, 0.20, 0.08), socket_dk)
+        part((0.0, -0.26, 0.36), (0.68, 0.24, 0.44), bone_lt)        # Upper maxilla
+        part((0.0, -0.34, 0.26), (0.58, 0.16, 0.40), socket_dk)      # Dark interior maw
+        for tx in (-0.24, -0.12, 0.0, 0.12, 0.24):
+            th = 0.13 if abs(tx) > 0.18 else 0.09
+            part((tx, -0.40, 0.55), (0.075, th, 0.075), fang_white)
+
+        # Hinged lower jawbone (drops open when casting Archmage's Entropic Decay!)
+        part((0.0, -0.16, 0.28), (0.66, 0.18, 0.54), bone_mid, par=self.jaw_pivot)
+        for side in (-1, 1):
+            part((side * 0.30, 0.02, 0.08), (0.12, 0.32, 0.18), bone_dk, par=self.jaw_pivot)
+        for tx in (-0.20, -0.07, 0.07, 0.20):
+            part((tx, -0.03, 0.52), (0.07, 0.09, 0.07), fang_white, par=self.jaw_pivot)
+
+        # Orbiting nebulous void-shadow wisps drifting around the floating skull
+        self._wisps: list[tuple[Entity, float, float, float]] = []
+        for i in range(4):
+            ang = i * (math.tau / 4.0)
+            wcol = (132, 46, 214, 185) if i % 2 == 0 else (26, 14, 42, 200)
+            w = Entity(
+                parent=self.skull_pivot,
+                model="cube",
+                scale=(0.18, 0.18, 0.18),
+                rotation=(25, 45, 15),
+                color=color.rgba32(*wcol),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._wisps.append((w, ang, 0.84 + (i % 2) * 0.16, -0.12 + (i % 3) * 0.24))
+
+        # Shadow aura beneath the floating skull
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(1.12, 0.03, 1.12),
+            color=color.rgba32(28, 14, 44, 150),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(
+                parent=ui_root,
+                text=monster.name,
+                origin=(0, -0.5),
+                scale=0.68,
+                color=color.rgb32(216, 168, 255),
+                enabled=False,
+            ),
+            10,
+        )
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        dx_c = m.x - px
+        dz_c = m.z - pz
+        dist2 = dx_c * dx_c + dz_c * dz_c
+        if dist2 > 130.0 * 130.0:
+            _set_enabled(self.root, False)
+            _set_enabled(self.shadow, False)
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            collapse = max(0.05, 1.0 - min(1.0, m.death_timer / 0.55))
+            self.skull_pivot.scale = (collapse, collapse, collapse)
+            self.skull_pivot.y = 1.32 * collapse
+            self.skull_pivot.rotation_y = m.death_timer * 240.0
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        bob = math.sin(time_s * 2.5 + self._phase) * 0.16
+        tilt = math.sin(time_s * 1.8 + self._phase) * 5.0
+        self.skull_pivot.position = (0.0, 1.32 + bob, 0.0)
+        self.skull_pivot.rotation = (math.cos(time_s * 1.4 + self._phase) * 4.0, 0.0, tilt)
+
+        # Articulated jaw drops wide open when casting Entropic Decay or snapping in melee
+        casting = getattr(m, "cast_flash_timer", 0.0) > 0.0
+        jaw_open = 34.0 if casting else (24.0 * math.sin(m.attack_swing_timer * 12.0) if m.attack_swing_timer > 0.0 else 5.0 + 3.5 * math.sin(time_s * 3.0 + self._phase))
+        self.jaw_pivot.rotation_x = max(0.0, jaw_open)
+
+        # Pulsing void-violet eyes (bright flare during cast)
+        eye_p = 1.35 if casting else (0.92 + 0.16 * math.sin(time_s * 5.2 + self._phase))
+        for eye in self._eyes:
+            eye.scale = (0.14 * eye_p, 0.12 * eye_p, 0.06)
+            eye.color = color.rgb32(255, 210, 255) if casting else color.rgb32(216, 102, 255)
+
+        # Swirling shadow wisps orbiting the skull
+        for w, base_ang, rad, wy in self._wisps:
+            ang = base_ang + time_s * 1.35
+            w.position = (math.cos(ang) * rad, wy + math.sin(time_s * 3.1 + base_ang) * 0.10, math.sin(ang) * rad)
+            w.rotation = (time_s * 85.0, time_s * 115.0, time_s * 65.0)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
+
+        if show_ui and dist2 < 32.0 * 32.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 2.38 + bob, m.z))
+            if p2d is not None:
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                ux, uy = p2d
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = (ux, uy)
+                fw = 0.14 * ratio
+                self.hp_fill.scale = (max(0.001, fw), 0.010)
+                self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
+                self.label_text.position = (ux, uy + 0.014)
+            else:
+                _set_enabled(self.hp_bg, False)
+                _set_enabled(self.hp_fill, False)
+                _set_enabled(self.label_text, False)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+    def destroy_all(self) -> None:
+        destroy(self.root)
+        destroy(self.shadow)
+        destroy(self.hp_bg)
+        destroy(self.hp_fill)
+        destroy(self.label_text)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -9502,6 +9822,8 @@ MONSTER_VISUAL_BUILDERS = {
     "drowned_deckhand": DrownedDeckhandVisual,
     "keep_sapper": KeepSapperVisual,
     "banner_shaman": BannerShamanVisual,
+    "petrified_golem": PetrifiedGolemVisual,
+    "dread_skull": DreadSkullVisual,
     "forestman": ForestmanVisual,
     "crownwatch_guard": CrownwatchGuardVisual,
     "penguin": PenguinVisual,

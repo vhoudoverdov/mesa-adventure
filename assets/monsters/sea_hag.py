@@ -14,6 +14,10 @@ class SeaHag(Humanoid):
 
     native_biomes: tuple[str, ...] = ("coast",)
     can_cast_magic: bool = True
+    has_melee_fallback_weapon: bool = True
+    melee_fallback_range: float = 2.35
+    melee_fallback_damage: int = 3
+    melee_fallback_cooldown: float = 1.35
 
     def __init__(
         self,
@@ -99,7 +103,7 @@ class SeaHag(Humanoid):
         self.debuff_slot.tick(dt)
         if self.cast_anim_timer > 0.0:
             self.cast_anim_timer = max(0.0, self.cast_anim_timer - dt)
-        if not self.alive:
+        if not self.alive or self.should_engage_melee_fallback():
             return super().update_ai(dt, px, pz, world, player_alive=player_alive)
 
         dx = px - self.x

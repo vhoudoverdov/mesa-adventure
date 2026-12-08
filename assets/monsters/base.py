@@ -21,6 +21,10 @@ class Monster(ABC):
     floats: bool = False
     WATER_WADE_SPEED_MULTIPLIER: float = 0.65
     can_cast_magic: bool = False
+    has_melee_fallback_weapon: bool = False
+    melee_fallback_range: float = 2.25
+    melee_fallback_damage: int = 2
+    melee_fallback_cooldown: float = 1.35
     never_engages: bool = False
     native_biomes: tuple[str, ...] = ()
     # Generalized combat-flee criteria (opt-in per monster species or via overriding `should_flee_combat`):
@@ -66,6 +70,8 @@ class Monster(ABC):
         self.is_fleeing_combat: bool = False
         self._flee_from_x: float = 0.0
         self._flee_from_z: float = 0.0
+        self._wall_pin_timer: float = 0.0
+        self._flee_lock_dir: tuple[float, float] | None = None
         self.death_timer: float = 0.0
         self.removed: bool = False
         self._pending_projectiles: list[MagicProjectile] = []
@@ -417,6 +423,98 @@ class Monster(ABC):
         self._flee_from_x = float(from_x)
         self._flee_from_z = float(from_z)
 
+    def is_magic_exhausted(self) -> bool:
+        """True if this caster has one or more `SpellSlot`s and every one of them is depleted (0 uses left)."""
+        found_slot = False
+        for val in self.__dict__.values():
+            if hasattr(val, "is_depleted") and hasattr(val, "uses_remaining"):
+                found_slot = True
+                if not val.is_depleted:
+                    return False
+        return found_slot
+
+    def should_engage_melee_fallback(self) -> bool:
+        """True if a weapon-bearing caster (staff/wand/etc.) has exhausted its spells and should switch to melee."""
+        return bool(self.has_melee_fallback_weapon and self.is_magic_exhausted())
+
+    def step_flee_with_corner_guard(
+        self,
+        dt: float,
+        wish_x: float,
+        wish_z: float,
+        speed: float,
+        world,
+    ) -> tuple[bool, float, float, float, float]:
+        """Advance a fleeing/running step while cheaply detecting wall/corner pinning.
+
+        Returns `(halt_run, new_x, new_z, used_dir_x, used_dir_z)`.
+        If pinned against a wall or corner, randomly chooses (50/50) between:
+          1. Halting the run/flee so the cornered monster stands its ground instead of stuttering.
+          2. Committing to a single unobstructed tangent escape direction (locked, never oscillating).
+        """
+        if self._flee_lock_dir is not None:
+            dir_x, dir_z = self._flee_lock_dir
+        else:
+            dir_x, dir_z = wish_x, wish_z
+        step_d = max(1e-4, speed * dt)
+        nx = self.x + dir_x * step_d
+        nz = self.z + dir_z * step_d
+        rx, rz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+        actual_d = math.hypot(rx - self.x, rz - self.z)
+
+        if actual_d >= step_d * 0.35:
+            self._wall_pin_timer = max(0.0, self._wall_pin_timer - dt * 2.0)
+            return False, rx, rz, dir_x, dir_z
+
+        # Blocked/pinned against a wall or corner
+        self._wall_pin_timer += dt
+        if self._wall_pin_timer < 0.12:
+            return False, rx, rz, dir_x, dir_z
+
+        self._wall_pin_timer = 0.0
+        # 50% chance to halt the run immediately (backed into a wall/corner);
+        # 50% chance to pick one clear escape direction and commit to it without oscillating.
+        if self._rng.random() < 0.50:
+            self._flee_lock_dir = None
+            return True, self.x, self.z, dir_x, dir_z
+
+        # Probe unobstructed wall-slide tangents (left, right, and slight forward-tangents)
+        probe_d = max(0.75, speed * 0.35)
+        cands = (
+            (-wish_z, wish_x),
+            (wish_z, -wish_x),
+            (-wish_z * 0.8 + wish_x * 0.6, wish_x * 0.8 + wish_z * 0.6),
+            (wish_z * 0.8 + wish_x * 0.6, -wish_x * 0.8 + wish_z * 0.6),
+        )
+        best_dir: tuple[float, float] | None = None
+        best_clear = 0.0
+        for cx, cz in cands:
+            clen = max(1e-4, math.hypot(cx, cz))
+            ux, uz = cx / clen, cz / clen
+            px_t, pz_t = world.resolve_collisions(
+                self.x + ux * probe_d,
+                self.z + uz * probe_d,
+                player_radius=self.collision_radius,
+            )
+            clear = math.hypot(px_t - self.x, pz_t - self.z)
+            if clear > best_clear:
+                best_clear = clear
+                best_dir = (ux, uz)
+
+        if best_dir is not None and best_clear >= probe_d * 0.45:
+            self._flee_lock_dir = best_dir
+            bx, bz = best_dir
+            tx, tz = world.resolve_collisions(
+                self.x + bx * step_d,
+                self.z + bz * step_d,
+                player_radius=self.collision_radius,
+            )
+            return False, tx, tz, bx, bz
+
+        # Deeply cornered with no open escape tangent -> halt cleanly
+        self._flee_lock_dir = None
+        return True, self.x, self.z, dir_x, dir_z
+
     def water_speed_multiplier(self, world, x: float, z: float) -> float:
         """Return 0.65 when wading in water (matching player physics); 1.0 for floating or aquatic monsters."""
         if self.floats or self.aquatic:
@@ -485,19 +583,36 @@ class Monster(ABC):
                 fx, fz, fdist = 1.0, 0.0, 1.0
             wish_x = fx / fdist
             wish_z = fz / fdist
-            target_speed = self.move_speed * self.flee_speed_multiplier
-            self.facing_deg = math.degrees(math.atan2(wish_x, wish_z))
+            flee_spd = self.move_speed * self.flee_speed_multiplier * self.water_speed_multiplier(world, self.x, self.z)
+            halt, rx, rz, ux, uz = self.step_flee_with_corner_guard(dt, wish_x, wish_z, flee_spd, world)
+            if halt:
+                self.flee_timer = 0.0
+                self.is_fleeing_combat = False
+                self._flee_lock_dir = None
+                self.vx = self.vz = 0.0
+                if not self.never_engages and player_alive and dist_p <= self.leash_range:
+                    self.engaged = True
+            else:
+                wish_x, wish_z = ux, uz
+                target_speed = self.move_speed * self.flee_speed_multiplier
+                self.facing_deg = math.degrees(math.atan2(wish_x, wish_z))
         elif self.engaged and player_alive:
+            self._flee_lock_dir = None
+            self._wall_pin_timer = 0.0
+            use_melee_fb = self.should_engage_melee_fallback()
+            eff_range = self.melee_fallback_range if use_melee_fb else self.attack_range
+            eff_cd = self.melee_fallback_cooldown if use_melee_fb else self.attack_cooldown
+            eff_dmg = self.melee_fallback_damage if use_melee_fb else self.attack_damage
             if dist_p > 1e-4:
                 self.facing_deg = math.degrees(math.atan2(dx_p, dz_p))
-            if dist_p > self.attack_range * 0.86:
+            if dist_p > eff_range * 0.86:
                 wish_x = dx_p / max(1e-4, dist_p)
                 wish_z = dz_p / max(1e-4, dist_p)
                 target_speed = self.move_speed * (self.haste_speed_multiplier if self.is_hasted else 1.0)
-            if dist_p <= self.attack_range and self.attack_cooldown_timer <= 0.0:
-                self.attack_cooldown_timer = self.attack_cooldown
+            if dist_p <= eff_range and self.attack_cooldown_timer <= 0.0:
+                self.attack_cooldown_timer = eff_cd
                 self.attack_swing_timer = 0.30
-                damage_to_player = self.attack_damage + (self.enrage_damage_bonus if self.is_enraged else 0) + (self.bless_damage_bonus if self.is_blessed else 0)
+                damage_to_player = eff_dmg + (self.enrage_damage_bonus if self.is_enraged else 0) + (self.bless_damage_bonus if self.is_blessed else 0)
         else:
             wdx = self._wander_x - self.x
             wdz = self._wander_z - self.z
