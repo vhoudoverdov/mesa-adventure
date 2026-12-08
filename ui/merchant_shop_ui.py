@@ -1089,6 +1089,10 @@ class MerchantShopUI:
 
         rar = parse_item_rarity(getattr(show_item, "rarity", "common"))
         lines: list[str] = [f"{k}: {v}" for k, v in show_item.stats.items()]
+        for afx in getattr(show_item, "affixes", ()) or ():
+            lbl = afx.get("label") if isinstance(afx, dict) else None
+            if lbl:
+                lines.append(f"+ {lbl}")
         lines.append(f"Price: {format_copper(show_item.value_copper)}")
         if show_item.description:
             lines.append("")

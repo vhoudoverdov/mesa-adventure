@@ -9,6 +9,7 @@ from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import Monster
 from assets.weapons import InventoryStaffWeapon, ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
+from core.stats import CharacterStats
 from core.emergence import (
     DEFAULT_MONSTER_REACTION_RULES,
     MonsterReactionRule,
@@ -98,6 +99,7 @@ class CombatController:
         self.reaction_rules: tuple[MonsterReactionRule, ...] = reaction_rules
         self.max_hp: int = max_hp
         self.hp: int = max_hp
+        self.player_stats: CharacterStats = CharacterStats()
 
         self.swing_timer: float = 0.0
         self.cooldown_timer: float = 0.0
@@ -172,6 +174,95 @@ class CombatController:
                     currency.add(c.amount_copper)
         self.coin_drops.clear()
         self.item_drops.clear()
+
+    def apply_character_stats(self, stats: CharacterStats) -> None:
+        """Apply live 4-stat snapshot (Strength, Dexterity, Magic, Vitality) to combat & Max HP."""
+        old_max = self.max_hp
+        self.player_stats = stats
+        new_max = stats.max_hp
+        if new_max != old_max:
+            was_full = self.hp >= old_max
+            self.max_hp = new_max
+            if was_full and new_max > old_max:
+                self.hp = new_max
+            else:
+                self.hp = min(self.hp, new_max)
+
+    def spawn_monster_item_drop(
+        self,
+        monster: Monster,
+        *,
+        rng: random.Random | None = None,
+        force_drop: bool = False,
+    ) -> list[WorldItemDrop]:
+        """Sporadically drop a rolled item onto the floor when a monster is defeated.
+
+        Higher rarities are increasingly sporadic; elites and apex guardians have higher drop odds.
+        """
+        sp_id = str(getattr(monster, "species_id", "") or "")
+        fam = str(getattr(monster, "family", "") or "")
+        if sp_id == "loot_chest" or fam == "critter":
+            return []
+
+        from assets.items import ITEM_CATALOG, ItemRarity, make_inventory_item
+
+        r = rng or random
+        apex_ids = {"arch_tesseract", "yeti"}
+        elite_ids = {"ogre", "ogre_mage", "tesseract", "chapel_guardian", "overseer", "cosmic_tear", "hierophant", "mummy"}
+
+        if sp_id in apex_ids:
+            chance = 1.0
+            rarity_weights = ((ItemRarity.COMMON, 10.0), (ItemRarity.MAGIC, 55.0), (ItemRarity.RENOWNED, 35.0))
+        elif sp_id in elite_ids:
+            chance = 0.22
+            rarity_weights = ((ItemRarity.COMMON, 58.0), (ItemRarity.MAGIC, 34.0), (ItemRarity.RENOWNED, 8.0))
+        else:
+            chance = 0.10
+            rarity_weights = ((ItemRarity.COMMON, 72.0), (ItemRarity.MAGIC, 25.0), (ItemRarity.RENOWNED, 3.0))
+
+        if not force_drop and r.random() >= chance:
+            return []
+
+        # Pick target rarity tier by weight
+        tot_w = sum(w for _, w in rarity_weights)
+        pick_w = r.uniform(0.0, tot_w)
+        chosen_rarity = ItemRarity.COMMON
+        acc = 0.0
+        for rar, w in rarity_weights:
+            acc += w
+            if pick_w <= acc:
+                chosen_rarity = rar
+                break
+
+        excluded_ids = {"fragment_of_a_dead_star", "pickaxe", "fishing_rod"}
+        pool = [
+            it.id
+            for it in ITEM_CATALOG.values()
+            if it.rarity == chosen_rarity and it.id not in excluded_ids
+        ]
+        if not pool:
+            pool = [it.id for it in ITEM_CATALOG.values() if it.id not in excluded_ids]
+        if not pool:
+            return []
+
+        item_id = r.choice(pool)
+        inv_item = make_inventory_item(item_id, rng=r)
+        ang = r.uniform(0.0, 2.0 * math.pi)
+        spd = r.uniform(1.4, 2.5)
+        self._item_drop_seq += 1
+        drop = WorldItemDrop(
+            drop_id=f"itemdrop_{self._item_drop_seq}",
+            item=inv_item,
+            x=monster.x,
+            y=monster.y + 0.55,
+            z=monster.z,
+            vx=math.cos(ang) * spd,
+            vy=r.uniform(4.0, 5.8),
+            vz=math.sin(ang) * spd,
+            spin_speed=r.uniform(95.0, 200.0),
+        )
+        self.item_drops.append(drop)
+        return [drop]
 
     def spawn_tomb_chest_items(
         self,
@@ -305,7 +396,7 @@ class CombatController:
         self.room_entry_grace_timer = 0.0
 
         self.swing_timer = self.weapon.swing_duration
-        self.cooldown_timer = self.weapon.cooldown
+        self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
         events: list[CombatEvent] = []
 
         # Magic staff active spell cast: consumes 1 charge and launches a player-owned spell projectile.
@@ -349,7 +440,8 @@ class CombatController:
                     dir_x, dir_y, dir_z = ddx / dlen, ddy / dlen, ddz / dlen
 
                 spd = float(getattr(spell, "projectile_speed", 11.0))
-                dmg = spell.roll_damage(rng=rng) if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
+                base_dmg = spell.roll_damage(rng=rng) if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
+                dmg = max(1, base_dmg + self.player_stats.spell_damage_bonus)
                 dmg_type = str(getattr(spell, "damage_type", "magic"))
                 self._proj_seq += 1
                 self.projectiles.append(
@@ -434,8 +526,9 @@ class CombatController:
                         )
                     )
                     continue
-                dmg = self.weapon.roll_damage(rng=rng)
-                actual, killed = m.take_damage(dmg, px, pz, knockback=self.weapon.knockback)
+                dmg = max(1, self.weapon.roll_damage(rng=rng) + self.player_stats.melee_damage_bonus)
+                kb = self.weapon.knockback * self.player_stats.knockback_multiplier
+                actual, killed = m.take_damage(dmg, px, pz, knockback=kb)
                 if killed:
                     is_chest = m.species_id == "loot_chest"
                     chest_drops = []
@@ -444,6 +537,7 @@ class CombatController:
                         dropped_c = roll_monster_currency_drop(m, rng=rng)
                         if dropped_c > 0:
                             self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
+                        self.spawn_monster_item_drop(m, rng=rng)
                     else:
                         chest_drops = self.spawn_tomb_chest_items(m.x, m.y, m.z, rng=rng)
                     if is_chest:
@@ -532,6 +626,12 @@ class CombatController:
     ) -> None:
         if dmg_in <= 0 or self.hurt_grace_timer > 0.0:
             return
+        dt_l = (damage_type or "physical").lower().strip()
+        if dt_l in ("", "physical", "slashing", "piercing", "bludgeoning"):
+            if self.player_stats.glancing_dodge_chance > 0.0 and random.random() < self.player_stats.glancing_dodge_chance:
+                dmg_in = max(1, dmg_in - 1)
+        elif self.player_stats.magic_resist_flat > 0:
+            dmg_in = max(1, dmg_in - self.player_stats.magic_resist_flat)
         ward_name = ""
         if player_effects is not None and hasattr(player_effects, "mitigate_damage"):
             dmg_in, ward_name = player_effects.mitigate_damage(dmg_in, damage_type)
@@ -901,6 +1001,7 @@ class CombatController:
                             dropped_c = roll_monster_currency_drop(hit_monster)
                             if dropped_c > 0:
                                 self._spawn_coin_burst(hit_monster.x, hit_monster.y, hit_monster.z, dropped_c)
+                            self.spawn_monster_item_drop(hit_monster)
                         else:
                             self.spawn_tomb_chest_items(hit_monster.x, hit_monster.y, hit_monster.z)
                         msg_k = (
@@ -1167,6 +1268,7 @@ class CombatController:
 
         if not any_engaged and self.hp < self.max_hp:
             regen_interval = self.CAMPFIRE_REGEN_INTERVAL_S if resting_near_campfire else self.DEFAULT_REGEN_INTERVAL_S
+            regen_interval = max(0.8, regen_interval / max(0.5, self.player_stats.regen_speed_multiplier))
             self.out_of_combat_timer += dt
             if self.out_of_combat_timer >= regen_interval:
                 self.out_of_combat_timer = 0.0

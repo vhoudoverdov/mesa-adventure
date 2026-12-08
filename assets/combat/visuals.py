@@ -723,6 +723,10 @@ class _GroundItemCalloutOverlay:
         lines: list[str] = []
         for k, v in (getattr(item, "stats", None) or {}).items():
             lines.append(f"{k}: {v}")
+        for afx in getattr(item, "affixes", ()) or ():
+            lbl = afx.get("label") if isinstance(afx, dict) else None
+            if lbl:
+                lines.append(f"+ {lbl}")
         if getattr(item, "value_copper", 0) > 0:
             lines.append(f"Value: {format_copper(item.value_copper)}")
         desc = getattr(item, "description", "") or ""

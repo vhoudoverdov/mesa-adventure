@@ -198,6 +198,7 @@ class InventoryUI:
         on_changed: Callable[[], None] | None = None,
         on_equip: Callable[[int, str], None] | None = None,
         on_consume: Callable[[int], None] | None = None,
+        on_use_charge: Callable[[int], None] | None = None,
         on_drop_outside: Callable[[int, tuple[float, float]], bool] | None = None,
         on_double_click_override: Callable[[int], bool] | None = None,
     ) -> None:
@@ -206,6 +207,7 @@ class InventoryUI:
         self._on_changed = on_changed
         self._on_equip = on_equip
         self._on_consume = on_consume
+        self._on_use_charge = on_use_charge
         self._on_drop_outside = on_drop_outside
         self._on_double_click_override = on_double_click_override
         self.is_open: bool = False
@@ -348,13 +350,13 @@ class InventoryUI:
             self._slot_equip_badges.append(eq_badge)
 
         # Item Inspector footer box
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, -0.252), scale=(self._PANEL_W - 0.044, 0.096), color=color.rgba32(12, 14, 22, 236)), 51)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, -0.236), scale=(self._PANEL_W - 0.044, 0.072), color=color.rgba32(12, 14, 22, 236)), 51)
         self._info_title = _ui_layer(
             Text(
                 parent=self.root,
                 text="",
-                position=(-self._PANEL_W * 0.5 + 0.036, -0.218),
-                scale=0.68,
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.212),
+                scale=0.64,
                 color=color.rgb32(255, 224, 128),
                 use_tags=False,
             ),
@@ -363,14 +365,37 @@ class InventoryUI:
         self._info_desc = _ui_layer(
             Text(
                 parent=self.root,
-                text="Click or drag an item to move it between slots.",
-                position=(-self._PANEL_W * 0.5 + 0.036, -0.248),
-                scale=0.56,
+                text="Click/drag to move  |  Double-click equip  |  Right-click charges",
+                position=(-self._PANEL_W * 0.5 + 0.036, -0.240),
+                scale=0.52,
                 color=color.rgb32(186, 198, 218),
                 use_tags=False,
             ),
             56,
         )
+
+        # Compact 4-Stat Character Bar (STR / DEX / MAG / VIT)
+        stat_y = -0.292
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, stat_y), scale=(self._PANEL_W - 0.044, 0.036), color=color.rgba32(16, 20, 32, 242)), 51)
+        self._stat_texts: dict[str, Text] = {}
+        for skey, sx_s, slbl in (
+            ("strength",  -0.195, "STR 10"),
+            ("dexterity", -0.065, "DEX 10"),
+            ("magic",      0.065, "MAG 10"),
+            ("vitality",   0.195, "VIT 10"),
+        ):
+            self._stat_texts[skey] = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text=slbl,
+                    origin=(0.0, 0.0),
+                    position=(sx_s, stat_y),
+                    scale=0.58,
+                    color=color.rgb32(214, 224, 240),
+                    use_tags=False,
+                ),
+                56,
+            )
 
         # Currency Pouch Bar (Platinum / Gold / Silver / Copper — takes 0 inventory slots!)
         bar_y = -0.334
@@ -512,6 +537,23 @@ class InventoryUI:
         self._currency_texts["silver"].text = f"{self.currency.silver}s"
         self._currency_texts["copper"].text = f"{self.currency.copper}c"
 
+    def refresh_stats(self, char_stats) -> None:
+        """Update the 4-stat readout bar (green if boosted, coral if debuffed, silver if baseline)."""
+        from core.stats import BASE_STAT_VALUE, STAT_SHORT
+
+        vals = char_stats.as_dict()
+        for skey, txt in self._stat_texts.items():
+            v = int(vals.get(skey, BASE_STAT_VALUE))
+            new_s = f"{STAT_SHORT[skey]} {v}"
+            if txt.text != new_s:
+                txt.text = new_s
+            if v > BASE_STAT_VALUE:
+                txt.color = color.rgb32(124, 242, 166)
+            elif v < BASE_STAT_VALUE:
+                txt.color = color.rgb32(255, 132, 122)
+            else:
+                txt.color = color.rgb32(214, 224, 240)
+
     def _update_hover_tooltip(self, dt: float = 0.0, cursor_pos: tuple[float, float] | None = None) -> None:
         """Show an ephemeral RPG tooltip pane ~1s after hovering an occupied slot."""
         show_item: InventoryItem | None = None
@@ -544,6 +586,10 @@ class InventoryUI:
         lines: list[str] = []
         for k, v in show_item.stats.items():
             lines.append(f"{k}: {v}")
+        for afx in getattr(show_item, "affixes", ()) or ():
+            lbl = afx.get("label") if isinstance(afx, dict) else None
+            if lbl:
+                lines.append(f"+ {lbl}")
         if show_item.quantity > 1:
             lines.append(f"Quantity: {show_item.quantity}")
         if getattr(show_item, "value_copper", 0) > 0:
@@ -641,6 +687,16 @@ class InventoryUI:
             self._drag_started = False
             self._clear_ghost()
             self._refresh_highlights()
+            return
+        if not self.is_open or not self.panel_locked:
+            return
+        hov = self._slot_at_cursor()
+        if hov is None:
+            return
+        item = self.inventory.get_slot(hov)
+        if item is not None and getattr(item, "has_usable_spell_charges", False):
+            if self._on_use_charge is not None:
+                self._on_use_charge(hov)
 
     def _perform_move(self, src: int, dst: int) -> None:
         if self.inventory.move_or_swap(src, dst):

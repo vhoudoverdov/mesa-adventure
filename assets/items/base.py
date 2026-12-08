@@ -138,10 +138,11 @@ class Item(ABC):
         return f"Item > {self.category_label} > {self.subtype_label}"
 
     def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
-        """Create an `InventoryItem` slot instance representing this `Item`."""
+        """Create an `InventoryItem` slot instance representing this `Item` (rolling tattooed affixes for Magic+)."""
+        from assets.items.rolls import apply_tattooed_affixes
         from core.inventory import InventoryItem
 
-        return InventoryItem(
+        inv_item = InventoryItem(
             item_id=self.id,
             name=self.name,
             category=self.category,
@@ -154,6 +155,9 @@ class Item(ABC):
             stackable=self.stackable,
             stats=dict(self.stats),
         )
+        if self.rarity >= ItemRarity.MAGIC:
+            apply_tattooed_affixes(inv_item, self.rarity, rng=rng)
+        return inv_item
 
 
 # ---------------------------------------------------------------------------
