@@ -935,22 +935,30 @@ class MesaUrsinaApp:
             self.inventory_ui.refresh_stats(self.player_stats)
 
     def _on_inventory_use_charge(self, slot_idx: int) -> None:
-        """Invoke 1 spell charge on a right-clicked non-weapon item (armor or trinket)."""
+        """Invoke 1 spell charge on a right-clicked charged item (non-weapon armor/trinket, or beneficial-spell staff)."""
         from assets.magic import SPELL_CATALOG
 
         item = self.profile.inventory.get_slot(slot_idx)
-        if item is None or not getattr(item, "has_usable_spell_charges", False):
+        if item is None:
+            return
+        sp_id = str(getattr(item, "spell_id", "") or "")
+        if not sp_id or getattr(item, "max_charges", 0) <= 0:
+            return
+        spell = SPELL_CATALOG.get(sp_id)
+        if spell is None:
+            self.set_toast(f"Unknown spell on {item.name}.", 2.4)
+            return
+        is_weapon = (getattr(item, "category", "") or "").strip().lower() == "weapon"
+        eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
+        if is_weapon and eff_type not in ("healing", "buff", "regen"):
+            self.set_toast(f"Equip {item.name} and Attack [J / Left-Click] to cast {spell.name}!", 3.0)
             return
         if item.charges <= 0:
             self.set_toast(f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.", 3.0)
             return
-        spell = SPELL_CATALOG.get(item.spell_id)
-        if spell is None:
-            self.set_toast(f"Unknown spell on {item.name}.", 2.4)
-            return
         if not item.consume_charge():
             return
-        if spell.effect_type == "healing":
+        if eff_type == "healing":
             heal_amt = spell.roll_healing() if hasattr(spell, "roll_healing") else max(1, int(getattr(spell, "healing_max", 6)))
             before = self.combat.hp
             self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
@@ -959,6 +967,14 @@ class MesaUrsinaApp:
         else:
             self.player_effects.apply_spell(spell, caster_name=item.name)
             self._sync_character_stats()
+            self.player_aura_vis.update(
+                self.player_effects,
+                self.player.x,
+                self.player.y,
+                self.player.z,
+                self.elapsed,
+                visible=(not self.catch_book.is_open and not self.full_map.is_open),
+            )
             msg = f"Invoked {spell.name} from {item.name} ({item.charges}/{item.max_charges} left)!"
         self.inventory_ui.refresh()
         self.persist()
@@ -1545,11 +1561,13 @@ class MesaUrsinaApp:
             self.player.facing_deg,
             self.active_monsters,
             biome_id=cur_biome,
+            player_effects=self.player_effects,
         )
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind == "cast" and ev.message:
+            if ev.kind in ("cast", "nova") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(138, 224, 255))
+                self._sync_character_stats()
                 if self.inventory_ui.is_open:
                     self.inventory_ui.refresh()
             elif ev.kind == "hit" and ev.message:

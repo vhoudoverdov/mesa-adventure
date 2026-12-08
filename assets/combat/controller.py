@@ -385,6 +385,7 @@ class CombatController:
         monsters: list[Monster],
         rng: random.Random | None = None,
         biome_id: str | None = None,
+        player_effects=None,
     ) -> list[CombatEvent]:
         """Swing the equipped weapon and resolve damage against all contacted alive monsters."""
         if self.is_ko or self.cooldown_timer > 0.0:
@@ -399,12 +400,44 @@ class CombatController:
         self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
         events: list[CombatEvent] = []
 
-        # Magic staff active spell cast: consumes 1 charge and launches a player-owned spell projectile.
+        # Magic staff active spell cast: consumes 1 charge and dispatches the spell's true behavior
+        # (self-buff/heal, Adept's Void ground pool, Archmage's Nova radial wave, Adept's Bolt sky-strike, or projectile).
         # When out of charges (or for non-magic staves), falls through cleanly to physical melee swing!
         if isinstance(self.weapon, InventoryStaffWeapon) and self.weapon.can_cast_spell:
             spell = self.weapon.get_active_spell()
             if spell is not None and self.weapon.consume_spell_charge():
                 self.out_of_combat_timer = 0.0
+                rem = self.weapon.current_charges
+                max_c = self.weapon.max_charges
+                depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
+                eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
+
+                # 1. Beneficial self-cast spells (healing, buff, ward, regen) apply directly to the player!
+                if eff_type in ("healing", "buff", "regen"):
+                    if eff_type == "healing":
+                        heal_amt = spell.roll_healing(rng=rng) if hasattr(spell, "roll_healing") else max(1, int(getattr(spell, "healing_max", 6)))
+                        before = self.hp
+                        self.hp = min(self.max_hp, self.hp + heal_amt)
+                        gained = self.hp - before
+                        msg = f"Cast {spell.name} (+{gained} HP) [{rem}/{max_c} charges]{depleted_note}"
+                    else:
+                        if player_effects is not None:
+                            player_effects.apply_spell(spell, caster_name=self.weapon.name)
+                        msg = f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}"
+                    events.append(
+                        CombatEvent(
+                            kind="cast",
+                            damage=0,
+                            damage_type=str(getattr(spell, "damage_type", "magic")),
+                            x=px,
+                            y=py + 1.25,
+                            z=pz,
+                            target_name=spell.name,
+                            message=msg,
+                        )
+                    )
+                    return events
+
                 yaw_rad = math.radians(facing_deg)
                 dir_x = math.sin(yaw_rad)
                 dir_z = math.cos(yaw_rad)
@@ -426,11 +459,152 @@ class CombatController:
                     if mdist < 0.4 or mdist > max_rng:
                         continue
                     dot = (mdx / mdist) * dir_x + (mdz / mdist) * dir_z
-                    if dot >= 0.88:  # ~28 deg cone
+                    if dot >= 0.84:  # ~33 deg cone
                         score = mdist * (1.25 - dot)
                         if score < best_score:
                             best_score = score
                             best_m = m
+
+                base_dmg = spell.roll_damage(rng=rng) if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
+                dmg = max(1, base_dmg + self.player_stats.spell_damage_bonus)
+                dmg_type = str(getattr(spell, "damage_type", "magic"))
+
+                # 2. Adept's Void: spawns a real dark swirling void pool under the target (damages monsters, never player!)
+                if spell.id == "adept_void":
+                    vx_t = best_m.x if best_m is not None else (px + dir_x * 4.5)
+                    vy_t = best_m.y if best_m is not None else py
+                    vz_t = best_m.z if best_m is not None else (pz + dir_z * 4.5)
+                    self._proj_seq += 1
+                    self.hazards.append(
+                        GroundHazard(
+                            hazard_id=f"pvoid_{self._proj_seq}",
+                            spell_id=spell.id,
+                            owner_id="player",
+                            owner_name=self.weapon.name,
+                            x=vx_t,
+                            y=vy_t,
+                            z=vz_t,
+                            radius=float(getattr(spell, "hazard_radius", 2.6) or 2.6),
+                            damage=max(1, dmg),
+                            damage_type="shadow",
+                            tick_interval=float(getattr(spell, "hazard_tick_interval", 0.9) or 0.9),
+                            max_age=float(getattr(spell, "hazard_duration", 7.0) or 7.0),
+                            from_player=True,
+                            color_rgb=tuple(getattr(spell, "color_rgb", (14, 10, 22))),
+                            core_rgb=tuple(getattr(spell, "core_rgb", (106, 54, 178))),
+                        )
+                    )
+                    events.append(
+                        CombatEvent(
+                            kind="cast",
+                            damage=dmg,
+                            damage_type="shadow",
+                            x=vx_t,
+                            y=vy_t + 0.5,
+                            z=vz_t,
+                            target_name=spell.name,
+                            message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+                        )
+                    )
+                    return events
+
+                # 3. Archmage's Nova: expanding radial cosmic shockwave hitting all nearby monsters!
+                if spell.id == "archmage_nova":
+                    nova_r = max(5.5, min(9.5, float(getattr(spell, "cast_range", 7.5))))
+                    events.append(
+                        CombatEvent(
+                            kind="nova",
+                            damage=dmg,
+                            damage_type=dmg_type,
+                            x=px,
+                            y=py + 0.6,
+                            z=pz,
+                            target_name=spell.name,
+                            message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+                        )
+                    )
+                    for m in monsters:
+                        if not m.alive or m.removed:
+                            continue
+                        if math.hypot(m.x - px, m.z - pz) <= nova_r + float(getattr(m, "collision_radius", 0.45)):
+                            actual, killed = m.take_damage(dmg, px, pz, knockback=3.2)
+                            if killed:
+                                is_chest = m.species_id == "loot_chest"
+                                if not is_chest:
+                                    self.total_defeated += 1
+                                    dropped_c = roll_monster_currency_drop(m, rng=rng)
+                                    if dropped_c > 0:
+                                        self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
+                                    self.spawn_monster_item_drop(m, rng=rng)
+                                else:
+                                    self.spawn_tomb_chest_items(m.x, m.y, m.z, rng=rng)
+                                events.append(
+                                    CombatEvent(
+                                        kind="kill",
+                                        damage=actual,
+                                        damage_type=dmg_type,
+                                        x=m.x,
+                                        y=m.y + 1.5,
+                                        z=m.z,
+                                        target_name=m.name,
+                                        message=f"Defeated {m.name} with {spell.name} (-{actual} dmg)!",
+                                    )
+                                )
+                            else:
+                                events.append(
+                                    CombatEvent(
+                                        kind="hit",
+                                        damage=actual,
+                                        damage_type=dmg_type,
+                                        x=m.x,
+                                        y=m.y + 1.5,
+                                        z=m.z,
+                                        target_name=m.name,
+                                        message=f"{spell.name} blasted {m.name} for {actual} dmg ({m.hp}/{m.max_hp} HP)",
+                                    )
+                                )
+                    return events
+
+                # 4. Adept's Bolt: sky-strike yellow lightning bolt plunging straight down onto the target!
+                if spell.id == "adept_bolt":
+                    tx_b = best_m.x if best_m is not None else (px + dir_x * 6.0)
+                    ty_b = best_m.y if best_m is not None else py
+                    tz_b = best_m.z if best_m is not None else (pz + dir_z * 6.0)
+                    self._proj_seq += 1
+                    self.projectiles.append(
+                        MagicProjectile(
+                            projectile_id=f"pbolt_{self._proj_seq}",
+                            spell_id=spell.id,
+                            owner_id="player",
+                            owner_name=self.weapon.name,
+                            x=tx_b,
+                            y=ty_b + 5.2,
+                            z=tz_b,
+                            vx=0.0,
+                            vy=-22.0,
+                            vz=0.0,
+                            damage=dmg,
+                            damage_type=dmg_type,
+                            radius=0.85,
+                            max_age=0.65,
+                            from_player=True,
+                        )
+                    )
+                    events.append(
+                        CombatEvent(
+                            kind="cast",
+                            damage=dmg,
+                            damage_type=dmg_type,
+                            x=tx_b,
+                            y=ty_b + 1.5,
+                            z=tz_b,
+                            target_name=spell.name,
+                            message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+                        )
+                    )
+                    return events
+
+                # 5. Standard projectile spells (Magic Bolt, Tidal Bolt, Chain Lightning, Slow, etc.)
                 if best_m is not None:
                     tx = best_m.x
                     ty = best_m.y + 1.05
@@ -439,10 +613,7 @@ class CombatController:
                     dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
                     dir_x, dir_y, dir_z = ddx / dlen, ddy / dlen, ddz / dlen
 
-                spd = float(getattr(spell, "projectile_speed", 11.0))
-                base_dmg = spell.roll_damage(rng=rng) if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
-                dmg = max(1, base_dmg + self.player_stats.spell_damage_bonus)
-                dmg_type = str(getattr(spell, "damage_type", "magic"))
+                spd = max(9.5, float(getattr(spell, "projectile_speed", 11.0) or 11.0))
                 self._proj_seq += 1
                 self.projectiles.append(
                     MagicProjectile(
@@ -458,14 +629,11 @@ class CombatController:
                         vz=dir_z * spd,
                         damage=dmg,
                         damage_type=dmg_type,
-                        radius=0.34,
+                        radius=0.36,
                         max_age=max(1.4, min(3.2, max_rng / max(1.0, spd) + 0.35)),
                         from_player=True,
                     )
                 )
-                rem = self.weapon.current_charges
-                max_c = self.weapon.max_charges
-                depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
                 events.append(
                     CombatEvent(
                         kind="cast",
@@ -1087,7 +1255,7 @@ class CombatController:
             alive_bolts.append(bolt)
         self.projectiles = alive_bolts
 
-        # Update persistent ground hazards (player-only; enemies are unaffected)
+        # Update persistent ground hazards (enemy-owned hurts player; player-owned hurts monsters!)
         alive_hazards: list[GroundHazard] = []
         for hz in self.hazards:
             if not hz.alive:
@@ -1095,6 +1263,56 @@ class CombatController:
             hz.age += dt
             if hz.age >= hz.max_age:
                 hz.alive = False
+                continue
+            if getattr(hz, "from_player", False):
+                if hz.player_tick_timer > 0.0:
+                    hz.player_tick_timer = max(0.0, hz.player_tick_timer - dt)
+                if hz.player_tick_timer <= 0.0:
+                    hz.player_tick_timer = hz.tick_interval
+                    for m in monsters:
+                        if not m.alive or m.removed:
+                            continue
+                        if (
+                            math.hypot(m.x - hz.x, m.z - hz.z) <= (hz.radius + float(getattr(m, "collision_radius", 0.45)))
+                            and abs(m.y - hz.y) <= 1.8
+                        ):
+                            actual, killed = m.take_damage(hz.damage, hz.x, hz.z, knockback=0.5)
+                            if killed:
+                                is_chest = m.species_id == "loot_chest"
+                                if not is_chest:
+                                    self.total_defeated += 1
+                                    dropped_c = roll_monster_currency_drop(m)
+                                    if dropped_c > 0:
+                                        self._spawn_coin_burst(m.x, m.y, m.z, dropped_c)
+                                    self.spawn_monster_item_drop(m)
+                                else:
+                                    self.spawn_tomb_chest_items(m.x, m.y, m.z)
+                                events.append(
+                                    CombatEvent(
+                                        kind="kill",
+                                        damage=actual,
+                                        damage_type=hz.damage_type,
+                                        x=m.x,
+                                        y=m.y + 1.5,
+                                        z=m.z,
+                                        target_name=m.name,
+                                        message=f"Defeated {m.name} with Adept's Void (-{actual} shadow dmg)!",
+                                    )
+                                )
+                            else:
+                                events.append(
+                                    CombatEvent(
+                                        kind="hit",
+                                        damage=actual,
+                                        damage_type=hz.damage_type,
+                                        x=m.x,
+                                        y=m.y + 1.5,
+                                        z=m.z,
+                                        target_name=m.name,
+                                        message=f"Adept's Void seared {m.name} for {actual} shadow dmg ({m.hp}/{m.max_hp} HP)",
+                                    )
+                                )
+                alive_hazards.append(hz)
                 continue
             in_zone = (
                 math.hypot(px - hz.x, pz - hz.z) <= (hz.radius + 0.25)

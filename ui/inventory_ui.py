@@ -681,22 +681,31 @@ class InventoryUI:
             self._info_desc.text = desc_s
 
     def handle_right_click(self) -> None:
-        if self.selected_slot is not None or self._drag_src is not None:
+        if self._drag_src is not None or self._drag_started:
             self.selected_slot = None
             self._drag_src = None
             self._drag_started = False
             self._clear_ghost()
             self._refresh_highlights()
             return
-        if not self.is_open or not self.panel_locked:
+        if not self.is_open:
             return
         hov = self._slot_at_cursor()
-        if hov is None:
-            return
-        item = self.inventory.get_slot(hov)
-        if item is not None and getattr(item, "has_usable_spell_charges", False):
-            if self._on_use_charge is not None:
-                self._on_use_charge(hov)
+        if hov is not None:
+            item = self.inventory.get_slot(hov)
+            if item is not None and (
+                getattr(item, "has_usable_spell_charges", False)
+                or (getattr(item, "max_charges", 0) > 0 and bool(getattr(item, "spell_id", "")))
+            ):
+                if self.selected_slot is not None:
+                    self.selected_slot = None
+                    self._refresh_highlights()
+                if self._on_use_charge is not None:
+                    self._on_use_charge(hov)
+                return
+        if self.selected_slot is not None:
+            self.selected_slot = None
+            self._refresh_highlights()
 
     def _perform_move(self, src: int, dst: int) -> None:
         if self.inventory.move_or_swap(src, dst):

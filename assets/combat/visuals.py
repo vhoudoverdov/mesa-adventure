@@ -22,8 +22,14 @@ from core.currency import CoinDrop
 
 _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
     "magic_bolt": ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
+    "apprentice_magic_bolt": ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
+    "adept_magic_bolt": ((236, 242, 255), (126, 102, 255), (84, 56, 228)),
     "apprentice_tidal_bolt": ((214, 250, 255), (42, 196, 238), (24, 134, 212)),
     "adept_bolt": ((255, 254, 214), (255, 226, 48), (255, 194, 28)),
+    "adept_void": ((186, 132, 255), (46, 18, 86), (18, 10, 32)),
+    "adept_slow": ((208, 244, 255), (96, 186, 236), (54, 126, 196)),
+    "archmage_chain_lightning": ((248, 254, 255), (112, 226, 255), (244, 226, 98)),
+    "archmage_nova": ((255, 246, 214), (244, 168, 86), (186, 94, 244)),
     "spore_bolt": ((255, 252, 212), (255, 216, 54), (232, 168, 28)),
 }
 
@@ -34,10 +40,19 @@ class _MagicProjectileVisual:
     def __init__(self, proj: MagicProjectile, world_root: Entity) -> None:
         self.spell_id: str = proj.spell_id
         self.last_pos: tuple[float, float, float] = (proj.x, proj.y, proj.z)
-        core_rgb, aura_rgb, tail_rgb = _SPELL_PROJECTILE_PALETTES.get(
-            proj.spell_id,
-            ((255, 224, 255), (198, 66, 255), (148, 46, 232)),
-        )
+        palette = _SPELL_PROJECTILE_PALETTES.get(proj.spell_id)
+        if palette is None:
+            from assets.magic import SPELL_CATALOG
+
+            sp = SPELL_CATALOG.get(proj.spell_id)
+            if sp is not None:
+                c_rgb = tuple(getattr(sp, "core_rgb", (255, 224, 255)))
+                a_rgb = tuple(getattr(sp, "color_rgb", (198, 66, 255)))
+                t_rgb = tuple(max(12, int(c * 0.72)) for c in a_rgb)
+                palette = (c_rgb, a_rgb, t_rgb)
+            else:
+                palette = ((255, 224, 255), (198, 66, 255), (148, 46, 232))
+        core_rgb, aura_rgb, tail_rgb = palette
         self.root = Entity(parent=world_root, position=(proj.x, proj.y, proj.z))
         if proj.spell_id == "adept_bolt":
             # Single vertical yellow sky-strike plunging from above
@@ -858,6 +873,24 @@ class CombatVisualManager:
         self._ground_item_callout = _GroundItemCalloutOverlay(self.ui_root)
         self._popups: list[_DamagePopup] = []
 
+    @staticmethod
+    def _is_staff_weapon_id(weapon_id: str) -> bool:
+        """True if `weapon_id` belongs to any staff/stave/sceptre in `ITEM_CATALOG` (never render a staff as a sword)."""
+        wid = (weapon_id or "").lower().strip()
+        if not wid:
+            return False
+        if "staff" in wid or "stave" in wid or "sceptre" in wid or "scepter" in wid:
+            return True
+        try:
+            from assets.items import get_item
+
+            cat_it = get_item(wid)
+            if cat_it is not None and (getattr(cat_it, "subtype", "") or "").lower() == "staff":
+                return True
+        except Exception:
+            pass
+        return False
+
     def set_equipped_weapon(self, weapon_id: str | None) -> None:
         """Rebuild the 3D weapon geometry held in `self.sword_pivot` to match `weapon_id` (or empty if None)."""
         if weapon_id == self._equipped_weapon_id:
@@ -1008,21 +1041,28 @@ class CombatVisualManager:
             part((0.0, 0.0, -0.28), (0.096, 0.096, 0.10), brass)
             part((0.0, 0.0, 1.40), (0.105, 0.105, 0.12), brass)
             slash_z, slash_len, slash_w = 0.92, 1.24, 0.56
-        elif weapon_id == "cantors_apprentice_stave" or weapon_id.endswith(("_staff", "_stave")) or weapon_id == "sceptre_of_the_thunder_choir":
-            # Arcane stave/sceptre using item-specific shaft, wrap & glowing focus crystal palette
-            from assets.items import get_item
+        elif self._is_staff_weapon_id(weapon_id):
+            # Arcane stave/sceptre pole using item-specific shaft, wrap & glowing focus crystal palette
+            from assets.items import ItemRarity, get_item
 
             cat_st = get_item(weapon_id)
             shaft_c = tuple(getattr(cat_st, "primary_rgb", (84, 54, 34))) if cat_st is not None else (84, 54, 34)
             wrap_c = tuple(getattr(cat_st, "accent_rgb", (36, 62, 128))) if cat_st is not None else (36, 62, 128)
             crys_c = tuple(getattr(cat_st, "crystal_rgb", (96, 214, 255))) if cat_st is not None else (96, 214, 255)
-            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.64), shaft_c)
-            part((0.0, 0.0, 0.06), (0.10, 0.10, 0.34), wrap_c)
-            part((0.0, 0.0, -0.26), (0.10, 0.10, 0.10), gold)
+            is_renowned = cat_st is not None and getattr(cat_st, "rarity", ItemRarity.COMMON) >= ItemRarity.RENOWNED
+            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), shaft_c)
+            part((0.0, 0.0, 0.06), (0.102, 0.102, 0.36), wrap_c)
+            part((0.0, 0.0, -0.28), (0.10, 0.10, 0.10), gold)
             part((0.0, 0.0, 1.38), (0.15, 0.15, 0.14), gold)
             part((-0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
             part((0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
-            part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), crys_c, unlit=True)
+            if is_renowned:
+                # Extra cross-prongs and elevated focus finial for Renowned/Sacred staves
+                part((0.0, -0.09, 1.50), (0.045, 0.045, 0.22), gold)
+                part((0.0, 0.09, 1.50), (0.045, 0.045, 0.22), gold)
+                part((0.0, 0.0, 1.58), (0.18, 0.18, 0.20), crys_c, unlit=True)
+            else:
+                part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), crys_c, unlit=True)
             slash_z, slash_len, slash_w = 0.98, 1.26, 0.58
         elif weapon_id in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
             from assets.items import get_item
