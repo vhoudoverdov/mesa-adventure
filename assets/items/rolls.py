@@ -117,12 +117,41 @@ _CORE_STAT_POOL: tuple[tuple[str, str], ...] = (
 
 # Extra secondary affix pool available to Renowned (3-5) and Sacred (4-7) items so all affixes stay distinct
 _EXTRA_AFFIX_POOL: tuple[tuple[str, str, int, int, str, int], ...] = (
-    ("fire_ward", "Fire Ward", 1, 3, "Increases Fire Ward by {v}", 14),
-    ("water_ward", "Water Ward", 1, 3, "Increases Water Ward by {v}", 14),
-    ("shadow_ward", "Shadow Ward", 1, 3, "Increases Shadow Ward by {v}", 14),
-    ("coin_find", "Coin Find", 5, 15, "Increases Coin Find by {v}%", 6),
-    ("charge_refresh", "Charge Refresh", 6, 18, "Speeds Charge Refresh by {v}%", 7),
+    ("fire_ward", "Fire Ward", 1, 3, "+{v} Fire Ward", 14),
+    ("water_ward", "Water Ward", 1, 3, "+{v} Water Ward", 14),
+    ("shadow_ward", "Shadow Ward", 1, 3, "+{v} Shadow Ward", 14),
+    ("coin_find", "Coin Find", 5, 15, "+{v}% Coin Find", 6),
+    ("charge_refresh", "Charge Refresh", 6, 18, "+{v}% Charge Refresh", 7),
 )
+
+_AFFIX_SHORT_NAMES: dict[str, tuple[str, str]] = {
+    "strength": ("Strength", ""),
+    "dexterity": ("Dexterity", ""),
+    "magic": ("Magic", ""),
+    "vitality": ("Vitality", ""),
+    "max_hp": ("Max HP", ""),
+    "fire_ward": ("Fire Ward", ""),
+    "water_ward": ("Water Ward", ""),
+    "shadow_ward": ("Shadow Ward", ""),
+    "coin_find": ("Coin Find", "%"),
+    "charge_refresh": ("Charge Refresh", "%"),
+}
+
+
+def format_affix_label(afx: dict) -> str:
+    """Render an affix dict as concise `+<val> <Stat>` text (also normalizes older saved verbose labels)."""
+    if not isinstance(afx, dict):
+        return ""
+    stat_k = str(afx.get("stat", "") or "").strip().lower()
+    if stat_k in _AFFIX_SHORT_NAMES and "value" in afx:
+        name, suffix = _AFFIX_SHORT_NAMES[stat_k]
+        val = int(afx["value"])
+        sign = "+" if val >= 0 else ""
+        return f"{sign}{val}{suffix} {name}"
+    lbl = str(afx.get("label", "") or "").strip()
+    if not lbl:
+        return ""
+    return lbl if lbl.startswith(("+", "-")) else f"+ {lbl}"
 
 # Beneficial spells from SPELL_CATALOG that rare non-weapon items (armor/trinkets) can carry as right-click charges
 NON_WEAPON_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
@@ -169,7 +198,7 @@ def roll_rarity_affixes(
         stat_k, stat_lbl = r.choice(_CORE_STAT_POOL)
         lo, hi = 1, 4
         val = r.randint(lo, hi)
-        affixes.append({"stat": stat_k, "value": val, "label": f"Increases {stat_lbl} by {val}"})
+        affixes.append({"stat": stat_k, "value": val, "label": f"+{val} {stat_lbl}"})
         q_terms.append((val - lo) / float(hi - lo))
         extra_c += val * 10
         return affixes, q_terms[0], extra_c, None
@@ -188,7 +217,7 @@ def roll_rarity_affixes(
 
     # Build combined candidate pool (4 core stats + 5 secondary affixes = 9 distinct candidates)
     candidates: list[tuple[str, str, int, int, str, int]] = [
-        (sk, sl, core_lo, core_hi, f"Increases {sl} by {{v}}", 14) for sk, sl in _CORE_STAT_POOL
+        (sk, sl, core_lo, core_hi, f"+{{v}} {sl}", 14) for sk, sl in _CORE_STAT_POOL
     ] + list(_EXTRA_AFFIX_POOL)
     r.shuffle(candidates)
     # Guarantee at least 2 core character stats on Renowned/Sacred items so they always shape the 4-stat build
