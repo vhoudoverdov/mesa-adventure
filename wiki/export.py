@@ -1868,6 +1868,26 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 2.44, 0.0), (0.09, 2.00, 0.096), (176, 188, 206)),
             _diorama_part("cube", (0.0, 3.68, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
         ])
+    elif icon == "simple_wooden_staff":
+        # One-handed seasoned ashwood staff with leather grip wrap & brass ferrules
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.08, 0.0), (0.145, 0.14, 0.145), (196, 158, 72)),
+            _diorama_part("cube", (0.0, 1.32, 0.0), (0.125, 2.42, 0.125), (146, 104, 62)),
+            _diorama_part("cube", (0.0, 1.06, 0.0), (0.145, 0.52, 0.145), (94, 58, 36)),
+            _diorama_part("cube", (0.0, 2.52, 0.0), (0.155, 0.16, 0.155), (196, 158, 72)),
+            _diorama_part("sphere", (0.0, 2.66, 0.0), (0.16, 0.16, 0.16), (132, 92, 54)),
+        ])
+    elif icon == "cantors_apprentice_stave" or sub == "staff":
+        # Carved dark walnut arcane stave crowned with gilded collar, prongs & glowing sapphire focus orb
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.08, 0.0), (0.15, 0.14, 0.15), (218, 178, 72)),
+            _diorama_part("cube", (0.0, 1.26, 0.0), (0.125, 2.30, 0.125), (84, 54, 34)),
+            _diorama_part("cube", (0.0, 1.02, 0.0), (0.148, 0.50, 0.148), (36, 62, 128)),
+            _diorama_part("cube", (0.0, 2.42, 0.0), (0.24, 0.16, 0.24), (218, 178, 72)),
+            _diorama_part("cube", (-0.11, 2.60, 0.0), (0.065, 0.30, 0.065), (232, 192, 82)),
+            _diorama_part("cube", (0.11, 2.60, 0.0), (0.065, 0.30, 0.065), (232, 192, 82)),
+            _diorama_part("sphere", (0.0, 2.68, 0.0), (0.28, 0.30, 0.28), (96, 214, 255), unlit=True),
+        ])
     elif sub == "sword":
         parts.extend([
             _diorama_part("cube", (0.0, 0.24, 0.0), (0.12, 0.42, 0.12), (118, 72, 42)),
@@ -2407,127 +2427,42 @@ _TOMB_META: tuple[dict[str, Any], ...] = (
 )
 
 
-def _build_tomb_entry_diorama(theme: str, entry_spec) -> tuple[dict[str, Any], int]:
-    """Build a crisp 3D cutaway diorama representing the initial entry room (Room #01) of a tomb."""
+def _build_tomb_exterior_model(theme: str) -> tuple[dict[str, Any], int]:
+    """Render the literal in-game 3D exterior structure of a tomb via `world.tomb_exteriors`."""
+    from world.tomb_exteriors import TOMB_EXTERIOR_BUILDERS
+
     parts: list[dict[str, Any]] = []
-    pal = getattr(entry_spec, "palette", None)
-    sand_mid = pal[0] if pal else (166, 134, 94)
-    sand_dark = pal[1] if pal else (112, 84, 58)
-    sand_trim = pal[2] if pal else (196, 162, 114)
+    # Subtle biome-tinted ground plinth so each exterior sits cleanly on the Three.js turntable
+    plinth_specs: dict[str, tuple[tuple[float, float, float], tuple[int, int, int]]] = {
+        "sun_tomb":         ((14.0, 0.36, 10.5), (168, 92, 58)),
+        "echoing_caverns":  ((10.5, 0.36, 8.0),  (86, 90, 100)),
+        "ancient_vault":    ((12.0, 0.36, 10.0), (42, 36, 48)),
+        "shattered_keep":   ((18.5, 0.36, 12.5), (96, 84, 70)),
+        "smugglers_grotto": ((12.5, 0.36, 9.5),  (196, 174, 126)),
+        "astral_realm":     ((11.0, 0.36, 11.0), (46, 38, 66)),
+        "forsaken_chapel":  ((9.0, 0.36, 8.2),   (44, 62, 42)),
+    }
+    p_scale, p_rgb = plinth_specs.get(theme, ((10.0, 0.36, 10.0), (88, 88, 92)))
+    parts.append(_diorama_part("cube", (0.0, -0.22, 0.0), p_scale, p_rgb))
 
-    # Theme-specific floor, wall, pillar, and accent colors
-    if theme == "echoing_caverns":
-        floor_c, wall_c, trim_c = (42, 48, 60), (62, 68, 82), (88, 96, 112)
-        pil_c, accent_c = (114, 78, 48), (82, 218, 248)
-    elif theme == "ancient_vault":
-        floor_c, wall_c, trim_c = (28, 34, 44), (48, 54, 66), (168, 134, 72)
-        pil_c, accent_c = (56, 62, 74), (62, 224, 242)
-    elif theme == "shattered_keep":
-        floor_c, wall_c, trim_c = (48, 46, 48), (88, 84, 80), (122, 118, 112)
-        pil_c, accent_c = (104, 100, 94), (178, 38, 42)
-    elif theme == "smugglers_grotto":
-        floor_c, wall_c, trim_c = (46, 66, 72), (82, 74, 62), (118, 84, 52)
-        pil_c, accent_c = (114, 78, 48), (244, 194, 88)
-    elif theme == "astral_realm":
-        floor_c, wall_c, trim_c = (104, 110, 120), (88, 96, 108), (156, 164, 176)
-        pil_c, accent_c = (26, 22, 40), (188, 102, 255)
-    elif theme == "forsaken_chapel":
-        floor_c, wall_c, trim_c = (58, 60, 72), (76, 78, 90), (114, 112, 126)
-        pil_c, accent_c = (94, 96, 110), (174, 42, 52)
-    else:
-        floor_c, wall_c, trim_c = (106, 80, 56), sand_mid, sand_trim
-        pil_c, accent_c = sand_mid, (255, 166, 56)
+    def _emit(
+        pos: tuple[float, float, float],
+        scale: tuple[float, float, float],
+        rgb: tuple[int, int, int],
+        *,
+        rot_x: float = 0.0,
+        rot_y: float = 0.0,
+        rot_z: float = 0.0,
+        emissive: bool = False,
+    ) -> None:
+        parts.append(_diorama_part("cube", pos, scale, rgb, rot=(rot_x, rot_y, rot_z), unlit=emissive))
 
-    # 1. Cutaway chamber floor platform + beveled plinth
-    parts.extend([
-        _diorama_part("cube", (0.0, -0.14, 0.0), (4.6, 0.28, 4.6), sand_dark),
-        _diorama_part("cube", (0.0, 0.02, 0.0), (4.3, 0.08, 4.3), floor_c),
-    ])
-    if theme == "astral_realm":
-        # Glowing blue deckplate circuit border
-        parts.extend([
-            _diorama_part("cube", (0.0, 0.07, 1.85), (3.6, 0.03, 0.08), (118, 206, 255), unlit=True),
-            _diorama_part("cube", (0.0, 0.07, -1.85), (3.6, 0.03, 0.08), (118, 206, 255), unlit=True),
-            _diorama_part("cube", (1.85, 0.07, 0.0), (0.08, 0.03, 3.6), (118, 206, 255), unlit=True),
-            _diorama_part("cube", (-1.85, 0.07, 0.0), (0.08, 0.03, 3.6), (118, 206, 255), unlit=True),
-        ])
-    elif theme == "forsaken_chapel":
-        # Crimson cathedral runner carpet down the nave
-        parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.95, 0.03, 3.9), (146, 30, 38)))
-        parts.append(_diorama_part("cube", (0.0, 0.075, 0.0), (0.78, 0.03, 3.8), (218, 174, 72)))
-    elif theme == "ancient_vault":
-        parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.14, 0.03, 3.9), accent_c, unlit=True))
-        parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (3.9, 0.03, 0.14), accent_c, unlit=True))
+    builder = TOMB_EXTERIOR_BUILDERS[theme]
+    builder(_emit)
 
-    # 2. Cutaway North & West architectural walls with carved Entry Archway + glowing portal/exit glyph
-    parts.extend([
-        # North wall flanking doorway
-        _diorama_part("cube", (-1.45, 1.15, -2.05), (1.45, 2.25, 0.28), wall_c),
-        _diorama_part("cube", (1.45, 1.15, -2.05), (1.45, 2.25, 0.28), wall_c),
-        _diorama_part("cube", (0.0, 1.98, -2.05), (1.50, 0.60, 0.30), wall_c),
-        # Doorway jambs, lintel, & shadowed entry threshold
-        _diorama_part("cube", (-0.68, 0.90, -1.96), (0.24, 1.80, 0.36), trim_c),
-        _diorama_part("cube", (0.68, 0.90, -1.96), (0.24, 1.80, 0.36), trim_c),
-        _diorama_part("cube", (0.0, 1.76, -1.96), (1.64, 0.24, 0.38), trim_c),
-        _diorama_part("cube", (0.0, 0.86, -2.06), (1.14, 1.62, 0.10), (18, 18, 26), unlit=True),
-        _diorama_part("cube", (0.0, 2.02, -1.88), (0.36, 0.22, 0.10), accent_c, unlit=True),
-        # West cutaway wall + frieze band
-        _diorama_part("cube", (-2.05, 1.15, 0.0), (0.28, 2.25, 4.35), wall_c),
-        _diorama_part("cube", (-1.90, 2.05, 0.0), (0.12, 0.16, 4.20), trim_c),
-        _diorama_part("cube", (0.0, 2.05, -1.90), (4.20, 0.16, 0.12), trim_c),
-    ])
-
-    # 3. Theme-distinctive wall feature on West wall
-    if theme == "astral_realm":
-        # Outer-space viewport window with planet & stars + lower LED console bank
-        parts.extend([
-            _diorama_part("cube", (-1.88, 1.25, 0.10), (0.10, 1.05, 2.10), trim_c),
-            _diorama_part("cube", (-1.84, 1.25, 0.10), (0.06, 0.88, 1.90), (6, 8, 16), unlit=True),
-            _diorama_part("cube", (-1.80, 1.32, -0.25), (0.04, 0.28, 0.28), (218, 164, 96), unlit=True),
-            _diorama_part("cube", (-1.80, 1.32, -0.25), (0.04, 0.06, 0.56), (242, 224, 176), rot=(20, 0, 0), unlit=True),
-            _diorama_part("cube", (-1.80, 1.48, 0.55), (0.04, 0.07, 0.07), (255, 255, 255), unlit=True),
-            _diorama_part("cube", (-1.80, 1.02, 0.72), (0.04, 0.06, 0.06), (184, 236, 255), unlit=True),
-            _diorama_part("cube", (-1.88, 0.45, 0.10), (0.12, 0.34, 1.50), (46, 52, 62)),
-            _diorama_part("cube", (-1.81, 0.48, -0.35), (0.05, 0.09, 0.09), (242, 56, 56), unlit=True),
-            _diorama_part("cube", (-1.81, 0.48, 0.05), (0.05, 0.09, 0.09), (66, 232, 104), unlit=True),
-            _diorama_part("cube", (-1.81, 0.48, 0.45), (0.05, 0.09, 0.09), (255, 232, 82), unlit=True),
-        ])
-    elif theme == "forsaken_chapel":
-        # Glowing Gothic stained-glass rose/lancet window
-        parts.extend([
-            _diorama_part("cube", (-1.88, 1.25, 0.10), (0.12, 1.28, 1.05), (42, 44, 54)),
-            _diorama_part("cube", (-1.83, 1.25, 0.10), (0.06, 1.08, 0.82), (168, 42, 62), unlit=True),
-            _diorama_part("cube", (-1.80, 1.40, 0.10), (0.05, 0.38, 0.38), (248, 202, 76), unlit=True),
-        ])
-    elif theme == "shattered_keep":
-        # Tattered crimson warlord banner on West wall
-        parts.extend([
-            _diorama_part("cube", (-1.86, 1.58, 0.15), (0.10, 0.10, 0.88), (52, 54, 60)),
-            _diorama_part("cube", (-1.84, 0.98, 0.15), (0.06, 1.12, 0.66), (178, 38, 42)),
-        ])
-
-    # 4. Two architectural columns standing inside the initial room
-    for cx_p, cz_p in ((-1.05, 0.95), (1.15, -0.85)):
-        parts.append(_diorama_part("cube", (cx_p, 0.18, cz_p), (0.62, 0.28, 0.62), sand_dark if theme == "sun_tomb" else trim_c))
-        parts.append(_diorama_part("cube", (cx_p, 1.12, cz_p), (0.44, 1.66, 0.44), pil_c))
-        parts.append(_diorama_part("cube", (cx_p, 2.02, cz_p), (0.60, 0.24, 0.60), sand_dark if theme == "sun_tomb" else trim_c))
-        if theme == "astral_realm":
-            # Black-obsidian glyph column veins (purple & gold)
-            parts.append(_diorama_part("cube", (cx_p, 0.86, cz_p), (0.48, 0.08, 0.48), (188, 102, 255), unlit=True))
-            parts.append(_diorama_part("cube", (cx_p, 1.42, cz_p), (0.48, 0.06, 0.48), (250, 206, 78), unlit=True))
-            parts.append(_diorama_part("cube", (cx_p, 1.14, cz_p + 0.23), (0.24, 0.05, 0.03), (242, 246, 255), unlit=True))
-        elif theme == "ancient_vault":
-            parts.append(_diorama_part("cube", (cx_p, 1.12, cz_p), (0.48, 1.24, 0.10), accent_c, unlit=True))
-        elif theme == "echoing_caverns":
-            parts.append(_diorama_part("cube", (cx_p + 0.28, 0.34, cz_p + 0.16), (0.16, 0.36, 0.16), accent_c, rot=(12, 20, -10), unlit=True))
-        else:
-            # Warm brazier / torch glow beside the column
-            parts.append(_diorama_part("cube", (cx_p, 1.24, cz_p + 0.28), (0.14, 0.22, 0.14), accent_c, unlit=True))
-
-    # 5. Subtle sealed smoky-gray fog gate preview inside the doorway threshold
-    parts.append(_diorama_part("cube", (0.0, 0.88, -1.96), (1.10, 1.56, 0.08), (156, 158, 168), unlit=True))
-
-    root = {"p": [0.0, 0.0, 0.0], "r": [0.0, 0.0, 0.0], "s": [1.0, 1.0, 1.0], "ch": parts}
+    # Rotate Sunken Sun Tomb 180 deg around Y so its carved Sun-Disk facade faces the default camera
+    root_rot_y = 180.0 if theme == "sun_tomb" else 0.0
+    root = {"p": [0.0, 0.0, 0.0], "r": [0.0, root_rot_y, 0.0], "s": [1.0, 1.0, 1.0], "ch": parts}
     return root, len(parts)
 
 
@@ -2557,7 +2492,7 @@ def _extract_tombs(
                         species_ids.add(m.species_id)
 
         entry_room = sample_dungeon.get_room(0)
-        diorama_model, part_count = _build_tomb_entry_diorama(tid, entry_room)
+        diorama_model, part_count = _build_tomb_exterior_model(tid)
         tomb_monsters = [
             {"id": mid, "name": monster_name_map.get(mid, mid)}
             for mid in sorted(species_ids)

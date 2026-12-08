@@ -1,0 +1,343 @@
+"""Shared engine-agnostic 3D exterior builders for all 7 tombs/dungeons.
+
+Both `world.overworld_scene.OverworldScene` (live Ursina overworld) and
+`wiki/export.py` (Three.js Explorer's Guide) invoke these exact builders via a
+lightweight `add_box(pos, scale, rgb, *, rot_x=0.0, rot_y=0.0, rot_z=0.0, emissive=False)`
+callback so the wiki always renders the literal in-game tomb structures.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any, Callable
+
+
+BoxEmitter = Callable[..., Any]
+
+
+def emit_sun_tomb_exterior(add_box: BoxEmitter, *, include_flames: bool = True) -> None:
+    """Sunken Sun Tomb: Petra / Indiana Jones carved sandstone temple facade in Red-Rock Mesa."""
+    rock_red = (168, 78, 56)
+    sand_dark = (146, 96, 62)
+    sand_mid = (188, 128, 78)
+    sand_light = (218, 162, 98)
+    gold_carved = (242, 192, 62)
+
+    # Red-rock mesa cliff mound backing & framing the carved sandstone facade
+    add_box((0.0, 3.6, 2.2), (11.2, 8.2, 5.4), rock_red)
+    add_box((-5.2, 2.4, 0.8), (3.4, 5.8, 4.4), (156, 72, 52), rot_y=14.0)
+    add_box((5.2, 2.4, 0.8), (3.4, 5.8, 4.4), (156, 72, 52), rot_y=-14.0)
+    add_box((0.0, 7.6, 2.4), (8.4, 1.4, 4.2), (192, 96, 64))
+
+    # Stepped temple courtyard apron & sandstone stairs leading into the doorway
+    add_box((0.0, 0.08, -2.5), (6.6, 0.28, 2.6), sand_dark)
+    add_box((0.0, 0.26, -1.7), (5.2, 0.26, 1.4), sand_mid)
+
+    # Monumental carved facade flanking walls + 4 fluted sandstone pillars
+    add_box((-2.9, 2.6, -0.6), (2.4, 5.2, 1.4), sand_mid)
+    add_box((2.9, 2.6, -0.6), (2.4, 5.2, 1.4), sand_mid)
+    for px in (-3.6, -1.7, 1.7, 3.6):
+        add_box((px, 0.42, -1.35), (0.86, 0.56, 0.86), sand_dark)
+        add_box((px, 2.65, -1.35), (0.62, 4.1, 0.62), sand_light)
+        add_box((px, 4.82, -1.35), (0.92, 0.42, 0.92), sand_dark)
+
+    # Tiered ziggurat lintel & carved golden Sun-Disk frieze
+    add_box((0.0, 5.15, -1.1), (8.6, 0.72, 1.8), sand_dark)
+    add_box((0.0, 5.85, -0.95), (6.8, 0.78, 1.6), sand_mid)
+    add_box((0.0, 6.55, -0.85), (4.6, 0.72, 1.4), sand_light)
+    # Golden Sun-Disk emblem above the portal
+    add_box((0.0, 5.85, -1.80), (1.35, 1.35, 0.22), gold_carved, rot_z=45.0, emissive=True)
+    add_box((0.0, 5.85, -1.86), (0.64, 0.64, 0.24), sand_dark)
+    add_box((0.0, 5.85, -1.90), (0.34, 0.34, 0.26), (255, 234, 128), emissive=True)
+
+    # Deep shadowed temple doorway & faint warm interior torchlight beckoning from within
+    add_box((0.0, 2.20, -0.78), (2.5, 4.0, 0.50), (18, 12, 14), emissive=True)
+    add_box((0.0, 1.85, -0.52), (1.7, 2.8, 0.16), (92, 46, 22), emissive=True)
+
+    # Twin stone entrance braziers (flames optional so OverworldScene can animate them live)
+    for bx in (-2.35, 2.35):
+        add_box((bx, 0.62, -2.35), (0.86, 1.18, 0.86), sand_dark)
+        add_box((bx, 1.32, -2.35), (1.06, 0.24, 1.06), (78, 60, 48))
+        if include_flames:
+            add_box((bx, 1.72, -2.35), (0.42, 0.56, 0.42), (255, 138, 36), emissive=True)
+            add_box((bx, 1.78, -2.35), (0.24, 0.36, 0.24), (255, 232, 124), emissive=True)
+
+
+def emit_echoing_caverns_exterior(add_box: BoxEmitter) -> None:
+    """Echoing Caverns: Ironpeak Minehead carved granite cliff, heavy oak timber frame & brass lanterns."""
+    # Mountain cliff mound backing the mine portal
+    add_box((0.0, 2.3, -1.8), (7.6, 5.2, 4.4), (92, 96, 106))
+    add_box((-3.2, 1.8, -0.4), (2.4, 3.8, 2.8), (80, 84, 94), rot_y=12.0)
+    add_box((3.2, 1.8, -0.4), (2.4, 3.8, 2.8), (80, 84, 94), rot_y=-12.0)
+    add_box((0.0, 5.0, -2.0), (5.4, 1.2, 3.4), (112, 116, 126))
+    # Heavy oak mine-shaft timber frame
+    add_box((-1.55, 1.45, 0.55), (0.42, 2.95, 0.42), (108, 72, 44))
+    add_box((1.55, 1.45, 0.55), (0.42, 2.95, 0.42), (108, 72, 44))
+    add_box((0.0, 3.02, 0.55), (3.85, 0.44, 0.52), (124, 84, 52))
+    # Recessed dark mine tunnel interior
+    add_box((0.0, 1.40, 0.30), (2.65, 2.75, 0.45), (18, 16, 22), emissive=True)
+    # Twin glowing brass mining lanterns hanging on the timber posts
+    for side in (-1.55, 1.55):
+        add_box((side, 2.35, 0.92), (0.28, 0.34, 0.28), (255, 212, 92), emissive=True)
+        add_box((side, 2.58, 0.92), (0.34, 0.10, 0.34), (72, 62, 54))
+
+
+def emit_ancient_vault_exterior(add_box: BoxEmitter) -> None:
+    """Ancient Tech Vault: half-buried obsidian-steel airlock bunker with cyan conduits & capacitor pylons."""
+    v_steel = (44, 48, 58)
+    v_plate = (62, 68, 82)
+    v_brass = (146, 112, 66)
+    v_cyan = (64, 232, 242)
+    # Volcanic basalt bunker mound & slanted alloy roof
+    add_box((0.0, 2.8, -2.0), (9.8, 6.2, 4.8), (36, 32, 44))
+    add_box((0.0, 5.4, -0.8), (8.2, 1.1, 3.6), v_steel)
+    # Entry deck apron + floor conduit strips leading into the airlock
+    add_box((0.0, 0.10, 2.1), (6.0, 0.26, 2.8), v_steel)
+    add_box((-0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, emissive=True)
+    add_box((0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, emissive=True)
+    # Heavy riveted blast-door bulkheads & tarnished bronze arch frame
+    add_box((-2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate)
+    add_box((2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate)
+    add_box((-1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass)
+    add_box((1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass)
+    add_box((0.0, 4.35, 1.10), (4.4, 0.72, 0.88), v_brass)
+    # Glowing cyan airlock energy threshold & status beacon array
+    add_box((0.0, 2.1, 0.82), (2.55, 3.8, 0.22), (28, 124, 146), emissive=True)
+    add_box((0.0, 2.1, 0.94), (1.75, 2.9, 0.12), v_cyan, emissive=True)
+    add_box((0.0, 4.95, 1.38), (1.6, 0.36, 0.22), (248, 168, 52), emissive=True)
+    # Twin flanking ancient capacitor pylons with vertical cyan tubes
+    for sx in (-3.3, 3.3):
+        add_box((sx, 1.9, 1.45), (0.76, 3.8, 0.76), v_steel)
+        add_box((sx, 1.9, 1.45), (0.24, 2.6, 0.82), v_cyan, emissive=True)
+        add_box((sx, 3.9, 1.45), (0.92, 0.28, 0.92), v_brass)
+
+
+def emit_shattered_keep_exterior(add_box: BoxEmitter) -> None:
+    """Shattered Keep: ruined castle-in-shambles gatehouse with broken spires, portcullis & tattered banners."""
+    stone_dark = (68, 66, 64)
+    stone_mid = (98, 94, 88)
+    stone_light = (128, 122, 114)
+    iron_rust = (52, 54, 60)
+    banner_red = (176, 36, 38)
+    # Flagstone approach steps & crumbling rear keep curtain wall
+    add_box((0.0, 0.14, 3.0), (7.6, 0.34, 3.0), stone_dark)
+    add_box((0.0, 3.2, -3.2), (12.8, 6.6, 3.2), stone_dark)
+    # Missing / uneven broken crenellations along rear wall
+    for mx in (-5.0, -2.4, 2.2, 4.8):
+        add_box((mx, 6.9, -2.1), (1.2, 1.1, 1.0), stone_mid)
+    # Gatehouse flanking walls + arched lintel + half-raised rusted iron portcullis
+    add_box((-2.8, 3.0, 1.2), (2.4, 6.0, 2.2), stone_mid)
+    add_box((2.8, 3.0, 1.2), (2.4, 6.0, 2.2), stone_mid)
+    add_box((0.0, 5.5, 1.2), (4.6, 1.35, 2.4), stone_light)
+    add_box((-1.1, 6.55, 1.6), (1.1, 0.9, 1.0), stone_mid)
+    add_box((1.4, 6.45, 1.6), (1.0, 0.7, 1.0), stone_mid, rot_z=-8.0)
+    # Shadowed castle gateway + faint warm interior torch glow
+    add_box((0.0, 2.4, 1.35), (3.2, 4.6, 0.60), (16, 14, 18), emissive=True)
+    add_box((0.0, 2.0, 1.08), (2.2, 3.4, 0.18), (88, 42, 22), emissive=True)
+    # Rusted iron portcullis bars hanging unevenly from top of archway
+    for pbx, pbh in ((-1.1, 1.45), (-0.4, 1.20), (0.35, 1.55), (1.05, 1.10)):
+        add_box((pbx, 4.7 - pbh * 0.5, 1.92), (0.14, pbh, 0.14), iron_rust)
+    add_box((0.0, 4.25, 1.92), (3.1, 0.14, 0.16), iron_rust)
+    # Tattered crimson banners flanking the castle archway
+    for bx_s in (-2.5, 2.5):
+        add_box((bx_s, 4.85, 2.38), (1.1, 0.14, 0.14), iron_rust)
+        add_box((bx_s, 3.65, 2.40), (0.86, 2.2, 0.08), banner_red)
+        add_box((bx_s - 0.16, 2.35, 2.42), (0.36, 0.55, 0.08), (124, 24, 28), rot_z=8.0)
+    # WEST TOWER: Tall castle turret with a jagged, broken leaning spire
+    add_box((-5.4, 4.8, 0.4), (3.8, 9.6, 3.8), stone_mid)
+    add_box((-5.4, 9.9, 0.4), (4.2, 0.85, 4.2), stone_dark)
+    add_box((-6.4, 10.9, 1.4), (1.2, 1.2, 1.2), stone_light)
+    add_box((-4.4, 10.7, -0.6), (1.1, 0.9, 1.1), stone_light)
+    add_box((-5.5, 11.8, 0.3), (2.4, 2.6, 2.4), (58, 62, 72), rot_z=6.0)
+    add_box((-5.8, 13.6, 0.2), (1.2, 1.8, 1.2), (48, 52, 62), rot_z=14.0)
+    # EAST TOWER: Half-collapsed shattered spire sheared off diagonally + tumbled rubble pile
+    add_box((5.4, 3.4, 0.4), (3.8, 6.8, 3.8), stone_mid)
+    add_box((4.6, 7.2, -0.2), (2.2, 1.8, 2.4), stone_dark, rot_z=-12.0)
+    add_box((6.2, 6.9, 1.2), (1.3, 1.1, 1.3), stone_light, rot_z=-18.0)
+    add_box((8.4, 0.95, 2.6), (2.1, 1.8, 2.1), (56, 60, 70), rot_y=28.0, rot_z=-52.0)
+    add_box((7.2, 0.55, 3.8), (1.4, 1.1, 1.3), stone_dark, rot_y=42.0, rot_z=16.0)
+    add_box((6.4, 0.42, 4.9), (1.0, 0.8, 1.1), stone_light, rot_y=-18.0)
+    # Twin glowing iron entrance braziers
+    for bx_f in (-2.4, 2.4):
+        add_box((bx_f, 0.72, 3.4), (0.84, 1.25, 0.84), stone_dark)
+        add_box((bx_f, 1.48, 3.4), (0.98, 0.22, 0.98), iron_rust)
+        add_box((bx_f, 1.88, 3.4), (0.44, 0.56, 0.44), (255, 132, 38), emissive=True)
+        add_box((bx_f, 1.98, 3.4), (0.24, 0.34, 0.24), (255, 232, 120), emissive=True)
+
+
+def emit_smugglers_grotto_exterior(add_box: BoxEmitter) -> None:
+    """Smuggler's Grotto: coastal sea-cave mouth framed in driftwood with ship lantern & rum barrels."""
+    hill_sand = (168, 152, 128)
+    hill_rock = (118, 114, 108)
+    hill_dark = (84, 86, 90)
+    drift_dark = (92, 66, 44)
+    drift_mid = (124, 90, 58)
+    # Natural rock brow & flanking hillside ledges
+    add_box((-2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=-10.0)
+    add_box((2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=10.0)
+    add_box((0.0, 4.6, 0.4), (7.6, 1.8, 5.2), hill_rock, rot_x=14.0)
+    add_box((0.0, 5.4, -1.0), (8.8, 1.4, 4.2), hill_sand, rot_x=18.0)
+    # Sloping sand-and-stone cheeks
+    add_box((-4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=-14.0, rot_z=18.0)
+    add_box((4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=14.0, rot_z=-18.0)
+    # Weathered driftwood timber frame bracing the carved cave mouth
+    add_box((-1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=-4.0)
+    add_box((1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=4.0)
+    add_box((0.0, 3.95, 2.55), (4.4, 0.46, 0.52), drift_dark)
+    # Hanging golden ship lantern dangling from the driftwood lintel
+    add_box((1.12, 3.46, 2.82), (0.08, 0.50, 0.08), (58, 62, 70))
+    add_box((1.12, 3.08, 2.82), (0.34, 0.44, 0.34), (255, 212, 92), emissive=True)
+    # Deep shadowed sea-cave opening
+    add_box((0.0, 1.90, 2.15), (3.1, 3.85, 0.65), (14, 18, 22), emissive=True)
+    add_box((0.0, 1.60, 1.82), (2.1, 2.85, 0.16), (62, 54, 34), emissive=True)
+    # Smuggler rum barrels & weathered crate tucked beside the cave mouth
+    add_box((-2.55, 0.48, 3.15), (0.76, 0.94, 0.76), drift_mid, rot_y=20.0)
+    add_box((-2.55, 0.30, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20.0)
+    add_box((-2.55, 0.68, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20.0)
+    add_box((2.45, 0.38, 3.20), (0.84, 0.76, 0.84), drift_dark, rot_y=-22.0)
+
+
+def emit_astral_realm_exterior(add_box: BoxEmitter, *, include_dynamic: bool = True) -> None:
+    """Astral Realm: octagonal rune pedestal, phantom purple-gold fog gate & floating glyph monoliths."""
+    stone_dark = (68, 72, 86)
+    stone_mid = (98, 104, 120)
+    stone_light = (132, 138, 156)
+    # Stepped octagonal-feel stone pedestal with glowing gold astral inlay
+    add_box((0.0, 0.18, 0.0), (3.4, 0.36, 3.4), stone_dark)
+    add_box((0.0, 0.18, 0.0), (3.4, 0.34, 3.4), stone_dark, rot_y=45.0)
+    add_box((0.0, 0.54, 0.0), (2.5, 0.38, 2.5), stone_mid)
+    add_box((0.0, 0.90, 0.0), (1.85, 0.34, 1.85), stone_light)
+    add_box((0.0, 1.09, 0.0), (1.55, 0.06, 1.55), (250, 208, 86), emissive=True)
+    # Four low carved rune corner bollards framing the pedestal
+    for bi, (bx_p, bz_p) in enumerate(((-1.35, -1.35), (1.35, -1.35), (-1.35, 1.35), (1.35, 1.35))):
+        add_box((bx_p, 0.62, bz_p), (0.34, 0.92, 0.34), stone_mid)
+        gem_c = (182, 92, 255) if bi % 2 == 0 else (255, 214, 88)
+        add_box((bx_p, 1.12, bz_p), (0.20, 0.16, 0.20), gem_c, emissive=True)
+
+    if include_dynamic:
+        # Static wiki snapshot of the purple-and-gold phantom fog gate + 5 floating obsidian glyph monoliths
+        add_box((0.0, 2.66, 0.08), (2.28, 3.12, 0.12), (192, 124, 255), emissive=True)
+        add_box((0.0, 2.66, -0.08), (2.14, 2.98, 0.10), (252, 214, 96), emissive=True)
+        add_box((0.0, 2.66, 0.0), (0.14, 2.92, 1.86), (218, 168, 255), emissive=True)
+        for m_i, (m_ang_deg, m_rad, m_h, m_tilt) in enumerate((
+            (-135.0, 4.4, 1.95, 11.0),
+            (-72.0, 4.0, 2.35, -9.0),
+            (-12.0, 4.6, 1.75, 13.0),
+            (62.0, 4.2, 2.20, -12.0),
+            (132.0, 4.5, 1.85, 8.0),
+        )):
+            mrad = math.radians(m_ang_deg)
+            mx_m = math.cos(mrad) * m_rad
+            mz_m = math.sin(mrad) * m_rad
+            add_box((mx_m, m_h, mz_m), (0.64, 1.68, 0.56), (26, 24, 38), rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6)
+            add_box((mx_m, m_h + 0.88, mz_m), (0.44, 0.42, 0.40), (48, 40, 68), rot_y=m_ang_deg + 35.0)
+            add_box((mx_m, m_h - 0.82, mz_m), (0.36, 0.34, 0.34), (28, 22, 42), rot_y=m_ang_deg - 25.0)
+            vein_rgb = (188, 102, 255) if m_i % 2 == 0 else (250, 206, 78)
+            add_box((mx_m, m_h + 0.08, mz_m), (0.68, 0.10, 0.60), vein_rgb, rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
+            add_box((mx_m, m_h - 0.34, mz_m), (0.66, 0.06, 0.58), (250, 206, 78), rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
+            add_box((mx_m, m_h + 0.36, mz_m), (0.66, 0.05, 0.58), (238, 244, 255), rot_x=m_tilt, rot_y=m_ang_deg, rot_z=-m_tilt * 0.6, emissive=True)
+
+
+def emit_forsaken_chapel_exterior(add_box: BoxEmitter) -> None:
+    """Forsaken Chapel: desecrated white-limestone church with stained-glass lancets, bell-spire & leaning cross."""
+    limestone = (196, 198, 206)
+    limestone_light = (218, 220, 228)
+    stone_trim = (132, 136, 148)
+    stone_base = (96, 100, 112)
+    soot_crack = (42, 40, 48)
+    dark_vine = (34, 62, 38)
+    roof_slate = (36, 56, 104)
+    roof_dark = (26, 38, 74)
+    tarnished_gold = (176, 148, 66)
+    oak_door = (58, 38, 28)
+    lead = (22, 24, 32)
+    shattered_void = (14, 14, 22)
+    sg_sapphire = (42, 92, 192)
+    sg_violet = (128, 56, 196)
+    sg_ruby = (172, 42, 62)
+    sg_amber = (198, 134, 48)
+    dim_candle = (214, 178, 126)
+
+    # 1. Weathered limestone plinth & cracked East-facing steps
+    add_box((0.0, 0.12, 0.0), (5.8, 0.56, 5.4), stone_base)
+    add_box((0.0, 0.44, 0.0), (5.4, 0.14, 5.0), stone_trim)
+    add_box((3.05, 0.22, 0.0), (0.72, 0.32, 3.0), stone_trim)
+    add_box((3.52, 0.08, 0.0), (0.48, 0.18, 3.2), limestone)
+    # Dark creeping vines & scorch marks along foundation
+    add_box((-1.8, 0.72, 2.34), (1.35, 0.78, 0.12), dark_vine)
+    add_box((1.2, 0.62, -2.34), (1.15, 0.66, 0.12), dark_vine)
+    add_box((0.4, 1.55, 2.28), (0.14, 1.45, 0.08), soot_crack, rot_z=14.0)
+
+    # 2. Pale limestone nave + corner pilasters
+    add_box((-0.30, 1.95, 0.0), (4.2, 2.95, 4.5), limestone)
+    for px in (-2.38, 1.78):
+        for pz in (-2.22, 2.22):
+            add_box((px, 1.95, pz), (0.34, 3.05, 0.34), limestone_light)
+    add_box((0.25, 3.46, 0.0), (5.55, 0.24, 4.95), stone_trim)
+
+    # 3. East Colonnade Portico (one column cracked/chipped)
+    for idx_c, pz in enumerate((-1.95, -0.78, 0.78, 1.95)):
+        add_box((2.58, 0.60, pz), (0.44, 0.22, 0.44), stone_trim)
+        col_h = 2.15 if idx_c == 0 else 2.58
+        add_box((2.58, 0.68 + col_h * 0.5, pz), (0.28, col_h, 0.28), limestone_light)
+        if idx_c != 0:
+            add_box((2.58, 3.30, pz), (0.46, 0.20, 0.46), stone_trim)
+
+    # Heavy ajar sanctuary doors + one flickering lantern & one toppled lantern on the steps
+    add_box((1.84, 1.52, 0.0), (0.18, 2.18, 1.56), stone_trim)
+    add_box((1.88, 1.48, -0.34), (0.14, 2.02, 0.62), oak_door)
+    add_box((1.88, 1.48, 0.34), (0.14, 2.02, 0.62), oak_door, rot_y=18.0)
+    add_box((2.04, 2.18, 1.18), (0.22, 0.30, 0.22), dim_candle, emissive=True)
+    add_box((3.22, 0.36, -1.16), (0.30, 0.20, 0.22), soot_crack, rot_y=28.0, rot_z=78.0)
+
+    # 4. Cracked exterior stained-glass lancets (half intact, half shattered dark voids)
+    cracked_grid = [
+        [sg_sapphire, shattered_void, sg_violet],
+        [shattered_void, sg_amber, sg_sapphire],
+        [sg_ruby, shattered_void, shattered_void],
+        [sg_violet, sg_ruby, sg_sapphire],
+    ]
+    for side_z in (-2.28, 2.28):
+        out_s = -1.0 if side_z < 0 else 1.0
+        for wx in (-1.35, 0.45):
+            add_box((wx, 2.02, side_z), (0.92, 1.52, 0.12), stone_trim)
+            add_box((wx, 2.02, side_z + out_s * 0.04), (0.72, 1.32, 0.07), lead)
+            for r_i, row in enumerate(cracked_grid):
+                py = 2.02 + 0.46 - r_i * 0.31
+                for c_i, rgb in enumerate(row):
+                    px_l = wx - 0.21 + c_i * 0.21
+                    if rgb == shattered_void:
+                        add_box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), shattered_void)
+                    else:
+                        add_box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), rgb, emissive=True)
+
+    # 5. Darkened slate gable roof + leaning spire & tilted tarnished cross
+    roof_tiers = [
+        (3.74, 5.9, 0.36, 5.3, roof_dark),
+        (4.08, 5.8, 0.36, 4.3, roof_slate),
+        (4.42, 5.7, 0.36, 3.2, roof_dark),
+        (4.76, 5.6, 0.34, 2.1, roof_slate),
+        (5.06, 5.5, 0.30, 1.0, roof_dark),
+    ]
+    for ry, rx, rh, rz, rcol in roof_tiers:
+        add_box((0.20, ry, 0.0), (rx, rh, rz), rcol)
+    add_box((2.82, 4.02, 0.0), (0.20, 0.72, 3.6), limestone_light)
+    add_box((2.82, 4.54, 0.0), (0.20, 0.56, 2.0), limestone_light)
+    # Bell-spire + leaning tarnished cross
+    add_box((0.20, 5.72, 0.0), (1.15, 1.15, 1.15), limestone_light)
+    add_box((0.20, 5.72, 0.0), (1.20, 0.54, 0.54), lead)
+    add_box((0.20, 5.72, 0.0), (0.54, 0.54, 1.20), lead)
+    add_box((0.20, 6.52, 0.0), (0.86, 0.58, 0.86), roof_slate)
+    add_box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_dark)
+    add_box((0.26, 7.62, 0.0), (0.12, 0.78, 0.12), tarnished_gold, rot_z=-20.0)
+    add_box((0.30, 7.72, 0.0), (0.12, 0.12, 0.52), tarnished_gold, rot_z=-20.0)
+
+
+TOMB_EXTERIOR_BUILDERS: dict[str, Callable[..., None]] = {
+    "sun_tomb": emit_sun_tomb_exterior,
+    "echoing_caverns": emit_echoing_caverns_exterior,
+    "ancient_vault": emit_ancient_vault_exterior,
+    "shattered_keep": emit_shattered_keep_exterior,
+    "smugglers_grotto": emit_smugglers_grotto_exterior,
+    "astral_realm": emit_astral_realm_exterior,
+    "forsaken_chapel": emit_forsaken_chapel_exterior,
+}

@@ -16,6 +16,15 @@ from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.atmosphere import SkyState
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
+from world.tomb_exteriors import (
+    emit_ancient_vault_exterior,
+    emit_astral_realm_exterior,
+    emit_echoing_caverns_exterior,
+    emit_forsaken_chapel_exterior,
+    emit_shattered_keep_exterior,
+    emit_smugglers_grotto_exterior,
+    emit_sun_tomb_exterior,
+)
 from assets.professions.herbalism_visuals import HerbNodeVisual
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
@@ -1378,26 +1387,12 @@ class WorldScene:
         # 7. DWARVEN MOUNTAINS (Expansive SW Mountain Range ~2x Mesa size!)
         # =====================================================================
         dx, dz = DWARVEN_CENTER
-        # 7a. Ironpeak Minehead (carved granite cliff + heavy timber tunnel frame + lanterns)
+        # 7a. Ironpeak Minehead (shared Echoing Caverns exterior builder)
         mhx, mhz = dx - 8.5, dz - 3.5
         mhy = float(sample_terrain_height(mhx, mhz))
         mh_piv = Entity(parent=self._static_parent(mhx, mhz, emissive=False), position=(mhx, mhy, mhz), rotation_y=36.0)
         mh_u = Entity(parent=self._static_parent(mhx, mhz, emissive=True), position=(mhx, mhy, mhz), rotation_y=36.0)
-        # Mountain cliff mound backing the mine portal
-        self._box((0.0, 2.3, -1.8), (7.6, 5.2, 4.4), (92, 96, 106), parent=mh_piv)
-        self._box((-3.2, 1.8, -0.4), (2.4, 3.8, 2.8), (80, 84, 94), rot_y=12, parent=mh_piv)
-        self._box((3.2, 1.8, -0.4), (2.4, 3.8, 2.8), (80, 84, 94), rot_y=-12, parent=mh_piv)
-        self._box((0.0, 5.0, -2.0), (5.4, 1.2, 3.4), (112, 116, 126), parent=mh_piv)
-        # Heavy oak mine-shaft timber frame
-        self._box((-1.55, 1.45, 0.55), (0.42, 2.95, 0.42), (108, 72, 44), parent=mh_piv)
-        self._box((1.55, 1.45, 0.55), (0.42, 2.95, 0.42), (108, 72, 44), parent=mh_piv)
-        self._box((0.0, 3.02, 0.55), (3.85, 0.44, 0.52), (124, 84, 52), parent=mh_piv)
-        # Recessed dark mine tunnel interior
-        self._box((0.0, 1.40, 0.30), (2.65, 2.75, 0.45), (18, 16, 22), parent=mh_u, emissive=True)
-        # Twin glowing brass mining lanterns hanging on the timber posts
-        for side in (-1.55, 1.55):
-            self._box((side, 2.35, 0.92), (0.28, 0.34, 0.28), (255, 212, 92), parent=mh_u, emissive=True)
-            self._box((side, 2.58, 0.92), (0.34, 0.10, 0.34), (72, 62, 54), parent=mh_piv)
+        emit_echoing_caverns_exterior(self._make_exterior_emitter(mh_piv, mh_u))
 
         # 7b. Wooden-Tie & Iron-Rail Minecart Tracks leading out from Ironpeak Minehead
         def _add_rail_track(x0: float, z0: float, x1: float, z1: float, n_ties: int) -> None:
@@ -1577,61 +1572,11 @@ class WorldScene:
             self._box((sx_b, sy_b + h_s * 0.5, sz_b), (1.8, h_s, 1.8), (168, 138, 108), rot_y=float(rng.uniform(0, 90)))
             self._box((sx_b, sy_b + h_s + 0.6, sz_b), (1.0, 1.4, 1.0), (198, 174, 140), rot_y=float(rng.uniform(0, 90)))
 
-        # SHATTERED KEEP: Ruined castle-in-shambles dungeon entrance facing North (+Z) with broken spires!
+        # SHATTERED KEEP: Ruined castle-in-shambles dungeon entrance (shared exterior builder)
         kp_y = float(sample_terrain_height(kp_x, kp_z + 2.0)) - 0.15
         kp_piv = Entity(parent=self._static_parent(kp_x, kp_z, emissive=False), position=(kp_x, kp_y, kp_z))
         kp_piv_u = Entity(parent=self._static_parent(kp_x, kp_z, emissive=True), position=(kp_x, kp_y, kp_z))
-        stone_dark = (68, 66, 64)
-        stone_mid = (98, 94, 88)
-        stone_light = (128, 122, 114)
-        iron_rust = (52, 54, 60)
-        banner_red = (176, 36, 38)
-        # Flagstone approach steps & crumbling rear keep curtain wall
-        self._box((0.0, 0.14, 3.0), (7.6, 0.34, 3.0), stone_dark, parent=kp_piv)
-        self._box((0.0, 3.2, -3.2), (12.8, 6.6, 3.2), stone_dark, parent=kp_piv)
-        # Missing / uneven broken crenellations along rear wall
-        for mx in (-5.0, -2.4, 2.2, 4.8):
-            self._box((mx, 6.9, -2.1), (1.2, 1.1, 1.0), stone_mid, parent=kp_piv)
-        # Gatehouse flanking walls + arched lintel + half-raised rusted iron portcullis
-        self._box((-2.8, 3.0, 1.2), (2.4, 6.0, 2.2), stone_mid, parent=kp_piv)
-        self._box((2.8, 3.0, 1.2), (2.4, 6.0, 2.2), stone_mid, parent=kp_piv)
-        self._box((0.0, 5.5, 1.2), (4.6, 1.35, 2.4), stone_light, parent=kp_piv)
-        self._box((-1.1, 6.55, 1.6), (1.1, 0.9, 1.0), stone_mid, parent=kp_piv)
-        self._box((1.4, 6.45, 1.6), (1.0, 0.7, 1.0), stone_mid, rot_z=-8, parent=kp_piv)  # cracked merlon
-        # Shadowed castle gateway + faint warm interior torch glow
-        self._box((0.0, 2.4, 1.35), (3.2, 4.6, 0.60), (16, 14, 18), parent=kp_piv_u, emissive=True)
-        self._box((0.0, 2.0, 1.08), (2.2, 3.4, 0.18), (88, 42, 22), parent=kp_piv_u, emissive=True)
-        # Rusted iron portcullis bars hanging unevenly from top of archway
-        for pbx, pbh in ((-1.1, 1.45), (-0.4, 1.20), (0.35, 1.55), (1.05, 1.10)):
-            self._box((pbx, 4.7 - pbh * 0.5, 1.92), (0.14, pbh, 0.14), iron_rust, parent=kp_piv)
-        self._box((0.0, 4.25, 1.92), (3.1, 0.14, 0.16), iron_rust, parent=kp_piv)
-        # Tattered crimson banners flanking the castle archway
-        for bx_s in (-2.5, 2.5):
-            self._box((bx_s, 4.85, 2.38), (1.1, 0.14, 0.14), iron_rust, parent=kp_piv)
-            self._box((bx_s, 3.65, 2.40), (0.86, 2.2, 0.08), banner_red, parent=kp_piv)
-            self._box((bx_s - 0.16, 2.35, 2.42), (0.36, 0.55, 0.08), (124, 24, 28), rot_z=8, parent=kp_piv)
-        # WEST TOWER: Tall castle turret with a jagged, broken leaning spire!
-        self._box((-5.4, 4.8, 0.4), (3.8, 9.6, 3.8), stone_mid, parent=kp_piv)
-        self._box((-5.4, 9.9, 0.4), (4.2, 0.85, 4.2), stone_dark, parent=kp_piv)
-        self._box((-6.4, 10.9, 1.4), (1.2, 1.2, 1.2), stone_light, parent=kp_piv)
-        self._box((-4.4, 10.7, -0.6), (1.1, 0.9, 1.1), stone_light, parent=kp_piv)
-        # Fractured dark slate spire leaning off the top of the West Tower
-        self._box((-5.5, 11.8, 0.3), (2.4, 2.6, 2.4), (58, 62, 72), rot_z=6, parent=kp_piv)
-        self._box((-5.8, 13.6, 0.2), (1.2, 1.8, 1.2), (48, 52, 62), rot_z=14, parent=kp_piv)
-        # EAST TOWER: Half-collapsed shattered spire sheared off diagonally + tumbled rubble pile!
-        self._box((5.4, 3.4, 0.4), (3.8, 6.8, 3.8), stone_mid, parent=kp_piv)
-        self._box((4.6, 7.2, -0.2), (2.2, 1.8, 2.4), stone_dark, rot_z=-12, parent=kp_piv)
-        self._box((6.2, 6.9, 1.2), (1.3, 1.1, 1.3), stone_light, rot_z=-18, parent=kp_piv)
-        # Fallen broken spire tip & masonry rubble tumbled beside the East Tower
-        self._box((8.4, 0.95, 2.6), (2.1, 1.8, 2.1), (56, 60, 70), rot_y=28, rot_z=-52, parent=kp_piv)
-        self._box((7.2, 0.55, 3.8), (1.4, 1.1, 1.3), stone_dark, rot_y=42, rot_z=16, parent=kp_piv)
-        self._box((6.4, 0.42, 4.9), (1.0, 0.8, 1.1), stone_light, rot_y=-18, parent=kp_piv)
-        # Twin glowing iron entrance braziers
-        for bx_f in (-2.4, 2.4):
-            self._box((bx_f, 0.72, 3.4), (0.84, 1.25, 0.84), stone_dark, parent=kp_piv)
-            self._box((bx_f, 1.48, 3.4), (0.98, 0.22, 0.98), iron_rust, parent=kp_piv)
-            self._box((bx_f, 1.88, 3.4), (0.44, 0.56, 0.44), (255, 132, 38), parent=kp_piv_u, emissive=True)
-            self._box((bx_f, 1.98, 3.4), (0.24, 0.34, 0.24), (255, 232, 120), parent=kp_piv_u, emissive=True)
+        emit_shattered_keep_exterior(self._make_exterior_emitter(kp_piv, kp_piv_u))
 
         # =====================================================================
         # 10. CORAL COVE (South: Lighthouse, Fishing Pier, Shipwreck & Coral)
@@ -1688,39 +1633,11 @@ class WorldScene:
                 self._box((cx_c, cy_c + 0.28, cz_c), (0.48, 0.56, 0.48), cc, rot_y=float(rng.uniform(0, 180)))
                 self._box((cx_c + 0.26, cy_c + 0.20, cz_c - 0.18), (0.34, 0.40, 0.34), cc)
 
-        # SMUGGLER'S GROTTO: Sea-cave embedded directly into the natural coastal hillside at (-50.5, -204), facing East (+X)
+        # SMUGGLER'S GROTTO: Sea-cave embedded into the coastal hillside (shared exterior builder)
         gr_y = float(sample_terrain_height(gr_x + 3.2, gr_z)) - 0.10
         gr_piv = Entity(parent=self._static_parent(gr_x, gr_z, emissive=False), position=(gr_x, gr_y, gr_z), rotation_y=90.0)
         gr_piv_u = Entity(parent=self._static_parent(gr_x, gr_z, emissive=True), position=(gr_x, gr_y, gr_z), rotation_y=90.0)
-        # Match the coastal-caldera transitional hillside palette so the cave mouth blends seamlessly into the real terrain!
-        hill_sand = (168, 152, 128)
-        hill_rock = (118, 114, 108)
-        hill_dark = (84, 86, 90)
-        drift_dark = (92, 66, 44)
-        drift_mid = (124, 90, 58)
-        # Natural rock brow & flanking hillside ledges tucked directly into the rising slope behind (-Z in local = West in world!)
-        self._box((-2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=-10, parent=gr_piv)
-        self._box((2.5, 2.1, 1.2), (2.2, 4.4, 3.6), hill_rock, rot_y=10, parent=gr_piv)
-        self._box((0.0, 4.6, 0.4), (7.6, 1.8, 5.2), hill_rock, rot_x=14, parent=gr_piv)
-        self._box((0.0, 5.4, -1.0), (8.8, 1.4, 4.2), hill_sand, rot_x=18, parent=gr_piv)
-        # Sloping sand-and-stone cheeks feathering smoothly into the natural hillside on North & South sides
-        self._box((-4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=-14, rot_z=18, parent=gr_piv)
-        self._box((4.4, 1.2, 0.8), (2.8, 2.8, 4.0), hill_sand, rot_y=14, rot_z=-18, parent=gr_piv)
-        # Weathered driftwood timber frame bracing the carved cave mouth (+Z in local = East toward the beach!)
-        self._box((-1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=-4, parent=gr_piv)
-        self._box((1.68, 1.95, 2.55), (0.42, 4.0, 0.42), drift_mid, rot_z=4, parent=gr_piv)
-        self._box((0.0, 3.95, 2.55), (4.4, 0.46, 0.52), drift_dark, parent=gr_piv)
-        # Hanging golden ship lantern dangling from the driftwood lintel
-        self._box((1.12, 3.46, 2.82), (0.08, 0.50, 0.08), (58, 62, 70), parent=gr_piv)
-        self._box((1.12, 3.08, 2.82), (0.34, 0.44, 0.34), (255, 212, 92), parent=gr_piv_u, emissive=True)
-        # Deep shadowed sea-cave opening recessed directly into the hillside
-        self._box((0.0, 1.90, 2.15), (3.1, 3.85, 0.65), (14, 18, 22), parent=gr_piv_u, emissive=True)
-        self._box((0.0, 1.60, 1.82), (2.1, 2.85, 0.16), (62, 54, 34), parent=gr_piv_u, emissive=True)
-        # Smuggler rum barrels & weathered crate tucked beside the cave mouth
-        self._box((-2.55, 0.48, 3.15), (0.76, 0.94, 0.76), drift_mid, rot_y=20, parent=gr_piv)
-        self._box((-2.55, 0.30, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20, parent=gr_piv)
-        self._box((-2.55, 0.68, 3.15), (0.82, 0.11, 0.82), hill_dark, rot_y=20, parent=gr_piv)
-        self._box((2.45, 0.38, 3.20), (0.84, 0.76, 0.84), drift_dark, rot_y=-22, parent=gr_piv)
+        emit_smugglers_grotto_exterior(self._make_exterior_emitter(gr_piv, gr_piv_u))
 
         # =====================================================================
         # 11. MUSHROOM HOLLOW (SE: Bioluminescent Giant Toadstools & Stone Circle)
@@ -1759,24 +1676,11 @@ class WorldScene:
             self._box((mx_h - 0.48 * sc, my_h + 2.66 * sc, mz_h - 0.36 * sc), (0.32 * sc, 0.14 * sc, 0.32 * sc), spot_rgb, emissive=True)
             self.data.add_collider(mx_h, mz_h, 0.34 * sc)
 
-        # ASTRAL REALM PORTAL: Free-standing purple & yellow phantom fog gate rising from a carved stone pedestal
+        # ASTRAL REALM PORTAL: Carved stone pedestal (shared exterior builder) + live animated fog gate & monoliths
         ap_y = float(sample_terrain_height(ap_x, ap_z)) - 0.08
         ap_piv = Entity(parent=self._static_parent(ap_x, ap_z, emissive=False), position=(ap_x, ap_y, ap_z))
         ap_piv_u = Entity(parent=self._static_parent(ap_x, ap_z, emissive=True), position=(ap_x, ap_y, ap_z))
-        stone_dark = (68, 72, 86)
-        stone_mid = (98, 104, 120)
-        stone_light = (132, 138, 156)
-        # Stepped octagonal-feel stone pedestal with glowing purple-and-gold astral inlay
-        self._box((0.0, 0.18, 0.0), (3.4, 0.36, 3.4), stone_dark, parent=ap_piv)
-        self._box((0.0, 0.18, 0.0), (3.4, 0.34, 3.4), stone_dark, parent=ap_piv, rot_y=45.0)
-        self._box((0.0, 0.54, 0.0), (2.5, 0.38, 2.5), stone_mid, parent=ap_piv)
-        self._box((0.0, 0.90, 0.0), (1.85, 0.34, 1.85), stone_light, parent=ap_piv)
-        self._box((0.0, 1.09, 0.0), (1.55, 0.06, 1.55), (250, 208, 86), parent=ap_piv_u, emissive=True)
-        # Four low carved rune corner bollards framing the pedestal (alternating purple & yellow-gold gems)
-        for bi, (bx_p, bz_p) in enumerate(((-1.35, -1.35), (1.35, -1.35), (-1.35, 1.35), (1.35, 1.35))):
-            self._box((bx_p, 0.62, bz_p), (0.34, 0.92, 0.34), stone_mid, parent=ap_piv)
-            gem_c = (182, 92, 255) if bi % 2 == 0 else (255, 214, 88)
-            self._box((bx_p, 1.12, bz_p), (0.20, 0.16, 0.20), gem_c, parent=ap_piv_u, emissive=True)
+        emit_astral_realm_exterior(self._make_exterior_emitter(ap_piv, ap_piv_u), include_dynamic=False)
 
         # Free-standing multi-layer phantom fog gate standing directly atop the stone pedestal
         fog_anchor = Entity(parent=self._astral_portal_root, position=(ap_x, ap_y + 2.66, ap_z))
@@ -1926,37 +1830,12 @@ class WorldScene:
         self._box((efx, efy + 1.05, efz - 1.05), (2.2, 1.1, 0.45), (255, 116, 36), emissive=True)
         self._box((efx, efy + 0.92, efz + 1.0), (1.15, 0.85, 0.72), (34, 34, 42))  # Obsidian Anvil
 
-        # Ancient Tech Vault Airlock Facade (half-buried obsidian-steel bunker facing North)
+        # Ancient Tech Vault Airlock Facade (shared exterior builder)
         vx, vz = VAULT_EXTERIOR_CENTER
         vy = float(sample_terrain_height(vx, vz + 1.4)) - 0.12
         vpiv = Entity(parent=self._static_parent(vx, vz, emissive=False), position=(vx, vy, vz))
         vpiv_u = Entity(parent=self._static_parent(vx, vz, emissive=True), position=(vx, vy, vz))
-        v_steel = (44, 48, 58)
-        v_plate = (62, 68, 82)
-        v_brass = (146, 112, 66)
-        v_cyan = (64, 232, 242)
-        # Volcanic basalt bunker mound & slanted alloy roof
-        self._box((0.0, 2.8, -2.0), (9.8, 6.2, 4.8), (36, 32, 44), parent=vpiv)
-        self._box((0.0, 5.4, -0.8), (8.2, 1.1, 3.6), v_steel, parent=vpiv)
-        # Entry deck apron + floor conduit strips leading into the airlock
-        self._box((0.0, 0.10, 2.1), (6.0, 0.26, 2.8), v_steel, parent=vpiv)
-        self._box((-0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, parent=vpiv_u, emissive=True)
-        self._box((0.9, 0.24, 2.1), (0.14, 0.04, 2.4), v_cyan, parent=vpiv_u, emissive=True)
-        # Heavy riveted blast-door bulkheads & tarnished bronze arch frame
-        self._box((-2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate, parent=vpiv)
-        self._box((2.5, 2.3, 0.4), (2.2, 4.6, 1.5), v_plate, parent=vpiv)
-        self._box((-1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass, parent=vpiv)
-        self._box((1.55, 2.1, 1.15), (0.48, 4.2, 0.56), v_brass, parent=vpiv)
-        self._box((0.0, 4.35, 1.10), (4.4, 0.72, 0.88), v_brass, parent=vpiv)
-        # Glowing cyan airlock energy threshold & status beacon array
-        self._box((0.0, 2.1, 0.82), (2.55, 3.8, 0.22), (28, 124, 146), parent=vpiv_u, emissive=True)
-        self._box((0.0, 2.1, 0.94), (1.75, 2.9, 0.12), v_cyan, parent=vpiv_u, emissive=True)
-        self._box((0.0, 4.95, 1.38), (1.6, 0.36, 0.22), (248, 168, 52), parent=vpiv_u, emissive=True)
-        # Twin flanking ancient capacitor pylons with vertical cyan tubes
-        for sx in (-3.3, 3.3):
-            self._box((sx, 1.9, 1.45), (0.76, 3.8, 0.76), v_steel, parent=vpiv)
-            self._box((sx, 1.9, 1.45), (0.24, 2.6, 0.82), v_cyan, parent=vpiv_u, emissive=True)
-            self._box((sx, 3.9, 1.45), (0.92, 0.28, 0.92), v_brass, parent=vpiv)
+        emit_ancient_vault_exterior(self._make_exterior_emitter(vpiv, vpiv_u))
 
         # Jagged volcanic obsidian crystal spires & dark basalt boulders
         for k in range(28):
@@ -2653,104 +2532,36 @@ class WorldScene:
         self._box((0.20, 7.66, 0.0), (0.12, 0.78, 0.12), gold, parent=piv)
         self._box((0.20, 7.76, 0.0), (0.12, 0.12, 0.52), gold, parent=piv)
 
+    def _make_exterior_emitter(self, piv: Entity, piv_u: Entity):
+        """Return a box-emitter callback bound to static lit/emissive pivots for `world.tomb_exteriors`."""
+        def _emit(
+            pos: tuple[float, float, float],
+            scale: tuple[float, float, float],
+            rgb: tuple[int, int, int],
+            *,
+            rot_x: float = 0.0,
+            rot_y: float = 0.0,
+            rot_z: float = 0.0,
+            emissive: bool = False,
+        ) -> Entity:
+            return self._box(
+                pos,
+                scale,
+                rgb,
+                rot_x=rot_x,
+                rot_y=rot_y,
+                rot_z=rot_z,
+                parent=(piv_u if emissive else piv),
+                emissive=emissive,
+            )
+        return _emit
+
     def _add_forsaken_chapel_exterior(self, cx: float, cz: float) -> None:
-        """Build the Forsaken Chapel in Dark Forest: Crownwatch Temple's white-limestone silhouette touched by dark forces."""
+        """Build the Forsaken Chapel in Dark Forest via the shared exterior builder."""
         cy = float(sample_terrain_height(cx, cz))
         piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz))
         piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz))
-
-        limestone = (196, 198, 206)
-        limestone_light = (218, 220, 228)
-        stone_trim = (132, 136, 148)
-        stone_base = (96, 100, 112)
-        soot_crack = (42, 40, 48)
-        dark_vine = (34, 62, 38)
-        roof_slate = (36, 56, 104)
-        roof_dark = (26, 38, 74)
-        tarnished_gold = (176, 148, 66)
-        oak_door = (58, 38, 28)
-        lead = (22, 24, 32)
-        shattered_void = (14, 14, 22)
-        sg_sapphire = (42, 92, 192)
-        sg_violet = (128, 56, 196)
-        sg_ruby = (172, 42, 62)
-        sg_amber = (198, 134, 48)
-        dim_candle = (214, 178, 126)
-
-        # 1. Weathered limestone plinth & cracked East-facing steps
-        self._box((0.0, 0.12, 0.0), (5.8, 0.56, 5.4), stone_base, parent=piv)
-        self._box((0.0, 0.44, 0.0), (5.4, 0.14, 5.0), stone_trim, parent=piv)
-        self._box((3.05, 0.22, 0.0), (0.72, 0.32, 3.0), stone_trim, parent=piv)
-        self._box((3.52, 0.08, 0.0), (0.48, 0.18, 3.2), limestone, parent=piv)
-        # Dark creeping vines & scorch marks along foundation
-        self._box((-1.8, 0.72, 2.34), (1.35, 0.78, 0.12), dark_vine, parent=piv)
-        self._box((1.2, 0.62, -2.34), (1.15, 0.66, 0.12), dark_vine, parent=piv)
-        self._box((0.4, 1.55, 2.28), (0.14, 1.45, 0.08), soot_crack, rot_z=14, parent=piv)
-
-        # 2. Pale limestone nave + corner pilasters
-        self._box((-0.30, 1.95, 0.0), (4.2, 2.95, 4.5), limestone, parent=piv)
-        for px in (-2.38, 1.78):
-            for pz in (-2.22, 2.22):
-                self._box((px, 1.95, pz), (0.34, 3.05, 0.34), limestone_light, parent=piv)
-        self._box((0.25, 3.46, 0.0), (5.55, 0.24, 4.95), stone_trim, parent=piv)
-
-        # 3. East Colonnade Portico (one column cracked/chipped)
-        for idx_c, pz in enumerate((-1.95, -0.78, 0.78, 1.95)):
-            self._box((2.58, 0.60, pz), (0.44, 0.22, 0.44), stone_trim, parent=piv)
-            col_h = 2.15 if idx_c == 0 else 2.58
-            self._box((2.58, 0.68 + col_h * 0.5, pz), (0.28, col_h, 0.28), limestone_light, parent=piv)
-            if idx_c != 0:
-                self._box((2.58, 3.30, pz), (0.46, 0.20, 0.46), stone_trim, parent=piv)
-
-        # Heavy ajar sanctuary doors + one flickering lantern & one toppled/extinguished lantern on the steps
-        self._box((1.84, 1.52, 0.0), (0.18, 2.18, 1.56), stone_trim, parent=piv)
-        self._box((1.88, 1.48, -0.34), (0.14, 2.02, 0.62), oak_door, parent=piv)
-        self._box((1.88, 1.48, 0.34), (0.14, 2.02, 0.62), oak_door, rot_y=18, parent=piv)
-        self._box((2.04, 2.18, 1.18), (0.22, 0.30, 0.22), dim_candle, parent=piv_u, emissive=True)
-        # Knocked-down lantern lying on the south steps
-        self._box((3.22, 0.36, -1.16), (0.30, 0.20, 0.22), soot_crack, rot_y=28, rot_z=78, parent=piv)
-
-        # 4. Cracked exterior stained-glass lancets (half intact, half shattered dark voids!)
-        cracked_grid = [
-            [sg_sapphire, shattered_void, sg_violet],
-            [shattered_void, sg_amber, sg_sapphire],
-            [sg_ruby, shattered_void, shattered_void],
-            [sg_violet, sg_ruby, sg_sapphire],
-        ]
-        for side_z in (-2.28, 2.28):
-            out_s = -1.0 if side_z < 0 else 1.0
-            for wx in (-1.35, 0.45):
-                self._box((wx, 2.02, side_z), (0.92, 1.52, 0.12), stone_trim, parent=piv)
-                self._box((wx, 2.02, side_z + out_s * 0.04), (0.72, 1.32, 0.07), lead, parent=piv)
-                for r_i, row in enumerate(cracked_grid):
-                    py = 2.02 + 0.46 - r_i * 0.31
-                    for c_i, rgb in enumerate(row):
-                        px_l = wx - 0.21 + c_i * 0.21
-                        if rgb == shattered_void:
-                            self._box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), shattered_void, parent=piv)
-                        else:
-                            self._box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), rgb, parent=piv_u, emissive=True)
-
-        # 5. Darkened slate gable roof + leaning spire & tilted tarnished cross
-        roof_tiers = [
-            (3.74, 5.9, 0.36, 5.3, roof_dark),
-            (4.08, 5.8, 0.36, 4.3, roof_slate),
-            (4.42, 5.7, 0.36, 3.2, roof_dark),
-            (4.76, 5.6, 0.34, 2.1, roof_slate),
-            (5.06, 5.5, 0.30, 1.0, roof_dark),
-        ]
-        for ry, rx, rh, rz, rcol in roof_tiers:
-            self._box((0.20, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
-        self._box((2.82, 4.02, 0.0), (0.20, 0.72, 3.6), limestone_light, parent=piv)
-        self._box((2.82, 4.54, 0.0), (0.20, 0.56, 2.0), limestone_light, parent=piv)
-        # Bell-spire + leaning tarnished cross
-        self._box((0.20, 5.72, 0.0), (1.15, 1.15, 1.15), limestone_light, parent=piv)
-        self._box((0.20, 5.72, 0.0), (1.20, 0.54, 0.54), lead, parent=piv)
-        self._box((0.20, 5.72, 0.0), (0.54, 0.54, 1.20), lead, parent=piv)
-        self._box((0.20, 6.52, 0.0), (0.86, 0.58, 0.86), roof_slate, parent=piv)
-        self._box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_dark, parent=piv)
-        self._box((0.26, 7.62, 0.0), (0.12, 0.78, 0.12), tarnished_gold, rot_z=-20, parent=piv)
-        self._box((0.30, 7.72, 0.0), (0.12, 0.12, 0.52), tarnished_gold, rot_z=-20, parent=piv)
+        emit_forsaken_chapel_exterior(self._make_exterior_emitter(piv, piv_u))
 
     def _add_medieval_townhouse(
         self,
@@ -3309,8 +3120,61 @@ class WorldScene:
             self._box((vx + bx_o, vy + 1.66, vz - 1.35), (0.24, 0.04, 0.04), gold)
             self._box((vx + bx_o, vy + 1.50, vz - 1.34), (0.18, 0.18, 0.06), bcol, rot_z=45.0)
 
-        # 5b. Merchant Horses' Grazing Area (SE across the lane from Garrick & Toren: hitching rail & water trough)
-        hx, hz = fx + 9.8, fz - 4.4
+        # 5b. CANTOR ORIN'S MAGIC WEAPONS PAVILION (SE opposite Toren — deep sapphire, silver & glowing arcane cyan!)
+        mx, mz = fx + 10.5, fz - 6.4
+        my = _h(mx, mz)
+        mw, md, mh = 5.6, 3.8, 3.05
+        sapphire = (34, 66, 138)
+        midnight_blue = (22, 38, 86)
+        arcane_silver = (206, 220, 238)
+        arcane_cyan = (96, 214, 255)
+        for sx in (-mw * 0.5 + 0.18, mw * 0.5 - 0.18):
+            for sz in (-md * 0.5 + 0.18, md * 0.5 - 0.18):
+                self._box((mx + sx, my + mh * 0.5, mz + sz), (0.20, mh, 0.20), timber_d)
+                self._box((mx + sx * 0.94, my + mh * 0.48, mz + sz * 0.94), (0.48, mh - 0.18, 0.42), sapphire)
+                self._box((mx + sx * 0.90, my + mh * 0.52, mz + sz * 0.92), (0.52, 0.20, 0.46), arcane_silver)
+        # Striped sapphire, silver & midnight roof + tall spire pennant
+        for seg in range(5):
+            rx = mx - mw * 0.4 + seg * (mw * 0.2)
+            rcol = (sapphire, arcane_silver, midnight_blue, arcane_silver, sapphire)[seg]
+            self._box((rx, my + mh + 0.18, mz), (mw * 0.21, 0.22, md + 0.42), rcol)
+        self._box((mx, my + mh + 0.56, mz), (mw * 0.62, 0.44, md * 0.62), midnight_blue)
+        self._box((mx, my + mh + 0.94, mz), (mw * 0.28, 0.34, md * 0.28), sapphire)
+        self._box((mx, my + mh + 1.46, mz), (0.14, 0.90, 0.14), timber_d)
+        self._box((mx + 0.52, my + mh + 1.70, mz), (0.96, 0.36, 0.08), sapphire)
+        # Front valance facing the faire road (+Z)
+        self._box((mx, my + mh - 0.14, mz + md * 0.5 + 0.10), (mw + 0.22, 0.40, 0.12), sapphire)
+        self._box((mx, my + mh - 0.14, mz + md * 0.5 + 0.15), (mw - 0.38, 0.18, 0.08), arcane_silver)
+        self._box((mx, my + mh - 0.38, mz + md * 0.5 + 0.12), (mw + 0.10, 0.10, 0.08), arcane_cyan, emissive=True)
+        # Glowing arcane crystal lanterns
+        for lx_o in (-2.0, 2.0):
+            self._box((mx + lx_o, my + mh - 0.54, mz + md * 0.5 - 0.22), (0.24, 0.32, 0.24), arcane_cyan, emissive=True)
+        # Front counter with sapphire runner & resting display stave + focus crystals
+        mt_z = mz + 1.55
+        self._box((mx, my + 0.84, mt_z), (3.8, 0.12, 1.02), wood_table)
+        self._box((mx, my + 0.92, mt_z), (3.3, 0.05, 0.82), midnight_blue)
+        self._box((mx - 1.55, my + 0.42, mt_z), (0.16, 0.84, 0.82), timber)
+        self._box((mx + 1.55, my + 0.42, mt_z), (0.16, 0.84, 0.82), timber)
+        # Horizontal display stave resting on brass cradles on the front table
+        self._box((mx - 0.35, my + 1.04, mt_z + 0.06), (1.75, 0.08, 0.08), (104, 68, 42))
+        self._box((mx + 0.56, my + 1.04, mt_z + 0.06), (0.18, 0.18, 0.18), arcane_cyan, emissive=True)
+        # Recharging crystal orb pedestal on the right edge of the counter
+        self._box((mx + 1.28, my + 1.02, mt_z - 0.04), (0.34, 0.14, 0.34), (196, 162, 72))
+        self._box((mx + 1.28, my + 1.22, mt_z - 0.04), (0.24, 0.24, 0.24), arcane_cyan, emissive=True)
+        # Standing timber staff rack along the back of the pavilion displaying wooden & crystal-tipped staves
+        self._box((mx, my + 0.12, mz - 1.38), (3.0, 0.18, 0.48), timber_d)
+        self._box((mx, my + 1.42, mz - 1.38), (3.0, 0.14, 0.18), timber)
+        for sx_o, is_magic in ((-1.05, False), (-0.35, True), (0.35, False), (1.05, True)):
+            shaft_c = (86, 56, 36) if is_magic else (142, 102, 62)
+            self._box((mx + sx_o, my + 1.12, mz - 1.34), (0.09, 2.02, 0.09), shaft_c)
+            if is_magic:
+                self._box((mx + sx_o, my + 2.16, mz - 1.34), (0.16, 0.12, 0.16), (218, 178, 72))
+                self._box((mx + sx_o, my + 2.30, mz - 1.34), (0.18, 0.20, 0.18), arcane_cyan, emissive=True)
+            else:
+                self._box((mx + sx_o, my + 2.10, mz - 1.34), (0.12, 0.10, 0.12), (186, 150, 74))
+
+        # 5c. Merchant Horses' Grazing Area (South paddock around 62, 1, 180 — well clear of Cantor Orin's pavilion!)
+        hx, hz = fx + 1.5, fz - 14.2
         hy = _h(hx, hz)
         self._box((hx - 2.2, hy + 0.52, hz), (0.16, 1.04, 0.16), timber_d)
         self._box((hx + 2.2, hy + 0.52, hz), (0.16, 1.04, 0.16), timber_d)
@@ -3327,7 +3191,7 @@ class WorldScene:
             rad = math.radians(angle_deg)
             rx = fx + math.cos(rad) * 24.5 + float(rng.uniform(-2.2, 2.2))
             rz = fz + math.sin(rad) * 16.5 + float(rng.uniform(-1.8, 1.8))
-            if abs(rz - fz) < 4.6:
+            if abs(rz - fz) < 4.6 or math.hypot(rx - (fx + 1.0), rz - (fz - 15.5)) < 9.5:
                 continue
             self._add_dark_forest_tree(
                 rx,
@@ -3337,54 +3201,15 @@ class WorldScene:
             )
 
     def _build_tomb_facade(self) -> None:
-        """Build the Petra / Indiana Jones-styled Sunken Sun Tomb entrance carved into Red-Rock Mesa."""
+        """Build the Petra / Indiana Jones-styled Sunken Sun Tomb entrance via the shared exterior builder."""
         tx, tz = TOMB_EXTERIOR_CENTER
         ty = float(sample_terrain_height(tx, tz - 1.8)) - 0.12
         piv = Entity(parent=self._static_parent(tx, tz, emissive=False), position=(tx, ty, tz))
         piv_u = Entity(parent=self._static_parent(tx, tz, emissive=True), position=(tx, ty, tz))
         self._tomb_flame_root.position = (tx, ty, tz)
-
-        rock_red = (168, 78, 56)
-        sand_dark = (146, 96, 62)
-        sand_mid = (188, 128, 78)
-        sand_light = (218, 162, 98)
-        gold_carved = (242, 192, 62)
-
-        # Red-rock mesa cliff mound backing & framing the carved sandstone facade
-        self._box((0.0, 3.6, 2.2), (11.2, 8.2, 5.4), rock_red, parent=piv)
-        self._box((-5.2, 2.4, 0.8), (3.4, 5.8, 4.4), (156, 72, 52), rot_y=14, parent=piv)
-        self._box((5.2, 2.4, 0.8), (3.4, 5.8, 4.4), (156, 72, 52), rot_y=-14, parent=piv)
-        self._box((0.0, 7.6, 2.4), (8.4, 1.4, 4.2), (192, 96, 64), parent=piv)
-
-        # Stepped temple courtyard apron & sandstone stairs leading into the doorway
-        self._box((0.0, 0.08, -2.5), (6.6, 0.28, 2.6), sand_dark, parent=piv)
-        self._box((0.0, 0.26, -1.7), (5.2, 0.26, 1.4), sand_mid, parent=piv)
-
-        # Monumental carved facade flanking walls + 4 fluted sandstone pillars
-        self._box((-2.9, 2.6, -0.6), (2.4, 5.2, 1.4), sand_mid, parent=piv)
-        self._box((2.9, 2.6, -0.6), (2.4, 5.2, 1.4), sand_mid, parent=piv)
-        for px in (-3.6, -1.7, 1.7, 3.6):
-            self._box((px, 0.42, -1.35), (0.86, 0.56, 0.86), sand_dark, parent=piv)
-            self._box((px, 2.65, -1.35), (0.62, 4.1, 0.62), sand_light, parent=piv)
-            self._box((px, 4.82, -1.35), (0.92, 0.42, 0.92), sand_dark, parent=piv)
-
-        # Tiered ziggurat lintel & Indiana Jones carved golden Sun-Disk frieze
-        self._box((0.0, 5.15, -1.1), (8.6, 0.72, 1.8), sand_dark, parent=piv)
-        self._box((0.0, 5.85, -0.95), (6.8, 0.78, 1.6), sand_mid, parent=piv)
-        self._box((0.0, 6.55, -0.85), (4.6, 0.72, 1.4), sand_light, parent=piv)
-        # Golden Sun-Disk emblem above the portal
-        self._box((0.0, 5.85, -1.80), (1.35, 1.35, 0.22), gold_carved, rot_z=45, parent=piv_u, emissive=True)
-        self._box((0.0, 5.85, -1.86), (0.64, 0.64, 0.24), sand_dark, parent=piv)
-        self._box((0.0, 5.85, -1.90), (0.34, 0.34, 0.26), (255, 234, 128), parent=piv_u, emissive=True)
-
-        # Deep shadowed temple doorway & faint warm interior torchlight beckoning from within
-        self._box((0.0, 2.20, -0.78), (2.5, 4.0, 0.50), (18, 12, 14), parent=piv_u, emissive=True)
-        self._box((0.0, 1.85, -0.52), (1.7, 2.8, 0.16), (92, 46, 22), parent=piv_u, emissive=True)
-
-        # Twin stone entrance braziers with flickering fire
+        emit_sun_tomb_exterior(self._make_exterior_emitter(piv, piv_u), include_flames=False)
+        # Live flickering entrance brazier flames
         for idx, bx in enumerate((-2.35, 2.35)):
-            self._box((bx, 0.62, -2.35), (0.86, 1.18, 0.86), sand_dark, parent=piv)
-            self._box((bx, 1.32, -2.35), (1.06, 0.24, 1.06), (78, 60, 48), parent=piv)
             outer = self._box((bx, 1.72, -2.35), (0.42, 0.56, 0.42), (255, 138, 36), parent=self._tomb_flame_root, emissive=True)
             inner = self._box((bx, 1.78, -2.35), (0.24, 0.36, 0.24), (255, 232, 124), parent=self._tomb_flame_root, emissive=True)
             self._tomb_flames.append((outer, inner, idx * 2.1))

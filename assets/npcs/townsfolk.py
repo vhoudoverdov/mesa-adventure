@@ -321,6 +321,30 @@ def make_faire_merchants(
                 "Mireille brews the phials next door, while I collect every hag stone, nazar, and incantation slip on the road!",
             ),
         ),
+        TownsfolkNPC(
+            npc_id="merchant_orin",
+            name="Cantor Orin",
+            title="Magic Weapons Merchant",
+            role="merchant",
+            zone="overworld",
+            x=center_x + 10.5,
+            y=_y(center_x + 10.5, center_z - 5.4),
+            z=center_z - 5.4,
+            facing_deg=0.0,
+            robe_primary_rgb=(32, 62, 134),     # deep sapphire-cobalt arcanist robe
+            robe_accent_rgb=(128, 224, 255),    # luminous arcane-cyan & silver trim
+            hair_rgb=(194, 202, 218),           # silver-white hair
+            hair_style="shoulder",
+            skin_rgb=(224, 192, 166),
+            held_item="none",
+            shop_id="faire_magic_weapons",
+            purse=Currency(total_copper=120 * COPPER_PER_SILVER),  # 120 silver
+            dialogue_lines=(
+                "Staves of seasoned ash and crystal-crowned cantors' focuses — step inside and weigh the arcane balance!",
+                "Every enchanted stave holds finite charges; swing it when full to cast, or let it rest and bring it back to me to recharge.",
+                "Even a Simple Wooden Staff has its place in a traveler's pack — light, one-handed, and dependable when magic runs dry.",
+            ),
+        ),
     ]
 
 

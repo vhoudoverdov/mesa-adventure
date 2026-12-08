@@ -79,7 +79,50 @@ class InventoryItem:
     quantity: int = 1
     stackable: bool = False
     equipped: bool = False
+    charges: int = 0
+    max_charges: int = 0
+    charge_regen_accum: float = 0.0
     stats: dict[str, str] = field(default_factory=dict)
+
+    def sync_charge_stat(self) -> None:
+        """Keep the human-readable `Charges` tooltip stat synchronized with live charge counts."""
+        if self.max_charges > 0:
+            self.stats["Charges"] = f"{self.charges} / {self.max_charges}"
+
+    def consume_charge(self) -> bool:
+        """Consume 1 spell charge if available and update tooltip stats."""
+        if self.max_charges <= 0 or self.charges <= 0:
+            return False
+        self.charges = max(0, int(self.charges) - 1)
+        self.sync_charge_stat()
+        return True
+
+    def recharge_full(self) -> int:
+        """Restore all missing charges on this item; returns number of charges restored."""
+        if self.max_charges <= 0 or self.charges >= self.max_charges:
+            return 0
+        restored = int(self.max_charges) - int(self.charges)
+        self.charges = int(self.max_charges)
+        self.charge_regen_accum = 0.0
+        self.sync_charge_stat()
+        return restored
+
+    def tick_charge_regen(self, dt: float, interval_s: float = 45.0) -> bool:
+        """Slowly refresh 1 charge every `interval_s` seconds when depleted. Returns True if a charge refreshed."""
+        if self.max_charges <= 0 or self.charges >= self.max_charges or dt <= 0.0:
+            return False
+        step = max(1.0, float(interval_s))
+        self.charge_regen_accum += float(dt)
+        gained = False
+        while self.charge_regen_accum >= step and self.charges < self.max_charges:
+            self.charge_regen_accum -= step
+            self.charges += 1
+            gained = True
+        if self.charges >= self.max_charges:
+            self.charge_regen_accum = 0.0
+        if gained:
+            self.sync_charge_stat()
+        return gained
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -95,6 +138,9 @@ class InventoryItem:
             "stackable": bool(self.stackable),
             "equipped": bool(self.equipped),
         }
+        if self.max_charges > 0:
+            d["charges"] = int(self.charges)
+            d["max_charges"] = int(self.max_charges)
         if self.stats:
             d["stats"] = dict(self.stats)
         return d
@@ -103,7 +149,9 @@ class InventoryItem:
     def from_dict(cls, data: dict[str, Any]) -> InventoryItem:
         raw_stats = data.get("stats", {})
         stats = {str(k): str(v) for k, v in raw_stats.items()} if isinstance(raw_stats, dict) else {}
-        return cls(
+        max_c = max(0, int(data.get("max_charges", 0)))
+        cur_c = max(0, min(max_c, int(data.get("charges", max_c)))) if max_c > 0 else 0
+        item = cls(
             item_id=str(data.get("item_id", "")),
             name=str(data.get("name", "Unknown Item")),
             category=str(data.get("category", "misc")),
@@ -115,8 +163,13 @@ class InventoryItem:
             quantity=max(1, int(data.get("quantity", 1))),
             stackable=bool(data.get("stackable", False)),
             equipped=bool(data.get("equipped", False)),
+            charges=cur_c,
+            max_charges=max_c,
             stats=stats,
         )
+        if max_c > 0:
+            item.sync_charge_stat()
+        return item
 
 
 def make_starter_sword() -> InventoryItem:
@@ -370,6 +423,32 @@ class Inventory:
             for bag in self.bags
             for item in bag.slots
         )
+
+    def tick_staff_charges(self, dt: float) -> list[InventoryItem]:
+        """Slowly refresh charges on any depleted magic staves in the player's inventory."""
+        if dt <= 0.0:
+            return []
+        from assets.items import get_item
+
+        refreshed: list[InventoryItem] = []
+        for bag in self.bags:
+            for item in bag.slots:
+                if item is None or item.max_charges <= 0 or item.charges >= item.max_charges:
+                    continue
+                cat_item = get_item(item.item_id)
+                interval_s = float(getattr(cat_item, "charge_regen_seconds", 45.0)) if cat_item is not None else 45.0
+                if item.tick_charge_regen(dt, interval_s=interval_s):
+                    refreshed.append(item)
+        return refreshed
+
+    def get_depleted_charged_items(self) -> list[InventoryItem]:
+        """Return all charged items (e.g. magic staves) currently missing at least 1 charge."""
+        out: list[InventoryItem] = []
+        for bag in self.bags:
+            for item in bag.slots:
+                if item is not None and item.max_charges > 0 and item.charges < item.max_charges:
+                    out.append(item)
+        return out
 
     def ensure_starter_items(self, *, backfill_missing: bool = True, auto_equip_defaults: bool = True) -> None:
         """Refresh starter item metadata; on legacy saves, also backfill missing starters and equip defaults."""

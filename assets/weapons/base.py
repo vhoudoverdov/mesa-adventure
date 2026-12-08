@@ -537,6 +537,131 @@ class InventorySwordWeapon(MeleeWeapon):
         return self._two_handed
 
 
+class InventoryStaffWeapon(MeleeWeapon):
+    """Runtime `Weapon` adapter for one-handed staves (`Item > Weapon > Staff`).
+
+    Non-magic staves swing physically (`damage_type = "bludgeoning"`). Magic staves map to
+    canonical `SPELL_CATALOG` spells: they can grant a passive buff (`passive_spell_id`)
+    and/or cast an active spell (`spell_id`) using charges stored on the underlying
+    `InventoryItem`. When out of charges, the staff automatically falls back to physical
+    melee swings while charges slowly refresh or until recharged at the Grand Merchant Faire.
+    """
+
+    def __init__(
+        self,
+        item_id: str,
+        name: str,
+        min_dmg: int = 2,
+        max_dmg: int = 5,
+        reach: float = 2.70,
+        cooldown: float = 0.48,
+        knockback: float = 3.0,
+        *,
+        spell_id: str | None = None,
+        passive_spell_id: str | None = None,
+        max_charges: int = 0,
+        charge_regen_seconds: float = 45.0,
+        source_item=None,
+    ) -> None:
+        self._id = item_id
+        self._name = name
+        self._min_dmg = max(1, int(min_dmg))
+        self._max_dmg = max(self._min_dmg, int(max_dmg))
+        self._reach = float(reach)
+        self._cooldown = float(cooldown)
+        self._knockback = float(knockback)
+        self.spell_id: str | None = spell_id
+        self.passive_spell_id: str | None = passive_spell_id
+        self._max_charges: int = max(0, int(max_charges))
+        self._fallback_charges: int = self._max_charges
+        self.charge_regen_seconds: float = float(charge_regen_seconds)
+        self.source_item = source_item
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def category(self) -> str:
+        return "magic" if self.can_cast_spell else "melee"
+
+    @property
+    def damage_type(self) -> str:
+        return "bludgeoning"
+
+    @property
+    def min_damage(self) -> int:
+        return self._min_dmg
+
+    @property
+    def max_damage(self) -> int:
+        return self._max_dmg
+
+    @property
+    def reach(self) -> float:
+        return self._reach
+
+    @property
+    def cooldown(self) -> float:
+        return self._cooldown
+
+    @property
+    def knockback(self) -> float:
+        return self._knockback
+
+    @property
+    def two_handed(self) -> bool:
+        return False
+
+    @property
+    def max_charges(self) -> int:
+        if self.source_item is not None and int(getattr(self.source_item, "max_charges", 0)) > 0:
+            return int(self.source_item.max_charges)
+        return self._max_charges
+
+    @property
+    def current_charges(self) -> int:
+        if self.source_item is not None and int(getattr(self.source_item, "max_charges", 0)) > 0:
+            return int(getattr(self.source_item, "charges", 0))
+        return self._fallback_charges
+
+    @property
+    def has_active_spell(self) -> bool:
+        return bool(self.spell_id and self.max_charges > 0)
+
+    @property
+    def can_cast_spell(self) -> bool:
+        return self.has_active_spell and self.current_charges > 0
+
+    def consume_spell_charge(self) -> bool:
+        if not self.can_cast_spell:
+            return False
+        if self.source_item is not None and hasattr(self.source_item, "consume_charge"):
+            return bool(self.source_item.consume_charge())
+        if self._fallback_charges > 0:
+            self._fallback_charges -= 1
+            return True
+        return False
+
+    def get_active_spell(self):
+        if not self.spell_id:
+            return None
+        from assets.magic import SPELL_CATALOG
+
+        return SPELL_CATALOG.get(self.spell_id)
+
+    def get_passive_spell(self):
+        if not self.passive_spell_id:
+            return None
+        from assets.magic import SPELL_CATALOG
+
+        return SPELL_CATALOG.get(self.passive_spell_id)
+
+
 _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "short_sword": (1, 5, 2.40, 0.42, 3.0, False),
     "estoc":       (3, 6, 2.70, 0.44, 3.0, False),
@@ -546,6 +671,11 @@ _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "longsword":   (5, 9, 2.90, 0.54, 3.8, False),
     "claymore":    (6, 11, 3.15, 0.62, 4.4, False),
     "zweihander":  (8, 14, 3.45, 0.72, 5.0, True),
+}
+
+_STAFF_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {
+    "simple_wooden_staff":      (2, 5, 2.70, 0.48, 3.0),
+    "cantors_apprentice_stave": (2, 5, 2.70, 0.56, 3.0),
 }
 
 
@@ -560,6 +690,39 @@ def weapon_from_inventory_item(item) -> Weapon:
     if spec is not None:
         mn, mx, rch, cd, kb, two_h = spec
         return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), mn, mx, rch, cd, kb, two_handed=two_h)
+    sub = str(getattr(item, "subtype", "") or "").lower().strip()
+    if item_id in _STAFF_COMBAT_SPECS or sub == "staff":
+        mn, mx, rch, cd, kb = _STAFF_COMBAT_SPECS.get(item_id, (2, 5, 2.70, 0.50, 3.0))
+        spell_id = None
+        passive_spell_id = None
+        max_charges = int(getattr(item, "max_charges", 0))
+        regen_s = 45.0
+        try:
+            from assets.items import get_item
+
+            cat = get_item(item_id)
+            if cat is not None:
+                spell_id = getattr(cat, "spell_id", None)
+                passive_spell_id = getattr(cat, "passive_spell_id", None)
+                if max_charges <= 0:
+                    max_charges = int(getattr(cat, "max_charges", 0))
+                regen_s = float(getattr(cat, "charge_regen_seconds", 45.0))
+        except Exception:
+            pass
+        return InventoryStaffWeapon(
+            item_id=item_id,
+            name=str(getattr(item, "name", item_id)),
+            min_dmg=mn,
+            max_dmg=mx,
+            reach=rch,
+            cooldown=cd,
+            knockback=kb,
+            spell_id=spell_id,
+            passive_spell_id=passive_spell_id,
+            max_charges=max_charges,
+            charge_regen_seconds=regen_s,
+            source_item=item,
+        )
     if item_id in WEAPON_CATALOG:
         return WEAPON_CATALOG[item_id]
     return ShortSword()

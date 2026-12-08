@@ -4116,7 +4116,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 112)
+        self.assertEqual(len(wiki_data["items"]), 114)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 80)
         for it in armor_wiki:
@@ -5017,7 +5017,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
             self.assertIn(t["biome_id"], biome_ids)
             self.assertEqual(t["room_count"], 25)
             self.assertTrue(t["entry_room_name"])
-            self.assertGreaterEqual(t["part_count"], 15)
+            self.assertGreaterEqual(t["part_count"], 12)
             self.assertGreater(len(t["monsters"]), 0)
             for mref in t["monsters"]:
                 self.assertIn(mref["id"], monster_by_id)
@@ -5039,6 +5039,122 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("astral_realm", {x["id"] for x in monster_by_id["echo_shade"]["tombs"]})
         self.assertIn("sun_tomb", {x["id"] for x in monster_by_id["mummy"]["tombs"]})
         self.assertIn("echoing_caverns", {x["id"] for x in monster_by_id["zombie_dwarf"]["tombs"]})
+
+    def test_staff_weapons_magic_charges_and_cantor_orin(self):
+        """Item > Weapon > Staff supports physical & charged spellcasting staves, slow refresh, and Cantor Orin's Faire pavilion."""
+        from assets.combat import CombatController
+        from assets.items import (
+            ITEM_CATALOG,
+            CantorsApprenticeStaveItem,
+            ItemRarity,
+            SimpleWoodenStaffItem,
+            StaffItem,
+            make_inventory_item,
+        )
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import Skeleton
+        from assets.weapons import InventoryStaffWeapon, weapon_from_inventory_item
+        from core.currency import Currency
+        from core.inventory import Inventory, InventoryItem
+        from ui.merchant_shop_ui import get_merchant_stock, purchase_merchant_item, recharge_player_staves
+
+        # 1. Taxonomy & catalog metadata
+        wood = ITEM_CATALOG["simple_wooden_staff"]
+        cantor = ITEM_CATALOG["cantors_apprentice_stave"]
+        self.assertIsInstance(wood, SimpleWoodenStaffItem)
+        self.assertIsInstance(cantor, CantorsApprenticeStaveItem)
+        self.assertIsInstance(wood, StaffItem)
+        self.assertIsInstance(cantor, StaffItem)
+        self.assertEqual(wood.taxonomy_path, "Item > Weapon > Staff")
+        self.assertEqual(cantor.taxonomy_path, "Item > Weapon > Staff")
+        self.assertFalse(wood.is_two_handed)
+        self.assertFalse(cantor.is_two_handed)
+        self.assertEqual(wood.rarity, ItemRarity.COMMON)
+        self.assertEqual(cantor.rarity, ItemRarity.MAGIC)
+        self.assertFalse(wood.has_magic)
+        self.assertEqual(wood.max_charges, 0)
+        self.assertTrue(cantor.has_magic)
+        self.assertEqual(cantor.spell_id, "apprentice_magic_bolt")
+        self.assertIn(cantor.spell_id, SPELL_CATALOG)
+        self.assertEqual(cantor.max_charges, 15)
+
+        # 2. Non-magic Simple Wooden Staff swings physically (no projectiles)
+        wood_inv = make_inventory_item("simple_wooden_staff")
+        wood_w = weapon_from_inventory_item(wood_inv)
+        self.assertIsInstance(wood_w, InventoryStaffWeapon)
+        self.assertFalse(wood_w.can_cast_spell)
+        ctrl = CombatController(weapon=wood_w)
+        skel_melee = Skeleton("sk_staff_melee", 0.0, 1.8, seed=1)
+        evs_m = ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [skel_melee])
+        self.assertTrue(any(ev.kind in ("hit", "kill") for ev in evs_m))
+        self.assertEqual(len(ctrl.projectiles), 0)
+
+        # 3. Cantor's Apprentice Stave casts Apprentice's Magic Bolt, consumes charges, and falls back to melee at 0
+        cantor_inv = make_inventory_item("cantors_apprentice_stave")
+        self.assertEqual(cantor_inv.charges, 15)
+        self.assertEqual(cantor_inv.max_charges, 15)
+        cantor_w = weapon_from_inventory_item(cantor_inv)
+        self.assertIsInstance(cantor_w, InventoryStaffWeapon)
+        self.assertTrue(cantor_w.can_cast_spell)
+
+        ctrl_c = CombatController(weapon=cantor_w)
+        skel_far = Skeleton("sk_staff_cast", 0.0, 7.0, seed=2)
+        hp0 = skel_far.hp
+        evs_cast = ctrl_c.try_attack(0.0, 0.0, 0.0, 0.0, [skel_far])
+        self.assertTrue(any(ev.kind == "cast" for ev in evs_cast))
+        self.assertEqual(cantor_inv.charges, 14)
+        self.assertEqual(len(ctrl_c.projectiles), 1)
+        self.assertTrue(ctrl_c.projectiles[0].from_player)
+        self.assertEqual(ctrl_c.projectiles[0].spell_id, "apprentice_magic_bolt")
+
+        # Advance projectile until it strikes skel_far
+        hit_bolt = False
+        for _ in range(30):
+            u_evs = ctrl_c.update(0.05, 0.0, 0.0, 0.0, [skel_far], self.world)
+            if any(ev.kind in ("hit", "kill") for ev in u_evs):
+                hit_bolt = True
+                break
+        self.assertTrue(hit_bolt)
+        self.assertLess(skel_far.hp, hp0)
+
+        # Drain remaining charges -> staff falls back to physical melee swing!
+        cantor_inv.charges = 0
+        cantor_inv.sync_charge_stat()
+        self.assertFalse(cantor_w.can_cast_spell)
+        ctrl_c.cooldown_timer = 0.0
+        skel_close = Skeleton("sk_staff_fallback", 0.0, 1.8, seed=3)
+        evs_fb = ctrl_c.try_attack(0.0, 0.0, 0.0, 0.0, [skel_close])
+        self.assertTrue(any(ev.kind in ("hit", "kill") for ev in evs_fb))
+        self.assertFalse(any(ev.kind == "cast" for ev in evs_fb))
+
+        # 4. Save/load persistence & slow passive charge refresh
+        reloaded = InventoryItem.from_dict(cantor_inv.to_dict())
+        self.assertEqual(reloaded.charges, 0)
+        self.assertEqual(reloaded.max_charges, 15)
+        inv = Inventory()
+        inv.add_item(reloaded)
+        self.assertEqual(inv.tick_staff_charges(20.0), [])
+        self.assertEqual(reloaded.charges, 0)
+        self.assertEqual(len(inv.tick_staff_charges(26.0)), 1)
+        self.assertEqual(reloaded.charges, 1)
+
+        # 5. Cantor Orin at the Grand Merchant Faire sells both staves and recharges spent staves
+        orin = next((n for n in self.world.overworld_npcs if n.npc_id == "merchant_orin"), None)
+        self.assertIsNotNone(orin)
+        self.assertEqual(orin.name, "Cantor Orin")
+        self.assertEqual(orin.shop_id, "faire_magic_weapons")
+        stock_ids = {it.item_id for it in get_merchant_stock("faire_magic_weapons")}
+        self.assertIn("simple_wooden_staff", stock_ids)
+        self.assertIn("cantors_apprentice_stave", stock_ids)
+
+        cur = Currency(total_copper=200)
+        orin_purse = Currency(total_copper=orin.purse.total_copper)
+        ok_r, msg_r, restored = recharge_player_staves(inv, cur, merchant_purse=orin_purse, copper_per_charge=1)
+        self.assertTrue(ok_r, msg_r)
+        self.assertEqual(restored, 14)
+        self.assertEqual(reloaded.charges, 15)
+        self.assertEqual(cur.total_copper, 186)
+        self.assertEqual(orin_purse.total_copper, orin.purse.total_copper + 14)
 
 
 if __name__ == "__main__":

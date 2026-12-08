@@ -54,6 +54,17 @@ def get_apothecary_merchant_stock() -> list[InventoryItem]:
     ]
 
 
+def get_magic_weapon_merchant_stock() -> list[InventoryItem]:
+    """Return the Magic Weapons Merchant's stock: all defined Staves in `ITEM_CATALOG`."""
+    from assets.items import ITEM_CATALOG
+
+    return [
+        item.to_inventory_item()
+        for item in ITEM_CATALOG.values()
+        if item.category == "weapon" and item.subtype == "staff"
+    ]
+
+
 def get_merchant_stock(shop_id: str) -> list[InventoryItem]:
     """Resolve a merchant's full stock list by `shop_id`."""
     if shop_id == "faire_armor":
@@ -62,7 +73,50 @@ def get_merchant_stock(shop_id: str) -> list[InventoryItem]:
         return get_trinket_merchant_stock()
     if shop_id in ("faire_apothecary", "alpine_hermit"):
         return get_apothecary_merchant_stock()
+    if shop_id == "faire_magic_weapons":
+        return get_magic_weapon_merchant_stock()
     return get_weapon_merchant_stock()
+
+
+def recharge_player_staves(
+    inventory: Inventory,
+    currency: Currency,
+    merchant_purse: Currency | None = None,
+    copper_per_charge: int = 1,
+) -> tuple[bool, str, int]:
+    """Recharge all depleted magic staves in `inventory` for `copper_per_charge` copper per missing charge.
+
+    Engine-agnostic and unit-testable. Returns `(ok, message, total_charges_restored)`.
+    """
+    depleted = inventory.get_depleted_charged_items()
+    if not depleted:
+        return False, "All of your magic staves are already fully charged!", 0
+
+    missing_total = sum(max(0, int(it.max_charges) - int(it.charges)) for it in depleted)
+    cost = max(0, missing_total * max(0, int(copper_per_charge)))
+    if cost > 0 and not currency.can_afford(cost):
+        return (
+            False,
+            f"Not enough coin! Recharging {missing_total} charge(s) costs {format_copper(cost)} (you have {currency.format_short()}).",
+            0,
+        )
+
+    if cost > 0:
+        currency.spend(cost)
+        if merchant_purse is not None:
+            merchant_purse.add(cost)
+
+    restored_total = 0
+    for it in depleted:
+        restored_total += it.recharge_full()
+
+    stave_word = "stave" if len(depleted) == 1 else "staves"
+    cost_str = f" for {format_copper(cost)}" if cost > 0 else ""
+    return (
+        True,
+        f"Recharged {len(depleted)} {stave_word} (+{restored_total} charges){cost_str}!",
+        restored_total,
+    )
 
 
 def paginate_merchant_stock(
@@ -156,13 +210,21 @@ def _ui_layer(ent, order: int):
 class MerchantDialogUI:
     """Compact dialog when speaking with a Faire Merchant (Browse Wares / Speak / Farewell)."""
 
-    def __init__(self, on_browse: Callable[[], None], on_talk: Callable[[], None], on_close: Callable[[], None] | None = None) -> None:
+    def __init__(
+        self,
+        on_browse: Callable[[], None],
+        on_talk: Callable[[], None],
+        on_close: Callable[[], None] | None = None,
+        on_recharge: Callable[[], None] | None = None,
+    ) -> None:
         from ursina import Entity, Text, camera, color
 
         self._on_browse = on_browse
         self._on_talk = on_talk
         self._on_close = on_close
+        self._on_recharge = on_recharge
         self.is_open: bool = False
+        self._show_recharge: bool = False
         self.merchant_name: str = "Master Garrick"
         self.merchant_title: str = "Weapons Merchant"
 
@@ -275,8 +337,36 @@ class MerchantDialogUI:
             132,
         )
 
-        # Button 3: Leave
-        _ui_layer(
+        # Optional Button 3: Recharge Magic Staves (shown for Magic Weapons Merchant)
+        self.recharge_btn = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                collider="box",
+                position=(0.0, -0.132, -0.24),
+                scale=(0.52, 0.052),
+                color=color.rgba32(36, 72, 142, 244),
+                on_click=self._handle_recharge,
+                enabled=False,
+            ),
+            128,
+        )
+        self.recharge_btn_text = _ui_layer(
+            Text(
+                parent=self.root,
+                text="[3]  Recharge magic staves  (1c / charge)",
+                origin=(0, 0),
+                position=(0.0, -0.132, -0.26),
+                scale=0.60,
+                color=color.rgb32(198, 240, 255),
+                use_tags=False,
+                enabled=False,
+            ),
+            132,
+        )
+
+        # Button 4: Leave
+        self.leave_btn = _ui_layer(
             Entity(
                 parent=self.root,
                 model="quad",
@@ -288,7 +378,7 @@ class MerchantDialogUI:
             ),
             128,
         )
-        _ui_layer(
+        self.leave_btn_text = _ui_layer(
             Text(
                 parent=self.root,
                 text="[Esc]  Farewell",
@@ -322,9 +412,18 @@ class MerchantDialogUI:
         elif shop_id == "alpine_hermit":
             self.sub_text.text = "Warm your hands by the fire! I keep a few Healing Potions for mountain travelers."
             self.browse_btn_text.text = "[1]  Show me your supplies  (Browse Potions)"
+        elif shop_id == "faire_magic_weapons":
+            self.sub_text.text = "Wooden and enchanted staves, plus arcane recharging for spent foci!"
+            self.browse_btn_text.text = "[1]  Show me your wares  (Browse Staves)"
         else:
             self.sub_text.text = "Finest blades from across the realm! Care to see my wares?"
             self.browse_btn_text.text = "[1]  Show me your wares  (Browse Swords)"
+        self._show_recharge = shop_id == "faire_magic_weapons" and self._on_recharge is not None
+        self.recharge_btn.enabled = self._show_recharge
+        self.recharge_btn_text.enabled = self._show_recharge
+        leave_y = -0.188 if self._show_recharge else -0.144
+        self.leave_btn.y = leave_y
+        self.leave_btn_text.y = leave_y
         self.is_open = True
         self.root.enabled = True
 
@@ -344,6 +443,11 @@ class MerchantDialogUI:
         self.close()
         self._on_talk()
 
+    def _handle_recharge(self) -> None:
+        self.close()
+        if self._on_recharge is not None:
+            self._on_recharge()
+
     def handle_input(self, key: str) -> bool:
         if not self.is_open:
             return False
@@ -355,6 +459,9 @@ class MerchantDialogUI:
             return True
         if key == "2":
             self._handle_talk()
+            return True
+        if key == "3" and self._show_recharge:
+            self._handle_recharge()
             return True
         return True
 
@@ -734,6 +841,7 @@ class MerchantShopUI:
             "faire_armor": "Armors",
             "faire_trinkets": "Trinkets",
             "faire_apothecary": "Potions",
+            "faire_magic_weapons": "Staves",
             "alpine_hermit": "Supplies",
         }.get(shop_id, "Swords")
         self._title.text = f"{merchant_name.upper()}'S WARES  ({len(self.stock)} {noun})"
