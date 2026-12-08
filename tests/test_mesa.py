@@ -4986,60 +4986,6 @@ class TestMesaUrsinaCore(unittest.TestCase):
         fast_2h = InventorySwordWeapon("fast_2h", "Fast 2H", 4, 8, cooldown=0.60, two_handed=True, heavy_two_handed_cadence=False)
         self.assertAlmostEqual(fast_2h.cooldown, 0.60, places=2)
 
-    def test_wiki_tombs_export_and_crosslinks(self):
-        """Wiki data.json exports all 7 tombs with initial-room 3D dioramas and bidirectional Biome/Monster cross-links."""
-        import json
-        from pathlib import Path
-
-        data_path = Path(__file__).resolve().parent.parent / "wiki" / "data.json"
-        data = json.loads(data_path.read_text(encoding="utf-8"))
-
-        tombs = data.get("tombs", [])
-        self.assertEqual(len(tombs), 7)
-        self.assertEqual(data["summary"]["total_tombs"], 7)
-
-        biome_ids = {b["id"] for b in data["biomes"]}
-        monster_by_id = {m["id"]: m for m in data["monsters"]}
-        tomb_by_id = {t["id"]: t for t in tombs}
-
-        expected_tomb_ids = {
-            "sun_tomb",
-            "echoing_caverns",
-            "ancient_vault",
-            "shattered_keep",
-            "smugglers_grotto",
-            "astral_realm",
-            "forsaken_chapel",
-        }
-        self.assertEqual(set(tomb_by_id.keys()), expected_tomb_ids)
-
-        for t in tombs:
-            self.assertIn(t["biome_id"], biome_ids)
-            self.assertEqual(t["room_count"], 25)
-            self.assertTrue(t["entry_room_name"])
-            self.assertGreaterEqual(t["part_count"], 12)
-            self.assertGreater(len(t["monsters"]), 0)
-            for mref in t["monsters"]:
-                self.assertIn(mref["id"], monster_by_id)
-                # Bidirectional cross-link: monster entry links back to this tomb
-                back_ids = {x["id"] for x in monster_by_id[mref["id"]].get("tombs", [])}
-                self.assertIn(t["id"], back_ids)
-
-        # Every biome tomb landmark carries a valid tomb_id hyperlink
-        linked_tomb_landmarks = set()
-        for b in data["biomes"]:
-            for lm in b.get("landmarks", []):
-                if lm.get("kind") == "tomb":
-                    self.assertIn(lm.get("tomb_id"), tomb_by_id)
-                    linked_tomb_landmarks.add(lm["tomb_id"])
-        self.assertEqual(linked_tomb_landmarks, expected_tomb_ids)
-
-        # Spot-check signature tomb monsters
-        self.assertIn("astral_realm", {x["id"] for x in monster_by_id["arch_tesseract"]["tombs"]})
-        self.assertIn("astral_realm", {x["id"] for x in monster_by_id["echo_shade"]["tombs"]})
-        self.assertIn("sun_tomb", {x["id"] for x in monster_by_id["mummy"]["tombs"]})
-        self.assertIn("echoing_caverns", {x["id"] for x in monster_by_id["zombie_dwarf"]["tombs"]})
-
     def test_staff_weapons_magic_charges_and_cantor_orin(self):
         """Item > Weapon > Staff supports physical & charged spellcasting staves, slow refresh, and Cantor Orin's Faire pavilion."""
         from assets.combat import CombatController

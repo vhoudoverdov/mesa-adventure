@@ -1056,24 +1056,11 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
             if nb in biome_monster_ids:
                 biome_monster_ids[nb].add(m_entry["id"])
 
-    _LANDMARK_TO_TOMB: dict[str, str] = {
-        "sun_tomb": "sun_tomb",
-        "dwarven_minehead": "echoing_caverns",
-        "caldera_vault": "ancient_vault",
-        "badlands_keep": "shattered_keep",
-        "coast_grotto": "smugglers_grotto",
-        "hollow_astral": "astral_realm",
-        "dark_forest_chapel": "forsaken_chapel",
-    }
-
     # Map enterable landmarks (tombs/dungeons & enterable buildings) & ore deposits -> biome_id
     biome_landmarks: dict[str, list[dict[str, Any]]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
     for lm in world.landmarks:
         if lm.biome in biome_landmarks:
-            lm_entry: dict[str, Any] = {"id": lm.id, "name": lm.name, "kind": getattr(lm, "kind", "building")}
-            if lm.id in _LANDMARK_TO_TOMB:
-                lm_entry["tomb_id"] = _LANDMARK_TO_TOMB[lm.id]
-            biome_landmarks[lm.biome].append(lm_entry)
+            biome_landmarks[lm.biome].append({"id": lm.id, "name": lm.name, "kind": getattr(lm, "kind", "building")})
 
     biome_ores: dict[str, list[str]] = {bid: [] for bid in FAST_TRAVEL_SPOTS}
     for dep in world.ore_deposits:
@@ -2353,177 +2340,6 @@ def _extract_items() -> list[dict[str, Any]]:
     return items
 
 
-_TOMB_META: tuple[dict[str, Any], ...] = (
-    {
-        "id": "sun_tomb",
-        "biome_id": "mesa",
-        "theme_label": "Ancient Sandstone Crypt",
-        "description": (
-            "A sun-baked 25-room roguelike sandstone tomb buried beneath the Red-Rock Mesa. "
-            "Torch-lit pillared chambers, sealed fog doorways, and undead guardians protect the deep Sun Sanctum."
-        ),
-        "sky": {"sky_zenith": [34, 24, 18], "sky_horizon": [94, 62, 36]},
-    },
-    {
-        "id": "echoing_caverns",
-        "biome_id": "dwarven",
-        "theme_label": "Flooded Dwarven Mine",
-        "description": (
-            "Deep timber-braced mine shafts beneath the Dwarven Mountains lit by glowing blue crystal clusters "
-            "and overrun by relentless Zombie Dwarves."
-        ),
-        "sky": {"sky_zenith": [18, 26, 38], "sky_horizon": [44, 62, 82]},
-    },
-    {
-        "id": "ancient_vault",
-        "biome_id": "caldera",
-        "theme_label": "Subterranean Tech Bunker",
-        "description": (
-            "An obsidian-and-brass subterranean relay complex beneath the Obsidian Caldera humming with cyan "
-            "power conduits, arcane automatons, and skeletal spellcasters."
-        ),
-        "sky": {"sky_zenith": [16, 20, 30], "sky_horizon": [36, 56, 70]},
-    },
-    {
-        "id": "shattered_keep",
-        "biome_id": "badlands",
-        "theme_label": "Ruined Warlord Fortress",
-        "description": (
-            "A crumbling war-torn castle beneath the Petrified Badlands draped in tattered crimson banners "
-            "and held by packs of Goblins, Orcs, Ogres, and Ogre Mages."
-        ),
-        "sky": {"sky_zenith": [26, 22, 24], "sky_horizon": [66, 48, 44]},
-    },
-    {
-        "id": "smugglers_grotto",
-        "biome_id": "coast",
-        "theme_label": "Flooded Sea-Cave Hideout",
-        "description": (
-            "A brine-soaked coastal sea cavern cut into the cliffs of Coral Cove, braced with weathered "
-            "driftwood beams and fiercely guarded by Cutlass-wielding Pirates and Beach Crabs."
-        ),
-        "sky": {"sky_zenith": [16, 30, 38], "sky_horizon": [44, 78, 86]},
-    },
-    {
-        "id": "astral_realm",
-        "biome_id": "hollow",
-        "theme_label": "Outer-Space Dimensional Vault",
-        "description": (
-            "An impossible starship-sanctum beyond the purple-and-gold phantom fog gate in Mushroom Hollow, "
-            "lined with starfield viewports, black-obsidian glyph columns, phasing Echo Shades, and The Arch-Tesseract."
-        ),
-        "sky": {"sky_zenith": [10, 12, 24], "sky_horizon": [34, 24, 58]},
-    },
-    {
-        "id": "forsaken_chapel",
-        "biome_id": "dark_forest",
-        "theme_label": "Gothic Cult Sanctuary",
-        "description": (
-            "A candlelit Gothic stone nave hidden deep within the Dark Forest, filled with stained glass, "
-            "imposing Chapel Guardians, chanting Hierophants, Acolytes, and darting Imps."
-        ),
-        "sky": {"sky_zenith": [20, 18, 28], "sky_horizon": [52, 38, 48]},
-    },
-)
-
-
-def _build_tomb_exterior_model(theme: str) -> tuple[dict[str, Any], int]:
-    """Render the literal in-game 3D exterior structure of a tomb via `world.tomb_exteriors`."""
-    from world.tomb_exteriors import TOMB_EXTERIOR_BUILDERS
-
-    parts: list[dict[str, Any]] = []
-    # Subtle biome-tinted ground plinth so each exterior sits cleanly on the Three.js turntable
-    plinth_specs: dict[str, tuple[tuple[float, float, float], tuple[int, int, int]]] = {
-        "sun_tomb":         ((14.0, 0.36, 10.5), (168, 92, 58)),
-        "echoing_caverns":  ((10.5, 0.36, 8.0),  (86, 90, 100)),
-        "ancient_vault":    ((12.0, 0.36, 10.0), (42, 36, 48)),
-        "shattered_keep":   ((18.5, 0.36, 12.5), (96, 84, 70)),
-        "smugglers_grotto": ((12.5, 0.36, 9.5),  (196, 174, 126)),
-        "astral_realm":     ((11.0, 0.36, 11.0), (46, 38, 66)),
-        "forsaken_chapel":  ((9.0, 0.36, 8.2),   (44, 62, 42)),
-    }
-    p_scale, p_rgb = plinth_specs.get(theme, ((10.0, 0.36, 10.0), (88, 88, 92)))
-    parts.append(_diorama_part("cube", (0.0, -0.22, 0.0), p_scale, p_rgb))
-
-    def _emit(
-        pos: tuple[float, float, float],
-        scale: tuple[float, float, float],
-        rgb: tuple[int, int, int],
-        *,
-        rot_x: float = 0.0,
-        rot_y: float = 0.0,
-        rot_z: float = 0.0,
-        emissive: bool = False,
-    ) -> None:
-        parts.append(_diorama_part("cube", pos, scale, rgb, rot=(rot_x, rot_y, rot_z), unlit=emissive))
-
-    builder = TOMB_EXTERIOR_BUILDERS[theme]
-    builder(_emit)
-
-    # Rotate Sunken Sun Tomb 180 deg around Y so its carved Sun-Disk facade faces the default camera
-    root_rot_y = 180.0 if theme == "sun_tomb" else 0.0
-    root = {"p": [0.0, 0.0, 0.0], "r": [0.0, root_rot_y, 0.0], "s": [1.0, 1.0, 1.0], "ch": parts}
-    return root, len(parts)
-
-
-def _extract_tombs(
-    monsters_payload: list[dict[str, Any]],
-    biomes_payload: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Auto-discover all 7 procedural tombs/dungeons, their biomes, monster rosters, and initial-room 3D dioramas."""
-    from world.tomb_dungeon import TombDungeon
-
-    monster_name_map = {m["id"]: m["name"] for m in monsters_payload}
-    biome_name_map = {b["id"]: b["name"] for b in biomes_payload}
-    monster_tombs: dict[str, list[dict[str, str]]] = {m["id"]: [] for m in monsters_payload}
-
-    tombs: list[dict[str, Any]] = []
-    for meta in _TOMB_META:
-        tid = meta["id"]
-        biome_id = meta["biome_id"]
-        # Sample 3 deterministic seeds to gather the complete monster roster for this tomb
-        sample_dungeon = TombDungeon.generate(num_rooms=25, seed=42, theme=tid)
-        species_ids: set[str] = set()
-        for seed in (42, 77, 108):
-            d_s = sample_dungeon if seed == 42 else TombDungeon.generate(num_rooms=25, seed=seed, theme=tid)
-            for rm in d_s.rooms:
-                for m in rm.monsters:
-                    if m.species_id != "loot_chest":
-                        species_ids.add(m.species_id)
-
-        entry_room = sample_dungeon.get_room(0)
-        diorama_model, part_count = _build_tomb_exterior_model(tid)
-        tomb_monsters = [
-            {"id": mid, "name": monster_name_map.get(mid, mid)}
-            for mid in sorted(species_ids)
-            if mid in monster_name_map
-        ]
-        for ref in tomb_monsters:
-            monster_tombs.setdefault(ref["id"], []).append({"id": tid, "name": sample_dungeon.display_name})
-
-        tombs.append({
-            "id": tid,
-            "name": sample_dungeon.display_name,
-            "theme_label": meta["theme_label"],
-            "biome_id": biome_id,
-            "biome_name": biome_name_map.get(biome_id, biome_id),
-            "room_count": len(sample_dungeon.rooms),
-            "entry_room_name": entry_room.name,
-            "description": meta["description"],
-            "monsters": tomb_monsters,
-            "atmosphere": meta["sky"],
-            "palette": _extract_model_palette(diorama_model),
-            "part_count": part_count,
-            "model": diorama_model,
-        })
-
-    # Attach `tombs` cross-links directly onto each monster entry!
-    for m_entry in monsters_payload:
-        m_entry["tombs"] = monster_tombs.get(m_entry["id"], [])
-
-    return tombs
-
-
 def export_bestiary(output_path: Path) -> dict[str, Any]:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
@@ -2543,7 +2359,6 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         family_counts[fam] = family_counts.get(fam, 0) + 1
 
     biomes = _extract_biomes(monsters)
-    tombs = _extract_tombs(monsters, biomes)
     professions = _extract_professions()
     spells = _extract_spells(monsters)
     items = _extract_items()
@@ -2558,7 +2373,6 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         "summary": {
             "total_monsters": len(monsters),
             "total_biomes": len(biomes),
-            "total_tombs": len(tombs),
             "total_professions": len(professions),
             "total_spells": len(spells),
             "total_items": len(items),
@@ -2567,7 +2381,6 @@ def export_bestiary(output_path: Path) -> dict[str, Any]:
         },
         "monsters": monsters,
         "biomes": biomes,
-        "tombs": tombs,
         "professions": professions,
         "spells": spells,
         "items": items,
