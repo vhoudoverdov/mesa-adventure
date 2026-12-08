@@ -83,6 +83,7 @@ class GroundHazard:
     max_age: float = 10.0
     alive: bool = True
     player_tick_timer: float = 0.0
+    from_player: bool = False
     color_rgb: tuple[int, int, int] = (14, 10, 22)
     core_rgb: tuple[int, int, int] = (106, 54, 178)
 

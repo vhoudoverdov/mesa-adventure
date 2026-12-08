@@ -612,7 +612,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
 
         # Overworld monsters all spawn on dry land; Tomb spawns all three undead species (skeleton, zombie, mage)
         ow_species = {m.species_id for m in self.world.monsters}
-        self.assertIn("zombie", ow_species)
+        self.assertNotIn("zombie", ow_species)
         self.assertNotIn("skeleton", ow_species)
         self.assertNotIn("mage", ow_species)
         for m in self.world.monsters:
@@ -2485,13 +2485,11 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIsNone(find_nearby_herb(herb.x + 2.2, herb.z, self.world.herb_nodes))
         self.assertIsNotNone(find_nearby_herb(herb.x + 1.4, herb.z, self.world.herb_nodes))
 
-        # 3. Zero zombies in Mesa; aggressive zombies in Petrified Badlands; Zombie always aggressive
+        # 3. Zero zombies in Mesa or Petrified Badlands exterior; Zombie always aggressive
         mesa_zombies = [m for m in self.world.monsters if m.species_id == "zombie" and dominant_biome(m.x, m.z) == "mesa"]
         badlands_zombies = [m for m in self.world.monsters if m.species_id == "zombie" and dominant_biome(m.x, m.z) == "badlands"]
         self.assertEqual(len(mesa_zombies), 0)
-        self.assertGreaterEqual(len(badlands_zombies), 3)
-        for z in badlands_zombies:
-            self.assertEqual(z.temperament, "aggressive")
+        self.assertEqual(len(badlands_zombies), 0)
         forced_z = spawn_monster("zombie", "z_force", 0.0, 0.0, temperament="passive", seed=9)
         self.assertEqual(forced_z.temperament, "aggressive")
 
@@ -5323,7 +5321,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(buffed_st.vitality, 15)
         self.assertEqual(buffed_st.max_hp, 25)
         self.assertEqual(buffed_st.melee_damage_bonus, 2)
-        self.assertEqual(buffed_st.spell_damage_bonus, 1)
+        self.assertEqual(
+            buffed_st.spell_damage_bonus,
+            1 + int(round(buffed_st.bonus_spell_focus_pct * 10.0)),
+        )
         self.assertGreater(buffed_st.move_speed_multiplier, 1.0)
         self.assertGreater(buffed_st.charge_regen_multiplier, 1.0)
 
@@ -5356,6 +5357,64 @@ class TestMesaUrsinaCore(unittest.TestCase):
         y_drops = drop_ctrl.spawn_monster_item_drop(yeti, rng=_rnd.Random(42))
         self.assertEqual(len(y_drops), 1)
         self.assertFalse(y_drops[0].picked_up)
+
+        # 5. Innate signature perks (e.g. Starlight Edge: +2 Magic, Max HP: +6, Stride, All Wards) stack with tattooed affixes
+        innate_inv = Inventory()
+        claymore = make_inventory_item("starforged_claymore", rng=_rnd.Random(101))
+        claymore.stats["Starlight Edge"] = "+2 Magic"
+        claymore.stats["Max HP"] = "+6"
+        claymore.affixes = [
+            {"stat": "magic", "value": 4, "label": "Increases Magic by 4"},
+            {"stat": "dexterity", "value": 2, "label": "Increases Dexterity by 2"},
+            {"stat": "strength", "value": 5, "label": "Increases Strength by 5"},
+        ]
+        c_slot = innate_inv.add_item(claymore)
+        innate_inv.equip_slot(c_slot)
+        c_stats = compute_character_stats(innate_inv)
+        self.assertEqual(c_stats.magic, BASE_STAT_VALUE + 6)
+        self.assertEqual(c_stats.dexterity, BASE_STAT_VALUE + 2)
+        self.assertEqual(c_stats.strength, BASE_STAT_VALUE + 5)
+        self.assertEqual(c_stats.max_hp, 26)
+        self.assertEqual(c_stats.bonus_max_hp, 6)
+
+        # 6. Every staff (including ivory_stave_of_dying_stars) resolves as a staff pole, and staff spells dispatch true behavior
+        from assets.combat.visuals import CombatVisualManager
+        from assets.items.magic_catalog import MAGIC_STAFF_CATALOG
+        from assets.weapons import weapon_from_inventory_item
+
+        for st_id in ("simple_wooden_staff", "cantors_apprentice_stave", *MAGIC_STAFF_CATALOG.keys()):
+            self.assertTrue(CombatVisualManager._is_staff_weapon_id(st_id), f"{st_id} should render as a staff pole!")
+        self.assertFalse(CombatVisualManager._is_staff_weapon_id("starforged_claymore"))
+        self.assertFalse(CombatVisualManager._is_staff_weapon_id("short_sword"))
+
+        # Ivory Stave of Dying Stars with Adept's Void spawns a player-owned GroundHazard (not a Magic Bolt projectile)
+        void_staff_item = make_inventory_item("ivory_stave_of_dying_stars", rng=_rnd.Random(7))
+        void_staff_item.spell_id = "adept_void"
+        void_staff_item.charges = 6
+        void_staff_item.max_charges = 6
+        void_ctrl = CombatController()
+        void_ctrl.set_equipped_weapon(weapon_from_inventory_item(void_staff_item))
+        target_sk = Skeleton("void_target", 0.0, 4.0, seed=1)
+        void_evs = void_ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [target_sk], rng=_rnd.Random(3))
+        self.assertTrue(any(e.kind == "cast" for e in void_evs))
+        self.assertEqual(len(void_ctrl.projectiles), 0)
+        self.assertEqual(len(void_ctrl.hazards), 1)
+        self.assertTrue(void_ctrl.hazards[0].from_player)
+        self.assertEqual(void_ctrl.hazards[0].spell_id, "adept_void")
+        self.assertEqual(void_staff_item.charges, 5)
+
+        # Quicksilver-Ferrule Staff with Apprentice's Haste applies the buff directly to PlayerEffectManager
+        haste_staff_item = make_inventory_item("quicksilver_ferrule_staff", rng=_rnd.Random(8))
+        haste_staff_item.spell_id = "apprentice_haste"
+        haste_staff_item.charges = 8
+        haste_staff_item.max_charges = 8
+        haste_ctrl = CombatController()
+        haste_ctrl.set_equipped_weapon(weapon_from_inventory_item(haste_staff_item))
+        haste_fx = PlayerEffectManager()
+        haste_ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [], rng=_rnd.Random(4), player_effects=haste_fx)
+        self.assertEqual(len(haste_ctrl.projectiles), 0)
+        self.assertIn("apprentice_haste", haste_fx.active)
+        self.assertEqual(haste_staff_item.charges, 7)
 
 
 if __name__ == "__main__":
