@@ -355,7 +355,7 @@ class MesaUrsinaApp:
                 exit_pos_fn=self.world_data.bell_shrine_exit_pos,
                 exit_cam_yaw=180.0,
                 landmark_id="fen_bell_shrine",
-                enter_toast="Inside the Sunken Bell-Shrine — The mossy belfry towers far above the marsh!",
+                enter_toast="Inside the Sunken Bell-Shrine",
                 exit_toast="Stepped back outside into Lantern Fen",
                 history_entry="You entered the Sunken Bell-Shrine in Lantern Fen.",
             )
@@ -1904,11 +1904,21 @@ class MesaUrsinaApp:
         elif k == "fortress_notes":
             self._read_fortress_notes()
         elif k == "bell_shrine_exit":
+            self.bell_shrine_data.reset_to_upper()
             self.exit_interior("bell_shrine")
         elif k == "bell_shrine_ring":
-            self.bell_shrine_data.bell_ring_count += 1
-            self.bell_shrine_scene.ring_bell()
-            self.set_toast("A deep bronze toll echoes across the ruined belfry and out over the mist...", 3.6)
+            direction = self.bell_shrine_data.start_elevator()
+            if direction is not None:
+                # Keep the player neatly on the bare stone elevator slab as it detaches
+                px_e = max(-1.35, min(1.35, self.player.x))
+                pz_e = max(-1.35, min(1.35, self.player.z))
+                self.player.teleport(px_e, pz_e, self.player.facing_deg)
+                if direction == "descending":
+                    self.bell_shrine_data.bell_ring_count += 1
+                    self.bell_shrine_scene.ring_bell()
+                    self.set_toast("The sunken bell tolls... the stone dais beneath you plunges down a deep shaft!", 4.0)
+                else:
+                    self.set_toast("Rusted counterweight chains groan as the stone platform rises back up the shaft...", 3.8)
         elif k == "overworld_npc":
             npc = ix.target
             if getattr(npc, "shop_id", ""):
@@ -2779,10 +2789,27 @@ class MesaUrsinaApp:
         elif self.current_zone == "bell_shrine":
             from ursina import scene as u_scene
 
-            u_scene.fog_color = color.rgb32(14, 20, 16)
-            u_scene.fog_density = 0.032
-            self.atmo.sun_light.color = color.rgb32(96, 114, 98)
-            self.atmo.ambient_light.color = color.rgb32(48, 58, 48)
+            arrived = self.bell_shrine_data.tick_elevator(dt)
+            if arrived == "arrived_lower":
+                self.set_toast("Arrived in the Sunken Undercroft — deep beneath Lantern Fen.", 3.6)
+            elif arrived == "arrived_upper":
+                self.set_toast("Returned to the Sunken Bell-Shrine Belfry.", 3.0)
+
+            if self.bell_shrine_data.is_riding_elevator:
+                u_scene.fog_color = color.rgb32(10, 14, 12)
+                u_scene.fog_density = 0.055
+                self.atmo.sun_light.color = color.rgb32(72, 92, 82)
+                self.atmo.ambient_light.color = color.rgb32(34, 44, 38)
+            elif self.bell_shrine_data.level == "lower":
+                u_scene.fog_color = color.rgb32(10, 18, 18)
+                u_scene.fog_density = 0.036
+                self.atmo.sun_light.color = color.rgb32(76, 108, 102)
+                self.atmo.ambient_light.color = color.rgb32(38, 52, 50)
+            else:
+                u_scene.fog_color = color.rgb32(14, 20, 16)
+                u_scene.fog_density = 0.032
+                self.atmo.sun_light.color = color.rgb32(96, 114, 98)
+                self.atmo.ambient_light.color = color.rgb32(48, 58, 48)
             self.bell_shrine_scene.update(dt, self.elapsed)
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=ui_ok)

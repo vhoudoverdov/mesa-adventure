@@ -5807,6 +5807,25 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(ix_exit.kind, "bell_shrine_exit")
         self.assertEqual(len(BELL_SHRINE_ENTRY_SPAWN), 3)
 
+        # 5. Pulling the rope descends the bare stone elevator to the Sunken Undercroft and back up!
+        self.assertEqual(shrine.level, "upper")
+        self.assertEqual(shrine.start_elevator(), "descending")
+        self.assertTrue(shrine.is_riding_elevator)
+        self.assertFalse(shrine.is_near_exit(*BELL_SHRINE_EXIT_POS))
+        # Mid-ride swaps to lower level; full 20s duration completes arrival
+        shrine.tick_elevator(10.2)
+        self.assertEqual(shrine.level, "lower")
+        self.assertTrue(shrine.is_riding_elevator)
+        arrived = shrine.tick_elevator(10.2)
+        self.assertEqual(arrived, "arrived_lower")
+        self.assertFalse(shrine.is_riding_elevator)
+        # Ascend back to upper belfry
+        self.assertEqual(shrine.start_elevator(), "ascending")
+        shrine.tick_elevator(10.2)
+        self.assertEqual(shrine.level, "upper")
+        self.assertEqual(shrine.tick_elevator(10.2), "arrived_upper")
+        self.assertFalse(shrine.is_riding_elevator)
+
 
 if __name__ == "__main__":
     unittest.main()

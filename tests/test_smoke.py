@@ -96,11 +96,18 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.exit_tomb()
                 game.update()
 
-            # 5. Enter Sunken Bell-Shrine in Lantern Fen, ring the bell, tick, and exit cleanly
+            # 5. Enter Sunken Bell-Shrine, ride the shaft elevator down to Sunken Undercroft, and exit cleanly
             game.enter_interior("bell_shrine")
             self.assertEqual(game.current_zone, "bell_shrine")
             game.bell_shrine_scene.ring_bell()
-            game.update()
+            game.bell_shrine_data.start_elevator()
+            # Tick through 20s departure, deep granite shaft scroll, and arrival in Sunken Undercroft
+            for _ in range(4):
+                game.bell_shrine_data.tick_elevator(5.1)
+                game.update()
+            self.assertEqual(game.bell_shrine_data.level, "lower")
+            self.assertFalse(game.bell_shrine_data.is_riding_elevator)
+            game.bell_shrine_data.reset_to_upper()
             game.exit_interior("bell_shrine")
             self.assertEqual(game.current_zone, "overworld")
             game.update()

@@ -1,4 +1,4 @@
-"""Engine-agnostic interior layout & collisions for the Sunken Bell-Shrine (ruined bell tower in Lantern Fen)."""
+"""Engine-agnostic interior layout, collisions & shaft elevator state for the Sunken Bell-Shrine."""
 from __future__ import annotations
 
 import math
@@ -7,6 +7,7 @@ import math
 BELL_SHRINE_HALF_X: float = 9.5
 BELL_SHRINE_HALF_Z: float = 9.5
 BELL_SHRINE_CEIL_Y: float = 12.5
+BELL_SHRINE_ELEVATOR_DURATION: float = 20.0
 
 BELL_SHRINE_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -7.2, 0.0)
 BELL_SHRINE_EXIT_POS: tuple[float, float] = (0.0, -8.8)
@@ -14,8 +15,11 @@ BELL_SHRINE_ROPE_POS: tuple[float, float] = (0.0, 0.0)
 
 
 class BellShrineWorldData:
-    """Walkable oversized ruined bell-tower interior with shallow flooded corners, raised mossy
-    flagstone walkways, soaring belfry scaffolding, and a colossal suspended bronze bell."""
+    """Two-tier ruined bell-tower interior:
+    - `level == "upper"`: Sunken Bell-Shrine Belfry (flooded corners, colossal overhead bell & rope)
+    - `level == "lower"`: Sunken Undercroft (subterranean root-choked crypt beneath the marsh)
+    Pulling the bell rope activates the bare central stone dais as a rudimentary vertical shaft
+    elevator carrying the player smoothly between the two chambers."""
 
     def __init__(self) -> None:
         self.name: str = "Sunken Bell-Shrine"
@@ -23,18 +27,79 @@ class BellShrineWorldData:
         self.rope_pos: tuple[float, float] = BELL_SHRINE_ROPE_POS
         self.bell_ring_count: int = 0
 
-        # Solid AABBs: (min_x, max_x, min_z, max_z) for the 4 massive corner stone buttress piers
-        # and north relic altar plinth (leaving central dais & walkways wide open)
-        self._aabbs: list[tuple[float, float, float, float]] = [
+        # Vertical shaft elevator state
+        self.level: str = "upper"          # "upper" | "lower"
+        self.elevator_state: str = "idle"  # "idle" | "descending" | "ascending"
+        self.elevator_timer: float = 0.0
+        self._swapped_midway: bool = False
+
+        # Upper belfry AABBs: 4 corner buttress piers + north altar
+        self._upper_aabbs: list[tuple[float, float, float, float]] = [
             (-8.8, -6.2, -8.8, -6.2),
             (6.2, 8.8, -8.8, -6.2),
             (-8.8, -6.2, 6.2, 8.8),
             (6.2, 8.8, 6.2, 8.8),
-            (-1.9, 1.9, 6.8, 8.8),  # North mossy lantern altar
+            (-1.9, 1.9, 6.8, 8.8),
+        ]
+        # Lower Undercroft AABBs: 4 gnarled root-bound cistern piers + 2 half-buried sunken bells
+        self._lower_aabbs: list[tuple[float, float, float, float]] = [
+            (-8.6, -5.8, -8.6, -5.8),
+            (5.8, 8.6, -8.6, -5.8),
+            (-8.6, -5.8, 5.8, 8.6),
+            (5.8, 8.6, 5.8, 8.6),
+            (-6.6, -4.4, -1.1, 1.1),
+            (4.4, 6.6, -1.1, 1.1),
         ]
 
+    @property
+    def is_riding_elevator(self) -> bool:
+        return self.elevator_state != "idle"
+
+    @property
+    def elevator_progress(self) -> float:
+        if not self.is_riding_elevator:
+            return 0.0
+        return max(0.0, min(1.0, self.elevator_timer / BELL_SHRINE_ELEVATOR_DURATION))
+
+    def reset_to_upper(self) -> None:
+        self.level = "upper"
+        self.elevator_state = "idle"
+        self.elevator_timer = 0.0
+        self._swapped_midway = False
+
+    def start_elevator(self) -> str | None:
+        """Begin descending from upper belfry or ascending from lower undercroft."""
+        if self.is_riding_elevator:
+            return None
+        self.elevator_state = "descending" if self.level == "upper" else "ascending"
+        self.elevator_timer = 0.0
+        self._swapped_midway = False
+        return self.elevator_state
+
+    def tick_elevator(self, dt: float) -> str | None:
+        """Advance shaft ride; swaps active chamber at midpoint and returns arrival event when done."""
+        if not self.is_riding_elevator:
+            return None
+        self.elevator_timer += max(0.0, dt)
+        prog = self.elevator_timer / BELL_SHRINE_ELEVATOR_DURATION
+        if prog >= 0.50 and not self._swapped_midway:
+            self._swapped_midway = True
+            self.level = "lower" if self.elevator_state == "descending" else "upper"
+        if prog >= 1.0:
+            arrived = "arrived_lower" if self.elevator_state == "descending" else "arrived_upper"
+            self.elevator_state = "idle"
+            self.elevator_timer = 0.0
+            self._swapped_midway = False
+            return arrived
+        return None
+
     def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
-        # Raised central dais & cardinal flagstone walkways are dry; outer corner basins are shallow bog water
+        if self.is_riding_elevator:
+            return 0.06, False
+        if self.level == "lower":
+            # Central stone elevator dais & dry north/south causeway; outer crypt is shallow stagnant water
+            on_dry = (x * x + z * z) <= (3.4 * 3.4) or abs(x) <= 2.1
+            return (0.0, False) if on_dry else (-0.14, True)
         on_walkway = abs(x) <= 2.35 or abs(z) <= 2.35 or (x * x + z * z) <= (3.6 * 3.6)
         if on_walkway:
             return 0.0, False
@@ -48,10 +113,16 @@ class BellShrineWorldData:
         y: float = 0.0,
     ) -> tuple[float, float]:
         r = player_radius
+        if self.is_riding_elevator:
+            # Keep player safely atop the bare stone elevator slab while riding the vertical shaft
+            lim = 1.95 - r
+            return max(-lim, min(lim, x)), max(-lim, min(lim, z))
+
         x = max(-BELL_SHRINE_HALF_X + r, min(BELL_SHRINE_HALF_X - r, x))
         z = max(-BELL_SHRINE_HALF_Z + r, min(BELL_SHRINE_HALF_Z - r, z))
 
-        for min_x, max_x, min_z, max_z in self._aabbs:
+        aabbs = self._lower_aabbs if self.level == "lower" else self._upper_aabbs
+        for min_x, max_x, min_z, max_z in aabbs:
             cx = max(min_x, min(max_x, x))
             cz = max(min_z, min(max_z, z))
             dx = x - cx
@@ -80,17 +151,23 @@ class BellShrineWorldData:
         return x, z
 
     def is_near_exit(self, px: float, pz: float, radius: float = 2.25) -> bool:
+        if self.level != "upper" or self.is_riding_elevator:
+            return False
         dx = px - self.exit_pos[0]
         dz = pz - self.exit_pos[1]
         return (dx * dx + dz * dz) <= (radius * radius)
 
     def is_near_bell_rope(self, px: float, pz: float, radius: float = 2.35) -> bool:
+        if self.is_riding_elevator:
+            return False
         dx = px - self.rope_pos[0]
         dz = pz - self.rope_pos[1]
         return (dx * dx + dz * dz) <= (radius * radius)
 
     def camera_bounds_for_pos(self, px: float, py: float, pz: float) -> tuple[float, float, float, float, float]:
-        """Keep the indoor camera strictly inside the ruined bell-tower walls & soaring ceiling."""
+        """Keep the indoor camera strictly inside the active chamber or descending vertical shaft."""
+        if self.is_riding_elevator:
+            return (-2.65, 2.65, -2.65, 2.65, 6.2)
         return (
             -BELL_SHRINE_HALF_X + 0.65,
             BELL_SHRINE_HALF_X - 0.65,
