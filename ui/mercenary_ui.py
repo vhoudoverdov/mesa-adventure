@@ -23,8 +23,8 @@ from assets.monsters.mercenary import (
     create_mercenary,
 )
 from core.currency import Currency, format_copper
-from core.inventory import Inventory, InventoryItem
-from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _ui_layer, format_item_tooltip_lines
+from core.inventory import Inventory, InventoryItem, PendingSplit
+from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines
 from ui.padlock_widget import PadlockToggleButton
 
 
@@ -503,6 +503,10 @@ class MercenaryInventoryUI:
         self._hover_timer: float = 0.0
         self._last_tip_key: str = ""
         self._last_cmp_key: str = ""
+        self.on_shift_click_slot: Callable[[int], bool] | None = None
+        self.on_split_place_slot: Callable[[int], bool] | None = None
+        self.pending_split: PendingSplit | None = None
+        self._suppress_click_until: float = 0.0
 
         px, py = self._PANEL_POS
         self._root = Entity(parent=camera.ui, position=(px, py), enabled=False)
@@ -660,10 +664,10 @@ class MercenaryInventoryUI:
         self._hint_txt = _ui_layer(
             Text(
                 parent=self._root,
-                text="Double-click: Equip  |  Right-click: Transfer",
+                text="Dbl-click: Equip  |  Shift-click: Split  |  Right-click: Transfer",
                 position=(0.0, -0.320),
                 origin=(0, 0),
-                scale=0.58,
+                scale=0.52,
                 color=color.rgb32(152, 166, 190),
                 use_tags=False,
             ),
@@ -748,6 +752,18 @@ class MercenaryInventoryUI:
             if abs(mx - sx) <= half and abs(my - sy) <= half:
                 return idx
         return None
+
+    def slot_at_cursor(self) -> int | None:
+        """Public helper returning the merc slot index under the cursor, or None."""
+        if not self.visible:
+            return None
+        return self._slot_at_cursor()
+
+    def set_pending_split(self, pending: PendingSplit | None) -> None:
+        """Update active split reference so source slot highlights cleanly in the merc bag."""
+        self.pending_split = pending
+        if self.visible and self.merc is not None and self.merc.alive:
+            self.refresh()
 
     def _update_tooltip(self, dt: float) -> None:
         if not self.visible or self.merc is None or not self.merc.alive or self._dragging_panel:
@@ -913,10 +929,20 @@ class MercenaryInventoryUI:
         if self.merc is None or not self.merc.alive or not self.panel_locked:
             return
         now = time.monotonic()
+        if now < self._suppress_click_until:
+            return
+        if self.pending_split is not None and self.on_split_place_slot is not None:
+            self._suppress_click_until = now + 0.08
+            self.on_split_place_slot(slot_idx)
+            return
+        item = self.merc.inventory.get_slot(slot_idx)
+        if item is not None and item.quantity > 1 and _is_shift_held() and self.on_shift_click_slot is not None:
+            if self.on_shift_click_slot(slot_idx):
+                self._last_click_slot = None
+                return
         is_double = (self._last_click_slot == slot_idx) and ((now - self._last_click_time) <= 0.38)
         self._last_click_slot = slot_idx
         self._last_click_time = now
-        item = self.merc.inventory.get_slot(slot_idx)
         if item is None:
             return
         if is_double:
@@ -993,14 +1019,23 @@ class MercenaryInventoryUI:
             sx, sy = self._slot_centers[idx]
             if item is not None:
                 is_eq = bool(getattr(item, "equipped", False))
+                is_split_src = (
+                    self.pending_split is not None
+                    and self.pending_split.source_inv is self.merc.inventory
+                    and idx == self.pending_split.source_slot
+                )
                 self._slot_equip_frames[idx].enabled = is_eq
                 self._slot_equip_badges[idx].enabled = is_eq
-                self._slot_borders[idx].color = (
-                    color.rgba32(94, 232, 142, 245) if is_eq else color.rgba32(74, 84, 108, 225)
-                )
-                self._slot_bgs[idx].color = (
-                    color.rgba32(34, 48, 42, 244) if is_eq else color.rgba32(32, 37, 50, 242)
-                )
+                if is_split_src:
+                    self._slot_borders[idx].color = color.rgba32(252, 206, 76, 255)
+                    self._slot_bgs[idx].color = color.rgba32(52, 46, 30, 245)
+                else:
+                    self._slot_borders[idx].color = (
+                        color.rgba32(94, 232, 142, 245) if is_eq else color.rgba32(74, 84, 108, 225)
+                    )
+                    self._slot_bgs[idx].color = (
+                        color.rgba32(34, 48, 42, 244) if is_eq else color.rgba32(32, 37, 50, 242)
+                    )
                 icon_ent = _build_item_icon(self._root, item.icon_key, bin_base=58)
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent

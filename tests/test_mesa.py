@@ -6803,6 +6803,135 @@ class TestMesaUrsinaCore(unittest.TestCase):
             camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
         self.assertEqual(camp_merc.hp, hp_away + 1)
 
+    def test_stack_split_input_and_cross_inventory_placement(self) -> None:
+        """Stack splitting validates 0..amount via typing or Up/Down arrows and places into player or merc slots."""
+        from assets.items import make_inventory_item
+        from core.inventory import Inventory, MAX_STACK_SIZE, SplitStackInput, split_stack_to_slot
+
+        # 1. Text-field + Up/Down stepper for a stack of 6 potions (0..6 inclusive)
+        sel = SplitStackInput(max_amount=6)
+        self.assertEqual(sel.value, 3)
+        self.assertFalse(sel.focused)
+
+        # When text field is NOT focused, digit/letter keys are ignored; Up/Down arrows step cleanly
+        self.assertEqual(sel.handle_key("2"), "ignored")
+        self.assertEqual(sel.handle_key("a"), "ignored")
+        self.assertEqual(sel.display_text, "3")
+
+        # Down arrow clamps at 0; cannot go negative
+        self.assertEqual(sel.handle_key("down arrow"), "changed")
+        self.assertEqual(sel.display_text, "2")
+        sel.handle_key("down arrow")
+        sel.handle_key("down arrow")
+        sel.handle_key("down arrow")
+        self.assertEqual(sel.display_text, "0")
+
+        # Up arrow clamps at max_amount (6); cannot exceed 6
+        for expected in range(1, 7):
+            self.assertEqual(sel.handle_key("up arrow"), "changed")
+            self.assertEqual(sel.display_text, str(expected))
+        sel.handle_key("up arrow")
+        self.assertEqual(sel.display_text, "6")
+
+        # Focusing the text field allows typing freely; validation happens on try_confirm()
+        sel.focus()
+        self.assertEqual(sel.handle_key("9"), "changed")
+        self.assertEqual(sel.handle_key("9"), "changed")
+        self.assertEqual(sel.display_text, "99")
+        ok_bad, val_bad, err_bad = sel.try_confirm()
+        self.assertFalse(ok_bad)
+        self.assertIsNone(val_bad)
+        self.assertIn("0 and 6", err_bad)
+
+        # Clearing to empty is also rejected on confirm
+        sel.handle_key("backspace")
+        sel.handle_key("backspace")
+        self.assertEqual(sel.display_text, "")
+        ok_empty, _, err_empty = sel.try_confirm()
+        self.assertFalse(ok_empty)
+        self.assertIn("0 to 6", err_empty)
+
+        # Negative number rejected on confirm
+        sel.handle_key("-")
+        sel.handle_key("2")
+        self.assertEqual(sel.display_text, "-2")
+        ok_neg_t, _, _ = sel.try_confirm()
+        self.assertFalse(ok_neg_t)
+
+        # Valid number (e.g. "4") confirms cleanly
+        sel.focus()
+        sel.handle_key("4")
+        ok_good, val_good, err_good = sel.try_confirm()
+        self.assertTrue(ok_good)
+        self.assertEqual(val_good, 4)
+        self.assertEqual(err_good, "")
+
+        # Enter confirms, Escape cancels
+        self.assertEqual(sel.handle_key("enter"), "confirm")
+        self.assertEqual(sel.handle_key("escape"), "cancel")
+
+        # 2. Splitting a stack of 6 potions within player inventory and into mercenary inventory
+        player_inv = Inventory()
+        merc_inv = Inventory()
+        potions = make_inventory_item("healing_potion")
+        potions.quantity = 6
+        player_inv.active_bag.set(0, potions)
+        sword = make_inventory_item("short_sword")
+        player_inv.active_bag.set(1, sword)
+
+        # Split 0 -> no-op
+        ok0, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, 0)
+        self.assertFalse(ok0)
+        self.assertEqual(player_inv.get_slot(0).quantity, 6)
+        self.assertIsNone(player_inv.get_slot(5))
+
+        # Out-of-range amounts rejected cleanly
+        ok_neg, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, -1)
+        ok_hi, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, 7)
+        self.assertFalse(ok_neg)
+        self.assertFalse(ok_hi)
+        self.assertEqual(player_inv.get_slot(0).quantity, 6)
+
+        # Partial split onto an occupied non-matching slot (sword in slot 1) is rejected
+        ok_occ, _ = split_stack_to_slot(player_inv, 0, player_inv, 1, 2)
+        self.assertFalse(ok_occ)
+        self.assertEqual(player_inv.get_slot(0).quantity, 6)
+        self.assertEqual(player_inv.get_slot(1).item_id, "short_sword")
+
+        # Split 2 of 6 potions into empty player slot 5
+        ok_p, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, 2)
+        self.assertTrue(ok_p)
+        self.assertEqual(player_inv.get_slot(0).quantity, 4)
+        self.assertEqual(player_inv.get_slot(5).quantity, 2)
+        self.assertEqual(player_inv.get_slot(5).item_id, "healing_potion")
+
+        # Split 3 of remaining 4 potions into empty mercenary slot 8
+        ok_m, _ = split_stack_to_slot(player_inv, 0, merc_inv, 8, 3)
+        self.assertTrue(ok_m)
+        self.assertEqual(player_inv.get_slot(0).quantity, 1)
+        self.assertEqual(merc_inv.get_slot(8).quantity, 3)
+
+        # Split 1 from merc slot 8 onto matching player stack in slot 5 -> merges to 3
+        ok_merge, _ = split_stack_to_slot(merc_inv, 8, player_inv, 5, 1)
+        self.assertTrue(ok_merge)
+        self.assertEqual(merc_inv.get_slot(8).quantity, 2)
+        self.assertEqual(player_inv.get_slot(5).quantity, 3)
+
+        # Split full remaining 2 from merc slot 8 into empty merc slot 12 -> source slot cleared
+        ok_all, _ = split_stack_to_slot(merc_inv, 8, merc_inv, 12, 2)
+        self.assertTrue(ok_all)
+        self.assertIsNone(merc_inv.get_slot(8))
+        self.assertEqual(merc_inv.get_slot(12).quantity, 2)
+
+        # Respect MAX_STACK_SIZE cap when merging
+        big_p = make_inventory_item("healing_potion")
+        big_p.quantity = MAX_STACK_SIZE - 1
+        player_inv.active_bag.set(10, big_p)
+        ok_cap, _ = split_stack_to_slot(merc_inv, 12, player_inv, 10, 2)
+        self.assertTrue(ok_cap)
+        self.assertEqual(player_inv.get_slot(10).quantity, MAX_STACK_SIZE)
+        self.assertEqual(merc_inv.get_slot(12).quantity, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

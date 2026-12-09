@@ -12,6 +12,7 @@ import argparse
 import datetime
 import math
 import random
+import time
 from pathlib import Path
 
 from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, time as utime, window
@@ -27,6 +28,7 @@ from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tick_herbs
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
+from ui.split_stack_modal import StackSplitModal
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
@@ -36,6 +38,7 @@ from ui.history_book_ui import HistoryBookUI
 from ui.modal_manager import ModalManager
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper
+from core.inventory import Inventory, PendingSplit, split_stack_to_slot
 from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
 from core.interactions import resolve_contextual_interaction
@@ -420,6 +423,17 @@ class MesaUrsinaApp:
             if self.mercenary_inv_ui.visible
             else False
         )
+        self.pending_split: PendingSplit | None = None
+        self._split_click_suppress_until: float = 0.0
+        self.split_modal = StackSplitModal(
+            on_confirm=self._on_split_modal_confirm,
+            on_cancel=self._on_split_modal_cancel,
+        )
+        self.modals.register("split_stack", self.split_modal, close_on_zone_change=True)
+        self.inventory_ui.on_shift_click_slot = self._open_player_split_modal
+        self.inventory_ui.on_split_cancel = self._cancel_pending_split
+        self.mercenary_inv_ui.on_shift_click_slot = self._open_merc_split_modal
+        self.mercenary_inv_ui.on_split_place_slot = self._place_split_in_merc_slot
         self.mmo = MMOSimulator(self.world_data)
         self.mmo.emergence = self.profile.emergence
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -583,6 +597,10 @@ class MesaUrsinaApp:
         if merc is None or not merc.alive or merc.removed:
             return
         if self.mercenary_inv_ui.visible:
+            if self.split_modal.is_open:
+                self.split_modal.close()
+            if self.pending_split is not None and self.pending_split.source_inv is merc.inventory:
+                self._cancel_pending_split()
             self.mercenary_inv_ui.hide()
             if self._merc_inv_pre_state is not None:
                 was_open, old_x, old_y = self._merc_inv_pre_state
@@ -1442,6 +1460,91 @@ class MesaUrsinaApp:
             self.merchant_shop_ui.sell_player_slot(slot_idx)
             return True
         return False
+
+    def _set_pending_split(self, pending: PendingSplit | None) -> None:
+        self.pending_split = pending
+        self.inventory_ui.set_pending_split(pending)
+        self.mercenary_inv_ui.set_pending_split(pending)
+
+    def _open_player_split_modal(self, slot_idx: int) -> bool:
+        item = self.profile.inventory.get_slot(slot_idx)
+        if item is None or item.quantity <= 1:
+            return False
+        self._cancel_pending_split()
+        self.split_modal.open(self.profile.inventory, slot_idx, item)
+        return True
+
+    def _open_merc_split_modal(self, slot_idx: int) -> bool:
+        merc = self.active_mercenary
+        if merc is None or not merc.alive:
+            return False
+        item = merc.inventory.get_slot(slot_idx)
+        if item is None or item.quantity <= 1:
+            return False
+        self._cancel_pending_split()
+        self.split_modal.open(merc.inventory, slot_idx, item)
+        return True
+
+    def _on_split_modal_confirm(self, src_inv: Inventory, src_slot: int, amount: int) -> None:
+        self._split_click_suppress_until = time.monotonic() + 0.08
+        self.mercenary_inv_ui._suppress_click_until = self._split_click_suppress_until
+        if amount <= 0:
+            self._set_pending_split(None)
+            return
+        item = src_inv.get_slot(src_slot)
+        if item is None or amount > item.quantity:
+            self._set_pending_split(None)
+            return
+        self._set_pending_split(
+            PendingSplit(
+                source_inv=src_inv,
+                source_slot=src_slot,
+                amount=amount,
+                item_id=item.item_id,
+                item_name=item.name,
+                icon_key=item.icon_key,
+            )
+        )
+        self.set_toast(f"Selected {amount}x {item.name} — left-click a slot to place.", 2.4)
+
+    def _on_split_modal_cancel(self) -> None:
+        self._split_click_suppress_until = time.monotonic() + 0.08
+        self.mercenary_inv_ui._suppress_click_until = self._split_click_suppress_until
+        self._set_pending_split(None)
+
+    def _cancel_pending_split(self) -> None:
+        if self.pending_split is not None:
+            self._set_pending_split(None)
+
+    def _place_split_in_inventory(self, dst_inv: Inventory, dst_slot: int) -> bool:
+        if self.pending_split is None:
+            return False
+        p = self.pending_split
+        ok, msg = split_stack_to_slot(p.source_inv, p.source_slot, dst_inv, dst_slot, p.amount)
+        self._split_click_suppress_until = time.monotonic() + 0.08
+        self.mercenary_inv_ui._suppress_click_until = self._split_click_suppress_until
+        if ok:
+            self._set_pending_split(None)
+            self._sync_equipped_gear()
+            self._sync_mercenary_visual()
+            self.inventory_ui.refresh()
+            if self.mercenary_inv_ui.visible:
+                self.mercenary_inv_ui.refresh()
+            self.persist()
+            self.set_toast(msg, 2.0)
+        else:
+            self.set_toast(msg, 2.2)
+        return True
+
+    def _place_split_in_player_slot(self, slot_idx: int) -> bool:
+        return self._place_split_in_inventory(self.profile.inventory, slot_idx)
+
+    def _place_split_in_merc_slot(self, slot_idx: int) -> bool:
+        merc = self.active_mercenary
+        if merc is None or not merc.alive:
+            self._cancel_pending_split()
+            return False
+        return self._place_split_in_inventory(merc.inventory, slot_idx)
 
     def _on_inventory_double_click_override(self, slot_idx: int) -> bool:
         if self.merchant_shop_ui.is_open:
@@ -2514,6 +2617,35 @@ class MesaUrsinaApp:
                 self._submit_chat_input(submitted)
             return
 
+        if self.split_modal.is_open:
+            self.split_modal.handle_input(key)
+            return
+
+        if self.pending_split is not None:
+            if key in ("escape", "right mouse down"):
+                self._cancel_pending_split()
+                return
+            if key in ("left mouse down", "double click"):
+                if time.monotonic() < self._split_click_suppress_until:
+                    return
+                if self.inventory_ui.is_open and self.inventory_ui.panel_locked:
+                    pslot = self.inventory_ui._slot_at_cursor()
+                    if pslot is not None:
+                        self._place_split_in_player_slot(pslot)
+                        return
+                if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.panel_locked:
+                    mslot = self.mercenary_inv_ui.slot_at_cursor()
+                    if mslot is not None:
+                        self._place_split_in_merc_slot(mslot)
+                        return
+                if not self.inventory_ui.is_pointer_over() and not self.mercenary_inv_ui.is_pointer_over():
+                    self._cancel_pending_split()
+                    self._split_click_suppress_until = time.monotonic() + 0.08
+                return
+
+        if key in ("left mouse down", "left mouse up", "double click") and time.monotonic() < self._split_click_suppress_until:
+            return
+
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
             return
@@ -3483,7 +3615,13 @@ class MesaUrsinaApp:
                 (self.player.x, self.player.y, self.player.z),
                 first_person=(self.cam_rig.mode == "first_person"),
             )
-            had_inv_sel = bool(self.inventory_ui.selected_slot is not None or self.inventory_ui._drag_started)
+            had_inv_sel = bool(
+                self.inventory_ui.selected_slot is not None
+                or self.inventory_ui._drag_started
+                or self.split_modal.is_open
+                or self.pending_split is not None
+            )
+            self.split_modal.update(dt)
             self.inventory_ui.update(dt)
             self.mercenary_inv_ui.update(dt)
             self.merchant_shop_ui.update(dt, block_buy_clicks=had_inv_sel)

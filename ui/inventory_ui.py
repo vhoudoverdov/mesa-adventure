@@ -7,7 +7,7 @@ from typing import Callable
 from ursina import Entity, Text, camera, color, destroy, held_keys, mouse, window
 
 from core.currency import Currency
-from core.inventory import Inventory, InventoryItem
+from core.inventory import Inventory, InventoryItem, PendingSplit
 from ui.padlock_widget import PadlockToggleButton
 
 
@@ -17,6 +17,15 @@ def _is_ctrl_held() -> bool:
         held_keys.get("control")
         or held_keys.get("left control")
         or held_keys.get("right control")
+    )
+
+
+def _is_shift_held() -> bool:
+    """Return True while either Left or Right Shift is held."""
+    return bool(
+        held_keys.get("shift")
+        or held_keys.get("left shift")
+        or held_keys.get("right shift")
     )
 
 
@@ -294,6 +303,9 @@ class InventoryUI:
         self._on_consume = on_consume
         self._on_use_charge = on_use_charge
         self.on_right_click_transfer: Callable[[int], bool] | None = None
+        self.on_shift_click_slot: Callable[[int], bool] | None = None
+        self.on_split_cancel: Callable[[], None] | None = None
+        self.pending_split: PendingSplit | None = None
         self._on_drop_outside = on_drop_outside
         self._on_double_click_override = on_double_click_override
         self.is_open: bool = False
@@ -510,9 +522,21 @@ class InventoryUI:
                 56,
             )
 
-        # Cursor ghost icon shown while dragging an item between slots
+        # Cursor ghost icon shown while dragging an item or placing a split stack
         self._ghost_root = Entity(parent=camera.ui, enabled=False)
         self._ghost_icon: Entity | None = None
+        self._ghost_qty_txt = _ui_layer(
+            Text(
+                parent=self._ghost_root,
+                text="",
+                origin=(1, -1),
+                position=(0.038, -0.038),
+                scale=0.58,
+                color=color.rgb32(255, 232, 148),
+                use_tags=False,
+            ),
+            75,
+        )
 
         # Ephemeral floating RPG item tooltip pane (appears next to cursor on hover!)
         self._tip_w: float = 0.36
@@ -588,7 +612,11 @@ class InventoryUI:
         self._drag_started = False
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
-        self._clear_ghost()
+        if self.pending_split is not None and self.on_split_cancel is not None:
+            self.on_split_cancel()
+        else:
+            self.pending_split = None
+            self._clear_ghost()
 
     def toggle(self) -> bool:
         if self.is_open:
@@ -616,12 +644,29 @@ class InventoryUI:
         if self._ghost_icon is not None:
             destroy(self._ghost_icon)
             self._ghost_icon = None
+        self._ghost_qty_txt.text = ""
         self._ghost_root.enabled = False
 
-    def _set_ghost(self, icon_key: str) -> None:
+    def _set_ghost(self, icon_key: str, qty: int = 0) -> None:
         self._clear_ghost()
         self._ghost_icon = _build_item_icon(self._ghost_root, icon_key, bin_base=70)
+        self._ghost_qty_txt.text = str(qty) if qty > 0 else ""
         self._ghost_root.enabled = True
+
+    def set_pending_split(self, pending: PendingSplit | None) -> None:
+        """Show or clear a split stack currently held on the cursor awaiting placement."""
+        self.pending_split = pending
+        if pending is not None:
+            self.selected_slot = None
+            self._drag_src = None
+            self._drag_started = False
+            self._last_click_slot = None
+            self._set_ghost(pending.icon_key, qty=pending.amount)
+            self._ghost_root.position = (float(mouse.x), float(mouse.y))
+        elif not self._drag_started:
+            self._clear_ghost()
+        if self.is_open:
+            self._refresh_highlights()
 
     def refresh(self) -> None:
         """Rebuild slot icons, quantities, and header count from `self.inventory`."""
@@ -674,7 +719,7 @@ class InventoryUI:
     def _update_hover_tooltip(self, dt: float = 0.0, cursor_pos: tuple[float, float] | None = None) -> None:
         """Show an ephemeral RPG tooltip pane ~1s after hovering an occupied slot."""
         show_item: InventoryItem | None = None
-        if self.is_open and self.panel_locked and not self._drag_started and self._hovered_slot is not None:
+        if self.is_open and self.panel_locked and not self._drag_started and self.pending_split is None and self._hovered_slot is not None:
             show_item = self.inventory.get_slot(self._hovered_slot)
 
         if show_item is None:
@@ -784,7 +829,12 @@ class InventoryUI:
         from assets.items import ItemRarity, parse_item_rarity
 
         for idx in range(self._COLS * self._ROWS):
-            is_sel = idx == self.selected_slot or (self._drag_started and idx == self._drag_src)
+            is_split_src = (
+                self.pending_split is not None
+                and self.pending_split.source_inv is self.inventory
+                and idx == self.pending_split.source_slot
+            )
+            is_sel = idx == self.selected_slot or is_split_src or (self._drag_started and idx == self._drag_src)
             is_hov = idx == self._hovered_slot
             slot_item = self.inventory.get_slot(idx)
             has_item = slot_item is not None
@@ -813,7 +863,10 @@ class InventoryUI:
         # Update footer inspector text (dirty-checked)
         focus_idx = self._hovered_slot if (self._hovered_slot is not None and self.inventory.get_slot(self._hovered_slot) is not None) else self.selected_slot
         item: InventoryItem | None = self.inventory.get_slot(focus_idx) if focus_idx is not None else None
-        if self.selected_slot is not None and self.inventory.get_slot(self.selected_slot) is not None:
+        if self.pending_split is not None:
+            title_s = f"Splitting: {self.pending_split.amount}x {self.pending_split.item_name}"
+            desc_s = "Left-click available slot (Player/Merc) | Right-click cancel"
+        elif self.selected_slot is not None and self.inventory.get_slot(self.selected_slot) is not None:
             sel_item = self.inventory.get_slot(self.selected_slot)
             title_s = f"Moving: {sel_item.name}  [{sel_item.category.title()}]"
             desc_s = "Click any slot to move or swap  |  Right-click to cancel"
@@ -823,7 +876,7 @@ class InventoryUI:
             desc_s = item.description[:52]
         else:
             title_s = "Backpack"
-            desc_s = "Click/drag to move  |  Double-click to equip"
+            desc_s = "Click/drag move  |  Shift-click split  |  Dbl-click equip"
 
         combined = f"{title_s}|{desc_s}"
         if self._last_info_str != combined:
@@ -832,6 +885,12 @@ class InventoryUI:
             self._info_desc.text = desc_s
 
     def handle_right_click(self) -> None:
+        if self.pending_split is not None:
+            if self.on_split_cancel is not None:
+                self.on_split_cancel()
+            else:
+                self.set_pending_split(None)
+            return
         if self._drag_src is not None or self._drag_started:
             self.selected_slot = None
             self._drag_src = None
@@ -876,7 +935,10 @@ class InventoryUI:
         self.selected_slot = None
         self._drag_src = None
         self._drag_started = False
-        self._clear_ghost()
+        if self.pending_split is not None and self.on_split_cancel is not None:
+            self.on_split_cancel()
+        else:
+            self._clear_ghost()
         if self.panel_locked:
             self._unlock_frame.enabled = False
         else:
@@ -898,6 +960,19 @@ class InventoryUI:
 
     def _on_left_press(self, hov: int | None, now_t: float) -> None:
         if hov is not None:
+            if (
+                self.selected_slot is None
+                and self.pending_split is None
+                and _is_shift_held()
+                and self.on_shift_click_slot is not None
+            ):
+                slot_item = self.inventory.get_slot(hov)
+                if slot_item is not None and slot_item.quantity > 1:
+                    if self.on_shift_click_slot(hov):
+                        self._drag_src = None
+                        self._drag_started = False
+                        self._last_click_slot = None
+                        return
             is_dbl = self._last_click_slot == hov and (now_t - self._last_click_time) <= 0.50
             if is_dbl and self.inventory.get_slot(hov) is not None:
                 self.selected_slot = None
@@ -996,6 +1071,8 @@ class InventoryUI:
 
     def update(self, dt: float = 0.016) -> None:
         """Process panel drag (when unlocked) or hover/click/drag item moves (when locked)."""
+        if self.pending_split is not None:
+            self._ghost_root.position = (float(mouse.x), float(mouse.y))
         if not self.is_open:
             return
 
