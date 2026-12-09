@@ -57,105 +57,121 @@ class TownsfolkVisual:
                 shader=lit_with_shadows_shader,
             )
 
-        # Boots peeking out under long floor-length robe hem
-        part((-0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
-        part((0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
+        if npc.role == "swamp_hag":
+            self._build_swamp_hag(npc, part)
+        else:
+            # Boots peeking out under long floor-length robe hem
+            part((-0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
+            part((0.14, 0.07, 0.04), (0.15, 0.14, 0.24), boot)
 
-        # Long flared scholar/cleric robe skirt + lower trim band
-        part((0.0, 0.42, 0.0), (0.56, 0.62, 0.38), robe)
-        part((0.0, 0.14, 0.0), (0.60, 0.09, 0.42), accent)
-        # Upper torso robe + sash/belt + draped scholarly stole
-        part((0.0, 0.94, 0.0), (0.48, 0.46, 0.30), robe)
-        part((0.0, 0.72, 0.0), (0.51, 0.09, 0.33), robe_dark)
-        part((0.0, 0.72, 0.17), (0.11, 0.10, 0.04), accent)
-        # Vertical stole lapels draping down front & back
-        part((-0.14, 0.86, 0.155), (0.09, 0.64, 0.03), accent)
-        part((0.14, 0.86, 0.155), (0.09, 0.64, 0.03), accent)
-        part((0.0, 1.15, 0.0), (0.52, 0.08, 0.32), robe_dark)
+            # Long flared scholar/cleric robe skirt + lower trim band
+            part((0.0, 0.42, 0.0), (0.56, 0.62, 0.38), robe)
+            part((0.0, 0.14, 0.0), (0.60, 0.09, 0.42), accent)
+            # Upper torso robe + sash/belt + draped scholarly stole
+            part((0.0, 0.94, 0.0), (0.48, 0.46, 0.30), robe)
+            part((0.0, 0.72, 0.0), (0.51, 0.09, 0.33), robe_dark)
+            part((0.0, 0.72, 0.17), (0.11, 0.10, 0.04), accent)
+            # Vertical stole lapels draping down front & back
+            part((-0.14, 0.86, 0.155), (0.09, 0.64, 0.03), accent)
+            part((0.14, 0.86, 0.155), (0.09, 0.64, 0.03), accent)
+            part((0.0, 1.15, 0.0), (0.52, 0.08, 0.32), robe_dark)
 
-        # Left robed arm (relaxed at side with cuffed sleeve)
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.32, 1.08, 0.0))
-        part((0.0, -0.20, 0.0), (0.16, 0.42, 0.18), robe, par=self.arm_l)
-        part((0.0, -0.40, 0.0), (0.18, 0.08, 0.20), accent, par=self.arm_l)
-        part((0.0, -0.49, 0.02), (0.11, 0.11, 0.11), skin, par=self.arm_l)
+            # Left robed arm (relaxed at side with cuffed sleeve)
+            self.arm_l = Entity(parent=self.body_pivot, position=(-0.32, 1.08, 0.0))
+            part((0.0, -0.20, 0.0), (0.16, 0.42, 0.18), robe, par=self.arm_l)
+            part((0.0, -0.40, 0.0), (0.18, 0.08, 0.20), accent, par=self.arm_l)
+            part((0.0, -0.49, 0.02), (0.11, 0.11, 0.11), skin, par=self.arm_l)
 
-        # Right robed arm (bent slightly forward when carrying a book or holy scepter!)
-        self.arm_r = Entity(
-            parent=self.body_pivot,
-            position=(0.32, 1.08, 0.0),
-            rotation=(
-                (-36.0, 0.0, 0.0)
-                if npc.held_item == "book"
-                else ((-24.0, 0.0, 0.0) if npc.held_item == "scepter" else (0.0, 0.0, 0.0))
-            ),
-        )
-        part((0.0, -0.20, 0.0), (0.16, 0.42, 0.18), robe, par=self.arm_r)
-        part((0.0, -0.40, 0.0), (0.18, 0.08, 0.20), accent, par=self.arm_r)
-        part((0.0, -0.49, 0.02), (0.11, 0.11, 0.11), skin, par=self.arm_r)
-
-        if npc.held_item == "book":
-            # Thick bound tome carried in the right hand (cover + cream parchment pages + gold clasp)
-            book_piv = Entity(parent=self.arm_r, position=(-0.02, -0.52, 0.15), rotation=(24.0, -14.0, 8.0))
-            part((0.0, 0.0, 0.0), (0.28, 0.09, 0.34), npc.book_rgb, par=book_piv)
-            part((0.02, 0.0, 0.0), (0.24, 0.065, 0.30), (242, 232, 204), par=book_piv)
-            part((-0.135, 0.0, 0.0), (0.035, 0.095, 0.345), (214, 174, 72), par=book_piv)
-        elif npc.held_item == "scepter":
-            # Gilded Holy Scepter with glowing pale-blue sanctuary cross finial
-            scep_piv = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.14), rotation=(28.0, 0.0, 0.0))
-            gold = (224, 186, 78)
-            gold_dark = (168, 134, 52)
-            part((0.0, 0.28, 0.0), (0.065, 1.18, 0.065), gold_dark, par=scep_piv)
-            part((0.0, 0.78, 0.0), (0.13, 0.10, 0.13), gold, par=scep_piv)
-            # Glowing blue-white holy cross finial
-            Entity(
-                parent=scep_piv,
-                model="cube",
-                position=(0.0, 0.98, 0.0),
-                scale=(0.085, 0.32, 0.085),
-                color=color.rgb32(136, 212, 255),
-                shader=unlit_shader,
-                unlit=True,
+            # Right robed arm (bent slightly forward when carrying a book, scepter, or lantern!)
+            self.arm_r = Entity(
+                parent=self.body_pivot,
+                position=(0.32, 1.08, 0.0),
+                rotation=(
+                    (-36.0, 0.0, 0.0)
+                    if npc.held_item == "book"
+                    else ((-24.0, 0.0, 0.0) if npc.held_item in ("scepter", "lantern") else (0.0, 0.0, 0.0))
+                ),
             )
-            Entity(
-                parent=scep_piv,
-                model="cube",
-                position=(0.0, 1.00, 0.0),
-                scale=(0.24, 0.085, 0.085),
-                color=color.rgb32(226, 246, 255),
-                shader=unlit_shader,
-                unlit=True,
-            )
+            part((0.0, -0.20, 0.0), (0.16, 0.42, 0.18), robe, par=self.arm_r)
+            part((0.0, -0.40, 0.0), (0.18, 0.08, 0.20), accent, par=self.arm_r)
+            part((0.0, -0.49, 0.02), (0.11, 0.11, 0.11), skin, par=self.arm_r)
 
-        # Head + eyes + distinct hairstyle
-        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
-        part((0.0, 0.19, 0.0), (0.38, 0.38, 0.38), skin, par=self.head_pivot)
-        part((-0.09, 0.21, 0.195), (0.055, 0.055, 0.02), (24, 22, 28), par=self.head_pivot)
-        part((0.09, 0.21, 0.195), (0.055, 0.055, 0.02), (24, 22, 28), par=self.head_pivot)
+            if npc.held_item == "book":
+                # Thick bound tome carried in the right hand (cover + cream parchment pages + gold clasp)
+                book_piv = Entity(parent=self.arm_r, position=(-0.02, -0.52, 0.15), rotation=(24.0, -14.0, 8.0))
+                part((0.0, 0.0, 0.0), (0.28, 0.09, 0.34), npc.book_rgb, par=book_piv)
+                part((0.02, 0.0, 0.0), (0.24, 0.065, 0.30), (242, 232, 204), par=book_piv)
+                part((-0.135, 0.0, 0.0), (0.035, 0.095, 0.345), (214, 174, 72), par=book_piv)
+            elif npc.held_item == "scepter":
+                # Gilded Holy Scepter with glowing pale-blue sanctuary cross finial
+                scep_piv = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.14), rotation=(28.0, 0.0, 0.0))
+                gold = (224, 186, 78)
+                gold_dark = (168, 134, 52)
+                part((0.0, 0.28, 0.0), (0.065, 1.18, 0.065), gold_dark, par=scep_piv)
+                part((0.0, 0.78, 0.0), (0.13, 0.10, 0.13), gold, par=scep_piv)
+                Entity(
+                    parent=scep_piv,
+                    model="cube",
+                    position=(0.0, 0.98, 0.0),
+                    scale=(0.085, 0.32, 0.085),
+                    color=color.rgb32(136, 212, 255),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+                Entity(
+                    parent=scep_piv,
+                    model="cube",
+                    position=(0.0, 1.00, 0.0),
+                    scale=(0.24, 0.085, 0.085),
+                    color=color.rgb32(226, 246, 255),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
+            elif npc.held_item == "lantern":
+                # Lamplighter's crooked iron pole with a warm glowing amber marsh lantern!
+                lpiv = Entity(parent=self.arm_r, position=(0.0, -0.42, 0.14), rotation=(24.0, 0.0, 0.0))
+                iron = (56, 60, 68)
+                part((0.0, 0.42, 0.0), (0.065, 1.56, 0.065), iron, par=lpiv)
+                part((0.0, 1.18, 0.14), (0.06, 0.06, 0.32), iron, par=lpiv)
+                part((0.0, 1.04, 0.28), (0.20, 0.06, 0.20), iron, par=lpiv)
+                part((0.0, 0.74, 0.28), (0.20, 0.06, 0.20), iron, par=lpiv)
+                Entity(
+                    parent=lpiv,
+                    model="cube",
+                    position=(0.0, 0.89, 0.28),
+                    scale=(0.16, 0.24, 0.16),
+                    color=color.rgb32(255, 206, 86),
+                    shader=unlit_shader,
+                    unlit=True,
+                )
 
-        # Hair top cap + style-specific silhouette
-        part((0.0, 0.37, -0.01), (0.42, 0.12, 0.42), hair, par=self.head_pivot)
-        part((0.0, 0.21, -0.195), (0.41, 0.32, 0.07), hair, par=self.head_pivot)
-        if npc.hair_style == "bun":
-            # Neat librarian bun at back + soft side framing
-            part((0.0, 0.30, -0.27), (0.20, 0.20, 0.16), hair_dark, par=self.head_pivot)
-            part((-0.195, 0.23, 0.04), (0.05, 0.24, 0.24), hair, par=self.head_pivot)
-            part((0.195, 0.23, 0.04), (0.05, 0.24, 0.24), hair, par=self.head_pivot)
-        elif npc.hair_style == "shoulder":
-            # Flowing shoulder-length hair framing both cheeks & back
-            part((-0.205, 0.12, -0.02), (0.07, 0.42, 0.28), hair, par=self.head_pivot)
-            part((0.205, 0.12, -0.02), (0.07, 0.42, 0.28), hair, par=self.head_pivot)
-            part((0.0, 0.04, -0.20), (0.40, 0.26, 0.08), hair_dark, par=self.head_pivot)
-        elif npc.hair_style == "braid":
-            # Side-parted bangs + long braided tail draped down the back
-            part((-0.09, 0.33, 0.185), (0.22, 0.08, 0.06), hair, par=self.head_pivot)
-            part((-0.195, 0.22, 0.02), (0.06, 0.26, 0.24), hair, par=self.head_pivot)
-            part((0.195, 0.22, 0.02), (0.06, 0.26, 0.24), hair, par=self.head_pivot)
-            part((0.0, 0.02, -0.235), (0.12, 0.36, 0.10), hair_dark, par=self.head_pivot)
-            part((0.0, -0.14, -0.235), (0.09, 0.10, 0.09), accent, par=self.head_pivot)
-        else:  # "parted"
-            part((-0.195, 0.26, 0.0), (0.05, 0.18, 0.34), hair, par=self.head_pivot)
-            part((0.195, 0.26, 0.0), (0.05, 0.18, 0.34), hair, par=self.head_pivot)
-            part((0.06, 0.34, 0.185), (0.26, 0.07, 0.06), hair_dark, par=self.head_pivot)
+            # Head + eyes + distinct hairstyle
+            self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
+            part((0.0, 0.19, 0.0), (0.38, 0.38, 0.38), skin, par=self.head_pivot)
+            part((-0.09, 0.21, 0.195), (0.055, 0.055, 0.02), (24, 22, 28), par=self.head_pivot)
+            part((0.09, 0.21, 0.195), (0.055, 0.055, 0.02), (24, 22, 28), par=self.head_pivot)
+
+            # Hair top cap + style-specific silhouette
+            part((0.0, 0.37, -0.01), (0.42, 0.12, 0.42), hair, par=self.head_pivot)
+            part((0.0, 0.21, -0.195), (0.41, 0.32, 0.07), hair, par=self.head_pivot)
+            if npc.hair_style == "bun":
+                part((0.0, 0.30, -0.27), (0.20, 0.20, 0.16), hair_dark, par=self.head_pivot)
+                part((-0.195, 0.23, 0.04), (0.05, 0.24, 0.24), hair, par=self.head_pivot)
+                part((0.195, 0.23, 0.04), (0.05, 0.24, 0.24), hair, par=self.head_pivot)
+            elif npc.hair_style == "shoulder":
+                part((-0.205, 0.12, -0.02), (0.07, 0.42, 0.28), hair, par=self.head_pivot)
+                part((0.205, 0.12, -0.02), (0.07, 0.42, 0.28), hair, par=self.head_pivot)
+                part((0.0, 0.04, -0.20), (0.40, 0.26, 0.08), hair_dark, par=self.head_pivot)
+            elif npc.hair_style == "braid":
+                part((-0.09, 0.33, 0.185), (0.22, 0.08, 0.06), hair, par=self.head_pivot)
+                part((-0.195, 0.22, 0.02), (0.06, 0.26, 0.24), hair, par=self.head_pivot)
+                part((0.195, 0.22, 0.02), (0.06, 0.26, 0.24), hair, par=self.head_pivot)
+                part((0.0, 0.02, -0.235), (0.12, 0.36, 0.10), hair_dark, par=self.head_pivot)
+                part((0.0, -0.14, -0.235), (0.09, 0.10, 0.09), accent, par=self.head_pivot)
+            else:  # "parted"
+                part((-0.195, 0.26, 0.0), (0.05, 0.18, 0.34), hair, par=self.head_pivot)
+                part((0.195, 0.26, 0.0), (0.05, 0.18, 0.34), hair, par=self.head_pivot)
+                part((0.06, 0.34, 0.185), (0.26, 0.07, 0.06), hair_dark, par=self.head_pivot)
 
         self.shadow = Entity(
             parent=world_root,
@@ -213,6 +229,108 @@ class TownsfolkVisual:
             self.name_text.enabled = False
             self.bubble_bg.enabled = False
             self.bubble_text.enabled = False
+
+    def _build_swamp_hag(self, npc: TownsfolkNPC, part) -> None:
+        """Eccentric swamp hag derived from SeaHagVisual with sea-life dialed back and replaced
+        by spotted crimson toadstools, hanging Spanish moss, herb pouches, and a mossy lantern stave."""
+        skin = npc.skin_rgb
+        skin_shad = (170, 138, 108)
+        coat = npc.robe_primary_rgb      # Mossy swamp-olive witch coat
+        skirt_dk = (48, 38, 44)
+        shawl = (76, 84, 68)             # Weathered sage-moss shawl
+        moss_lt = (94, 134, 78)          # Draped Spanish moss tendrils
+        sash = (118, 64, 42)             # Earthy leather herb sash
+        boot = (44, 34, 28)
+        hair_straw = npc.hair_rgb
+        hair_dark = (122, 114, 88)
+        hat_col = (34, 38, 32)
+        toad_red = (204, 48, 42)         # Spotted crimson toadstool cap
+        toad_spot = (244, 236, 212)      # Cream toadstool spots & stalks
+        vial_green = (86, 242, 132)      # Glowing emerald swamp-brew vial
+        wood = (92, 68, 44)
+
+        # Boots + flared layered swamp skirt + hunched upper coat & sage shawl
+        part((-0.14, 0.08, 0.04), (0.16, 0.16, 0.24), boot)
+        part((0.14, 0.08, 0.04), (0.16, 0.16, 0.24), boot)
+        part((0.0, 0.42, 0.0), (0.58, 0.42, 0.42), coat)
+        part((0.0, 0.22, 0.0), (0.64, 0.14, 0.46), skirt_dk)
+        part((0.0, 0.90, 0.0), (0.46, 0.56, 0.30), coat)
+        part((0.0, 1.16, -0.09), (0.56, 0.24, 0.36), shawl, rot=(10.0, 0.0, 0.0))
+        part((-0.25, 0.94, 0.05), (0.12, 0.44, 0.22), shawl, rot=(0.0, 0.0, 6.0))
+        part((0.25, 0.94, 0.05), (0.12, 0.44, 0.22), shawl, rot=(0.0, 0.0, -6.0))
+        # Soft Spanish moss drapes & spotted toadstool cluster on left shoulder
+        part((-0.28, 0.88, 0.12), (0.07, 0.34, 0.06), moss_lt, rot=(5.0, 0.0, 6.0))
+        part((0.28, 0.84, 0.10), (0.07, 0.30, 0.06), moss_lt, rot=(4.0, 0.0, -6.0))
+        part((-0.24, 1.24, 0.02), (0.06, 0.12, 0.06), toad_spot)
+        part((-0.24, 1.32, 0.02), (0.16, 0.08, 0.16), toad_red)
+        part((-0.20, 1.36, 0.06), (0.04, 0.03, 0.04), toad_spot)
+        # Leather herb sash + glowing emerald potion vial at waist
+        part((0.0, 0.68, 0.0), (0.50, 0.12, 0.34), sash)
+        part((-0.24, 0.56, 0.15), (0.10, 0.12, 0.10), (112, 82, 52))  # Dried herb pouch
+        Entity(
+            parent=self.body_pivot,
+            model="cube",
+            position=(0.24, 0.55, 0.15),
+            scale=(0.085, 0.13, 0.085),
+            color=color.rgb32(*vial_green),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # Left arm + right arm holding crooked mossy toadstool-and-lantern stave
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.31, 1.06, 0.0))
+        part((0.0, -0.20, 0.0), (0.14, 0.42, 0.16), coat, par=self.arm_l)
+        part((0.0, -0.46, 0.02), (0.10, 0.10, 0.10), skin, par=self.arm_l)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.31, 1.06, 0.0), rotation=(-22.0, 0.0, 0.0))
+        part((0.0, -0.20, 0.0), (0.14, 0.42, 0.16), coat, par=self.arm_r)
+        part((0.0, -0.46, 0.02), (0.10, 0.10, 0.10), skin, par=self.arm_r)
+        spiv = Entity(parent=self.arm_r, position=(0.0, -0.42, 0.14), rotation=(22.0, 0.0, 0.0))
+        part((0.0, 0.34, 0.0), (0.07, 1.48, 0.07), wood, par=spiv)
+        part((0.0, 1.06, 0.10), (0.07, 0.07, 0.24), wood, par=spiv, rot=(14.0, 0.0, 0.0))
+        # Tiny toadstool growing from staff crook + warm emerald-amber marsh lantern
+        part((-0.05, 1.12, 0.02), (0.13, 0.06, 0.13), toad_red, par=spiv)
+        Entity(
+            parent=spiv,
+            model="cube",
+            position=(0.0, 0.88, 0.20),
+            scale=(0.15, 0.20, 0.15),
+            color=color.rgb32(142, 244, 152),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+        # Hunched witch head (crooked nose, bright amber-gold eyes, scraggly straw-gray locks)
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.22, 0.07))
+        part((0.0, 0.20, 0.0), (0.38, 0.38, 0.36), skin, par=self.head_pivot)
+        part((0.0, 0.03, 0.06), (0.18, 0.09, 0.16), skin_shad, par=self.head_pivot)
+        part((0.0, 0.18, 0.21), (0.08, 0.14, 0.13), skin_shad, par=self.head_pivot, rot=(20.0, 0.0, 0.0))
+        for sx in (-0.09, 0.09):
+            Entity(
+                parent=self.head_pivot,
+                model="cube",
+                position=(sx, 0.23, 0.19),
+                scale=(0.07, 0.06, 0.025),
+                color=color.rgb32(252, 206, 84),
+                shader=unlit_shader,
+                unlit=True,
+            )
+        part((0.0, 0.12, -0.17), (0.40, 0.50, 0.12), hair_dark, par=self.head_pivot)
+        part((-0.19, 0.04, 0.03), (0.07, 0.54, 0.09), hair_straw, par=self.head_pivot, rot=(5.0, 0.0, 4.0))
+        part((0.19, 0.04, 0.03), (0.07, 0.54, 0.09), hair_straw, par=self.head_pivot, rot=(5.0, 0.0, -4.0))
+
+        # Crooked pointed swamp-witch hat adorned with spotted crimson toadstools!
+        part((0.0, 0.40, 0.0), (0.68, 0.06, 0.64), hat_col, par=self.head_pivot, rot=(-4.0, 0.0, 3.0))
+        part((0.0, 0.56, -0.02), (0.42, 0.28, 0.40), hat_col, par=self.head_pivot, rot=(-6.0, 0.0, 5.0))
+        part((0.04, 0.78, -0.06), (0.28, 0.26, 0.28), hat_col, par=self.head_pivot, rot=(-12.0, 0.0, 12.0))
+        part((0.12, 0.96, -0.12), (0.14, 0.22, 0.14), hat_col, par=self.head_pivot, rot=(-20.0, 0.0, 22.0))
+        # Spotted toadstool duo perched on hat brim
+        part((0.20, 0.47, 0.18), (0.06, 0.10, 0.06), toad_spot, par=self.head_pivot)
+        part((0.20, 0.54, 0.18), (0.18, 0.08, 0.18), toad_red, par=self.head_pivot)
+        part((0.24, 0.58, 0.22), (0.045, 0.03, 0.045), toad_spot, par=self.head_pivot)
+        part((0.16, 0.58, 0.15), (0.04, 0.03, 0.04), toad_spot, par=self.head_pivot)
+        part((-0.18, 0.46, 0.20), (0.05, 0.08, 0.05), toad_spot, par=self.head_pivot)
+        part((-0.18, 0.51, 0.20), (0.12, 0.06, 0.12), (228, 146, 52), par=self.head_pivot)
 
     def destroy_all(self) -> None:
         destroy(self.root)

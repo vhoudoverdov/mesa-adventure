@@ -53,6 +53,7 @@ def resolve_contextual_interaction(
     library_data: Any = None,
     temple_data: Any = None,
     fortress_data: Any = None,
+    bell_shrine_data: Any = None,
     include_professions: bool = True,
 ) -> ContextualInteraction | None:
     """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone."""
@@ -216,6 +217,13 @@ def resolve_contextual_interaction(
             return ContextualInteraction("fortress_notes", "[F] Read Explorer Notes", (214, 242, 198), (30, 48, 30))
         return None
 
+    if zone == "bell_shrine" and bell_shrine_data is not None:
+        if bell_shrine_data.is_near_exit(px, pz):
+            return ContextualInteraction("bell_shrine_exit", "[F] Exit to Lantern Fen", (255, 224, 134), (48, 32, 18))
+        if bell_shrine_data.is_near_bell_rope(px, pz):
+            return ContextualInteraction("bell_shrine_ring", "[F] Pull the Sunken Bell Rope", (174, 244, 232), (24, 48, 48))
+        return None
+
     # Overworld stationary Townsfolk / Faire Merchants
     find_ow_npc = getattr(world_data, "find_nearby_overworld_npc", None)
     if find_ow_npc is not None:
@@ -235,6 +243,7 @@ def resolve_contextual_interaction(
         ("is_near_library_entrance", "enter_zone", "library", "[F] Enter Crownwatch Library", (184, 220, 255), (28, 36, 56)),
         ("is_near_temple_entrance", "enter_zone", "temple", "[F] Enter Crownwatch Temple", (186, 228, 255), (26, 44, 78)),
         ("is_near_fortress_entrance", "enter_zone", "fortress", "[F] Enter Hollow Tree Fortress", (198, 246, 182), (30, 52, 28)),
+        ("is_near_bell_shrine_entrance", "enter_zone", "bell_shrine", "[F] Enter Sunken Bell-Shrine", (166, 242, 226), (22, 46, 46)),
         ("is_near_tomb_entrance", "enter_dungeon", "sun_tomb", "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)),
         ("is_near_caverns_entrance", "enter_dungeon", "echoing_caverns", "[F] Enter Echoing Caverns", (142, 232, 255), (20, 34, 52)),
         ("is_near_ossuary_entrance", "enter_dungeon", "the_ossuary", "[F] Enter The Ossuary", (255, 212, 132), (48, 34, 22)),

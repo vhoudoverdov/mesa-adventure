@@ -96,6 +96,25 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.exit_tomb()
                 game.update()
 
+            # 5. Enter Sunken Bell-Shrine in Lantern Fen, ring the bell, tick, and exit cleanly
+            game.enter_interior("bell_shrine")
+            self.assertEqual(game.current_zone, "bell_shrine")
+            game.bell_shrine_scene.ring_bell()
+            game.update()
+            game.exit_interior("bell_shrine")
+            self.assertEqual(game.current_zone, "overworld")
+            game.update()
+
+            # 6. Escape opens Exit Confirmation modal instead of quitting immediately; N/Escape cancels cleanly
+            self.assertFalse(game.show_exit_confirm)
+            game.handle_input("escape")
+            self.assertTrue(game.show_exit_confirm)
+            self.assertTrue(game.exit_confirm_root.enabled)
+            game.update()
+            game.handle_input("n")
+            self.assertFalse(game.show_exit_confirm)
+            self.assertFalse(game.exit_confirm_root.enabled)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -410,6 +410,69 @@ def make_alpine_residents(
     ]
 
 
+def make_fen_residents(
+    fen_x: float,
+    fen_z: float,
+    sample_y,
+    stilt_porch_y: float,
+    witch_x: float | None = None,
+    witch_z: float | None = None,
+) -> list[TownsfolkNPC]:
+    """Create Old Wick (Fen Lamplighter) at the stilt-house and Bog-Witch Maren at the cauldron clearing."""
+    def _y(px: float, pz: float) -> float:
+        return float(sample_y(px, pz))
+
+    wx, wz = fen_x + 11.4, fen_z - 4.2
+    mx = (witch_x - 1.6) if witch_x is not None else (fen_x - 38.6)
+    mz = (witch_z - 1.6) if witch_z is not None else (fen_z + 27.4)
+    return [
+        TownsfolkNPC(
+            npc_id="lamplighter_wick",
+            name="Old Wick",
+            title="Fen Lamplighter",
+            role="lamplighter",
+            zone="overworld",
+            x=wx,
+            y=stilt_porch_y,
+            z=wz,
+            facing_deg=-118.0,
+            robe_primary_rgb=(62, 74, 52),      # weathered peat-olive marsh coat
+            robe_accent_rgb=(228, 174, 72),     # warm brass-amber trim
+            hair_rgb=(212, 206, 192),           # wispy silver-grey hair
+            hair_style="parted",
+            skin_rgb=(216, 182, 152),
+            held_item="lantern",
+            dialogue_lines=(
+                "Keep to the boardwalk, traveler! I string fresh oil-lanterns every dusk so folks don't chase the wisps into deep bog.",
+                "Hear that faint hum from the northwest? That's the old Sunken Bell-Shrine — far grander inside than its mossy stones let on.",
+                "If you spot a Lantern Turtle dozing on the lily pads, leave the old fellow be; they bring calm weather to the channels.",
+            ),
+        ),
+        TownsfolkNPC(
+            npc_id="bog_witch_maren",
+            name="Bog-Witch Maren",
+            title="Swamp Alchemist",
+            role="swamp_hag",
+            zone="overworld",
+            x=mx,
+            y=_y(mx, mz),
+            z=mz,
+            facing_deg=-140.0,
+            robe_primary_rgb=(44, 62, 46),      # mossy swamp-olive witch coat
+            robe_accent_rgb=(176, 56, 48),      # spotted toadstool crimson accent
+            hair_rgb=(168, 160, 128),           # scraggly straw-gray locks
+            hair_style="shoulder",
+            skin_rgb=(208, 174, 138),
+            held_item="staff",
+            dialogue_lines=(
+                "Heh-heh! Mind the steam, sprout — one pinch of spotted redcap toadstool and two drops of fen-dew keeps the marsh chill out of your bones.",
+                "People confuse me with those barnacle-crusted sea hags down in Coral Cove. Pah! Salt ruins a good toadstool broth!",
+                "The Sunken Bell-Shrine to the west used to summon ferries through the mist. Step inside if you've a mind to pull the old rope yourself.",
+            ),
+        ),
+    ]
+
+
 def pick_astrid_dialogue(
     npc: TownsfolkNPC,
     history_texts: list[str] | tuple[str, ...],

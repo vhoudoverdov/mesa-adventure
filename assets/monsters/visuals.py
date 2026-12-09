@@ -9779,6 +9779,147 @@ class DreadSkullVisual:
         destroy(self.label_text)
 
 
+class LanternTurtleVisual:
+    """Peaceful moss-shelled Lantern Fen turtle carrying a warm glowing lantern-fungus crest on its back."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self._phase = (abs(hash(monster.id)) % 100) * 0.23
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing = False
+
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+
+        shell_dk = (44, 68, 46)
+        shell_mid = (66, 98, 62)
+        moss_lt = (94, 146, 78)
+        skin_olive = (104, 128, 84)
+        belly = (168, 158, 124)
+        eye_amber = (255, 206, 86)
+        lantern_glow = (255, 218, 96)
+        lantern_core = (255, 246, 178)
+
+        def part(pos, scl, rgb, *, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+            e = Entity(
+                parent=self.body_pivot if par is None else par,
+                model="cube",
+                position=pos,
+                scale=scl,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        # Belly plastron + sturdy layered mossy carapace dome
+        part((0.0, 0.14, 0.0), (0.62, 0.10, 0.76), belly)
+        part((0.0, 0.28, 0.0), (0.72, 0.24, 0.86), shell_dk)
+        part((0.0, 0.42, 0.0), (0.56, 0.16, 0.68), shell_mid)
+        part((0.0, 0.50, -0.02), (0.38, 0.09, 0.48), moss_lt)
+        # Tiny mossy twig & warm glowing marsh-lantern crest perched on its shell!
+        part((0.0, 0.62, -0.02), (0.08, 0.22, 0.08), (74, 54, 36))
+        self._lantern_bulb = part((0.0, 0.76, -0.02), (0.20, 0.20, 0.20), lantern_glow, rot=(0, 45, 0), emissive=True)
+        part((0.0, 0.76, -0.02), (0.10, 0.10, 0.10), lantern_core, emissive=True)
+
+        # Curious bobbing head & tiny tail
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.24, 0.44))
+        part((0.0, 0.02, 0.12), (0.24, 0.20, 0.28), skin_olive, par=self.head_pivot)
+        part((-0.11, 0.06, 0.20), (0.05, 0.05, 0.05), eye_amber, par=self.head_pivot, emissive=True)
+        part((0.11, 0.06, 0.20), (0.05, 0.05, 0.05), eye_amber, par=self.head_pivot, emissive=True)
+        part((0.0, 0.18, -0.48), (0.10, 0.08, 0.16), skin_olive)
+
+        # Four stubby clawed marsh legs
+        self._legs: list[Entity] = []
+        for lx, lz in ((-0.34, 0.26), (0.34, 0.26), (-0.34, -0.26), (0.34, -0.26)):
+            lp = Entity(parent=self.body_pivot, position=(lx, 0.16, lz))
+            part((0.0, -0.08, 0.02), (0.16, 0.16, 0.20), skin_olive, par=lp)
+            self._legs.append(lp)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.86, 0.03, 0.98),
+            color=color.rgba32(14, 18, 20, 120),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.025, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.12, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.114, 0.008), color=color.rgb32(118, 224, 146), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.60, color=color.rgb32(252, 232, 152), enabled=False),
+            10,
+        )
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            return
+        dx_c = m.x - px
+        dz_c = m.z - pz
+        dist2 = dx_c * dx_c + dz_c * dz_c
+        near = dist2 <= 90.0 * 90.0
+        _set_enabled(self.root, near)
+        _set_enabled(self.shadow, near and m.alive)
+        if not near:
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            return
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.025, m.z)
+        if not m.alive:
+            p = min(1.0, m.death_timer / 0.65)
+            self.body_pivot.rotation_z = p * 180.0
+            self.body_pivot.y = 0.22 * p
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            return
+        spd = math.hypot(m.vx, m.vz)
+        waddle = math.sin(time_s * 5.0 + self._phase) * min(1.0, spd / 0.4)
+        for idx, lp in enumerate(self._legs):
+            lp.rotation_x = (waddle if idx % 2 == 0 else -waddle) * 22.0
+        self.head_pivot.rotation_y = math.sin(time_s * 1.6 + self._phase) * 14.0
+        pulse = 0.92 + 0.14 * math.sin(time_s * 3.8 + self._phase)
+        self._lantern_bulb.scale = (0.20 * pulse, 0.20 * pulse, 0.20 * pulse)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
+
+        if show_ui and dist2 < 24.0 * 24.0:
+            p2d = _world_to_ui(Vec3(m.x, m.y + 1.15, m.z))
+            if p2d is not None:
+                ux, uy = p2d
+                _set_enabled(self.hp_bg, True)
+                _set_enabled(self.hp_fill, True)
+                _set_enabled(self.label_text, True)
+                self.hp_bg.position = (ux, uy)
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                fw = 0.114 * ratio
+                self.hp_fill.scale = (max(0.001, fw), 0.008)
+                self.hp_fill.position = (ux - (0.114 - fw) * 0.5, uy)
+                self.label_text.position = (ux, uy + 0.012)
+            else:
+                for e in (self.hp_bg, self.hp_fill, self.label_text):
+                    _set_enabled(e, False)
+        else:
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+
+    def destroy_all(self) -> None:
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(e)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -9831,6 +9972,7 @@ MONSTER_VISUAL_BUILDERS = {
     "squirrel": SquirrelVisual,
     "stoat": StoatVisual,
     "frog": FrogVisual,
+    "lantern_turtle": LanternTurtleVisual,
     "lizard": LizardVisual,
     "crab": CrabVisual,
     "glow_moth": GlowMothVisual,

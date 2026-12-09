@@ -2908,7 +2908,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
         self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple", "crownwatch_faire"})
         # All landmarks must strictly be enterable tombs/dungeons or buildings (11 total)
-        self.assertEqual(len(self.world.landmarks), 14)
+        self.assertEqual(len(self.world.landmarks), 17)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_weapon_sheath_inn_reactions_and_locked_rooms(self) -> None:
@@ -5737,6 +5737,75 @@ class TestMesaUrsinaCore(unittest.TestCase):
             subtype="potion",
         )
         self.assertIsNone(inv.get_equipped_for_item(potion))
+
+    def test_lantern_fen_expansion_and_bell_shrine(self) -> None:
+        from assets.monsters import Critter, LanternTurtle
+        from core.interactions import resolve_contextual_interaction
+        from world.bell_shrine_data import (
+            BELL_SHRINE_CEIL_Y,
+            BELL_SHRINE_ENTRY_SPAWN,
+            BELL_SHRINE_EXIT_POS,
+            BELL_SHRINE_ROPE_POS,
+            BellShrineWorldData,
+        )
+        from world.overworld_data import BELL_SHRINE_EXTERIOR_PORTAL
+
+        # 1. All 3 new Lantern Fen landmarks exist in the fen biome
+        fen_lm_ids = {lm.id for lm in self.world.landmarks if lm.biome == "fen"}
+        for req_lm in ("fen_stilt_house", "fen_bell_shrine", "fen_witch_clearing"):
+            self.assertIn(req_lm, fen_lm_ids)
+
+        # 2. Old Wick (lamplighter) and Bog-Witch Maren (swamp_hag) exist in overworld_npcs
+        by_npc = {n.npc_id: n for n in self.world.overworld_npcs}
+        self.assertIn("lamplighter_wick", by_npc)
+        self.assertEqual(by_npc["lamplighter_wick"].role, "lamplighter")
+        self.assertIn("bog_witch_maren", by_npc)
+        self.assertEqual(by_npc["bog_witch_maren"].role, "swamp_hag")
+
+        # 3. Passive Lantern Turtles spawn in Lantern Fen
+        turtles = [m for m in self.world.monsters if m.species_id == "lantern_turtle"]
+        self.assertGreaterEqual(len(turtles), 2)
+        for t in turtles:
+            self.assertIsInstance(t, LanternTurtle)
+            self.assertIsInstance(t, Critter)
+            self.assertEqual(t.temperament, "passive")
+            self.assertEqual(dominant_biome(t.x, t.z), "fen")
+
+        # 4. Sunken Bell-Shrine exterior entrance & oversized interior data
+        bx, bz, _ = BELL_SHRINE_EXTERIOR_PORTAL
+        self.assertEqual(dominant_biome(bx, bz), "fen")
+        self.assertTrue(self.world.is_near_bell_shrine_entrance(bx, bz))
+        shrine = BellShrineWorldData()
+        self.assertGreaterEqual(BELL_SHRINE_CEIL_Y, 12.0)
+        _, dry_center = shrine.sample_ground(0.0, 0.0)
+        self.assertFalse(dry_center)
+        _, wet_corner = shrine.sample_ground(4.5, 4.5)
+        self.assertTrue(wet_corner)
+        self.assertTrue(shrine.is_near_exit(*BELL_SHRINE_EXIT_POS))
+        self.assertTrue(shrine.is_near_bell_rope(*BELL_SHRINE_ROPE_POS))
+        ix_ring = resolve_contextual_interaction(
+            zone="bell_shrine",
+            px=BELL_SHRINE_ROPE_POS[0],
+            py=0.0,
+            pz=BELL_SHRINE_ROPE_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            bell_shrine_data=shrine,
+        )
+        self.assertIsNotNone(ix_ring)
+        self.assertEqual(ix_ring.kind, "bell_shrine_ring")
+        ix_exit = resolve_contextual_interaction(
+            zone="bell_shrine",
+            px=BELL_SHRINE_EXIT_POS[0],
+            py=0.0,
+            pz=BELL_SHRINE_EXIT_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            bell_shrine_data=shrine,
+        )
+        self.assertIsNotNone(ix_exit)
+        self.assertEqual(ix_exit.kind, "bell_shrine_exit")
+        self.assertEqual(len(BELL_SHRINE_ENTRY_SPAWN), 3)
 
 
 if __name__ == "__main__":
