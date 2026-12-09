@@ -1617,7 +1617,17 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(astral.has_compass)
         self.assertEqual(len(astral.all_deposits), 0)
 
-        astral_roster = ("overseer", "tesseract", "arch_tesseract", "echo_shade", "ozone", "ink_blot", "quicksilver", "cosmic_tear")
+        astral_roster = (
+            "overseer",
+            "tesseract",
+            "arch_tesseract",
+            "machine_elf",
+            "echo_shade",
+            "ozone",
+            "ink_blot",
+            "quicksilver",
+            "cosmic_tear",
+        )
         combat_mobs = [m for rm in astral.rooms for m in rm.monsters if m.species_id != "loot_chest"]
         self.assertGreaterEqual(len(combat_mobs), 10)
         self.assertTrue(all(m.species_id in astral_roster for m in combat_mobs))
@@ -5853,9 +5863,10 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(fane.get_room(0).name, "Drowned Narthex")
         sanctum = next(r for r in fane.rooms if r.archetype == "sun_sanctum")
         self.assertEqual(sanctum.name, "Sanctum of the Drowned Star")
-        # Monsters intentionally omitted for now (only standard loot_chest allowed)
+        # Elusive Machine Elves haunt the drowned chambers of Desecrated Fane (alongside loot chests)
         combat_monsters = [m for rm in fane.rooms for m in rm.monsters if m.species_id != "loot_chest"]
-        self.assertEqual(len(combat_monsters), 0)
+        self.assertGreater(len(combat_monsters), 0)
+        self.assertEqual({m.species_id for m in combat_monsters}, {"machine_elf"})
 
     def test_candelabra_wraith_sconce_crawler_and_chapel_spawns(self) -> None:
         from assets.monsters import CandelabraWraith, SconceCrawler, spawn_monster
@@ -6220,6 +6231,335 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertNotEqual(em.pair_tuples[-1], pairs_before[-1])
         self.assertEqual({em.pair_tuples[-1][0], em.pair_tuples[-1][1]}, {a.profile.handle, b.profile.handle})
         self.assertIn(b.profile.handle, a.speech_text)
+
+    def test_time_magic_archmage_stop_wizard_unwind_and_machine_elf(self) -> None:
+        import json
+        import math
+        import os
+        import random
+        from assets.combat.controller import CombatController
+        from assets.items import MAGIC_ITEM_CATALOG
+        from assets.items.rolls import NON_WEAPON_CHARGE_SPELL_POOL
+        from assets.magic import ArchmageStop, SPELL_CATALOG, SpellRank, WizardUnwind
+        from assets.monsters import Goblin, MONSTER_TYPES, MachineElf, Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary, RogueMercenary
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from assets.weapons.base import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+        from core.player_effects import PlayerEffectManager
+        from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon
+
+        # 1. Spell taxonomy & item pool integration
+        self.assertIn("archmage_stop", SPELL_CATALOG)
+        self.assertIn("wizard_unwind", SPELL_CATALOG)
+        stop_sp = SPELL_CATALOG["archmage_stop"]
+        unwind_sp = SPELL_CATALOG["wizard_unwind"]
+        self.assertIsInstance(stop_sp, ArchmageStop)
+        self.assertIsInstance(unwind_sp, WizardUnwind)
+        self.assertEqual(stop_sp.rank, SpellRank.ARCHMAGE)
+        self.assertEqual(stop_sp.school, "buff")
+        self.assertEqual(stop_sp.effect_type, "debuff")
+        self.assertEqual(stop_sp.target_type, "enemy")
+        self.assertFalse(stop_sp.is_beneficial)
+        self.assertFalse(stop_sp.is_restorative)
+        self.assertAlmostEqual(stop_sp.buff_duration, 10.0)
+        self.assertAlmostEqual(stop_sp.speed_multiplier, 0.0)
+        self.assertEqual(stop_sp.max_uses, 5)
+        self.assertIsNone(stop_sp.recharge_seconds)
+        self.assertEqual(stop_sp.aura_style, "overhead_clock")
+        self.assertEqual(stop_sp.icon_style, "analog_clock")
+        self.assertTrue(getattr(stop_sp, "is_time_stop", False))
+
+        self.assertEqual(unwind_sp.rank, SpellRank.WIZARD)
+        self.assertEqual(unwind_sp.school, "buff")
+        self.assertEqual(unwind_sp.effect_type, "unwind")
+        self.assertFalse(unwind_sp.is_restorative)
+        self.assertIn("wizard_unwind", {e.spell_id for e in NON_WEAPON_CHARGE_SPELL_POOL})
+        qs_pool = {e.spell_id for e in MAGIC_ITEM_CATALOG["quicksilver_ferrule_staff"]._spec.spell_pool}
+        iv_pool = {e.spell_id for e in MAGIC_ITEM_CATALOG["ivory_stave_of_dying_stars"]._spec.spell_pool}
+        self.assertIn("archmage_stop", qs_pool)
+        self.assertIn("archmage_stop", iv_pool)
+        self.assertIn("wizard_unwind", iv_pool)
+
+        # 2. Machine Elf stats, diminutive scale (~half Goblin), evasive AI, and 5-cast Stop cap
+        self.assertIn("machine_elf", MONSTER_TYPES)
+        self.assertIn("machine_elf", MONSTER_VISUAL_BUILDERS)
+        gob = Goblin("gob_ref", 0.0, 0.0)
+        elf = MachineElf("elf_1", 0.0, 4.0, seed=2)
+        self.assertEqual(elf.family, "fiend")
+        self.assertEqual(elf.max_hp, 4)
+        self.assertEqual(elf.attack_damage, 0)
+        self.assertLess(elf.collision_radius, gob.collision_radius * 0.65)
+        self.assertLess(elf.overhead_fx_height, 1.1)
+        self.assertEqual(elf.stop_slot.uses_remaining, 5)
+
+        # Approaching within retreat_range makes Machine Elf actively retreat away from direct combat
+        d0 = math.hypot(elf.x - 0.0, elf.z - 0.0)
+        for _ in range(12):
+            elf.update_ai(0.05, 0.0, 0.0, self.world, player_alive=True)
+        d1 = math.hypot(elf.x - 0.0, elf.z - 0.0)
+        self.assertGreater(d1, d0 + 0.35)
+
+        # Casts Archmage's Stop up to 5 times and then depletes permanently
+        cast_elf = MachineElf("elf_caster", 0.0, 6.0, seed=4)
+        cast_elf.engaged = True
+        for expected_rem in (4, 3, 2, 1, 0):
+            cast_elf.stop_slot.cooldown_timer = 0.0
+            res_cast = cast_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False)
+            self.assertIsNotNone(res_cast)
+            self.assertEqual(res_cast[1], "player")
+            self.assertEqual(cast_elf.stop_slot.uses_remaining, expected_rem)
+        cast_elf.stop_slot.cooldown_timer = 0.0
+        self.assertTrue(cast_elf.stop_slot.is_depleted)
+        self.assertIsNone(cast_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False))
+
+        # 3. Placed in two dungeons (Astral Realm & Desecrated Fane) and absent from The Ossuary and overworld
+        astral_d = TombDungeon.generate(num_rooms=25, seed=108, theme="astral_realm")
+        fane_d = TombDungeon.generate(num_rooms=25, seed=108, theme="desecrated_fane")
+        ossuary_d = TombDungeon.generate(num_rooms=25, seed=108, theme="the_ossuary")
+        self.assertIn("machine_elf", {m.species_id for r in astral_d.rooms for m in r.monsters})
+        self.assertIn("machine_elf", {m.species_id for r in fane_d.rooms for m in r.monsters})
+        self.assertNotIn("machine_elf", {m.species_id for r in ossuary_d.rooms for m in r.monsters})
+        self.assertNotIn("machine_elf", {m.species_id for m in self.world.monsters})
+
+        # 4. Archmage's Stop combat & aggression schemas (monster -> ally/player, player/merc -> monster)
+        cc = CombatController()
+        pe = PlayerEffectManager()
+        hostile_elf = MachineElf("hostile_elf", 0.0, 7.0, seed=7)
+        rogue = RogueMercenary("merc_rogue_1", 0.0, 3.5, 0.0)
+        rogue.stealth_active = True
+        rogue.stealth_timer = 5.0
+        monsters = [hostile_elf, rogue]
+
+        # Closer mercenary is stopped first; then after cooldown, player is stopped!
+        ev1 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
+        self.assertTrue(rogue.is_stopped)
+        self.assertAlmostEqual(rogue.stop_timer, 10.0, delta=0.15)
+        self.assertFalse(pe.is_stopped)
+        self.assertTrue(any(e.kind == "debuff" and rogue.name in e.target_name for e in ev1))
+
+        # Stopped RogueMercenary cannot evade via stealth-phase, takes normal damage without knockback slide, and cannot self-counter
+        rx_before, rz_before = rogue.x, rogue.z
+        rng_hit = random.Random(99)
+        for _ in range(25):
+            rogue.hp = rogue.max_hp
+            dmg_taken, _ = rogue.take_damage(3, 0.0, 0.0, knockback=5.0, rng=rng_hit)
+            self.assertFalse(rogue.last_hit_phased)
+            self.assertGreater(dmg_taken, 0)
+            self.assertEqual((rogue.vx, rogue.vz), (0.0, 0.0))
+        self.assertEqual((rogue.x, rogue.z), (rx_before, rz_before))
+        self.assertFalse(rogue.clear_stop(caster_id="self"))
+        self.assertFalse(rogue.clear_stop(caster_id=rogue.id))
+        self.assertTrue(rogue.is_stopped)
+
+        # Next Machine Elf cast targets the player (since Rogue is already stopped)
+        hostile_elf.stop_slot.cooldown_timer = 0.0
+        ev2 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
+        self.assertTrue(pe.is_stopped)
+        self.assertEqual(pe.total_speed_multiplier(), 0.0)
+        self.assertTrue(any(e.kind == "debuff" and e.target_name == "player" for e in ev2))
+        stop_eff = pe.active["archmage_stop"]
+        self.assertFalse(stop_eff.can_cancel_by_click)
+        self.assertIsNone(pe.cancel_buff("archmage_stop"))
+        self.assertEqual(stop_eff.icon_style, "analog_clock")
+
+        # Stopped player cannot attack and cannot self-cancel/self-counter, still takes normal damage,
+        # and CAN be countered by someone else casting a counter on them!
+        foe_sk = Skeleton("sk_hitter", 0.0, 0.95, seed=3)
+        foe_sk.temperament = "aggressive"
+        foe_sk.engaged = True
+        foe_sk.attack_cooldown_timer = 0.0
+        self.assertEqual(cc.try_attack(0.0, 0.0, 0.0, 0.0, [foe_sk], player_effects=pe), [])
+        hp_p_before = cc.hp
+        cc.hurt_grace_timer = 0.0
+        for _ in range(15):
+            cc.update(0.05, 0.0, 0.0, 0.0, [foe_sk], self.world, player_effects=pe)
+            if cc.hp < hp_p_before:
+                break
+        self.assertLess(cc.hp, hp_p_before)
+        self.assertEqual(pe.counter_time_stop("player"), [])
+        self.assertEqual(pe.counter_time_stop("self"), [])
+        self.assertTrue(pe.is_stopped)
+        # External ally counter works; re-apply to verify natural 10s expiry too
+        self.assertEqual(len(pe.counter_time_stop("ally_cleric")), 1)
+        self.assertFalse(pe.is_stopped)
+        pe.apply_spell(stop_sp, caster_name="Machine Elf")
+        self.assertTrue(pe.is_stopped)
+        for _ in range(42):
+            pe.tick(0.25)
+        self.assertFalse(pe.is_stopped)
+
+        # Rogue stop also expires cleanly after 10 seconds (and external counter also works)
+        for _ in range(205):
+            rogue.tick_restorative_effects(0.05)
+        self.assertFalse(rogue.is_stopped)
+        rogue.apply_stop(10.0)
+        self.assertTrue(rogue.clear_stop(caster_id="ally_cleric"))
+        self.assertFalse(rogue.is_stopped)
+
+        # Player wielding an Archmage's Stop staff freezes a hostile enemy for 10s while ignoring allies
+        stop_staff_item = InventoryItem(
+            item_id="test_stop_staff",
+            name="Chronometer Staff",
+            category="weapon",
+            subtype="staff",
+            rarity="renowned",
+            icon_key="staff",
+            spell_id="archmage_stop",
+            max_charges=5,
+            charges=5,
+        )
+        cc.equip(weapon_from_inventory_item(stop_staff_item))
+        cc.cooldown_timer = 0.0
+        target_enemy = Skeleton("sk_freeze_target", 0.0, 5.0, seed=11)
+        target_enemy.temperament = "aggressive"
+        ally_near = BarbarianMercenary("merc_barb_ally", 0.2, 2.5, 0.0)
+        cast_evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [ally_near, target_enemy], player_effects=pe)
+        self.assertTrue(target_enemy.is_stopped)
+        self.assertAlmostEqual(target_enemy.stop_timer, 10.0, places=2)
+        self.assertFalse(ally_near.is_stopped)
+        self.assertEqual(stop_staff_item.charges, 4)
+        self.assertTrue(any(e.kind == "debuff" and e.target_name == target_enemy.name for e in cast_evs))
+        # Frozen enemy cannot move or deal damage while stopped, but takes normal damage
+        tx0, tz0 = target_enemy.x, target_enemy.z
+        self.assertEqual(target_enemy.update_ai(0.05, 0.0, 0.5, self.world), 0)
+        self.assertEqual((target_enemy.x, target_enemy.z), (tx0, tz0))
+
+        # Mercenary wielding an Archmage's Stop staff freezes hostile enemies (inverted aggression schema)
+        merc_stop_staff = InventoryItem(
+            item_id="merc_stop_staff",
+            name="Mercenary Chronometer Staff",
+            category="weapon",
+            subtype="staff",
+            rarity="renowned",
+            icon_key="staff",
+            spell_id="archmage_stop",
+            max_charges=3,
+            charges=3,
+        )
+        idx_ms = ally_near.inventory.add_item(merc_stop_staff)
+        ally_near.inventory.equip_slot(idx_ms)
+        ally_near.sync_gear_stats()
+        ally_near.attack_cooldown_timer = 0.0
+        second_enemy = Skeleton("sk_freeze_2", 0.4, 5.5, seed=12)
+        second_enemy.temperament = "aggressive"
+        ev_merc_stop = cc.update(0.05, 0.0, 0.0, 0.0, [ally_near, second_enemy], self.world, player_effects=pe)
+        self.assertTrue(second_enemy.is_stopped)
+        self.assertFalse(pe.is_stopped)
+        self.assertTrue(any(e.kind == "debuff" and second_enemy.name in e.target_name for e in ev_merc_stop))
+
+        # 5. Wizard's Unwind: rewinds player + mercs + friendly summons to previous room & resets unwound room!
+        tomb = TombDungeon.generate(num_rooms=12, seed=77, theme="sun_tomb")
+        unwind_staff_item = InventoryItem(
+            item_id="test_unwind_staff",
+            name="Hourglass Stave",
+            category="weapon",
+            subtype="staff",
+            rarity="sacred",
+            icon_key="staff",
+            spell_id="wizard_unwind",
+            max_charges=3,
+            charges=3,
+        )
+        cc.equip(weapon_from_inventory_item(unwind_staff_item))
+        cc.cooldown_timer = 0.0
+
+        # Fizzles without consuming a charge when room_history is empty
+        fizzle_evs = cc.try_attack(
+            0.0, 0.0, 0.0, 0.0, tomb.rooms[0].monsters, player_effects=pe, tomb_dungeon=tomb, current_room_id=0
+        )
+        self.assertEqual(unwind_staff_item.charges, 3)
+        self.assertTrue(any(e.kind == "alert" for e in fizzle_evs))
+
+        # Find a room chain from room 0 into a room with >= 1 combat monster (or populate traversal to it)
+        room0 = tomb.get_room(0)
+        room0.visited = True
+        step_dir, next_rid = next((d, tid) for d, tid in room0.doors.items() if tid != OVERWORLD_EXIT_ID)
+        prev_rid = 0
+        cur_rid = next_rid
+        tomb.record_room_transition(prev_rid, step_dir, cur_rid)
+        cur_room = tomb.get_room(cur_rid)
+        # If the first adjacent room happened to have 0 combat mobs, step one room deeper so we test full monster revival + door re-seal!
+        if len([m for m in cur_room.monsters if m.species_id != "loot_chest"]) == 0:
+            cur_room.visited = True
+            d2, rid2 = next(
+                (d, tid) for d, tid in cur_room.doors.items() if tid != OVERWORLD_EXIT_ID and tid != prev_rid
+            )
+            prev_rid = cur_rid
+            step_dir = d2
+            cur_rid = rid2
+            tomb.record_room_transition(prev_rid, step_dir, cur_rid)
+            cur_room = tomb.get_room(cur_rid)
+
+        cur_room.visited = True
+        initial_ids_and_hp = [(m.id, m.species_id, m.max_hp, m.x, m.z) for m in cur_room.monsters]
+        self.assertGreater(len(initial_ids_and_hp), 0)
+
+        # Mutate the room: kill first monster, damage/displace any others, solve puzzles, and bring Mercenary + Summon inside
+        cur_room.monsters[0].hp = 0
+        cur_room.monsters[0].removed = True
+        for extra_m in cur_room.monsters[1:]:
+            extra_m.hp = max(1, extra_m.max_hp - 2)
+            extra_m.x += 1.5
+        for p in cur_room.puzzles:
+            p.solved = True
+        merc_companion = BarbarianMercenary("unwind_merc", 1.0, 1.0, 0.0)
+        summon_sp = SPELL_CATALOG["apprentice_summon_skeleton"]
+        friendly_summon, _ = summon_sp.spawn_summon(-1.0, 1.0, 0.0, rng=random.Random(5))
+        # Also inject a temporary hostile clone/summon that was NOT part of initial spawns — must disappear on reset!
+        rogue_clone = Skeleton("temp_clone_999", 2.0, 2.0, seed=55)
+        cur_room.monsters.extend([merc_companion, friendly_summon, rogue_clone])
+
+        cc.cooldown_timer = 0.0
+        cc.last_unwind_result = None
+        unwind_evs = cc.try_attack(
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            cur_room.monsters,
+            player_effects=pe,
+            tomb_dungeon=tomb,
+            current_room_id=cur_rid,
+        )
+        self.assertEqual(unwind_staff_item.charges, 2)
+        self.assertTrue(any(e.kind == "unwind" for e in unwind_evs))
+        uw_res = cc.last_unwind_result
+        self.assertIsNotNone(uw_res)
+        self.assertEqual(uw_res.from_room_id, cur_rid)
+        self.assertEqual(uw_res.to_room_id, prev_rid)
+
+        # Player spawn lands in previous room; both Mercenary and friendly Summon moved back to previous room!
+        prev_room = tomb.get_room(prev_rid)
+        prev_ally_ids = {m.id for m in prev_room.monsters if getattr(m, "is_player_ally", False)}
+        self.assertIn(merc_companion.id, prev_ally_ids)
+        self.assertIn(friendly_summon.id, prev_ally_ids)
+
+        # Unwound room is completely reset: visited=False, temp clone gone, allies moved out, all initial monsters alive at full HP & home coords!
+        self.assertFalse(cur_room.visited)
+        reset_snapshot = [(m.id, m.species_id, m.hp, m.x, m.z) for m in cur_room.monsters]
+        self.assertEqual(reset_snapshot, initial_ids_and_hp)
+        self.assertTrue(all(not p.solved for p in cur_room.puzzles))
+        # Door seals reset: if cur_room has an unexplored exit and live combat monsters, that door is sealed again
+        unexplored_dirs = [
+            d
+            for d, tid in cur_room.doors.items()
+            if tid != OVERWORLD_EXIT_ID and not tomb.get_room(tid).visited
+        ]
+        if cur_room.remaining_combat_monsters > 0 and unexplored_dirs:
+            self.assertTrue(tomb.is_door_blocked(cur_rid, unexplored_dirs[0]))
+
+        # 6. Wiki data.json includes Machine Elf + both new time magic spells
+        wiki_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "wiki", "data.json")
+        with open(wiki_path, "r", encoding="utf-8") as fh:
+            wdata = json.load(fh)
+        w_monsters = {m["id"]: m for m in wdata["monsters"]}
+        w_spells = {s["id"]: s for s in wdata["spells"]}
+        self.assertIn("machine_elf", w_monsters)
+        self.assertGreater(w_monsters["machine_elf"]["part_count"], 15)
+        self.assertIn("archmage_stop", w_spells)
+        self.assertIn("wizard_unwind", w_spells)
+        self.assertIsNotNone(w_spells["archmage_stop"]["model"])
 
 
 if __name__ == "__main__":

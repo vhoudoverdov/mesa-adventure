@@ -279,6 +279,10 @@ function animate() {
       obj.rotation.y = t * 1.25;
       const pulse = 0.96 + 0.08 * Math.sin(t * 6.0);
       obj.scale.setScalar(pulse);
+    } else if (fx === "overhead_clock") {
+      // Frozen analog clock suspended over target's head — completely motionless in space & time!
+      const [bx, by, bz] = obj.userData.basePos || [0, 2.34, 0];
+      obj.position.set(bx, by, bz);
     } else if (fx === "sky_bolt") {
       // Single yellow downward strike plunging from above onto the target
       const p = (t * 0.62) % 1.0;
@@ -1730,6 +1734,12 @@ function selectSpell(id) {
   } else if (s.effect_type === "buff") {
     document.getElementById("detail-callout-label").textContent = "DURATION";
     document.getElementById("detail-hp").textContent = fmtDur(st.buff_duration);
+  } else if (s.effect_type === "debuff") {
+    document.getElementById("detail-callout-label").textContent = "DURATION";
+    document.getElementById("detail-hp").textContent = fmtDur(st.buff_duration);
+  } else if (s.effect_type === "unwind") {
+    document.getElementById("detail-callout-label").textContent = "EFFECT";
+    document.getElementById("detail-hp").textContent = "REWIND";
   } else {
     document.getElementById("detail-callout-label").textContent = "DAMAGE";
     document.getElementById("detail-hp").textContent =
@@ -1756,6 +1766,22 @@ function selectSpell(id) {
     statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 600) * 100) });
     if (st.persistent_fx) {
       statRows.push({ label: "Aura Animation", val: "Persistent", pct: 100 });
+    }
+  } else if (s.effect_type === "debuff") {
+    statRows.push({
+      label: "Movement",
+      val: st.speed_multiplier === 0 ? "Frozen (0x)" : `${st.speed_multiplier}x`,
+      pct: st.speed_multiplier === 0 ? 100 : Math.min(100, (1.0 - st.speed_multiplier) * 100),
+    });
+    statRows.push({ label: "Duration", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 15) * 100) });
+    if (st.max_uses > 0) {
+      statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
+    }
+  } else if (s.effect_type === "unwind") {
+    statRows.push({ label: "Temporal Effect", val: "Room Rewind & Reset", pct: 100 });
+    statRows.push({ label: "Party Scope", val: "Player + Mercs & Summons", pct: 100 });
+    if (st.max_uses > 0) {
+      statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
     }
   } else if (s.effect_type === "healing") {
     statRows.push({ label: "Healing", val: `+${st.healing_min}–${st.healing_max} HP`, pct: Math.min(100, (st.healing_max / 12) * 100) });

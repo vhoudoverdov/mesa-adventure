@@ -224,6 +224,20 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.034, 0.038), color=color.rgb32(198, 62, 128)), bin_base)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.022, 0.010), color=color.rgb32(242, 198, 72)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.016, 0.016), rotation_z=45, color=color.rgb32(252, 222, 92)), bin_base + 2)
+    elif icon_key in ("archmage_stop", "analog_clock"):
+        # Tiny white-and-black analog clock block with 12/3/6/9 numbers and two frozen hands
+        clk_blk = color.rgb32(18, 20, 26)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.056, 0.056), color=clk_blk), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.031), scale=(0.014, 0.007), color=clk_blk), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.046, 0.046), color=color.rgb32(250, 252, 255)), bin_base + 1)
+        for num_txt, nx, ny in (("12", 0.0, 0.016), ("3", 0.0165, 0.0), ("6", 0.0, -0.016), ("9", -0.0165, 0.0)):
+            _ui_layer(
+                Text(parent=root, text=num_txt, origin=(0, 0), position=(nx, ny), scale=0.33, color=clk_blk, use_tags=False),
+                bin_base + 2,
+            )
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.005, 0.003), scale=(0.012, 0.0032), rotation_z=-30.0, color=clk_blk), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0065, 0.0038), scale=(0.017, 0.0024), rotation_z=30.0, color=clk_blk), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.0045, 0.0045), color=clk_blk), bin_base + 4)
     elif icon_key == "healing_potion" or icon_key.endswith("_potion"):
         # Round ruby-red glass potion vial with brass neck collar, flared stopper & top ring
         _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.009), scale=(0.044, 0.044), color=color.rgb32(214, 228, 240)), bin_base)

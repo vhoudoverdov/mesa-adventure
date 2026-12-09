@@ -27,6 +27,7 @@ class Monster(ABC):
     melee_fallback_cooldown: float = 1.35
     never_engages: bool = False
     native_biomes: tuple[str, ...] = ()
+    overhead_fx_height: float = 2.34
     # Generalized combat-flee criteria (opt-in per monster species or via overriding `should_flee_combat`):
     # - `flee_hp_ratio`: if set (e.g. 0.25), flee when `hp / max_hp <= flee_hp_ratio` while player is in sight.
     # - `flee_when_alone`: if True, flee when no other living combat allies remain within sight range.
@@ -57,6 +58,8 @@ class Monster(ABC):
         self.vx: float = 0.0
         self.vz: float = 0.0
         self.facing_deg: float = facing_deg
+        self._initial_facing_deg: float = facing_deg
+        self._spawn_seed: int = seed
 
         self.hp: int = self.max_hp
         self.engaged: bool = False
@@ -100,6 +103,7 @@ class Monster(ABC):
         self.enrage_speed_multiplier: float = 1.0
         self.haste_timer: float = 0.0
         self.haste_speed_multiplier: float = 1.0
+        self.stop_timer: float = 0.0
 
         self._rng = random.Random(seed ^ hash(monster_id))
         self._wander_x: float = x
@@ -205,6 +209,34 @@ class Monster(ABC):
     @property
     def is_hasted(self) -> bool:
         return self.alive and self.haste_timer > 0.0
+
+    @property
+    def is_stopped(self) -> bool:
+        """True while completely immobilized in time by Archmage's Stop."""
+        return self.alive and self.stop_timer > 0.0
+
+    def apply_stop(self, duration: float = 10.0) -> bool:
+        """Freeze this monster/companion in place in its current state for `duration` seconds."""
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        self.stop_timer = max(self.stop_timer, float(duration))
+        self.vx = 0.0
+        self.vz = 0.0
+        if hasattr(self, "channel_timer"):
+            self.channel_timer = 0.0
+        if not self.never_engages and not self.is_player_ally:
+            self.engaged = True
+        return True
+
+    def clear_stop(self, *, caster_id: str = "") -> bool:
+        """Counter active time-stop ONLY when cast by a separate entity (never self)."""
+        if not self.is_stopped:
+            return False
+        cid = (caster_id or "").strip()
+        if not cid or cid == self.id or cid.lower() == "self":
+            return False
+        self.stop_timer = 0.0
+        return True
 
     def apply_haste(
         self,
@@ -346,8 +378,11 @@ class Monster(ABC):
         if not self.alive:
             self.bless_timer = 0.0
             self.regen_timer = 0.0
+            self.stop_timer = 0.0
             self._regen_accum = 0.0
             return 0
+        if self.stop_timer > 0.0:
+            self.stop_timer = max(0.0, self.stop_timer - dt)
         if self.bless_timer > 0.0:
             self.bless_timer = max(0.0, self.bless_timer - dt)
         if self.shadow_ward_timer > 0.0:
@@ -411,14 +446,17 @@ class Monster(ABC):
         dx = self.x - from_x
         dz = self.z - from_z
         dist = math.hypot(dx, dz)
-        if dist > 1e-4:
-            self.vx = (dx / dist) * knockback
-            self.vz = (dz / dist) * knockback
-
         killed = self.hp <= 0
         if killed:
+            self.stop_timer = 0.0
             self.death_timer = 0.0
             self.speed_ratio = 0.0
+        if self.is_stopped:
+            self.vx = 0.0
+            self.vz = 0.0
+        elif dist > 1e-4:
+            self.vx = (dx / dist) * knockback
+            self.vz = (dz / dist) * knockback
         return actual, killed
 
     def trigger_flee(self, from_x: float, from_z: float, duration: float = 4.5) -> None:
@@ -542,6 +580,10 @@ class Monster(ABC):
 
         if self.hit_flash_timer > 0.0:
             self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        if self.is_stopped:
+            self.vx = 0.0
+            self.vz = 0.0
+            return 0
         if self.attack_cooldown_timer > 0.0:
             self.attack_cooldown_timer = max(0.0, self.attack_cooldown_timer - dt)
         if self.attack_swing_timer > 0.0:

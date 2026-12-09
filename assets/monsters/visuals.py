@@ -10724,6 +10724,212 @@ class LanternTurtleVisual:
             destroy(e)
 
 
+class MachineElfVisual:
+    """Diminutive (~half Goblin height, ~0.58u tall) self-transforming geometric Fiend composed
+    of multiple independently spinning polyhedral parts (halo motes, faceted head, axial ear-prisms,
+    counter-rotating torso gimbal & hyper-core, satellite hand gyros, and lower prism ring).
+    """
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self._phase: float = (abs(hash(monster.id)) % 100) * 0.19
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+
+        gold = (250, 206, 68)
+        teal = (56, 232, 218)
+        cyan = (78, 214, 255)
+        violet = (158, 72, 248)
+        magenta = (242, 74, 198)
+        coral = (255, 126, 66)
+        indigo = (74, 48, 176)
+        eye_lime = (218, 255, 84)
+
+        def part(pos, scl, rgb, *, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+            e = Entity(
+                parent=self.body_pivot if par is None else par,
+                model="cube",
+                position=pos,
+                scale=scl,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((e, rgb))
+            return e
+
+        # 1. Lower spinning geometric pedestal / leg-ring (y = 0.12)
+        self.lower_piv = Entity(parent=self.body_pivot, position=(0.0, 0.12, 0.0))
+        part((0.0, -0.025, 0.0), (0.046, 0.056, 0.046), indigo, par=self.lower_piv, rot=(45, 45, 0))
+        for i in range(4):
+            ang = i * (math.pi * 0.5)
+            c_leg = teal if i % 2 == 0 else violet
+            part(
+                (math.cos(ang) * 0.074, 0.008, math.sin(ang) * 0.074),
+                (0.040, 0.040, 0.040),
+                c_leg,
+                par=self.lower_piv,
+                rot=(35, i * 45, 35),
+            )
+
+        # 2. Outer spinning brass-gold torso gimbal frame (y = 0.28, hollow 0.18x0.18 square)
+        self.torso_outer_piv = Entity(parent=self.body_pivot, position=(0.0, 0.28, 0.0))
+        part((0.0, 0.082, 0.0), (0.190, 0.026, 0.028), gold, par=self.torso_outer_piv)
+        part((0.0, -0.082, 0.0), (0.190, 0.026, 0.028), gold, par=self.torso_outer_piv)
+        part((-0.082, 0.0, 0.0), (0.026, 0.138, 0.028), gold, par=self.torso_outer_piv)
+        part((0.082, 0.0, 0.0), (0.026, 0.138, 0.028), gold, par=self.torso_outer_piv)
+
+        # 3. Counter-spinning radiant magenta/cyan inner torso hyper-core (y = 0.28)
+        self.torso_inner_piv = Entity(parent=self.body_pivot, position=(0.0, 0.28, 0.0))
+        part((0.0, 0.0, 0.0), (0.092, 0.092, 0.092), magenta, par=self.torso_inner_piv, rot=(35, 45, 20), emissive=True)
+        part((0.0, 0.0, 0.0), (0.056, 0.118, 0.056), cyan, par=self.torso_inner_piv, emissive=True)
+
+        # 4. Pair of orbiting/spinning geometric satellite hands (x = +-0.165, y = 0.29)
+        self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.165, 0.29, 0.0))
+        part((0.0, 0.0, 0.0), (0.078, 0.024, 0.078), cyan, par=self.arm_l_piv, rot=(0, 30, 0))
+        part((0.0, 0.0, 0.0), (0.038, 0.096, 0.038), coral, par=self.arm_l_piv, rot=(25, 0, 25), emissive=True)
+
+        self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.165, 0.29, 0.0))
+        part((0.0, 0.0, 0.0), (0.078, 0.024, 0.078), cyan, par=self.arm_r_piv, rot=(0, -30, 0))
+        part((0.0, 0.0, 0.0), (0.038, 0.096, 0.038), coral, par=self.arm_r_piv, rot=(-25, 0, -25), emissive=True)
+
+        # 5. Faceted spinning geometric elf head + non-clipping glowing eyes (y = 0.445)
+        self.head_spin_piv = Entity(parent=self.body_pivot, position=(0.0, 0.445, 0.0))
+        part((0.0, 0.0, 0.0), (0.116, 0.116, 0.116), violet, par=self.head_spin_piv, rot=(35, 45, 35))
+        part((0.0, 0.0, 0.0), (0.148, 0.034, 0.148), teal, par=self.head_spin_piv, rot=(0, 22, 0))
+        # Forward-facing glowing geometric eyes cleanly proud outside max spinning radius (z = 0.116)
+        part((-0.038, 0.452, 0.116), (0.032, 0.024, 0.018), eye_lime, emissive=True)
+        part((0.038, 0.452, 0.116), (0.032, 0.024, 0.018), eye_lime, emissive=True)
+
+        # 6. Pointed geometric elf-ear prisms angling outward & spinning axially!
+        self._ear_l_mount = Entity(parent=self.body_pivot, position=(-0.125, 0.462, -0.005), rotation=(0, -12, 24))
+        self.ear_l_spin = Entity(parent=self._ear_l_mount)
+        part((-0.032, 0.0, 0.0), (0.068, 0.034, 0.034), teal, par=self.ear_l_spin, rot=(45, 0, 0))
+        part((-0.082, 0.0, 0.0), (0.044, 0.020, 0.020), gold, par=self.ear_l_spin, emissive=True)
+
+        self._ear_r_mount = Entity(parent=self.body_pivot, position=(0.125, 0.462, -0.005), rotation=(0, 12, -24))
+        self.ear_r_spin = Entity(parent=self._ear_r_mount)
+        part((0.032, 0.0, 0.0), (0.068, 0.034, 0.034), teal, par=self.ear_r_spin, rot=(45, 0, 0))
+        part((0.082, 0.0, 0.0), (0.044, 0.020, 0.020), gold, par=self.ear_r_spin, emissive=True)
+
+        # 7. Tiny jester-crown fractal halo ring spinning overhead (y = 0.565, top ~0.585u — half Goblin height!)
+        self.halo_piv = Entity(parent=self.body_pivot, position=(0.0, 0.565, 0.0))
+        for i in range(4):
+            ang = i * (math.pi * 0.5)
+            mc = gold if i % 2 == 0 else cyan
+            part(
+                (math.cos(ang) * 0.086, 0.0, math.sin(ang) * 0.086),
+                (0.034, 0.034, 0.034),
+                mc,
+                par=self.halo_piv,
+                rot=(45, 45, 0),
+                emissive=True,
+            )
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.34, 0.025, 0.34),
+            color=color.rgba32(18, 12, 34, 110),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.025, monster.z),
+        )
+        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.116, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.110, 0.008), color=color.rgb32(236, 72, 188), enabled=False), 9)
+        self.label_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.54, color=color.rgb32(226, 246, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            return
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        in_view = dist2 <= (56.0 * 56.0)
+        _set_enabled(self.root, in_view)
+        _set_enabled(self.shadow, in_view and m.alive)
+        if not in_view:
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            return
+
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.025, m.z)
+
+        if not m.alive:
+            p = min(1.0, m.death_timer / 0.45)
+            sc = max(0.05, 1.0 - p * 0.92)
+            self.body_pivot.scale = (sc, sc, sc)
+            self.body_pivot.y = 0.25 * p
+            self.body_pivot.rotation_y = p * 540.0
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            return
+
+        self.body_pivot.scale = (1.0, 1.0, 1.0)
+        t = time_s + self._phase
+        cast_boost = 2.4 if float(getattr(m, "cast_anim_timer", 0.0)) > 0.0 else 1.0
+
+        # Gentle hovering bob + trippy multi-axis independent spinning on every geometric sub-assembly!
+        self.body_pivot.y = 0.03 + math.sin(t * 4.2) * 0.035
+        self.lower_piv.rotation = (math.sin(t * 3.1) * 14.0, -t * 210.0 * cast_boost, math.cos(t * 2.7) * 14.0)
+        self.torso_outer_piv.rotation = (t * 145.0 * cast_boost, t * 195.0 * cast_boost, t * 85.0)
+        self.torso_inner_piv.rotation = (-t * 260.0 * cast_boost, -t * 180.0 * cast_boost, t * 220.0)
+        self.arm_l_piv.rotation = (t * 310.0 * cast_boost, -t * 240.0, t * 190.0)
+        self.arm_r_piv.rotation = (-t * 310.0 * cast_boost, t * 240.0, -t * 190.0)
+        self.arm_l_piv.y = 0.29 + math.sin(t * 5.6) * 0.025
+        self.arm_r_piv.y = 0.29 - math.sin(t * 5.6) * 0.025
+        self.head_spin_piv.rotation = (math.sin(t * 3.8) * 22.0, t * 230.0 * cast_boost, math.cos(t * 3.4) * 22.0)
+        self.ear_l_spin.rotation_x = t * 340.0 * cast_boost
+        self.ear_r_spin.rotation_x = -t * 340.0 * cast_boost
+        self.halo_piv.rotation = (math.sin(t * 2.9) * 16.0, -t * 275.0 * cast_boost, math.cos(t * 2.5) * 16.0)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
+
+        if show_ui and dist2 <= (24.0 * 24.0):
+            p2d = _world_to_ui(Vec3(m.x, m.y + 0.88, m.z))
+            if p2d is not None:
+                ux, uy = p2d
+                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+                self.hp_bg.position = (ux, uy)
+                fw = 0.110 * ratio
+                self.hp_fill.scale = (max(0.002, fw), 0.008)
+                self.hp_fill.position = (ux - (0.110 - fw) * 0.5, uy)
+                lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+                if self._last_label != lbl:
+                    self._last_label = lbl
+                    self.label_text.text = lbl
+                self.label_text.position = (ux, uy + 0.018)
+                for e in (self.hp_bg, self.hp_fill, self.label_text):
+                    _set_enabled(e, True)
+            else:
+                for e in (self.hp_bg, self.hp_fill, self.label_text):
+                    _set_enabled(e, False)
+        else:
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+
+    def destroy_all(self) -> None:
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(e)
+
+
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
@@ -10740,6 +10946,7 @@ MONSTER_VISUAL_BUILDERS = {
     "overseer": OverseerVisual,
     "tesseract": TesseractVisual,
     "arch_tesseract": ArchTesseractVisual,
+    "machine_elf": MachineElfVisual,
     "echo_shade": EchoShadeVisual,
     "ozone": OzoneVisual,
     "ink_blot": InkBlotVisual,

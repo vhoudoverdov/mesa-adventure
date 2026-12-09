@@ -314,8 +314,14 @@ class ExplorerController:
         sprint: bool,
         jump: bool,
         speed_multiplier: float = 1.0,
+        frozen: bool = False,
     ) -> None:
         dt = min(dt, 0.05)
+        if frozen:
+            self.vx = 0.0
+            self.vy = 0.0
+            self.vz = 0.0
+            return
 
         if self.active_emote is not None and (abs(move_fwd) > 1e-3 or abs(move_right) > 1e-3 or jump):
             self.active_emote = None

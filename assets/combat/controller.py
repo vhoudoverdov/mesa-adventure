@@ -119,6 +119,7 @@ class CombatController:
         self.is_ko: bool = False
         self.ko_attacker_name: str = ""
         self.ko_summary: str = ""
+        self.last_unwind_result = None
 
     def begin_room_entry_grace(self, seconds: float = 0.95) -> None:
         """Pause the room's monster combat/spell loop briefly (~1s max) right after entering a new room."""
@@ -139,6 +140,7 @@ class CombatController:
         if monsters is not None:
             for om in monsters:
                 om.engaged = False
+                om.stop_timer = 0.0
                 if hasattr(om, "channel_timer"):
                     om.channel_timer = 0.0
 
@@ -414,9 +416,13 @@ class CombatController:
         rng: random.Random | None = None,
         biome_id: str | None = None,
         player_effects=None,
+        tomb_dungeon=None,
+        current_room_id: int | None = None,
     ) -> list[CombatEvent]:
         """Swing the equipped weapon and resolve damage against all contacted alive monsters."""
         if self.is_ko or self.cooldown_timer > 0.0:
+            return []
+        if player_effects is not None and getattr(player_effects, "is_stopped", False):
             return []
 
         if not self.weapon_drawn:
@@ -433,6 +439,130 @@ class CombatController:
         # When out of charges (or for non-magic staves), falls through cleanly to physical melee swing!
         if isinstance(self.weapon, InventoryStaffWeapon) and self.weapon.can_cast_spell:
             spell = self.weapon.get_active_spell()
+            if spell is not None:
+                # Pre-validate special time-magic spells before consuming a staff charge!
+                if spell.id == "wizard_unwind":
+                    if tomb_dungeon is None or current_room_id is None or not tomb_dungeon.can_unwind(current_room_id):
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=px,
+                                y=py + 1.25,
+                                z=pz,
+                                target_name=spell.name,
+                                message="Wizard's Unwind fizzles — there is no previous dungeon chamber to unwind to!",
+                            )
+                        )
+                        return events
+                    if self.weapon.consume_spell_charge():
+                        rem = self.weapon.current_charges
+                        max_c = self.weapon.max_charges
+                        depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
+                        allies_here = [
+                            am for am in monsters
+                            if getattr(am, "is_player_ally", False) and am.alive and not am.removed
+                        ]
+                        res = tomb_dungeon.unwind_room(current_room_id, extra_allies=allies_here)
+                        self.last_unwind_result = res
+                        self.projectiles.clear()
+                        self.hazards.clear()
+                        self.beams.clear()
+                        self.item_drops.clear()
+                        dest_name = tomb_dungeon.get_room(res.to_room_id).name if res is not None else "Previous Chamber"
+                        events.append(
+                            CombatEvent(
+                                kind="unwind",
+                                damage=0,
+                                damage_type="magic",
+                                x=res.player_spawn[0] if res is not None else px,
+                                y=py + 1.25,
+                                z=res.player_spawn[1] if res is not None else pz,
+                                target_name=dest_name,
+                                message=f"Cast {spell.name}! Rewound party to {dest_name} and reset chamber [{rem}/{max_c} charges]{depleted_note}",
+                            )
+                        )
+                        return events
+
+                if spell.id == "archmage_stop":
+                    yaw_rad_s = math.radians(facing_deg)
+                    dir_xs = math.sin(yaw_rad_s)
+                    dir_zs = math.cos(yaw_rad_s)
+                    max_rng_s = float(getattr(spell, "cast_range", 13.5))
+                    best_stop_m: Monster | None = None
+                    best_stop_score = 1e9
+                    for m in monsters:
+                        if (
+                            not m.alive
+                            or m.removed
+                            or getattr(m, "is_player_ally", False)
+                            or not getattr(m, "is_spell_targetable", True)
+                            or getattr(m, "never_engages", False)
+                        ):
+                            continue
+                        mdx = m.x - px
+                        mdz = m.z - pz
+                        mdist = math.hypot(mdx, mdz)
+                        if mdist > max_rng_s:
+                            continue
+                        dot = 1.0 if mdist < 0.25 else ((mdx / mdist) * dir_xs + (mdz / mdist) * dir_zs)
+                        if dot < 0.25:
+                            continue
+                        already_pen = 50.0 if getattr(m, "is_stopped", False) else 0.0
+                        score = already_pen + mdist * (1.35 - dot)
+                        if score < best_stop_score:
+                            best_stop_score = score
+                            best_stop_m = m
+                    if best_stop_m is None:
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=px,
+                                y=py + 1.25,
+                                z=pz,
+                                target_name=spell.name,
+                                message=f"No enemy target in range for {spell.name}!",
+                            )
+                        )
+                        return events
+                    if self.weapon.consume_spell_charge():
+                        self.out_of_combat_timer = 0.0
+                        rem = self.weapon.current_charges
+                        max_c = self.weapon.max_charges
+                        depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
+                        dur_s = float(getattr(spell, "buff_duration", 10.0))
+                        best_stop_m.apply_stop(dur_s)
+                        events.append(
+                            CombatEvent(
+                                kind="debuff",
+                                damage=0,
+                                damage_type="magic",
+                                x=best_stop_m.x,
+                                y=best_stop_m.y + 1.6,
+                                z=best_stop_m.z,
+                                target_name=best_stop_m.name,
+                                message=f"Cast {spell.name} on {best_stop_m.name} — FROZEN for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}",
+                            )
+                        )
+                        for reactor, rule in evaluate_monster_reactions(
+                            trigger="attacked",
+                            subject=best_stop_m,
+                            monsters=monsters,
+                            rules=self.reaction_rules,
+                            biome_id=biome_id,
+                            player_pos=(px, pz),
+                        ):
+                            events.append(
+                                CombatEvent(
+                                    kind="alert",
+                                    x=reactor.x,
+                                    y=reactor.y + 1.6,
+                                    z=reactor.z,
+                                    target_name=reactor.name,
+                                    message=rule.message or f"Nearby {reactor.name} reacts aggressively!",
+                                )
+                            )
+                        return events
+
             if spell is not None and self.weapon.consume_spell_charge():
                 self.out_of_combat_timer = 0.0
                 rem = self.weapon.current_charges
@@ -884,6 +1014,7 @@ class CombatController:
             self.beams.clear()
             for om in monsters:
                 om.engaged = False
+                om.stop_timer = 0.0
                 if hasattr(om, "channel_timer"):
                     om.channel_timer = 0.0
             events.append(
@@ -1015,11 +1146,15 @@ class CombatController:
 
         # Core timers & knockback decay
         ally.hit_flash_timer = max(0.0, ally.hit_flash_timer - dt)
+        ally.tick_restorative_effects(dt)
+        if getattr(ally, "is_stopped", False):
+            ally.vx = 0.0
+            ally.vz = 0.0
+            return
         ally.attack_swing_timer = max(0.0, ally.attack_swing_timer - dt)
         ally.attack_cooldown_timer = max(0.0, ally.attack_cooldown_timer - dt)
         if hasattr(ally, "stealth_flash_timer") and ally.stealth_flash_timer > 0.0:
             ally.stealth_flash_timer = max(0.0, ally.stealth_flash_timer - dt)
-        ally.tick_restorative_effects(dt)
 
         if abs(ally.vx) > 0.02 or abs(ally.vz) > 0.02:
             nx = ally.x + ally.vx * dt
@@ -1177,6 +1312,57 @@ class CombatController:
                                 )
                             )
 
+            # Inverted Archmage's Stop casting by player allies (summoned Machine Elf or Stop-staff Mercenary)
+            if not getattr(best_enemy, "is_stopped", False) and getattr(best_enemy, "is_spell_targetable", True):
+                ally_stop_slot = getattr(ally, "stop_slot", None)
+                if ally_stop_slot is not None:
+                    ally_stop_slot.tick(dt)
+                    sp_st = ally_stop_slot.attack
+                    if ally_stop_slot.can_cast and dist <= float(getattr(sp_st, "cast_range", 13.5)):
+                        ally_stop_slot.uses_remaining = max(0, ally_stop_slot.uses_remaining - 1)
+                        ally_stop_slot.cooldown_timer = float(getattr(sp_st, "cooldown", 8.5))
+                        ally.attack_swing_timer = 0.38
+                        if hasattr(ally, "cast_anim_timer"):
+                            ally.cast_anim_timer = 0.50
+                        dur_st = float(getattr(sp_st, "buff_duration", 10.0))
+                        best_enemy.apply_stop(dur_st)
+                        events.append(
+                            CombatEvent(
+                                kind="debuff",
+                                x=best_enemy.x,
+                                y=best_enemy.y + 1.6,
+                                z=best_enemy.z,
+                                target_name=best_enemy.name,
+                                message=f"{ally.name} cast {sp_st.name} on {best_enemy.name} — FROZEN for {int(round(dur_st))}s!",
+                            )
+                        )
+                elif getattr(ally, "is_mercenary", False) and hasattr(ally, "inventory"):
+                    eq_w = ally.inventory.get_equipped("weapon")
+                    if (
+                        eq_w is not None
+                        and getattr(eq_w, "spell_id", "") == "archmage_stop"
+                        and getattr(eq_w, "charges", 0) > 0
+                        and ally.attack_cooldown_timer <= 0.0
+                    ):
+                        from assets.magic import SPELL_CATALOG
+
+                        sp_st = SPELL_CATALOG.get("archmage_stop")
+                        if sp_st is not None and dist <= float(getattr(sp_st, "cast_range", 13.5)) and eq_w.consume_charge():
+                            ally.attack_cooldown_timer = float(getattr(sp_st, "cooldown", 8.5))
+                            ally.attack_swing_timer = 0.38
+                            dur_st = float(getattr(sp_st, "buff_duration", 10.0))
+                            best_enemy.apply_stop(dur_st)
+                            events.append(
+                                CombatEvent(
+                                    kind="debuff",
+                                    x=best_enemy.x,
+                                    y=best_enemy.y + 1.6,
+                                    z=best_enemy.z,
+                                    target_name=best_enemy.name,
+                                    message=f"{ally.name} cast {sp_st.name} on {best_enemy.name} — FROZEN for {int(round(dur_st))}s!",
+                                )
+                            )
+
             # Offensive spellcasting (inverted: bolts hit monsters, never player!)
             if hasattr(ally, "try_cast_spell"):
                 projs = ally.try_cast_spell(dt, best_enemy.x, best_enemy.y, best_enemy.z, player_alive=True)
@@ -1314,6 +1500,19 @@ class CombatController:
                     events,
                     player_effects=player_effects,
                 )
+                continue
+            if m.alive and getattr(m, "is_stopped", False):
+                if m.engaged:
+                    any_engaged = True
+                m.hit_flash_timer = max(0.0, m.hit_flash_timer - dt)
+                m.tick_restorative_effects(dt)
+                m.vx = 0.0
+                m.vz = 0.0
+                if hasattr(m, "channel_timer"):
+                    m.channel_timer = 0.0
+                for bm in self.beams:
+                    if bm.owner_id == m.id:
+                        bm.alive = False
                 continue
             if m.alive and m.engaged:
                 any_engaged = True
@@ -1477,6 +1676,44 @@ class CombatController:
                             message=f"{m.name} cast {sp.name} on {ally.name} — INSPIRED!",
                         )
                     )
+            if hasattr(m, "try_cast_stop") and m.alive:
+                p_stopped = bool(player_effects is not None and getattr(player_effects, "is_stopped", False))
+                stop_cast = m.try_cast_stop(
+                    dt,
+                    px,
+                    pz,
+                    living_allies,
+                    player_alive=(self.hp > 0),
+                    player_is_stopped=p_stopped,
+                )
+                if stop_cast is not None:
+                    sp_s, tgt_kind, tgt_ally = stop_cast
+                    dur_s = int(round(float(getattr(sp_s, "buff_duration", 10.0))))
+                    if tgt_kind == "ally" and tgt_ally is not None and tgt_ally.alive:
+                        tgt_ally.apply_stop(float(getattr(sp_s, "buff_duration", 10.0)))
+                        events.append(
+                            CombatEvent(
+                                kind="debuff",
+                                x=tgt_ally.x,
+                                y=tgt_ally.y + 1.6,
+                                z=tgt_ally.z,
+                                target_name=tgt_ally.name,
+                                message=f"{m.name} cast {sp_s.name} on {tgt_ally.name} — FROZEN in place for {dur_s}s!",
+                            )
+                        )
+                    else:
+                        if player_effects is not None:
+                            player_effects.apply_spell(sp_s, caster_name=m.name, is_debuff=True)
+                        events.append(
+                            CombatEvent(
+                                kind="debuff",
+                                x=px,
+                                y=py + 1.65,
+                                z=pz,
+                                target_name="player",
+                                message=f"{m.name} cast {sp_s.name} on you — FROZEN in place for {dur_s}s!",
+                            )
+                        )
             if hasattr(m, "try_cast_debuff") and m.alive:
                 debuff_casts = m.try_cast_debuff(dt, px, pz, player_alive=(self.hp > 0))
                 for sp in debuff_casts:

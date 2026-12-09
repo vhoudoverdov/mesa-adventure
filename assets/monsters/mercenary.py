@@ -378,7 +378,7 @@ class RogueMercenary(Mercenary):
     def take_damage(self, amount: int, from_x: float = 0.0, from_z: float = 0.0, knockback: float = 0.0, *, rng=None) -> tuple[int, bool]:
         self.last_hit_phased = False
         r = rng if rng is not None else self._rng
-        if self.alive and amount > 0 and self.stealth_active and r.random() < self.phase_evasion_chance:
+        if self.alive and not self.is_stopped and amount > 0 and self.stealth_active and r.random() < self.phase_evasion_chance:
             self.last_hit_phased = True
             self.stealth_flash_timer = 0.45
             return 0, False

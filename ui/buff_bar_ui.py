@@ -49,6 +49,35 @@ class ActiveBuffBarUI:
                 Entity(parent=slot_root, model="quad", position=(0.0, 0.0, -0.04), scale=(0.034, 0.012), color=color.rgb32(42, 108, 224)),
                 46,
             )
+            # Tiny white-and-black analog clock icon (two frozen hands + 12/3/6/9 numbers) for Archmage's Stop
+            clock_root = Entity(parent=slot_root, enabled=False)
+            clk_blk = color.rgb32(18, 20, 26)
+            for num_txt, nx, ny in (("12", 0.0, 0.0165), ("3", 0.0175, 0.0), ("6", 0.0, -0.0165), ("9", -0.0175, 0.0)):
+                _ui_layer(
+                    Text(
+                        parent=clock_root,
+                        text=num_txt,
+                        origin=(0, 0),
+                        position=(nx, ny, -0.045),
+                        scale=0.34,
+                        color=clk_blk,
+                        use_tags=False,
+                    ),
+                    46,
+                )
+            # Frozen short hour hand (pointing ~10 o'clock) + longer minute hand (pointing ~2 o'clock) + center pin
+            _ui_layer(
+                Entity(parent=clock_root, model="quad", position=(-0.0052, 0.0030, -0.046), scale=(0.013, 0.0034), rotation_z=-30.0, color=clk_blk),
+                47,
+            )
+            _ui_layer(
+                Entity(parent=clock_root, model="quad", position=(0.0068, 0.0040, -0.047), scale=(0.018, 0.0026), rotation_z=30.0, color=clk_blk),
+                47,
+            )
+            _ui_layer(
+                Entity(parent=clock_root, model="quad", position=(0.0, 0.0, -0.048), scale=(0.0045, 0.0045), color=clk_blk),
+                47,
+            )
             timer_bg = _ui_layer(
                 Entity(parent=slot_root, model="quad", position=(0.0, -0.040, -0.03), scale=(0.058, 0.020), color=color.rgba32(14, 18, 30, 210)),
                 45,
@@ -71,6 +100,7 @@ class ActiveBuffBarUI:
                 "bg": bg,
                 "cross_v": cross_v,
                 "cross_h": cross_h,
+                "clock_root": clock_root,
                 "timer_bg": timer_bg,
                 "timer_txt": timer_txt,
             })
@@ -168,7 +198,14 @@ class ActiveBuffBarUI:
                 is_hov = abs(mx - sx) <= 0.032 and (base_y - 0.052) <= my <= (base_y + 0.032)
                 if is_hov:
                     hovered_idx = i
-                if eff.is_debuff:
+                is_clock = eff.icon_style == "analog_clock"
+                slot["clock_root"].enabled = is_clock
+                slot["cross_v"].enabled = not is_clock
+                slot["cross_h"].enabled = not is_clock
+                if is_clock:
+                    slot["bg"].color = color.rgb32(250, 252, 255)
+                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(18, 20, 26)
+                elif eff.is_debuff:
                     slot["bg"].color = color.rgb32(255, 236, 236)
                     slot["cross_v"].color = color.rgb32(204, 42, 42)
                     slot["cross_h"].color = color.rgb32(204, 42, 42)
@@ -435,6 +472,23 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(214, 232, 255),
             icon_style="blue_cross",
         )
+    if float(getattr(merc, "stop_timer", 0.0)) > 0.0:
+        t = float(merc.stop_timer)
+        mgr.active["merc_stop"] = ActiveSpellEffect(
+            spell_id="archmage_stop",
+            name="Archmage's Stop",
+            effect_type="debuff",
+            remaining_s=t,
+            duration_s=max(t, 10.0),
+            dispellable=False,
+            is_debuff=True,
+            speed_multiplier=0.0,
+            color_rgb=(246, 248, 252),
+            core_rgb=(18, 20, 26),
+            icon_style="analog_clock",
+            aura_style="overhead_clock",
+            is_time_stop=True,
+        )
     if float(getattr(merc, "slow_timer", 0.0)) > 0.0:
         t = float(merc.slow_timer)
         mgr.active["merc_slow"] = ActiveSpellEffect(
@@ -500,6 +554,111 @@ class MercenaryHealthBarUI(PlayerHealthBarUI):
         merc_effects = build_mercenary_effect_manager(merc)
         ax, ay = self.buff_anchor
         self.buff_bar.update(merc_effects, show_hud=True, anchor_x=ax, anchor_y=ay)
+
+
+def build_frozen_analog_clock(parent: Entity | None = None) -> Entity:
+    """Build a crisp 3D blocky white-and-black analog clock with numbers (12, 3, 6, 9) and two frozen hands.
+
+    Double-sided (+Z and -Z faces) with strictly staggered Z planes (>= 0.008u spacing) for zero Z-fighting.
+    """
+    root = Entity(parent=parent)
+    blk = color.rgb32(18, 20, 26)
+    wht = color.rgb32(250, 252, 255)
+
+    # Black outer analog clock block bezel + top crown lug (z faces at +-0.040)
+    Entity(parent=root, model="cube", position=(0.0, 0.0, 0.0), scale=(0.44, 0.44, 0.080), color=blk, shader=unlit_shader, unlit=True)
+    Entity(parent=root, model="cube", position=(0.0, 0.246, 0.0), scale=(0.10, 0.052, 0.056), color=blk, shader=unlit_shader, unlit=True)
+    # Crisp white clock dial proud of bezel on both sides (z faces at +-0.052, inset to 0.36x0.36)
+    Entity(parent=root, model="cube", position=(0.0, 0.0, 0.0), scale=(0.36, 0.36, 0.104), color=wht, shader=unlit_shader, unlit=True)
+
+    # Pixel-blocky numerals (12, 3, 6, 9) + 8 hour ticks proud at z = +-0.062 (inner face buried at +-0.038)
+    num_bars: tuple[tuple[float, float, float, float], ...] = (
+        # '12' at top
+        (-0.022, 0.128, 0.011, 0.042),
+        (0.014, 0.144, 0.026, 0.009),
+        (0.022, 0.136, 0.009, 0.007),
+        (0.014, 0.128, 0.026, 0.009),
+        (0.006, 0.120, 0.009, 0.007),
+        (0.014, 0.112, 0.026, 0.009),
+        # '3' on right
+        (0.128, 0.016, 0.024, 0.009),
+        (0.130, 0.000, 0.020, 0.009),
+        (0.128, -0.016, 0.024, 0.009),
+        (0.136, 0.008, 0.009, 0.007),
+        (0.136, -0.008, 0.009, 0.007),
+        # '6' at bottom
+        (0.000, -0.112, 0.024, 0.009),
+        (0.000, -0.128, 0.024, 0.009),
+        (0.000, -0.144, 0.024, 0.009),
+        (-0.008, -0.120, 0.009, 0.007),
+        (-0.008, -0.136, 0.009, 0.007),
+        (0.008, -0.136, 0.009, 0.007),
+        # '9' on left
+        (-0.128, 0.016, 0.024, 0.009),
+        (-0.128, 0.000, 0.024, 0.009),
+        (-0.128, -0.016, 0.024, 0.009),
+        (-0.136, 0.008, 0.009, 0.007),
+        (-0.120, 0.008, 0.009, 0.007),
+        (-0.120, -0.008, 0.009, 0.007),
+    )
+    tick_angles_deg = (30, 60, 120, 150, 210, 240, 300, 330)
+    for sgn in (1.0, -1.0):
+        for bx, by, bw, bh in num_bars:
+            Entity(
+                parent=root,
+                model="cube",
+                position=(bx * sgn, by, sgn * 0.050),
+                scale=(bw, bh, 0.024),
+                color=blk,
+                shader=unlit_shader,
+                unlit=True,
+            )
+        for ang_d in tick_angles_deg:
+            ar = math.radians(ang_d)
+            tx = math.sin(ar) * 0.134
+            ty = math.cos(ar) * 0.134
+            Entity(
+                parent=root,
+                model="cube",
+                position=(tx * sgn, ty, sgn * 0.050),
+                scale=(0.013, 0.013, 0.024),
+                color=blk,
+                shader=unlit_shader,
+                unlit=True,
+            )
+        # Frozen short hour hand (~10 o'clock, outer face +-0.070)
+        Entity(
+            parent=root,
+            model="cube",
+            position=(-0.036 * sgn, 0.021, sgn * 0.056),
+            scale=(0.088, 0.021, 0.028),
+            rotation=(0.0, 0.0, -30.0 * sgn),
+            color=blk,
+            shader=unlit_shader,
+            unlit=True,
+        )
+        # Frozen longer minute hand (~2 o'clock, outer face +-0.078)
+        Entity(
+            parent=root,
+            model="cube",
+            position=(0.050 * sgn, 0.029, sgn * 0.060),
+            scale=(0.124, 0.014, 0.036),
+            rotation=(0.0, 0.0, 30.0 * sgn),
+            color=blk,
+            shader=unlit_shader,
+            unlit=True,
+        )
+        # Center arbor pin cap (outer face +-0.086)
+        Entity(
+            parent=root,
+            model="cube",
+            position=(0.0, 0.0, sgn * 0.064),
+            scale=(0.028, 0.028, 0.044),
+            color=blk,
+            shader=unlit_shader,
+            unlit=True,
+        )
+    return root
 
 
 def _make_rising_ring_mesh(
@@ -586,6 +745,8 @@ class PlayerSpellAuraVisual:
                 for pos, scl in arrow_parts_spec
             ]
             self._arrows.append((a_root, parts))
+        self._clock_root: Entity = build_frozen_analog_clock(self.root)
+        self._clock_root.enabled = False
         self._active_ring_count: int = 1
         self._last_spell_id: str = ""
         self._aura_kind: str = "bless"
@@ -614,6 +775,9 @@ class PlayerSpellAuraVisual:
         cycle_s: float = 2.2,
     ) -> tuple[ActiveSpellEffect, float]:
         """Pick which active buff aura to display in cast order, returning `(effect, slot_progress_0_to_1)`."""
+        for ef in active:
+            if getattr(ef, "is_time_stop", False) or ef.aura_style == "overhead_clock":
+                return ef, 0.5
         if len(active) <= 1 or cycle_s <= 0.0:
             return active[0], 0.5
         slot_idx = int(max(0.0, time_s) // cycle_s) % len(active)
@@ -634,14 +798,16 @@ class PlayerSpellAuraVisual:
             self._aura_kind = self._classify_aura(eff)
             use_rings = self._aura_kind == "rising_rings"
             use_arrows = self._aura_kind == "falling_arrows"
+            use_clock = self._aura_kind == "overhead_clock"
             self._active_ring_count = max(1, min(len(self._rings), int(getattr(eff, "aura_ring_count", 1))))
             for bar in self._bars:
-                bar.enabled = (not use_rings) and (not use_arrows)
+                bar.enabled = (not use_rings) and (not use_arrows) and (not use_clock)
             for idx_r, ring in enumerate(self._rings):
                 ring.enabled = use_rings and (idx_r < self._active_ring_count)
             for a_root, _ in self._arrows:
                 a_root.enabled = use_arrows
-            if (not use_rings) and (not use_arrows):
+            self._clock_root.enabled = use_clock
+            if (not use_rings) and (not use_arrows) and (not use_clock):
                 c1 = color.rgba32(*eff.color_rgb, 216)
                 c2 = color.rgba32(*eff.core_rgb, 234)
                 for i, bar in enumerate(self._bars):
@@ -667,6 +833,11 @@ class PlayerSpellAuraVisual:
                         bar.rotation = (0.0, 0.0, 0.0 if i % 2 == 0 else 45.0)
 
         kind = self._aura_kind
+        if kind == "overhead_clock":
+            # Suspended frozen white-and-black analog clock directly over the stopped player's head (no bob/spin!)
+            self._clock_root.position = (px, py + 2.26, pz)
+            self._clock_root.rotation = (0.0, 0.0, 0.0)
+            return
         if kind == "rising_rings":
             # Staggered glowing circle(s) rising from the character's feet upward and dissipating at the top
             n_rings = self._active_ring_count

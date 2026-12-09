@@ -34,6 +34,7 @@ from assets.monsters.horse import BrownHorse, Horse
 from assets.monsters.ink_blot import InkBlot
 from assets.monsters.lizard import Lizard
 from assets.monsters.loot_chest import LootChest, LootDropItem
+from assets.monsters.machine_elf import MachineElf
 from assets.monsters.mage import Mage
 from assets.monsters.mummy import Mummy
 from assets.monsters.mushroom import Mushroom
@@ -88,6 +89,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "overseer": Overseer,
     "tesseract": Tesseract,
     "arch_tesseract": ArchTesseract,
+    "machine_elf": MachineElf,
     "echo_shade": EchoShade,
     "badger": Badger,
     "bear": Bear,
@@ -187,6 +189,7 @@ __all__ = [
     "Overseer",
     "Tesseract",
     "ArchTesseract",
+    "MachineElf",
     "EchoShade",
     "Badger",
     "Bear",

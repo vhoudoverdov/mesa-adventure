@@ -492,6 +492,17 @@ class RoomPuzzle:
     label: str = ""
 
 
+@dataclass(frozen=True)
+class UnwindResult:
+    """Outcome of casting Wizard's Unwind inside a dungeon chamber."""
+
+    from_room_id: int
+    to_room_id: int
+    entry_dir: str
+    player_spawn: tuple[float, float, float]
+    moved_allies: tuple[Monster, ...]
+
+
 @dataclass
 class TombRoomSpec:
     """Complete architectural blueprint for one room in a 25-room dungeon."""
@@ -518,6 +529,60 @@ class TombRoomSpec:
     return_portal_pos: tuple[float, float] | None = None
     visited: bool = False
     theme: str = "sun_tomb"
+    _initial_monster_spawns: list[tuple[str, str, float, float, float, str, float, int]] = field(
+        default_factory=list,
+        repr=False,
+    )
+
+    def __post_init__(self) -> None:
+        if not self._initial_monster_spawns:
+            self._initial_monster_spawns = [
+                (
+                    m.species_id,
+                    m.id,
+                    float(m.home_x),
+                    float(m.home_z),
+                    float(m.y),
+                    m.temperament,
+                    float(getattr(m, "_initial_facing_deg", m.facing_deg)),
+                    int(getattr(m, "_spawn_seed", 0)),
+                )
+                for m in self.monsters
+                if not getattr(m, "is_player_ally", False)
+            ]
+
+    def reset_room(self) -> list[Monster]:
+        """Reset monster presence, monster health, puzzles, deposits, and door seals to initial state.
+
+        Extracts and returns any living `is_player_ally` companions (mercenaries & friendly summons)
+        so they move back with the player rather than remaining in or being wiped with the reset room.
+        """
+        preserved_allies = [
+            m
+            for m in self.monsters
+            if getattr(m, "is_player_ally", False) and m.alive and not m.removed
+        ]
+        self.monsters = [
+            spawn_monster(
+                species_id=sp_id,
+                monster_id=mid,
+                x=hx,
+                z=hz,
+                y=hy,
+                temperament=temp,
+                facing_deg=fdeg,
+                seed=s_seed,
+            )
+            for (sp_id, mid, hx, hz, hy, temp, fdeg, s_seed) in self._initial_monster_spawns
+        ]
+        for p in self.puzzles:
+            p.solved = False
+        for dep in self.ore_deposits:
+            dep.depleted = False
+            if hasattr(dep, "respawn_timer"):
+                dep.respawn_timer = 0.0
+        self.visited = self.room_id == 0
+        return preserved_allies
 
     @property
     def remaining_combat_monsters(self) -> int:
@@ -600,6 +665,70 @@ class TombDungeon:
         self.compass_room_id: int | None = compass_room_id
         self.has_compass: bool = True
         self._by_grid: dict[tuple[int, int], TombRoomSpec] = {(r.grid_x, r.grid_z): r for r in rooms}
+        self.room_history: list[tuple[int, str]] = []
+
+    def record_room_transition(self, from_room_id: int, direction: str, to_room_id: int) -> None:
+        """Record stepping from `from_room_id` through `direction` into `to_room_id` (for Wizard's Unwind)."""
+        if 0 <= from_room_id < len(self.rooms) and 0 <= to_room_id < len(self.rooms) and from_room_id != to_room_id:
+            self.room_history.append((int(from_room_id), str(direction)))
+
+    def can_unwind(self, current_room_id: int | None = None) -> bool:
+        """True when there is a previous room in `room_history` to unwind back into."""
+        if not self.room_history:
+            return False
+        if current_room_id is not None and not (0 <= int(current_room_id) < len(self.rooms)):
+            return False
+        return True
+
+    def unwind_room(
+        self,
+        current_room_id: int,
+        extra_allies: list[Monster] | None = None,
+    ) -> UnwindResult | None:
+        """Move player + all living mercs/summons back to the previous room and reset `current_room_id`."""
+        if not self.can_unwind(current_room_id):
+            return None
+        prev_room_id, door_in_prev = self.room_history.pop()
+        cur_room = self.get_room(current_room_id)
+        prev_room = self.get_room(prev_room_id)
+
+        extracted_allies = cur_room.reset_room()
+        seen_ids: set[str] = set()
+        all_allies: list[Monster] = []
+        for ally in list(extracted_allies) + list(extra_allies or ()):
+            if ally is None or not ally.alive or ally.removed or not getattr(ally, "is_player_ally", False):
+                continue
+            if ally.id in seen_ids:
+                continue
+            seen_ids.add(ally.id)
+            all_allies.append(ally)
+
+        # Ensure moved allies are removed from any other room list before placing in `prev_room`
+        for rm in self.rooms:
+            if all_allies:
+                rm.monsters = [m for m in rm.monsters if m.id not in seen_ids]
+
+        prev_room.visited = True
+        prev_world = TombRoomWorldData(prev_room)
+        sx, sz, sf = prev_room.spawn_for_entry(door_in_prev)
+        offsets = ((-1.2, -1.0), (1.2, -1.0), (-1.6, 0.4), (1.6, 0.4))
+        for idx, ally in enumerate(all_allies):
+            ox, oz = offsets[idx % len(offsets)]
+            ax, az = prev_world.resolve_collisions(sx + ox, sz + oz, player_radius=ally.collision_radius)
+            ay, _ = prev_world.sample_ground(ax, az)
+            ally.x, ally.y, ally.z = ax, ay, az
+            ally.vx = 0.0
+            ally.vz = 0.0
+            ally.engaged = False
+            prev_room.monsters.append(ally)
+
+        return UnwindResult(
+            from_room_id=int(current_room_id),
+            to_room_id=int(prev_room_id),
+            entry_dir=door_in_prev,
+            player_spawn=(sx, sz, sf),
+            moved_allies=tuple(all_allies),
+        )
 
     @property
     def display_name(self) -> str:
@@ -1018,6 +1147,14 @@ class TombDungeon:
                                 n_oz = 2 if (len(clear_slots) >= 2 and rng.random() < 0.58) else 1
                                 for _ in range(n_oz):
                                     room_species.append(rng.choice(ooze_pool))
+                        if (
+                            archetype != "sun_sanctum"
+                            and room_species
+                            and len(room_species) < len(clear_slots)
+                            and "machine_elf" not in room_species
+                            and (rid in (3, 10) or rid % 5 == 2)
+                        ):
+                            room_species.append("machine_elf")
                         for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):
                             rm_monsters.append(
                                 spawn_monster(
@@ -1119,8 +1256,32 @@ class TombDungeon:
                                     )
                                 )
                 elif theme == "desecrated_fane":
-                    # Desecrated Fane: eerie, abandoned drowned belfry (monsters intentionally omitted for now)
-                    pass
+                    # Desecrated Fane: eerie drowned belfry haunted by elusive geometric Machine Elves
+                    clear_slots = [
+                        (mx, mz)
+                        for mx, mz in spawn_slots
+                        if _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=2.8)
+                    ]
+                    if clear_slots:
+                        if archetype == "sun_sanctum":
+                            n_elves = min(2, len(clear_slots))
+                        elif rid in (2, 7, 13) or rng.random() < 0.45:
+                            n_elves = 2 if (len(clear_slots) >= 2 and depth >= 4 and rng.random() < 0.35) else 1
+                        else:
+                            n_elves = 0
+                        for m_i, (mx, mz) in enumerate(clear_slots[:n_elves]):
+                            rm_monsters.append(
+                                spawn_monster(
+                                    species_id="machine_elf",
+                                    monster_id=f"{theme}_r{rid:02d}_machine_elf_{m_i}",
+                                    x=round(mx, 2),
+                                    z=round(mz, 2),
+                                    y=0.0,
+                                    temperament="aggressive",
+                                    facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                    seed=seed + rid * 53 + m_i,
+                                )
+                            )
                 else:
                     is_sunken = theme != "echoing_caverns"
                     if archetype == "sun_sanctum":
