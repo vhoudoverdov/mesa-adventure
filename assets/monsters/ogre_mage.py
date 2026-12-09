@@ -118,6 +118,7 @@ class OgreMage(Humanoid):
             if isinstance(m, Ogre)
             and m.alive
             and not m.removed
+            and self.is_friendly_monster(m)
             and math.hypot(m.x - self.x, m.z - self.z) <= self.BUFF_RANGE
         ]
         if not nearby_ogres:

@@ -81,6 +81,11 @@ class Weapon(ABC):
         """True if this weapon requires both hands and cannot be used together with a shield."""
         return False
 
+    @property
+    def dual_wield(self) -> bool:
+        """True if this two-handed weapon is a paired set (one weapon held in each hand, e.g. Twin Daggers)."""
+        return False
+
     def roll_damage(self, rng: random.Random | None = None) -> int:
         r = rng or random
         return r.randint(self.min_damage, self.max_damage)
@@ -479,6 +484,7 @@ class InventorySwordWeapon(MeleeWeapon):
         knockback: float = 3.2,
         two_handed: bool = False,
         *,
+        dual_wield: bool = False,
         swing_duration: float | None = None,
         heavy_two_handed_cadence: bool = True,
     ) -> None:
@@ -487,8 +493,9 @@ class InventorySwordWeapon(MeleeWeapon):
         self._min_dmg = max(1, int(min_dmg))
         self._max_dmg = max(self._min_dmg, int(max_dmg))
         self._reach = float(reach)
-        self._two_handed = bool(two_handed)
-        apply_heavy = self._two_handed and bool(heavy_two_handed_cadence)
+        self._dual_wield = bool(dual_wield)
+        self._two_handed = bool(two_handed or dual_wield)
+        apply_heavy = self._two_handed and not self._dual_wield and bool(heavy_two_handed_cadence)
         self._cooldown = round(
             float(cooldown) * (self.TWO_HANDED_SWORD_COOLDOWN_MULT if apply_heavy else 1.0),
             3,
@@ -535,6 +542,10 @@ class InventorySwordWeapon(MeleeWeapon):
     @property
     def two_handed(self) -> bool:
         return self._two_handed
+
+    @property
+    def dual_wield(self) -> bool:
+        return self._dual_wield
 
 
 class InventoryStaffWeapon(MeleeWeapon):
@@ -673,6 +684,7 @@ class InventoryStaffWeapon(MeleeWeapon):
 
 _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "short_sword": (1, 5, 2.40, 0.42, 3.0, False),
+    "twin_daggers": (3, 6, 2.25, 0.34, 2.6, True),
     "estoc":       (3, 6, 2.70, 0.44, 3.0, False),
     "falchion":    (3, 7, 2.50, 0.48, 3.5, False),
     "tulwar":      (4, 7, 2.60, 0.46, 3.3, False),
@@ -682,6 +694,8 @@ _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "zweihander":  (8, 14, 3.45, 0.72, 5.0, True),
     "tundra_gothic_axe": (8, 13, 3.25, 0.70, 5.2, True),
 }
+
+_DUAL_WIELD_WEAPON_IDS: frozenset[str] = frozenset({"twin_daggers"})
 
 _STAFF_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {
     "simple_wooden_staff":      (2, 5, 2.70, 0.48, 3.0),
@@ -703,25 +717,51 @@ def weapon_from_inventory_item(item) -> Weapon:
         r_mx = int(getattr(item, "rolled_max_damage", 0))
         if r_mn > 0 and r_mx >= r_mn:
             mn, mx = r_mn, r_mx
-        return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), mn, mx, rch, cd, kb, two_handed=two_h)
+        is_dw = item_id in _DUAL_WIELD_WEAPON_IDS
+        sw_dur = 0.22 if is_dw else None
+        return InventorySwordWeapon(
+            item_id,
+            str(getattr(item, "name", item_id)),
+            mn,
+            mx,
+            rch,
+            cd,
+            kb,
+            two_handed=two_h,
+            dual_wield=is_dw,
+            swing_duration=sw_dur,
+        )
     sub = str(getattr(item, "subtype", "") or "").lower().strip()
-    if sub == "sword":
+    if sub in ("sword", "dagger"):
         r_mn = int(getattr(item, "rolled_min_damage", 0)) or 4
         r_mx = max(r_mn, int(getattr(item, "rolled_max_damage", 0)) or 8)
         two_h = False
-        rch, cd, kb = 2.75, 0.48, 3.5
+        is_dw = False
+        rch, cd, kb = (2.25, 0.34, 2.6) if sub == "dagger" else (2.75, 0.48, 3.5)
         try:
             from assets.items import get_item
 
             cat = get_item(item_id)
             if cat is not None:
+                is_dw = bool(getattr(cat, "is_dual_wield", False))
                 two_h = bool(getattr(cat, "is_two_handed", False))
                 rch = float(getattr(cat, "reach", rch))
                 cd = float(getattr(cat, "cooldown", cd))
                 kb = float(getattr(cat, "knockback", kb))
         except Exception:
             pass
-        return InventorySwordWeapon(item_id, str(getattr(item, "name", item_id)), r_mn, r_mx, rch, cd, kb, two_handed=two_h)
+        return InventorySwordWeapon(
+            item_id,
+            str(getattr(item, "name", item_id)),
+            r_mn,
+            r_mx,
+            rch,
+            cd,
+            kb,
+            two_handed=two_h,
+            dual_wield=is_dw,
+            swing_duration=0.22 if is_dw else None,
+        )
     if item_id in _STAFF_COMBAT_SPECS or sub == "staff":
         mn, mx, rch, cd, kb = _STAFF_COMBAT_SPECS.get(item_id, (2, 5, 2.70, 0.50, 3.0))
         spell_id = str(getattr(item, "spell_id", "") or "") or None

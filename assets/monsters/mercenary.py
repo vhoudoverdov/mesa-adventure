@@ -67,6 +67,7 @@ class Mercenary(Humanoid, ABC):
         self.is_mercenary = True
         self.is_summoned = False
         self.summon_lifetime = None
+        self.campfire_regen_timer: float = 0.0
         self.sync_gear_stats(preserve_hp_ratio=False)
 
     @property
@@ -171,7 +172,7 @@ class Mercenary(Humanoid, ABC):
         if not isinstance(data, dict):
             return None
         sp_id = str(data.get("species_id", "") or "")
-        inv = Inventory.from_dict(data.get("inventory") or {})
+        inv = Inventory.from_dict(data.get("inventory") or {}, ensure_starters=False)
         m_cls = BarbarianMercenary if sp_id == "merc_barbarian" else (RogueMercenary if sp_id == "merc_rogue" else None)
         if m_cls is None:
             return None
@@ -293,6 +294,14 @@ class RogueMercenary(Mercenary):
         seed: int = 0,
         inventory: Inventory | None = None,
     ) -> None:
+        if inventory is None:
+            from assets.items import make_inventory_item
+
+            inventory = Inventory()
+            daggers_item = make_inventory_item("twin_daggers")
+            slot_idx = inventory.add_item(daggers_item)
+            if slot_idx is not None:
+                inventory.equip_slot(slot_idx)
         super().__init__(
             monster_id=monster_id,
             x=x,

@@ -223,6 +223,8 @@ def evaluate_monster_reactions(
 
     Returns `[(reactor, rule), ...]` for every distinct alive nearby monster that newly reacts.
     """
+    if getattr(subject, "is_player_ally", False):
+        return []
     subject_sp = str(getattr(subject, "species_id", ""))
     if not subject_sp or not rules:
         return []
@@ -244,7 +246,7 @@ def evaluate_monster_reactions(
     for reactor in monsters:
         if reactor is subject:
             continue
-        if not getattr(reactor, "alive", False) or getattr(reactor, "removed", False):
+        if not getattr(reactor, "alive", False) or getattr(reactor, "removed", False) or getattr(reactor, "is_player_ally", False):
             continue
         r_sp = str(getattr(reactor, "species_id", ""))
         rx = float(getattr(reactor, "x", 0.0))

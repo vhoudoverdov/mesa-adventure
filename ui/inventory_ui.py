@@ -76,6 +76,18 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(-0.009, -0.009), scale=(0.009, 0.028), rotation_z=-45, color=color.rgb32(236, 186, 62)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.019, -0.019), scale=(0.018, 0.0075), rotation_z=-45, color=color.rgb32(126, 78, 44)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.026, -0.026), scale=(0.010, 0.010), rotation_z=-45, color=color.rgb32(246, 204, 78)), bin_base + 2)
+    elif icon_key == "twin_daggers":
+        # Crossed pair of shadow-steel rogue daggers (staggered fixed bins so upper blade crosses cleanly)
+        # Dagger 1 (tilted top-right)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.008, 0.007), scale=(0.046, 0.0085), rotation_z=-38, color=color.rgb32(186, 198, 218)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.009), scale=(0.038, 0.0035), rotation_z=-38, color=color.rgb32(236, 244, 255)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.009, -0.007), scale=(0.006, 0.022), rotation_z=-38, color=color.rgb32(118, 128, 146)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.018, -0.014), scale=(0.015, 0.0065), rotation_z=-38, color=color.rgb32(62, 46, 38)), bin_base)
+        # Dagger 2 (tilted top-left, crossing cleanly over Dagger 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.008, 0.007), scale=(0.046, 0.0085), rotation_z=-142, color=color.rgb32(198, 212, 232)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.010, 0.009), scale=(0.038, 0.0035), rotation_z=-142, color=color.rgb32(244, 250, 255)), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.009, -0.007), scale=(0.006, 0.022), rotation_z=-142, color=color.rgb32(138, 148, 166)), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.018, -0.014), scale=(0.015, 0.0065), rotation_z=-142, color=color.rgb32(62, 46, 38)), bin_base + 2)
     elif icon_key == "tundra_gothic_axe":
         # Diagonal oversized gothic double-bitted battle-axe with brass finial & flared crescent blades
         _ui_layer(Entity(parent=root, model="quad", position=(-0.004, -0.004), scale=(0.064, 0.009), rotation_z=-45, color=color.rgb32(118, 84, 54)), bin_base)

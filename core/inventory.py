@@ -15,10 +15,30 @@ MAX_STACK_SIZE: int = 99     # max quantity per stackable inventory slot
 EQUIPPABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "trinket", "profession", "shield", "offhand"})
 
 
-def is_two_handed_item(item: InventoryItem | None) -> bool:
-    """Return True if `item` is a two-handed weapon that cannot be paired with a shield/off-hand."""
+def is_dual_wield_item(item: InventoryItem | None) -> bool:
+    """Return True if `item` is a paired dual-wield weapon (one in each hand, e.g. Twin Daggers)."""
     if item is None or (item.category or "").strip().lower() != "weapon":
         return False
+    hands_stat = str(item.stats.get("Hands", "")).lower()
+    if "dual-wield" in hands_stat or "dual_wield" in hands_stat:
+        return True
+    try:
+        from assets.items import get_item
+
+        cat_item = get_item(item.item_id)
+        if cat_item is not None and bool(getattr(cat_item, "is_dual_wield", False)):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def is_two_handed_item(item: InventoryItem | None) -> bool:
+    """Return True if `item` occupies both hands (single two-handed weapon or dual-wield pair)."""
+    if item is None or (item.category or "").strip().lower() != "weapon":
+        return False
+    if is_dual_wield_item(item):
+        return True
     hands_stat = str(item.stats.get("Hands", "")).lower()
     if "two-handed" in hands_stat or "two_handed" in hands_stat:
         return True
@@ -426,8 +446,12 @@ class Inventory:
             return None
         for bag in self.bags:
             for eq in bag.slots:
-                if eq is not None and eq.equipped and eq is not item and equip_slot_key(eq) == key:
-                    return eq
+                if eq is not None and eq.equipped and eq is not item:
+                    eq_key = equip_slot_key(eq)
+                    if eq_key == key:
+                        return eq
+                    if key == "offhand" and eq_key == "weapon" and is_two_handed_item(eq):
+                        return eq
         return None
 
     def equip_slot(self, slot_idx: int) -> tuple[bool, str]:
