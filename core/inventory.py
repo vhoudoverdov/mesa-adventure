@@ -598,3 +598,195 @@ def default_starter_inventory() -> Inventory:
     bag.set(1, pk)
     bag.set(2, fr)
     return Inventory(bags=[bag])
+
+
+# ---------------------------------------------------------------------------
+# Stack splitting state, validated numeric selector & cross-inventory placement
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class PendingSplit:
+    """Represents a confirmed stack split currently held on the cursor awaiting placement."""
+
+    source_inv: Inventory
+    source_slot: int
+    amount: int
+    item_id: str
+    item_name: str
+    icon_key: str
+
+
+class SplitStackInput:
+    """Engine-agnostic text-field + Up/Down stepper for the stack-split modal.
+
+    - When unfocused, keyboard Up/Down arrows step the integer value within [0, max_amount].
+    - When the text field is focused (clicked), the player can freely enter characters
+      (digits, optional leading '-', Backspace) without mid-typing rejection.
+    - Calling `try_confirm()` (or pressing Enter) validates the entered value against
+      [0, max_amount] and returns `(ok, parsed_value_or_None, error_message)`.
+    """
+
+    _MAX_TEXT_LEN: int = 6
+
+    def __init__(self, max_amount: int, initial: int | None = None) -> None:
+        self.max_amount: int = max(0, int(max_amount))
+        if initial is None:
+            default_val = max(1, self.max_amount // 2) if self.max_amount > 0 else 0
+        else:
+            default_val = max(0, min(self.max_amount, int(initial)))
+        self.value: int = default_val
+        self.text: str = str(default_val)
+        self.focused: bool = False
+        self._replace_on_type: bool = False
+
+    @property
+    def display_text(self) -> str:
+        return self.text
+
+    def focus(self) -> None:
+        """Focus the numeric text field; the first typed character replaces the current text."""
+        self.focused = True
+        self._replace_on_type = True
+
+    def blur(self) -> None:
+        """Unfocus the text field."""
+        self.focused = False
+        self._replace_on_type = False
+
+    def _base_int_for_step(self) -> int:
+        try:
+            n = int(self.text.strip())
+            return max(0, min(self.max_amount, n))
+        except ValueError:
+            return self.value
+
+    def step_up(self) -> bool:
+        """Increment by 1 up to `max_amount`. Returns True if value changed."""
+        cur = self._base_int_for_step()
+        nxt = min(self.max_amount, cur + 1)
+        changed = (nxt != cur) or (self.text != str(nxt))
+        self.value = nxt
+        self.text = str(nxt)
+        self._replace_on_type = self.focused
+        return changed
+
+    def step_down(self) -> bool:
+        """Decrement by 1 down to 0. Returns True if value changed."""
+        cur = self._base_int_for_step()
+        nxt = max(0, cur - 1)
+        changed = (nxt != cur) or (self.text != str(nxt))
+        self.value = nxt
+        self.text = str(nxt)
+        self._replace_on_type = self.focused
+        return changed
+
+    def try_confirm(self) -> tuple[bool, int | None, str]:
+        """Validate the current text against [0, max_amount]."""
+        raw = self.text.strip()
+        if not raw:
+            return False, None, f"Invalid amount! Enter a number from 0 to {self.max_amount}."
+        try:
+            parsed = int(raw)
+        except ValueError:
+            return False, None, f"Invalid amount! Enter a number from 0 to {self.max_amount}."
+        if parsed < 0 or parsed > self.max_amount:
+            return False, None, f"Amount must be between 0 and {self.max_amount}."
+        self.value = parsed
+        self.text = str(parsed)
+        return True, parsed, ""
+
+    def handle_key(self, key: str) -> str:
+        """Process a key name and return 'confirm', 'cancel', 'changed', or 'ignored'."""
+        if key in ("enter", "return"):
+            return "confirm"
+        if key == "escape":
+            return "cancel"
+        if key in ("up arrow", "up arrow hold"):
+            self.step_up()
+            return "changed"
+        if key in ("down arrow", "down arrow hold"):
+            self.step_down()
+            return "changed"
+
+        if not self.focused:
+            return "ignored"
+
+        if key in ("backspace", "backspace hold"):
+            self._replace_on_type = False
+            if self.text:
+                self.text = self.text[:-1]
+                return "changed"
+            return "ignored"
+
+        if key.endswith(" up"):
+            return "ignored"
+        base = key[:-5] if key.endswith(" hold") else key
+        if len(base) == 1 and (base.isdigit() or base == "-"):
+            if self._replace_on_type:
+                self.text = base
+                self._replace_on_type = False
+                return "changed"
+            if len(self.text) < self._MAX_TEXT_LEN:
+                self.text += base
+                return "changed"
+        return "ignored"
+
+
+def split_stack_to_slot(
+    src_inv: Inventory,
+    src_slot: int,
+    dst_inv: Inventory,
+    dst_slot: int,
+    amount: int,
+) -> tuple[bool, str]:
+    """Place `amount` units from `(src_inv, src_slot)` into `(dst_inv, dst_slot)`.
+
+    Supports splitting within the same inventory or across player and mercenary inventories:
+    - Empty destination slot: creates a new stack of `amount` and deducts from source.
+    - Matching stackable destination slot with room: tops up destination up to `MAX_STACK_SIZE`.
+    - Same source & destination slot: returns the stack unchanged (no-op cancel).
+    - Full-stack move onto an occupied slot in the same inventory: swaps slots.
+    - Partial split onto a non-matching occupied slot: rejected without modifying either inventory.
+    """
+    if not (0 <= src_slot < src_inv.capacity and 0 <= dst_slot < dst_inv.capacity):
+        return False, "Invalid inventory slot."
+    src_item = src_inv.get_slot(src_slot)
+    if src_item is None:
+        return False, "Source stack is no longer there."
+    if not isinstance(amount, int) or amount < 0 or amount > src_item.quantity:
+        return False, f"Amount must be between 0 and {src_item.quantity}."
+    if amount == 0:
+        return False, "Split cancelled."
+    if src_inv is dst_inv and src_slot == dst_slot:
+        return True, f"Returned {src_item.name} to original slot."
+
+    dst_item = dst_inv.get_slot(dst_slot)
+    if dst_item is None:
+        new_item = InventoryItem.from_dict(src_item.to_dict())
+        new_item.quantity = amount
+        new_item.equipped = False
+        dst_inv.active_bag.set(dst_slot, new_item)
+        if amount >= src_item.quantity:
+            src_inv.remove_slot(src_slot)
+        else:
+            src_item.quantity -= amount
+        return True, f"Placed {amount}x {new_item.name}."
+
+    if src_item.stackable and dst_item.stackable and dst_item.item_id == src_item.item_id:
+        if dst_item.quantity >= MAX_STACK_SIZE:
+            return False, f"{dst_item.name} stack is already full ({MAX_STACK_SIZE})."
+        space = MAX_STACK_SIZE - dst_item.quantity
+        moved = min(space, amount)
+        dst_item.quantity += moved
+        src_item.quantity -= moved
+        if src_item.quantity <= 0:
+            src_inv.remove_slot(src_slot)
+        return True, f"Added {moved}x {dst_item.name} to stack."
+
+    if amount == src_item.quantity and src_inv is dst_inv:
+        if src_inv.move_or_swap(src_slot, dst_slot):
+            return True, f"Swapped {src_item.name}."
+        return False, "Could not swap items."
+
+    return False, "Choose an empty or matching slot."
