@@ -215,6 +215,10 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
     },
 }
 
+# Vivid orange used for all hired-mercenary lines in the chat pane, so companion remarks stand out
+# from explorer chatter (near-white), townsfolk (cream/blue), and combat log entries (pale amber).
+MERCENARY_CHAT_RGB: tuple[int, int, int] = (255, 146, 44)
+
 _ARCANE_TOMB_THEMES: frozenset[str] = frozenset({"astral_realm", "forsaken_chapel", "desecrated_fane"})
 _FIEND_OR_ALIEN_SPECIES: frozenset[str] = frozenset({
     "tesseract",
