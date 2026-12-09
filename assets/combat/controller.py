@@ -1089,6 +1089,7 @@ class CombatController:
         events: list[CombatEvent],
         *,
         player_effects=None,
+        biome_id: str | None = None,
     ) -> None:
         """Tick a player-friendly companion (hired mercenary or summoned monster).
 
@@ -1267,8 +1268,20 @@ class CombatController:
 
         moved = False
         if hasattr(ally, "tick_stealth"):
-            st_reason = ally.tick_stealth(dt, target_enemy=best_enemy)
-            if st_reason is not None:
+            in_town_area = bool(biome_id in ("crownwatch", "tavern", "library", "temple"))
+            st_reason = ally.tick_stealth(dt, target_enemy=best_enemy, in_town=in_town_area)
+            if st_reason == "lay_low":
+                events.append(
+                    CombatEvent(
+                        kind="merc_lay_low",
+                        x=ally.x,
+                        y=ally.y + 1.6,
+                        z=ally.z,
+                        target_name=ally.name,
+                        message="",
+                    )
+                )
+            elif st_reason is not None:
                 events.append(
                     CombatEvent(
                         kind="buff",
@@ -1503,6 +1516,7 @@ class CombatController:
                     world,
                     events,
                     player_effects=player_effects,
+                    biome_id=biome_id,
                 )
                 continue
             if m.alive and getattr(m, "is_stopped", False):

@@ -1530,6 +1530,10 @@ class CombatVisualManager:
                         _set_enabled(existing.hp_fill, False)
                     if hasattr(existing, "label_text"):
                         _set_enabled(existing.label_text, False)
+                    if hasattr(existing, "bubble_bg"):
+                        _set_enabled(existing.bubble_bg, False)
+                    if hasattr(existing, "bubble_text"):
+                        _set_enabled(existing.bubble_text, False)
                 aura_bars = self._restorative_auras.get(m.id)
                 if aura_bars is not None:
                     for bar in aura_bars:
@@ -1549,7 +1553,10 @@ class CombatVisualManager:
             else:
                 self._frozen_monster_times.pop(m.id, None)
                 vis_time_s = time_s
-            self._monster_visuals[m.id].update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
+            m_vis = self._monster_visuals[m.id]
+            if hasattr(m_vis, "_allow_speech_ui"):
+                m_vis._allow_speech_ui = bool(show_ui)
+            m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
             self._sync_restorative_aura(m, vis_time_s)
             self._sync_ward_aura(m, vis_time_s)
             self._sync_fervor_aura(m, vis_time_s)

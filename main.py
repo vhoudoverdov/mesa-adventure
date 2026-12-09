@@ -402,6 +402,7 @@ class MesaUrsinaApp:
             )
             if self.active_mercenary is not None and self.active_mercenary.alive:
                 self.world_data.monsters.append(self.active_mercenary)
+        self._last_merc_biome: str = dominant_biome(self.player.x, self.player.z)
         self._merc_inv_pre_state: tuple[bool, float, float] | None = None
         self.mercenary_hire_ui = MercenaryHireUI(
             currency=self.profile.currency,
@@ -558,6 +559,50 @@ class MesaUrsinaApp:
             if merc not in self.world_data.monsters:
                 self.world_data.monsters.append(merc)
 
+    def _mercenary_zone_label(self) -> str:
+        """Return a readable chat zone tag for spoken mercenary dialogue."""
+        if self.current_zone == "tavern":
+            return "Pinecrest Inn"
+        if self.current_zone == "library":
+            return "Crownwatch Library"
+        if self.current_zone == "temple":
+            return "Crownwatch Temple"
+        if self.current_zone == "fortress":
+            return "Hollow Tree"
+        if self.current_zone == "bell_shrine":
+            return "Bell-Shrine"
+        if self.current_zone == "tomb":
+            return getattr(self.tomb_dungeon, "display_name", "Tomb")
+        b = dominant_biome(self.player.x, self.player.z)
+        return BIOME_DISPLAY_NAMES.get(b, b.title()).split()[0].title()
+
+    def _maybe_mercenary_remark(
+        self,
+        event_key: str,
+        *,
+        chance: float = 0.45,
+        cooldown_s: float = 11.0,
+        force: bool = False,
+    ) -> str | None:
+        """Occasionally let the active hired mercenary speak in character (overhead bubble + Dialogue chat)."""
+        merc = self.active_mercenary
+        if merc is None or not merc.alive or merc.removed:
+            return None
+        line = merc.maybe_speak(
+            event_key,
+            self.elapsed,
+            chance=chance,
+            cooldown_s=cooldown_s,
+            force=force,
+        )
+        if not line:
+            return None
+        if event_key == "town_lay_low" and hasattr(merc, "trigger_town_phase"):
+            merc.trigger_town_phase(8.0)
+        rgb = (255, 206, 138) if merc.species_id == "merc_barbarian" else (190, 214, 248)
+        self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), line, rgb=rgb)
+        return line
+
     def _hire_mercenary_contract(self, merc_id: str) -> tuple[bool, str]:
         """Hire (or replace) a permanent mercenary via Captain Vane's recruitment ledger."""
         from ui.mercenary_ui import hire_mercenary
@@ -586,6 +631,7 @@ class MesaUrsinaApp:
         self.persist()
         self.mmo.push_combat(msg, rgb=(142, 242, 168))
         self.set_toast(msg, 3.6)
+        self._maybe_mercenary_remark("hired", chance=0.75, cooldown_s=6.0)
         return True, msg
 
     def toggle_mercenary_inventory(self) -> None:
@@ -1061,6 +1107,9 @@ class MesaUrsinaApp:
         if lm_key not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(lm_key)
             self.persist()
+        from assets.monsters.mercenary import merc_dialogue_key_for_tomb
+
+        self._maybe_mercenary_remark(merc_dialogue_key_for_tomb(theme), chance=0.55, cooldown_s=8.0)
 
     def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
         """Swap active tomb chamber geometry, teleport explorer to matching doorway, and update compass HUD."""
@@ -1221,6 +1270,16 @@ class MesaUrsinaApp:
             self.world_history.record(spec.history_entry, category="travel")
         if spec.enter_toast:
             self.set_toast(spec.enter_toast, 3.6)
+        merc = self.active_mercenary
+        if (
+            merc is not None
+            and merc.species_id == "merc_rogue"
+            and zone_id in ("tavern", "temple", "library")
+            and random.random() < 0.25
+        ):
+            self._maybe_mercenary_remark("town_lay_low", chance=0.55, cooldown_s=8.0)
+        else:
+            self._maybe_mercenary_remark(f"enter_{zone_id}", chance=0.55, cooldown_s=8.0)
 
     def exit_interior(self, zone_id: str | None = None) -> None:
         """Unified exit transition returning from a peaceful interior back to the overworld."""
@@ -1669,6 +1728,7 @@ class MesaUrsinaApp:
         self.world_history.record(f"Looted {format_copper(loot_c)} from the Hollow Tree Fortress treasure chest.", category="discovery")
         self.persist()
         self.set_toast(f"Opened the Forestmen Treasure Chest! Found +{format_copper(loot_c)}!", 3.8)
+        self._maybe_mercenary_remark("loot_chest", chance=0.55, cooldown_s=9.0)
 
     def _read_fortress_notes(self) -> None:
         notes = self.profile.emergence.generate_fortress_explorer_notes()
@@ -1875,7 +1935,19 @@ class MesaUrsinaApp:
         self.world_history.record(f"You traveled to {spot.label}.", category="travel")
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
         self._sync_mercenary_to_active_zone()
+        self._last_merc_biome = biome_key
         self.set_toast(f"Fast-traveled to {spot.label}")
+        from assets.monsters.mercenary import merc_dialogue_key_for_biome
+
+        if (
+            self.active_mercenary is not None
+            and self.active_mercenary.species_id == "merc_rogue"
+            and biome_key == "crownwatch"
+            and random.random() < 0.45
+        ):
+            self._maybe_mercenary_remark("town_lay_low", chance=0.50, cooldown_s=12.0)
+        else:
+            self._maybe_mercenary_remark(merc_dialogue_key_for_biome(biome_key), chance=0.42, cooldown_s=12.0)
 
     def cycle_map_mode(self) -> None:
         """Cycle map display on [M]/[Tab]: Overworld (off -> full -> minimap -> off), Tomb (full toggle)."""
@@ -2128,6 +2200,10 @@ class MesaUrsinaApp:
                     self.inventory_ui.refresh()
             elif ev.kind == "hit" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
+                from assets.monsters.mercenary import is_fiend_or_alien_monster
+
+                if is_fiend_or_alien_monster(ev.target_name):
+                    self._maybe_mercenary_remark("spot_fiend_alien", chance=0.32, cooldown_s=20.0)
             elif ev.kind == "alert" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
                 self.set_toast(ev.message, 3.0)
@@ -2147,6 +2223,8 @@ class MesaUrsinaApp:
                     done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
                     if done_notices:
                         self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
+                else:
+                    self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
                 if ev.target_name == "Yeti Stalker":
                     self.world_history.record(
                         "You slew the rare Yeti Stalker in the remote ridges of Alpine Peaks.",
@@ -2302,6 +2380,7 @@ class MesaUrsinaApp:
             self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
         elif k == "tavern_notice_board":
             self.notice_board_ui.open(self.profile.emergence)
+            self._maybe_mercenary_remark("notice_board", chance=0.55, cooldown_s=9.0)
         elif k == "tavern_dice":
             self.start_tavern_dice()
         elif k == "tavern_darts":
@@ -2751,6 +2830,7 @@ class MesaUrsinaApp:
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     self.notice_board_ui.refresh(self.profile.emergence)
+                    self._maybe_mercenary_remark("notice_claimed", chance=0.60, cooldown_s=8.0)
                 self.set_toast(msg, 3.6)
             return
 
@@ -3167,7 +3247,20 @@ class MesaUrsinaApp:
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
-            cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+            cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else (self.active_dungeon_theme if self.current_zone == "tomb" else self.current_zone)
+            if self.current_zone == "overworld" and cur_biome_upd != self._last_merc_biome:
+                self._last_merc_biome = cur_biome_upd
+                from assets.monsters.mercenary import merc_dialogue_key_for_biome
+
+                if (
+                    self.active_mercenary is not None
+                    and self.active_mercenary.species_id == "merc_rogue"
+                    and cur_biome_upd == "crownwatch"
+                    and random.random() < 0.45
+                ):
+                    self._maybe_mercenary_remark("town_lay_low", chance=0.45, cooldown_s=16.0)
+                else:
+                    self._maybe_mercenary_remark(merc_dialogue_key_for_biome(cur_biome_upd), chance=0.38, cooldown_s=18.0)
             resting_near_campfire = (
                 self.current_zone == "overworld"
                 and math.hypot(self.player.vx, self.player.vz) <= 0.35
@@ -3192,6 +3285,10 @@ class MesaUrsinaApp:
             for ev in combat_events:
                 if ev.kind == "hit" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(168, 224, 255))
+                    from assets.monsters.mercenary import is_fiend_or_alien_monster
+
+                    if is_fiend_or_alien_monster(ev.target_name):
+                        self._maybe_mercenary_remark("spot_fiend_alien", chance=0.32, cooldown_s=20.0)
                 elif ev.kind == "kill" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                     cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
@@ -3204,6 +3301,8 @@ class MesaUrsinaApp:
                         done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
                         if done_notices:
                             self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
+                    else:
+                        self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
                 elif ev.kind == "alert" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
                     self.set_toast(ev.message, 3.0)
@@ -3225,6 +3324,12 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(222, 134, 255))
                 elif ev.kind == "flee":
                     self.mmo.push_combat(ev.message, rgb=(246, 214, 134))
+                    if "kneels and begs for mercy" in ev.message:
+                        self._maybe_mercenary_remark("enemy_mercy", chance=0.65, cooldown_s=8.0)
+                    else:
+                        self._maybe_mercenary_remark("enemy_flee", chance=0.60, cooldown_s=8.0)
+                elif ev.kind == "merc_lay_low":
+                    self._maybe_mercenary_remark("town_lay_low", chance=0.85, cooldown_s=14.0)
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()
