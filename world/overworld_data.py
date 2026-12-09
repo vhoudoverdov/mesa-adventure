@@ -267,6 +267,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "astral_realm": "ASTRAL REALM",
     "tavern": "THE PINECREST INN",
     "bell_shrine": "SUNKEN BELL-SHRINE",
+    "desecrated_fane": "DESECRATED FANE",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)

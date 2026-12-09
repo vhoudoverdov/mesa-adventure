@@ -4,6 +4,7 @@ from __future__ import annotations
 from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
+from world.candle_props import add_votive_candle_cluster
 from world.fortress_data import (
     FORTRESS_CEIL_Y,
     FORTRESS_CHEST_POS,
@@ -117,10 +118,17 @@ class FortressScene:
         for lx in (3.85, 5.35):
             for lz in (-0.85, 1.85):
                 self._box((lx, 0.42, lz), (0.18, 0.84, 0.18), bark_dark)
-        # Map scroll & glowing candle on planning table
+        # Map scroll & melty votive candle cluster on planning table
         self._box((4.55, 0.96, 0.4), (0.95, 0.03, 1.35), parchment)
-        self._box((4.85, 1.08, 1.35), (0.12, 0.24, 0.12), (244, 238, 218))
-        self._box((4.85, 1.26, 1.35), (0.10, 0.14, 0.10), lantern_glow, emissive=True)
+        add_votive_candle_cluster(
+            self._lit_root,
+            self._unlit_root,
+            (4.85, 0.94, 1.35),
+            variant="trio_stub",
+            scale=0.95,
+            yaw_deg=28.0,
+            phase_seed=5.0,
+        )
         # Archery target leaning against East wall
         self._box((hx - 0.35, 1.25, -4.6), (0.24, 1.20, 1.20), (212, 182, 108))
         self._box((hx - 0.48, 1.25, -4.6), (0.06, 0.72, 0.72), (236, 232, 224))

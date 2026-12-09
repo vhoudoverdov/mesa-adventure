@@ -5826,6 +5826,33 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(shrine.tick_elevator(10.2), "arrived_upper")
         self.assertFalse(shrine.is_riding_elevator)
 
+        # 6. Desecrated Fane portal in Sunken Undercroft & 25-room monsterless dungeon generation
+        from world.bell_shrine_data import BELL_SHRINE_FANE_PORTAL_POS
+        shrine.level = "lower"
+        self.assertTrue(shrine.is_near_fane_entrance(*BELL_SHRINE_FANE_PORTAL_POS))
+        ix_fane = resolve_contextual_interaction(
+            zone="bell_shrine",
+            px=BELL_SHRINE_FANE_PORTAL_POS[0],
+            py=0.0,
+            pz=BELL_SHRINE_FANE_PORTAL_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            bell_shrine_data=shrine,
+        )
+        self.assertIsNotNone(ix_fane)
+        self.assertEqual(ix_fane.kind, "enter_dungeon")
+        self.assertEqual(ix_fane.target, "desecrated_fane")
+
+        fane = TombDungeon.generate(num_rooms=25, seed=77, theme="desecrated_fane")
+        self.assertEqual(len(fane.rooms), 25)
+        self.assertEqual(fane.display_name, "Desecrated Fane")
+        self.assertEqual(fane.get_room(0).name, "Drowned Narthex")
+        sanctum = next(r for r in fane.rooms if r.archetype == "sun_sanctum")
+        self.assertEqual(sanctum.name, "Sanctum of the Drowned Star")
+        # Monsters intentionally omitted for now (only standard loot_chest allowed)
+        combat_monsters = [m for rm in fane.rooms for m in rm.monsters if m.species_id != "loot_chest"]
+        self.assertEqual(len(combat_monsters), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

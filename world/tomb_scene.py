@@ -14,6 +14,12 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
+from world.candle_props import (
+    FlameSpec,
+    add_votive_candle_cluster,
+    animate_candle_flames,
+    spawn_candle_flames,
+)
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
@@ -77,6 +83,9 @@ class TombScene:
         self._astral_blink_accum: float = 0.0
         self._grotto_tide_plane: Entity | None = None
         self._grotto_tide_foam: Entity | None = None
+        self._fane_bells: list[tuple[Entity, Entity, float, float]] = []
+        self._candle_flame_specs: list[FlameSpec] = []
+        self._candle_flames: list[tuple[Entity, float, float]] = []
         self._last_time_s: float = 0.0
 
         self.load_room(0)
@@ -101,6 +110,9 @@ class TombScene:
         self._astral_blink_accum = 0.0
         self._grotto_tide_plane = None
         self._grotto_tide_foam = None
+        self._fane_bells.clear()
+        self._candle_flame_specs.clear()
+        self._candle_flames.clear()
 
         self.current_room_id = room_id
         self.active_spec = self.dungeon.get_room(room_id)
@@ -114,6 +126,8 @@ class TombScene:
         self._build_room_geometry(self.active_spec, lit_b, unlit_b)
         _batch_room_bucket(lit_b, emissive=False)
         _batch_room_bucket(unlit_b, emissive=True)
+        if self._candle_flame_specs:
+            self._candle_flames = spawn_candle_flames(self._room_root, self._candle_flame_specs)
 
         # Build batched ore deposit nodes for this room
         for dep in self.active_spec.ore_deposits:
@@ -149,6 +163,7 @@ class TombScene:
         is_grotto = spec.theme == "smugglers_grotto"
         is_astral = spec.theme == "astral_realm"
         is_chapel = spec.theme == "forsaken_chapel"
+        is_fane = spec.theme == "desecrated_fane"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
             min(255, sand_warm[0] + (14 if is_keep else (26 if is_ossuary else (16 if is_cavern else 24)))),
@@ -164,7 +179,7 @@ class TombScene:
                 else (
                     (244, 198, 68)
                     if is_grotto
-                    else ((248, 176, 52) if is_ossuary else ((88, 224, 244) if is_cavern else (228, 178, 62)))
+                    else ((146, 78, 224) if is_fane else ((248, 176, 52) if is_ossuary else ((88, 224, 244) if is_cavern else (228, 178, 62))))
                 )
             )
         )
@@ -192,7 +207,7 @@ class TombScene:
                     else (
                         (44, 62, 66)
                         if is_grotto
-                        else ((66, 54, 44) if is_ossuary else ((34, 40, 50) if is_cavern else (82, 60, 44)))
+                        else ((18, 28, 24) if is_fane else ((66, 54, 44) if is_ossuary else ((34, 40, 50) if is_cavern else (82, 60, 44))))
                     )
                 )
             )
@@ -206,8 +221,8 @@ class TombScene:
                     fx, fz = ix * 2.1, iz * 2.1
                     if spec.center_feature == "oasis_pool" and fx * fx + fz * fz < 2.2 * 2.2:
                         continue
-                    if (is_keep or is_chapel) and (ix * 7 + iz * 11 + spec.room_id) % 9 == 0:
-                        # Missing/cracked flagstone revealing dark broken subfloor!
+                    if (is_keep or is_chapel or is_fane) and (ix * 7 + iz * 11 + spec.room_id) % (5 if is_fane else 9) == 0:
+                        # Missing/cracked flagstone revealing dark broken subfloor or stagnant swamp water!
                         continue
                     tcol = sand_mid if (ix + iz) % 2 == 0 else (
                         max(20, sand_mid[0] - 16),
@@ -225,6 +240,8 @@ class TombScene:
             self._box(unlit_b, (0.0, 0.035, 0.0), (hx * 1.85, 0.02, 0.18), ossuary_amber, emissive=True)
         elif is_chapel:
             self._build_chapel_details(spec, lit_b, unlit_b)
+        elif is_fane:
+            self._build_fane_details(spec, lit_b, unlit_b)
         elif is_astral:
             self._build_astral_details(spec, lit_b, unlit_b)
 
@@ -464,9 +481,17 @@ class TombScene:
                 enabled=False,
             )
 
-        # 3. Pillars (Bone-and-Amber Totems in Ossuary, Timber-Braced Supports in Caverns, Fluted Sandstone in Tomb)
-        flame_outer_rgb = (255, 174, 44) if is_ossuary else ((78, 212, 248) if is_cavern else (255, 144, 42))
-        flame_inner_rgb = (255, 236, 134) if is_ossuary else ((196, 250, 255) if is_cavern else (255, 236, 134))
+        # 3. Pillars (Bone-and-Amber Totems in Ossuary, Belfry Monument Piers in Fane, Timber in Caverns, Fluted Sandstone in Tomb)
+        flame_outer_rgb = (
+            (132, 62, 212)
+            if is_fane
+            else ((255, 174, 44) if is_ossuary else ((78, 212, 248) if is_cavern else (255, 144, 42)))
+        )
+        flame_inner_rgb = (
+            (98, 224, 194)
+            if is_fane
+            else ((255, 236, 134) if is_ossuary else ((196, 250, 255) if is_cavern else (255, 236, 134)))
+        )
         for idx, (px, pz) in enumerate(spec.pillar_coords):
             if is_ossuary:
                 # Petrified sandstone & bone totem column inlaid with glowing amber veins and skull collar
@@ -506,6 +531,14 @@ class TombScene:
                 self._box(lit_b, (px, cy * 0.52, pz), (0.94, cy - 1.25, 0.94), timber_mid)
                 self._box(lit_b, (px, cy * 0.42, pz), (1.10, 0.24, 1.10), (168, 142, 92))
                 self._box(lit_b, (px, cy - 0.45, pz), (1.48, 0.56, 1.48), timber_dark)
+            elif is_fane:
+                # Waterlogged stone belfry monument pier with algae base, iron chain collar & Astral-violet fissure
+                self._box(lit_b, (px, 0.55, pz), (1.72, 1.10, 1.72), (24, 34, 24))
+                self._box(lit_b, (px, cy * 0.52, pz), (1.16, cy - 1.45, 1.16), sand_mid)
+                self._box(lit_b, (px, cy * 0.36, pz), (1.30, 0.22, 1.30), (34, 38, 42))
+                self._box(lit_b, (px, cy - 1.15, pz), (1.36, 0.26, 1.36), (34, 38, 42))
+                self._box(lit_b, (px, cy - 0.45, pz), (1.68, 0.62, 1.68), sand_dark)
+                self._box(unlit_b, (px, cy * 0.48, pz), (1.20, 2.2, 0.08), (138, 66, 218), emissive=True)
             elif is_astral:
                 # Standing black-obsidian architectural column etched with thin white ancient hieroglyphs
                 self._box(lit_b, (px, 0.34, pz), (1.54, 0.68, 1.54), (24, 20, 36))
@@ -576,6 +609,11 @@ class TombScene:
                 self._box(lit_b, (rx, 0.30 * rsc, rz), (0.84 * rsc, 0.12 * rsc, 0.84 * rsc), keep_iron, rot=(0, rrot, 0))
                 self._box(lit_b, (rx, 0.68 * rsc, rz), (0.84 * rsc, 0.12 * rsc, 0.84 * rsc), keep_iron, rot=(0, rrot, 0))
                 self._box(lit_b, (rx + 0.72 * rsc, 0.36 * rsc, rz - 0.32 * rsc), (0.74 * rsc, 0.72 * rsc, 0.74 * rsc), timber_dark, rot=(0, rrot + 24, 0))
+            elif is_fane:
+                # Toppled cracked bronze bell half-submerged in mire + jutting black-obsidian Astral shard
+                self._box(lit_b, (rx, 0.42 * rsc, rz), (0.95 * rsc, 0.85 * rsc, 0.95 * rsc), (48, 66, 56), rot=(22, rrot, -18))
+                self._box(lit_b, (rx + 0.45 * rsc, 0.55 * rsc, rz - 0.25 * rsc), (0.28 * rsc, 1.15 * rsc, 0.28 * rsc), (18, 16, 28), rot=(12, rrot + 30, 16))
+                self._box(unlit_b, (rx + 0.45 * rsc, 0.55 * rsc, rz - 0.25 * rsc), (0.10 * rsc, 0.88 * rsc, 0.32 * rsc), (148, 74, 228), rot=(12, rrot + 30, 16), emissive=True)
             elif is_astral:
                 # Metallic starship cargo pod & glowing status beacon
                 self._box(lit_b, (rx, 0.38 * rsc, rz), (0.92 * rsc, 0.76 * rsc, 0.82 * rsc), (64, 74, 92), rot=(0, rrot, 0))
@@ -649,12 +687,108 @@ class TombScene:
                 self._box(self._idol_entity, (0.0, 0.24, 0.0), (0.24, 1.35, 0.24), (218, 222, 234), rot=(0, 0, -10))
                 self._box(self._idol_entity, (0.04, 0.50, 0.0), (0.92, 0.22, 0.24), (218, 222, 234), rot=(0, 0, -10))
                 self._box(self._idol_entity, (0.0, 0.24, 0.0), (0.34, 0.34, 0.34), (146, 76, 228), rot=(45, 45, 0), emissive=True)
+            elif spec.theme == "desecrated_fane":
+                # The Drowned Star: colossal cracked inverted bronze bell wrapped around a levitating violet Astral core!
+                self._box(self._idol_entity, (0.0, 0.05, 0.0), (0.95, 0.55, 0.95), (44, 62, 52))
+                self._box(self._idol_entity, (0.0, 0.48, 0.0), (1.35, 0.52, 1.35), (62, 82, 68))
+                self._box(self._idol_entity, (0.0, 0.85, 0.0), (1.58, 0.28, 1.58), (88, 86, 62))
+                self._box(self._idol_entity, (0.0, 1.18, 0.0), (0.96, 0.14, 0.96), (18, 16, 28), rot=(25, 45, 0))
+                self._box(self._idol_entity, (0.0, 1.18, 0.0), (0.14, 0.96, 0.96), (18, 16, 28), rot=(0, 35, 25))
+                self._box(self._idol_entity, (0.0, 1.18, 0.0), (0.48, 0.48, 0.48), (156, 74, 242), rot=(45, 45, 0), emissive=True)
+                self._box(self._idol_entity, (0.0, 1.18, 0.0), (0.24, 0.24, 0.24), (112, 242, 218), emissive=True)
             else:
                 self._box(self._idol_entity, (0.0, 0.0, 0.0), (0.58, 0.76, 0.48), (248, 198, 56))
                 self._box(self._idol_entity, (0.0, 0.52, 0.0), (0.48, 0.46, 0.44), (255, 232, 118))
                 self._box(self._idol_entity, (0.0, 0.82, 0.0), (0.82, 0.18, 0.18), (255, 232, 118), emissive=True)
                 self._box(self._idol_entity, (-0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
                 self._box(self._idol_entity, (0.12, 0.54, -0.23), (0.10, 0.10, 0.06), (76, 246, 168), emissive=True)
+
+    def _build_fane_details(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
+        """Build creepy, monumental Desecrated Fane belfry details: flooded dark swamp sheen,
+        waterlogged algae wall stains, blind iron-grated stone belfry arches (no stained glass),
+        dangling rusted chains, jagged black-obsidian Astral shards, ritual circles of sunken
+        handbells around levitating prisms, and animated floating inverted bronze bells."""
+        hx, hz, cy = spec.half_x, spec.half_z, spec.ceil_y
+        rid = spec.room_id
+        sludge = (22, 34, 22)
+        water_mire = (16, 26, 24)
+        iron = (30, 34, 38)
+        obsid = (16, 14, 24)
+        astral_violet = (146, 68, 224)
+        astral_teal = (72, 188, 168)
+        bronze_dk = (44, 62, 52)
+        bronze_rim = (82, 80, 58)
+        moss_dk = (28, 48, 30)
+
+        # 1. Shallow stagnant dark swamp-water sheen across subfloor + faint submerged Astral resonance grooves
+        self._box(unlit_b, (0.0, -0.005, 0.0), (hx * 2.0 - 0.1, 0.02, hz * 2.0 - 0.1), water_mire, emissive=True)
+        self._box(unlit_b, (0.0, 0.032, 0.0), (0.10, 0.015, hz * 1.65), (72, 40, 118), emissive=True)
+        self._box(unlit_b, (0.0, 0.032, 0.0), (hx * 1.65, 0.015, 0.10), (72, 40, 118), emissive=True)
+
+        # 2. Dark waterlogged algae stain wrapping the bottom 1.9u of all walls
+        self._box(lit_b, (0.0, 0.95, hz - 0.04), (hx * 2.0, 1.9, 0.12), sludge)
+        self._box(lit_b, (0.0, 0.95, -hz + 0.04), (hx * 2.0, 1.9, 0.12), sludge)
+        self._box(lit_b, (-hx + 0.04, 0.95, 0.0), (0.12, 1.9, hz * 2.0), sludge)
+        self._box(lit_b, (hx - 0.04, 0.95, 0.0), (0.12, 1.9, hz * 2.0), sludge)
+
+        # 3. Tall recessed blind stone belfry arches with heavy rusted iron grates (NO stained glass!)
+        for side in (-1.0, 1.0):
+            wx = side * (hx - 0.06)
+            for az in (-hz * 0.48, hz * 0.48):
+                self._box(lit_b, (wx, cy * 0.56, az), (0.16, 4.4, 1.75), (12, 14, 18))
+                for bar_z in (-0.52, 0.0, 0.52):
+                    self._box(lit_b, (wx - side * 0.06, cy * 0.56, az + bar_z), (0.08, 4.3, 0.08), iron)
+                self._box(lit_b, (wx - side * 0.08, cy * 0.56 - 2.35, az), (0.12, 1.15, 1.45), moss_dk)
+
+        # 4. Dangling rusted belfry chains dropping from the soaring ceiling into the mire
+        for cx, cz, ch in (
+            (-hx + 2.8, -hz + 2.8, cy - 0.6),
+            (hx - 2.8, hz - 2.8, cy - 1.8),
+            (-hx + 2.6, hz - 3.2, cy * 0.55),
+            (hx - 2.6, -hz + 3.2, cy * 0.65),
+        ):
+            self._box(lit_b, (cx, cy - ch * 0.5, cz), (0.11, ch, 0.11), iron)
+
+        # 5. Jagged black-obsidian Astral shards piercing through cracked walls & ritual handbell circle
+        shard_side = 1.0 if rid % 2 == 0 else -1.0
+        sx_s = shard_side * (hx - 1.15)
+        sz_s = -hz * 0.22 if rid % 3 == 0 else hz * 0.22
+        self._box(lit_b, (sx_s, 2.4, sz_s), (0.72, 3.6, 0.72), obsid, rot=(14, 22, shard_side * 24))
+        self._box(unlit_b, (sx_s, 2.4, sz_s), (0.16, 2.9, 0.78), astral_violet, rot=(14, 22, shard_side * 24), emissive=True)
+
+        # Ritual circle of 6 sunken tarnished bronze handbells around a tiny hovering obsidian prism
+        rc_x = -shard_side * (hx - 3.4)
+        rc_z = -sz_s
+        self._box(lit_b, (rc_x, 0.75, rc_z), (0.28, 0.42, 0.28), obsid, rot=(35, 45, 25))
+        self._box(unlit_b, (rc_x, 0.75, rc_z), (0.14, 0.46, 0.14), astral_teal, rot=(35, 45, 25), emissive=True)
+        for bi in range(6):
+            ang = bi * (math.tau / 6.0)
+            bx = rc_x + math.cos(ang) * 1.15
+            bz = rc_z + math.sin(ang) * 1.15
+            self._box(lit_b, (bx, 0.18, bz), (0.22, 0.28, 0.22), bronze_dk, rot=(0, bi * 40, 10))
+            self._box(lit_b, (bx, 0.34, bz), (0.07, 0.16, 0.07), bronze_rim)
+
+        # 6. Animated Floating Inverted Bronze Bells suspended eerily over glowing resonance rings!
+        bell_spots = [(-hx * 0.34, -hz * 0.26), (hx * 0.34, hz * 0.26)] if rid % 2 == 0 else [(hx * 0.32, -hz * 0.28)]
+        for bi, (bx, bz) in enumerate(bell_spots):
+            base_y = 3.25 + (bi % 2) * 0.55
+            bell_piv = Entity(parent=self._room_root, position=(bx, base_y, bz))
+            self._box(bell_piv, (0.0, -0.38, 0.0), (0.58, 0.42, 0.58), bronze_dk)
+            self._box(bell_piv, (0.0, 0.02, 0.0), (0.94, 0.52, 0.94), (54, 74, 62))
+            self._box(bell_piv, (0.0, 0.42, 0.0), (1.26, 0.32, 1.26), bronze_rim)
+            self._box(bell_piv, (0.0, 0.52, 0.0), (0.26, 0.44, 0.26), iron)  # Clapper pointing skyward!
+            self._box(bell_piv, (0.0, 0.68, 0.0), (0.34, 0.22, 0.34), astral_violet, emissive=True)
+            ring = Entity(
+                parent=self._room_root,
+                model="cube",
+                position=(bx, 0.04, bz),
+                scale=(1.85, 0.02, 1.85),
+                rotation=(0, 45, 0),
+                color=color.rgba32(126, 68, 212, 145),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._fane_bells.append((bell_piv, ring, base_y, bi * 1.9 + rid * 0.7))
 
     def _build_chapel_details(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
         """Build Crownwatch-church aesthetics touched by dark forces: frayed rugs, cracked stained glass & toppled candles."""
@@ -737,11 +871,20 @@ class TombScene:
                 self._box(lit_b, (cx_p + 0.28, 0.08, cz_p - 0.18), (0.10, 0.10, 0.42), wax, rot=(0, ang_y + 35, 0))
                 self._box(lit_b, (cx_p - 0.24, 0.06, cz_p + 0.22), (0.34, 0.04, 0.28), wax, rot=(0, ang_y, 0))
             else:
-                # Standing tarnished brass candle stand with one still-lit candle & one snuffed stub
+                # Standing tarnished brass candle stand topped with a melty votive taper cluster
                 self._box(lit_b, (cx_p, 0.56, cz_p), (0.16, 1.12, 0.16), brass)
                 self._box(lit_b, (cx_p, 0.06, cz_p), (0.48, 0.12, 0.48), brass)
-                self._box(lit_b, (cx_p, 1.28, cz_p), (0.12, 0.34, 0.12), wax)
-                self._box(unlit_b, (cx_p, 1.52, cz_p), (0.10, 0.16, 0.10), candle_flame, emissive=True)
+                add_votive_candle_cluster(
+                    lit_b,
+                    unlit_b,
+                    (cx_p, 1.12, cz_p),
+                    variant=("trio_stub", "quartet_altar", "trio_huddle", "duo_tall")[(rid + ci) % 4],
+                    scale=1.02,
+                    yaw_deg=(rid * 41 + ci * 67) % 360,
+                    dish_rgb=brass,
+                    flame_specs_out=self._candle_flame_specs,
+                    phase_seed=rid * 3.1 + ci * 1.9,
+                )
 
         # Subtle knocked-askew oak pew tucked along one side wall clear of doorways
         if "E" not in spec.doors:
@@ -1115,6 +1258,14 @@ class TombScene:
             )
             ambient_light.color = color.rgb32(54, 78, 86)
             scene.fog_color = color.rgb32(12, 22, 28)
+        elif self.dungeon.theme == "desecrated_fane":
+            sun_light.color = color.rgb32(
+                min(255, int(108 * torch_pulse)),
+                min(255, int(102 * torch_pulse)),
+                min(255, int(142 * torch_pulse)),
+            )
+            ambient_light.color = color.rgb32(36, 38, 48)
+            scene.fog_color = color.rgb32(10, 12, 18)
         else:
             sun_light.color = color.rgb32(
                 min(255, int(232 * torch_pulse)),
@@ -1142,6 +1293,14 @@ class TombScene:
                 self._grotto_tide_foam.enabled = vis_f
                 if vis_f:
                     self._grotto_tide_foam.y = tide_y + 0.03 + math.cos(time_s * 3.4) * 0.010
+
+        for bell_piv, ring, base_y, ph in self._fane_bells:
+            bell_piv.y = base_y + math.sin(time_s * 1.45 + ph) * 0.22
+            bell_piv.rotation_z = math.sin(time_s * 0.95 + ph) * 7.5
+            bell_piv.rotation_y = time_s * 14.0 + ph * 30.0
+            rp = 1.0 + 0.14 * math.sin(time_s * 2.6 + ph)
+            ring.scale = (1.85 * rp, 0.02, 1.85 * rp)
+            ring.rotation_y = -time_s * 22.0
 
         for outer, inner, ph in self._torch_flames:
             f1 = 0.86 + 0.22 * math.sin(time_s * 10.5 + ph)
@@ -1180,6 +1339,9 @@ class TombScene:
         # Animate & silently dissolve smooth cloudy gray fog-gate barriers once the room is solved!
         dt = max(0.0, min(0.05, time_s - self._last_time_s)) if self._last_time_s > 0.0 else 0.016
         self._last_time_s = time_s
+
+        if self._candle_flames:
+            animate_candle_flames(self._candle_flames, time_s)
 
         # Low-frequency (~4.5 Hz) twinkle/blink for a subset of Astral window stars & wall LEDs
         if self._astral_blinkers:

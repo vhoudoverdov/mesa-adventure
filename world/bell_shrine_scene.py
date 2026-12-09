@@ -12,6 +12,11 @@ from world.bell_shrine_data import (
     BELL_SHRINE_HALF_Z,
     BellShrineWorldData,
 )
+from world.candle_props import (
+    add_single_votive_candle,
+    animate_candle_flames,
+    spawn_candle_flames,
+)
 
 
 class BellShrineScene:
@@ -45,6 +50,9 @@ class BellShrineScene:
         self._bell_swing_amp: float = 0.0
         self._bell_phase: float = 0.0
         self._motes: list[tuple[Entity, float, float, float, float]] = []
+        self._candle_flame_specs: list[tuple[float, float, float, float, float]] = []
+        self._candle_flames: list[tuple[Entity, float, float]] = []
+        self._candle_halo: Entity | None = None
         self._build_upper_belfry()
         self._upper_lit.combine(auto_destroy=True)
         self._upper_unlit.combine(auto_destroy=True)
@@ -172,11 +180,11 @@ class BellShrineScene:
             for pz in (-4.8, -1.6, 1.6, 4.8):
                 self._box((side * (hx - 2.35), tier_y - 1.2, pz), (0.26, 2.4, 0.26), timber_dk, parent=lit)
 
+        # North altar pedestal — covered in an eerie, freshly lit cluster of thin melty votive tapers
+        # (foreshadowing that this ostensibly abandoned bell-shrine is still tended from below).
         self._box((0.0, 0.65, 7.8), (3.6, 1.30, 1.8), stone_lt, parent=lit)
         self._box((0.0, 1.36, 7.8), (3.9, 0.18, 2.0), moss_dk, parent=lit)
-        for lx in (-1.35, 0.0, 1.35):
-            self._box((lx, 1.82, 7.75), (0.42, 0.72, 0.42), iron, parent=lit)
-            self._box((lx, 1.82, 7.75), (0.26, 0.42, 0.26), lantern_warm, emissive=True, parent=unlit)
+        self._build_votive_candle_cluster(lit, unlit)
 
         self._box((-1.65, 2.1, -hz + 0.15), (0.65, 4.2, 0.75), stone_lt, parent=lit)
         self._box((1.65, 2.1, -hz + 0.15), (0.65, 4.2, 0.75), stone_lt, parent=lit)
@@ -188,6 +196,104 @@ class BellShrineScene:
 
         self._box((0.0, 10.6, 0.0), (hx * 1.9, 0.72, 0.85), timber_dk, parent=lit)
         self._box((0.0, 10.6, 0.0), (0.85, 0.72, hz * 1.9), timber_dk, parent=lit)
+
+    def _build_votive_candle_cluster(self, lit: Entity, unlit: Entity) -> None:
+        """Build a dense, eerie cluster of thin, melty, organically tilted votive taper candles
+        on the Upper Belfry pedestal (y = 1.45), complete with tarnished brass votive tray,
+        wax cups, pooled & dripping melted beeswax, subsurface glowing tips, and charred wicks."""
+        brass_dk = (86, 70, 36)
+        brass_mid = (128, 104, 52)
+        brass_cup = (146, 118, 56)
+        wax_palettes = (
+            (236, 218, 168),  # pale ivory beeswax
+            (230, 202, 132),  # warm honey beeswax
+            (242, 226, 182),  # bleached church taper
+            (222, 190, 118),  # aged amber tallow
+        )
+        wax_drip_col = (224, 198, 138)
+        wax_pool_col = (214, 188, 132)
+        wax_tip_glow = (248, 204, 112)
+        wick_col = (24, 20, 18)
+
+        # Tarnished brass votive tray & raised rim resting on the mossy stone pedestal top (y = 1.45)
+        tray_y = 1.485
+        self._box((0.0, tray_y, 7.78), (3.18, 0.07, 1.38), brass_dk, parent=lit)
+        self._box((0.0, tray_y + 0.02, 7.78), (3.02, 0.05, 1.24), brass_mid, parent=lit)
+        # Small central tarnished brass offering chalice/bowl amidst the tapers
+        self._box((0.0, tray_y + 0.14, 7.72), (0.28, 0.22, 0.28), brass_cup, parent=lit)
+        self._box((0.0, tray_y + 0.25, 7.72), (0.34, 0.06, 0.34), brass_mid, parent=lit)
+
+        # Irregular melted wax puddles pooled across the tray and dripping over the front stone lip
+        for px, pz, sx, sz, ry in (
+            (-1.12, 7.55, 0.56, 0.42, 18.0),
+            (-0.54, 7.82, 0.72, 0.52, -12.0),
+            (0.18, 7.48, 0.64, 0.44, 24.0),
+            (0.78, 7.86, 0.68, 0.48, -22.0),
+            (1.18, 7.58, 0.48, 0.38, 14.0),
+            (-0.22, 8.05, 0.58, 0.36, 8.0),
+        ):
+            self._box((px, tray_y + 0.048, pz), (sx, 0.022, sz), wax_pool_col, rot=(0.0, ry, 0.0), parent=lit)
+        # Melted wax rivulets spilling over the front edge of the stone pedestal
+        for dx, dh, dw in ((-0.88, 0.36, 0.055), (-0.42, 0.24, 0.042), (0.34, 0.42, 0.06), (0.96, 0.28, 0.048)):
+            self._box((dx, 1.45 - dh * 0.5, 6.80), (dw, dh, 0.04), wax_drip_col, parent=lit)
+            self._box((dx, 1.45 - dh - 0.015, 6.79), (dw * 1.35, 0.045, 0.055), wax_pool_col, parent=lit)
+
+        # 28 thin, melty taper candles: (x, z, height, width, tilt_x, tilt_z, rot_y, lit_flag, palette_idx)
+        # Varied heights & organic off-vertical leans inspired by crowded church votive stands.
+        candle_specs: tuple[tuple[float, float, float, float, float, float, float, bool, int], ...] = (
+            # Back / taller row (creating a jagged, glowing silhouette against the dark stone wall)
+            (-1.32, 8.18, 0.84, 0.046, 3.5, -5.5, 12.0, True, 0),
+            (-1.08, 8.06, 0.96, 0.048, -2.5, 4.0, 28.0, True, 2),
+            (-0.84, 8.22, 0.68, 0.044, 5.5, -8.5, 44.0, True, 1),
+            (-0.56, 8.12, 0.92, 0.050, -4.0, -3.0, 15.0, True, 0),
+            (-0.28, 8.20, 0.78, 0.046, 6.5, 9.0, 32.0, True, 3),
+            (0.06, 8.16, 1.02, 0.052, -2.0, 2.5, 8.0, True, 2),
+            (0.36, 8.22, 0.82, 0.046, 4.5, -7.5, 52.0, True, 1),
+            (0.64, 8.10, 0.94, 0.048, -5.5, 6.0, 19.0, True, 0),
+            (0.92, 8.18, 0.72, 0.045, 3.0, 10.5, 37.0, True, 2),
+            (1.20, 8.08, 0.88, 0.048, -4.5, -6.5, 24.0, True, 1),
+            # Mid cluster (dense, jostling tapers with noticeable melted leans)
+            (-1.24, 7.78, 0.62, 0.044, -6.0, 8.0, 41.0, True, 1),
+            (-0.96, 7.72, 0.76, 0.046, 4.0, -4.5, 16.0, True, 0),
+            (-0.68, 7.82, 0.54, 0.048, 8.5, 11.0, 62.0, True, 3),
+            (-0.42, 7.66, 0.84, 0.044, -3.5, -9.5, 22.0, True, 2),
+            (-0.18, 7.86, 0.44, 0.050, 7.0, -5.0, 33.0, True, 1),
+            (0.24, 7.84, 0.66, 0.046, -7.5, 8.5, 48.0, True, 0),
+            (0.48, 7.68, 0.86, 0.044, 3.5, -3.5, 11.0, True, 2),
+            (0.76, 7.76, 0.58, 0.048, -9.0, -10.5, 55.0, True, 3),
+            (1.04, 7.72, 0.74, 0.045, 5.0, 7.0, 29.0, True, 1),
+            (1.32, 7.82, 0.52, 0.044, -4.5, 12.0, 14.0, True, 0),
+            # Front / shorter melted stubs & leaning tapers (including 2 burned-down unlit stubs)
+            (-1.14, 7.42, 0.36, 0.046, 6.5, -11.5, 25.0, True, 2),
+            (-0.82, 7.36, 0.48, 0.044, -5.0, 6.5, 39.0, True, 1),
+            (-0.50, 7.44, 0.24, 0.052, 4.0, 3.5, 17.0, False, 3),   # guttered stub
+            (-0.16, 7.38, 0.56, 0.044, -8.5, -7.0, 46.0, True, 0),
+            (0.18, 7.34, 0.40, 0.048, 9.5, 8.0, 21.0, True, 1),
+            (0.54, 7.42, 0.52, 0.045, -6.5, 10.0, 58.0, True, 2),
+            (0.88, 7.36, 0.22, 0.054, -3.0, -4.5, 31.0, False, 3),  # guttered stub
+            (1.16, 7.44, 0.44, 0.044, 7.5, -9.5, 13.0, True, 0),
+        )
+
+        cup_y = tray_y + 0.033
+        for idx, (cx, cz, ch, cw, rx, rz, ry, is_lit, pal_i) in enumerate(candle_specs):
+            add_single_votive_candle(
+                lit,
+                unlit,
+                (cx, cup_y, cz),
+                height=ch,
+                width=cw,
+                tilt_x=rx,
+                tilt_z=rz,
+                rot_y=ry,
+                is_lit=is_lit,
+                palette_idx=pal_i,
+                drip_seed=idx,
+                include_cup=True,
+                cup_rgb=brass_cup,
+                flame_specs_out=self._candle_flame_specs,
+                phase=idx * 1.37,
+                flame_scale=0.86 + (idx % 5) * 0.08,
+            )
 
     def _build_dynamic_bell_and_motes(self) -> None:
         bronze_dk = (42, 56, 46)
@@ -219,6 +325,19 @@ class BellShrineScene:
             mcol = mote_gold if i % 2 == 0 else mote_teal
             mote = self._box((math.cos(ang) * rad, base_y, math.sin(ang) * rad), (0.12, 0.12, 0.12), mcol, emissive=True, parent=self._upper_root)
             self._motes.append((mote, ang, rad, base_y, 0.65 + (i % 4) * 0.25))
+
+        # Dynamic upright teardrop flames for each lit votive taper on the north pedestal
+        self._candle_flames = spawn_candle_flames(self._upper_root, self._candle_flame_specs)
+
+        # Soft warm ambient candlelight haze hovering over the votive cluster
+        self._candle_halo = self._box(
+            (0.0, 2.22, 7.78),
+            (3.4, 1.35, 1.65),
+            (255, 184, 68),
+            emissive=True,
+            alpha=22,
+            parent=self._upper_root,
+        )
 
     def _build_lower_undercroft(self) -> None:
         """Subterranean Sunken Undercroft chamber deep beneath the bell tower: gnarled cypress roots
@@ -284,14 +403,23 @@ class BellShrineScene:
             self._box((bx + side * 0.15, 0.45, 0.0), (2.4, 0.65, 2.4), (62, 74, 54), rot=(14.0, 18.0 * side, 26.0 * side), parent=lit)
             self._box((bx - side * 0.9, 1.25, 0.4), (0.28, 0.55, 0.28), lichen_glow, emissive=True, parent=unlit)
 
-        # Quiet mossy Undercroft Relic Shrine at the north end with flickering pale candles
-        self._box((0.0, 0.72, 8.2), (4.2, 1.45, 1.8), crypt_lt, parent=lit)
-        self._box((0.0, 1.52, 8.2), (4.5, 0.18, 2.0), sludge, parent=lit)
-        self._box((0.0, 2.45, 8.4), (1.35, 1.75, 0.45), crypt_mid, parent=lit)
-        self._box((0.0, 2.45, 8.15), (0.42, 0.85, 0.12), lichen_glow, emissive=True, parent=unlit)
-        for cx in (-1.45, -0.75, 0.75, 1.45):
-            self._box((cx, 1.82, 7.95), (0.14, 0.44, 0.14), (176, 170, 152), parent=lit)
-            self._box((cx, 2.12, 7.95), (0.12, 0.18, 0.12), candle_glow, emissive=True, parent=unlit)
+        # North Desecrated Fane Portal Archway (weathered stone monument gate + black-obsidian shards + inverted bells!)
+        self._box((-2.15, 2.65, hz - 0.35), (1.05, 5.3, 1.15), crypt_lt, parent=lit)
+        self._box((2.15, 2.65, hz - 0.35), (1.05, 5.3, 1.15), crypt_lt, parent=lit)
+        self._box((0.0, 5.45, hz - 0.35), (5.5, 0.95, 1.30), crypt_lt, parent=lit)
+        self._box((0.0, 6.25, hz - 0.35), (3.4, 0.72, 1.05), crypt_mid, parent=lit)
+        # Shadowed eerie Astral-violet & swamp-teal portal threshold
+        self._box((0.0, 2.45, hz - 0.08), (3.2, 4.9, 0.22), (24, 16, 42), emissive=True, parent=unlit)
+        self._box((0.0, 2.45, hz - 0.16), (2.2, 3.8, 0.14), (92, 46, 148), emissive=True, parent=unlit)
+        self._box((0.0, 2.45, hz - 0.22), (1.2, 2.6, 0.08), (64, 158, 144), emissive=True, parent=unlit)
+        # Jagged black-obsidian Astral shards & flanking inverted bronze bells framing the portal
+        for side in (-1.0, 1.0):
+            self._box((side * 2.55, 3.4, hz - 0.95), (0.32, 1.65, 0.32), (18, 16, 26), rot=(12.0, 0.0, side * -18.0), parent=lit)
+            self._box((side * 2.55, 3.4, hz - 0.95), (0.12, 1.25, 0.36), (146, 72, 224), rot=(12.0, 0.0, side * -18.0), emissive=True, parent=unlit)
+            # Upside-down bronze bell hovering beside each portal jamb
+            self._box((side * 3.25, 2.35, hz - 1.35), (0.72, 0.42, 0.72), bronze_sunk, parent=lit)
+            self._box((side * 3.25, 2.72, hz - 1.35), (0.98, 0.34, 0.98), (74, 88, 66), parent=lit)
+            self._box((side * 3.25, 3.05, hz - 1.35), (0.24, 0.24, 0.24), (156, 86, 232), emissive=True, parent=unlit)
 
     def _build_lower_motes(self) -> None:
         for i in range(12):
@@ -451,6 +579,12 @@ class BellShrineScene:
                 )
                 p = 0.85 + 0.35 * math.sin(elapsed * 4.5 + ang * 2.0)
                 mote.scale = (0.12 * p, 0.12 * p, 0.12 * p)
+
+            # Organic multi-harmonic flicker & damp-draft sway for the pedestal votive candles
+            animate_candle_flames(self._candle_flames, elapsed)
+            if self._candle_halo is not None:
+                hp = 1.0 + 0.045 * math.sin(elapsed * 7.8) + 0.025 * math.sin(elapsed * 13.7)
+                self._candle_halo.scale = (3.4 * hp, 1.35 * hp, 1.65 * hp)
 
         # 3. Animate lower undercroft bioluminescent motes
         if self._lower_root.enabled:

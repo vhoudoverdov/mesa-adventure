@@ -96,7 +96,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.exit_tomb()
                 game.update()
 
-            # 5. Enter Sunken Bell-Shrine, ride the shaft elevator down to Sunken Undercroft, and exit cleanly
+            # 5. Enter Sunken Bell-Shrine, ride the shaft elevator down to Sunken Undercroft, enter Desecrated Fane & return!
             game.enter_interior("bell_shrine")
             self.assertEqual(game.current_zone, "bell_shrine")
             game.bell_shrine_scene.ring_bell()
@@ -107,9 +107,30 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.update()
             self.assertEqual(game.bell_shrine_data.level, "lower")
             self.assertFalse(game.bell_shrine_data.is_riding_elevator)
+            # Fast travel is blocked deep underground in Sunken Undercroft and Desecrated Fane!
+            self.assertIsNotNone(game.fast_travel_blocked_reason())
+            game.toggle_fast_travel()
+            self.assertFalse(game.show_fast_travel)
+            # Enter Desecrated Fane from the Sunken Undercroft, verify fast travel still blocked, inspect Sanctum & return
+            game.enter_tomb(theme="desecrated_fane")
+            self.assertEqual(game.current_zone, "tomb")
+            self.assertIsNotNone(game.fast_travel_blocked_reason())
+            sanctum_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.archetype == "sun_sanctum"), 0)
+            game._transition_tomb_room(sanctum_id, entry_dir="S")
+            game.update()
+            game.exit_tomb()
+            self.assertEqual(game.current_zone, "bell_shrine")
+            self.assertEqual(game.bell_shrine_data.level, "lower")
+            # Back in Upper Belfry, fast travel cleanly unwinds to the chosen overworld biome!
+            from world.overworld_data import FAST_TRAVEL_SPOTS
+
             game.bell_shrine_data.reset_to_upper()
-            game.exit_interior("bell_shrine")
+            self.assertIsNone(game.fast_travel_blocked_reason())
+            game.fast_travel("mesa")
             self.assertEqual(game.current_zone, "overworld")
+            mesa_spot = FAST_TRAVEL_SPOTS["mesa"]
+            self.assertAlmostEqual(game.player.x, mesa_spot.x, delta=1.5)
+            self.assertAlmostEqual(game.player.z, mesa_spot.z, delta=1.5)
             game.update()
 
             # 6. Escape opens Exit Confirmation modal instead of quitting immediately; N/Escape cancels cleanly
