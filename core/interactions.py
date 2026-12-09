@@ -221,6 +221,13 @@ def resolve_contextual_interaction(
         if bell_shrine_data.is_near_exit(px, pz):
             return ContextualInteraction("bell_shrine_exit", "[F] Exit to Lantern Fen", (255, 224, 134), (48, 32, 18))
         if bell_shrine_data.is_near_bell_rope(px, pz):
+            if getattr(bell_shrine_data, "level", "upper") == "lower":
+                return ContextualInteraction(
+                    "bell_shrine_ring",
+                    "[F] Pull Counterweight Chain (Ascend to Belfry)",
+                    (174, 244, 232),
+                    (20, 44, 46),
+                )
             return ContextualInteraction("bell_shrine_ring", "[F] Pull the Sunken Bell Rope", (174, 244, 232), (24, 48, 48))
         return None
 
