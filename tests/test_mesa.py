@@ -6939,6 +6939,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         from assets.combat import CombatController
         from assets.monsters import MachineElf, Skeleton, Tesseract
         from assets.monsters.mercenary import (
+            MERCENARY_CHAT_RGB,
             MERCENARY_DIALOGUE,
             BarbarianMercenary,
             RogueMercenary,
@@ -6978,6 +6979,12 @@ class TestMesaUrsinaCore(unittest.TestCase):
         # Torvald laughs when foes flee; Vex includes his signature town lay-low line
         self.assertTrue(all("ha" in ln.lower() for ln in barb_pools["enemy_flee"]))
         self.assertIn("I'm gonna lay low for a while.", rogue_pools["town_lay_low"])
+
+        # Mercenary chat lines render in a distinct vivid orange (strong red, mid green, low blue)
+        mr, mg, mb = MERCENARY_CHAT_RGB
+        self.assertGreaterEqual(mr, 240)
+        self.assertTrue(110 <= mg <= 180)
+        self.assertLessEqual(mb, 80)
 
         # 2. Tomb, biome, and fiend/alien classifiers map accurately
         self.assertEqual(merc_dialogue_key_for_tomb("astral_realm"), "enter_tomb_arcane")

@@ -612,8 +612,9 @@ class MesaUrsinaApp:
             return None
         if event_key == "town_lay_low" and hasattr(merc, "trigger_town_phase"):
             merc.trigger_town_phase(8.0)
-        rgb = (255, 206, 138) if merc.species_id == "merc_barbarian" else (190, 214, 248)
-        self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), line, rgb=rgb)
+        from assets.monsters.mercenary import MERCENARY_CHAT_RGB
+
+        self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), line, rgb=MERCENARY_CHAT_RGB)
         return line
 
     def _hire_mercenary_contract(self, merc_id: str) -> tuple[bool, str]:
