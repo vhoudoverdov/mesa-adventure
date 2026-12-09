@@ -9,6 +9,7 @@ die (dropping all equipped & carried gear on the ground) if their HP reaches 0.
 from __future__ import annotations
 
 import math
+import random
 from abc import ABC
 
 from assets.monsters.base import Humanoid, Monster
@@ -87,9 +88,19 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
             "Bah! My mammoth furs were stitched for blizzards, not roasting inside this red-rock oven!",
             "Burning stone and ash in the teeth... even the ground here is angry. Good!",
         ),
-        "biome_wilds": (
+        "biome_hollow_fen": (
             "Giant glowing mushrooms and bog-lights? Even our oldest tundra shamans never brewed visions like this.",
-            "Good hunting ground out here. Keep your ears sharp—beasts love tall cover.",
+            "Soggy swamp planks and floating marsh-fire... watch your footing or the mud eats your boots!",
+        ),
+        "biome_coast": (
+            "Warm salt-water as far as the eye can see—no ice floes, no seals, just tiny sideways-walking crabs!",
+        ),
+        "biome_dwarven": (
+            "Iron rails and stone peaks! These mountain folk hammer rock almost as hard as northern smiths.",
+        ),
+        "biome_wilds": (
+            "Tall pines, open meadows, and rustling oaks—good hunting ground out here. Keep your ears sharp!",
+            "Fresh woodland wind and plenty of game tracks. Reminds me of summer thaws south of the tundra.",
         ),
         "notice_board": (
             "More tiny parchments nailed to a board? Just point me at the beast and skip the reading!",
@@ -166,9 +177,19 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
         "biome_arid": (
             "Way too bright out on these open flats—nowhere decent to throw a shadow.",
         ),
+        "biome_hollow_fen": (
+            "Glowing spore-mist and marsh lanterns... eerie, sure, but nobody spots a dark cloak out here.",
+            "Watch your step off the planks—wet bog mud ruins good leather boots fast.",
+        ),
+        "biome_coast": (
+            "Where there's a quiet cove and a lighthouse, there's smuggler silver stashed nearby.",
+        ),
+        "biome_dwarven": (
+            "Loaded minecarts and exposed gold seams everywhere... try not to stare too obviously.",
+        ),
         "biome_wilds": (
-            "Deep canopy shade and low mist... practically tailor-made for an ambush. Watch your coin purse.",
-            "Quiet trails and long shadows. If anything jumps us out here, they won't see me second.",
+            "Deep tree shade and winding trails... practically tailor-made for an ambush. Watch your coin purse.",
+            "Quiet paths and long shadows. If anything jumps us out here, they won't see me second.",
         ),
         "notice_board": (
             "Let's read the fine print—is there real gold in this job, or just pocket lint?",
@@ -230,6 +251,12 @@ def merc_dialogue_key_for_biome(biome_id: str) -> str:
         return "biome_cold"
     if biome_id in ("mesa", "badlands", "caldera"):
         return "biome_arid"
+    if biome_id in ("hollow", "fen"):
+        return "biome_hollow_fen"
+    if biome_id == "coast":
+        return "biome_coast"
+    if biome_id == "dwarven":
+        return "biome_dwarven"
     return "biome_wilds"
 
 
@@ -296,6 +323,8 @@ class Mercenary(Humanoid, ABC):
         self.speech_text: str = ""
         self.speech_until: float = 0.0
         self.speech_cooldown_until: float = 0.0
+        self._last_zone_speech_at: float = -99.0
+        self._speech_rng: random.Random = random.Random()
         self._recent_speech: list[str] = []
         self.sync_gear_stats(preserve_hp_ratio=False)
 
@@ -309,6 +338,7 @@ class Mercenary(Humanoid, ABC):
         duration_s: float = 5.0,
         rng=None,
         force: bool = False,
+        ignore_cooldown: bool = False,
     ) -> str | None:
         """Occasionally select a non-repeating situational flavor line for this mercenary."""
         if not self.alive or self.removed:
@@ -316,17 +346,24 @@ class Mercenary(Humanoid, ABC):
         pool = MERCENARY_DIALOGUE.get(self.species_id, {}).get(event_key, ())
         if not pool:
             return None
-        r = rng if rng is not None else self._rng
+        r = rng if rng is not None else self._speech_rng
         if not force:
-            if now_s < self.speech_cooldown_until:
+            if ignore_cooldown:
+                if (now_s - self._last_zone_speech_at) < 1.5:
+                    return None
+            elif now_s < self.speech_cooldown_until:
                 return None
             if r.random() >= max(0.0, min(1.0, chance)):
                 return None
         fresh = [ln for ln in pool if ln not in self._recent_speech]
+        if not fresh and len(pool) > 1 and self._recent_speech:
+            fresh = [ln for ln in pool if ln != self._recent_speech[-1]]
         line = r.choice(fresh if fresh else pool)
         self.speech_text = line
         self.speech_until = now_s + duration_s
-        self.speech_cooldown_until = now_s + cooldown_s
+        self.speech_cooldown_until = max(self.speech_cooldown_until, now_s + cooldown_s)
+        if ignore_cooldown:
+            self._last_zone_speech_at = now_s
         self._recent_speech.append(line)
         if len(self._recent_speech) > 6:
             self._recent_speech.pop(0)
