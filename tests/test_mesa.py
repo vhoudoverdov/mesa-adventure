@@ -3727,7 +3727,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(len(chapel.rooms), 25)
         combat_mobs = [m for r in chapel.rooms for m in r.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_mobs), 0)
-        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer", "chapel_guardian", "church_mouse")
+        chapel_roster = ("acolyte", "hierophant", "censer_bearer", "brimstone_imp", "soot_imp", "seer", "chapel_guardian", "church_mouse", "candelabra_wraith", "sconce_crawler")
         self.assertTrue(all(m.species_id in chapel_roster for m in combat_mobs))
         # Brimstone Imps, Seers, and Chapel Guardians are at most 1 per room; across a couple seeds all Forsaken Chapel species appear
         all_species_multi = {m.species_id for m in combat_mobs}
@@ -3806,11 +3806,12 @@ class TestMesaUrsinaCore(unittest.TestCase):
         hie.update_ai(0.05, 8.0, 0.0, chapel_w, player_alive=True)
         self.assertFalse(hie.engaged)
         self.assertAlmostEqual(hie.x, 0.0, places=2)
-        # Now alone (no allies left): flees away from the player at (4.0, 0.0) -> moves toward negative X
+        # Now alone (no allies left): instead of running away, kneels in place facing the player & begs for mercy!
         hie.try_cast_fervor(0.05, [hie])
         for _ in range(10):
             hie.update_ai(0.05, 4.0, 0.0, chapel_w, player_alive=True)
-        self.assertLess(hie.x, -0.3)
+        self.assertAlmostEqual(hie.x, 0.0, places=2)
+        self.assertGreater(hie.kneel_progress, 0.9)
         self.assertFalse(hie.engaged)
 
         # Censer-Bearer: hooded Humanoid melee bruiser wielding chained censer flail
@@ -4711,21 +4712,23 @@ class TestMesaUrsinaCore(unittest.TestCase):
         from assets.monsters import Goblin, Hierophant
 
         combat = CombatController()
-        # 1. Hierophant uses `flee_when_alone = True` and emits "<Name> flees from combat." once when alone
+        # 1. Hierophant uses `flee_when_alone = True` & `kneels_for_mercy = True`, emitting kneel log once when alone
         hie = Hierophant("hie_flee_1", 0.0, 0.0, seed=1)
         self.assertTrue(hie.flee_when_alone)
+        self.assertTrue(hie.kneels_for_mercy)
         evs1 = combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
         flee_evs1 = [ev for ev in evs1 if ev.kind == "flee"]
         self.assertEqual(len(flee_evs1), 1)
-        self.assertEqual(flee_evs1[0].message, "Hierophant flees from combat.")
+        self.assertEqual(flee_evs1[0].message, "Hierophant kneels and begs for mercy.")
         self.assertTrue(hie.is_fleeing_combat)
 
-        # Subsequent ticks while already fleeing must NOT spam duplicate combat log messages
+        # Subsequent ticks while already kneeling must NOT spam duplicate combat log messages; stays kneeling in place
         evs2 = combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
         self.assertEqual([ev for ev in evs2 if ev.kind == "flee"], [])
         for _ in range(10):
             combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
-        self.assertLess(hie.x, -0.3)
+        self.assertAlmostEqual(hie.x, 0.0, places=2)
+        self.assertGreater(hie.kneel_progress, 0.9)
 
         # 2. Any other monster opting into `flee_hp_ratio` flees at low HP, logs "<Name> flees from combat.",
         #    and Adept's Fervor cancels fleeing!
@@ -5852,6 +5855,43 @@ class TestMesaUrsinaCore(unittest.TestCase):
         # Monsters intentionally omitted for now (only standard loot_chest allowed)
         combat_monsters = [m for rm in fane.rooms for m in rm.monsters if m.species_id != "loot_chest"]
         self.assertEqual(len(combat_monsters), 0)
+
+    def test_candelabra_wraith_sconce_crawler_and_chapel_spawns(self) -> None:
+        from assets.monsters import CandelabraWraith, SconceCrawler, spawn_monster
+        from world.tomb_dungeon import TombDungeon
+
+        # 1. Candelabra Wraith starts with 5 lit candles; each cast snuffs one out!
+        wraith = spawn_monster("candelabra_wraith", "cw_test", 0.0, 0.0, seed=11)
+        self.assertIsInstance(wraith, CandelabraWraith)
+        self.assertEqual(wraith.lit_candle_count, 5)
+        wraith.engaged = True
+        # Tick at mid-range (hover-strafe band 5..9.5u), close (flee), and far (approach)
+        wraith.update_ai(0.1, 0.0, 7.0, self.world, player_alive=True)
+        wraith.update_ai(0.1, 0.0, 2.0, self.world, player_alive=True)
+        wraith.update_ai(0.1, 0.0, 12.0, self.world, player_alive=True)
+        projs = wraith.try_cast_spell(0.1, 0.0, 0.0, 7.0, player_alive=True)
+        self.assertTrue(len(projs) > 0)
+        self.assertEqual(wraith.lit_candle_count, 4)
+
+        # 2. Sconce-Crawler starts disguised & motionless until player enters ambush range or attacks
+        crawler = spawn_monster("sconce_crawler", "sc_test", 0.0, 0.0, seed=19)
+        self.assertIsInstance(crawler, SconceCrawler)
+        self.assertTrue(crawler.disguised)
+        self.assertEqual(crawler.unfold_progress, 0.0)
+        crawler.update_ai(0.2, 20.0, 20.0, self.world, player_alive=True)
+        self.assertTrue(crawler.disguised)
+        self.assertEqual(crawler.unfold_progress, 0.0)
+        # Step inside ambush range (<= 6.2u): awakens and unfolds iron spider legs!
+        crawler.update_ai(0.2, 0.0, 4.0, self.world, player_alive=True)
+        self.assertFalse(crawler.disguised)
+        self.assertTrue(crawler.engaged)
+        self.assertGreater(crawler.unfold_progress, 0.0)
+
+        # 3. Forsaken Chapel populates both Candelabra Wraiths and Sconce-Crawlers
+        chapel = TombDungeon.generate(num_rooms=25, seed=77, theme="forsaken_chapel")
+        species = {m.species_id for rm in chapel.rooms for m in rm.monsters}
+        self.assertIn("candelabra_wraith", species)
+        self.assertIn("sconce_crawler", species)
 
 
 if __name__ == "__main__":

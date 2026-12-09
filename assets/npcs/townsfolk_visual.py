@@ -76,8 +76,8 @@ class TownsfolkVisual:
             part((0.14, 0.86, 0.155), (0.09, 0.64, 0.03), accent)
             part((0.0, 1.15, 0.0), (0.52, 0.08, 0.32), robe_dark)
 
-            # Left robed arm (relaxed at side with cuffed sleeve)
-            self.arm_l = Entity(parent=self.body_pivot, position=(-0.32, 1.08, 0.0))
+            # Left robed arm (spaced cleanly outside torso ±0.24 to prevent shoulder Z-fighting)
+            self.arm_l = Entity(parent=self.body_pivot, position=(-0.345, 1.08, 0.0))
             part((0.0, -0.20, 0.0), (0.16, 0.42, 0.18), robe, par=self.arm_l)
             part((0.0, -0.40, 0.0), (0.18, 0.08, 0.20), accent, par=self.arm_l)
             part((0.0, -0.49, 0.02), (0.11, 0.11, 0.11), skin, par=self.arm_l)
@@ -85,7 +85,7 @@ class TownsfolkVisual:
             # Right robed arm (bent slightly forward when carrying a book, scepter, or lantern!)
             self.arm_r = Entity(
                 parent=self.body_pivot,
-                position=(0.32, 1.08, 0.0),
+                position=(0.345, 1.08, 0.0),
                 rotation=(
                     (-36.0, 0.0, 0.0)
                     if npc.held_item == "book"
