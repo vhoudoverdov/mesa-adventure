@@ -415,6 +415,9 @@ class MerchantDialogUI:
         elif shop_id == "faire_magic_weapons":
             self.sub_text.text = "Wooden and enchanted staves, plus arcane recharging for spent foci!"
             self.browse_btn_text.text = "[1]  Show me your wares  (Browse Staves)"
+        elif shop_id == "faire_mercenaries":
+            self.sub_text.text = "Sworn sellswords ready to march into the tombs at your side!"
+            self.browse_btn_text.text = "[1]  Browse mercenaries for hire"
         else:
             self.sub_text.text = "Finest blades from across the realm! Care to see my wares?"
             self.browse_btn_text.text = "[1]  Show me your wares  (Browse Swords)"

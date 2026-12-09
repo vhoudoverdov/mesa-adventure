@@ -195,6 +195,14 @@ class BarbarianMercenary(Mercenary):
         seed: int = 0,
         inventory: Inventory | None = None,
     ) -> None:
+        if inventory is None:
+            from assets.items import make_inventory_item
+
+            inventory = Inventory()
+            axe_item = make_inventory_item("tundra_gothic_axe")
+            slot_idx = inventory.add_item(axe_item)
+            if slot_idx is not None:
+                inventory.equip_slot(slot_idx)
         super().__init__(
             monster_id=monster_id,
             x=x,

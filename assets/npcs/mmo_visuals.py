@@ -164,9 +164,9 @@ class WandererVisual:
             part((0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
             part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb)
         elif hat_style in ("none", "bandana"):
-            # Short styled hair cap for bareheaded/bandana male explorers
-            part((0.0, 1.48, -0.02), (0.40, 0.14, 0.40), hair_rgb)
-            part((0.0, 1.36, -0.18), (0.40, 0.26, 0.10), hair_rgb)
+            # Short styled hair cap cleanly proud of forehead Z=+0.190
+            part((0.0, 1.50, -0.005), (0.415, 0.13, 0.415), hair_rgb)
+            part((0.0, 1.38, -0.195), (0.415, 0.26, 0.09), hair_rgb)
 
         # Varied Hat Silhouettes (wide_brim, beanie, hood, tricorn, feather_cap, bandana, none)
         hat_top = (max(0, prof.hat_rgb[0] - 18), max(0, prof.hat_rgb[1] - 18), max(0, prof.hat_rgb[2] - 18))
@@ -178,10 +178,10 @@ class WandererVisual:
             part((0.0, 1.62, -0.02), (0.38, 0.18, 0.38), prof.hat_rgb)
             part((0.0, 1.74, -0.04), (0.14, 0.10, 0.14), prof.scarf_rgb)
         elif hat_style == "hood":
-            part((0.0, 1.54, -0.04), (0.46, 0.14, 0.48), prof.hat_rgb)
-            part((0.0, 1.34, -0.22), (0.46, 0.44, 0.12), hat_top)
-            part((-0.21, 1.36, -0.02), (0.08, 0.38, 0.40), hat_top)
-            part((0.21, 1.36, -0.02), (0.08, 0.38, 0.40), hat_top)
+            part((0.0, 1.56, -0.02), (0.48, 0.14, 0.48), prof.hat_rgb)
+            part((0.0, 1.36, -0.23), (0.46, 0.44, 0.12), hat_top)
+            part((-0.22, 1.38, -0.01), (0.08, 0.38, 0.42), hat_top)
+            part((0.22, 1.38, -0.01), (0.08, 0.38, 0.42), hat_top)
         elif hat_style == "tricorn":
             part((0.0, 1.55, 0.0), (0.58, 0.11, 0.52), prof.hat_rgb)
             part((0.0, 1.66, -0.02), (0.36, 0.16, 0.36), hat_top)

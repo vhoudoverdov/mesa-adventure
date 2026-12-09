@@ -1870,6 +1870,34 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 2.44, 0.0), (0.09, 2.00, 0.096), (176, 188, 206)),
             _diorama_part("cube", (0.0, 3.68, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
         ])
+    elif icon == "tundra_gothic_axe":
+        # Oversized northern two-handed double-bitted gothic battle-axe
+        haft_w = (112, 82, 54)
+        leather_d = (78, 52, 34)
+        brass = (218, 172, 54)
+        etch = (88, 92, 104)
+        mid_s = (144, 152, 166)
+        steel = (218, 226, 238)
+        parts.extend([
+            _diorama_part("cube", (0.0, 1.38, 0.0), (0.16, 2.76, 0.16), haft_w),
+            _diorama_part("cube", (0.0, 0.68, 0.0), (0.19, 0.92, 0.19), leather_d),
+            _diorama_part("cube", (0.0, 0.12, 0.0), (0.24, 0.26, 0.24), etch),
+            _diorama_part("cube", (0.0, 0.30, 0.0), (0.22, 0.09, 0.22), brass),
+            _diorama_part("cube", (0.0, 1.16, 0.0), (0.22, 0.10, 0.22), brass),
+            _diorama_part("cube", (0.0, 2.08, 0.0), (0.26, 0.10, 0.26), brass),
+            _diorama_part("cube", (0.0, 2.44, 0.0), (0.34, 0.58, 0.34), mid_s),
+            _diorama_part("cube", (0.0, 2.80, 0.0), (0.26, 0.11, 0.26), brass),
+            _diorama_part("cube", (0.0, 2.95, 0.0), (0.15, 0.22, 0.15), brass),
+        ])
+        for side in (-1, 1):
+            parts.extend([
+                _diorama_part("cube", (side * 0.44, 2.44, 0.0), (0.56, 0.76, 0.11), etch),
+                _diorama_part("cube", (side * 0.56, 2.86, 0.0), (0.48, 0.48, 0.095), etch, rot=(0, 0, side * 28)),
+                _diorama_part("cube", (side * 0.56, 2.02, 0.0), (0.48, 0.48, 0.095), etch, rot=(0, 0, -side * 28)),
+                _diorama_part("cube", (side * 0.80, 2.44, 0.0), (0.21, 0.92, 0.08), steel),
+                _diorama_part("cube", (side * 0.72, 3.02, 0.0), (0.19, 0.56, 0.065), steel, rot=(0, 0, side * 24)),
+                _diorama_part("cube", (side * 0.72, 1.86, 0.0), (0.19, 0.56, 0.065), steel, rot=(0, 0, -side * 24)),
+            ])
     elif icon == "simple_wooden_staff":
         # One-handed seasoned ashwood staff with leather grip wrap & brass ferrules
         parts.extend([

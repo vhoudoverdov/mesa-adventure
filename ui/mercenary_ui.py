@@ -24,7 +24,7 @@ from assets.monsters.mercenary import (
 )
 from core.currency import Currency, format_copper
 from core.inventory import Inventory, InventoryItem
-from ui.inventory_ui import _build_item_icon, _ui_layer
+from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _ui_layer, format_item_tooltip_lines
 from ui.padlock_widget import PadlockToggleButton
 
 
@@ -476,6 +476,7 @@ class MercenaryInventoryUI:
     _PANEL_H: float = 0.76
     _SLOT_SZ: float = 0.088
     _SLOT_STEP: float = 0.100
+    _TOOLTIP_DELAY_S: float = 1.0
 
     def __init__(
         self,
@@ -493,6 +494,11 @@ class MercenaryInventoryUI:
         self.panel_locked: bool = True
         self._dragging_panel: bool = False
         self._panel_drag_offset: tuple[float, float] = (0.0, 0.0)
+        self._hovered_slot: int | None = None
+        self._hover_timer_slot: int | None = None
+        self._hover_timer: float = 0.0
+        self._last_tip_key: str = ""
+        self._last_cmp_key: str = ""
 
         px, py = self._PANEL_POS
         self._root = Entity(parent=camera.ui, position=(px, py), enabled=False)
@@ -660,6 +666,60 @@ class MercenaryInventoryUI:
             55,
         )
 
+        # Ephemeral floating RPG item tooltip pane (identical to InventoryUI)
+        self._tip_w: float = 0.36
+        self._tip_h: float = 0.20
+        self._tip_root = Entity(parent=camera.ui, enabled=False)
+        self._tip_border = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(216, 174, 86, 240)),
+            74,
+        )
+        self._tip_bg = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(14, 17, 26, 248)),
+            75,
+        )
+        self._tip_title = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(255, 224, 118), use_tags=False),
+            76,
+        )
+        self._tip_cat = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(138, 186, 224), use_tags=False),
+            76,
+        )
+        self._tip_body = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            76,
+        )
+
+        # Companion Ctrl-Compare tooltip pane (shows merc's currently equipped item for the hovered slot)
+        self._cmp_w: float = 0.36
+        self._cmp_h: float = 0.22
+        self._cmp_root = Entity(parent=camera.ui, enabled=False)
+        self._cmp_border = _ui_layer(
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(138, 186, 224, 240)),
+            74,
+        )
+        self._cmp_bg = _ui_layer(
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=color.rgba32(12, 16, 26, 248)),
+            75,
+        )
+        self._cmp_tag = _ui_layer(
+            Text(parent=self._cmp_root, text="CURRENTLY EQUIPPED", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014), scale=0.46, color=color.rgb32(142, 224, 178), use_tags=False),
+            76,
+        )
+        self._cmp_title = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(255, 224, 118), use_tags=False),
+            76,
+        )
+        self._cmp_cat = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(138, 186, 224), use_tags=False),
+            76,
+        )
+        self._cmp_body = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            76,
+        )
+
     def toggle_lock(self) -> bool:
         """Toggle whether the Mercenary Inventory panel is locked or draggable."""
         self.panel_locked = not self.panel_locked
@@ -676,31 +736,151 @@ class MercenaryInventoryUI:
         px, py = float(self._root.x), float(self._root.y)
         return abs(mx - px) <= self._PANEL_W * 0.52 and abs(my - py) <= self._PANEL_H * 0.52
 
-    def update(self) -> None:
-        """Handle smooth drag-to-move when unlocked (mirrors `InventoryUI`)."""
-        if not self.visible or self.panel_locked:
-            self._dragging_panel = False
+    def _slot_at_cursor(self) -> int | None:
+        mx = float(mouse.position.x) - float(self._root.x)
+        my = float(mouse.position.y) - float(self._root.y)
+        half = self._SLOT_SZ * 0.5 + 0.004
+        for idx, (sx, sy) in enumerate(self._slot_centers):
+            if abs(mx - sx) <= half and abs(my - sy) <= half:
+                return idx
+        return None
+
+    def _update_tooltip(self, dt: float) -> None:
+        if not self.visible or self.merc is None or not self.merc.alive or self._dragging_panel:
+            self._hovered_slot = None
+            self._hover_timer_slot = None
+            self._hover_timer = 0.0
+            self._tip_root.enabled = False
+            self._cmp_root.enabled = False
             return
-        if mouse.left:
-            mx, my = float(mouse.position.x), float(mouse.position.y)
-            if not self._dragging_panel:
-                # Don't hijack clicks on the padlock icon itself
-                lx = float(self._root.x) + self._lock_pos[0]
-                ly = float(self._root.y) + self._lock_pos[1]
-                over_lock = abs(mx - lx) <= 0.025 and abs(my - ly) <= 0.025
-                if self.is_pointer_over() and not over_lock:
-                    self._dragging_panel = True
-                    self._panel_drag_offset = (float(self._root.x) - mx, float(self._root.y) - my)
-            if self._dragging_panel:
-                ar = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
-                max_x = max(0.25, ar * 0.5 - self._PANEL_W * 0.5 - 0.02)
-                max_y = max(0.08, 0.5 - self._PANEL_H * 0.5 - 0.02)
-                nx = max(-max_x, min(max_x, mx + self._panel_drag_offset[0]))
-                ny = max(-max_y, min(max_y, my + self._panel_drag_offset[1]))
-                self._root.x = nx
-                self._root.y = ny
+
+        hov = self._slot_at_cursor()
+        self._hovered_slot = hov
+        show_item = self.merc.inventory.get_slot(hov) if hov is not None else None
+        if show_item is None:
+            self._hover_timer_slot = None
+            self._hover_timer = 0.0
+            self._tip_root.enabled = False
+            self._cmp_root.enabled = False
+            return
+
+        if hov != self._hover_timer_slot:
+            self._hover_timer_slot = hov
+            self._hover_timer = 0.0
+        else:
+            self._hover_timer += dt
+
+        if self._hover_timer < self._TOOLTIP_DELAY_S:
+            self._tip_root.enabled = False
+            self._cmp_root.enabled = False
+            return
+
+        from assets.items import parse_item_rarity
+
+        rar = parse_item_rarity(getattr(show_item, "rarity", "common"))
+        eq_item = self.merc.inventory.get_equipped_for_item(show_item)
+        ctrl_held = _is_ctrl_held()
+        lines = format_item_tooltip_lines(
+            show_item,
+            price_label="Value",
+            compare_hint=(eq_item is not None and not ctrl_held),
+        )
+        body_s = "\n".join(lines)
+        sub_raw = getattr(show_item, "subtype", "")
+        sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
+        eq_lbl = " · Equipped" if getattr(show_item, "equipped", False) else ""
+        cat_s = f"{rar.label} · {show_item.category.replace('_', ' ').title()}{sub_lbl}{eq_lbl}"
+        tip_key = f"{show_item.item_id}|{show_item.name}|{rar.id}|{cat_s}|{body_s}"
+        if self._last_tip_key != tip_key:
+            self._last_tip_key = tip_key
+            self._tip_title.text = show_item.name
+            self._tip_title.color = color.rgb32(*rar.color_rgb)
+            self._tip_border.color = color.rgba32(*rar.color_rgb, 235)
+            self._tip_cat.text = cat_s
+            self._tip_body.text = body_s
+            n_lines = max(2, len(lines))
+            self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
+            self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
+            self._tip_bg.scale = (self._tip_w, self._tip_h)
+            self._tip_title.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018)
+            self._tip_cat.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044)
+            self._tip_body.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072)
+
+        mx, my = float(mouse.position.x), float(mouse.position.y)
+        half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+        tx = mx + self._tip_w * 0.5 + 0.026
+        if tx + self._tip_w * 0.5 > half_screen_w - 0.015:
+            tx = mx - self._tip_w * 0.5 - 0.026
+        ty = max(-0.5 + 0.06 + self._tip_h * 0.5, min(0.5 - 0.065 - self._tip_h * 0.5, my - 0.015))
+        self._tip_root.position = (tx, ty)
+        if not self._tip_root.enabled:
+            self._tip_root.enabled = True
+
+        if eq_item is not None and ctrl_held:
+            eq_rar = parse_item_rarity(getattr(eq_item, "rarity", "common"))
+            eq_lines = format_item_tooltip_lines(eq_item, price_label="Value", compare_hint=False)
+            eq_body = "\n".join(eq_lines)
+            eq_sub = getattr(eq_item, "subtype", "")
+            eq_sub_lbl = f" > {eq_sub.replace('_', ' ').title()}" if eq_sub else ""
+            eq_cat = f"{eq_rar.label} · {eq_item.category.replace('_', ' ').title()}{eq_sub_lbl} · Equipped"
+            cmp_key = f"{eq_item.item_id}|{eq_item.name}|{eq_rar.id}|{eq_cat}|{eq_body}"
+            if self._last_cmp_key != cmp_key:
+                self._last_cmp_key = cmp_key
+                self._cmp_title.text = eq_item.name
+                self._cmp_title.color = color.rgb32(*eq_rar.color_rgb)
+                self._cmp_border.color = color.rgba32(*eq_rar.color_rgb, 235)
+                self._cmp_cat.text = eq_cat
+                self._cmp_body.text = eq_body
+                n_eq = max(2, len(eq_lines))
+                self._cmp_h = max(0.17, 0.106 + n_eq * 0.024)
+                self._cmp_border.scale = (self._cmp_w + 0.010, self._cmp_h + 0.010)
+                self._cmp_bg.scale = (self._cmp_w, self._cmp_h)
+                self._cmp_tag.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014)
+                self._cmp_title.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036)
+                self._cmp_cat.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062)
+                self._cmp_body.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090)
+
+            cx = tx + self._tip_w * 0.5 + self._cmp_w * 0.5 + 0.018
+            if cx + self._cmp_w * 0.5 > half_screen_w - 0.015:
+                cx = tx - self._tip_w * 0.5 - self._cmp_w * 0.5 - 0.018
+            cy = max(-0.5 + 0.06 + self._cmp_h * 0.5, min(0.5 - 0.065 - self._cmp_h * 0.5, ty + (self._tip_h - self._cmp_h) * 0.5))
+            self._cmp_root.position = (cx, cy)
+            if not self._cmp_root.enabled:
+                self._cmp_root.enabled = True
+        elif self._cmp_root.enabled:
+            self._cmp_root.enabled = False
+
+    def update(self, dt: float = 0.016) -> None:
+        """Handle smooth drag-to-move when unlocked and hover tooltips (mirrors `InventoryUI`)."""
+        if not self.visible:
+            self._dragging_panel = False
+            self._tip_root.enabled = False
+            self._cmp_root.enabled = False
+            return
+        if not self.panel_locked:
+            if mouse.left:
+                mx, my = float(mouse.position.x), float(mouse.position.y)
+                if not self._dragging_panel:
+                    # Don't hijack clicks on the padlock icon itself
+                    lx = float(self._root.x) + self._lock_pos[0]
+                    ly = float(self._root.y) + self._lock_pos[1]
+                    over_lock = abs(mx - lx) <= 0.025 and abs(my - ly) <= 0.025
+                    if self.is_pointer_over() and not over_lock:
+                        self._dragging_panel = True
+                        self._panel_drag_offset = (float(self._root.x) - mx, float(self._root.y) - my)
+                if self._dragging_panel:
+                    ar = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
+                    max_x = max(0.25, ar * 0.5 - self._PANEL_W * 0.5 - 0.02)
+                    max_y = max(0.08, 0.5 - self._PANEL_H * 0.5 - 0.02)
+                    nx = max(-max_x, min(max_x, mx + self._panel_drag_offset[0]))
+                    ny = max(-max_y, min(max_y, my + self._panel_drag_offset[1]))
+                    self._root.x = nx
+                    self._root.y = ny
+            else:
+                self._dragging_panel = False
         else:
             self._dragging_panel = False
+        self._update_tooltip(dt)
 
     def show(self, merc: Mercenary | None) -> None:
         if merc is None or not merc.alive:
@@ -714,6 +894,11 @@ class MercenaryInventoryUI:
         self.visible = False
         self._dragging_panel = False
         self._root.enabled = False
+        self._tip_root.enabled = False
+        self._cmp_root.enabled = False
+        self._hovered_slot = None
+        self._hover_timer_slot = None
+        self._hover_timer = 0.0
         self._last_click_slot = None
 
     def _emit_status(self, msg: str) -> None:

@@ -339,6 +339,48 @@ class ZweihanderItem(SwordItem):
         }
 
 
+class TundraGothicAxeItem(SwordItem):
+    """Item > Weapon > Two-Handed Axe (Common): oversized double-bitted northern gothic battle-axe."""
+
+    @property
+    def id(self) -> str:
+        return "tundra_gothic_axe"
+
+    @property
+    def name(self) -> str:
+        return "Tundra Gothic Axe"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 135
+
+    @property
+    def icon_key(self) -> str:
+        return "tundra_gothic_axe"
+
+    @property
+    def description(self) -> str:
+        return "Oversized northern two-handed double-bitted gothic battle-axe with flared etched crescent blades, brass collars, and a leather-bound haft."
+
+    @property
+    def handedness(self) -> str:
+        return "two_handed"
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Hands": "Two-Handed (No Shield)",
+            "Damage": "8-13 Physical",
+            "Reach": "3.25u Melee",
+            "Attack Speed": "Very Heavy (0.70s)",
+            "Style": "Gothic Battle-Axe",
+        }
+
+
 class ExplorerPickaxeItem(PickaxeItem):
     """Item > Profession > Pickaxe (Common): sturdy iron pickaxe for mining veins."""
 
@@ -635,6 +677,7 @@ ITEM_CATALOG: dict[str, Item] = {
     "longsword": LongswordItem(),
     "claymore": ClaymoreItem(),
     "zweihander": ZweihanderItem(),
+    "tundra_gothic_axe": TundraGothicAxeItem(),
     "simple_wooden_staff": SimpleWoodenStaffItem(),
     "cantors_apprentice_stave": CantorsApprenticeStaveItem(),
     "pickaxe": ExplorerPickaxeItem(),

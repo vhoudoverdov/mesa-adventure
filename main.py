@@ -30,7 +30,7 @@ from ui.inventory_ui import InventoryUI
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
-from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, PlayerHealthBarUI, PlayerSpellAuraVisual
+from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, MercenaryHealthBarUI, PlayerHealthBarUI, PlayerSpellAuraVisual
 from ui.fortress_ui import ExplorerNotesModalUI, ForestmanTollUI
 from ui.history_book_ui import HistoryBookUI
 from ui.modal_manager import ModalManager
@@ -610,6 +610,8 @@ class MesaUrsinaApp:
 
         # Draggable Warcraft-style Red Player Health Bar (with Padlock toggle; buffs anchor above it!)
         self.health_bar_ui = PlayerHealthBarUI(parent=self.hud_root)
+        # Independent Draggable Orange Mercenary Health Bar (shown only while a hired merc is alive!)
+        self.merc_health_bar_ui = MercenaryHealthBarUI(parent=self.hud_root)
 
         # Center-top Toast / Active Fishing / Active Mining Banner
         self.banner_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0, 0.39), scale=(1.08, 0.058), color=color.rgba32(28, 24, 42, 236), enabled=False), 32)
@@ -925,6 +927,10 @@ class MesaUrsinaApp:
             hx, hy = pos["health_bar"]
             self.health_bar_ui.root.x = hx
             self.health_bar_ui.root.y = hy
+        if "merc_health_bar" in pos and hasattr(self, "merc_health_bar_ui"):
+            mhx, mhy = pos["merc_health_bar"]
+            self.merc_health_bar_ui.root.x = mhx
+            self.merc_health_bar_ui.root.y = mhy
 
     def _capture_hud_positions(self) -> bool:
         """Snapshot moved HUD pane positions into `profile.hud_positions`; returns True if any changed."""
@@ -935,6 +941,7 @@ class MesaUrsinaApp:
             "tomb_minimap": (round(float(self.tomb_minimap.root.x), 3), round(float(self.tomb_minimap.root.y), 3)),
             "inventory": (round(float(self.inventory_ui.root.x), 3), round(float(self.inventory_ui.root.y), 3)),
             "health_bar": (round(float(self.health_bar_ui.root.x), 3), round(float(self.health_bar_ui.root.y), 3)),
+            "merc_health_bar": (round(float(self.merc_health_bar_ui.root.x), 3), round(float(self.merc_health_bar_ui.root.y), 3)),
         }
         if self.mmo_vis._custom_pos_set:
             current["chat"] = (round(float(self.mmo_vis._compact_pos[0]), 3), round(float(self.mmo_vis._compact_pos[1]), 3))
@@ -943,7 +950,13 @@ class MesaUrsinaApp:
             prev = self.profile.hud_positions.get(k)
             if prev is None:
                 # Only persist non-zero/non-default positions unless already tracked
-                if k == "chat" or (k == "health_bar" and (abs(xy[0]) > 0.002 or abs(xy[1] - (-0.452)) > 0.002)) or (k in ("overworld_minimap", "tomb_minimap", "inventory") and (abs(xy[0]) > 0.002 or abs(xy[1]) > 0.002)):
+                mdef = MercenaryHealthBarUI.DEFAULT_POS
+                if (
+                    k == "chat"
+                    or (k == "health_bar" and (abs(xy[0]) > 0.002 or abs(xy[1] - (-0.452)) > 0.002))
+                    or (k == "merc_health_bar" and (abs(xy[0] - mdef[0]) > 0.002 or abs(xy[1] - mdef[1]) > 0.002))
+                    or (k in ("overworld_minimap", "tomb_minimap", "inventory") and (abs(xy[0]) > 0.002 or abs(xy[1]) > 0.002))
+                ):
                     self.profile.hud_positions[k] = xy
                     changed = True
             elif abs(prev[0] - xy[0]) > 0.002 or abs(prev[1] - xy[1]) > 0.002:
@@ -2643,6 +2656,7 @@ class MesaUrsinaApp:
                 or self.overworld_minimap.is_pointer_over()
                 or self.tomb_minimap.is_pointer_over()
                 or self.health_bar_ui.is_pointer_over()
+                or self.merc_health_bar_ui.is_pointer_over()
                 or self.buff_bar_ui.is_pointer_over()
             ):
                 return
@@ -3232,6 +3246,10 @@ class MesaUrsinaApp:
                     self.combat.max_hp,
                     rested=(self.elapsed < self.well_rested_until),
                 )
+            self.merc_health_bar_ui.update_mercenary(
+                self.active_mercenary,
+                show_hud=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open),
+            )
 
             # Sporadic (every 3s) check to persist moved HUD panes only when actually relocated
             self._hud_pos_check_accum += dt
@@ -3345,7 +3363,7 @@ class MesaUrsinaApp:
             )
             had_inv_sel = bool(self.inventory_ui.selected_slot is not None or self.inventory_ui._drag_started)
             self.inventory_ui.update(dt)
-            self.mercenary_inv_ui.update()
+            self.mercenary_inv_ui.update(dt)
             self.merchant_shop_ui.update(dt, block_buy_clicks=had_inv_sel)
             if self.current_zone != "overworld":
                 self.world_scene.set_npc_ui_enabled(False)

@@ -52,6 +52,7 @@ from assets.items.catalog import (
     SimpleWoodenStaffItem,
     TulwarItem,
     ZweihanderItem,
+    TundraGothicAxeItem,
     get_item,
     make_inventory_item,
 )
@@ -107,6 +108,7 @@ __all__ = [
     "LongswordItem",
     "ClaymoreItem",
     "ZweihanderItem",
+    "TundraGothicAxeItem",
     "SimpleWoodenStaffItem",
     "CantorsApprenticeStaveItem",
     "ExplorerPickaxeItem",
