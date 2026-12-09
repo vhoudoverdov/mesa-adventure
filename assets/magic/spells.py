@@ -2342,6 +2342,237 @@ class ArchmageEntropicDecay(MagicAttack):
         ]
 
 
+class SummonSpell(MagicAttack, ABC):
+    """Base class for companion-summoning spells (`Apprentice` -> `Wizard`).
+
+    Summons a player-friendly instance of an existing `MONSTER_TYPES` species that
+    inherits all base stats, melee attacks, and spells, with inverted faction targeting
+    (buffs/heals the player and attacks hostile monsters). Spells with `hostile_chance > 0`
+    (such as `ArchmageSummonFiend`) risk summoning an uncontrolled hostile monster instead!
+    """
+
+    school: str = "summon"
+    effect_type: str = "summon"
+    target_type: str = "self"
+    summon_species: str = "skeleton"
+    hostile_chance: float = 0.0
+    summon_duration_s: float = 90.0
+    damage_type: str = "magic"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def cooldown(self) -> float:
+        return 2.0
+
+    @property
+    def cast_range(self) -> float:
+        return 4.0
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+    def spawn_summon(
+        self,
+        x: float,
+        z: float,
+        y: float = 0.0,
+        *,
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ):
+        """Instantiate the summoned monster and return `(monster, is_hostile)`."""
+        from assets.monsters import spawn_monster
+
+        r = rng or random
+        is_hostile = self.hostile_chance > 0.0 and r.random() < self.hostile_chance
+        m = spawn_monster(
+            species_id=self.summon_species,
+            monster_id=f"summon_{self.summon_species}_{seq}_{r.randint(1000, 9999)}",
+            x=float(x),
+            z=float(z),
+            y=float(y),
+            temperament="aggressive",
+            facing_deg=0.0,
+            seed=r.randint(1, 999999),
+        )
+        m.is_summoned = True
+        if is_hostile:
+            m.is_player_ally = False
+            m.engaged = True
+            m.summon_lifetime = None
+        else:
+            m.is_player_ally = True
+            m.engaged = False
+            m.summon_lifetime = float(self.summon_duration_s)
+        return m, is_hostile
+
+
+class ApprenticeSummonSkeleton(SummonSpell):
+    rank: SpellRank = SpellRank.APPRENTICE
+    summon_species: str = "skeleton"
+    summon_duration_s: float = 75.0
+    color_rgb: tuple[int, int, int] = (224, 218, 198)
+    core_rgb: tuple[int, int, int] = (164, 232, 224)
+
+    @property
+    def id(self) -> str:
+        return "apprentice_summon_skeleton"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Summon Skeleton"
+
+    @property
+    def description(self) -> str:
+        return "Conjures a loyal animated Skeleton to fight alongside you for 75 seconds."
+
+
+class ApprenticeSummonZombie(SummonSpell):
+    rank: SpellRank = SpellRank.APPRENTICE
+    summon_species: str = "zombie"
+    summon_duration_s: float = 75.0
+    color_rgb: tuple[int, int, int] = (118, 166, 108)
+    core_rgb: tuple[int, int, int] = (174, 224, 146)
+
+    @property
+    def id(self) -> str:
+        return "apprentice_summon_zombie"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Summon Zombie"
+
+    @property
+    def description(self) -> str:
+        return "Raises a sturdy, player-friendly Zombie companion to soak blows and brawl enemies for 75 seconds."
+
+
+class AdeptSummonWerebear(SummonSpell):
+    rank: SpellRank = SpellRank.ADEPT
+    summon_species: str = "brown_bear"
+    summon_duration_s: float = 90.0
+    color_rgb: tuple[int, int, int] = (158, 104, 58)
+    core_rgb: tuple[int, int, int] = (232, 184, 96)
+
+    @property
+    def id(self) -> str:
+        return "adept_summon_werebear"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Summon Werebear"
+
+    @property
+    def description(self) -> str:
+        return "Calls forth a ferocious allied Werebear bruiser to maul nearby foes for 90 seconds."
+
+
+class AdeptSummonGargoyle(SummonSpell):
+    rank: SpellRank = SpellRank.ADEPT
+    summon_species: str = "chapel_guardian"
+    summon_duration_s: float = 90.0
+    color_rgb: tuple[int, int, int] = (156, 162, 182)
+    core_rgb: tuple[int, int, int] = (212, 162, 255)
+
+    @property
+    def id(self) -> str:
+        return "adept_summon_gargoyle"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Summon Gargoyle"
+
+    @property
+    def description(self) -> str:
+        return "Animates a winged stone Gargoyle guardian to defend you with heavy strikes and arcane blasts for 90 seconds."
+
+
+class ArchmageSummonFiend(SummonSpell):
+    rank: SpellRank = SpellRank.ARCHMAGE
+    summon_species: str = "brimstone_imp"
+    hostile_chance: float = 0.50
+    summon_duration_s: float = 90.0
+    color_rgb: tuple[int, int, int] = (238, 66, 46)
+    core_rgb: tuple[int, int, int] = (255, 206, 86)
+
+    @property
+    def id(self) -> str:
+        return "archmage_summon_fiend"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Summon Fiend"
+
+    @property
+    def description(self) -> str:
+        return (
+            "Tears open a fiery rift to summon a spellcasting Fiend — dangerous magic: "
+            "50% chance the summoned fiend breaks free and attacks YOU instead!"
+        )
+
+
+class ArchmageSummonStoneGolem(SummonSpell):
+    rank: SpellRank = SpellRank.ARCHMAGE
+    summon_species: str = "petrified_golem"
+    summon_duration_s: float = 105.0
+    color_rgb: tuple[int, int, int] = (182, 152, 112)
+    core_rgb: tuple[int, int, int] = (248, 178, 56)
+
+    @property
+    def id(self) -> str:
+        return "archmage_summon_stone_golem"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Summon Stone Golem"
+
+    @property
+    def description(self) -> str:
+        return "Binds a towering Petrified Stone Golem to crush your enemies for 105 seconds."
+
+
+class WizardSummonUndeadCleric(SummonSpell):
+    rank: SpellRank = SpellRank.WIZARD
+    summon_species: str = "undead_cleric"
+    summon_duration_s: float = 120.0
+    color_rgb: tuple[int, int, int] = (112, 224, 246)
+    core_rgb: tuple[int, int, int] = (246, 232, 154)
+
+    @property
+    def id(self) -> str:
+        return "wizard_summon_undead_cleric"
+
+    @property
+    def name(self) -> str:
+        return "Wizard's Summon Undead Cleric"
+
+    @property
+    def description(self) -> str:
+        return (
+            "Summons an allied Undead Cleric for 120 seconds that heals, blesses, and regenerates YOU "
+            "instead of monsters while battling nearby foes."
+        )
+
+
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "apprentice_tidal_bolt": ApprenticeTidalBolt(),
@@ -2369,6 +2600,13 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_ward_shadow": ApprenticeWardShadow(),
     "adept_ward_shadow": AdeptWardShadow(),
     "archmage_ward_shadow": ArchmageWardShadow(),
+    "apprentice_summon_skeleton": ApprenticeSummonSkeleton(),
+    "apprentice_summon_zombie": ApprenticeSummonZombie(),
+    "adept_summon_werebear": AdeptSummonWerebear(),
+    "adept_summon_gargoyle": AdeptSummonGargoyle(),
+    "archmage_summon_fiend": ArchmageSummonFiend(),
+    "archmage_summon_stone_golem": ArchmageSummonStoneGolem(),
+    "wizard_summon_undead_cleric": WizardSummonUndeadCleric(),
 }
 
 MAGIC_CATALOG: dict[str, MagicAttack] = {

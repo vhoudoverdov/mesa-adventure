@@ -122,7 +122,7 @@ class TownsfolkVisual:
                     parent=scep_piv,
                     model="cube",
                     position=(0.0, 1.00, 0.0),
-                    scale=(0.24, 0.085, 0.085),
+                    scale=(0.24, 0.085, 0.072),
                     color=color.rgb32(226, 246, 255),
                     shader=unlit_shader,
                     unlit=True,

@@ -82,6 +82,7 @@ class ExplorerController:
         self.walk_phase: float = 0.0
         self.speed_ratio: float = 0.0
         self.two_handed_grip: bool = False
+        self.active_emote: str | None = None
 
         # Build Ursina 3D articulated explorer rig
         self.root = Entity()
@@ -104,6 +105,37 @@ class ExplorerController:
         self.leg_r_piv = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
         self._leg_r_mesh = part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_r_piv)
 
+        # Cross-legged ("Indian style") sitting rig — enabled only during `/sit` emote
+        self._sit_legs_root = Entity(parent=self.body_pivot, enabled=False)
+        self._sit_leg_parts: list[Entity] = []
+        for l_pos, l_sc, l_ry in (
+            ((-0.22, 0.44, 0.14), (0.20, 0.18, 0.40), -42.0),   # left thigh splayed outward
+            ((0.22, 0.44, 0.14), (0.20, 0.18, 0.40), 42.0),     # right thigh splayed outward
+            ((-0.03, 0.415, 0.28), (0.40, 0.16, 0.17), 22.0),   # left tucked shin (under)
+            ((0.03, 0.445, 0.30), (0.40, 0.16, 0.17), -22.0),   # right tucked shin (over)
+        ):
+            ent = Entity(
+                parent=self._sit_legs_root,
+                model="cube",
+                position=l_pos,
+                scale=l_sc,
+                rotation_y=l_ry,
+                color=color.rgb32(52, 60, 86),
+                shader=lit_with_shadows_shader,
+            )
+            self._sit_leg_parts.append(ent)
+        # Tucked campfire boots at the crossed ankles
+        for b_pos, b_ry in (((0.18, 0.41, 0.34), 22.0), ((-0.18, 0.44, 0.36), -22.0)):
+            Entity(
+                parent=self._sit_legs_root,
+                model="cube",
+                position=b_pos,
+                scale=(0.14, 0.13, 0.18),
+                rotation_y=b_ry,
+                color=color.rgb32(68, 48, 34),
+                shader=lit_with_shadows_shader,
+            )
+
         # Teal cloak / torso (stored so equipped Armor can re-tint & layer overlays cleanly)
         self._torso_mesh = part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), _DEFAULT_EXPLORER_TORSO_RGB)
 
@@ -121,13 +153,13 @@ class ExplorerController:
         # Warm amber adventurer backpack on back (-Z in local facing +Z frame)
         part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), (244, 174, 54))
 
-        # Coral scarf
-        part((0.0, 1.09, 0.0), (0.48, 0.14, 0.40), (246, 86, 86))
+        # Coral scarf (proud in Z of both torso/plate-armor ±0.20 and head ±0.19)
+        part((0.0, 1.105, 0.0), (0.48, 0.13, 0.42), (246, 86, 86))
 
-        # Head + western mesa wide-brim explorer hat (hat hides when a Helm/Hood/Crown is equipped!)
-        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), (246, 208, 174))
-        self._hat_brim = part((0.0, 1.54, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
-        self._hat_crown = part((0.0, 1.65, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
+        # Head + western mesa wide-brim explorer hat (cleanly seated above scarf; hat hides when Helm/Hood equipped!)
+        part((0.0, 1.345, 0.0), (0.38, 0.36, 0.38), (246, 208, 174))
+        self._hat_brim = part((0.0, 1.565, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
+        self._hat_crown = part((0.0, 1.675, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
 
         # Soft ground-projected contact shadow directly beneath feet (helps judge jumps!)
         self.contact_shadow = Entity(
@@ -233,15 +265,35 @@ class ExplorerController:
         if legs_item is None:
             self._leg_l_mesh.color = color.rgb32(52, 60, 86)
             self._leg_r_mesh.color = color.rgb32(52, 60, 86)
+            for sp_ent in self._sit_leg_parts:
+                sp_ent.color = color.rgb32(52, 60, 86)
         else:
             l_rgb, _, l_acc, l_style = _palette(legs_item, "tunic")
             self._leg_l_mesh.color = color.rgb32(*l_rgb)
             self._leg_r_mesh.color = color.rgb32(*l_rgb)
+            for sp_ent in self._sit_leg_parts:
+                sp_ent.color = color.rgb32(*l_rgb)
             if l_style == "plate":
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_l_piv)
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_r_piv)
 
+    def set_emote(self, emote_id: str | None) -> str | None:
+        """Activate or clear a player emote (e.g. `'sit'` for cross-legged campfire sitting)."""
+        self.active_emote = emote_id
+        if emote_id is not None:
+            self.vx = 0.0
+            self.vz = 0.0
+            self.speed_ratio = 0.0
+        self._sync_transforms()
+        return self.active_emote
+
+    def clear_emote(self) -> None:
+        if self.active_emote is not None:
+            self.active_emote = None
+            self._sync_transforms()
+
     def teleport(self, x: float, z: float, facing_deg: float) -> None:
+        self.active_emote = None
         self.x = x
         self.z = z
         gy, in_w = self.world.sample_ground(x, z)
@@ -264,6 +316,9 @@ class ExplorerController:
         speed_multiplier: float = 1.0,
     ) -> None:
         dt = min(dt, 0.05)
+
+        if self.active_emote is not None and (abs(move_fwd) > 1e-3 or abs(move_right) > 1e-3 or jump):
+            self.active_emote = None
 
         # Camera looks along (+sin(yaw), +cos(yaw)) in Ursina (+Z = North)
         rad = math.radians(cam_yaw_deg)
@@ -354,6 +409,24 @@ class ExplorerController:
     def _sync_transforms(self) -> None:
         self.root.position = (self.x, self.y, self.z)
         self.root.rotation_y = self.facing_deg
+
+        if self.active_emote == "sit" and self.grounded:
+            self.body_pivot.y = -0.34
+            self.body_pivot.rotation_x = 5.0
+            self.leg_l_piv.enabled = False
+            self.leg_r_piv.enabled = False
+            self._sit_legs_root.enabled = True
+            self.arm_l_piv.rotation = (-34.0, 20.0, -10.0)
+            self.arm_r_piv.rotation = (-34.0, -20.0, 10.0)
+            self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
+            self.contact_shadow.rotation_y = self.facing_deg
+            self.contact_shadow.scale = (1.02, 0.03, 1.02)
+            return
+
+        self.body_pivot.rotation_x = 0.0
+        self.leg_l_piv.enabled = True
+        self.leg_r_piv.enabled = True
+        self._sit_legs_root.enabled = False
 
         swing = math.sin(self.walk_phase) * 32.0 * self.speed_ratio if self.grounded else 18.0
         bob = abs(math.sin(self.walk_phase)) * 0.06 * self.speed_ratio if self.grounded else 0.0
@@ -477,7 +550,8 @@ class CameraRig:
 
         if self.mode == "first_person":
             camera.fov = 72
-            camera.position = Vec3(self.focus.x, self.focus.y + 1.48, self.focus.z)
+            eye_h = 0.98 if getattr(player, "active_emote", None) == "sit" else 1.48
+            camera.position = Vec3(self.focus.x, self.focus.y + eye_h, self.focus.z)
             # Explicit (pitch, yaw, 0) guarantees zero camera roll and zero inversion!
             camera.rotation = (self.pitch_deg, self.yaw_deg, 0.0)
             player.set_visible(False)

@@ -13,6 +13,7 @@ from world.candle_props import (
     animate_candle_flames,
     spawn_candle_flames,
 )
+from world.statue_props import add_orthodox_statue
 from world.temple_data import (
     TEMPLE_ALTAR_POS,
     TEMPLE_CEIL_Y,
@@ -172,6 +173,19 @@ class TempleScene:
                 cup_rgb=(204, 168, 72),
                 flame_specs_out=self._candle_flame_specs,
                 phase_seed=idx * 2.1,
+            )
+
+        # 4b. Polychrome Orthodox Sanctuary Statues along the North Back Wall behind & flanking the Altar/Lectern
+        for sx, sz, v_name, p_name, syaw in self.data.statues:
+            add_orthodox_statue(
+                lit_b,
+                unlit_b,
+                (sx, 0.02, sz),
+                variant=v_name,
+                palette=p_name,
+                scale=1.02,
+                yaw_deg=syaw,
+                weathered=False,
             )
 
         # 5. Hanging Sanctuary Chandeliers

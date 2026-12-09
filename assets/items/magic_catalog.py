@@ -764,6 +764,33 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
         (226, 220, 206), (52, 42, 74), (214, 122, 255),
         (StatRollSpec("Spell Focus", 12, 24, "+{v}%", 8), StatRollSpec("Shadow Ward", 2, 5, "+{v}", 14)),
     ),
+    MagicStaffSpec(
+        "conjurer_ash_stave", "Conjurer's Ash Stave", ItemRarity.MAGIC, 210, (6, 12),
+        (
+            SpellPoolEntry("apprentice_summon_skeleton", 10.0, 0),
+            SpellPoolEntry("apprentice_summon_zombie", 9.0, 0),
+            SpellPoolEntry("adept_summon_werebear", 5.5, 40),
+            SpellPoolEntry("adept_summon_gargoyle", 5.0, 45),
+        ),
+        60.0,
+        "Bone-ferruled ashwood stave inscribed with binding sigils to call skeletal, shambling, or feral allies into the fray.",
+        (98, 86, 74), (168, 214, 152), (146, 236, 178),
+        (StatRollSpec("Spell Focus", 5, 12, "+{v}%", 6),),
+    ),
+    MagicStaffSpec(
+        "sceptre_of_the_pact", "Sceptre of the Pact", ItemRarity.RENOWNED, 440, (6, 10),
+        (
+            SpellPoolEntry("adept_summon_werebear", 6.0, 0),
+            SpellPoolEntry("adept_summon_gargoyle", 6.0, 0),
+            SpellPoolEntry("archmage_summon_fiend", 4.5, 85),
+            SpellPoolEntry("archmage_summon_stone_golem", 4.5, 95),
+            SpellPoolEntry("wizard_summon_undead_cleric", 3.0, 140),
+        ),
+        75.0,
+        "Obsidian-and-gold summoning sceptre sealed with high pacts. Calls forth mighty guardians — though summoned Fiends may turn on their master.",
+        (56, 44, 72), (242, 198, 72), (246, 134, 68),
+        (StatRollSpec("Spell Focus", 10, 20, "+{v}%", 8), StatRollSpec("Max HP", 3, 6, "+{v}", 12)),
+    ),
 )
 
 

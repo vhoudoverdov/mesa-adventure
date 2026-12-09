@@ -33,6 +33,16 @@ class TempleWorldData:
             (-4.2, 2.0, 2.0, 0.42),
             (4.2, 2.0, 2.0, 0.42),
         )
+        # Back-wall Orthodox sanctuary statues flanking the altar & stained-glass window:
+        # (x, z, variant, palette, yaw_deg)
+        self.statues: tuple[tuple[float, float, str, str, float], ...] = (
+            (-6.8, 10.65, "monk_scroll", "emerald", 162.0),
+            (-4.8, 10.85, "hierarch_blessing", "crimson", 172.0),
+            (-2.8, 10.95, "seraph_orans", "sapphire", 178.0),
+            (2.8, 10.95, "seraph_orans", "ochre", 182.0),
+            (4.8, 10.85, "martyr_cross", "sapphire", 188.0),
+            (6.8, 10.65, "censer_deacon", "crimson", 198.0),
+        )
         # Solid AABBs: (min_x, max_x, min_z, max_z)
         self._aabbs: list[tuple[float, float, float, float]] = [
             # Marble sanctuary altar dais
@@ -40,6 +50,8 @@ class TempleWorldData:
         ]
         for px, pz, hw, hd in self.pews:
             self._aabbs.append((px - hw, px + hw, pz - hd, pz + hd))
+        for sx, sz, *_ in self.statues:
+            self._aabbs.append((sx - 0.40, sx + 0.40, sz - 0.40, sz + 0.40))
 
     def sample_ground(self, x: float, z: float, current_y: float | None = None) -> tuple[float, bool]:
         return 0.0, False
