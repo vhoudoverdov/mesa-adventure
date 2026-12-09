@@ -7,6 +7,12 @@ from ursina import Entity, camera, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
+from world.candle_props import (
+    FlameSpec,
+    add_votive_candle_cluster,
+    animate_candle_flames,
+    spawn_candle_flames,
+)
 from world.temple_data import (
     TEMPLE_ALTAR_POS,
     TEMPLE_CEIL_Y,
@@ -31,12 +37,14 @@ class TempleScene:
         self.data = data
         self.root = Entity(enabled=False)
         self.ui_root = Entity(parent=camera.ui, enabled=False)
+        self._candle_flame_specs: list[FlameSpec] = []
 
         lit_b = Entity(parent=self.root)
         unlit_b = Entity(parent=self.root)
         self._build_architecture(lit_b, unlit_b)
         _batch_bucket(lit_b, emissive=False)
         _batch_bucket(unlit_b, emissive=True)
+        self._candle_flames = spawn_candle_flames(self.root, self._candle_flame_specs)
         self._build_stained_glass_sun_pools()
         self._npc_visuals: list[TownsfolkVisual] = [
             TownsfolkVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
@@ -144,10 +152,27 @@ class TempleScene:
         self._box(lit_b, (ax, 0.72, az - 0.60), (1.40, 0.86, 0.06), sanctuary_blue)
         self._box(lit_b, (ax, 0.78, az - 0.64), (0.14, 0.52, 0.04), gold)
         self._box(lit_b, (ax, 0.84, az - 0.64), (0.38, 0.14, 0.04), gold)
-        # Flanking altar candles
-        for cx_c in (-1.20, -0.82, 0.82, 1.20):
-            self._box(lit_b, (ax + cx_c, 1.44, az), (0.10, 0.32, 0.10), sanctuary_white)
-            self._box(unlit_b, (ax + cx_c, 1.66, az), (0.11, 0.16, 0.11), candle_glow, emissive=True)
+        # Flanking altar votive candle clusters (varied 2-to-4 melty tapers on golden dishes)
+        for idx, (cx_c, var_name, yaw_c) in enumerate(
+            (
+                (-1.28, "duo_tall", 18.0),
+                (-0.84, "quartet_altar", -12.0),
+                (0.84, "quartet_altar", 142.0),
+                (1.28, "duo_tall", -24.0),
+            )
+        ):
+            add_votive_candle_cluster(
+                lit_b,
+                unlit_b,
+                (ax + cx_c, 1.28, az),
+                variant=var_name,
+                scale=1.08,
+                yaw_deg=yaw_c,
+                dish_rgb=(176, 144, 62),
+                cup_rgb=(204, 168, 72),
+                flame_specs_out=self._candle_flame_specs,
+                phase_seed=idx * 2.1,
+            )
 
         # 5. Hanging Sanctuary Chandeliers
         for chz in (-6.0, 0.0, 6.0):
@@ -275,6 +300,7 @@ class TempleScene:
         is_day = 5.0 <= h < 18.0
         self._sun_pools_root.enabled = is_day
 
+        animate_candle_flames(self._candle_flames, time_s)
         for nv in self._npc_visuals:
             nv.update(time_s, show_ui=show_ui)
 

@@ -22,6 +22,7 @@ DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {
     "smugglers_grotto": "Coral Cove",
     "astral_realm": "Mushroom Hollow",
     "forsaken_chapel": "Dark Forest",
+    "desecrated_fane": "Sunken Undercroft",
 }
 
 
@@ -220,6 +221,8 @@ def resolve_contextual_interaction(
     if zone == "bell_shrine" and bell_shrine_data is not None:
         if bell_shrine_data.is_near_exit(px, pz):
             return ContextualInteraction("bell_shrine_exit", "[F] Exit to Lantern Fen", (255, 224, 134), (48, 32, 18))
+        if bell_shrine_data.is_near_fane_entrance(px, pz):
+            return ContextualInteraction("enter_dungeon", "[F] Enter Desecrated Fane", (196, 152, 255), (28, 18, 46), target="desecrated_fane")
         if bell_shrine_data.is_near_bell_rope(px, pz):
             if getattr(bell_shrine_data, "level", "upper") == "lower":
                 return ContextualInteraction(

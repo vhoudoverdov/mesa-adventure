@@ -12,6 +12,8 @@ BELL_SHRINE_ELEVATOR_DURATION: float = 20.0
 BELL_SHRINE_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -7.2, 0.0)
 BELL_SHRINE_EXIT_POS: tuple[float, float] = (0.0, -8.8)
 BELL_SHRINE_ROPE_POS: tuple[float, float] = (0.0, 0.0)
+BELL_SHRINE_FANE_PORTAL_POS: tuple[float, float] = (0.0, 8.0)
+BELL_SHRINE_FANE_RETURN_SPAWN: tuple[float, float, float] = (0.0, 5.8, 180.0)
 
 
 class BellShrineWorldData:
@@ -162,6 +164,13 @@ class BellShrineWorldData:
             return False
         dx = px - self.rope_pos[0]
         dz = pz - self.rope_pos[1]
+        return (dx * dx + dz * dz) <= (radius * radius)
+
+    def is_near_fane_entrance(self, px: float, pz: float, radius: float = 2.65) -> bool:
+        if self.level != "lower" or self.is_riding_elevator:
+            return False
+        dx = px - BELL_SHRINE_FANE_PORTAL_POS[0]
+        dz = pz - BELL_SHRINE_FANE_PORTAL_POS[1]
         return (dx * dx + dz * dz) <= (radius * radius)
 
     def camera_bounds_for_pos(self, px: float, py: float, pz: float) -> tuple[float, float, float, float, float]:

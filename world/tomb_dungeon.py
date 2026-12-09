@@ -94,6 +94,59 @@ _CHAPEL_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[
     ((120, 126, 142), (174, 180, 194), (206, 210, 222)),  # cold slate-white cloister
 )
 
+# Desecrated Fane palettes: dark waterlogged belfry granite, moldering swamp-slate & uncanny obsidian gloom
+_FANE_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((28, 34, 34),  (44, 52, 50),  (64, 72, 68)),   # waterlogged belfry granite
+    ((26, 30, 38),  (42, 46, 56),  (62, 66, 78)),   # astral-touched crypt slate
+    ((32, 36, 30),  (48, 54, 44),  (68, 74, 60)),   # moldering marsh monument stone
+    ((24, 32, 34),  (38, 48, 50),  (58, 68, 70)),   # drowned cloister basalt
+)
+
+_FANE_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Drowned Narthex",),
+    "sun_sanctum": ("Sanctum of the Drowned Star",),
+    "pillared_hall": (
+        "Cloister of Inverted Bells",
+        "Flooded Nave of Stone",
+        "Gallery of Silent Chimes",
+        "Belfry of the False Star",
+        "Mire-Choked Colonnade",
+        "Aisle of Weeping Chains",
+    ),
+    "sunken_mosaic": (
+        "Sunken Handbell Rotunda",
+        "Resonance Crossing",
+        "Flooded Choir Floor",
+        "Drowned Sigil Court",
+        "Stagnant Bell-Ring Crossing",
+        "Astral-Rift Rotunda",
+    ),
+    "obelisk_chamber": (
+        "Monolith Belfry Base",
+        "Cracked Spire Crossing",
+        "Obsidian Chime Chamber",
+        "Tower of the Fallen Shard",
+        "Hushed Belfry Vault",
+        "Drowned Resonance Spire",
+    ),
+    "catacomb_vault": (
+        "Bell-Keepers' Reliquary",
+        "Submerged Vestry",
+        "Root-Bound Chime Crypt",
+        "Altar of Rusted Iron",
+        "Sunken Censer Vault",
+        "Desecrated Cloister Niche",
+    ),
+    "oasis_grotto": (
+        "Stagnant Resonance Basin",
+        "Black-Water Cistern",
+        "Flooded Bell-Pit",
+        "Mire-Choked Baptistery",
+        "Drowned Reflection Pool",
+        "Abyssal Swamp Well",
+    ),
+}
+
 _CHAPEL_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     "entry_vestibule": ("Forsaken Narthex",),
     "sun_sanctum": ("Desecrated High Altar",),
@@ -560,6 +613,8 @@ class TombDungeon:
             return "Astral Realm"
         if self.theme == "forsaken_chapel":
             return "Forsaken Chapel"
+        if self.theme == "desecrated_fane":
+            return "Desecrated Fane"
         return "Sunken Sun Tomb"
 
     def obtain_compass(self) -> bool:
@@ -748,6 +803,10 @@ class TombDungeon:
                 title_table = _CHAPEL_TITLE_PARTS
                 palette_table = _CHAPEL_PALETTES
                 cy = max(cy, 7.6)
+            elif theme == "desecrated_fane":
+                title_table = _FANE_TITLE_PARTS
+                palette_table = _FANE_PALETTES
+                cy = max(cy, 9.2)
             else:
                 title_table = _TITLE_PARTS
                 palette_table = _TOMB_PALETTES
@@ -1046,6 +1105,9 @@ class TombDungeon:
                                         seed=seed + rid * 71 + mi * 13,
                                     )
                                 )
+                elif theme == "desecrated_fane":
+                    # Desecrated Fane: eerie, abandoned drowned belfry (monsters intentionally omitted for now)
+                    pass
                 else:
                     is_sunken = theme != "echoing_caverns"
                     if archetype == "sun_sanctum":

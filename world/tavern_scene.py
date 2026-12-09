@@ -17,6 +17,13 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.monsters.visuals import SaraVisual
 from world.atmosphere import sample_sky_state
+from world.bottle_props import add_bottle
+from world.candle_props import (
+    FlameSpec,
+    add_votive_candle_cluster,
+    animate_candle_flames,
+    spawn_candle_flames,
+)
 from world.tavern_data import (
     CEIL_Y,
     FLOOR1_Y,
@@ -717,7 +724,11 @@ class TavernScene:
 
         self._door_pivots: list[tuple[TavernDoor, Entity]] = []
         self._window_visuals: list[TavernWindowVisual] = []
-        self._hearth_flames: list[tuple[Entity, float]] = []
+        self._hearth_flames: list[tuple[Entity, float, float, float, float]] = []
+        self._hearth_embers: list[tuple[Entity, float]] = []
+        self._hearth_sparks: list[tuple[Entity, float, float, float, float]] = []
+        self._hearth_glow: Entity | None = None
+        self._candle_flame_specs: list[FlameSpec] = []
         self._npc_visuals: list[TavernNPCVisual] = []
         self._synced_occupancy_version: int = -1
 
@@ -726,6 +737,7 @@ class TavernScene:
         self._build_architecture(lit_b, unlit_b)
         _batch_bucket(lit_b, emissive=False)
         _batch_bucket(unlit_b, emissive=True)
+        self._candle_flames = spawn_candle_flames(self.root, self._candle_flame_specs)
 
         self._build_dynamic_doors()
         self._build_dynamic_windows()
@@ -845,33 +857,111 @@ class TavernScene:
         for sz in (-3.2, -1.6, 0.0, 1.6, 3.2):
             self._box(lit_b, (6.25, 0.36, sz), (0.14, 0.72, 0.14), timber_dark)
             self._box(lit_b, (6.25, 0.74, sz), (0.48, 0.10, 0.48), timber_warm)
-        # Mugs/tankards on bar top
+        # Mugs/tankards & poured house bottles on bar top
         for mz in (-2.8, -0.9, 1.2, 2.7):
             self._box(lit_b, (7.18, 1.32, mz), (0.16, 0.22, 0.16), (178, 146, 86))
-        # Back-bar shelves, ale kegs & glowing bottles along East wall (x = 11.3)
-        self._box(lit_b, (11.35, 1.45, 0.0), (0.95, 2.9, 7.6), timber_dark)
+        add_bottle(lit_b, unlit_b, (7.38, 1.21, -1.85), style="tall_wine", liquid_rgb=(44, 112, 58), scale=0.95, yaw_deg=78.0, label=True)
+        add_bottle(lit_b, unlit_b, (7.42, 1.21, 0.35), style="squat_jug", liquid_rgb=(176, 102, 38), scale=0.92, yaw_deg=104.0, label=True)
+        # Back-bar cabinet behind Bramwell along East wall (x = 11.4): ale kegs below + 3-tier tavern spirits display!
+        self._box(lit_b, (11.58, 1.62, 0.0), (0.48, 3.24, 7.6), timber_dark)
+        self._box(lit_b, (11.20, 0.62, 0.0), (0.96, 1.24, 7.6), timber_dark)  # lower keg counter base
+        self._box(lit_b, (11.18, 1.26, 0.0), (1.02, 0.08, 7.68), timber_mid)  # counter ledge above kegs
         for kz in (-2.4, -0.8, 0.8, 2.4):
-            self._box(lit_b, (11.15, 0.62, kz), (0.68, 0.86, 0.68), timber_warm)
-            self._box(lit_b, (11.15, 0.44, kz), (0.72, 0.07, 0.72), iron_col)
-            self._box(lit_b, (11.15, 0.82, kz), (0.72, 0.07, 0.72), iron_col)
-            # Bottles on upper shelf
-            self._box(lit_b, (11.12, 1.78, kz - 0.22), (0.16, 0.34, 0.16), (72, 148, 92))
-            self._box(lit_b, (11.12, 1.76, kz + 0.20), (0.16, 0.30, 0.16), (192, 124, 54))
-        self._box(unlit_b, (10.95, 2.65, -2.0), (0.18, 0.24, 0.18), candle_glow, emissive=True)
-        self._box(unlit_b, (10.95, 2.65, 2.0), (0.18, 0.24, 0.18), candle_glow, emissive=True)
+            self._box(lit_b, (11.02, 0.62, kz), (0.68, 0.86, 0.68), timber_warm)
+            self._box(lit_b, (11.02, 0.44, kz), (0.72, 0.07, 0.72), iron_col)
+            self._box(lit_b, (11.02, 0.82, kz), (0.72, 0.07, 0.72), iron_col)
+            self._box(lit_b, (10.64, 0.56, kz), (0.14, 0.08, 0.08), (212, 174, 68))  # brass keg tap
+        # Three tiered dark-oak spirit shelves with brass guard rails & 24 assorted tavern beverages
+        bar_brass = (196, 158, 66)
+        for sy_bar in (1.30, 1.96, 2.62):
+            self._box(lit_b, (11.18, sy_bar - 0.03, 0.0), (0.52, 0.06, 7.2), timber_mid)
+            self._box(lit_b, (10.94, sy_bar + 0.07, 0.0), (0.03, 0.03, 7.1), bar_brass)
+        # Shelf 1 (y = 1.30): house wines, ale flagons & spiced rum jugs ready for pouring
+        shelf1_drinks = (
+            (-3.10, "tall_wine", (38, 104, 54), (168, 126, 78), 1.02, False, True),
+            (-2.62, "tall_wine", (118, 28, 38), (168, 126, 78), 0.98, False, True),
+            (-2.05, "tall_flagon", (152, 108, 64), (174, 178, 186), 1.00, False, False),
+            (-1.35, "squat_jug", (166, 94, 36), (168, 126, 78), 1.04, False, True),
+            (-0.62, "tall_wine", (44, 118, 62), (174, 42, 42), 1.00, False, True),
+            (0.02, "crystal_decanter", (204, 124, 34), (226, 236, 246), 1.06, False, True),
+            (0.68, "tall_wine", (124, 32, 42), (168, 126, 78), 1.02, False, True),
+            (1.38, "squat_jug", (142, 78, 34), (164, 122, 74), 1.00, False, True),
+            (2.08, "tall_flagon", (134, 96, 62), (174, 178, 186), 1.02, False, False),
+            (2.72, "tall_wine", (48, 112, 58), (168, 126, 78), 0.98, False, True),
+            (3.16, "tall_wine", (112, 26, 36), (176, 44, 44), 1.04, False, True),
+        )
+        # Shelf 2 (y = 1.96): aged whiskey decanters, broad cider flasks, herbal liqueurs & vintage bottles
+        shelf2_drinks = (
+            (-2.95, "broad_flask", (184, 116, 38), (206, 166, 74), 1.00, False, True),
+            (-2.22, "crystal_decanter", (196, 110, 28), (226, 236, 246), 1.02, False, True),
+            (-1.48, "gourd_pot", (52, 148, 76), (168, 126, 78), 0.98, False, False),
+            (-0.76, "tall_wine", (132, 34, 46), (206, 166, 74), 1.04, False, True),
+            (-0.08, "squat_jug", (192, 134, 42), (168, 126, 78), 1.02, False, True),
+            (0.62, "crystal_decanter", (174, 42, 46), (226, 236, 246), 1.04, False, True),
+            (1.36, "broad_flask", (156, 98, 40), (206, 166, 74), 0.98, False, True),
+            (2.12, "gourd_pot", (212, 154, 44), (168, 126, 78), 1.00, False, False),
+            (2.88, "tall_wine", (42, 108, 60), (168, 126, 78), 1.00, False, True),
+        )
+        # Shelf 3 (y = 2.62): top-shelf reserves, spiced bitters jars & rare honey-mead draughts
+        shelf3_drinks = (
+            (-2.60, "apothecary_jar", (178, 112, 42), (154, 114, 72), 1.00, False, True),
+            (-1.60, "teardrop_draught", (232, 174, 48), (214, 174, 72), 1.02, True, False),
+            (-0.55, "crystal_decanter", (216, 136, 36), (226, 236, 246), 1.08, False, True),
+            (0.55, "round_elixir", (188, 38, 48), (206, 166, 74), 1.04, True, False),
+            (1.60, "teardrop_draught", (64, 168, 138), (214, 174, 72), 1.00, True, False),
+            (2.60, "apothecary_jar", (148, 78, 46), (154, 114, 72), 1.00, False, True),
+        )
+        for sh_y, row in ((1.30, shelf1_drinks), (1.96, shelf2_drinks), (2.62, shelf3_drinks)):
+            for bz_i, b_st, b_rgb, st_rgb, b_sc, b_glow, b_lbl in row:
+                add_bottle(
+                    lit_b,
+                    unlit_b,
+                    (11.14, sh_y, bz_i),
+                    style=b_st,
+                    liquid_rgb=b_rgb,
+                    stopper_rgb=st_rgb,
+                    scale=b_sc,
+                    yaw_deg=90.0 + (bz_i * 7.0) % 18.0 - 9.0,
+                    glowing=b_glow,
+                    label=b_lbl,
+                )
+        self._box(unlit_b, (10.95, 3.05, -2.1), (0.18, 0.22, 0.18), candle_glow, emissive=True)
+        self._box(unlit_b, (10.95, 3.05, 2.1), (0.18, 0.22, 0.18), candle_glow, emissive=True)
 
         # Roaring Stone Hearth / Fireplace (North wall center, z = +8.8)
         self._box(lit_b, (0.0, 2.1, 8.95), (4.8, 4.2, 1.1), stone_mid)
         self._box(lit_b, (0.0, 0.95, 8.46), (2.5, 1.85, 0.20), (26, 20, 18))  # dark firebox recess
         self._box(lit_b, (0.0, 2.05, 8.22), (5.1, 0.24, 1.55), timber_dark)   # heavy oak mantle
         self._box(lit_b, (0.0, 0.16, 8.05), (5.2, 0.32, 1.65), stone_dark)    # stone hearth apron
-        # Firewood logs inside firebox (proud of backing so flames roar clearly)
-        self._box(lit_b, (-0.38, 0.34, 8.18), (0.95, 0.22, 0.24), timber_dark, rot=(0, 18, 0))
-        self._box(lit_b, (0.38, 0.34, 8.18), (0.95, 0.22, 0.24), timber_mid, rot=(0, -22, 0))
-        # Mantle candles
-        for cx_m in (-1.6, 1.6):
-            self._box(lit_b, (cx_m, 2.30, 8.05), (0.12, 0.26, 0.12), (242, 232, 206))
-            self._box(unlit_b, (cx_m, 2.48, 8.05), (0.10, 0.14, 0.10), candle_glow, emissive=True)
+        # Wrought-iron fireplace grate/andirons, ash bed & crisscrossed charred firewood logs
+        self._box(lit_b, (0.0, 0.33, 8.16), (1.76, 0.05, 0.62), (38, 34, 32))  # ash bed
+        for ax_i in (-0.64, 0.64):
+            self._box(lit_b, (ax_i, 0.42, 8.14), (0.08, 0.16, 0.58), iron_col)
+            self._box(lit_b, (ax_i, 0.56, 7.86), (0.10, 0.30, 0.10), iron_col)
+        # Glowing coal base tucked beneath the logs
+        self._box(unlit_b, (0.0, 0.37, 8.15), (1.18, 0.08, 0.44), (176, 42, 14), emissive=True)
+        # Stacked, crisscrossed split firewood logs with charred glowing undersides
+        charred = (36, 24, 20)
+        self._box(lit_b, (-0.36, 0.44, 8.20), (1.02, 0.20, 0.22), charred, rot=(0, 18, 4))
+        self._box(lit_b, (0.38, 0.44, 8.18), (0.98, 0.19, 0.21), timber_dark, rot=(0, -22, -5))
+        self._box(lit_b, (0.02, 0.54, 8.22), (1.12, 0.18, 0.20), charred, rot=(6, -6, 12))
+        self._box(lit_b, (-0.18, 0.60, 8.12), (0.86, 0.16, 0.18), timber_mid, rot=(-8, 34, -18))
+        self._box(lit_b, (0.24, 0.58, 8.10), (0.78, 0.15, 0.17), charred, rot=(10, -32, 20))
+        # Subtle glowing ember cracks along the charred log undersides
+        self._box(unlit_b, (-0.14, 0.47, 8.11), (0.48, 0.045, 0.18), (236, 86, 20), rot=(0, 14, 0), emissive=True)
+        self._box(unlit_b, (0.22, 0.49, 8.12), (0.42, 0.045, 0.16), (244, 108, 26), rot=(0, -18, 0), emissive=True)
+        # Mantle votive candle clusters
+        for m_idx, cx_m in enumerate((-1.6, 1.6)):
+            add_votive_candle_cluster(
+                lit_b,
+                unlit_b,
+                (cx_m, 2.17, 8.05),
+                variant="trio_huddle" if m_idx == 0 else "duo_lean",
+                scale=0.95,
+                yaw_deg=18.0 if m_idx == 0 else -32.0,
+                flame_specs_out=self._candle_flame_specs,
+                phase_seed=m_idx * 2.7,
+            )
 
         # Physical Wooden Tavern Notice Board mounted on North wall just East of hearth (x = 4.6, z = 9.36)
         nb_x, nb_y, nb_z = 4.6, 1.85, hz - 0.10
@@ -883,7 +973,7 @@ class TavernScene:
             self._box(lit_b, (nb_x + fx_off, nb_y + fy_off + 0.24, nb_z - 0.11), (0.09, 0.09, 0.04), (198, 48, 44))
         self._box(unlit_b, (nb_x, nb_y + 0.80, nb_z - 0.14), (0.28, 0.14, 0.14), candle_glow, emissive=True)
 
-        # Communal Dining Tables & Benches
+        # Communal Dining Tables & Benches (lit warmly by the roaring hearth — no table candles)
         for tx, tz, hw, hd in self.data.tables:
             # Tabletop + 4 legs
             self._box(lit_b, (tx, 0.84, tz), (hw * 2.0, 0.12, hd * 2.0), timber_warm)
@@ -899,14 +989,10 @@ class TavernScene:
             if abs(tx - (-3.6)) < 0.2 and abs(tz - 1.8) < 0.2:
                 self._box(lit_b, (tx - 1.08, 0.99, tz - 0.50), (0.16, 0.20, 0.16), (176, 148, 92))
                 self._box(lit_b, (tx + 1.08, 0.99, tz + 0.46), (0.16, 0.20, 0.16), (168, 172, 180))
-                self._box(lit_b, (tx + 1.08, 1.02, tz - 0.52), (0.10, 0.22, 0.10), (242, 232, 206))
-                self._box(unlit_b, (tx + 1.08, 1.18, tz - 0.52), (0.11, 0.14, 0.11), candle_glow, emissive=True)
             else:
                 self._box(lit_b, (tx - 0.55, 0.99, tz + 0.18), (0.16, 0.20, 0.16), (176, 148, 92))
                 self._box(lit_b, (tx + 0.62, 0.99, tz - 0.22), (0.16, 0.20, 0.16), (168, 172, 180))
                 self._box(lit_b, (tx + 0.08, 0.93, tz + 0.05), (0.44, 0.06, 0.34), (214, 178, 112))
-                self._box(lit_b, (tx - 0.05, 1.02, tz - 0.05), (0.10, 0.22, 0.10), (242, 232, 206))
-                self._box(unlit_b, (tx - 0.05, 1.18, tz - 0.05), (0.11, 0.14, 0.11), candle_glow, emissive=True)
 
         # Hanging Wrought-Iron Chandeliers on Ground Floor ceiling
         for chx, chz in ((-1.8, -1.8), (2.0, 0.4), (-1.5, 4.2)):
@@ -1026,12 +1112,20 @@ class TavernScene:
             clasp_z = cz_c - 0.38 if rm.door_facing == "S" else cz_c + 0.38
             self._box(lit_b, (cx_c, y2 + 0.58, clasp_z), (0.16, 0.18, 0.06), (226, 186, 74))
 
-            # --- Room Furniture: Bedside Nightstand + Candle ---
+            # --- Room Furniture: Bedside Nightstand + Votive Candle Cluster ---
             nx_t, nz_t = rm.nightstand_pos
             self._box(lit_b, (nx_t, y2 + 0.34, nz_t), (0.66, 0.68, 0.66), timber_mid)
             self._box(lit_b, (nx_t, y2 + 0.70, nz_t), (0.72, 0.08, 0.72), timber_dark)
-            self._box(lit_b, (nx_t, y2 + 0.84, nz_t), (0.10, 0.22, 0.10), (242, 232, 206))
-            self._box(unlit_b, (nx_t, y2 + 1.00, nz_t), (0.11, 0.14, 0.11), candle_glow, emissive=True)
+            add_votive_candle_cluster(
+                lit_b,
+                unlit_b,
+                (nx_t, y2 + 0.74, nz_t),
+                variant="duo_lean" if rm.room_number % 2 == 0 else "trio_stub",
+                scale=0.86,
+                yaw_deg=rm.room_number * 41.0,
+                flame_specs_out=self._candle_flame_specs,
+                phase_seed=14.0 + rm.room_number * 1.7,
+            )
 
             # --- Room Rug (Exterior Window + Adjustable Curtains built dynamically in _build_dynamic_windows) ---
             rcx = (rm.min_x + rm.max_x) * 0.5
@@ -1491,24 +1585,90 @@ class TavernScene:
             self._window_visuals.append(TavernWindowVisual(win, self.root))
 
     def _build_hearth_fire(self) -> None:
-        """Animated flickering flames inside the ground-floor North stone hearth."""
-        flame_specs = (
-            (0.0, 0.68, 8.16, 0.78, 1.05, 0.42, (255, 132, 34), 0.0),
-            (-0.46, 0.56, 8.18, 0.48, 0.78, 0.34, (255, 168, 48), 1.4),
-            (0.46, 0.54, 8.18, 0.46, 0.74, 0.34, (255, 152, 42), 2.7),
-            (0.0, 0.60, 8.06, 0.42, 0.68, 0.28, (255, 224, 96), 4.1),
-        )
-        for fx, fy, fz, sx, sy, sz, rgb, phase in flame_specs:
-            ent = Entity(
+        """Layered, organic burning log fire inside the ground-floor North stone hearth:
+        pulsing ember bed, 9 tapered licking flame tongues anchored in the logs, rising sparks,
+        and a soft warm hearth-glow wash."""
+        # 1. Pulsing glowing ember chunks nestled between the logs
+        for ex, ey, ez, esx, esz, eph in (
+            (-0.34, 0.42, 8.13, 0.34, 0.22, 0.0),
+            (0.02, 0.44, 8.15, 0.42, 0.26, 1.9),
+            (0.36, 0.42, 8.12, 0.32, 0.22, 3.6),
+        ):
+            emb = Entity(
                 parent=self.root,
                 model="cube",
-                position=(fx, fy, fz),
-                scale=(sx, sy, sz),
-                color=color.rgb32(*rgb),
+                position=(ex, ey, ez),
+                scale=(esx, 0.11, esz),
+                color=color.rgb32(232, 74, 18),
                 shader=unlit_shader,
                 unlit=True,
             )
-            self._hearth_flames.append((ent, phase))
+            self._hearth_embers.append((emb, eph))
+
+        # 2. 9 tapered flame tongues rooted at gaps between the logs (base pivot so they stretch UP)
+        # (x, base_y, z, width, height, depth, rgb, alpha, phase, speed)
+        tongue_specs = (
+            # Outer deep-orange flames licking around the back & flanks
+            (-0.48, 0.48, 8.20, 0.26, 0.62, 0.20, (242, 92, 20), 192, 0.4, 1.05),
+            (-0.22, 0.52, 8.22, 0.30, 0.86, 0.22, (246, 108, 24), 196, 1.7, 0.95),
+            (0.04, 0.54, 8.23, 0.34, 0.98, 0.24, (244, 102, 22), 196, 0.0, 1.00),
+            (0.30, 0.52, 8.21, 0.28, 0.80, 0.22, (248, 112, 26), 192, 2.9, 1.08),
+            (0.50, 0.47, 8.19, 0.24, 0.56, 0.18, (238, 88, 20), 186, 4.1, 1.12),
+            # Mid bright amber-gold tongues rising from the heart of the logs
+            (-0.28, 0.50, 8.12, 0.22, 0.64, 0.18, (255, 166, 38), 218, 2.2, 1.18),
+            (0.00, 0.52, 8.13, 0.26, 0.78, 0.20, (255, 178, 44), 224, 3.4, 1.10),
+            (0.26, 0.50, 8.11, 0.21, 0.60, 0.18, (255, 162, 36), 216, 5.0, 1.22),
+            # Hot luminous yellow-white inner core tongue
+            (0.00, 0.49, 8.07, 0.18, 0.50, 0.14, (255, 238, 148), 245, 1.1, 1.28),
+        )
+        for fx, by, fz, w, h, d, rgb, alp, phase, spd in tongue_specs:
+            piv = Entity(parent=self.root, position=(fx, by, fz))
+            col = color.rgba32(rgb[0], rgb[1], rgb[2], alp)
+            # Lower fuller belly of the flame tongue
+            Entity(
+                parent=piv,
+                model="cube",
+                position=(0.0, h * 0.32, 0.0),
+                scale=(w, h * 0.64, d),
+                color=col,
+                shader=unlit_shader,
+                unlit=True,
+            )
+            # Tapered upper licking tip
+            Entity(
+                parent=piv,
+                model="cube",
+                position=(0.0, h * 0.78, 0.0),
+                scale=(w * 0.54, h * 0.44, d * 0.54),
+                color=col,
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._hearth_flames.append((piv, w, h, phase, spd))
+
+        # 3. 6 lightweight rising sparks drifting lazily up into the stone flue
+        for s_i in range(6):
+            sp = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.60, 8.10),
+                scale=(0.036, 0.036, 0.036),
+                color=color.rgb32(255, 206, 76),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self._hearth_sparks.append((sp, (s_i - 2.5) * 0.18, 8.10 + (s_i % 2) * 0.08, s_i * 0.17, 0.34 + (s_i % 3) * 0.09))
+
+        # 4. Soft warm hearthlight glow haze radiating just out of the firebox
+        self._hearth_glow = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.92, 7.82),
+            scale=(2.35, 1.55, 0.95),
+            color=color.rgba32(255, 148, 44, 24),
+            shader=unlit_shader,
+            unlit=True,
+        )
 
     def set_active(self, active: bool) -> None:
         self.root.enabled = active
@@ -1541,11 +1701,36 @@ class TavernScene:
         )
         ambient_light.color = color.rgba32(128, 104, 84, 255)
 
-        # Animate flickering hearth flames
-        for ent, phase in self._hearth_flames:
-            wobble = 1.0 + 0.16 * math.sin(time_s * 8.5 + phase) + 0.08 * math.cos(time_s * 14.3 + phase)
-            ent.scale_y = max(0.35, ent.scale_y * 0.0 + (0.96 if phase == 0.0 else (0.62 if phase > 3.5 else 0.72)) * wobble)
-            ent.rotation_y = math.sin(time_s * 4.2 + phase) * 14.0
+        # Animate flickering votive candles, layered hearth flames, pulsing embers & rising sparks
+        animate_candle_flames(self._candle_flames, time_s)
+        for emb, eph in self._hearth_embers:
+            pulse = 0.72 + 0.28 * math.sin(time_s * 3.1 + eph) + 0.12 * math.sin(time_s * 6.7 + eph * 1.4)
+            emb.color = color.rgb32(
+                min(255, int(218 * pulse + 30)),
+                min(255, int(74 * pulse + 16)),
+                min(255, int(18 * pulse + 6)),
+            )
+        for piv, _w, _h, phase, spd in self._hearth_flames:
+            t = time_s * spd
+            f1 = math.sin(t * 7.8 + phase)
+            f2 = math.sin(t * 13.4 + phase * 1.6)
+            f3 = math.cos(t * 4.5 + phase * 0.8)
+            sy = 0.88 + 0.22 * f1 + 0.11 * f2
+            sx = 1.0 - 0.10 * f1 + 0.06 * f3
+            piv.scale = (sx, max(0.55, sy), sx)
+            piv.rotation = (f3 * 7.0, f2 * 16.0, f1 * 9.5 + f3 * 4.5)
+        for sp, bx, bz, off, spd in self._hearth_sparks:
+            u = (time_s * spd + off) % 1.0
+            sp.position = (
+                bx + math.sin(time_s * 3.8 + off * 12.0) * (0.08 + u * 0.18),
+                0.56 + u * 1.18,
+                bz + math.cos(time_s * 3.1 + off * 9.0) * 0.06,
+            )
+            sc = 0.040 * max(0.0, 1.0 - u * u)
+            sp.scale = (sc, sc, sc)
+        if self._hearth_glow is not None:
+            gp = 1.0 + 0.06 * math.sin(time_s * 6.8) + 0.03 * math.sin(time_s * 12.9)
+            self._hearth_glow.scale = (2.35 * gp, 1.55 * gp, 0.95 * gp)
 
         # Smoothly rotate hinged guest-room doors
         for door, hinge in self._door_pivots:

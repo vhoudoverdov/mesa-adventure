@@ -8,6 +8,12 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 
+from world.candle_props import (
+    FlameSpec,
+    add_votive_candle_cluster,
+    animate_candle_flames,
+    spawn_candle_flames,
+)
 from world.library_data import (
     LIBRARY_CEIL_Y,
     LIBRARY_HALF_X,
@@ -32,13 +38,14 @@ class LibraryScene:
         self.data = data
         self.root = Entity(enabled=False)
         self.ui_root = Entity(parent=camera.ui, enabled=False)
-        self._candles: list[tuple[Entity, float]] = []
+        self._candle_flame_specs: list[FlameSpec] = []
 
         lit_b = Entity(parent=self.root)
         unlit_b = Entity(parent=self.root)
         self._build_architecture(lit_b, unlit_b)
         _batch_bucket(lit_b, emissive=False)
         _batch_bucket(unlit_b, emissive=True)
+        self._candle_flames = spawn_candle_flames(self.root, self._candle_flame_specs)
         self._build_north_window()
         self._npc_visuals: list[TownsfolkVisual] = [
             TownsfolkVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
@@ -174,19 +181,27 @@ class LibraryScene:
         self._add_bookshelf(lit_b, -5.6, hz - 0.42, 4.8, "S", seed_idx=19)
         self._add_bookshelf(lit_b, 5.6, hz - 0.42, 4.8, "S", seed_idx=23)
 
-        # 4. Four Cozy Reading Tables with Candles & Stacked Tomes
-        for tx, tz, hw, hd in self.data.tables:
+        # 4. Four Cozy Reading Tables with Melty Votive Candle Clusters & Stacked Tomes
+        for t_idx, (tx, tz, hw, hd) in enumerate(self.data.tables):
             self._box(lit_b, (tx, 0.84, tz), (hw * 2.0, 0.12, hd * 2.0), oak_warm)
             for lx in (-hw + 0.22, hw - 0.22):
                 for lz in (-hd + 0.20, hd - 0.20):
                     self._box(lit_b, (tx + lx, 0.40, tz + lz), (0.14, 0.80, 0.14), oak_dark)
             # Study bench on South side
             self._box(lit_b, (tx, 0.44, tz - hd - 0.38), (hw * 1.65, 0.09, 0.34), oak_mid)
-            # Book stack & glowing reading candle
+            # Book stack & votive reading candle cluster
             self._box(lit_b, (tx - 0.48, 0.96, tz + 0.10), (0.44, 0.12, 0.34), (156, 48, 44))
             self._box(lit_b, (tx - 0.46, 1.07, tz + 0.08), (0.38, 0.10, 0.28), (48, 88, 154))
-            self._box(lit_b, (tx + 0.56, 1.01, tz - 0.12), (0.10, 0.22, 0.10), (242, 234, 212))
-            self._box(unlit_b, (tx + 0.56, 1.17, tz - 0.12), (0.10, 0.14, 0.10), candle_glow, emissive=True)
+            add_votive_candle_cluster(
+                lit_b,
+                unlit_b,
+                (tx + 0.56, 0.90, tz - 0.12),
+                variant=("trio_huddle", "duo_lean", "trio_stub", "quartet_altar")[t_idx % 4],
+                scale=0.92,
+                yaw_deg=t_idx * 47.0,
+                flame_specs_out=self._candle_flame_specs,
+                phase_seed=t_idx * 2.3,
+            )
 
         # 5. Central Carved Oak Chronicle Lectern & Open Book of World History
         lx, lz = LIBRARY_LECTERN_POS
@@ -200,11 +215,21 @@ class LibraryScene:
         self._box(lit_b, (lx - 0.21, 1.19, lz), (0.40, 0.06, 0.54), (244, 234, 206), rot=(16, 0, 0))
         self._box(lit_b, (lx + 0.21, 1.19, lz), (0.40, 0.06, 0.54), (244, 234, 206), rot=(16, 0, 0))
         self._box(lit_b, (lx + 0.02, 1.22, lz - 0.12), (0.05, 0.03, 0.36), (218, 174, 62), rot=(16, 0, 0))
-        # Two brass lectern candles
-        for cx_l in (-0.72, 0.72):
+        # Two brass lectern candle stands with slender votive tapers
+        for l_idx, cx_l in enumerate((-0.72, 0.72)):
             self._box(lit_b, (lx + cx_l, 0.72, lz + 0.18), (0.10, 1.16, 0.10), (192, 152, 62))
-            self._box(lit_b, (lx + cx_l, 1.38, lz + 0.18), (0.09, 0.20, 0.09), (246, 238, 218))
-            self._box(unlit_b, (lx + cx_l, 1.54, lz + 0.18), (0.11, 0.15, 0.11), candle_glow, emissive=True)
+            add_votive_candle_cluster(
+                lit_b,
+                unlit_b,
+                (lx + cx_l, 1.30, lz + 0.18),
+                variant="duo_tall",
+                scale=0.95,
+                yaw_deg=16.0 if l_idx == 0 else -164.0,
+                dish_rgb=(176, 140, 56),
+                cup_rgb=(202, 162, 68),
+                flame_specs_out=self._candle_flame_specs,
+                phase_seed=11.0 + l_idx * 3.1,
+            )
 
         # 6. Four Hanging Wrought-Iron Chandeliers along the vaulted aisle
         for chz in (-10.0, -3.5, 3.0, 9.5):
@@ -264,6 +289,7 @@ class LibraryScene:
             cl.y = cy_c + math.sin(time_s * 0.6 + off) * 0.03
             cl.color = cloud_col
 
+        animate_candle_flames(self._candle_flames, time_s)
         for st, sph in self._win_stars:
             st.enabled = is_night
             if is_night:

@@ -15,6 +15,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.atmosphere import SkyState
+from world.bottle_props import add_bottle
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_exteriors import (
     emit_astral_realm_exterior,
@@ -3458,25 +3459,66 @@ class WorldScene:
         self._box((ax, ay + ah + 0.16, az), (aw + 0.35, 0.18, ad + 0.35), teal)
         self._box((ax, ay + ah + 0.46, az), (aw * 0.62, 0.42, ad * 0.62), (76, 138, 148))
         self._box((ax, ay + ah - 0.16, az + ad * 0.5 + 0.08), (aw + 0.16, 0.40, 0.10), saffron)
-        # Front display table facing north onto the road, lined with emerald/ruby/sapphire/amber glass bottles!
+        # Front display table facing north onto the road, lined with varied stoppered potions, vials & elixirs!
         at_z = az + 1.55
         self._box((ax, ay + 0.84, at_z), (3.6, 0.12, 1.02), wood_table)
         self._box((ax - 1.45, ay + 0.42, at_z), (0.16, 0.84, 0.84), timber)
         self._box((ax + 1.45, ay + 0.42, at_z), (0.16, 0.84, 0.84), timber)
-        bottle_colors = (
-            (46, 152, 74),    # emerald bottle
-            (188, 38, 52),    # ruby bottle
-            (42, 84, 198),    # sapphire bottle
-            (226, 174, 48),   # amber gold bottle
-            (58, 174, 148),   # sea-glass phial
-            (164, 52, 156),   # violet tincture
+        faire_lit = self._static_parent(ax, at_z, emissive=False)
+        faire_unlit = self._static_parent(ax, at_z, emissive=True)
+        # 11 distinct alchemical bottles/vials staggered across the counter (facing north, yaw=180)
+        table_bottles = (
+            (-1.46, 0.18, "round_elixir", (198, 32, 42), (174, 132, 82), 1.05, 168.0, True, False),
+            (-1.18, -0.14, "slender_vial", (44, 178, 92), (186, 146, 86), 1.10, 185.0, True, False),
+            (-0.90, 0.22, "teardrop_draught", (46, 98, 224), (218, 178, 72), 1.02, 174.0, True, False),
+            (-0.58, -0.10, "gourd_pot", (172, 54, 192), (168, 126, 78), 1.00, 192.0, True, False),
+            (-0.26, 0.20, "broad_flask", (232, 168, 46), (206, 166, 74), 0.96, 178.0, False, True),
+            (0.06, -0.16, "round_elixir", (204, 34, 38), (206, 166, 74), 1.12, 180.0, True, False),
+            (0.38, 0.16, "crystal_decanter", (64, 198, 182), (222, 232, 242), 0.98, 165.0, True, False),
+            (0.68, -0.14, "slender_vial", (238, 196, 56), (176, 134, 82), 1.06, 195.0, True, False),
+            (0.94, 0.22, "apothecary_jar", (72, 158, 86), (154, 114, 72), 1.00, 175.0, False, True),
+            (1.22, -0.12, "teardrop_draught", (166, 48, 178), (214, 174, 72), 0.96, 188.0, True, False),
+            (1.48, 0.16, "squat_jug", (184, 96, 38), (164, 122, 74), 0.95, 162.0, False, True),
         )
-        for bi, bcol in enumerate(bottle_colors):
-            bx_o = -1.25 + bi * 0.48
-            self._box((ax + bx_o, ay + 1.04, at_z + (0.14 if bi % 2 == 0 else -0.14)), (0.16, 0.28, 0.16), bcol)
-            self._box((ax + bx_o, ay + 1.22, at_z + (0.14 if bi % 2 == 0 else -0.14)), (0.08, 0.10, 0.08), cream)
-        # Back upright curio shelf + wooden barrel
-        self._box((ax - 1.6, ay + 1.05, az - 1.3), (1.35, 2.05, 0.36), timber)
+        for bx_o, bz_o, b_style, b_rgb, st_rgb, b_sc, b_yaw, b_glow, b_lbl in table_bottles:
+            add_bottle(
+                faire_lit,
+                faire_unlit,
+                (ax + bx_o, ay + 0.90, at_z + bz_o),
+                style=b_style,
+                liquid_rgb=b_rgb,
+                stopper_rgb=st_rgb,
+                scale=b_sc,
+                yaw_deg=b_yaw,
+                glowing=b_glow,
+                label=b_lbl,
+            )
+        # Back 3-tier apothecary curio shelf stocked with reagent jars, tall vials & elixirs + wooden barrel
+        sh_x, sh_z = ax - 1.55, az - 1.25
+        self._box((sh_x, ay + 1.05, sh_z - 0.14), (1.55, 2.10, 0.10), timber_d)
+        self._box((sh_x - 0.74, ay + 1.05, sh_z + 0.04), (0.09, 2.10, 0.44), timber)
+        self._box((sh_x + 0.74, ay + 1.05, sh_z + 0.04), (0.09, 2.10, 0.44), timber)
+        shelf_lit = self._static_parent(sh_x, sh_z, emissive=False)
+        shelf_unlit = self._static_parent(sh_x, sh_z, emissive=True)
+        shelf_stock = (
+            (0.62, (-0.48, "apothecary_jar", (142, 82, 48), False, True), (0.0, "squat_jug", (194, 124, 42), False, True), (0.48, "broad_flask", (54, 138, 84), False, True)),
+            (1.22, (-0.50, "round_elixir", (196, 32, 38), True, False), (-0.16, "slender_vial", (56, 134, 224), True, False), (0.18, "gourd_pot", (226, 172, 48), True, False), (0.50, "tall_wine", (44, 118, 62), False, True)),
+            (1.78, (-0.46, "teardrop_draught", (162, 54, 186), True, False), (0.0, "crystal_decanter", (72, 204, 192), True, False), (0.46, "apothecary_jar", (214, 148, 52), False, True)),
+        )
+        for sh_y, *items in shelf_stock:
+            self._box((sh_x, ay + sh_y - 0.03, sh_z + 0.05), (1.50, 0.06, 0.42), wood_table)
+            for ix, st_name, col_rgb, glw, lbl in items:
+                add_bottle(
+                    shelf_lit,
+                    shelf_unlit,
+                    (sh_x + ix, ay + sh_y, sh_z + 0.06),
+                    style=st_name,
+                    liquid_rgb=col_rgb,
+                    scale=0.88,
+                    yaw_deg=180.0 + ix * 18.0,
+                    glowing=glw,
+                    label=lbl,
+                )
         self._box((ax + 2.25, ay + 0.40, at_z + 0.12), (0.68, 0.64, 0.68), (138, 92, 52), rot_z=90)
         self._box((ax, ay + ah - 0.50, az + ad * 0.5 - 0.25), (0.24, 0.30, 0.24), (255, 214, 112), emissive=True)
 

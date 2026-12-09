@@ -57,7 +57,11 @@ from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
 from world.temple_data import TEMPLE_ENTRY_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
-from world.bell_shrine_data import BELL_SHRINE_ENTRY_SPAWN, BellShrineWorldData
+from world.bell_shrine_data import (
+    BELL_SHRINE_ENTRY_SPAWN,
+    BELL_SHRINE_FANE_RETURN_SPAWN,
+    BellShrineWorldData,
+)
 from world.bell_shrine_scene import BellShrineScene
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
 from world.fortress_scene import FortressScene
@@ -186,6 +190,11 @@ class MesaUrsinaApp:
             num_rooms=25,
             seed=(base_seed + 6000) if base_seed is not None else None,
             theme="forsaken_chapel",
+        )
+        self.fane_dungeon = TombDungeon.generate(
+            num_rooms=25,
+            seed=(base_seed + 7000) if base_seed is not None else None,
+            theme="desecrated_fane",
         )
         self.tomb_dungeon = self.sun_tomb_dungeon
         self.active_dungeon_theme: str = "sun_tomb"
@@ -419,6 +428,8 @@ class MesaUrsinaApp:
             self.enter_tomb(theme="smugglers_grotto")
         elif getattr(args, "keep", False):
             self.enter_tomb(theme="shattered_keep")
+        elif getattr(args, "fane", False):
+            self.enter_tomb(theme="desecrated_fane")
         elif getattr(args, "ossuary", False):
             self.enter_tomb(theme="the_ossuary")
         elif getattr(args, "caverns", False):
@@ -720,7 +731,22 @@ class MesaUrsinaApp:
             self.help_root.enabled = False
         self.inventory_ui.toggle()
 
+    def fast_travel_blocked_reason(self) -> str | None:
+        """Return a lore reason if fast travel is forbidden from the player's current location."""
+        if self.current_zone == "bell_shrine" and (
+            self.bell_shrine_data.level == "lower" or self.bell_shrine_data.is_riding_elevator
+        ):
+            return "Too deep beneath the swamp — the resonance of the Drowned Star blocks fast travel!"
+        if self.current_zone == "tomb" and self.active_dungeon_theme == "desecrated_fane":
+            return "Too deep beneath the swamp — the resonance of the Drowned Star blocks fast travel!"
+        return None
+
     def toggle_fast_travel(self) -> None:
+        if not self.show_fast_travel:
+            reason = self.fast_travel_blocked_reason()
+            if reason is not None:
+                self.set_toast(reason, 3.4)
+                return
         self.show_fast_travel = not self.show_fast_travel
         self.fast_travel_root.enabled = self.show_fast_travel
         if self.show_fast_travel:
@@ -827,6 +853,8 @@ class MesaUrsinaApp:
             target_dungeon = self.astral_dungeon
         elif theme == "forsaken_chapel":
             target_dungeon = self.chapel_dungeon
+        elif theme == "desecrated_fane":
+            target_dungeon = self.fane_dungeon
         else:
             target_dungeon = self.sun_tomb_dungeon
         if self.tomb_dungeon is not target_dungeon:
@@ -849,6 +877,7 @@ class MesaUrsinaApp:
             "smugglers_grotto": "coast_grotto",
             "astral_realm": "hollow_astral",
             "forsaken_chapel": "dark_forest_chapel",
+            "desecrated_fane": "fen_bell_shrine",
         }.get(theme, "sun_tomb")
         if lm_key not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(lm_key)
@@ -879,12 +908,32 @@ class MesaUrsinaApp:
         self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
 
     def exit_tomb(self) -> None:
-        """Return cleanly from the active dungeon back to its exterior overworld entrance."""
+        """Return cleanly from the active dungeon back to its exterior entrance (or Sunken Undercroft for Desecrated Fane)."""
         self.mining.cancel()
         self.combat.clear_projectiles(currency=self.profile.currency)
         self.combat.room_entry_grace_timer = 0.0
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
+
+        if self.active_dungeon_theme == "desecrated_fane":
+            # Return directly into the subterranean Sunken Undercroft beneath the bell tower!
+            self.tomb_scene.set_active(False)
+            self.tomb_minimap.set_visible(False)
+            self.current_zone = "bell_shrine"
+            self.bell_shrine_data.level = "lower"
+            self.bell_shrine_data.elevator_state = "idle"
+            self.zones.set_only_active_scene("bell_shrine")
+            self.bell_shrine_scene.sync_level_visibility()
+            self.atmo.set_outdoor_enabled(False)
+            self.mmo_vis.set_dungeon_layout(False)
+            self.mmo_vis.set_world_visible(False)
+            self.player.world = self.bell_shrine_data
+            rx, rz, rf = BELL_SHRINE_FANE_RETURN_SPAWN
+            self.player.teleport(rx, rz, rf)
+            self.cam_rig.snap_to(self.player, yaw_deg=rf)
+            self.set_toast("Stepped back into the Sunken Undercroft", 2.8)
+            return
+
         self.current_zone = "overworld"
 
         self.tomb_scene.set_active(False)
@@ -1460,18 +1509,24 @@ class MesaUrsinaApp:
         self.stash_ui.open(rm.room_number)
 
     def fast_travel(self, biome_key: str) -> None:
+        reason = self.fast_travel_blocked_reason()
+        if reason is not None:
+            self.show_fast_travel = False
+            self.fast_travel_root.enabled = False
+            self.set_toast(reason, 3.4)
+            return
         self.fishing.cancel()
         self.mining.cancel()
         self.combat.clear_projectiles(currency=self.profile.currency)
         self.combat_vis.clear_projectiles()
         if self.current_zone == "tomb":
             self.exit_tomb()
-        elif self.current_zone == "tavern":
+        if self.current_zone == "tavern":
             self.exit_tavern()
-        elif self.current_zone == "library":
-            self.exit_library()
-        elif self.current_zone == "temple":
-            self.exit_temple()
+        elif self.current_zone != "overworld" and self.zones.get(self.current_zone) is not None:
+            if self.current_zone == "bell_shrine":
+                self.bell_shrine_data.reset_to_upper()
+            self.exit_interior(self.current_zone)
         spot = FAST_TRAVEL_SPOTS[biome_key]
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
         self.world_history.record(f"You traveled to {spot.label}.", category="travel")
@@ -3048,6 +3103,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
     p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")
     p.add_argument("--ossuary", action="store_true", help="Launch directly inside the 25-room The Ossuary")
+    p.add_argument("--fane", action="store_true", help="Launch directly inside the 25-room Desecrated Fane")
     p.add_argument("--keep", action="store_true", help="Launch directly inside the 25-room Shattered Keep")
     p.add_argument("--grotto", action="store_true", help="Launch directly inside the 25-room Smuggler's Grotto")
     p.add_argument("--sanctum", action="store_true", help="Launch directly inside the 25-room Sporecap Sanctum")
