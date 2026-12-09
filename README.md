@@ -26,12 +26,6 @@ Explore a seamless, multi-biome overworld, **6 procedurally generated 25-room ro
 - **Professions & 3D Catch Book:** Level up **Fishing**, **Mining**, and **Herbalism** across 74 distinct 3D specimens—each with rare **Shiny** variants and size/weight records tracked in your 3D Catch Book.
 - **Roguelike Dungeons:** Delve into the **Sunken Sun Tomb**, **Echoing Caverns**, **Shattered Keep**, **Smuggler's Grotto**, **Sporecap Sanctum**, and **Ancient Tech Vault**—each newly generated per run with a hidden **Dungeon Compass** chest.
 
-## Screenshots
-![mesa-screenshot-1](screenshots/mesa-20261201-150204.png)
-![mesa-screenshot-2](screenshots/mesa-20261201-150246.png)
-![mesa-screenshot-3](screenshots/mesa-20261201-152234.png)
-![mesa-screenshot-4](screenshots/mesa-20261201-155145.png)
-
 ## Architecture (Decoupled & Extendable)
 
 Game simulation, AI, world math, professions, and emergence live in pure, engine-independent Python modules—cleanly separated from Ursina 3D renderers and UI so headless unit tests run in ~1 second and new content is easy to add:
