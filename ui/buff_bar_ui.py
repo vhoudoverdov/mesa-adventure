@@ -360,6 +360,148 @@ class PlayerHealthBarUI:
         return (float(self.root.x), float(self.root.y) + 0.076)
 
 
+def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
+    """Build a live `PlayerEffectManager` snapshot of a mercenary's active buffs and debuffs."""
+    mgr = PlayerEffectManager()
+    if merc is None or not getattr(merc, "alive", False):
+        return mgr
+    if float(getattr(merc, "bless_timer", 0.0)) > 0.0:
+        t = float(merc.bless_timer)
+        mgr.active["merc_bless"] = ActiveSpellEffect(
+            spell_id="merc_bless",
+            name="Bless",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 600.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(136, 212, 255),
+            core_rgb=(226, 246, 255),
+            icon_style="blue_cross",
+        )
+    if float(getattr(merc, "regen_timer", 0.0)) > 0.0:
+        t = float(merc.regen_timer)
+        mgr.active["merc_regen"] = ActiveSpellEffect(
+            spell_id="merc_regen",
+            name="Regen",
+            effect_type="regen",
+            remaining_s=t,
+            duration_s=max(t, 120.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(88, 224, 134),
+            core_rgb=(210, 255, 224),
+            icon_style="green_cross",
+        )
+    if float(getattr(merc, "haste_timer", 0.0)) > 0.0:
+        t = float(merc.haste_timer)
+        mgr.active["merc_haste"] = ActiveSpellEffect(
+            spell_id="merc_haste",
+            name="Haste",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 30.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(250, 220, 88),
+            core_rgb=(255, 246, 186),
+            icon_style="blue_cross",
+        )
+    if float(getattr(merc, "enrage_timer", 0.0)) > 0.0:
+        t = float(merc.enrage_timer)
+        mgr.active["merc_enrage"] = ActiveSpellEffect(
+            spell_id="merc_enrage",
+            name="Enrage",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 30.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(242, 74, 62),
+            core_rgb=(255, 196, 146),
+            icon_style="red_orb",
+        )
+    if bool(getattr(merc, "stealth_active", False)) and float(getattr(merc, "stealth_timer", 0.0)) > 0.0:
+        t = float(merc.stealth_timer)
+        mgr.active["merc_stealth"] = ActiveSpellEffect(
+            spell_id="merc_stealth",
+            name="Shadow Stealth",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 6.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(132, 168, 246),
+            core_rgb=(214, 232, 255),
+            icon_style="blue_cross",
+        )
+    if float(getattr(merc, "slow_timer", 0.0)) > 0.0:
+        t = float(merc.slow_timer)
+        mgr.active["merc_slow"] = ActiveSpellEffect(
+            spell_id="merc_slow",
+            name="Slowed",
+            effect_type="debuff",
+            remaining_s=t,
+            duration_s=max(t, 12.0),
+            dispellable=False,
+            is_debuff=True,
+            color_rgb=(218, 138, 66),
+            core_rgb=(255, 224, 152),
+            icon_style="red_orb",
+        )
+    return mgr
+
+
+class MercenaryHealthBarUI(PlayerHealthBarUI):
+    """Independent draggable orange Mercenary Health Bar with padlock toggle and buff/debuff strip.
+
+    Visible only while a hired mercenary is alive. Shares the exact frame, lock/unlock,
+    drag-to-move, and buff-anchor mechanics of `PlayerHealthBarUI`, tinted warm orange.
+    """
+
+    DEFAULT_POS: tuple[float, float] = (0.42, -0.452)
+
+    def __init__(
+        self,
+        parent: Entity,
+        base_x: float = DEFAULT_POS[0],
+        base_y: float = DEFAULT_POS[1],
+    ) -> None:
+        super().__init__(parent=parent, base_x=base_x, base_y=base_y)
+        # Distinct warm-orange mercenary health palette (vs. red player health bar)
+        self._trough.color = color.rgba32(62, 30, 10, 240)
+        self._fill.color = color.rgb32(226, 122, 26)
+        self._highlight.color = color.rgba32(255, 184, 82, 165)
+        self.buff_bar = ActiveBuffBarUI()
+        self.root.enabled = False
+        self.buff_bar.root.enabled = False
+
+    def is_pointer_over(self) -> bool:
+        return super().is_pointer_over() or self.buff_bar.is_pointer_over()
+
+    def update_mercenary(self, merc, *, show_hud: bool = True) -> None:
+        """Update visibility, drag position, orange HP fill, label, and buff/debuff strip."""
+        alive = merc is not None and bool(getattr(merc, "alive", False)) and not bool(getattr(merc, "removed", False))
+        vis = show_hud and alive
+        if self.root.enabled != vis:
+            self.root.enabled = vis
+        if not vis:
+            self._dragging = False
+            self.buff_bar.update(PlayerEffectManager(), show_hud=False)
+            return
+
+        super().update(merc.hp, merc.max_hp, rested=False)
+        short_name = str(getattr(merc, "name", "Mercenary")).split()[0]
+        hp_lbl = f"{short_name} · {merc.hp} / {merc.max_hp} HP"
+        if self._last_hp_label != hp_lbl:
+            self._last_hp_label = hp_lbl
+            self._text.text = hp_lbl
+
+        merc_effects = build_mercenary_effect_manager(merc)
+        ax, ay = self.buff_anchor
+        self.buff_bar.update(merc_effects, show_hud=True, anchor_x=ax, anchor_y=ay)
+
+
 def _make_rising_ring_mesh(
     segments: int = 24,
     inner_r: float = 0.58,

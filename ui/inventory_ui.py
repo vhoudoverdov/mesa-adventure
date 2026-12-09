@@ -76,6 +76,17 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(-0.009, -0.009), scale=(0.009, 0.028), rotation_z=-45, color=color.rgb32(236, 186, 62)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.019, -0.019), scale=(0.018, 0.0075), rotation_z=-45, color=color.rgb32(126, 78, 44)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.026, -0.026), scale=(0.010, 0.010), rotation_z=-45, color=color.rgb32(246, 204, 78)), bin_base + 2)
+    elif icon_key == "tundra_gothic_axe":
+        # Diagonal oversized gothic double-bitted battle-axe with brass finial & flared crescent blades
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.004, -0.004), scale=(0.064, 0.009), rotation_z=-45, color=color.rgb32(118, 84, 54)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.018, -0.018), scale=(0.022, 0.011), rotation_z=-45, color=color.rgb32(78, 52, 34)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.012), scale=(0.016, 0.018), rotation_z=-45, color=color.rgb32(142, 150, 164)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.024, 0.024), scale=(0.009, 0.009), rotation_z=-45, color=color.rgb32(224, 178, 58)), bin_base + 2)
+        # Dual flared dark-etched inner cheeks + bright silver crescent edges
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.002, 0.024), scale=(0.026, 0.018), rotation_z=-45, color=color.rgb32(92, 96, 108)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.024, -0.002), scale=(0.026, 0.018), rotation_z=-45, color=color.rgb32(92, 96, 108)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.007, 0.030), scale=(0.032, 0.007), rotation_z=-45, color=color.rgb32(226, 234, 246)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.030, -0.007), scale=(0.032, 0.007), rotation_z=-45, color=color.rgb32(226, 234, 246)), bin_base + 2)
     elif icon_key == "estoc":
         # Long, needle-narrow thrusting blade + compact iron crossguard
         _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.064, 0.0065), rotation_z=-45, color=color.rgb32(204, 218, 236)), bin_base)

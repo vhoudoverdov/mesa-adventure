@@ -680,6 +680,7 @@ _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "longsword":   (5, 9, 2.90, 0.54, 3.8, False),
     "claymore":    (6, 11, 3.15, 0.62, 4.4, False),
     "zweihander":  (8, 14, 3.45, 0.72, 5.0, True),
+    "tundra_gothic_axe": (8, 13, 3.25, 0.70, 5.2, True),
 }
 
 _STAFF_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {

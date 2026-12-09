@@ -3911,6 +3911,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
             "longsword",
             "claymore",
             "zweihander",
+            "tundra_gothic_axe",
             "singing_steel_blade",
             "rune_etched_longsword",
             "starforged_claymore",
@@ -4050,7 +4051,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         two_handed_ids = {
             iid for iid, it in ITEM_CATALOG.items() if it.category == "weapon" and getattr(it, "is_two_handed", False)
         }
-        self.assertEqual(two_handed_ids, {"zweihander"})
+        self.assertEqual(two_handed_ids, {"zweihander", "tundra_gothic_axe"})
         self.assertTrue(zwei.two_handed)
         self.assertFalse(weapon_from_inventory_item(longsword).two_handed)
         self.assertFalse(weapon_from_inventory_item(estoc).two_handed)
@@ -4135,7 +4136,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 158)
+        self.assertEqual(len(wiki_data["items"]), 159)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -4171,7 +4172,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         armor_stock = get_merchant_stock("faire_armor")
         self.assertEqual(len(armor_stock), 105)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 11)
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 12)
 
         # Pagination slices 105 items into 5 pages: 25, 25, 25, 25, 5 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
@@ -5993,17 +5994,23 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(ov, [])
         self.assertEqual(purse.total_copper, 350)
 
-        # Transfer sword & helm from player inventory to Barbarian and equip them
+        # Torvald starts with Tundra Gothic Axe (Common, Two-Handed) equipped in his inventory by default!
+        from assets.weapons.base import weapon_from_inventory_item
+        default_axe = barb.inventory.get_equipped("weapon")
+        self.assertIsNotNone(default_axe)
+        self.assertEqual(default_axe.item_id, "tundra_gothic_axe")
+        self.assertEqual(default_axe.name, "Tundra Gothic Axe")
+        self.assertTrue(weapon_from_inventory_item(default_axe).two_handed)
+
+        # Transfer sword & helm from player inventory to Barbarian (slots 1 & 2, after default axe at slot 0)
         ok_t1, _ = transfer_item_between_inventories(player_inv, barb.inventory, 0)
         ok_t2, _ = transfer_item_between_inventories(player_inv, barb.inventory, 1)
         self.assertTrue(ok_t1 and ok_t2)
-        base_dmg = barb.damage
         base_def = barb.defense
-        ok_eq1, _ = barb.inventory.equip_slot(0)
-        ok_eq2, _ = barb.inventory.equip_slot(1)
+        ok_eq1, _ = barb.inventory.equip_slot(1)
+        ok_eq2, _ = barb.inventory.equip_slot(2)
         self.assertTrue(ok_eq1 and ok_eq2)
         barb.sync_gear_stats()
-        self.assertGreater(barb.damage, base_dmg)
         self.assertGreater(barb.defense, base_def)
 
         # Save/load round-trip on PlayerProfile preserves mercenary + equipped gear

@@ -1270,6 +1270,28 @@ class CombatVisualManager:
             part((0.0, 0.0, 1.18), (0.16, 0.052, 1.32), steel)
             part((0.0, 0.0, 1.90), (0.09, 0.04, 0.22), steel_hi)
             slash_z, slash_len, slash_w = 1.30, 1.64, 0.80
+        elif weapon_id == "tundra_gothic_axe":
+            # Oversized northern two-handed double-bitted gothic axe (held diagonally with blades pointing UP!)
+            haft_w = (112, 82, 54)
+            etch = (88, 92, 104)
+            mid_s = (144, 152, 166)
+            part((0.0, 0.0, 0.48), (0.095, 0.095, 1.66), haft_w)
+            part((0.0, 0.0, 0.04), (0.115, 0.115, 0.56), leather_dark)
+            part((0.0, 0.0, -0.28), (0.145, 0.145, 0.16), etch)
+            part((0.0, 0.0, -0.18), (0.135, 0.135, 0.055), brass)
+            part((0.0, 0.0, 0.34), (0.135, 0.135, 0.06), brass)
+            part((0.0, 0.0, 0.90), (0.155, 0.155, 0.06), brass)
+            part((0.0, 0.0, 1.12), (0.21, 0.21, 0.36), mid_s)
+            part((0.0, 0.0, 1.34), (0.16, 0.16, 0.07), brass)
+            part((0.0, 0.0, 1.43), (0.09, 0.09, 0.14), brass)
+            for side in (-1, 1):
+                part((side * 0.26, 0.0, 1.12), (0.34, 0.065, 0.46), etch)
+                part((side * 0.34, 0.0, 1.38), (0.30, 0.055, 0.30), etch, rot=(0.0, -side * 28.0, 0.0))
+                part((side * 0.34, 0.0, 0.86), (0.30, 0.055, 0.30), etch, rot=(0.0, side * 28.0, 0.0))
+                part((side * 0.48, 0.0, 1.12), (0.13, 0.048, 0.56), steel_hi)
+                part((side * 0.43, 0.0, 1.48), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, -side * 24.0, 0.0))
+                part((side * 0.43, 0.0, 0.76), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, side * 24.0, 0.0))
+            slash_z, slash_len, slash_w = 1.24, 1.56, 0.92
         elif weapon_id == "simple_wooden_staff":
             # Seasoned ashwood one-handed walking staff with leather grip wrap & brass end ferrules
             wood_ash = (146, 104, 62)
@@ -1474,14 +1496,23 @@ class CombatVisualManager:
             self.sword_pivot.rotation = (8.0 - 18.0 * prog, facing_deg + sweep_yaw, 18.0)
             _set_enabled(self.slash_arc, True)
         elif is_two_handed:
-            # Colossal two-handed weapon held straight upright in front of the explorer with both hands!
             bob = math.sin(time_s * 3.0) * 0.025
-            self.sword_pivot.position = Vec3(
-                px + fwd_x * 0.40,
-                py + 0.84 + bob,
-                pz + fwd_z * 0.40,
-            )
-            self.sword_pivot.rotation = (-88.0, facing_deg, 0.0)
+            if getattr(combat.weapon, "id", "") == "tundra_gothic_axe":
+                # Held diagonally across the body with the oversized gothic blades pointing up!
+                self.sword_pivot.position = Vec3(
+                    px - right_x * 0.16 + fwd_x * 0.38,
+                    py + 0.70 + bob,
+                    pz - right_z * 0.16 + fwd_z * 0.38,
+                )
+                self.sword_pivot.rotation = (-62.0, facing_deg, -34.0)
+            else:
+                # Colossal two-handed weapon held straight upright in front of the explorer with both hands!
+                self.sword_pivot.position = Vec3(
+                    px + fwd_x * 0.40,
+                    py + 0.84 + bob,
+                    pz + fwd_z * 0.40,
+                )
+                self.sword_pivot.rotation = (-88.0, facing_deg, 0.0)
             _set_enabled(self.slash_arc, False)
         else:
             # Carried casually at right hand, pointing gently forward-down

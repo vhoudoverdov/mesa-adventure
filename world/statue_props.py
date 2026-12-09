@@ -206,13 +206,13 @@ def add_orthodox_statue(
 
     # 4. Variant-specific headwear, beard, arms & sacred attributes
     if v_name == "hierarch_blessing":
-        # Long sculpted beard + ornate domed golden Orthodox mitre crown
+        # Long sculpted beard + ornate domed golden Orthodox mitre crown (cleanly proud of forehead Z=+0.130)
         _put(0.0, head_y - 0.11, 0.095, 0.16, 0.14, 0.10, beard_col)
-        _put(0.0, head_y + 0.16, 0.01, 0.25, 0.14, 0.24, gold_rgb)
-        _put(0.0, head_y + 0.25, 0.01, 0.19, 0.08, 0.19, robe_rgb)
-        _put(0.0, head_y + 0.17, 0.138, 0.055, 0.055, 0.02, gem_rgb, rot_z=45.0)
-        _put(0.0, head_y + 0.32, 0.01, 0.024, 0.08, 0.020, halo_rgb)
-        _put(0.0, head_y + 0.33, 0.01, 0.065, 0.022, 0.028, halo_rgb)
+        _put(0.0, head_y + 0.16, 0.02, 0.255, 0.14, 0.255, gold_rgb)
+        _put(0.0, head_y + 0.25, 0.02, 0.195, 0.08, 0.195, robe_rgb)
+        _put(0.0, head_y + 0.17, 0.154, 0.055, 0.055, 0.02, gem_rgb, rot_z=45.0)
+        _put(0.0, head_y + 0.32, 0.02, 0.024, 0.08, 0.020, halo_rgb)
+        _put(0.0, head_y + 0.33, 0.02, 0.065, 0.022, 0.028, halo_rgb)
         # Wide cross-embroidered omophorion resting cleanly proud of the shoulders & below the chin
         _put(0.0, 1.014, 0.005, 0.52, 0.064, 0.34, parchment)
         # Left arm cradling a jeweled golden Gospel book against the chest
@@ -224,11 +224,11 @@ def add_orthodox_statue(
         _put(0.24, 0.94, 0.22, 0.08, 0.12, 0.07, skin_ivory)
 
     elif v_name == "monk_scroll":
-        # Dark pointed monastic kobluk hood + long ascetic beard
+        # Dark pointed monastic kobluk hood + long ascetic beard (proud of forehead Z=+0.130)
         _put(0.0, head_y - 0.12, 0.09, 0.15, 0.16, 0.09, beard_col)
-        _put(0.0, head_y + 0.14, 0.0, 0.27, 0.10, 0.26, tunic_rgb)
-        _put(-0.134, head_y + 0.01, 0.0, 0.048, 0.24, 0.23, tunic_rgb)
-        _put(0.134, head_y + 0.01, 0.0, 0.048, 0.24, 0.23, tunic_rgb)
+        _put(0.0, head_y + 0.14, 0.015, 0.275, 0.10, 0.27, tunic_rgb)
+        _put(-0.136, head_y + 0.01, 0.01, 0.048, 0.24, 0.25, tunic_rgb)
+        _put(0.136, head_y + 0.01, 0.01, 0.048, 0.24, 0.25, tunic_rgb)
         _put(0.0, head_y + 0.23, -0.02, 0.16, 0.12, 0.18, tunic_rgb)
         # Both arms holding an unrolled parchment scroll across the chest
         _put(-0.23, 0.82, 0.08, 0.11, 0.26, 0.13, robe_rgb, rot_x=-38.0)
@@ -240,10 +240,10 @@ def add_orthodox_statue(
         _put(0.0, 0.74, 0.218, 0.18, 0.016, 0.01, ink)
 
     elif v_name == "martyr_cross":
-        # Sculpted hair/veil framing serene face + flowing asymmetrical mantle
-        _put(0.0, head_y + 0.12, -0.01, 0.25, 0.09, 0.25, beard_col)
-        _put(-0.12, head_y - 0.01, -0.02, 0.055, 0.24, 0.20, beard_col)
-        _put(0.12, head_y - 0.01, -0.02, 0.055, 0.24, 0.20, beard_col)
+        # Sculpted hair/veil framing serene face + flowing asymmetrical mantle (proud of forehead Z=+0.130)
+        _put(0.0, head_y + 0.12, 0.01, 0.26, 0.09, 0.265, beard_col)
+        _put(-0.132, head_y - 0.01, -0.01, 0.052, 0.24, 0.21, beard_col)
+        _put(0.132, head_y - 0.01, -0.01, 0.052, 0.24, 0.21, beard_col)
         # Right hand holding a slender golden Orthodox three-bar cross upright in front!
         _put(0.22, 0.82, 0.08, 0.11, 0.26, 0.13, robe_rgb, rot_x=-34.0)
         _put(0.12, 0.84, 0.21, 0.07, 0.08, 0.07, skin_ivory)
@@ -257,9 +257,9 @@ def add_orthodox_statue(
         _put(-0.22, 0.88, 0.21, 0.07, 0.10, 0.06, skin_ivory)
 
     elif v_name == "seraph_orans":
-        # Golden headband diadem + classic Byzantine Orans posture (both arms raised outward in prayer)
-        _put(0.0, head_y + 0.12, 0.0, 0.25, 0.09, 0.25, gold_rgb)
-        _put(0.0, head_y + 0.10, 0.125, 0.05, 0.05, 0.02, gem_rgb, rot_z=45.0)
+        # Golden headband diadem + classic Byzantine Orans posture (cleanly proud of forehead Z=+0.130)
+        _put(0.0, head_y + 0.12, 0.02, 0.255, 0.09, 0.255, gold_rgb)
+        _put(0.0, head_y + 0.10, 0.154, 0.05, 0.05, 0.02, gem_rgb, rot_z=45.0)
         # Both arms raised symmetrically outward & upward (Orans gesture)
         for side in (-1.0, 1.0):
             _put(side * 0.28, 0.96, 0.06, 0.11, 0.28, 0.12, robe_rgb, rot_x=-24.0, rot_z=side * -34.0)
@@ -269,8 +269,8 @@ def add_orthodox_statue(
             _put(side * 0.30, 0.92, -0.156, 0.05, 0.62, 0.076, gold_rgb, rot_y=side * -18.0, rot_z=side * 8.0)
 
     else:  # "censer_deacon"
-        # Tonsured short hair + twin vertical golden dalmatic bands + censer & icon plaque
-        _put(0.0, head_y + 0.12, 0.0, 0.24, 0.08, 0.24, beard_col)
+        # Tonsured short hair (proud of forehead Z=+0.130) + twin vertical golden dalmatic bands + censer & icon plaque
+        _put(0.0, head_y + 0.12, 0.015, 0.255, 0.08, 0.255, beard_col)
         _put(-0.11, 0.72, 0.155, 0.045, 0.62, 0.025, gold_rgb)
         _put(0.11, 0.72, 0.155, 0.045, 0.62, 0.025, gold_rgb)
         # Right hand holding a suspended golden sanctuary censer
