@@ -140,6 +140,41 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertAlmostEqual(game.player.z, mesa_spot.z, delta=1.5)
             game.update()
 
+            # 5b. Enter Astral Realm, render MachineElfVisual, exercise Archmage's Stop (HUD + 3D frozen clocks) & Wizard's Unwind
+            from assets.magic import SPELL_CATALOG
+            from ui.inventory_ui import _build_item_icon
+            from ursina import Entity, destroy
+
+            icon_probe = Entity()
+            _build_item_icon(icon_probe, "analog_clock")
+            destroy(icon_probe)
+
+            game.enter_tomb(theme="astral_realm")
+            self.assertEqual(game.current_zone, "tomb")
+            elf_room_id = next(
+                rm.room_id for rm in game.tomb_dungeon.rooms if any(m.species_id == "machine_elf" for m in rm.monsters)
+            )
+            game.tomb_dungeon.record_room_transition(0, "N", elf_room_id)
+            game._transition_tomb_room(elf_room_id, entry_dir="S")
+            game.combat.room_entry_grace_timer = 0.0
+            elf_mob = next(m for m in game.tomb_scene.active_spec.monsters if m.species_id == "machine_elf")
+            elf_mob.apply_stop(10.0)
+            game.player_effects.apply_spell(SPELL_CATALOG["archmage_stop"], caster_name="Machine Elf")
+            self.assertTrue(game.player_effects.is_stopped)
+            self.assertIsNotNone(game.fast_travel_blocked_reason())
+            for _ in range(3):
+                game.update()
+            game.player_effects.counter_time_stop("smoke_ally")
+            self.assertFalse(game.player_effects.is_stopped)
+            uw_res = game.tomb_dungeon.unwind_room(game.tomb_scene.current_room_id)
+            self.assertIsNotNone(uw_res)
+            game._apply_unwind_result(uw_res)
+            self.assertEqual(game.tomb_scene.current_room_id, 0)
+            game.update()
+            game.exit_tomb()
+            self.assertEqual(game.current_zone, "overworld")
+            game.update()
+
             # 6. Escape opens Exit Confirmation modal instead of quitting immediately; N/Escape cancels cleanly
             self.assertFalse(game.show_exit_confirm)
             game.handle_input("escape")

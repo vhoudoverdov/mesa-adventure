@@ -195,7 +195,9 @@ class MagicAttack(ABC):
 
     @property
     def is_restorative(self) -> bool:
-        """True for healing, regeneration, and allied blessing/buff spells."""
+        """True for healing, regeneration, and allied blessing/buff spells (never hostile debuffs or unwind)."""
+        if not getattr(self, "is_beneficial", True) or self.effect_type in ("debuff", "unwind"):
+            return False
         return self.school in ("restorative", "buff") or self.effect_type in ("healing", "regen", "buff")
 
     @property
@@ -2573,6 +2575,204 @@ class WizardSummonUndeadCleric(SummonSpell):
         )
 
 
+class ArchmageStop(MagicAttack):
+    """Archmage-rank time-magic hex that completely freezes one enemy target in place for 10 seconds."""
+
+    is_time_stop: bool = True
+
+    @property
+    def id(self) -> str:
+        return "archmage_stop"
+
+    @property
+    def name(self) -> str:
+        return "Archmage's Stop"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "debuff"
+
+    @property
+    def target_type(self) -> str:
+        return "enemy"
+
+    @property
+    def is_beneficial(self) -> bool:
+        return False
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 13.5
+
+    @property
+    def cooldown(self) -> float:
+        return 8.5
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def max_uses(self) -> int:
+        return 5
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def buff_duration(self) -> float:
+        return 10.0
+
+    @property
+    def speed_multiplier(self) -> float:
+        return 0.0
+
+    @property
+    def persistent_fx(self) -> bool:
+        return True
+
+    @property
+    def aura_style(self) -> str:
+        return "overhead_clock"
+
+    @property
+    def icon_style(self) -> str:
+        return "analog_clock"
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (246, 248, 252)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (18, 20, 26)
+
+    @property
+    def casters(self) -> tuple[str, ...]:
+        return ("machine_elf",)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("crownwatch_guard",)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Completely freezes one hostile target in place in whatever state they were in for 10 seconds, "
+            "suspending a frozen black-and-white analog clock over their head while they remain vulnerable to damage (5 casts)."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
+class WizardUnwind(MagicAttack):
+    """Wizard-rank temporal incantation that rewinds the party to the previous dungeon chamber and resets the unwound room."""
+
+    @property
+    def id(self) -> str:
+        return "wizard_unwind"
+
+    @property
+    def name(self) -> str:
+        return "Wizard's Unwind"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.WIZARD
+
+    @property
+    def school(self) -> str:
+        return "buff"
+
+    @property
+    def effect_type(self) -> str:
+        return "unwind"
+
+    @property
+    def target_type(self) -> str:
+        return "self"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 4.0
+
+    @property
+    def cooldown(self) -> float:
+        return 4.0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (186, 226, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (248, 250, 255)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Rewinds time across the threshold, returning you and all active mercenaries and summons to the "
+            "previous dungeon chamber while resetting the unwound room's monsters, health, and door seals."
+        )
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "apprentice_tidal_bolt": ApprenticeTidalBolt(),
@@ -2587,6 +2787,8 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "adept_slow": AdeptSlow(),
     "apprentice_haste": ApprenticeHaste(),
     "archmage_haste": ArchmageHaste(),
+    "archmage_stop": ArchmageStop(),
+    "wizard_unwind": WizardUnwind(),
     "adept_fervor": AdeptFervor(),
     "apprentice_heal": ApprenticeHeal(),
     "apprentice_bless": ApprenticeBless(),

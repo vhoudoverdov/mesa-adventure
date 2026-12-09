@@ -29,6 +29,7 @@ class ActiveSpellEffect:
     aura_ring_count: int = 1        # Number of staggered rising circles when aura_style == "rising_rings"
     ward_element: str = ""          # Lowercase elemental damage type shielded (e.g. "fire", "water", "shadow")
     ward_tier: int = 0              # SpellRank.tier of active ward (1=25%, 2=50%, 3=75% reduction)
+    is_time_stop: bool = False      # True when target is completely frozen in time (Archmage's Stop)
     caster_name: str = ""
 
     @property
@@ -44,6 +45,9 @@ class ActiveSpellEffect:
 
 
 def _icon_style_for_spell(spell: MagicAttack) -> str:
+    explicit = str(getattr(spell, "icon_style", "") or "").strip()
+    if explicit:
+        return explicit
     if spell.effect_type == "regen":
         return "green_cross"
     if "bless" in spell.id or spell.school == "restorative":
@@ -90,6 +94,7 @@ class PlayerEffectManager:
             aura_ring_count=max(1, int(getattr(spell, "aura_ring_count", 1))),
             ward_element=ward_el,
             ward_tier=ward_tier,
+            is_time_stop=bool(getattr(spell, "is_time_stop", False)),
             caster_name=caster_name,
         )
         self.active[spell.id] = eff
@@ -130,10 +135,30 @@ class PlayerEffectManager:
     def active_list(self) -> list[ActiveSpellEffect]:
         return list(self.active.values())
 
+    @property
+    def is_stopped(self) -> bool:
+        """True while the player is frozen in place by Archmage's Stop."""
+        return any(e.is_time_stop and e.remaining_s > 0.0 for e in self.active.values())
+
+    def counter_time_stop(self, caster_id: str) -> list[str]:
+        """Remove active time-stop effects ONLY when cast by another entity (never by the stopped player themselves)."""
+        cid = (caster_id or "").strip().lower()
+        if not cid or cid in ("player", "self", "you"):
+            return []
+        removed: list[str] = []
+        for sid in list(self.active.keys()):
+            eff = self.active[sid]
+            if eff.is_time_stop:
+                removed.append(eff.name)
+                del self.active[sid]
+        return removed
+
     def total_damage_bonus(self) -> int:
         return sum(e.damage_bonus for e in self.active.values())
 
     def total_speed_multiplier(self) -> float:
+        if self.is_stopped:
+            return 0.0
         boost = 1.0
         slow = 1.0
         for e in self.active.values():

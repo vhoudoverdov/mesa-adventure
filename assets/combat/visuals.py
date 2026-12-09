@@ -1102,6 +1102,9 @@ class CombatVisualManager:
         self._ward_ring_auras: dict[str, list[Entity]] = {}
         self._fervor_cross_auras: dict[str, Entity] = {}
         self._haste_arrow_auras: dict[str, Entity] = {}
+        self._stop_clock_auras: dict[str, Entity] = {}
+        self._frozen_monster_times: dict[str, float] = {}
+        self._frozen_player_time: float | None = None
         self._bolt_visuals: dict[str, _MagicProjectileVisual] = {}
         self._hazard_visuals: dict[str, _VoidHazardVisual] = {}
         self._beam_visuals: dict[str, _ChainLightningVisual] = {}
@@ -1381,6 +1384,11 @@ class CombatVisualManager:
         for haste_root in self._haste_arrow_auras.values():
             destroy(haste_root)
         self._haste_arrow_auras.clear()
+        for clk_root in self._stop_clock_auras.values():
+            destroy(clk_root)
+        self._stop_clock_auras.clear()
+        self._frozen_monster_times.clear()
+        self._frozen_player_time = None
         self.clear_projectiles()
         self.clear_popups()
 
@@ -1588,6 +1596,7 @@ class CombatVisualManager:
         show_ui: bool = True,
         show_health_bars: bool = False,
         first_person: bool = False,
+        player_is_stopped: bool = False,
     ) -> None:
         # 1. Sync active zone monster visuals (avoid rebuilding set when monster list is unchanged!)
         if len(self._monster_visuals) > 0:
@@ -1611,6 +1620,10 @@ class CombatVisualManager:
                     haste_root = self._haste_arrow_auras.pop(mid, None)
                     if haste_root is not None:
                         destroy(haste_root)
+                    clk_root = self._stop_clock_auras.pop(mid, None)
+                    if clk_root is not None:
+                        destroy(clk_root)
+                    self._frozen_monster_times.pop(mid, None)
 
         for m in monsters:
             if m.removed:
@@ -1635,15 +1648,24 @@ class CombatVisualManager:
                 if aura_bars is not None:
                     for bar in aura_bars:
                         _set_enabled(bar, False)
+                clk_far = self._stop_clock_auras.get(m.id)
+                if clk_far is not None:
+                    _set_enabled(clk_far, False)
                 continue
             if m.id not in self._monster_visuals:
                 builder = MONSTER_VISUAL_BUILDERS.get(m.species_id, SkeletonVisual)
                 self._monster_visuals[m.id] = builder(m, self.world_root, self.ui_root)
-            self._monster_visuals[m.id].update(time_s, px, pz, show_ui=(show_ui and show_health_bars))
-            self._sync_restorative_aura(m, time_s)
-            self._sync_ward_aura(m, time_s)
-            self._sync_fervor_aura(m, time_s)
-            self._sync_haste_aura(m, time_s)
+            if m.alive and getattr(m, "is_stopped", False):
+                vis_time_s = self._frozen_monster_times.setdefault(m.id, time_s)
+            else:
+                self._frozen_monster_times.pop(m.id, None)
+                vis_time_s = time_s
+            self._monster_visuals[m.id].update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
+            self._sync_restorative_aura(m, vis_time_s)
+            self._sync_ward_aura(m, vis_time_s)
+            self._sync_fervor_aura(m, vis_time_s)
+            self._sync_haste_aura(m, vis_time_s)
+            self._sync_stop_clock_aura(m)
 
         # 1b. Sync active magical projectiles
         active_bolts = {b.projectile_id: b for b in combat.projectiles if b.alive}
@@ -1718,16 +1740,25 @@ class CombatVisualManager:
         _set_enabled(self.sword_pivot, effective_show)
         if not effective_show:
             _set_enabled(self.slash_arc, False)
+        if player_is_stopped:
+            if self._frozen_player_time is None:
+                self._frozen_player_time = time_s
+            p_time_s = self._frozen_player_time
+            p_dt = 0.0
+        else:
+            self._frozen_player_time = None
+            p_time_s = time_s
+            p_dt = dt
         if effective_show:
             if first_person:
-                self._update_first_person_sword(dt, time_s, combat)
+                self._update_first_person_sword(p_dt, p_time_s, combat)
             else:
                 self._fp_swing_t = None
                 self._was_swinging = False
                 if self._sword_in_camera:
                     self.sword_pivot.parent = self.world_root
                     self._sword_in_camera = False
-                self._update_third_person_sword(time_s, combat, px, py, pz, facing_deg)
+                self._update_third_person_sword(p_time_s, combat, px, py, pz, facing_deg)
 
         # 3. Impact spark burst
         if self._spark_timer > 0.0:
@@ -1966,3 +1997,23 @@ class CombatVisualManager:
         p = (time_s * 0.58) % 1.0
         hroot.position = (m.x, m.y + 0.22 + p * 1.48, m.z)
         hroot.rotation_y = time_s * 42.0
+
+    def _sync_stop_clock_aura(self, m: Monster) -> None:
+        """Suspend a completely frozen white-and-black analog clock above a stopped target's head."""
+        active = bool(m.alive and getattr(m, "is_stopped", False))
+        clk = self._stop_clock_auras.get(m.id)
+        if not active:
+            if clk is not None:
+                _set_enabled(clk, False)
+            return
+
+        if clk is None:
+            from ui.buff_bar_ui import build_frozen_analog_clock
+
+            clk = build_frozen_analog_clock(self.world_root)
+            self._stop_clock_auras[m.id] = clk
+
+        _set_enabled(clk, True)
+        hy = float(getattr(m, "overhead_fx_height", 2.34))
+        clk.position = (m.x, m.y + hy, m.z)
+        clk.rotation = (0.0, 0.0, 0.0)

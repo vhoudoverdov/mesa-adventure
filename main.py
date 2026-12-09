@@ -871,6 +871,8 @@ class MesaUrsinaApp:
 
     def fast_travel_blocked_reason(self) -> str | None:
         """Return a lore reason if fast travel is forbidden from the player's current location."""
+        if getattr(self, "player_effects", None) is not None and self.player_effects.is_stopped:
+            return "Frozen in time by Archmage's Stop!"
         if self.current_zone == "bell_shrine" and (
             self.bell_shrine_data.level == "lower" or self.bell_shrine_data.is_riding_elevator
         ):
@@ -1013,6 +1015,7 @@ class MesaUrsinaApp:
         if self.tomb_dungeon is not target_dungeon:
             self.tomb_dungeon = target_dungeon
             self.tomb_scene.set_dungeon(target_dungeon)
+        target_dungeon.room_history.clear()
 
         self.modals.close_zone_modals()
         self.zones.set_only_active_scene("tomb")
@@ -1127,6 +1130,23 @@ class MesaUrsinaApp:
         self._sync_mercenary_to_active_zone()
         self.set_toast(f"Emerged into {dest_label}", 2.6)
 
+    def _apply_unwind_result(self, res) -> None:
+        """Complete a Wizard's Unwind room rewind in the live Ursina tomb scene."""
+        if res is None or self.current_zone != "tomb":
+            return
+        self.mining.cancel()
+        self.combat.clear_projectiles(currency=self.profile.currency)
+        self.combat_vis.clear_projectiles()
+        self.combat_vis.clear_popups()
+        room_world = self.tomb_scene.load_room(res.to_room_id)
+        self.combat.begin_room_entry_grace(0.95)
+        self.player.world = room_world
+        sx, sz, sf = res.player_spawn
+        self.player.teleport(sx, sz, sf)
+        self.cam_rig.snap_to(self.player, yaw_deg=sf)
+        self._sync_mercenary_to_active_zone()
+        self._refresh_tomb_card()
+
     def _acknowledge_ko_respawn(self) -> None:
         """Respawn the player at full HP once they acknowledge the KO pause screen."""
         if not self.combat.is_ko:
@@ -1135,8 +1155,10 @@ class MesaUrsinaApp:
         self.combat.respawn(self.active_monsters)
         self.combat_vis.clear_projectiles()
         self.player_effects.dispel_all()
+        self.player_effects.active.clear()
         self._sync_character_stats()
         if self.current_zone == "tomb":
+            self.tomb_dungeon.room_history.clear()
             self._transition_tomb_room(0, entry_dir="S")
         else:
             spot = FAST_TRAVEL_SPOTS["mesa"]
@@ -1285,6 +1307,9 @@ class MesaUrsinaApp:
 
     def _on_inventory_use_charge(self, slot_idx: int) -> None:
         """Invoke 1 spell charge on a right-clicked charged item (non-weapon armor/trinket, or beneficial-spell staff)."""
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return
         from assets.magic import SPELL_CATALOG
 
         item = self.profile.inventory.get_slot(slot_idx)
@@ -1299,11 +1324,30 @@ class MesaUrsinaApp:
             return
         is_weapon = (getattr(item, "category", "") or "").strip().lower() == "weapon"
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
-        if is_weapon and eff_type not in ("healing", "buff", "regen", "summon"):
+        if is_weapon and eff_type not in ("healing", "buff", "regen", "summon", "unwind"):
             self.set_toast(f"Equip {item.name} and Attack [J / Left-Click] to cast {spell.name}!", 3.0)
             return
         if item.charges <= 0:
             self.set_toast(f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.", 3.0)
+            return
+        if eff_type == "unwind":
+            if self.current_zone != "tomb" or not self.tomb_dungeon.can_unwind(self.tomb_scene.current_room_id):
+                self.set_toast("Wizard's Unwind fizzles — there is no previous dungeon chamber to unwind to!", 3.0)
+                return
+            if not item.consume_charge():
+                return
+            allies_here = [
+                am for am in self.active_monsters
+                if getattr(am, "is_player_ally", False) and am.alive and not am.removed
+            ]
+            res = self.tomb_dungeon.unwind_room(self.tomb_scene.current_room_id, extra_allies=allies_here)
+            self._apply_unwind_result(res)
+            dest_name = self.tomb_dungeon.get_room(res.to_room_id).name if res is not None else "Previous Chamber"
+            msg = f"Invoked {spell.name}! Rewound party to {dest_name} and reset chamber ({item.charges}/{item.max_charges} left)!"
+            self.inventory_ui.refresh()
+            self.persist()
+            self.mmo.push_combat(msg, rgb=(152, 226, 255))
+            self.set_toast(msg, 3.2)
             return
         if not item.consume_charge():
             return
@@ -1346,10 +1390,16 @@ class MesaUrsinaApp:
         self.set_toast(msg, 3.0)
 
     def _on_inventory_equip(self, _slot_idx: int, msg: str) -> None:
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return
         self._sync_equipped_gear()
         self.set_toast(msg, 2.4)
 
     def _on_inventory_consume(self, slot_idx: int) -> None:
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return
         from assets.items import get_item
 
         ok, msg, consumed = self.profile.inventory.consume_slot(slot_idx)
@@ -1918,6 +1968,9 @@ class MesaUrsinaApp:
 
     def _handle_attack_button(self) -> None:
         """Swing the explorer's currently equipped weapon at enemies in front."""
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+            return
         if not self.combat.has_weapon_equipped:
             self.set_toast("No weapon equipped! Double-click a weapon in your inventory [I] to equip it.", 2.6)
             return
@@ -1940,11 +1993,19 @@ class MesaUrsinaApp:
             self.active_monsters,
             biome_id=cur_biome,
             player_effects=self.player_effects,
+            tomb_dungeon=(self.tomb_dungeon if self.current_zone == "tomb" else None),
+            current_room_id=(self.tomb_scene.current_room_id if self.current_zone == "tomb" else None),
         )
+        if self.combat.last_unwind_result is not None:
+            uw_res = self.combat.last_unwind_result
+            self.combat.last_unwind_result = None
+            self._apply_unwind_result(uw_res)
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind in ("cast", "nova") and ev.message:
+            if ev.kind in ("cast", "nova", "unwind", "debuff") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(138, 224, 255))
+                if ev.kind == "unwind":
+                    self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 if self.inventory_ui.is_open:
                     self.inventory_ui.refresh()
@@ -2012,6 +2073,7 @@ class MesaUrsinaApp:
                         "Sconce Crawler",
                         "Overseer",
                         "Tesseract",
+                        "Machine Elf",
                         "Snow Wolf",
                         "Forestman",
                     )
@@ -2042,6 +2104,9 @@ class MesaUrsinaApp:
 
     def _handle_contextual_action(self) -> None:
         """Execute [F] contextually using the unified engine-agnostic interaction resolver."""
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+            return
         if self.fishing.is_active:
             self._handle_fish_button()
             return
@@ -2070,13 +2135,16 @@ class MesaUrsinaApp:
 
         k = ix.kind
         if k == "tomb_return":
+            self.tomb_dungeon.room_history.clear()
             self._transition_tomb_room(0, entry_dir="S")
             self.set_toast("Return Portal activated — warped back to Room 01 (Sunlit Vestibule)!", 3.2)
         elif k == "tomb_exit":
             self.exit_tomb()
         elif k == "tomb_door":
             direction, target_id = ix.target
-            if not self.tomb_dungeon.is_door_blocked(self.tomb_scene.current_room_id, direction):
+            cur_rid = self.tomb_scene.current_room_id
+            if not self.tomb_dungeon.is_door_blocked(cur_rid, direction):
+                self.tomb_dungeon.record_room_transition(cur_rid, direction, target_id)
                 self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
         elif k == "tomb_door_blocked":
             pass
@@ -2213,6 +2281,9 @@ class MesaUrsinaApp:
 
     def try_pitch_camp(self) -> bool:
         """Pitch a 3D camp ~2.85u ahead, or pack up an adjacent player-placed campfire."""
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+            return False
         if self.current_zone == "tavern":
             self.set_toast("No need to pitch a tent — there are warm beds upstairs!", 2.4)
             return False
@@ -2310,6 +2381,9 @@ class MesaUrsinaApp:
             self.mmo.push_dialogue("You", zone_lbl, sub.text, rgb=(162, 242, 186))
             return
         if sub.kind == "emote" and sub.emote_id is not None:
+            if self.player_effects.is_stopped:
+                self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+                return
             spec = EMOTE_REGISTRY.get(sub.emote_id)
             if self.player.active_emote == sub.emote_id:
                 self.player.clear_emote()
@@ -2685,6 +2759,8 @@ class MesaUrsinaApp:
             self._handle_attack_button()
         elif key == "b":
             self.try_pitch_camp()
+        elif key in ("y", "z", "space") and self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
         elif key == "y":
             if self.current_zone == "tomb":
                 self.set_toast("Your echo rings softly through the ancient sandstone hall...", 2.2)
@@ -2908,9 +2984,15 @@ class MesaUrsinaApp:
             and not self.modals.blocks_movement()
         ):
             typing_chat = self.mmo_vis.is_chat_input_active
-            move_f = 0.0 if typing_chat else ((1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0))
-            move_r = 0.0 if typing_chat else ((1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0))
-            sprint = (not typing_chat) and bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
+            player_stopped = self.player_effects.is_stopped
+            if player_stopped:
+                if self.fishing.is_active:
+                    self.fishing.cancel()
+                if self.mining.is_active:
+                    self.mining.cancel()
+            move_f = 0.0 if (typing_chat or player_stopped) else ((1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0))
+            move_r = 0.0 if (typing_chat or player_stopped) else ((1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0))
+            sprint = (not typing_chat and not player_stopped) and bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
 
             if self.fishing.state in (FishingSession.WAITING, FishingSession.BITE) and (abs(move_f) > 0.1 or abs(move_r) > 0.1):
                 self.fishing.cancel()
@@ -2927,12 +3009,13 @@ class MesaUrsinaApp:
             busy = self.is_profession_busy
             self.player.update_physics(
                 dt=dt,
-                move_fwd=0.0 if busy else move_f,
-                move_right=0.0 if busy else move_r,
+                move_fwd=0.0 if (busy or player_stopped) else move_f,
+                move_right=0.0 if (busy or player_stopped) else move_r,
                 cam_yaw_deg=self.cam_rig.yaw_deg,
                 sprint=sprint,
                 jump=False,
                 speed_multiplier=self.player_effects.total_speed_multiplier() * getattr(self, "player_stats", CharacterStats()).move_speed_multiplier,
+                frozen=player_stopped,
             )
             self.cam_rig.update(dt, self.player, self.active_world, allow_input=(not typing_chat))
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
@@ -3031,6 +3114,7 @@ class MesaUrsinaApp:
                 first_person=(self.cam_rig.mode == "first_person"),
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
                 show_health_bars=self.profile.show_enemy_health_bars,
+                player_is_stopped=self.player_effects.is_stopped,
             )
             self._check_landmarks()
 

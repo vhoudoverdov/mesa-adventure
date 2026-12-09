@@ -1246,6 +1246,8 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         default_target_id = "crownwatch_guard"
         is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
         is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
+        is_overhead_clock = getattr(sp, "aura_style", "") == "overhead_clock"
+        is_unwind = sp.effect_type == "unwind"
         is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
         is_falling_arrows = getattr(sp, "aura_style", "") == "falling_arrows"
         is_rising_arrows = getattr(sp, "aura_style", "") == "rising_arrows"
@@ -1256,6 +1258,8 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             sp.target_type in ("allies", "all_allies", "self_or_allies", "any")
             or is_rising_ring
             or is_overhead_cross
+            or is_overhead_clock
+            or is_unwind
             or is_sky_bolt
             or is_falling_arrows
             or is_rising_arrows
@@ -1379,6 +1383,78 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += 2
+        elif is_overhead_clock:
+            # Frozen white-and-black analog clock with numbers (12, 3, 6, 9) and two hands suspended over target's head
+            import math as _m
+
+            clk_y = 3.85 if is_tall else 2.34
+            blk_c = [0.0706, 0.0784, 0.102, 1.0]
+            wht_c = [0.9804, 0.9882, 1.0, 1.0]
+            clk_ch: list[dict[str, Any]] = [
+                {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.44, 0.44, 0.08], "c": blk_c, "u": True},
+                {"m": "cube", "p": [0.0, 0.246, 0.0], "r": [0, 0, 0], "s": [0.10, 0.052, 0.056], "c": blk_c, "u": True},
+                {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.36, 0.36, 0.104], "c": wht_c, "u": True},
+            ]
+            num_bars = (
+                (-0.022, 0.128, 0.011, 0.042),
+                (0.014, 0.144, 0.026, 0.009),
+                (0.022, 0.136, 0.009, 0.007),
+                (0.014, 0.128, 0.026, 0.009),
+                (0.006, 0.120, 0.009, 0.007),
+                (0.014, 0.112, 0.026, 0.009),
+                (0.128, 0.016, 0.024, 0.009),
+                (0.130, 0.000, 0.020, 0.009),
+                (0.128, -0.016, 0.024, 0.009),
+                (0.136, 0.008, 0.009, 0.007),
+                (0.136, -0.008, 0.009, 0.007),
+                (0.000, -0.112, 0.024, 0.009),
+                (0.000, -0.128, 0.024, 0.009),
+                (0.000, -0.144, 0.024, 0.009),
+                (-0.008, -0.120, 0.009, 0.007),
+                (-0.008, -0.136, 0.009, 0.007),
+                (0.008, -0.136, 0.009, 0.007),
+                (-0.128, 0.016, 0.024, 0.009),
+                (-0.128, 0.000, 0.024, 0.009),
+                (-0.128, -0.016, 0.024, 0.009),
+                (-0.136, 0.008, 0.009, 0.007),
+                (-0.120, 0.008, 0.009, 0.007),
+                (-0.120, -0.008, 0.009, 0.007),
+            )
+            for sgn in (1.0, -1.0):
+                for bx, by, bw, bh in num_bars:
+                    clk_ch.append(
+                        {"m": "cube", "p": [round(bx * sgn, 4), by, round(sgn * 0.050, 4)], "r": [0, 0, 0], "s": [bw, bh, 0.024], "c": blk_c, "u": True}
+                    )
+                for ang_d in (30, 60, 120, 150, 210, 240, 300, 330):
+                    ar = _m.radians(ang_d)
+                    clk_ch.append(
+                        {
+                            "m": "cube",
+                            "p": [round(_m.sin(ar) * 0.134 * sgn, 4), round(_m.cos(ar) * 0.134, 4), round(sgn * 0.050, 4)],
+                            "r": [0, 0, 0],
+                            "s": [0.013, 0.013, 0.024],
+                            "c": blk_c,
+                            "u": True,
+                        }
+                    )
+                clk_ch.append(
+                    {"m": "cube", "p": [round(-0.036 * sgn, 4), 0.021, round(sgn * 0.056, 4)], "r": [0, 0, round(-30.0 * sgn, 1)], "s": [0.088, 0.021, 0.028], "c": blk_c, "u": True}
+                )
+                clk_ch.append(
+                    {"m": "cube", "p": [round(0.050 * sgn, 4), 0.029, round(sgn * 0.060, 4)], "r": [0, 0, round(30.0 * sgn, 1)], "s": [0.124, 0.014, 0.036], "c": blk_c, "u": True}
+                )
+                clk_ch.append(
+                    {"m": "cube", "p": [0.0, 0.0, round(sgn * 0.064, 4)], "r": [0, 0, 0], "s": [0.028, 0.028, 0.044], "c": blk_c, "u": True}
+                )
+            fx_group = {
+                "p": [0, clk_y, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "overhead_clock",
+                "ch": clk_ch,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += len(clk_ch)
         elif is_falling_arrows:
             # 4 crisp geometric downward-pointed orange arrows (matching Fervor's bold cross silhouette)
             arrow_children = []
@@ -1640,18 +1716,22 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
         showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
         showcase_badge = (
-            f"Target: Enraged {showcase_name}"
-            if (is_target_showcase and "enrage" in sp.id.lower() and showcase_name)
+            f"Target: Stopped {showcase_name}"
+            if (is_overhead_clock and showcase_name)
             else (
-                f"Target: Inspired {showcase_name}"
-                if (is_overhead_cross and showcase_name)
+                f"Target: Enraged {showcase_name}"
+                if (is_target_showcase and "enrage" in sp.id.lower() and showcase_name)
                 else (
-                    f"Preview on {showcase_name}"
-                    if (is_rising_ring and showcase_name)
+                    f"Target: Inspired {showcase_name}"
+                    if (is_overhead_cross and showcase_name)
                     else (
-                        f"Target: {showcase_name}"
-                        if (is_target_showcase and showcase_name)
-                        else (f"Cast by {showcase_name}" if showcase_name else None)
+                        f"Preview on {showcase_name}"
+                        if (is_rising_ring and showcase_name)
+                        else (
+                            f"Target: {showcase_name}"
+                            if (is_target_showcase and showcase_name)
+                            else (f"Cast by {showcase_name}" if showcase_name else None)
+                        )
                     )
                 )
             )

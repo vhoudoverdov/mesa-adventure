@@ -30,6 +30,7 @@ from assets.magic.spells import (
     ArchmageEntropicDecay,
     ArchmageHaste,
     ArchmageNova,
+    ArchmageStop,
     ArchmageSummonFiend,
     ArchmageSummonStoneGolem,
     ArchmageWardFire,
@@ -47,6 +48,7 @@ from assets.magic.spells import (
     SummonSpell,
     WardSpell,
     WizardSummonUndeadCleric,
+    WizardUnwind,
 )
 
 __all__ = [
@@ -70,6 +72,7 @@ __all__ = [
     "ArchmageEntropicDecay",
     "ArchmageHaste",
     "ArchmageNova",
+    "ArchmageStop",
     "ApprenticeHaste",
     "RestorativeSpell",
     "ApprenticeHeal",
@@ -94,6 +97,7 @@ __all__ = [
     "ArchmageSummonFiend",
     "ArchmageSummonStoneGolem",
     "WizardSummonUndeadCleric",
+    "WizardUnwind",
     "SpellSlot",
     "SPELL_CATALOG",
     "MAGIC_CATALOG",
