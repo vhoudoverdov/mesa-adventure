@@ -266,6 +266,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "smugglers_grotto": "SMUGGLER'S GROTTO",
     "astral_realm": "ASTRAL REALM",
     "tavern": "THE PINECREST INN",
+    "bell_shrine": "SUNKEN BELL-SHRINE",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
@@ -302,6 +303,13 @@ ASTRAL_RETURN_SPAWN = (ASTRAL_PORTAL_CENTER[0], ASTRAL_PORTAL_CENTER[1] + 4.4, 0
 TAVERN_EXTERIOR_CENTER = (-1.8, 139.0)
 TAVERN_EXTERIOR_PORTAL = (TAVERN_EXTERIOR_CENTER[0], TAVERN_EXTERIOR_CENTER[1] - 3.6, 2.6)
 TAVERN_RETURN_SPAWN = (TAVERN_EXTERIOR_CENTER[0], TAVERN_EXTERIOR_CENTER[1] - 5.0, 180.0)
+
+# Lantern Fen landmarks: Lamplighter's Stilt-House, enterable half-submerged Sunken Bell-Shrine, and Bog-Witch's Clearing
+FEN_STILT_HOUSE_CENTER = (FEN_CENTER[0] + 14.0, FEN_CENTER[1] - 4.2)
+BELL_SHRINE_EXTERIOR_CENTER = (FEN_CENTER[0] - 14.0, FEN_CENTER[1] + 14.0)
+BELL_SHRINE_EXTERIOR_PORTAL = (BELL_SHRINE_EXTERIOR_CENTER[0], BELL_SHRINE_EXTERIOR_CENTER[1] - 3.0, 3.1)
+BELL_SHRINE_RETURN_SPAWN = (BELL_SHRINE_EXTERIOR_CENTER[0], BELL_SHRINE_EXTERIOR_CENTER[1] - 3.8, 180.0)
+FEN_WITCH_CLEARING_CENTER = (-155.0, 143.0)
 
 
 def biome_weights(x: np.ndarray | float, z: np.ndarray | float):
@@ -433,17 +441,25 @@ def _dwarven_height(x, z):
 
 
 def _fen_height(x, z):
-    """Low boggy cypress marsh (Lantern Fen) with winding shallow channels and mossy hummocks."""
+    """Flooded cypress swamp (Lantern Fen) with expansive dark bog pools, a deep submerged
+    bell-shrine lagoon, and mossy cypress hummocks."""
     fx, fz = FEN_CENTER
     lx = x - fx
     lz = z - fz
-    # Shallow meandering marsh channel running N-S through the center (crossed by wooden boardwalk!)
-    chan = -0.92 * np.exp(-(((lx - 1.5 * np.sin(lz * 0.14)) / 3.4) ** 2))
+    # Wide meandering central marsh lagoon + flooded Bell-Shrine basin (NW) + NW swamp arm to (-147, 159) + east/south pools
+    chan = -1.12 * np.exp(-(((lx - 1.8 * np.sin(lz * 0.12)) / 5.8) ** 2))
+    shrine_lagoon = -1.55 * np.exp(-(((lx + 14.0) / 11.0) ** 2 + ((lz - 14.0) / 10.0) ** 2))
+    nw_swamp_arm = -1.45 * np.exp(-(((lx + 26.0) / 15.0) ** 2 + ((lz - 39.0) / 17.0) ** 2))
+    east_pool = -0.95 * np.exp(-(((lx - 13.5) / 7.5) ** 2 + ((lz + 4.0) / 6.5) ** 2))
+    south_pool = -0.85 * np.exp(-(((lx - 1.5) / 6.8) ** 2 + ((lz + 9.5) / 6.2) ** 2))
+    # Gentle dry hummock lift near the fast-travel landing & Bog-Witch clearing (-155, 143)
+    landing_lift = 0.62 * np.exp(-(((lx + 5.2) / 5.2) ** 2 + ((lz + 4.2) / 4.8) ** 2))
+    witch_lift = 1.15 * np.exp(-(((lx + 37.0) / 6.4) ** 2 + ((lz - 29.0) / 6.4) ** 2))
     hummocks = (
-        0.48 * np.sin(lx * 0.17 + 0.3) * np.cos(lz * 0.16 - 0.5)
-        + 0.24 * np.cos(lx * 0.34 - lz * 0.29)
+        0.46 * np.sin(lx * 0.16 + 0.3) * np.cos(lz * 0.15 - 0.5)
+        + 0.22 * np.cos(lx * 0.32 - lz * 0.27)
     )
-    return chan + hummocks + 0.28
+    return chan + shrine_lagoon + nw_swamp_arm + east_pool + south_pool + landing_lift + witch_lift + hummocks + 0.20
 
 
 def _badlands_height(x, z):
@@ -771,10 +787,39 @@ class WorldData:
         self.colliders.append(CircleCollider(dcf_x, dcf_z, 0.65))
         self.landmarks.append(Landmark("dwarven_minehead", "Echoing Caverns", "dwarven", dx - 8.5, dz - 3.5, 5.2, kind="tomb"))
 
-        # 3e. LANTERN FEN (NW: boggy cypress marsh with raised wooden boardwalk & glowing marsh lanterns)
+        # 3e. LANTERN FEN (NW: flooded cypress swamp with extended boardwalk network, Stilt-House, half-submerged Bell-Shrine & Bog-Witch Clearing)
         fen_x, fen_z = FEN_CENTER
         fen_deck_y = WATER_LEVEL_FEN + 0.44
-        self.bridges.append(BridgeDeck(fen_x, fen_z, half_x=5.6, half_z=1.15, base_y=fen_deck_y, curve_amp=0.06))
+        # Extended boardwalk network spanning the enlarged swamp pools:
+        # 1) Long central E-W boardwalk across the main bog lagoon
+        self.bridges.append(BridgeDeck(fen_x, fen_z, half_x=9.2, half_z=1.15, base_y=fen_deck_y, curve_amp=0.05))
+        # 2) East porch deck connecting to Lamplighter's Stilt-House over the eastern pool
+        self.bridges.append(BridgeDeck(fen_x + 10.4, fen_z - 2.6, half_x=3.4, half_z=3.0, base_y=fen_deck_y, curve_amp=0.0))
+        # 3) NW boardwalk spur + west pier reaching across open swamp water right up to the half-submerged Bell-Shrine!
+        self.bridges.append(BridgeDeck(fen_x - 8.4, fen_z + 5.2, half_x=1.15, half_z=6.2, base_y=fen_deck_y, curve_amp=0.04, axis="z"))
+        self.bridges.append(BridgeDeck(fen_x - 11.8, fen_z + 10.2, half_x=4.4, half_z=1.25, base_y=fen_deck_y, curve_amp=0.02))
+        # 4) South-central lantern & fishing jetty jutting out over the south swamp pool
+        self.bridges.append(BridgeDeck(fen_x + 2.0, fen_z - 5.2, half_x=1.15, half_z=4.6, base_y=fen_deck_y, curve_amp=0.03, axis="z"))
+
+        # Lamplighter's Stilt-House (east marsh deck) + warm porch campfire
+        stx, stz = FEN_STILT_HOUSE_CENTER
+        self.colliders.append(CircleCollider(stx, stz, 2.45))
+        self.campfires.append((stx - 3.8, fen_deck_y + 0.05, stz - 1.2))
+        self.colliders.append(CircleCollider(stx - 3.8, stz - 1.2, 0.52))
+        self.landmarks.append(Landmark("fen_stilt_house", "Lamplighter's Stilt-House", "fen", stx, stz, 6.2, kind="building"))
+
+        # Sunken Bell-Shrine (NW vine-draped ruined bell tower — enterable oversized interior!)
+        bs_x, bs_z = BELL_SHRINE_EXTERIOR_CENTER
+        self.colliders.append(CircleCollider(bs_x - 2.4, bs_z, 1.45))
+        self.colliders.append(CircleCollider(bs_x + 2.4, bs_z, 1.45))
+        self.colliders.append(CircleCollider(bs_x, bs_z + 1.8, 2.2))
+        self.landmarks.append(Landmark("fen_bell_shrine", "Sunken Bell-Shrine", "fen", bs_x, bs_z, 6.8, kind="building"))
+
+        # Bog-Witch's Cauldron Clearing (NE cypress alcove with bubbling emerald cauldron & toadstool ring)
+        wcx, wcz = FEN_WITCH_CLEARING_CENTER
+        self.colliders.append(CircleCollider(wcx, wcz, 1.15))        # Bubbling cauldron
+        self.colliders.append(CircleCollider(wcx + 2.2, wcz + 1.8, 1.45))  # Crooked driftwood awning
+        self.landmarks.append(Landmark("fen_witch_clearing", "Bog-Witch's Clearing", "fen", wcx, wcz, 6.0, kind="building"))
 
         # 3f. PETRIFIED BADLANDS (West: fossilized forest, steaming geyser basin & The Ossuary)
         bad_x, bad_z = BADLANDS_CENTER
@@ -878,10 +923,11 @@ class WorldData:
         self.colliders.append(CircleCollider(fx - 1.5, fz - 14.5, 0.55))
         self.landmarks.append(Landmark("crownwatch_faire", "Grand Merchant Faire", "crownwatch", fx, fz, 12.0, kind="building"))
 
-        from assets.npcs.townsfolk import make_alpine_residents, make_faire_merchants
+        from assets.npcs.townsfolk import make_alpine_residents, make_faire_merchants, make_fen_residents
         self.overworld_npcs = (
             make_faire_merchants(fx, fz, sample_terrain_height)
             + make_alpine_residents(ax, az, sample_terrain_height)
+            + make_fen_residents(fen_x, fen_z, sample_terrain_height, fen_deck_y + 0.06, wcx, wcz)
         )
 
         # 4. OVERWORLD ORE DEPOSITS (No ore in Emerald Valley, Golden Prairie, or Sunken Sun Tomb!)
@@ -1044,28 +1090,30 @@ class WorldData:
             ("stoat", "taiga_stoat_3", tx + 16.5, tz + 18.0, "passive", -135.0, 953),
             ("stoat", "taiga_stoat_4", tx + 19.5, tz - 4.0, "passive", 50.0, 954),
             ("stoat", "taiga_stoat_5", tx - 22.0, tz - 4.5, "passive", 95.0, 955),
-            # Lantern Fen Critters: emerald Marsh Frogs & Red Marsh Snakes (Lantern Fen only!)
-            ("frog", "fen_frog_1", fen_x - 6.5, fen_z - 4.0, "passive", 35.0, 1001),
-            ("frog", "fen_frog_2", fen_x - 5.5, fen_z - 6.0, "passive", -55.0, 1002),
-            ("frog", "fen_frog_3", fen_x + 7.2, fen_z - 3.5, "passive", 120.0, 1003),
-            ("frog", "fen_frog_4", fen_x + 8.5, fen_z + 4.5, "passive", -145.0, 1004),
-            ("snake", "fen_snake_1", fen_x - 7.5, fen_z - 5.2, "passive", 70.0, 1021),
-            ("snake", "fen_snake_2", fen_x + 6.4, fen_z - 5.0, "passive", -110.0, 1022),
-            ("snake", "fen_snake_3", fen_x + 9.2, fen_z + 2.8, "passive", 160.0, 1023),
-            ("snake", "fen_snake_4", fen_x - 5.0, fen_z - 7.5, "passive", 20.0, 1024),
-            # Lantern Fen Solitary Aggressive Red Salamanders (near cypress trees & marsh banks)
-            ("red_salamander", "fen_salamander_1", fen_x - 9.0, fen_z - 4.8, "aggressive", 45.0, 1031),
-            ("red_salamander", "fen_salamander_2", fen_x + 11.5, fen_z - 6.5, "aggressive", -130.0, 1032),
-            ("red_salamander", "fen_salamander_3", fen_x + 10.5, fen_z + 8.5, "aggressive", -155.0, 1033),
-            # Lantern Fen Blinking Fireflies (tiny glowing yellow specks drifting over the marsh)
-            ("firefly", "fen_firefly_1", fen_x - 6.0, fen_z - 3.5, "passive", 20.0, 1041),
-            ("firefly", "fen_firefly_2", fen_x - 8.2, fen_z - 6.8, "passive", 110.0, 1042),
-            ("firefly", "fen_firefly_3", fen_x + 6.2, fen_z - 4.2, "passive", -45.0, 1043),
-            ("firefly", "fen_firefly_4", fen_x + 8.8, fen_z - 6.2, "passive", 160.0, 1044),
-            ("firefly", "fen_firefly_5", fen_x + 7.6, fen_z + 3.8, "passive", -115.0, 1045),
-            ("firefly", "fen_firefly_6", fen_x + 11.2, fen_z + 4.5, "passive", 75.0, 1046),
-            ("firefly", "fen_firefly_7", fen_x - 4.8, fen_z - 8.5, "passive", -15.0, 1047),
-            ("firefly", "fen_firefly_8", fen_x - 8.8, fen_z - 5.2, "passive", 135.0, 1048),
+            # Lantern Fen Critters: emerald Marsh Frogs & Red Marsh Snakes (spread across all quadrants of Lantern Fen!)
+            ("frog", "fen_frog_1", fen_x - 18.0, fen_z - 8.0, "passive", 35.0, 1001),
+            ("frog", "fen_frog_2", fen_x - 12.0, fen_z - 12.0, "passive", -55.0, 1002),
+            ("frog", "fen_frog_3", fen_x + 18.0, fen_z + 6.0, "passive", 120.0, 1003),
+            ("frog", "fen_frog_4", fen_x + 12.0, fen_z + 14.0, "passive", -145.0, 1004),
+            ("snake", "fen_snake_1", fen_x - 24.0, fen_z - 18.0, "passive", 70.0, 1021),
+            ("snake", "fen_snake_2", fen_x + 22.0, fen_z - 18.0, "passive", -110.0, 1022),
+            ("snake", "fen_snake_3", fen_x + 26.0, fen_z + 4.0, "passive", 160.0, 1023),
+            ("snake", "fen_snake_4", fen_x - 26.0, fen_z + 2.0, "passive", 20.0, 1024),
+            # Lantern Fen Solitary Aggressive Red Salamanders (widely spaced across outer cypress banks)
+            ("red_salamander", "fen_salamander_1", fen_x - 18.0, fen_z - 16.0, "aggressive", 45.0, 1031),
+            ("red_salamander", "fen_salamander_2", fen_x + 26.0, fen_z - 14.0, "aggressive", -130.0, 1032),
+            ("red_salamander", "fen_salamander_3", fen_x + 22.0, fen_z + 12.0, "aggressive", -155.0, 1033),
+            # Lantern Fen Blinking Fireflies & peaceful Lantern Turtles (scattered across the marsh)
+            ("firefly", "fen_firefly_1", fen_x - 14.0, fen_z - 22.0, "passive", 20.0, 1041),
+            ("firefly", "fen_firefly_2", fen_x - 22.0, fen_z - 24.0, "passive", 110.0, 1042),
+            ("lantern_turtle", "fen_lantern_turtle_1", fen_x - 6.0, fen_z - 5.0, "passive", 42.0, 1046),
+            ("lantern_turtle", "fen_lantern_turtle_2", fen_x + 8.5, fen_z + 4.5, "passive", -125.0, 1047),
+            ("firefly", "fen_firefly_3", fen_x + 24.0, fen_z - 8.0, "passive", -45.0, 1043),
+            ("firefly", "fen_firefly_4", fen_x + 24.0, fen_z + 22.0, "passive", 160.0, 1044),
+            ("firefly", "fen_firefly_5", fen_x + 10.5, fen_z + 8.5, "passive", -115.0, 1045),
+            ("firefly", "fen_firefly_6", fen_x + 16.5, fen_z - 12.5, "passive", 75.0, 1046),
+            ("firefly", "fen_firefly_7", fen_x - 9.0, fen_z - 4.8, "passive", -15.0, 1047),
+            ("firefly", "fen_firefly_8", fen_x - 24.0, fen_z - 18.0, "passive", 135.0, 1048),
             # Petrified Badlands Critters: basking Badlands Lizards (Badlands only!)
             ("lizard", "badlands_lizard_1", bad_x + 4.0, bad_z - 4.5, "passive", -25.0, 1051),
             ("lizard", "badlands_lizard_2", bad_x + 9.5, bad_z + 3.0, "passive", 80.0, 1052),
@@ -1196,6 +1244,14 @@ class WorldData:
         ex, ez, er = TAVERN_EXTERIOR_PORTAL
         dx, dz = px - ex, pz - ez
         return (dx * dx + dz * dz) <= (er * er)
+
+    def is_near_bell_shrine_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = BELL_SHRINE_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def bell_shrine_exit_pos(self) -> tuple[float, float, float]:
+        return BELL_SHRINE_RETURN_SPAWN
 
     def is_near_library_entrance(self, px: float, pz: float, radius: float = 3.8) -> bool:
         lx, lz = LIBRARY_EXTERIOR_CENTER

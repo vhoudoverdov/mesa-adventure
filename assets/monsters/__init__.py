@@ -62,6 +62,7 @@ from assets.monsters.barnacled_hulk import BarnacledHulk
 from assets.monsters.dread_skull import DreadSkull
 from assets.monsters.drowned_deckhand import DrownedDeckhand
 from assets.monsters.keep_sapper import KeepSapper
+from assets.monsters.lantern_turtle import LanternTurtle
 from assets.monsters.petrified_golem import PetrifiedGolem
 from assets.monsters.sea_hag import SeaHag
 from assets.monsters.yeti import Yeti
@@ -120,6 +121,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "squirrel": Squirrel,
     "stoat": Stoat,
     "frog": Frog,
+    "lantern_turtle": LanternTurtle,
     "lizard": Lizard,
     "crab": Crab,
     "glow_moth": GlowMoth,
@@ -215,6 +217,7 @@ __all__ = [
     "Squirrel",
     "Stoat",
     "Frog",
+    "LanternTurtle",
     "Lizard",
     "Crab",
     "GlowMoth",

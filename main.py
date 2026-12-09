@@ -57,6 +57,8 @@ from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
 from world.temple_data import TEMPLE_ENTRY_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
+from world.bell_shrine_data import BELL_SHRINE_ENTRY_SPAWN, BellShrineWorldData
+from world.bell_shrine_scene import BellShrineScene
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
 from world.fortress_scene import FortressScene
 from assets.tavern_dice import TavernDiceSession
@@ -206,7 +208,9 @@ class MesaUrsinaApp:
         self.temple_scene = TempleScene(self.temple_data)
         self.fortress_data = FortressWorldData()
         self.fortress_scene = FortressScene(self.fortress_data)
-        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress"
+        self.bell_shrine_data = BellShrineWorldData()
+        self.bell_shrine_scene = BellShrineScene(self.bell_shrine_data)
+        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
@@ -341,6 +345,21 @@ class MesaUrsinaApp:
                 history_entry="You entered the Hollow Tree Fortress in Dark Forest.",
             )
         )
+        self.zones.register(
+            ZoneSpec(
+                "bell_shrine",
+                self.bell_shrine_data,
+                self.bell_shrine_scene,
+                is_safe_zone=True,
+                entry_spawn=BELL_SHRINE_ENTRY_SPAWN,
+                exit_pos_fn=self.world_data.bell_shrine_exit_pos,
+                exit_cam_yaw=180.0,
+                landmark_id="fen_bell_shrine",
+                enter_toast="Inside the Sunken Bell-Shrine — The mossy belfry towers far above the marsh!",
+                exit_toast="Stepped back outside into Lantern Fen",
+                history_entry="You entered the Sunken Bell-Shrine in Lantern Fen.",
+            )
+        )
 
         self.modals = ModalManager()
         self.modals.register("catch_book", self.catch_book, close_on_zone_change=False)
@@ -376,6 +395,7 @@ class MesaUrsinaApp:
         self.show_hud: bool = True
         self.show_help: bool = False
         self.show_fast_travel: bool = False
+        self.show_exit_confirm: bool = False
         self._ft_keys: list[str] = list(FAST_TRAVEL_SPOTS.keys())
         self._ft_selected: int = 0
         self.overworld_map_mode: str = "off"  # "off" | "full" | "minimap"
@@ -557,6 +577,128 @@ class MesaUrsinaApp:
             self._ft_row_bgs.append(bg)
             self._ft_row_txts.append(txt)
         self._refresh_fast_travel_ui()
+        self._build_exit_confirm_ui()
+
+    def _build_exit_confirm_ui(self) -> None:
+        self.exit_confirm_root = Entity(parent=camera.ui, enabled=False)
+        _ui_layer(
+            Entity(
+                parent=self.exit_confirm_root,
+                model="quad",
+                position=(0.0, 0.0, -0.30),
+                scale=(2.4, 1.4),
+                color=color.rgba32(6, 8, 14, 170),
+            ),
+            180,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.exit_confirm_root,
+                model="quad",
+                position=(0.0, 0.02, -0.31),
+                scale=(0.54, 0.27),
+                color=color.rgba32(216, 174, 86, 248),
+            ),
+            181,
+        )
+        _ui_layer(
+            Entity(
+                parent=self.exit_confirm_root,
+                model="quad",
+                position=(0.0, 0.02, -0.32),
+                scale=(0.52, 0.25),
+                color=color.rgba32(16, 20, 30, 250),
+            ),
+            182,
+        )
+        _ui_layer(
+            Text(
+                parent=self.exit_confirm_root,
+                text="EXIT GAME?",
+                origin=(0, 0),
+                position=(0.0, 0.095, -0.33),
+                scale=0.95,
+                color=color.rgb32(252, 218, 124),
+                use_tags=False,
+            ),
+            185,
+        )
+        _ui_layer(
+            Text(
+                parent=self.exit_confirm_root,
+                text="Your progress will be saved before exiting.",
+                origin=(0, 0),
+                position=(0.0, 0.040, -0.33),
+                scale=0.64,
+                color=color.rgb32(210, 220, 236),
+                use_tags=False,
+            ),
+            185,
+        )
+        # Confirm Exit button ([Y] / Enter)
+        _ui_layer(
+            Entity(
+                parent=self.exit_confirm_root,
+                model="quad",
+                collider="box",
+                position=(-0.115, -0.042, -0.33),
+                scale=(0.20, 0.062),
+                color=color.rgba32(146, 44, 42, 245),
+                on_click=self._confirm_exit_game,
+            ),
+            183,
+        )
+        _ui_layer(
+            Text(
+                parent=self.exit_confirm_root,
+                text="[Y] Yes, Exit",
+                origin=(0, 0),
+                position=(-0.115, -0.042, -0.34),
+                scale=0.72,
+                color=color.rgb32(255, 238, 224),
+                use_tags=False,
+            ),
+            186,
+        )
+        # Cancel button ([N] / Esc)
+        _ui_layer(
+            Entity(
+                parent=self.exit_confirm_root,
+                model="quad",
+                collider="box",
+                position=(0.115, -0.042, -0.33),
+                scale=(0.20, 0.062),
+                color=color.rgba32(42, 62, 92, 245),
+                on_click=self._cancel_exit_confirm,
+            ),
+            183,
+        )
+        _ui_layer(
+            Text(
+                parent=self.exit_confirm_root,
+                text="[N] Cancel",
+                origin=(0, 0),
+                position=(0.115, -0.042, -0.34),
+                scale=0.72,
+                color=color.rgb32(226, 236, 250),
+                use_tags=False,
+            ),
+            186,
+        )
+
+    def open_exit_confirm(self) -> None:
+        self.show_exit_confirm = True
+        self.exit_confirm_root.enabled = True
+
+    def _cancel_exit_confirm(self) -> None:
+        self.show_exit_confirm = False
+        self.exit_confirm_root.enabled = False
+
+    def _confirm_exit_game(self) -> None:
+        self.show_exit_confirm = False
+        self.exit_confirm_root.enabled = False
+        self.persist()
+        application.quit()
 
     def _refresh_fast_travel_ui(self) -> None:
         for idx, (bg, txt) in enumerate(zip(self._ft_row_bgs, self._ft_row_txts)):
@@ -1639,6 +1781,7 @@ class MesaUrsinaApp:
             library_data=self.library_data,
             temple_data=self.temple_data,
             fortress_data=self.fortress_data,
+            bell_shrine_data=self.bell_shrine_data,
             include_professions=include_professions,
         )
 
@@ -1760,6 +1903,12 @@ class MesaUrsinaApp:
             self._open_fortress_chest()
         elif k == "fortress_notes":
             self._read_fortress_notes()
+        elif k == "bell_shrine_exit":
+            self.exit_interior("bell_shrine")
+        elif k == "bell_shrine_ring":
+            self.bell_shrine_data.bell_ring_count += 1
+            self.bell_shrine_scene.ring_bell()
+            self.set_toast("A deep bronze toll echoes across the ruined belfry and out over the mist...", 3.6)
         elif k == "overworld_npc":
             npc = ix.target
             if getattr(npc, "shop_id", ""):
@@ -1779,7 +1928,7 @@ class MesaUrsinaApp:
                     loc_lbl = "The Star Sanctum"
                 else:
                     line = npc.next_dialogue_line()
-                    loc_lbl = "Grand Merchant Faire"
+                    loc_lbl = "Lantern Fen" if npc.npc_id in ("lamplighter_wick", "bog_witch_maren") else "Grand Merchant Faire"
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(npc.name, loc_lbl, line, rgb=(246, 232, 198))
@@ -1882,6 +2031,12 @@ class MesaUrsinaApp:
     def handle_input(self, key: str) -> None:
         if key == "f8":
             self.trigger_quick_restart()
+            return
+        if self.show_exit_confirm:
+            if key in ("y", "enter", "return"):
+                self._confirm_exit_game()
+            elif key in ("n", "escape"):
+                self._cancel_exit_confirm()
             return
         if self.tavern_darts.is_active:
             if key == "escape":
@@ -2064,8 +2219,7 @@ class MesaUrsinaApp:
                 self.mmo_vis.set_chat_mode("compact")
                 self.set_toast("Chat: Compact", 1.4)
                 return
-            self.persist()
-            application.quit()
+            self.open_exit_confirm()
             return
 
         if key == "u":
@@ -2283,7 +2437,7 @@ class MesaUrsinaApp:
 
     def _compute_profession_thought(self) -> str | None:
         """Return 'mining' or 'fishing' when near a profession node (for the overhead thought bubble)."""
-        if self.is_profession_busy or self.show_help or self.full_map.is_open or self.show_fast_travel:
+        if self.is_profession_busy or self.show_help or self.full_map.is_open or self.show_fast_travel or self.show_exit_confirm:
             return None
 
         if self.current_zone == "tomb":
@@ -2398,6 +2552,7 @@ class MesaUrsinaApp:
         if (
             not self.show_help
             and not self.show_fast_travel
+            and not self.show_exit_confirm
             and not self.combat.is_ko
             and not self.modals.blocks_movement()
         ):
@@ -2621,6 +2776,16 @@ class MesaUrsinaApp:
             self.atmo.ambient_light.color = color.rgb32(142, 130, 112)
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.fortress_notes_ui.is_open))
+        elif self.current_zone == "bell_shrine":
+            from ursina import scene as u_scene
+
+            u_scene.fog_color = color.rgb32(14, 20, 16)
+            u_scene.fog_density = 0.032
+            self.atmo.sun_light.color = color.rgb32(96, 114, 98)
+            self.atmo.ambient_light.color = color.rgb32(48, 58, 48)
+            self.bell_shrine_scene.update(dt, self.elapsed)
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.mmo_vis.update_chat_only(show_chat=ui_ok)
         else:
             # Dusk/Night 'Toll of the Greenwood' encounter near passive Forestmen when carrying >= 30c
             if (

@@ -34,6 +34,7 @@ from world.overworld_data import (
     STAR_SANCTUM_CENTER,
     YETI_LAIR_CENTER,
     BADLANDS_CENTER,
+    BELL_SHRINE_EXTERIOR_CENTER,
     CALDERA_CENTER,
     CHAPEL_EXTERIOR_CENTER,
     CROWNWATCH_CENTER,
@@ -43,6 +44,8 @@ from world.overworld_data import (
     DWARVEN_CENTER,
     FAST_TRAVEL_SPOTS,
     FEN_CENTER,
+    FEN_STILT_HOUSE_CENTER,
+    FEN_WITCH_CLEARING_CENTER,
     GROTTO_EXTERIOR_CENTER,
     HOLLOW_CENTER,
     KEEP_EXTERIOR_CENTER,
@@ -495,17 +498,22 @@ class WorldScene:
                 par = (((wi + wj) & 1) == 0)
                 par_all = np.concatenate([par, par])
                 wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
+                wfen_all = np.concatenate([WFEN[wj, wi], WFEN[wj, wi]])
                 w_base = np.where(par_all[:, None], np.array([44.0, 192.0, 224.0]), np.array([34.0, 174.0, 208.0]))
                 w_ice = np.where(par_all[:, None], np.array([134.0, 218.0, 248.0]), np.array([114.0, 202.0, 238.0]))
-                tri_rgb = (w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]) / 255.0
+                w_swamp = np.where(par_all[:, None], np.array([34.0, 52.0, 28.0]), np.array([44.0, 48.0, 28.0]))
+                tri_rgb = w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]
+                tri_rgb = (tri_rgb * (1.0 - wfen_all[:, None]) + w_swamp * wfen_all[:, None]) / 255.0
+                tri_alpha = 0.86 * (1.0 - wfen_all) + 0.98 * wfen_all
 
                 verts_flat = tris.reshape(-1, 3)
                 cols_flat = np.repeat(tri_rgb, 3, axis=0)
+                alphas_flat = np.repeat(tri_alpha, 3, axis=0)
 
                 mesh = Mesh(
                     vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
                     normals=[up_n] * len(verts_flat),
-                    colors=[Color(float(c[0]), float(c[1]), float(c[2]), 0.86) for c in cols_flat],
+                    colors=[Color(float(c[0]), float(c[1]), float(c[2]), float(a)) for c, a in zip(cols_flat, alphas_flat)],
                     mode="triangle",
                     static=True,
                 )
@@ -1486,29 +1494,175 @@ class WorldScene:
             self._box((rx_d, ry_d + 0.16 * rsc, rz_d), (0.68 * rsc, 0.36 * rsc, 0.56 * rsc), r_rgb, rot_y=float(rng.uniform(0, 180)))
 
         # =====================================================================
-        # 8. LANTERN FEN (NW: Boggy Cypress Marsh with Boardwalk & Glowing Lanterns)
+        # 8. LANTERN FEN (NW: Boardwalk Network, Stilt-House, Sunken Bell-Shrine, Bog-Witch Clearing & Mist)
         # =====================================================================
         fen_x, fen_z = FEN_CENTER
         fen_by = WATER_LEVEL_FEN + 0.44
-        # Raised weathered wooden boardwalk spanning the central marsh channel
-        for k in range(15):
-            bx_f = fen_x - 5.25 + k * 0.75
-            self._box((bx_f, fen_by, fen_z), (0.64, 0.11, 2.15), (96, 74, 52))
-            if k % 3 == 0:
-                for side in (-1.02, 1.02):
-                    self._box((bx_f, fen_by - 0.38, fen_z + side), (0.16, 0.92, 0.16), (76, 58, 40))
-        # Glowing warm marsh lantern posts lining the boardwalk!
-        for lx_off, lz_off in ((-4.6, -1.1), (-1.4, 1.1), (1.8, -1.1), (4.8, 1.1)):
-            lpx, lpz = fen_x + lx_off, fen_z + lz_off
-            self._box((lpx, fen_by + 0.95, lpz), (0.16, 1.95, 0.16), (72, 56, 40))
-            self._box((lpx, fen_by + 1.88, lpz + (0.22 if lz_off < 0 else -0.22)), (0.14, 0.12, 0.44), (72, 56, 40))
-            self._box((lpx, fen_by + 1.62, lpz + (0.36 if lz_off < 0 else -0.36)), (0.32, 0.40, 0.32), (255, 214, 96), emissive=True)
+        stx, stz = FEN_STILT_HOUSE_CENTER
+        bs_x, bs_z = BELL_SHRINE_EXTERIOR_CENTER
+        wcx, wcz = FEN_WITCH_CLEARING_CENTER
 
-        # Cypress / weeping swamp trees with hanging moss curtains
+        # 8a. Extended Raised Wooden Boardwalk Network spanning the enlarged dark swamp lagoons!
+        # 1) Long central E-W boardwalk across the main bog channel
+        for k in range(25):
+            bx_f = fen_x - 9.0 + k * 0.75
+            self._box((bx_f, fen_by, fen_z), (0.64, 0.11, 2.20), (88, 68, 48))
+            if k % 3 == 0:
+                for side in (-1.04, 1.04):
+                    self._box((bx_f, fen_by - 0.52, fen_z + side), (0.16, 1.25, 0.16), (64, 48, 34))
+        # 2) Extended NW boardwalk spur running north over open swamp water
+        for k in range(17):
+            bz_f = fen_z - 0.6 + k * 0.74
+            self._box((fen_x - 8.4, fen_by, bz_f), (2.20, 0.11, 0.64), (84, 64, 44))
+            if k % 3 == 0:
+                for side in (-1.04, 1.04):
+                    self._box((fen_x - 8.4 + side, fen_by - 0.52, bz_f), (0.16, 1.25, 0.16), (62, 46, 32))
+        # 3) West lagoon pier reaching directly across the swamp water to the half-submerged Bell-Shrine!
+        for k in range(12):
+            bx_p = fen_x - 7.6 - k * 0.74
+            self._box((bx_p, fen_by, fen_z + 10.2), (0.64, 0.11, 2.35), (82, 64, 46))
+            if k % 3 == 0:
+                for side in (-1.10, 1.10):
+                    self._box((bx_p, fen_by - 0.62, fen_z + 10.2 + side), (0.16, 1.45, 0.16), (58, 44, 30))
+        # 4) South-central lantern & fishing jetty jutting out over the expanded south swamp pool
+        for k in range(13):
+            bz_s = fen_z - 0.8 - k * 0.74
+            self._box((fen_x + 2.0, fen_by, bz_s), (2.20, 0.11, 0.64), (86, 66, 46))
+            if k % 3 == 0:
+                for side in (-1.04, 1.04):
+                    self._box((fen_x + 2.0 + side, fen_by - 0.52, bz_s), (0.16, 1.25, 0.16), (62, 46, 32))
+        # 5) East porch platform connecting central boardwalk to the Lamplighter's Stilt-House
+        self._box((fen_x + 10.4, fen_by, fen_z - 2.6), (6.8, 0.14, 6.0), (86, 66, 46))
+        for px_o in (-3.1, 0.0, 3.1):
+            for pz_o in (-2.7, 2.7):
+                self._box((fen_x + 10.4 + px_o, fen_by - 0.58, fen_z - 2.6 + pz_o), (0.24, 1.35, 0.24), (62, 46, 32))
+
+        # Glowing warm marsh lantern posts lining the extended boardwalk network!
+        for lpx, lpz, arm_dx, arm_dz in (
+            (fen_x - 8.2, fen_z - 1.1, 0.0, 0.24),
+            (fen_x - 3.6, fen_z + 1.1, 0.0, -0.24),
+            (fen_x + 1.4, fen_z - 1.1, 0.0, 0.24),
+            (fen_x + 6.4, fen_z + 1.1, 0.0, -0.24),
+            (fen_x - 9.5, fen_z + 3.0, 0.24, 0.0),
+            (fen_x - 7.3, fen_z + 7.0, -0.24, 0.0),
+            (fen_x - 11.4, fen_z + 11.4, 0.0, -0.24),
+            (fen_x - 15.2, fen_z + 9.0, 0.0, 0.24),
+            (fen_x + 3.1, fen_z - 5.4, -0.24, 0.0),
+            (fen_x + 0.9, fen_z - 9.4, 0.24, 0.0),
+            (fen_x + 7.4, fen_z - 5.2, 0.24, 0.0),
+        ):
+            self._box((lpx, fen_by + 0.98, lpz), (0.16, 2.0, 0.16), (68, 52, 38))
+            self._box((lpx + arm_dx * 0.8, fen_by + 1.92, lpz + arm_dz * 0.8), (0.14 + abs(arm_dx) * 1.4, 0.12, 0.14 + abs(arm_dz) * 1.4), (68, 52, 38))
+            self._box((lpx + arm_dx * 1.45, fen_by + 1.66, lpz + arm_dz * 1.45), (0.32, 0.40, 0.32), (255, 210, 92), emissive=True)
+
+        # 8b. LAMPLIGHTER'S STILT-HOUSE (leaning moss-roofed swamp cabin on pilings + moored rowboat underneath)
+        self._box((stx, fen_by + 1.55, stz), (4.4, 2.95, 4.2), (86, 64, 46), rot_z=1.5)
+        self._box((stx, fen_by + 0.05, stz), (4.8, 0.20, 4.6), (72, 54, 38))
+        for sx_p in (-2.0, 2.0):
+            for sz_p in (-1.9, 1.9):
+                self._box((stx + sx_p, fen_by - 0.65, stz + sz_p), (0.30, 1.55, 0.30), (62, 46, 32))
+        # Stepped mossy timber pitched roof & crooked stone chimney
+        self._box((stx, fen_by + 3.25, stz), (5.2, 0.65, 5.0), (54, 86, 52), rot_z=1.5)
+        self._box((stx, fen_by + 3.88, stz), (3.6, 0.65, 4.4), (62, 98, 56), rot_z=1.5)
+        self._box((stx, fen_by + 4.42, stz), (2.0, 0.50, 3.8), (48, 76, 46), rot_z=1.5)
+        self._box((stx + 1.55, fen_by + 4.35, stz - 1.25), (0.78, 2.2, 0.78), (94, 98, 102), rot_z=-5.0)
+        # Warm glowing cabin windows, timber door & hanging porch lantern
+        self._box((stx - 2.22, fen_by + 1.15, stz + 0.65), (0.12, 1.95, 1.05), (62, 42, 28))
+        self._box((stx - 2.22, fen_by + 1.65, stz - 0.95), (0.12, 0.85, 0.85), (255, 208, 102), emissive=True)
+        self._box((stx, fen_by + 1.65, stz - 2.12), (0.95, 0.85, 0.12), (255, 208, 102), emissive=True)
+        self._box((stx - 2.55, fen_by + 2.15, stz + 0.65), (0.28, 0.36, 0.28), (255, 214, 96), emissive=True)
+        # Weathered wooden rowboat moored in the bog water beside the stilt-house
+        self._box((stx - 1.2, WATER_LEVEL_FEN + 0.08, stz + 3.6), (2.4, 0.34, 1.15), (96, 68, 44), rot_y=18)
+        self._box((stx - 1.2, WATER_LEVEL_FEN + 0.22, stz + 3.6), (1.9, 0.16, 0.82), (68, 48, 32), rot_y=18)
+
+        # 8c. SUNKEN BELL-SHRINE EXTERIOR (half-submerged, leaning Romanesque bell tower rising directly from the murky swamp!)
+        bs_y = WATER_LEVEL_FEN - 0.65
+        bs_piv = Entity(
+            parent=self._static_parent(bs_x, bs_z, emissive=False),
+            position=(bs_x, bs_y, bs_z),
+            rotation=(4.5, 8.0, 6.8),  # Visibly tilted & sinking into the bog like Coral Cove's submerged boats!
+        )
+        bs_piv_u = Entity(
+            parent=self._static_parent(bs_x, bs_z, emissive=True),
+            position=(bs_x, bs_y, bs_z),
+            rotation=(4.5, 8.0, 6.8),
+        )
+        bs_wet = (40, 48, 38)        # Dark algae-stained submerged stone waterline
+        bs_stone_dk = (74, 72, 64)   # Weathered damp Romanesque ashlar
+        bs_stone_mid = (102, 98, 86)
+        bs_stone_lt = (124, 118, 102)
+        bs_void = (18, 22, 20)
+        bs_moss = (44, 68, 42)
+        # Tall slender Romanesque bell-tower shaft plunging straight into the swamp water
+        self._box((0.0, 1.15, 0.0), (3.85, 2.4, 3.85), bs_wet, parent=bs_piv)          # Submerged slime/waterline base
+        self._box((0.0, 5.45, 0.0), (3.65, 6.4, 3.65), bs_stone_mid, parent=bs_piv)    # Main tall tower shaft
+        self._box((0.0, 8.75, 0.0), (3.95, 0.42, 3.95), bs_stone_lt, parent=bs_piv)    # Moldering cornice ledge
+        # Stacked recessed dark belfry arch openings on all 4 sides
+        for wy, wh in ((5.4, 1.25), (7.35, 1.75)):
+            self._box((0.0, wy, -1.84), (1.05, wh, 0.16), bs_void, parent=bs_piv)
+            self._box((0.0, wy, 1.84), (1.05, wh, 0.16), bs_void, parent=bs_piv)
+            self._box((-1.84, wy, 0.0), (0.16, wh, 1.05), bs_void, parent=bs_piv)
+            self._box((1.84, wy, 0.0), (0.16, wh, 1.05), bs_void, parent=bs_piv)
+        # Pointed stepped pyramidal stone spire + crooked rusted iron weather-finial (Sant Romà de Sau silhouette!)
+        for sy, sw, sh in ((9.45, 3.25, 1.05), (10.45, 2.45, 1.05), (11.40, 1.65, 0.95), (12.25, 0.92, 0.85), (12.90, 0.42, 0.55)):
+            self._box((0.0, sy, 0.0), (sw, sh, sw), bs_stone_dk, parent=bs_piv)
+        self._box((0.0, 13.55, 0.0), (0.12, 0.95, 0.12), (42, 44, 48), rot_z=-12, parent=bs_piv)
+        self._box((0.0, 13.78, 0.0), (0.58, 0.10, 0.10), (42, 44, 48), rot_z=-12, parent=bs_piv)
+        # Crumbling half-submerged flooded nave arch jutting off the west side directly into the swamp water!
+        self._box((-3.8, 1.45, 0.2), (1.15, 2.9, 2.8), bs_wet, parent=bs_piv)
+        self._box((-2.8, 3.15, 0.2), (2.9, 1.05, 2.6), bs_stone_dk, parent=bs_piv)
+        self._box((-2.9, 1.55, 0.2), (1.55, 2.35, 2.65), bs_void, parent=bs_piv)       # Shadowed flooded archway
+        # Crumbling low moss-choked east nave ruin wall sinking into the water
+        self._box((3.2, 1.35, 0.4), (2.6, 2.5, 2.9), bs_stone_dk, parent=bs_piv)
+        self._box((3.4, 2.65, 0.4), (2.2, 0.42, 2.5), bs_moss, parent=bs_piv)
+        # Creeping dark moss & water-stained algae clinging up the lower masonry
+        for mx_v, my_v, mz_v in ((-1.75, 2.8, -1.82), (1.65, 3.2, -1.82), (-1.85, 2.4, 1.65)):
+            self._box((mx_v, my_v, mz_v), (0.58, 2.4, 0.18), bs_moss, parent=bs_piv)
+        # Flooded dark-teal shadowed doorway facing the wooden boardwalk pier + dim amber hanging lantern
+        self._box((0.0, 1.85, -1.94), (1.85, 2.95, 0.18), (24, 44, 40), emissive=True, parent=bs_piv_u)
+        self._box((0.0, 1.75, -2.02), (1.25, 2.25, 0.10), (54, 108, 96), emissive=True, parent=bs_piv_u)
+        self._box((1.35, 2.65, -2.18), (0.28, 0.36, 0.28), (236, 178, 72), emissive=True, parent=bs_piv_u)
+
+        # 8d. BOG-WITCH'S CAULDRON CLEARING (bubbling emerald cauldron, crooked driftwood awning & spotted toadstool ring)
+        wcy = float(sample_terrain_height(wcx, wcz))
+        # Cast-iron cauldron over glowing embers + bubbling emerald brew
+        self._box((wcx, wcy + 0.18, wcz), (1.65, 0.22, 1.65), (68, 52, 38), rot_y=22)
+        self._box((wcx, wcy + 0.34, wcz), (1.05, 0.22, 1.05), (255, 118, 36), emissive=True)
+        self._box((wcx, wcy + 0.78, wcz), (1.32, 0.86, 1.32), (38, 42, 46))
+        self._box((wcx, wcy + 1.24, wcz), (1.46, 0.14, 1.46), (48, 52, 58))
+        self._box((wcx, wcy + 1.28, wcz), (1.12, 0.12, 1.12), (76, 242, 126), emissive=True)
+        self._box((wcx + 0.22, wcy + 1.56, wcz - 0.15), (0.24, 0.24, 0.24), (124, 255, 162), emissive=True)
+        self._box((wcx - 0.26, wcy + 1.82, wcz + 0.18), (0.18, 0.18, 0.18), (124, 255, 162), emissive=True)
+        # Crooked driftwood & moss awning behind the cauldron + potion stump
+        self._box((wcx + 2.2, wcy + 1.45, wcz + 1.8), (0.24, 2.9, 0.24), (78, 56, 38), rot_z=8)
+        self._box((wcx + 0.4, wcy + 1.35, wcz + 2.6), (0.24, 2.7, 0.24), (78, 56, 38), rot_z=-6)
+        self._box((wcx + 1.3, wcy + 2.75, wcz + 2.2), (3.2, 0.24, 2.4), (58, 96, 56), rot_x=-14, rot_y=-18)
+        self._box((wcx - 1.8, wcy + 0.42, wcz + 1.4), (0.85, 0.84, 0.85), (84, 62, 44))  # Potion stump
+        self._box((wcx - 1.95, wcy + 0.96, wcz + 1.35), (0.18, 0.28, 0.18), (92, 242, 146), emissive=True)
+        self._box((wcx - 1.62, wcy + 0.94, wcz + 1.52), (0.16, 0.24, 0.16), (224, 96, 242), emissive=True)
+        # Ring of spotted crimson & amber swamp toadstools around the clearing!
+        for ti in range(7):
+            tang = ti * (math.tau / 7.0) + 0.4
+            tx_m = wcx + math.cos(tang) * 3.1
+            tz_m = wcz + math.sin(tang) * 3.1
+            ty_m = float(sample_terrain_height(tx_m, tz_m))
+            tsc = 0.75 + (ti % 3) * 0.25
+            self._box((tx_m, ty_m + 0.24 * tsc, tz_m), (0.18 * tsc, 0.48 * tsc, 0.18 * tsc), (236, 228, 204))
+            cap_c = (206, 48, 42) if ti % 2 == 0 else (232, 148, 48)
+            self._box((tx_m, ty_m + 0.52 * tsc, tz_m), (0.56 * tsc, 0.20 * tsc, 0.56 * tsc), cap_c)
+            self._box((tx_m + 0.12 * tsc, ty_m + 0.63 * tsc, tz_m + 0.08 * tsc), (0.11 * tsc, 0.05 * tsc, 0.11 * tsc), (246, 240, 222))
+
+        # Cypress / weeping swamp trees with hanging Spanish moss curtains (clear of boardwalk & all 3 landmarks)
         for k in range(34):
             cx_f = fen_x + float(rng.uniform(-34.0, 34.0))
             cz_f = fen_z + float(rng.uniform(-32.0, 32.0))
-            if math.hypot(cx_f - fen_x, cz_f - fen_z) < 7.0:
+            if (
+                math.hypot(cx_f - fen_x, cz_f - fen_z) < 8.5
+                or math.hypot(cx_f - stx, cz_f - stz) < 7.5
+                or math.hypot(cx_f - bs_x, cz_f - bs_z) < 8.5
+                or math.hypot(cx_f - wcx, cz_f - wcz) < 7.0
+                or math.hypot(cx_f - (fen_x - 7.6), cz_f - (fen_z + 5.2)) < 5.5
+            ):
                 continue
             cy_f = float(sample_terrain_height(cx_f, cz_f))
             sc = float(rng.uniform(0.85, 1.55))
@@ -1518,13 +1672,42 @@ class WorldScene:
             # Wide mossy swamp canopy + hanging Spanish moss strips
             self._box((cx_f, cy_f + 3.0 * sc, cz_f), (2.7 * sc, 0.85 * sc, 2.7 * sc), (54, 108, 68))
             self._box((cx_f, cy_f + 3.55 * sc, cz_f), (1.9 * sc, 0.60 * sc, 1.9 * sc), (68, 126, 78))
-            for mx_o, mz_o in ((-0.95, 0.75), (0.85, -0.85), (-0.75, -0.85)):
-                self._box((cx_f + mx_o * sc, cy_f + 2.15 * sc, cz_f + mz_o * sc), (0.16 * sc, 1.15 * sc, 0.16 * sc), (94, 148, 86))
+            for mx_o, mz_o in ((-0.95, 0.75), (0.85, -0.85), (-0.75, -0.85), (0.92, 0.62)):
+                self._box((cx_f + mx_o * sc, cy_f + 2.05 * sc, cz_f + mz_o * sc), (0.16 * sc, 1.35 * sc, 0.16 * sc), (94, 148, 86))
             self.data.add_collider(cx_f, cz_f, 0.50 * sc)
 
+        # 8e. Atmospheric Fen Details: cypress knees, partially sunken rowboats, rotting logs & low marsh mist
+        for k in range(28):
+            kx_f = fen_x + float(rng.uniform(-28.0, 28.0))
+            kz_f = fen_z + float(rng.uniform(-26.0, 26.0))
+            if float(sample_terrain_height(kx_f, kz_f)) < WATER_LEVEL_FEN + 0.08:
+                kh = float(rng.uniform(0.35, 0.82))
+                self._box((kx_f, WATER_LEVEL_FEN + kh * 0.42, kz_f), (0.20, kh, 0.20), (84, 66, 48))
+        # Partially sunken mossy rowboats & rotting swamp logs
+        for rx_b, rz_b, ry_b in ((fen_x - 16.5, fen_z - 9.0, 34.0), (fen_x + 6.5, fen_z + 18.0, -48.0)):
+            self._box((rx_b, WATER_LEVEL_FEN - 0.02, rz_b), (2.5, 0.36, 1.15), (74, 56, 40), rot_y=ry_b, rot_z=14.0)
+            self._box((rx_b, WATER_LEVEL_FEN + 0.14, rz_b), (0.95, 0.12, 0.75), (56, 102, 58), rot_y=ry_b, rot_z=14.0)
+        # Soft translucent low-lying marsh mist sheets hovering above bog channels
+        for mx_m, mz_m, mw, md in (
+            (fen_x - 11.0, fen_z + 7.5, 6.2, 4.8),
+            (fen_x + 4.5, fen_z + 6.5, 5.8, 5.2),
+            (fen_x - 6.0, fen_z - 10.5, 6.4, 4.6),
+            (fen_x + 12.0, fen_z + 8.5, 5.4, 4.4),
+        ):
+            Entity(
+                parent=self._static_parent(mx_m, mz_m, emissive=True),
+                model="cube",
+                position=(mx_m, WATER_LEVEL_FEN + 0.36, mz_m),
+                scale=(mw, 0.08, md),
+                rotation=(0.0, 24.0, 0.0),
+                color=color.rgba32(168, 214, 206, 44),
+                shader=unlit_shader,
+                unlit=True,
+            )
+
         # Floating lily pads & occasional marsh blossom on shallow bog water
-        for k in range(30):
-            lpx = fen_x + float(rng.uniform(-22.0, 22.0))
+        for k in range(36):
+            lpx = fen_x + float(rng.uniform(-24.0, 24.0))
             lpz = fen_z + float(rng.uniform(-24.0, 24.0))
             if float(sample_terrain_height(lpx, lpz)) < WATER_LEVEL_FEN - 0.04:
                 self._box((lpx, WATER_LEVEL_FEN + 0.03, lpz), (0.72, 0.05, 0.72), (62, 148, 76), rot_y=float(rng.uniform(0, 180)))
