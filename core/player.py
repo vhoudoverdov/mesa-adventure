@@ -107,11 +107,11 @@ class ExplorerController:
         # Teal cloak / torso (stored so equipped Armor can re-tint & layer overlays cleanly)
         self._torso_mesh = part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), _DEFAULT_EXPLORER_TORSO_RGB)
 
-        # Swinging arms
-        self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.36, 0.96, 0.0))
+        # Swinging arms (cleanly spaced outside torso ±0.28 to avoid shoulder Z-fighting)
+        self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.385, 0.96, 0.0))
         self._arm_l_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_l_piv)
 
-        self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.36, 0.96, 0.0))
+        self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.385, 0.96, 0.0))
         self._arm_r_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_r_piv)
 
         # Dynamic Armor overlay container (robes, pauldrons, cuirass trim) — empty when unarmored

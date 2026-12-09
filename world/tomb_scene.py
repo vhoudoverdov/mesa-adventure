@@ -17,9 +17,11 @@ from assets.professions.mining_visuals import OreDepositNodeVisual
 from world.candle_props import (
     FlameSpec,
     add_votive_candle_cluster,
+    add_waxen_monolith,
     animate_candle_flames,
     spawn_candle_flames,
 )
+from world.statue_props import add_orthodox_statue
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
@@ -642,11 +644,21 @@ class TombScene:
             self._box(lit_b, (0.0, 0.08, 0.0), (2.4, 0.05, 2.4), sand_warm, rot=(0, 45, 0))
             self._box(unlit_b, (0.0, 0.10, 0.0), (1.1, 0.05, 1.1), (248, 204, 82), emissive=True)
         elif feat == "obelisk":
-            self._box(lit_b, (0.0, 0.35, 0.0), (2.4, 0.70, 2.4), sand_dark)
-            self._box(lit_b, (0.0, 0.85, 0.0), (1.8, 0.35, 1.8), sand_trim)
-            self._box(lit_b, (0.0, 2.95, 0.0), (1.15, 3.9, 1.15), sand_warm)
-            self._box(unlit_b, (0.0, 2.95, 0.0), (1.22, 0.36, 1.22), gold_inlay, emissive=True)
-            self._box(unlit_b, (0.0, 5.20, 0.0), (0.84, 0.84, 0.84), (255, 218, 86), rot=(0, 45, 0), emissive=True)
+            if spec.theme in ("forsaken_chapel", "desecrated_fane"):
+                # The Waxen Monolith (Great Vigil Pillar): fused beeswax mountain crowned with 24 burning tapers!
+                add_waxen_monolith(
+                    lit_b,
+                    unlit_b,
+                    (0.0, 0.0, 0.0),
+                    flame_specs_out=self._candle_flame_specs,
+                    phase_seed=spec.room_id * 3.7,
+                )
+            else:
+                self._box(lit_b, (0.0, 0.35, 0.0), (2.4, 0.70, 2.4), sand_dark)
+                self._box(lit_b, (0.0, 0.85, 0.0), (1.8, 0.35, 1.8), sand_trim)
+                self._box(lit_b, (0.0, 2.95, 0.0), (1.15, 3.9, 1.15), sand_warm)
+                self._box(unlit_b, (0.0, 2.95, 0.0), (1.22, 0.36, 1.22), gold_inlay, emissive=True)
+                self._box(unlit_b, (0.0, 5.20, 0.0), (0.84, 0.84, 0.84), (255, 218, 86), rot=(0, 45, 0), emissive=True)
         elif feat == "sarcophagus":
             self._box(lit_b, (0.0, 0.16, 0.0), (2.8, 0.32, 3.8), sand_dark)
             self._box(lit_b, (0.0, 0.68, 0.0), (1.75, 0.78, 2.75), sand_warm)
@@ -889,6 +901,35 @@ class TombScene:
         # Subtle knocked-askew oak pew tucked along one side wall clear of doorways
         if "E" not in spec.doors:
             self._box(lit_b, (hx - 1.55, 0.32, 2.4), (0.72, 0.58, 2.2), pew_oak, rot=(0, 14, 12 if rid % 2 == 0 else 0))
+
+        # 4. Polychrome Orthodox Religious Statues (~1.5u tall, stained-glass red/blue/green/yellow palettes)
+        #    Placed in wall niches beneath stained-glass windows (facing inward) & flanking the High Altar.
+        statue_spots: list[tuple[float, float, float]] = []
+        if "N" not in spec.doors:
+            statue_spots.append((0.0, hz - 0.88, 180.0))
+        if "S" not in spec.doors:
+            statue_spots.append((0.0, -hz + 0.88, 0.0))
+        if "W" not in spec.doors:
+            statue_spots.append((-hx + 0.88, 0.0, 90.0))
+        if "E" not in spec.doors:
+            # Offset South of the tilted pew at z=2.4 so it stands cleanly in its own wall niche
+            statue_spots.append((hx - 0.88, -2.0, -90.0))
+        if spec.archetype == "sun_sanctum" or len(statue_spots) < 2:
+            # Ensure even multi-doorway rooms & the High Altar feature flanking Orthodox sanctuary statues
+            for sx_st in (-3.0, 3.0):
+                if abs(sx_st) < hx - 1.6:
+                    statue_spots.append((sx_st, hz - 0.88, 180.0))
+        for si, (st_x, st_z, st_yaw) in enumerate(statue_spots):
+            add_orthodox_statue(
+                lit_b,
+                unlit_b,
+                (st_x, 0.0, st_z),
+                variant=(rid * 3 + si) % 5,
+                palette=(rid + si) % 4,
+                scale=0.98 + (si % 2) * 0.04,
+                yaw_deg=st_yaw,
+                weathered=True,
+            )
 
     def _build_astral_details(self, spec: TombRoomSpec, lit_b: Entity, unlit_b: Entity) -> None:
         """Outer-space Astral Realm details: elaborate ceiling/wall circuitry lighting, spaceport star-viewports,

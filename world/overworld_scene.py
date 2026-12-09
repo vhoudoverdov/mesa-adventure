@@ -3058,14 +3058,14 @@ class WorldScene:
 
         # 5. Optional red/blue medieval pennant flying on dark wooden pole
         if pennant in ("red", "blue", "both"):
-            px_p = -w2 * 0.34
+            px_p = -w2 * 0.44 if pennant == "both" else -w2 * 0.34
             self._box((px_p, 7.65, 0.0), (0.11, 1.85, 0.11), timber, parent=piv)
             fcol = flag_red if pennant == "red" else flag_blue
-            self._box((px_p + 0.56, 8.32, 0.0), (1.12, 0.38, 0.08), fcol, parent=piv)
+            self._box((px_p + 0.52, 8.32, 0.0), (0.96, 0.38, 0.08), fcol, parent=piv)
             if pennant == "both":
-                px_p2 = w2 * 0.04
-                self._box((px_p2, 7.65, 0.0), (0.11, 1.85, 0.11), timber, parent=piv)
-                self._box((px_p2 + 0.56, 8.32, 0.0), (1.12, 0.38, 0.08), flag_red, parent=piv)
+                px_p2 = w2 * 0.14
+                self._box((px_p2, 7.65, 0.04), (0.11, 1.85, 0.11), timber, parent=piv)
+                self._box((px_p2 + 0.52, 8.32, 0.04), (0.96, 0.38, 0.08), flag_red, parent=piv)
 
     def _build_crownwatch_village(self, rng: np.random.Generator) -> None:
         """Build Crownwatch Village: cobbled street, 7 half-timbered Tudor houses, fences, market & red/blue pennants."""
@@ -3143,8 +3143,8 @@ class WorldScene:
         for sx_p in (-1.18, 1.18):
             self._box((ms_x + sx_p, ms_y + 1.45, ms_z - 0.52), (0.14, 1.85, 0.14), timber)
             self._box((ms_x + sx_p, ms_y + 1.45, ms_z + 0.52), (0.14, 1.85, 0.14), timber)
-        self._box((ms_x - 0.65, ms_y + 2.42, ms_z), (1.42, 0.16, 1.55), flag_red, rot_x=-14)
-        self._box((ms_x + 0.65, ms_y + 2.42, ms_z), (1.42, 0.16, 1.55), flag_blue, rot_x=-14)
+        self._box((ms_x - 0.65, ms_y + 2.42, ms_z), (1.30, 0.16, 1.55), flag_red, rot_x=-14)
+        self._box((ms_x + 0.65, ms_y + 2.42, ms_z), (1.30, 0.16, 1.55), flag_blue, rot_x=-14)
 
         # 5. Tall Red & Blue Heraldic Pennant Poles flanking the South entrance & Square
         for px_o, pz_o, pcol in (
@@ -3237,7 +3237,8 @@ class WorldScene:
             self._box((bx, by + 2.35, bz), (0.14, 4.7, 0.14), timber_d)
             self._box((bx, by + 4.76, bz), (0.24, 0.24, 0.24), gold)
             self._box((bx + 0.58, by + 3.72, bz), (1.06, 1.48, 0.08), bcol)
-            self._box((bx + 0.58, by + 3.72, bz + 0.05), (0.48, 0.48, 0.04), gold if bcol != gold else crimson)
+            self._box((bx + 0.58, by + 3.72, bz + 0.056), (0.48, 0.48, 0.028), gold if bcol != gold else crimson)
+            self._box((bx + 0.58, by + 3.72, bz - 0.056), (0.48, 0.48, 0.028), gold if bcol != gold else crimson)
 
         # 2. GRAND OPEN-SIDED WEAPON PAVILION (North-center — Master Garrick's stall, inspired by Photo #1)
         wx, wz = fx, fz + 6.4
@@ -3257,9 +3258,9 @@ class WorldScene:
         self._box((wx, wy + ph + 0.88, wz), (pw * 0.32, 0.34, pd * 0.32), (88, 148, 152))
         self._box((wx, wy + ph + 1.15, wz), (0.22, 0.32, 0.22), gold)
         # Decorative saffron-orange & crimson valance across the front & sides
-        self._box((wx, wy + ph - 0.16, wz - pd * 0.5 - 0.12), (pw + 0.18, 0.46, 0.12), saffron)
-        self._box((wx, wy + ph - 0.14, wz - pd * 0.5 - 0.17), (pw - 0.4, 0.26, 0.08), crimson)
-        self._box((wx, wy + ph - 0.42, wz - pd * 0.5 - 0.14), (pw + 0.1, 0.14, 0.08), teal)
+        self._box((wx, wy + ph - 0.16, wz - pd * 0.5 - 0.12), (pw + 0.18, 0.44, 0.12), saffron)
+        self._box((wx, wy + ph - 0.14, wz - pd * 0.5 - 0.19), (pw - 0.4, 0.24, 0.04), crimson)
+        self._box((wx, wy + ph - 0.45, wz - pd * 0.5 - 0.12), (pw + 0.1, 0.14, 0.08), teal)
         # Hanging woven tapestries along the back beam
         for tx_o, tcol in ((-1.7, burgundy), (0.0, teal), (1.7, crimson)):
             self._box((wx + tx_o, wy + 1.85, wz + pd * 0.5 - 0.14), (1.05, 1.55, 0.08), tcol)
@@ -3314,8 +3315,10 @@ class WorldScene:
             if i in (8, 9, 10):
                 continue
             pcol = mystic_navy if i % 2 == 0 else mystic_slate
-            px = bx + math.cos(ang) * tent_r
-            pz = bz + math.sin(ang) * tent_r
+            # Alternate panel radius slightly so adjacent colored panels never Z-fight at seams
+            r_off = tent_r + (0.018 if i % 2 else 0.0)
+            px = bx + math.cos(ang) * r_off
+            pz = bz + math.sin(ang) * r_off
             rot_y = -math.degrees(ang) + 90.0
             self._box((px, by + wall_h * 0.5, pz), (1.42, wall_h, 0.16), pcol, rot_y=rot_y)
             self._box((px, by + wall_h + 0.06, pz), (1.46, 0.22, 0.20), gold if i % 2 == 0 else moon_silver, rot_y=rot_y)
@@ -3327,7 +3330,8 @@ class WorldScene:
             rx = bx + math.cos(ang) * rm
             rz = bz + math.sin(ang) * rm
             rot_y = -math.degrees(ang) + 90.0
-            self._box((rx, by + wall_h + 1.05, rz), (1.34, 0.14, 3.15), pcol, rot_x=38.0, rot_y=rot_y)
+            y_off = 0.018 if i % 2 else 0.0
+            self._box((rx, by + wall_h + 1.05 + y_off, rz), (1.34, 0.14, 3.15), pcol, rot_x=38.0, rot_y=rot_y)
         self._box((bx, by + wall_h + 2.25, bz), (0.18, 0.75, 0.18), timber_d)
         self._box((bx, by + wall_h + 2.68, bz), (0.34, 0.34, 0.34), gold, rot_y=45.0)
         # Inside the Fortune Teller tent: starlit navy rug, round fortune table & spherical Crystal Ball on a brass platform!
@@ -3384,12 +3388,12 @@ class WorldScene:
         for seg in range(5):
             sx = mx - mw * 0.4 + seg * (mw * 0.2)
             col = crimson if seg % 2 == 0 else cream
-            self._box((sx, my + mh * 0.5, mz + md * 0.5), (mw * 0.21, mh, 0.14), col)
+            self._box((sx, my + mh * 0.5, mz + md * 0.5), (mw * 0.20, mh, 0.14), col)
         for seg in range(4):
             sz = mz - md * 0.375 + seg * (md * 0.25)
             col = crimson if seg % 2 == 0 else cream
-            self._box((mx - mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.26), col)
-            self._box((mx + mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.26), col)
+            self._box((mx - mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.25), col)
+            self._box((mx + mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.25), col)
         # Cream pitched marquee roof + gilded finial + crimson scalloped front valance + glowing lanterns
         self._box((mx, my + mh + 0.48, mz - md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=22.0)
         self._box((mx, my + mh + 0.48, mz + md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=-22.0)
@@ -3540,15 +3544,15 @@ class WorldScene:
         for seg in range(5):
             rx = vx - vw * 0.4 + seg * (vw * 0.2)
             rcol = (dark_purple, bold_gold, deep_plum, bold_gold, dark_purple)[seg]
-            self._box((rx, vy + vh + 0.18, vz), (vw * 0.21, 0.22, vd + 0.42), rcol)
+            self._box((rx, vy + vh + 0.18, vz), (vw * 0.20, 0.22, vd + 0.42), rcol)
         self._box((vx, vy + vh + 0.56, vz), (vw * 0.64, 0.46, vd * 0.64), deep_plum)
         self._box((vx, vy + vh + 0.96, vz), (vw * 0.30, 0.36, vd * 0.30), bold_gold)
         self._box((vx, vy + vh + 1.48, vz), (0.14, 0.92, 0.14), timber_d)
         self._box((vx + 0.54, vy + vh + 1.72, vz), (0.98, 0.38, 0.08), dark_purple)
         # Bold gold & amber scalloped front valance facing the faire road
-        self._box((vx, vy + vh - 0.14, vz + vd * 0.5 + 0.10), (vw + 0.22, 0.42, 0.12), dark_purple)
-        self._box((vx, vy + vh - 0.14, vz + vd * 0.5 + 0.15), (vw - 0.36, 0.20, 0.08), bold_gold)
-        self._box((vx, vy + vh - 0.40, vz + vd * 0.5 + 0.12), (vw + 0.14, 0.14, 0.08), rich_amber)
+        self._box((vx, vy + vh - 0.14, vz + vd * 0.5 + 0.10), (vw + 0.22, 0.40, 0.12), dark_purple)
+        self._box((vx, vy + vh - 0.14, vz + vd * 0.5 + 0.175), (vw - 0.36, 0.20, 0.04), bold_gold)
+        self._box((vx, vy + vh - 0.41, vz + vd * 0.5 + 0.10), (vw + 0.14, 0.14, 0.08), rich_amber)
         # Glowing lanterns + hanging charm banners
         for lx_o in (-2.0, 2.0):
             self._box((vx + lx_o, vy + vh - 0.54, vz + vd * 0.5 - 0.22), (0.26, 0.32, 0.26), (255, 224, 96), emissive=True)
@@ -3612,15 +3616,15 @@ class WorldScene:
         for seg in range(5):
             rx = mx - mw * 0.4 + seg * (mw * 0.2)
             rcol = (sapphire, arcane_silver, midnight_blue, arcane_silver, sapphire)[seg]
-            self._box((rx, my + mh + 0.18, mz), (mw * 0.21, 0.22, md + 0.42), rcol)
+            self._box((rx, my + mh + 0.18, mz), (mw * 0.20, 0.22, md + 0.42), rcol)
         self._box((mx, my + mh + 0.56, mz), (mw * 0.62, 0.44, md * 0.62), midnight_blue)
         self._box((mx, my + mh + 0.94, mz), (mw * 0.28, 0.34, md * 0.28), sapphire)
         self._box((mx, my + mh + 1.46, mz), (0.14, 0.90, 0.14), timber_d)
         self._box((mx + 0.52, my + mh + 1.70, mz), (0.96, 0.36, 0.08), sapphire)
         # Front valance facing the faire road (+Z)
-        self._box((mx, my + mh - 0.14, mz + md * 0.5 + 0.10), (mw + 0.22, 0.40, 0.12), sapphire)
-        self._box((mx, my + mh - 0.14, mz + md * 0.5 + 0.15), (mw - 0.38, 0.18, 0.08), arcane_silver)
-        self._box((mx, my + mh - 0.38, mz + md * 0.5 + 0.12), (mw + 0.10, 0.10, 0.08), arcane_cyan, emissive=True)
+        self._box((mx, my + mh - 0.14, mz + md * 0.5 + 0.10), (mw + 0.22, 0.38, 0.12), sapphire)
+        self._box((mx, my + mh - 0.14, mz + md * 0.5 + 0.175), (mw - 0.38, 0.18, 0.04), arcane_silver)
+        self._box((mx, my + mh - 0.38, mz + md * 0.5 + 0.10), (mw + 0.10, 0.10, 0.08), arcane_cyan, emissive=True)
         # Glowing arcane crystal lanterns
         for lx_o in (-2.0, 2.0):
             self._box((mx + lx_o, my + mh - 0.54, mz + md * 0.5 - 0.22), (0.24, 0.32, 0.24), arcane_cyan, emissive=True)

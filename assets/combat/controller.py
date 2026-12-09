@@ -935,7 +935,11 @@ class CombatController:
                         y=m.y + 1.6,
                         z=m.z,
                         target_name=m.name,
-                        message=f"{m.name} flees from combat.",
+                        message=(
+                            f"{m.name} kneels and begs for mercy."
+                            if getattr(m, "kneels_for_mercy", False)
+                            else f"{m.name} flees from combat."
+                        ),
                     )
                 )
             dmg_in = m.update_ai(dt, px, pz, world, player_alive=(self.hp > 0))

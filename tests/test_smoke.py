@@ -80,11 +80,18 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertEqual(game.current_zone, "overworld")
             game.update()
 
-            # 4. Enter Smuggler's Grotto, Shattered Keep, and The Ossuary
-            #    (verifies Barnacled Hulk/Sea Hag/Drowned Deckhand, Banner Shaman/Keep Sapper, and Petrified Golem/Bone Stalker visuals)
-            for theme_id in ("smugglers_grotto", "shattered_keep", "the_ossuary"):
+            # 4. Enter Smuggler's Grotto, Shattered Keep, The Ossuary, and Forsaken Chapel
+            #    (verifies Barnacled Hulk/Sea Hag, Banner Shaman/Keep Sapper, Petrified Golem/Dread Skull,
+            #     and Candelabra Wraith/Sconce-Crawler/Waxen Monolith visuals)
+            for theme_id in ("smugglers_grotto", "shattered_keep", "the_ossuary", "forsaken_chapel"):
                 game.enter_tomb(theme=theme_id)
                 self.assertEqual(game.current_zone, "tomb")
+                if theme_id == "forsaken_chapel":
+                    # Also visit an obelisk room to verify The Waxen Monolith 3D monument & flames
+                    ob_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.center_feature == "obelisk"), None)
+                    if ob_id is not None:
+                        game._transition_tomb_room(ob_id, entry_dir="S")
+                        game.update()
                 # Jump to sanctum room and clear entry grace so all signature monsters & spell casts execute in Ursina
                 sanctum_id = next((rm.room_id for rm in game.tomb_dungeon.rooms if rm.archetype == "sun_sanctum"), 0)
                 game._transition_tomb_room(sanctum_id, entry_dir="S")

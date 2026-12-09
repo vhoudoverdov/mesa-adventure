@@ -1030,11 +1030,10 @@ class TombDungeon:
                                 )
                             )
                 elif theme == "forsaken_chapel":
-                    # Populated with all 6 Forsaken Chapel denizens:
-                    # Acolytes, Hierophants, Censer-Bearers, Brimstone Imps (<= 1/room),
-                    # playful Soot Imps (can pair with a Brimstone Imp or spawn independently),
-                    # and uncommon floating eldritch Seers.
-                    n_mobs = 4 if archetype == "sun_sanctum" else (3 if rng.random() < 0.48 else (2 if rng.random() < 0.80 else 1))
+                    # Populated with Forsaken Chapel denizens:
+                    # Acolytes, Hierophants, Censer-Bearers, Candelabra Wraiths, Sconce-Crawlers,
+                    # Brimstone Imps (<= 1/room), Soot Imps, Seers, and Chapel Guardians.
+                    n_mobs = 4 if archetype == "sun_sanctum" else (3 if rng.random() < 0.56 else (2 if rng.random() < 0.85 else 1))
                     clear_slots: list[tuple[float, float]] = [
                         (mx, mz)
                         for mx, mz in spawn_slots[: max(n_mobs, 1)]
@@ -1042,33 +1041,45 @@ class TombDungeon:
                     ]
                     if n_mobs > 0 and clear_slots:
                         if archetype == "sun_sanctum":
-                            # High Altar: Censer-Bearer vanguard, Acolyte caster, Hierophant inspiring them, plus Brimstone Imp
-                            room_species = ["censer_bearer", "acolyte", "hierophant", "brimstone_imp"][: len(clear_slots)]
+                            # High Altar: Censer-Bearer vanguard, Candelabra Wraith, Hierophant, plus Sconce-Crawler ambush!
+                            room_species = ["censer_bearer", "candelabra_wraith", "hierophant", "sconce_crawler"][: len(clear_slots)]
                         else:
                             room_species = []
-                            # Brimstone Imps show up somewhat commonly (~42% of rooms), always solitary w.r.t. other Brimstone Imps
+                            # Candelabra Wraith: floating tarnished-brass candelabra whose 5 candles snuff as it casts
+                            if rng.random() < 0.36:
+                                room_species.append("candelabra_wraith")
+                            # Sconce-Crawler: disguised 3-candle votive dish that unfolds iron spider legs on approach
+                            if len(room_species) < len(clear_slots) and rng.random() < 0.42:
+                                room_species.append("sconce_crawler")
+                            # Brimstone Imps show up somewhat commonly (~34% of rooms), always solitary w.r.t. other Brimstone Imps
                             has_brimstone = False
-                            if rng.random() < 0.42:
+                            if len(room_species) < len(clear_slots) and rng.random() < 0.34:
                                 room_species.append("brimstone_imp")
                                 has_brimstone = True
                             # Soot Imps: playful black imps that can pair with a Brimstone Imp for hijinx OR spawn independently
                             if len(room_species) < len(clear_slots):
-                                soot_chance = 0.44 if has_brimstone else 0.28
+                                soot_chance = 0.40 if has_brimstone else 0.22
                                 if rng.random() < soot_chance:
                                     room_species.append("soot_imp")
                             # Seer: uncommon floating eldritch eyeball (at most 1 per room)
-                            if len(room_species) < len(clear_slots) and rng.random() < 0.18:
+                            if len(room_species) < len(clear_slots) and rng.random() < 0.16:
                                 room_species.append("seer")
                             # Chapel Guardian: winged stone gargoyle (can spawn with other monsters, NEVER with another gargoyle!)
-                            if len(room_species) < len(clear_slots) and rng.random() < 0.28:
+                            if len(room_species) < len(clear_slots) and rng.random() < 0.24:
                                 room_species.append("chapel_guardian")
-                            # Fill remaining slots with Acolytes, Censer-Bearers, and (in multi-mob rooms) Hierophants
+                            # Fill remaining slots with Acolytes, Censer-Bearers, Sconce-Crawlers, and Hierophants
                             while len(room_species) < len(clear_slots):
                                 is_last = len(room_species) == len(clear_slots) - 1
-                                if is_last and len(clear_slots) >= 2 and "hierophant" not in room_species and rng.random() < 0.55:
+                                if is_last and len(clear_slots) >= 2 and "hierophant" not in room_species and rng.random() < 0.45:
                                     room_species.append("hierophant")
                                 else:
-                                    room_species.append(rng.choices(["acolyte", "censer_bearer"], weights=[0.54, 0.46], k=1)[0])
+                                    room_species.append(
+                                        rng.choices(
+                                            ["acolyte", "censer_bearer", "sconce_crawler", "candelabra_wraith"],
+                                            weights=[0.38, 0.32, 0.16, 0.14],
+                                            k=1,
+                                        )[0]
+                                    )
                             rng.shuffle(room_species)
 
                         for m_i, ((mx, mz), sp_id) in enumerate(zip(clear_slots, room_species)):

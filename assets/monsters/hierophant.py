@@ -16,6 +16,7 @@ class Hierophant(Humanoid):
     native_biomes: tuple[str, ...] = ("dark_forest",)
     can_cast_magic: bool = True
     flee_when_alone: bool = True
+    kneels_for_mercy: bool = True
 
     def __init__(
         self,
@@ -40,6 +41,7 @@ class Hierophant(Humanoid):
         self.fervor_slot: SpellSlot = SpellSlot(self.fervor_spell, max_uses=10, recharge_seconds=None)
         self.cast_anim_timer: float = 0.0
         self._has_allies: bool = False
+        self.kneel_progress: float = 0.0  # 0.0 = standing upright, 1.0 = kneeling & begging for mercy
 
     @property
     def species_id(self) -> str:
@@ -114,23 +116,21 @@ class Hierophant(Humanoid):
         target_speed = 0.0
 
         if not self._has_allies or self.is_fleeing_combat:
-            # No allies left to buff (spawned alone or all allies defeated): run away from the player!
+            # No allies left to buff (or fleeing initiated): instead of running away,
+            # drop to both knees facing the player with hands outstretched asking for mercy!
             if player_alive and dist_p <= self.sight_range:
                 self._flee_from_x = px
                 self._flee_from_z = pz
                 self.flee_timer = max(self.flee_timer, 1.0)
             if self.flee_timer > 0.0:
-                fx = self.x - self._flee_from_x
-                fz = self.z - self._flee_from_z
-                fdist = math.hypot(fx, fz)
-                if fdist < 1e-4:
-                    fx, fz, fdist = 1.0, 0.0, 1.0
-                wish_x = fx / fdist
-                wish_z = fz / fdist
-                target_speed = self.move_speed * self.flee_speed_multiplier
-                self.facing_deg = math.degrees(math.atan2(wish_x, wish_z))
+                if dist_p > 1e-4:
+                    self.facing_deg = math.degrees(math.atan2(dx_p, dz_p))
+                self.kneel_progress = min(1.0, self.kneel_progress + dt / 0.40)
+            else:
+                self.kneel_progress = max(0.0, self.kneel_progress - dt / 0.35)
         else:
-            # Allies are present: stand back and cast buffs (backpedal if player gets too close)
+            # Allies are present: stand upright and cast buffs (backpedal if player gets too close)
+            self.kneel_progress = max(0.0, self.kneel_progress - dt / 0.35)
             if player_alive and dist_p > 1e-4:
                 self.facing_deg = math.degrees(math.atan2(dx_p, dz_p))
                 if dist_p < 5.5:
