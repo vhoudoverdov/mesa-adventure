@@ -64,6 +64,7 @@ from assets.monsters.dread_skull import DreadSkull
 from assets.monsters.drowned_deckhand import DrownedDeckhand
 from assets.monsters.keep_sapper import KeepSapper
 from assets.monsters.lantern_turtle import LanternTurtle
+from assets.monsters.mercenary import BarbarianMercenary, Mercenary, RogueMercenary
 from assets.monsters.petrified_golem import PetrifiedGolem
 from assets.monsters.sconce_crawler import SconceCrawler
 from assets.monsters.sea_hag import SeaHag
@@ -113,6 +114,8 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "dread_skull": DreadSkull,
     "candelabra_wraith": CandelabraWraith,
     "sconce_crawler": SconceCrawler,
+    "merc_barbarian": BarbarianMercenary,
+    "merc_rogue": RogueMercenary,
     "forestman": Forestman,
     "crownwatch_guard": CrownwatchGuard,
     "ozone": Ozone,
@@ -211,6 +214,9 @@ __all__ = [
     "DreadSkull",
     "CandelabraWraith",
     "SconceCrawler",
+    "Mercenary",
+    "BarbarianMercenary",
+    "RogueMercenary",
     "Forestman",
     "CrownwatchGuard",
     "Ozone",

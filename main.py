@@ -384,6 +384,37 @@ class MesaUrsinaApp:
         self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True)
         self.modals.register("fortress_notes", self.fortress_notes_ui, close_on_zone_change=True)
         self.modals.register("forestman_toll", self.forestman_toll_ui, close_on_zone_change=True)
+
+        # Permanent Hireable Mercenary + Recruitment & Companion Inventory UIs
+        from assets.monsters.mercenary import Mercenary
+        from ui.mercenary_ui import MercenaryHireUI, MercenaryInventoryUI
+
+        self.active_mercenary: Mercenary | None = None
+        if isinstance(self.profile.mercenary_data, dict):
+            self.active_mercenary = Mercenary.from_save_dict(
+                self.profile.mercenary_data,
+                x=self.player.x - 1.4,
+                y=self.player.y,
+                z=self.player.z - 1.2,
+            )
+            if self.active_mercenary is not None and self.active_mercenary.alive:
+                self.world_data.monsters.append(self.active_mercenary)
+        self._merc_inv_pre_state: tuple[bool, float, float] | None = None
+        self.mercenary_hire_ui = MercenaryHireUI(
+            currency=self.profile.currency,
+            get_current_merc=lambda: self.active_mercenary,
+            on_hire=self._hire_mercenary_contract,
+        )
+        self.mercenary_inv_ui = MercenaryInventoryUI(
+            player_inventory=self.profile.inventory,
+            on_transfer_refresh=lambda: (self.inventory_ui.refresh(), self.persist()),
+            on_status=lambda msg: self.set_toast(msg, 2.4),
+        )
+        self.inventory_ui.on_right_click_transfer = (
+            lambda slot_idx: self.mercenary_inv_ui.receive_from_player_slot(slot_idx)
+            if self.mercenary_inv_ui.visible
+            else False
+        )
         self.mmo = MMOSimulator(self.world_data)
         self.mmo.emergence = self.profile.emergence
         self.mmo_vis = MMOVisuals(self.mmo)
@@ -461,8 +492,113 @@ class MesaUrsinaApp:
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.monsters
         if self.is_indoor_safe_zone:
+            if self.active_mercenary is not None and self.active_mercenary.alive and not self.active_mercenary.removed:
+                return [self.active_mercenary]
             return ()
         return self.world_data.monsters
+
+    def _sync_mercenary_to_active_zone(self) -> None:
+        """Keep the active hired mercenary zoned alongside the player across every transition."""
+        merc = self.active_mercenary
+        if merc is None or not merc.alive or merc.removed:
+            return
+        # Remove from overworld & any tomb room lists first to avoid duplicates
+        if merc in self.world_data.monsters:
+            self.world_data.monsters.remove(merc)
+        for dng in (
+            self.sun_tomb_dungeon,
+            self.caverns_dungeon,
+            self.ossuary_dungeon,
+            self.keep_dungeon,
+            self.grotto_dungeon,
+            self.astral_dungeon,
+            self.chapel_dungeon,
+            self.fane_dungeon,
+        ):
+            for rm in getattr(dng, "rooms", ()):
+                if merc in rm.monsters:
+                    rm.monsters.remove(merc)
+
+        # Reposition gently beside the player in the active world
+        w = self.active_world
+        mx, mz = w.resolve_collisions(
+            self.player.x - 1.2,
+            self.player.z - 1.1,
+            player_radius=merc.collision_radius,
+        )
+        my, _ = w.sample_ground(mx, mz)
+        merc.x, merc.y, merc.z = mx, my, mz
+        merc.vx = 0.0
+        merc.vz = 0.0
+        merc.engaged = False
+
+        if self.current_zone == "tomb":
+            if merc not in self.tomb_scene.active_spec.monsters:
+                self.tomb_scene.active_spec.monsters.append(merc)
+        elif not self.is_indoor_safe_zone:
+            if merc not in self.world_data.monsters:
+                self.world_data.monsters.append(merc)
+
+    def _hire_mercenary_contract(self, merc_id: str) -> tuple[bool, str]:
+        """Hire (or replace) a permanent mercenary via Captain Vane's recruitment ledger."""
+        from ui.mercenary_ui import hire_mercenary
+
+        ok, msg, new_merc, overflow = hire_mercenary(
+            merc_id=merc_id,
+            currency=self.profile.currency,
+            player_inventory=self.profile.inventory,
+            current_merc=self.active_mercenary,
+            x=self.player.x - 1.4,
+            y=self.player.y,
+            z=self.player.z - 1.2,
+        )
+        if not ok or new_merc is None:
+            return False, msg
+        # Remove old mercenary from world lists if replaced
+        old_merc = self.active_mercenary
+        if old_merc is not None and old_merc in self.world_data.monsters:
+            self.world_data.monsters.remove(old_merc)
+        for ov_item in overflow:
+            self.combat.spawn_ground_item(ov_item, self.player.x, self.player.y, self.player.z)
+        self.active_mercenary = new_merc
+        self._sync_mercenary_to_active_zone()
+        self.inventory_ui.refresh()
+        self.inventory_ui.refresh_currency()
+        self.persist()
+        self.mmo.push_combat(msg, rgb=(142, 242, 168))
+        self.set_toast(msg, 3.6)
+        return True, msg
+
+    def toggle_mercenary_inventory(self) -> None:
+        """Toggle the Mercenary Inventory side-by-side with player inventory (`[O]` key).
+
+        Does NOTHING AT ALL when no living mercenary is currently hired.
+        """
+        merc = self.active_mercenary
+        if merc is None or not merc.alive or merc.removed:
+            return
+        if self.mercenary_inv_ui.visible:
+            self.mercenary_inv_ui.hide()
+            if self._merc_inv_pre_state is not None:
+                was_open, old_x, old_y = self._merc_inv_pre_state
+                self._merc_inv_pre_state = None
+                self.inventory_ui.root.x = old_x
+                self.inventory_ui.root.y = old_y
+                if not was_open and self.inventory_ui.is_open:
+                    self.inventory_ui.close()
+        else:
+            self._merc_inv_pre_state = (
+                self.inventory_ui.is_open,
+                float(self.inventory_ui.root.x),
+                float(self.inventory_ui.root.y),
+            )
+            self.inventory_ui.root.x = 0.34
+            self.inventory_ui.root.y = 0.02
+            if not self.inventory_ui.is_open:
+                self.inventory_ui.open()
+            else:
+                self.inventory_ui.refresh()
+            self.mercenary_inv_ui.show(merc)
 
     @property
     def is_profession_busy(self) -> bool:
@@ -817,6 +953,10 @@ class MesaUrsinaApp:
 
     def persist(self) -> None:
         self._capture_hud_positions()
+        if self.active_mercenary is not None and self.active_mercenary.alive and not self.active_mercenary.removed:
+            self.profile.mercenary_data = self.active_mercenary.to_save_dict()
+        else:
+            self.profile.mercenary_data = None
         save_profile(self.profile, self.save_path)
 
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
@@ -897,6 +1037,7 @@ class MesaUrsinaApp:
         sx, sz, sf = spec.spawn_for_entry(entry_dir)
         self.player.teleport(sx, sz, sf)
         self.cam_rig.snap_to(self.player, yaw_deg=sf)
+        self._sync_mercenary_to_active_zone()
         self._refresh_tomb_card()
 
         if announce_entry:
@@ -931,6 +1072,7 @@ class MesaUrsinaApp:
             rx, rz, rf = BELL_SHRINE_FANE_RETURN_SPAWN
             self.player.teleport(rx, rz, rf)
             self.cam_rig.snap_to(self.player, yaw_deg=rf)
+            self._sync_mercenary_to_active_zone()
             self.set_toast("Stepped back into the Sunken Undercroft", 2.8)
             return
 
@@ -969,6 +1111,7 @@ class MesaUrsinaApp:
         self.player.teleport(rx, rz, rf)
         cam_yaw = rf if (self.cam_rig.mode == "first_person" or self.active_dungeon_theme != "forsaken_chapel") else -35.0
         self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
+        self._sync_mercenary_to_active_zone()
         self.set_toast(f"Emerged into {dest_label}", 2.6)
 
     def _acknowledge_ko_respawn(self) -> None:
@@ -1011,6 +1154,7 @@ class MesaUrsinaApp:
         sx, sz, sf = spec.entry_spawn
         self.player.teleport(sx, sz, sf)
         self.cam_rig.snap_to(self.player, yaw_deg=sf)
+        self._sync_mercenary_to_active_zone()
 
         if spec.landmark_id and spec.landmark_id not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(spec.landmark_id)
@@ -1042,6 +1186,7 @@ class MesaUrsinaApp:
             self.player.teleport(rx, rz, rf)
             cam_yaw = rf if (self.cam_rig.mode == "first_person" or spec.exit_cam_yaw is None) else spec.exit_cam_yaw
             self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
+        self._sync_mercenary_to_active_zone()
         if spec is not None and spec.exit_toast:
             self.set_toast(spec.exit_toast, 2.4)
 
@@ -1141,7 +1286,7 @@ class MesaUrsinaApp:
             return
         is_weapon = (getattr(item, "category", "") or "").strip().lower() == "weapon"
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
-        if is_weapon and eff_type not in ("healing", "buff", "regen"):
+        if is_weapon and eff_type not in ("healing", "buff", "regen", "summon"):
             self.set_toast(f"Equip {item.name} and Attack [J / Left-Click] to cast {spell.name}!", 3.0)
             return
         if item.charges <= 0:
@@ -1149,7 +1294,22 @@ class MesaUrsinaApp:
             return
         if not item.consume_charge():
             return
-        if eff_type == "healing":
+        if eff_type == "summon" and hasattr(spell, "spawn_summon"):
+            if self.is_indoor_safe_zone:
+                item.charges = min(item.max_charges, item.charges + 1)
+                self.set_toast("Cannot summon creatures inside a peaceful sanctuary!", 2.6)
+                return
+            yaw_rad = math.radians(self.player.facing_deg)
+            sx = self.player.x + math.sin(yaw_rad) * 2.4
+            sz = self.player.z + math.cos(yaw_rad) * 2.4
+            sy, _ = self.active_world.sample_ground(sx, sz)
+            summoned, is_hostile = spell.spawn_summon(sx, sz, sy)
+            self.active_monsters.append(summoned)
+            if not is_hostile:
+                msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side ({item.charges}/{item.max_charges} left)!"
+            else:
+                msg = f"Cast {spell.name} — BACKFIRED! {summoned.name} broke free and attacks you! ({item.charges}/{item.max_charges} left)"
+        elif eff_type == "healing":
             heal_amt = spell.roll_healing() if hasattr(spell, "roll_healing") else max(1, int(getattr(spell, "healing_max", 6)))
             before = self.combat.hp
             self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
@@ -1217,6 +1377,9 @@ class MesaUrsinaApp:
         name = npc.name if npc is not None else "Master Garrick"
         purse = npc.purse if npc is not None else None
         shop_id = getattr(npc, "shop_id", "faire_weapons") if npc is not None else "faire_weapons"
+        if shop_id == "faire_mercenaries":
+            self.mercenary_hire_ui.show()
+            return
         # Open player inventory on the right side for side-by-side bartering!
         self._inv_pre_shop_state = (
             self.inventory_ui.is_open,
@@ -1531,6 +1694,7 @@ class MesaUrsinaApp:
         self.player.teleport(spot.x, spot.z, spot.facing_deg)
         self.world_history.record(f"You traveled to {spot.label}.", category="travel")
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+        self._sync_mercenary_to_active_zone()
         self.set_toast(f"Fast-traveled to {spot.label}")
 
     def cycle_map_mode(self) -> None:
@@ -1753,6 +1917,7 @@ class MesaUrsinaApp:
             # In first person the crosshair is the aim: strike where the camera is looking
             self.player.facing_deg = self.cam_rig.yaw_deg
 
+        self.player.clear_emote()
         cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
         events = self.combat.try_attack(
             self.player.x,
@@ -2093,6 +2258,67 @@ class MesaUrsinaApp:
         application.base.screenshot(namePrefix=Filename.from_os_specific(str(out_p)), defaultFilename=False)
         return out_p
 
+    def _submit_chat_input(self, raw_text: str) -> None:
+        """Process a submitted chat line or slash-command emote (e.g. `/sit`)."""
+        from assets.npcs.mmo_sim import ChatMessage
+        from core.chat_commands import EMOTE_REGISTRY, parse_chat_input
+
+        sub = parse_chat_input(raw_text)
+        if sub.kind == "empty":
+            return
+        if sub.kind == "chat":
+            zone_lbl = (
+                dominant_biome(self.player.x, self.player.z).replace("_", " ").title()
+                if self.current_zone == "overworld"
+                else self.current_zone.replace("_", " ").title()
+            )
+            self.mmo.push_dialogue("You", zone_lbl, sub.text, rgb=(162, 242, 186))
+            return
+        if sub.kind == "emote" and sub.emote_id is not None:
+            spec = EMOTE_REGISTRY.get(sub.emote_id)
+            if self.player.active_emote == sub.emote_id:
+                self.player.clear_emote()
+                msg = spec.end_text if spec else "You stop emoting."
+            else:
+                if not self.player.grounded or self.player.in_water:
+                    self.mmo.push_chat(
+                        ChatMessage(
+                            sender="",
+                            biome="Emote",
+                            text="You can only sit while standing on solid ground.",
+                            rgb=(255, 168, 118),
+                            is_system=True,
+                            channel="general",
+                        )
+                    )
+                    return
+                self.fishing.cancel()
+                self.mining.cancel()
+                self.player.set_emote(sub.emote_id)
+                msg = spec.start_text if spec else sub.text
+            self.mmo.push_chat(
+                ChatMessage(
+                    sender="",
+                    biome="Emote",
+                    text=msg,
+                    rgb=(248, 214, 134),
+                    is_system=True,
+                    channel="general",
+                )
+            )
+            return
+        if sub.kind == "error" and sub.text:
+            self.mmo.push_chat(
+                ChatMessage(
+                    sender="",
+                    biome="System",
+                    text=sub.text,
+                    rgb=(255, 132, 118),
+                    is_system=True,
+                    channel="general",
+                )
+            )
+
     def handle_input(self, key: str) -> None:
         if key == "f8":
             self.trigger_quick_restart()
@@ -2159,6 +2385,12 @@ class MesaUrsinaApp:
                 self.set_toast(f"Saved screenshot: {out_p.name}")
             return
 
+        if self.mmo_vis.is_chat_input_active:
+            _consumed, submitted = self.mmo_vis.handle_chat_key(key)
+            if submitted is not None:
+                self._submit_chat_input(submitted)
+            return
+
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
             return
@@ -2173,6 +2405,10 @@ class MesaUrsinaApp:
                 return
         if self.merchant_shop_ui.is_open:
             self.merchant_shop_ui.handle_input(key)
+            return
+        if self.mercenary_hire_ui.visible:
+            if key == "escape":
+                self.mercenary_hire_ui.hide()
             return
         if self.fortress_notes_ui.is_open:
             if key in ("escape", "f"):
@@ -2273,6 +2509,9 @@ class MesaUrsinaApp:
             if self.full_map.is_open:
                 self.toggle_full_map()
                 return
+            if self.mercenary_inv_ui.visible:
+                self.toggle_mercenary_inventory()
+                return
             if self.inventory_ui.is_open:
                 self.inventory_ui.close()
                 return
@@ -2354,7 +2593,13 @@ class MesaUrsinaApp:
             self.toggle_inventory()
             return
 
+        if key == "o":
+            self.toggle_mercenary_inventory()
+            return
+
         if key == "right mouse down":
+            if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.handle_right_click():
+                return
             handled_buff, cancelled_buff = self.buff_bar_ui.handle_right_click(self.player_effects)
             if handled_buff:
                 if cancelled_buff is not None:
@@ -2376,6 +2621,10 @@ class MesaUrsinaApp:
         if self.show_help:
             return
 
+        if key in ("enter", "return") and not self.catch_book.is_open and not self.full_map.is_open and not self.tavern_dice.is_active and not self.tavern_darts.is_active:
+            self.mmo_vis.open_chat_input()
+            return
+
         if key == "f":
             self._handle_contextual_action()
         elif key == "r" and self.current_zone == "tavern":
@@ -2389,6 +2638,7 @@ class MesaUrsinaApp:
         elif key in ("j", "left mouse down"):
             if key == "left mouse down" and (
                 self.inventory_ui.is_pointer_over()
+                or self.mercenary_inv_ui.is_pointer_over()
                 or self.mmo_vis.is_pointer_over_chat()
                 or self.overworld_minimap.is_pointer_over()
                 or self.tomb_minimap.is_pointer_over()
@@ -2621,9 +2871,10 @@ class MesaUrsinaApp:
             and not self.combat.is_ko
             and not self.modals.blocks_movement()
         ):
-            move_f = (1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0)
-            move_r = (1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0)
-            sprint = bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
+            typing_chat = self.mmo_vis.is_chat_input_active
+            move_f = 0.0 if typing_chat else ((1.0 if held_keys["w"] else 0.0) - (1.0 if held_keys["s"] else 0.0))
+            move_r = 0.0 if typing_chat else ((1.0 if held_keys["d"] else 0.0) - (1.0 if held_keys["a"] else 0.0))
+            sprint = (not typing_chat) and bool(held_keys["shift"] or held_keys["left shift"] or held_keys["right shift"])
 
             if self.fishing.state in (FishingSession.WAITING, FishingSession.BITE) and (abs(move_f) > 0.1 or abs(move_r) > 0.1):
                 self.fishing.cancel()
@@ -2647,7 +2898,7 @@ class MesaUrsinaApp:
                 jump=False,
                 speed_multiplier=self.player_effects.total_speed_multiplier() * getattr(self, "player_stats", CharacterStats()).move_speed_multiplier,
             )
-            self.cam_rig.update(dt, self.player, self.active_world, allow_input=True)
+            self.cam_rig.update(dt, self.player, self.active_world, allow_input=(not typing_chat))
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
@@ -2713,6 +2964,17 @@ class MesaUrsinaApp:
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     self.mmo.push_combat(f"Looted {ev.message}", rgb=(255, 224, 118))
+                elif ev.kind == "summon" and ev.message:
+                    self.mmo.push_combat(ev.message, rgb=(162, 232, 255))
+                    self.set_toast(ev.message, 3.2)
+                elif ev.kind == "merc_died":
+                    if self.mercenary_inv_ui.visible:
+                        self.toggle_mercenary_inventory()
+                    self.active_mercenary = None
+                    self.profile.mercenary_data = None
+                    self.persist()
+                    self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
+                    self.set_toast(ev.message, 4.5)
 
             self.player.two_handed_grip = bool(
                 self.combat.is_weapon_visibly_drawn
@@ -2867,7 +3129,7 @@ class MesaUrsinaApp:
                 self.atmo.ambient_light.color = color.rgb32(48, 58, 48)
             self.bell_shrine_scene.update(dt, self.elapsed)
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
-            self.mmo_vis.update_chat_only(show_chat=ui_ok)
+            self.mmo_vis.update_chat_only(show_chat=ui_ok, time_s=self.elapsed)
         else:
             # Dusk/Night 'Toll of the Greenwood' encounter near passive Forestmen when carrying >= 30c
             if (
@@ -3083,6 +3345,7 @@ class MesaUrsinaApp:
             )
             had_inv_sel = bool(self.inventory_ui.selected_slot is not None or self.inventory_ui._drag_started)
             self.inventory_ui.update(dt)
+            self.mercenary_inv_ui.update()
             self.merchant_shop_ui.update(dt, block_buy_clicks=had_inv_sel)
             if self.current_zone != "overworld":
                 self.world_scene.set_npc_ui_enabled(False)

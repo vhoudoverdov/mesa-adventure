@@ -345,6 +345,30 @@ def make_faire_merchants(
                 "Even a Simple Wooden Staff has its place in a traveler's pack — light, one-handed, and dependable when magic runs dry.",
             ),
         ),
+        TownsfolkNPC(
+            npc_id="merchant_vane",
+            name="Captain Vane",
+            title="Mercenary Recruiter",
+            role="merchant",
+            zone="overworld",
+            x=center_x + 17.8,
+            y=_y(center_x + 17.8, center_z - 5.4),
+            z=center_z - 5.4,
+            facing_deg=0.0,
+            robe_primary_rgb=(88, 62, 42),      # weathered leather captain's coat
+            robe_accent_rgb=(196, 148, 52),     # brass buckles & crimson trim
+            hair_rgb=(64, 58, 52),              # iron-grey hair
+            hair_style="parted",
+            skin_rgb=(218, 178, 146),
+            held_item="none",
+            shop_id="faire_mercenaries",
+            purse=Currency(total_copper=200 * COPPER_PER_SILVER),
+            dialogue_lines=(
+                "Need steel at your back in the tombs? I broker contracts for Barbarians and Shadow-Rogues alike.",
+                "One sworn companion at a time, adventurer — and keep them well-armored, for death in the deep is permanent.",
+                "Press [O] once you've signed a contract to outfit your mercenary with weapons and armor from your pack.",
+            ),
+        ),
     ]
 
 

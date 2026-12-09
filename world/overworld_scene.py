@@ -3652,6 +3652,43 @@ class WorldScene:
             else:
                 self._box((mx + sx_o, my + 2.10, mz - 1.34), (0.12, 0.10, 0.12), (186, 150, 74))
 
+        # 5b2. CAPTAIN VANE'S MERCENARY PAVILION (SE beside Cantor Orin — weathered iron-crimson & brass!)
+        vx_m, vz_m = fx + 17.8, fz - 6.4
+        vy_m = _h(vx_m, vz_m)
+        vw_m, vd_m, vh_m = 5.4, 3.8, 3.05
+        merc_crimson = (132, 34, 38)
+        merc_charcoal = (44, 44, 52)
+        merc_brass = (206, 162, 66)
+        for sx in (-vw_m * 0.5 + 0.18, vw_m * 0.5 - 0.18):
+            for sz in (-vd_m * 0.5 + 0.18, vd_m * 0.5 - 0.18):
+                self._box((vx_m + sx, vy_m + vh_m * 0.5, vz_m + sz), (0.20, vh_m, 0.20), timber_d)
+                self._box((vx_m + sx * 0.94, vy_m + vh_m * 0.48, vz_m + sz * 0.94), (0.46, vh_m - 0.18, 0.40), merc_charcoal)
+        for seg in range(5):
+            rx = vx_m - vw_m * 0.4 + seg * (vw_m * 0.2)
+            rcol = (merc_crimson, merc_charcoal, merc_crimson, merc_charcoal, merc_crimson)[seg]
+            self._box((rx, vy_m + vh_m + 0.18, vz_m), (vw_m * 0.20 - 0.01, 0.22, vd_m + 0.42), rcol)
+        self._box((vx_m, vy_m + vh_m + 0.56, vz_m), (vw_m * 0.60, 0.42, vd_m * 0.60), merc_charcoal)
+        self._box((vx_m, vy_m + vh_m + 1.38, vz_m), (0.14, 0.86, 0.14), timber_d)
+        self._box((vx_m + 0.52, vy_m + vh_m + 1.62, vz_m), (0.94, 0.34, 0.08), merc_crimson)
+        # Front valance & crossed-axe emblem
+        self._box((vx_m, vy_m + vh_m - 0.14, vz_m + vd_m * 0.5 + 0.10), (vw_m + 0.20, 0.36, 0.12), merc_crimson)
+        self._box((vx_m, vy_m + vh_m - 0.14, vz_m + vd_m * 0.5 + 0.175), (vw_m - 0.42, 0.14, 0.04), merc_brass)
+        # Contract counter with ledger & inkwell
+        vt_z = vz_m + 1.52
+        self._box((vx_m, vy_m + 0.84, vt_z), (3.6, 0.12, 0.98), wood_table)
+        self._box((vx_m - 1.48, vy_m + 0.42, vt_z), (0.16, 0.84, 0.78), timber)
+        self._box((vx_m + 1.48, vy_m + 0.42, vt_z), (0.16, 0.84, 0.78), timber)
+        self._box((vx_m - 0.45, vy_m + 0.94, vt_z), (0.64, 0.08, 0.46), (226, 212, 178))  # recruitment ledger
+        self._box((vx_m + 0.85, vy_m + 1.00, vt_z), (0.48, 0.24, 0.34), (96, 62, 34))     # coin lockbox
+        self._box((vx_m + 0.85, vy_m + 1.06, vt_z + 0.18), (0.12, 0.08, 0.04), merc_brass)
+        # Rear weapon rack with a barbarian battle-axe & rogue twin daggers
+        self._box((vx_m, vy_m + 0.12, vz_m - 1.38), (2.8, 0.18, 0.46), timber_d)
+        self._box((vx_m, vy_m + 1.38, vz_m - 1.38), (2.8, 0.14, 0.18), timber)
+        self._box((vx_m - 0.65, vy_m + 1.12, vz_m - 1.34), (0.10, 1.95, 0.10), (92, 62, 36))
+        self._box((vx_m - 0.65, vy_m + 1.92, vz_m - 1.34), (0.58, 0.42, 0.08), (186, 194, 206))
+        self._box((vx_m + 0.55, vy_m + 1.10, vz_m - 1.34), (0.08, 0.92, 0.08), (176, 188, 210), rot_z=18.0)
+        self._box((vx_m + 0.92, vy_m + 1.10, vz_m - 1.34), (0.08, 0.92, 0.08), (176, 188, 210), rot_z=-18.0)
+
         # 5c. Merchant Horses' Grazing Area (South paddock around 62, 1, 180 — well clear of Cantor Orin's pavilion!)
         hx, hz = fx + 1.5, fz - 14.2
         hy = _h(hx, hz)

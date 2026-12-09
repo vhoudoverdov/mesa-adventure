@@ -76,6 +76,13 @@ class Monster(ABC):
         self.removed: bool = False
         self._pending_projectiles: list[MagicProjectile] = []
 
+        # Companion / Summon / Mercenary faction state (inverted targeting when is_player_ally=True)
+        self.is_player_ally: bool = False
+        self.is_summoned: bool = False
+        self.is_mercenary: bool = False
+        self.summon_lifetime: float | None = None
+        self.last_hit_phased: bool = False
+
         # Restorative & blessing status effects (Heal cast bars, Bless 10m, Regen 2m)
         self.heal_fx_timer: float = 0.0
         self.bless_timer: float = 0.0

@@ -157,6 +157,7 @@ class PlayerProfile:
     no_vacancy_hours_remaining: float = 0.0
     emergence: EmergenceManager = field(default_factory=EmergenceManager)
     npc_purses: dict[str, int] = field(default_factory=dict)
+    mercenary_data: dict[str, Any] | None = None
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -221,6 +222,7 @@ class PlayerProfile:
             "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
             "emergence": self.emergence.to_dict(),
             "npc_purses": {str(k): max(0, int(v)) for k, v in self.npc_purses.items()},
+            "mercenary_data": self.mercenary_data,
         }
 
     @classmethod
@@ -276,4 +278,6 @@ class PlayerProfile:
             for nk, nv in raw_purses.items():
                 if isinstance(nv, (int, float)) and not isinstance(nv, bool):
                     prof.npc_purses[str(nk)] = max(0, int(nv))
+        raw_merc = data.get("mercenary_data")
+        prof.mercenary_data = dict(raw_merc) if isinstance(raw_merc, dict) else None
         return prof

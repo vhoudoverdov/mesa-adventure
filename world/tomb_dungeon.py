@@ -521,11 +521,13 @@ class TombRoomSpec:
 
     @property
     def remaining_combat_monsters(self) -> int:
-        """Count alive combat monsters required to clear this room (excludes destructible chests & passive critters)."""
+        """Count alive combat monsters required to clear this room (excludes destructible chests, passive critters & player allies)."""
         return sum(
             1
             for m in self.monsters
-            if m.alive and getattr(m, "family", "") not in NON_REQUIRED_ROOM_FAMILIES
+            if m.alive
+            and not getattr(m, "is_player_ally", False)
+            and getattr(m, "family", "") not in NON_REQUIRED_ROOM_FAMILIES
         )
 
     @property

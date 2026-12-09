@@ -256,6 +256,7 @@ class InventoryUI:
         self._on_equip = on_equip
         self._on_consume = on_consume
         self._on_use_charge = on_use_charge
+        self.on_right_click_transfer: Callable[[int], bool] | None = None
         self._on_drop_outside = on_drop_outside
         self._on_double_click_override = on_double_click_override
         self.is_open: bool = False
@@ -805,6 +806,10 @@ class InventoryUI:
             return
         hov = self._slot_at_cursor()
         if hov is not None:
+            if self.on_right_click_transfer is not None and self.on_right_click_transfer(hov):
+                self.selected_slot = None
+                self.refresh()
+                return
             item = self.inventory.get_slot(hov)
             if item is not None and (
                 getattr(item, "has_usable_spell_charges", False)

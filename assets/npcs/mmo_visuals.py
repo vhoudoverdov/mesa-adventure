@@ -7,7 +7,7 @@ import math
 import textwrap
 
 from panda3d.core import Point2, Point3
-from ursina import Entity, Text, Vec3, camera, color, destroy, mouse, scene, window
+from ursina import Entity, Text, Vec3, camera, color, destroy, held_keys, mouse, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.fishing_visuals import create_fish_entity
@@ -147,13 +147,14 @@ class WandererVisual:
             part((0.0, 0.76, -0.38), (0.06, 0.36, 0.06), (118, 76, 44))
         # pack_style == "none": unburdened silhouette
 
-        part((0.0, 1.09, 0.0), (0.46, 0.14, 0.38), prof.scarf_rgb)
-        part((0.0, 1.32, 0.0), (0.38, 0.36, 0.38), skin_rgb)
+        # Scarf cleanly proud in Z (±0.205) of torso (±0.17), cloak mantle, and head (±0.19) — zero chin/neck Z-fighting!
+        part((0.0, 1.095, 0.0), (0.46, 0.125, 0.41), prof.scarf_rgb)
+        part((0.0, 1.34, 0.0), (0.38, 0.36, 0.38), skin_rgb)
         # Natural expressive eyes (white sclera + varied natural iris color)
-        part((-0.092, 1.34, 0.188), (0.075, 0.055, 0.02), (242, 240, 236))
-        part((0.092, 1.34, 0.188), (0.075, 0.055, 0.02), (242, 240, 236))
-        part((-0.088, 1.34, 0.196), (0.048, 0.050, 0.016), eye_rgb)
-        part((0.088, 1.34, 0.196), (0.048, 0.050, 0.016), eye_rgb)
+        part((-0.092, 1.36, 0.192), (0.075, 0.055, 0.018), (242, 240, 236))
+        part((0.092, 1.36, 0.192), (0.075, 0.055, 0.018), (242, 240, 236))
+        part((-0.088, 1.36, 0.200), (0.048, 0.050, 0.014), eye_rgb)
+        part((0.088, 1.36, 0.200), (0.048, 0.050, 0.014), eye_rgb)
 
         hair_rgb = getattr(prof, "hair_rgb", (92, 62, 42))
         if is_female:
@@ -472,6 +473,10 @@ class MMOVisuals:
         self._sb_thumb_h: float = 0.06
         self._sb_btn_h: float = 0.022
         self._sb_w: float = 0.022
+        self.chat_input_active: bool = False
+        self.chat_input_text: str = ""
+        self._pre_input_chat_mode: str | None = None
+        self._chat_max_len: int = 120
 
         self.wanderers = [WandererVisual(sp, self.world_root, self.ui_root) for sp in sim.players]
 
@@ -677,6 +682,41 @@ class MMOVisuals:
             28,
         )
 
+        # Interactive chat & slash-command input bar (tucked beneath the chat box, visible while typing)
+        self.chat_input_root = Entity(parent=self.chat_root, enabled=False)
+        self.chat_input_border = _ui_layer(
+            Entity(
+                parent=self.chat_input_root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(self._COMPACT_W + 0.008, 0.044),
+                color=color.rgba32(236, 196, 84, 245),
+            ),
+            33,
+        )
+        self.chat_input_bg = _ui_layer(
+            Entity(
+                parent=self.chat_input_root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(self._COMPACT_W, 0.036),
+                color=color.rgba32(14, 18, 28, 246),
+            ),
+            34,
+        )
+        self.chat_input_txt = _ui_layer(
+            Text(
+                parent=self.chat_input_root,
+                text="> _",
+                position=(0.0, 0.0),
+                origin=(-0.5, 0.0),
+                scale=0.64,
+                color=color.rgb32(246, 244, 232),
+                use_tags=False,
+            ),
+            35,
+        )
+
         self._apply_chat_layout()
 
     @property
@@ -720,7 +760,7 @@ class MMOVisuals:
         self.tab_combat_txt.position = (tab_cbt_x, header_y)
 
         self.chat_hint_txt.position = (-hw + 0.322, header_y + 0.008)
-        self.chat_hint_txt.text = "([K] Tab | [G] Hide | [Esc] Compact)" if expanded else "([K] Tab | [G] Expand)"
+        self.chat_hint_txt.text = "([Enter] Chat | [K] Tab | [G] Hide)" if expanded else "([Enter] Chat | [K] Tab | [G] Expand)"
 
         lock_x = hw - 0.024
         self.lock_btn.root.position = (lock_x, header_y, 0.0)
@@ -759,6 +799,15 @@ class MMOVisuals:
         self.scroll_down_txt.position = (self._sb_x, dn_y + 0.001)
         self.scroll_track.position = (self._sb_x, self._sb_track_y, -0.01)
         self.scroll_track.scale = (self._sb_w * 0.86, self._sb_track_h)
+
+        # Anchor interactive chat input bar directly below the bottom edge of the chat window
+        inp_y = -hh - 0.024
+        self.chat_input_border.position = (0.0, inp_y)
+        self.chat_input_border.scale = (w + 0.008, 0.044)
+        self.chat_input_bg.position = (0.0, inp_y)
+        self.chat_input_bg.scale = (w, 0.036)
+        self.chat_input_txt.position = (-hw + 0.016, inp_y)
+        self.chat_input_txt.scale = 0.66 if expanded else 0.62
 
         self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
         self._refresh_chat_lines()
@@ -997,7 +1046,95 @@ class MMOVisuals:
                 txt.text = ""
         self._sync_scrollbar_visuals(n_lines)
 
-    def update_chat_only(self, show_chat: bool) -> None:
+    @property
+    def is_chat_input_active(self) -> bool:
+        return self.chat_input_active
+
+    def open_chat_input(self) -> None:
+        """Open the interactive chat/command input bar (auto-showing compact chat if hidden)."""
+        if self.chat_mode == "off":
+            self._pre_input_chat_mode = "off"
+            self.set_chat_mode("compact")
+        else:
+            self._pre_input_chat_mode = None
+        self.chat_input_active = True
+        self.chat_input_text = ""
+        self.chat_input_root.enabled = True
+        self._refresh_chat_input_visual(0.0)
+
+    def close_chat_input(self) -> None:
+        """Close the interactive chat input bar and clear buffered text."""
+        self.chat_input_active = False
+        self.chat_input_text = ""
+        self.chat_input_root.enabled = False
+        if self._pre_input_chat_mode == "off":
+            self._pre_input_chat_mode = None
+            self.set_chat_mode("off")
+
+    def _refresh_chat_input_visual(self, time_s: float = 0.0) -> None:
+        if not self.chat_input_active:
+            return
+        cursor = "_" if int(time_s * 2.2) % 2 == 0 else " "
+        _, _, _, max_chars = self._current_chat_dims()
+        vis_text = self.chat_input_text
+        cap = max(24, max_chars - 6)
+        if len(vis_text) > cap:
+            vis_text = vis_text[-cap:]
+        self.chat_input_txt.text = f"> {vis_text}{cursor}"
+
+    def handle_chat_key(self, key: str) -> tuple[bool, str | None]:
+        """Process a key event while `chat_input_active` is True.
+
+        Returns `(consumed, submitted_text_or_None)`.
+        """
+        if not self.chat_input_active:
+            return False, None
+        if key == "escape":
+            self.close_chat_input()
+            return True, None
+        if key in ("enter", "return"):
+            submitted = self.chat_input_text
+            self.close_chat_input()
+            return True, submitted
+        if key in ("backspace", "backspace hold"):
+            if self.chat_input_text:
+                self.chat_input_text = self.chat_input_text[:-1]
+                self._refresh_chat_input_visual(0.0)
+            return True, None
+        if key == "space":
+            if len(self.chat_input_text) < self._chat_max_len:
+                self.chat_input_text += " "
+                self._refresh_chat_input_visual(0.0)
+            return True, None
+
+        # Ignore key-up / mouse / modifier-only events
+        if key.endswith(" up") or "mouse" in key or "scroll" in key:
+            return True, None
+
+        base_key = key[:-5] if key.endswith(" hold") else key
+        shift_held = bool(
+            held_keys.get("shift")
+            or held_keys.get("left shift")
+            or held_keys.get("right shift")
+        )
+        shift_map = {
+            "1": "!", "2": "@", "3": "#", "4": "$", "5": "%",
+            "6": "^", "7": "&", "8": "*", "9": "(", "0": ")",
+            "-": "_", "=": "+", "[": "{", "]": "}", "\\": "|",
+            ";": ":", "'": '"', ",": "<", ".": ">", "/": "?", "`": "~",
+        }
+        if len(base_key) == 1 and base_key.isprintable():
+            if len(self.chat_input_text) < self._chat_max_len:
+                if shift_held:
+                    ch = shift_map.get(base_key, base_key.upper())
+                else:
+                    ch = base_key
+                self.chat_input_text += ch
+                self._refresh_chat_input_visual(0.0)
+            return True, None
+        return True, None
+
+    def update_chat_only(self, show_chat: bool, time_s: float = 0.0) -> None:
         """Keep the Chat / Combat Log box live even when indoors inside a dungeon."""
         vis = show_chat and self.show_chat_box
         if self.chat_root.enabled != vis:
@@ -1006,6 +1143,7 @@ class MMOVisuals:
             self._update_scroll_drag()
             self._update_drag()
             self._refresh_chat_lines()
+            self._refresh_chat_input_visual(time_s)
 
     def update(self, time_s: float, ui_visible: bool, player_pos: tuple[float, float] | None = None) -> None:
         if self.ui_root.enabled != ui_visible:
@@ -1039,3 +1177,4 @@ class MMOVisuals:
             self._update_scroll_drag()
             self._update_drag()
             self._refresh_chat_lines()
+            self._refresh_chat_input_visual(time_s)

@@ -4135,7 +4135,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 156)
+        self.assertEqual(len(wiki_data["items"]), 158)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -5119,7 +5119,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         stock_ids = {it.item_id for it in get_merchant_stock("faire_magic_weapons")}
         self.assertIn("simple_wooden_staff", stock_ids)
         self.assertIn("cantors_apprentice_stave", stock_ids)
-        self.assertEqual(len(stock_ids), 9)
+        self.assertEqual(len(stock_ids), 11)
 
         cur = Currency(total_copper=200)
         orin_purse = Currency(total_copper=orin.purse.total_copper)
@@ -5151,13 +5151,13 @@ class TestMesaUrsinaCore(unittest.TestCase):
         from ui.merchant_shop_ui import get_merchant_stock
 
         # 1. All 42 Magic/Renowned items exist (32 Magic + 10 Renowned)
-        self.assertEqual(len(MAGIC_ITEM_CATALOG), 42)
+        self.assertEqual(len(MAGIC_ITEM_CATALOG), 44)
         magic_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.MAGIC)
         renowned_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.RENOWNED)
-        self.assertEqual(magic_n, 32)
-        self.assertEqual(renowned_n, 10)
+        self.assertEqual(magic_n, 33)
+        self.assertEqual(renowned_n, 11)
         self.assertEqual(len(MAGIC_ARMOR_CATALOG), 25)
-        self.assertEqual(len(MAGIC_STAFF_CATALOG), 7)
+        self.assertEqual(len(MAGIC_STAFF_CATALOG), 9)
         self.assertEqual(len(MAGIC_TRINKET_CATALOG), 7)
         self.assertEqual(len(MAGIC_SWORD_CATALOG), 3)
 
@@ -5892,6 +5892,228 @@ class TestMesaUrsinaCore(unittest.TestCase):
         species = {m.species_id for rm in chapel.rooms for m in rm.monsters}
         self.assertIn("candelabra_wraith", species)
         self.assertIn("sconce_crawler", species)
+
+    def test_summoning_spell_taxonomy_and_inverted_combat(self) -> None:
+        import random
+        from assets.combat.controller import CombatController
+        from core.player_effects import PlayerEffectManager
+        from assets.magic import SPELL_CATALOG, SpellRank, SummonSpell
+        from assets.monsters import Skeleton, UndeadCleric
+
+        expected = {
+            "apprentice_summon_skeleton": (SpellRank.APPRENTICE, "skeleton", 0.0),
+            "apprentice_summon_zombie": (SpellRank.APPRENTICE, "zombie", 0.0),
+            "adept_summon_werebear": (SpellRank.ADEPT, "brown_bear", 0.0),
+            "adept_summon_gargoyle": (SpellRank.ADEPT, "chapel_guardian", 0.0),
+            "archmage_summon_fiend": (SpellRank.ARCHMAGE, "brimstone_imp", 0.50),
+            "archmage_summon_stone_golem": (SpellRank.ARCHMAGE, "petrified_golem", 0.0),
+            "wizard_summon_undead_cleric": (SpellRank.WIZARD, "undead_cleric", 0.0),
+        }
+        for sp_id, (rank, species_id, h_chance) in expected.items():
+            self.assertIn(sp_id, SPELL_CATALOG)
+            sp = SPELL_CATALOG[sp_id]
+            self.assertIsInstance(sp, SummonSpell)
+            self.assertEqual(sp.rank, rank)
+            self.assertEqual(sp.summon_species, species_id)
+            self.assertAlmostEqual(sp.hostile_chance, h_chance, places=2)
+
+        # 50/50 hostile backfire on Archmage's Summon Fiend
+        fiend_sp = SPELL_CATALOG["archmage_summon_fiend"]
+        rng = random.Random(42)
+        friendly_count = 0
+        hostile_count = 0
+        for _ in range(40):
+            m, is_hostile = fiend_sp.spawn_summon(0.0, 0.0, 0.0, rng=rng)
+            if not is_hostile:
+                friendly_count += 1
+                self.assertTrue(m.is_player_ally)
+            else:
+                hostile_count += 1
+                self.assertFalse(m.is_player_ally)
+                self.assertEqual(m.temperament, "aggressive")
+                self.assertTrue(m.engaged)
+        self.assertGreater(friendly_count, 5)
+        self.assertGreater(hostile_count, 5)
+
+        # Summoned Undead Cleric inherits full base HP/stats, heals the PLAYER, and never gets hit by player melee
+        cleric_sp = SPELL_CATALOG["wizard_summon_undead_cleric"]
+        base_cleric = UndeadCleric("base_c", 0.0, 0.0)
+        summoned_cleric, is_hostile_c = cleric_sp.spawn_summon(1.0, 1.0, 0.0, rng=random.Random(1))
+        self.assertFalse(is_hostile_c)
+        self.assertTrue(summoned_cleric.is_player_ally)
+        self.assertEqual(summoned_cleric.max_hp, base_cleric.max_hp)
+
+        cc = CombatController()
+        cc.hp = max(1, cc.max_hp - 12)
+        pe = PlayerEffectManager()
+        enemy = Skeleton("hostile_sk", 3.0, 1.0, seed=5)
+        enemy.temperament = "aggressive"
+        monsters = [summoned_cleric, enemy]
+
+        # Player melee swing toward summoned cleric does NOT damage player-friendly summon
+        hp_before = summoned_cleric.hp
+        cc.try_attack(0.0, 0.0, 0.0, 45.0, monsters, rng=random.Random(2))
+        self.assertEqual(summoned_cleric.hp, hp_before)
+
+        # Tick combat: summoned cleric heals player AND engages hostile skeleton
+        hp_player_before = cc.hp
+        events = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
+        self.assertGreater(cc.hp, hp_player_before)
+        self.assertTrue(any(ev.kind == "buff" and ev.target_name == "player" for ev in events))
+
+    def test_mercenaries_whirlwind_stealth_phase_hiring_inventory_and_permadeath(self) -> None:
+        import random
+        from assets.combat.controller import CombatController
+        from assets.items import make_inventory_item
+        from assets.monsters import Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary, Mercenary, RogueMercenary
+        from assets.npcs.townsfolk import make_faire_merchants
+        from assets.professions.core import PlayerProfile
+        from core.currency import Currency
+        from core.inventory import Inventory
+        from ui.mercenary_ui import hire_mercenary, transfer_item_between_inventories
+
+        # 1. Captain Vane is stationed at the Grand Merchant Faire
+        merchants = make_faire_merchants(0.0, 0.0, lambda x, z: 0.0)
+        vane = next((n for n in merchants if n.npc_id == "merchant_vane"), None)
+        self.assertIsNotNone(vane)
+        self.assertEqual(vane.shop_id, "faire_mercenaries")
+
+        # 2. Hiring Barbarian deducts currency; equipping gear boosts stats; replacing returns gear
+        purse = Currency(total_copper=600)
+        player_inv = Inventory()
+        sword = make_inventory_item("longsword", rng=random.Random(3))
+        helm = make_inventory_item("rune_etched_barbute", rng=random.Random(4))
+        player_inv.add_item(sword)
+        player_inv.add_item(helm)
+
+        ok, msg, barb, ov = hire_mercenary("merc_barbarian", purse, player_inv, None, 0.0, 0.0, 0.0)
+        self.assertTrue(ok)
+        self.assertIsInstance(barb, BarbarianMercenary)
+        self.assertEqual(ov, [])
+        self.assertEqual(purse.total_copper, 350)
+
+        # Transfer sword & helm from player inventory to Barbarian and equip them
+        ok_t1, _ = transfer_item_between_inventories(player_inv, barb.inventory, 0)
+        ok_t2, _ = transfer_item_between_inventories(player_inv, barb.inventory, 1)
+        self.assertTrue(ok_t1 and ok_t2)
+        base_dmg = barb.damage
+        base_def = barb.defense
+        ok_eq1, _ = barb.inventory.equip_slot(0)
+        ok_eq2, _ = barb.inventory.equip_slot(1)
+        self.assertTrue(ok_eq1 and ok_eq2)
+        barb.sync_gear_stats()
+        self.assertGreater(barb.damage, base_dmg)
+        self.assertGreater(barb.defense, base_def)
+
+        # Save/load round-trip on PlayerProfile preserves mercenary + equipped gear
+        prof = PlayerProfile()
+        prof.mercenary_data = barb.to_save_dict()
+        loaded = PlayerProfile.from_dict(prof.to_dict())
+        self.assertIsInstance(loaded.mercenary_data, dict)
+        restored = Mercenary.from_save_dict(loaded.mercenary_data, 0.0, 0.0, 0.0)
+        self.assertIsInstance(restored, BarbarianMercenary)
+        self.assertIsNotNone(restored.inventory.get_equipped("weapon"))
+        self.assertIsNotNone(restored.inventory.get_equipped("armor", "head"))
+
+        # Barbarian Whirlwind AoE cleaves multiple nearby enemies
+        e1 = Skeleton("ww_sk1", 1.2, 0.0, seed=10)
+        e2 = Skeleton("ww_sk2", -1.2, 0.5, seed=11)
+        e1.temperament = "aggressive"
+        e2.temperament = "aggressive"
+        barb.whirlwind_cooldown_timer = 0.0
+        ww_hits = barb.try_whirlwind(0.05, [e1, e2])
+        self.assertEqual(len(ww_hits), 2)
+        self.assertGreater(barb.whirlwind_timer, 0.0)
+
+        # Replacing Barbarian with Rogue returns Barbarian's 2 items to player_inv
+        ok_rep, _, rogue, ov2 = hire_mercenary("merc_rogue", purse, player_inv, barb, 0.0, 0.0, 0.0)
+        self.assertTrue(ok_rep)
+        self.assertIsInstance(rogue, RogueMercenary)
+        self.assertEqual(ov2, [])
+        self.assertEqual(purse.total_copper, 100)
+        self.assertGreaterEqual(sum(1 for s in player_inv.active_bag.slots if s is not None), 2)
+
+        # Rogue conditional stealth phase: starts solid, triggers on ambush (unengaged foe) or low HP
+        self.assertFalse(rogue.stealth_active)
+        unengaged_foe = Skeleton("ambush_sk", 4.0, 0.0, seed=19)
+        unengaged_foe.engaged = False
+        self.assertEqual(rogue.tick_stealth(0.05, target_enemy=unengaged_foe), "ambush")
+        self.assertTrue(rogue.stealth_active)
+        rng_r = random.Random(123)
+        phased = 0
+        for _ in range(120):
+            rogue.hp = rogue.max_hp
+            actual, _ = rogue.take_damage(4, 1.0, 0.0, rng=rng_r)
+            if rogue.last_hit_phased:
+                self.assertEqual(actual, 0)
+                phased += 1
+        self.assertGreater(phased, 12)
+        self.assertLess(phased, 55)
+        # Low-HP reflex also triggers stealth once cooldown expires
+        rogue.stealth_active = False
+        rogue.stealth_timer = 0.0
+        rogue.stealth_cooldown = 0.0
+        rogue.hp = max(1, int(rogue.max_hp * 0.40))
+        self.assertEqual(rogue.tick_stealth(0.05, target_enemy=None), "low_hp")
+        self.assertTrue(rogue.stealth_active)
+
+        # Permadeath drops all equipped & bagged gear onto the ground permanently
+        # First verify a living mercenary in a tomb vestibule NEVER seals the room's doors!
+        from world.tomb_dungeon import TombDungeon
+        chapel = TombDungeon.generate(num_rooms=5, seed=17, theme="forsaken_chapel")
+        vestibule = chapel.rooms[0]
+        self.assertEqual(vestibule.remaining_combat_monsters, 0)
+        vestibule.monsters.append(rogue)
+        self.assertEqual(vestibule.remaining_combat_monsters, 0)
+        self.assertTrue(vestibule.combat_cleared)
+        self.assertTrue(vestibule.is_solved)
+
+        transfer_item_between_inventories(player_inv, rogue.inventory, 0)
+        transfer_item_between_inventories(player_inv, rogue.inventory, 1)
+        rogue.inventory.equip_slot(0)
+        cc = CombatController()
+        rogue.hp = 0
+        events = cc.update(0.05, 0.0, 0.0, 0.0, [rogue], self.world)
+        self.assertTrue(rogue.removed)
+        self.assertEqual(len(cc.item_drops), 2)
+        self.assertTrue(any(ev.kind == "merc_died" for ev in events))
+
+    def test_chat_slash_commands_and_sit_emote(self) -> None:
+        from assets.npcs.mmo_sim import MMOSimulator
+        from core.chat_commands import EMOTE_REGISTRY, list_emote_commands, parse_chat_input
+
+        self.assertIn("sit", EMOTE_REGISTRY)
+        self.assertIn("/sit", list_emote_commands())
+
+        # Empty / whitespace input
+        self.assertEqual(parse_chat_input("").kind, "empty")
+        self.assertEqual(parse_chat_input("   ").kind, "empty")
+
+        # Arbitrary chat message
+        chat_sub = parse_chat_input("Hello by the bonfire!")
+        self.assertEqual(chat_sub.kind, "chat")
+        self.assertEqual(chat_sub.text, "Hello by the bonfire!")
+        self.assertIsNone(chat_sub.emote_id)
+
+        # /sit emote (case-insensitive)
+        for raw in ("/sit", "/SIT", "  /Sit  "):
+            sub = parse_chat_input(raw)
+            self.assertEqual(sub.kind, "emote")
+            self.assertEqual(sub.emote_id, "sit")
+            self.assertEqual(sub.command, "sit")
+            self.assertIn("cross-legged", sub.text)
+
+        # Unknown slash command returns helpful error listing available emotes
+        err = parse_chat_input("/backflip")
+        self.assertEqual(err.kind, "error")
+        self.assertIn("/sit", err.text)
+
+        # Player chat message flows into MMOSimulator All & Dialogue tabs
+        sim = MMOSimulator(self.world)
+        sim.push_dialogue("You", "Emerald Valley", "Warm fire tonight!", rgb=(162, 242, 186))
+        self.assertTrue(any(m.sender == "You" and m.text == "Warm fire tonight!" for m in sim.all_messages("all")))
+        self.assertTrue(any(m.sender == "You" and m.text == "Warm fire tonight!" for m in sim.all_messages("dialogue")))
 
 
 if __name__ == "__main__":
