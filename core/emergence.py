@@ -27,9 +27,29 @@ DEFAULT_PAIR_TUPLES: tuple[tuple[str, str, str, str], ...] = (
     ("prairie_wren", "sunset_sam", "swapped trail maps with", "Golden Prairie"),
     ("cactus_jack", "mesa_milo", "shared a campfire with", "Red-Rock Mesa"),
     ("dock_gremlin", "frost_pip", "spotted penguins with", "Alpine Peaks"),
-    ("ember_vale", "iron_bren", "traded ore notes with", "Dwarven Mountains"),
-    ("moss_pip", "reed_mira", "gathered rare herbs with", "Lantern Fen"),
+    ("iron_bram", "caldera_nora", "traded ore notes with", "Dwarven Mountains"),
+    ("fen_fiona", "spore_sylvie", "gathered glowing herbs with", "Lantern Fen"),
+    ("forest_rowan", "briar_wren", "scouted the Forsaken Chapel trail with", "Dark Forest"),
+    ("badlands_kade", "scribe_elara", "examined amber-veined Ossuary rubbings with", "Petrified Badlands"),
+    ("taiga_astrid", "pine_lofi", "brewed pine-needle tea with", "Boreal Taiga"),
+    ("coral_claire", "prairie_finn", "watched the lighthouse sunset with", "Coral Cove"),
 )
+
+_BIOME_PRETTY_NAMES: dict[str, str] = {
+    "mesa": "Red-Rock Mesa",
+    "prairie": "Golden Prairie",
+    "valley": "Emerald Valley",
+    "alpine": "Alpine Peaks",
+    "taiga": "Boreal Taiga",
+    "dwarven": "Dwarven Mountains",
+    "fen": "Lantern Fen",
+    "badlands": "Petrified Badlands",
+    "coast": "Coral Cove",
+    "hollow": "Mushroom Hollow",
+    "caldera": "Obsidian Caldera",
+    "dark_forest": "Dark Forest",
+    "crownwatch": "Crownwatch Village",
+}
 
 BIOME_CONDITION_TUPLES: tuple[tuple[str, str], ...] = (
     ("calm_waters", "the water is glass-smooth for casting"),
@@ -38,6 +58,16 @@ BIOME_CONDITION_TUPLES: tuple[tuple[str, str], ...] = (
     ("quiet_trails", "the trails are unusually peaceful today"),
     ("crisp_air", "the air is crisp and visibility stretches for miles"),
     ("lively_wildlife", "critters and woodland beasts are especially active out there"),
+    ("low_mist", "cool silver mist is drifting low across the hollows"),
+    ("golden_sun", "warm sunshine is baking the stones and drying the mud"),
+    ("gusty_ridge", "brisk gusts are whistling across the upper ridgelines"),
+    ("lantern_haze", "soft twilight haze has every lantern glowing like an ember"),
+    ("starlit_clear", "cloudless skies are promising bright starlight tonight"),
+    ("dappled_breeze", "a gentle breeze is carrying pine and wildflower scent down the road"),
+    ("dewy_banks", "heavy dew along the banks has frogs and fireflies stirring early"),
+    ("warm_updrafts", "warm updrafts are rising off the rocks and keeping the chill away"),
+    ("passing_flurries", "light passing clouds are dappling the slopes in shifting shadow"),
+    ("restless_ruins", "scouts spotted fresh monster tracks circling the old dungeon stones"),
 )
 
 
@@ -459,6 +489,14 @@ DEFAULT_RELATIONSHIPS: tuple[NPCRelationship, ...] = (
     NPCRelationship("watch_garrick", "Doran", "friend", "watch_garrick brought word from Crownwatch Village that Doran's iron hinges held all winter"),
     NPCRelationship("forest_rowan", "Maren", "partner", "forest_rowan left a fresh trail map of the Dark Forest on the inn's Notice Board for Maren"),
     NPCRelationship("baker_marta", "Bramwell", "partner", "baker_marta over in Crownwatch Village swaps Crownwatch Sage recipes with Bramwell every week"),
+    NPCRelationship("Master Garrick", "Toren", "partner", "Master Garrick and Toren at the Grand Merchant Faire have a friendly wager on whether swords or plate cuirasses sell faster today"),
+    NPCRelationship("Mireille", "Vespera", "friend", "Mireille trades empty apothecary vials to Vespera for lucky hag-stones between customers at the Faire"),
+    NPCRelationship("Cantor Orin", "Scribe Corvus", "partner", "Cantor Orin sends notes on depleted stave crystals over to Scribe Corvus at Crownwatch Library"),
+    NPCRelationship("Old Wick", "Bog-Witch Maren", "rival", "Old Wick insists Bog-Witch Maren's cauldron smoke fogs his boardwalk lanterns, though she still leaves him warm toadstool broth"),
+    NPCRelationship("Old Halvar", "Astrid", "friend", "Old Halvar brings smoked Alpine char up the ridge whenever Astrid pulls an all-night watch at The Star Sanctum"),
+    NPCRelationship("Brother Aldric", "Curator Isolde", "friend", "Brother Aldric borrows freshly mended restorative treatises from Curator Isolde every week"),
+    NPCRelationship("Captain Vane", "forest_rowan", "partner", "Captain Vane checks with forest_rowan on Forsaken Chapel hazards before sending newly hired mercenaries west"),
+    NPCRelationship("Madame Sybil", "Astrid", "partner", "Madame Sybil at the Faire compares her crystal-ball omens against Astrid's star charts from Alpine Peaks"),
 )
 
 
@@ -541,11 +579,11 @@ DEFAULT_MINI_ARCS: tuple[tuple[str, str, str, tuple[str, str, str]], ...] = (
     (
         "tavern_guest_vesper",
         "Vesper",
-        "a six-dungeon architectural atlas",
+        "an eight-dungeon architectural atlas",
         (
-            "Comparing floorplans between Sunken Sun Tomb and the Ancient Tech Vault.",
-            "Noticed the same ancient builders may have inspired both Shattered Keep and the Vault!",
-            "Wrapped up my six-dungeon atlas! Every explorer at the inn wants a peek.",
+            "Comparing floorplans between Sunken Sun Tomb, The Ossuary, and Forsaken Chapel.",
+            "Sketched the flooded belfry arches of Desecrated Fane right beside the Astral Realm monoliths!",
+            "Wrapped up my eight-dungeon atlas! Every explorer at the inn wants a peek.",
         ),
     ),
 )
@@ -569,6 +607,10 @@ WORLD_PULSE_CATALOG: tuple[WorldPulseCondition, ...] = (
         "the water at Coral Cove is glassy calm—fish are biting fast today", "fish_fast",
     ),
     WorldPulseCondition(
+        "cove_smuggler_spoils", "coast", "Coral Cove", "Washed-Up Contraband",
+        "Pirates and Drowned Deckhands near Coral Cove have been carrying extra sea-stained copper", "bonus_copper",
+    ),
+    WorldPulseCondition(
         "valley_hatch", "valley", "Emerald Valley", "Mayfly Hatch",
         "a huge mayfly hatch over Emerald Valley has the trout striking quick", "fish_fast",
     ),
@@ -581,12 +623,24 @@ WORLD_PULSE_CATALOG: tuple[WorldPulseCondition, ...] = (
         "warm lantern mist in Lantern Fen has rare bog herbs shimmering tonight", "herb_shiny",
     ),
     WorldPulseCondition(
-        "badlands_restless", "badlands", "Petrified Badlands", "Restless Badlands",
-        "Ogres and Zombies in Petrified Badlands are carrying extra hoarded copper", "bonus_copper",
+        "fen_turtle_calm", "fen", "Lantern Fen", "Still Channels",
+        "Lantern Turtles are basking across Lantern Fen and marsh fish are striking fast", "fish_fast",
     ),
     WorldPulseCondition(
-        "caldera_raids", "caldera", "Obsidian Caldera", "Goblin Hoarders",
-        "Goblins and Orcs in Obsidian Caldera have been hauling extra copper pouches", "bonus_copper",
+        "badlands_restless", "badlands", "Petrified Badlands", "Restless Badlands",
+        "Ogres and Petrified Golems in Petrified Badlands are carrying extra hoarded copper", "bonus_copper",
+    ),
+    WorldPulseCondition(
+        "badlands_amber_seams", "badlands", "Petrified Badlands", "Cracked Amber Ridges",
+        "dry desert winds scoured sand off Petrified Badlands ledges, exposing fast-chipping ore seams", "mine_fast",
+    ),
+    WorldPulseCondition(
+        "caldera_raids", "caldera", "Obsidian Caldera", "Siege Hoarders",
+        "Goblins, Orcs, and Keep Sappers in Obsidian Caldera have been hauling extra copper pouches", "bonus_copper",
+    ),
+    WorldPulseCondition(
+        "caldera_vent_glint", "caldera", "Obsidian Caldera", "Cooling Lava Seams",
+        "freshly cooled basalt cracks in Obsidian Caldera are yielding ore twice as quick", "mine_fast",
     ),
     WorldPulseCondition(
         "dwarven_veins", "dwarven", "Dwarven Mountains", "Exposed Ore Seams",
@@ -595,6 +649,34 @@ WORLD_PULSE_CATALOG: tuple[WorldPulseCondition, ...] = (
     WorldPulseCondition(
         "alpine_clear", "alpine", "Alpine Peaks", "Crystal Clear Ice",
         "clear skies over Alpine Peaks have deep glacial fish rising fast", "fish_fast",
+    ),
+    WorldPulseCondition(
+        "mesa_sunstone_glint", "mesa", "Red-Rock Mesa", "Canyon Sunburst",
+        "bright canyon sun in Red-Rock Mesa has exposed crisp sandstone ore veins", "mine_fast",
+    ),
+    WorldPulseCondition(
+        "mesa_sunset_run", "mesa", "Red-Rock Mesa", "Canyon Current",
+        "warm canyon currents in Red-Rock Mesa have Mirage Koi and Sunburst Gar biting fast", "fish_fast",
+    ),
+    WorldPulseCondition(
+        "prairie_pollen_glow", "prairie", "Golden Prairie", "Sunlit Wildflower Surge",
+        "golden afternoon pollen across Golden Prairie has shiny meadow herbs blooming thick", "herb_shiny",
+    ),
+    WorldPulseCondition(
+        "taiga_frostberry", "taiga", "Boreal Taiga", "Frostberry Flush",
+        "an early frost in Boreal Taiga turned the wild woodland herbs luminous", "herb_shiny",
+    ),
+    WorldPulseCondition(
+        "dark_forest_brigands", "dark_forest", "Dark Forest", "Heavy Toll Pouches",
+        "Forestmen and wandering beasts in Dark Forest are dropping extra copper along the canopy road", "bonus_copper",
+    ),
+    WorldPulseCondition(
+        "dark_forest_foxglove", "dark_forest", "Dark Forest", "Dappled Canopy Dew",
+        "misty sunbeams in Dark Forest have rare foxglove and ferns gleaming with shiny dew", "herb_shiny",
+    ),
+    WorldPulseCondition(
+        "crownwatch_sage_flush", "crownwatch", "Crownwatch Village", "Faire-Road Herb Bloom",
+        "warm breezes between Crownwatch Village and the Grand Merchant Faire have wild sage shining", "herb_shiny",
     ),
 )
 
@@ -605,6 +687,12 @@ VISITING_EXPLORER_POOL: tuple[str, ...] = (
     "forest_rowan",
     "scribe_elara",
     "caldera_nora",
+    "badlands_kade",
+    "spore_sylvie",
+    "taiga_astrid",
+    "prairie_wren",
+    "frost_pip",
+    "briar_wren",
 )
 
 
@@ -671,9 +759,36 @@ _OFFSCREEN_EVENT_TEMPLATES: tuple[str, ...] = (
     "trout_wizard spotted a shimmering carp beneath Emerald Valley bridge",
     "iron_bram struck a bright vein of silver near Ironpeak Minehead",
     "fen_fiona counted a dozen fireflies dancing over Lantern Fen boardwalk",
-    "spore_sylvie sketched the giant orange mushroom cap in Mushroom Hollow",
+    "spore_sylvie sketched the purple Astral Realm fog gate shimmering in Mushroom Hollow",
     "Maren spotted two towering Ogres patrolling outside Shattered Keep",
     "Doran won a lively hand of Poker Dice down by the Pinecrest hearth",
+    "frost_pip warmed up by Old Halvar's stove after dodging a pack of Snow Wolves on Alpine Peaks",
+    "dock_gremlin watched Astrid align her brass telescope at The Star Sanctum",
+    "badlands_kade glimpsed a Petrified Golem marching outside The Ossuary in Petrified Badlands",
+    "caldera_nora ducked behind a basalt ridge while Keep Sappers tested fuse-bombs near Shattered Keep",
+    "forest_rowan and briar_wren pinned a fresh warning about Forsaken Chapel inside Hollow Tree Fortress",
+    "fen_fiona rode the twenty-second granite shaft elevator beneath Sunken Bell-Shrine",
+    "Old Wick relit all the marsh oil-lanterns along the Lantern Fen planks before nightfall",
+    "Bog-Witch Maren brewed a fresh pot of spotted redcap broth in her Lantern Fen clearing",
+    "scribe_elara delivered three pages of Astral Realm notes to Archivist Aldous in Crownwatch Library",
+    "watch_garrick received a ten-minute Apprentice's Bless from Brother Aldric at Crownwatch Temple",
+    "smith_toren compared forged plate cuirasses with Toren the Armorer at the Grand Merchant Faire",
+    "baker_marta traded warm sage tarts for two Healing Potions at Mireille's Faire pavilion",
+    "prairie_finn had his fortune read in Madame Sybil's glowing crystal ball at the Grand Merchant Faire",
+    "taiga_astrid recharged her travel stave with Cantor Orin at the Grand Merchant Faire",
+    "Captain Vane signed a seasoned Barbarian mercenary onto a tomb expedition at the Faire",
+    "coral_claire spotted a Barnacled Hulk and a Sea Hag lurking inside the mouth of Smuggler's Grotto",
+    "mesa_milo watched sun-basking lizards dart past the sandstone steps of Sunken Sun Tomb",
+    "pine_lofi saw a curious Taiga Bear wander up to sniff a dying campfire near Frostpine Creek",
+    "taiga_tor tracked a white stoat across the snowy evergreens of Boreal Taiga",
+    "prairie_wren counted five colorful butterflies circling the wagon at Pioneer's Rest",
+    "shiny_hunter99 nearly hooked a mythic catch in the mist south of Emerald Valley",
+    "cactus_jack brewed campfire coffee while canyon thermals rose off Red-Rock Mesa",
+    "sunset_sam shared honeyed oatcakes with passing travelers at Pioneer's Rest",
+    "a lone Hierophant inside Forsaken Chapel reportedly dropped to its knees and begged a delver for mercy",
+    "delvers warned that Sconce Crawlers in Forsaken Chapel sit disguised as three-candle votive dishes",
+    "travelers returning from Desecrated Fane described inverted bronze bells floating above flooded flagstones",
+    "a caravan guard saw Forestmen step onto the Dark Forest road at dusk to collect the Greenwood toll",
 )
 
 
@@ -755,6 +870,54 @@ class EmergenceManager:
             return self.biome_conditions[biome_id][1]
         r = rng or self.rng
         return r.choice(list(self.biome_conditions.values()))[1]
+
+    def sample_other_biome_weather(
+        self,
+        exclude_biome: str | None = None,
+        rng: random.Random | None = None,
+    ) -> str | None:
+        """Sample a named cross-zone weather/condition report from a biome other than `exclude_biome`."""
+        if not self.biome_conditions:
+            return None
+        r = rng or self.rng
+        candidates = [
+            (bid, cond[1])
+            for bid, cond in self.biome_conditions.items()
+            if bid != exclude_biome
+        ]
+        if not candidates:
+            candidates = [(bid, cond[1]) for bid, cond in self.biome_conditions.items()]
+        bid, phrase = r.choice(candidates)
+        b_pretty = _BIOME_PRETTY_NAMES.get(bid, bid.replace("_", " ").title())
+        return f"over in {b_pretty}, {phrase}"
+
+    def sample_notice_rumor(self, rng: random.Random | None = None) -> str | None:
+        """Summarize an active unclaimed Tavern Notice Board errand for passing explorer chatter."""
+        active = [n for n in self.notices if not n.claimed and not n.is_complete]
+        if not active:
+            return None
+        r = rng or self.rng
+        n = r.choice(active)
+        reward_txt = format_copper(n.reward_copper)
+        if n.kind == "message" and n.target_npc_name:
+            return f"{n.author} posted {reward_txt} on the Notice Board to deliver '{n.title}' to {n.target_npc_name}"
+        return f"{n.author} is offering {reward_txt} on the Notice Board for '{n.title}'"
+
+    def sample_fish_record_rumor(self, rng: random.Random | None = None) -> str | None:
+        """Sample a notable personal-best catch recorded by any angler in the realm."""
+        if not self.fish_records:
+            return None
+        r = rng or self.rng
+        entries = [
+            (handle, info.get("species", ""), float(info.get("size_cm", 0.0)))
+            for handle, info in self.fish_records.items()
+            if isinstance(info, dict) and info.get("species") and float(info.get("size_cm", 0.0)) > 0.0
+        ]
+        if not entries:
+            return None
+        handle, sp_name, cm = r.choice(entries)
+        who = "an angler" if handle == "You" else handle
+        return f"{who} reeled in a {cm:.0f} cm {sp_name}"
 
     def pantry_status_tuple(self) -> tuple[str, str]:
         """Return a live `(status_tag, rumor_phrase)` tuple summarizing The Pinecrest Inn's pantry."""
@@ -1147,24 +1310,30 @@ class EmergenceManager:
             ev = self.rng.choice(_OFFSCREEN_EVENT_TEMPLATES)
             self.record_event(ev)
             new_events.append(ev)
-            if len(VISITING_EXPLORER_POOL) >= 2:
-                ea, eb = self.rng.sample(VISITING_EXPLORER_POOL, 2)
-                verb = self.rng.choice((
-                    "traded supplies with",
-                    "shared trail notes with",
-                    "split a campfire with",
-                    "compared catches with",
-                    "walked the ridge with",
-                ))
-                place = self.rng.choice((
-                    "Emerald Valley",
-                    "Red-Rock Mesa",
-                    "Golden Prairie",
-                    "Crownwatch Village",
-                    "Alpine Peaks",
-                    "Dark Forest",
-                ))
-                self.record_pair_tuple(ea, eb, verb, place)
+            all_handles = (
+                "cactus_jack", "mesa_milo", "sunset_sam", "prairie_wren", "prairie_finn",
+                "trout_wizard", "shiny_hunter99", "dock_gremlin", "frost_pip",
+                "pine_lofi", "taiga_tor", "taiga_astrid", "iron_bram", "coral_claire",
+                "fen_fiona", "spore_sylvie", "forest_rowan", "briar_wren",
+                "watch_garrick", "baker_marta", "smith_toren", "scribe_elara",
+                "badlands_kade", "caldera_nora",
+            )
+            ea, eb = self.rng.sample(all_handles, 2)
+            verb = self.rng.choice((
+                "traded supplies with",
+                "shared trail notes with",
+                "split a campfire with",
+                "compared catches with",
+                "walked the ridge with",
+                "browsed Grand Merchant Faire stalls with",
+                "swapped dungeon maps with",
+                "waited out a passing squall with",
+                "checked the Sunken Bell-Shrine lanterns with",
+                "admired the constellations with",
+                "shared honeyed oatcakes with",
+            ))
+            place = self.rng.choice(tuple(_BIOME_PRETTY_NAMES.values()))
+            self.record_pair_tuple(ea, eb, verb, place)
 
         # 3. Occasional NPC challenge to reigning Tavern Darts / Dice records (every ~12 in-game hours)
         self._record_hours_accum += dt_game_hours
@@ -1265,7 +1434,24 @@ class EmergenceManager:
             act = self.rng.choice(("rented a room for the night", "warmed up by the hearth", "checked the Notice Board"))
             return "travel", f"{handle} traveled to The Pinecrest Inn from {home} and {act}."
         if kind == "travel_zone":
-            dest = self.rng.choice(("Crownwatch Village", "Emerald Valley", "Red-Rock Mesa", "Golden Prairie", "Alpine Peaks", "Coral Cove"))
+            dest = self.rng.choice((
+                "Crownwatch Village",
+                "Grand Merchant Faire",
+                "Emerald Valley",
+                "Red-Rock Mesa",
+                "Golden Prairie",
+                "Alpine Peaks",
+                "The Star Sanctum",
+                "Boreal Taiga",
+                "Dwarven Mountains",
+                "Lantern Fen",
+                "Sunken Bell-Shrine",
+                "Petrified Badlands",
+                "Coral Cove",
+                "Mushroom Hollow",
+                "Obsidian Caldera",
+                "Dark Forest",
+            ))
             if dest == home:
                 dest = "Crownwatch Library"
             return "travel", f"{handle} hiked from {home} toward {dest}."

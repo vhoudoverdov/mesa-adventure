@@ -635,18 +635,40 @@ _IDLE_LINES = {
         "the campfire over there is so cozy",
         "might hike north through the arch soon",
         "loving these blocky mesas",
+        "little lizards basking on the sandstone ledges are the best vibe",
+        "careful down in Sunken Sun Tomb—Undead Clerics keep blessing the Mummies!",
+        "dry heat here makes Alpine Peaks snow flurries sound kinda refreshing",
+        "heard Ghosts down in Sunken Sun Tomb phase right through steel unless you pack magic",
+        "warm canyon thermals rising off the red walls all afternoon",
+        "might fast-travel up to Grand Merchant Faire once my ore satchel fills up",
     ],
     "dark_forest": [
         "watch the canopy—saw a huge Brown Bear near the hollow tree keep!",
         "the red-and-blue supply wagon made it through from Crownwatch safely",
         "nothing cozier than a crackling campfire under these giant brown oaks",
         "heard Bramwell at The Pinecrest Inn is looking for fresh woodland herbs",
+        "careful inside Forsaken Chapel—some of those three-candle dishes are actually Sconce Crawlers!",
+        "delver told me a Hierophant in Forsaken Chapel dropped to its knees and begged for mercy",
+        "Candelabra Wraiths snuff out one floating taper every time they hurl an Adept bolt",
+        "Forestmen start collecting the Toll of the Greenwood once dusk settles on the road",
+        "peeked inside Hollow Tree Fortress earlier—fresh scout notes pinned right to the board",
+        "don't spook the Royal Wagon horses unless you want Crownwatch Escorts drawing steel!",
+        "woodland mist is thick under the oaks today, way cooler than Red-Rock Mesa",
+        "Have you seen The Waxen Monolith inside Forsaken Chapel? Eight colors of melted wax fused together!",
     ],
     "crownwatch": [
         "fresh bread and sage tarts by the market fountain today!",
         "the red and blue pennants look sharp against the morning sky",
         "watch_garrick says the west road into Dark Forest is quiet this hour",
         "smith_toren's forge has been ringing since dawn",
+        "stopped by Crownwatch Temple—Brother Aldric's ten-minute Bless is such a lifesaver",
+        "Archivist Aldous says the World History Chronicle lectern is filling up fast today",
+        "the Grand Merchant Faire down the west road is bustling—six whole pavilions open!",
+        "Cantor Orin recharged my depleted stave at the Faire in two seconds flat",
+        "Captain Vane has both Barbarians and Shadow-Rogues looking for tomb contracts at the Faire",
+        "Madame Sybil's crystal ball in the indigo tent predicted fire and deep red sands for me",
+        "Vespera's trinket stall has some wild Renowned amulets and pocket charms today",
+        "clear skies over the village square, though travelers from Lantern Fen mentioned thick bog-mist",
     ],
     "prairie": [
         "these wildflowers go on forever!",
@@ -654,6 +676,11 @@ _IDLE_LINES = {
         "pioneer's rest is such a chill camp spot",
         "great view of the peaks from this meadow",
         "golden prairie at noon is unbeatable",
+        "sunshine and wildflower breezes here, while Alpine Peaks is getting snow squalls up north!",
+        "met a scout heading west toward Petrified Badlands—warned me about Ogres outside The Ossuary",
+        "easy herb foraging around Pioneer's Rest before hiking up to Emerald Valley",
+        "you can almost spot the snowcaps of Alpine Peaks rising beyond the eastern ridge",
+        "traded some meadow herbs earlier and grabbed two Healing Potions from Mireille at the Faire",
     ],
     "valley": [
         "pinewood cabin vibes are immaculate",
@@ -661,6 +688,12 @@ _IDLE_LINES = {
         "bridge fishing > everything",
         "climbed up to the watchtower earlier",
         "emerald bass keep nibbling my line",
+        "might pop into The Pinecrest Inn for darts and spiced cider once dusk hits",
+        "Sara was curled up right near the Pinecrest hearth when I checked the Notice Board",
+        "love those cross-stitch country samplers hanging on the walls inside The Pinecrest Inn",
+        "watch out for the Badgers along the valley trail—their iron-rimmed shields block frontal swings!",
+        "cool pine mist on the river here, totally different from the ash haze down in Obsidian Caldera",
+        "Bramwell's back-bar has twenty-six different stoppered bottles gleaming in the firelight",
     ],
     "alpine": [
         "brrr worth it for aurora sturgeon tho",
@@ -668,38 +701,137 @@ _IDLE_LINES = {
         "the penguins here are adorable!",
         "snowflakes + fishing = peak zen",
         "best dock in the whole game",
+        "warmed my hands at Old Halvar's cabin stove—he swears a Yeti stalks the northwest timberline!",
+        "hiked up to The Star Sanctum and Astrid let me peek through the brass telescope",
+        "careful on the southeast ridge—aggro one Snow Wolf and the whole pack howls and charges!",
+        "Astrid says the constellations line up right over the purple fog gate in Mushroom Hollow",
+        "freezing snow gusts up here make Coral Cove's warm turquoise beach sound pretty tempting",
+        "crystal-clear mountain air tonight—you can see stars from horizon to horizon",
     ],
     "taiga": [
         "spotted a brown bear near the cabin!",
         "did a little white stoat just zip past?",
         "frostpine creek is super peaceful",
         "love the snowy evergreens out here",
+        "pitched a campfire earlier and a curious Taiga Bear walked right over just to sniff the embers!",
+        "hoarfrost on the pine needles is sparkling in the light today",
+        "warmer than Alpine Peaks by a notch, and way quieter than the Faire road",
+        "gathering frost-kissed herbs along the creek before heading back to The Pinecrest Inn",
+        "heard rockslides over in Dwarven Mountains opened up some rich silver seams",
+        "nothing beats hot herbal tea in a thermos while trekking Boreal Taiga",
     ],
     "dwarven": [
         "rich gold veins all over these mountains!",
         "heard zombie dwarves down in the caverns...",
         "the dwarven miners are super chill",
         "loaded minecarts everywhere out here",
+        "the turquoise crystal cisterns inside Echoing Caverns glow bright enough to read by",
+        "cool subterranean drafts blowing right out of Ironpeak Minehead",
+        "friendly Dwarven Miners waved me right past their rail cart earlier",
+        "way less smoky here than Obsidian Caldera further southwest—ash is thick over there!",
+        "saving my best ore chunks to barter for steel greaves at Toren's Faire marquee",
+        "bring a sturdy pick and a spare lantern if you're delving Echoing Caverns tonight",
     ],
     "coast": [
         "the turquoise water at coral cove is unreal!",
         "watched the little beach crabs scuttling past the pier",
         "heard pirates holed up in a sea cave west of the beach...",
         "best lighthouse sunset in the whole world",
+        "careful inside Smuggler's Grotto—Barnacled Hulks and Sea Hags prowl the tidewater pools!",
+        "saw beach crabs scatter in every direction when a Pirate patrolled down the sand",
+        "once a Sea Hag burns through her spell charges in Smuggler's Grotto, she swings her staff in melee!",
+        "Drowned Deckhands and tangled Seaweed make those sea-cave corners tricky",
+        "warm ocean breeze on the pier today, while folks up in Boreal Taiga are trudging through frost",
+        "thinking of hauling a crate of salted coastal fish up to Bramwell at The Pinecrest Inn",
     ],
     "fen": [
         "these marsh lanterns look magical at twilight",
         "spotted a bright red salamander near the cypress roots!",
         "fireflies everywhere over the boardwalk tonight",
         "mind your step off the planks—boggy out here!",
+        "Old Wick was out on his stilt-house porch trimming fresh oil-lantern wicks for dusk",
+        "visited Bog-Witch Maren's cauldron clearing—don't ever compare her to a Coral Cove Sea Hag!",
+        "rode the twenty-second granite shaft elevator inside Sunken Bell-Shrine... goes SO deep underground",
+        "below the Sunken Bell-Shrine undercroft lies Desecrated Fane—inverted bronze bells floating in midair!",
+        "watched a Lantern Turtle dozing on a lily pad while marsh frogs darted away from a Red Salamander",
+        "twenty-eight melted votive candles flickering in that tilted upper belfry give me chills every time",
     ],
     "hollow": [
         "the glowing mushrooms here light up the whole steppe!",
-        "giant orange mushroom dungeon over to the southeast!",
+        "that swirling purple fog gate leads straight into the Astral Realm!",
         "careful poking the roaming mushroom folk—they shoot spores!",
         "twilight glow moths are so pretty",
+        "don't swing at the glowing moths—every Mushroom nearby will rush over to defend them!",
+        "delvers coming back from the Astral Realm talked about starship circuitry walls and spaceport viewports",
+        "bring magic for the Astral Realm—Echo Shades phase through physical blades just like Ghosts",
+        "heard Tesseracts, Overseers, and metallic Quicksilver oozes guard The Arch-Tesseract beyond the veil",
+        "violet spore-haze hanging over Mushroom Hollow makes the stars look unreal",
+        "Sable at The Pinecrest Inn brews shimmering twilight tea out of herbs from this hollow",
+    ],
+    "badlands": [
+        "these petrified bone-sandstone arches look ancient",
+        "dry desert wind out here carries dust all the way from the western ridges",
+        "stay clear of the Ogre patrols guarding the steps of The Ossuary!",
+        "heard Ogre Mages cast Adept's Enrage on nearby Ogres—makes them hit like a falling boulder",
+        "delvers say The Ossuary has glowing amber-resin fissures and a Petrified Titan's Heart chamber",
+        "watch out for Dread Skulls channeling Entropic Decay alongside Petrified Golems in The Ossuary",
+        "sun-baked gusts here make the cool pine shade of Emerald Valley feel a world away",
+        "cracking open desert ore seams while keeping one eye on the badlands ridgeline",
+        "Maren's shortcut map from The Pinecrest Inn really does skirt right past the worst patrols!",
+        "glad I packed extra water and two Healing Potions before trekking into Petrified Badlands",
+    ],
+    "caldera": [
+        "you can feel the heat rising off these obsidian lava cracks!",
+        "ash-flecked updrafts make the whole sky glow orange around Shattered Keep",
+        "watch your footing—Keep Sappers inside Shattered Keep lob lit-fuse bombs and kite around corners!",
+        "Banner Shamans rally the armored Orcs and Goblins under tattered standards in Shattered Keep",
+        "wild how Shattered Keep is open to the live volcanic sky right above its ruined battlements",
+        "smoky volcanic air down here makes Alpine Peaks snowfields sound like paradise",
+        "good coin pouches dropping off the Goblin and Orc raiders if you have a stout shield",
+        "basalt ore veins out here chip nicely if you don't let an Orc patrol sneak up on you",
+        "Lyra at The Pinecrest Inn wrote a whole tavern ballad about the siege camps at Shattered Keep",
+        "hiring a Barbarian mercenary from Captain Vane made clearing the outer caldera ridge way smoother",
     ],
 }
+
+_PERSONALITY_LINES: dict[str, tuple[str, ...]] = {
+    "chill": (
+        "no rush today—just taking the scenic route and soaking in #weather_mood#",
+        "honestly content just wandering #biome_name# with #trail_snack# in my pack",
+        "heard #zone_weather_report#—kinda glad I'm right where I am",
+        "might swing by #landmark# later if the trail stays quiet",
+    ),
+    "hype": (
+        "yo have you seen how huge this world got?! #dungeon# next on my list!!",
+        "let's gooo! heard #faire_chatter#—gotta check that out!",
+        "wild rumor on the trail: #dungeon_sighting#!!",
+        "hyped to hike over to #other_biome# #time_phrase#—#travel_vibe#!",
+    ),
+    "zen": (
+        "breathe in #weather_mood#... every zone has its own quiet rhythm",
+        "even while #zone_weather_report#, the road stays balanced",
+        "watched #wildlife# in stillness #time_phrase#—worth the whole journey",
+        "as Brother Aldric says, steady steps carry you safely past #dungeon#",
+    ),
+}
+
+_PAIR_CROSSING_VERBS: tuple[str, ...] = (
+    "crossed paths with",
+    "swapped trail reports with",
+    "waved in passing to",
+    "compared weather notes with",
+    "shared a quick breather with",
+    "traded dungeon warnings with",
+)
+
+_PAIR_CROSSING_LINES: tuple[str, ...] = (
+    "safe trails out there, {other}!",
+    "good seeing you on this loop, {other}!",
+    "hey {other}! watch the road ahead—heard rumors from the ruins.",
+    "o/ {other}! fine weather for trekking {biome}!",
+    "save some shiny nodes for the rest of us, {other}!",
+    "heading toward the inn later, {other}?",
+)
 
 _FISH_WAIT_LINES = [
     "c'mon big bite...",
@@ -708,6 +840,12 @@ _FISH_WAIT_LINES = [
     "just vibing by the water",
     "manifesting a shiny rn",
     "one more cast then i explore",
+    "ripples look promising out there...",
+    "bet Bramwell would pay good copper if i land a big one",
+    "water's calmer here than the tidepools in Smuggler's Grotto",
+    "wonder if Old Halvar is having any luck off the Alpine dock right now",
+    "nothing more peaceful than watching a bobber drift at this hour",
+    "Tomas swears a hand-carved cedar rod adds luck... starting to believe him",
 ]
 
 _GREET_LINES = [
@@ -715,24 +853,36 @@ _GREET_LINES = [
     "good luck out there!",
     "welcome to the zone!",
     "fine day for exploring!",
+    "safe travels on the trail!",
+    "stay sharp if you're heading near the dungeons!",
+    "hey! hope your pack's filling up with good loot!",
+    "fine weather we're having out here!",
 ]
 
 _FISHING_GREET_LINES = [
     "hey! catch anything good?",
     "any luck with the fish?",
     "anything biting over there?",
+    "tight lines! water looks prime today.",
+    "hoping for a shiny pull on this cast?",
 ]
 
 _MINE_DONE_LINES = [
     "struck a solid vein here!",
     "nice ore pocket!",
     "good haul from this seam.",
+    "clean chip—straight into the mining pack!",
+    "bet Toren or Doran could forge something neat from this ore.",
+    "love that sparkle when a fresh mineral seam cracks open!",
 ]
 
 _HERB_DONE_LINES = [
     "fresh sprig for the satchel!",
     "these herbs smell great.",
     "nice wild patch right here.",
+    "Mireille or Bramwell would love a bundle this fresh!",
+    "tucked neatly into the herb basket.",
+    "Sable says drying these by the hearth locks in the aroma.",
 ]
 
 _CHEER_LINES = [
@@ -741,6 +891,8 @@ _CHEER_LINES = [
     "gg!!",
     "huge!! put it in the catch book!",
     "sheesh!!",
+    "legendary pull!!",
+    "Save some luck for the rest of us!!",
 ]
 
 _WAVE_REPLY_LINES = [
@@ -749,6 +901,8 @@ _WAVE_REPLY_LINES = [
     "what's up!",
     "happy exploring!",
     "tight lines!",
+    "safe trails! o/",
+    "yo! good to see another adventurer!",
 ]
 
 _CAMP_REACT_LINES = [
@@ -756,6 +910,8 @@ _CAMP_REACT_LINES = [
     "mind if i warm up by your fire?",
     "nice tent setup!",
     "looks super peaceful here!",
+    "smart pitching camp before the temperature drops!",
+    "careful if we're near Boreal Taiga—bears love sniffing warm campfires!",
 ]
 
 
@@ -814,6 +970,8 @@ class MMOSimulator:
         self.elapsed: float = 0.0
         self._max_log = 64
         self._recent_idle: list[str] = []
+        self._remote_chat_cooldown: float = self.rng.uniform(14.0, 26.0)
+        self._pair_chat_cooldown: float = self.rng.uniform(10.0, 20.0)
         self.emergence: object | None = None
 
         self._spawn_roster()
@@ -911,6 +1069,34 @@ class MMOSimulator:
         if to_log:
             b_name = BIOME_DISPLAY_NAMES[dominant_biome(sp.x, sp.z)].split()[0].title()
             self.push_dialogue(sender=sp.profile.handle, biome=b_name, text=text, rgb=(234, 240, 250))
+
+    def _generate_explorer_chat_line(self, sp: SimulatedPlayer, phase_name: str) -> str:
+        """Synthesize a fresh emergent line for `sp` combining local biome, personality, and world state."""
+        b = dominant_biome(sp.x, sp.z)
+        ctx = build_biome_context(b, phase_name=phase_name)
+        em_ctx, em_tpls = build_emergence_context(
+            self.emergence,
+            sp.profile.handle,
+            rng=self.rng,
+            biome_id=b,
+        )
+        ctx.update(em_ctx)
+        extras = (
+            list(_IDLE_LINES.get(b, ()))
+            + list(_PERSONALITY_LINES.get(sp.profile.personality, ()))
+            + em_tpls
+        )
+        line = generate_dialogue(
+            "overworld_idle",
+            rng=self.rng,
+            context=ctx,
+            recent=self._recent_idle,
+            extra_templates=extras,
+        )
+        self._recent_idle.append(line)
+        if len(self._recent_idle) > 14:
+            self._recent_idle.pop(0)
+        return line
 
     def _start_fishing(self, sp: SimulatedPlayer) -> bool:
         target = find_cast_target(sp.x, sp.z, sp.facing_deg, self.world)
@@ -1083,9 +1269,13 @@ class MMOSimulator:
     ) -> None:
         dt = min(dt, 0.05)
         self.elapsed += dt
+        self._remote_chat_cooldown = max(0.0, self._remote_chat_cooldown - dt)
+        self._pair_chat_cooldown = max(0.0, self._pair_chat_cooldown - dt)
+        local_biome = dominant_biome(local_px, local_pz)
+        remote_candidates: list[SimulatedPlayer] = []
 
         visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
-        for sp in self.players:
+        for idx, sp in enumerate(self.players):
             sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle)
             if sp.in_tavern:
                 continue
@@ -1094,6 +1284,8 @@ class MMOSimulator:
             sp.chat_cooldown = max(0.0, sp.chat_cooldown - dt)
 
             dist_to_local = math.hypot(sp.x - local_px, sp.z - local_pz)
+            if dist_to_local >= 28.0 and self.elapsed > sp.speech_until:
+                remote_candidates.append(sp)
 
             # Skip per-frame movement/terrain physics for far-off explorers (>68u); keep chat & fishing timers live!
             if dist_to_local > 68.0:
@@ -1329,31 +1521,49 @@ class MMOSimulator:
                         sp.state = "roam"
                         sp.state_timer = 0.0
 
-            # Organic ambient chatter (only log to chat if in same/nearby biome so chat feels lively, not spammy!)
+            # Emergent explorer-to-explorer path crossing: record live pair tuple & occasional passing remark!
+            if self._pair_chat_cooldown <= 0.0 and sp.state == "roam":
+                for other in self.players[idx + 1 :]:
+                    if other.in_tavern:
+                        continue
+                    if math.hypot(other.x - sp.x, other.z - sp.z) <= 5.5:
+                        self._pair_chat_cooldown = self.rng.uniform(24.0, 42.0)
+                        b_here = dominant_biome(sp.x, sp.z)
+                        b_pretty = BIOME_DISPLAY_NAMES.get(b_here, b_here.title()).title()
+                        if self.emergence is not None and hasattr(self.emergence, "record_pair_tuple"):
+                            self.emergence.record_pair_tuple(
+                                sp.profile.handle,
+                                other.profile.handle,
+                                self.rng.choice(_PAIR_CROSSING_VERBS),
+                                b_pretty,
+                            )
+                        if dist_to_local < 28.0 and self.elapsed > sp.speech_until:
+                            p_line = self.rng.choice(_PAIR_CROSSING_LINES).format(
+                                other=other.profile.handle,
+                                biome=b_pretty,
+                            )
+                            self._say(sp, p_line, duration=4.2, to_log=True)
+                            sp.chat_cooldown = self.rng.uniform(12.0, 22.0)
+                        break
+
+            # Organic ambient chatter for nearby explorers + occasional world-chat remarks from distant zones!
             if sp.chat_cooldown <= 0.0 and self.elapsed > sp.speech_until:
                 sp.chat_cooldown = self.rng.uniform(11.0, 24.0)
                 if dist_to_local < 28.0:
-                    if sp.state == "fish_wait" and self.rng.random() < 0.65:
+                    if sp.state == "fish_wait" and self.rng.random() < 0.55:
                         line = self.rng.choice(_FISH_WAIT_LINES)
                     else:
-                        b = dominant_biome(sp.x, sp.z)
-                        ctx = build_biome_context(b)
-                        em_ctx, em_tpls = build_emergence_context(
-                            self.emergence,
-                            sp.profile.handle,
-                            rng=self.rng,
-                            biome_id=sp.profile.home_biome,
-                        )
-                        ctx.update(em_ctx)
-                        extras = list(_IDLE_LINES.get(b, ())) + em_tpls
-                        line = generate_dialogue(
-                            "overworld_idle",
-                            rng=self.rng,
-                            context=ctx,
-                            recent=self._recent_idle,
-                            extra_templates=extras,
-                        )
-                        self._recent_idle.append(line)
-                        if len(self._recent_idle) > 10:
-                            self._recent_idle.pop(0)
+                        line = self._generate_explorer_chat_line(sp, phase_name)
                     self._say(sp, line, duration=4.5, to_log=True)
+
+        # Gentle cross-zone world chat: periodically let an explorer in another biome chime into the chat feed
+        if self._remote_chat_cooldown <= 0.0 and remote_candidates:
+            self._remote_chat_cooldown = self.rng.uniform(22.0, 36.0)
+            other_zone_pool = [c for c in remote_candidates if dominant_biome(c.x, c.z) != local_biome]
+            speaker = self.rng.choice(other_zone_pool or remote_candidates)
+            speaker.chat_cooldown = self.rng.uniform(14.0, 26.0)
+            if speaker.state == "fish_wait" and self.rng.random() < 0.25:
+                r_line = self.rng.choice(_FISH_WAIT_LINES)
+            else:
+                r_line = self._generate_explorer_chat_line(speaker, phase_name)
+            self._say(speaker, r_line, duration=4.5, to_log=True)
