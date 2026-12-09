@@ -6122,6 +6122,105 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(any(m.sender == "You" and m.text == "Warm fire tonight!" for m in sim.all_messages("all")))
         self.assertTrue(any(m.sender == "You" and m.text == "Warm fire tonight!" for m in sim.all_messages("dialogue")))
 
+    def test_expanded_emergent_dialogue_cross_zone_weather_and_encounters(self) -> None:
+        from assets.npcs.mmo_sim import _IDLE_LINES, _PERSONALITY_LINES, MMOSimulator
+        from core.dialogue_grammar import (
+            BASE_RULES,
+            build_biome_context,
+            build_emergence_context,
+            expand_grammar,
+        )
+        from core.emergence import WORLD_PULSE_CATALOG, EmergenceManager
+
+        rng = random.Random(2026)
+
+        # 1. All 8 live dungeons are represented and legacy placeholder dungeon names are gone
+        dungeons = set(BASE_RULES["dungeon"])
+        self.assertEqual(
+            dungeons,
+            {
+                "Sunken Sun Tomb",
+                "Echoing Caverns",
+                "The Ossuary",
+                "Shattered Keep",
+                "Smuggler's Grotto",
+                "Astral Realm",
+                "Forsaken Chapel",
+                "Desecrated Fane",
+            },
+        )
+        for slot in ("zone_weather_report", "dungeon_sighting", "monster_quirk", "faire_chatter", "interior_note"):
+            self.assertIn(slot, BASE_RULES)
+            self.assertGreaterEqual(len(BASE_RULES[slot]), 8)
+            for entry in BASE_RULES[slot]:
+                self.assertNotIn("#", expand_grammar(entry, rng=rng))
+
+        # 2. All 13 biomes have rich idle lines, World Pulses, and clean cross-zone exclusion
+        pulse_biomes = {p.biome_id for p in WORLD_PULSE_CATALOG}
+        self.assertEqual(pulse_biomes, set(BIOME_IDS))
+        self.assertEqual(set(_IDLE_LINES.keys()), set(BIOME_IDS))
+        for bid in BIOME_IDS:
+            self.assertGreaterEqual(len(_IDLE_LINES[bid]), 10, f"Sparse idle lines for {bid}")
+            for phase in ("DAWN", "DAY", "SUNSET", "NIGHT"):
+                b_ctx = build_biome_context(bid, phase_name=phase)
+                self.assertNotIn(b_ctx["biome_name"], b_ctx["other_biome"])
+                for p_tpls in _PERSONALITY_LINES.values():
+                    for tpl in p_tpls:
+                        out = expand_grammar(tpl, rng=rng, context=b_ctx)
+                        self.assertNotIn("#", out)
+
+        # 3. Cross-zone weather, Notice Board rumors, and angler PB records flow cleanly into dialogue
+        em = EmergenceManager(seed=314)
+        em.record_fish_catch("trout_wizard", "Emerald Bass", 54.2)
+        for bid in BIOME_IDS:
+            ow = em.sample_other_biome_weather(exclude_biome=bid, rng=rng)
+            self.assertIsNotNone(ow)
+            b_ctx = build_biome_context(bid, phase_name="SUNSET")
+            self.assertNotIn(str(b_ctx["biome_name"]), ow)
+        self.assertIsNotNone(em.sample_notice_rumor(rng=rng))
+        self.assertIn("trout_wizard", em.sample_fish_record_rumor(rng=rng) or "")
+
+        em_ctx, reactive = build_emergence_context(em, "forest_rowan", rng=rng, biome_id="dark_forest")
+        self.assertIn("other_biome_weather", em_ctx)
+        self.assertIn("notice_rumor", em_ctx)
+        self.assertIn("fish_record_rumor", em_ctx)
+        for tpl in reactive:
+            expanded = expand_grammar(tpl, rng=rng, context=em_ctx)
+            self.assertNotIn("#", expanded)
+
+        # 4. MMOSimulator cross-zone world chat & live explorer path-crossing pair tuples
+        sim = MMOSimulator(self.world, seed=88)
+        sim.emergence = em
+        # Trigger remote cross-zone chat while local player stands in Red-Rock Mesa
+        before_dlg = len(sim.all_messages("dialogue"))
+        sim._remote_chat_cooldown = 0.01
+        sim._pair_chat_cooldown = 99.0
+        for sp in sim.players:
+            sp.chat_cooldown = 99.0  # suppress local-radius chatter so remote chime-in is isolated
+            sp.greet_cooldown = 99.0
+        sim.update(0.05, 0.0, 0.0, "DAY")
+        after_msgs = sim.all_messages("dialogue")
+        self.assertEqual(len(after_msgs), before_dlg + 1)
+        self.assertNotEqual(after_msgs[-1].biome, "Red-Rock")
+        self.assertNotIn("#", after_msgs[-1].text)
+
+        # Co-locate two active explorers near the player to trigger path-crossing greeting + pair tuple
+        active_roamers = [p for p in sim.players if not p.in_tavern][:2]
+        a, b = active_roamers[0], active_roamers[1]
+        a.x, a.z = 4.0, 4.0
+        b.x, b.z = 5.2, 4.2
+        a.state = "roam"
+        a.speech_until = 0.0
+        a.greet_cooldown = 99.0
+        b.greet_cooldown = 99.0
+        sim._pair_chat_cooldown = 0.0
+        sim._remote_chat_cooldown = 99.0
+        pairs_before = list(em.pair_tuples)
+        sim.update(0.05, 3.0, 3.0, "SUNSET")
+        self.assertNotEqual(em.pair_tuples[-1], pairs_before[-1])
+        self.assertEqual({em.pair_tuples[-1][0], em.pair_tuples[-1][1]}, {a.profile.handle, b.profile.handle})
+        self.assertIn(b.profile.handle, a.speech_text)
+
 
 if __name__ == "__main__":
     unittest.main()

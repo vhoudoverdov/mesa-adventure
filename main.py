@@ -1993,7 +1993,29 @@ class MesaUrsinaApp:
                     else:
                         self.set_toast("The Arch-Tesseract shattered! Recorded in the Chronicle (pack full).", 4.2)
                     self.persist()
-                elif any(k in ev.message for k in ("Ogre", "Orc", "Pirate", "Zombie")):
+                elif any(
+                    k in ev.message
+                    for k in (
+                        "Ogre",
+                        "Orc",
+                        "Pirate",
+                        "Zombie",
+                        "Barnacled Hulk",
+                        "Sea Hag",
+                        "Petrified Golem",
+                        "Dread Skull",
+                        "Banner Shaman",
+                        "Keep Sapper",
+                        "Hierophant",
+                        "Chapel Guardian",
+                        "Candelabra Wraith",
+                        "Sconce Crawler",
+                        "Overseer",
+                        "Tesseract",
+                        "Snow Wolf",
+                        "Forestman",
+                    )
+                ):
                     self.profile.emergence.record_event(f"You {ev.message.lower()}")
                 if bonus_c > 0 or done_notices:
                     self.persist()
