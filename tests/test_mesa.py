@@ -6989,7 +6989,15 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(merc_dialogue_key_for_biome("crownwatch"), "biome_crownwatch")
         self.assertEqual(merc_dialogue_key_for_biome("taiga"), "biome_cold")
         self.assertEqual(merc_dialogue_key_for_biome("mesa"), "biome_arid")
+        self.assertEqual(merc_dialogue_key_for_biome("hollow"), "biome_hollow_fen")
+        self.assertEqual(merc_dialogue_key_for_biome("fen"), "biome_hollow_fen")
+        self.assertEqual(merc_dialogue_key_for_biome("coast"), "biome_coast")
+        self.assertEqual(merc_dialogue_key_for_biome("dwarven"), "biome_dwarven")
+        self.assertEqual(merc_dialogue_key_for_biome("valley"), "biome_wilds")
         self.assertEqual(merc_dialogue_key_for_biome("dark_forest"), "biome_wilds")
+        for ln in barb_pools["biome_wilds"] + rogue_pools["biome_wilds"]:
+            self.assertNotIn("mushroom", ln.lower())
+            self.assertNotIn("bog", ln.lower())
         self.assertTrue(is_fiend_or_alien_monster(Tesseract("tess_1", 0.0, 0.0)))
         self.assertTrue(is_fiend_or_alien_monster(MachineElf("elf_1", 0.0, 0.0)))
         self.assertTrue(is_fiend_or_alien_monster("The Arch-Tesseract"))
@@ -7006,13 +7014,19 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertGreater(fired, 6)
         self.assertLess(fired, 30)
 
-        # Cooldown blocks immediate second trigger unless forced, and consecutive plays don't repeat
-        l1 = torvald.maybe_speak("enter_library", 1000.0, chance=1.0, cooldown_s=12.0, rng=rng)
+        # Cooldown blocks immediate second trigger unless ignore_cooldown=True (doorway transitions after fast-travel)
+        l1 = torvald.maybe_speak("biome_wilds", 1000.0, chance=1.0, cooldown_s=12.0, rng=rng)
         self.assertIsNotNone(l1)
-        self.assertIsNone(torvald.maybe_speak("enter_library", 1004.0, chance=1.0, cooldown_s=12.0, rng=rng))
-        l2 = torvald.maybe_speak("enter_library", 1015.0, chance=1.0, cooldown_s=12.0, rng=rng)
+        self.assertIsNone(torvald.maybe_speak("biome_wilds", 1003.0, chance=1.0, cooldown_s=12.0, rng=rng))
+        # Doorway transition 3s after fast-travel bypasses biome cooldown while still debouncing <1.5s double-taps
+        l_door = torvald.maybe_speak("enter_tavern", 1003.0, chance=1.0, cooldown_s=8.0, rng=rng, ignore_cooldown=True)
+        self.assertIsNotNone(l_door)
+        self.assertIsNone(
+            torvald.maybe_speak("enter_tavern", 1003.5, chance=1.0, cooldown_s=8.0, rng=rng, ignore_cooldown=True)
+        )
+        l2 = torvald.maybe_speak("enter_tavern", 1015.0, chance=1.0, cooldown_s=12.0, rng=rng)
         self.assertIsNotNone(l2)
-        self.assertNotEqual(l1, l2)
+        self.assertNotEqual(l_door, l2)
 
         # 4. Vex occasionally phases into shadow-stealth to lay low while in civilized towns/interiors
         vex = RogueMercenary("vex_town", 2.0, 2.0, seed=19)

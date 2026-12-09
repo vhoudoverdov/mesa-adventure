@@ -539,15 +539,26 @@ class MesaUrsinaApp:
                 if merc in rm.monsters:
                     rm.monsters.remove(merc)
 
-        # Reposition gently beside the player in the active world
+        # Reposition slightly forward-and-left of the player's facing direction so both the
+        # companion and any doorway speech bubble appear inside the camera view on arrival!
         w = self.active_world
+        yaw_rad = math.radians(self.player.facing_deg)
+        fx, fz = math.sin(yaw_rad), math.cos(yaw_rad)
+        rx, rz = math.cos(yaw_rad), -math.sin(yaw_rad)
         mx, mz = w.resolve_collisions(
-            self.player.x - 1.2,
-            self.player.z - 1.1,
+            self.player.x + fx * 1.15 - rx * 1.10,
+            self.player.z + fz * 1.15 - rz * 1.10,
             player_radius=merc.collision_radius,
         )
+        if math.hypot(mx - self.player.x, mz - self.player.z) < 0.55:
+            mx, mz = w.resolve_collisions(
+                self.player.x + fx * 1.15 + rx * 1.10,
+                self.player.z + fz * 1.15 + rz * 1.10,
+                player_radius=merc.collision_radius,
+            )
         my, _ = w.sample_ground(mx, mz)
         merc.x, merc.y, merc.z = mx, my, mz
+        merc.facing_deg = self.player.facing_deg
         merc.vx = 0.0
         merc.vz = 0.0
         merc.engaged = False
@@ -583,6 +594,7 @@ class MesaUrsinaApp:
         chance: float = 0.45,
         cooldown_s: float = 11.0,
         force: bool = False,
+        ignore_cooldown: bool = False,
     ) -> str | None:
         """Occasionally let the active hired mercenary speak in character (overhead bubble + Dialogue chat)."""
         merc = self.active_mercenary
@@ -594,6 +606,7 @@ class MesaUrsinaApp:
             chance=chance,
             cooldown_s=cooldown_s,
             force=force,
+            ignore_cooldown=ignore_cooldown,
         )
         if not line:
             return None
@@ -1109,7 +1122,12 @@ class MesaUrsinaApp:
             self.persist()
         from assets.monsters.mercenary import merc_dialogue_key_for_tomb
 
-        self._maybe_mercenary_remark(merc_dialogue_key_for_tomb(theme), chance=0.55, cooldown_s=8.0)
+        self._maybe_mercenary_remark(
+            merc_dialogue_key_for_tomb(theme),
+            chance=0.60,
+            cooldown_s=8.0,
+            ignore_cooldown=True,
+        )
 
     def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
         """Swap active tomb chamber geometry, teleport explorer to matching doorway, and update compass HUD."""
@@ -1277,9 +1295,9 @@ class MesaUrsinaApp:
             and zone_id in ("tavern", "temple", "library")
             and random.random() < 0.25
         ):
-            self._maybe_mercenary_remark("town_lay_low", chance=0.55, cooldown_s=8.0)
+            self._maybe_mercenary_remark("town_lay_low", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
         else:
-            self._maybe_mercenary_remark(f"enter_{zone_id}", chance=0.55, cooldown_s=8.0)
+            self._maybe_mercenary_remark(f"enter_{zone_id}", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
 
     def exit_interior(self, zone_id: str | None = None) -> None:
         """Unified exit transition returning from a peaceful interior back to the overworld."""
@@ -2380,7 +2398,7 @@ class MesaUrsinaApp:
             self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
         elif k == "tavern_notice_board":
             self.notice_board_ui.open(self.profile.emergence)
-            self._maybe_mercenary_remark("notice_board", chance=0.55, cooldown_s=9.0)
+            self._maybe_mercenary_remark("notice_board", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
         elif k == "tavern_dice":
             self.start_tavern_dice()
         elif k == "tavern_darts":
