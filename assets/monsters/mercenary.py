@@ -32,6 +32,231 @@ MERCENARY_CATALOG: dict[str, dict] = {
     },
 }
 
+# Persona-authentic situational dialogue pools (~24 distinct lines per mercenary across zones & behaviors).
+# - Torvald (`merc_barbarian`): tundra/taiga bruiser baffled by southern civilization, books, stained glass,
+#   and arcane/alien fiends; boisterous and laughs when foes turn tail.
+# - Vex (`merc_rogue`): treasure-hungry shadow cutthroat sizing up tomb loot, Notice Board coin payouts,
+#   and dark corners; inclined to phase/lay low while in civilized towns.
+MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
+    "merc_barbarian": {
+        "hired": (
+            "Torvald's axe is yours! Point me toward the loud ones—skip the southern small talk.",
+            "Coin is coin, southlander. Lead us somewhere with a good fight!",
+        ),
+        "enter_tavern": (
+            "Too many tiny chairs in here... back on the tundra we feast on logs around a whole roast elk!",
+            "What sort of battle-banner is a 'cross-stitch sampler'? Still—that hearth fire smells like victory!",
+        ),
+        "enter_temple": (
+            "Painted glass windows and blue silk robes... in the taiga our only temple is the howling sky.",
+            "That priest's glowing stick-magic makes my beard tingle. Strange southern sorcery—even if it's warm.",
+        ),
+        "enter_library": (
+            "Thousands of scratched sheepskins and not one axe rack... how do city folk fight with paper?",
+            "Why is everyone whispering?! These robed scribes stare at ink marks like wolf tracks in fresh snow.",
+        ),
+        "enter_fortress": (
+            "Hah! A stronghold carved straight inside a living oak—now these forest folk have proper sense!",
+        ),
+        "enter_bell_shrine": (
+            "Why build a stone tower halfway under bog water? Southern masons drink too much spiced mead.",
+        ),
+        "enter_tomb_general": (
+            "Dead kings and dusty bones... if it still walks, Torvald's axe puts it right back down!",
+            "Stone halls thick with old blood and rust. Stay close—my axe clears a wide path!",
+        ),
+        "enter_tomb_caverns": (
+            "Glowing blue rocks and little iron carts... mountain folk dig deep, I'll give them that!",
+        ),
+        "enter_tomb_grotto": (
+            "Smells like wet salt, rot, and sea-raiders. Let's crack some barnacled skulls!",
+        ),
+        "enter_tomb_arcane": (
+            "Blinking star-iron walls and floating stones?! What manner of sky-demon witchcraft is this place?!",
+            "Upside-down bells and walking temple candles... my axe does not trust this arcane sorcery!",
+        ),
+        "biome_crownwatch": (
+            "Cobblestones hurt the heels worse than glacier ice. Too many roofs, too many banners, too many laws!",
+            "A woman in a purple tent tried to read my fate inside a glowing glass turnip. Civilized folk are bizarre.",
+        ),
+        "biome_cold": (
+            "Hah! Breathe that frostpine air—finally a wind sharp enough to wake northern blood!",
+            "Snow underfoot and tall evergreens overhead... feels just like home on the high taiga.",
+        ),
+        "biome_arid": (
+            "Bah! My mammoth furs were stitched for blizzards, not roasting inside this red-rock oven!",
+            "Burning stone and ash in the teeth... even the ground here is angry. Good!",
+        ),
+        "biome_wilds": (
+            "Giant glowing mushrooms and bog-lights? Even our oldest tundra shamans never brewed visions like this.",
+            "Good hunting ground out here. Keep your ears sharp—beasts love tall cover.",
+        ),
+        "notice_board": (
+            "More tiny parchments nailed to a board? Just point me at the beast and skip the reading!",
+            "Do we really need a paper permission slip from an innkeeper to go hunt monsters?",
+        ),
+        "notice_claimed": (
+            "Hah! Heavy coin for honest axe-work—buy a whole keg of that dark dwarven stout!",
+        ),
+        "loot_chest": (
+            "Iron lock? Bah—one good chop opens any chest faster than a tiny key!",
+        ),
+        "enemy_flee": (
+            "Hahaha! Run faster, little coward—my axe has longer legs!",
+            "Bahaha! Look at them bolt! Even tundra snow-hares stand firmer than that!",
+            "Hahaha! That's right—drop your shield and scurry back to the dark!",
+        ),
+        "enemy_mercy": (
+            "Hah! Dropping to your knees won't save your tall fancy hat, temple sorcerer!",
+        ),
+        "spot_fiend_alien": (
+            "By the frost-giants—that thing has no proper head to chop! I'll smash it anyway!",
+            "Foul arcane sky-demon! Stop floating and face honest northern steel!",
+        ),
+    },
+    "merc_rogue": {
+        "hired": (
+            "Contract's signed. You take the front door, I'll take the blind spots—and my fair cut of the gold.",
+            "Blades are sharp and my boots don't squeak. Let's go find a vault worth emptying.",
+        ),
+        "enter_tavern": (
+            "Corner booth, back to the wall, eyes on the stairs. Now—what's paying gold on that Notice Board?",
+            "Warm fire and plenty of loose coin clinking by the Poker Dice table... my kind of safehouse.",
+        ),
+        "enter_temple": (
+            "Solid gold candlesticks and zero locks on the front doors... bold choice, Brother Aldric. Relax, I'm behaving.",
+            "Always feel like those stained-glass saints are staring right through my cowl. Let's grab the blessing and move.",
+        ),
+        "enter_library": (
+            "Half these dusty ledgers probably map out forgotten vaults. Think the archivists notice if I browse?",
+            "Quiet halls and dim alcoves—not bad, though paper weighs too much for how little it sells for.",
+        ),
+        "enter_fortress": (
+            "A secret hideout inside a hollow oak with a stash chest? Now these Forestmen know how to live.",
+        ),
+        "enter_bell_shrine": (
+            "Twenty seconds down a wet granite shaft... there'd better be sunken treasure at the bottom of this well.",
+        ),
+        "enter_tomb_general": (
+            "Smells like old traps and older treasure. Keep your eyes peeled for gilded chests—I'll work the shadows.",
+            "Twenty-five chambers means twenty-five chances at a fat loot chest. Wonder how much gold's buried in here?",
+        ),
+        "enter_tomb_caverns": (
+            "Dwarven mine shafts mean uncut gems and heavy gold veins. Let's not walk out of here light.",
+        ),
+        "enter_tomb_grotto": (
+            "Smuggler's sea-cave, eh? Pirates never guard empty crates—there's bound to be contraband silver in here.",
+        ),
+        "enter_tomb_arcane": (
+            "Strange glowing relics or ancient gold—doesn't matter to me, as long as Vespera pays top silver for it.",
+            "Plenty of pitch-black corners in these halls... let's see what treasures these cultists hoarded.",
+        ),
+        "biome_crownwatch": (
+            "Lot of fat coin purses jingling along this Faire road... relax, I'm strictly window-shopping. Mostly.",
+            "Too many Crownwatch watchmen on these cobblestones—keep moving and don't draw eyes.",
+        ),
+        "town_lay_low": (
+            "I'm gonna lay low for a while.",
+            "Too many guards on patrol around here... gonna lay low in the shadows for a bit.",
+            "Blending into the shade—wake me when we're back where the treasure is.",
+        ),
+        "biome_cold": (
+            "Frozen boots ruin a clean sneak. There'd better be warm gold waiting at the end of this snowdrift.",
+        ),
+        "biome_arid": (
+            "Way too bright out on these open flats—nowhere decent to throw a shadow.",
+        ),
+        "biome_wilds": (
+            "Deep canopy shade and low mist... practically tailor-made for an ambush. Watch your coin purse.",
+            "Quiet trails and long shadows. If anything jumps us out here, they won't see me second.",
+        ),
+        "notice_board": (
+            "Let's read the fine print—is there real gold in this job, or just pocket lint?",
+            "Bounties, courier drops, supply runs... pick whichever notice pays the heaviest pouch.",
+        ),
+        "notice_claimed": (
+            "Now that's the clink of coin I like hearing. Pleasure doing business.",
+        ),
+        "loot_chest": (
+            "Music to my ears—check the shine on that haul! Always peek behind the pillars for a second chest.",
+            "Cracked right open. Let's see if there's something Renowned glinting at the bottom.",
+        ),
+        "enemy_flee": (
+            "Smart move running—shame they didn't drop their coin pouch on the way out.",
+            "Look at 'em bolt. Watch your step in case they're luring us toward a trap.",
+        ),
+        "enemy_mercy": (
+            "Begging on their knees? Tell 'em mercy costs extra.",
+        ),
+        "spot_fiend_alien": (
+            "No pockets to pick on that thing... aim for whatever glowing bit holds it together!",
+        ),
+    },
+}
+
+_ARCANE_TOMB_THEMES: frozenset[str] = frozenset({"astral_realm", "forsaken_chapel", "desecrated_fane"})
+_FIEND_OR_ALIEN_SPECIES: frozenset[str] = frozenset({
+    "tesseract",
+    "arch_tesseract",
+    "machine_elf",
+    "overseer",
+    "echo_shade",
+    "quicksilver",
+    "cosmic_tear",
+    "brimstone_imp",
+    "soot_imp",
+    "seer",
+    "candelabra_wraith",
+    "sconce_crawler",
+})
+
+
+def merc_dialogue_key_for_tomb(theme: str) -> str:
+    """Map a roguelike dungeon theme id to the appropriate mercenary situational dialogue key."""
+    if theme in _ARCANE_TOMB_THEMES:
+        return "enter_tomb_arcane"
+    if theme == "echoing_caverns":
+        return "enter_tomb_caverns"
+    if theme == "smugglers_grotto":
+        return "enter_tomb_grotto"
+    return "enter_tomb_general"
+
+
+def merc_dialogue_key_for_biome(biome_id: str) -> str:
+    """Map an overworld biome id to the appropriate mercenary situational dialogue key."""
+    if biome_id == "crownwatch":
+        return "biome_crownwatch"
+    if biome_id in ("taiga", "alpine"):
+        return "biome_cold"
+    if biome_id in ("mesa", "badlands", "caldera"):
+        return "biome_arid"
+    return "biome_wilds"
+
+
+def is_fiend_or_alien_monster(target: object) -> bool:
+    """Return True if `target` (a `Monster` instance or display name) is an arcane fiend or Astral entity."""
+    if isinstance(target, str):
+        low = target.strip().lower()
+        return any(
+            tok in low
+            for tok in (
+                "tesseract",
+                "machine elf",
+                "overseer",
+                "echo shade",
+                "quicksilver",
+                "cosmic tear",
+                "brimstone imp",
+                "soot imp",
+                "seer",
+                "candelabra wraith",
+                "sconce crawler",
+            )
+        )
+    fam = str(getattr(target, "family", "") or "").lower()
+    sp = str(getattr(target, "species_id", "") or "").lower()
+    return fam == "fiend" or sp in _FIEND_OR_ALIEN_SPECIES
+
 
 class Mercenary(Humanoid, ABC):
     """Base class for permanent hired player companions with their own equippable `Inventory`."""
@@ -68,7 +293,44 @@ class Mercenary(Humanoid, ABC):
         self.is_summoned = False
         self.summon_lifetime = None
         self.campfire_regen_timer: float = 0.0
+        self.speech_text: str = ""
+        self.speech_until: float = 0.0
+        self.speech_cooldown_until: float = 0.0
+        self._recent_speech: list[str] = []
         self.sync_gear_stats(preserve_hp_ratio=False)
+
+    def maybe_speak(
+        self,
+        event_key: str,
+        now_s: float,
+        *,
+        chance: float = 0.45,
+        cooldown_s: float = 11.0,
+        duration_s: float = 5.0,
+        rng=None,
+        force: bool = False,
+    ) -> str | None:
+        """Occasionally select a non-repeating situational flavor line for this mercenary."""
+        if not self.alive or self.removed:
+            return None
+        pool = MERCENARY_DIALOGUE.get(self.species_id, {}).get(event_key, ())
+        if not pool:
+            return None
+        r = rng if rng is not None else self._rng
+        if not force:
+            if now_s < self.speech_cooldown_until:
+                return None
+            if r.random() >= max(0.0, min(1.0, chance)):
+                return None
+        fresh = [ln for ln in pool if ln not in self._recent_speech]
+        line = r.choice(fresh if fresh else pool)
+        self.speech_text = line
+        self.speech_until = now_s + duration_s
+        self.speech_cooldown_until = now_s + cooldown_s
+        self._recent_speech.append(line)
+        if len(self._recent_speech) > 6:
+            self._recent_speech.pop(0)
+        return line
 
     @property
     def base_max_hp(self) -> int:
@@ -316,6 +578,7 @@ class RogueMercenary(Mercenary):
         self.stealth_timer: float = 0.0
         self.stealth_cooldown: float = 0.0
         self.stealth_flash_timer: float = 0.0
+        self.town_lay_low_cooldown: float = 14.0
 
     @property
     def species_id(self) -> str:
@@ -354,12 +617,28 @@ class RogueMercenary(Mercenary):
     def collision_radius(self) -> float:
         return 0.44
 
-    def tick_stealth(self, dt: float, *, target_enemy: Monster | None = None) -> str | None:
-        """Conditionally trigger stealth phase on ambush (unengaged foe) or low health."""
+    def trigger_town_phase(self, duration_s: float = 8.0) -> None:
+        """Slip into shadow-stealth while laying low in town or civilized interiors."""
+        if not self.alive or self.removed:
+            return
+        self.stealth_active = True
+        self.stealth_timer = max(self.stealth_timer, duration_s)
+        self.stealth_cooldown = max(self.stealth_cooldown, duration_s + 6.0)
+
+    def tick_stealth(
+        self,
+        dt: float,
+        *,
+        target_enemy: Monster | None = None,
+        in_town: bool = False,
+    ) -> str | None:
+        """Conditionally trigger stealth phase on ambush, low health, or laying low in town."""
         if self.stealth_flash_timer > 0.0:
             self.stealth_flash_timer = max(0.0, self.stealth_flash_timer - dt)
         if self.stealth_cooldown > 0.0:
             self.stealth_cooldown = max(0.0, self.stealth_cooldown - dt)
+        if self.town_lay_low_cooldown > 0.0:
+            self.town_lay_low_cooldown = max(0.0, self.town_lay_low_cooldown - dt)
         if self.stealth_timer > 0.0:
             self.stealth_timer = max(0.0, self.stealth_timer - dt)
             if self.stealth_timer <= 0.0:
@@ -381,6 +660,13 @@ class RogueMercenary(Mercenary):
             self.stealth_timer = 5.5
             self.stealth_cooldown = 12.0
             return "ambush"
+
+        # 3. Persona behavior: Vex occasionally phases into shadow-stealth to lay low while in town
+        if in_town and target_enemy is None and self.town_lay_low_cooldown <= 0.0:
+            self.town_lay_low_cooldown = self._rng.uniform(28.0, 48.0)
+            if self._rng.random() < 0.55:
+                self.trigger_town_phase(8.0)
+                return "lay_low"
 
         return None
 

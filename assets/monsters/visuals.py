@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import textwrap
 
 from panda3d.core import Point2, Point3
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
@@ -10650,6 +10651,16 @@ class BarbarianMercenaryVisual:
             Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.66, color=color.rgb32(158, 250, 186), enabled=False),
             10,
         )
+        self.bubble_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 238), enabled=False),
+            11,
+        )
+        self.bubble_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(28, 24, 22), use_tags=False, enabled=False),
+            12,
+        )
+        self._last_bubble: str = ""
+        self._allow_speech_ui: bool = True
         self._sync_equipped_gear()
 
     def _set_base_part_rgb(self, target_ent: Entity, rgb: tuple[int, int, int]) -> None:
@@ -10856,27 +10867,44 @@ class BarbarianMercenaryVisual:
                     ent.color = color.rgb32(255, 138, 128) if flashing else color.rgb32(*rgb)
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        if show_ui and dist2 < 34.0 * 34.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.25, m.z))
-            if p2d is not None:
-                ux, uy = p2d
-                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = (ux, uy)
-                fw = 0.15 * ratio
-                self.hp_fill.scale = (max(0.001, fw), 0.010)
-                self.hp_fill.position = (ux - (0.15 - fw) * 0.5, uy)
-                self.label_text.position = (ux, uy + 0.014)
-                for e in (self.hp_bg, self.hp_fill, self.label_text):
-                    _set_enabled(e, True)
-            else:
-                for e in (self.hp_bg, self.hp_fill, self.label_text):
-                    _set_enabled(e, False)
+        p2d = _world_to_ui(Vec3(m.x, m.y + 2.25, m.z)) if dist2 < 34.0 * 34.0 else None
+        if show_ui and p2d is not None:
+            ux, uy = p2d
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy)
+            fw = 0.15 * ratio
+            self.hp_fill.scale = (max(0.001, fw), 0.010)
+            self.hp_fill.position = (ux - (0.15 - fw) * 0.5, uy)
+            self.label_text.position = (ux, uy + 0.014)
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, True)
         else:
             for e in (self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(e, False)
 
+        speech_txt = str(getattr(m, "speech_text", "") or "")
+        if self._allow_speech_ui and p2d is not None and speech_txt and time_s < float(getattr(m, "speech_until", 0.0)):
+            ux, uy = p2d
+            if self._last_bubble != speech_txt:
+                self._last_bubble = speech_txt
+                self.bubble_text.text = textwrap.fill(speech_txt, width=34)
+                raw_w = getattr(self.bubble_text, "width", 0.0)
+                raw_h = getattr(self.bubble_text, "height", 0.0)
+                tw = (float(raw_w) if isinstance(raw_w, (int, float)) else 0.24) * float(self.bubble_text.scale_x)
+                th = (float(raw_h) if isinstance(raw_h, (int, float)) else 0.04) * float(self.bubble_text.scale_y)
+                self.bubble_bg.scale = (max(0.15, tw + 0.030), max(0.034, th + 0.018))
+            y_off = 0.052 if show_ui else 0.018
+            by = uy + y_off + float(self.bubble_bg.scale_y) * 0.5
+            self.bubble_bg.position = (ux, by)
+            self.bubble_text.position = (ux, by)
+            _set_enabled(self.bubble_bg, True)
+            _set_enabled(self.bubble_text, True)
+        else:
+            _set_enabled(self.bubble_bg, False)
+            _set_enabled(self.bubble_text, False)
+
     def destroy_all(self) -> None:
-        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text, self.bubble_bg, self.bubble_text):
             destroy(e)
 
 
@@ -10992,6 +11020,16 @@ class RogueMercenaryVisual:
             Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.66, color=color.rgb32(158, 250, 186), enabled=False),
             10,
         )
+        self.bubble_bg = _ui_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 238), enabled=False),
+            11,
+        )
+        self.bubble_text = _ui_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(28, 24, 22), use_tags=False, enabled=False),
+            12,
+        )
+        self._last_bubble: str = ""
+        self._allow_speech_ui: bool = True
         self._sync_equipped_gear()
 
     def _set_base_part_rgb(self, target_ent: Entity, rgb: tuple[int, int, int]) -> None:
@@ -11195,27 +11233,44 @@ class RogueMercenaryVisual:
                     ent.color = color.rgb32(*rgb)
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        if show_ui and dist2 < 34.0 * 34.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.08, m.z))
-            if p2d is not None:
-                ux, uy = p2d
-                ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
-                self.hp_bg.position = (ux, uy)
-                fw = 0.14 * ratio
-                self.hp_fill.scale = (max(0.001, fw), 0.010)
-                self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
-                self.label_text.position = (ux, uy + 0.014)
-                for e in (self.hp_bg, self.hp_fill, self.label_text):
-                    _set_enabled(e, True)
-            else:
-                for e in (self.hp_bg, self.hp_fill, self.label_text):
-                    _set_enabled(e, False)
+        p2d = _world_to_ui(Vec3(m.x, m.y + 2.08, m.z)) if dist2 < 34.0 * 34.0 else None
+        if show_ui and p2d is not None:
+            ux, uy = p2d
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy)
+            fw = 0.14 * ratio
+            self.hp_fill.scale = (max(0.001, fw), 0.010)
+            self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
+            self.label_text.position = (ux, uy + 0.014)
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, True)
         else:
             for e in (self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(e, False)
 
+        speech_txt = str(getattr(m, "speech_text", "") or "")
+        if self._allow_speech_ui and p2d is not None and speech_txt and time_s < float(getattr(m, "speech_until", 0.0)):
+            ux, uy = p2d
+            if self._last_bubble != speech_txt:
+                self._last_bubble = speech_txt
+                self.bubble_text.text = textwrap.fill(speech_txt, width=34)
+                raw_w = getattr(self.bubble_text, "width", 0.0)
+                raw_h = getattr(self.bubble_text, "height", 0.0)
+                tw = (float(raw_w) if isinstance(raw_w, (int, float)) else 0.24) * float(self.bubble_text.scale_x)
+                th = (float(raw_h) if isinstance(raw_h, (int, float)) else 0.04) * float(self.bubble_text.scale_y)
+                self.bubble_bg.scale = (max(0.15, tw + 0.030), max(0.034, th + 0.018))
+            y_off = 0.052 if show_ui else 0.018
+            by = uy + y_off + float(self.bubble_bg.scale_y) * 0.5
+            self.bubble_bg.position = (ux, by)
+            self.bubble_text.position = (ux, by)
+            _set_enabled(self.bubble_bg, True)
+            _set_enabled(self.bubble_text, True)
+        else:
+            _set_enabled(self.bubble_bg, False)
+            _set_enabled(self.bubble_text, False)
+
     def destroy_all(self) -> None:
-        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text, self.bubble_bg, self.bubble_text):
             destroy(e)
 
 

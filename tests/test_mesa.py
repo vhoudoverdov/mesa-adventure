@@ -6932,6 +6932,145 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertEqual(player_inv.get_slot(10).quantity, MAX_STACK_SIZE)
         self.assertEqual(merc_inv.get_slot(12).quantity, 1)
 
+    def test_mercenary_situational_dialogue_and_town_lay_low_stealth(self) -> None:
+        """Verify Torvald & Vex situational dialogue pools, occasional cooldown gating, town lay-low phase, and speech bubbles."""
+        from unittest.mock import patch
+        import assets.monsters.visuals as m_vis
+        from assets.combat import CombatController
+        from assets.monsters import MachineElf, Skeleton, Tesseract
+        from assets.monsters.mercenary import (
+            MERCENARY_DIALOGUE,
+            BarbarianMercenary,
+            RogueMercenary,
+            is_fiend_or_alien_monster,
+            merc_dialogue_key_for_biome,
+            merc_dialogue_key_for_tomb,
+        )
+        from wiki.export import _ShimColor, _ShimEntity
+
+        # 1. Both Torvald and Vex have >= 20 distinct persona-authentic lines across interiors, tombs, biomes, and combat behaviors
+        barb_pools = MERCENARY_DIALOGUE["merc_barbarian"]
+        rogue_pools = MERCENARY_DIALOGUE["merc_rogue"]
+        barb_all = {ln for lines in barb_pools.values() for ln in lines}
+        rogue_all = {ln for lines in rogue_pools.values() for ln in lines}
+        self.assertGreaterEqual(len(barb_all), 20)
+        self.assertGreaterEqual(len(rogue_all), 20)
+        self.assertTrue(barb_all.isdisjoint(rogue_all))
+
+        for required_key in (
+            "enter_tavern",
+            "enter_temple",
+            "enter_library",
+            "enter_fortress",
+            "enter_bell_shrine",
+            "enter_tomb_general",
+            "enter_tomb_arcane",
+            "biome_crownwatch",
+            "notice_board",
+            "loot_chest",
+            "enemy_flee",
+            "enemy_mercy",
+            "spot_fiend_alien",
+        ):
+            self.assertTrue(barb_pools.get(required_key), f"Missing Torvald pool: {required_key}")
+            self.assertTrue(rogue_pools.get(required_key), f"Missing Vex pool: {required_key}")
+
+        # Torvald laughs when foes flee; Vex includes his signature town lay-low line
+        self.assertTrue(all("ha" in ln.lower() for ln in barb_pools["enemy_flee"]))
+        self.assertIn("I'm gonna lay low for a while.", rogue_pools["town_lay_low"])
+
+        # 2. Tomb, biome, and fiend/alien classifiers map accurately
+        self.assertEqual(merc_dialogue_key_for_tomb("astral_realm"), "enter_tomb_arcane")
+        self.assertEqual(merc_dialogue_key_for_tomb("forsaken_chapel"), "enter_tomb_arcane")
+        self.assertEqual(merc_dialogue_key_for_tomb("desecrated_fane"), "enter_tomb_arcane")
+        self.assertEqual(merc_dialogue_key_for_tomb("echoing_caverns"), "enter_tomb_caverns")
+        self.assertEqual(merc_dialogue_key_for_tomb("smugglers_grotto"), "enter_tomb_grotto")
+        self.assertEqual(merc_dialogue_key_for_tomb("sun_tomb"), "enter_tomb_general")
+        self.assertEqual(merc_dialogue_key_for_biome("crownwatch"), "biome_crownwatch")
+        self.assertEqual(merc_dialogue_key_for_biome("taiga"), "biome_cold")
+        self.assertEqual(merc_dialogue_key_for_biome("mesa"), "biome_arid")
+        self.assertEqual(merc_dialogue_key_for_biome("dark_forest"), "biome_wilds")
+        self.assertTrue(is_fiend_or_alien_monster(Tesseract("tess_1", 0.0, 0.0)))
+        self.assertTrue(is_fiend_or_alien_monster(MachineElf("elf_1", 0.0, 0.0)))
+        self.assertTrue(is_fiend_or_alien_monster("The Arch-Tesseract"))
+        self.assertFalse(is_fiend_or_alien_monster(Skeleton("sk_1", 0.0, 0.0)))
+
+        # 3. maybe_speak plays occasionally (not every time), enforces cooldowns, and avoids immediate repeats
+        torvald = BarbarianMercenary("torvald_dlg", 0.0, 0.0, seed=7)
+        rng = random.Random(42)
+        fired = 0
+        for step in range(40):
+            now = step * 15.0  # past cooldown so only probability gates firing
+            if torvald.maybe_speak("enter_tavern", now, chance=0.40, cooldown_s=10.0, rng=rng) is not None:
+                fired += 1
+        self.assertGreater(fired, 6)
+        self.assertLess(fired, 30)
+
+        # Cooldown blocks immediate second trigger unless forced, and consecutive plays don't repeat
+        l1 = torvald.maybe_speak("enter_library", 1000.0, chance=1.0, cooldown_s=12.0, rng=rng)
+        self.assertIsNotNone(l1)
+        self.assertIsNone(torvald.maybe_speak("enter_library", 1004.0, chance=1.0, cooldown_s=12.0, rng=rng))
+        l2 = torvald.maybe_speak("enter_library", 1015.0, chance=1.0, cooldown_s=12.0, rng=rng)
+        self.assertIsNotNone(l2)
+        self.assertNotEqual(l1, l2)
+
+        # 4. Vex occasionally phases into shadow-stealth to lay low while in civilized towns/interiors
+        vex = RogueMercenary("vex_town", 2.0, 2.0, seed=19)
+        cc = CombatController()
+        laid_low_events = 0
+        for _ in range(12):
+            vex.stealth_active = False
+            vex.stealth_timer = 0.0
+            vex.stealth_cooldown = 0.0
+            vex.town_lay_low_cooldown = 0.01
+            evs = cc.update(0.05, 0.0, 0.0, 0.0, [vex], self.world, biome_id="crownwatch")
+            if any(ev.kind == "merc_lay_low" for ev in evs):
+                laid_low_events += 1
+                self.assertTrue(vex.stealth_active)
+                self.assertGreaterEqual(vex.stealth_timer, 7.5)
+        self.assertGreater(laid_low_events, 0)
+        self.assertLess(laid_low_events, 12)
+
+        # Outside town (e.g. Red-Rock Mesa), peaceful roaming never triggers town lay-low stealth
+        vex.stealth_active = False
+        vex.stealth_timer = 0.0
+        vex.stealth_cooldown = 0.0
+        vex.town_lay_low_cooldown = 0.01
+        evs_wild = cc.update(0.05, 0.0, 0.0, 0.0, [vex], self.world, biome_id="mesa")
+        self.assertFalse(any(ev.kind == "merc_lay_low" for ev in evs_wild))
+        self.assertFalse(vex.stealth_active)
+
+        # 5. Overhead speech bubbles render on both mercenary 3D visuals even when enemy HP bars (show_ui) are OFF
+        def _shim_destroy(ent, *_a, **_kw) -> None:
+            if isinstance(ent, _ShimEntity):
+                ent.parent = None
+
+        with patch.multiple(
+            m_vis,
+            Entity=_ShimEntity,
+            Text=_ShimEntity,
+            color=_ShimColor,
+            destroy=_shim_destroy,
+            _world_to_ui=lambda _v: (0.1, 0.2),
+        ):
+            w_root = _ShimEntity()
+            u_root = _ShimEntity()
+            b_vis = m_vis.BarbarianMercenaryVisual(torvald, w_root, u_root)
+            r_vis = m_vis.RogueMercenaryVisual(vex, w_root, u_root)
+            torvald.maybe_speak("enemy_flee", 50.0, force=True)
+            vex.maybe_speak("town_lay_low", 50.0, force=True)
+            b_vis.update(51.0, 0.0, 0.0, show_ui=False)
+            r_vis.update(51.0, 2.0, 2.0, show_ui=False)
+            self.assertTrue(b_vis.bubble_bg.enabled)
+            self.assertTrue(b_vis.bubble_text.enabled)
+            self.assertTrue(r_vis.bubble_bg.enabled)
+            self.assertTrue(r_vis.bubble_text.enabled)
+            # Once speech_until elapses, speech bubbles hide cleanly
+            b_vis.update(60.0, 0.0, 0.0, show_ui=False)
+            r_vis.update(60.0, 2.0, 2.0, show_ui=False)
+            self.assertFalse(b_vis.bubble_bg.enabled)
+            self.assertFalse(r_vis.bubble_bg.enabled)
+
 
 if __name__ == "__main__":
     unittest.main()
