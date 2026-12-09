@@ -11,13 +11,13 @@ MERCHANT_PAGE_SIZE: int = 25
 
 
 def get_weapon_merchant_stock() -> list[InventoryItem]:
-    """Return the Weapons Merchant's stock: all defined Swords in `ITEM_CATALOG` (no pickaxes or fishing rods)."""
+    """Return the Weapons Merchant's stock: all defined physical Melee Weapons (Swords & Daggers) in `ITEM_CATALOG`."""
     from assets.items import ITEM_CATALOG
 
     return [
         item.to_inventory_item()
         for item in ITEM_CATALOG.values()
-        if item.category == "weapon" and item.subtype == "sword"
+        if item.category == "weapon" and item.subtype in ("sword", "dagger")
     ]
 
 

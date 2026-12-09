@@ -270,18 +270,29 @@ class Monster(ABC):
         self.flee_timer = 0.0
         self.is_fleeing_combat = False
 
+    def is_friendly_monster(self, other: Monster) -> bool:
+        """True if `other` fights on the same side as `self` (enemies never treat player allies/mercenaries as allies)."""
+        return bool(getattr(other, "is_player_ally", False)) == bool(getattr(self, "is_player_ally", False))
+
     def has_living_combat_allies(
         self,
         monsters: list[Monster] | tuple[Monster, ...] | None,
         radius: float | None = None,
     ) -> bool:
-        """True if at least one other alive, combat-capable monster is within `radius` (defaults to `sight_range`)."""
+        """True if at least one other alive, combat-capable allied monster is within `radius` (defaults to `sight_range`)."""
         if not monsters:
             return False
         r = float(self.sight_range if radius is None else radius)
         r2 = r * r
         for m in monsters:
-            if m is self or not m.alive or m.removed or m.never_engages or not m.is_spell_targetable:
+            if (
+                m is self
+                or not m.alive
+                or m.removed
+                or m.never_engages
+                or not m.is_spell_targetable
+                or not self.is_friendly_monster(m)
+            ):
                 continue
             dx = m.x - self.x
             dz = m.z - self.z

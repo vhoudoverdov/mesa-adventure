@@ -3922,6 +3922,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
             "claymore",
             "zweihander",
             "tundra_gothic_axe",
+            "twin_daggers",
             "singing_steel_blade",
             "rune_etched_longsword",
             "starforged_claymore",
@@ -4061,7 +4062,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         two_handed_ids = {
             iid for iid, it in ITEM_CATALOG.items() if it.category == "weapon" and getattr(it, "is_two_handed", False)
         }
-        self.assertEqual(two_handed_ids, {"zweihander", "tundra_gothic_axe"})
+        self.assertEqual(two_handed_ids, {"zweihander", "tundra_gothic_axe", "twin_daggers"})
         self.assertTrue(zwei.two_handed)
         self.assertFalse(weapon_from_inventory_item(longsword).two_handed)
         self.assertFalse(weapon_from_inventory_item(estoc).two_handed)
@@ -4146,7 +4147,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 159)
+        self.assertEqual(len(wiki_data["items"]), 160)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -4182,7 +4183,7 @@ class TestMesaUrsinaCore(unittest.TestCase):
         armor_stock = get_merchant_stock("faire_armor")
         self.assertEqual(len(armor_stock), 105)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 12)
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 13)
 
         # Pagination slices 105 items into 5 pages: 25, 25, 25, 25, 5 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
@@ -6087,14 +6088,16 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertTrue(vestibule.combat_cleared)
         self.assertTrue(vestibule.is_solved)
 
+        self.assertIsNotNone(rogue.inventory.get_equipped("weapon"))
+        self.assertEqual(rogue.inventory.get_equipped("weapon").item_id, "twin_daggers")
         transfer_item_between_inventories(player_inv, rogue.inventory, 0)
         transfer_item_between_inventories(player_inv, rogue.inventory, 1)
-        rogue.inventory.equip_slot(0)
+        rogue.inventory.equip_slot(1)
         cc = CombatController()
         rogue.hp = 0
         events = cc.update(0.05, 0.0, 0.0, 0.0, [rogue], self.world)
         self.assertTrue(rogue.removed)
-        self.assertEqual(len(cc.item_drops), 2)
+        self.assertEqual(len(cc.item_drops), 3)
         self.assertTrue(any(ev.kind == "merc_died" for ev in events))
 
     def test_chat_slash_commands_and_sit_emote(self) -> None:
@@ -6560,6 +6563,245 @@ class TestMesaUrsinaCore(unittest.TestCase):
         self.assertIn("archmage_stop", w_spells)
         self.assertIn("wizard_unwind", w_spells)
         self.assertIsNotNone(w_spells["archmage_stop"]["model"])
+
+    def test_twin_daggers_dual_wield_merc_3d_equipment_and_enemy_ally_targeting(self) -> None:
+        """Verify Twin Daggers dual-wield equip rules, Vex default gear, dynamic 3D merc equipment & 2H axe grip, and enemy AI ignoring player allies."""
+        from assets.combat import CombatController
+        from assets.items import ITEM_CATALOG, TwinDaggersItem, make_inventory_item
+        from assets.monsters import Hierophant, Seaweed, Skeleton, UndeadCleric
+        from assets.monsters.mercenary import BarbarianMercenary, RogueMercenary
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import Inventory, InventoryItem, is_dual_wield_item, is_two_handed_item
+        from wiki.export import _ShimColor, _ShimEntity
+        import assets.monsters.visuals as m_vis
+        from unittest.mock import patch
+
+        # 1. Twin Daggers item & weapon properties
+        self.assertIn("twin_daggers", ITEM_CATALOG)
+        td_cat = ITEM_CATALOG["twin_daggers"]
+        self.assertIsInstance(td_cat, TwinDaggersItem)
+        self.assertEqual(td_cat.category, "weapon")
+        self.assertEqual(td_cat.subtype, "dagger")
+        self.assertEqual(td_cat.handedness, "dual_wield")
+        self.assertTrue(td_cat.is_dual_wield)
+        self.assertTrue(td_cat.is_two_handed)
+
+        td_item = make_inventory_item("twin_daggers")
+        self.assertTrue(is_dual_wield_item(td_item))
+        self.assertTrue(is_two_handed_item(td_item))
+        td_wpn = weapon_from_inventory_item(td_item)
+        self.assertTrue(td_wpn.two_handed)
+        self.assertTrue(td_wpn.dual_wield)
+        self.assertAlmostEqual(td_wpn.cooldown, 0.34, places=2)
+
+        # 2. Dual-wield two-handed replacement rules (both player and merc inventories):
+        #    - Equipping Twin Daggers unequips any 1H sword AND any shield.
+        #    - Equipping a 1H sword while Twin Daggers is equipped unequips Twin Daggers (leaving only the 1H sword).
+        #    - Equipping a shield while Twin Daggers is equipped unequips Twin Daggers (leaving only the shield).
+        inv = Inventory()
+        s_daggers = inv.add_item(make_inventory_item("twin_daggers"))
+        s_sword = inv.add_item(make_inventory_item("short_sword"))
+        s_shield = inv.add_item(
+            InventoryItem(
+                item_id="iron_rimmed_shield",
+                name="Iron-Rimmed Shield",
+                category="shield",
+                subtype="shield",
+                stats={"Armor": "+2"},
+            )
+        )
+        inv.equip_slot(s_sword)
+        inv.equip_slot(s_shield)
+        self.assertTrue(inv.get_slot(s_sword).equipped)
+        self.assertTrue(inv.get_slot(s_shield).equipped)
+
+        # Equip Twin Daggers -> unequips both 1H sword and shield!
+        inv.equip_slot(s_daggers)
+        self.assertTrue(inv.get_slot(s_daggers).equipped)
+        self.assertFalse(inv.get_slot(s_sword).equipped)
+        self.assertFalse(inv.get_slot(s_shield).equipped)
+
+        # Double-click 1H sword -> unequips Twin Daggers, equips only 1H sword!
+        inv.equip_slot(s_sword)
+        self.assertFalse(inv.get_slot(s_daggers).equipped)
+        self.assertTrue(inv.get_slot(s_sword).equipped)
+        self.assertFalse(inv.get_slot(s_shield).equipped)
+
+        # Re-equip Twin Daggers, then double-click shield -> unequips Twin Daggers, equips only shield!
+        inv.equip_slot(s_daggers)
+        self.assertTrue(inv.get_slot(s_daggers).equipped)
+        inv.equip_slot(s_shield)
+        self.assertFalse(inv.get_slot(s_daggers).equipped)
+        self.assertFalse(inv.get_slot(s_sword).equipped)
+        self.assertTrue(inv.get_slot(s_shield).equipped)
+
+        # 3. Rogue Mercenary Vex starts with Twin Daggers equipped; 3D models dynamically sync weapon & armor!
+        barb = BarbarianMercenary("merc_b_vis", 0.0, 0.0)
+        rogue = RogueMercenary("merc_r_vis", 2.0, 0.0)
+        self.assertEqual(rogue.inventory.get_equipped("weapon").item_id, "twin_daggers")
+        self.assertEqual(barb.inventory.get_equipped("weapon").item_id, "tundra_gothic_axe")
+
+        def _shim_destroy(ent, *_a, **_kw) -> None:
+            if isinstance(ent, _ShimEntity):
+                ent.parent = None
+
+        with patch.multiple(
+            m_vis,
+            Entity=_ShimEntity,
+            Text=_ShimEntity,
+            color=_ShimColor,
+            destroy=_shim_destroy,
+        ):
+            w_root = _ShimEntity()
+            u_root = _ShimEntity()
+            b_vis = m_vis.BarbarianMercenaryVisual(barb, w_root, u_root)
+            r_vis = m_vis.RogueMercenaryVisual(rogue, w_root, u_root)
+
+            # Torvald holds Tundra Gothic Axe in two-handed grip (both arms clasping inward on weapon_2h_piv)
+            self.assertEqual(b_vis._weapon_mode, "two_handed")
+            self.assertGreater(len(b_vis.weapon_2h_piv.children), 10)
+            self.assertEqual(len(b_vis.weapon_r_piv.children), 0)
+            self.assertLess(b_vis.arm_l.rotation[2], -30.0)
+            self.assertGreater(b_vis.arm_r.rotation[2], 30.0)
+
+            # Vex holds Twin Daggers in dual-wield mode (one dagger in right hand, one dagger in left hand)
+            self.assertEqual(r_vis._weapon_mode, "dual_wield")
+            self.assertGreater(len(r_vis.weapon_r_piv.children), 4)
+            self.assertGreater(len(r_vis.weapon_l_piv.children), 4)
+            self.assertEqual(len(r_vis.weapon_2h_piv.children), 0)
+
+            # Swapping Vex to a 1H sword updates his 3D model to one-handed (right hand only, left hand empty!)
+            r_sw_idx = rogue.inventory.add_item(make_inventory_item("longsword"))
+            rogue.inventory.equip_slot(r_sw_idx)
+            r_vis.update(1.0, 0.0, 0.0, show_ui=False)
+            self.assertEqual(r_vis._weapon_mode, "one_handed")
+            self.assertGreater(len(r_vis.weapon_r_piv.children), 3)
+            self.assertEqual(len(r_vis.weapon_l_piv.children), 0)
+
+            # Swapping Vex to Tundra Gothic Axe updates his 3D model to two-handed both-arms grip!
+            r_ax_idx = rogue.inventory.add_item(make_inventory_item("tundra_gothic_axe"))
+            rogue.inventory.equip_slot(r_ax_idx)
+            r_vis.update(1.2, 0.0, 0.0, show_ui=False)
+            self.assertEqual(r_vis._weapon_mode, "two_handed")
+            self.assertGreater(len(r_vis.weapon_2h_piv.children), 10)
+            self.assertEqual(len(r_vis.weapon_r_piv.children), 0)
+
+            # Equipping head & chest armor on Torvald hides default pelt/horned helm and builds 3D armor overlays
+            b_helm_idx = barb.inventory.add_item(make_inventory_item("gothic_sallet"))
+            b_chest_idx = barb.inventory.add_item(make_inventory_item("padded_gambeson"))
+            barb.inventory.equip_slot(b_helm_idx)
+            barb.inventory.equip_slot(b_chest_idx)
+            b_vis.update(1.4, 0.0, 0.0, show_ui=False)
+            self.assertTrue(all(not p.enabled for p in b_vis._default_head_parts))
+            self.assertTrue(all(not p.enabled for p in b_vis._default_chest_parts))
+
+        # 4. Enemies never cast restorative/buff spells on mercenaries, and Hierophant begs for mercy when only mercs remain
+        merc = BarbarianMercenary("ally_merc", 1.5, 0.0)
+        merc.hp = 8  # severely injured & unblessed — juicy bait if Undead Cleric/Seaweed mistakenly thought merc was a monster!
+        merc.engaged = True
+
+        cleric = UndeadCleric("enemy_cleric", 0.0, 0.0)
+        cleric.engaged = True
+        # Bless self first so Cleric would look for an unblessed ally next
+        cleric.apply_bless(duration=600.0)
+        casts_c = cleric.try_cast_restorative(0.05, [cleric, merc])
+        self.assertEqual(casts_c, [])
+        self.assertFalse(merc.is_blessed)
+        self.assertFalse(merc.is_regenerating)
+        self.assertEqual(merc.hp, 8)
+
+        # With a real injured hostile Skeleton present, Cleric heals/buffs the Skeleton (never the merc!)
+        ally_skel = Skeleton("enemy_skel", 2.0, 0.0)
+        ally_skel.hp = 2
+        ally_skel.engaged = True
+        casts_c2 = cleric.try_cast_restorative(0.05, [cleric, merc, ally_skel])
+        self.assertEqual(len(casts_c2), 1)
+        self.assertIs(casts_c2[0][1], ally_skel)
+        self.assertEqual(merc.hp, 8)
+
+        seaweed = Seaweed("enemy_seaweed", 0.0, 0.0)
+        seaweed.engaged = True
+        seaweed.apply_water_ward(30.0)
+        self.assertEqual(seaweed.try_cast_ward(0.05, [seaweed, merc]), [])
+        self.assertEqual(seaweed.try_cast_restorative(0.05, [seaweed, merc]), [])
+        self.assertFalse(merc.is_water_warded)
+        self.assertFalse(merc.is_regenerating)
+
+        # Hierophant with only a living mercenary nearby recognizes NO monster allies remain and kneels for mercy!
+        hiero = Hierophant("enemy_hiero", 3.0, 0.0)
+        self.assertFalse(hiero.has_living_combat_allies([hiero, merc]))
+        self.assertEqual(hiero.try_cast_fervor(0.05, [hiero, merc]), [])
+        self.assertFalse(hiero._has_allies)
+        self.assertFalse(merc.is_fervor_inspired)
+
+        cc = CombatController()
+        evs = cc.update(0.05, 0.0, 0.0, 0.0, [hiero, merc], self.world)
+        self.assertTrue(hiero.is_fleeing_combat)
+        self.assertGreater(hiero.kneel_progress, 0.0)
+        self.assertTrue(any(ev.kind == "flee" and "kneels and begs for mercy" in ev.message for ev in evs))
+
+
+        # 5. Player cannot transfer equipped items to a mercenary (must unequip first!)
+        from ui.mercenary_ui import transfer_item_between_inventories
+
+        p_inv = Inventory()
+        p_sw_slot = p_inv.add_item(make_inventory_item("longsword"))
+        p_arm_slot = p_inv.add_item(make_inventory_item("padded_gambeson"))
+        p_inv.equip_slot(p_sw_slot)
+        p_inv.equip_slot(p_arm_slot)
+        m_inv = Inventory()
+
+        ok_eq_sw, msg_eq_sw = transfer_item_between_inventories(p_inv, m_inv, p_sw_slot, allow_equipped=False)
+        self.assertFalse(ok_eq_sw)
+        self.assertIn("Unequip", msg_eq_sw)
+        self.assertIsNotNone(p_inv.get_slot(p_sw_slot))
+        self.assertTrue(p_inv.get_slot(p_sw_slot).equipped)
+        self.assertEqual(m_inv.used_slots, 0)
+
+        ok_eq_arm, msg_eq_arm = transfer_item_between_inventories(p_inv, m_inv, p_arm_slot, allow_equipped=False)
+        self.assertFalse(ok_eq_arm)
+        self.assertIn("Unequip", msg_eq_arm)
+        self.assertIsNotNone(p_inv.get_slot(p_arm_slot))
+        self.assertTrue(p_inv.get_slot(p_arm_slot).equipped)
+        self.assertEqual(m_inv.used_slots, 0)
+
+        # Once unequipped, transferring to the mercenary succeeds cleanly!
+        p_inv.equip_slot(p_sw_slot)
+        self.assertFalse(p_inv.get_slot(p_sw_slot).equipped)
+        ok_un_sw, _ = transfer_item_between_inventories(p_inv, m_inv, p_sw_slot, allow_equipped=False)
+        self.assertTrue(ok_un_sw)
+        self.assertIsNone(p_inv.get_slot(p_sw_slot))
+        self.assertEqual(m_inv.used_slots, 1)
+
+        # 6. Mercenary bonfire regeneration matches player campfire rate, stops when moving away / engaging, and resumes on return
+        self.assertTrue(len(self.world.campfires) > 0)
+        fx, fy, fz = self.world.campfires[0]
+        camp_merc = BarbarianMercenary("camp_merc", fx + 1.2, fz + 0.8, y=fy)
+        camp_merc.hp = camp_merc.max_hp - 4
+        camp_cc = CombatController()
+        camp_cc.hp = camp_cc.max_hp - 4
+
+        # Tick 1.65s (33 x 0.05s) near campfire -> both player & mercenary heal +1 HP at the exact same rate!
+        for _ in range(33):
+            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 3)
+        self.assertEqual(camp_merc.hp, camp_merc.max_hp - 3)
+
+        # Move mercenary away from the bonfire (outside 4.0u radius) -> merc regen stops & timer resets!
+        camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+        hp_away = camp_merc.hp
+        for _ in range(33):
+            camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+        self.assertEqual(camp_merc.hp, hp_away)
+        self.assertEqual(camp_merc.campfire_regen_timer, 0.0)
+        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 2)
+
+        # Return mercenary within bonfire vicinity -> regeneration resumes at the same rate!
+        camp_merc.x, camp_merc.z = fx + 1.2, fz + 0.8
+        for _ in range(33):
+            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+        self.assertEqual(camp_merc.hp, hp_away + 1)
 
 
 if __name__ == "__main__":

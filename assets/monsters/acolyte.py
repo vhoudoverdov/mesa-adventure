@@ -114,6 +114,7 @@ class Acolyte(Humanoid):
             and not m.removed
             and not m.never_engages
             and m.is_spell_targetable
+            and self.is_friendly_monster(m)
             and math.hypot(m.x - self.x, m.z - self.z) <= cast_r
         ]
         if self not in candidates:

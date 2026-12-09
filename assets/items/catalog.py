@@ -15,6 +15,7 @@ from assets.items.rolls import SpellPoolEntry, compute_rolled_value_copper, pick
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem
 from assets.items.base import (
     CharmItem,
+    DaggerItem,
     FishingRodItem,
     Item,
     ItemRarity,
@@ -381,6 +382,48 @@ class TundraGothicAxeItem(SwordItem):
         }
 
 
+class TwinDaggersItem(DaggerItem):
+    """Item > Weapon > Dagger (Common): paired shadow-steel rogue daggers wielded one in each hand."""
+
+    @property
+    def id(self) -> str:
+        return "twin_daggers"
+
+    @property
+    def name(self) -> str:
+        return "Twin Daggers"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 55
+
+    @property
+    def icon_key(self) -> str:
+        return "twin_daggers"
+
+    @property
+    def description(self) -> str:
+        return "Matched pair of shadow-steel rogue daggers wielded one in each hand, trading off-hand defense for swift twin slashes."
+
+    @property
+    def handedness(self) -> str:
+        return "dual_wield"
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Hands": "Two-Handed (Dual-Wield)",
+            "Damage": "3-6 Piercing",
+            "Reach": "2.25u Melee",
+            "Attack Speed": "Very Fast (0.34s)",
+            "Style": "Paired Daggers",
+        }
+
+
 class ExplorerPickaxeItem(PickaxeItem):
     """Item > Profession > Pickaxe (Common): sturdy iron pickaxe for mining veins."""
 
@@ -678,6 +721,7 @@ ITEM_CATALOG: dict[str, Item] = {
     "claymore": ClaymoreItem(),
     "zweihander": ZweihanderItem(),
     "tundra_gothic_axe": TundraGothicAxeItem(),
+    "twin_daggers": TwinDaggersItem(),
     "simple_wooden_staff": SimpleWoodenStaffItem(),
     "cantors_apprentice_stave": CantorsApprenticeStaveItem(),
     "pickaxe": ExplorerPickaxeItem(),

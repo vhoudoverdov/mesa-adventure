@@ -87,12 +87,16 @@ def transfer_item_between_inventories(
     src_inv: Inventory,
     dst_inv: Inventory,
     slot_idx: int,
+    *,
+    allow_equipped: bool = True,
 ) -> tuple[bool, str]:
     """Move the item at `src_inv.active_bag.slots[slot_idx]` into `dst_inv` atomically."""
     item = src_inv.get_slot(slot_idx)
     if item is None:
         return False, "No item in that slot."
     was_eq = bool(getattr(item, "equipped", False))
+    if was_eq and not allow_equipped:
+        return False, f"Unequip {item.name} first before transferring it."
     item.equipped = False
     placed_idx = dst_inv.add_item(item)
     if placed_idx is None:
@@ -919,6 +923,8 @@ class MercenaryInventoryUI:
             ok, msg = self.merc.inventory.equip_slot(slot_idx)
             if ok:
                 self.merc.sync_gear_stats()
+                if self._on_transfer_refresh is not None:
+                    self._on_transfer_refresh()
             self._emit_status(f"[{self.merc.name}] {msg}")
             self.refresh()
         else:
@@ -950,20 +956,21 @@ class MercenaryInventoryUI:
         return False
 
     def receive_from_player_slot(self, player_slot_idx: int) -> bool:
-        """Transfer an item from the player's backpack slot into the mercenary's backpack."""
+        """Transfer an unequipped item from the player's backpack slot into the mercenary's backpack."""
         if not self.visible or self.merc is None or not self.merc.alive:
             return False
         ok, msg = transfer_item_between_inventories(
             self.player_inventory,
             self.merc.inventory,
             player_slot_idx,
+            allow_equipped=False,
         )
         self._emit_status(f"[-> {self.merc.name}] {msg}")
         if ok:
             self.refresh()
             if self._on_transfer_refresh is not None:
                 self._on_transfer_refresh()
-        return ok
+        return True
 
     def refresh(self) -> None:
         if self.merc is None or not self.merc.alive:

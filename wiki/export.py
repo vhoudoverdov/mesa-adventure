@@ -1950,6 +1950,34 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 2.44, 0.0), (0.09, 2.00, 0.096), (176, 188, 206)),
             _diorama_part("cube", (0.0, 3.68, 0.0), (0.15, 0.34, 0.065), (246, 250, 255)),
         ])
+    elif icon == "twin_daggers":
+        # Matched pair of shadow-steel rogue daggers crossed through a stitched leather twin-frog clasp
+        leather_d = (58, 44, 36)
+        gunmetal = (104, 112, 128)
+        fuller = (72, 78, 92)
+        steel = (214, 226, 240)
+        steel_tip = (242, 248, 255)
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.95, 0.0), (0.28, 0.16, 0.24), leather_d),
+            _diorama_part("cube", (0.0, 0.95, 0.132), (0.11, 0.11, 0.032), gunmetal),
+        ])
+        for side, z_off, rz in ((-1, -0.09, -22.0), (1, 0.09, 22.0)):
+            cx = side * 0.22
+            # Helper to place tilted parts along the dagger's 2D axis (angle rz from +Y)
+            rad = _m.radians(rz)
+            ux, uy = _m.sin(rad), _m.cos(rad)
+            def _dpt(along_y: float, lat_x: float = 0.0) -> tuple[float, float, float]:
+                return (cx + ux * (along_y - 0.95) + uy * lat_x, 0.95 + uy * (along_y - 0.95) - ux * lat_x, z_off)
+            parts.extend([
+                _diorama_part("cube", _dpt(0.10), (0.14, 0.11, 0.12), gunmetal, rot=(0, 0, rz)),
+                _diorama_part("cube", _dpt(0.34), (0.095, 0.38, 0.095), leather_d, rot=(0, 0, rz)),
+                _diorama_part("cube", _dpt(0.56), (0.44, 0.085, 0.10), gunmetal, rot=(0, 0, rz)),
+                _diorama_part("cube", _dpt(0.61, -0.20), (0.13, 0.075, 0.085), steel, rot=(0, 0, rz - 24.0)),
+                _diorama_part("cube", _dpt(0.61, 0.20), (0.13, 0.075, 0.085), steel, rot=(0, 0, rz + 24.0)),
+                _diorama_part("cube", _dpt(1.12), (0.16, 1.04, 0.058), steel, rot=(0, 0, rz)),
+                _diorama_part("cube", _dpt(1.06), (0.055, 0.78, 0.076), fuller, rot=(0, 0, rz)),
+                _diorama_part("cube", _dpt(1.74), (0.095, 0.24, 0.044), steel_tip, rot=(0, 0, rz)),
+            ])
     elif icon == "tundra_gothic_axe":
         # Oversized northern two-handed double-bitted gothic battle-axe
         haft_w = (112, 82, 54)

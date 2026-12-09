@@ -82,6 +82,7 @@ class ExplorerController:
         self.walk_phase: float = 0.0
         self.speed_ratio: float = 0.0
         self.two_handed_grip: bool = False
+        self.dual_wield_grip: bool = False
         self.active_emote: str | None = None
 
         # Build Ursina 3D articulated explorer rig
@@ -441,10 +442,14 @@ class ExplorerController:
         self.leg_l_piv.rotation_x = swing
         self.leg_r_piv.rotation_x = -swing
         if self.two_handed_grip:
-            # Both hands reach forward and inward to grip an upright two-handed greatsword hilt!
+            # Both hands reach forward and inward to grip an upright two-handed weapon hilt/haft!
             sway = math.sin(self.walk_phase) * 4.5 * self.speed_ratio if self.grounded else 0.0
             self.arm_l_piv.rotation = (-56.0 + sway, 28.0, -14.0)
             self.arm_r_piv.rotation = (-50.0 + sway, -28.0, 14.0)
+        elif self.dual_wield_grip:
+            # Agile dual-wield stance: both arms poised forward with a blade in each hand!
+            self.arm_l_piv.rotation = (-26.0 - swing * 0.55, 8.0, 4.0)
+            self.arm_r_piv.rotation = (-26.0 + swing * 0.55, -8.0, -4.0)
         else:
             self.arm_l_piv.rotation = (-swing * 0.85, 0.0, 0.0)
             self.arm_r_piv.rotation = (swing * 0.85, 0.0, 0.0)

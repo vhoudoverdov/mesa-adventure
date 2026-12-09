@@ -169,6 +169,7 @@ class BannerShaman(Humanoid):
             and m.alive
             and not m.removed
             and getattr(m, "is_spell_targetable", True)
+            and self.is_friendly_monster(m)
             and getattr(m, "family", "") != "critter"
             and getattr(m, "species_id", "") != "loot_chest"
             and math.hypot(m.x - self.x, m.z - self.z) <= self.CHANT_RANGE

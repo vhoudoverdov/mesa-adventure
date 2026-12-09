@@ -1485,6 +1485,10 @@ class CombatController:
             am for am in monsters
             if getattr(am, "is_player_ally", False) and am.alive and not am.removed
         ]
+        hostile_monsters = [
+            hm for hm in monsters
+            if not getattr(hm, "is_player_ally", False)
+        ]
         for m in list(monsters):
             if m.removed:
                 continue
@@ -1544,7 +1548,7 @@ class CombatController:
                 dz_p = m.z - pz
                 if (dx_p * dx_p + dz_p * dz_p) > active_r2:
                     continue
-            if m.alive and m.evaluate_combat_flee(px, pz, monsters=monsters, player_alive=(self.hp > 0)):
+            if m.alive and m.evaluate_combat_flee(px, pz, monsters=hostile_monsters, player_alive=(self.hp > 0)):
                 events.append(
                     CombatEvent(
                         kind="flee",
@@ -1593,7 +1597,7 @@ class CombatController:
                         )
                     )
             if hasattr(m, "try_cast_haste") and m.alive:
-                haste_casts = m.try_cast_haste(dt, monsters)
+                haste_casts = m.try_cast_haste(dt, hostile_monsters)
                 for sp, ally in haste_casts:
                     tgt_label = "itself" if ally is m else ally.name
                     events.append(
@@ -1635,7 +1639,7 @@ class CombatController:
                             player_effects=player_effects,
                         )
             if hasattr(m, "try_cast_archmage_war_chant") and m.alive:
-                chant_casts = m.try_cast_archmage_war_chant(dt, monsters)
+                chant_casts = m.try_cast_archmage_war_chant(dt, hostile_monsters)
                 for sp, allies in chant_casts:
                     tag = "ENRAGED" if "enrage" in sp.id else "HASTED"
                     ally_summary = f"{len(allies)} allies" if len(allies) > 1 else allies[0].name
@@ -1650,7 +1654,7 @@ class CombatController:
                         )
                     )
             if hasattr(m, "try_cast_ally_buff") and m.alive:
-                buffed_allies = m.try_cast_ally_buff(dt, monsters)
+                buffed_allies = m.try_cast_ally_buff(dt, hostile_monsters)
                 sp_name = getattr(getattr(m, "buff_spell", None), "name", "Adept's Enrage")
                 for ally in buffed_allies:
                     events.append(
@@ -1664,7 +1668,7 @@ class CombatController:
                         )
                     )
             if hasattr(m, "try_cast_fervor") and m.alive:
-                fervor_casts = m.try_cast_fervor(dt, monsters)
+                fervor_casts = m.try_cast_fervor(dt, hostile_monsters)
                 for sp, ally in fervor_casts:
                     events.append(
                         CombatEvent(
@@ -1730,7 +1734,7 @@ class CombatController:
                         )
                     )
             if hasattr(m, "try_cast_ward") and m.alive:
-                ward_casts = m.try_cast_ward(dt, monsters)
+                ward_casts = m.try_cast_ward(dt, hostile_monsters)
                 for sp, ally in ward_casts:
                     tgt_label = "itself" if ally is m else ally.name
                     events.append(
@@ -1744,7 +1748,7 @@ class CombatController:
                         )
                     )
             if hasattr(m, "try_cast_restorative") and m.alive:
-                restorative_casts = m.try_cast_restorative(dt, monsters)
+                restorative_casts = m.try_cast_restorative(dt, hostile_monsters)
                 for sp, ally, healed_amt in restorative_casts:
                     tgt_label = "itself" if ally is m else ally.name
                     if sp.effect_type == "healing":
@@ -2350,5 +2354,22 @@ class CombatController:
             if self.out_of_combat_timer >= regen_interval:
                 self.out_of_combat_timer = 0.0
                 self.hp = min(self.max_hp, self.hp + 1)
+
+        # Mercenary bonfire regeneration: matches the player's campfire healing rate while in range & out of combat
+        has_campfire_check = hasattr(world, "is_near_campfire")
+        for am in living_allies:
+            if not getattr(am, "is_mercenary", False) or not am.alive or am.removed:
+                continue
+            merc_near_campfire = bool(has_campfire_check and world.is_near_campfire(am.x, am.z, radius=4.0))
+            if not any_engaged and not am.engaged and merc_near_campfire and am.hp < am.max_hp:
+                merc_stats = getattr(am, "_gear_stats", None)
+                merc_regen_mult = float(getattr(merc_stats, "regen_speed_multiplier", 1.0)) if merc_stats is not None else 1.0
+                merc_interval = max(0.8, self.CAMPFIRE_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
+                am.campfire_regen_timer = float(getattr(am, "campfire_regen_timer", 0.0)) + dt
+                if am.campfire_regen_timer >= merc_interval:
+                    am.campfire_regen_timer = 0.0
+                    am.hp = min(am.max_hp, am.hp + 1)
+            else:
+                am.campfire_regen_timer = 0.0
 
         return events

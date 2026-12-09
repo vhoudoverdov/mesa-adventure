@@ -407,7 +407,12 @@ class MesaUrsinaApp:
         )
         self.mercenary_inv_ui = MercenaryInventoryUI(
             player_inventory=self.profile.inventory,
-            on_transfer_refresh=lambda: (self.inventory_ui.refresh(), self.persist()),
+            on_transfer_refresh=lambda: (
+                self._sync_equipped_gear(),
+                self._sync_mercenary_visual(),
+                self.inventory_ui.refresh(),
+                self.persist(),
+            ),
             on_status=lambda msg: self.set_toast(msg, 2.4),
         )
         self.inventory_ui.on_right_click_transfer = (
@@ -1296,6 +1301,15 @@ class MesaUrsinaApp:
         if getattr(self, "player", None) is not None:
             self.player.set_equipped_armor(eq_chest, head_item=eq_head, legs_item=eq_legs)
         self._sync_character_stats()
+
+    def _sync_mercenary_visual(self) -> None:
+        """Immediately refresh the active hired mercenary's 3D equipped weapon & armor visual."""
+        merc = getattr(self, "active_mercenary", None)
+        if merc is None or not merc.alive or merc.removed:
+            return
+        m_vis = self.combat_vis._monster_visuals.get(merc.id)
+        if m_vis is not None and getattr(m_vis, "monster", None) is merc and hasattr(m_vis, "_sync_equipped_gear"):
+            m_vis._sync_equipped_gear()
 
     def _sync_character_stats(self) -> None:
         """Recompute live 4-stat character state (STR/DEX/MAG/VIT) from equipped gear + active buffs/debuffs."""
@@ -3095,12 +3109,14 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                     self.set_toast(ev.message, 4.5)
 
+            is_wpn_active = bool(self.combat.is_weapon_visibly_drawn and not self.is_profession_busy)
+            is_dual = bool(is_wpn_active and getattr(self.combat.weapon, "dual_wield", False))
             self.player.two_handed_grip = bool(
-                self.combat.is_weapon_visibly_drawn
+                is_wpn_active
                 and getattr(self.combat.weapon, "two_handed", False)
-                and not self.is_profession_busy
-                and not self.combat.is_swinging
+                and not is_dual
             )
+            self.player.dual_wield_grip = is_dual
             self.combat_vis.update(
                 dt,
                 self.elapsed,

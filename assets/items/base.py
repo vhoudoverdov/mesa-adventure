@@ -178,12 +178,23 @@ class WeaponItem(Item, ABC):
 
     @property
     def handedness(self) -> str:
-        """Return `'one_handed'` or `'two_handed'` (two-handed weapons cannot be paired with a shield)."""
+        """Return `'one_handed'`, `'two_handed'`, or `'dual_wield'` (two-handed & dual-wield weapons occupy both hands)."""
         return "one_handed"
 
     @property
+    def is_dual_wield(self) -> bool:
+        """True if this weapon is a paired set (one weapon held in each hand, e.g. Twin Daggers)."""
+        return self.handedness == "dual_wield"
+
+    @property
     def is_two_handed(self) -> bool:
-        return self.handedness == "two_handed"
+        return self.handedness in ("two_handed", "dual_wield")
+
+
+class DaggerItem(WeaponItem, ABC):
+    """Item > Weapon > Dagger."""
+
+    subtype: str = "dagger"
 
 
 class SwordItem(WeaponItem, ABC):

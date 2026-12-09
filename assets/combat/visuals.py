@@ -16,6 +16,9 @@ from assets.monsters.visuals import (
     _set_enabled,
     _ui_layer,
     _world_to_ui,
+    build_held_weapon_parts,
+    is_dual_wield_weapon_id,
+    is_staff_weapon_id,
 )
 from core.currency import CoinDrop
 
@@ -877,6 +880,11 @@ class _WorldItemDropVisual:
         if sub == "staff":
             Entity(parent=self.root, model="cube", scale=(0.08, 0.08, 0.72), color=color.rgb32(114, 76, 46), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.0, 0.36), scale=(0.16, 0.16, 0.16), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+        elif sub == "dagger":
+            for side, yaw in ((-1, 28.0), (1, -28.0)):
+                d_piv = Entity(parent=self.root, position=(side * 0.06, side * 0.015, 0.0), rotation_y=yaw)
+                Entity(parent=d_piv, model="cube", scale=(0.07, 0.035, 0.44), color=color.rgb32(214, 226, 244), shader=lit_with_shadows_shader)
+                Entity(parent=d_piv, model="cube", position=(0.0, 0.0, -0.14), scale=(0.18, 0.05, 0.05), color=color.rgb32(116, 124, 140), shader=lit_with_shadows_shader)
         elif sub == "sword":
             Entity(parent=self.root, model="cube", scale=(0.10, 0.04, 0.68), color=color.rgb32(214, 226, 244), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.0, -0.18), scale=(0.28, 0.06, 0.06), color=color.rgb32(236, 192, 72), shader=lit_with_shadows_shader)
@@ -1059,6 +1067,10 @@ class CombatVisualManager:
         self.sword_pivot = Entity(parent=self.world_root)
         self._weapon_model_root = Entity(parent=self.sword_pivot)
         self._weapon_parts: list[Entity] = []
+        self.offhand_pivot = Entity(parent=self.world_root, enabled=False)
+        self._offhand_model_root = Entity(parent=self.offhand_pivot)
+        self._offhand_parts: list[Entity] = []
+        self._is_dual_wield_visual: bool = False
         self._equipped_weapon_id: str | None = "__unset__"
 
         # Crisp translucent slash glow ribbon visible during the active swing!
@@ -1072,10 +1084,21 @@ class CombatVisualManager:
             unlit=True,
             enabled=False,
         )
+        self.offhand_slash_arc = Entity(
+            parent=self.offhand_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.56),
+            scale=(0.42, 0.04, 0.68),
+            color=color.rgba32(255, 244, 186, 155),
+            shader=unlit_shader,
+            unlit=True,
+            enabled=False,
+        )
         self.set_equipped_weapon("short_sword")
 
         # Impact sparks on sword contact
         self._sword_in_camera: bool = False
+        self._offhand_in_camera: bool = False
         self._fp_swing_t: float | None = None
         self._was_swinging: bool = False
         self._sparks = [
@@ -1116,254 +1139,59 @@ class CombatVisualManager:
     @staticmethod
     def _is_staff_weapon_id(weapon_id: str) -> bool:
         """True if `weapon_id` belongs to any staff/stave/sceptre in `ITEM_CATALOG` (never render a staff as a sword)."""
-        wid = (weapon_id or "").lower().strip()
-        if not wid:
-            return False
-        if "staff" in wid or "stave" in wid or "sceptre" in wid or "scepter" in wid:
-            return True
-        try:
-            from assets.items import get_item
-
-            cat_it = get_item(wid)
-            if cat_it is not None and (getattr(cat_it, "subtype", "") or "").lower() == "staff":
-                return True
-        except Exception:
-            pass
-        return False
+        return is_staff_weapon_id(weapon_id)
 
     def set_equipped_weapon(self, weapon_id: str | None) -> None:
-        """Rebuild the 3D weapon geometry held in `self.sword_pivot` to match `weapon_id` (or empty if None)."""
+        """Rebuild the 3D weapon geometry held in `self.sword_pivot` (and `self.offhand_pivot` for dual-wield)."""
         if weapon_id == self._equipped_weapon_id:
             return
         self._equipped_weapon_id = weapon_id
         for p in self._weapon_parts:
             destroy(p)
         self._weapon_parts.clear()
+        for p in self._offhand_parts:
+            destroy(p)
+        self._offhand_parts.clear()
+        self._is_dual_wield_visual = False
 
         if not weapon_id:
             _set_enabled(self.sword_pivot, False)
             _set_enabled(self.slash_arc, False)
+            _set_enabled(self.offhand_pivot, False)
+            _set_enabled(self.offhand_slash_arc, False)
             return
 
-        def part(pos, sc, rgb, rot=(0.0, 0.0, 0.0), unlit: bool = False) -> Entity:
-            kwargs = {
-                "parent": self._weapon_model_root,
-                "model": "cube",
-                "position": pos,
-                "scale": sc,
-                "rotation": rot,
-                "color": color.rgb32(*rgb),
-            }
-            if not unlit:
-                kwargs["shader"] = lit_with_shadows_shader
-            ent = Entity(**kwargs)
-            self._weapon_parts.append(ent)
-            return ent
-
-        def chain_xz(pts: list[tuple[float, float]], widths: list[float], thickness: float, colors: list[tuple[int, int, int]], overlap: float = 0.04) -> None:
-            """Connect consecutive (x, z) spine points into a seamless curved blade along +Z."""
-            for i in range(len(pts) - 1):
-                x0, z0 = pts[i]
-                x1, z1 = pts[i + 1]
-                dx, dz = x1 - x0, z1 - z0
-                seg_len = math.hypot(dx, dz)
-                if seg_len < 1e-4:
-                    continue
-                mx, mz = (x0 + x1) * 0.5, (z0 + z1) * 0.5
-                rot_y = math.degrees(math.atan2(dx, dz))
-                w = widths[min(i, len(widths) - 1)]
-                col = colors[min(i, len(colors) - 1)]
-                part((mx, 0.0, mz), (w, thickness, seg_len + overlap), col, rot=(0.0, rot_y, 0.0))
-
-        steel = (214, 224, 240)
-        steel_hi = (240, 246, 255)
-        steel_dark = (146, 158, 178)
-        gold = (238, 192, 68)
-        brass = (206, 162, 64)
-        leather = (118, 72, 42)
-        leather_dark = (78, 48, 30)
-        crimson = (138, 34, 44)
-
-        slash_z, slash_len, slash_w = 0.86, 0.92, 0.55
-
-        if weapon_id == "estoc":
-            # Long, stiff, needle-narrow armor-piercing thrusting blade
-            part((0.0, 0.0, 0.08), (0.06, 0.06, 0.30), leather_dark)
-            part((0.0, 0.0, -0.09), (0.09, 0.09, 0.09), steel_dark)
-            part((0.0, 0.0, 0.25), (0.34, 0.07, 0.07), steel_dark)
-            part((0.0, 0.0, 0.80), (0.065, 0.048, 1.08), steel)
-            part((0.0, 0.0, 1.38), (0.038, 0.032, 0.16), steel_hi)
-            slash_z, slash_len, slash_w = 0.96, 1.15, 0.38
-        elif weapon_id == "falchion":
-            # Single-edged European chopping sword with broad cleaver-flared tip
-            part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
-            part((0.0, 0.0, -0.08), (0.11, 0.10, 0.09), brass)
-            part((0.0, 0.0, 0.24), (0.36, 0.08, 0.08), brass)
-            chain_xz(
-                [(0.0, 0.28), (0.01, 0.62), (0.04, 0.94), (0.05, 1.16), (0.01, 1.26)],
-                widths=[0.12, 0.15, 0.21, 0.17],
-                thickness=0.045,
-                colors=[steel, steel, steel_hi, steel_hi],
-                overlap=0.05,
-            )
-            slash_z, slash_len, slash_w = 0.92, 1.02, 0.62
-        elif weapon_id == "tulwar":
-            # Curved Indian sabre with brass disc pommel, crimson grip & knuckle-bow
-            part((0.0, 0.0, 0.08), (0.065, 0.065, 0.26), crimson)
-            part((0.0, 0.0, -0.08), (0.15, 0.14, 0.05), gold)
-            part((0.0, 0.0, 0.23), (0.34, 0.08, 0.07), gold)
-            # Connected knuckle-bow guard curving from crossguard back toward disc pommel
-            chain_xz(
-                [(0.15, 0.23), (0.17, 0.08), (0.12, -0.06)],
-                widths=[0.04, 0.04],
-                thickness=0.045,
-                colors=[gold, gold],
-                overlap=0.03,
-            )
-            chain_xz(
-                [(0.0, 0.26), (0.02, 0.50), (0.07, 0.74), (0.16, 0.96), (0.28, 1.16), (0.38, 1.28)],
-                widths=[0.11, 0.105, 0.10, 0.085, 0.06],
-                thickness=0.04,
-                colors=[steel, steel, steel, steel_hi, steel_hi],
-                overlap=0.05,
-            )
-            slash_z, slash_len, slash_w = 0.94, 1.08, 0.62
-        elif weapon_id == "shamshir":
-            # Deeply curved Persian scimitar with bent pistol-grip pommel
-            part((0.0, 0.0, 0.09), (0.06, 0.06, 0.24), leather_dark)
-            part((-0.05, 0.0, -0.05), (0.065, 0.065, 0.14), leather_dark, rot=(0.0, 38.0, 0.0))
-            part((0.0, 0.0, 0.23), (0.32, 0.07, 0.065), gold)
-            chain_xz(
-                [(0.0, 0.26), (0.03, 0.48), (0.10, 0.70), (0.22, 0.90), (0.38, 1.08), (0.54, 1.20), (0.64, 1.24)],
-                widths=[0.095, 0.09, 0.085, 0.08, 0.07, 0.05],
-                thickness=0.038,
-                colors=[steel, steel, steel, steel_hi, steel_hi, steel_hi],
-                overlap=0.05,
-            )
-            slash_z, slash_len, slash_w = 0.94, 1.10, 0.68
-        elif weapon_id == "longsword":
-            # Balanced two-handed cruciform European knightly blade
-            part((0.0, 0.0, 0.06), (0.07, 0.07, 0.36), leather_dark)
-            part((0.0, 0.0, -0.14), (0.12, 0.11, 0.10), gold)
-            part((0.0, 0.0, 0.26), (0.48, 0.085, 0.08), steel_dark)
-            part((0.0, 0.0, 0.86), (0.13, 0.045, 1.16), steel)
-            part((0.0, 0.0, 1.49), (0.075, 0.035, 0.18), steel_hi)
-            slash_z, slash_len, slash_w = 1.04, 1.24, 0.64
-        elif weapon_id == "claymore":
-            # Towering Scottish Highland two-handed greatsword with forward-sloping V-quillons
-            part((0.0, 0.0, 0.04), (0.075, 0.075, 0.42), leather)
-            part((0.0, 0.0, -0.19), (0.13, 0.12, 0.11), steel_dark)
-            # Forward-sloping V-quillons + quatrefoil tip blocks
-            part((-0.17, 0.0, 0.34), (0.34, 0.075, 0.075), steel_dark, rot=(0.0, -28.0, 0.0))
-            part((0.17, 0.0, 0.34), (0.34, 0.075, 0.075), steel_dark, rot=(0.0, 28.0, 0.0))
-            part((-0.31, 0.0, 0.42), (0.09, 0.09, 0.09), steel_hi)
-            part((0.31, 0.0, 0.42), (0.09, 0.09, 0.09), steel_hi)
-            part((0.0, 0.0, 0.96), (0.15, 0.05, 1.34), steel)
-            part((0.0, 0.0, 1.68), (0.085, 0.038, 0.20), steel_hi)
-            slash_z, slash_len, slash_w = 1.16, 1.42, 0.72
-        elif weapon_id == "zweihander":
-            # Colossal Renaissance two-handed greatsword with leather ricasso & Parierhaken parrying hooks
-            part((0.0, 0.0, 0.02), (0.08, 0.08, 0.48), crimson)
-            part((0.0, 0.0, -0.24), (0.14, 0.13, 0.12), gold)
-            part((0.0, 0.0, 0.28), (0.62, 0.09, 0.085), gold)
-            # Leather-wrapped ricasso + jutting Parierhaken parrying hooks
-            part((0.0, 0.0, 0.44), (0.11, 0.06, 0.28), leather_dark)
-            part((-0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, -24.0, 0.0))
-            part((0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, 24.0, 0.0))
-            part((0.0, 0.0, 1.18), (0.16, 0.052, 1.32), steel)
-            part((0.0, 0.0, 1.90), (0.09, 0.04, 0.22), steel_hi)
-            slash_z, slash_len, slash_w = 1.30, 1.64, 0.80
-        elif weapon_id == "tundra_gothic_axe":
-            # Oversized northern two-handed double-bitted gothic axe (held diagonally with blades pointing UP!)
-            haft_w = (112, 82, 54)
-            etch = (88, 92, 104)
-            mid_s = (144, 152, 166)
-            part((0.0, 0.0, 0.48), (0.095, 0.095, 1.66), haft_w)
-            part((0.0, 0.0, 0.04), (0.115, 0.115, 0.56), leather_dark)
-            part((0.0, 0.0, -0.28), (0.145, 0.145, 0.16), etch)
-            part((0.0, 0.0, -0.18), (0.135, 0.135, 0.055), brass)
-            part((0.0, 0.0, 0.34), (0.135, 0.135, 0.06), brass)
-            part((0.0, 0.0, 0.90), (0.155, 0.155, 0.06), brass)
-            part((0.0, 0.0, 1.12), (0.21, 0.21, 0.36), mid_s)
-            part((0.0, 0.0, 1.34), (0.16, 0.16, 0.07), brass)
-            part((0.0, 0.0, 1.43), (0.09, 0.09, 0.14), brass)
-            for side in (-1, 1):
-                part((side * 0.26, 0.0, 1.12), (0.34, 0.065, 0.46), etch)
-                part((side * 0.34, 0.0, 1.38), (0.30, 0.055, 0.30), etch, rot=(0.0, -side * 28.0, 0.0))
-                part((side * 0.34, 0.0, 0.86), (0.30, 0.055, 0.30), etch, rot=(0.0, side * 28.0, 0.0))
-                part((side * 0.48, 0.0, 1.12), (0.13, 0.048, 0.56), steel_hi)
-                part((side * 0.43, 0.0, 1.48), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, -side * 24.0, 0.0))
-                part((side * 0.43, 0.0, 0.76), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, side * 24.0, 0.0))
-            slash_z, slash_len, slash_w = 1.24, 1.56, 0.92
-        elif weapon_id == "simple_wooden_staff":
-            # Seasoned ashwood one-handed walking staff with leather grip wrap & brass end ferrules
-            wood_ash = (146, 104, 62)
-            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), wood_ash)
-            part((0.0, 0.0, 0.06), (0.098, 0.098, 0.36), leather)
-            part((0.0, 0.0, -0.28), (0.096, 0.096, 0.10), brass)
-            part((0.0, 0.0, 1.40), (0.105, 0.105, 0.12), brass)
-            slash_z, slash_len, slash_w = 0.92, 1.24, 0.56
-        elif self._is_staff_weapon_id(weapon_id):
-            # Arcane stave/sceptre pole using item-specific shaft, wrap & glowing focus crystal palette
-            from assets.items import ItemRarity, get_item
-
-            cat_st = get_item(weapon_id)
-            shaft_c = tuple(getattr(cat_st, "primary_rgb", (84, 54, 34))) if cat_st is not None else (84, 54, 34)
-            wrap_c = tuple(getattr(cat_st, "accent_rgb", (36, 62, 128))) if cat_st is not None else (36, 62, 128)
-            crys_c = tuple(getattr(cat_st, "crystal_rgb", (96, 214, 255))) if cat_st is not None else (96, 214, 255)
-            is_renowned = cat_st is not None and getattr(cat_st, "rarity", ItemRarity.COMMON) >= ItemRarity.RENOWNED
-            part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), shaft_c)
-            part((0.0, 0.0, 0.06), (0.102, 0.102, 0.36), wrap_c)
-            part((0.0, 0.0, -0.28), (0.10, 0.10, 0.10), gold)
-            part((0.0, 0.0, 1.38), (0.15, 0.15, 0.14), gold)
-            part((-0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
-            part((0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
-            if is_renowned:
-                # Extra cross-prongs and elevated focus finial for Renowned/Sacred staves
-                part((0.0, -0.09, 1.50), (0.045, 0.045, 0.22), gold)
-                part((0.0, 0.09, 1.50), (0.045, 0.045, 0.22), gold)
-                part((0.0, 0.0, 1.58), (0.18, 0.18, 0.20), crys_c, unlit=True)
-            else:
-                part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), crys_c, unlit=True)
-            slash_z, slash_len, slash_w = 0.98, 1.26, 0.58
-        elif weapon_id in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
-            from assets.items import get_item
-
-            cat_sw = get_item(weapon_id)
-            blade_c = tuple(getattr(cat_sw, "primary_rgb", steel)) if cat_sw is not None else steel
-            glow_c = tuple(getattr(cat_sw, "accent_rgb", (112, 214, 255))) if cat_sw is not None else (112, 214, 255)
-            b_len = 1.34 if weapon_id == "starforged_claymore" else (1.14 if weapon_id == "rune_etched_longsword" else 0.96)
-            part((0.0, 0.0, 0.06), (0.075, 0.075, 0.36), (48, 42, 86))
-            part((0.0, 0.0, -0.14), (0.12, 0.12, 0.10), glow_c, unlit=True)
-            part((0.0, 0.0, 0.26), (0.46, 0.085, 0.085), gold)
-            part((0.0, 0.0, 0.28 + b_len * 0.5), (0.14, 0.048, b_len), blade_c)
-            part((0.0, 0.0, 0.28 + b_len * 0.48), (0.045, 0.056, b_len * 0.82), glow_c, unlit=True)
-            part((0.0, 0.0, 0.28 + b_len + 0.09), (0.085, 0.036, 0.18), steel_hi)
-            slash_z, slash_len, slash_w = 1.06, 1.34, 0.68
-        else:
-            # Default: trusty Short Sword
-            part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
-            part((0.0, 0.0, -0.08), (0.10, 0.10, 0.08), gold)
-            part((0.0, 0.0, 0.24), (0.36, 0.09, 0.08), gold)
-            part((0.0, 0.0, 0.68), (0.13, 0.045, 0.84), steel)
-            part((0.0, 0.0, 1.15), (0.08, 0.035, 0.16), steel_hi)
-
+        created, (slash_z, slash_len, slash_w) = build_held_weapon_parts(self._weapon_model_root, weapon_id)
+        self._weapon_parts.extend(ent for ent, _, _ in created)
         self.slash_arc.position = (0.0, 0.0, slash_z)
         self.slash_arc.scale = (slash_w, 0.04, slash_len)
+
+        if is_dual_wield_weapon_id(weapon_id):
+            self._is_dual_wield_visual = True
+            off_created, _ = build_held_weapon_parts(self._offhand_model_root, weapon_id)
+            self._offhand_parts.extend(ent for ent, _, _ in off_created)
+            self.offhand_slash_arc.position = (0.0, 0.0, slash_z)
+            self.offhand_slash_arc.scale = (slash_w, 0.04, slash_len)
+        else:
+            _set_enabled(self.offhand_pivot, False)
+            _set_enabled(self.offhand_slash_arc, False)
 
     def set_ui_visible(self, vis: bool) -> None:
         _set_enabled(self.ui_root, vis)
 
     def set_sword_visible(self, vis: bool) -> None:
         _set_enabled(self.sword_pivot, vis)
+        _set_enabled(self.offhand_pivot, vis and self._is_dual_wield_visual)
         if not vis:
             _set_enabled(self.slash_arc, False)
+            _set_enabled(self.offhand_slash_arc, False)
 
     def set_world_visible(self, vis: bool) -> None:
         """Toggle all 3D combat visuals, including the camera-parented first-person weapon."""
         _set_enabled(self.world_root, vis)
         if not vis:
             _set_enabled(self.sword_pivot, False)
+            _set_enabled(self.offhand_pivot, False)
 
     def clear_monsters(self) -> None:
         for vis in self._monster_visuals.values():
@@ -1491,36 +1319,69 @@ class CombatVisualManager:
         rad = math.radians(facing_deg)
         right_x, right_z = math.cos(rad), -math.sin(rad)
         fwd_x, fwd_z = math.sin(rad), math.cos(rad)
-        is_two_handed = bool(getattr(combat.weapon, "two_handed", False))
+        is_dual_wield = bool(getattr(combat.weapon, "dual_wield", False)) or self._is_dual_wield_visual
+        is_two_handed = bool(getattr(combat.weapon, "two_handed", False)) and not is_dual_wield
+        if is_dual_wield:
+            _set_enabled(self.offhand_pivot, True)
+            if combat.is_swinging:
+                prog = combat.swing_progress
+                ease = 1.0 - (1.0 - prog) ** 2
+                sweep_r = 72.0 - 152.0 * ease
+                sweep_l = -72.0 + 152.0 * ease
+                self.sword_pivot.position = Vec3(
+                    px + right_x * 0.28 + fwd_x * 0.42,
+                    py + 0.90,
+                    pz + right_z * 0.28 + fwd_z * 0.42,
+                )
+                self.sword_pivot.rotation = (6.0 - 14.0 * prog, facing_deg + sweep_r, 16.0)
+                self.offhand_pivot.position = Vec3(
+                    px - right_x * 0.28 + fwd_x * 0.42,
+                    py + 0.86,
+                    pz - right_z * 0.28 + fwd_z * 0.42,
+                )
+                self.offhand_pivot.rotation = (6.0 - 14.0 * prog, facing_deg + sweep_l, -16.0)
+                _set_enabled(self.slash_arc, True)
+                _set_enabled(self.offhand_slash_arc, True)
+            else:
+                bob = math.sin(time_s * 3.2) * 0.025
+                self.sword_pivot.position = Vec3(
+                    px + right_x * 0.40 + fwd_x * 0.24,
+                    py + 0.76 + bob,
+                    pz + right_z * 0.40 + fwd_z * 0.24,
+                )
+                self.sword_pivot.rotation = (18.0, facing_deg + 8.0, 0.0)
+                self.offhand_pivot.position = Vec3(
+                    px - right_x * 0.40 + fwd_x * 0.24,
+                    py + 0.76 - bob,
+                    pz - right_z * 0.40 + fwd_z * 0.24,
+                )
+                self.offhand_pivot.rotation = (18.0, facing_deg - 8.0, 0.0)
+                _set_enabled(self.slash_arc, False)
+                _set_enabled(self.offhand_slash_arc, False)
+            return
+
+        _set_enabled(self.offhand_pivot, False)
+        _set_enabled(self.offhand_slash_arc, False)
         if combat.is_swinging:
             prog = combat.swing_progress
             # Crisp 160-degree horizontal-diagonal slash across the explorer's front!
             sweep_yaw = -78.0 + 162.0 * (1.0 - (1.0 - prog) ** 2)
             self.sword_pivot.position = Vec3(
-                px + right_x * (0.14 if is_two_handed else 0.28) + fwd_x * 0.42,
-                py + (0.96 if is_two_handed else 0.92),
-                pz + right_z * (0.14 if is_two_handed else 0.28) + fwd_z * 0.42,
+                px + right_x * (0.04 if is_two_handed else 0.28) + fwd_x * 0.42,
+                py + (0.94 if is_two_handed else 0.92),
+                pz + right_z * (0.04 if is_two_handed else 0.28) + fwd_z * 0.42,
             )
             self.sword_pivot.rotation = (8.0 - 18.0 * prog, facing_deg + sweep_yaw, 18.0)
             _set_enabled(self.slash_arc, True)
         elif is_two_handed:
             bob = math.sin(time_s * 3.0) * 0.025
-            if getattr(combat.weapon, "id", "") == "tundra_gothic_axe":
-                # Held diagonally across the body with the oversized gothic blades pointing up!
-                self.sword_pivot.position = Vec3(
-                    px - right_x * 0.16 + fwd_x * 0.38,
-                    py + 0.70 + bob,
-                    pz - right_z * 0.16 + fwd_z * 0.38,
-                )
-                self.sword_pivot.rotation = (-62.0, facing_deg, -34.0)
-            else:
-                # Colossal two-handed weapon held straight upright in front of the explorer with both hands!
-                self.sword_pivot.position = Vec3(
-                    px + fwd_x * 0.40,
-                    py + 0.84 + bob,
-                    pz + fwd_z * 0.40,
-                )
-                self.sword_pivot.rotation = (-88.0, facing_deg, 0.0)
+            # Single two-handed weapon (Zweihander, Tundra Gothic Axe) held straight upright in front with both hands!
+            self.sword_pivot.position = Vec3(
+                px + fwd_x * 0.40,
+                py + 0.84 + bob,
+                pz + fwd_z * 0.40,
+            )
+            self.sword_pivot.rotation = (-88.0, facing_deg, 0.0)
             _set_enabled(self.slash_arc, False)
         else:
             # Carried casually at right hand, pointing gently forward-down
@@ -1545,6 +1406,11 @@ class CombatVisualManager:
             self._sword_in_camera = True
 
         weapon = combat.weapon
+        is_dual = bool(getattr(weapon, "dual_wield", False)) or self._is_dual_wield_visual
+        if is_dual and not self._offhand_in_camera:
+            self.offhand_pivot.parent = camera
+            self._offhand_in_camera = True
+
         if combat.is_swinging and not self._was_swinging:
             self._fp_swing_t = 0.0
         self._was_swinging = combat.is_swinging
@@ -1562,8 +1428,28 @@ class CombatVisualManager:
                 # Blend in from the resting pose, then back out again so there's no pop
                 swing_w = max(0.0, min(1.0, p / 0.18, (1.0 - p) / 0.25))
 
-        # Resting pose: two-handed greatswords stand straight upright; 1H blades rest angled at lower right
         bob = math.sin(time_s * 2.6) * 0.012
+        if is_dual:
+            _set_enabled(self.offhand_pivot, True)
+            idle_r = (0.44, -0.46 + bob, 0.78, -46.0, -14.0, 14.0)
+            sw_r = (0.48 - 0.72 * q, -0.36 - 0.12 * q, 0.78 + 0.06 * math.sin(math.pi * q), -52.0 + 38.0 * q, 44.0 - 94.0 * q, 26.0 - 48.0 * q)
+            pose_r = [i + (s - i) * swing_w for i, s in zip(idle_r, sw_r)]
+            self.sword_pivot.position = Vec3(pose_r[0], pose_r[1], pose_r[2])
+            self.sword_pivot.rotation = (pose_r[3], pose_r[4], pose_r[5])
+
+            idle_l = (-0.44, -0.46 - bob, 0.78, -46.0, 14.0, -14.0)
+            sw_l = (-0.48 + 0.72 * q, -0.38 - 0.12 * q, 0.78 + 0.06 * math.sin(math.pi * q), -52.0 + 38.0 * q, -44.0 + 94.0 * q, -26.0 + 48.0 * q)
+            pose_l = [i + (s - i) * swing_w for i, s in zip(idle_l, sw_l)]
+            self.offhand_pivot.position = Vec3(pose_l[0], pose_l[1], pose_l[2])
+            self.offhand_pivot.rotation = (pose_l[3], pose_l[4], pose_l[5])
+            show_arc = self._fp_swing_t is not None and swing_w > 0.35
+            _set_enabled(self.slash_arc, show_arc)
+            _set_enabled(self.offhand_slash_arc, show_arc)
+            return
+
+        _set_enabled(self.offhand_pivot, False)
+        _set_enabled(self.offhand_slash_arc, False)
+        # Resting pose: single two-handed weapons stand straight upright; 1H blades rest angled at lower right
         if bool(getattr(weapon, "two_handed", False)):
             idle = (0.32, -0.62 + bob, 0.94, -88.0, -4.0, 3.0)
         else:
@@ -1652,7 +1538,10 @@ class CombatVisualManager:
                 if clk_far is not None:
                     _set_enabled(clk_far, False)
                 continue
-            if m.id not in self._monster_visuals:
+            existing_vis = self._monster_visuals.get(m.id)
+            if existing_vis is None or getattr(existing_vis, "monster", None) is not m:
+                if existing_vis is not None:
+                    existing_vis.destroy_all()
                 builder = MONSTER_VISUAL_BUILDERS.get(m.species_id, SkeletonVisual)
                 self._monster_visuals[m.id] = builder(m, self.world_root, self.ui_root)
             if m.alive and getattr(m, "is_stopped", False):
@@ -1738,8 +1627,10 @@ class CombatVisualManager:
             self.set_equipped_weapon(target_wpn_id)
         effective_show = bool(show_sword and has_wpn and self._equipped_weapon_id is not None)
         _set_enabled(self.sword_pivot, effective_show)
+        _set_enabled(self.offhand_pivot, effective_show and self._is_dual_wield_visual)
         if not effective_show:
             _set_enabled(self.slash_arc, False)
+            _set_enabled(self.offhand_slash_arc, False)
         if player_is_stopped:
             if self._frozen_player_time is None:
                 self._frozen_player_time = time_s
@@ -1758,6 +1649,9 @@ class CombatVisualManager:
                 if self._sword_in_camera:
                     self.sword_pivot.parent = self.world_root
                     self._sword_in_camera = False
+                if self._offhand_in_camera:
+                    self.offhand_pivot.parent = self.world_root
+                    self._offhand_in_camera = False
                 self._update_third_person_sword(p_time_s, combat, px, py, pz, facing_deg)
 
         # 3. Impact spark burst

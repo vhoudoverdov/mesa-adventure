@@ -140,7 +140,7 @@ class Quicksilver(Ooze):
         else:
             best_d = float(self.haste_spell.cast_range)
             for m in monsters:
-                if m is self or not m.alive or m.removed or not m.is_spell_targetable:
+                if m is self or not m.alive or m.removed or not m.is_spell_targetable or not self.is_friendly_monster(m):
                     continue
                 if m.is_hasted:
                     continue
