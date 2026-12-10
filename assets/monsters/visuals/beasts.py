@@ -1412,12 +1412,12 @@ class HorseVisual:
                 self._tint_parts.append((e, rgb))
             return e
 
-        # Sleek horse barrel torso, chest & hindquarters (staggered top heights avoid Z-fighting)
+        # Sleek horse barrel torso, chest & hindquarters (staggered faces avoid Z-fighting on all 6 axes)
         part((0.0, 1.12, 0.0), (0.66, 0.60, 1.48), coat)
-        part((0.0, 1.15, 0.44), (0.68, 0.52, 0.54), coat_l)
-        part((0.0, 1.14, -0.48), (0.64, 0.54, 0.52), coat_d)
+        part((0.0, 1.14, 0.44), (0.69, 0.50, 0.54), coat_l)
+        part((0.0, 1.13, -0.46), (0.69, 0.52, 0.50), coat_d)
         # Subtle dark dorsal stripe along back (cleanly proud of barrel top at y=1.42)
-        part((0.0, 1.445, -0.06), (0.14, 0.04, 1.18), mane)
+        part((0.0, 1.425, -0.06), (0.14, 0.04, 1.18), mane)
 
         # Articulated graceful neck & head (nods gently while grazing)
         self.neck_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.62))
@@ -1432,10 +1432,10 @@ class HorseVisual:
         # Subtle dark nostrils
         part((-0.07, 0.64, 0.83), (0.05, 0.05, 0.03), hoof, par=self.neck_pivot)
         part((0.07, 0.64, 0.83), (0.05, 0.05, 0.03), hoof, par=self.neck_pivot)
-        # Pointed equine ears with dark tips
+        # Pointed equine ears with dark tips (offset along -8 deg ear tilt axis to avoid +/-Z' coplanarity)
         for ex in (-0.12, 0.12):
             part((ex, 0.94, 0.26), (0.08, 0.20, 0.10), coat_d, par=self.neck_pivot, rot=(-8, 0, 0))
-            part((ex, 1.03, 0.26), (0.06, 0.07, 0.08), mane, par=self.neck_pivot, rot=(-8, 0, 0))
+            part((ex, 1.03, 0.248), (0.056, 0.07, 0.064), mane, par=self.neck_pivot, rot=(-8, 0, 0))
         # Forelock tuft between ears
         part((0.0, 0.86, 0.48), (0.12, 0.12, 0.16), mane, par=self.neck_pivot, rot=(18, 0, 0))
         # Glossy black eyes on sides of head
@@ -1452,7 +1452,7 @@ class HorseVisual:
             piv = Entity(parent=self.body_pivot, position=(lx, 0.92, lz))
             part((0.0, -0.22, 0.0), (0.18, 0.44, 0.20), coat_d, par=piv)
             part((0.0, -0.58, 0.0), (0.15, 0.34, 0.16), stock, par=piv)
-            part((0.0, -0.82, 0.01), (0.17, 0.16, 0.19), hoof, par=piv)
+            part((0.0, -0.82, 0.01), (0.18, 0.16, 0.21), hoof, par=piv)
             return piv
 
         self.leg_fl = make_leg(-0.22, 0.50)
