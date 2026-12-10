@@ -72,17 +72,17 @@ class DwarvenMinerVisual:
         part((0.0, 0.72, 0.0), (0.58, 0.56, 0.34), tunic)
         part((0.0, 0.72, 0.02), (0.52, 0.50, 0.36), leather)
         part((0.0, 0.48, 0.0), (0.60, 0.12, 0.38), boot_dark)
-        part((0.0, 0.48, 0.19), (0.14, 0.12, 0.04), belt_gold)
+        part((0.0, 0.48, 0.195), (0.14, 0.10, 0.04), belt_gold)
 
         # Left arm (sturdy sleeve + glove)
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 0.92, 0.0))
-        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic, par=self.arm_l)
-        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin, par=self.arm_l)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.385, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.185, 0.40, 0.185), tunic, par=self.arm_l)
+        part((0.0, -0.40, 0.02), (0.16, 0.14, 0.165), skin, par=self.arm_l)
 
         # Right arm holding a blocky forged-iron Pickaxe!
-        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 0.92, 0.0))
-        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic, par=self.arm_r)
-        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin, par=self.arm_r)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.385, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.185, 0.40, 0.185), tunic, par=self.arm_r)
+        part((0.0, -0.40, 0.02), (0.16, 0.14, 0.165), skin, par=self.arm_r)
 
         self.pickaxe_pivot = Entity(parent=self.arm_r, position=(0.0, -0.38, 0.16), rotation=(42, 0, 0))
         # Oak pickaxe handle
@@ -98,19 +98,19 @@ class DwarvenMinerVisual:
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.04, 0.0))
         part((0.0, 0.20, 0.0), (0.42, 0.38, 0.40), skin, par=self.head_pivot)
         # Nose
-        part((0.0, 0.17, 0.22), (0.10, 0.09, 0.08), (214, 158, 126), par=self.head_pivot)
-        # Thick braided beard & mustache cascading down the chest
-        part((0.0, 0.08, 0.21), (0.36, 0.12, 0.10), beard_main, par=self.head_pivot)
-        part((0.0, -0.10, 0.20), (0.38, 0.28, 0.12), beard_main, par=self.head_pivot)
-        part((0.0, -0.28, 0.20), (0.28, 0.18, 0.11), beard_shade, par=self.head_pivot)
+        part((0.0, 0.17, 0.235), (0.10, 0.09, 0.08), (214, 158, 126), par=self.head_pivot)
+        # Thick braided beard & mustache cascading down the chest (stepped Z planes)
+        part((0.0, 0.08, 0.215), (0.35, 0.11, 0.09), beard_main, par=self.head_pivot)
+        part((0.0, -0.10, 0.20), (0.38, 0.27, 0.10), beard_main, par=self.head_pivot)
+        part((0.0, -0.28, 0.18), (0.28, 0.18, 0.09), beard_shade, par=self.head_pivot)
         # Iron miner's helmet + rim + glowing warm headlamp
         part((0.0, 0.38, 0.0), (0.48, 0.18, 0.46), helmet_iron, par=self.head_pivot)
         part((0.0, 0.30, 0.02), (0.54, 0.08, 0.52), helmet_rim, par=self.head_pivot)
-        part((0.0, 0.38, 0.25), (0.16, 0.12, 0.08), (255, 224, 108), par=self.head_pivot, emissive=True)
+        part((0.0, 0.38, 0.255), (0.16, 0.12, 0.08), (255, 224, 108), par=self.head_pivot, emissive=True)
 
         # Eyes (shift red if provoked)
-        self.eye_l = part((-0.10, 0.23, 0.205), (0.06, 0.06, 0.04), (42, 34, 28), par=self.head_pivot, emissive=True)
-        self.eye_r = part((0.10, 0.23, 0.205), (0.06, 0.06, 0.04), (42, 34, 28), par=self.head_pivot, emissive=True)
+        self.eye_l = part((-0.10, 0.23, 0.212), (0.06, 0.06, 0.03), (42, 34, 28), par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.10, 0.23, 0.212), (0.06, 0.06, 0.03), (42, 34, 28), par=self.head_pivot, emissive=True)
 
         # Floating 2D overhead HP bar + name badge
         self.hp_bg = Entity(parent=ui_parent, model="quad", scale=(0.156, 0.015), color=color.rgba32(14, 14, 20, 220), enabled=False)
@@ -313,15 +313,15 @@ class ZombieDwarfVisual:
         part((0.0, 0.48, 0.0), (0.60, 0.12, 0.38), boot_dark)
 
         # Left arm (outstretched zombie-like clawing blue hand)
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 0.92, 0.0))
-        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic_torn, par=self.arm_l)
-        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin_blue, par=self.arm_l)
-        part((0.0, -0.34, 0.11), (0.09, 0.08, 0.05), skin_rot, par=self.arm_l)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.385, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.185, 0.40, 0.185), tunic_torn, par=self.arm_l)
+        part((0.0, -0.40, 0.02), (0.16, 0.14, 0.165), skin_blue, par=self.arm_l)
+        part((0.0, -0.34, 0.105), (0.09, 0.08, 0.04), skin_rot, par=self.arm_l)
 
         # Right arm wielding a forged Pickaxe
-        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 0.92, 0.0))
-        part((0.0, -0.20, 0.0), (0.18, 0.40, 0.18), tunic_torn, par=self.arm_r)
-        part((0.0, -0.40, 0.02), (0.17, 0.14, 0.18), skin_blue, par=self.arm_r)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.385, 0.92, 0.0))
+        part((0.0, -0.20, 0.0), (0.185, 0.40, 0.185), tunic_torn, par=self.arm_r)
+        part((0.0, -0.40, 0.02), (0.16, 0.14, 0.165), skin_blue, par=self.arm_r)
 
         self.pickaxe_pivot = Entity(parent=self.arm_r, position=(0.0, -0.38, 0.16), rotation=(44, 0, 0))
         part((0.0, 0.18, 0.0), (0.07, 0.92, 0.07), wood_handle, par=self.pickaxe_pivot)
@@ -334,21 +334,21 @@ class ZombieDwarfVisual:
         # Decaying blue head + blotchy rot spots + scraggly matted beard + crooked miner's helmet
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.04, 0.0))
         part((0.0, 0.20, 0.0), (0.42, 0.38, 0.40), skin_blue, par=self.head_pivot)
-        part((0.14, 0.24, 0.19), (0.12, 0.10, 0.06), skin_rot, par=self.head_pivot)
-        part((-0.13, 0.14, 0.19), (0.11, 0.09, 0.06), skin_bruise, par=self.head_pivot)
-        part((0.0, 0.17, 0.22), (0.10, 0.09, 0.08), skin_bruise, par=self.head_pivot)
-        # Scraggly matted gray-green beard
-        part((0.0, 0.08, 0.21), (0.36, 0.12, 0.10), beard_matted, par=self.head_pivot)
-        part((0.0, -0.10, 0.20), (0.36, 0.26, 0.12), beard_matted, par=self.head_pivot)
-        part((0.06, -0.26, 0.20), (0.24, 0.16, 0.11), beard_rot, par=self.head_pivot, rot=(0, 0, -6))
+        part((0.13, 0.26, 0.196), (0.10, 0.07, 0.04), skin_rot, par=self.head_pivot)
+        part((-0.115, 0.15, 0.196), (0.09, 0.07, 0.04), skin_bruise, par=self.head_pivot)
+        part((0.0, 0.17, 0.235), (0.10, 0.09, 0.08), skin_bruise, par=self.head_pivot)
+        # Scraggly matted gray-green beard (stepped Z planes)
+        part((0.0, 0.08, 0.215), (0.35, 0.11, 0.09), beard_matted, par=self.head_pivot)
+        part((0.0, -0.10, 0.20), (0.36, 0.25, 0.10), beard_matted, par=self.head_pivot)
+        part((0.06, -0.26, 0.18), (0.24, 0.16, 0.09), beard_rot, par=self.head_pivot, rot=(0, 0, -6))
         # Crooked dented iron helmet with eerie pale-teal headlamp
         part((0.0, 0.38, 0.0), (0.48, 0.18, 0.46), helmet_rust, par=self.head_pivot, rot=(0, 0, 5))
         part((0.0, 0.30, 0.02), (0.54, 0.08, 0.52), helmet_dent, par=self.head_pivot, rot=(0, 0, 5))
-        part((0.0, 0.38, 0.25), (0.15, 0.11, 0.08), (112, 242, 232), par=self.head_pivot, emissive=True)
+        part((0.0, 0.38, 0.255), (0.15, 0.11, 0.08), (112, 242, 232), par=self.head_pivot, emissive=True)
 
         # Always-aggressive glowing crimson undead eyes
-        self.eye_l = part((-0.10, 0.23, 0.205), (0.07, 0.07, 0.04), (255, 58, 48), par=self.head_pivot, emissive=True)
-        self.eye_r = part((0.10, 0.23, 0.205), (0.07, 0.07, 0.04), (255, 58, 48), par=self.head_pivot, emissive=True)
+        self.eye_l = part((-0.10, 0.23, 0.212), (0.07, 0.07, 0.03), (255, 58, 48), par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.10, 0.23, 0.212), (0.07, 0.07, 0.03), (255, 58, 48), par=self.head_pivot, emissive=True)
 
         # Floating 2D overhead HP bar + name badge
         self.hp_bg = Entity(parent=ui_parent, model="quad", scale=(0.156, 0.015), color=color.rgba32(14, 14, 20, 220), enabled=False)
@@ -1046,46 +1046,46 @@ class PirateVisual:
         part((-0.18, 0.94, 0.0), (0.20, 0.64, 0.34), coat)
         part((0.18, 0.94, 0.0), (0.20, 0.64, 0.34), coat)
         part((0.0, 0.94, -0.12), (0.54, 0.64, 0.12), coat)
-        part((0.0, 0.68, 0.0), (0.56, 0.13, 0.35), sash_red)
-        part((0.0, 0.68, 0.185), (0.14, 0.11, 0.04), coat_trim)
+        part((0.0, 0.67, 0.0), (0.59, 0.13, 0.39), sash_red)
+        part((0.0, 0.67, 0.208), (0.14, 0.11, 0.04), coat_trim)
 
         # SMALL COLORED PARROT perched on the Pirate's left shoulder!
         self.parrot_pivot = Entity(parent=self.body_pivot, position=(-0.34, 1.30, 0.02))
         part((0.0, 0.06, 0.0), (0.16, 0.18, 0.18), bird_body, par=self.parrot_pivot)
         part((0.0, 0.20, 0.04), (0.13, 0.12, 0.13), bird_body, par=self.parrot_pivot)
-        part((0.0, 0.20, 0.125), (0.06, 0.05, 0.07), (248, 206, 54), par=self.parrot_pivot)  # yellow beak
-        part((-0.09, 0.08, -0.01), (0.04, 0.14, 0.14), bird_wing, par=self.parrot_pivot)
-        part((0.09, 0.08, -0.01), (0.04, 0.14, 0.14), bird_wing, par=self.parrot_pivot)
+        part((0.0, 0.20, 0.13), (0.06, 0.05, 0.07), (248, 206, 54), par=self.parrot_pivot)  # yellow beak
+        part((-0.095, 0.065, -0.01), (0.04, 0.13, 0.14), bird_wing, par=self.parrot_pivot)
+        part((0.095, 0.065, -0.01), (0.04, 0.13, 0.14), bird_wing, par=self.parrot_pivot)
         part((0.0, -0.04, -0.13), (0.07, 0.14, 0.06), bird_wing, par=self.parrot_pivot, rot=(34, 0, 0))
 
         # Left arm (navy sleeve + cuff + hand; spaced cleanly outside coat ±0.28)
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.385, 1.18, 0.0))
         part((0.0, -0.20, 0.0), (0.16, 0.40, 0.16), coat, par=self.arm_l)
-        part((0.0, -0.38, 0.0), (0.18, 0.09, 0.18), shirt, par=self.arm_l)
-        part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin, par=self.arm_l)
+        part((0.0, -0.38, 0.0), (0.185, 0.09, 0.185), shirt, par=self.arm_l)
+        part((0.0, -0.48, 0.005), (0.135, 0.12, 0.135), skin, par=self.arm_l)
 
         # Right arm wielding a curved steel CUTLASS
         self.arm_r = Entity(parent=self.body_pivot, position=(0.385, 1.18, 0.0))
         part((0.0, -0.20, 0.0), (0.16, 0.40, 0.16), coat, par=self.arm_r)
-        part((0.0, -0.38, 0.0), (0.18, 0.09, 0.18), shirt, par=self.arm_r)
-        part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin, par=self.arm_r)
+        part((0.0, -0.38, 0.0), (0.185, 0.09, 0.185), shirt, par=self.arm_r)
+        part((0.0, -0.48, 0.005), (0.135, 0.12, 0.135), skin, par=self.arm_r)
 
         self.sword_pivot = Entity(parent=self.arm_r, position=(0.0, -0.48, 0.08), rotation=(60, 0, 0))
         part((0.0, 0.04, 0.0), (0.06, 0.22, 0.06), beard, par=self.sword_pivot)              # grip
         part((0.0, 0.16, 0.03), (0.20, 0.06, 0.12), coat_trim, par=self.sword_pivot)         # brass basket guard
         part((0.0, 0.56, 0.0), (0.06, 0.74, 0.11), blade_steel, par=self.sword_pivot)        # curved blade
-        part((0.0, 0.96, 0.04), (0.055, 0.22, 0.09), (226, 234, 244), par=self.sword_pivot, rot=(18, 0, 0))
+        part((0.0, 0.96, 0.04), (0.048, 0.22, 0.09), (226, 234, 244), par=self.sword_pivot, rot=(18, 0, 0))
 
         # Head: weathered face, eyepatch, beard, & gold-trimmed Tricorn Hat
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.28, 0.0))
         part((0.0, 0.22, 0.0), (0.40, 0.40, 0.38), skin, par=self.head_pivot)
         # Beard + eyepatch + right eye
-        part((0.0, 0.08, 0.04), (0.41, 0.15, 0.36), beard, par=self.head_pivot)
-        part((-0.09, 0.24, 0.196), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)       # eyepatch
-        part((0.0, 0.27, 0.194), (0.41, 0.03, 0.025), hat_black, par=self.head_pivot, rot=(0, 0, -10))
-        part((0.09, 0.24, 0.196), (0.06, 0.06, 0.025), (28, 24, 28), par=self.head_pivot)
+        part((0.0, 0.07, 0.04), (0.43, 0.15, 0.37), beard, par=self.head_pivot)
+        part((-0.09, 0.24, 0.204), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)       # eyepatch
+        part((0.0, 0.27, 0.196), (0.425, 0.03, 0.02), hat_black, par=self.head_pivot, rot=(0, 0, -10))
+        part((0.09, 0.24, 0.198), (0.06, 0.06, 0.025), (28, 24, 28), par=self.head_pivot)
         # Red bandana under classic black Tricorn Hat
-        part((0.0, 0.41, 0.0), (0.43, 0.07, 0.41), sash_red, par=self.head_pivot)
+        part((0.0, 0.41, 0.0), (0.44, 0.07, 0.42), sash_red, par=self.head_pivot)
         part((0.0, 0.47, 0.0), (0.64, 0.07, 0.58), hat_black, par=self.head_pivot)
         part((0.0, 0.58, -0.02), (0.44, 0.22, 0.40), hat_black, par=self.head_pivot)
         part((0.0, 0.54, 0.27), (0.46, 0.14, 0.06), coat_trim, par=self.head_pivot, rot=(-16, 0, 0))
@@ -1262,8 +1262,8 @@ class _DarkForestHumanoidVisual:
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.15, 0.56, 0.0))
         self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.56, 0.0))
         for leg in (self.leg_l, self.leg_r):
-            part((0.0, -0.22, 0.0), (0.20, 0.44, 0.22), pants, par=leg)
-            part((0.0, -0.46, 0.03), (0.21, 0.16, 0.26), boots, par=leg)
+            part((0.0, -0.22, 0.0), (0.195, 0.44, 0.215), pants, par=leg)
+            part((0.0, -0.46, 0.03), (0.22, 0.16, 0.26), boots, par=leg)
 
         # Torso & belt (cleanly proud of torso Z=±0.17 to avoid coplanar Z-fighting)
         part((0.0, 0.94, 0.0), (0.56, 0.68, 0.34), tunic)
@@ -1318,10 +1318,10 @@ class _DarkForestHumanoidVisual:
         # Right arm + Short Sword
         self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 1.15, 0.0))
         part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), tunic_d, par=self.arm_r)
-        part((0.0, -0.46, 0.02), (0.16, 0.14, 0.18), skin, par=self.arm_r)
-        part((0.0, -0.46, 0.22), (0.06, 0.06, 0.22), leather_d, par=self.arm_r)
-        part((0.0, -0.46, 0.34), (0.20, 0.06, 0.06), gold, par=self.arm_r)
-        part((0.0, -0.46, 0.72), (0.06, 0.10, 0.72), steel, par=self.arm_r)
+        part((0.0, -0.46, 0.02), (0.155, 0.14, 0.175), skin, par=self.arm_r)
+        part((0.0, -0.46, 0.22), (0.055, 0.055, 0.22), leather_d, par=self.arm_r)
+        part((0.0, -0.46, 0.34), (0.20, 0.075, 0.06), gold, par=self.arm_r)
+        part((0.0, -0.46, 0.72), (0.048, 0.095, 0.72), steel, par=self.arm_r)
 
         self.shadow = Entity(
             parent=world_root,
@@ -1471,34 +1471,34 @@ class AcolyteVisual:
         part((0.0, 0.42, 0.0), (0.60, 0.56, 0.44), crimson)
         part((0.0, 0.14, 0.0), (0.63, 0.09, 0.47), gold)
 
-        # Hunched upper torso (pitched forward ~18 deg!) with gold stole & dark sash
+        # Hunched upper torso (pitched forward ~18 deg!) with gold stole & dark sash (distinct Z planes)
         self.torso_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.68, 0.0), rotation=(18, 0, 0))
         part((0.0, 0.32, 0.02), (0.54, 0.62, 0.38), crimson, par=self.torso_pivot)
         # Hunched back-cloak bulge & gold ceremonial stole down front
         part((0.0, 0.44, -0.16), (0.56, 0.48, 0.22), crimson_d, par=self.torso_pivot, rot=(-12, 0, 0))
-        part((0.0, 0.30, 0.22), (0.14, 0.58, 0.04), gold, par=self.torso_pivot)
+        part((0.0, 0.30, 0.225), (0.14, 0.58, 0.04), gold, par=self.torso_pivot)
         part((0.0, 0.08, 0.02), (0.57, 0.11, 0.41), sash_dark, par=self.torso_pivot)
-        part((0.0, 0.08, 0.23), (0.16, 0.11, 0.04), gold_d, par=self.torso_pivot)
+        part((0.0, 0.08, 0.248), (0.16, 0.095, 0.04), gold_d, par=self.torso_pivot)
         # Crimson-and-gold draped mantle over hunched shoulders
         part((0.0, 0.60, 0.0), (0.66, 0.16, 0.44), crimson_l, par=self.torso_pivot)
-        part((0.0, 0.54, 0.22), (0.62, 0.07, 0.05), gold, par=self.torso_pivot)
+        part((0.0, 0.54, 0.24), (0.62, 0.07, 0.045), gold, par=self.torso_pivot)
 
         # Deep overhanging pointed crimson hood + pitch-black shadow face + TWO GLOWING RED EYES
         self.head_pivot = Entity(parent=self.torso_pivot, position=(0.0, 0.68, 0.10), rotation=(-10, 0, 0))
         # Void-black obscured face inside the hood
         part((0.0, 0.16, 0.06), (0.34, 0.34, 0.30), void_face, par=self.head_pivot)
         # Two piercing glowing crimson eyes peering out of the darkness
-        part((-0.09, 0.18, 0.22), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
-        part((0.09, 0.18, 0.22), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        part((-0.09, 0.18, 0.225), (0.075, 0.055, 0.03), eye_red, par=self.head_pivot, emissive=True)
+        part((0.09, 0.18, 0.225), (0.075, 0.055, 0.03), eye_red, par=self.head_pivot, emissive=True)
         # Crimson hood walls, overhanging cowl brow, gold trim, and pointed trailing hood tip
-        part((0.0, 0.38, -0.02), (0.48, 0.14, 0.50), crimson, par=self.head_pivot)
-        part((-0.22, 0.18, 0.02), (0.10, 0.42, 0.46), crimson, par=self.head_pivot)
-        part((0.22, 0.18, 0.02), (0.10, 0.42, 0.46), crimson, par=self.head_pivot)
-        part((0.0, 0.18, -0.22), (0.46, 0.42, 0.12), crimson_d, par=self.head_pivot)
+        part((0.0, 0.39, -0.02), (0.50, 0.14, 0.50), crimson, par=self.head_pivot)
+        part((-0.215, 0.17, 0.01), (0.09, 0.38, 0.44), crimson, par=self.head_pivot)
+        part((0.215, 0.17, 0.01), (0.09, 0.38, 0.44), crimson, par=self.head_pivot)
+        part((0.0, 0.18, -0.225), (0.46, 0.40, 0.11), crimson_d, par=self.head_pivot)
         # Gold hood border framing the shadowed face
-        part((0.0, 0.34, 0.24), (0.48, 0.06, 0.05), gold, par=self.head_pivot)
-        part((-0.22, 0.16, 0.24), (0.06, 0.38, 0.05), gold, par=self.head_pivot)
-        part((0.22, 0.16, 0.24), (0.06, 0.38, 0.05), gold, par=self.head_pivot)
+        part((0.0, 0.345, 0.245), (0.53, 0.06, 0.045), gold, par=self.head_pivot)
+        part((-0.225, 0.15, 0.245), (0.06, 0.33, 0.045), gold, par=self.head_pivot)
+        part((0.225, 0.15, 0.245), (0.06, 0.33, 0.045), gold, par=self.head_pivot)
         # Pointed cultist hood tail drooping behind
         part((0.0, 0.38, -0.32), (0.28, 0.22, 0.26), crimson_d, par=self.head_pivot, rot=(-28, 0, 0))
 
@@ -1644,48 +1644,48 @@ class HierophantVisual:
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.48, 0.0))
         part((0.0, -0.24, 0.0), (0.20, 0.46, 0.22), robe_deep, par=self.leg_l)
         part((0.0, -0.24, 0.0), (0.20, 0.46, 0.22), robe_deep, par=self.leg_r)
-        part((0.0, 0.44, 0.0), (0.62, 0.62, 0.42), robe_black)
-        part((0.0, 0.14, 0.0), (0.65, 0.10, 0.45), gold)
+        part((0.0, 0.44, 0.0), (0.62, 0.62, 0.40), robe_black)
+        part((0.0, 0.14, 0.0), (0.65, 0.10, 0.44), gold)
 
-        # Upright stately torso with ceremonial gold stole, sash & shoulder mantle
-        part((0.0, 1.06, 0.0), (0.56, 0.68, 0.36), robe_black)
-        part((0.0, 1.06, 0.19), (0.16, 0.66, 0.04), gold)
-        part((0.0, 0.78, 0.0), (0.59, 0.11, 0.39), robe_accent)
-        part((0.0, 0.78, 0.20), (0.18, 0.12, 0.05), gold_d)
+        # Upright stately torso with ceremonial gold stole, sash & shoulder mantle (distinct stepped Z & Y planes!)
+        part((0.0, 1.08, 0.0), (0.56, 0.66, 0.36), robe_black)
+        part((0.0, 1.09, 0.208), (0.16, 0.62, 0.04), gold)
+        part((0.0, 0.78, 0.0), (0.64, 0.12, 0.42), robe_accent)
+        part((0.0, 0.78, 0.232), (0.18, 0.095, 0.04), gold_d)
         # Broad gold-trimmed shoulder mantle
-        part((0.0, 1.36, 0.0), (0.72, 0.16, 0.42), robe_deep)
-        part((0.0, 1.30, 0.21), (0.68, 0.07, 0.05), gold)
+        part((0.0, 1.36, 0.0), (0.72, 0.16, 0.40), robe_deep)
+        part((0.0, 1.30, 0.222), (0.68, 0.07, 0.045), gold)
 
         # Tall upright black-and-gold hood framing obscured void-black face + two glowing red eyes
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.44, 0.0))
         part((0.0, 0.18, 0.04), (0.34, 0.34, 0.30), void_face, par=self.head_pivot)
-        part((-0.09, 0.20, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
-        part((0.09, 0.20, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        part((-0.09, 0.20, 0.205), (0.075, 0.055, 0.03), eye_red, par=self.head_pivot, emissive=True)
+        part((0.09, 0.20, 0.205), (0.075, 0.055, 0.03), eye_red, par=self.head_pivot, emissive=True)
         # Hood walls & gold border + tall ceremonial mitered peak
-        part((0.0, 0.40, -0.02), (0.48, 0.14, 0.48), robe_black, par=self.head_pivot)
-        part((0.0, 0.52, -0.04), (0.32, 0.16, 0.34), robe_deep, par=self.head_pivot)
-        part((-0.22, 0.20, 0.0), (0.10, 0.44, 0.44), robe_black, par=self.head_pivot)
-        part((0.22, 0.20, 0.0), (0.10, 0.44, 0.44), robe_black, par=self.head_pivot)
-        part((0.0, 0.20, -0.22), (0.46, 0.44, 0.12), robe_deep, par=self.head_pivot)
-        part((0.0, 0.36, 0.22), (0.48, 0.06, 0.05), gold, par=self.head_pivot)
-        part((-0.22, 0.18, 0.22), (0.06, 0.40, 0.05), gold, par=self.head_pivot)
-        part((0.22, 0.18, 0.22), (0.06, 0.40, 0.05), gold, par=self.head_pivot)
+        part((0.0, 0.42, -0.02), (0.50, 0.14, 0.48), robe_black, par=self.head_pivot)
+        part((0.0, 0.54, -0.04), (0.32, 0.16, 0.34), robe_deep, par=self.head_pivot)
+        part((-0.215, 0.19, 0.0), (0.09, 0.36, 0.44), robe_black, par=self.head_pivot)
+        part((0.215, 0.19, 0.0), (0.09, 0.36, 0.44), robe_black, par=self.head_pivot)
+        part((0.0, 0.21, -0.225), (0.46, 0.42, 0.11), robe_deep, par=self.head_pivot)
+        part((0.0, 0.36, 0.232), (0.55, 0.06, 0.045), gold, par=self.head_pivot)
+        part((-0.24, 0.165, 0.232), (0.06, 0.33, 0.045), gold, par=self.head_pivot)
+        part((0.24, 0.165, 0.232), (0.06, 0.33, 0.045), gold, par=self.head_pivot)
 
         # Left arm holding a bright YELLOW BOOK (cleanly clear of torso ±0.28 & shoulder mantle)
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.405, 1.25, 0.0), rotation=(-34, 0, 0))
         part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_black, par=self.arm_l)
-        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), gold, par=self.arm_l)
-        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_l)
+        part((0.0, -0.44, 0.02), (0.225, 0.08, 0.245), gold, par=self.arm_l)
+        part((0.0, -0.50, 0.02), (0.14, 0.12, 0.14), void_face, par=self.arm_l)
         # Yellow book held upright/cradled in left hand
-        part((-0.02, -0.46, 0.20), (0.24, 0.32, 0.09), book_yellow, par=self.arm_l, rot=(18, 12, 0))
-        part((-0.14, -0.46, 0.20), (0.05, 0.32, 0.10), book_spine, par=self.arm_l, rot=(18, 12, 0))
-        part((0.08, -0.46, 0.20), (0.04, 0.28, 0.07), book_pages, par=self.arm_l, rot=(18, 12, 0))
+        part((-0.02, -0.46, 0.20), (0.24, 0.32, 0.085), book_yellow, par=self.arm_l, rot=(18, 12, 0))
+        part((-0.145, -0.46, 0.20), (0.05, 0.335, 0.105), book_spine, par=self.arm_l, rot=(18, 12, 0))
+        part((0.08, -0.46, 0.20), (0.045, 0.29, 0.065), book_pages, par=self.arm_l, rot=(18, 12, 0))
 
         # Right arm (unarmed — raised high when channeling Adept's Fervor)
         self.arm_r = Entity(parent=self.body_pivot, position=(0.405, 1.25, 0.0))
         part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_black, par=self.arm_r)
-        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), gold, par=self.arm_r)
-        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_r)
+        part((0.0, -0.44, 0.02), (0.225, 0.08, 0.245), gold, par=self.arm_r)
+        part((0.0, -0.50, 0.02), (0.14, 0.12, 0.14), void_face, par=self.arm_r)
 
         self.shadow = Entity(
             parent=world_root,
@@ -1828,42 +1828,42 @@ class CenserBearerVisual:
         self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.48, 0.0))
         part((0.0, -0.24, 0.0), (0.21, 0.46, 0.23), robe_dark, par=self.leg_l)
         part((0.0, -0.24, 0.0), (0.21, 0.46, 0.23), robe_dark, par=self.leg_r)
-        part((0.0, 0.44, 0.0), (0.64, 0.58, 0.44), robe_charcoal)
-        part((0.0, 0.16, 0.0), (0.66, 0.10, 0.46), crimson)
+        part((0.0, 0.44, 0.0), (0.64, 0.58, 0.42), robe_charcoal)
+        part((0.0, 0.16, 0.0), (0.67, 0.10, 0.46), crimson)
 
         # Broad-shouldered cultist torso with crimson tabard & tarnished brass pauldrons
-        part((0.0, 1.04, 0.0), (0.60, 0.66, 0.40), robe_charcoal)
-        part((0.0, 1.02, 0.21), (0.22, 0.64, 0.05), crimson)
-        part((0.0, 0.78, 0.0), (0.63, 0.12, 0.43), robe_dark)
-        part((0.0, 0.78, 0.22), (0.16, 0.13, 0.05), brass)
+        part((0.0, 1.04, 0.0), (0.60, 0.66, 0.38), robe_charcoal)
+        part((0.0, 1.02, 0.218), (0.22, 0.64, 0.04), crimson)
+        part((0.0, 0.78, 0.0), (0.66, 0.12, 0.44), robe_dark)
+        part((0.0, 0.78, 0.245), (0.16, 0.10, 0.04), brass)
         part((-0.34, 1.32, 0.0), (0.24, 0.16, 0.36), brass_dark)
         part((0.34, 1.32, 0.0), (0.24, 0.16, 0.36), brass_dark)
 
         # Heavy dark hood with void-black face & two glowing red eyes
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.40, 0.02))
         part((0.0, 0.16, 0.04), (0.34, 0.34, 0.30), void_face, par=self.head_pivot)
-        part((-0.09, 0.18, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
-        part((0.09, 0.18, 0.20), (0.075, 0.055, 0.04), eye_red, par=self.head_pivot, emissive=True)
-        part((0.0, 0.38, -0.02), (0.48, 0.14, 0.48), robe_charcoal, par=self.head_pivot)
-        part((-0.22, 0.18, 0.0), (0.10, 0.42, 0.44), robe_charcoal, par=self.head_pivot)
-        part((0.22, 0.18, 0.0), (0.10, 0.42, 0.44), robe_charcoal, par=self.head_pivot)
-        part((0.0, 0.18, -0.22), (0.46, 0.42, 0.12), robe_dark, par=self.head_pivot)
-        part((0.0, 0.34, 0.22), (0.48, 0.06, 0.05), crimson, par=self.head_pivot)
+        part((-0.09, 0.18, 0.205), (0.075, 0.055, 0.03), eye_red, par=self.head_pivot, emissive=True)
+        part((0.09, 0.18, 0.205), (0.075, 0.055, 0.03), eye_red, par=self.head_pivot, emissive=True)
+        part((0.0, 0.40, -0.02), (0.50, 0.14, 0.48), robe_charcoal, par=self.head_pivot)
+        part((-0.215, 0.19, 0.0), (0.09, 0.38, 0.44), robe_charcoal, par=self.head_pivot)
+        part((0.215, 0.19, 0.0), (0.09, 0.38, 0.44), robe_charcoal, par=self.head_pivot)
+        part((0.0, 0.19, -0.225), (0.46, 0.42, 0.11), robe_dark, par=self.head_pivot)
+        part((0.0, 0.34, 0.232), (0.55, 0.06, 0.045), crimson, par=self.head_pivot)
 
         # Left balancing arm (spaced cleanly clear of torso ±0.30 & brass pauldrons)
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.425, 1.21, 0.0))
         part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_charcoal, par=self.arm_l)
-        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), brass, par=self.arm_l)
-        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_l)
+        part((0.0, -0.44, 0.02), (0.225, 0.08, 0.245), brass, par=self.arm_l)
+        part((0.0, -0.50, 0.02), (0.14, 0.12, 0.14), void_face, par=self.arm_l)
 
         # Right weapon arm wielding a CHAINED BRASS CENSER FLAIL
         self.arm_r = Entity(parent=self.body_pivot, position=(0.425, 1.21, 0.0))
         part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe_charcoal, par=self.arm_r)
-        part((0.0, -0.44, 0.02), (0.22, 0.08, 0.24), brass, par=self.arm_r)
-        part((0.0, -0.50, 0.04), (0.14, 0.12, 0.14), void_face, par=self.arm_r)
+        part((0.0, -0.44, 0.02), (0.225, 0.08, 0.245), brass, par=self.arm_r)
+        part((0.0, -0.50, 0.02), (0.14, 0.12, 0.14), void_face, par=self.arm_r)
         # Flail handle grip held forward
-        part((0.0, -0.50, 0.24), (0.08, 0.08, 0.48), iron_chain, par=self.arm_r)
-        part((0.0, -0.50, 0.46), (0.11, 0.11, 0.08), brass_dark, par=self.arm_r)
+        part((0.0, -0.50, 0.22), (0.08, 0.08, 0.44), iron_chain, par=self.arm_r)
+        part((0.0, -0.50, 0.45), (0.11, 0.11, 0.07), brass_dark, par=self.arm_r)
 
         # Swinging iron chain + heavy brass censer orb with glowing ember core
         self.censer_chain = Entity(parent=self.arm_r, position=(0.0, -0.50, 0.48))
@@ -2043,11 +2043,11 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self._part((-0.18, 0.36, 0.24), (0.24, 0.04, 0.03), rope, rot=(0, 0, 28))
         self._part((-0.18, 0.36, 0.24), (0.24, 0.04, 0.03), rope, rot=(0, 0, -28))
         # Coiled hemp rope + crimson sash + tarnished gold buckle & dangling rusted hook
-        self._part((0.0, 0.68, 0.0), (0.50, 0.13, 0.34), sash_red)
-        self._part((0.0, 0.72, 0.0), (0.53, 0.07, 0.36), rope, rot=(0, 0, 3))
-        self._part((0.0, 0.68, 0.18), (0.13, 0.10, 0.04), coat_trim)
-        self._part((0.26, 0.50, 0.16), (0.05, 0.18, 0.05), iron)
-        self._part((0.29, 0.41, 0.16), (0.10, 0.05, 0.05), iron)
+        self._part((0.0, 0.68, 0.0), (0.53, 0.13, 0.37), sash_red)
+        self._part((0.0, 0.72, 0.0), (0.56, 0.07, 0.40), rope, rot=(0, 0, 3))
+        self._part((0.0, 0.68, 0.205), (0.13, 0.10, 0.04), coat_trim)
+        self._part((0.28, 0.50, 0.16), (0.05, 0.18, 0.05), iron)
+        self._part((0.31, 0.41, 0.16), (0.10, 0.05, 0.05), iron)
 
         # Menacing evil witch head jutting slightly forward from hunched shoulders
         self.head_pivot.position = (0.0, 1.24, 0.08)
@@ -2064,7 +2064,7 @@ class SeaHagVisual(_CompactHumanoidVisual):
             self._part((sx, 0.25, 0.196), (0.095, 0.080, 0.025), eye_white, par=self.head_pivot, emissive=True)
             self._part((sx, 0.25, 0.210), (0.036, 0.036, 0.02), pupil_red, par=self.head_pivot, emissive=True)
         # Wide wicked grinning mouth with jagged uneven teeth
-        self._part((0.0, 0.105, 0.184), (0.22, 0.085, 0.03), socket_dark, par=self.head_pivot)
+        self._part((0.0, 0.105, 0.184), (0.22, 0.108, 0.03), socket_dark, par=self.head_pivot)
         self._part((-0.065, 0.125, 0.198), (0.038, 0.036, 0.02), tooth, par=self.head_pivot, emissive=True)
         self._part((0.005, 0.128, 0.198), (0.042, 0.038, 0.02), tooth, par=self.head_pivot, emissive=True)
         self._part((0.068, 0.122, 0.198), (0.036, 0.032, 0.02), tooth, par=self.head_pivot, emissive=True)
@@ -2072,7 +2072,7 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self._part((0.045, 0.080, 0.198), (0.036, 0.030, 0.02), tooth, par=self.head_pivot, emissive=True)
 
         # Scraggly stringy straw-gray witch hair tangled with wet kelp strands
-        self._part((0.0, 0.14, -0.17), (0.42, 0.56, 0.12), hair_dark, par=self.head_pivot)
+        self._part((0.0, 0.12, -0.17), (0.42, 0.56, 0.12), hair_dark, par=self.head_pivot)
         self._part((-0.20, 0.04, 0.04), (0.08, 0.62, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, 4))
         self._part((0.20, 0.02, 0.04), (0.08, 0.64, 0.10), hair_straw, par=self.head_pivot, rot=(6, 0, -4))
         self._part((-0.16, 0.08, 0.11), (0.05, 0.48, 0.06), kelp_dk, par=self.head_pivot, rot=(8, 0, 3))
@@ -2080,7 +2080,7 @@ class SeaHagVisual(_CompactHumanoidVisual):
 
         # Wide crooked pointed witch-tricorn hat encrusted with kelp, barnacles & a clinging starfish!
         self._part((0.0, 0.42, 0.0), (0.68, 0.06, 0.64), hat_black, par=self.head_pivot, rot=(-4, 0, 3))
-        self._part((0.0, 0.48, 0.0), (0.40, 0.07, 0.38), coat_trim, par=self.head_pivot)
+        self._part((0.0, 0.48, 0.0), (0.41, 0.07, 0.40), coat_trim, par=self.head_pivot)
         self._part((0.0, 0.62, -0.02), (0.34, 0.24, 0.34), hat_black, par=self.head_pivot)
         self._part((0.0, 0.84, -0.06), (0.22, 0.24, 0.22), hat_black, par=self.head_pivot, rot=(-16, 0, 10))
         self._part((0.04, 1.02, -0.13), (0.11, 0.22, 0.11), hat_black, par=self.head_pivot, rot=(-28, 0, 16))
@@ -2097,18 +2097,18 @@ class SeaHagVisual(_CompactHumanoidVisual):
         self.arm_l.position = (-0.33, 1.14, 0.04)
         self.arm_r.position = (0.33, 1.14, 0.04)
         self._part((0.0, -0.20, 0.0), (0.14, 0.38, 0.14), coat, par=self.arm_l)
-        self._part((0.0, -0.37, 0.0), (0.16, 0.08, 0.16), kelp_dk, par=self.arm_l)
-        self._part((0.0, -0.46, 0.04), (0.12, 0.11, 0.15), skin, par=self.arm_l)
+        self._part((0.0, -0.37, 0.0), (0.165, 0.08, 0.165), kelp_dk, par=self.arm_l)
+        self._part((0.0, -0.46, 0.04), (0.115, 0.11, 0.14), skin, par=self.arm_l)
         self._part((0.0, -0.48, 0.14), (0.09, 0.04, 0.10), skin_shad, par=self.arm_l, rot=(25, 0, 0))  # clawed fingers
 
         self._part((0.0, -0.20, 0.0), (0.14, 0.38, 0.14), coat, par=self.arm_r)
-        self._part((0.0, -0.37, 0.0), (0.16, 0.08, 0.16), shawl, par=self.arm_r)
-        self._part((0.0, -0.46, 0.02), (0.12, 0.11, 0.12), skin, par=self.arm_r)
+        self._part((0.0, -0.37, 0.0), (0.165, 0.08, 0.165), shawl, par=self.arm_r)
+        self._part((0.0, -0.46, 0.01), (0.115, 0.11, 0.115), skin, par=self.arm_r)
         # Crooked driftwood stave wrapped in kelp with hanging caged teal ship's lantern (POC #1/#2)
         self._part((0.0, -0.06, 0.24), (0.08, 1.62, 0.08), wood, par=self.arm_r)
         self._part((0.0, 0.22, 0.24), (0.11, 0.07, 0.11), kelp_lt, par=self.arm_r, rot=(18, 0, 24))
         self._part((0.0, 0.54, 0.24), (0.11, 0.07, 0.11), kelp_dk, par=self.arm_r, rot=(-16, 0, -22))
-        self._part((0.0, 0.80, 0.32), (0.08, 0.08, 0.24), wood, par=self.arm_r)  # hooked shepherd's crook top
+        self._part((0.0, 0.80, 0.31), (0.08, 0.08, 0.22), wood, par=self.arm_r)  # hooked shepherd's crook top
         self._lantern_piv = Entity(parent=self.arm_r, position=(0.0, 0.78, 0.42))
         self._part((0.0, -0.06, 0.0), (0.04, 0.12, 0.04), iron, par=self._lantern_piv)
         self._part((0.0, -0.14, 0.0), (0.22, 0.05, 0.22), iron, par=self._lantern_piv)
@@ -2155,8 +2155,8 @@ class KeepSapperVisual(_CompactHumanoidVisual):
         self.leg_r.position = (0.12, 0.36, 0.0)
         for lp in (self.leg_l, self.leg_r):
             self._part((0.0, -0.14, 0.0), (0.13, 0.24, 0.13), cloth_rag, par=lp)
-            self._part((0.0, -0.28, 0.0), (0.11, 0.10, 0.11), skin_shade, par=lp)
-            self._part((0.0, -0.34, 0.05), (0.13, 0.07, 0.20), skin, par=lp)
+            self._part((0.0, -0.28, 0.0), (0.11, 0.10, 0.10), skin_shade, par=lp)
+            self._part((0.0, -0.34, 0.035), (0.13, 0.07, 0.21), skin, par=lp)
 
         # Hunched goblin torso in soot-smudged leather sapper apron + crossed bandolier straps
         self._part((0.0, 0.56, 0.0), (0.40, 0.40, 0.26), apron_soot)
@@ -2165,29 +2165,29 @@ class KeepSapperVisual(_CompactHumanoidVisual):
         self._part((0.0, 0.58, 0.138), (0.09, 0.38, 0.03), leather, rot=(0, 0, -28))
 
         # Oversized iron-banded black-powder keg strapped to his tiny back + hemp fuse & sputtering spark!
-        self._part((0.0, 0.68, -0.28), (0.44, 0.52, 0.36), keg_wood)
-        self._part((0.0, 0.84, -0.28), (0.47, 0.06, 0.39), iron)
-        self._part((0.0, 0.52, -0.28), (0.47, 0.06, 0.39), iron)
-        self._part((0.0, 0.98, -0.28), (0.045, 0.14, 0.045), (186, 166, 126), rot=(12, 0, -14))
-        self._keg_spark = self._part((0.02, 1.07, -0.27), (0.10, 0.10, 0.10), spark, emissive=True)
+        self._part((0.0, 0.68, -0.31), (0.46, 0.52, 0.34), keg_wood)
+        self._part((0.0, 0.84, -0.31), (0.49, 0.06, 0.37), iron)
+        self._part((0.0, 0.52, -0.31), (0.49, 0.06, 0.37), iron)
+        self._part((0.0, 0.98, -0.31), (0.045, 0.14, 0.045), (186, 166, 126), rot=(12, 0, -14))
+        self._keg_spark = self._part((0.02, 1.07, -0.30), (0.10, 0.10, 0.10), spark, emissive=True)
 
         # Left wiry green goblin arm
-        self.arm_l.position = (-0.26, 0.70, 0.0)
+        self.arm_l.position = (-0.285, 0.70, 0.0)
         self._part((0.0, -0.16, 0.0), (0.11, 0.32, 0.11), skin, par=self.arm_l)
-        self._part((0.0, -0.26, 0.0), (0.125, 0.08, 0.125), leather, par=self.arm_l)
-        self._part((0.0, -0.34, 0.02), (0.11, 0.09, 0.12), skin_shade, par=self.arm_l)
+        self._part((0.0, -0.26, 0.0), (0.13, 0.08, 0.13), leather, par=self.arm_l)
+        self._part((0.0, -0.34, 0.02), (0.095, 0.09, 0.105), skin_shade, par=self.arm_l)
 
         # Right wiry green goblin arm clutching a lit round iron powder-bomb with aggressive sputtering fuse!
-        self.arm_r.position = (0.26, 0.70, 0.0)
+        self.arm_r.position = (0.285, 0.70, 0.0)
         self._part((0.0, -0.16, 0.0), (0.11, 0.32, 0.11), skin, par=self.arm_r)
-        self._part((0.0, -0.26, 0.0), (0.125, 0.08, 0.125), leather, par=self.arm_r)
-        self._part((0.0, -0.34, 0.02), (0.11, 0.09, 0.12), skin_shade, par=self.arm_r)
+        self._part((0.0, -0.26, 0.0), (0.13, 0.08, 0.13), leather, par=self.arm_r)
+        self._part((0.0, -0.34, 0.02), (0.095, 0.09, 0.105), skin_shade, par=self.arm_r)
         self._part((0.0, -0.44, 0.14), (0.24, 0.24, 0.24), (36, 38, 44), par=self.arm_r)
         self._part((0.0, -0.30, 0.14), (0.09, 0.06, 0.09), iron, par=self.arm_r)
         self._part((0.02, -0.21, 0.15), (0.04, 0.14, 0.04), (192, 172, 130), par=self.arm_r, rot=(14, 0, -18))
         self._bomb_spark = self._part((0.04, -0.13, 0.17), (0.11, 0.11, 0.11), (255, 246, 178), par=self.arm_r, emissive=True)
-        self._bomb_ember_a = self._part((0.04, -0.10, 0.17), (0.055, 0.055, 0.055), (255, 118, 32), par=self.arm_r, emissive=True)
-        self._bomb_ember_b = self._part((0.04, -0.10, 0.17), (0.050, 0.050, 0.050), (255, 224, 72), par=self.arm_r, emissive=True)
+        self._bomb_ember_a = self._part((0.09, -0.03, 0.20), (0.055, 0.055, 0.055), (255, 118, 32), par=self.arm_r, emissive=True)
+        self._bomb_ember_b = self._part((-0.02, -0.02, 0.14), (0.050, 0.050, 0.050), (255, 224, 72), par=self.arm_r, emissive=True)
         self._fuse_palette = (
             color.rgb32(255, 252, 214),  # white-hot flare
             color.rgb32(255, 214, 58),   # bright yellow spark
@@ -2198,25 +2198,25 @@ class KeepSapperVisual(_CompactHumanoidVisual):
         # Expressive GoblinVisual head: green skin, pointed nose, snaggletooth, long ears, amber eyes & brass blast-goggles!
         self.head_pivot.position = (0.0, 0.78, 0.03)
         self._part((0.0, 0.18, 0.0), (0.38, 0.34, 0.36), skin, par=self.head_pivot)
-        self._part((0.0, 0.25, 0.18), (0.34, 0.06, 0.05), skin_shade, par=self.head_pivot)
+        self._part((0.0, 0.25, 0.188), (0.34, 0.06, 0.05), skin_shade, par=self.head_pivot)
         self._part((0.0, 0.15, 0.21), (0.08, 0.08, 0.10), skin_shade, par=self.head_pivot)
-        self._part((0.0, 0.07, 0.182), (0.20, 0.05, 0.03), (32, 24, 24), par=self.head_pivot)
-        self._part((0.05, 0.09, 0.192), (0.04, 0.05, 0.03), ivory, par=self.head_pivot)
-        self._part((-0.05, 0.09, 0.192), (0.035, 0.045, 0.03), ivory, par=self.head_pivot)
+        self._part((0.0, 0.07, 0.184), (0.20, 0.05, 0.03), (32, 24, 24), par=self.head_pivot)
+        self._part((0.05, 0.09, 0.198), (0.04, 0.05, 0.026), ivory, par=self.head_pivot)
+        self._part((-0.05, 0.09, 0.198), (0.035, 0.045, 0.026), ivory, par=self.head_pivot)
         # Bright golden-amber pyromaniac eyes
-        self._part((-0.09, 0.20, 0.186), (0.075, 0.060, 0.03), amber_eye, par=self.head_pivot, emissive=True)
-        self._part((0.09, 0.20, 0.186), (0.075, 0.060, 0.03), amber_eye, par=self.head_pivot, emissive=True)
+        self._part((-0.09, 0.20, 0.188), (0.075, 0.060, 0.028), amber_eye, par=self.head_pivot, emissive=True)
+        self._part((0.09, 0.20, 0.188), (0.075, 0.060, 0.028), amber_eye, par=self.head_pivot, emissive=True)
         # Long pointed Goblin ears
         self._part((-0.27, 0.21, -0.02), (0.20, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, -14, 18))
         self._part((-0.41, 0.26, -0.05), (0.14, 0.055, 0.055), skin_shade, par=self.head_pivot, rot=(0, -18, 22))
         self._part((0.27, 0.21, -0.02), (0.20, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, 14, -18))
         self._part((0.41, 0.26, -0.05), (0.14, 0.055, 0.055), skin_shade, par=self.head_pivot, rot=(0, 18, -22))
         # Brass demolitionist goggles pushed up onto his forehead
-        self._part((0.0, 0.31, 0.0), (0.41, 0.07, 0.39), leather, par=self.head_pivot)
-        self._part((-0.09, 0.32, 0.20), (0.12, 0.11, 0.06), brass, par=self.head_pivot)
-        self._part((0.09, 0.32, 0.20), (0.12, 0.11, 0.06), brass, par=self.head_pivot)
-        self._part((-0.09, 0.32, 0.225), (0.07, 0.065, 0.03), goggle_lens, par=self.head_pivot, emissive=True)
-        self._part((0.09, 0.32, 0.225), (0.07, 0.065, 0.03), goggle_lens, par=self.head_pivot, emissive=True)
+        self._part((0.0, 0.325, 0.0), (0.415, 0.07, 0.395), leather, par=self.head_pivot)
+        self._part((-0.09, 0.32, 0.205), (0.12, 0.11, 0.06), brass, par=self.head_pivot)
+        self._part((0.09, 0.32, 0.205), (0.12, 0.11, 0.06), brass, par=self.head_pivot)
+        self._part((-0.09, 0.32, 0.238), (0.07, 0.065, 0.025), goggle_lens, par=self.head_pivot, emissive=True)
+        self._part((0.09, 0.32, 0.238), (0.07, 0.065, 0.025), goggle_lens, par=self.head_pivot, emissive=True)
 
     def _animate_custom(self, time_s: float, stride: float) -> None:
         # Aggressive high-frequency (~16 Hz) sputtering explosive fuse flicker + popping sparks!
@@ -2276,10 +2276,10 @@ class BannerShamanVisual(_CompactHumanoidVisual):
         self.leg_l.position = (-0.21, 0.72, 0.0)
         self.leg_r.position = (0.21, 0.72, 0.0)
         for lp in (self.leg_l, self.leg_r):
-            self._part((0.0, -0.22, 0.0), (0.24, 0.42, 0.24), leather, par=lp)
+            self._part((0.0, -0.22, 0.0), (0.235, 0.42, 0.235), leather, par=lp)
             self._part((0.0, -0.44, 0.0), (0.27, 0.14, 0.27), wolf_fur, par=lp)
-            self._part((0.0, -0.58, 0.0), (0.25, 0.20, 0.25), leather, par=lp)
-            self._part((0.0, -0.68, 0.06), (0.27, 0.12, 0.34), (58, 40, 28), par=lp)
+            self._part((0.0, -0.58, 0.0), (0.245, 0.20, 0.245), leather, par=lp)
+            self._part((0.0, -0.68, 0.06), (0.28, 0.12, 0.34), (58, 40, 28), par=lp)
 
         # Broad muscular Orc torso with diagonal tiger-pelt sash, tiger-striped fur cloak & bone-tooth necklace
         self._part((0.0, 1.12, 0.0), (0.76, 0.72, 0.46), skin)
@@ -2309,9 +2309,9 @@ class BannerShamanVisual(_CompactHumanoidVisual):
         self._part((-0.02, 0.04, 0.0), (0.32, 0.24, 0.36), tiger_fur, par=self.arm_l, rot=(0, 0, 10))
         self._part((-0.02, 0.08, 0.18), (0.24, 0.07, 0.04), tiger_dark, par=self.arm_l, rot=(0, 0, 10))
         self._part((0.0, -0.24, 0.0), (0.22, 0.36, 0.22), skin, par=self.arm_l)
-        self._part((0.0, -0.46, 0.0), (0.25, 0.18, 0.25), leather, par=self.arm_l)
-        self._part((0.0, -0.46, 0.13), (0.14, 0.08, 0.05), ivory, par=self.arm_l)
-        self._part((0.0, -0.60, 0.03), (0.20, 0.14, 0.20), skin_shade, par=self.arm_l)
+        self._part((0.0, -0.46, 0.0), (0.255, 0.18, 0.26), leather, par=self.arm_l)
+        self._part((0.0, -0.46, 0.135), (0.14, 0.08, 0.05), ivory, par=self.arm_l)
+        self._part((0.0, -0.60, 0.015), (0.20, 0.14, 0.19), skin_shade, par=self.arm_l)
         self._part((0.0, -0.66, 0.14), (0.16, 0.16, 0.16), spirit_teal, par=self.arm_l, emissive=True)
 
         # Right Orc arm with fur pauldron, bone bracer & towering elemental totem-banner staff
@@ -2319,32 +2319,32 @@ class BannerShamanVisual(_CompactHumanoidVisual):
         self._part((0.02, 0.04, 0.0), (0.32, 0.24, 0.36), tiger_fur, par=self.arm_r, rot=(0, 0, -10))
         self._part((0.02, 0.08, 0.18), (0.24, 0.07, 0.04), tiger_dark, par=self.arm_r, rot=(0, 0, -10))
         self._part((0.0, -0.24, 0.0), (0.22, 0.36, 0.22), skin, par=self.arm_r)
-        self._part((0.0, -0.46, 0.0), (0.25, 0.18, 0.25), leather, par=self.arm_r)
-        self._part((0.0, -0.60, 0.03), (0.20, 0.14, 0.20), skin_shade, par=self.arm_r)
+        self._part((0.0, -0.46, 0.0), (0.255, 0.18, 0.26), leather, par=self.arm_r)
+        self._part((0.0, -0.60, 0.015), (0.20, 0.14, 0.19), skin_shade, par=self.arm_r)
 
-        # Gnarled elemental totem-banner staff (carved horn crossbeam, fur-trimmed elemental banner & floating spirit orb)
-        self._part((0.0, 0.14, 0.24), (0.10, 2.45, 0.10), wood, par=self.arm_r)
-        self._part((0.0, 1.18, 0.24), (0.86, 0.11, 0.11), ivory, par=self.arm_r)
-        self._part((-0.40, 1.32, 0.24), (0.09, 0.28, 0.09), feather_teal, par=self.arm_r, rot=(0, 0, 18))
-        self._part((0.40, 1.32, 0.24), (0.09, 0.28, 0.09), feather_red, par=self.arm_r, rot=(0, 0, -18))
-        self._banner_cloth = self._part((0.0, 0.70, 0.24), (0.64, 0.88, 0.06), tiger_fur, par=self.arm_r)
-        self._part((0.0, 0.74, 0.28), (0.26, 0.26, 0.04), spirit_teal, par=self.arm_r, emissive=True)
-        self._totem_orb = self._part((0.0, 1.48, 0.24), (0.24, 0.24, 0.24), spirit_amber, par=self.arm_r, emissive=True)
+        # Gnarled elemental totem-banner staff (spaced cleanly outside head & antlers, cloth proud of pole!)
+        self._part((0.10, 0.14, 0.28), (0.095, 2.45, 0.095), wood, par=self.arm_r)
+        self._part((0.10, 1.18, 0.28), (0.76, 0.12, 0.12), ivory, par=self.arm_r)
+        self._part((-0.26, 1.32, 0.28), (0.08, 0.28, 0.08), feather_teal, par=self.arm_r, rot=(0, 0, 18))
+        self._part((0.46, 1.32, 0.28), (0.08, 0.28, 0.08), feather_red, par=self.arm_r, rot=(0, 0, -18))
+        self._banner_cloth = self._part((0.10, 0.68, 0.36), (0.54, 0.86, 0.04), tiger_fur, par=self.arm_r)
+        self._part((0.10, 0.72, 0.398), (0.24, 0.24, 0.03), spirit_teal, par=self.arm_r, emissive=True)
+        self._totem_orb = self._part((0.10, 1.48, 0.28), (0.24, 0.24, 0.24), spirit_amber, par=self.arm_r, emissive=True)
 
         # OrcVisual head: dark green skin, heavy brow, lower tusks, pointed ears, tribal war-paint & beast-antler headdress!
         self.head_pivot.position = (0.0, 1.50, 0.04)
         self._part((0.0, 0.26, 0.0), (0.48, 0.46, 0.46), skin, par=self.head_pivot)
-        self._part((0.0, 0.35, 0.23), (0.46, 0.09, 0.07), skin_shade, par=self.head_pivot)
-        self._part((0.0, 0.10, 0.06), (0.44, 0.16, 0.42), skin_shade, par=self.head_pivot)
-        self._part((0.0, 0.12, 0.275), (0.28, 0.05, 0.03), (26, 20, 22), par=self.head_pivot)
+        self._part((0.0, 0.35, 0.235), (0.46, 0.09, 0.07), skin_shade, par=self.head_pivot)
+        self._part((0.0, 0.09, 0.05), (0.44, 0.16, 0.40), skin_shade, par=self.head_pivot)
+        self._part((0.0, 0.11, 0.252), (0.28, 0.05, 0.025), (26, 20, 22), par=self.head_pivot)
         # Prominent Orc lower tusks
-        self._part((-0.12, 0.18, 0.28), (0.06, 0.11, 0.06), ivory, par=self.head_pivot)
-        self._part((0.12, 0.18, 0.28), (0.06, 0.11, 0.06), ivory, par=self.head_pivot)
+        self._part((-0.12, 0.17, 0.28), (0.06, 0.11, 0.06), ivory, par=self.head_pivot)
+        self._part((0.12, 0.17, 0.28), (0.06, 0.11, 0.06), ivory, par=self.head_pivot)
         # Tribal white war-paint streaks across cheekbones & glowing elemental amber eyes
-        self._part((-0.14, 0.21, 0.236), (0.12, 0.035, 0.025), war_paint, par=self.head_pivot, rot=(0, 0, -14))
-        self._part((0.14, 0.21, 0.236), (0.12, 0.035, 0.025), war_paint, par=self.head_pivot, rot=(0, 0, 14))
-        self._part((-0.12, 0.28, 0.238), (0.085, 0.055, 0.03), spirit_amber, par=self.head_pivot, emissive=True)
-        self._part((0.12, 0.28, 0.238), (0.085, 0.055, 0.03), spirit_amber, par=self.head_pivot, emissive=True)
+        self._part((-0.14, 0.21, 0.242), (0.12, 0.035, 0.022), war_paint, par=self.head_pivot, rot=(0, 0, -14))
+        self._part((0.14, 0.21, 0.242), (0.12, 0.035, 0.022), war_paint, par=self.head_pivot, rot=(0, 0, 14))
+        self._part((-0.12, 0.28, 0.244), (0.085, 0.055, 0.026), spirit_amber, par=self.head_pivot, emissive=True)
+        self._part((0.12, 0.28, 0.244), (0.085, 0.055, 0.026), spirit_amber, par=self.head_pivot, emissive=True)
         # Pointed Orc ears
         self._part((-0.28, 0.28, -0.02), (0.11, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, -10, 14))
         self._part((0.28, 0.28, -0.02), (0.11, 0.09, 0.07), skin, par=self.head_pivot, rot=(0, 10, -14))

@@ -1242,6 +1242,75 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             self.assertFalse(b_vis.bubble_bg.enabled)
             self.assertFalse(r_vis.bubble_bg.enabled)
 
+    def test_monster_models_have_no_coplanar_z_fighting_faces(self) -> None:
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in wiki_data["monsters"]}
+
+        audited_ids = (
+            "brimstone_imp", "soot_imp", "arch_tesseract",
+            "skeleton", "zombie", "mage", "undead_cleric", "mummy", "drowned_deckhand", "dread_skull",
+            "badger", "bear", "brown_bear", "mushroom", "goblin", "orc", "yeti", "snow_wolf",
+            "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
+            "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
+            "merc_barbarian", "merc_rogue", "loot_chest",
+        )
+
+        def _collect_boxes(node: dict, px=0.0, py=0.0, pz=0.0, sx=1.0, sy=1.0, sz=1.0, out=None):
+            if out is None:
+                out = []
+            lp = node.get("p", [0.0, 0.0, 0.0])
+            lr = node.get("r", [0.0, 0.0, 0.0])
+            ls = node.get("s", [1.0, 1.0, 1.0])
+            wx = px + lp[0] * sx
+            wy = py + lp[1] * sy
+            wz = pz + lp[2] * sz
+            wsx = sx * ls[0]
+            wsy = sy * ls[1]
+            wsz = sz * ls[2]
+            rotated = any(abs(a) > 2.0 for a in lr)
+            if "c" in node and node.get("m", "cube") == "cube" and not rotated:
+                out.append((wx, wy, wz, wsx, wsy, wsz, tuple(node["c"][:3])))
+            if not rotated:
+                for ch in node.get("ch", []):
+                    _collect_boxes(ch, wx, wy, wz, wsx, wsy, wsz, out)
+            return out
+
+        def _ov(a0: float, a1: float, b0: float, b1: float, pad: float = 0.004) -> bool:
+            return min(a1, b1) - max(a0, b0) > pad
+
+        eps = 0.0059
+        violations: list[str] = []
+        for mid in audited_ids:
+            self.assertIn(mid, by_id)
+            boxes = _collect_boxes(by_id[mid]["model"])
+            self.assertGreater(len(boxes), 0, f"{mid} exported 0 axis-aligned boxes")
+            for i in range(len(boxes)):
+                ax, ay, az, asx, asy, asz, ac = boxes[i]
+                ab = (ax - asx * 0.5, ax + asx * 0.5, ay - asy * 0.5, ay + asy * 0.5, az - asz * 0.5, az + asz * 0.5)
+                for j in range(i + 1, len(boxes)):
+                    bx, by, bz, bsx, bsy, bsz, bc = boxes[j]
+                    if ac == bc:
+                        continue
+                    bb = (bx - bsx * 0.5, bx + bsx * 0.5, by - bsy * 0.5, by + bsy * 0.5, bz - bsz * 0.5, bz + bsz * 0.5)
+                    if _ov(ab[2], ab[3], bb[2], bb[3]) and _ov(ab[4], ab[5], bb[4], bb[5]):
+                        for s_idx, axis in ((0, "-X"), (1, "+X")):
+                            if abs(ab[s_idx] - bb[s_idx]) < eps:
+                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
+                    if _ov(ab[0], ab[1], bb[0], bb[1]) and _ov(ab[4], ab[5], bb[4], bb[5]):
+                        for s_idx, axis in ((2, "-Y"), (3, "+Y")):
+                            if abs(ab[s_idx] - bb[s_idx]) < eps:
+                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
+                    if _ov(ab[0], ab[1], bb[0], bb[1]) and _ov(ab[2], ab[3], bb[2], bb[3]):
+                        for s_idx, axis in ((4, "-Z"), (5, "+Z")):
+                            if abs(ab[s_idx] - bb[s_idx]) < eps:
+                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
+
+        self.assertEqual(violations, [], f"Coplanar Z-fighting faces detected: {violations[:10]}")
+
 
 if __name__ == "__main__":
     unittest.main()

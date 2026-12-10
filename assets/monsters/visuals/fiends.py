@@ -47,10 +47,10 @@ class BrimstoneImpVisual:
         # Tiny scampering digitigrade legs with charcoal hooves
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.11, 0.30, 0.0))
         self.leg_r = Entity(parent=self.body_pivot, position=(0.11, 0.30, 0.0))
-        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_dark, par=self.leg_l)
-        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_black, par=self.leg_l)
-        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_dark, par=self.leg_r)
-        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_black, par=self.leg_r)
+        part((0.0, -0.12, 0.0), (0.105, 0.22, 0.115), skin_dark, par=self.leg_l)
+        part((0.0, -0.26, 0.03), (0.13, 0.08, 0.16), horn_black, par=self.leg_l)
+        part((0.0, -0.12, 0.0), (0.105, 0.22, 0.115), skin_dark, par=self.leg_r)
+        part((0.0, -0.26, 0.03), (0.13, 0.08, 0.16), horn_black, par=self.leg_r)
 
         # Compact hunched imp torso
         part((0.0, 0.48, 0.02), (0.32, 0.34, 0.24), skin_red, rot=(10, 0, 0))
@@ -76,10 +76,10 @@ class BrimstoneImpVisual:
         # Small clawed imp arms
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.21, 0.58, 0.04))
         self.arm_r = Entity(parent=self.body_pivot, position=(0.21, 0.58, 0.04))
-        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_red, par=self.arm_l)
-        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_black, par=self.arm_l)
-        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_red, par=self.arm_r)
-        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_black, par=self.arm_r)
+        part((0.0, -0.13, 0.04), (0.096, 0.24, 0.104), skin_red, par=self.arm_l)
+        part((0.0, -0.275, 0.065), (0.078, 0.08, 0.088), horn_black, par=self.arm_l)
+        part((0.0, -0.13, 0.04), (0.096, 0.24, 0.104), skin_red, par=self.arm_r)
+        part((0.0, -0.275, 0.065), (0.078, 0.08, 0.088), horn_black, par=self.arm_r)
 
         # Pair of angled bat-like wings on back
         self.wing_l = Entity(parent=self.body_pivot, position=(-0.10, 0.56, -0.12))
@@ -225,10 +225,10 @@ class SootImpVisual:
         # Tiny nimble legs & hooves
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.11, 0.30, 0.0))
         self.leg_r = Entity(parent=self.body_pivot, position=(0.11, 0.30, 0.0))
-        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_deep, par=self.leg_l)
-        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_slate, par=self.leg_l)
-        part((0.0, -0.13, 0.0), (0.11, 0.24, 0.12), skin_deep, par=self.leg_r)
-        part((0.0, -0.26, 0.03), (0.12, 0.08, 0.16), horn_slate, par=self.leg_r)
+        part((0.0, -0.12, 0.0), (0.105, 0.22, 0.115), skin_deep, par=self.leg_l)
+        part((0.0, -0.26, 0.03), (0.13, 0.08, 0.16), horn_slate, par=self.leg_l)
+        part((0.0, -0.12, 0.0), (0.105, 0.22, 0.115), skin_deep, par=self.leg_r)
+        part((0.0, -0.26, 0.03), (0.13, 0.08, 0.16), horn_slate, par=self.leg_r)
 
         # Compact hunched jet-black imp torso
         part((0.0, 0.48, 0.02), (0.32, 0.34, 0.24), skin_black, rot=(12, 0, 0))
@@ -252,10 +252,10 @@ class SootImpVisual:
         # Small clawed arms
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.21, 0.58, 0.04))
         self.arm_r = Entity(parent=self.body_pivot, position=(0.21, 0.58, 0.04))
-        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_black, par=self.arm_l)
-        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_slate, par=self.arm_l)
-        part((0.0, -0.14, 0.04), (0.09, 0.26, 0.10), skin_black, par=self.arm_r)
-        part((0.0, -0.27, 0.06), (0.09, 0.08, 0.10), horn_slate, par=self.arm_r)
+        part((0.0, -0.13, 0.04), (0.096, 0.24, 0.104), skin_black, par=self.arm_l)
+        part((0.0, -0.275, 0.065), (0.078, 0.08, 0.088), horn_slate, par=self.arm_l)
+        part((0.0, -0.13, 0.04), (0.096, 0.24, 0.104), skin_black, par=self.arm_r)
+        part((0.0, -0.275, 0.065), (0.078, 0.08, 0.088), horn_slate, par=self.arm_r)
 
         # Pair of angled bat wings
         self.wing_l = Entity(parent=self.body_pivot, position=(-0.10, 0.56, -0.12))
@@ -1109,23 +1109,31 @@ class ArchTesseractVisual:
                 self._parts.append((e, rgb))
             return e
 
-        # Outer colossal hypercube wireframe (12 obsidian-gold edges)
+        # Outer colossal hypercube wireframe (12 obsidian-gold edges + 8 non-overlapping vertex nodes)
         s_o = 0.78
         t_o = 0.10
+        span_o = s_o * 2.0 - t_o - 0.016
+        node_o = t_o + 0.020
         for a in (-s_o, s_o):
             for b in (-s_o, s_o):
-                edge(self.outer_frame, (0.0, a, b), (s_o * 2.0 + t_o, t_o, t_o), obs)
-                edge(self.outer_frame, (a, 0.0, b), (t_o, s_o * 2.0 + t_o, t_o), gold, emissive=True)
-                edge(self.outer_frame, (a, b, 0.0), (t_o, t_o, s_o * 2.0 + t_o), obs)
+                edge(self.outer_frame, (0.0, a, b), (span_o, t_o, t_o), obs)
+                edge(self.outer_frame, (a, 0.0, b), (t_o, span_o, t_o), gold, emissive=True)
+                edge(self.outer_frame, (a, b, 0.0), (t_o, t_o, span_o), obs)
+                for c in (-s_o, s_o):
+                    edge(self.outer_frame, (a, b, c), (node_o, node_o, node_o), gold, emissive=True)
 
-        # Inner counter-rotating radiant violet-gold hypercube (12 glowing edges)
+        # Inner counter-rotating radiant violet-gold hypercube (12 glowing edges + 8 vertex nodes)
         s_i = 0.44
         t_i = 0.07
+        span_i = s_i * 2.0 - t_i - 0.014
+        node_i = t_i + 0.018
         for a in (-s_i, s_i):
             for b in (-s_i, s_i):
-                edge(self.inner_frame, (0.0, a, b), (s_i * 2.0 + t_i, t_i, t_i), violet, emissive=True)
-                edge(self.inner_frame, (a, 0.0, b), (t_i, s_i * 2.0 + t_i, t_i), gold, emissive=True)
-                edge(self.inner_frame, (a, b, 0.0), (t_i, t_i, s_i * 2.0 + t_i), violet, emissive=True)
+                edge(self.inner_frame, (0.0, a, b), (span_i, t_i, t_i), violet, emissive=True)
+                edge(self.inner_frame, (a, 0.0, b), (t_i, span_i, t_i), gold, emissive=True)
+                edge(self.inner_frame, (a, b, 0.0), (t_i, t_i, span_i), violet, emissive=True)
+                for c in (-s_i, s_i):
+                    edge(self.inner_frame, (a, b, c), (node_i, node_i, node_i), gold, emissive=True)
 
         # Blazing Shattered Comet singularity core
         self.core = Entity(

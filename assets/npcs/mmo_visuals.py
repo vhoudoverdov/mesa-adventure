@@ -175,26 +175,26 @@ class WandererVisual:
             part((0.0, 0.76, -0.38), (0.06, 0.36, 0.06), (118, 76, 44))
         # pack_style == "none": unburdened silhouette
 
-        # Scarf cleanly proud in Z (±0.205) of torso (±0.17), cloak mantle, and head (±0.19) — zero chin/neck Z-fighting!
-        part((0.0, 1.095, 0.0), (0.46, 0.125, 0.41), prof.scarf_rgb)
+        # Scarf cleanly proud in X/Z (±0.235/±0.21) of torso, cloak mantle, and head (±0.19) while enclosing head base Y=1.16
+        part((0.0, 1.10, 0.0), (0.47, 0.14, 0.42), prof.scarf_rgb)
         part((0.0, 1.34, 0.0), (0.38, 0.36, 0.38), skin_rgb)
-        # Natural expressive eyes (white sclera + varied natural iris color)
-        part((-0.092, 1.36, 0.192), (0.075, 0.055, 0.018), (242, 240, 236))
-        part((0.092, 1.36, 0.192), (0.075, 0.055, 0.018), (242, 240, 236))
-        part((-0.088, 1.36, 0.200), (0.048, 0.050, 0.014), eye_rgb)
-        part((0.088, 1.36, 0.200), (0.048, 0.050, 0.014), eye_rgb)
+        # Natural expressive eyes (white sclera + varied natural iris color, proud of head Z=+0.190)
+        part((-0.092, 1.36, 0.196), (0.075, 0.055, 0.018), (242, 240, 236))
+        part((0.092, 1.36, 0.196), (0.075, 0.055, 0.018), (242, 240, 236))
+        part((-0.088, 1.36, 0.208), (0.048, 0.050, 0.014), eye_rgb)
+        part((0.088, 1.36, 0.208), (0.048, 0.050, 0.014), eye_rgb)
 
         hair_rgb = getattr(prof, "hair_rgb", (92, 62, 42))
         if is_female:
             # Flowing blocky hair framing sides and back of head + ribbon
-            part((0.0, 1.32, -0.18), (0.44, 0.44, 0.14), hair_rgb)
-            part((-0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
-            part((0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
+            part((0.0, 1.32, -0.165), (0.435, 0.44, 0.13), hair_rgb)
+            part((-0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
+            part((0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
             part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb)
         elif hat_style in ("none", "bandana"):
             # Short styled hair cap cleanly proud of forehead Z=+0.190
             part((0.0, 1.50, -0.005), (0.415, 0.13, 0.415), hair_rgb)
-            part((0.0, 1.38, -0.195), (0.415, 0.26, 0.09), hair_rgb)
+            part((0.0, 1.38, -0.19), (0.405, 0.26, 0.08), hair_rgb)
 
         # Varied Hat Silhouettes (wide_brim, beanie, hood, tricorn, feather_cap, bandana, none)
         hat_top = (max(0, prof.hat_rgb[0] - 18), max(0, prof.hat_rgb[1] - 18), max(0, prof.hat_rgb[2] - 18))
@@ -219,11 +219,11 @@ class WandererVisual:
             part((0.0, 1.64, -0.06), (0.34, 0.14, 0.42), hat_top)
             part((0.24, 1.72, -0.04), (0.06, 0.24, 0.10), prof.scarf_rgb)
         elif hat_style == "bandana":
-            part((0.0, 1.46, 0.0), (0.43, 0.11, 0.43), prof.hat_rgb)
-            part((0.0, 1.42, -0.25), (0.14, 0.18, 0.08), prof.hat_rgb)
+            part((0.0, 1.46, -0.005), (0.465, 0.11, 0.465), prof.hat_rgb)
+            part((0.0, 1.42, -0.27), (0.14, 0.18, 0.08), prof.hat_rgb)
         elif is_female:
-            # Bareheaded female explorers keep a neat ribbon band over their flowing hair
-            part((0.0, 1.49, 0.0), (0.43, 0.08, 0.43), prof.scarf_rgb)
+            # Bareheaded female explorers keep a neat ribbon band cleanly proud of flowing hair
+            part((0.0, 1.49, -0.005), (0.465, 0.08, 0.465), prof.scarf_rgb)
 
         self.shadow = Entity(
             parent=world_root,

@@ -39,14 +39,14 @@ class SkeletonVisual:
 
         # Bony legs with cartoony knee knobs & skeletal feet
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.15, 0.56, 0.0))
-        bone((0.0, -0.26, 0.0), (0.11, 0.52, 0.11), ivory, par=self.leg_l)
-        bone((0.0, -0.26, 0.02), (0.14, 0.10, 0.14), joint, par=self.leg_l)
-        bone((0.0, -0.52, 0.06), (0.14, 0.08, 0.22), ivory_shade, par=self.leg_l)
+        bone((0.0, -0.25, 0.0), (0.11, 0.50, 0.11), ivory, par=self.leg_l)
+        bone((0.0, -0.26, 0.0), (0.14, 0.10, 0.14), joint, par=self.leg_l)
+        bone((0.0, -0.52, 0.05), (0.14, 0.08, 0.24), ivory_shade, par=self.leg_l)
 
         self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.56, 0.0))
-        bone((0.0, -0.26, 0.0), (0.11, 0.52, 0.11), ivory, par=self.leg_r)
-        bone((0.0, -0.26, 0.02), (0.14, 0.10, 0.14), joint, par=self.leg_r)
-        bone((0.0, -0.52, 0.06), (0.14, 0.08, 0.22), ivory_shade, par=self.leg_r)
+        bone((0.0, -0.25, 0.0), (0.11, 0.50, 0.11), ivory, par=self.leg_r)
+        bone((0.0, -0.26, 0.0), (0.14, 0.10, 0.14), joint, par=self.leg_r)
+        bone((0.0, -0.52, 0.05), (0.14, 0.08, 0.24), ivory_shade, par=self.leg_r)
 
         # Pelvis + exposed spine + 3 distinct cartoony rib bars (open air between ribs!)
         bone((0.0, 0.60, 0.0), (0.38, 0.14, 0.22), ivory_shade)
@@ -67,21 +67,21 @@ class SkeletonVisual:
         bone((0.0, -0.24, 0.0), (0.13, 0.09, 0.13), joint, par=self.arm_r)
         bone((0.0, -0.49, 0.03), (0.13, 0.11, 0.14), ivory_shade, par=self.arm_r)
 
-        # Expressive oversized cartoony Skull (cranium + jaw + hollow eye sockets + glowing pupils + teeth!)
+        # Expressive oversized cartoony Skull (cranium + recessed jaw + proud eye/nose/mouth features — zero coplanar Z)
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
-        bone((0.0, 0.22, 0.0), (0.46, 0.40, 0.44), ivory, par=self.head_pivot)
-        # Protruding cartoony jaw + toothy grin line
-        bone((0.0, 0.03, 0.05), (0.30, 0.14, 0.34), ivory_shade, par=self.head_pivot)
-        bone((0.0, 0.05, 0.225), (0.22, 0.04, 0.03), socket_dark, par=self.head_pivot)
-        # Dark eye sockets + nose hole (facing +Z front)
-        bone((-0.11, 0.24, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
-        bone((0.11, 0.24, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
-        bone((0.0, 0.14, 0.22), (0.06, 0.07, 0.04), socket_dark, par=self.head_pivot)
+        bone((0.0, 0.23, 0.0), (0.46, 0.38, 0.44), ivory, par=self.head_pivot)
+        # Protruding cartoony jaw (recessed 0.015u behind cranium front) + toothy grin line
+        bone((0.0, 0.01, 0.05), (0.30, 0.12, 0.31), ivory_shade, par=self.head_pivot)
+        bone((0.0, 0.015, 0.212), (0.22, 0.036, 0.025), socket_dark, par=self.head_pivot)
+        # Dark eye sockets + nose hole (proud of cranium front Z=+0.220)
+        bone((-0.11, 0.25, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
+        bone((0.11, 0.25, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
+        bone((0.0, 0.14, 0.215), (0.06, 0.07, 0.04), socket_dark, par=self.head_pivot)
 
         # Glowing cartoony pupils (red-orange when aggressive/engaged, cool ghostly teal when passive)
         eye_rgb = (255, 76, 52) if monster.temperament == "aggressive" else (126, 224, 242)
-        self.eye_l = bone((-0.11, 0.24, 0.238), (0.055, 0.055, 0.025), eye_rgb, par=self.head_pivot, emissive=True)
-        self.eye_r = bone((0.11, 0.24, 0.238), (0.055, 0.055, 0.025), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_l = bone((-0.11, 0.25, 0.242), (0.055, 0.055, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_r = bone((0.11, 0.25, 0.242), (0.055, 0.055, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
 
         # Soft ground shadow
         self.shadow = Entity(
@@ -294,13 +294,13 @@ class ZombieVisual:
         # Heavy shambling legs with torn pants & exposed gray-blue shins
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.56, 0.0))
         part((0.0, -0.14, 0.0), (0.19, 0.28, 0.20), rag_dark, par=self.leg_l)
-        part((0.0, -0.37, 0.0), (0.15, 0.22, 0.16), skin_bruised, par=self.leg_l)
-        part((0.0, -0.52, 0.05), (0.18, 0.09, 0.26), skin, par=self.leg_l)
+        part((0.0, -0.37, 0.0), (0.145, 0.22, 0.145), skin_bruised, par=self.leg_l)
+        part((0.0, -0.52, 0.05), (0.18, 0.09, 0.27), skin, par=self.leg_l)
 
         self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.56, 0.0))
         part((0.0, -0.18, 0.0), (0.19, 0.34, 0.20), rag_torn, par=self.leg_r)
-        part((0.0, -0.40, 0.0), (0.15, 0.16, 0.16), skin, par=self.leg_r)
-        part((0.0, -0.52, 0.05), (0.18, 0.09, 0.26), skin_bruised, par=self.leg_r)
+        part((0.0, -0.40, 0.0), (0.145, 0.16, 0.145), skin, par=self.leg_r)
+        part((0.0, -0.52, 0.05), (0.18, 0.09, 0.27), skin_bruised, par=self.leg_r)
 
         # Hunched, bulky rotting torso in tattered burial rags + exposed ghoulish chest wound
         part((0.0, 0.62, 0.0), (0.46, 0.18, 0.28), rag_dark)
@@ -311,46 +311,46 @@ class ZombieVisual:
         part((0.12, 0.86, 0.175), (0.13, 0.035, 0.03), tooth)
         part((0.12, 0.80, 0.175), (0.13, 0.035, 0.03), tooth)
         part((-0.10, 0.82, -0.155), (0.24, 0.20, 0.04), rot_patch)
-        # Uneven hunched shoulders (left slightly higher for shambling silhouette)
-        part((-0.24, 1.14, 0.02), (0.22, 0.16, 0.24), skin_bruised)
-        part((0.24, 1.10, 0.02), (0.22, 0.14, 0.24), rag_dark)
+        # Uneven hunched shoulders (spaced cleanly clear of arm pivots)
+        part((-0.20, 1.14, 0.02), (0.18, 0.16, 0.24), skin_bruised)
+        part((0.20, 1.10, 0.02), (0.18, 0.14, 0.24), rag_dark)
 
         # Thick gray-blue outstretched arms with mottled rot patches & gnarled hands
-        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 1.10, 0.02))
-        part((0.0, -0.12, 0.0), (0.17, 0.24, 0.17), rag_dark, par=self.arm_l)
-        part((0.0, -0.34, 0.0), (0.14, 0.26, 0.14), skin, par=self.arm_l)
-        part((0.03, -0.32, 0.06), (0.08, 0.10, 0.05), rot_patch, par=self.arm_l)
-        part((0.0, -0.50, 0.03), (0.15, 0.12, 0.16), skin_bruised, par=self.arm_l)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 1.10, 0.02))
+        part((0.0, -0.12, 0.0), (0.175, 0.24, 0.175), rag_dark, par=self.arm_l)
+        part((0.0, -0.34, 0.0), (0.135, 0.26, 0.135), skin, par=self.arm_l)
+        part((0.015, -0.32, 0.062), (0.07, 0.10, 0.04), rot_patch, par=self.arm_l)
+        part((0.0, -0.50, 0.03), (0.16, 0.12, 0.17), skin_bruised, par=self.arm_l)
 
-        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 1.07, 0.02))
-        part((0.0, -0.10, 0.0), (0.17, 0.20, 0.17), rag_torn, par=self.arm_r)
-        part((0.0, -0.33, 0.0), (0.14, 0.28, 0.14), skin, par=self.arm_r)
-        part((-0.02, -0.28, 0.06), (0.07, 0.09, 0.05), wound, par=self.arm_r)
-        part((0.0, -0.50, 0.03), (0.15, 0.12, 0.16), skin_bruised, par=self.arm_r)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.38, 1.07, 0.02))
+        part((0.0, -0.10, 0.0), (0.175, 0.20, 0.175), rag_torn, par=self.arm_r)
+        part((0.0, -0.33, 0.0), (0.135, 0.28, 0.135), skin, par=self.arm_r)
+        part((-0.015, -0.28, 0.062), (0.07, 0.09, 0.04), wound, par=self.arm_r)
+        part((0.0, -0.50, 0.03), (0.16, 0.12, 0.17), skin_bruised, par=self.arm_r)
 
         # Lopsided ghoulish head with gray-blue necrotic skin, rot blotches, sunken eyes & slack toothy jaw
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.22, 0.06))
         part((0.0, 0.24, 0.0), (0.48, 0.42, 0.46), skin, par=self.head_pivot)
-        # Asymmetric overhanging brow ridge & rotting forehead/cheek blotches
-        part((0.0, 0.36, 0.22), (0.46, 0.09, 0.08), skin_bruised, par=self.head_pivot)
-        part((-0.17, 0.34, 0.18), (0.14, 0.12, 0.12), rot_patch, par=self.head_pivot)
-        part((0.18, 0.18, 0.16), (0.12, 0.14, 0.12), skin_bruised, par=self.head_pivot)
-        part((0.12, 0.43, -0.06), (0.20, 0.06, 0.20), rot_patch, par=self.head_pivot)
+        # Asymmetric overhanging brow ridge & rotting forehead/cheek blotches (each on distinct X/Z planes)
+        part((0.0, 0.37, 0.225), (0.45, 0.08, 0.07), skin_bruised, par=self.head_pivot)
+        part((-0.23, 0.31, 0.06), (0.05, 0.11, 0.14), rot_patch, par=self.head_pivot)
+        part((0.17, 0.14, 0.222), (0.10, 0.08, 0.04), skin_bruised, par=self.head_pivot)
+        part((0.12, 0.445, -0.06), (0.20, 0.05, 0.20), rot_patch, par=self.head_pivot)
         # Slack crooked lower jaw + ghoulish open mouth + uneven yellowed teeth
-        part((0.02, 0.02, 0.06), (0.34, 0.14, 0.36), skin_bruised, par=self.head_pivot, rot=(0, 0, -5))
-        part((0.01, 0.07, 0.232), (0.26, 0.08, 0.04), socket_dark, par=self.head_pivot)
-        part((-0.07, 0.09, 0.246), (0.045, 0.045, 0.03), tooth, par=self.head_pivot)
-        part((0.02, 0.05, 0.246), (0.045, 0.045, 0.03), tooth, par=self.head_pivot)
-        part((0.09, 0.09, 0.246), (0.045, 0.045, 0.03), tooth, par=self.head_pivot)
+        part((0.02, -0.01, 0.05), (0.34, 0.13, 0.33), skin_bruised, par=self.head_pivot, rot=(0, 0, -5))
+        part((0.01, -0.005, 0.216), (0.25, 0.05, 0.036), socket_dark, par=self.head_pivot)
+        part((-0.07, 0.012, 0.240), (0.042, 0.036, 0.026), tooth, par=self.head_pivot)
+        part((0.02, -0.018, 0.240), (0.042, 0.036, 0.026), tooth, par=self.head_pivot)
+        part((0.09, 0.012, 0.240), (0.042, 0.036, 0.026), tooth, par=self.head_pivot)
         # Sunken hollow eye sockets + nose cavity
-        part((-0.11, 0.24, 0.224), (0.13, 0.12, 0.04), socket_dark, par=self.head_pivot)
-        part((0.11, 0.23, 0.224), (0.13, 0.11, 0.04), socket_dark, par=self.head_pivot)
-        part((0.0, 0.15, 0.23), (0.06, 0.06, 0.04), socket_dark, par=self.head_pivot)
+        part((-0.11, 0.25, 0.226), (0.13, 0.11, 0.04), socket_dark, par=self.head_pivot)
+        part((0.11, 0.245, 0.226), (0.13, 0.10, 0.04), socket_dark, par=self.head_pivot)
+        part((0.0, 0.145, 0.226), (0.06, 0.06, 0.04), socket_dark, par=self.head_pivot)
 
         # Sickly glowing eyes (toxic yellow-green when passive, fiery red-orange when aggressive)
         eye_rgb = (255, 76, 52) if monster.temperament == "aggressive" else (176, 232, 92)
-        self.eye_l = part((-0.11, 0.24, 0.246), (0.055, 0.055, 0.025), eye_rgb, par=self.head_pivot, emissive=True)
-        self.eye_r = part((0.11, 0.23, 0.246), (0.050, 0.050, 0.025), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_l = part((-0.11, 0.25, 0.252), (0.055, 0.055, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.11, 0.245, 0.252), (0.050, 0.050, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
 
         self.shadow = Entity(
             parent=world_root,
@@ -556,14 +556,14 @@ class MageVisual:
 
         # Bony skeletal legs
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.15, 0.56, 0.0))
-        part((0.0, -0.26, 0.0), (0.11, 0.52, 0.11), ivory, par=self.leg_l)
-        part((0.0, -0.26, 0.02), (0.14, 0.10, 0.14), joint, par=self.leg_l)
-        part((0.0, -0.52, 0.06), (0.14, 0.08, 0.22), ivory_shade, par=self.leg_l)
+        part((0.0, -0.25, 0.0), (0.11, 0.50, 0.11), ivory, par=self.leg_l)
+        part((0.0, -0.26, 0.0), (0.14, 0.10, 0.14), joint, par=self.leg_l)
+        part((0.0, -0.52, 0.05), (0.14, 0.08, 0.24), ivory_shade, par=self.leg_l)
 
         self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.56, 0.0))
-        part((0.0, -0.26, 0.0), (0.11, 0.52, 0.11), ivory, par=self.leg_r)
-        part((0.0, -0.26, 0.02), (0.14, 0.10, 0.14), joint, par=self.leg_r)
-        part((0.0, -0.52, 0.06), (0.14, 0.08, 0.22), ivory_shade, par=self.leg_r)
+        part((0.0, -0.25, 0.0), (0.11, 0.50, 0.11), ivory, par=self.leg_r)
+        part((0.0, -0.26, 0.0), (0.14, 0.10, 0.14), joint, par=self.leg_r)
+        part((0.0, -0.52, 0.05), (0.14, 0.08, 0.24), ivory_shade, par=self.leg_r)
 
         # Pelvis, spine, and exposed ribcage (matching Skeleton silhouette)
         part((0.0, 0.60, 0.0), (0.38, 0.14, 0.22), ivory_shade)
@@ -578,7 +578,7 @@ class MageVisual:
         self.cape_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.14, -0.14))
         part((0.0, -0.26, -0.03), (0.58, 0.48, 0.08), purple_main, par=self.cape_pivot)
         part((0.0, -0.66, -0.06), (0.66, 0.40, 0.07), purple_deep, par=self.cape_pivot)
-        part((0.0, -0.88, -0.07), (0.68, 0.07, 0.08), gold, par=self.cape_pivot)
+        part((0.0, -0.88, -0.06), (0.68, 0.07, 0.10), gold, par=self.cape_pivot)
         # Cape side drapes for 3D fullness
         part((-0.30, -0.34, 0.01), (0.08, 0.56, 0.14), purple_deep, par=self.cape_pivot)
         part((0.30, -0.34, 0.01), (0.08, 0.56, 0.14), purple_deep, par=self.cape_pivot)
@@ -606,35 +606,35 @@ class MageVisual:
 
         # Skull + Jeweled Golden Crown!
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
-        part((0.0, 0.22, 0.0), (0.46, 0.40, 0.44), ivory, par=self.head_pivot)
-        part((0.0, 0.03, 0.05), (0.30, 0.14, 0.34), ivory_shade, par=self.head_pivot)
-        part((0.0, 0.05, 0.225), (0.22, 0.04, 0.03), socket_dark, par=self.head_pivot)
-        part((-0.11, 0.24, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
-        part((0.11, 0.24, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
-        part((0.0, 0.14, 0.22), (0.06, 0.07, 0.04), socket_dark, par=self.head_pivot)
+        part((0.0, 0.23, 0.0), (0.46, 0.38, 0.44), ivory, par=self.head_pivot)
+        part((0.0, 0.01, 0.05), (0.30, 0.12, 0.31), ivory_shade, par=self.head_pivot)
+        part((0.0, 0.015, 0.212), (0.22, 0.036, 0.025), socket_dark, par=self.head_pivot)
+        part((-0.11, 0.25, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
+        part((0.11, 0.25, 0.215), (0.12, 0.12, 0.04), socket_dark, par=self.head_pivot)
+        part((0.0, 0.14, 0.215), (0.06, 0.07, 0.04), socket_dark, par=self.head_pivot)
 
         # Jeweled Golden Crown perched cleanly on top of the skull
-        part((0.0, 0.44, 0.0), (0.48, 0.11, 0.46), gold, par=self.head_pivot)
-        # Spiked crown tines around the rim
+        part((0.0, 0.45, 0.0), (0.49, 0.11, 0.47), gold, par=self.head_pivot)
+        # Spiked crown tines around the rim (inset cleanly inside crown outer walls)
         for tx, tz, th in (
-            (0.0, 0.21, 0.18),
-            (-0.20, 0.18, 0.14),
-            (0.20, 0.18, 0.14),
-            (-0.20, -0.18, 0.13),
-            (0.20, -0.18, 0.13),
+            (0.0, 0.185, 0.18),
+            (-0.19, 0.165, 0.14),
+            (0.19, 0.165, 0.14),
+            (-0.19, -0.165, 0.13),
+            (0.19, -0.165, 0.13),
         ):
-            part((tx, 0.49 + th * 0.5, tz), (0.08, th, 0.07), gold, par=self.head_pivot)
+            part((tx, 0.50 + th * 0.5, tz), (0.08, th, 0.07), gold, par=self.head_pivot)
         # Bright emissive jewels set into the crown (center Ruby, flanking Sapphires, side Emeralds)
-        part((0.0, 0.47, 0.242), (0.09, 0.09, 0.05), (255, 56, 86), par=self.head_pivot, emissive=True)
-        part((-0.17, 0.45, 0.238), (0.07, 0.07, 0.045), (66, 182, 255), par=self.head_pivot, emissive=True)
-        part((0.17, 0.45, 0.238), (0.07, 0.07, 0.045), (66, 182, 255), par=self.head_pivot, emissive=True)
-        part((-0.248, 0.45, 0.0), (0.045, 0.07, 0.07), (58, 238, 134), par=self.head_pivot, emissive=True)
-        part((0.248, 0.45, 0.0), (0.045, 0.07, 0.07), (58, 238, 134), par=self.head_pivot, emissive=True)
+        part((0.0, 0.47, 0.250), (0.09, 0.09, 0.04), (255, 56, 86), par=self.head_pivot, emissive=True)
+        part((-0.17, 0.45, 0.246), (0.07, 0.07, 0.04), (66, 182, 255), par=self.head_pivot, emissive=True)
+        part((0.17, 0.45, 0.246), (0.07, 0.07, 0.04), (66, 182, 255), par=self.head_pivot, emissive=True)
+        part((-0.256, 0.45, 0.0), (0.04, 0.07, 0.07), (58, 238, 134), par=self.head_pivot, emissive=True)
+        part((0.256, 0.45, 0.0), (0.04, 0.07, 0.07), (58, 238, 134), par=self.head_pivot, emissive=True)
 
         # Arcane glowing eyes (violet when passive, bright magenta-crimson when aggressive)
         eye_rgb = (255, 68, 192) if monster.temperament == "aggressive" else (172, 132, 255)
-        self.eye_l = part((-0.11, 0.24, 0.238), (0.055, 0.055, 0.025), eye_rgb, par=self.head_pivot, emissive=True)
-        self.eye_r = part((0.11, 0.24, 0.238), (0.055, 0.055, 0.025), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_l = part((-0.11, 0.25, 0.242), (0.055, 0.055, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.11, 0.25, 0.242), (0.055, 0.055, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
 
         self.shadow = Entity(
             parent=world_root,
@@ -858,28 +858,28 @@ class UndeadClericVisual:
         # Armored skeletal legs (bony thighs + steel greaves & sabatons)
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.56, 0.0))
         part((0.0, -0.14, 0.0), (0.12, 0.26, 0.12), ivory, par=self.leg_l)
-        part((0.0, -0.34, 0.01), (0.19, 0.28, 0.19), steel, par=self.leg_l)
-        part((0.0, -0.22, 0.04), (0.18, 0.08, 0.16), steel_dark, par=self.leg_l)
-        part((0.0, -0.51, 0.06), (0.19, 0.10, 0.27), steel_dark, par=self.leg_l)
+        part((0.0, -0.33, 0.01), (0.18, 0.26, 0.18), steel, par=self.leg_l)
+        part((0.0, -0.21, 0.04), (0.20, 0.08, 0.17), steel_dark, par=self.leg_l)
+        part((0.0, -0.51, 0.05), (0.205, 0.10, 0.28), steel_dark, par=self.leg_l)
 
         self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.56, 0.0))
         part((0.0, -0.14, 0.0), (0.12, 0.26, 0.12), ivory, par=self.leg_r)
-        part((0.0, -0.34, 0.01), (0.19, 0.28, 0.19), steel, par=self.leg_r)
-        part((0.0, -0.22, 0.04), (0.18, 0.08, 0.16), steel_dark, par=self.leg_r)
-        part((0.0, -0.51, 0.06), (0.19, 0.10, 0.27), steel_dark, par=self.leg_r)
+        part((0.0, -0.33, 0.01), (0.18, 0.26, 0.18), steel, par=self.leg_r)
+        part((0.0, -0.21, 0.04), (0.20, 0.08, 0.17), steel_dark, par=self.leg_r)
+        part((0.0, -0.51, 0.05), (0.205, 0.10, 0.28), steel_dark, par=self.leg_r)
 
         # Steel cuirass + waist tassets + cobalt clerical tabard with golden cross
         part((0.0, 0.60, 0.0), (0.48, 0.16, 0.28), steel_dark)
         part((0.0, 0.90, 0.0), (0.52, 0.50, 0.30), steel)
-        part((0.0, 1.14, 0.0), (0.58, 0.10, 0.32), steel_bright)
+        part((0.0, 1.14, 0.0), (0.58, 0.10, 0.33), steel_bright)
         # Cobalt clerical tabard front & back + gold cross emblem
-        part((0.0, 0.72, 0.165), (0.28, 0.56, 0.04), tabard_blue)
-        part((0.0, 0.72, -0.165), (0.28, 0.54, 0.04), tabard_blue)
-        part((0.0, 0.88, 0.192), (0.055, 0.24, 0.025), gold_trim)
-        part((0.0, 0.92, 0.192), (0.17, 0.055, 0.025), gold_trim)
+        part((0.0, 0.72, 0.17), (0.28, 0.56, 0.036), tabard_blue)
+        part((0.0, 0.72, -0.17), (0.28, 0.54, 0.036), tabard_blue)
+        part((0.0, 0.88, 0.20), (0.055, 0.24, 0.024), gold_trim)
+        part((0.0, 0.92, 0.204), (0.17, 0.055, 0.024), gold_trim)
         # Gold-buckled belt
-        part((0.0, 0.65, 0.0), (0.52, 0.08, 0.33), steel_dark)
-        part((0.0, 0.65, 0.178), (0.12, 0.10, 0.04), gold_trim)
+        part((0.0, 0.65, 0.0), (0.55, 0.08, 0.34), steel_dark)
+        part((0.0, 0.65, 0.195), (0.12, 0.10, 0.04), gold_trim)
 
         # Armored pauldrons + skeletal arms + steel vambraces + Cleric's flanged mace in right hand
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.38, 1.12, 0.0))
@@ -903,26 +903,26 @@ class UndeadClericVisual:
         part((0.0, 0.74, 0.0), (0.06, 0.16, 0.28), steel, par=self.mace_pivot)
         self.mace_gem = part((0.0, 0.88, 0.0), (0.10, 0.12, 0.10), eye_blue, par=self.mace_pivot, emissive=True)
 
-        # Skull + Armored Cleric Helmet (domed steel crown, cheek guards, brow band, gold crest)
+        # Skull + Armored Cleric Helmet (domed steel crown, cheek guards, brow band, gold crest — zero coplanar Z)
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.24, 0.0))
-        part((0.0, 0.20, 0.0), (0.42, 0.36, 0.40), ivory, par=self.head_pivot)
-        part((0.0, 0.03, 0.05), (0.28, 0.12, 0.30), ivory_shade, par=self.head_pivot)
-        part((-0.10, 0.22, 0.205), (0.11, 0.10, 0.04), socket_dark, par=self.head_pivot)
-        part((0.10, 0.22, 0.205), (0.11, 0.10, 0.04), socket_dark, par=self.head_pivot)
-        self.eye_l = part((-0.10, 0.22, 0.226), (0.05, 0.05, 0.025), eye_blue, par=self.head_pivot, emissive=True)
-        self.eye_r = part((0.10, 0.22, 0.226), (0.05, 0.05, 0.025), eye_blue, par=self.head_pivot, emissive=True)
+        part((0.0, 0.21, 0.0), (0.42, 0.36, 0.40), ivory, par=self.head_pivot)
+        part((0.0, 0.01, 0.04), (0.28, 0.12, 0.29), ivory_shade, par=self.head_pivot)
+        part((-0.10, 0.22, 0.200), (0.11, 0.10, 0.03), socket_dark, par=self.head_pivot)
+        part((0.10, 0.22, 0.200), (0.11, 0.10, 0.03), socket_dark, par=self.head_pivot)
+        self.eye_l = part((-0.10, 0.22, 0.224), (0.05, 0.05, 0.024), eye_blue, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.10, 0.22, 0.224), (0.05, 0.05, 0.024), eye_blue, par=self.head_pivot, emissive=True)
 
         # Cleric Helmet dome, brow band, nasal guard, cheek plates, & tall clerical crest
-        part((0.0, 0.37, -0.01), (0.48, 0.18, 0.48), steel, par=self.head_pivot)
-        part((0.0, 0.48, -0.01), (0.38, 0.12, 0.40), steel_bright, par=self.head_pivot)
-        part((0.0, 0.30, 0.225), (0.50, 0.07, 0.06), gold_trim, par=self.head_pivot)
-        part((0.0, 0.20, 0.235), (0.055, 0.20, 0.04), steel_bright, par=self.head_pivot)
-        part((-0.235, 0.17, 0.03), (0.06, 0.28, 0.34), steel_dark, par=self.head_pivot)
-        part((0.235, 0.17, 0.03), (0.06, 0.28, 0.34), steel_dark, par=self.head_pivot)
-        part((0.0, 0.22, -0.23), (0.46, 0.34, 0.06), steel_dark, par=self.head_pivot)
+        part((0.0, 0.38, -0.01), (0.48, 0.18, 0.48), steel, par=self.head_pivot)
+        part((0.0, 0.49, -0.01), (0.38, 0.12, 0.40), steel_bright, par=self.head_pivot)
+        part((0.0, 0.30, 0.222), (0.51, 0.07, 0.056), gold_trim, par=self.head_pivot)
+        part((0.0, 0.20, 0.248), (0.055, 0.20, 0.036), steel_bright, par=self.head_pivot)
+        part((-0.235, 0.155, 0.01), (0.06, 0.29, 0.34), steel_dark, par=self.head_pivot)
+        part((0.235, 0.155, 0.01), (0.06, 0.29, 0.34), steel_dark, par=self.head_pivot)
+        part((0.0, 0.22, -0.235), (0.45, 0.34, 0.06), steel_dark, par=self.head_pivot)
         # Raised clerical mitre crest fin in gold & cobalt
-        part((0.0, 0.58, 0.0), (0.08, 0.16, 0.34), gold_trim, par=self.head_pivot)
-        part((0.0, 0.56, 0.0), (0.10, 0.10, 0.18), tabard_blue, par=self.head_pivot)
+        part((0.0, 0.59, 0.0), (0.08, 0.16, 0.34), gold_trim, par=self.head_pivot)
+        part((0.0, 0.58, 0.0), (0.105, 0.10, 0.18), tabard_blue, par=self.head_pivot)
 
         self.shadow = Entity(
             parent=world_root,
@@ -1079,46 +1079,46 @@ class MummyVisual:
         skin_rot = (62, 46, 36)
         eye_red = (252, 42, 38)
 
-        # Bandaged legs
+        # Bandaged legs (wraps centered & >=0.015u proud on all 4 sides)
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.66, 0.0))
         part((0.0, -0.32, 0.0), (0.22, 0.66, 0.24), linen_mid, par=self.leg_l)
-        part((0.0, -0.18, 0.0), (0.24, 0.12, 0.26), linen_light, par=self.leg_l, rot=(0, 0, 5))
-        part((0.0, -0.46, 0.0), (0.24, 0.12, 0.26), linen_dark, par=self.leg_l, rot=(0, 0, -4))
+        part((0.0, -0.18, 0.0), (0.25, 0.12, 0.27), linen_light, par=self.leg_l, rot=(0, 0, 5))
+        part((0.0, -0.46, 0.0), (0.25, 0.12, 0.27), linen_dark, par=self.leg_l, rot=(0, 0, -4))
 
         self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.66, 0.0))
         part((0.0, -0.32, 0.0), (0.22, 0.66, 0.24), linen_mid, par=self.leg_r)
-        part((0.0, -0.22, 0.0), (0.24, 0.12, 0.26), linen_dark, par=self.leg_r, rot=(0, 0, -5))
-        part((0.0, -0.50, 0.0), (0.24, 0.12, 0.26), linen_light, par=self.leg_r, rot=(0, 0, 4))
+        part((0.0, -0.22, 0.0), (0.25, 0.12, 0.27), linen_dark, par=self.leg_r, rot=(0, 0, -5))
+        part((0.0, -0.50, 0.0), (0.25, 0.12, 0.27), linen_light, par=self.leg_r, rot=(0, 0, 4))
 
-        # Bandaged torso with criss-crossing aged linen wraps
+        # Bandaged torso with criss-crossing aged linen wraps (centered at z=0 and proud on BOTH front & back!)
         part((0.0, 1.02, 0.0), (0.58, 0.72, 0.34), linen_mid)
-        part((0.0, 1.24, 0.01), (0.61, 0.13, 0.36), linen_light, rot=(0, 0, 4))
-        part((0.0, 1.04, -0.01), (0.61, 0.14, 0.36), linen_dark, rot=(0, 0, -5))
-        part((0.0, 0.84, 0.01), (0.60, 0.13, 0.36), linen_light, rot=(0, 0, 3))
-        part((0.0, 0.69, 0.0), (0.56, 0.11, 0.35), linen_aged)
+        part((0.0, 1.24, 0.0), (0.62, 0.13, 0.38), linen_light, rot=(0, 0, 4))
+        part((0.0, 1.04, 0.0), (0.62, 0.14, 0.38), linen_dark, rot=(0, 0, -5))
+        part((0.0, 0.84, 0.0), (0.61, 0.13, 0.375), linen_light, rot=(0, 0, 3))
+        part((0.0, 0.69, 0.0), (0.605, 0.11, 0.365), linen_aged)
         # Trailing loose bandage strip from the back/shoulder
-        self.trail_strip = part((0.18, 0.88, -0.20), (0.10, 0.56, 0.05), linen_light, rot=(14, 0, -8))
+        self.trail_strip = part((0.18, 0.88, -0.22), (0.10, 0.56, 0.05), linen_light, rot=(14, 0, -8))
 
         # Bandaged head with dark recessed eye slit and glowing red eyes
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.44, 0.03))
         part((0.0, 0.22, 0.0), (0.44, 0.44, 0.44), linen_mid, par=self.head_pivot)
-        part((0.0, 0.38, 0.0), (0.47, 0.12, 0.47), linen_light, par=self.head_pivot, rot=(0, 0, 4))
-        part((0.0, 0.08, 0.0), (0.46, 0.12, 0.46), linen_dark, par=self.head_pivot, rot=(0, 0, -3))
+        part((0.0, 0.38, 0.0), (0.48, 0.12, 0.48), linen_light, par=self.head_pivot, rot=(0, 0, 4))
+        part((0.0, 0.08, 0.0), (0.47, 0.12, 0.47), linen_dark, par=self.head_pivot, rot=(0, 0, -3))
         # Recessed dark gap for the eyes
-        part((0.0, 0.24, 0.21), (0.34, 0.11, 0.05), skin_rot, par=self.head_pivot)
-        part((-0.095, 0.24, 0.24), (0.08, 0.065, 0.04), eye_red, par=self.head_pivot, emissive=True)
-        part((0.095, 0.24, 0.24), (0.08, 0.065, 0.04), eye_red, par=self.head_pivot, emissive=True)
+        part((0.0, 0.24, 0.212), (0.34, 0.11, 0.045), skin_rot, par=self.head_pivot)
+        part((-0.095, 0.24, 0.245), (0.08, 0.065, 0.03), eye_red, par=self.head_pivot, emissive=True)
+        part((0.095, 0.24, 0.245), (0.08, 0.065, 0.03), eye_red, par=self.head_pivot, emissive=True)
 
         # Outstretched shambling bandaged arms
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 1.28, 0.04), rotation=(-68, 0, 6))
         part((0.0, -0.28, 0.0), (0.19, 0.58, 0.20), linen_mid, par=self.arm_l)
-        part((0.0, -0.16, 0.0), (0.21, 0.11, 0.22), linen_light, par=self.arm_l)
-        part((0.0, -0.44, 0.0), (0.20, 0.11, 0.21), linen_dark, par=self.arm_l)
+        part((0.0, -0.16, 0.0), (0.22, 0.11, 0.23), linen_light, par=self.arm_l)
+        part((0.0, -0.44, 0.0), (0.215, 0.11, 0.225), linen_dark, par=self.arm_l)
 
         self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 1.28, 0.04), rotation=(-62, 0, -6))
         part((0.0, -0.28, 0.0), (0.19, 0.58, 0.20), linen_mid, par=self.arm_r)
-        part((0.0, -0.20, 0.0), (0.21, 0.11, 0.22), linen_dark, par=self.arm_r)
-        part((0.0, -0.46, 0.0), (0.20, 0.11, 0.21), linen_light, par=self.arm_r)
+        part((0.0, -0.20, 0.0), (0.22, 0.11, 0.23), linen_dark, par=self.arm_r)
+        part((0.0, -0.46, 0.0), (0.215, 0.11, 0.225), linen_light, par=self.arm_r)
 
         self.shadow = Entity(
             parent=world_root,
@@ -1425,37 +1425,37 @@ class DrownedDeckhandVisual(_CompactHumanoidVisual):
         self._part((0.0, 0.94, -0.12), (0.54, 0.64, 0.12), coat)
         self._part((0.08, 0.88, 0.16), (0.18, 0.18, 0.04), wound)
         self._part((-0.12, 1.00, 0.16), (0.16, 0.16, 0.04), rot_patch)
-        self._part((0.0, 0.68, 0.0), (0.56, 0.13, 0.35), sash_faded)
-        self._part((0.0, 0.68, 0.185), (0.14, 0.11, 0.04), coat_trim)
+        self._part((0.0, 0.67, 0.0), (0.59, 0.13, 0.39), sash_faded)
+        self._part((0.0, 0.67, 0.208), (0.14, 0.11, 0.04), coat_trim)
 
         # Left arm (torn sleeve exposing gray-blue zombie forearm & gnarled hand)
-        self.arm_l.position = (-0.36, 1.18, 0.0)
-        self._part((0.0, -0.14, 0.0), (0.16, 0.28, 0.16), coat, par=self.arm_l)
-        self._part((0.0, -0.34, 0.0), (0.14, 0.20, 0.14), skin, par=self.arm_l)
-        self._part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin_bruised, par=self.arm_l)
+        self.arm_l.position = (-0.375, 1.18, 0.0)
+        self._part((0.0, -0.14, 0.0), (0.165, 0.28, 0.165), coat, par=self.arm_l)
+        self._part((0.0, -0.34, 0.0), (0.145, 0.20, 0.145), skin, par=self.arm_l)
+        self._part((0.0, -0.48, 0.02), (0.125, 0.12, 0.13), skin_bruised, par=self.arm_l)
 
         # Right arm wielding PirateVisual's curved Cutlass (salt-pitted steel + tarnished guard)
-        self.arm_r.position = (0.36, 1.18, 0.0)
-        self._part((0.0, -0.18, 0.0), (0.16, 0.34, 0.16), coat, par=self.arm_r)
-        self._part((0.0, -0.37, 0.0), (0.15, 0.10, 0.15), skin, par=self.arm_r)
-        self._part((0.0, -0.48, 0.02), (0.14, 0.12, 0.14), skin_bruised, par=self.arm_r)
+        self.arm_r.position = (0.375, 1.18, 0.0)
+        self._part((0.0, -0.18, 0.0), (0.165, 0.34, 0.165), coat, par=self.arm_r)
+        self._part((0.0, -0.37, 0.0), (0.145, 0.10, 0.145), skin, par=self.arm_r)
+        self._part((0.0, -0.48, 0.02), (0.125, 0.12, 0.13), skin_bruised, par=self.arm_r)
         self.sword_pivot = Entity(parent=self.arm_r, position=(0.0, -0.48, 0.08), rotation=(60, 0, 0))
         self._part((0.0, 0.04, 0.0), (0.06, 0.22, 0.06), beard, par=self.sword_pivot)
         self._part((0.0, 0.16, 0.03), (0.20, 0.06, 0.12), coat_trim, par=self.sword_pivot)
         self._part((0.0, 0.56, 0.0), (0.06, 0.74, 0.11), blade_rust, par=self.sword_pivot)
-        self._part((0.0, 0.96, 0.04), (0.055, 0.22, 0.09), (168, 174, 176), par=self.sword_pivot, rot=(18, 0, 0))
+        self._part((0.0, 0.96, 0.04), (0.048, 0.22, 0.09), (168, 174, 176), par=self.sword_pivot, rot=(18, 0, 0))
 
         # Head: gray-blue zombie pirate face, sunken dark sockets, pale undead eye, eyepatch, ragged beard & crooked Tricorn Hat
         self.head_pivot.position = (0.0, 1.28, 0.0)
         self._part((0.0, 0.22, 0.0), (0.40, 0.40, 0.38), skin, par=self.head_pivot)
-        self._part((-0.14, 0.18, 0.17), (0.10, 0.10, 0.05), rot_patch, par=self.head_pivot)
-        self._part((0.0, 0.08, 0.04), (0.41, 0.15, 0.36), beard, par=self.head_pivot)
-        self._part((-0.09, 0.24, 0.196), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)     # eyepatch
-        self._part((0.0, 0.27, 0.194), (0.41, 0.03, 0.025), hat_black, par=self.head_pivot, rot=(0, 0, -10))
-        self._part((0.09, 0.24, 0.194), (0.09, 0.08, 0.025), socket_dark, par=self.head_pivot)
-        self._part((0.09, 0.24, 0.205), (0.055, 0.045, 0.02), eye_glow, par=self.head_pivot, emissive=True)
+        self._part((-0.13, 0.17, 0.185), (0.10, 0.09, 0.04), rot_patch, par=self.head_pivot)
+        self._part((0.0, 0.07, 0.04), (0.43, 0.15, 0.37), beard, par=self.head_pivot)
+        self._part((-0.09, 0.24, 0.204), (0.10, 0.09, 0.03), hat_black, par=self.head_pivot)     # eyepatch
+        self._part((0.0, 0.27, 0.196), (0.425, 0.03, 0.02), hat_black, par=self.head_pivot, rot=(0, 0, -10))
+        self._part((0.09, 0.24, 0.196), (0.09, 0.08, 0.025), socket_dark, par=self.head_pivot)
+        self._part((0.09, 0.24, 0.216), (0.055, 0.045, 0.024), eye_glow, par=self.head_pivot, emissive=True)
         # Faded bandana + crooked Tricorn Hat with dangling kelp
-        self._part((0.0, 0.41, 0.0), (0.43, 0.07, 0.41), sash_faded, par=self.head_pivot)
+        self._part((0.0, 0.41, 0.0), (0.44, 0.07, 0.42), sash_faded, par=self.head_pivot)
         self._part((0.0, 0.47, 0.0), (0.64, 0.07, 0.58), hat_black, par=self.head_pivot, rot=(0, 0, 6))
         self._part((0.0, 0.58, -0.02), (0.44, 0.22, 0.40), hat_black, par=self.head_pivot, rot=(0, 0, 6))
         self._part((0.0, 0.54, 0.27), (0.46, 0.14, 0.06), coat_trim, par=self.head_pivot, rot=(-16, 0, 6))
@@ -1509,37 +1509,37 @@ class DreadSkullVisual:
         part((0.0, 0.18, -0.44), (0.86, 0.66, 0.24), bone_mid)       # Occipital backplate
         part((0.0, 0.34, 0.44), (1.08, 0.18, 0.26), bone_lt)         # Heavy overhanging brow ridge
         # Sculpted cheekbones & hollow temple recesses
-        part((0.0, -0.10, 0.28), (1.10, 0.28, 0.56), bone_mid)
+        part((0.0, -0.10, 0.255), (1.08, 0.28, 0.55), bone_mid)
         for side in (-1, 1):
-            part((side * 0.52, 0.14, 0.12), (0.10, 0.42, 0.44), bone_dk)  # Sunken temporal fossae
-            part((side * 0.44, -0.14, 0.46), (0.24, 0.22, 0.22), bone_lt) # Cheekbone flare
+            part((side * 0.525, 0.14, 0.12), (0.10, 0.42, 0.44), bone_dk)  # Sunken temporal fossae
+            part((side * 0.44, -0.14, 0.465), (0.25, 0.22, 0.23), bone_lt) # Cheekbone flare
 
         # Glowing void-violet entropic fracture cracks across the forehead & temples
-        part((0.04, 0.48, 0.52), (0.06, 0.28, 0.04), void_violet, rot=(0, 0, 14), emissive=True)
-        part((-0.14, 0.54, 0.51), (0.045, 0.18, 0.04), void_violet, rot=(0, 0, -24), emissive=True)
-        part((0.48, 0.30, 0.22), (0.05, 0.26, 0.05), void_violet, rot=(18, 0, 0), emissive=True)
+        part((0.04, 0.48, 0.525), (0.06, 0.28, 0.04), void_violet, rot=(0, 0, 14), emissive=True)
+        part((-0.14, 0.54, 0.515), (0.045, 0.18, 0.04), void_violet, rot=(0, 0, -24), emissive=True)
+        part((0.495, 0.30, 0.22), (0.05, 0.26, 0.05), void_violet, rot=(18, 0, 0), emissive=True)
 
         # Deep cavernous eye sockets + pulsing entropic violet eyes
         self._eyes: list[Entity] = []
         for sx in (-0.25, 0.25):
             part((sx, 0.14, 0.50), (0.28, 0.26, 0.10), socket_dk)
-            eye = part((sx, 0.14, 0.54), (0.14, 0.12, 0.06), void_hot, emissive=True)
+            eye = part((sx, 0.14, 0.545), (0.14, 0.12, 0.05), void_hot, emissive=True)
             self._eyes.append(eye)
 
         # Inverted-heart nasal cavity & protruding upper jaw with jagged fangs
-        part((0.0, -0.05, 0.53), (0.14, 0.20, 0.08), socket_dk)
+        part((0.0, -0.05, 0.52), (0.14, 0.20, 0.08), socket_dk)
         part((0.0, -0.26, 0.36), (0.68, 0.24, 0.44), bone_lt)        # Upper maxilla
-        part((0.0, -0.34, 0.26), (0.58, 0.16, 0.40), socket_dk)      # Dark interior maw
+        part((0.0, -0.33, 0.26), (0.58, 0.13, 0.40), socket_dk)      # Dark interior maw
         for tx in (-0.24, -0.12, 0.0, 0.12, 0.24):
             th = 0.13 if abs(tx) > 0.18 else 0.09
-            part((tx, -0.40, 0.55), (0.075, th, 0.075), fang_white)
+            part((tx, -0.40, 0.56), (0.075, th, 0.075), fang_white)
 
         # Hinged lower jawbone (drops open when casting Archmage's Entropic Decay!)
         part((0.0, -0.16, 0.28), (0.66, 0.18, 0.54), bone_mid, par=self.jaw_pivot)
         for side in (-1, 1):
             part((side * 0.30, 0.02, 0.08), (0.12, 0.32, 0.18), bone_dk, par=self.jaw_pivot)
         for tx in (-0.20, -0.07, 0.07, 0.20):
-            part((tx, -0.03, 0.52), (0.07, 0.09, 0.07), fang_white, par=self.jaw_pivot)
+            part((tx, -0.045, 0.54), (0.07, 0.09, 0.07), fang_white, par=self.jaw_pivot)
 
         # Orbiting nebulous void-shadow wisps drifting around the floating skull
         self._wisps: list[tuple[Entity, float, float, float]] = []

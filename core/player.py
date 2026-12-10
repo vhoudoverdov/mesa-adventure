@@ -156,10 +156,10 @@ class ExplorerController:
         # Warm amber adventurer backpack on back (-Z in local facing +Z frame)
         part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), (244, 174, 54))
 
-        # Coral scarf (proud in Z of both torso/plate-armor ±0.20 and head ±0.19)
-        part((0.0, 1.105, 0.0), (0.48, 0.13, 0.42), (246, 86, 86))
+        # Coral scarf (encloses lower head base with >=0.02u X/Z overhang so neck/chin never Z-fight)
+        part((0.0, 1.11, 0.0), (0.48, 0.14, 0.42), (246, 86, 86))
 
-        # Head + western mesa wide-brim explorer hat (cleanly seated above scarf; hat hides when Helm/Hood equipped!)
+        # Head + western mesa wide-brim explorer hat (cleanly seated into scarf; hat hides when Helm/Hood equipped!)
         part((0.0, 1.345, 0.0), (0.38, 0.36, 0.38), (246, 208, 174))
         self._hat_brim = part((0.0, 1.565, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
         self._hat_crown = part((0.0, 1.675, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
@@ -253,9 +253,9 @@ class ExplorerController:
             self._hat_crown.enabled = False
             h_rgb, _, h_acc, h_style = _palette(head_item, "robe")
             if h_style == "plate":
-                overlay((0.0, 1.38, 0.0), (0.44, 0.42, 0.44), h_rgb)
-                overlay((0.0, 1.38, 0.23), (0.34, 0.06, 0.03), (24, 28, 36))
-                overlay((0.0, 1.60, 0.0), (0.10, 0.10, 0.38), h_acc)
+                overlay((0.0, 1.395, 0.0), (0.44, 0.40, 0.45), h_rgb)
+                overlay((0.0, 1.395, 0.235), (0.34, 0.06, 0.03), (24, 28, 36))
+                overlay((0.0, 1.605, 0.0), (0.10, 0.10, 0.38), h_acc)
             elif h_style == "robe":
                 overlay((0.0, 1.48, 0.0), (0.46, 0.16, 0.46), h_rgb)
                 overlay((0.0, 1.36, -0.20), (0.44, 0.34, 0.10), h_rgb)

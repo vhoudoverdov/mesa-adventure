@@ -442,36 +442,36 @@ class RogueMercenaryVisual:
         self._leg_meshes: list[Entity] = []
         for leg in (self.leg_l, self.leg_r):
             self._leg_meshes.append(part((0.0, -0.24, 0.0), (0.19, 0.46, 0.21), leather_dk, par=leg))
-            part((0.0, -0.46, 0.03), (0.21, 0.16, 0.26), leather_br, par=leg)
-            part((0.0, -0.34, 0.0), (0.21, 0.07, 0.23), leather_br, par=leg)
+            part((0.0, -0.46, 0.02), (0.215, 0.16, 0.27), leather_br, par=leg)
+            part((0.0, -0.34, 0.0), (0.22, 0.07, 0.24), leather_br, par=leg)
 
         # Dark leather jerkin, cross-chest strap, utility belt & shoulder capelet
         self._torso_mesh = part((0.0, 0.94, 0.0), (0.56, 0.68, 0.34), leather_blk)
         part((0.0, 1.24, 0.0), (0.60, 0.12, 0.38), scarf_trim)
         self._default_chest_parts: list[Entity] = [
-            part((0.0, 0.68, 0.0), (0.59, 0.12, 0.37), leather_br),
-            part((0.0, 0.68, 0.195), (0.13, 0.11, 0.04), buckle),
-            part((-0.24, 0.68, 0.18), (0.12, 0.13, 0.08), leather_dk),
-            part((0.24, 0.68, 0.18), (0.12, 0.13, 0.08), leather_dk),
-            part((0.0, 0.96, 0.185), (0.10, 0.62, 0.03), leather_br, rot=(0, 0, -28)),
+            part((0.0, 0.68, 0.0), (0.59, 0.12, 0.375), leather_br),
+            part((0.0, 0.68, 0.205), (0.13, 0.10, 0.04), buckle),
+            part((-0.25, 0.68, 0.195), (0.12, 0.14, 0.08), leather_dk),
+            part((0.25, 0.68, 0.195), (0.12, 0.14, 0.08), leather_dk),
+            part((0.0, 0.96, 0.188), (0.10, 0.62, 0.03), leather_br, rot=(0, 0, -28)),
             part((0.0, 0.90, -0.215), (0.48, 0.58, 0.07), leather_dk),
         ]
 
         # Head: Ninja cowl + mouth/nose facemask bandana leaving ONLY the eyes visible!
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.32, 0.0))
-        part((0.0, 0.20, 0.0), (0.42, 0.40, 0.40), leather_blk, par=self.head_pivot)
-        part((0.0, 0.24, 0.206), (0.34, 0.11, 0.022), skin, par=self.head_pivot)
-        part((-0.09, 0.24, 0.222), (0.08, 0.055, 0.018), eye_white, par=self.head_pivot)
-        part((0.09, 0.24, 0.222), (0.08, 0.055, 0.018), eye_white, par=self.head_pivot)
-        part((-0.09, 0.24, 0.234), (0.045, 0.045, 0.014), eye_dark, par=self.head_pivot)
-        part((0.09, 0.24, 0.234), (0.045, 0.045, 0.014), eye_dark, par=self.head_pivot)
-        part((0.0, 0.09, 0.11), (0.44, 0.20, 0.25), bandana, par=self.head_pivot)
-        part((0.0, 0.165, 0.242), (0.40, 0.032, 0.018), scarf_trim, par=self.head_pivot)
+        part((0.0, 0.21, 0.0), (0.42, 0.38, 0.40), leather_blk, par=self.head_pivot)
+        part((0.0, 0.245, 0.204), (0.34, 0.10, 0.024), skin, par=self.head_pivot)
+        part((-0.09, 0.245, 0.222), (0.08, 0.055, 0.018), eye_white, par=self.head_pivot)
+        part((0.09, 0.245, 0.222), (0.08, 0.055, 0.018), eye_white, par=self.head_pivot)
+        part((-0.09, 0.245, 0.238), (0.045, 0.045, 0.014), eye_dark, par=self.head_pivot)
+        part((0.09, 0.245, 0.238), (0.045, 0.045, 0.014), eye_dark, par=self.head_pivot)
+        part((0.0, 0.09, 0.10), (0.445, 0.20, 0.27), bandana, par=self.head_pivot)
+        part((0.0, 0.185, 0.242), (0.47, 0.034, 0.022), scarf_trim, par=self.head_pivot)
         part((-0.07, 0.16, -0.25), (0.07, 0.26, 0.05), scarf_trim, par=self.head_pivot, rot=(18, 0, 12))
         part((0.07, 0.14, -0.25), (0.07, 0.22, 0.05), bandana, par=self.head_pivot, rot=(22, 0, -14))
         self._default_head_parts: list[Entity] = [
-            part((0.0, 0.36, 0.01), (0.45, 0.12, 0.45), leather_dk, par=self.head_pivot),
-            part((0.0, 0.445, -0.02), (0.38, 0.08, 0.38), leather_blk, par=self.head_pivot),
+            part((0.0, 0.365, 0.01), (0.46, 0.12, 0.46), leather_dk, par=self.head_pivot),
+            part((0.0, 0.45, -0.02), (0.38, 0.08, 0.38), leather_blk, par=self.head_pivot),
         ]
 
         # Arms with dark leather bracers & dynamic weapon attachment pivots
