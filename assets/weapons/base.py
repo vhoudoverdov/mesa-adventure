@@ -126,7 +126,7 @@ class MeleeWeapon(Weapon):
 
 
 class RangedWeapon(Weapon):
-    """Physical ranged weapon (bows, crossbows, thrown spears)."""
+    """Physical ranged weapon (bows, crossbows, slingshots) consuming matching inventory ammo."""
 
     @property
     def category(self) -> str:
@@ -137,12 +137,17 @@ class RangedWeapon(Weapon):
         return "physical"
 
     @property
+    def ammo_type(self) -> str:
+        """Required inventory ammunition type (`'bolts'`, `'arrows'`, `'pebbles'`, ...)."""
+        return "arrows"
+
+    @property
     def reach(self) -> float:
-        return 12.0
+        return 13.5
 
     @property
     def projectile_speed(self) -> float:
-        return 14.0
+        return 16.5
 
 
 class MagicWeapon(Weapon):
@@ -441,6 +446,54 @@ class GreatAxe(MeleeWeapon):
         return 4.6
 
 
+class Crossbow(RangedWeapon):
+    """Compact one-handed crossbow firing Bolts (`ammo_type = 'bolts'`) for 4-8 physical damage."""
+
+    @property
+    def id(self) -> str:
+        return "crossbow"
+
+    @property
+    def name(self) -> str:
+        return "Crossbow"
+
+    @property
+    def ammo_type(self) -> str:
+        return "bolts"
+
+    @property
+    def min_damage(self) -> int:
+        return 4
+
+    @property
+    def max_damage(self) -> int:
+        return 8
+
+    @property
+    def reach(self) -> float:
+        return 13.5
+
+    @property
+    def swing_duration(self) -> float:
+        return 0.24
+
+    @property
+    def cooldown(self) -> float:
+        return 0.58
+
+    @property
+    def knockback(self) -> float:
+        return 2.4
+
+    @property
+    def projectile_speed(self) -> float:
+        return 17.0
+
+    @property
+    def two_handed(self) -> bool:
+        return False
+
+
 @dataclass(frozen=True)
 class Shield:
     """Defensive off-hand shield that reduces incoming frontal physical damage."""
@@ -459,6 +512,7 @@ WEAPON_CATALOG: dict[str, Weapon] = {
     "huge_club": HugeClub(),
     "cutlass": Cutlass(),
     "great_axe": GreatAxe(),
+    "crossbow": Crossbow(),
 }
 
 
@@ -702,6 +756,93 @@ _STAFF_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {
     "cantors_apprentice_stave": (2, 5, 2.70, 0.56, 3.0),
 }
 
+# (min_dmg, max_dmg, reach, cooldown, knockback, projectile_speed, two_handed, ammo_type)
+_RANGED_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, float, bool, str]] = {
+    "crossbow": (4, 8, 13.5, 0.58, 2.4, 17.0, False, "bolts"),
+}
+
+
+class InventoryRangedWeapon(RangedWeapon):
+    """Runtime `RangedWeapon` adapter constructed from an equipped ranged `InventoryItem`.
+
+    Supports one-handed or two-handed ranged weapons (`Crossbow`, `Bow`, `Slingshot`, etc.)
+    requiring 1+ matching `ammo_type` rounds (`'bolts'`, `'arrows'`, `'pebbles'`) per shot.
+    Unlike `InventoryStaffWeapon`, ranged weapons never fall back to melee swings when depleted.
+    """
+
+    def __init__(
+        self,
+        item_id: str,
+        name: str,
+        min_dmg: int,
+        max_dmg: int,
+        *,
+        ammo_type: str = "bolts",
+        reach: float = 13.5,
+        cooldown: float = 0.58,
+        knockback: float = 2.4,
+        projectile_speed: float = 17.0,
+        two_handed: bool = False,
+        swing_duration: float = 0.24,
+        source_item=None,
+    ) -> None:
+        self._id = item_id
+        self._name = name
+        self._min_dmg = max(1, int(min_dmg))
+        self._max_dmg = max(self._min_dmg, int(max_dmg))
+        self._ammo_type = (ammo_type or "bolts").strip().lower()
+        self._reach = float(reach)
+        self._cooldown = round(float(cooldown), 3)
+        self._knockback = float(knockback)
+        self._projectile_speed = float(projectile_speed)
+        self._two_handed = bool(two_handed)
+        self._swing_duration = float(swing_duration)
+        self.source_item = source_item
+
+    @property
+    def id(self) -> str:
+        return self._id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def ammo_type(self) -> str:
+        return self._ammo_type
+
+    @property
+    def min_damage(self) -> int:
+        return self._min_dmg
+
+    @property
+    def max_damage(self) -> int:
+        return self._max_dmg
+
+    @property
+    def reach(self) -> float:
+        return self._reach
+
+    @property
+    def swing_duration(self) -> float:
+        return self._swing_duration
+
+    @property
+    def cooldown(self) -> float:
+        return self._cooldown
+
+    @property
+    def knockback(self) -> float:
+        return self._knockback
+
+    @property
+    def projectile_speed(self) -> float:
+        return self._projectile_speed
+
+    @property
+    def two_handed(self) -> bool:
+        return self._two_handed
+
 
 def weapon_from_inventory_item(item) -> Weapon:
     """Resolve an equipped `InventoryItem` into a `Weapon` instance for `CombatController`."""
@@ -761,6 +902,50 @@ def weapon_from_inventory_item(item) -> Weapon:
             two_handed=two_h,
             dual_wield=is_dw,
             swing_duration=0.22 if is_dw else None,
+        )
+    if item_id in _RANGED_COMBAT_SPECS or sub in ("crossbow", "bow", "slingshot", "ranged"):
+        default_ammo = "arrows" if sub == "bow" else ("pebbles" if sub == "slingshot" else "bolts")
+        default_2h = sub == "bow"
+        mn, mx, rch, cd, kb, pspd, two_h, ammo_t = _RANGED_COMBAT_SPECS.get(
+            item_id,
+            (4, 8, 13.5, 0.58, 2.4, 17.0, default_2h, default_ammo),
+        )
+        try:
+            from assets.items import get_item
+            from core.inventory import is_two_handed_item
+
+            cat = get_item(item_id)
+            if cat is not None:
+                mn = int(getattr(cat, "min_damage", mn))
+                mx = int(getattr(cat, "max_damage", mx))
+                rch = float(getattr(cat, "reach", rch))
+                cd = float(getattr(cat, "cooldown", cd))
+                kb = float(getattr(cat, "knockback", kb))
+                pspd = float(getattr(cat, "projectile_speed", pspd))
+                two_h = bool(getattr(cat, "is_two_handed", two_h))
+                ammo_t = str(getattr(cat, "ammo_type", ammo_t) or ammo_t)
+            elif is_two_handed_item(item):
+                two_h = True
+        except Exception:
+            pass
+        if getattr(item, "ammo_type", ""):
+            ammo_t = str(item.ammo_type)
+        r_mn = int(getattr(item, "rolled_min_damage", 0))
+        r_mx = int(getattr(item, "rolled_max_damage", 0))
+        if r_mn > 0 and r_mx >= r_mn:
+            mn, mx = r_mn, r_mx
+        return InventoryRangedWeapon(
+            item_id=item_id,
+            name=str(getattr(item, "name", item_id)),
+            min_dmg=mn,
+            max_dmg=mx,
+            ammo_type=ammo_t,
+            reach=rch,
+            cooldown=cd,
+            knockback=kb,
+            projectile_speed=pspd,
+            two_handed=two_h,
+            source_item=item,
         )
     if item_id in _STAFF_COMBAT_SPECS or sub == "staff":
         mn, mx, rch, cd, kb = _STAFF_COMBAT_SPECS.get(item_id, (2, 5, 2.70, 0.50, 3.0))

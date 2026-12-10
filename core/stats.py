@@ -63,6 +63,14 @@ class CharacterStats:
         return -((-delta) // 4)
 
     @property
+    def ranged_damage_bonus(self) -> int:
+        """+1 physical ranged damage per +3 Dexterity above baseline (or -1 per -4 below)."""
+        delta = self.dexterity - BASE_STAT_VALUE
+        if delta >= 0:
+            return delta // 3
+        return -((-delta) // 4)
+
+    @property
     def knockback_multiplier(self) -> float:
         delta = self.strength - BASE_STAT_VALUE
         return max(0.75, min(1.45, 1.0 + delta * 0.03))

@@ -1069,6 +1069,148 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertFalse(bear.is_dissipating)
         self.assertTrue(bear.removed)
 
+    def test_player_and_mercenary_crossbow_ammo_consumption_and_no_melee_fallback(self):
+        """Verify player & mercenary Crossbow firing consumes Bolts from the wielder's own inventory and does nothing when out of ammo."""
+        import random as _rnd
+
+        from assets.combat import CombatController
+        from assets.items import make_inventory_item
+        from assets.monsters import BarbarianMercenary, Orc, RogueMercenary
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import Inventory, InventoryItem, split_stack_to_slot
+        from ui.mercenary_ui import transfer_item_between_inventories
+
+        # 1. Player equipped with Crossbow + 0 Bolts (and mismatched Arrows in bag): cannot fire and does NOT fall back to melee!
+        p_inv = Inventory()
+        s_xbow = p_inv.add_item(make_inventory_item("crossbow"))
+        p_inv.equip_slot(s_xbow)
+        p_inv.add_item(
+            InventoryItem(
+                item_id="test_arrows",
+                name="Arrows",
+                category="ammo",
+                subtype="arrows",
+                ammo_type="arrows",
+                quantity=25,
+                stackable=True,
+            )
+        )
+
+        cc = CombatController(weapon=weapon_from_inventory_item(p_inv.get_equipped("weapon")), inventory=p_inv)
+        target = Orc("test_orc_1", 0.0, 1.2, y=0.0, temperament="passive", seed=7)  # point-blank melee distance!
+        start_hp = target.hp
+
+        evs_empty = cc.try_attack(0.0, 0.0, 0.0, 0.0, [target], rng=_rnd.Random(42), inventory=p_inv)
+        self.assertEqual(len(cc.projectiles), 0)
+        self.assertEqual(cc.swing_timer, 0.0)
+        self.assertEqual(cc.cooldown_timer, 0.0)
+        self.assertEqual(target.hp, start_hp)
+        self.assertTrue(any(ev.kind == "alert" and "Out of Bolts" in ev.message for ev in evs_empty))
+        self.assertEqual(p_inv.count_ammo("arrows"), 25)
+
+        # 2. Give player 2 Bolts -> fires twice, decrements 2 -> 1 -> 0 (removing slot), hits target at range, then stops on shot 3!
+        p_inv.add_item(make_inventory_item("bolts", quantity=2))
+        ranged_orc = Orc("test_orc_ranged", 0.0, 8.0, y=0.0, temperament="passive", seed=8)
+        ranged_orc.hp = 30
+        evs_shot1 = cc.try_attack(0.0, 0.0, 0.0, 0.0, [ranged_orc], rng=_rnd.Random(10), inventory=p_inv)
+        self.assertEqual(p_inv.count_ammo("bolts"), 1)
+        self.assertEqual(len(cc.projectiles), 1)
+        self.assertTrue(any(ev.kind == "ranged_shot" for ev in evs_shot1))
+
+        # Advance projectile flight until it strikes ranged_orc
+        hit_evs = []
+        for _ in range(25):
+            hit_evs.extend(cc.update(0.04, 0.0, 0.0, 0.0, [ranged_orc], self.world))
+        self.assertLess(ranged_orc.hp, 30)
+        self.assertTrue(any(ev.kind == "hit" and ev.damage_type == "physical" for ev in hit_evs))
+
+        # Fire 2nd (last) bolt -> bolts reach 0 and stack slot is cleared
+        cc.cooldown_timer = 0.0
+        cc.try_attack(0.0, 0.0, 0.0, 0.0, [ranged_orc], rng=_rnd.Random(11), inventory=p_inv)
+        self.assertEqual(p_inv.count_ammo("bolts"), 0)
+        self.assertFalse(p_inv.has_item("bolts"))
+
+        # 3rd attempt with 0 bolts -> nothing happens, no projectile, no melee fallback
+        cc.projectiles.clear()
+        cc.cooldown_timer = 0.0
+        hp_after_two = ranged_orc.hp
+        ranged_orc.x, ranged_orc.z = 0.0, 1.1
+        evs_shot3 = cc.try_attack(0.0, 0.0, 0.0, 0.0, [ranged_orc], rng=_rnd.Random(12), inventory=p_inv)
+        self.assertEqual(len(cc.projectiles), 0)
+        self.assertEqual(ranged_orc.hp, hp_after_two)
+        self.assertTrue(any("Out of Bolts" in ev.message for ev in evs_shot3))
+
+        # 3. Mercenary equipped with Crossbow: player having Bolts is NOT enough — Bolts must be in the merc's own inventory!
+        p_inv.add_item(make_inventory_item("bolts", quantity=50))
+        for merc in (
+            BarbarianMercenary("merc_b_xbow", 0.0, 0.5, y=0.0, seed=3),
+            RogueMercenary("merc_r_xbow", 0.0, 0.5, y=0.0, seed=4),
+        ):
+            p_bolts_before = p_inv.count_ammo("bolts")
+            m_xbow_slot = merc.inventory.add_item(make_inventory_item("crossbow"))
+            ok_meq, _ = merc.inventory.equip_slot(m_xbow_slot)
+            self.assertTrue(ok_meq)
+            merc.sync_gear_stats()
+            self.assertTrue(merc.has_ranged_weapon_equipped)
+            self.assertFalse(merc.has_ammo_for_equipped_weapon)
+            self.assertAlmostEqual(merc.attack_range, 13.5, places=2)
+
+            enemy = Orc(f"enemy_for_{merc.id}", 0.0, 2.0, y=0.0, temperament="aggressive", seed=9)
+            enemy.hp = 40
+            enemy.attack_cooldown_timer = 99.0  # isolate merc outgoing attacks
+            mc = CombatController(inventory=p_inv)
+            all_evs = []
+            for _ in range(15):
+                enemy.attack_cooldown_timer = 99.0
+                all_evs.extend(mc.update(0.05, 0.0, 0.0, 0.0, [merc, enemy], self.world))
+            # Mercenary had 0 bolts in merc.inventory -> 0 shots, 0 melee fallback, 0 whirlwind cleave, player's bolts untouched!
+            self.assertEqual(enemy.hp, 40)
+            self.assertEqual(len(mc.projectiles), 0)
+            self.assertEqual(p_inv.count_ammo("bolts"), p_bolts_before)
+            self.assertTrue(any("out of Bolts" in ev.message for ev in all_evs))
+
+            # Now split 2 Bolts from player's inventory into merc.inventory!
+            p_bolt_slot = next(
+                i for i in range(p_inv.capacity) if (it := p_inv.get_slot(i)) is not None and it.item_id == "bolts"
+            )
+            empty_merc_slot = next(i for i in range(merc.inventory.capacity) if merc.inventory.get_slot(i) is None)
+            ok_sp, _ = split_stack_to_slot(p_inv, p_bolt_slot, merc.inventory, empty_merc_slot, 2)
+            self.assertTrue(ok_sp)
+            self.assertTrue(merc.has_ammo_for_equipped_weapon)
+            self.assertEqual(merc.inventory.count_ammo("bolts"), 2)
+
+            # Position enemy at ranged distance (7.5u) -> merc fires bolts, expending all 2 from merc.inventory, then stops!
+            enemy.x, enemy.z = 0.0, 7.5
+            merc.x, merc.z = 0.0, 0.5
+            merc.attack_cooldown_timer = 0.0
+            shot_evs = []
+            for _ in range(45):
+                enemy.attack_cooldown_timer = 99.0
+                shot_evs.extend(mc.update(0.05, 0.0, 0.0, 0.0, [merc, enemy], self.world))
+            self.assertEqual(merc.inventory.count_ammo("bolts"), 0)
+            self.assertLess(enemy.hp, 40)
+            self.assertTrue(any(ev.kind == "ranged_shot" and merc.name in ev.message for ev in shot_evs))
+
+            # Once merc.inventory bolts hit 0, even at close range merc deals zero further damage
+            hp_post_bolts = enemy.hp
+            enemy.x, enemy.z = merc.x, merc.z + 1.2
+            mc.projectiles.clear()
+            for _ in range(15):
+                enemy.attack_cooldown_timer = 99.0
+                mc.update(0.05, 0.0, 0.0, 0.0, [merc, enemy], self.world)
+            self.assertEqual(enemy.hp, hp_post_bolts)
+
+        # Also verify whole-stack right-click transfer of Bolts into a merc's inventory works cleanly
+        merc_transfer = RogueMercenary("merc_transfer", 0.0, 0.0, seed=5)
+        p_bolt_slot = next(
+            i for i in range(p_inv.capacity) if (it := p_inv.get_slot(i)) is not None and it.item_id == "bolts"
+        )
+        rem_before = p_inv.count_ammo("bolts")
+        ok_tr, _ = transfer_item_between_inventories(p_inv, merc_transfer.inventory, p_bolt_slot)
+        self.assertTrue(ok_tr)
+        self.assertEqual(merc_transfer.inventory.count_ammo("bolts"), rem_before)
+        self.assertEqual(p_inv.count_ammo("bolts"), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

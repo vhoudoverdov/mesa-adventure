@@ -388,6 +388,7 @@ class Mercenary(Humanoid, ABC):
         self._last_zone_speech_at: float = -99.0
         self._speech_rng: random.Random = random.Random()
         self._recent_speech: list[str] = []
+        self._out_of_ammo_warned: bool = False
         self.sync_gear_stats(preserve_hp_ratio=False)
 
     def maybe_speak(
@@ -511,6 +512,33 @@ class Mercenary(Humanoid, ABC):
     def max_hp(self) -> int:
         bonus = max(0, self._gear_stats.max_hp - 20)
         return max(10, self.base_max_hp + bonus)
+
+    def get_equipped_weapon(self):
+        """Return the runtime `Weapon` adapter for this mercenary's equipped weapon slot, or `None` if unarmed."""
+        eq_w = self.inventory.get_equipped("weapon")
+        if eq_w is None:
+            return None
+        from assets.weapons import weapon_from_inventory_item
+
+        return weapon_from_inventory_item(eq_w)
+
+    def get_equipped_ranged_weapon(self):
+        """Return the equipped `RangedWeapon` if this mercenary is wielding a ranged weapon, else `None`."""
+        from assets.weapons import RangedWeapon
+
+        wpn = self.get_equipped_weapon()
+        return wpn if isinstance(wpn, RangedWeapon) else None
+
+    @property
+    def has_ranged_weapon_equipped(self) -> bool:
+        return self.get_equipped_ranged_weapon() is not None
+
+    @property
+    def has_ammo_for_equipped_weapon(self) -> bool:
+        r_wpn = self.get_equipped_ranged_weapon()
+        if r_wpn is None:
+            return True
+        return self.inventory.has_ammo(r_wpn.ammo_type, 1)
 
     @property
     def attack_damage(self) -> int:
@@ -647,10 +675,16 @@ class BarbarianMercenary(Mercenary):
 
     @property
     def attack_range(self) -> float:
+        r_wpn = self.get_equipped_ranged_weapon()
+        if r_wpn is not None:
+            return float(r_wpn.reach)
         return 2.15
 
     @property
     def attack_cooldown(self) -> float:
+        r_wpn = self.get_equipped_ranged_weapon()
+        if r_wpn is not None:
+            return max(0.42, float(r_wpn.cooldown) * self._gear_stats.attack_cooldown_multiplier)
         return max(0.55, 1.15 * self._gear_stats.attack_cooldown_multiplier)
 
     @property
@@ -664,7 +698,7 @@ class BarbarianMercenary(Mercenary):
             self.whirlwind_spin_deg = (self.whirlwind_spin_deg + dt * 960.0) % 360.0
         if self.whirlwind_cooldown_timer > 0.0:
             self.whirlwind_cooldown_timer = max(0.0, self.whirlwind_cooldown_timer - dt)
-        if not self.alive or self.whirlwind_cooldown_timer > 0.0:
+        if not self.alive or self.whirlwind_cooldown_timer > 0.0 or self.has_ranged_weapon_equipped:
             return []
         in_arc = [
             e
@@ -747,10 +781,16 @@ class RogueMercenary(Mercenary):
 
     @property
     def attack_range(self) -> float:
+        r_wpn = self.get_equipped_ranged_weapon()
+        if r_wpn is not None:
+            return float(r_wpn.reach)
         return 1.90
 
     @property
     def attack_cooldown(self) -> float:
+        r_wpn = self.get_equipped_ranged_weapon()
+        if r_wpn is not None:
+            return max(0.42, float(r_wpn.cooldown) * self._gear_stats.attack_cooldown_multiplier)
         return max(0.45, 0.85 * self._gear_stats.attack_cooldown_multiplier)
 
     @property

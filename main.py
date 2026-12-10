@@ -237,7 +237,7 @@ class MesaUrsinaApp:
         self.fishing_vis = FishingVisuals()
         self.mining = MiningSession()
         self.mining_vis = MiningVisuals()
-        self.combat = CombatController()
+        self.combat = CombatController(inventory=self.profile.inventory)
         self.combat_vis = CombatVisualManager()
         self._sync_equipped_gear()
         # Restore persisted NPC purses (e.g., Master Garrick's 100 silver starting purse)
@@ -2231,6 +2231,7 @@ class MesaUrsinaApp:
             tomb_dungeon=(self.tomb_dungeon if self.current_zone == "tomb" else None),
             current_room_id=(self.tomb_scene.current_room_id if self.current_zone == "tomb" else None),
             world=self.active_world,
+            inventory=self.profile.inventory,
         )
         if self.combat.last_unwind_result is not None:
             uw_res = self.combat.last_unwind_result
@@ -2238,13 +2239,15 @@ class MesaUrsinaApp:
             self._apply_unwind_result(uw_res)
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind in ("cast", "nova", "unwind", "debuff", "summon") and ev.message:
-                self.mmo.push_combat(ev.message, rgb=(138, 224, 255))
+            if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "debuff", "summon") and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(226, 214, 178) if ev.kind == "ranged_shot" else (138, 224, 255))
                 if ev.kind in ("unwind", "summon"):
                     self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 if self.inventory_ui.is_open:
                     self.inventory_ui.refresh()
+                if ev.kind == "ranged_shot":
+                    self.persist()
             elif ev.kind == "hit" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 214, 134))
                 from assets.monsters.mercenary import is_fiend_or_alien_monster
@@ -3479,6 +3482,10 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 232, 84))
                 elif ev.kind == "nova":
                     self.mmo.push_combat(ev.message, rgb=(222, 134, 255))
+                elif ev.kind == "ranged_shot" and ev.message:
+                    self.mmo.push_combat(ev.message, rgb=(226, 214, 178))
+                    if self.mercenary_inv_ui.visible:
+                        self.mercenary_inv_ui.refresh()
                 elif ev.kind == "flee":
                     self.mmo.push_combat(ev.message, rgb=(246, 214, 134))
                     if "kneels and begs for mercy" in ev.message:

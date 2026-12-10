@@ -168,6 +168,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             "zweihander",
             "tundra_gothic_axe",
             "twin_daggers",
+            "crossbow",
+            "bolts",
             "singing_steel_blade",
             "rune_etched_longsword",
             "starforged_claymore",
@@ -392,7 +394,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 160)
+        self.assertEqual(len(wiki_data["items"]), 162)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -428,7 +430,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         armor_stock = get_merchant_stock("faire_armor")
         self.assertEqual(len(armor_stock), 105)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 13)
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 15)
 
         # Pagination slices 105 items into 5 pages: 25, 25, 25, 25, 5 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
@@ -1251,6 +1253,148 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         ok_exact, _ = purchase_merchant_item(potion, full_inv, rich_purse, quantity=3)
         self.assertTrue(ok_exact)
         self.assertEqual(full_inv.get_slot(full_inv.capacity - 1).quantity, MAX_STACK_SIZE)
+
+    def test_ranged_weapon_schema_and_faire_bolt_bundles(self):
+        """Verify 1H/2H RangedWeaponItem & AmmoItem schema, Crossbow + Bolts items, and Faire 50-bolt bundle purchases."""
+        from assets.items import (
+            AmmoItem,
+            BowItem,
+            CrossbowBoltsItem,
+            CrossbowItem,
+            ExplorerCrossbowItem,
+            ITEM_CATALOG,
+            ItemRarity,
+            RangedWeaponItem,
+            SlingshotItem,
+            make_inventory_item,
+        )
+        from assets.weapons import Crossbow, InventoryRangedWeapon, RangedWeapon, WEAPON_CATALOG, weapon_from_inventory_item
+        from core.currency import Currency
+        from core.inventory import MAX_STACK_SIZE, Inventory, InventoryItem
+        from ui.merchant_shop_ui import (
+            get_merchant_stock,
+            is_bulk_purchasable_item,
+            purchase_merchant_item,
+            sell_item_to_merchant,
+            vendor_bundle_size,
+            vendor_offer_price_copper,
+        )
+
+        # 1. Extensible RangedWeaponItem & AmmoItem hierarchy
+        self.assertTrue(issubclass(CrossbowItem, RangedWeaponItem))
+        self.assertTrue(issubclass(BowItem, RangedWeaponItem))
+        self.assertTrue(issubclass(SlingshotItem, RangedWeaponItem))
+
+        xbow_cat = ITEM_CATALOG["crossbow"]
+        bolts_cat = ITEM_CATALOG["bolts"]
+        self.assertIsInstance(xbow_cat, ExplorerCrossbowItem)
+        self.assertIsInstance(xbow_cat, CrossbowItem)
+        self.assertEqual(xbow_cat.handedness, "one_handed")
+        self.assertFalse(xbow_cat.is_two_handed)
+        self.assertEqual(xbow_cat.ammo_type, "bolts")
+        self.assertEqual(xbow_cat.rarity, ItemRarity.COMMON)
+
+        self.assertIsInstance(bolts_cat, CrossbowBoltsItem)
+        self.assertIsInstance(bolts_cat, AmmoItem)
+        self.assertTrue(bolts_cat.stackable)
+        self.assertEqual(bolts_cat.ammo_type, "bolts")
+        self.assertEqual(bolts_cat.vendor_bundle_size, 50)
+        self.assertEqual(bolts_cat.value_copper, 1)
+
+        # 2. Combat weapon mapping & 1H vs 2H shield coexistence
+        self.assertIn("crossbow", WEAPON_CATALOG)
+        self.assertIsInstance(WEAPON_CATALOG["crossbow"], Crossbow)
+        xbow_inv = make_inventory_item("crossbow")
+        wpn = weapon_from_inventory_item(xbow_inv)
+        self.assertIsInstance(wpn, InventoryRangedWeapon)
+        self.assertIsInstance(wpn, RangedWeapon)
+        self.assertEqual(wpn.category, "ranged")
+        self.assertEqual(wpn.ammo_type, "bolts")
+        self.assertFalse(wpn.two_handed)
+
+        # 1H Crossbow coexists with an offhand shield, whereas a 2H Bow unequips the shield
+        eq_inv = Inventory()
+        s_xbow = eq_inv.add_item(make_inventory_item("crossbow"))
+        s_shld = eq_inv.add_item(InventoryItem(item_id="oak_shield", name="Oak Shield", category="shield", subtype="shield"))
+        eq_inv.equip_slot(s_xbow)
+        eq_inv.equip_slot(s_shld)
+        self.assertTrue(eq_inv.get_slot(s_xbow).equipped)
+        self.assertTrue(eq_inv.get_slot(s_shld).equipped)
+
+        two_h_bow = InventoryItem(
+            item_id="test_longbow",
+            name="Test Longbow",
+            category="weapon",
+            subtype="bow",
+            stats={"Hands": "Two-Handed (No Shield)"},
+        )
+        s_bow = eq_inv.add_item(two_h_bow)
+        eq_inv.equip_slot(s_bow)
+        self.assertTrue(eq_inv.get_slot(s_bow).equipped)
+        self.assertFalse(eq_inv.get_slot(s_shld).equipped)
+        bow_wpn = weapon_from_inventory_item(two_h_bow)
+        self.assertIsInstance(bow_wpn, InventoryRangedWeapon)
+        self.assertTrue(bow_wpn.two_handed)
+        self.assertEqual(bow_wpn.ammo_type, "arrows")
+
+        # Bolts cannot be equipped directly
+        s_bolts = eq_inv.add_item(make_inventory_item("bolts", quantity=50))
+        ok_eq_b, _ = eq_inv.equip_slot(s_bolts)
+        self.assertFalse(ok_eq_b)
+
+        # 3. Faire Weapons Merchant sells Crossbow and Bolts in fixed bundles of 50
+        w_stock = get_merchant_stock("faire_weapons")
+        xbow_offer = next(it for it in w_stock if it.item_id == "crossbow")
+        bolts_offer = next(it for it in w_stock if it.item_id == "bolts")
+        self.assertEqual(vendor_bundle_size(xbow_offer), 1)
+        self.assertEqual(vendor_bundle_size(bolts_offer), 50)
+        self.assertEqual(bolts_offer.quantity, 50)
+        self.assertFalse(is_bulk_purchasable_item(bolts_offer))
+        bundle_cost = vendor_offer_price_copper(bolts_offer)
+        self.assertEqual(bundle_cost, 50)
+
+        buyer_inv = Inventory()
+        buyer_cur = Currency(total_copper=130)
+        garrick_purse = Currency(total_copper=500)
+
+        # Buy 1 bundle -> adds 50 bolts for 50c
+        ok1, msg1 = purchase_merchant_item(bolts_offer, buyer_inv, buyer_cur, merchant_purse=garrick_purse)
+        self.assertTrue(ok1, msg1)
+        self.assertEqual(buyer_inv.count_ammo("bolts"), 50)
+        self.assertEqual(buyer_cur.total_copper, 80)
+        self.assertEqual(garrick_purse.total_copper, 550)
+
+        # Buy a 2nd bundle -> 100 total bolts split cleanly across 99 + 1 slots
+        ok2, _ = purchase_merchant_item(bolts_offer, buyer_inv, buyer_cur, merchant_purse=garrick_purse)
+        self.assertTrue(ok2)
+        self.assertEqual(buyer_inv.count_ammo("bolts"), 100)
+        self.assertEqual(buyer_cur.total_copper, 30)
+        bolt_qtys = sorted(
+            it.quantity for i in range(buyer_inv.capacity) if (it := buyer_inv.get_slot(i)) is not None and it.item_id == "bolts"
+        )
+        self.assertEqual(bolt_qtys, [1, MAX_STACK_SIZE])
+
+        # 3rd bundle fails cleanly on insufficient coin (30c < 50c)
+        ok3, _ = purchase_merchant_item(bolts_offer, buyer_inv, buyer_cur, merchant_purse=garrick_purse)
+        self.assertFalse(ok3)
+        self.assertEqual(buyer_inv.count_ammo("bolts"), 100)
+
+        # Selling 1 bolt back pays 1c (unit value) and decrements stack by 1 (no bundle-price exploit!)
+        ok_sell, _, _ = sell_item_to_merchant(0, buyer_inv, buyer_cur, garrick_purse, merchant_name="Garrick")
+        self.assertTrue(ok_sell)
+        self.assertEqual(buyer_inv.count_ammo("bolts"), 99)
+        self.assertEqual(buyer_cur.total_copper, 31)
+
+        # Capacity check rejects a 50-bolt bundle if a nearly full bag only has 39 space left
+        tight_inv = Inventory()
+        for idx in range(tight_inv.capacity - 1):
+            tight_inv.active_bag.set(idx, make_inventory_item("short_sword"))
+        tight_inv.active_bag.set(tight_inv.capacity - 1, make_inventory_item("bolts", quantity=60))
+        rich = Currency(total_copper=500)
+        ok_tight, _ = purchase_merchant_item(bolts_offer, tight_inv, rich)
+        self.assertFalse(ok_tight)
+        self.assertEqual(tight_inv.count_ammo("bolts"), 60)
+        self.assertEqual(rich.total_copper, 500)
 
 
 if __name__ == "__main__":

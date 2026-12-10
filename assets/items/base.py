@@ -262,6 +262,124 @@ class MaceItem(WeaponItem, ABC):
     subtype: str = "mace"
 
 
+class RangedWeaponItem(WeaponItem, ABC):
+    """Item > Weapon > Ranged — one- or two-handed physical ranged weapons consuming matching inventory ammo.
+
+    Unlike magic staves (which cast `SPELL_CATALOG` spells from regenerating item charges and fall
+    back to physical melee swings when spent), ranged weapons require 1+ matching `AmmoItem`
+    (`ammo_type`: `'bolts'`, `'arrows'`, `'pebbles'`, etc.) in the wielder's inventory per shot
+    and do nothing when out of ammo.
+    """
+
+    subtype: str = "ranged"
+
+    @property
+    @abstractmethod
+    def ammo_type(self) -> str:
+        """Required ammo family key (`'bolts'`, `'arrows'`, `'pebbles'`, ...)."""
+        ...
+
+    @property
+    def min_damage(self) -> int:
+        return 4
+
+    @property
+    def max_damage(self) -> int:
+        return 8
+
+    @property
+    def reach(self) -> float:
+        return 13.5
+
+    @property
+    def cooldown(self) -> float:
+        return 0.58
+
+    @property
+    def knockback(self) -> float:
+        return 2.4
+
+    @property
+    def projectile_speed(self) -> float:
+        return 17.0
+
+
+class CrossbowItem(RangedWeaponItem, ABC):
+    """Item > Weapon > Crossbow — one- or two-handed crossbow firing `'bolts'`."""
+
+    subtype: str = "crossbow"
+
+    @property
+    def ammo_type(self) -> str:
+        return "bolts"
+
+
+class BowItem(RangedWeaponItem, ABC):
+    """Item > Weapon > Bow — ranged bow firing `'arrows'` (defaults to two-handed)."""
+
+    subtype: str = "bow"
+
+    @property
+    def handedness(self) -> str:
+        return "two_handed"
+
+    @property
+    def ammo_type(self) -> str:
+        return "arrows"
+
+
+class SlingshotItem(RangedWeaponItem, ABC):
+    """Item > Weapon > Slingshot — light ranged sling/slingshot firing `'pebbles'`."""
+
+    subtype: str = "slingshot"
+
+    @property
+    def ammo_type(self) -> str:
+        return "pebbles"
+
+
+class AmmoItem(Item, ABC):
+    """Item > Ammo — stackable expendable ammunition (`bolts`, `arrows`, `pebbles`, etc.).
+
+    Carried in the player's or mercenary's inventory (never equipped directly) and consumed
+    1 per shot when firing a matching `RangedWeaponItem`. Designed with `bonus_damage` and
+    `damage_type` hooks so enchanted or elemental ammunition can extend physical ammo later.
+    """
+
+    category: str = "ammo"
+    subtype: str = "ammo"
+
+    @property
+    def stackable(self) -> bool:
+        return True
+
+    @property
+    @abstractmethod
+    def ammo_type(self) -> str:
+        """Logical ammo family (`'bolts'`, `'arrows'`, `'pebbles'`, ...) matched by `RangedWeaponItem`."""
+        ...
+
+    @property
+    def bonus_damage(self) -> int:
+        """Flat bonus damage added to each shot (0 for standard physical ammunition)."""
+        return 0
+
+    @property
+    def damage_type(self) -> str:
+        """Damage type imparted by this ammunition (`'physical'` by default; extensible to magic/elemental)."""
+        return "physical"
+
+    @property
+    def vendor_bundle_size(self) -> int:
+        """Number of rounds sold per merchant bundle purchase (50 by default)."""
+        return 50
+
+    def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
+        inv_item = super().to_inventory_item(quantity=quantity, rng=rng)
+        inv_item.ammo_type = self.ammo_type
+        return inv_item
+
+
 class ArmorItem(Item, ABC):
     """Item > Armor — protective wearable gear (Caster, Leather, and Fighter head/chest/leg pieces)."""
 
