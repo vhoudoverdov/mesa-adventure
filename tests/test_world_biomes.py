@@ -610,6 +610,96 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertIn("variant=h_idx", src)
         self.assertIn("tele_piv", src)
 
+    def test_crownwatch_and_faire_pitched_roof_orientations(self) -> None:
+        import ast
+        import json
+        import math
+        from pathlib import Path
+
+        def _slab_edge_heights(cy: float, cz: float, sz: float, rot_x_deg: float, ridge_z: float) -> tuple[float, float]:
+            """Return (y_inner_ridge, y_outer_eave) under Ursina/Three.js X-pitch (dy = -z_local * sin(rot_x))."""
+            rad = math.radians(rot_x_deg)
+            pts = [
+                (cy - z_loc * math.sin(rad), cz + z_loc * math.cos(rad))
+                for z_loc in (-0.5 * sz, 0.5 * sz)
+            ]
+            pts.sort(key=lambda yz: abs(yz[1] - ridge_z))
+            return pts[0][0], pts[1][0]
+
+        root = Path(__file__).resolve().parent.parent
+        src = (root / "world" / "overworld_scene.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        fns = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+
+        # 1. _add_medieval_townhouse (all 5 Crownwatch houses + Crownwatch Library):
+        #    verify both -Z and +Z roof halves slope UP toward z=0, and gable tiers stay below the roof top surface.
+        th_src = ast.get_source_segment(src, fns["_add_medieval_townhouse"]) or ""
+        self.assertIn("rot_x=-38", th_src)
+        self.assertIn("rot_x=38", th_src)
+        # Ensure -Z slab (-d2 * 0.26) uses negative rot_x and +Z slab (d2 * 0.26) uses positive rot_x
+        th_pitched: list[tuple[int, float]] = []
+        for call in ast.walk(fns["_add_medieval_townhouse"]):
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and call.func.attr == "_box"
+                and len(call.args) >= 2
+                and isinstance(call.args[0], ast.Tuple)
+            ):
+                kw = {k.arg: k.value for k in call.keywords if k.arg}
+                if "rot_x" in kw:
+                    rx_val = float(ast.literal_eval(kw["rot_x"]))
+                    if abs(abs(rx_val) - 38.0) < 1e-6:
+                        z_expr = ast.unparse(call.args[0].elts[2])
+                        z_sign = -1 if z_expr.lstrip().startswith("-") else 1
+                        th_pitched.append((z_sign, rx_val))
+        self.assertEqual(th_pitched, [(-1, -38.0), (1, 38.0)])
+
+        for width, depth in ((5.2, 4.4), (5.6, 4.6), (6.8, 5.2)):
+            d2 = depth + 0.44
+            tan38 = math.tan(math.radians(38.0))
+            roof_cy = 5.02 + 0.24 * d2 * tan38
+            for z_sign, rx_val in th_pitched:
+                y_in, y_out = _slab_edge_heights(roof_cy, z_sign * d2 * 0.26, d2 * 0.72, rx_val, ridge_z=0.0)
+                self.assertGreater(y_in, y_out + 1.5)
+            # Every stepped gable infill outer top corner must remain strictly below the roof top surface
+            sin38, cos38 = math.sin(math.radians(38.0)), math.cos(math.radians(38.0))
+            for frac, top_coeff in ((0.36, 0.14), (0.23, 0.27), (0.11, 0.39)):
+                gable_top = 5.02 + top_coeff * d2 * tan38
+                roof_top_at_corner = roof_cy + (0.14 - (d2 * frac - d2 * 0.26) * sin38) / cos38
+                self.assertLess(gable_top, roof_top_at_corner)
+
+        # 2. _build_medieval_faire (Toren's Armor Vendor Pavilion pitched marquee roof):
+        faire_pitched: list[tuple[int, float]] = []
+        for call in ast.walk(fns["_build_medieval_faire"]):
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and call.func.attr == "_box"
+                and len(call.args) >= 2
+                and isinstance(call.args[0], ast.Tuple)
+            ):
+                kw = {k.arg: k.value for k in call.keywords if k.arg}
+                if "rot_x" in kw:
+                    rx_val = float(ast.literal_eval(kw["rot_x"]))
+                    if abs(abs(rx_val) - 22.0) < 1e-6:
+                        z_expr = ast.unparse(call.args[0].elts[2])
+                        z_sign = -1 if "-" in z_expr else 1
+                        faire_pitched.append((z_sign, rx_val))
+        self.assertEqual(faire_pitched, [(-1, -22.0), (1, 22.0)])
+        for z_sign, rx_val in faire_pitched:
+            y_in, y_out = _slab_edge_heights(3.05 + 0.48, z_sign * 4.2 * 0.25, 4.2 * 0.64, rx_val, ridge_z=0.0)
+            self.assertGreater(y_in, y_out + 0.8)
+
+        # 3. Explorer's Guide Crownwatch biome diorama miniature Tudor house roof (house center z = -0.10):
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        cw_biome = next(b for b in wiki_data["biomes"] if b["id"] == "crownwatch")
+        cw_slabs = [ch for ch in cw_biome["model"]["ch"] if abs(ch.get("r", [0, 0, 0])[0]) > 1.0]
+        self.assertEqual(len(cw_slabs), 2)
+        for slab in cw_slabs:
+            y_in, y_out = _slab_edge_heights(slab["p"][1], slab["p"][2], slab["s"][2], slab["r"][0], ridge_z=-0.10)
+            self.assertGreater(y_in, y_out + 0.3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1010,8 +1010,8 @@ def _build_biome_diorama(biome_id: str) -> tuple[dict[str, Any], int]:
         # Half-timbered Tudor house on left of lane
         parts.append(_diorama_part("cube", (-0.68, 0.72, -0.10), (0.82, 0.64, 0.88), (96, 102, 106)))
         parts.append(_diorama_part("cube", (-0.68, 1.32, -0.10), (0.94, 0.60, 0.98), (212, 198, 168)))
-        parts.append(_diorama_part("cube", (-0.68, 1.84, -0.32), (1.02, 0.12, 0.68), (102, 122, 142), rot=(36, 0, 0)))
-        parts.append(_diorama_part("cube", (-0.68, 1.84, 0.12), (1.02, 0.12, 0.68), (102, 122, 142), rot=(-36, 0, 0)))
+        parts.append(_diorama_part("cube", (-0.68, 1.84, -0.32), (1.02, 0.12, 0.68), (102, 122, 142), rot=(-36, 0, 0)))
+        parts.append(_diorama_part("cube", (-0.68, 1.84, 0.12), (1.02, 0.12, 0.68), (102, 122, 142), rot=(36, 0, 0)))
         parts.append(_diorama_part("cube", (-0.42, 2.08, -0.26), (0.22, 0.62, 0.22), (72, 78, 84)))
         # Red & blue medieval heraldic pennants flanking the cobbled street
         parts.append(_diorama_part("cube", (0.58, 0.98, 0.42), (0.06, 1.18, 0.06), (76, 52, 34)))

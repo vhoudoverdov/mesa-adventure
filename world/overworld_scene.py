@@ -3756,16 +3756,27 @@ class WorldScene:
             self._box((0.0, 2.34, cz_crest + 0.12), (0.30, 0.32, 0.22), (255, 214, 112), parent=piv_u, emissive=True)
 
         # 3. Steeply pitched shingled A-frame roof + dark timber ridge beam
-        self._box((0.0, 5.88, -d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=38, parent=piv)
-        self._box((0.0, 5.88, d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=-38, parent=piv)
-        self._box((0.0, 6.72, 0.0), (w2 + 0.52, 0.26, 0.28), timber, parent=piv)
-        # Gable infill triangles (stepped plaster + small leaded attic casement under roof peaks)
-        for gx, dir_gx in ((-w2 * 0.49, -1.0), (w2 * 0.49, 1.0)):
-            self._box((gx, 5.65, 0.0), (0.18, 1.15, d2 * 0.62), plaster, parent=piv)
-            self._box((gx, 6.22, 0.0), (0.18, 0.72, d2 * 0.30), plaster, parent=piv)
+        # In Ursina (and Three.js), rot_x displaces local z by dy = -z * sin(rot_x):
+        # -Z half uses rot_x < 0 (+Z ridge UP, -Z eave DOWN); +Z half uses rot_x > 0 (-Z ridge UP, +Z eave DOWN).
+        tan38 = math.tan(math.radians(38.0))
+        roof_cy = 5.02 + 0.24 * d2 * tan38
+        ridge_y = roof_cy + 0.26 * d2 * tan38 + 0.08
+        self._box((0.0, roof_cy, -d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=-38, parent=piv)
+        self._box((0.0, roof_cy, d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=38, parent=piv)
+        self._box((0.0, ridge_y, 0.0), (w2 + 0.52, 0.26, 0.28), timber, parent=piv)
+        # Gable infill triangles (3 non-overlapping stepped plaster tiers tucked cleanly under the 38° roof slope)
+        g_y0 = 5.12
+        g_y1 = 5.02 + 0.14 * d2 * tan38
+        g_y2 = 5.02 + 0.27 * d2 * tan38
+        g_y3 = 5.02 + 0.39 * d2 * tan38
+        for dir_gx in (-1.0, 1.0):
+            gx = dir_gx * (w2 * 0.5 - 0.09)
+            self._box((gx, (g_y0 + g_y1) * 0.5, 0.0), (0.18, g_y1 - g_y0, d2 * 0.72), plaster, parent=piv)
+            self._box((gx, (g_y1 + g_y2) * 0.5, 0.0), (0.18, g_y2 - g_y1, d2 * 0.46), plaster, parent=piv)
+            self._box((gx, (g_y2 + g_y3) * 0.5, 0.0), (0.18, g_y3 - g_y2, d2 * 0.22), plaster, parent=piv)
             self._add_leaded_window(
-                piv, piv_u, axis="x", u_pos=0.0, wy_pos=5.72,
-                wall_plane=gx + dir_gx * 0.09, dir_n=dir_gx, w_w=0.48, w_h=0.46, shutters=False,
+                piv, piv_u, axis="x", u_pos=0.0, wy_pos=5.56,
+                wall_plane=dir_gx * (w2 * 0.5), dir_n=dir_gx, w_w=0.48, w_h=0.46, shutters=False,
                 casing_rgb=timber, trim_rgb=timber_mid,
             )
 
@@ -4104,8 +4115,8 @@ class WorldScene:
             self._box((mx - mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.25), col)
             self._box((mx + mw * 0.5, my + mh * 0.5, sz), (0.14, mh, md * 0.25), col)
         # Cream pitched marquee roof + gilded finial + crimson scalloped front valance + glowing lanterns
-        self._box((mx, my + mh + 0.48, mz - md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=22.0)
-        self._box((mx, my + mh + 0.48, mz + md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=-22.0)
+        self._box((mx, my + mh + 0.48, mz - md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=-22.0)
+        self._box((mx, my + mh + 0.48, mz + md * 0.25), (mw + 0.42, 0.16, md * 0.64), cream, rot_x=22.0)
         self._box((mx, my + mh + 1.02, mz), (mw + 0.30, 0.22, 0.38), cream)
         self._box((mx, my + mh + 1.24, mz), (0.22, 0.28, 0.22), gold)
         self._box((mx, my + mh - 0.08, mz - md * 0.5 - 0.08), (mw + 0.36, 0.40, 0.12), crimson)
