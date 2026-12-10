@@ -1247,8 +1247,9 @@ class WorldData:
             ("snow_wolf", "alpine_snow_wolf_2", ax + 21.5, az - 14.2, "aggressive", -110.0, 1502),
             ("snow_wolf", "alpine_snow_wolf_3", ax + 16.8, az - 19.2, "aggressive", 25.0, 1503),
             ("yeti", "alpine_yeti_stalker", YETI_LAIR_CENTER[0], YETI_LAIR_CENTER[1], "aggressive", 140.0, 1510),
-            # Petrified Badlands: breakable Metal Loot Chest placed ~4.6u ahead of the fast-travel spawn for quick testing
+            # Petrified Badlands: breakable Metal Loot Chest + nearby Locked Loot Chest ahead of fast-travel spawn for quick testing
             ("loot_chest", "badlands_test_loot_chest", bad_x - 31.2, bad_z + 20.4, "passive", -55.0, 1599),
+            ("loot_chest", "badlands_test_locked_chest", bad_x - 28.8, bad_z + 23.6, "passive", -95.0, 1600),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
@@ -1262,7 +1263,20 @@ class WorldData:
                 facing_deg=fdeg,
                 seed=mseed,
             )
-            if mid == "dark_forest_horse_1":
+            if mid == "badlands_test_locked_chest":
+                m_inst = spawn_monster(
+                    species_id=sp_id,
+                    monster_id=mid,
+                    x=mx,
+                    z=mz,
+                    y=my,
+                    temperament=temp,
+                    facing_deg=fdeg,
+                    seed=mseed,
+                    is_locked=True,
+                    trap=DEFAULT_LOCKED_CHEST_TRAP,
+                )
+            elif mid == "dark_forest_horse_1":
                 m_inst.coat_variant = "bay"
             elif mid == "dark_forest_horse_2":
                 m_inst.coat_variant = "light"

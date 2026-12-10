@@ -1606,8 +1606,11 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             wd = WorldData(seed=300 + s)
             test_chest = next(m for m in wd.monsters if m.id == "badlands_test_loot_chest")
             self.assertFalse(getattr(test_chest, "is_locked", False))
+            test_locked_chest = next(m for m in wd.monsters if m.id == "badlands_test_locked_chest")
+            self.assertTrue(getattr(test_locked_chest, "is_locked", False))
+            self.assertEqual(getattr(test_locked_chest, "trap", None), DEFAULT_LOCKED_CHEST_TRAP)
             for m in wd.monsters:
-                if isinstance(m, LootChest) and m.is_locked:
+                if isinstance(m, LootChest) and m.is_locked and m.id != "badlands_test_locked_chest":
                     found_ow_locked += 1
                     _, in_water = wd.sample_ground(m.x, m.z)
                     self.assertFalse(in_water)
