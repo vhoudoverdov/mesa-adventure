@@ -2400,13 +2400,15 @@ class SummonSpell(MagicAttack, ABC):
         *,
         seq: int = 1,
         rng: random.Random | None = None,
+        summoner_id: str | None = "player",
+        for_player: bool = True,
     ):
         """Instantiate the summoned monster and return `(monster, is_hostile)`."""
         from assets.monsters import spawn_monster
         from assets.monsters.base import SUMMON_MATERIALIZE_DURATION
 
         r = rng or random
-        is_hostile = self.hostile_chance > 0.0 and r.random() < self.hostile_chance
+        is_hostile = (not for_player) or (self.hostile_chance > 0.0 and r.random() < self.hostile_chance)
         m = spawn_monster(
             species_id=self.summon_species,
             monster_id=f"summon_{self.summon_species}_{seq}_{r.randint(1000, 9999)}",
@@ -2419,12 +2421,19 @@ class SummonSpell(MagicAttack, ABC):
         )
         m.is_summoned = True
         m.summon_materialize_timer = SUMMON_MATERIALIZE_DURATION
-        if is_hostile:
+        if not for_player:
             m.is_player_ally = False
+            m.summoner_id = summoner_id
+            m.engaged = False
+            m.summon_lifetime = float(self.summon_duration_s)
+        elif is_hostile:
+            m.is_player_ally = False
+            m.summoner_id = None
             m.engaged = True
             m.summon_lifetime = None
         else:
             m.is_player_ally = True
+            m.summoner_id = summoner_id or "player"
             m.engaged = False
             m.summon_lifetime = float(self.summon_duration_s)
         return m, is_hostile

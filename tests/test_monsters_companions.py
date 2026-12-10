@@ -1681,6 +1681,210 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                         self.assertGreaterEqual(abs(ab[4] - bb[4]), 0.006)
                         self.assertGreaterEqual(abs(ab[5] - bb[5]), 0.006)
 
+    def test_companion_and_enemy_summon_emergent_spacing_while_following(self) -> None:
+        """Verify multiple player companions and enemy-summoned followers spread out gently instead of bunching (#165)."""
+        import math
+        import random
+        from assets.combat.controller import CombatController
+        from assets.magic import AdeptSummonWerebear, ApprenticeSummonSkeleton, WizardSummonUndeadCleric
+        from assets.monsters import Mage, Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary, RogueMercenary
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+
+        class _FlatWorld:
+            def resolve_collisions(self, x: float, z: float, player_radius: float = 0.45) -> tuple[float, float]:
+                return x, z
+
+            def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
+                return 0.0, False
+
+        flat_world = _FlatWorld()
+
+        # 1. Stationary un-bunching: companions stacked on the exact same spot drift apart and settle cleanly
+        cc = CombatController()
+        merc = BarbarianMercenary("spacing_merc_1", 0.0, -2.3)
+        skel, _ = ApprenticeSummonSkeleton().spawn_summon(0.0, -2.3, 0.0, seq=1, rng=random.Random(10))
+        bear, _ = AdeptSummonWerebear().spawn_summon(0.0, -2.3, 0.0, seq=2, rng=random.Random(11))
+        self.assertEqual(merc.summoner_id, "player")
+        self.assertEqual(skel.summoner_id, "player")
+        self.assertEqual(bear.summoner_id, "player")
+
+        party = [merc, skel, bear]
+        for _ in range(55):
+            cc.update(0.05, 0.0, 0.0, 0.0, party, flat_world)
+
+        for i in range(len(party)):
+            dp = math.hypot(party[i].x, party[i].z)
+            self.assertGreaterEqual(dp, 1.45)
+            self.assertLessEqual(dp, 4.8)
+            for j in range(i + 1, len(party)):
+                pair_d = math.hypot(party[i].x - party[j].x, party[i].z - party[j].z)
+                self.assertGreaterEqual(pair_d, 1.85)
+
+        # Verify settled companions stop cleanly without perpetual oscillation
+        snap = [(m.x, m.z) for m in party]
+        for _ in range(20):
+            cc.update(0.05, 0.0, 0.0, 0.0, party, flat_world)
+        for idx, m in enumerate(party):
+            self.assertLess(math.hypot(m.x - snap[idx][0], m.z - snap[idx][1]), 0.05)
+            self.assertAlmostEqual(m.speed_ratio, 0.0, places=3)
+
+        # 2. Trailing a moving player along a straight line: followers fan out onto flanks instead of collapsing to x=0
+        rogue = RogueMercenary("spacing_rogue", 0.0, -2.5)
+        s_a, _ = ApprenticeSummonSkeleton().spawn_summon(0.0, -2.6, 0.0, seq=3, rng=random.Random(21))
+        s_b, _ = WizardSummonUndeadCleric().spawn_summon(0.0, -2.7, 0.0, seq=4, rng=random.Random(22))
+        trail_party = [rogue, s_a, s_b]
+        px, pz = 0.0, 0.0
+        for _ in range(135):  # ~6.75s walking North at 4.4 u/s -> ~29.7u
+            pz += 4.4 * 0.05
+            cc.update(0.05, px, 0.0, pz, trail_party, flat_world)
+        for _ in range(60):  # allow slower Undead Cleric companion to catch up to destination
+            cc.update(0.05, px, 0.0, pz, trail_party, flat_world)
+
+        xs = [m.x for m in trail_party]
+        self.assertGreaterEqual(max(xs) - min(xs), 1.80)
+        for i in range(len(trail_party)):
+            self.assertLessEqual(math.hypot(trail_party[i].x - px, trail_party[i].z - pz), 5.0)
+            for j in range(i + 1, len(trail_party)):
+                self.assertGreaterEqual(
+                    math.hypot(trail_party[i].x - trail_party[j].x, trail_party[i].z - trail_party[j].z),
+                    1.80,
+                )
+
+        # 3. Consecutive summon casts spawn spread out, and >22u obstacle re-sync uses spread formation offsets
+        staff_item = InventoryItem(
+            item_id="skel_summon_staff",
+            name="Apprentice's Bone Staff",
+            category="weapon",
+            subtype="staff",
+            spell_id="apprentice_summon_skeleton",
+            charges=3,
+            max_charges=3,
+            stats={"Damage": "2-4"},
+        )
+        cc_cast = CombatController()
+        cc_cast.equip(weapon_from_inventory_item(staff_item))
+        cast_monsters = []
+        for c_idx in range(3):
+            cc_cast.cooldown_timer = 0.0
+            cc_cast.try_attack(0.0, 0.0, 0.0, 0.0, cast_monsters, rng=random.Random(30 + c_idx), world=flat_world)
+        self.assertEqual(len(cast_monsters), 3)
+        for i in range(3):
+            for j in range(i + 1, 3):
+                self.assertGreaterEqual(
+                    math.hypot(cast_monsters[i].x - cast_monsters[j].x, cast_monsters[i].z - cast_monsters[j].z),
+                    1.45,
+                )
+
+        for m in cast_monsters:
+            m.x, m.z = -30.0, -30.0
+        cc_cast.update(0.05, 0.0, 0.0, 0.0, cast_monsters, flat_world)
+        for i in range(3):
+            for j in range(i + 1, 3):
+                self.assertGreaterEqual(
+                    math.hypot(cast_monsters[i].x - cast_monsters[j].x, cast_monsters[i].z - cast_monsters[j].z),
+                    1.80,
+                )
+
+        # 4. Enemy summoner with multiple summoned followers: minions trail their summoner while staying spread out
+        enemy_master = Mage("enemy_summoner", 0.0, 0.0, temperament="passive", seed=55)
+        enemy_minions = []
+        skel_spell = ApprenticeSummonSkeleton()
+        for m_idx in range(3):
+            em, is_h = skel_spell.spawn_summon(
+                0.0,
+                -2.2,
+                0.0,
+                seq=10 + m_idx,
+                rng=random.Random(60 + m_idx),
+                summoner_id=enemy_master.id,
+                for_player=False,
+            )
+            self.assertTrue(is_h)
+            self.assertFalse(em.is_player_ally)
+            self.assertEqual(em.summoner_id, enemy_master.id)
+            em.temperament = "passive"
+            enemy_minions.append(em)
+
+        enemy_group = [enemy_master, *enemy_minions]
+        # Keep player within 68u active AI radius (at 35, 35) while passive master patrols +20u East
+        for _ in range(140):
+            enemy_master.x += 2.6 * 0.05
+            enemy_master.home_x = enemy_master.x
+            enemy_master._wander_x = enemy_master.x
+            enemy_master._wander_z = enemy_master.z
+            cc.update(0.05, 35.0, 0.0, 35.0, enemy_group, flat_world)
+        for _ in range(25):
+            cc.update(0.05, 35.0, 0.0, 35.0, enemy_group, flat_world)
+
+        zs_e = [em.z for em in enemy_minions]
+        self.assertGreaterEqual(max(zs_e) - min(zs_e), 1.75)
+        for i in range(len(enemy_minions)):
+            d_master = math.hypot(enemy_minions[i].x - enemy_master.x, enemy_minions[i].z - enemy_master.z)
+            self.assertLessEqual(d_master, 5.0)
+            for j in range(i + 1, len(enemy_minions)):
+                self.assertGreaterEqual(
+                    math.hypot(
+                        enemy_minions[i].x - enemy_minions[j].x,
+                        enemy_minions[i].z - enemy_minions[j].z,
+                    ),
+                    1.75,
+                )
+
+        # Verify `try_cast_summon` hook on an enemy monster spawns non-overlapping minions bound to caster
+        class _SummoningMage(Mage):
+            def __init__(self) -> None:
+                super().__init__("hook_summoner", 2.0, 2.0, temperament="passive", seed=77)
+                self._fired = False
+
+            def try_cast_summon(self, dt: float, world, monsters):
+                if self._fired:
+                    return []
+                self._fired = True
+                m1 = Skeleton("hook_min_1", self.x, self.z, temperament="passive", seed=1)
+                m2 = Skeleton("hook_min_2", self.x, self.z, temperament="passive", seed=2)
+                return [(skel_spell, m1), (skel_spell, m2)]
+
+        caster = _SummoningMage()
+        hook_list = [caster]
+        evs_hook = cc.update(0.05, 10.0, 0.0, 10.0, hook_list, flat_world)
+        self.assertEqual(len(hook_list), 3)
+        self.assertEqual(sum(1 for e in evs_hook if e.kind == "summon"), 2)
+        self.assertEqual(hook_list[1].summoner_id, caster.id)
+        self.assertEqual(hook_list[2].summoner_id, caster.id)
+        self.assertGreaterEqual(math.hypot(hook_list[1].x - hook_list[2].x, hook_list[1].z - hook_list[2].z), 1.45)
+
+        # 5. 60-FPS convergence smoothness check: zero rapid velocity reversals, gaze-stabilized yaw,
+        # and wrapped walk_phase relaxation (no high-frequency limb unwinding after long walks)
+        dt60 = 1.0 / 60.0
+        cc60 = CombatController()
+        p60 = [
+            BarbarianMercenary("smooth_m", 0.0, -2.3),
+            ApprenticeSummonSkeleton().spawn_summon(0.0, -2.3, 0.0, rng=random.Random(81))[0],
+            AdeptSummonWerebear().spawn_summon(0.0, -2.3, 0.0, rng=random.Random(82))[0],
+        ]
+        pz60 = 0.0
+        prev_v60 = [(0.0, 0.0)] * len(p60)
+        reversals60 = [0] * len(p60)
+        for step in range(480):
+            if step < 240:
+                pz60 += 4.5 * dt60
+            before = [(m.x, m.z, math.sin(m.walk_phase)) for m in p60]
+            cc60.update(dt60, 0.0, 0.0, pz60, p60, flat_world)
+            for idx, m in enumerate(p60):
+                self.assertLessEqual(abs(m.walk_phase), math.tau + 1e-4)
+                vx60 = (m.x - before[idx][0]) / dt60
+                vz60 = (m.z - before[idx][1]) / dt60
+                pvx, pvz = prev_v60[idx]
+                if math.hypot(vx60, vz60) > 0.05 and math.hypot(pvx, pvz) > 0.05:
+                    if vx60 * pvx + vz60 * pvz < 0.0:
+                        reversals60[idx] += 1
+                prev_v60[idx] = (vx60, vz60)
+                # Ensure sin(walk_phase) never jumps violently in a single 60-FPS frame during stopping
+                self.assertLess(abs(math.sin(m.walk_phase) - before[idx][2]), 0.45)
+        self.assertEqual(reversals60, [0, 0, 0])
+
 
 if __name__ == "__main__":
     unittest.main()

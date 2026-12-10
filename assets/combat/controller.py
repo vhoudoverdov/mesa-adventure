@@ -7,6 +7,12 @@ from dataclasses import dataclass, field
 
 from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import ChestTrap, LootChest, Monster, TrapSpellStep
+from assets.monsters.base import (
+    COMPANION_FORMATION_OFFSETS,
+    compute_combat_peer_nudge,
+    compute_follower_follow_step,
+    pick_companion_spawn_pos,
+)
 from assets.weapons import InventoryStaffWeapon, ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core.stats import CharacterStats
@@ -864,6 +870,7 @@ class CombatController:
         player_effects=None,
         tomb_dungeon=None,
         current_room_id: int | None = None,
+        world=None,
     ) -> list[CombatEvent]:
         """Swing the equipped weapon and resolve damage against all contacted alive monsters."""
         if self.is_ko or self.cooldown_timer > 0.0:
@@ -1044,10 +1051,16 @@ class CombatController:
 
                 # 1b. Summoning spells (Apprentice's/Adept's/Archmage's/Wizard's Summon)
                 if eff_type == "summon" and hasattr(spell, "spawn_summon"):
-                    yaw_rad = math.radians(facing_deg)
-                    sx = px + math.sin(yaw_rad) * 2.4
-                    sz = pz + math.cos(yaw_rad) * 2.4
-                    summoned, is_hostile = spell.spawn_summon(sx, sz, py, rng=rng)
+                    sx, sz = pick_companion_spawn_pos(
+                        px,
+                        pz,
+                        facing_deg,
+                        monsters,
+                        world=world,
+                        base_dist=2.4,
+                    )
+                    sy = world.sample_ground(sx, sz)[0] if world is not None else py
+                    summoned, is_hostile = spell.spawn_summon(sx, sz, sy, rng=rng)
                     monsters.append(summoned)
                     if not is_hostile:
                         msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side [{rem}/{max_c} charges]{depleted_note}"
@@ -1565,6 +1578,7 @@ class CombatController:
         *,
         player_effects=None,
         biome_id: str | None = None,
+        living_allies: list[Monster] | None = None,
     ) -> None:
         """Tick a player-friendly companion (hired mercenary or summoned monster).
 
@@ -1727,6 +1741,7 @@ class CombatController:
                     best_enemy = e
 
         moved = False
+        prev_ax, prev_az = ally.x, ally.z
         if hasattr(ally, "tick_stealth"):
             in_town_area = bool(biome_id in ("crownwatch", "tavern", "library", "temple"))
             st_reason = ally.tick_stealth(dt, target_enemy=best_enemy, in_town=in_town_area)
@@ -1758,6 +1773,9 @@ class CombatController:
                 )
         if best_enemy is not None:
             ally.engaged = True
+            ally._follow_catching_up = False
+            ally._follow_vx = 0.0
+            ally._follow_vz = 0.0
             dx = best_enemy.x - ally.x
             dz = best_enemy.z - ally.z
             dist = max(1e-4, math.hypot(dx, dz))
@@ -1856,14 +1874,34 @@ class CombatController:
 
             reach = float(ally.attack_range) + float(best_enemy.collision_radius)
             base_spd = float(getattr(ally, "move_speed", 3.0))
+            peers = living_allies if living_allies is not None else [ally]
             if dist > reach * 0.88:
                 spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
                 step = min(spd * dt, dist - reach * 0.72)
                 nx = ally.x + (dx / dist) * step
                 nz = ally.z + (dz / dist) * step
                 nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
                 ally.x, ally.z = nx, nz
-                moved = True
+            if len(peers) > 1:
+                nudge_x, nudge_z = compute_combat_peer_nudge(
+                    ally,
+                    best_enemy.x,
+                    best_enemy.z,
+                    reach * 0.90,
+                    peers,
+                    dt,
+                )
+                if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
+                    nx, nz = world.resolve_collisions(
+                        ally.x + nudge_x,
+                        ally.z + nudge_z,
+                        player_radius=ally.collision_radius,
+                    )
+                    if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
+                        moved = True
+                    ally.x, ally.z = nx, nz
+                    dist = max(1e-4, math.hypot(best_enemy.x - ally.x, best_enemy.z - ally.z))
 
             if dist <= reach + 0.15 and ally.attack_cooldown_timer <= 0.0:
                 ally.attack_cooldown_timer = ally.attack_cooldown
@@ -1886,39 +1924,65 @@ class CombatController:
                         )
                     )
         else:
-            # No enemies nearby — tick whirlwind timers & follow player within leash
+            # No enemies nearby — tick whirlwind timers & follow player with emergent peer spacing
             if hasattr(ally, "try_whirlwind"):
                 ally.try_whirlwind(dt, [])
             ally.engaged = False
             follow_leash = float(getattr(ally, "follow_leash", 5.5))
-            dxp = px - ally.x
-            dzp = pz - ally.z
-            dp = math.hypot(dxp, dzp)
+            peers = living_allies if living_allies is not None else [ally]
+            dp = math.hypot(px - ally.x, pz - ally.z)
             if dp > 22.0:
-                # Re-sync beside player if separated across obstacles
-                nx, nz = world.resolve_collisions(px - 1.5, pz - 1.5, player_radius=ally.collision_radius)
+                # Re-sync into spread formation beside player if separated across obstacles
+                ally._follow_catching_up = False
+                ally._follow_vx = 0.0
+                ally._follow_vz = 0.0
+                slot_idx = 0
+                for idx, cand in enumerate(peers):
+                    if cand is ally:
+                        slot_idx = idx
+                        break
+                fwd_off, right_off = COMPANION_FORMATION_OFFSETS[slot_idx % len(COMPANION_FORMATION_OFFSETS)]
+                nx, nz = world.resolve_collisions(
+                    px + right_off,
+                    pz + fwd_off,
+                    player_radius=ally.collision_radius,
+                )
                 ally.x, ally.z = nx, nz
-            elif dp > max(2.1, follow_leash * 0.48):
-                ally.facing_deg = math.degrees(math.atan2(dxp, dzp))
-                base_spd = float(getattr(ally, "move_speed", 3.0))
-                spd = base_spd * (1.25 if dp > follow_leash else 0.92)
-                step = min(spd * dt, dp - 1.9)
-                if step > 0.0:
-                    nx = ally.x + (dxp / dp) * step
-                    nz = ally.z + (dzp / dp) * step
-                    nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+            else:
+                step_x, step_z, new_facing = compute_follower_follow_step(
+                    ally,
+                    px,
+                    pz,
+                    peers,
+                    dt,
+                    follow_leash=follow_leash,
+                )
+                if new_facing is not None:
+                    ally.facing_deg = new_facing
+                if abs(step_x) > 1e-5 or abs(step_z) > 1e-5:
+                    nx, nz = world.resolve_collisions(
+                        ally.x + step_x,
+                        ally.z + step_z,
+                        player_radius=ally.collision_radius,
+                    )
+                    if math.hypot(nx - ally.x, nz - ally.z) < math.hypot(step_x, step_z) * 0.25:
+                        ally._follow_vx *= 0.35
+                        ally._follow_vz *= 0.35
                     ally.x, ally.z = nx, nz
-                    moved = True
 
         gy, _ = world.sample_ground(ally.x, ally.z)
         ally.y = gy
-        if moved:
-            ally_spd = float(getattr(ally, "move_speed", 3.2))
-            ally.speed_ratio = min(1.0, max(0.45, ally_spd / 3.4))
-            ally.walk_phase += dt * (4.8 + ally_spd * 1.45)
+        actual_spd = math.hypot(ally.x - prev_ax, ally.z - prev_az) / max(1e-3, dt)
+        if moved or actual_spd > 0.16:
+            ally_spd = max(0.5, float(getattr(ally, "move_speed", 3.2)))
+            target_sr = min(1.0, actual_spd / ally_spd)
+            prev_sr = float(getattr(ally, "speed_ratio", 0.0))
+            ally.speed_ratio = prev_sr + (target_sr - prev_sr) * (1.0 - math.exp(-10.0 * dt))
+            ally.walk_phase = (ally.walk_phase + dt * (4.2 + actual_spd * 1.55)) % math.tau
         else:
-            ally.speed_ratio = max(0.0, float(getattr(ally, "speed_ratio", 0.0)) - dt * 6.0)
-            ally.walk_phase *= math.exp(-6.0 * dt)
+            ally.speed_ratio = max(0.0, float(getattr(ally, "speed_ratio", 0.0)) - dt * 6.5)
+            wrapped_ph = ((ally.walk_phase + math.pi) % math.tau) - math.pi
+            ally.walk_phase = wrapped_ph * math.exp(-6.5 * dt)
 
     def update(
         self,
@@ -1996,10 +2060,34 @@ class CombatController:
             am for am in monsters
             if getattr(am, "is_player_ally", False) and am.alive and not am.removed and not getattr(am, "is_dissipating", False)
         ]
+        if len(living_allies) > 1:
+            living_allies.sort(key=lambda am: 0 if getattr(am, "is_mercenary", False) else 1)
         hostile_monsters = [
             hm for hm in monsters
             if not getattr(hm, "is_player_ally", False)
         ]
+        # Cheaply index enemy-summoned follower groups only when any hostile monster has `summoner_id` set
+        enemy_followers_by_leader: dict[str, list[Monster]] = {}
+        enemy_leaders_by_id: dict[str, Monster] = {}
+        has_enemy_followers = any(
+            hm.alive and not hm.removed and getattr(hm, "summoner_id", None)
+            for hm in hostile_monsters
+        )
+        if has_enemy_followers:
+            for hm in hostile_monsters:
+                if hm.alive and not hm.removed and not getattr(hm, "is_dissipating", False):
+                    enemy_leaders_by_id[hm.id] = hm
+            for hm in hostile_monsters:
+                sid = getattr(hm, "summoner_id", None)
+                if (
+                    sid
+                    and sid in enemy_leaders_by_id
+                    and sid != hm.id
+                    and hm.alive
+                    and not hm.removed
+                    and not getattr(hm, "is_dissipating", False)
+                ):
+                    enemy_followers_by_leader.setdefault(sid, []).append(hm)
         for m in list(monsters):
             if m.removed:
                 continue
@@ -2017,8 +2105,22 @@ class CombatController:
                     events,
                     player_effects=player_effects,
                     biome_id=biome_id,
+                    living_allies=living_allies,
                 )
                 continue
+            if getattr(m, "is_dissipating", False):
+                if m.tick_summon_dissipate(dt):
+                    m.hp = 0
+                    m.removed = True
+                continue
+            if m.alive and getattr(m, "is_summoned", False) and getattr(m, "summon_lifetime", None) is not None and m.summon_lifetime > 0.0:
+                m.summon_lifetime -= dt
+                if m.summon_lifetime <= 0.0:
+                    m.begin_summon_dissipate()
+                    for bm in self.beams:
+                        if bm.owner_id == m.id:
+                            bm.alive = False
+                    continue
             if m.alive and getattr(m, "is_stopped", False):
                 if m.engaged:
                     any_engaged = True
@@ -2091,7 +2193,89 @@ class CombatController:
                         target_ally = am
                 if target_ally is not None:
                     tx_ai, tz_ai = target_ally.x, target_ally.z
-            dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=(self.hp > 0 or target_ally is not None))
+            enemy_leader = (
+                enemy_leaders_by_id.get(m.summoner_id)
+                if (enemy_followers_by_leader and getattr(m, "summoner_id", None) and m.summoner_id != m.id)
+                else None
+            )
+            if enemy_leader is not None and enemy_leader.alive and not enemy_leader.removed:
+                m.home_x, m.home_z = enemy_leader.x, enemy_leader.z
+                if not m.never_engages and not m.is_fleeing_combat and m.flee_timer <= 0.0:
+                    if enemy_leader.engaged and (self.hp > 0 or target_ally is not None):
+                        m.engaged = True
+                    elif (self.hp > 0 or target_ally is not None) and m.temperament == "aggressive" and math.hypot(tx_ai - m.x, tz_ai - m.z) <= m.sight_range:
+                        m.engaged = True
+            if (
+                enemy_leader is not None
+                and enemy_leader.alive
+                and not enemy_leader.removed
+                and m.alive
+                and not m.engaged
+                and m.flee_timer <= 0.0
+            ):
+                m.update_follower_follow(
+                    dt,
+                    enemy_leader.x,
+                    enemy_leader.z,
+                    enemy_followers_by_leader.get(enemy_leader.id, [m]),
+                    world,
+                )
+                dmg_in = 0
+            else:
+                dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=(self.hp > 0 or target_ally is not None))
+                if (
+                    enemy_leader is not None
+                    and m.alive
+                    and m.engaged
+                    and len(enemy_followers_by_leader.get(enemy_leader.id, ())) > 1
+                ):
+                    en_nudge_x, en_nudge_z = compute_combat_peer_nudge(
+                        m,
+                        tx_ai,
+                        tz_ai,
+                        float(m.attack_range) * 0.90,
+                        enemy_followers_by_leader[enemy_leader.id],
+                        dt,
+                    )
+                    if abs(en_nudge_x) > 1e-5 or abs(en_nudge_z) > 1e-5:
+                        nx_e, nz_e = world.resolve_collisions(
+                            m.x + en_nudge_x,
+                            m.z + en_nudge_z,
+                            player_radius=m.collision_radius,
+                        )
+                        m.x, m.z = nx_e, nz_e
+                        m.y = world.sample_ground(m.x, m.z)[0]
+            if m.alive and hasattr(m, "try_cast_summon"):
+                summoned_minions = m.try_cast_summon(dt, world, hostile_monsters + newly_spawned_monsters)
+                for sp_sum, minion in summoned_minions:
+                    minion.is_player_ally = False
+                    minion.is_summoned = True
+                    minion.summoner_id = m.id
+                    sx_m, sz_m = pick_companion_spawn_pos(
+                        m.x,
+                        m.z,
+                        m.facing_deg,
+                        monsters + newly_spawned_monsters,
+                        world=world,
+                        base_dist=2.2,
+                        collision_radius=minion.collision_radius,
+                    )
+                    minion.x, minion.z = sx_m, sz_m
+                    minion.y = world.sample_ground(sx_m, sz_m)[0]
+                    minion.home_x, minion.home_z = sx_m, sz_m
+                    newly_spawned_monsters.append(minion)
+                    events.append(
+                        CombatEvent(
+                            kind="summon",
+                            damage=0,
+                            damage_type=str(getattr(sp_sum, "damage_type", "arcane")),
+                            x=sx_m,
+                            y=minion.y + 1.2,
+                            z=sz_m,
+                            target_name=minion.name,
+                            message=f"{m.name} summoned {minion.name}!",
+                        )
+                    )
             if m.alive and hasattr(m, "sense_activity"):
                 m.sense_activity(dt, px, pz, monsters)
             if m.alive:

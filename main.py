@@ -1460,9 +1460,16 @@ class MesaUrsinaApp:
                 item.charges = min(item.max_charges, item.charges + 1)
                 self.set_toast("Cannot summon creatures inside a peaceful sanctuary!", 2.6)
                 return
-            yaw_rad = math.radians(self.player.facing_deg)
-            sx = self.player.x + math.sin(yaw_rad) * 2.4
-            sz = self.player.z + math.cos(yaw_rad) * 2.4
+            from assets.monsters.base import pick_companion_spawn_pos
+
+            sx, sz = pick_companion_spawn_pos(
+                self.player.x,
+                self.player.z,
+                self.player.facing_deg,
+                self.active_monsters,
+                world=self.active_world,
+                base_dist=2.4,
+            )
             sy, _ = self.active_world.sample_ground(sx, sz)
             summoned, is_hostile = spell.spawn_summon(sx, sz, sy)
             self.active_monsters.append(summoned)
@@ -2197,6 +2204,7 @@ class MesaUrsinaApp:
             player_effects=self.player_effects,
             tomb_dungeon=(self.tomb_dungeon if self.current_zone == "tomb" else None),
             current_room_id=(self.tomb_scene.current_room_id if self.current_zone == "tomb" else None),
+            world=self.active_world,
         )
         if self.combat.last_unwind_result is not None:
             uw_res = self.combat.last_unwind_result
