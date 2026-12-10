@@ -795,6 +795,7 @@ class WorldScene:
         tent_col = self.data.add_collider(tx_w, tz_w, 1.15)
         fire_col = self.data.add_collider(fx, fz, 0.58)
         self.data.campfires.append((fx, fy, fz))
+        self.data.register_explorer_campfire(fx, fy, fz)
         self._player_camp_roots.append((piv, cx, cz))
         self._player_camp_records.append((piv, cx, cz, fire_piv, fx, fz, tent_col, fire_col))
         return fx, fy, fz
@@ -812,6 +813,7 @@ class WorldScene:
                 self.data.campfires = [
                     cf for cf in self.data.campfires if not (abs(cf[0] - fx) < 0.05 and abs(cf[2] - fz) < 0.05)
                 ]
+                self.data.unregister_explorer_campfire(fx, fz)
                 destroy(piv)
                 destroy(fire_piv)
                 return fx, fz

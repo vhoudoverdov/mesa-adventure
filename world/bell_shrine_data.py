@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+from world.elevator import ElevatorPlatformSpec
+
 # Intentionally oversized inside relative to the modest vine-draped exterior ruin!
 BELL_SHRINE_HALF_X: float = 9.5
 BELL_SHRINE_HALF_Z: float = 9.5
@@ -29,7 +31,15 @@ class BellShrineWorldData:
         self.rope_pos: tuple[float, float] = BELL_SHRINE_ROPE_POS
         self.bell_ring_count: int = 0
 
-        # Vertical shaft elevator state
+        # Vertical shaft elevator state & generalized passenger platform
+        self.elevator_platform: ElevatorPlatformSpec = ElevatorPlatformSpec(
+            center_x=0.0,
+            center_z=0.0,
+            half_width=1.95,
+            half_depth=1.95,
+            platform_y=0.06,
+            board_margin=0.45,
+        )
         self.level: str = "upper"          # "upper" | "lower"
         self.elevator_state: str = "idle"  # "idle" | "descending" | "ascending"
         self.elevator_timer: float = 0.0
@@ -69,13 +79,15 @@ class BellShrineWorldData:
         self.elevator_timer = 0.0
         self._swapped_midway = False
 
-    def start_elevator(self) -> str | None:
-        """Begin descending from upper belfry or ascending from lower undercroft."""
+    def start_elevator(self, player=None, companions=None) -> str | None:
+        """Begin descending from upper belfry or ascending from lower undercroft, snapping passengers aboard."""
         if self.is_riding_elevator:
             return None
         self.elevator_state = "descending" if self.level == "upper" else "ascending"
         self.elevator_timer = 0.0
         self._swapped_midway = False
+        if player is not None or companions is not None:
+            self.elevator_platform.snap_passengers(player=player, companions=companions)
         return self.elevator_state
 
     def tick_elevator(self, dt: float) -> str | None:
@@ -116,9 +128,8 @@ class BellShrineWorldData:
     ) -> tuple[float, float]:
         r = player_radius
         if self.is_riding_elevator:
-            # Keep player safely atop the bare stone elevator slab while riding the vertical shaft
-            lim = 1.95 - r
-            return max(-lim, min(lim, x)), max(-lim, min(lim, z))
+            # Keep passengers safely atop the bare stone elevator slab while riding the vertical shaft
+            return self.elevator_platform.clamp_point(x, z, radius=r)
 
         x = max(-BELL_SHRINE_HALF_X + r, min(BELL_SHRINE_HALF_X - r, x))
         z = max(-BELL_SHRINE_HALF_Z + r, min(BELL_SHRINE_HALF_Z - r, z))

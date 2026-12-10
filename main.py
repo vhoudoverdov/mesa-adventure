@@ -58,7 +58,7 @@ from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
 from world.tavern_scene import TavernScene
 from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
-from world.temple_data import TEMPLE_ENTRY_SPAWN, TempleWorldData
+from world.temple_data import TEMPLE_ENTRY_SPAWN, TEMPLE_RESPAWN_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
 from world.bell_shrine_data import (
     BELL_SHRINE_ENTRY_SPAWN,
@@ -1140,8 +1140,6 @@ class MesaUrsinaApp:
 
         if announce_entry:
             self.set_toast(f"Entered {self.tomb_dungeon.display_name} — {len(self.tomb_dungeon.rooms)} Chambers to Explore!", 3.4)
-        else:
-            self.set_toast(f"Room {spec.room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}: {spec.name} (Depth {spec.depth})", 2.6)
 
     def _refresh_tomb_card(self) -> None:
         self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
@@ -1243,9 +1241,13 @@ class MesaUrsinaApp:
             self.tomb_dungeon.room_history.clear()
             self._transition_tomb_room(0, entry_dir="S")
         else:
-            spot = FAST_TRAVEL_SPOTS["mesa"]
-            self.player.teleport(spot.x, spot.z, spot.facing_deg)
-            self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+            if self.current_zone != "temple":
+                self.enter_temple()
+            rx, rz, rf = TEMPLE_RESPAWN_SPAWN
+            self.player.teleport(rx, rz, rf)
+            self.cam_rig.snap_to(self.player, yaw_deg=rf)
+            self._sync_mercenary_to_active_zone()
+            self.set_toast("Awakened inside Crownwatch Temple before Brother Aldric.", 3.4)
 
     def enter_interior(self, zone_id: str) -> None:
         """Unified entry transition for any registered peaceful interior building."""
@@ -2436,12 +2438,11 @@ class MesaUrsinaApp:
             self.bell_shrine_data.reset_to_upper()
             self.exit_interior("bell_shrine")
         elif k == "bell_shrine_ring":
-            direction = self.bell_shrine_data.start_elevator()
+            direction = self.bell_shrine_data.start_elevator(
+                player=self.player,
+                companions=self.active_monsters,
+            )
             if direction is not None:
-                # Keep the player neatly on the bare stone elevator slab as it detaches
-                px_e = max(-1.35, min(1.35, self.player.x))
-                pz_e = max(-1.35, min(1.35, self.player.z))
-                self.player.teleport(px_e, pz_e, self.player.facing_deg)
                 if direction == "descending":
                     self.bell_shrine_data.bell_ring_count += 1
                     self.bell_shrine_scene.ring_bell()
@@ -3290,6 +3291,7 @@ class MesaUrsinaApp:
                 biome_id=cur_biome_upd,
                 player_effects=self.player_effects,
                 resting_near_campfire=resting_near_campfire,
+                allow_passive_regen=(self.current_zone == "overworld"),
             )
             self.combat_vis.trigger_events(combat_events)
             for ev in combat_events:
@@ -3496,6 +3498,10 @@ class MesaUrsinaApp:
                 self.set_toast("Returned to the Sunken Bell-Shrine Belfry.", 3.0)
 
             if self.bell_shrine_data.is_riding_elevator:
+                self.bell_shrine_data.elevator_platform.keep_passengers_aboard(
+                    player=self.player,
+                    companions=self.active_monsters,
+                )
                 u_scene.fog_color = color.rgb32(10, 14, 12)
                 u_scene.fog_density = 0.055
                 self.atmo.sun_light.color = color.rgb32(72, 92, 82)

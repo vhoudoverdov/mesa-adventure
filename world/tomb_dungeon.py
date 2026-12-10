@@ -1427,6 +1427,7 @@ class TombRoomWorldData:
     """Engine-agnostic ground, collision, doorway trigger, and camera-bounds adapter for one active TombRoomSpec."""
 
     TIDE_PERIOD_S: float = 28.0
+    is_dungeon_world: bool = True
     TIDE_LOW_Y: float = -0.32
     TIDE_HIGH_Y: float = 0.36
     TIDE_WADE_THRESHOLD: float = 0.06

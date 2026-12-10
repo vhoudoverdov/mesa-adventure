@@ -1040,35 +1040,47 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertIsNone(p_inv.get_slot(p_sw_slot))
         self.assertEqual(m_inv.used_slots, 1)
 
-        # 6. Mercenary bonfire regeneration matches player campfire rate, stops when moving away / engaging, and resumes on return
+        # 6. Mercenary explorer-campfire & overworld regeneration matches player rates (and decorative fires do NOT trigger campfire regen)
         self.assertTrue(len(self.world.campfires) > 0)
-        fx, fy, fz = self.world.campfires[0]
-        camp_merc = BarbarianMercenary("camp_merc", fx + 1.2, fz + 0.8, y=fy)
-        camp_merc.hp = camp_merc.max_hp - 4
-        camp_cc = CombatController()
-        camp_cc.hp = camp_cc.max_hp - 4
+        dec_x, dec_y, dec_z = self.world.campfires[0]
+        self.assertFalse(self.world.is_near_campfire(dec_x, dec_z, radius=4.0))
+        fx, fy, fz = 30.0, dec_y, 30.0
+        self.world.register_explorer_campfire(fx, fy, fz)
+        try:
+            camp_merc = BarbarianMercenary("camp_merc", fx + 1.2, fz + 0.8, y=fy)
+            camp_merc.hp = camp_merc.max_hp - 4
+            camp_cc = CombatController()
+            camp_cc.hp = camp_cc.max_hp - 4
 
-        # Tick 1.65s (33 x 0.05s) near campfire -> both player & mercenary heal +1 HP at the exact same rate!
-        for _ in range(33):
-            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
-        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 3)
-        self.assertEqual(camp_merc.hp, camp_merc.max_hp - 3)
+            # Tick 1.65s (33 x 0.05s) near explorer campfire -> both player & mercenary heal +1 HP at the exact same 1.6s rate!
+            for _ in range(33):
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+            self.assertEqual(camp_cc.hp, camp_cc.max_hp - 3)
+            self.assertEqual(camp_merc.hp, camp_merc.max_hp - 3)
 
-        # Move mercenary away from the bonfire (outside 4.0u radius) -> merc regen stops & timer resets!
-        camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
-        hp_away = camp_merc.hp
-        for _ in range(33):
+            # Move mercenary away from the explorer campfire (outside 4.0u radius) -> fast campfire regen stops, switches to normal 3.5s overworld rate!
             camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
-            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
-        self.assertEqual(camp_merc.hp, hp_away)
-        self.assertEqual(camp_merc.campfire_regen_timer, 0.0)
-        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 2)
+            hp_away = camp_merc.hp
+            for _ in range(33):
+                camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+            self.assertEqual(camp_merc.hp, hp_away)
+            self.assertEqual(camp_merc.campfire_regen_timer, 0.0)
+            self.assertEqual(camp_cc.hp, camp_cc.max_hp - 2)
+            # After another 38 ticks (total 71 x 0.05s = 3.55s >= 3.5s), merc heals +1 HP at normal overworld rate matching player!
+            for _ in range(38):
+                camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=False)
+            self.assertEqual(camp_merc.hp, hp_away + 1)
 
-        # Return mercenary within bonfire vicinity -> regeneration resumes at the same rate!
-        camp_merc.x, camp_merc.z = fx + 1.2, fz + 0.8
-        for _ in range(33):
-            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
-        self.assertEqual(camp_merc.hp, hp_away + 1)
+            # Return mercenary within explorer campfire vicinity -> fast 1.6s regeneration resumes!
+            hp_before_return = camp_merc.hp
+            camp_merc.x, camp_merc.z = fx + 1.2, fz + 0.8
+            for _ in range(33):
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+            self.assertEqual(camp_merc.hp, hp_before_return + 1)
+        finally:
+            self.world.unregister_explorer_campfire(fx, fz)
 
     def test_mercenary_situational_dialogue_and_town_lay_low_stealth(self) -> None:
         """Verify Torvald & Vex situational dialogue pools, occasional cooldown gating, town lay-low phase, and speech bubbles."""

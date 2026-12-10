@@ -350,24 +350,31 @@ class TestWorldAndBiomes(MesaWorldTestCase):
     def test_campfire_accelerated_health_regeneration(self):
         from assets.combat import CombatController
 
-        # 1. WorldData.is_near_campfire detects proximity to any lit overworld campfire
+        # 1. Decorative overworld fires do NOT trigger explorer campfire rest/regen; only explorer-placed campfires do!
         self.assertGreater(len(self.world.campfires), 0)
-        fx, _fy, fz = self.world.campfires[0]
-        self.assertTrue(self.world.is_near_campfire(fx + 1.5, fz, radius=4.0))
-        self.assertFalse(self.world.is_near_campfire(fx + 12.0, fz + 12.0, radius=4.0))
+        fx, fy, fz = self.world.campfires[0]
+        self.assertFalse(self.world.is_near_campfire(fx + 1.5, fz, radius=4.0))
+        ex_x, ex_z = 24.0, 24.0
+        self.world.register_explorer_campfire(ex_x, fy, ex_z)
+        try:
+            self.assertTrue(self.world.is_near_campfire(ex_x + 1.5, ex_z, radius=4.0))
+            self.assertFalse(self.world.is_near_campfire(ex_x + 12.0, ex_z + 12.0, radius=4.0))
 
-        # 2. Resting near a campfire regenerates HP faster than default out-of-combat regen
-        c_default = CombatController(max_hp=20)
-        c_camp = CombatController(max_hp=20)
-        c_default.hp = 10
-        c_camp.hp = 10
-        # Tick 3.3s (66 frames @ 0.05s): default (3.5s/HP) hasn't ticked yet; campfire (1.6s/HP) has healed +2 HP!
-        for _ in range(66):
-            c_default.update(0.05, 0.0, 0.0, 0.0, [], self.world, resting_near_campfire=False)
-            c_camp.update(0.05, fx + 1.5, 0.0, fz, [], self.world, resting_near_campfire=True)
-        self.assertEqual(c_default.hp, 10)
-        self.assertEqual(c_camp.hp, 12)
-        self.assertGreater(c_camp.hp, c_default.hp)
+            # 2. Resting near an explorer campfire regenerates HP faster than default out-of-combat regen
+            c_default = CombatController(max_hp=20)
+            c_camp = CombatController(max_hp=20)
+            c_default.hp = 10
+            c_camp.hp = 10
+            # Tick 3.3s (66 frames @ 0.05s): default (3.5s/HP) hasn't ticked yet; campfire (1.6s/HP) has healed +2 HP!
+            for _ in range(66):
+                c_default.update(0.05, 0.0, 0.0, 0.0, [], self.world, resting_near_campfire=False)
+                c_camp.update(0.05, ex_x + 1.5, 0.0, ex_z, [], self.world, resting_near_campfire=True)
+            self.assertEqual(c_default.hp, 10)
+            self.assertEqual(c_camp.hp, 12)
+            self.assertGreater(c_camp.hp, c_default.hp)
+        finally:
+            self.world.unregister_explorer_campfire(ex_x, ex_z)
+            self.assertFalse(self.world.is_near_campfire(ex_x + 1.5, ex_z, radius=4.0))
 
     def test_alpine_peaks_hermit_star_sanctum_yeti_and_snow_wolves(self):
         import json
@@ -386,7 +393,9 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         astrid = npcs_by_id["stargazer_astrid"]
         self.assertEqual(halvar.shop_id, "alpine_hermit")
         self.assertIn("healing_potion", {it.item_id for it in get_merchant_stock("alpine_hermit")})
-        self.assertTrue(self.world.is_near_campfire(halvar.x, halvar.z, radius=5.0))
+        # Old Halvar's cabin fire is a decorative visual/light fire in world.campfires, NOT a healing explorer campfire
+        self.assertTrue(any(math.hypot(halvar.x - fx, halvar.z - fz) <= 5.0 for fx, _fy, fz in self.world.campfires))
+        self.assertFalse(self.world.is_near_campfire(halvar.x, halvar.z, radius=5.0))
 
         lm_ids = {lm.id for lm in self.world.landmarks}
         self.assertIn("alpine_hermit_cabin", lm_ids)

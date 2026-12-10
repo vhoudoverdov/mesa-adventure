@@ -669,7 +669,7 @@ class FullMapOverlay:
         if has_compass:
             hdg = compass_dir(facing_deg)
             self.coord_line.text = (
-                f"ROOM #{spec.room_id + 1:02d}: {spec.name} (Depth {spec.depth})  |  FACING: {hdg}  |  "
+                f"ROOM #{spec.room_id + 1:02d}: {spec.name}  |  FACING: {hdg}  |  "
                 f"{format_tomb_coords(spec, px, py, pz, dungeon.seed)}"
             )
             self.legend.text = (
@@ -678,7 +678,7 @@ class FullMapOverlay:
             )
         else:
             self.coord_line.text = (
-                f"ROOM #{spec.room_id + 1:02d}: {spec.name} (Depth {spec.depth})  |  COMPASS: UNFOUND  |  "
+                f"ROOM #{spec.room_id + 1:02d}: {spec.name}  |  COMPASS: UNFOUND  |  "
                 f"{format_tomb_coords(spec, px, py, pz, dungeon.seed)}"
             )
             self.legend.text = (

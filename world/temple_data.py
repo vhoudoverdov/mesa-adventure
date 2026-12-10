@@ -10,6 +10,7 @@ TEMPLE_HALF_Z: float = 12.0
 TEMPLE_CEIL_Y: float = 6.2
 
 TEMPLE_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -8.8, 0.0)
+TEMPLE_RESPAWN_SPAWN: tuple[float, float, float] = (0.0, 2.2, 0.0)
 TEMPLE_EXIT_POS: tuple[float, float] = (0.0, -11.2)
 TEMPLE_ALTAR_POS: tuple[float, float] = (0.0, 7.6)
 

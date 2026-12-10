@@ -1935,6 +1935,93 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         keep_species = {m.species_id for rm in keep.rooms for m in rm.monsters}
         self.assertTrue({"banner_shaman", "keep_sapper"}.issubset(keep_species))
 
+    def test_no_dungeon_passive_regen_elevator_passenger_snap_temple_respawn_and_no_depth_text(self) -> None:
+        """Verify #156 (no tomb Depth UI text), #158 (no passive regen in tombs; Regen spell still heals), #159 (elevator snaps player/merc/summons), #160 (Crownwatch Temple respawn facing Brother Aldric)."""
+        import math
+        from pathlib import Path
+        from assets.combat import CombatController
+        from assets.magic import ApprenticeRegen, ApprenticeSummonSkeleton
+        from assets.monsters.mercenary import BarbarianMercenary
+        from core.player_effects import PlayerEffectManager
+        from world.bell_shrine_data import BellShrineWorldData
+        from world.elevator import ElevatorPlatformSpec
+        from world.temple_data import TEMPLE_RESPAWN_SPAWN, TempleWorldData
+        from world.tomb_dungeon import TombDungeon, TombRoomWorldData
+
+        # 1. (#158) Zero passive automatic health regen inside tombs for player & mercenary, while Regen spell still heals
+        tomb = TombDungeon.generate(num_rooms=5, seed=31, theme="sun_tomb")
+        r0_world = TombRoomWorldData(tomb.get_room(0))
+        cc = CombatController(max_hp=20)
+        cc.hp = 10
+        merc = BarbarianMercenary("merc_no_tomb_regen", 0.0, -2.0)
+        merc.hp = 10
+        # Tick 10 seconds (200 x 0.05s) out of combat inside a tomb -> neither player nor mercenary regens passively!
+        for _ in range(200):
+            cc.update(0.05, 0.0, 0.0, 0.0, [merc], r0_world)
+        self.assertEqual(cc.hp, 10)
+        self.assertEqual(merc.hp, 10)
+
+        # Casting Apprentice's Regen inside a tomb DOES replenish HP for both player and mercenary!
+        regen_sp = ApprenticeRegen()
+        pe = PlayerEffectManager()
+        pe.apply_spell(regen_sp)
+        merc.apply_regen(
+            duration=regen_sp.buff_duration,
+            tick_hp=regen_sp.regen_tick_hp,
+            tick_interval=regen_sp.regen_tick_interval,
+        )
+        for _ in range(100):  # 5.0s > regen_tick_interval
+            cc.update(0.05, 0.0, 0.0, 0.0, [merc], r0_world, player_effects=pe)
+            gain_p, _ = pe.tick(0.05)
+            cc.hp = min(cc.max_hp, cc.hp + gain_p)
+        self.assertGreater(cc.hp, 10)
+        self.assertGreater(merc.hp, 10)
+
+        # 2. (#159) Generalized ElevatorPlatformSpec & BellShrineWorldData snap player, merc, and summons onto platform
+        class _DummyPlayer:
+            def __init__(self, x: float, z: float, facing_deg: float = 0.0) -> None:
+                self.x = x
+                self.y = 0.0
+                self.z = z
+                self.facing_deg = facing_deg
+                self.radius = 0.36
+
+            def teleport(self, x: float, z: float, facing_deg: float = 0.0) -> None:
+                self.x = x
+                self.z = z
+                self.facing_deg = facing_deg
+
+        shrine = BellShrineWorldData()
+        player = _DummyPlayer(2.2, -2.1, facing_deg=15.0)
+        merc_e = BarbarianMercenary("elev_merc", -6.5, -5.0)
+        summon_e, _ = ApprenticeSummonSkeleton().spawn_summon(6.0, 4.5, 0.0)
+        direction = shrine.start_elevator(player=player, companions=[merc_e, summon_e])
+        self.assertEqual(direction, "descending")
+        plat = shrine.elevator_platform
+        self.assertIsInstance(plat, ElevatorPlatformSpec)
+        for ent in (player, merc_e, summon_e):
+            rad = float(getattr(ent, "radius", getattr(ent, "collision_radius", 0.36)))
+            self.assertLessEqual(abs(ent.x - plat.center_x), plat.half_width - rad + 1e-5)
+            self.assertLessEqual(abs(ent.z - plat.center_z), plat.half_depth - rad + 1e-5)
+
+        # 3. (#160) TEMPLE_RESPAWN_SPAWN places player inside Crownwatch Temple facing Brother Aldric and back-wall statues
+        temple = TempleWorldData()
+        rx, rz, rf = TEMPLE_RESPAWN_SPAWN
+        self.assertEqual((rx, rz), temple.resolve_collisions(rx, rz))
+        self.assertLess(rz, temple.cleric.z)
+        yaw_rad = math.radians(rf)
+        fwd_x, fwd_z = math.sin(yaw_rad), math.cos(yaw_rad)
+        to_aldric_x, to_aldric_z = temple.cleric.x - rx, temple.cleric.z - rz
+        to_aldric_d = math.hypot(to_aldric_x, to_aldric_z)
+        self.assertGreater((fwd_x * to_aldric_x + fwd_z * to_aldric_z) / to_aldric_d, 0.99)
+        self.assertTrue(all(sz > temple.cleric.z for _sx, sz, *_ in temple.statues))
+
+        # 4. (#156) No player-facing "(Depth ...)" strings remain in main.py or ui/map_ui.py
+        repo_root = Path(__file__).resolve().parents[1]
+        for rel in ("main.py", "ui/map_ui.py"):
+            src = (repo_root / rel).read_text(encoding="utf-8")
+            self.assertNotIn("(Depth ", src)
+
 
 if __name__ == "__main__":
     unittest.main()
