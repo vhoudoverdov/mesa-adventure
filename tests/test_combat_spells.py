@@ -224,7 +224,11 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertGreater(len(adept_fx["ch"]), len(app_fx["ch"]))
         for s in spells:
             fx_tags = [ch.get("fx") for ch in s["model"].get("ch", []) if ch.get("fx")]
-            self.assertGreaterEqual(len(fx_tags), 1)
+            if s.get("effect_type") == "summon":
+                self.assertEqual(len(fx_tags), 0)
+                self.assertGreater(s.get("part_count", 0), 8)
+            else:
+                self.assertGreaterEqual(len(fx_tags), 1)
             pnames = [p["name"] for p in s.get("palette", [])]
             self.assertEqual(len(pnames), len(set(pnames)))
 
@@ -918,6 +922,25 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertIn("archmage_stop", w_spells)
         self.assertIn("wizard_unwind", w_spells)
         self.assertIsNotNone(w_spells["archmage_stop"]["model"])
+
+        # (#153) Summon spells showcase the summoned monster 3D model itself (no placeholder aura FX),
+        # and Wizard's Unwind showcases the upward-tapering blue spiral coil ('unwind_coil', no placeholder 'aura').
+        for sp_id, mon_id in (
+            ("archmage_summon_stone_golem", "petrified_golem"),
+            ("archmage_summon_fiend", "brimstone_imp"),
+            ("wizard_summon_undead_cleric", "undead_cleric"),
+        ):
+            s_entry = w_spells[sp_id]
+            m_entry = w_monsters[mon_id]
+            self.assertEqual(s_entry["part_count"], m_entry["part_count"])
+            self.assertIn(m_entry["name"], s_entry.get("showcase_badge") or "")
+            self.assertFalse(any(ch.get("fx") for ch in s_entry["model"].get("ch", ())))
+
+        uw_children = w_spells["wizard_unwind"]["model"].get("ch", ())
+        self.assertTrue(any(ch.get("fx") == "unwind_coil" for ch in uw_children))
+        self.assertFalse(any(ch.get("fx") == "aura" for ch in uw_children))
+        coil_grp = next(ch for ch in uw_children if ch.get("fx") == "unwind_coil")
+        self.assertGreaterEqual(len(coil_grp.get("ch", ())), 40)
 
     def test_summon_staff_charge_log_tomb_room_sync_and_materialize_scale(self) -> None:
         """Verify summoning staff charge text (#134), tomb room/zone ally syncing (#150), and reverse-Tesseract summon materialization (#157)."""

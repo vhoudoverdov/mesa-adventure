@@ -1238,16 +1238,21 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "self_or_allies": "Caster or Allied Target",
             "any": "Player or Monster",
         }
-        target_label = target_labels.get(sp.target_type, "Hostile Target")
+        is_summon = sp.effect_type == "summon" and bool(getattr(sp, "summon_species", ""))
+        summon_sid = str(getattr(sp, "summon_species", "")) if is_summon else ""
+        if is_summon and summon_sid in monster_by_id and not any(r["id"] == summon_sid for r in target_refs):
+            target_refs.append({"id": summon_sid, "name": monster_by_id[summon_sid]["name"]})
+        target_label = "Summoned Companion" if is_summon else target_labels.get(sp.target_type, "Hostile Target")
 
         # Showcase the affected target monster whenever a spell targets another monster (including
-        # spells that can target either the caster or others). Default to Crownwatch Escort when no
-        # specific target monster is declared; self-only and projectile/AoE enemy spells show the caster.
+        # spells that can target either the caster or others). Summon spells display the summoned
+        # 3D monster itself directly (without any placeholder aura FX). Default to Crownwatch Escort
+        # when no specific target monster is declared; projectile/AoE enemy spells show the caster.
         default_target_id = "crownwatch_guard"
         is_rising_ring = getattr(sp, "aura_style", "") == "rising_rings"
         is_overhead_cross = getattr(sp, "aura_style", "") == "overhead_cross"
         is_overhead_clock = getattr(sp, "aura_style", "") == "overhead_clock"
-        is_unwind = sp.effect_type == "unwind"
+        is_unwind = sp.effect_type == "unwind" or getattr(sp, "aura_style", "") == "unwind_coil"
         is_sky_bolt = getattr(sp, "aura_style", "") == "sky_bolt"
         is_falling_arrows = getattr(sp, "aura_style", "") == "falling_arrows"
         is_rising_arrows = getattr(sp, "aura_style", "") == "rising_arrows"
@@ -1264,7 +1269,9 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             or is_falling_arrows
             or is_rising_arrows
         )
-        if is_target_showcase:
+        if is_summon and summon_sid in monster_by_id:
+            showcase_id = summon_sid
+        elif is_target_showcase:
             explicit_target = next((tid for tid in sp.target_monsters if tid in monster_by_id), None)
             showcase_id = explicit_target or (default_target_id if default_target_id in monster_by_id else None)
         else:
@@ -1648,6 +1655,62 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 }
                 model_tree.setdefault("ch", []).append(fx_group)
                 part_count += 1
+        elif is_summon:
+            # Show the summoned 3D monster itself cleanly (no placeholder spell FX overlay!)
+            pass
+        elif is_unwind:
+            # Blue upward-tapering magical coil starting from the base of the player and spiraling to the top
+            import math as _m
+
+            n_coil = 28
+            turns = 3.0 * _m.tau
+            coil_children: list[dict[str, Any]] = []
+            for c_idx in range(n_coil):
+                s0 = c_idx / float(n_coil)
+                s1 = min(1.02, (c_idx + 1) / float(n_coil))
+                r0 = 0.86 * (1.0 - 0.81 * s0)
+                r1 = 0.86 * (1.0 - 0.81 * min(1.0, s1))
+                y0 = 0.08 + s0 * 1.88
+                y1 = 0.08 + s1 * 1.88
+                a0 = s0 * turns
+                a1 = s1 * turns
+                x0, z0 = _m.cos(a0) * r0, _m.sin(a0) * r0
+                x1, z1 = _m.cos(a1) * r1, _m.sin(a1) * r1
+                mx, my, mz = (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5
+                dx_c, dy_c, dz_c = x1 - x0, y1 - y0, z1 - z0
+                seg_len = max(0.05, _m.sqrt(dx_c * dx_c + dy_c * dy_c + dz_c * dz_c))
+                yaw_d = _m.degrees(_m.atan2(dx_c, dz_c))
+                pitch_d = -_m.degrees(_m.atan2(dy_c, max(1e-4, _m.hypot(dx_c, dz_c))))
+                th = 0.078 * (1.0 - 0.44 * s0)
+                coil_children.append(
+                    {
+                        "m": "cube",
+                        "p": [round(mx, 4), round(my, 4), round(mz, 4)],
+                        "r": [round(pitch_d, 2), round(yaw_d, 2), 0.0],
+                        "s": [round(th, 4), round(th * 0.78, 4), round(seg_len * 1.18, 4)],
+                        "c": [cr, cg, cb, 0.90],
+                        "u": True,
+                    }
+                )
+                coil_children.append(
+                    {
+                        "m": "cube",
+                        "p": [round(mx, 4), round(my, 4), round(mz, 4)],
+                        "r": [round(pitch_d, 2), round(yaw_d, 2), 0.0],
+                        "s": [round(th * 0.44, 4), round(th * 0.38, 4), round(seg_len * 1.14, 4)],
+                        "c": [kr, kg, kb, 0.98],
+                        "u": True,
+                    }
+                )
+            fx_group = {
+                "p": [0, 0, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "unwind_coil",
+                "ch": coil_children,
+            }
+            model_tree.setdefault("ch", []).append(fx_group)
+            part_count += len(coil_children)
         else:
             # Buff / restorative aura spell: distinct animated shapes per spell
             # - Enrage: glowing crimson spheres/circles
@@ -1712,25 +1775,32 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(fx_group)
             part_count += len(aura_children)
 
-        raw_pal = [sp.color_rgb, sp.core_rgb]
-        palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
+        if is_summon and base_monster is not None and base_monster.get("palette"):
+            palette = copy.deepcopy(base_monster["palette"])
+        else:
+            raw_pal = [sp.color_rgb, sp.core_rgb]
+            palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
         showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
         showcase_badge = (
-            f"Target: Stopped {showcase_name}"
-            if (is_overhead_clock and showcase_name)
+            f"Summons: {showcase_name}"
+            if (is_summon and showcase_name)
             else (
-                f"Target: Enraged {showcase_name}"
-                if (is_target_showcase and "enrage" in sp.id.lower() and showcase_name)
+                f"Target: Stopped {showcase_name}"
+                if (is_overhead_clock and showcase_name)
                 else (
-                    f"Target: Inspired {showcase_name}"
-                    if (is_overhead_cross and showcase_name)
+                    f"Target: Enraged {showcase_name}"
+                    if (is_target_showcase and "enrage" in sp.id.lower() and showcase_name)
                     else (
-                        f"Preview on {showcase_name}"
-                        if (is_rising_ring and showcase_name)
+                        f"Target: Inspired {showcase_name}"
+                        if (is_overhead_cross and showcase_name)
                         else (
-                            f"Target: {showcase_name}"
-                            if (is_target_showcase and showcase_name)
-                            else (f"Cast by {showcase_name}" if showcase_name else None)
+                            f"Preview on {showcase_name}"
+                            if ((is_rising_ring or is_unwind) and showcase_name)
+                            else (
+                                f"Target: {showcase_name}"
+                                if (is_target_showcase and showcase_name)
+                                else (f"Cast by {showcase_name}" if showcase_name else None)
+                            )
                         )
                     )
                 )

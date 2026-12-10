@@ -536,6 +536,59 @@ function animate() {
           ch.material.opacity = 0.90 * fade;
         }
       });
+    } else if (fx === "unwind_coil") {
+      // Blue magical coil starting from the base of the player and slowly spiraling & tapering upward
+      const nSteps = Math.max(1, Math.floor(obj.children.length / 2));
+      const turns = Math.PI * 6.0;
+      const spin = t * 1.15;
+      const rise = (t * 0.22) % 1.0;
+      for (let i = 0; i < nSteps; i++) {
+        const s0 = ((i / nSteps) + rise) % 1.0;
+        const s1 = Math.min(1.02, s0 + 1.0 / nSteps);
+        const r0 = 0.86 * (1.0 - 0.81 * s0);
+        const r1 = 0.86 * (1.0 - 0.81 * Math.min(1.0, s1));
+        const y0 = 0.08 + s0 * 1.88;
+        const y1 = 0.08 + s1 * 1.88;
+        const a0 = s0 * turns - spin;
+        const a1 = s1 * turns - spin;
+        const x0 = Math.cos(a0) * r0;
+        const z0 = Math.sin(a0) * r0;
+        const x1 = Math.cos(a1) * r1;
+        const z1 = Math.sin(a1) * r1;
+        const mx = (x0 + x1) * 0.5;
+        const my = (y0 + y1) * 0.5;
+        const mz = (z0 + z1) * 0.5;
+        const dx = x1 - x0;
+        const dy = y1 - y0;
+        const dz = z1 - z0;
+        const segLen = Math.max(0.05, Math.sqrt(dx * dx + dy * dy + dz * dz));
+        const yaw = Math.atan2(dx, dz);
+        const pitch = -Math.atan2(dy, Math.max(1e-4, Math.hypot(dx, dz)));
+        const th = 0.078 * (1.0 - 0.44 * s0);
+        let fade = 1.0;
+        if (s0 < 0.10) fade = s0 / 0.10;
+        else if (s0 > 0.86) fade = Math.max(0.0, (1.0 - s0) / 0.14);
+        const outer = obj.children[i * 2];
+        const core = obj.children[i * 2 + 1];
+        if (outer) {
+          outer.position.set(mx, my, mz);
+          outer.rotation.set(pitch, yaw, 0);
+          outer.scale.set(th, th * 0.78, segLen * 1.18);
+          if (outer.material) {
+            outer.material.transparent = true;
+            outer.material.opacity = 0.90 * fade;
+          }
+        }
+        if (core) {
+          core.position.set(mx, my, mz);
+          core.rotation.set(pitch, yaw, 0);
+          core.scale.set(th * 0.44, th * 0.38, segLen * 1.14);
+          if (core.material) {
+            core.material.transparent = true;
+            core.material.opacity = 0.98 * fade;
+          }
+        }
+      }
     }
   });
   controls.update();

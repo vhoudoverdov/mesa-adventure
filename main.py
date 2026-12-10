@@ -1445,6 +1445,7 @@ class MesaUrsinaApp:
             ]
             res = self.tomb_dungeon.unwind_room(self.tomb_scene.current_room_id, extra_allies=allies_here)
             self._apply_unwind_result(res)
+            self.combat_vis.spawn_unwind_coil(self.player.x, self.player.y, self.player.z)
             dest_name = self.tomb_dungeon.get_room(res.to_room_id).name if res is not None else "Previous Chamber"
             msg = f"Invoked {spell.name}! Rewound party to {dest_name} and reset chamber ({item.charges}/{item.max_charges} left)!"
             self.inventory_ui.refresh()

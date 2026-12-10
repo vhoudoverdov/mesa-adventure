@@ -2748,13 +2748,15 @@ class WizardUnwind(MagicAttack):
     def recharge_seconds(self) -> float | None:
         return None
 
+    aura_style: str = "unwind_coil"
+
     @property
     def color_rgb(self) -> tuple[int, int, int]:
-        return (186, 226, 255)
+        return (54, 152, 252)
 
     @property
     def core_rgb(self) -> tuple[int, int, int]:
-        return (248, 250, 255)
+        return (182, 236, 255)
 
     @property
     def description(self) -> str:
