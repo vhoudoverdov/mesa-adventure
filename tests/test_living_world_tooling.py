@@ -1022,6 +1022,95 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         self.assertEqual({em.pair_tuples[-1][0], em.pair_tuples[-1][1]}, {a.profile.handle, b.profile.handle})
         self.assertIn(b.profile.handle, a.speech_text)
 
+    def test_slowed_dialog_cadence_and_animated_sit_bow_wave_emotes(self) -> None:
+        """Verify #152 (slowed world dialog cadence) and #161 (1.0s /sit + weapon sheath, /bow & /wave animations + ~70% explorer reciprocation)."""
+        from assets.combat import CombatController
+        from assets.npcs.mmo_sim import MMOSimulator
+        from core.chat_commands import (
+            BOW_DURATION,
+            EMOTE_RECIPROCATE_CHANCE,
+            EMOTE_REGISTRY,
+            SIT_TRANSITION_DURATION,
+            WAVE_DURATION,
+            compute_bow_amount,
+            compute_sit_progress,
+            compute_wave_pose,
+            parse_chat_input,
+        )
+
+        # 1. (#152) Slower emergent world dialog cadence (initial & post-chat cooldowns well spaced out)
+        sim = MMOSimulator(self.world, seed=404)
+        self.assertGreaterEqual(sim._remote_chat_cooldown, 35.0)
+        self.assertGreaterEqual(sim._pair_chat_cooldown, 30.0)
+        self.assertTrue(all(sp.chat_cooldown >= 14.0 for sp in sim.players))
+
+        # 2. (#161) /sit, /bow, and /wave parse cleanly and appear in unknown-command help
+        for cmd in ("sit", "bow", "wave"):
+            sub = parse_chat_input(f"/{cmd}")
+            self.assertEqual(sub.kind, "emote")
+            self.assertEqual(sub.emote_id, cmd)
+            self.assertIn(cmd, EMOTE_REGISTRY)
+        err = parse_chat_input("/unknownemote")
+        self.assertIn("/bow", err.text)
+        self.assertIn("/wave", err.text)
+
+        # 3. /sit eases smoothly from 0.0 -> 1.0 over 1.0 second, and CombatController.sheath_weapon() sheaths immediately
+        prog = 0.0
+        for _ in range(10):  # 0.50s
+            prog = compute_sit_progress(prog, True, 0.05)
+        self.assertAlmostEqual(prog, 0.50, places=3)
+        for _ in range(10):  # 1.00s total == SIT_TRANSITION_DURATION
+            prog = compute_sit_progress(prog, True, 0.05)
+        self.assertAlmostEqual(SIT_TRANSITION_DURATION, 1.0, places=3)
+        self.assertAlmostEqual(prog, 1.0, places=3)
+
+        cc = CombatController()
+        self.assertTrue(cc.is_weapon_visibly_drawn)
+        self.assertTrue(cc.sheath_weapon())
+        self.assertFalse(cc.is_weapon_visibly_drawn)
+
+        # 4. /bow starts straight (0.0), bows forward smoothly to 1.0 at midpoint, and stands straight again (0.0) at end
+        self.assertAlmostEqual(compute_bow_amount(0.0, BOW_DURATION), 0.0, places=4)
+        self.assertGreater(compute_bow_amount(BOW_DURATION * 0.25, BOW_DURATION), 0.3)
+        self.assertAlmostEqual(compute_bow_amount(BOW_DURATION * 0.50, BOW_DURATION), 1.0, places=4)
+        self.assertAlmostEqual(compute_bow_amount(BOW_DURATION, BOW_DURATION), 0.0, places=4)
+
+        # 5. /wave raises arm smoothly, oscillates left/right while raised, and lowers back to 0.0
+        env0, _ = compute_wave_pose(0.0, WAVE_DURATION)
+        env_mid, osc_mid = compute_wave_pose(WAVE_DURATION * 0.38, WAVE_DURATION)
+        env_end, _ = compute_wave_pose(WAVE_DURATION, WAVE_DURATION)
+        self.assertAlmostEqual(env0, 0.0, places=4)
+        self.assertAlmostEqual(env_mid, 1.0, places=4)
+        self.assertNotAlmostEqual(osc_mid, 0.0, places=2)
+        self.assertAlmostEqual(env_end, 0.0, places=4)
+
+        # 6. Nearby explorer reciprocates /bow and /wave at ~70% probability and auto-completes back to None
+        near_sp = next(sp for sp in sim.players if not sp.in_tavern)
+        near_sp.x, near_sp.z = 500.0, 500.0
+        near_sp.state = "idle"
+        bow_backs = 0
+        wave_backs = 0
+        trials = 120
+        for _ in range(trials):
+            near_sp.active_emote = None
+            if near_sp in sim.notify_local_player_emote("bow", 499.0, 499.0, reciprocate_chance=EMOTE_RECIPROCATE_CHANCE, radius=12.0):
+                self.assertEqual(near_sp.active_emote, "bow")
+                bow_backs += 1
+            near_sp.active_emote = None
+            if near_sp in sim.notify_local_player_emote("wave", 499.0, 499.0, reciprocate_chance=EMOTE_RECIPROCATE_CHANCE, radius=12.0):
+                self.assertEqual(near_sp.active_emote, "wave")
+                wave_backs += 1
+        self.assertTrue(60 <= bow_backs <= 105, f"Expected ~70% bow reciprocation out of {trials}, got {bow_backs}")
+        self.assertTrue(60 <= wave_backs <= 105, f"Expected ~70% wave reciprocation out of {trials}, got {wave_backs}")
+
+        # Stepping MMOSimulator past BOW_DURATION returns the reciprocating explorer to active_emote=None
+        near_sp.active_emote = "bow"
+        near_sp.emote_timer = 0.0
+        near_sp.emote_duration = BOW_DURATION
+        for _ in range(int(BOW_DURATION / 0.05) + 2):
+            sim.update(0.05, 499.0, 499.0, "DAY")
+        self.assertIsNone(near_sp.active_emote)
+
 
 if __name__ == "__main__":
     unittest.main()

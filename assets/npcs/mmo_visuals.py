@@ -71,6 +71,34 @@ class WandererVisual:
         part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_r)
         part((0, -0.44, 0.02), (0.21, 0.12, 0.25), boot_rgb, par=self.leg_r)
 
+        # Cross-legged sitting rig for smooth 1.0s `/sit` animations on simulated explorers
+        self._sit_legs_root = Entity(parent=self.body_pivot, enabled=False)
+        for l_pos, l_sc, l_ry in (
+            ((-0.22, 0.44, 0.14), (0.20, 0.18, 0.40), -42.0),
+            ((0.22, 0.44, 0.14), (0.20, 0.18, 0.40), 42.0),
+            ((-0.03, 0.415, 0.28), (0.40, 0.16, 0.17), 22.0),
+            ((0.03, 0.445, 0.30), (0.40, 0.16, 0.17), -22.0),
+        ):
+            Entity(
+                parent=self._sit_legs_root,
+                model="cube",
+                position=l_pos,
+                scale=l_sc,
+                rotation_y=l_ry,
+                color=color.rgb32(*pants_rgb),
+                shader=lit_with_shadows_shader,
+            )
+        for b_pos, b_ry in (((0.18, 0.41, 0.34), 22.0), ((-0.18, 0.44, 0.36), -22.0)):
+            Entity(
+                parent=self._sit_legs_root,
+                model="cube",
+                position=b_pos,
+                scale=(0.14, 0.13, 0.18),
+                rotation_y=b_ry,
+                color=color.rgb32(*boot_rgb),
+                shader=lit_with_shadows_shader,
+            )
+
         # Varied clothing silhouettes (tunic, cloak, vest, coat, poncho) + gender-aware framing
         is_female = getattr(prof, "gender", "male") == "female"
         outfit_style = getattr(prof, "outfit_style", "tunic")
@@ -337,31 +365,91 @@ class WandererVisual:
         self.root.position = (sp.x, sp.y, sp.z)
         self.root.rotation_y = sp.facing_deg
 
+        from core.chat_commands import BOW_DURATION, WAVE_DURATION, _smoothstep, compute_bow_amount, compute_wave_pose
+
         swing = math.sin(sp.walk_phase) * 30.0 * sp.speed_ratio if sp.grounded else 16.0
         bob = abs(math.sin(sp.walk_phase)) * 0.05 * sp.speed_ratio if sp.grounded else 0.0
-        self.body_pivot.y = bob
-        if sp.state == "mine_swing":
-            self.pickaxe_root.enabled = True
-            self.body_pivot.rotation_x = 8.0
-            self.leg_l.rotation_x = 0.0
-            self.leg_r.rotation_x = 0.0
-            self.arm_l.rotation_x = -14.0
-            self.arm_r.rotation_x = -62.0 + math.sin(sp.walk_phase) * 52.0
-        elif sp.state == "herb_gather":
+        sit_prog = float(getattr(sp, "sit_progress", 0.0))
+        act_emote = getattr(sp, "active_emote", None)
+        em_timer = float(getattr(sp, "emote_timer", 0.0))
+        em_dur = float(getattr(sp, "emote_duration", 0.0))
+
+        if sit_prog > 1e-3 and sp.grounded:
             self.pickaxe_root.enabled = False
-            self.body_pivot.rotation_x = 20.0
-            self.leg_l.rotation_x = 0.0
-            self.leg_r.rotation_x = 0.0
-            pluck = math.sin(sp.walk_phase) * 18.0
-            self.arm_l.rotation_x = -46.0 + pluck
-            self.arm_r.rotation_x = -46.0 - pluck
-        else:
+            p = _smoothstep(sit_prog)
+            self.body_pivot.position = (0.0, -0.34 * p, 0.0)
+            self.body_pivot.rotation_x = 12.0 * math.sin(p * math.pi) + 5.0 * p
+            if p >= 0.72:
+                self.leg_l.enabled = False
+                self.leg_r.enabled = False
+                self._sit_legs_root.enabled = True
+            else:
+                k = p / 0.72
+                self.leg_l.enabled = True
+                self.leg_r.enabled = True
+                self._sit_legs_root.enabled = False
+                self.leg_l.rotation = (-68.0 * k, -16.0 * k, 0.0)
+                self.leg_r.rotation = (-68.0 * k, 16.0 * k, 0.0)
+            self.arm_l.rotation = (-34.0 * p, 20.0 * p, -10.0 * p)
+            self.arm_r.rotation = (-34.0 * p, -20.0 * p, 10.0 * p)
+        elif act_emote == "bow" and sp.grounded:
             self.pickaxe_root.enabled = False
+            self.leg_l.enabled = True
+            self.leg_r.enabled = True
+            self._sit_legs_root.enabled = False
+            bow_amt = compute_bow_amount(em_timer, em_dur if em_dur > 0.0 else BOW_DURATION)
+            bow_deg = 42.0 * bow_amt
+            bow_rad = math.radians(bow_deg)
+            hip_h = 0.50
+            self.body_pivot.position = (0.0, hip_h * (1.0 - math.cos(bow_rad)), -hip_h * math.sin(bow_rad))
+            self.body_pivot.rotation_x = bow_deg
+            self.leg_l.rotation = (-bow_deg, 0.0, 0.0)
+            self.leg_r.rotation = (-bow_deg, 0.0, 0.0)
+            self.arm_r.rotation = (-38.0 * bow_amt, -32.0 * bow_amt, 26.0 * bow_amt)
+            self.arm_l.rotation = (14.0 * bow_amt, 0.0, -10.0 * bow_amt)
+        elif act_emote == "wave" and sp.grounded:
+            self.pickaxe_root.enabled = False
+            self.leg_l.enabled = True
+            self.leg_r.enabled = True
+            self._sit_legs_root.enabled = False
+            env, osc = compute_wave_pose(em_timer, em_dur if em_dur > 0.0 else WAVE_DURATION)
+            self.body_pivot.position = (0.0, 0.0, 0.0)
             self.body_pivot.rotation_x = 0.0
-            self.leg_l.rotation_x = swing
-            self.leg_r.rotation_x = -swing
-            self.arm_l.rotation_x = -swing * 0.85
-            self.arm_r.rotation_x = swing * 0.85
+            self.leg_l.rotation = (0.0, 0.0, 0.0)
+            self.leg_r.rotation = (0.0, 0.0, 0.0)
+            self.arm_r.rotation = (-148.0 * env, 0.0, (14.0 + osc) * env)
+            self.arm_l.rotation = (0.0, 0.0, -6.0 * env)
+        else:
+            self.leg_l.enabled = True
+            self.leg_r.enabled = True
+            self._sit_legs_root.enabled = False
+            self.body_pivot.position = (0.0, bob, 0.0)
+            self.leg_l.rotation = (0.0, 0.0, 0.0)
+            self.leg_r.rotation = (0.0, 0.0, 0.0)
+            self.arm_l.rotation = (0.0, 0.0, 0.0)
+            self.arm_r.rotation = (0.0, 0.0, 0.0)
+            if sp.state == "mine_swing":
+                self.pickaxe_root.enabled = True
+                self.body_pivot.rotation_x = 8.0
+                self.leg_l.rotation_x = 0.0
+                self.leg_r.rotation_x = 0.0
+                self.arm_l.rotation_x = -14.0
+                self.arm_r.rotation_x = -62.0 + math.sin(sp.walk_phase) * 52.0
+            elif sp.state == "herb_gather":
+                self.pickaxe_root.enabled = False
+                self.body_pivot.rotation_x = 20.0
+                self.leg_l.rotation_x = 0.0
+                self.leg_r.rotation_x = 0.0
+                pluck = math.sin(sp.walk_phase) * 18.0
+                self.arm_l.rotation_x = -46.0 + pluck
+                self.arm_r.rotation_x = -46.0 - pluck
+            else:
+                self.pickaxe_root.enabled = False
+                self.body_pivot.rotation_x = 0.0
+                self.leg_l.rotation_x = swing
+                self.leg_r.rotation_x = -swing
+                self.arm_l.rotation_x = -swing * 0.85
+                self.arm_r.rotation_x = swing * 0.85
 
         jump_h = max(0.0, sp.y - sp.ground_y)
         sc = max(0.45, 1.0 - jump_h * 0.20)

@@ -158,6 +158,12 @@ class CombatController:
             self.weapon = weapon
             self.has_weapon_equipped = True
 
+    def sheath_weapon(self) -> bool:
+        """Immediately sheath any drawn weapon (returns True if weapon was previously drawn)."""
+        was_drawn = bool(self.has_weapon_equipped and self.weapon_drawn)
+        self.weapon_drawn = False
+        return was_drawn
+
     def toggle_sheath(self) -> bool:
         """Sheath or unsheath the active weapon (returns new `weapon_drawn` state; False if unarmed)."""
         if not self.has_weapon_equipped:

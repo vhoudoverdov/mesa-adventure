@@ -2597,11 +2597,12 @@ class MesaUrsinaApp:
                 msg = spec.end_text if spec else "You stop emoting."
             else:
                 if not self.player.grounded or self.player.in_water:
+                    act_word = "sit" if sub.emote_id == "sit" else f"/{sub.command or sub.emote_id}"
                     self.mmo.push_chat(
                         ChatMessage(
                             sender="",
                             biome="Emote",
-                            text="You can only sit while standing on solid ground.",
+                            text=f"You can only {act_word} while standing on solid ground.",
                             rgb=(255, 168, 118),
                             is_system=True,
                             channel="general",
@@ -2610,8 +2611,32 @@ class MesaUrsinaApp:
                     return
                 self.fishing.cancel()
                 self.mining.cancel()
+                if sub.emote_id == "sit" and self.combat.is_weapon_visibly_drawn:
+                    self.combat.sheath_weapon()
                 self.player.set_emote(sub.emote_id)
                 msg = spec.start_text if spec else sub.text
+                self.mmo.push_chat(
+                    ChatMessage(
+                        sender="",
+                        biome="Emote",
+                        text=msg,
+                        rgb=(248, 214, 134),
+                        is_system=True,
+                        channel="general",
+                    )
+                )
+                if (
+                    spec is not None
+                    and spec.reciprocate_chance > 0.0
+                    and self.current_zone == "overworld"
+                ):
+                    self.mmo.notify_local_player_emote(
+                        sub.emote_id,
+                        self.player.x,
+                        self.player.z,
+                        reciprocate_chance=spec.reciprocate_chance,
+                    )
+                return
             self.mmo.push_chat(
                 ChatMessage(
                     sender="",
