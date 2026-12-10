@@ -111,6 +111,24 @@ def build_held_weapon_parts(
         part((0.0, 0.0, 0.41), (0.032, 0.050, 0.36), (72, 78, 92))
         part((0.0, 0.0, 0.73), (0.052, 0.028, 0.14), steel_hi)
         slash_z, slash_len, slash_w = 0.56, 0.68, 0.42
+    elif weapon_id == "crossbow":
+        # Compact one-handed walnut-stock crossbow with bowed steel prod limbs, taut string & nocked bolt
+        tiller_wood = (116, 74, 42)
+        bolt_wood = (166, 124, 74)
+        bowstring_c = (226, 216, 186)
+        part((0.0, 0.0, 0.34), (0.088, 0.096, 0.72), tiller_wood)
+        part((0.0, -0.10, 0.05), (0.070, 0.16, 0.084), leather_dark, rot=(18.0, 0.0, 0.0))
+        part((0.0, -0.08, 0.18), (0.032, 0.09, 0.042), brass)
+        part((0.0, 0.058, 0.40), (0.046, 0.024, 0.54), steel_dark)
+        part((0.0, 0.0, 0.63), (0.118, 0.126, 0.090), brass)
+        part((0.0, 0.012, 0.63), (0.30, 0.054, 0.060), steel)
+        for side in (-1, 1):
+            part((side * 0.25, 0.012, 0.55), (0.28, 0.042, 0.048), steel_hi, rot=(0.0, side * 26.0, 0.0))
+            part((side * 0.18, 0.042, 0.35), (0.018, 0.018, 0.38), bowstring_c, rot=(0.0, -side * 30.0, 0.0))
+        part((0.0, 0.0, 0.75), (0.12, 0.034, 0.13), steel_dark)
+        part((0.0, 0.078, 0.48), (0.026, 0.026, 0.42), bolt_wood)
+        part((0.0, 0.078, 0.72), (0.044, 0.034, 0.09), steel_hi)
+        slash_z, slash_len, slash_w = 0.58, 0.52, 0.34
     elif weapon_id == "estoc":
         part((0.0, 0.0, 0.08), (0.06, 0.06, 0.30), leather_dark)
         part((0.0, 0.0, -0.09), (0.09, 0.09, 0.09), steel_dark)

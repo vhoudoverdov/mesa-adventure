@@ -14,7 +14,9 @@ from assets.items.magic_catalog import (
 from assets.items.rolls import SpellPoolEntry, compute_rolled_value_copper, pick_weighted_spell
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem
 from assets.items.base import (
+    AmmoItem,
     CharmItem,
+    CrossbowItem,
     DaggerItem,
     FishingRodItem,
     Item,
@@ -424,6 +426,129 @@ class TwinDaggersItem(DaggerItem):
         }
 
 
+class ExplorerCrossbowItem(CrossbowItem):
+    """Item > Weapon > Crossbow (Common): compact one-handed steel-prodded crossbow firing Bolts."""
+
+    @property
+    def id(self) -> str:
+        return "crossbow"
+
+    @property
+    def name(self) -> str:
+        return "Crossbow"
+
+    @property
+    def weapon_id(self) -> str:
+        return "crossbow"
+
+    @property
+    def handedness(self) -> str:
+        return "one_handed"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 65
+
+    @property
+    def icon_key(self) -> str:
+        return "crossbow"
+
+    @property
+    def min_damage(self) -> int:
+        return 4
+
+    @property
+    def max_damage(self) -> int:
+        return 8
+
+    @property
+    def reach(self) -> float:
+        return 13.5
+
+    @property
+    def cooldown(self) -> float:
+        return 0.58
+
+    @property
+    def knockback(self) -> float:
+        return 2.4
+
+    @property
+    def projectile_speed(self) -> float:
+        return 17.0
+
+    @property
+    def description(self) -> str:
+        return (
+            "Compact one-handed walnut-stock crossbow fitted with tempered steel prod limbs and a brass trigger lever. "
+            "Expends 1 Bolt from the wielder's inventory per shot and cannot fire when out of Bolts."
+        )
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Hands": "One-Handed",
+            "Damage": "4-8 Physical",
+            "Range": "13.5u Ranged",
+            "Ammo": "Bolts (1 / shot)",
+            "Attack Speed": "Medium (0.58s)",
+        }
+
+
+class CrossbowBoltsItem(AmmoItem):
+    """Item > Ammo > Bolts (Common): iron-tipped crossbow bolts sold in bundles of 50."""
+
+    subtype: str = "bolts"
+
+    @property
+    def id(self) -> str:
+        return "bolts"
+
+    @property
+    def name(self) -> str:
+        return "Bolts"
+
+    @property
+    def ammo_type(self) -> str:
+        return "bolts"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 1
+
+    @property
+    def vendor_bundle_size(self) -> int:
+        return 50
+
+    @property
+    def icon_key(self) -> str:
+        return "bolts"
+
+    @property
+    def description(self) -> str:
+        return (
+            "Iron-tipped ashwood quarrels fletched with stiff leather vanes. "
+            "Sold in bundles of 50 and expended from the wielder's inventory when firing a Crossbow."
+        )
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Ammo Type": "Bolts (Crossbow)",
+            "Damage": "Physical",
+            "Bundle": "50 Bolts",
+            "Max Stack": "99",
+        }
+
+
 class ExplorerPickaxeItem(PickaxeItem):
     """Item > Profession > Pickaxe (Common): sturdy iron pickaxe for mining veins."""
 
@@ -722,6 +847,8 @@ ITEM_CATALOG: dict[str, Item] = {
     "zweihander": ZweihanderItem(),
     "tundra_gothic_axe": TundraGothicAxeItem(),
     "twin_daggers": TwinDaggersItem(),
+    "crossbow": ExplorerCrossbowItem(),
+    "bolts": CrossbowBoltsItem(),
     "simple_wooden_staff": SimpleWoodenStaffItem(),
     "cantors_apprentice_stave": CantorsApprenticeStaveItem(),
     "pickaxe": ExplorerPickaxeItem(),

@@ -44,10 +44,17 @@ def format_item_tooltip_lines(
         lbl = format_affix_label(afx)
         if lbl:
             lines.append(lbl)
-    if getattr(item, "quantity", 1) > 1:
-        lines.append(f"Quantity: {item.quantity}")
+    qty = int(getattr(item, "quantity", 1))
+    if qty > 1:
+        lines.append(f"Quantity: {qty}")
     if getattr(item, "value_copper", 0) > 0:
-        lines.append(f"{price_label}: {format_copper(item.value_copper)}")
+        unit_c = int(item.value_copper)
+        if qty > 1 and price_label == "Price":
+            lines.append(f"{price_label}: {format_copper(unit_c * qty)} (bundle of {qty})")
+        elif qty > 1:
+            lines.append(f"{price_label}: {format_copper(unit_c)} each ({format_copper(unit_c * qty)} total)")
+        else:
+            lines.append(f"{price_label}: {format_copper(unit_c)}")
     if item.description:
         if lines:
             lines.append("")
@@ -108,6 +115,27 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(0.024, -0.002), scale=(0.026, 0.018), rotation_z=-45, color=color.rgb32(92, 96, 108)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.007, 0.030), scale=(0.032, 0.007), rotation_z=-45, color=color.rgb32(226, 234, 246)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(0.030, -0.007), scale=(0.032, 0.007), rotation_z=-45, color=color.rgb32(226, 234, 246)), bin_base + 2)
+    elif icon_key == "crossbow":
+        # Angled walnut-stock one-handed crossbow with bowed steel prod limbs, taut bowstring & loaded bolt
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.005, -0.005), scale=(0.056, 0.010), rotation_z=-45, color=color.rgb32(118, 76, 44)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.020, -0.012), scale=(0.016, 0.0075), rotation_z=-8, color=color.rgb32(76, 48, 32)), bin_base)
+        # Bowed steel prod limbs spanning top-left to bottom-right
+        _ui_layer(Entity(parent=root, model="quad", position=(0.011, 0.011), scale=(0.014, 0.014), rotation_z=-45, color=color.rgb32(214, 170, 64)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.006, 0.020), scale=(0.032, 0.0075), rotation_z=22, color=color.rgb32(198, 212, 232)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.020, -0.006), scale=(0.0075, 0.032), rotation_z=-22, color=color.rgb32(198, 212, 232)), bin_base + 2)
+        # Taut bowstring V + loaded steel-tipped bolt
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.011, 0.006), scale=(0.028, 0.0028), rotation_z=-72, color=color.rgb32(228, 218, 188)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.006, -0.011), scale=(0.028, 0.0028), rotation_z=-18, color=color.rgb32(228, 218, 188)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.006, 0.006), scale=(0.042, 0.0042), rotation_z=-45, color=color.rgb32(174, 132, 82)), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.023, 0.023), scale=(0.012, 0.009), rotation_z=-45, color=color.rgb32(236, 244, 255)), bin_base + 4)
+    elif icon_key == "bolts":
+        # Bundle of 3 iron-tipped fletched crossbow bolts bound with a leather strap
+        for off_x, off_y, b_off in ((-0.011, 0.007, 0), (0.0, 0.0, 1), (0.011, -0.007, 0)):
+            _ui_layer(Entity(parent=root, model="quad", position=(off_x, off_y), scale=(0.052, 0.0052), rotation_z=-45, color=color.rgb32(168, 124, 74)), bin_base + b_off)
+            _ui_layer(Entity(parent=root, model="quad", position=(off_x + 0.019, off_y + 0.019), scale=(0.012, 0.009), rotation_z=-45, color=color.rgb32(224, 236, 250)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(off_x - 0.017, off_y - 0.017), scale=(0.011, 0.009), rotation_z=-45, color=color.rgb32(176, 52, 46)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.002, -0.002), scale=(0.012, 0.036), rotation_z=-45, color=color.rgb32(96, 58, 36)), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.002, -0.002), scale=(0.007, 0.010), rotation_z=-45, color=color.rgb32(224, 182, 72)), bin_base + 4)
     elif icon_key == "estoc":
         # Long, needle-narrow thrusting blade + compact iron crossguard
         _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.064, 0.0065), rotation_z=-45, color=color.rgb32(204, 218, 236)), bin_base)

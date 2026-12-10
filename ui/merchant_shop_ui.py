@@ -10,15 +10,44 @@ from core.inventory import MAX_STACK_SIZE, Inventory, InventoryItem, SplitStackI
 MERCHANT_PAGE_SIZE: int = 25
 
 
+def vendor_bundle_size(item: InventoryItem | None) -> int:
+    """Return the fixed bundle quantity sold per merchant purchase (`50` for ammo bundles, `1` otherwise)."""
+    if item is None:
+        return 1
+    if (item.category or "").strip().lower() == "ammo":
+        if int(getattr(item, "quantity", 1)) > 1:
+            return int(item.quantity)
+        try:
+            from assets.items import get_item
+
+            cat = get_item(item.item_id)
+            if cat is not None:
+                return max(1, int(getattr(cat, "vendor_bundle_size", 50)))
+        except Exception:
+            pass
+        return 50
+    return 1
+
+
+def vendor_offer_price_copper(item: InventoryItem | None) -> int:
+    """Return the copper price of a single merchant shelf offer (unit price * `vendor_bundle_size`)."""
+    if item is None:
+        return 0
+    return max(0, int(item.value_copper)) * vendor_bundle_size(item)
+
+
 def get_weapon_merchant_stock() -> list[InventoryItem]:
-    """Return the Weapons Merchant's stock: all defined physical Melee Weapons (Swords & Daggers) in `ITEM_CATALOG`."""
+    """Return the Weapons Merchant's stock: all physical Weapons (Melee & Ranged) plus 50-round Ammo bundles."""
     from assets.items import ITEM_CATALOG
 
-    return [
-        item.to_inventory_item()
-        for item in ITEM_CATALOG.values()
-        if item.category == "weapon" and item.subtype in ("sword", "dagger")
-    ]
+    stock: list[InventoryItem] = []
+    for item in ITEM_CATALOG.values():
+        if item.category == "weapon" and item.subtype in ("sword", "dagger", "axe", "mace", "crossbow", "bow", "slingshot"):
+            stock.append(item.to_inventory_item())
+        elif item.category == "ammo":
+            bundle_sz = max(1, int(getattr(item, "vendor_bundle_size", 50)))
+            stock.append(item.to_inventory_item(quantity=bundle_sz))
+    return stock
 
 
 def get_armor_merchant_stock() -> list[InventoryItem]:
@@ -136,17 +165,20 @@ def paginate_merchant_stock(
 
 
 def is_bulk_purchasable_item(item: InventoryItem | None) -> bool:
-    """True for stackable/consumable vendor wares (potions, arrows, etc.) that use the quantity-split purchase UI."""
-    if item is None:
+    """True for variable-quantity vendor wares (e.g. potions) that use the 1..99 quantity-split purchase UI.
+
+    Fixed-size vendor bundles (such as 50-round Bolt bundles) are purchased in whole bundles rather than arbitrary unit counts.
+    """
+    if item is None or vendor_bundle_size(item) > 1:
         return False
     return bool(item.stackable or (item.category or "").strip().lower() == "consumable")
 
 
 def inventory_capacity_for_item(inventory: Inventory, item: InventoryItem) -> int:
-    """Return how many instances of `item` can fit into `inventory.active_bag` without overflow."""
+    """Return how many unit instances of `item` can fit into `inventory.active_bag` without overflow."""
     slots = inventory.active_bag.slots
     empty_slots = sum(1 for s in slots if s is None)
-    if is_bulk_purchasable_item(item) and item.stackable:
+    if item.stackable:
         partial_room = sum(
             MAX_STACK_SIZE - s.quantity
             for s in slots
@@ -161,12 +193,14 @@ def max_purchasable_quantity(
     inventory: Inventory,
     currency: Currency,
 ) -> int:
-    """Return the max single-transaction quantity `(0..MAX_STACK_SIZE)` the player can afford and fit."""
+    """Return the max single-transaction purchase count the player can afford and fit."""
     cap = inventory_capacity_for_item(inventory, item)
-    unit_cost = max(0, int(item.value_copper))
+    bundle_sz = vendor_bundle_size(item)
+    offer_cost = vendor_offer_price_copper(item)
     if not is_bulk_purchasable_item(item):
-        can_pay = True if unit_cost <= 0 else currency.can_afford(unit_cost)
-        return 1 if (cap >= 1 and can_pay) else 0
+        can_pay = True if offer_cost <= 0 else currency.can_afford(offer_cost)
+        return 1 if (cap >= bundle_sz and can_pay) else 0
+    unit_cost = max(0, int(item.value_copper))
     affordable = cap if unit_cost <= 0 else (currency.total_copper // unit_cost)
     return max(0, min(MAX_STACK_SIZE, cap, affordable))
 
@@ -178,19 +212,22 @@ def purchase_merchant_item(
     merchant_purse: Currency | None = None,
     quantity: int = 1,
 ) -> tuple[bool, str]:
-    """Attempt to purchase `quantity` copies of `item` from a merchant into `inventory`, deducting from `currency`.
+    """Attempt to purchase `quantity` offers of `item` from a merchant into `inventory`, deducting from `currency`.
 
-    If `merchant_purse` is provided, the merchant's purse receives the payment.
+    For fixed-bundle ammo wares (e.g. Bolts sold in bundles of 50), each `quantity=1` purchase adds
+    `50` units at `50 * value_copper`. If `merchant_purse` is provided, the merchant's purse receives payment.
     Engine-agnostic and unit-testable. Returns `(ok, message)`.
     """
     qty = int(quantity)
     if qty <= 0:
         return False, "Purchase cancelled."
 
+    bundle_sz = vendor_bundle_size(item)
+    total_units = qty * bundle_sz
     unit_cost = max(0, int(item.value_copper))
-    total_cost = unit_cost * qty
+    total_cost = unit_cost * total_units
     if not currency.can_afford(total_cost):
-        qty_lbl = f"{qty}x {item.name}" if qty > 1 else item.name
+        qty_lbl = f"{total_units}x {item.name}" if total_units > 1 else item.name
         return (
             False,
             f"Not enough coin! {qty_lbl} costs {format_copper(total_cost)} (you have {currency.format_short()}).",
@@ -199,18 +236,18 @@ def purchase_merchant_item(
     cap = inventory_capacity_for_item(inventory, item)
     if cap <= 0:
         return False, "Your backpack is full! Free up an inventory slot first."
-    if qty > cap:
+    if total_units > cap:
         return False, f"Your backpack only has room for {cap}x {item.name}!"
 
     if item.stackable:
         bought = InventoryItem.from_dict(item.to_dict())
         bought.equipped = False
-        bought.quantity = qty
+        bought.quantity = total_units
         slot_idx = inventory.add_item(bought)
         if slot_idx is None:
             return False, "Your backpack is full! Free up an inventory slot first."
     else:
-        for _ in range(qty):
+        for _ in range(total_units):
             bought = InventoryItem.from_dict(item.to_dict())
             bought.equipped = False
             if inventory.add_item(bought) is None:
@@ -219,8 +256,8 @@ def purchase_merchant_item(
     currency.spend(total_cost)
     if merchant_purse is not None:
         merchant_purse.add(total_cost)
-    if qty > 1:
-        return True, f"Purchased {qty}x {item.name} for {format_copper(total_cost)}!"
+    if total_units > 1:
+        return True, f"Purchased {total_units}x {item.name} for {format_copper(total_cost)}!"
     return True, f"Purchased {item.name} for {format_copper(total_cost)}!"
 
 
@@ -655,6 +692,7 @@ class MerchantShopUI:
         self._slot_bgs: list[Entity] = []
         self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
         self._slot_price_texts: list[Text] = []
+        self._slot_qty_texts: list[Text] = []
 
         grid_top_y = 0.278
         grid_left_x = -((self._COLS - 1) * 0.5) * self._SLOT_STEP
@@ -697,9 +735,22 @@ class MerchantShopUI:
                 ),
                 94,
             )
+            qty_txt = _ui_layer(
+                Text(
+                    parent=self.root,
+                    text="",
+                    origin=(-0.5, 0.5),
+                    position=(sx - self._SLOT_SZ * 0.43, sy + self._SLOT_SZ * 0.43),
+                    scale=0.45,
+                    color=color.rgb32(236, 244, 255),
+                    use_tags=False,
+                ),
+                94,
+            )
             self._slot_borders.append(border)
             self._slot_bgs.append(bg)
             self._slot_price_texts.append(price_txt)
+            self._slot_qty_texts.append(qty_txt)
 
         # Vendor-only Pagination Bar (shown whenever stock exceeds 25 slots, e.g., Toren's 80 armors!)
         self._page_root = Entity(parent=self.root, enabled=False)
@@ -1122,13 +1173,17 @@ class MerchantShopUI:
                 icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=90)
                 icon_ent.position = (sx, sy + 0.006)
                 self._slot_icons[idx] = icon_ent
-                self._slot_price_texts[idx].text = format_copper(item.value_copper)
-                can_buy = self.currency.can_afford(item.value_copper)
+                bundle_sz = vendor_bundle_size(item)
+                offer_cost = vendor_offer_price_copper(item)
+                self._slot_price_texts[idx].text = format_copper(offer_cost)
+                self._slot_qty_texts[idx].text = f"x{bundle_sz}" if bundle_sz > 1 else ""
+                can_buy = self.currency.can_afford(offer_cost)
                 self._slot_price_texts[idx].color = (
                     color.rgb32(252, 218, 108) if can_buy else color.rgb32(236, 118, 112)
                 )
             else:
                 self._slot_price_texts[idx].text = ""
+                self._slot_qty_texts[idx].text = ""
         # Sync vendor-only pagination bar
         _, self.page, self.total_pages = paginate_merchant_stock(self.stock, self.page, self._COLS * self._ROWS)
         show_pages = self.total_pages > 1
@@ -1195,10 +1250,12 @@ class MerchantShopUI:
             self._buy_btn_bg.color = color.rgba32(42, 128, 72, 248) if can_buy else color.rgba32(62, 58, 66, 220)
             self._buy_btn_txt.color = color.rgb32(246, 255, 246) if can_buy else color.rgb32(168, 166, 174)
         else:
-            can_buy = self.currency.can_afford(unit_cost) and inventory_capacity_for_item(self.player_inventory, item) >= 1
-            self._confirm_price_text.text = f"Cost: {format_copper(unit_cost)}   (Your Purse: {self.currency.format_short()})"
+            bundle_sz = vendor_bundle_size(item)
+            offer_cost = vendor_offer_price_copper(item)
+            can_buy = self.currency.can_afford(offer_cost) and inventory_capacity_for_item(self.player_inventory, item) >= bundle_sz
+            self._confirm_price_text.text = f"Cost: {format_copper(offer_cost)}   (Your Purse: {self.currency.format_short()})"
             self._confirm_price_text.color = color.rgb32(252, 214, 96) if can_buy else color.rgb32(246, 122, 116)
-            self._buy_btn_txt.text = "[Y] Buy"
+            self._buy_btn_txt.text = f"[Y] Buy ({bundle_sz})" if bundle_sz > 1 else "[Y] Buy"
             self._buy_btn_bg.color = color.rgba32(42, 128, 72, 248) if can_buy else color.rgba32(62, 58, 66, 220)
             self._buy_btn_txt.color = color.rgb32(246, 255, 246) if can_buy else color.rgb32(168, 166, 174)
 
@@ -1231,10 +1288,13 @@ class MerchantShopUI:
             self._qty_root.enabled = True
             self._confirm_price_text.y = -0.046
         else:
+            bundle_sz = vendor_bundle_size(item)
             self._confirm_max_qty = 1
             self._qty_selector = SplitStackInput(max_amount=1, initial=1)
-            self._confirm_header.text = "CONFIRM PURCHASE"
-            self._confirm_item_text.text = f"Buy {item.name}?"
+            self._confirm_header.text = "CONFIRM BUNDLE PURCHASE" if bundle_sz > 1 else "CONFIRM PURCHASE"
+            self._confirm_item_text.text = (
+                f"Buy {item.name} (Bundle of {bundle_sz})?" if bundle_sz > 1 else f"Buy {item.name}?"
+            )
             self._qty_root.enabled = False
             self._confirm_price_text.y = 0.012
 
@@ -1356,7 +1416,10 @@ class MerchantShopUI:
         item = self._item_at(focus_idx)
         if item is not None:
             rar = parse_item_rarity(getattr(item, "rarity", "common"))
-            title_s = f"{item.name}  —  {format_copper(item.value_copper)}"
+            bundle_sz = vendor_bundle_size(item)
+            offer_cost = vendor_offer_price_copper(item)
+            name_lbl = f"{item.name} (x{bundle_sz})" if bundle_sz > 1 else item.name
+            title_s = f"{name_lbl}  —  {format_copper(offer_cost)}"
             desc_s = item.description or "Click to buy this weapon."
             key = f"{title_s}|{desc_s}|{rar.id}"
             if self._last_info_str != key:

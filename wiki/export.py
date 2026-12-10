@@ -2050,6 +2050,81 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 _diorama_part("cube", _dpt(1.06), (0.055, 0.78, 0.076), fuller, rot=(0, 0, rz)),
                 _diorama_part("cube", _dpt(1.74), (0.095, 0.24, 0.044), steel_tip, rot=(0, 0, rz)),
             ])
+    elif icon == "crossbow":
+        # Solidly connected one-handed walnut-stock crossbow with bowed steel prod limbs, taut string & nocked bolt
+        tiller_w = (116, 74, 42)
+        leather_d = (76, 48, 32)
+        brass = (214, 170, 64)
+        steel_d = (146, 158, 178)
+        steel = (206, 218, 236)
+        steel_hi = (234, 242, 252)
+        bolt_w = (166, 124, 74)
+        string_c = (228, 218, 188)
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.14, 0.0), (0.17, 0.14, 0.18), brass),
+            _diorama_part("cube", (0.0, 0.88, 0.0), (0.15, 1.36, 0.16), tiller_w),
+            _diorama_part("cube", (0.0, 0.40, -0.14), (0.12, 0.22, 0.24), leather_d, rot=(-18.0, 0.0, 0.0)),
+            _diorama_part("cube", (0.0, 0.62, -0.10), (0.055, 0.14, 0.12), brass),
+            _diorama_part("cube", (0.0, 1.02, 0.092), (0.075, 1.02, 0.044), steel_d),
+            _diorama_part("cube", (0.0, 1.40, 0.0), (0.21, 0.16, 0.21), brass),
+            # Loaded bolt resting along the flight groove
+            _diorama_part("cube", (0.0, 1.18, 0.126), (0.044, 0.92, 0.044), bolt_w),
+            _diorama_part("cube", (0.0, 1.70, 0.126), (0.078, 0.18, 0.060), steel_hi),
+            _diorama_part("cube", (0.0, 0.78, 0.132), (0.096, 0.16, 0.024), (168, 52, 46)),
+            # Front iron foot-stirrup loop
+            _diorama_part("cube", (0.0, 1.56, 0.0), (0.26, 0.055, 0.055), steel_d),
+            _diorama_part("cube", (-0.11, 1.70, 0.0), (0.048, 0.28, 0.048), steel_d),
+            _diorama_part("cube", (0.11, 1.70, 0.0), (0.048, 0.28, 0.048), steel_d),
+            _diorama_part("cube", (0.0, 1.83, 0.0), (0.26, 0.048, 0.048), steel_d),
+        ])
+        _add_chain(
+            [(0.0, 1.42), (-0.42, 1.38), (-0.78, 1.22), (-1.02, 0.98)],
+            [0.11, 0.095, 0.078],
+            0.095,
+            [steel, steel, steel_hi],
+            overlap=0.05,
+        )
+        _add_chain(
+            [(0.0, 1.42), (0.42, 1.38), (0.78, 1.22), (1.02, 0.98)],
+            [0.11, 0.095, 0.078],
+            0.095,
+            [steel, steel, steel_hi],
+            overlap=0.05,
+        )
+        _add_chain(
+            [(-0.98, 1.00), (0.0, 0.72), (0.98, 1.00)],
+            [0.036, 0.036],
+            0.036,
+            [string_c, string_c],
+            overlap=0.04,
+        )
+    elif icon == "bolts":
+        # Solidly connected leather-bound bundle of 5 iron-tipped fletched crossbow bolts
+        wrap_leather = (96, 58, 36)
+        brass = (222, 178, 68)
+        shaft_w = (166, 124, 74)
+        steel = (216, 228, 244)
+        steel_hi = (242, 248, 255)
+        fletch_c = (168, 48, 44)
+        nock_c = (126, 136, 152)
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.78, 0.0), (0.44, 0.26, 0.34), wrap_leather),
+            _diorama_part("cube", (0.0, 0.78, 0.175), (0.14, 0.14, 0.04), brass),
+        ])
+        for bx, bz, y_sh in (
+            (0.0, 0.0, 0.06),
+            (-0.12, 0.06, 0.0),
+            (0.12, 0.06, 0.02),
+            (-0.08, -0.07, -0.03),
+            (0.09, -0.07, -0.01),
+        ):
+            parts.extend([
+                _diorama_part("cube", (bx, 0.86 + y_sh, bz), (0.056, 1.38, 0.056), shaft_w),
+                _diorama_part("cube", (bx, 1.62 + y_sh, bz), (0.096, 0.22, 0.076), steel),
+                _diorama_part("cube", (bx, 1.76 + y_sh, bz), (0.054, 0.12, 0.046), steel_hi),
+                _diorama_part("cube", (bx, 0.26 + y_sh, bz), (0.12, 0.22, 0.026), fletch_c),
+                _diorama_part("cube", (bx, 0.14 + y_sh, bz), (0.068, 0.08, 0.068), nock_c),
+            ])
     elif icon == "tundra_gothic_axe":
         # Oversized northern two-handed double-bitted gothic battle-axe
         haft_w = (112, 82, 54)

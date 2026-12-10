@@ -1,10 +1,12 @@
 """Weapons & shields package with 1-level taxonomy (`MeleeWeapon`, `RangedWeapon`, `MagicWeapon`)."""
 from assets.weapons.base import (
     WEAPON_CATALOG,
+    Crossbow,
     Cutlass,
     GreatAxe,
     GreatSword,
     HugeClub,
+    InventoryRangedWeapon,
     InventoryStaffWeapon,
     InventorySwordWeapon,
     MagicWeapon,
@@ -32,8 +34,10 @@ __all__ = [
     "HugeClub",
     "Cutlass",
     "GreatAxe",
+    "Crossbow",
     "Shield",
     "InventorySwordWeapon",
+    "InventoryRangedWeapon",
     "InventoryStaffWeapon",
     "WEAPON_CATALOG",
     "weapon_from_inventory_item",

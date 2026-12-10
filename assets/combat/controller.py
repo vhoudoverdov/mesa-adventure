@@ -13,7 +13,7 @@ from assets.monsters.base import (
     compute_follower_follow_step,
     pick_companion_spawn_pos,
 )
-from assets.weapons import InventoryStaffWeapon, ShortSword, Weapon
+from assets.weapons import InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core.stats import CharacterStats
 from core.emergence import (
@@ -109,9 +109,11 @@ class CombatController:
         weapon: Weapon | None = None,
         max_hp: int = 20,
         reaction_rules: tuple[MonsterReactionRule, ...] = DEFAULT_MONSTER_REACTION_RULES,
+        inventory=None,
     ) -> None:
         self.weapon: Weapon = weapon or ShortSword()
         self.has_weapon_equipped: bool = True
+        self.player_inventory = inventory
         self.reaction_rules: tuple[MonsterReactionRule, ...] = reaction_rules
         self.max_hp: int = max_hp
         self.hp: int = max_hp
@@ -708,7 +710,9 @@ class CombatController:
             return []
 
         item_id = r.choice(pool)
-        inv_item = make_inventory_item(item_id, rng=r)
+        cat_drop = ITEM_CATALOG.get(item_id)
+        drop_qty = r.randint(12, 25) if (cat_drop is not None and cat_drop.category == "ammo") else 1
+        inv_item = make_inventory_item(item_id, quantity=drop_qty, rng=r)
         ang = r.uniform(0.0, 2.0 * math.pi)
         spd = r.uniform(1.4, 2.5)
         self._item_drop_seq += 1
@@ -746,7 +750,9 @@ class CombatController:
         spawned: list[WorldItemDrop] = []
         for idx in range(n_drops):
             item_id = r.choice(pool_ids)
-            inv_item = make_inventory_item(item_id, rng=r)
+            cat_drop = ITEM_CATALOG.get(item_id)
+            drop_qty = r.randint(12, 25) if (cat_drop is not None and cat_drop.category == "ammo") else 1
+            inv_item = make_inventory_item(item_id, quantity=drop_qty, rng=r)
             base_ang = (2.0 * math.pi * idx) / float(n_drops) + r.uniform(-0.30, 0.30)
             spd = r.uniform(1.65, 3.15)
             self._item_drop_seq += 1
@@ -879,8 +885,9 @@ class CombatController:
         tomb_dungeon=None,
         current_room_id: int | None = None,
         world=None,
+        inventory=None,
     ) -> list[CombatEvent]:
-        """Swing the equipped weapon and resolve damage against all contacted alive monsters."""
+        """Swing or fire the equipped weapon and resolve damage against contacted alive monsters."""
         if self.is_ko or self.cooldown_timer > 0.0:
             return []
         if player_effects is not None and getattr(player_effects, "is_stopped", False):
@@ -888,12 +895,124 @@ class CombatController:
 
         if not self.weapon_drawn:
             self.weapon_drawn = True
+
+        events: list[CombatEvent] = []
+
+        # Physical ranged weapon (Crossbow, Bow, Slingshot, etc.): requires 1+ matching ammo in
+        # the player's inventory. When out of ammo, the weapon does nothing (never falls back to melee!).
+        if isinstance(self.weapon, RangedWeapon):
+            inv = inventory if inventory is not None else self.player_inventory
+            ammo_t = (getattr(self.weapon, "ammo_type", "bolts") or "bolts").strip().lower()
+            ammo_lbl = ammo_t.replace("_", " ").title()
+            consumed_ammo = inv.consume_ammo(ammo_t, 1) if (inv is not None and hasattr(inv, "consume_ammo")) else None
+            if consumed_ammo is None:
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        x=px,
+                        y=py + 1.25,
+                        z=pz,
+                        target_name=self.weapon.name,
+                        message=f"Out of {ammo_lbl}! {self.weapon.name} requires {ammo_lbl} in your inventory to fire.",
+                    )
+                )
+                return events
+
+            self.room_entry_grace_timer = 0.0
+            self.swing_timer = self.weapon.swing_duration
+            self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
+
+            r = rng or random
+            ammo_bonus = 0
+            dmg_type = self.weapon.damage_type
+            try:
+                from assets.items import get_item
+
+                cat_ammo = get_item(consumed_ammo.item_id)
+                if cat_ammo is not None:
+                    ammo_bonus = int(getattr(cat_ammo, "bonus_damage", 0) or 0)
+                    a_dt = str(getattr(cat_ammo, "damage_type", "") or "").strip().lower()
+                    if a_dt:
+                        dmg_type = a_dt
+            except Exception:
+                pass
+            dmg = max(1, self.weapon.roll_damage(r) + ammo_bonus + self.player_stats.ranged_damage_bonus)
+
+            yaw_rad = math.radians(facing_deg)
+            dir_x = math.sin(yaw_rad)
+            dir_z = math.cos(yaw_rad)
+            dir_y = 0.0
+            ox = px + dir_x * 0.65
+            oy = py + 1.22
+            oz = pz + dir_z * 0.65
+
+            max_rng = float(self.weapon.reach)
+            best_m = None
+            best_score = 1e9
+            for m in monsters:
+                if not m.alive or m.removed or getattr(m, "is_player_ally", False):
+                    continue
+                mdx = m.x - px
+                mdz = m.z - pz
+                mdist = math.hypot(mdx, mdz)
+                if mdist < 0.35 or mdist > max_rng:
+                    continue
+                if world is not None and not has_line_of_sight(world, px, pz, m.x, m.z):
+                    continue
+                dot = (mdx / mdist) * dir_x + (mdz / mdist) * dir_z
+                if dot >= 0.84:
+                    score = mdist * (1.25 - dot)
+                    if score < best_score:
+                        best_score = score
+                        best_m = m
+
+            if best_m is not None:
+                tx, ty, tz = best_m.x, best_m.y + 1.0, best_m.z
+                ddx, ddy, ddz = tx - ox, ty - oy, tz - oz
+                dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
+                dir_x, dir_y, dir_z = ddx / dlen, ddy / dlen, ddz / dlen
+
+            spd = max(10.0, float(getattr(self.weapon, "projectile_speed", 17.0) or 17.0))
+            self._proj_seq += 1
+            self.projectiles.append(
+                MagicProjectile(
+                    projectile_id=f"prng_{self._proj_seq}",
+                    spell_id=f"ranged_{ammo_t}",
+                    owner_id="player",
+                    owner_name=self.weapon.name,
+                    x=ox,
+                    y=oy,
+                    z=oz,
+                    vx=dir_x * spd,
+                    vy=dir_y * spd,
+                    vz=dir_z * spd,
+                    damage=dmg,
+                    damage_type=dmg_type,
+                    radius=0.30,
+                    max_age=max(1.0, min(3.0, max_rng / max(1.0, spd) + 0.25)),
+                    from_player=True,
+                )
+            )
+            rem_ammo = inv.count_ammo(ammo_t) if inv is not None else 0
+            events.append(
+                CombatEvent(
+                    kind="ranged_shot",
+                    damage=dmg,
+                    damage_type=dmg_type,
+                    x=ox,
+                    y=oy,
+                    z=oz,
+                    target_name=self.weapon.name,
+                    message=f"Fired {self.weapon.name} [{rem_ammo} {consumed_ammo.name} left]",
+                )
+            )
+            return events
+
         # Swinging ends any remaining room-entry grace immediately
         self.room_entry_grace_timer = 0.0
 
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
-        events: list[CombatEvent] = []
 
         # Magic staff active spell cast: consumes 1 charge and dispatches the spell's true behavior
         # (self-buff/heal, Adept's Void ground pool, Archmage's Nova radial wave, Adept's Bolt sky-strike, or projectile).
@@ -1729,7 +1848,7 @@ class CombatController:
                 )
 
         # Spot nearest hostile enemy (even outside player leash!)
-        spot_range = float(getattr(ally, "spot_range", 14.0))
+        spot_range = max(float(getattr(ally, "spot_range", 14.0)), float(getattr(ally, "attack_range", 2.0)) + 1.0)
         hostiles: list[Monster] = []
         best_enemy: Monster | None = None
         best_dist = 1e9
@@ -1883,54 +2002,195 @@ class CombatController:
             reach = float(ally.attack_range) + float(best_enemy.collision_radius)
             base_spd = float(getattr(ally, "move_speed", 3.0))
             peers = living_allies if living_allies is not None else [ally]
-            if dist > reach * 0.88:
-                spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
-                step = min(spd * dt, dist - reach * 0.72)
-                nx = ally.x + (dx / dist) * step
-                nz = ally.z + (dz / dist) * step
-                nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
-                moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
-                ally.x, ally.z = nx, nz
-            if len(peers) > 1:
-                nudge_x, nudge_z = compute_combat_peer_nudge(
-                    ally,
-                    best_enemy.x,
-                    best_enemy.z,
-                    reach * 0.90,
-                    peers,
-                    dt,
-                )
-                if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
-                    nx, nz = world.resolve_collisions(
-                        ally.x + nudge_x,
-                        ally.z + nudge_z,
-                        player_radius=ally.collision_radius,
-                    )
-                    if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
-                        moved = True
-                    ally.x, ally.z = nx, nz
-                    dist = max(1e-4, math.hypot(best_enemy.x - ally.x, best_enemy.z - ally.z))
-
-            if dist <= reach + 0.15 and ally.attack_cooldown_timer <= 0.0:
-                ally.attack_cooldown_timer = ally.attack_cooldown
-                ally.attack_swing_timer = 0.30
-                dmg = max(1, int(getattr(ally, "attack_damage", 2)))
-                actual, killed = best_enemy.take_damage(dmg, ally.x, ally.z, knockback=1.8)
-                if killed:
-                    self._handle_ally_kill(ally, best_enemy, actual, "physical", events)
-                else:
-                    events.append(
-                        CombatEvent(
-                            kind="hit",
-                            damage=actual,
-                            damage_type="physical",
-                            x=best_enemy.x,
-                            y=best_enemy.y + 1.5,
-                            z=best_enemy.z,
-                            target_name=best_enemy.name,
-                            message=f"{ally.name} struck {best_enemy.name} for {actual} dmg ({best_enemy.hp}/{best_enemy.max_hp} HP)",
+            merc_ranged = (
+                ally.get_equipped_ranged_weapon()
+                if (getattr(ally, "is_mercenary", False) and hasattr(ally, "get_equipped_ranged_weapon"))
+                else None
+            )
+            if merc_ranged is not None:
+                ammo_t = merc_ranged.ammo_type
+                if not ally.inventory.has_ammo(ammo_t, 1):
+                    # Out of matching ammo in the mercenary's own inventory: cannot fire and never falls back to melee!
+                    if not getattr(ally, "_out_of_ammo_warned", False):
+                        ally._out_of_ammo_warned = True
+                        ammo_lbl = ammo_t.replace("_", " ").title()
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=ally.x,
+                                y=ally.y + 1.5,
+                                z=ally.z,
+                                target_name=ally.name,
+                                message=f"{ally.name} is out of {ammo_lbl} and cannot fire {merc_ranged.name}!",
+                            )
                         )
+                    follow_leash = float(getattr(ally, "follow_leash", 5.5))
+                    dp = math.hypot(px - ally.x, pz - ally.z)
+                    if dp > follow_leash:
+                        spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
+                        step = min(spd * dt, dp - follow_leash * 0.85)
+                        nx = ally.x + ((px - ally.x) / max(1e-4, dp)) * step
+                        nz = ally.z + ((pz - ally.z) / max(1e-4, dp)) * step
+                        nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                        moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
+                        ally.x, ally.z = nx, nz
+                else:
+                    ally._out_of_ammo_warned = False
+                    los_ok = has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z)
+                    if dist > reach * 0.88 or not los_ok:
+                        spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
+                        desired_stop = reach * 0.72 if los_ok else 1.5
+                        step = min(spd * dt, max(0.0, dist - desired_stop))
+                        if step > 0.0:
+                            nx = ally.x + (dx / dist) * step
+                            nz = ally.z + (dz / dist) * step
+                            nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                            moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
+                            ally.x, ally.z = nx, nz
+                            dx = best_enemy.x - ally.x
+                            dz = best_enemy.z - ally.z
+                            dist = max(1e-4, math.hypot(dx, dz))
+                            los_ok = has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z)
+                    if len(peers) > 1:
+                        nudge_x, nudge_z = compute_combat_peer_nudge(
+                            ally,
+                            best_enemy.x,
+                            best_enemy.z,
+                            min(dist, reach * 0.85),
+                            peers,
+                            dt,
+                        )
+                        if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
+                            nx, nz = world.resolve_collisions(
+                                ally.x + nudge_x,
+                                ally.z + nudge_z,
+                                player_radius=ally.collision_radius,
+                            )
+                            if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
+                                moved = True
+                            ally.x, ally.z = nx, nz
+                            dx = best_enemy.x - ally.x
+                            dz = best_enemy.z - ally.z
+                            dist = max(1e-4, math.hypot(dx, dz))
+                            los_ok = has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z)
+                    if dist <= reach + 0.15 and los_ok and ally.attack_cooldown_timer <= 0.0:
+                        consumed = ally.inventory.consume_ammo(ammo_t, 1)
+                        if consumed is not None:
+                            ally.attack_cooldown_timer = ally.attack_cooldown
+                            ally.attack_swing_timer = 0.26
+                            ammo_bonus = 0
+                            dmg_type = merc_ranged.damage_type
+                            try:
+                                from assets.items import get_item
+
+                                cat_ammo = get_item(consumed.item_id)
+                                if cat_ammo is not None:
+                                    ammo_bonus = int(getattr(cat_ammo, "bonus_damage", 0) or 0)
+                                    a_dt = str(getattr(cat_ammo, "damage_type", "") or "").strip().lower()
+                                    if a_dt:
+                                        dmg_type = a_dt
+                            except Exception:
+                                pass
+                            gear_st = getattr(ally, "_gear_stats", None)
+                            dex_b = int(getattr(gear_st, "ranged_damage_bonus", 0)) if gear_st is not None else 0
+                            dmg = max(
+                                1,
+                                merc_ranged.roll_damage()
+                                + ammo_bonus
+                                + dex_b
+                                + int(getattr(ally, "bless_damage_bonus", 0))
+                                + int(getattr(ally, "enrage_damage_bonus", 0)),
+                            )
+                            f_rad = math.radians(ally.facing_deg)
+                            ox = ally.x + math.sin(f_rad) * 0.55
+                            oy = ally.y + 1.15
+                            oz = ally.z + math.cos(f_rad) * 0.55
+                            tx, ty, tz = best_enemy.x, best_enemy.y + 1.0, best_enemy.z
+                            ddx, ddy, ddz = tx - ox, ty - oy, tz - oz
+                            dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
+                            spd = max(10.0, float(getattr(merc_ranged, "projectile_speed", 17.0) or 17.0))
+                            self._proj_seq += 1
+                            self.projectiles.append(
+                                MagicProjectile(
+                                    projectile_id=f"mrng_{self._proj_seq}",
+                                    spell_id=f"ranged_{ammo_t}",
+                                    owner_id=ally.id,
+                                    owner_name=ally.name,
+                                    x=ox,
+                                    y=oy,
+                                    z=oz,
+                                    vx=(ddx / dlen) * spd,
+                                    vy=(ddy / dlen) * spd,
+                                    vz=(ddz / dlen) * spd,
+                                    damage=dmg,
+                                    damage_type=dmg_type,
+                                    radius=0.30,
+                                    max_age=max(1.0, min(3.0, reach / max(1.0, spd) + 0.25)),
+                                    from_player=True,
+                                )
+                            )
+                            rem_m = ally.inventory.count_ammo(ammo_t)
+                            events.append(
+                                CombatEvent(
+                                    kind="ranged_shot",
+                                    damage=dmg,
+                                    damage_type=dmg_type,
+                                    x=ox,
+                                    y=oy,
+                                    z=oz,
+                                    target_name=best_enemy.name,
+                                    message=f"{ally.name} fired {merc_ranged.name} at {best_enemy.name} [{rem_m} {consumed.name} left]",
+                                )
+                            )
+            else:
+                if dist > reach * 0.88:
+                    spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
+                    step = min(spd * dt, dist - reach * 0.72)
+                    nx = ally.x + (dx / dist) * step
+                    nz = ally.z + (dz / dist) * step
+                    nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                    moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
+                    ally.x, ally.z = nx, nz
+                if len(peers) > 1:
+                    nudge_x, nudge_z = compute_combat_peer_nudge(
+                        ally,
+                        best_enemy.x,
+                        best_enemy.z,
+                        reach * 0.90,
+                        peers,
+                        dt,
                     )
+                    if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
+                        nx, nz = world.resolve_collisions(
+                            ally.x + nudge_x,
+                            ally.z + nudge_z,
+                            player_radius=ally.collision_radius,
+                        )
+                        if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
+                            moved = True
+                        ally.x, ally.z = nx, nz
+                        dist = max(1e-4, math.hypot(best_enemy.x - ally.x, best_enemy.z - ally.z))
+
+                if dist <= reach + 0.15 and ally.attack_cooldown_timer <= 0.0:
+                    ally.attack_cooldown_timer = ally.attack_cooldown
+                    ally.attack_swing_timer = 0.30
+                    dmg = max(1, int(getattr(ally, "attack_damage", 2)))
+                    actual, killed = best_enemy.take_damage(dmg, ally.x, ally.z, knockback=1.8)
+                    if killed:
+                        self._handle_ally_kill(ally, best_enemy, actual, "physical", events)
+                    else:
+                        events.append(
+                            CombatEvent(
+                                kind="hit",
+                                damage=actual,
+                                damage_type="physical",
+                                x=best_enemy.x,
+                                y=best_enemy.y + 1.5,
+                                z=best_enemy.z,
+                                target_name=best_enemy.name,
+                                message=f"{ally.name} struck {best_enemy.name} for {actual} dmg ({best_enemy.hp}/{best_enemy.max_hp} HP)",
+                            )
+                        )
         else:
             # No enemies nearby — tick whirlwind timers & follow player with emergent peer spacing
             if hasattr(ally, "try_whirlwind"):
@@ -2662,8 +2922,48 @@ class CombatController:
                 if hit_monster is not None:
                     bolt.alive = False
                     self.out_of_combat_timer = 0.0
+                    b_dt = str(getattr(bolt, "damage_type", "magic") or "magic").lower().strip()
+                    is_phys_proj = b_dt in ("physical", "piercing", "slashing", "bludgeoning") or str(bolt.spell_id).startswith("ranged_")
+                    if is_phys_proj:
+                        phase_chance = float(getattr(hit_monster, "physical_phase_chance", 0.0))
+                        if phase_chance > 0.0 and random.random() < phase_chance:
+                            hit_monster.engaged = True
+                            events.append(
+                                CombatEvent(
+                                    kind="miss",
+                                    damage=0,
+                                    damage_type=bolt.damage_type,
+                                    x=hit_monster.x,
+                                    y=hit_monster.y + 1.5,
+                                    z=hit_monster.z,
+                                    target_name=hit_monster.name,
+                                    message=f"{hit_monster.name} phased right through {bolt.owner_name}'s shot!",
+                                )
+                            )
+                            continue
+                        miss_chance = float(getattr(hit_monster, "incorporeal_miss_chance", 0.0))
+                        if miss_chance > 0.0 and b_dt != "bludgeoning" and random.random() < miss_chance:
+                            hit_monster.engaged = True
+                            events.append(
+                                CombatEvent(
+                                    kind="miss",
+                                    damage=0,
+                                    damage_type=bolt.damage_type,
+                                    x=hit_monster.x,
+                                    y=hit_monster.y + 1.5,
+                                    z=hit_monster.z,
+                                    target_name=hit_monster.name,
+                                    message=f"{bolt.owner_name}'s shot passed right through {hit_monster.name}!",
+                                )
+                            )
+                            continue
                     if getattr(hit_monster, "is_locked", False):
                         hit_monster.take_damage(1, bolt.x, bolt.z, knockback=0.0)
+                        resist_msg = (
+                            f"{hit_monster.name} resists the shot and cannot be broken!"
+                            if is_phys_proj
+                            else f"{hit_monster.name} resists your spell and cannot be broken!"
+                        )
                         events.append(
                             CombatEvent(
                                 kind="alert",
@@ -2673,11 +2973,13 @@ class CombatController:
                                 y=hit_monster.y + 1.35,
                                 z=hit_monster.z,
                                 target_name=hit_monster.name,
-                                message=f"{hit_monster.name} resists your spell and cannot be broken!",
+                                message=resist_msg,
                             )
                         )
                         continue
                     actual, killed = hit_monster.take_damage(bolt.damage, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
+                    from_ally = bolt.owner_id != "player"
+                    dmg_lbl = bolt.damage_type if is_phys_proj else "magic"
                     if killed:
                         is_chest = hit_monster.species_id == "loot_chest"
                         if not is_chest:
@@ -2688,11 +2990,12 @@ class CombatController:
                             self.spawn_monster_item_drop(hit_monster)
                         else:
                             self.spawn_tomb_chest_items(hit_monster.x, hit_monster.y, hit_monster.z)
-                        msg_k = (
-                            f"Shattered {hit_monster.name}! Treasure bursts onto the floor!"
-                            if is_chest
-                            else f"Defeated {hit_monster.name} with {bolt.owner_name} (-{actual} magic dmg)!"
-                        )
+                        if is_chest:
+                            msg_k = f"Shattered {hit_monster.name}! Treasure bursts onto the floor!"
+                        elif from_ally:
+                            msg_k = f"{bolt.owner_name} defeated {hit_monster.name} (-{actual} {dmg_lbl} dmg)!"
+                        else:
+                            msg_k = f"Defeated {hit_monster.name} with {bolt.owner_name} (-{actual} {dmg_lbl} dmg)!"
                         events.append(
                             CombatEvent(
                                 kind="kill",
@@ -2706,6 +3009,12 @@ class CombatController:
                             )
                         )
                     else:
+                        if from_ally:
+                            hit_msg = f"{bolt.owner_name} shot {hit_monster.name} for {actual} {dmg_lbl} damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
+                        elif is_phys_proj:
+                            hit_msg = f"Shot {hit_monster.name} with {bolt.owner_name} for {actual} {dmg_lbl} damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
+                        else:
+                            hit_msg = f"Blasted {hit_monster.name} for {actual} magic damage ({hit_monster.hp}/{hit_monster.max_hp} HP)"
                         events.append(
                             CombatEvent(
                                 kind="hit",
@@ -2715,7 +3024,7 @@ class CombatController:
                                 y=hit_monster.y + 1.5,
                                 z=hit_monster.z,
                                 target_name=hit_monster.name,
-                                message=f"Blasted {hit_monster.name} for {actual} magic damage ({hit_monster.hp}/{hit_monster.max_hp} HP)",
+                                message=hit_msg,
                             )
                         )
                     react_hits = evaluate_monster_reactions(

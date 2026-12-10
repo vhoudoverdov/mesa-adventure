@@ -15,6 +15,37 @@ MAX_STACK_SIZE: int = 99     # max quantity per stackable inventory slot
 EQUIPPABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "trinket", "profession", "shield", "offhand"})
 
 
+def get_item_ammo_type(item: InventoryItem | None) -> str:
+    """Return the logical ammo family (`'bolts'`, `'arrows'`, `'pebbles'`, ...) if `item` is ammunition, else `''`."""
+    if item is None:
+        return ""
+    cat = (item.category or "").strip().lower()
+    if cat == "ammo":
+        explicit = (getattr(item, "ammo_type", "") or "").strip().lower()
+        if explicit:
+            return explicit
+        try:
+            from assets.items import get_item
+
+            cat_item = get_item(item.item_id)
+            if cat_item is not None and (getattr(cat_item, "category", "") or "").lower() == "ammo":
+                ca = (getattr(cat_item, "ammo_type", "") or "").strip().lower()
+                if ca:
+                    return ca
+        except Exception:
+            pass
+        return (item.subtype or item.item_id or "").strip().lower()
+    try:
+        from assets.items import AmmoItem, get_item
+
+        cat_item = get_item(item.item_id)
+        if isinstance(cat_item, AmmoItem):
+            return (cat_item.ammo_type or "").strip().lower()
+    except Exception:
+        pass
+    return ""
+
+
 def is_dual_wield_item(item: InventoryItem | None) -> bool:
     """Return True if `item` is a paired dual-wield weapon (one in each hand, e.g. Twin Daggers)."""
     if item is None or (item.category or "").strip().lower() != "weapon":
@@ -103,6 +134,7 @@ class InventoryItem:
     max_charges: int = 0
     charge_regen_accum: float = 0.0
     spell_id: str = ""
+    ammo_type: str = ""
     rolled_min_damage: int = 0
     rolled_max_damage: int = 0
     roll_quality: float = -1.0
@@ -180,6 +212,8 @@ class InventoryItem:
             d["max_charges"] = int(self.max_charges)
         if self.spell_id:
             d["spell_id"] = str(self.spell_id)
+        if self.ammo_type:
+            d["ammo_type"] = str(self.ammo_type)
         if self.rolled_min_damage > 0 and self.rolled_max_damage > 0:
             d["rolled_min_damage"] = int(self.rolled_min_damage)
             d["rolled_max_damage"] = int(self.rolled_max_damage)
@@ -214,6 +248,7 @@ class InventoryItem:
             charges=cur_c,
             max_charges=max_c,
             spell_id=str(data.get("spell_id", "") or ""),
+            ammo_type=str(data.get("ammo_type", "") or ""),
             rolled_min_damage=max(0, int(data.get("rolled_min_damage", 0))),
             rolled_max_damage=max(0, int(data.get("rolled_max_damage", 0))),
             roll_quality=float(data.get("roll_quality", -1.0)),
@@ -494,6 +529,52 @@ class Inventory:
             for bag in self.bags
             for item in bag.slots
         )
+
+    def count_ammo(self, ammo_type: str) -> int:
+        """Return total quantity of ammunition matching `ammo_type` (`'bolts'`, `'arrows'`, `'pebbles'`, ...) across all bags."""
+        target = (ammo_type or "").strip().lower()
+        if not target:
+            return 0
+        total = 0
+        for bag in self.bags:
+            for item in bag.slots:
+                if item is not None and get_item_ammo_type(item) == target:
+                    total += max(0, int(item.quantity))
+        return total
+
+    def has_ammo(self, ammo_type: str, amount: int = 1) -> bool:
+        """Return True if this inventory holds at least `amount` rounds of `ammo_type`."""
+        need = max(1, int(amount))
+        return self.count_ammo(ammo_type) >= need
+
+    def consume_ammo(self, ammo_type: str, amount: int = 1) -> InventoryItem | None:
+        """Expend `amount` rounds of `ammo_type` from this inventory, clearing empty slots.
+
+        Returns a snapshot `InventoryItem` (with `quantity = amount`) representing the expended
+        ammunition so callers can inspect ammo properties, or `None` if insufficient ammo exists.
+        """
+        need = max(1, int(amount))
+        target = (ammo_type or "").strip().lower()
+        if not target or not self.has_ammo(target, need):
+            return None
+        remaining = need
+        consumed_proto: InventoryItem | None = None
+        for bag in self.bags:
+            for idx, item in enumerate(bag.slots):
+                if item is None or get_item_ammo_type(item) != target:
+                    continue
+                if consumed_proto is None:
+                    consumed_proto = InventoryItem.from_dict(item.to_dict())
+                    consumed_proto.quantity = need
+                    consumed_proto.equipped = False
+                take = min(remaining, max(0, int(item.quantity)))
+                item.quantity -= take
+                remaining -= take
+                if item.quantity <= 0:
+                    bag.remove(idx)
+                if remaining <= 0:
+                    return consumed_proto
+        return consumed_proto
 
     def tick_staff_charges(self, dt: float) -> list[InventoryItem]:
         """Slowly refresh charges on any depleted magic staves in the player's inventory."""

@@ -140,6 +140,53 @@ class _MagicProjectileVisual:
                 shader=unlit_shader,
                 unlit=True,
             )
+        elif proj.spell_id.startswith("ranged_"):
+            # Physical ranged ammunition in flight (bolts, arrows, or pebbles)
+            if proj.spell_id == "ranged_pebbles":
+                self.core = Entity(
+                    parent=self.root,
+                    model="cube",
+                    scale=(0.16, 0.14, 0.18),
+                    color=color.rgb32(146, 150, 158),
+                    shader=lit_with_shadows_shader,
+                )
+                self.aura = Entity(parent=self.root, enabled=False)
+                self.tail1 = Entity(parent=self.root, enabled=False)
+                self.tail2 = Entity(parent=self.root, enabled=False)
+            else:
+                shaft_len = 0.64 if proj.spell_id == "ranged_arrows" else 0.46
+                self.core = Entity(
+                    parent=self.root,
+                    model="cube",
+                    position=(0.0, 0.0, 0.0),
+                    scale=(0.036, 0.036, shaft_len),
+                    color=color.rgb32(166, 124, 74),
+                    shader=lit_with_shadows_shader,
+                )
+                self.aura = Entity(
+                    parent=self.root,
+                    model="cube",
+                    position=(0.0, 0.0, shaft_len * 0.5 + 0.055),
+                    scale=(0.068, 0.052, 0.13),
+                    color=color.rgb32(228, 238, 252),
+                    shader=lit_with_shadows_shader,
+                )
+                self.tail1 = Entity(
+                    parent=self.root,
+                    model="cube",
+                    position=(0.0, 0.0, -shaft_len * 0.5 + 0.06),
+                    scale=(0.095, 0.018, 0.13),
+                    color=color.rgb32(176, 52, 46),
+                    shader=lit_with_shadows_shader,
+                )
+                self.tail2 = Entity(
+                    parent=self.root,
+                    model="cube",
+                    position=(0.0, 0.0, -shaft_len * 0.5 + 0.06),
+                    scale=(0.018, 0.095, 0.12),
+                    color=color.rgb32(154, 44, 38),
+                    shader=lit_with_shadows_shader,
+                )
         elif proj.spell_id == "sapper_bomb":
             # Tumbling dark-iron black-powder bomb with sputtering bright fuse spark!
             self.core = Entity(
@@ -232,6 +279,14 @@ class _MagicProjectileVisual:
             self.tail2.position = (-math.cos(a1) * 0.34, -math.sin(a1 * 1.1) * 0.20, -math.sin(a1) * 0.34)
             self.tail1.rotation = (time_s * 120.0, time_s * 90.0, 0.0)
             self.tail2.rotation = (-time_s * 110.0, -time_s * 85.0, 0.0)
+        elif self.spell_id.startswith("ranged_"):
+            yaw = math.degrees(math.atan2(proj.vx, proj.vz))
+            horiz = max(1e-4, math.hypot(proj.vx, proj.vz))
+            pitch = -math.degrees(math.atan2(proj.vy, horiz))
+            if self.spell_id == "ranged_pebbles":
+                self.root.rotation = (time_s * 360.0, yaw, time_s * 240.0)
+            else:
+                self.root.rotation = (pitch, yaw, 0.0)
         else:
             yaw = math.degrees(math.atan2(proj.vx, proj.vz))
             self.root.rotation_y = yaw
@@ -961,6 +1016,14 @@ class _WorldItemDropVisual:
                 d_piv = Entity(parent=self.root, position=(side * 0.06, side * 0.015, 0.0), rotation_y=yaw)
                 Entity(parent=d_piv, model="cube", scale=(0.07, 0.035, 0.44), color=color.rgb32(214, 226, 244), shader=lit_with_shadows_shader)
                 Entity(parent=d_piv, model="cube", position=(0.0, 0.0, -0.14), scale=(0.18, 0.05, 0.05), color=color.rgb32(116, 124, 140), shader=lit_with_shadows_shader)
+        elif sub in ("crossbow", "bow", "slingshot"):
+            Entity(parent=self.root, model="cube", scale=(0.08, 0.08, 0.52), color=color.rgb32(118, 76, 44), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.02, 0.18), scale=(0.44, 0.045, 0.055), color=color.rgb32(204, 216, 234), shader=lit_with_shadows_shader)
+        elif cat == "ammo":
+            for bx in (-0.07, 0.0, 0.07):
+                Entity(parent=self.root, model="cube", position=(bx, 0.0, 0.0), scale=(0.036, 0.036, 0.42), color=color.rgb32(168, 124, 74), shader=lit_with_shadows_shader)
+                Entity(parent=self.root, model="cube", position=(bx, 0.0, 0.22), scale=(0.06, 0.045, 0.08), color=color.rgb32(228, 238, 252), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", scale=(0.22, 0.08, 0.10), color=color.rgb32(96, 58, 36), shader=lit_with_shadows_shader)
         elif sub == "sword":
             Entity(parent=self.root, model="cube", scale=(0.10, 0.04, 0.68), color=color.rgb32(214, 226, 244), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.0, -0.18), scale=(0.28, 0.06, 0.06), color=color.rgb32(236, 192, 72), shader=lit_with_shadows_shader)
@@ -1557,6 +1620,27 @@ class CombatVisualManager:
 
         _set_enabled(self.offhand_pivot, False)
         _set_enabled(self.offhand_slash_arc, False)
+        is_ranged = getattr(combat.weapon, "category", "") == "ranged"
+        if is_ranged:
+            _set_enabled(self.slash_arc, False)
+            if combat.is_swinging:
+                prog = combat.swing_progress
+                kick = math.sin(prog * math.pi)
+                self.sword_pivot.position = Vec3(
+                    px + right_x * (0.12 if is_two_handed else 0.28) + fwd_x * (0.42 - 0.10 * kick),
+                    py + 0.96 + 0.03 * kick,
+                    pz + right_z * (0.12 if is_two_handed else 0.28) + fwd_z * (0.42 - 0.10 * kick),
+                )
+                self.sword_pivot.rotation = (-8.0 * kick, facing_deg, 0.0)
+            else:
+                bob = math.sin(time_s * 3.0) * 0.025
+                self.sword_pivot.position = Vec3(
+                    px + right_x * (0.14 if is_two_handed else 0.36) + fwd_x * 0.26,
+                    py + 0.82 + bob,
+                    pz + right_z * (0.14 if is_two_handed else 0.36) + fwd_z * 0.26,
+                )
+                self.sword_pivot.rotation = (12.0, facing_deg + (0.0 if is_two_handed else 4.0), 0.0)
+            return
         if combat.is_swinging:
             prog = combat.swing_progress
             # Crisp 160-degree horizontal-diagonal slash across the explorer's front!
@@ -1671,6 +1755,20 @@ class CombatVisualManager:
 
         _set_enabled(self.offhand_pivot, False)
         _set_enabled(self.offhand_slash_arc, False)
+        if getattr(weapon, "category", "") == "ranged":
+            _set_enabled(self.slash_arc, False)
+            kick = math.sin(math.pi * q) * swing_w
+            self.sword_pivot.position = Vec3(
+                0.36 - 0.10 * (wave_osc / 24.0) * wave_env,
+                -0.38 + bob + 0.025 * kick + 0.18 * wave_env,
+                0.82 - 0.11 * kick,
+            )
+            self.sword_pivot.rotation = (
+                -4.0 - 9.0 * kick - 18.0 * wave_env,
+                -5.0,
+                3.0 - wave_osc * 0.70 * wave_env,
+            )
+            return
         # Resting pose: single two-handed weapons stand straight upright; 1H blades rest angled at lower right
         if bool(getattr(weapon, "two_handed", False)):
             idle = (0.32, -0.62 + bob, 0.94, -88.0, -4.0, 3.0)
