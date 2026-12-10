@@ -1557,6 +1557,24 @@ class CombatVisualManager:
             if hasattr(m_vis, "_allow_speech_ui"):
                 m_vis._allow_speech_ui = bool(show_ui)
             m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
+            mat_s = float(getattr(m, "summon_materialize_scale", 1.0))
+            if m.alive and mat_s < 0.999:
+                m_vis._was_materializing = True
+                m_vis.root.scale = (mat_s, mat_s, mat_s)
+                sh_ent = getattr(m_vis, "shadow", None)
+                if sh_ent is not None:
+                    base_sh = getattr(m_vis, "_base_shadow_scale", None)
+                    if base_sh is None:
+                        base_sh = (float(sh_ent.scale_x), float(sh_ent.scale_y), float(sh_ent.scale_z))
+                        m_vis._base_shadow_scale = base_sh
+                    sh_ent.scale = (base_sh[0] * mat_s, base_sh[1], base_sh[2] * mat_s)
+            elif getattr(m_vis, "_was_materializing", False):
+                m_vis._was_materializing = False
+                m_vis.root.scale = (1.0, 1.0, 1.0)
+                sh_ent = getattr(m_vis, "shadow", None)
+                base_sh = getattr(m_vis, "_base_shadow_scale", None)
+                if sh_ent is not None and base_sh is not None:
+                    sh_ent.scale = base_sh
             self._sync_restorative_aura(m, vis_time_s)
             self._sync_ward_aura(m, vis_time_s)
             self._sync_fervor_aura(m, vis_time_s)

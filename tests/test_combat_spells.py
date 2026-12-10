@@ -919,6 +919,105 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertIn("wizard_unwind", w_spells)
         self.assertIsNotNone(w_spells["archmage_stop"]["model"])
 
+    def test_summon_staff_charge_log_tomb_room_sync_and_materialize_scale(self) -> None:
+        """Verify summoning staff charge text (#134), tomb room/zone ally syncing (#150), and reverse-Tesseract summon materialization (#157)."""
+        from assets.combat import CombatController
+        from assets.magic import AdeptSummonWerebear, ApprenticeSummonSkeleton
+        from assets.monsters.base import SUMMON_MATERIALIZE_DURATION, sync_player_allies_to_zone
+        from assets.monsters.mercenary import BarbarianMercenary
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+        from world.tomb_dungeon import TombDungeon, TombRoomWorldData
+
+        # 1. Summoning staff expends a charge and emits CombatEvent(kind='summon') with charge tally
+        staff_item = InventoryItem(
+            item_id="golem_summon_staff",
+            name="Archmage's Golem Staff",
+            category="weapon",
+            subtype="staff",
+            spell_id="archmage_summon_stone_golem",
+            charges=4,
+            max_charges=4,
+            stats={"Damage": "3-5"},
+        )
+        cc = CombatController()
+        cc.equip(weapon_from_inventory_item(staff_item))
+        overworld_monsters = []
+        evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, overworld_monsters, rng=random.Random(7))
+        self.assertEqual(staff_item.charges, 3)
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0].kind, "summon")
+        self.assertIn("[3/4 charges]", evs[0].message)
+        self.assertEqual(len(overworld_monsters), 1)
+        golem = overworld_monsters[0]
+        self.assertEqual(golem.species_id, "petrified_golem")
+        self.assertTrue(golem.is_summoned)
+        self.assertTrue(golem.is_player_ally)
+
+        # 2. Reverse-Tesseract summon materialization scale starts at 0.05 and grows smoothly to 1.0
+        self.assertAlmostEqual(golem.summon_materialize_timer, SUMMON_MATERIALIZE_DURATION, places=4)
+        self.assertAlmostEqual(golem.summon_materialize_scale, 0.05, places=3)
+        for _ in range(5):
+            cc.update(0.05, 0.0, 0.0, 0.0, overworld_monsters, self.world)
+        mid_scale = golem.summon_materialize_scale
+        self.assertGreater(mid_scale, 0.45)
+        self.assertLess(mid_scale, 0.65)
+        for _ in range(6):
+            cc.update(0.05, 0.0, 0.0, 0.0, overworld_monsters, self.world)
+        self.assertAlmostEqual(golem.summon_materialize_scale, 1.0, places=4)
+
+        # 3. Petrified Golem, Bear, Skeleton summons and Mercenaries all zone into tomb rooms and move room-to-room
+        bear, _ = AdeptSummonWerebear().spawn_summon(1.0, 1.0, 0.0, rng=random.Random(11))
+        skel, _ = ApprenticeSummonSkeleton().spawn_summon(-1.0, 1.0, 0.0, rng=random.Random(12))
+        merc = BarbarianMercenary("merc_tomb_sync", 0.5, -0.5)
+        overworld_monsters.extend([bear, skel, merc])
+
+        tomb = TombDungeon.generate(num_rooms=6, seed=99, theme="the_ossuary")
+        r0 = tomb.get_room(0)
+        r1 = tomb.get_room(1)
+        all_sources = [overworld_monsters, *[rm.monsters for rm in tomb.rooms]]
+
+        # Enter tomb room 0 from overworld: all 4 companions move out of overworld into room 0
+        moved_in = sync_player_allies_to_zone(
+            player_x=0.0,
+            player_z=-4.0,
+            player_facing_deg=0.0,
+            dest_world=TombRoomWorldData(r0),
+            dest_monsters=r0.monsters,
+            source_monster_lists=all_sources,
+            explicit_allies=(merc,),
+        )
+        self.assertEqual({m.id for m in moved_in}, {golem.id, bear.id, skel.id, merc.id})
+        self.assertEqual(overworld_monsters, [])
+        self.assertTrue({golem.id, bear.id, skel.id, merc.id}.issubset({m.id for m in r0.monsters}))
+
+        # Move from room 0 to room 1: all 4 companions leave room 0 and arrive in room 1 (without blocking room clear!)
+        moved_r1 = sync_player_allies_to_zone(
+            player_x=0.0,
+            player_z=-4.0,
+            player_facing_deg=90.0,
+            dest_world=TombRoomWorldData(r1),
+            dest_monsters=r1.monsters,
+            source_monster_lists=all_sources,
+            explicit_allies=(merc,),
+        )
+        self.assertEqual({m.id for m in moved_r1}, {golem.id, bear.id, skel.id, merc.id})
+        self.assertTrue({golem.id, bear.id, skel.id, merc.id}.isdisjoint({m.id for m in r0.monsters}))
+        self.assertTrue({golem.id, bear.id, skel.id, merc.id}.issubset({m.id for m in r1.monsters}))
+
+        # Exit tomb back to overworld: all 4 companions return to overworld cleanly
+        sync_player_allies_to_zone(
+            player_x=12.0,
+            player_z=18.0,
+            player_facing_deg=180.0,
+            dest_world=self.world,
+            dest_monsters=overworld_monsters,
+            source_monster_lists=all_sources,
+            explicit_allies=(merc,),
+        )
+        self.assertTrue({golem.id, bear.id, skel.id, merc.id}.isdisjoint({m.id for m in r1.monsters}))
+        self.assertEqual({m.id for m in overworld_monsters}, {golem.id, bear.id, skel.id, merc.id})
+
 
 if __name__ == "__main__":
     unittest.main()

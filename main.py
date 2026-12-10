@@ -393,6 +393,7 @@ class MesaUrsinaApp:
         from ui.mercenary_ui import MercenaryHireUI, MercenaryInventoryUI
 
         self.active_mercenary: Mercenary | None = None
+        self._indoor_companions: list = []
         if isinstance(self.profile.mercenary_data, dict):
             self.active_mercenary = Mercenary.from_save_dict(
                 self.profile.mercenary_data,
@@ -512,19 +513,24 @@ class MesaUrsinaApp:
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.monsters
         if self.is_indoor_safe_zone:
-            if self.active_mercenary is not None and self.active_mercenary.alive and not self.active_mercenary.removed:
-                return [self.active_mercenary]
-            return ()
+            self._indoor_companions[:] = [
+                m for m in self._indoor_companions if m is not None and m.alive and not m.removed
+            ]
+            if (
+                self.active_mercenary is not None
+                and self.active_mercenary.alive
+                and not self.active_mercenary.removed
+                and self.active_mercenary not in self._indoor_companions
+            ):
+                self._indoor_companions.insert(0, self.active_mercenary)
+            return self._indoor_companions
         return self.world_data.monsters
 
     def _sync_mercenary_to_active_zone(self) -> None:
-        """Keep the active hired mercenary zoned alongside the player across every transition."""
-        merc = self.active_mercenary
-        if merc is None or not merc.alive or merc.removed:
-            return
-        # Remove from overworld & any tomb room lists first to avoid duplicates
-        if merc in self.world_data.monsters:
-            self.world_data.monsters.remove(merc)
+        """Keep the active hired mercenary and all living summoned allies zoned alongside the player."""
+        from assets.monsters.base import sync_player_allies_to_zone
+
+        source_lists = [self.world_data.monsters, self._indoor_companions]
         for dng in (
             self.sun_tomb_dungeon,
             self.caverns_dungeon,
@@ -536,39 +542,24 @@ class MesaUrsinaApp:
             self.fane_dungeon,
         ):
             for rm in getattr(dng, "rooms", ()):
-                if merc in rm.monsters:
-                    rm.monsters.remove(merc)
-
-        # Reposition slightly forward-and-left of the player's facing direction so both the
-        # companion and any doorway speech bubble appear inside the camera view on arrival!
-        w = self.active_world
-        yaw_rad = math.radians(self.player.facing_deg)
-        fx, fz = math.sin(yaw_rad), math.cos(yaw_rad)
-        rx, rz = math.cos(yaw_rad), -math.sin(yaw_rad)
-        mx, mz = w.resolve_collisions(
-            self.player.x + fx * 1.15 - rx * 1.10,
-            self.player.z + fz * 1.15 - rz * 1.10,
-            player_radius=merc.collision_radius,
-        )
-        if math.hypot(mx - self.player.x, mz - self.player.z) < 0.55:
-            mx, mz = w.resolve_collisions(
-                self.player.x + fx * 1.15 + rx * 1.10,
-                self.player.z + fz * 1.15 + rz * 1.10,
-                player_radius=merc.collision_radius,
-            )
-        my, _ = w.sample_ground(mx, mz)
-        merc.x, merc.y, merc.z = mx, my, mz
-        merc.facing_deg = self.player.facing_deg
-        merc.vx = 0.0
-        merc.vz = 0.0
-        merc.engaged = False
+                source_lists.append(rm.monsters)
 
         if self.current_zone == "tomb":
-            if merc not in self.tomb_scene.active_spec.monsters:
-                self.tomb_scene.active_spec.monsters.append(merc)
-        elif not self.is_indoor_safe_zone:
-            if merc not in self.world_data.monsters:
-                self.world_data.monsters.append(merc)
+            dest_list = self.tomb_scene.active_spec.monsters
+        elif self.is_indoor_safe_zone:
+            dest_list = self._indoor_companions
+        else:
+            dest_list = self.world_data.monsters
+
+        sync_player_allies_to_zone(
+            player_x=self.player.x,
+            player_z=self.player.z,
+            player_facing_deg=self.player.facing_deg,
+            dest_world=self.active_world,
+            dest_monsters=dest_list,
+            source_monster_lists=source_lists,
+            explicit_allies=(self.active_mercenary,),
+        )
 
     def _mercenary_zone_label(self) -> str:
         """Return a readable chat zone tag for spoken mercenary dialogue."""
@@ -2210,9 +2201,9 @@ class MesaUrsinaApp:
             self._apply_unwind_result(uw_res)
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind in ("cast", "nova", "unwind", "debuff") and ev.message:
+            if ev.kind in ("cast", "nova", "unwind", "debuff", "summon") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(138, 224, 255))
-                if ev.kind == "unwind":
+                if ev.kind in ("unwind", "summon"):
                     self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 if self.inventory_ui.is_open:

@@ -1146,6 +1146,7 @@ class CombatController:
                 return
 
         # Core timers & knockback decay
+        ally.tick_summon_materialize(dt)
         ally.hit_flash_timer = max(0.0, ally.hit_flash_timer - dt)
         ally.tick_restorative_effects(dt)
         if getattr(ally, "is_stopped", False):
@@ -1486,6 +1487,9 @@ class CombatController:
         if self.hurt_grace_timer > 0.0:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
         if self.room_entry_grace_timer > 0.0:
+            for m in monsters:
+                if not m.removed and getattr(m, "summon_materialize_timer", 0.0) > 0.0:
+                    m.tick_summon_materialize(dt)
             self.room_entry_grace_timer = max(0.0, self.room_entry_grace_timer - dt)
             return events
 
@@ -1505,6 +1509,8 @@ class CombatController:
         for m in list(monsters):
             if m.removed:
                 continue
+            if getattr(m, "summon_materialize_timer", 0.0) > 0.0 and not getattr(m, "is_player_ally", False):
+                m.tick_summon_materialize(dt)
             if getattr(m, "is_player_ally", False):
                 self._update_player_ally(
                     m,

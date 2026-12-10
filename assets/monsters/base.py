@@ -4,8 +4,11 @@ from __future__ import annotations
 import math
 import random
 from abc import ABC, abstractmethod
+from collections.abc import Sequence
 
 from assets.magic import MagicProjectile
+
+SUMMON_MATERIALIZE_DURATION: float = 0.50
 
 
 def _wrap_deg(a: float) -> float:
@@ -84,6 +87,7 @@ class Monster(ABC):
         self.is_summoned: bool = False
         self.is_mercenary: bool = False
         self.summon_lifetime: float | None = None
+        self.summon_materialize_timer: float = 0.0
         self.last_hit_phased: bool = False
 
         # Restorative & blessing status effects (Heal cast bars, Bless 10m, Regen 2m)
@@ -274,6 +278,19 @@ class Monster(ABC):
         """True if `other` fights on the same side as `self` (enemies never treat player allies/mercenaries as allies)."""
         return bool(getattr(other, "is_player_ally", False)) == bool(getattr(self, "is_player_ally", False))
 
+    def tick_summon_materialize(self, dt: float) -> None:
+        """Advance the reverse-Tesseract summon materialization timer (`0.05 -> 1.0` scale)."""
+        if self.summon_materialize_timer > 0.0:
+            self.summon_materialize_timer = max(0.0, self.summon_materialize_timer - max(0.0, float(dt)))
+
+    @property
+    def summon_materialize_scale(self) -> float:
+        """Uniform 3D scale during summon materialization (reverse of Tesseract KO shrink: `0.05 -> 1.0`)."""
+        if self.summon_materialize_timer <= 0.0:
+            return 1.0
+        progress = 1.0 - min(1.0, max(0.0, self.summon_materialize_timer / SUMMON_MATERIALIZE_DURATION))
+        return max(0.05, 0.05 + 0.95 * progress)
+
     def has_living_combat_allies(
         self,
         monsters: list[Monster] | tuple[Monster, ...] | None,
@@ -290,6 +307,7 @@ class Monster(ABC):
                 or not m.alive
                 or m.removed
                 or m.never_engages
+                or getattr(m, "family", "") in ("critter", "destructible")
                 or not m.is_spell_targetable
                 or not self.is_friendly_monster(m)
             ):
@@ -832,3 +850,85 @@ class Critter(Monster):
         actual, killed = super().take_damage(amount, from_x, from_z, knockback=knockback)
         self.engaged = False
         return actual, killed
+
+
+def sync_player_allies_to_zone(
+    *,
+    player_x: float,
+    player_z: float,
+    player_facing_deg: float,
+    dest_world,
+    dest_monsters: list[Monster],
+    source_monster_lists: Sequence[list[Monster]],
+    explicit_allies: Sequence[Monster | None] = (),
+) -> list[Monster]:
+    """Gather all living player allies (mercenaries & friendly summons) across zones/rooms and place them in `dest_monsters`."""
+    seen_ids: set[str] = set()
+    allies: list[Monster] = []
+
+    def _collect(m: Monster | None) -> None:
+        if (
+            m is None
+            or not m.alive
+            or m.removed
+            or not getattr(m, "is_player_ally", False)
+            or m.id in seen_ids
+        ):
+            return
+        seen_ids.add(m.id)
+        allies.append(m)
+
+    for ea in explicit_allies:
+        _collect(ea)
+    for mlist in source_monster_lists:
+        for m in mlist:
+            _collect(m)
+    for m in dest_monsters:
+        _collect(m)
+
+    # Remove gathered allies (and any dead/removed summons left in indoor companion lists) from all lists to avoid duplicates
+    for mlist in (*source_monster_lists, dest_monsters):
+        if not mlist:
+            continue
+        for idx in range(len(mlist) - 1, -1, -1):
+            cand = mlist[idx]
+            if cand.id in seen_ids:
+                mlist.pop(idx)
+
+    if not allies:
+        return []
+
+    yaw_rad = math.radians(player_facing_deg)
+    fx, fz = math.sin(yaw_rad), math.cos(yaw_rad)
+    rx, rz = math.cos(yaw_rad), -math.sin(yaw_rad)
+    formation_offsets: tuple[tuple[float, float], ...] = (
+        (1.15, -1.10),
+        (1.15, 1.10),
+        (-1.10, -1.15),
+        (-1.10, 1.15),
+        (0.20, -1.60),
+        (0.20, 1.60),
+    )
+
+    for idx, ally in enumerate(allies):
+        fwd_off, right_off = formation_offsets[idx % len(formation_offsets)]
+        mx, mz = dest_world.resolve_collisions(
+            player_x + fx * fwd_off + rx * right_off,
+            player_z + fz * fwd_off + rz * right_off,
+            player_radius=ally.collision_radius,
+        )
+        if math.hypot(mx - player_x, mz - player_z) < 0.55:
+            mx, mz = dest_world.resolve_collisions(
+                player_x + fx * fwd_off - rx * right_off,
+                player_z + fz * fwd_off - rz * right_off,
+                player_radius=ally.collision_radius,
+            )
+        my, _ = dest_world.sample_ground(mx, mz)
+        ally.x, ally.y, ally.z = mx, my, mz
+        ally.facing_deg = player_facing_deg
+        ally.vx = 0.0
+        ally.vz = 0.0
+        ally.engaged = False
+        dest_monsters.append(ally)
+
+    return allies

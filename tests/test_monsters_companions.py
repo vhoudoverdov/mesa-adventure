@@ -997,7 +997,12 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertFalse(merc.is_fervor_inspired)
 
         cc = CombatController()
-        evs = cc.update(0.05, 0.0, 0.0, 0.0, [hiero, merc], self.world)
+        # Even if Hierophant previously had an enemy ally (_has_allies=True) that dies while merc lives, it immediately kneels!
+        dead_skel = Skeleton("dead_enemy_skel", 2.0, 0.0)
+        dead_skel.hp = 0
+        hiero._has_allies = True
+        evs = cc.update(0.05, 0.0, 0.0, 0.0, [hiero, merc, dead_skel], self.world)
+        self.assertFalse(hiero._has_allies)
         self.assertTrue(hiero.is_fleeing_combat)
         self.assertGreater(hiero.kneel_progress, 0.0)
         self.assertTrue(any(ev.kind == "flee" and "kneels and begs for mercy" in ev.message for ev in evs))
