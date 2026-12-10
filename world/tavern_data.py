@@ -376,8 +376,8 @@ GUEST_ARCHETYPES: tuple[dict, ...] = (
 _PATRON_SPOTS: tuple[tuple[float, float, float, tuple[tuple[float, float], ...]], ...] = (
     # Near SW dining table
     (-5.4, -2.5, 165.0, ((-5.4, -2.5), (-3.6, -2.5), (-5.4, -2.5))),
-    # Leaning by the bar counter (facing East toward Innkeeper)
-    (5.5, -1.2, 90.0, ((5.5, -1.2), (5.5, 1.4), (5.5, -1.2))),
+    # Leaning by the north end of the bar counter (near last barstool closest to notice board)
+    (5.85, 3.7, 90.0, ((5.85, 3.7), (6.1, 4.25), (5.85, 3.7))),
     # Warming up near the North stone hearth
     (-0.8, 6.2, 15.0, ((-0.8, 6.2), (1.4, 6.0), (-0.8, 6.2))),
     # Near Center-East dining table

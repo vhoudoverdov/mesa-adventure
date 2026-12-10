@@ -1166,6 +1166,53 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertTrue(saw_locked_present)
         self.assertTrue(saw_locked_empty)
 
+    def test_tavern_bar_patron_stays_at_north_bar_end_clear_of_bramwell_and_notice_board(self) -> None:
+        from core.interactions import resolve_contextual_interaction
+        from world.tavern_data import FLOOR1_Y, TavernWorldData, _PATRON_SPOTS
+
+        # Bar-counter patron spot sits near the last barstool (6.25, 3.2) toward the north end of the bar
+        bar_sx, bar_sz, _, bar_wps = _PATRON_SPOTS[1]
+        self.assertGreater(bar_sx, 5.2)
+        self.assertGreaterEqual(bar_sz, 3.2)
+        for wx, wz in bar_wps:
+            self.assertGreaterEqual(wz, 3.2)
+            self.assertLessEqual(wz, 4.6)
+
+        # Across seeds and patron patrol ticks, standing at the bar in front of Bramwell always targets Bramwell,
+        # and standing at the Notice Board always resolves to the Notice Board.
+        for s in range(12):
+            tav = TavernWorldData(seed=s)
+            for step in range(220):
+                tav.update(0.05, sim_time=step * 0.05, px=6.2, py=FLOOR1_Y, pz=0.0)
+                if step % 20 != 0:
+                    continue
+                for px_bar in (6.0, 6.35):
+                    ix_bar = resolve_contextual_interaction(
+                        zone="tavern",
+                        px=px_bar,
+                        py=FLOOR1_Y,
+                        pz=0.0,
+                        facing_deg=90.0,
+                        world_data=self.world,
+                        tavern_data=tav,
+                    )
+                    self.assertIsNotNone(ix_bar)
+                    self.assertEqual(ix_bar.kind, "tavern_npc")
+                    self.assertEqual(ix_bar.target.role, "innkeeper")
+                    self.assertEqual(ix_bar.target.name, "Bramwell")
+
+                ix_board = resolve_contextual_interaction(
+                    zone="tavern",
+                    px=4.6,
+                    py=FLOOR1_Y,
+                    pz=8.6,
+                    facing_deg=0.0,
+                    world_data=self.world,
+                    tavern_data=tav,
+                )
+                self.assertIsNotNone(ix_board)
+                self.assertEqual(ix_board.kind, "tavern_notice_board")
+
     def test_crownwatch_library_static_townsfolk_librarians(self) -> None:
         from assets.npcs.townsfolk import TOWNSFOLK_CATEGORY, TOWNSFOLK_ROLES, TownsfolkNPC
         from world.library_data import LIBRARY_HALF_X, LIBRARY_HALF_Z, LibraryWorldData
