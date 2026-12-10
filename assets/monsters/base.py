@@ -87,6 +87,11 @@ class Monster(ABC):
         self.is_player_ally: bool = False
         self.is_summoned: bool = False
         self.is_mercenary: bool = False
+        self.summoner_id: str | None = None
+        self._follow_catching_up: bool = False
+        self._follow_vx: float = 0.0
+        self._follow_vz: float = 0.0
+        self._combat_nudge_v: float = 0.0
         self.summon_lifetime: float | None = None
         self.summon_materialize_timer: float = 0.0
         self.summon_dissipate_timer: float = 0.0
@@ -774,11 +779,109 @@ class Monster(ABC):
         h_spd = math.hypot(self.vx, self.vz)
         self.speed_ratio = min(1.0, h_spd / max(0.5, self.move_speed))
         if h_spd > 0.2:
-            self.walk_phase += dt * (4.5 + h_spd * 1.65)
+            self.walk_phase = (self.walk_phase + dt * (4.5 + h_spd * 1.65)) % math.tau
         else:
-            self.walk_phase *= math.exp(-6.0 * dt)
+            wrapped_ph = ((self.walk_phase + math.pi) % math.tau) - math.pi
+            self.walk_phase = wrapped_ph * math.exp(-6.0 * dt)
 
         return damage_to_player
+
+    def update_follower_follow(
+        self,
+        dt: float,
+        leader_x: float,
+        leader_z: float,
+        peers: Sequence[Monster],
+        world,
+    ) -> None:
+        """Follow a summoner/leader while maintaining comfortable emergent spacing from sibling `peers`."""
+        dt = min(dt, 0.05)
+        if self.hit_flash_timer > 0.0:
+            self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        if self.is_stopped or not self.alive:
+            self.vx = 0.0
+            self.vz = 0.0
+            return
+        if self.attack_cooldown_timer > 0.0:
+            self.attack_cooldown_timer = max(0.0, self.attack_cooldown_timer - dt)
+        if self.attack_swing_timer > 0.0:
+            self.attack_swing_timer = max(0.0, self.attack_swing_timer - dt)
+
+        if abs(self.vx) > 0.02 or abs(self.vz) > 0.02:
+            kx, kz = world.resolve_collisions(
+                self.x + self.vx * dt,
+                self.z + self.vz * dt,
+                player_radius=self.collision_radius,
+            )
+            self.x, self.z = kx, kz
+            decay = max(0.0, 1.0 - 6.5 * dt)
+            self.vx *= decay
+            self.vz *= decay
+
+        leash = float(getattr(self, "follow_leash", 4.8))
+        dp = math.hypot(leader_x - self.x, leader_z - self.z)
+        moved = False
+        actual_step = 0.0
+        if dp > 22.0:
+            self._follow_catching_up = False
+            self._follow_vx = 0.0
+            self._follow_vz = 0.0
+            slot_idx = 0
+            for idx, cand in enumerate(peers):
+                if cand is self:
+                    slot_idx = idx
+                    break
+            fwd_off, right_off = COMPANION_FORMATION_OFFSETS[slot_idx % len(COMPANION_FORMATION_OFFSETS)]
+            nx, nz = world.resolve_collisions(
+                leader_x + right_off,
+                leader_z + fwd_off,
+                player_radius=self.collision_radius,
+            )
+            self.x, self.z = nx, nz
+        else:
+            step_x, step_z, new_facing = compute_follower_follow_step(
+                self,
+                leader_x,
+                leader_z,
+                peers,
+                dt,
+                follow_leash=leash,
+            )
+            if new_facing is not None:
+                self.facing_deg = new_facing
+            if abs(step_x) > 1e-5 or abs(step_z) > 1e-5:
+                w_mult = self.water_speed_multiplier(world, self.x, self.z)
+                nx = self.x + step_x * w_mult
+                nz = self.z + step_z * w_mult
+                nx, nz = world.resolve_collisions(nx, nz, player_radius=self.collision_radius)
+                gy, in_water = world.sample_ground(nx, nz)
+                is_shallow = bool(getattr(world, "is_high_tide", False)) or (in_water and gy >= -0.35)
+                if self.floats:
+                    blocked = False
+                elif self.aquatic:
+                    blocked = not in_water
+                else:
+                    blocked = in_water and not is_shallow
+                if not blocked and abs(gy - self.y) <= 0.95:
+                    actual_step = math.hypot(nx - self.x, nz - self.z)
+                    self.x, self.z = nx, nz
+                else:
+                    self._follow_vx *= 0.25
+                    self._follow_vz *= 0.25
+
+        gy_now, _ = world.sample_ground(self.x, self.z)
+        self.y = gy_now
+        self.home_x, self.home_z = self.x, self.z
+        actual_spd = actual_step / max(1e-3, dt)
+        if actual_spd > 0.16:
+            spd = max(0.5, float(getattr(self, "move_speed", 2.75)))
+            target_sr = min(1.0, actual_spd / spd)
+            self.speed_ratio += (target_sr - self.speed_ratio) * (1.0 - math.exp(-10.0 * dt))
+            self.walk_phase = (self.walk_phase + dt * (4.0 + actual_spd * 1.55)) % math.tau
+        else:
+            self.speed_ratio = max(0.0, self.speed_ratio - dt * 6.5)
+            wrapped_ph = ((self.walk_phase + math.pi) % math.tau) - math.pi
+            self.walk_phase = wrapped_ph * math.exp(-6.5 * dt)
 
 
 # =============================================================================
@@ -886,6 +989,393 @@ class Critter(Monster):
         return actual, killed
 
 
+COMPANION_FORMATION_OFFSETS: tuple[tuple[float, float], ...] = (
+    (1.35, -1.35),
+    (1.35, 1.35),
+    (-1.35, -1.45),
+    (-1.35, 1.45),
+    (0.05, -2.35),
+    (0.05, 2.35),
+    (-2.35, -0.05),
+    (2.35, 0.05),
+)
+
+
+def pick_companion_spawn_pos(
+    leader_x: float,
+    leader_z: float,
+    facing_deg: float,
+    existing_monsters: Sequence[Monster],
+    world=None,
+    *,
+    base_dist: float = 2.4,
+    collision_radius: float = 0.45,
+) -> tuple[float, float]:
+    """Pick an unobstructed spawn position near `(leader_x, leader_z)` that avoids stacking onto existing companions."""
+    base_yaw = math.radians(facing_deg)
+    angle_offsets_deg = (0.0, 38.0, -38.0, 74.0, -74.0, 110.0, -110.0, 146.0, -146.0, 180.0)
+    radii = (base_dist, base_dist + 0.90)
+    active_others = [
+        m for m in existing_monsters
+        if m is not None and m.alive and not m.removed and not getattr(m, "is_dissipating", False)
+    ]
+
+    best_pos = (
+        leader_x + math.sin(base_yaw) * base_dist,
+        leader_z + math.cos(base_yaw) * base_dist,
+    )
+    if world is not None:
+        best_pos = world.resolve_collisions(best_pos[0], best_pos[1], player_radius=collision_radius)
+    if not active_others:
+        return best_pos
+
+    best_clearance = -1.0
+    for dist_r in radii:
+        for ang_off in angle_offsets_deg:
+            ang = base_yaw + math.radians(ang_off)
+            cx = leader_x + math.sin(ang) * dist_r
+            cz = leader_z + math.cos(ang) * dist_r
+            if world is not None:
+                cx, cz = world.resolve_collisions(cx, cz, player_radius=collision_radius)
+            if math.hypot(cx - leader_x, cz - leader_z) < 0.85:
+                continue
+            min_peer_gap = 1e9
+            clear_enough = True
+            for other in active_others:
+                other_r = float(getattr(other, "collision_radius", 0.45))
+                req = 1.05 + collision_radius + other_r
+                gap = math.hypot(cx - other.x, cz - other.z)
+                if gap < min_peer_gap:
+                    min_peer_gap = gap
+                if gap < req:
+                    clear_enough = False
+            if clear_enough:
+                return cx, cz
+            if min_peer_gap > best_clearance:
+                best_clearance = min_peer_gap
+                best_pos = (cx, cz)
+    return best_pos
+
+
+def _follower_slot_bias(slot_idx: int, group_size: int) -> tuple[float, float]:
+    """Return `(lateral_offset, extra_stop_dist)` for `slot_idx` in a follower group of `group_size`."""
+    if group_size <= 1:
+        return 0.0, 0.0
+    if group_size % 2 == 1:
+        if slot_idx == 0:
+            return 0.0, 0.42
+        pair_idx = (slot_idx - 1) // 2
+        side = -1.0 if (slot_idx % 2 == 1) else 1.0
+        lat = side * min(2.45, 1.50 + pair_idx * 0.85)
+        extra = pair_idx * 0.52
+        return lat, extra
+    pair_idx = slot_idx // 2
+    side = -1.0 if (slot_idx % 2 == 0) else 1.0
+    lat = side * min(2.45, 1.35 + (pair_idx % 2) * 0.85)
+    extra = pair_idx * 0.52
+    return lat, extra
+
+
+def compute_follower_follow_step(
+    follower: Monster,
+    leader_x: float,
+    leader_z: float,
+    peers: Sequence[Monster],
+    dt: float,
+    *,
+    follow_leash: float = 5.5,
+) -> tuple[float, float, float | None]:
+    """Compute a cheap, damped `(step_x, step_z, facing_deg)` for a follower trailing `(leader_x, leader_z)`.
+
+    Uses hysteresis around `stop_dist`, finite-time cushioned deceleration (`sqrt` ramp), and
+    exponential velocity + yaw smoothing so multiple companions glide softly into spread-out
+    positions without left/right jitter or boundary chatter.
+    """
+    dt = max(1e-4, min(float(dt), 0.05))
+    dxp = leader_x - follower.x
+    dzp = leader_z - follower.z
+    dp = math.hypot(dxp, dzp)
+    base_spd = float(getattr(follower, "move_speed", 3.0))
+    cur_fvx = float(getattr(follower, "_follow_vx", 0.0))
+    cur_fvz = float(getattr(follower, "_follow_vz", 0.0))
+
+    # Fast single-companion path with smooth deceleration & yaw turning
+    if len(peers) <= 1:
+        stop_dist = max(2.05, follow_leash * 0.44)
+        resume_dist = max(2.65, follow_leash * 0.56)
+        catching_up = bool(getattr(follower, "_follow_catching_up", False))
+        if dp > resume_dist:
+            catching_up = True
+        elif dp <= stop_dist:
+            catching_up = False
+        follower._follow_catching_up = catching_up
+
+        wish_vx, wish_vz = 0.0, 0.0
+        if catching_up and dp > stop_dist:
+            rem = dp - stop_dist
+            cruise = base_spd * (1.25 if dp > follow_leash else 0.92)
+            t_fol = min(1.0, rem / 1.15)
+            spd = cruise * (t_fol * (2.0 - t_fol))
+            wish_vx = (dxp / dp) * spd
+            wish_vz = (dzp / dp) * spd
+
+        rate = 6.5 if (abs(wish_vx) > 1e-3 or abs(wish_vz) > 1e-3) else 10.0
+        blend = 1.0 - math.exp(-rate * dt)
+        cur_fvx += (wish_vx - cur_fvx) * blend
+        cur_fvz += (wish_vz - cur_fvz) * blend
+        f_spd = math.hypot(cur_fvx, cur_fvz)
+        if f_spd < 0.05 and math.hypot(wish_vx, wish_vz) < 0.04:
+            follower._follow_vx = 0.0
+            follower._follow_vz = 0.0
+            return 0.0, 0.0, None
+        follower._follow_vx = cur_fvx
+        follower._follow_vz = cur_fvz
+        cur_deg = float(getattr(follower, "facing_deg", 0.0))
+        tgt_deg = math.degrees(math.atan2(dxp, dzp)) if dp > 1e-3 else cur_deg
+        diff_single = _wrap_deg(tgt_deg - cur_deg)
+        facing = _wrap_deg(cur_deg + diff_single * (1.0 - math.exp(-6.0 * dt))) if abs(diff_single) > 1.5 else cur_deg
+        return cur_fvx * dt, cur_fvz * dt, facing
+
+    slot_idx = 0
+    for idx, cand in enumerate(peers):
+        if cand is follower:
+            slot_idx = idx
+            break
+    group_size = len(peers)
+    lat_off, ring_extra = _follower_slot_bias(slot_idx, group_size)
+    # Hysteresis comfort band: catch up down to `stop_dist`, and don't re-trigger inward pull until
+    # `resume_dist` (+0.95u wider), eliminating tug-of-war chatter against peer separation!
+    stop_dist = min(follow_leash * 0.72, max(2.35, follow_leash * 0.45) + ring_extra * 0.75)
+    resume_dist = min(follow_leash * 0.88, stop_dist + 0.95)
+    catching_up = bool(getattr(follower, "_follow_catching_up", False))
+    if dp > resume_dist:
+        catching_up = True
+    elif dp <= stop_dist:
+        catching_up = False
+    follower._follow_catching_up = catching_up
+
+    if dp > 1e-3:
+        ux, uz = dxp / dp, dzp / dp
+    else:
+        ang0 = (2.0 * math.pi * slot_idx) / max(2, group_size)
+        ux, uz = -math.cos(ang0), -math.sin(ang0)
+    rx, rz = uz, -ux
+
+    # 1. Cohesion / follow velocity toward this follower's distinct flank lane around the leader
+    wish_vx = 0.0
+    wish_vz = 0.0
+    aim_tx, aim_tz = dxp, dzp
+    if catching_up and dp > stop_dist:
+        rem_f = dp - stop_dist
+        # Taper lateral offset smoothly to 0 as follower glides into `stop_dist`
+        lat_scale = min(1.0, rem_f / 1.10) * min(1.0, max(0.45, 5.0 / max(1.0, dp)))
+        aim_tx = dxp + rx * (lat_off * lat_scale)
+        aim_tz = dzp + rz * (lat_off * lat_scale)
+        td = max(1e-4, math.hypot(aim_tx, aim_tz))
+        cruise_spd = base_spd * (1.25 if dp > follow_leash else 0.92)
+        t_fol = min(1.0, rem_f / 1.25)
+        fol_spd = cruise_spd * (t_fol * (2.0 - t_fol))
+        wish_vx = (aim_tx / td) * fol_spd
+        wish_vz = (aim_tz / td) * fol_spd
+
+    # 2. Gentle peer separation velocity (finite-slope proportional ramp near zero -> critically damped!)
+    r_self = float(getattr(follower, "collision_radius", 0.45))
+    sep_x = 0.0
+    sep_z = 0.0
+    max_eff_gap = 0.0
+    deadzone = 0.20
+    for peer_idx, peer in enumerate(peers):
+        if peer is follower or not peer.alive or peer.removed:
+            continue
+        pdx = follower.x - peer.x
+        pdz = follower.z - peer.z
+        pdist = math.hypot(pdx, pdz)
+        r_peer = float(getattr(peer, "collision_radius", 0.45))
+        desired_sep = 1.48 + r_self + r_peer
+        eff_gap = (desired_sep - deadzone) - pdist
+        if eff_gap <= 0.0:
+            continue
+        if eff_gap > max_eff_gap:
+            max_eff_gap = eff_gap
+        if pdist < 1e-3:
+            sign = -1.0 if slot_idx < peer_idx else 1.0
+            rad_stagger = 0.22 if (slot_idx % 2 == 0) else -0.14
+            bx = rx * sign - ux * rad_stagger
+            bz = rz * sign - uz * rad_stagger
+            blen = max(1e-4, math.hypot(bx, bz))
+            dir_x, dir_z = bx / blen, bz / blen
+        else:
+            dir_x, dir_z = pdx / pdist, pdz / pdist
+        weight = eff_gap / max(0.5, desired_sep - deadzone)
+        sep_x += dir_x * weight
+        sep_z += dir_z * weight
+
+    # Keep comfortable clearance around the leader so separating peers slide around rather than into them
+    min_leader_clear = 1.52 + r_self * 0.5
+    if dp < min_leader_clear - 0.08:
+        eff_l = (min_leader_clear - 0.08) - dp
+        if eff_l > max_eff_gap:
+            max_eff_gap = eff_l
+        if dp > 1e-3:
+            l_ratio = eff_l / min_leader_clear
+            sep_x += (-dxp / dp) * (l_ratio * 1.15)
+            sep_z += (-dzp / dp) * (l_ratio * 1.15)
+        else:
+            ang_out = (2.0 * math.pi * slot_idx) / max(2, group_size)
+            sep_x += math.cos(ang_out)
+            sep_z += math.sin(ang_out)
+    elif dp < 1.95 and (sep_x * ux + sep_z * uz) > 0.0:
+        inward = sep_x * ux + sep_z * uz
+        sep_x -= ux * inward
+        sep_z -= uz * inward
+
+    # Outer co-location guard: don't push peers outward past the follow leash
+    if dp > follow_leash * 0.86 and (sep_x * ux + sep_z * uz) < 0.0:
+        outward = sep_x * ux + sep_z * uz
+        sep_x -= ux * outward
+        sep_z -= uz * outward
+
+    sep_mag = math.hypot(sep_x, sep_z)
+    if sep_mag > 1e-3 and max_eff_gap > 0.0:
+        # Linear velocity gain near eff_gap -> 0 prevents high-gain ringing/jitter as peers converge
+        t_sep = min(1.0, max_eff_gap / 0.85)
+        sep_spd = base_spd * 0.68 * t_sep
+        wish_vx += (sep_x / sep_mag) * sep_spd
+        wish_vz += (sep_z / sep_mag) * sep_spd
+
+    wish_spd = math.hypot(wish_vx, wish_vz)
+    max_spd = base_spd * (1.25 if dp > follow_leash else 0.96)
+    if wish_spd > max_spd > 0.0:
+        scale = max_spd / wish_spd
+        wish_vx *= scale
+        wish_vz *= scale
+        wish_spd = max_spd
+
+    # 3. Heavy exponential inertia filter on follower velocity for cushioned, jitter-free settling
+    accel_rate = 5.5 if wish_spd > 0.04 else 9.0
+    v_blend = 1.0 - math.exp(-accel_rate * dt)
+    cur_fvx += (wish_vx - cur_fvx) * v_blend
+    cur_fvz += (wish_vz - cur_fvz) * v_blend
+    cur_spd = math.hypot(cur_fvx, cur_fvz)
+    if cur_spd < 0.045 and wish_spd < 0.035:
+        follower._follow_vx = 0.0
+        follower._follow_vz = 0.0
+        return 0.0, 0.0, None
+
+    follower._follow_vx = cur_fvx
+    follower._follow_vz = cur_fvz
+
+    step_x = cur_fvx * dt
+    step_z = cur_fvz * dt
+    if not catching_up and max_eff_gap > 0.0:
+        step_len = math.hypot(step_x, step_z)
+        cap_len = max(0.001, max_eff_gap * 0.45)
+        if step_len > cap_len:
+            s_cap = cap_len / step_len
+            step_x *= s_cap
+            step_z *= s_cap
+
+    # 4. Calm, gaze-stabilized yaw: face the smooth flank path while catching up, and calmly face the
+    # leader while sidestepping locally (never whipping sideways toward peer-repulsion nudges!)
+    cur_deg = float(getattr(follower, "facing_deg", 0.0))
+    if catching_up and math.hypot(aim_tx, aim_tz) > 1e-3:
+        tgt_deg = math.degrees(math.atan2(aim_tx, aim_tz))
+        turn_rate = 5.2
+    elif dp > 1e-3 and cur_spd > 0.12:
+        tgt_deg = math.degrees(math.atan2(dxp, dzp))
+        turn_rate = 4.0
+    else:
+        tgt_deg = cur_deg
+        turn_rate = 0.0
+
+    yaw_diff = _wrap_deg(tgt_deg - cur_deg)
+    if turn_rate > 0.0 and abs(yaw_diff) > 2.0:
+        facing = _wrap_deg(cur_deg + yaw_diff * (1.0 - math.exp(-turn_rate * dt)))
+    else:
+        facing = cur_deg
+    return step_x, step_z, facing
+
+
+def compute_combat_peer_nudge(
+    fighter: Monster,
+    target_x: float,
+    target_z: float,
+    max_target_dist: float,
+    peers: Sequence[Monster],
+    dt: float,
+) -> tuple[float, float]:
+    """Compute a smooth, damped tangential peer-spacing nudge around `(target_x, target_z)` during melee combat.
+
+    Keeps multiple companions or summoned attackers from stacking onto a single point while ensuring
+    a fighter already within `max_target_dist` never steps out of melee strike reach.
+    """
+    if len(peers) <= 1:
+        fighter._combat_nudge_v = 0.0
+        return 0.0, 0.0
+    dt = max(1e-4, min(float(dt), 0.05))
+    slot_idx = 0
+    for idx, cand in enumerate(peers):
+        if cand is fighter:
+            slot_idx = idx
+            break
+    dx_t = target_x - fighter.x
+    dz_t = target_z - fighter.z
+    dist_t = math.hypot(dx_t, dz_t)
+    if dist_t > 1e-3:
+        ux, uz = dx_t / dist_t, dz_t / dist_t
+    else:
+        ux, uz = 0.0, 1.0
+    rx, rz = uz, -ux
+
+    r_self = float(getattr(fighter, "collision_radius", 0.45))
+    lat_push = 0.0
+    for peer_idx, peer in enumerate(peers):
+        if peer is fighter or not peer.alive or peer.removed:
+            continue
+        pdx = fighter.x - peer.x
+        pdz = fighter.z - peer.z
+        pdist = math.hypot(pdx, pdz)
+        r_peer = float(getattr(peer, "collision_radius", 0.45))
+        min_sep = 0.62 + r_self + r_peer
+        eff_gap = (min_sep - 0.12) - pdist
+        if eff_gap <= 0.0:
+            continue
+        if pdist < 1e-3:
+            dir_lat = -1.0 if slot_idx < peer_idx else 1.0
+        else:
+            proj = (pdx * rx + pdz * rz) / pdist
+            if abs(proj) > 0.06:
+                dir_lat = 1.0 if proj > 0.0 else -1.0
+            else:
+                dir_lat = -1.0 if slot_idx < peer_idx else 1.0
+        lat_push += dir_lat * (eff_gap / max(0.4, min_sep - 0.12))
+
+    base_spd = float(getattr(fighter, "move_speed", 3.0))
+    wish_lat_v = 0.0
+    if abs(lat_push) > 0.03:
+        sign_dir = 1.0 if lat_push > 0.0 else -1.0
+        wish_lat_v = sign_dir * base_spd * 0.58 * min(1.0, abs(lat_push))
+
+    cur_lat_v = float(getattr(fighter, "_combat_nudge_v", 0.0))
+    rate = 6.0 if abs(wish_lat_v) > 0.02 else 10.0
+    cur_lat_v += (wish_lat_v - cur_lat_v) * (1.0 - math.exp(-rate * dt))
+    if abs(cur_lat_v) < 0.04 and abs(wish_lat_v) < 0.02:
+        fighter._combat_nudge_v = 0.0
+        return 0.0, 0.0
+    fighter._combat_nudge_v = cur_lat_v
+
+    step = cur_lat_v * dt
+    nx = fighter.x + rx * step
+    nz = fighter.z + rz * step
+    # Clamp onto the melee ring if fighter was already within max_target_dist so melee reach is preserved
+    new_dt = math.hypot(target_x - nx, target_z - nz)
+    clamp_r = min(max_target_dist, max(dist_t, 0.65))
+    if dist_t <= max_target_dist and new_dt > clamp_r > 1e-3:
+        nx = target_x - ((target_x - nx) / new_dt) * clamp_r
+        nz = target_z - ((target_z - nz) / new_dt) * clamp_r
+    return nx - fighter.x, nz - fighter.z
+
+
 def sync_player_allies_to_zone(
     *,
     player_x: float,
@@ -939,14 +1429,7 @@ def sync_player_allies_to_zone(
     yaw_rad = math.radians(player_facing_deg)
     fx, fz = math.sin(yaw_rad), math.cos(yaw_rad)
     rx, rz = math.cos(yaw_rad), -math.sin(yaw_rad)
-    formation_offsets: tuple[tuple[float, float], ...] = (
-        (1.15, -1.10),
-        (1.15, 1.10),
-        (-1.10, -1.15),
-        (-1.10, 1.15),
-        (0.20, -1.60),
-        (0.20, 1.60),
-    )
+    formation_offsets = COMPANION_FORMATION_OFFSETS
 
     for idx, ally in enumerate(allies):
         fwd_off, right_off = formation_offsets[idx % len(formation_offsets)]
@@ -962,6 +1445,9 @@ def sync_player_allies_to_zone(
                 player_radius=ally.collision_radius,
             )
         my, _ = dest_world.sample_ground(mx, mz)
+        ally._follow_catching_up = False
+        ally._follow_vx = 0.0
+        ally._follow_vz = 0.0
         ally.x, ally.y, ally.z = mx, my, mz
         ally.facing_deg = player_facing_deg
         ally.vx = 0.0

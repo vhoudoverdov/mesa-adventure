@@ -379,6 +379,7 @@ class Mercenary(Humanoid, ABC):
         self.is_player_ally = True
         self.is_mercenary = True
         self.is_summoned = False
+        self.summoner_id = "player"
         self.summon_lifetime = None
         self.campfire_regen_timer: float = 0.0
         self.speech_text: str = ""
