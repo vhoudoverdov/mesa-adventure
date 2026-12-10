@@ -1111,6 +1111,62 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
             sim.update(0.05, 499.0, 499.0, "DAY")
         self.assertIsNone(near_sp.active_emote)
 
+    def test_wave_emote_two_handed_sheath_wave_unsheath_phases(self) -> None:
+        """Verify #168 pure 2H wave phase math (`sheath` -> `wave` -> `unsheath`) and `CombatController.unsheath_weapon`."""
+        from assets.combat import CombatController
+        from core.chat_commands import (
+            WAVE_2H_SHEATH_DURATION,
+            WAVE_2H_TOTAL_DURATION,
+            WAVE_2H_UNSHEATH_DURATION,
+            WAVE_DURATION,
+            compute_two_handed_wave_state,
+        )
+
+        self.assertAlmostEqual(
+            WAVE_2H_TOTAL_DURATION,
+            WAVE_2H_SHEATH_DURATION + WAVE_DURATION + WAVE_2H_UNSHEATH_DURATION,
+            places=5,
+        )
+
+        # Phase 1: sheath (0.0 -> 1.0 stow progress, zero wave oscillation)
+        ph0, pr0, env0, osc0 = compute_two_handed_wave_state(0.0)
+        self.assertEqual(ph0, "sheath")
+        self.assertAlmostEqual(pr0, 0.0, places=4)
+        self.assertEqual((env0, osc0), (0.0, 0.0))
+
+        ph_sh, pr_sh, env_sh, _ = compute_two_handed_wave_state(WAVE_2H_SHEATH_DURATION * 0.5)
+        self.assertEqual(ph_sh, "sheath")
+        self.assertAlmostEqual(pr_sh, 0.5, places=3)
+        self.assertEqual(env_sh, 0.0)
+
+        # Phase 2: empty-handed wave while 2H weapon is stowed
+        ph_wv, _, env_wv, osc_wv = compute_two_handed_wave_state(WAVE_2H_SHEATH_DURATION + WAVE_DURATION * 0.38)
+        self.assertEqual(ph_wv, "wave")
+        self.assertAlmostEqual(env_wv, 1.0, places=4)
+        self.assertNotAlmostEqual(osc_wv, 0.0, places=2)
+
+        # Phase 3: unsheath back to front 2H grip (0.0 -> 1.0 draw progress)
+        ph_un, pr_un, env_un, _ = compute_two_handed_wave_state(
+            WAVE_2H_SHEATH_DURATION + WAVE_DURATION + WAVE_2H_UNSHEATH_DURATION * 0.5
+        )
+        self.assertEqual(ph_un, "unsheath")
+        self.assertAlmostEqual(pr_un, 0.5, places=3)
+        self.assertEqual(env_un, 0.0)
+
+        ph_end, pr_end, _, _ = compute_two_handed_wave_state(WAVE_2H_TOTAL_DURATION)
+        self.assertEqual(ph_end, "unsheath")
+        self.assertAlmostEqual(pr_end, 1.0, places=4)
+
+        # CombatController sheath / unsheath symmetry (and unarmed guard)
+        cc = CombatController()
+        self.assertTrue(cc.sheath_weapon())
+        self.assertFalse(cc.is_weapon_visibly_drawn)
+        self.assertTrue(cc.unsheath_weapon())
+        self.assertTrue(cc.is_weapon_visibly_drawn)
+        cc.set_equipped_weapon(None)
+        self.assertFalse(cc.unsheath_weapon())
+        self.assertFalse(cc.is_weapon_visibly_drawn)
+
 
 if __name__ == "__main__":
     unittest.main()

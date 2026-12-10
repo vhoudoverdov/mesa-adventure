@@ -83,9 +83,12 @@ class ExplorerController:
         self.speed_ratio: float = 0.0
         self.two_handed_grip: bool = False
         self.dual_wield_grip: bool = False
+        self.holding_one_handed_weapon: bool = False
         self.active_emote: str | None = None
         self.emote_timer: float = 0.0
         self.sit_progress: float = 0.0
+        self.wave_two_handed_sequence: bool = False
+        self._on_wave_unsheath = None
 
         # Build Ursina 3D articulated explorer rig
         self.root = Entity()
@@ -280,10 +283,36 @@ class ExplorerController:
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_l_piv)
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_r_piv)
 
-    def set_emote(self, emote_id: str | None) -> str | None:
+    def _finish_wave_unsheath(self, *, restore: bool = True) -> None:
+        cb = self._on_wave_unsheath
+        was_2h_wave = self.wave_two_handed_sequence
+        self.wave_two_handed_sequence = False
+        self._on_wave_unsheath = None
+        if was_2h_wave and restore and cb is not None:
+            if bool(cb()):
+                self.two_handed_grip = True
+
+    def cancel_wave_unsheath(self) -> None:
+        """Cancel any pending automatic 2H unsheath callback (e.g. manual sheath toggle or `/sit`)."""
+        self.wave_two_handed_sequence = False
+        self._on_wave_unsheath = None
+
+    def set_emote(
+        self,
+        emote_id: str | None,
+        *,
+        two_handed_wave: bool = False,
+        on_wave_unsheath=None,
+    ) -> str | None:
         """Activate or clear a player emote (`/sit`, `/bow`, `/wave`)."""
+        if self.wave_two_handed_sequence:
+            self._finish_wave_unsheath(restore=(emote_id != "sit"))
         self.active_emote = emote_id
         self.emote_timer = 0.0
+        if emote_id == "wave" and two_handed_wave:
+            self.wave_two_handed_sequence = True
+            self._on_wave_unsheath = on_wave_unsheath
+            self.two_handed_grip = False
         if emote_id is not None:
             self.vx = 0.0
             self.vz = 0.0
@@ -293,13 +322,15 @@ class ExplorerController:
         self._sync_transforms()
         return self.active_emote
 
-    def clear_emote(self) -> None:
-        if self.active_emote is not None:
+    def clear_emote(self, *, restore_weapon: bool = True) -> None:
+        if self.active_emote is not None or self.wave_two_handed_sequence:
+            self._finish_wave_unsheath(restore=restore_weapon)
             self.active_emote = None
             self.emote_timer = 0.0
             self._sync_transforms()
 
     def teleport(self, x: float, z: float, facing_deg: float) -> None:
+        self._finish_wave_unsheath(restore=True)
         self.active_emote = None
         self.emote_timer = 0.0
         self.sit_progress = 0.0
@@ -335,11 +366,12 @@ class ExplorerController:
         if (self.active_emote is not None or self.sit_progress > 0.0) and (
             abs(move_fwd) > 1e-3 or abs(move_right) > 1e-3 or jump
         ):
+            self._finish_wave_unsheath(restore=True)
             self.active_emote = None
             self.emote_timer = 0.0
             self.sit_progress = 0.0
 
-        from core.chat_commands import EMOTE_REGISTRY, compute_sit_progress
+        from core.chat_commands import EMOTE_REGISTRY, WAVE_2H_TOTAL_DURATION, compute_sit_progress
 
         self.sit_progress = compute_sit_progress(
             self.sit_progress,
@@ -350,7 +382,13 @@ class ExplorerController:
             spec_e = EMOTE_REGISTRY.get(self.active_emote)
             self.emote_timer += dt
             if spec_e is not None and not spec_e.looping and spec_e.duration_s > 0.0:
-                if self.emote_timer >= spec_e.duration_s:
+                dur_s = (
+                    WAVE_2H_TOTAL_DURATION
+                    if (self.active_emote == "wave" and self.wave_two_handed_sequence)
+                    else spec_e.duration_s
+                )
+                if self.emote_timer >= dur_s:
+                    self._finish_wave_unsheath(restore=True)
                     self.active_emote = None
                     self.emote_timer = 0.0
 
@@ -441,7 +479,14 @@ class ExplorerController:
         self._sync_transforms()
 
     def _sync_transforms(self) -> None:
-        from core.chat_commands import BOW_DURATION, WAVE_DURATION, _smoothstep, compute_bow_amount, compute_wave_pose
+        from core.chat_commands import (
+            BOW_DURATION,
+            WAVE_DURATION,
+            _smoothstep,
+            compute_bow_amount,
+            compute_two_handed_wave_state,
+            compute_wave_pose,
+        )
 
         self.root.position = (self.x, self.y, self.z)
         self.root.rotation_y = self.facing_deg
@@ -490,9 +535,8 @@ class ExplorerController:
             self.contact_shadow.scale = (0.86, 0.03, 0.86)
             return
 
-        # 3. Cheerful standing /wave emote
+        # 3. Cheerful standing /wave emote (with held weapon in waving hand, or 2H sheath -> wave -> unsheath)
         if self.active_emote == "wave" and self.grounded:
-            env, osc = compute_wave_pose(self.emote_timer, WAVE_DURATION)
             self.leg_l_piv.enabled = True
             self.leg_r_piv.enabled = True
             self._sit_legs_root.enabled = False
@@ -500,8 +544,40 @@ class ExplorerController:
             self.body_pivot.rotation_x = 0.0
             self.leg_l_piv.rotation = (0.0, 0.0, 0.0)
             self.leg_r_piv.rotation = (0.0, 0.0, 0.0)
-            self.arm_r_piv.rotation = (-148.0 * env, 0.0, (14.0 + osc) * env)
-            self.arm_l_piv.rotation = (0.0, 0.0, -6.0 * env)
+            if self.wave_two_handed_sequence:
+                phase, phase_p, env, osc = compute_two_handed_wave_state(self.emote_timer)
+                if phase == "sheath":
+                    if phase_p <= 0.65:
+                        k = _smoothstep(phase_p / 0.65)
+                        self.arm_r_piv.rotation = (-50.0 - 84.0 * k, -28.0 + 10.0 * k, 14.0 - 26.0 * k)
+                        self.arm_l_piv.rotation = (-56.0 + 34.0 * k, 28.0 - 16.0 * k, -14.0 + 6.0 * k)
+                    else:
+                        k = _smoothstep((phase_p - 0.65) / 0.35)
+                        self.arm_r_piv.rotation = (-134.0 * (1.0 - k), -18.0 * (1.0 - k), -12.0 * (1.0 - k))
+                        self.arm_l_piv.rotation = (-22.0 * (1.0 - k), 12.0 * (1.0 - k), -8.0 * (1.0 - k))
+                elif phase == "wave":
+                    self.arm_r_piv.rotation = (-148.0 * env, 0.0, (14.0 + osc) * env)
+                    self.arm_l_piv.rotation = (0.0, 0.0, -6.0 * env)
+                else:
+                    if phase_p <= 0.35:
+                        k = _smoothstep(phase_p / 0.35)
+                        self.arm_r_piv.rotation = (-134.0 * k, -18.0 * k, -12.0 * k)
+                        self.arm_l_piv.rotation = (-22.0 * k, 12.0 * k, -8.0 * k)
+                    else:
+                        k = _smoothstep((phase_p - 0.35) / 0.65)
+                        self.arm_r_piv.rotation = (-134.0 + 84.0 * k, -18.0 - 10.0 * k, -12.0 + 26.0 * k)
+                        self.arm_l_piv.rotation = (-22.0 - 34.0 * k, 12.0 + 16.0 * k, -8.0 - 6.0 * k)
+            elif self.holding_one_handed_weapon or self.dual_wield_grip:
+                env, osc = compute_wave_pose(self.emote_timer, WAVE_DURATION)
+                self.arm_r_piv.rotation = (-138.0 * env, 0.0, (-16.0 + osc * 0.85) * env)
+                if self.dual_wield_grip:
+                    self.arm_l_piv.rotation = (-26.0 * (1.0 - 0.35 * env), 8.0, 4.0 - 6.0 * env)
+                else:
+                    self.arm_l_piv.rotation = (0.0, 0.0, -6.0 * env)
+            else:
+                env, osc = compute_wave_pose(self.emote_timer, WAVE_DURATION)
+                self.arm_r_piv.rotation = (-148.0 * env, 0.0, (14.0 + osc) * env)
+                self.arm_l_piv.rotation = (0.0, 0.0, -6.0 * env)
             self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
             self.contact_shadow.rotation_y = self.facing_deg
             self.contact_shadow.scale = (0.86, 0.03, 0.86)

@@ -1389,7 +1389,31 @@ class MesaUrsinaApp:
         eq_legs = self.profile.inventory.get_equipped("armor", "legs")
         if getattr(self, "player", None) is not None:
             self.player.set_equipped_armor(eq_chest, head_item=eq_head, legs_item=eq_legs)
+            if self.player.wave_two_handed_sequence:
+                is_still_single_2h = bool(
+                    eq_wpn is not None
+                    and getattr(self.combat.weapon, "two_handed", False)
+                    and not getattr(self.combat.weapon, "dual_wield", False)
+                )
+                if not is_still_single_2h:
+                    self.player.clear_emote(restore_weapon=bool(eq_wpn is not None))
+            self._sync_player_weapon_grip()
         self._sync_character_stats()
+
+    def _sync_player_weapon_grip(self) -> None:
+        """Keep ExplorerController grip flags synchronized with drawn weapon handedness."""
+        if getattr(self, "player", None) is None:
+            return
+        is_wpn_active = bool(self.combat.is_weapon_visibly_drawn and not getattr(self, "is_profession_busy", False))
+        is_dual = bool(is_wpn_active and getattr(self.combat.weapon, "dual_wield", False))
+        is_two_h = bool(
+            is_wpn_active
+            and getattr(self.combat.weapon, "two_handed", False)
+            and not is_dual
+        )
+        self.player.two_handed_grip = is_two_h
+        self.player.dual_wield_grip = is_dual
+        self.player.holding_one_handed_weapon = bool(is_wpn_active and not is_two_h and not is_dual)
 
     def _sync_mercenary_visual(self) -> None:
         """Immediately refresh the active hired mercenary's 3D equipped weapon & armor visual."""
@@ -2093,6 +2117,7 @@ class MesaUrsinaApp:
                 self.profile,
             )
             if ok:
+                self.player.clear_emote()
                 self.fishing.wait_duration *= self.profile.emergence.fishing_wait_multiplier(self.fishing.biome)
                 self.player.facing_deg = self.fishing.cast_deg
                 self.player.vx = 0.0
@@ -2132,6 +2157,7 @@ class MesaUrsinaApp:
                 world_chip_mult=self.profile.emergence.mining_chip_multiplier(b_id),
             )
             if ok:
+                self.player.clear_emote()
                 if self.mining.target_deposit is not None:
                     self.mining.chip_duration *= self.profile.emergence.mining_chip_multiplier(self.mining.target_deposit.biome)
                 self.player.facing_deg = self.mining.mine_deg
@@ -2677,9 +2703,30 @@ class MesaUrsinaApp:
                     return
                 self.fishing.cancel()
                 self.mining.cancel()
-                if sub.emote_id == "sit" and self.combat.is_weapon_visibly_drawn:
+                if sub.emote_id == "sit":
+                    self.player.cancel_wave_unsheath()
+                    if self.combat.is_weapon_visibly_drawn:
+                        self.combat.sheath_weapon()
+                    self._sync_player_weapon_grip()
+                    self.player.set_emote(sub.emote_id)
+                elif (
+                    sub.emote_id == "wave"
+                    and self.combat.is_weapon_visibly_drawn
+                    and bool(getattr(self.combat.weapon, "two_handed", False))
+                    and not bool(getattr(self.combat.weapon, "dual_wield", False))
+                ):
                     self.combat.sheath_weapon()
-                self.player.set_emote(sub.emote_id)
+                    self._sync_player_weapon_grip()
+                    self.player.set_emote(
+                        sub.emote_id,
+                        two_handed_wave=True,
+                        on_wave_unsheath=self.combat.unsheath_weapon,
+                    )
+                else:
+                    if self.player.wave_two_handed_sequence:
+                        self.player.clear_emote(restore_weapon=True)
+                    self._sync_player_weapon_grip()
+                    self.player.set_emote(sub.emote_id)
                 msg = spec.start_text if spec else sub.text
                 self.mmo.push_chat(
                     ChatMessage(
@@ -3111,7 +3158,10 @@ class MesaUrsinaApp:
             if not self.combat.has_weapon_equipped:
                 self.set_toast("No weapon equipped.", 1.6)
             else:
+                if self.player.wave_two_handed_sequence:
+                    self.player.clear_emote(restore_weapon=False)
                 drawn = self.combat.toggle_sheath()
+                self._sync_player_weapon_grip()
                 self.set_toast("Weapon Drawn" if drawn else "Weapon Sheathed", 1.6)
         elif key == "g":
             mode = self.mmo_vis.cycle_chat_mode()
@@ -3338,6 +3388,7 @@ class MesaUrsinaApp:
                 self.set_toast(mine_msg, 2.8)
 
             busy = self.is_profession_busy
+            self._sync_player_weapon_grip()
             self.player.update_physics(
                 dt=dt,
                 move_fwd=0.0 if (busy or player_stopped) else move_f,
@@ -3452,14 +3503,7 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                     self.set_toast(ev.message, 4.5)
 
-            is_wpn_active = bool(self.combat.is_weapon_visibly_drawn and not self.is_profession_busy)
-            is_dual = bool(is_wpn_active and getattr(self.combat.weapon, "dual_wield", False))
-            self.player.two_handed_grip = bool(
-                is_wpn_active
-                and getattr(self.combat.weapon, "two_handed", False)
-                and not is_dual
-            )
-            self.player.dual_wield_grip = is_dual
+            self._sync_player_weapon_grip()
             self.combat_vis.update(
                 dt,
                 self.elapsed,
@@ -3474,6 +3518,7 @@ class MesaUrsinaApp:
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
                 show_health_bars=self.profile.show_enemy_health_bars,
                 player_is_stopped=self.player_effects.is_stopped,
+                player=self.player,
             )
             self._check_landmarks()
 
