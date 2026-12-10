@@ -23,7 +23,7 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
   .venv\Scripts\python.exe -m wiki.export
   ```
 - **Run game:** `.venv\Scripts\python.exe main.py`
-- **Narrow Domain Skills (`../.agents/skills/`):** Load only the matching skill for the task: `manage-monsters`, `manage-spells`, `manage-biomes`, `manage-items`, `manage-professions`, `run-tests`, `add-game-content` (3D Z-fighting rules), and `prm` (PR & squash-merge via `git credential fill` + GitHub REST API; `gh` CLI is not installed).
+- **Narrow Domain Skills (`../.agents/skills/`):** Load only the matching skill for the task: `manage-monsters`, `manage-spells`, `manage-biomes`, `manage-items`, `manage-professions`, `construct-buildings` (building & roof orientation), `run-tests`, `add-game-content` (3D Z-fighting rules), and `prm` (PR & squash-merge via `git credential fill` + GitHub REST API; `gh` CLI is not installed).
 - **Search First, Slice Only (>800-line files):** Never read large files (`world/overworld_scene.py` ~3.7k lines, `main.py` ~3.5k, `wiki/export.py` ~2.6k, `assets/combat/controller.py` ~2.3k, `assets/magic/spells.py` ~2.3k, `assets/monsters/visuals/<family>.py` ~800–2.1k) without a target. Find line numbers first (`Select-String -Path assets\monsters\visuals\*.py -Pattern 'class Foo|def bar'` — always use `*.py` globs to avoid `__pycache__` access-denied errors), then read only that `±50` line slice.
 
 ## 2. Critical Codebase Invariants (Read Before Editing)
