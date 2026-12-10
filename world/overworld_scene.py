@@ -15,6 +15,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.atmosphere import SkyState
+from world.terrain_shader import terrain_detail_shader
 from world.bottle_props import add_bottle
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_exteriors import (
@@ -138,7 +139,7 @@ def _faceted_ellipsoid_mesh(rx: float = 1.0, ry: float = 0.85, rz: float = 1.0, 
     return Mesh(vertices=verts, normals=normals, mode="triangle")
 
 
-def _batch_static_bucket(bucket: Entity, emissive: bool = False) -> None:
+def _batch_static_bucket(bucket: Entity, emissive: bool = False, lit_shader=None) -> None:
     """Combine all static child props in a spatial chunk into 1 single GPU draw call with flat normals."""
     if not bucket.children:
         return
@@ -155,7 +156,7 @@ def _batch_static_bucket(bucket: Entity, emissive: bool = False) -> None:
         norms = np.repeat(n, 3, axis=0)
         mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
         mesh.generate()
-        bucket.shader = lit_with_shadows_shader
+        bucket.shader = lit_shader if lit_shader is not None else lit_with_shadows_shader
     else:
         bucket.shader = unlit_shader
         bucket.unlit = True
@@ -225,6 +226,8 @@ class WorldScene:
         self._terrain_chunks: list[tuple[Entity, float, float]] = self._build_terrain_chunks()
         self._water_chunks: list[tuple[Entity, float, float]] = self._build_water_chunks()
         self._prop_chunks: dict[tuple[int, int], tuple[Entity, Entity, Entity, float, float]] = {}
+        # Per-chunk buckets for ground-surface props (roads, plazas) batched with the soft-tonal ground shader
+        self._ground_buckets: dict[tuple[int, int], Entity] = {}
 
         self._campfire_fx: list[tuple[Entity, Entity, Entity, list[Entity], tuple[float, float, float], float]] = []
         self._dark_forest_night_lanterns: list[Entity] = []
@@ -261,7 +264,7 @@ class WorldScene:
         self._bake_static_chunks()
         self._build_ambient_effects()
 
-    def _static_parent(self, x: float, z: float, emissive: bool = False) -> Entity:
+    def _static_parent(self, x: float, z: float, emissive: bool = False, ground: bool = False) -> Entity:
         """Return the spatial chunk bucket for static geometry at world (x, z)."""
         gx = int(math.floor(x / CHUNK_SIZE))
         gz = int(math.floor(z / CHUNK_SIZE))
@@ -273,7 +276,11 @@ class WorldScene:
             cx = (gx + 0.5) * CHUNK_SIZE
             cz = (gz + 0.5) * CHUNK_SIZE
             self._prop_chunks[key] = (chunk_root, lit_b, unlit_b, cx, cz)
-        _, lit_b, unlit_b, _, _ = self._prop_chunks[key]
+        chunk_root, lit_b, unlit_b, _, _ = self._prop_chunks[key]
+        if ground and not emissive:
+            if key not in self._ground_buckets:
+                self._ground_buckets[key] = Entity(parent=chunk_root)
+            return self._ground_buckets[key]
         return unlit_b if emissive else lit_b
 
     def _bake_static_chunks(self) -> None:
@@ -281,6 +288,8 @@ class WorldScene:
         for _, lit_b, unlit_b, _, _ in self._prop_chunks.values():
             _batch_static_bucket(lit_b, emissive=False)
             _batch_static_bucket(unlit_b, emissive=True)
+        for ground_b in self._ground_buckets.values():
+            _batch_static_bucket(ground_b, emissive=False, lit_shader=terrain_detail_shader)
 
     def _build_terrain_chunks(self) -> list[tuple[Entity, float, float]]:
         """Build 6x6 flat-shaded terrain chunks across [-234, 234]^2 so all 11 biomes cull cleanly."""
@@ -332,8 +341,6 @@ class WorldScene:
                 cell_wcw = (0.25 * (WCW[:-1, :-1] + WCW[:-1, 1:] + WCW[1:, :-1] + WCW[1:, 1:])).reshape(-1)
                 cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
-                gi, gj = np.meshgrid(np.arange(sub_n - 1), np.arange(sub_n - 1))
-                parity = (((gi + gj) & 1) == 0).reshape(-1)
 
                 wm = np.concatenate([cell_wm, cell_wm])
                 wv = np.concatenate([cell_wv, cell_wv])
@@ -349,23 +356,34 @@ class WorldScene:
                 wdf = np.concatenate([cell_wdf, cell_wdf])
                 wcw = np.concatenate([cell_wcw, cell_wcw])
                 wy = np.concatenate([cell_wy, cell_wy])
-                par = np.concatenate([parity, parity])
 
                 avg_y = tris[:, :, 1].mean(axis=1)
                 steep = n[:, 1] < 0.72
+                # Organic light/dark blend (replaces the old (i + j) & 1 checkerboard): smooth
+                # world-space noise plus a small per-facet jitter keeps the low-poly facets readable.
+                cx_t = tris[:, :, 0].mean(axis=1)
+                cz_t = tris[:, :, 2].mean(axis=1)
+                par = (
+                    0.5
+                    + 0.22 * np.sin(cx_t * 0.137 + 1.3) * np.cos(cz_t * 0.151 - 0.7)
+                    + 0.16 * np.sin(cx_t * 0.311 - cz_t * 0.287 + 2.1)
+                    + 0.10 * np.sin(cx_t * 0.73 + cz_t * 0.61)
+                )
+                jitter = np.sin(cx_t * 12.9898 + cz_t * 78.233) * 43758.5453
+                par = np.clip(par + 0.18 * (jitter - np.floor(jitter) - 0.5), 0.0, 1.0)[:, None]
                 shore = avg_y < wy + 0.24
 
-                c_mesa = np.where(par[:, None], np.array([224.0, 134.0, 78.0]), np.array([210.0, 120.0, 68.0]))
+                c_mesa = (np.array([224.0, 134.0, 78.0]) * par + np.array([210.0, 120.0, 68.0]) * (1.0 - par))
                 c_mesa = np.where(shore[:, None], np.array([208.0, 160.0, 104.0]), c_mesa)
                 c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
                 c_mesa = np.where((avg_y > 2.2)[:, None], np.array([196.0, 86.0, 62.0]), c_mesa)
 
-                c_val = np.where(par[:, None], np.array([72.0, 184.0, 108.0]), np.array([60.0, 166.0, 96.0]))
+                c_val = (np.array([72.0, 184.0, 108.0]) * par + np.array([60.0, 166.0, 96.0]) * (1.0 - par))
                 c_val = np.where(shore[:, None], np.array([194.0, 178.0, 134.0]), c_val)
                 c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
                 c_val = np.where((avg_y > 2.8)[:, None], np.array([232.0, 240.0, 250.0]), c_val)
 
-                c_alp = np.where(par[:, None], np.array([234.0, 244.0, 255.0]), np.array([216.0, 230.0, 248.0]))
+                c_alp = (np.array([234.0, 244.0, 255.0]) * par + np.array([216.0, 230.0, 248.0]) * (1.0 - par))
                 c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
 
                 # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
@@ -377,54 +395,54 @@ class WorldScene:
                     + 0.20 * np.sin(avg_x * 0.47 - avg_z * 0.41)
                 )
                 grass_patch = patch_n > 0.50
-                c_tai_snow = np.where(par[:, None], np.array([220.0, 232.0, 240.0]), np.array([200.0, 216.0, 228.0]))
-                c_tai_grass = np.where(par[:, None], np.array([64.0, 124.0, 80.0]), np.array([50.0, 104.0, 68.0]))
+                c_tai_snow = (np.array([220.0, 232.0, 240.0]) * par + np.array([200.0, 216.0, 228.0]) * (1.0 - par))
+                c_tai_grass = (np.array([64.0, 124.0, 80.0]) * par + np.array([50.0, 104.0, 68.0]) * (1.0 - par))
                 c_tai = np.where(grass_patch[:, None], c_tai_grass, c_tai_snow)
                 c_tai = np.where(shore[:, None], np.array([138.0, 148.0, 142.0]), c_tai)
                 c_tai = np.where(steep[:, None], np.array([86.0, 102.0, 114.0]), c_tai)
 
                 # Golden Prairie: warm sun-drenched wheat-gold & sage-meadow swells (Oregon Trail!)
-                c_pra_gold = np.where(par[:, None], np.array([196.0, 184.0, 86.0]), np.array([182.0, 170.0, 76.0]))
-                c_pra_sage = np.where(par[:, None], np.array([154.0, 176.0, 82.0]), np.array([140.0, 162.0, 74.0]))
+                c_pra_gold = (np.array([196.0, 184.0, 86.0]) * par + np.array([182.0, 170.0, 76.0]) * (1.0 - par))
+                c_pra_sage = (np.array([154.0, 176.0, 82.0]) * par + np.array([140.0, 162.0, 74.0]) * (1.0 - par))
                 c_pra = np.where(grass_patch[:, None], c_pra_sage, c_pra_gold)
                 c_pra = np.where(shore[:, None], np.array([198.0, 178.0, 124.0]), c_pra)
 
                 # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
-                c_dwa_stone = np.where(par[:, None], np.array([122.0, 124.0, 132.0]), np.array([106.0, 110.0, 118.0]))
-                c_dwa_gravel = np.where(par[:, None], np.array([146.0, 126.0, 108.0]), np.array([132.0, 112.0, 96.0]))
+                c_dwa_stone = (np.array([122.0, 124.0, 132.0]) * par + np.array([106.0, 110.0, 118.0]) * (1.0 - par))
+                c_dwa_gravel = (np.array([146.0, 126.0, 108.0]) * par + np.array([132.0, 112.0, 96.0]) * (1.0 - par))
                 c_dwa = np.where(grass_patch[:, None], c_dwa_gravel, c_dwa_stone)
                 c_dwa = np.where(steep[:, None], np.array([76.0, 80.0, 90.0]), c_dwa)
                 c_dwa = np.where((avg_y > 3.6)[:, None], np.array([156.0, 162.0, 172.0]), c_dwa)
 
                 # Lantern Fen: boggy dark peat & mossy marsh hummocks
-                c_fen_moss = np.where(par[:, None], np.array([58.0, 116.0, 76.0]), np.array([48.0, 98.0, 66.0]))
-                c_fen_peat = np.where(par[:, None], np.array([68.0, 76.0, 56.0]), np.array([56.0, 64.0, 48.0]))
+                c_fen_moss = (np.array([58.0, 116.0, 76.0]) * par + np.array([48.0, 98.0, 66.0]) * (1.0 - par))
+                c_fen_peat = (np.array([68.0, 76.0, 56.0]) * par + np.array([56.0, 64.0, 48.0]) * (1.0 - par))
                 c_fen = np.where(grass_patch[:, None], c_fen_moss, c_fen_peat)
                 c_fen = np.where(shore[:, None], np.array([64.0, 82.0, 58.0]), c_fen)
 
                 # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
-                c_bad = np.where(par[:, None], np.array([196.0, 174.0, 140.0]), np.array([180.0, 158.0, 126.0]))
+                c_bad = (np.array([196.0, 174.0, 140.0]) * par + np.array([180.0, 158.0, 126.0]) * (1.0 - par))
                 c_bad = np.where(steep[:, None], np.array([142.0, 114.0, 92.0]), c_bad)
 
                 # Coral Cove: warm sunlit beach sand & coastal limestone dunes
-                c_coa = np.where(par[:, None], np.array([232.0, 212.0, 154.0]), np.array([218.0, 198.0, 142.0]))
+                c_coa = (np.array([232.0, 212.0, 154.0]) * par + np.array([218.0, 198.0, 142.0]) * (1.0 - par))
                 c_coa = np.where(shore[:, None], np.array([212.0, 192.0, 134.0]), c_coa)
 
                 # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
-                c_hol_moss = np.where(par[:, None], np.array([68.0, 112.0, 118.0]), np.array([56.0, 96.0, 104.0]))
-                c_hol_viol = np.where(par[:, None], np.array([96.0, 78.0, 128.0]), np.array([82.0, 66.0, 112.0]))
+                c_hol_moss = (np.array([68.0, 112.0, 118.0]) * par + np.array([56.0, 96.0, 104.0]) * (1.0 - par))
+                c_hol_viol = (np.array([96.0, 78.0, 128.0]) * par + np.array([82.0, 66.0, 112.0]) * (1.0 - par))
                 c_hol = np.where(grass_patch[:, None], c_hol_viol, c_hol_moss)
 
                 # Obsidian Caldera: volcanic charcoal basalt, glowing ember cracks & dark obsidian
-                c_cal = np.where(par[:, None], np.array([48.0, 44.0, 54.0]), np.array([38.0, 34.0, 44.0]))
+                c_cal = (np.array([48.0, 44.0, 54.0]) * par + np.array([38.0, 34.0, 44.0]) * (1.0 - par))
                 c_cal = np.where(steep[:, None], np.array([66.0, 44.0, 46.0]), c_cal)
 
                 # Dark Forest: rich medieval forest-green moss & chocolate-brown loam paths
-                c_df = np.where(par[:, None], np.array([38.0, 102.0, 46.0]), np.array([28.0, 84.0, 36.0]))
+                c_df = (np.array([38.0, 102.0, 46.0]) * par + np.array([28.0, 84.0, 36.0]) * (1.0 - par))
                 c_df = np.where(steep[:, None], np.array([82.0, 56.0, 36.0]), c_df)
 
                 # Crownwatch Village: warm mossy highland meadow & weathered ochre earth
-                c_cw = np.where(par[:, None], np.array([112.0, 138.0, 72.0]), np.array([98.0, 124.0, 62.0]))
+                c_cw = (np.array([112.0, 138.0, 72.0]) * par + np.array([98.0, 124.0, 62.0]) * (1.0 - par))
                 c_cw = np.where(steep[:, None], np.array([154.0, 134.0, 92.0]), c_cw)
 
                 tri_rgb = (
@@ -454,7 +472,7 @@ class WorldScene:
                     mode="triangle",
                     static=True,
                 )
-                ent = Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+                ent = Entity(parent=self.root, model=mesh, shader=terrain_detail_shader, double_sided=True)
                 chunks.append((ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1)))
         return chunks
 
@@ -532,8 +550,11 @@ class WorldScene:
         emissive: bool = False,
         rot_x: float = 0.0,
         rot_z: float = 0.0,
+        ground: bool = False,
     ) -> Entity:
-        target_parent = parent if parent is not None else self._static_parent(pos[0], pos[2], emissive=emissive)
+        target_parent = (
+            parent if parent is not None else self._static_parent(pos[0], pos[2], emissive=emissive, ground=ground)
+        )
         return Entity(
             parent=target_parent,
             model="cube",
@@ -3086,14 +3107,14 @@ class WorldScene:
             sx = cw_x + math.sin(rz * 0.14) * 0.65
             sz = cw_z + rz
             sy = float(sample_terrain_height(sx, sz))
-            self._box((sx, sy + 0.04, sz), (4.6, 0.10, 2.2), cobble_a if (rz // 2) % 2 == 0 else cobble_b)
+            self._box((sx, sy + 0.04, sz), (4.6, 0.10, 2.2), cobble_a if (rz // 2) % 2 == 0 else cobble_b, ground=True)
         for rx in range(-22, 1, 2):
             sx = cw_x + rx
             sz = cw_z + 1.0
             sy = float(sample_terrain_height(sx, sz))
-            self._box((sx, sy + 0.04, sz), (2.2, 0.10, 3.8), cobble_b if (rx // 2) % 2 == 0 else cobble_a)
+            self._box((sx, sy + 0.04, sz), (2.2, 0.10, 3.8), cobble_b if (rx // 2) % 2 == 0 else cobble_a, ground=True)
         sq_y = float(sample_terrain_height(cw_x, cw_z + 1.0))
-        self._box((cw_x, sq_y + 0.05, cw_z + 1.0), (11.2, 0.10, 9.6), cobble_a)
+        self._box((cw_x, sq_y + 0.05, cw_z + 1.0), (11.2, 0.10, 9.6), cobble_a, ground=True)
 
         # 2. Low wooden split-rail fences flanking the south cobblestone approach (like a classic village lane)
         for side_x in (-3.2, 3.2):
@@ -3200,7 +3221,6 @@ class WorldScene:
         gold = (224, 182, 68)
         steel = (194, 206, 222)
         dirt_a = (132, 102, 72)
-        dirt_b = (120, 92, 64)
 
         def _h(x: float, z: float) -> float:
             return float(sample_terrain_height(x, z))
@@ -3209,10 +3229,10 @@ class WorldScene:
         for rx in range(34, 106, 2):
             rz = fz + math.sin((rx - fx) * 0.08) * 0.85
             ry = _h(float(rx), rz)
-            self._box((float(rx), ry + 0.035, rz), (2.4, 0.09, 3.8), dirt_a if (rx // 2) % 2 == 0 else dirt_b)
+            self._box((float(rx), ry + 0.035, rz), (2.4, 0.09, 3.8), dirt_a, ground=True)
         # Central packed-earth faire plaza widening around the pavilions
         py0 = _h(fx, fz)
-        self._box((fx, py0 + 0.03, fz), (16.0, 0.08, 7.6), dirt_a)
+        self._box((fx, py0 + 0.03, fz), (16.0, 0.08, 7.6), dirt_a, ground=True)
 
         # Low timber posts & guide ropes lining the eastern and western faire approaches
         for side_z in (-2.5, 2.5):

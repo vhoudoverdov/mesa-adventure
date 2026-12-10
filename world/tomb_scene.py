@@ -14,6 +14,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.mining import MiningSession
 from assets.professions.mining_visuals import OreDepositNodeVisual
+from world.terrain_shader import terrain_detail_shader
 from world.candle_props import (
     FlameSpec,
     add_votive_candle_cluster,
@@ -26,7 +27,7 @@ from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture,
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
 
-def _batch_room_bucket(bucket: Entity, emissive: bool = False) -> None:
+def _batch_room_bucket(bucket: Entity, emissive: bool = False, lit_shader=None) -> None:
     """Combine static room geometry into 1 GPU draw call with NaN-safe flat face normals."""
     if not bucket.children:
         return
@@ -43,7 +44,7 @@ def _batch_room_bucket(bucket: Entity, emissive: bool = False) -> None:
         norms = np.repeat(n, 3, axis=0)
         mesh.normals = [Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms]
         mesh.generate()
-        bucket.shader = lit_with_shadows_shader
+        bucket.shader = lit_shader if lit_shader is not None else lit_with_shadows_shader
     else:
         bucket.shader = unlit_shader
         bucket.unlit = True
@@ -124,10 +125,13 @@ class TombScene:
         self._room_root = Entity(parent=self.root)
         lit_b = Entity(parent=self._room_root)
         unlit_b = Entity(parent=self._room_root)
+        # Floor slab + flagstones batch separately with the soft-tonal ground detail shader
+        self._ground_b = Entity(parent=self._room_root)
 
         self._build_room_geometry(self.active_spec, lit_b, unlit_b)
         _batch_room_bucket(lit_b, emissive=False)
         _batch_room_bucket(unlit_b, emissive=True)
+        _batch_room_bucket(self._ground_b, emissive=False, lit_shader=terrain_detail_shader)
         if self._candle_flame_specs:
             self._candle_flames = spawn_candle_flames(self._room_root, self._candle_flame_specs)
 
@@ -214,7 +218,7 @@ class TombScene:
                 )
             )
         )
-        self._box(lit_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
+        self._box(self._ground_b, (0.0, -0.30, 0.0), (hx * 2.0 + 1.6, 0.60, hz * 2.0 + 1.6), floor_base)
         if not is_astral:
             nx = int(math.floor(hx / 2.1))
             nz = int(math.floor(hz / 2.1))
@@ -231,7 +235,7 @@ class TombScene:
                         max(20, sand_mid[1] - 12),
                         max(20, sand_mid[2] - 8),
                     )
-                    self._box(lit_b, (fx, 0.01, fz), (1.98, 0.04, 1.98), tcol)
+                    self._box(self._ground_b, (fx, 0.01, fz), (1.98, 0.04, 1.98), tcol)
         else:
             # Smooth seamless brushed metallic deckplate surface (no square tiles!)
             self._box(lit_b, (0.0, 0.01, 0.0), (hx * 2.0 - 0.1, 0.03, hz * 2.0 - 0.1), (112, 118, 126))
