@@ -1,0 +1,374 @@
+"""Discovery professions (Fishing, Mining, Herbalism), shiny variants, records, and Wiki parity."""
+from __future__ import annotations
+
+from tests._mesa_base import (
+    MesaWorldTestCase,
+    BIOME_IDS,
+    DEPOSIT_TYPES,
+    FAST_TRAVEL_SPOTS,
+    FISH_CATALOG,
+    FishingSession,
+    MINERAL_CATALOG,
+    MMOSimulator,
+    MiningSession,
+    Path,
+    PlayerProfile,
+    dominant_biome,
+    find_cast_target,
+    find_nearby_deposit,
+    fishing_stats_for_level,
+    load_profile,
+    mining_stats_for_level,
+    random,
+    roll_fish_catch,
+    roll_mineral_yield,
+    save_profile,
+    spawn_monster,
+    tempfile,
+    tick_deposits,
+    unittest,
+)
+
+
+class TestProfessions(MesaWorldTestCase):
+    def test_professions_and_save_roundtrip(self) -> None:
+        prof = PlayerProfile()
+        fish = prof.get_profession("fishing")
+        self.assertTrue(fish.add_xp(450))
+        self.assertGreaterEqual(fish.level, 3)
+
+        rec = prof.get_record("mirage_koi")
+        is_new, is_pb = rec.record_catch(71.2, True, "mesa")
+        self.assertTrue(is_new)
+        self.assertFalse(is_pb)
+        self.assertTrue(rec.has_shiny)
+        prof.discovered_landmarks.add("arch")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "save.json"
+            self.assertTrue(save_profile(prof, p))
+            loaded = load_profile(p)
+            self.assertEqual(loaded.get_profession("fishing").level, fish.level)
+            self.assertEqual(loaded.get_record("mirage_koi").best_cm, 71.2)
+            self.assertTrue(loaded.get_record("mirage_koi").has_shiny)
+            self.assertIn("arch", loaded.discovered_landmarks)
+
+    def test_fishing_cast_bite_catch_flow(self) -> None:
+        s1 = fishing_stats_for_level(1)
+        s8 = fishing_stats_for_level(8)
+        self.assertLess(s8["wait_mult"], s1["wait_mult"])
+        self.assertGreater(s8["shiny_chance"], s1["shiny_chance"])
+
+        rng = random.Random(11)
+        for biome in ("mesa", "valley", "alpine"):
+            sp, sz, _ = roll_fish_catch(biome, "SUNSET", 4, rng=rng)
+            self.assertEqual(sp.biome, biome)
+            self.assertGreaterEqual(sz, sp.min_cm)
+            self.assertLessEqual(sz, sp.max_cm)
+
+        spot = FAST_TRAVEL_SPOTS["mesa"]
+        self.assertIsNotNone(find_cast_target(spot.x, spot.z, spot.facing_deg, self.world))
+
+        profile = PlayerProfile()
+        sess = FishingSession()
+        ok, _ = sess.try_cast(spot.x, spot.z, spot.facing_deg, self.world, "SUNSET", profile, rng=rng)
+        self.assertTrue(ok)
+        self.assertEqual(sess.state, FishingSession.WAITING)
+
+        bite_msg = sess.update(sess.wait_duration + 0.1)
+        self.assertIsNotNone(bite_msg)
+        self.assertEqual(sess.state, FishingSession.BITE)
+
+        msg, res = sess.attempt_reel(profile, allow_failure=False)
+        self.assertIsNotNone(res)
+        self.assertIn("Caught", msg)
+        self.assertEqual(profile.get_profession("fishing").total_catches, 1)
+        self.assertTrue(profile.get_record(res.species.id).discovered)
+        self.assertGreaterEqual(len(FISH_CATALOG), 24)
+
+    def test_mining_deposits_and_extraction_flow(self) -> None:
+        # Overworld contains copper, silver, gold, quartz, and amethyst deposits
+        overworld_types = {d.deposit_type for d in self.world.ore_deposits}
+        self.assertTrue({"copper", "silver", "gold", "quartz", "amethyst"}.issubset(overworld_types))
+        self.assertGreaterEqual(len(MINERAL_CATALOG), 24)
+        self.assertIn("sunstone", DEPOSIT_TYPES)
+
+        s1 = mining_stats_for_level(1)
+        s8 = mining_stats_for_level(8)
+        self.assertLess(s8["chip_mult"], s1["chip_mult"])
+        self.assertGreater(s8["shiny_chance"], s1["shiny_chance"])
+
+        rng = random.Random(21)
+        m, ct, _ = roll_mineral_yield("copper", "mesa", 3, rng=rng)
+        self.assertGreaterEqual(ct, m.min_ct)
+        self.assertLessEqual(ct, m.max_ct)
+
+        dep = self.world.ore_deposits[0]
+        self.assertIs(find_nearby_deposit(dep.x + 1.1, dep.z, self.world.ore_deposits), dep)
+
+        profile = PlayerProfile()
+        sess = MiningSession()
+        ok, _ = sess.try_start(dep.x + 1.1, dep.z, self.world.ore_deposits, profile, rng=rng)
+        self.assertTrue(ok)
+        self.assertEqual(sess.state, MiningSession.CHIPPING)
+
+        strike_msg = sess.update(sess.chip_duration + 0.1)
+        self.assertIsNotNone(strike_msg)
+        self.assertEqual(sess.state, MiningSession.STRIKE)
+
+        msg, res = sess.attempt_strike(profile, allow_failure=False)
+        self.assertIsNotNone(res)
+        self.assertIn("Mined", msg)
+        self.assertTrue(dep.is_depleted)
+        self.assertEqual(profile.get_profession("mining").total_catches, 1)
+        self.assertTrue(profile.get_record(res.mineral.id).discovered)
+
+        # Regenerating deposit cooldown brings the node back online
+        tick_deposits(self.world.ore_deposits, MiningSession.RESPAWN_SECONDS + 1.0)
+        self.assertFalse(dep.is_depleted)
+
+    def test_expanded_professions_and_wiki_shiny_variants(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.colors import PaintColor
+        from world.overworld_data import BIOME_DISPLAY_NAMES
+
+        # At least 24 fish species and 24 mineral/ore types, all with unique IDs & valid biomes
+        self.assertGreaterEqual(len(FISH_CATALOG), 24)
+        self.assertGreaterEqual(len(MINERAL_CATALOG), 24)
+        self.assertEqual(len({f.id for f in FISH_CATALOG}), len(FISH_CATALOG))
+        self.assertEqual(len({m.id for m in MINERAL_CATALOG}), len(MINERAL_CATALOG))
+        for f in FISH_CATALOG:
+            self.assertIn(f.biome, BIOME_DISPLAY_NAMES)
+        for m in MINERAL_CATALOG:
+            self.assertIn(m.biome, BIOME_DISPLAY_NAMES)
+
+        # wiki/data.json exports every fish, mineral & herb once, with normal + shiny variant models & PaintColor palettes
+        from assets.professions.herbalism import HERB_CATALOG
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        profs = wiki_data.get("professions", [])
+        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG))
+        self.assertEqual(len({p["id"] for p in profs}), len(profs))
+        valid_enums = {p.name for p in PaintColor}
+        for p in profs:
+            self.assertIn(p["profession"], ("fishing", "mining", "herbalism"))
+            self.assertTrue(p["has_shiny"])
+            self.assertIsNotNone(p["model"])
+            self.assertIsNotNone(p["shiny_model"])
+            self.assertGreater(len(p["palette"]), 0)
+            self.assertGreater(len(p["shiny_palette"]), 0)
+            for sw in p["palette"] + p["shiny_palette"]:
+                self.assertIn(sw["enum"], valid_enums)
+
+        # GitHub Pages workflow automatically triggers on profession & paint color changes
+        wf = (root / ".github" / "workflows" / "deploy-wiki.yml").read_text(encoding="utf-8")
+        self.assertIn("assets/professions/**", wf)
+        self.assertIn("assets/colors.py", wf)
+
+    def test_herbalism_profession_nodes_and_wiki_export(self) -> None:
+        import json
+        import random
+        from pathlib import Path
+        from assets.professions.herbalism import (
+            HERB_BY_ID,
+            HERB_CATALOG,
+            find_nearby_herb,
+            gather_herb_node,
+            tick_herbs,
+        )
+
+        # Exactly 24 unique botanical herbs spanning all 11 overworld biomes
+        self.assertGreaterEqual(len(HERB_CATALOG), 24)
+        self.assertEqual(len(HERB_BY_ID), len(HERB_CATALOG))
+        covered_biomes = {h.biome for h in HERB_CATALOG}
+        self.assertEqual(covered_biomes, set(BIOME_IDS))
+
+        # Sporadic overworld herb nodes: 1-2 per biome, all on dry land & in matching biome
+        self.assertGreaterEqual(len(self.world.herb_nodes), 11)
+        self.assertLessEqual(len(self.world.herb_nodes), 28)
+        for node in self.world.herb_nodes:
+            self.assertIn(node.herb_id, HERB_BY_ID)
+            self.assertEqual(dominant_biome(node.x, node.z), node.biome, f"Herb {node.id} in wrong biome!")
+            _, in_water = self.world.sample_ground(node.x, node.z)
+            self.assertFalse(in_water, f"Herb {node.id} spawned in water!")
+
+        # Gathering & regrowth cycle
+        node = self.world.herb_nodes[0]
+        self.assertIs(find_nearby_herb(node.x, node.z, self.world.herb_nodes), node)
+        prof = PlayerProfile()
+        res = gather_herb_node(node, prof, rng=random.Random(42))
+        self.assertEqual(res.spec.id, node.herb_id)
+        self.assertTrue(node.depleted)
+        self.assertIsNone(find_nearby_herb(node.x, node.z, self.world.herb_nodes, include_depleted=False))
+        self.assertTrue(prof.get_record(node.herb_id).discovered)
+        self.assertGreater(prof.get_profession("herbalism").xp, 0)
+        tick_herbs([node], node.respawn_duration + 1.0)
+        self.assertFalse(node.depleted)
+
+        # Explorer's Guide wiki/data.json includes all 24 herbs with botanical species & 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        wiki_herbs = [p for p in wiki_data["professions"] if p["profession"] == "herbalism"]
+        self.assertEqual(len(wiki_herbs), len(HERB_CATALOG))
+        for wh in wiki_herbs:
+            self.assertTrue(wh.get("species"))
+            self.assertIsNotNone(wh.get("model"))
+            self.assertIsNotNone(wh.get("shiny_model"))
+
+    def test_female_npcs_tight_radii_grand_canyon_badlands_zombies_and_prof_variability(self) -> None:
+        from pathlib import Path
+        from assets.npcs.mmo_sim import WANDERER_ROSTER
+        from assets.professions.herbalism import find_nearby_herb
+        from world.overworld_data import sample_terrain_height
+        from world.tavern_data import TavernWorldData
+
+        # 1. Female character schema in Inn (>=2 female NPCs) & Overworld (3 new in coast/fen/hollow + mixed across zones)
+        for s in range(6):
+            tav = TavernWorldData(seed=s)
+            f_inn = [n for n in tav.npcs if n.gender == "female"]
+            self.assertGreaterEqual(len(f_inn), 2)
+
+        f_ow = [w for w in WANDERER_ROSTER if w.gender == "female"]
+        m_ow = [w for w in WANDERER_ROSTER if w.gender == "male"]
+        self.assertGreaterEqual(len(f_ow), 5)
+        self.assertGreaterEqual(len(m_ow), 5)
+        new_zone_females = {w.home_biome for w in f_ow if w.home_biome in ("coast", "fen", "hollow")}
+        self.assertEqual(new_zone_females, {"coast", "fen", "hollow"})
+
+        # 2. Tightened contextual interaction radii (ore <= 2.0, herb <= 1.75)
+        dep = self.world.ore_deposits[0]
+        self.assertIsNone(find_nearby_deposit(dep.x + 2.4, dep.z, self.world.ore_deposits))
+        self.assertIsNotNone(find_nearby_deposit(dep.x + 1.5, dep.z, self.world.ore_deposits))
+        herb = self.world.herb_nodes[0]
+        self.assertIsNone(find_nearby_herb(herb.x + 2.2, herb.z, self.world.herb_nodes))
+        self.assertIsNotNone(find_nearby_herb(herb.x + 1.4, herb.z, self.world.herb_nodes))
+
+        # 3. Zero zombies in Mesa or Petrified Badlands exterior; Zombie always aggressive
+        mesa_zombies = [m for m in self.world.monsters if m.species_id == "zombie" and dominant_biome(m.x, m.z) == "mesa"]
+        badlands_zombies = [m for m in self.world.monsters if m.species_id == "zombie" and dominant_biome(m.x, m.z) == "badlands"]
+        self.assertEqual(len(mesa_zombies), 0)
+        self.assertEqual(len(badlands_zombies), 0)
+        forced_z = spawn_monster("zombie", "z_force", 0.0, 0.0, temperament="passive", seed=9)
+        self.assertEqual(forced_z.temperament, "aggressive")
+
+        # 5. Monster nameplates no longer contain "AGGRO" verbiage
+        vis_files = sorted(Path("assets/monsters/visuals").glob("*.py"))
+        self.assertGreater(len(vis_files), 1)
+        for vf in vis_files:
+            self.assertNotIn("AGGRO", vf.read_text(encoding="utf-8"))
+
+        # 6. Fishing & Mining timing variability + chance of failure inside the window
+        prof = PlayerProfile()
+        spot = FAST_TRAVEL_SPOTS["mesa"]
+        fish_waits = []
+        fish_fails = 0
+        fish_wins = 0
+        rng = random.Random(42)
+        for _ in range(40):
+            fs = FishingSession()
+            ok, _ = fs.try_cast(spot.x, spot.z, spot.facing_deg, self.world, "SUNSET", prof, rng=rng)
+            self.assertTrue(ok)
+            fish_waits.append(fs.wait_duration)
+            fs.update(fs.wait_duration + 0.1)
+            _, res = fs.attempt_reel(prof, rng=rng, allow_failure=True)
+            if res is None:
+                fish_fails += 1
+            else:
+                fish_wins += 1
+        self.assertGreater(max(fish_waits) - min(fish_waits), 15.0)
+        self.assertGreater(fish_fails, 0)
+        self.assertGreater(fish_wins, 0)
+        # Rare & shiny fish are strictly harder to reel in than common fish
+        fs_chk = FishingSession()
+        self.assertLess(
+            fs_chk.reel_failure_chance(1, "common", False),
+            fs_chk.reel_failure_chance(1, "rare", False),
+        )
+        self.assertLess(
+            fs_chk.reel_failure_chance(1, "rare", False),
+            fs_chk.reel_failure_chance(1, "rare", True),
+        )
+
+        mine_waits = []
+        mine_fails = 0
+        mine_wins = 0
+        for _ in range(40):
+            dep.depleted_remaining = 0.0
+            ms = MiningSession()
+            ok, _ = ms.try_start(dep.x + 1.0, dep.z, self.world.ore_deposits, prof, rng=rng)
+            self.assertTrue(ok)
+            mine_waits.append(ms.chip_duration)
+            ms.update(ms.chip_duration + 0.1)
+            _, res = ms.attempt_strike(prof, rng=rng, allow_failure=True)
+            if res is None:
+                mine_fails += 1
+            else:
+                mine_wins += 1
+        self.assertGreater(max(mine_waits) - min(mine_waits), 1.8)
+        self.assertGreater(mine_fails, 0)
+        self.assertGreater(mine_wins, 0)
+
+    def test_fishing_records_gated_greetings_explorer_variety_and_gathering(self) -> None:
+        """Personal fish records, fishing-gated greetings, varied explorer outfits, and explorer mining/herbalism."""
+        from assets.npcs.mmo_sim import (
+            MMOSimulator,
+            WANDERER_ROSTER,
+            _FISHING_GREET_LINES,
+            _GREET_LINES,
+        )
+        from assets.professions.fishing import FISH_CATALOG
+        from core.emergence import EmergenceManager
+
+        # 1. Personal fish records in EmergenceManager persist and only trigger beat_pb after baseline
+        em = EmergenceManager(seed=7)
+        beat1, prev1 = em.record_fish_catch("cactus_jack", "Canyon Perch", 22.5)
+        self.assertFalse(beat1)
+        self.assertEqual(prev1, 0.0)
+        beat2, prev2 = em.record_fish_catch("cactus_jack", "Canyon Perch", 19.0)
+        self.assertFalse(beat2)
+        self.assertAlmostEqual(prev2, 22.5)
+        beat3, prev3 = em.record_fish_catch("cactus_jack", "Mirage Koi", 31.4)
+        self.assertTrue(beat3)
+        self.assertAlmostEqual(prev3, 22.5)
+
+        em2 = EmergenceManager(seed=8)
+        em2.load_dict(em.to_dict())
+        self.assertIn("cactus_jack", em2.fish_records)
+        self.assertAlmostEqual(em2.fish_records["cactus_jack"]["size_cm"], 31.4)
+
+        # 2. Ordinary local catches don't spam chat; personal bests do
+        mmo = MMOSimulator(self.world, seed=11)
+        mmo.emergence = em
+        common_fish = next(f for f in FISH_CATALOG if f.rarity == "common")
+        before_len = len(mmo.chat_log)
+        mmo.notify_local_player_catch(0.0, 0.0, common_fish, 18.0, is_shiny=False, is_new_pb=False)
+        self.assertEqual(len(mmo.chat_log), before_len)
+        mmo.notify_local_player_catch(0.0, 0.0, common_fish, 29.5, is_shiny=False, is_new_pb=True)
+        self.assertGreater(len(mmo.chat_log), before_len)
+        self.assertTrue(any("personal best" in m.text.lower() for m in mmo.chat_log))
+
+        # 3. Fishing greeting line is strictly gated behind nearby fishing activity
+        for ln in _GREET_LINES:
+            self.assertNotIn("catch", ln.lower())
+        self.assertTrue(any("catch anything good" in ln.lower() for ln in _FISHING_GREET_LINES))
+        self.assertFalse(mmo._someone_fishing_nearby(999.0, 999.0, local_is_fishing=False))
+        self.assertTrue(mmo._someone_fishing_nearby(999.0, 999.0, local_is_fishing=True))
+
+        # 4. All 24 explorers have rich variety across hats, outfits, packs, and pants colors
+        self.assertGreaterEqual(len({p.hat_style for p in WANDERER_ROSTER}), 6)
+        self.assertGreaterEqual(len({p.outfit_style for p in WANDERER_ROSTER}), 5)
+        self.assertGreaterEqual(len({p.pack_style for p in WANDERER_ROSTER}), 6)
+        self.assertGreaterEqual(len({p.pants_rgb for p in WANDERER_ROSTER}), 12)
+
+        # 5. Explorers can target nearby ore deposits & herb nodes to mine/gather
+        dep = self.world.ore_deposits[0]
+        sp = mmo.players[1]
+        sp.x, sp.z = dep.x + 2.5, dep.z
+        self.assertTrue(mmo._try_start_gather(sp))
+        self.assertEqual(sp.state, "gather_walk")
+        self.assertIn(sp.gather_kind, ("mine", "herb"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,7 +3,7 @@
 To add a new monster:
   1. Create a module in `assets/monsters/` subclassing `Monster`.
   2. Register it in `MONSTER_TYPES` below.
-  3. Add its 3D visual builder in `assets/monsters/visuals.py` (`MONSTER_VISUAL_BUILDERS`).
+  3. Add its 3D visual builder in `assets/monsters/visuals/<family>.py` and register it in `MONSTER_VISUAL_BUILDERS` (`assets/monsters/visuals/__init__.py`).
 """
 from __future__ import annotations
 

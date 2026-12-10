@@ -1,0 +1,1230 @@
+"""Monsters, critters, AI ticks, flee mechanics, mounts, guards, and hired mercenaries."""
+from __future__ import annotations
+
+from tests._mesa_base import (
+    MesaWorldTestCase,
+    Aquatic,
+    Badger,
+    Bear,
+    Beast,
+    Butterfly,
+    CombatController,
+    Critter,
+    DWARVEN_CENTER,
+    DwarvenMiner,
+    FAST_TRAVEL_SPOTS,
+    Humanoid,
+    LootChest,
+    MESA_CENTER,
+    MONSTER_TYPES,
+    Mage,
+    MagicWeapon,
+    MeleeWeapon,
+    MiningSession,
+    Monster,
+    Path,
+    Penguin,
+    Pickaxe,
+    PlayerProfile,
+    RangedWeapon,
+    Shield,
+    ShortSword,
+    Skeleton,
+    Squirrel,
+    Stoat,
+    TombDungeon,
+    TombRoomWorldData,
+    Trident,
+    Undead,
+    WEAPON_CATALOG,
+    WORLD_BOUND,
+    Weapon,
+    WorldData,
+    Zombie,
+    dominant_biome,
+    random,
+    spawn_monster,
+    unittest,
+)
+
+
+class TestMonstersAndCompanions(MesaWorldTestCase):
+    def test_weapons_monsters_passive_aggressive_and_combat_kill(self) -> None:
+        # Abstract Weapon & ShortSword damage range [1, 5] + arc contact check
+        sword = ShortSword()
+        self.assertIsInstance(sword, Weapon)
+        rng = random.Random(99)
+        rolls = {sword.roll_damage(rng) for _ in range(120)}
+        self.assertEqual(rolls, {1, 2, 3, 4, 5})
+        self.assertTrue(sword.can_hit(0.0, 0.0, 0.0, 0.0, 2.0))       # directly ahead (+Z)
+        self.assertFalse(sword.can_hit(0.0, 0.0, 0.0, 0.0, -2.2))     # behind explorer
+        self.assertFalse(sword.can_hit(0.0, 0.0, 0.0, 0.0, 8.0))      # out of reach
+
+        # Passive monster (Bear) ignores player standing nearby until provoked
+        passive_z = spawn_monster("bear", "test_passive", 12.0, -4.0, temperament="passive", seed=1)
+        self.assertIsInstance(passive_z, Monster)
+        self.assertEqual(passive_z.temperament, "passive")
+
+        dmg_from_passive = passive_z.update_ai(0.05, 12.0, -5.0, self.world)
+        self.assertFalse(passive_z.engaged)
+        self.assertEqual(dmg_from_passive, 0)
+
+        # Skeletons, Skeleton Mages, and Undead Clerics are ALWAYS aggressive even if spawned with temperament="passive"
+        sk_always = spawn_monster("skeleton", "test_sk_always", 12.0, -4.0, temperament="passive", seed=1)
+        mg_always = spawn_monster("mage", "test_mg_always", 12.0, -4.0, temperament="passive", seed=2)
+        uc_always = spawn_monster("undead_cleric", "test_uc_always", 12.0, -4.0, temperament="passive", seed=3)
+        self.assertIsInstance(sk_always, Skeleton)
+        self.assertEqual(sk_always.max_hp, 5)
+        self.assertEqual(sk_always.hp, 5)
+        self.assertEqual(sk_always.temperament, "aggressive")
+        self.assertEqual(mg_always.temperament, "aggressive")
+        self.assertEqual(uc_always.temperament, "aggressive")
+        sk_always.update_ai(0.05, 12.0, -8.0, self.world)
+        mg_always.update_ai(0.05, 12.0, -8.0, self.world)
+        uc_always.update_ai(0.05, 12.0, -8.0, self.world)
+        self.assertTrue(sk_always.engaged)
+        self.assertTrue(mg_always.engaged)
+        self.assertTrue(uc_always.engaged)
+
+        # CombatController swings Short Sword, provokes passive Zombie, and kills it when HP hits 0
+        combat = CombatController(weapon=sword)
+        killed = False
+        for _ in range(15):
+            combat.cooldown_timer = 0.0
+            evs = combat.try_attack(
+                passive_z.x,
+                passive_z.y,
+                passive_z.z - 1.4,
+                0.0,
+                [passive_z],
+                rng=rng,
+            )
+            self.assertTrue(any(e.kind in ("hit", "kill") for e in evs))
+            self.assertTrue(passive_z.engaged)
+            if any(e.kind == "kill" for e in evs):
+                killed = True
+                break
+        self.assertTrue(killed)
+        self.assertFalse(passive_z.alive)
+        self.assertEqual(passive_z.hp, 0)
+        self.assertEqual(combat.total_defeated, 1)
+
+        # Death topple timer cleanly marks defeated monster as removed
+        for _ in range(30):
+            passive_z.update_ai(0.05, 0.0, 0.0, self.world)
+        self.assertTrue(passive_z.removed)
+
+        # Overworld & Tomb rooms contain Skeleton spawns (while Room 0 stays safe); all Skeletons & Mages are aggressive
+        self.assertGreaterEqual(len(self.world.monsters), 2)
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        self.assertEqual(len(dungeon.get_room(0).monsters), 0)
+        self.assertGreaterEqual(sum(len(r.monsters) for r in dungeon.rooms), 15)
+        for r in dungeon.rooms:
+            for m in r.monsters:
+                if m.species_id in ("skeleton", "mage"):
+                    self.assertEqual(m.temperament, "aggressive")
+
+        # Final Sun Sanctum room has a breakable 1-HP Metal Loot Chest + Return Portal to Room 0!
+        sanctum = next(r for r in dungeon.rooms if r.archetype == "sun_sanctum")
+        self.assertIsNotNone(sanctum.return_portal_pos)
+        sw = TombRoomWorldData(sanctum)
+        self.assertTrue(sw.is_near_return_portal(*sanctum.return_portal_pos))
+        self.assertFalse(sw.is_near_return_portal(99.0, 99.0))
+
+        chests = [m for m in sanctum.monsters if isinstance(m, LootChest)]
+        self.assertEqual(len(chests), 1)
+        chest = chests[0]
+        self.assertEqual(chest.max_hp, 1)
+        self.assertEqual(chest.temperament, "passive")
+        init_xy = (chest.x, chest.z)
+        self.assertEqual(chest.update_ai(0.05, chest.x, chest.z - 1.0, sw), 0)
+        self.assertEqual((chest.x, chest.z), init_xy)  # never moves!
+
+        # One sword hit shatters the chest and drops a burst of random treasure items onto the floor
+        combat.cooldown_timer = 0.0
+        evs = combat.try_attack(chest.x, chest.y, chest.z - 1.4, 0.0, [chest], rng=rng)
+        self.assertTrue(any(e.kind == "kill" for e in evs))
+        self.assertFalse(chest.alive)
+        self.assertGreaterEqual(len(chest.dropped_loot), 8)
+        for _ in range(60):
+            chest.update_ai(0.05, chest.x, chest.z - 1.4, sw)
+        self.assertTrue(all(item.landed for item in chest.dropped_loot))
+        self.assertFalse(chest.removed)  # remains visible with scattered loot on floor!
+
+    def test_badger_trident_shield_and_grassy_outdoor_spawns(self) -> None:
+        # 1-level Weapon taxonomy: Weapon -> MeleeWeapon / RangedWeapon / MagicWeapon
+        self.assertTrue(issubclass(MeleeWeapon, Weapon))
+        self.assertTrue(issubclass(RangedWeapon, Weapon))
+        self.assertTrue(issubclass(MagicWeapon, Weapon))
+        self.assertIsInstance(ShortSword(), MeleeWeapon)
+        self.assertIn("trident", WEAPON_CATALOG)
+        self.assertIsInstance(WEAPON_CATALOG["trident"], Trident)
+        self.assertIsInstance(WEAPON_CATALOG["trident"], MeleeWeapon)
+        self.assertEqual(WEAPON_CATALOG["trident"].category, "melee")
+        self.assertEqual(WEAPON_CATALOG["trident"].damage_type, "physical")
+
+        # 1-level Monster taxonomy: Monster -> Undead / Beast / Humanoid / Aquatic
+        self.assertTrue(issubclass(Undead, Monster))
+        self.assertTrue(issubclass(Beast, Monster))
+        self.assertTrue(issubclass(Humanoid, Monster))
+        self.assertTrue(issubclass(Aquatic, Monster))
+        self.assertTrue(issubclass(Skeleton, Undead))
+        self.assertTrue(issubclass(Zombie, Undead))
+        self.assertTrue(issubclass(Mage, Undead))
+        self.assertTrue(issubclass(Badger, Beast))
+        self.assertTrue(Aquatic.aquatic)
+
+        self.assertIn("badger", MONSTER_TYPES)
+        badger = spawn_monster("badger", "test_badger", 0.0, 0.0, temperament="passive", facing_deg=0.0, seed=7)
+        self.assertIsInstance(badger, Badger)
+        self.assertIsInstance(badger, Beast)
+        self.assertIsInstance(badger, Monster)
+        self.assertEqual(badger.family, "beast")
+        self.assertIsInstance(badger.weapon, Trident)
+        self.assertIsInstance(badger.shield, Shield)
+        self.assertFalse(badger.can_cast_magic)
+        self.assertFalse(badger.indoor_allowed)
+        self.assertEqual(badger.native_biomes, ("valley",))
+        self.assertEqual(badger.pop_projectiles(), [])
+
+        # Shield softens frontal hits (3 -> 2) while rear hits take full damage (3 -> 3)
+        frontal_dmg, _ = badger.take_damage(3, 0.0, 2.0)  # attacker directly in front (+Z)
+        self.assertEqual(frontal_dmg, 2)
+        rear_dmg, _ = badger.take_damage(3, 0.0, -2.0)    # attacker behind (-Z)
+        self.assertEqual(rear_dmg, 3)
+
+        # Outdoors-only: Badgers spawn on dry land in grassy Emerald Valley, and NEVER inside the Tomb
+        badgers_ow = [m for m in self.world.monsters if m.species_id == "badger"]
+        self.assertGreaterEqual(len(badgers_ow), 1)
+        for b in badgers_ow:
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water, f"Badger {b.id} spawned in water!")
+            self.assertEqual(dominant_biome(b.x, b.z), "valley")
+
+        for seed in (17, 42, 108):
+            dungeon = TombDungeon.generate(num_rooms=25, seed=seed)
+            tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
+            self.assertNotIn("badger", tomb_species)
+
+    def test_taiga_biome_and_passive_bears(self) -> None:
+        self.assertIn("taiga", FAST_TRAVEL_SPOTS)
+        self.assertIn("bear", MONSTER_TYPES)
+        self.assertTrue(issubclass(Bear, Beast))
+        self.assertFalse(Bear.indoor_allowed)
+        self.assertEqual(Bear.native_biomes, ("taiga",))
+
+        # Exactly two passive Bears spawn outdoors in the Boreal Taiga on dry land
+        bears = [m for m in self.world.monsters if m.species_id == "bear"]
+        self.assertEqual(len(bears), 2)
+        for b in bears:
+            self.assertIsInstance(b, Bear)
+            self.assertIsInstance(b, Beast)
+            self.assertEqual(b.temperament, "passive")
+            self.assertEqual(dominant_biome(b.x, b.z), "taiga")
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water, f"Bear {b.id} spawned in water!")
+
+        # Bears never spawn inside the Tomb
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
+        self.assertNotIn("bear", tomb_species)
+
+    def test_dwarven_mountains_miners_pickaxe_and_ore_cleanup(self) -> None:
+        # Pickaxe weapon is registered under MeleeWeapon
+        self.assertIn("pickaxe", WEAPON_CATALOG)
+        self.assertIsInstance(WEAPON_CATALOG["pickaxe"], Pickaxe)
+        self.assertIsInstance(WEAPON_CATALOG["pickaxe"], MeleeWeapon)
+
+        # DwarvenMiner is a Humanoid registered in MONSTER_TYPES
+        self.assertIn("dwarven_miner", MONSTER_TYPES)
+        self.assertTrue(issubclass(DwarvenMiner, Humanoid))
+        self.assertIn("dwarven", FAST_TRAVEL_SPOTS)
+
+        # Dwarven Mountains extends SW of Mesa while leaving outer SW/W/S space inside WORLD_BOUND
+        self.assertLess(DWARVEN_CENTER[0], MESA_CENTER[0] - 40.0)
+        self.assertLess(DWARVEN_CENTER[1], MESA_CENTER[1] - 40.0)
+        self.assertGreater(DWARVEN_CENTER[0], -WORLD_BOUND + 60.0)
+        self.assertGreater(DWARVEN_CENTER[1], -WORLD_BOUND + 60.0)
+
+        # Exactly three passive Dwarven Miners spawn in the Dwarven Mountains holding a Pickaxe
+        miners = [m for m in self.world.monsters if m.species_id == "dwarven_miner"]
+        self.assertEqual(len(miners), 3)
+        for miner in miners:
+            self.assertIsInstance(miner, DwarvenMiner)
+            self.assertIsInstance(miner, Humanoid)
+            self.assertEqual(miner.temperament, "passive")
+            self.assertIsInstance(miner.weapon, Pickaxe)
+            self.assertEqual(dominant_biome(miner.x, miner.z), "dwarven")
+            _, in_water = self.world.sample_ground(miner.x, miner.z)
+            self.assertFalse(in_water, f"DwarvenMiner {miner.id} spawned in water!")
+
+        # Zero ore deposits in Emerald Valley, Golden Prairie, or Sunken Sun Tomb
+        for dep in self.world.ore_deposits:
+            self.assertNotIn(dep.biome, ("valley", "prairie", "tomb"))
+            self.assertNotIn(dominant_biome(dep.x, dep.z), ("valley", "prairie"))
+
+        # Rich ore deposits exist in Dwarven Mountains
+        dwarven_ores = [d for d in self.world.ore_deposits if d.biome == "dwarven"]
+        self.assertGreaterEqual(len(dwarven_ores), 8)
+
+    def test_passive_critters_penguins_and_butterflies(self) -> None:
+        # Critter subclasses Monster, is outdoors-only, and never engages the player
+        self.assertTrue(issubclass(Critter, Monster))
+        self.assertTrue(issubclass(Penguin, Critter))
+        self.assertTrue(issubclass(Butterfly, Critter))
+        self.assertIn("penguin", MONSTER_TYPES)
+        self.assertIn("butterfly", MONSTER_TYPES)
+
+        # Even if instantiated with "aggressive" or poked, critters remain passive & unengaged
+        p_test = spawn_monster("penguin", "p_test", 0.0, 0.0, temperament="aggressive", seed=1)
+        self.assertEqual(p_test.temperament, "passive")
+        self.assertTrue(p_test.never_engages)
+        self.assertEqual(p_test.attack_damage, 0)
+        p_test.take_damage(1, 1.0, 0.0)
+        self.assertFalse(p_test.engaged)
+        dmg = p_test.update_ai(0.05, 0.5, 0.0, self.world, player_alive=True)
+        self.assertEqual(dmg, 0)
+        self.assertFalse(p_test.engaged)
+
+        # All Penguins spawn strictly in Alpine Peaks on dry land
+        penguins = [m for m in self.world.monsters if m.species_id == "penguin"]
+        self.assertGreaterEqual(len(penguins), 4)
+        for p in penguins:
+            self.assertIsInstance(p, Penguin)
+            self.assertEqual(dominant_biome(p.x, p.z), "alpine")
+            _, in_water = self.world.sample_ground(p.x, p.z)
+            self.assertFalse(in_water, f"Penguin {p.id} spawned in water!")
+
+        # All Butterflies spawn strictly in Golden Prairie with multiple distinct wing colors
+        butterflies = [m for m in self.world.monsters if m.species_id == "butterfly"]
+        self.assertGreaterEqual(len(butterflies), 9)
+        wing_colors = set()
+        for b in butterflies:
+            self.assertIsInstance(b, Butterfly)
+            self.assertEqual(dominant_biome(b.x, b.z), "prairie")
+            wing_colors.add(b.wing_colors)
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water, f"Butterfly {b.id} spawned in water!")
+        self.assertGreaterEqual(len(wing_colors), 4)
+
+        # All Squirrels spawn strictly in Emerald Valley on dry land
+        self.assertTrue(issubclass(Squirrel, Critter))
+        self.assertIn("squirrel", MONSTER_TYPES)
+        squirrels = [m for m in self.world.monsters if m.species_id == "squirrel"]
+        self.assertGreaterEqual(len(squirrels), 4)
+        for sq in squirrels:
+            self.assertIsInstance(sq, Squirrel)
+            self.assertEqual(sq.temperament, "passive")
+            self.assertTrue(sq.never_engages)
+            self.assertEqual(dominant_biome(sq.x, sq.z), "valley")
+            _, in_water = self.world.sample_ground(sq.x, sq.z)
+            self.assertFalse(in_water, f"Squirrel {sq.id} spawned in water!")
+
+        # All White Stoats spawn strictly in Boreal Taiga on dry land
+        self.assertTrue(issubclass(Stoat, Critter))
+        self.assertIn("stoat", MONSTER_TYPES)
+        stoats = [m for m in self.world.monsters if m.species_id == "stoat"]
+        self.assertGreaterEqual(len(stoats), 4)
+        for st in stoats:
+            self.assertIsInstance(st, Stoat)
+            self.assertEqual(st.temperament, "passive")
+            self.assertTrue(st.never_engages)
+            self.assertEqual(dominant_biome(st.x, st.z), "taiga")
+            _, in_water = self.world.sample_ground(st.x, st.z)
+            self.assertFalse(in_water, f"Stoat {st.id} spawned in water!")
+
+    def test_lantern_fen_red_salamander_and_firefly(self) -> None:
+        from assets.monsters import Beast, Critter, Firefly, RedSalamander
+
+        self.assertIn("red_salamander", MONSTER_TYPES)
+        self.assertIn("firefly", MONSTER_TYPES)
+        self.assertTrue(issubclass(RedSalamander, Beast))
+        self.assertTrue(issubclass(Firefly, Critter))
+
+        sals = [m for m in self.world.monsters if m.species_id == "red_salamander"]
+        self.assertGreaterEqual(len(sals), 3)
+        for s in sals:
+            self.assertIsInstance(s, RedSalamander)
+            self.assertEqual(s.temperament, "aggressive")
+            self.assertEqual(dominant_biome(s.x, s.z), "fen")
+            _, in_water = self.world.sample_ground(s.x, s.z)
+            self.assertFalse(in_water, f"RedSalamander {s.id} spawned in water!")
+        # Solitary: pairwise spacing between salamanders should be >= 10u
+        for i in range(len(sals)):
+            for j in range(i + 1, len(sals)):
+                d = ((sals[i].x - sals[j].x) ** 2 + (sals[i].z - sals[j].z) ** 2) ** 0.5
+                self.assertGreaterEqual(d, 10.0)
+
+        flies = [m for m in self.world.monsters if m.species_id == "firefly"]
+        self.assertGreaterEqual(len(flies), 6)
+        for f in flies:
+            self.assertIsInstance(f, Firefly)
+            self.assertTrue(f.never_engages)
+            self.assertEqual(dominant_biome(f.x, f.z), "fen")
+            _, in_water = self.world.sample_ground(f.x, f.z)
+            self.assertFalse(in_water, f"Firefly {f.id} spawned in water!")
+
+    def test_caldera_goblins_and_orcs(self) -> None:
+        import json
+        import math
+        from pathlib import Path
+        from assets.monsters import Beast, Goblin, MONSTER_TYPES, Orc, spawn_monster
+        from assets.weapons import GreatSword, SmallClub
+
+        # Both Goblin and Orc subclass Beast and are registered in MONSTER_TYPES
+        self.assertTrue(issubclass(Goblin, Beast))
+        self.assertTrue(issubclass(Orc, Beast))
+        self.assertIn("goblin", MONSTER_TYPES)
+        self.assertIn("orc", MONSTER_TYPES)
+
+        # Always aggressive even if caller passes temperament="passive"
+        g_probe = spawn_monster("goblin", "g_probe", 0.0, 0.0, temperament="passive", seed=1)
+        o_probe = spawn_monster("orc", "o_probe", 0.0, 0.0, temperament="passive", seed=2)
+        self.assertEqual(g_probe.temperament, "aggressive")
+        self.assertEqual(o_probe.temperament, "aggressive")
+        self.assertIsInstance(g_probe.weapon, SmallClub)
+        self.assertIsInstance(o_probe.weapon, GreatSword)
+        self.assertGreater(o_probe.max_hp, g_probe.max_hp)
+
+        # Goblins spawn in Obsidian Caldera in groups of 3 on dry land
+        goblins = [m for m in self.world.monsters if m.species_id == "goblin"]
+        self.assertGreaterEqual(len(goblins), 6)
+        self.assertEqual(len(goblins) % 3, 0)
+        for g in goblins:
+            self.assertEqual(dominant_biome(g.x, g.z), "caldera")
+            _, in_water = self.world.sample_ground(g.x, g.z)
+            self.assertFalse(in_water, f"Goblin {g.id} spawned in water!")
+            # Each goblin has 2 packmates within 4.5 units
+            mates = [o for o in goblins if o is not g and math.hypot(o.x - g.x, o.z - g.z) <= 4.5]
+            self.assertEqual(len(mates), 2, f"Goblin {g.id} should be in a group of 3!")
+
+        # Roaming Orcs spawn solitary in Obsidian Caldera on dry land (spaced well apart; gatehouse sentinels flank the Keep)
+        orcs = [m for m in self.world.monsters if m.species_id == "orc" and not m.id.startswith("caldera_keep_guard")]
+        self.assertGreaterEqual(len(orcs), 3)
+        for idx, o in enumerate(orcs):
+            self.assertEqual(dominant_biome(o.x, o.z), "caldera")
+            _, in_water = self.world.sample_ground(o.x, o.z)
+            self.assertFalse(in_water, f"Orc {o.id} spawned in water!")
+            for o2 in orcs[idx + 1:]:
+                self.assertGreaterEqual(math.hypot(o.x - o2.x, o.z - o2.z), 12.0, "Orcs should be solitary!")
+
+        # Explorer's Guide exports both Goblin and Orc with their weapons & 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in wiki_data["monsters"]}
+        self.assertIn("goblin", by_id)
+        self.assertIn("orc", by_id)
+        self.assertEqual(by_id["goblin"]["family"], "beast")
+        self.assertEqual(by_id["orc"]["family"], "beast")
+        self.assertEqual(by_id["goblin"]["equipment"]["weapon"]["id"], "small_club")
+        self.assertEqual(by_id["orc"]["equipment"]["weapon"]["id"], "great_sword")
+        self.assertGreater(by_id["goblin"]["part_count"], 10)
+        self.assertGreater(by_id["orc"]["part_count"], 20)
+
+    def test_badlands_ogres_ogre_mage_and_enrage_buff(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.combat import CombatController
+        from assets.monsters import Humanoid, MONSTER_TYPES, Ogre, OgreMage, spawn_monster
+        from assets.weapons import HugeClub
+
+        # Both Ogre and OgreMage subclass Humanoid and are registered
+        self.assertTrue(issubclass(Ogre, Humanoid))
+        self.assertTrue(issubclass(OgreMage, Humanoid))
+        self.assertIn("ogre", MONSTER_TYPES)
+        self.assertIn("ogre_mage", MONSTER_TYPES)
+
+        ogres = [m for m in self.world.monsters if m.species_id == "ogre"]
+        ogre_mages = [m for m in self.world.monsters if m.species_id == "ogre_mage"]
+        self.assertGreaterEqual(len(ogres), 2)
+        self.assertGreaterEqual(len(ogre_mages), 1)
+        for m in ogres + ogre_mages:
+            self.assertEqual(dominant_biome(m.x, m.z), "badlands")
+            _, in_water = self.world.sample_ground(m.x, m.z)
+            self.assertFalse(in_water, f"{m.id} spawned in water!")
+
+        # Ogre wields HugeClub; Ogre Mage casts Strength Buff that enrages nearby Ogre (+damage, +speed)
+        ogre = spawn_monster("ogre", "test_ogre", 0.0, 0.0, seed=10)
+        mage = spawn_monster("ogre_mage", "test_ogre_mage", 3.0, 0.0, seed=11)
+        self.assertIsInstance(ogre.weapon, HugeClub)
+        self.assertFalse(ogre.is_enraged)
+        base_speed = ogre.move_speed
+
+        # Unengaged wander tick (player far away) runs cleanly without attribute errors
+        self.assertEqual(mage.update_ai(0.05, 100.0, 100.0, self.world, player_alive=True), 0)
+
+        combat = CombatController()
+        # Engage the Ogre Mage with a player within sight range -> buffs the nearby Ogre!
+        events = combat.update(0.05, 6.0, 0.0, 0.0, [ogre, mage], self.world)
+        self.assertTrue(ogre.is_enraged)
+        self.assertGreater(ogre.move_speed, base_speed)
+        self.assertGreaterEqual(ogre.attack_damage, ogre.weapon.min_damage + Ogre.ENRAGED_DAMAGE_BONUS)
+        self.assertTrue(any(ev.kind == "buff" for ev in events))
+
+        # Explorer's Guide exports both Ogre and Ogre Mage with Humanoid family & 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in wiki_data["monsters"]}
+        self.assertIn("ogre", by_id)
+        self.assertIn("ogre_mage", by_id)
+        self.assertEqual(by_id["ogre"]["family"], "humanoid")
+        self.assertEqual(by_id["ogre_mage"]["family"], "humanoid")
+        self.assertEqual(by_id["ogre"]["equipment"]["weapon"]["id"], "huge_club")
+        self.assertTrue(by_id["ogre_mage"]["traits"]["can_cast_magic"])
+        self.assertGreater(by_id["ogre"]["part_count"], 25)
+        self.assertGreater(by_id["ogre_mage"]["part_count"], 25)
+
+    def test_all_monsters_smoke_tick_unengaged_and_engaged(self) -> None:
+        from assets.combat import CombatController
+        from assets.monsters import MONSTER_TYPES, spawn_monster
+        from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData
+
+        # 1. Tick every overworld monster from the default Mesa spawn (real launch path)
+        fresh_world = WorldData()
+        spot = FAST_TRAVEL_SPOTS["mesa"]
+        combat = CombatController()
+        for _ in range(10):
+            combat.update(0.05, spot.x, 0.0, spot.z, fresh_world.monsters, fresh_world)
+
+        # 2. Exercise every registered monster species across idle/wander, engaged, and death ticks
+        for idx, sp_id in enumerate(MONSTER_TYPES):
+            m = spawn_monster(sp_id, f"smoke_{sp_id}", 0.0, 0.0, seed=idx + 1)
+            for _ in range(3):
+                m.update_ai(0.05, 200.0, 200.0, fresh_world, player_alive=True)
+            for _ in range(3):
+                m.update_ai(0.05, 2.0, 0.0, fresh_world, player_alive=True)
+            m.take_damage(999, 2.0, 0.0)
+            for _ in range(2):
+                m.update_ai(0.05, 2.0, 0.0, fresh_world, player_alive=True)
+
+    def test_enemy_health_bars_default_off_and_persists(self) -> None:
+        prof = PlayerProfile()
+        self.assertFalse(prof.show_enemy_health_bars)
+
+        # Backwards-compatible load when key is absent -> defaults False
+        legacy = PlayerProfile.from_dict({"version": 1})
+        self.assertFalse(legacy.show_enemy_health_bars)
+
+        # Toggling ON persists through save/load roundtrip
+        prof.show_enemy_health_bars = True
+        data = prof.to_dict()
+        self.assertTrue(data["show_enemy_health_bars"])
+        restored_on = PlayerProfile.from_dict(data)
+        self.assertTrue(restored_on.show_enemy_health_bars)
+
+        # Toggling OFF again persists cleanly
+        restored_on.show_enemy_health_bars = False
+        restored_off = PlayerProfile.from_dict(restored_on.to_dict())
+        self.assertFalse(restored_off.show_enemy_health_bars)
+
+    def test_brown_horse_beast_dark_forest_wagon_patrol(self) -> None:
+        """BrownHorse subclasses Horse/Beast, spawns near Dark Forest wagon, stays near cart, and exports to wiki."""
+        import json
+        import math
+        from assets.monsters import MONSTER_TYPES, Beast, BrownHorse, Horse
+        from world.overworld_data import DARK_FOREST_CENTER, dominant_biome
+
+        self.assertTrue(issubclass(Horse, Beast))
+        self.assertTrue(issubclass(BrownHorse, Horse))
+        self.assertIn("brown_horse", MONSTER_TYPES)
+
+        horses = [m for m in self.world.monsters if m.species_id == "brown_horse" and m.id.startswith("dark_forest_horse_")]
+        self.assertEqual(len(horses), 2)
+        self.assertEqual({getattr(h, "coat_variant", "bay") for h in horses}, {"bay", "light"})
+        h = horses[0]
+        self.assertEqual(h.family, "beast")
+        self.assertEqual(h.temperament, "passive")
+        self.assertEqual(dominant_biome(h.x, h.z), "dark_forest")
+
+        # Positioned right beside the Royal Forest Road wagon in Dark Forest
+        wagon_x, wagon_z = DARK_FOREST_CENTER[0] + 42.0, DARK_FOREST_CENTER[1] - 4.0
+        for horse in horses:
+            self.assertLess(math.hypot(horse.x - wagon_x, horse.z - wagon_z), 10.5)
+
+        # Emergence herd co-location nudges horses back together if separated > 11.5u
+        from core.emergence import EmergenceManager
+        em = EmergenceManager(seed=5)
+        h0, h1 = horses[0], horses[1]
+        orig_x0, orig_z0 = h0.x, h0.z
+        h0.x, h0.z = h1.x + 15.0, h1.z
+        nudges = em.tick_local_ecosystem(1.0, h1.x, h1.z, horses)
+        self.assertGreaterEqual(nudges, 1)
+        self.assertLess(math.hypot(h0._wander_x - h1.x, h0._wander_z - h1.z), 8.0)
+        h0.x, h0.z = orig_x0, orig_z0
+
+        # Patrol ticks keep the horse roaming gently near the wagon inside Dark Forest
+        for _ in range(120):
+            h.update_ai(0.1, 0.0, 0.0, self.world)
+        self.assertEqual(dominant_biome(h.x, h.z), "dark_forest")
+        self.assertLess(math.hypot(h.x - wagon_x, h.z - wagon_z), 12.0)
+
+        # Wiki palette deduplication: zero duplicate paint names across all monsters, biomes & professions!
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        self.assertIn("brown_horse", {m["id"] for m in wiki_data["monsters"]})
+        for sec in ("monsters", "biomes", "professions"):
+            for entry in wiki_data[sec]:
+                pnames = [p["name"] for p in entry.get("palette", [])]
+                self.assertEqual(len(pnames), len(set(pnames)), f"Duplicate palette in {sec}/{entry['id']}: {pnames}")
+
+        # Mining strike variability spans both quick fractures (<4.5s) and deeper seams (>10s)
+        import random
+        from assets.professions.mining import MiningSession
+        from core.save_data import PlayerProfile
+        prof = PlayerProfile()
+        dep = self.world.ore_deposits[0]
+        ms = MiningSession()
+        durs = []
+        rng = random.Random(123)
+        for _ in range(30):
+            ok, _ = ms.try_start(dep.x + 0.5, dep.z, [dep], prof, rng=rng)
+            self.assertTrue(ok)
+            durs.append(ms.chip_duration)
+            ms.cancel()
+        self.assertLess(min(durs), 4.5)
+        self.assertGreater(max(durs), 10.0)
+
+    def test_forestman_bribe_refusal_rallies_nearby_allies(self):
+        from assets.combat import CombatController
+        from assets.monsters.forestman import Forestman
+        from core.emergence import evaluate_monster_reactions
+
+        # Place two Forestmen across the Hollow Tree clearing (~18u apart) and a third far away (~38u)
+        fm1 = Forestman("fm_1", 0.0, 0.0, seed=1)
+        fm2 = Forestman("fm_2", 18.0, 0.0, seed=2)
+        fm3 = Forestman("fm_3", -38.0, 0.0, seed=3)
+        monsters = [fm1, fm2, fm3]
+
+        # Player stands 4u west of fm1 (so 22u from fm2) and refuses the bribe -> fm1 engages
+        fm1.engaged = True
+        rallied = evaluate_monster_reactions(
+            trigger="engaged_in_combat",
+            subject=fm1,
+            monsters=monsters,
+            biome_id="dark_forest",
+        )
+        rallied_ids = {r.id for r, _ in rallied}
+        self.assertIn("fm_2", rallied_ids)
+        self.assertNotIn("fm_3", rallied_ids)
+        self.assertTrue(fm2.engaged)
+        self.assertFalse(fm3.engaged)
+
+        # Verify both fm1 and rallied fm2 remain engaged through CombatController.update() ticks
+        combat = CombatController()
+        fm1.x, fm1.z = 0.0, 0.0
+        fm2.x, fm2.z = 18.0, 0.0
+        fm2.engaged = False  # Let CombatController's engaged_in_combat loop rally fm2 automatically too!
+        evs = combat.update(0.05, -4.0, 0.0, 0.0, monsters, self.world, biome_id="dark_forest")
+        self.assertTrue(fm1.engaged)
+        self.assertTrue(fm2.engaged)
+        self.assertFalse(fm3.engaged)
+        self.assertTrue(any(ev.kind == "alert" for ev in evs))
+
+    def test_generalized_monster_flee_from_combat(self):
+        from assets.combat import CombatController
+        from assets.monsters import Goblin, Hierophant
+
+        combat = CombatController()
+        # 1. Hierophant uses `flee_when_alone = True` & `kneels_for_mercy = True`, emitting kneel log once when alone
+        hie = Hierophant("hie_flee_1", 0.0, 0.0, seed=1)
+        self.assertTrue(hie.flee_when_alone)
+        self.assertTrue(hie.kneels_for_mercy)
+        evs1 = combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
+        flee_evs1 = [ev for ev in evs1 if ev.kind == "flee"]
+        self.assertEqual(len(flee_evs1), 1)
+        self.assertEqual(flee_evs1[0].message, "Hierophant kneels and begs for mercy.")
+        self.assertTrue(hie.is_fleeing_combat)
+
+        # Subsequent ticks while already kneeling must NOT spam duplicate combat log messages; stays kneeling in place
+        evs2 = combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
+        self.assertEqual([ev for ev in evs2 if ev.kind == "flee"], [])
+        for _ in range(10):
+            combat.update(0.05, 4.0, 0.0, 0.0, [hie], self.world)
+        self.assertAlmostEqual(hie.x, 0.0, places=2)
+        self.assertGreater(hie.kneel_progress, 0.9)
+
+        # 2. Any other monster opting into `flee_hp_ratio` flees at low HP, logs "<Name> flees from combat.",
+        #    and Adept's Fervor cancels fleeing!
+        gob = Goblin("gob_coward", 12.0, -4.0, temperament="aggressive", seed=2)
+        gob.flee_hp_ratio = 0.35
+        gob.hp = max(1, int(gob.max_hp * 0.25))
+        evs_g = combat.update(0.05, 16.0, 0.0, -4.0, [gob], self.world)
+        flee_g = [ev for ev in evs_g if ev.kind == "flee"]
+        self.assertEqual(len(flee_g), 1)
+        self.assertEqual(flee_g[0].message, "Goblin flees from combat.")
+        self.assertTrue(gob.is_fleeing_combat)
+        self.assertFalse(gob.engaged)
+        for _ in range(10):
+            combat.update(0.05, 16.0, 0.0, -4.0, [gob], self.world)
+        self.assertLess(gob.x, 11.4)
+
+        # Inspiring with Adept's Fervor restores courage and stops fleeing
+        gob.apply_fervor(60.0)
+        self.assertFalse(gob.is_fleeing_combat)
+        self.assertFalse(gob.should_flee_combat(16.0, -4.0, monsters=[gob], player_alive=True))
+
+    def test_candelabra_wraith_sconce_crawler_and_chapel_spawns(self) -> None:
+        from assets.monsters import CandelabraWraith, SconceCrawler, spawn_monster
+        from world.tomb_dungeon import TombDungeon
+
+        # 1. Candelabra Wraith starts with 5 lit candles; each cast snuffs one out!
+        wraith = spawn_monster("candelabra_wraith", "cw_test", 0.0, 0.0, seed=11)
+        self.assertIsInstance(wraith, CandelabraWraith)
+        self.assertEqual(wraith.lit_candle_count, 5)
+        wraith.engaged = True
+        # Tick at mid-range (hover-strafe band 5..9.5u), close (flee), and far (approach)
+        wraith.update_ai(0.1, 0.0, 7.0, self.world, player_alive=True)
+        wraith.update_ai(0.1, 0.0, 2.0, self.world, player_alive=True)
+        wraith.update_ai(0.1, 0.0, 12.0, self.world, player_alive=True)
+        projs = wraith.try_cast_spell(0.1, 0.0, 0.0, 7.0, player_alive=True)
+        self.assertTrue(len(projs) > 0)
+        self.assertEqual(wraith.lit_candle_count, 4)
+
+        # 2. Sconce-Crawler starts disguised & motionless until player enters ambush range or attacks
+        crawler = spawn_monster("sconce_crawler", "sc_test", 0.0, 0.0, seed=19)
+        self.assertIsInstance(crawler, SconceCrawler)
+        self.assertTrue(crawler.disguised)
+        self.assertEqual(crawler.unfold_progress, 0.0)
+        crawler.update_ai(0.2, 20.0, 20.0, self.world, player_alive=True)
+        self.assertTrue(crawler.disguised)
+        self.assertEqual(crawler.unfold_progress, 0.0)
+        # Step inside ambush range (<= 6.2u): awakens and unfolds iron spider legs!
+        crawler.update_ai(0.2, 0.0, 4.0, self.world, player_alive=True)
+        self.assertFalse(crawler.disguised)
+        self.assertTrue(crawler.engaged)
+        self.assertGreater(crawler.unfold_progress, 0.0)
+
+        # 3. Forsaken Chapel populates both Candelabra Wraiths and Sconce-Crawlers
+        chapel = TombDungeon.generate(num_rooms=25, seed=77, theme="forsaken_chapel")
+        species = {m.species_id for rm in chapel.rooms for m in rm.monsters}
+        self.assertIn("candelabra_wraith", species)
+        self.assertIn("sconce_crawler", species)
+
+    def test_mercenaries_whirlwind_stealth_phase_hiring_inventory_and_permadeath(self) -> None:
+        import random
+        from assets.combat.controller import CombatController
+        from assets.items import make_inventory_item
+        from assets.monsters import Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary, Mercenary, RogueMercenary
+        from assets.npcs.townsfolk import make_faire_merchants
+        from assets.professions.core import PlayerProfile
+        from core.currency import Currency
+        from core.inventory import Inventory
+        from ui.mercenary_ui import hire_mercenary, transfer_item_between_inventories
+
+        # 1. Captain Vane is stationed at the Grand Merchant Faire
+        merchants = make_faire_merchants(0.0, 0.0, lambda x, z: 0.0)
+        vane = next((n for n in merchants if n.npc_id == "merchant_vane"), None)
+        self.assertIsNotNone(vane)
+        self.assertEqual(vane.shop_id, "faire_mercenaries")
+
+        # 2. Hiring Barbarian deducts currency; equipping gear boosts stats; replacing returns gear
+        purse = Currency(total_copper=600)
+        player_inv = Inventory()
+        sword = make_inventory_item("longsword", rng=random.Random(3))
+        helm = make_inventory_item("rune_etched_barbute", rng=random.Random(4))
+        player_inv.add_item(sword)
+        player_inv.add_item(helm)
+
+        ok, msg, barb, ov = hire_mercenary("merc_barbarian", purse, player_inv, None, 0.0, 0.0, 0.0)
+        self.assertTrue(ok)
+        self.assertIsInstance(barb, BarbarianMercenary)
+        self.assertEqual(ov, [])
+        self.assertEqual(purse.total_copper, 350)
+
+        # Torvald starts with Tundra Gothic Axe (Common, Two-Handed) equipped in his inventory by default!
+        from assets.weapons.base import weapon_from_inventory_item
+        default_axe = barb.inventory.get_equipped("weapon")
+        self.assertIsNotNone(default_axe)
+        self.assertEqual(default_axe.item_id, "tundra_gothic_axe")
+        self.assertEqual(default_axe.name, "Tundra Gothic Axe")
+        self.assertTrue(weapon_from_inventory_item(default_axe).two_handed)
+
+        # Transfer sword & helm from player inventory to Barbarian (slots 1 & 2, after default axe at slot 0)
+        ok_t1, _ = transfer_item_between_inventories(player_inv, barb.inventory, 0)
+        ok_t2, _ = transfer_item_between_inventories(player_inv, barb.inventory, 1)
+        self.assertTrue(ok_t1 and ok_t2)
+        base_def = barb.defense
+        ok_eq1, _ = barb.inventory.equip_slot(1)
+        ok_eq2, _ = barb.inventory.equip_slot(2)
+        self.assertTrue(ok_eq1 and ok_eq2)
+        barb.sync_gear_stats()
+        self.assertGreater(barb.defense, base_def)
+
+        # Save/load round-trip on PlayerProfile preserves mercenary + equipped gear
+        prof = PlayerProfile()
+        prof.mercenary_data = barb.to_save_dict()
+        loaded = PlayerProfile.from_dict(prof.to_dict())
+        self.assertIsInstance(loaded.mercenary_data, dict)
+        restored = Mercenary.from_save_dict(loaded.mercenary_data, 0.0, 0.0, 0.0)
+        self.assertIsInstance(restored, BarbarianMercenary)
+        self.assertIsNotNone(restored.inventory.get_equipped("weapon"))
+        self.assertIsNotNone(restored.inventory.get_equipped("armor", "head"))
+
+        # Barbarian Whirlwind AoE cleaves multiple nearby enemies
+        e1 = Skeleton("ww_sk1", 1.2, 0.0, seed=10)
+        e2 = Skeleton("ww_sk2", -1.2, 0.5, seed=11)
+        e1.temperament = "aggressive"
+        e2.temperament = "aggressive"
+        barb.whirlwind_cooldown_timer = 0.0
+        ww_hits = barb.try_whirlwind(0.05, [e1, e2])
+        self.assertEqual(len(ww_hits), 2)
+        self.assertGreater(barb.whirlwind_timer, 0.0)
+
+        # Replacing Barbarian with Rogue returns Barbarian's 2 items to player_inv
+        ok_rep, _, rogue, ov2 = hire_mercenary("merc_rogue", purse, player_inv, barb, 0.0, 0.0, 0.0)
+        self.assertTrue(ok_rep)
+        self.assertIsInstance(rogue, RogueMercenary)
+        self.assertEqual(ov2, [])
+        self.assertEqual(purse.total_copper, 100)
+        self.assertGreaterEqual(sum(1 for s in player_inv.active_bag.slots if s is not None), 2)
+
+        # Rogue conditional stealth phase: starts solid, triggers on ambush (unengaged foe) or low HP
+        self.assertFalse(rogue.stealth_active)
+        unengaged_foe = Skeleton("ambush_sk", 4.0, 0.0, seed=19)
+        unengaged_foe.engaged = False
+        self.assertEqual(rogue.tick_stealth(0.05, target_enemy=unengaged_foe), "ambush")
+        self.assertTrue(rogue.stealth_active)
+        rng_r = random.Random(123)
+        phased = 0
+        for _ in range(120):
+            rogue.hp = rogue.max_hp
+            actual, _ = rogue.take_damage(4, 1.0, 0.0, rng=rng_r)
+            if rogue.last_hit_phased:
+                self.assertEqual(actual, 0)
+                phased += 1
+        self.assertGreater(phased, 12)
+        self.assertLess(phased, 55)
+        # Low-HP reflex also triggers stealth once cooldown expires
+        rogue.stealth_active = False
+        rogue.stealth_timer = 0.0
+        rogue.stealth_cooldown = 0.0
+        rogue.hp = max(1, int(rogue.max_hp * 0.40))
+        self.assertEqual(rogue.tick_stealth(0.05, target_enemy=None), "low_hp")
+        self.assertTrue(rogue.stealth_active)
+
+        # Permadeath drops all equipped & bagged gear onto the ground permanently
+        # First verify a living mercenary in a tomb vestibule NEVER seals the room's doors!
+        from world.tomb_dungeon import TombDungeon
+        chapel = TombDungeon.generate(num_rooms=5, seed=17, theme="forsaken_chapel")
+        vestibule = chapel.rooms[0]
+        self.assertEqual(vestibule.remaining_combat_monsters, 0)
+        vestibule.monsters.append(rogue)
+        self.assertEqual(vestibule.remaining_combat_monsters, 0)
+        self.assertTrue(vestibule.combat_cleared)
+        self.assertTrue(vestibule.is_solved)
+
+        self.assertIsNotNone(rogue.inventory.get_equipped("weapon"))
+        self.assertEqual(rogue.inventory.get_equipped("weapon").item_id, "twin_daggers")
+        transfer_item_between_inventories(player_inv, rogue.inventory, 0)
+        transfer_item_between_inventories(player_inv, rogue.inventory, 1)
+        rogue.inventory.equip_slot(1)
+        cc = CombatController()
+        rogue.hp = 0
+        events = cc.update(0.05, 0.0, 0.0, 0.0, [rogue], self.world)
+        self.assertTrue(rogue.removed)
+        self.assertEqual(len(cc.item_drops), 3)
+        self.assertTrue(any(ev.kind == "merc_died" for ev in events))
+
+    def test_twin_daggers_dual_wield_merc_3d_equipment_and_enemy_ally_targeting(self) -> None:
+        """Verify Twin Daggers dual-wield equip rules, Vex default gear, dynamic 3D merc equipment & 2H axe grip, and enemy AI ignoring player allies."""
+        from assets.combat import CombatController
+        from assets.items import ITEM_CATALOG, TwinDaggersItem, make_inventory_item
+        from assets.monsters import Hierophant, Seaweed, Skeleton, UndeadCleric
+        from assets.monsters.mercenary import BarbarianMercenary, RogueMercenary
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import Inventory, InventoryItem, is_dual_wield_item, is_two_handed_item
+        from wiki.export import _ShimColor, _ShimEntity
+        import assets.monsters.visuals as m_vis
+        from unittest.mock import patch
+
+        # 1. Twin Daggers item & weapon properties
+        self.assertIn("twin_daggers", ITEM_CATALOG)
+        td_cat = ITEM_CATALOG["twin_daggers"]
+        self.assertIsInstance(td_cat, TwinDaggersItem)
+        self.assertEqual(td_cat.category, "weapon")
+        self.assertEqual(td_cat.subtype, "dagger")
+        self.assertEqual(td_cat.handedness, "dual_wield")
+        self.assertTrue(td_cat.is_dual_wield)
+        self.assertTrue(td_cat.is_two_handed)
+
+        td_item = make_inventory_item("twin_daggers")
+        self.assertTrue(is_dual_wield_item(td_item))
+        self.assertTrue(is_two_handed_item(td_item))
+        td_wpn = weapon_from_inventory_item(td_item)
+        self.assertTrue(td_wpn.two_handed)
+        self.assertTrue(td_wpn.dual_wield)
+        self.assertAlmostEqual(td_wpn.cooldown, 0.34, places=2)
+
+        # 2. Dual-wield two-handed replacement rules (both player and merc inventories):
+        #    - Equipping Twin Daggers unequips any 1H sword AND any shield.
+        #    - Equipping a 1H sword while Twin Daggers is equipped unequips Twin Daggers (leaving only the 1H sword).
+        #    - Equipping a shield while Twin Daggers is equipped unequips Twin Daggers (leaving only the shield).
+        inv = Inventory()
+        s_daggers = inv.add_item(make_inventory_item("twin_daggers"))
+        s_sword = inv.add_item(make_inventory_item("short_sword"))
+        s_shield = inv.add_item(
+            InventoryItem(
+                item_id="iron_rimmed_shield",
+                name="Iron-Rimmed Shield",
+                category="shield",
+                subtype="shield",
+                stats={"Armor": "+2"},
+            )
+        )
+        inv.equip_slot(s_sword)
+        inv.equip_slot(s_shield)
+        self.assertTrue(inv.get_slot(s_sword).equipped)
+        self.assertTrue(inv.get_slot(s_shield).equipped)
+
+        # Equip Twin Daggers -> unequips both 1H sword and shield!
+        inv.equip_slot(s_daggers)
+        self.assertTrue(inv.get_slot(s_daggers).equipped)
+        self.assertFalse(inv.get_slot(s_sword).equipped)
+        self.assertFalse(inv.get_slot(s_shield).equipped)
+
+        # Double-click 1H sword -> unequips Twin Daggers, equips only 1H sword!
+        inv.equip_slot(s_sword)
+        self.assertFalse(inv.get_slot(s_daggers).equipped)
+        self.assertTrue(inv.get_slot(s_sword).equipped)
+        self.assertFalse(inv.get_slot(s_shield).equipped)
+
+        # Re-equip Twin Daggers, then double-click shield -> unequips Twin Daggers, equips only shield!
+        inv.equip_slot(s_daggers)
+        self.assertTrue(inv.get_slot(s_daggers).equipped)
+        inv.equip_slot(s_shield)
+        self.assertFalse(inv.get_slot(s_daggers).equipped)
+        self.assertFalse(inv.get_slot(s_sword).equipped)
+        self.assertTrue(inv.get_slot(s_shield).equipped)
+
+        # 3. Rogue Mercenary Vex starts with Twin Daggers equipped; 3D models dynamically sync weapon & armor!
+        barb = BarbarianMercenary("merc_b_vis", 0.0, 0.0)
+        rogue = RogueMercenary("merc_r_vis", 2.0, 0.0)
+        self.assertEqual(rogue.inventory.get_equipped("weapon").item_id, "twin_daggers")
+        self.assertEqual(barb.inventory.get_equipped("weapon").item_id, "tundra_gothic_axe")
+
+        def _shim_destroy(ent, *_a, **_kw) -> None:
+            if isinstance(ent, _ShimEntity):
+                ent.parent = None
+
+        with patch.multiple(
+            m_vis,
+            Entity=_ShimEntity,
+            Text=_ShimEntity,
+            color=_ShimColor,
+            destroy=_shim_destroy,
+        ):
+            w_root = _ShimEntity()
+            u_root = _ShimEntity()
+            b_vis = m_vis.BarbarianMercenaryVisual(barb, w_root, u_root)
+            r_vis = m_vis.RogueMercenaryVisual(rogue, w_root, u_root)
+
+            # Torvald holds Tundra Gothic Axe in two-handed grip (both arms clasping inward on weapon_2h_piv)
+            self.assertEqual(b_vis._weapon_mode, "two_handed")
+            self.assertGreater(len(b_vis.weapon_2h_piv.children), 10)
+            self.assertEqual(len(b_vis.weapon_r_piv.children), 0)
+            self.assertLess(b_vis.arm_l.rotation[2], -30.0)
+            self.assertGreater(b_vis.arm_r.rotation[2], 30.0)
+
+            # Vex holds Twin Daggers in dual-wield mode (one dagger in right hand, one dagger in left hand)
+            self.assertEqual(r_vis._weapon_mode, "dual_wield")
+            self.assertGreater(len(r_vis.weapon_r_piv.children), 4)
+            self.assertGreater(len(r_vis.weapon_l_piv.children), 4)
+            self.assertEqual(len(r_vis.weapon_2h_piv.children), 0)
+
+            # Swapping Vex to a 1H sword updates his 3D model to one-handed (right hand only, left hand empty!)
+            r_sw_idx = rogue.inventory.add_item(make_inventory_item("longsword"))
+            rogue.inventory.equip_slot(r_sw_idx)
+            r_vis.update(1.0, 0.0, 0.0, show_ui=False)
+            self.assertEqual(r_vis._weapon_mode, "one_handed")
+            self.assertGreater(len(r_vis.weapon_r_piv.children), 3)
+            self.assertEqual(len(r_vis.weapon_l_piv.children), 0)
+
+            # Swapping Vex to Tundra Gothic Axe updates his 3D model to two-handed both-arms grip!
+            r_ax_idx = rogue.inventory.add_item(make_inventory_item("tundra_gothic_axe"))
+            rogue.inventory.equip_slot(r_ax_idx)
+            r_vis.update(1.2, 0.0, 0.0, show_ui=False)
+            self.assertEqual(r_vis._weapon_mode, "two_handed")
+            self.assertGreater(len(r_vis.weapon_2h_piv.children), 10)
+            self.assertEqual(len(r_vis.weapon_r_piv.children), 0)
+
+            # Equipping head & chest armor on Torvald hides default pelt/horned helm and builds 3D armor overlays
+            b_helm_idx = barb.inventory.add_item(make_inventory_item("gothic_sallet"))
+            b_chest_idx = barb.inventory.add_item(make_inventory_item("padded_gambeson"))
+            barb.inventory.equip_slot(b_helm_idx)
+            barb.inventory.equip_slot(b_chest_idx)
+            b_vis.update(1.4, 0.0, 0.0, show_ui=False)
+            self.assertTrue(all(not p.enabled for p in b_vis._default_head_parts))
+            self.assertTrue(all(not p.enabled for p in b_vis._default_chest_parts))
+
+        # 4. Enemies never cast restorative/buff spells on mercenaries, and Hierophant begs for mercy when only mercs remain
+        merc = BarbarianMercenary("ally_merc", 1.5, 0.0)
+        merc.hp = 8  # severely injured & unblessed — juicy bait if Undead Cleric/Seaweed mistakenly thought merc was a monster!
+        merc.engaged = True
+
+        cleric = UndeadCleric("enemy_cleric", 0.0, 0.0)
+        cleric.engaged = True
+        # Bless self first so Cleric would look for an unblessed ally next
+        cleric.apply_bless(duration=600.0)
+        casts_c = cleric.try_cast_restorative(0.05, [cleric, merc])
+        self.assertEqual(casts_c, [])
+        self.assertFalse(merc.is_blessed)
+        self.assertFalse(merc.is_regenerating)
+        self.assertEqual(merc.hp, 8)
+
+        # With a real injured hostile Skeleton present, Cleric heals/buffs the Skeleton (never the merc!)
+        ally_skel = Skeleton("enemy_skel", 2.0, 0.0)
+        ally_skel.hp = 2
+        ally_skel.engaged = True
+        casts_c2 = cleric.try_cast_restorative(0.05, [cleric, merc, ally_skel])
+        self.assertEqual(len(casts_c2), 1)
+        self.assertIs(casts_c2[0][1], ally_skel)
+        self.assertEqual(merc.hp, 8)
+
+        seaweed = Seaweed("enemy_seaweed", 0.0, 0.0)
+        seaweed.engaged = True
+        seaweed.apply_water_ward(30.0)
+        self.assertEqual(seaweed.try_cast_ward(0.05, [seaweed, merc]), [])
+        self.assertEqual(seaweed.try_cast_restorative(0.05, [seaweed, merc]), [])
+        self.assertFalse(merc.is_water_warded)
+        self.assertFalse(merc.is_regenerating)
+
+        # Hierophant with only a living mercenary nearby recognizes NO monster allies remain and kneels for mercy!
+        hiero = Hierophant("enemy_hiero", 3.0, 0.0)
+        self.assertFalse(hiero.has_living_combat_allies([hiero, merc]))
+        self.assertEqual(hiero.try_cast_fervor(0.05, [hiero, merc]), [])
+        self.assertFalse(hiero._has_allies)
+        self.assertFalse(merc.is_fervor_inspired)
+
+        cc = CombatController()
+        evs = cc.update(0.05, 0.0, 0.0, 0.0, [hiero, merc], self.world)
+        self.assertTrue(hiero.is_fleeing_combat)
+        self.assertGreater(hiero.kneel_progress, 0.0)
+        self.assertTrue(any(ev.kind == "flee" and "kneels and begs for mercy" in ev.message for ev in evs))
+
+
+        # 5. Player cannot transfer equipped items to a mercenary (must unequip first!)
+        from ui.mercenary_ui import transfer_item_between_inventories
+
+        p_inv = Inventory()
+        p_sw_slot = p_inv.add_item(make_inventory_item("longsword"))
+        p_arm_slot = p_inv.add_item(make_inventory_item("padded_gambeson"))
+        p_inv.equip_slot(p_sw_slot)
+        p_inv.equip_slot(p_arm_slot)
+        m_inv = Inventory()
+
+        ok_eq_sw, msg_eq_sw = transfer_item_between_inventories(p_inv, m_inv, p_sw_slot, allow_equipped=False)
+        self.assertFalse(ok_eq_sw)
+        self.assertIn("Unequip", msg_eq_sw)
+        self.assertIsNotNone(p_inv.get_slot(p_sw_slot))
+        self.assertTrue(p_inv.get_slot(p_sw_slot).equipped)
+        self.assertEqual(m_inv.used_slots, 0)
+
+        ok_eq_arm, msg_eq_arm = transfer_item_between_inventories(p_inv, m_inv, p_arm_slot, allow_equipped=False)
+        self.assertFalse(ok_eq_arm)
+        self.assertIn("Unequip", msg_eq_arm)
+        self.assertIsNotNone(p_inv.get_slot(p_arm_slot))
+        self.assertTrue(p_inv.get_slot(p_arm_slot).equipped)
+        self.assertEqual(m_inv.used_slots, 0)
+
+        # Once unequipped, transferring to the mercenary succeeds cleanly!
+        p_inv.equip_slot(p_sw_slot)
+        self.assertFalse(p_inv.get_slot(p_sw_slot).equipped)
+        ok_un_sw, _ = transfer_item_between_inventories(p_inv, m_inv, p_sw_slot, allow_equipped=False)
+        self.assertTrue(ok_un_sw)
+        self.assertIsNone(p_inv.get_slot(p_sw_slot))
+        self.assertEqual(m_inv.used_slots, 1)
+
+        # 6. Mercenary bonfire regeneration matches player campfire rate, stops when moving away / engaging, and resumes on return
+        self.assertTrue(len(self.world.campfires) > 0)
+        fx, fy, fz = self.world.campfires[0]
+        camp_merc = BarbarianMercenary("camp_merc", fx + 1.2, fz + 0.8, y=fy)
+        camp_merc.hp = camp_merc.max_hp - 4
+        camp_cc = CombatController()
+        camp_cc.hp = camp_cc.max_hp - 4
+
+        # Tick 1.65s (33 x 0.05s) near campfire -> both player & mercenary heal +1 HP at the exact same rate!
+        for _ in range(33):
+            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 3)
+        self.assertEqual(camp_merc.hp, camp_merc.max_hp - 3)
+
+        # Move mercenary away from the bonfire (outside 4.0u radius) -> merc regen stops & timer resets!
+        camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+        hp_away = camp_merc.hp
+        for _ in range(33):
+            camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+        self.assertEqual(camp_merc.hp, hp_away)
+        self.assertEqual(camp_merc.campfire_regen_timer, 0.0)
+        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 2)
+
+        # Return mercenary within bonfire vicinity -> regeneration resumes at the same rate!
+        camp_merc.x, camp_merc.z = fx + 1.2, fz + 0.8
+        for _ in range(33):
+            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+        self.assertEqual(camp_merc.hp, hp_away + 1)
+
+    def test_mercenary_situational_dialogue_and_town_lay_low_stealth(self) -> None:
+        """Verify Torvald & Vex situational dialogue pools, occasional cooldown gating, town lay-low phase, and speech bubbles."""
+        from unittest.mock import patch
+        import assets.monsters.visuals as m_vis
+        from assets.combat import CombatController
+        from assets.monsters import MachineElf, Skeleton, Tesseract
+        from assets.monsters.mercenary import (
+            MERCENARY_CHAT_RGB,
+            MERCENARY_DIALOGUE,
+            BarbarianMercenary,
+            RogueMercenary,
+            is_fiend_or_alien_monster,
+            merc_dialogue_key_for_biome,
+            merc_dialogue_key_for_tomb,
+        )
+        from wiki.export import _ShimColor, _ShimEntity
+
+        # 1. Both Torvald and Vex have >= 20 distinct persona-authentic lines across interiors, tombs, biomes, and combat behaviors
+        barb_pools = MERCENARY_DIALOGUE["merc_barbarian"]
+        rogue_pools = MERCENARY_DIALOGUE["merc_rogue"]
+        barb_all = {ln for lines in barb_pools.values() for ln in lines}
+        rogue_all = {ln for lines in rogue_pools.values() for ln in lines}
+        self.assertGreaterEqual(len(barb_all), 20)
+        self.assertGreaterEqual(len(rogue_all), 20)
+        self.assertTrue(barb_all.isdisjoint(rogue_all))
+
+        for required_key in (
+            "enter_tavern",
+            "enter_temple",
+            "enter_library",
+            "enter_fortress",
+            "enter_bell_shrine",
+            "enter_tomb_general",
+            "enter_tomb_arcane",
+            "biome_crownwatch",
+            "notice_board",
+            "loot_chest",
+            "enemy_flee",
+            "enemy_mercy",
+            "spot_fiend_alien",
+        ):
+            self.assertTrue(barb_pools.get(required_key), f"Missing Torvald pool: {required_key}")
+            self.assertTrue(rogue_pools.get(required_key), f"Missing Vex pool: {required_key}")
+
+        # Torvald laughs when foes flee; Vex includes his signature town lay-low line
+        self.assertTrue(all("ha" in ln.lower() for ln in barb_pools["enemy_flee"]))
+        self.assertIn("I'm gonna lay low for a while.", rogue_pools["town_lay_low"])
+
+        # Mercenary chat lines render in a distinct vivid orange (strong red, mid green, low blue)
+        mr, mg, mb = MERCENARY_CHAT_RGB
+        self.assertGreaterEqual(mr, 240)
+        self.assertTrue(110 <= mg <= 180)
+        self.assertLessEqual(mb, 80)
+
+        # 2. Tomb, biome, and fiend/alien classifiers map accurately
+        self.assertEqual(merc_dialogue_key_for_tomb("astral_realm"), "enter_tomb_arcane")
+        self.assertEqual(merc_dialogue_key_for_tomb("forsaken_chapel"), "enter_tomb_arcane")
+        self.assertEqual(merc_dialogue_key_for_tomb("desecrated_fane"), "enter_tomb_arcane")
+        self.assertEqual(merc_dialogue_key_for_tomb("echoing_caverns"), "enter_tomb_caverns")
+        self.assertEqual(merc_dialogue_key_for_tomb("smugglers_grotto"), "enter_tomb_grotto")
+        self.assertEqual(merc_dialogue_key_for_tomb("sun_tomb"), "enter_tomb_general")
+        self.assertEqual(merc_dialogue_key_for_biome("crownwatch"), "biome_crownwatch")
+        self.assertEqual(merc_dialogue_key_for_biome("taiga"), "biome_cold")
+        self.assertEqual(merc_dialogue_key_for_biome("mesa"), "biome_arid")
+        self.assertEqual(merc_dialogue_key_for_biome("hollow"), "biome_hollow_fen")
+        self.assertEqual(merc_dialogue_key_for_biome("fen"), "biome_hollow_fen")
+        self.assertEqual(merc_dialogue_key_for_biome("coast"), "biome_coast")
+        self.assertEqual(merc_dialogue_key_for_biome("dwarven"), "biome_dwarven")
+        self.assertEqual(merc_dialogue_key_for_biome("valley"), "biome_wilds")
+        self.assertEqual(merc_dialogue_key_for_biome("dark_forest"), "biome_wilds")
+        for ln in barb_pools["biome_wilds"] + rogue_pools["biome_wilds"]:
+            self.assertNotIn("mushroom", ln.lower())
+            self.assertNotIn("bog", ln.lower())
+        self.assertTrue(is_fiend_or_alien_monster(Tesseract("tess_1", 0.0, 0.0)))
+        self.assertTrue(is_fiend_or_alien_monster(MachineElf("elf_1", 0.0, 0.0)))
+        self.assertTrue(is_fiend_or_alien_monster("The Arch-Tesseract"))
+        self.assertFalse(is_fiend_or_alien_monster(Skeleton("sk_1", 0.0, 0.0)))
+
+        # 3. maybe_speak plays occasionally (not every time), enforces cooldowns, and avoids immediate repeats
+        torvald = BarbarianMercenary("torvald_dlg", 0.0, 0.0, seed=7)
+        rng = random.Random(42)
+        fired = 0
+        for step in range(40):
+            now = step * 15.0  # past cooldown so only probability gates firing
+            if torvald.maybe_speak("enter_tavern", now, chance=0.40, cooldown_s=10.0, rng=rng) is not None:
+                fired += 1
+        self.assertGreater(fired, 6)
+        self.assertLess(fired, 30)
+
+        # Cooldown blocks immediate second trigger unless ignore_cooldown=True (doorway transitions after fast-travel)
+        l1 = torvald.maybe_speak("biome_wilds", 1000.0, chance=1.0, cooldown_s=12.0, rng=rng)
+        self.assertIsNotNone(l1)
+        self.assertIsNone(torvald.maybe_speak("biome_wilds", 1003.0, chance=1.0, cooldown_s=12.0, rng=rng))
+        # Doorway transition 3s after fast-travel bypasses biome cooldown while still debouncing <1.5s double-taps
+        l_door = torvald.maybe_speak("enter_tavern", 1003.0, chance=1.0, cooldown_s=8.0, rng=rng, ignore_cooldown=True)
+        self.assertIsNotNone(l_door)
+        self.assertIsNone(
+            torvald.maybe_speak("enter_tavern", 1003.5, chance=1.0, cooldown_s=8.0, rng=rng, ignore_cooldown=True)
+        )
+        l2 = torvald.maybe_speak("enter_tavern", 1015.0, chance=1.0, cooldown_s=12.0, rng=rng)
+        self.assertIsNotNone(l2)
+        self.assertNotEqual(l_door, l2)
+
+        # 4. Vex occasionally phases into shadow-stealth to lay low while in civilized towns/interiors
+        vex = RogueMercenary("vex_town", 2.0, 2.0, seed=19)
+        cc = CombatController()
+        laid_low_events = 0
+        for _ in range(12):
+            vex.stealth_active = False
+            vex.stealth_timer = 0.0
+            vex.stealth_cooldown = 0.0
+            vex.town_lay_low_cooldown = 0.01
+            evs = cc.update(0.05, 0.0, 0.0, 0.0, [vex], self.world, biome_id="crownwatch")
+            if any(ev.kind == "merc_lay_low" for ev in evs):
+                laid_low_events += 1
+                self.assertTrue(vex.stealth_active)
+                self.assertGreaterEqual(vex.stealth_timer, 7.5)
+        self.assertGreater(laid_low_events, 0)
+        self.assertLess(laid_low_events, 12)
+
+        # Outside town (e.g. Red-Rock Mesa), peaceful roaming never triggers town lay-low stealth
+        vex.stealth_active = False
+        vex.stealth_timer = 0.0
+        vex.stealth_cooldown = 0.0
+        vex.town_lay_low_cooldown = 0.01
+        evs_wild = cc.update(0.05, 0.0, 0.0, 0.0, [vex], self.world, biome_id="mesa")
+        self.assertFalse(any(ev.kind == "merc_lay_low" for ev in evs_wild))
+        self.assertFalse(vex.stealth_active)
+
+        # 5. Overhead speech bubbles render on both mercenary 3D visuals even when enemy HP bars (show_ui) are OFF
+        def _shim_destroy(ent, *_a, **_kw) -> None:
+            if isinstance(ent, _ShimEntity):
+                ent.parent = None
+
+        with patch.multiple(
+            m_vis,
+            Entity=_ShimEntity,
+            Text=_ShimEntity,
+            color=_ShimColor,
+            destroy=_shim_destroy,
+            _world_to_ui=lambda _v: (0.1, 0.2),
+        ):
+            w_root = _ShimEntity()
+            u_root = _ShimEntity()
+            b_vis = m_vis.BarbarianMercenaryVisual(torvald, w_root, u_root)
+            r_vis = m_vis.RogueMercenaryVisual(vex, w_root, u_root)
+            torvald.maybe_speak("enemy_flee", 50.0, force=True)
+            vex.maybe_speak("town_lay_low", 50.0, force=True)
+            b_vis.update(51.0, 0.0, 0.0, show_ui=False)
+            r_vis.update(51.0, 2.0, 2.0, show_ui=False)
+            self.assertTrue(b_vis.bubble_bg.enabled)
+            self.assertTrue(b_vis.bubble_text.enabled)
+            self.assertTrue(r_vis.bubble_bg.enabled)
+            self.assertTrue(r_vis.bubble_text.enabled)
+            # Once speech_until elapses, speech bubbles hide cleanly
+            b_vis.update(60.0, 0.0, 0.0, show_ui=False)
+            r_vis.update(60.0, 2.0, 2.0, show_ui=False)
+            self.assertFalse(b_vis.bubble_bg.enabled)
+            self.assertFalse(r_vis.bubble_bg.enabled)
+
+
+if __name__ == "__main__":
+    unittest.main()
