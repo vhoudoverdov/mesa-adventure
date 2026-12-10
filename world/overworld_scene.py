@@ -15,7 +15,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.npcs.townsfolk_visual import TownsfolkVisual
 
 from world.atmosphere import SkyState
-from world.terrain_shader import terrain_detail_shader
+from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_exteriors import (
@@ -514,13 +514,21 @@ class WorldScene:
                 t2 = np.stack([p10, p01, p11], axis=1)
                 tris = np.concatenate([t1, t2], axis=0)
 
-                par = (((wi + wj) & 1) == 0)
-                par_all = np.concatenate([par, par])
+                # Smooth noise light/dark blend (replaces the old (i + j) & 1 checkerboard)
+                cx_t = tris[:, :, 0].mean(axis=1)
+                cz_t = tris[:, :, 2].mean(axis=1)
+                par_all = np.clip(
+                    0.5
+                    + 0.25 * np.sin(cx_t * 0.143 + 0.9) * np.cos(cz_t * 0.127 - 1.1)
+                    + 0.15 * np.sin(cx_t * 0.297 - cz_t * 0.331 + 0.4),
+                    0.0,
+                    1.0,
+                )[:, None]
                 wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
                 wfen_all = np.concatenate([WFEN[wj, wi], WFEN[wj, wi]])
-                w_base = np.where(par_all[:, None], np.array([44.0, 192.0, 224.0]), np.array([34.0, 174.0, 208.0]))
-                w_ice = np.where(par_all[:, None], np.array([134.0, 218.0, 248.0]), np.array([114.0, 202.0, 238.0]))
-                w_swamp = np.where(par_all[:, None], np.array([34.0, 52.0, 28.0]), np.array([44.0, 48.0, 28.0]))
+                w_base = (np.array([44.0, 192.0, 224.0]) * par_all + np.array([34.0, 174.0, 208.0]) * (1.0 - par_all))
+                w_ice = (np.array([134.0, 218.0, 248.0]) * par_all + np.array([114.0, 202.0, 238.0]) * (1.0 - par_all))
+                w_swamp = (np.array([34.0, 52.0, 28.0]) * par_all + np.array([44.0, 48.0, 28.0]) * (1.0 - par_all))
                 tri_rgb = w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]
                 tri_rgb = (tri_rgb * (1.0 - wfen_all[:, None]) + w_swamp * wfen_all[:, None]) / 255.0
                 tri_alpha = 0.86 * (1.0 - wfen_all) + 0.98 * wfen_all
@@ -536,7 +544,7 @@ class WorldScene:
                     mode="triangle",
                     static=True,
                 )
-                ent = Entity(parent=self.root, model=mesh, shader=lit_with_shadows_shader, double_sided=True)
+                ent = Entity(parent=self.root, model=mesh, shader=water_detail_shader, double_sided=True)
                 chunks.append((ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1)))
         return chunks
 
@@ -3839,6 +3847,7 @@ class WorldScene:
         for ent, _, _ in self._water_chunks:
             if ent.enabled:
                 ent.y = wy_off
+                ent.set_shader_input("water_time", time_s)
 
         # 2. Cull & animate Tomb exterior braziers
         tomb_near = ((TOMB_EXTERIOR_CENTER[0] - px) ** 2 + (TOMB_EXTERIOR_CENTER[1] - pz) ** 2) <= prop_r2
