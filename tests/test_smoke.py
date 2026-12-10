@@ -185,6 +185,47 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertFalse(game.show_exit_confirm)
             self.assertFalse(game.exit_confirm_root.enabled)
 
+            # 7. Exercise vendor bulk-purchase quantity UI (#146),
+            #    animated /sit (auto-sheath) + /bow + /wave emotes (#161), and Pinecrest Inn / Temple interiors (#160, #162)
+            mireille = next(n for n in game.world_data.overworld_npcs if n.npc_id == "merchant_mireille")
+            game._active_merchant = mireille
+            game.profile.currency.add(5000)
+            game._open_active_merchant_shop()
+            pot_idx = next(
+                i for i, it in enumerate(game.merchant_shop_ui.stock)
+                if it is not None and it.item_id == "healing_potion"
+            )
+            game.merchant_shop_ui._open_confirm(pot_idx)
+            self.assertTrue(game.merchant_shop_ui._confirm_root.enabled)
+            self.assertTrue(game.merchant_shop_ui._qty_root.enabled)
+            game.merchant_shop_ui._step_confirm_qty(1)
+            game.merchant_shop_ui._step_confirm_qty(1)
+            self.assertEqual(game.merchant_shop_ui._qty_selector.value, 3)
+            game.update()
+            game.merchant_shop_ui._execute_confirm_purchase()
+            game.merchant_shop_ui.close()
+
+            # Animated /sit sheaths drawn weapon immediately; /bow and /wave animate cleanly
+            game.combat.weapon_drawn = True
+            game.player.grounded = True
+            game.player.in_water = False
+            game._submit_chat_input("/sit")
+            self.assertFalse(game.combat.weapon_drawn)
+            self.assertEqual(game.player.active_emote, "sit")
+            game.update()
+            game._submit_chat_input("/bow")
+            game.update()
+            game._submit_chat_input("/wave")
+            game.update()
+
+            # Pinecrest Inn & Crownwatch Temple interiors build & tick cleanly
+            for int_zone in ("tavern", "temple"):
+                game.enter_interior(int_zone)
+                self.assertEqual(game.current_zone, int_zone)
+                game.update()
+                game.exit_interior()
+                game.update()
+
 
 if __name__ == "__main__":
     unittest.main()
