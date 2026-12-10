@@ -24,7 +24,7 @@ from world.candle_props import (
     animate_candle_flames,
     spawn_candle_flames,
 )
-from world.cross_stitch_art import mount_cross_stitch_frame
+from world.painted_art import mount_art_frame
 from world.tavern_data import (
     CEIL_Y,
     FLOOR1_Y,
@@ -1150,7 +1150,7 @@ class TavernScene:
 
         # Lower eye-level pub shelves (with steins, leaning books & copper mugs) + carved wooden motto plaque
         self._add_curio_shelf(lit_b, (-4.6, y1 + 2.88, hz - 0.14), "S", width=2.2, seed=11, compact=True)
-        self._add_curio_shelf(lit_b, (3.3, y1 + 2.55, -hz + 0.14), "N", width=2.4, seed=12, compact=True)
+        self._add_curio_shelf(lit_b, (2.75, y1 + 2.62, -hz + 0.14), "N", width=1.45, seed=12, compact=True)
         self._add_curio_shelf(lit_b, (-hx + 0.14, y1 + 2.86, -5.6), "E", width=2.1, seed=13, compact=True)
         # Carved wooden pub motto plaque & brass plates on South wall (left of door)
         self._box(lit_b, (-3.3, y1 + 2.25, -hz + 0.08), (1.85, 0.44, 0.07), timber_dark)
@@ -1162,7 +1162,7 @@ class TavernScene:
             (-2.85, y1 + 1.52, hz - 0.07, "S", (184, 118, 66)),
             (-3.95, y1 + 1.72, -hz + 0.07, "N", (196, 158, 72)),
             (-2.65, y1 + 1.72, -hz + 0.07, "N", (162, 168, 180)),
-            (3.30, y1 + 1.88, -hz + 0.07, "N", (188, 122, 68)),
+            (2.75, y1 + 1.88, -hz + 0.07, "N", (188, 122, 68)),
             (-hx + 0.07, y1 + 2.30, -3.55, "E", (196, 158, 72)),
             (-hx + 0.07, y1 + 1.76, -3.55, "E", (160, 168, 180)),
             (hx - 0.07, y1 + 2.22, -6.8, "W", (196, 158, 72)),
@@ -1191,17 +1191,15 @@ class TavernScene:
         self._add_pub_garland(lit_b, (0.0, y1 + 3.55, -hz + 0.18), "N", width=5.6)
         self._add_pub_garland(lit_b, (-hx + 0.18, y1 + 3.58, -5.6), "E", width=4.8)
 
-        # Upstairs corridor: framed country cross-stitch samplers + curio shelves + brass plates
-        self._add_framed_painting(lit_b, (5.70, y2 + 1.88, 1.87), "S", "meadow_pasture", width=1.64, height=1.10)
-        self._add_framed_painting(lit_b, (-0.50, y2 + 1.88, -1.87), "N", "orchard_harvest", width=1.64, height=1.10)
-        self._add_framed_painting(lit_b, (hx - 0.06, y2 + 1.88, 0.0), "W", "songbird_wreath", width=1.52, height=1.06)
+        # Upstairs corridor: impasto oil painting & stone-framed mosaic + curio shelves
+        self._add_framed_painting(lit_b, (5.70, y2 + 1.88, 1.87), "S", "meadow_pasture", style="oil", width=1.64, height=1.10)
+        self._add_framed_painting(lit_b, (hx - 0.06, y2 + 1.88, 0.0), "W", "songbird_wreath", style="mosaic", width=1.52, height=1.06)
         self._add_curio_shelf(lit_b, (-0.50, y2 + 1.75, 1.82), "S", width=1.75, seed=21, compact=True)
         self._add_curio_shelf(lit_b, (5.70, y2 + 1.75, -1.82), "N", width=1.75, seed=22, compact=True)
 
-        # Downstairs: cozy framed country cross-stitch samplers (fruit bowl, country cottage & woodland birds)
-        self._add_framed_painting(lit_b, (-4.60, y1 + 2.02, hz - 0.06), "S", "fruit_bowl", width=1.76, height=1.16)
-        self._add_framed_painting(lit_b, (-hx + 0.06, y1 + 2.02, -5.60), "E", "country_cottage", width=1.68, height=1.12)
-        self._add_framed_painting(lit_b, (4.60, y1 + 2.02, -hz + 0.06), "N", "woodland_birds", width=1.68, height=1.12)
+        # Downstairs: hearthside oil still life & stone-framed mosaic
+        self._add_framed_painting(lit_b, (-4.60, y1 + 2.02, hz - 0.06), "S", "fruit_bowl", style="oil", width=1.76, height=1.16)
+        self._add_framed_painting(lit_b, (4.44, y1 + 2.02, -hz + 0.06), "N", "woodland_birds", style="mosaic", width=1.56, height=1.08)
 
     def _add_tartan_carpet(
         self,
@@ -1399,16 +1397,19 @@ class TavernScene:
         pos: tuple[float, float, float],
         facing: str,
         theme: str,
+        *,
+        style: str = "oil",
         width: float = 1.70,
         height: float = 1.16,
     ) -> None:
-        """Mount a Z-fighting-free carved oak frame holding a detailed cross-stitch sampler."""
-        mount_cross_stitch_frame(
+        """Mount a Z-fighting-free framed artwork ('oil' or 'mosaic')."""
+        mount_art_frame(
             lit_b,
             self.root,
             pos,
             facing,
             theme,
+            style,
             width=width,
             height=height,
         )
