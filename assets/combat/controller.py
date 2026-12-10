@@ -1133,12 +1133,20 @@ class CombatController:
                 ally.removed = True
             return
 
-        # Temporary summon expiry
+        if getattr(ally, "is_dissipating", False):
+            if ally.tick_summon_dissipate(dt):
+                ally.hp = 0
+                ally.removed = True
+            return
+
+        # Temporary summon expiry (Tesseract-style shrink-out dissipation rather than instant pop)
         if getattr(ally, "is_summoned", False) and getattr(ally, "summon_lifetime", 0.0) > 0.0:
             ally.summon_lifetime -= dt
             if ally.summon_lifetime <= 0.0:
-                ally.hp = 0
-                ally.removed = True
+                ally.begin_summon_dissipate()
+                for bm in self.beams:
+                    if bm.owner_id == ally.id:
+                        bm.alive = False
                 events.append(
                     CombatEvent(
                         kind="alert",
@@ -1497,6 +1505,10 @@ class CombatController:
             for m in monsters:
                 if not m.removed and getattr(m, "summon_materialize_timer", 0.0) > 0.0:
                     m.tick_summon_materialize(dt)
+                if not m.removed and getattr(m, "is_dissipating", False):
+                    if m.tick_summon_dissipate(dt):
+                        m.hp = 0
+                        m.removed = True
             self.room_entry_grace_timer = max(0.0, self.room_entry_grace_timer - dt)
             return events
 
@@ -1507,7 +1519,7 @@ class CombatController:
         newly_spawned_monsters: list[Monster] = []
         living_allies = [
             am for am in monsters
-            if getattr(am, "is_player_ally", False) and am.alive and not am.removed
+            if getattr(am, "is_player_ally", False) and am.alive and not am.removed and not getattr(am, "is_dissipating", False)
         ]
         hostile_monsters = [
             hm for hm in monsters

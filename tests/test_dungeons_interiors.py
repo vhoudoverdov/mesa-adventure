@@ -104,12 +104,14 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
             self.assertIsNotNone(rw.camera_bounds)
 
     def test_echoing_caverns_and_zombie_dwarf(self) -> None:
-        # ZombieDwarf is a Humanoid, always aggressive, wielding a Pickaxe
+        # ZombieDwarf is an Undead, always aggressive, wielding a Pickaxe
         self.assertIn("zombie_dwarf", MONSTER_TYPES)
-        self.assertTrue(issubclass(ZombieDwarf, Humanoid))
+        self.assertTrue(issubclass(ZombieDwarf, Undead))
+        self.assertFalse(issubclass(ZombieDwarf, Humanoid))
         zd = spawn_monster("zombie_dwarf", "zd_test", 0.0, 0.0, temperament="passive", seed=7)
         self.assertIsInstance(zd, ZombieDwarf)
-        self.assertIsInstance(zd, Humanoid)
+        self.assertIsInstance(zd, Undead)
+        self.assertEqual(zd.family, "undead")
         self.assertEqual(zd.temperament, "aggressive")  # forced always-aggressive
         self.assertIsInstance(zd.weapon, Pickaxe)
 

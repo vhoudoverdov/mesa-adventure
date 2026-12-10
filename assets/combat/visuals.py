@@ -1639,7 +1639,12 @@ class CombatVisualManager:
             if hasattr(m_vis, "_allow_speech_ui"):
                 m_vis._allow_speech_ui = bool(show_ui)
             m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
-            mat_s = float(getattr(m, "summon_materialize_scale", 1.0))
+            if getattr(m, "is_dissipating", False):
+                for ui_attr in ("hp_bg", "hp_fill", "label_text"):
+                    ui_ent = getattr(m_vis, ui_attr, None)
+                    if ui_ent is not None:
+                        _set_enabled(ui_ent, False)
+            mat_s = float(getattr(m, "summon_transition_scale", getattr(m, "summon_materialize_scale", 1.0)))
             if m.alive and mat_s < 0.999:
                 m_vis._was_materializing = True
                 m_vis.root.scale = (mat_s, mat_s, mat_s)
@@ -1649,7 +1654,10 @@ class CombatVisualManager:
                     if base_sh is None:
                         base_sh = (float(sh_ent.scale_x), float(sh_ent.scale_y), float(sh_ent.scale_z))
                         m_vis._base_shadow_scale = base_sh
-                    sh_ent.scale = (base_sh[0] * mat_s, base_sh[1], base_sh[2] * mat_s)
+                    if abs(float(getattr(sh_ent, "rotation_x", 0.0))) > 45.0:
+                        sh_ent.scale = (base_sh[0] * mat_s, base_sh[1] * mat_s, base_sh[2])
+                    else:
+                        sh_ent.scale = (base_sh[0] * mat_s, base_sh[1], base_sh[2] * mat_s)
             elif getattr(m_vis, "_was_materializing", False):
                 m_vis._was_materializing = False
                 m_vis.root.scale = (1.0, 1.0, 1.0)

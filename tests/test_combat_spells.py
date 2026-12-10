@@ -946,7 +946,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         """Verify summoning staff charge text (#134), tomb room/zone ally syncing (#150), and reverse-Tesseract summon materialization (#157)."""
         from assets.combat import CombatController
         from assets.magic import AdeptSummonWerebear, ApprenticeSummonSkeleton
-        from assets.monsters.base import SUMMON_MATERIALIZE_DURATION, sync_player_allies_to_zone
+        from assets.monsters.base import SUMMON_DISSIPATE_DURATION, SUMMON_MATERIALIZE_DURATION, sync_player_allies_to_zone
         from assets.monsters.mercenary import BarbarianMercenary
         from assets.weapons import weapon_from_inventory_item
         from core.inventory import InventoryItem
@@ -1040,6 +1040,34 @@ class TestCombatAndSpells(MesaWorldTestCase):
         )
         self.assertTrue({golem.id, bear.id, skel.id, merc.id}.isdisjoint({m.id for m in r1.monsters}))
         self.assertEqual({m.id for m in overworld_monsters}, {golem.id, bear.id, skel.id, merc.id})
+
+        # 4. Aging-out summon dissipates via Tesseract-style shrink (1.0 -> 0.05) instead of vanishing abruptly,
+        #    while combat death (hp == 0) removes without dissipation shrink
+        skel.summon_materialize_timer = 0.0
+        skel.summon_lifetime = 0.03
+        fade_evs = cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
+        self.assertTrue(any("faded back to the ether" in e.message for e in fade_evs))
+        self.assertTrue(skel.is_dissipating)
+        self.assertTrue(skel.alive)
+        self.assertFalse(skel.removed)
+        self.assertAlmostEqual(skel.summon_dissipate_timer, SUMMON_DISSIPATE_DURATION, places=4)
+        self.assertAlmostEqual(skel.summon_transition_scale, 1.0, places=3)
+        for _ in range(5):
+            cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
+        self.assertTrue(skel.alive)
+        self.assertFalse(skel.removed)
+        self.assertGreater(skel.summon_transition_scale, 0.40)
+        self.assertLess(skel.summon_transition_scale, 0.60)
+        for _ in range(5):
+            cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
+        self.assertFalse(skel.alive)
+        self.assertTrue(skel.removed)
+
+        bear.summon_materialize_timer = 0.0
+        bear.hp = 0
+        cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
+        self.assertFalse(bear.is_dissipating)
+        self.assertTrue(bear.removed)
 
 
 if __name__ == "__main__":

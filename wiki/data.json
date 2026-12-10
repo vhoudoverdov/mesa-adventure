@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-10T07:36:58Z",
+  "generated_at": "2026-12-10T17:59:44Z",
   "summary": {
     "total_monsters": 65,
     "total_biomes": 13,
@@ -8,8 +8,8 @@
     "total_spells": 35,
     "total_items": 160,
     "families": {
-      "undead": 9,
-      "humanoid": 16,
+      "undead": 10,
+      "humanoid": 15,
       "fiend": 9,
       "beast": 11,
       "aquatic": 1,
@@ -23775,7 +23775,7 @@
       "id": "zombie_dwarf",
       "name": "Zombie Dwarf",
       "class_name": "ZombieDwarf",
-      "family": "humanoid",
+      "family": "undead",
       "description": "Decayed, blue-skinned undead dwarven miner haunting the depths of the Echoing Caverns, relentlessly swinging a rusted Pickaxe.",
       "default_temperament": "aggressive",
       "temperament_locked": true,

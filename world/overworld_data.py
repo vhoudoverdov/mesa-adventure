@@ -753,7 +753,7 @@ class WorldData:
         ssx, ssz = STAR_SANCTUM_CENTER
         ssy = float(sample_terrain_height(ssx, ssz))
         self.colliders.append(CircleCollider(ssx, ssz, 2.45))
-        self.colliders.append(CircleCollider(ax + 23.5, az + 21.5, 0.52))  # Astrid personal space
+        self.colliders.append(CircleCollider(148.0, 131.0, 0.52))  # Astrid personal space
         self.shrine_lights.append((ssx, ssy + 5.2, ssz, (1.0, 0.86, 0.48)))
         self.landmarks.append(Landmark("star_sanctum", "The Star Sanctum", "alpine", ssx, ssz, 6.8, kind="building"))
 

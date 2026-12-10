@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from assets.magic import MagicProjectile
 
 SUMMON_MATERIALIZE_DURATION: float = 0.50
+SUMMON_DISSIPATE_DURATION: float = 0.50
 
 
 def _wrap_deg(a: float) -> float:
@@ -88,6 +89,8 @@ class Monster(ABC):
         self.is_mercenary: bool = False
         self.summon_lifetime: float | None = None
         self.summon_materialize_timer: float = 0.0
+        self.summon_dissipate_timer: float = 0.0
+        self.is_dissipating: bool = False
         self.last_hit_phased: bool = False
 
         # Restorative & blessing status effects (Heal cast bars, Bless 10m, Regen 2m)
@@ -171,8 +174,8 @@ class Monster(ABC):
 
     @property
     def is_spell_targetable(self) -> bool:
-        """Destructibles (e.g. Metal Loot Chests) are excluded from spell targeting."""
-        return self.family != "destructible"
+        """Destructibles (e.g. Metal Loot Chests) and dissipating summons are excluded from spell targeting."""
+        return self.family != "destructible" and not self.is_dissipating
 
     @property
     def is_blessed(self) -> bool:
@@ -290,6 +293,37 @@ class Monster(ABC):
             return 1.0
         progress = 1.0 - min(1.0, max(0.0, self.summon_materialize_timer / SUMMON_MATERIALIZE_DURATION))
         return max(0.05, 0.05 + 0.95 * progress)
+
+    def begin_summon_dissipate(self) -> None:
+        """Begin Tesseract-style shrink-out dissipation (`1.0 -> 0.05` scale) when a summon ages out."""
+        self.is_dissipating = True
+        self.summon_dissipate_timer = SUMMON_DISSIPATE_DURATION
+        self.summon_lifetime = 0.0
+        self.vx = 0.0
+        self.vz = 0.0
+        if hasattr(self, "channel_timer"):
+            self.channel_timer = 0.0
+
+    def tick_summon_dissipate(self, dt: float) -> bool:
+        """Advance the summon dissipation timer; returns `True` once shrink-out completes."""
+        if not self.is_dissipating:
+            return False
+        rem = self.summon_dissipate_timer - max(0.0, float(dt))
+        self.summon_dissipate_timer = 0.0 if rem <= 1e-6 else rem
+        return self.summon_dissipate_timer <= 0.0
+
+    @property
+    def summon_dissipate_scale(self) -> float:
+        """Uniform 3D scale during summon dissipation (`1.0 -> 0.05`, reverse of materialization)."""
+        if not self.is_dissipating:
+            return 1.0
+        progress = 1.0 - min(1.0, max(0.0, self.summon_dissipate_timer / SUMMON_DISSIPATE_DURATION))
+        return max(0.05, 1.0 - 0.95 * progress)
+
+    @property
+    def summon_transition_scale(self) -> float:
+        """Combined uniform 3D scale for summon materialization (`0.05 -> 1.0`) and dissipation (`1.0 -> 0.05`)."""
+        return min(self.summon_materialize_scale, self.summon_dissipate_scale)
 
     def has_living_combat_allies(
         self,
@@ -867,6 +901,10 @@ def sync_player_allies_to_zone(
     allies: list[Monster] = []
 
     def _collect(m: Monster | None) -> None:
+        if m is not None and getattr(m, "is_dissipating", False):
+            m.hp = 0
+            m.removed = True
+            return
         if (
             m is None
             or not m.alive

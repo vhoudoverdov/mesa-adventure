@@ -42,6 +42,7 @@ from assets.monsters.visuals import undead as _mod_undead
 from assets.monsters.visuals.undead import (
     SkeletonVisual,
     ZombieVisual,
+    ZombieDwarfVisual,
     MageVisual,
     UndeadClericVisual,
     MummyVisual,
@@ -68,7 +69,6 @@ from assets.monsters.visuals.beasts import (
 from assets.monsters.visuals import humanoids as _mod_humanoids
 from assets.monsters.visuals.humanoids import (
     DwarvenMinerVisual,
-    ZombieDwarfVisual,
     OgreVisual,
     OgreMageVisual,
     PirateVisual,

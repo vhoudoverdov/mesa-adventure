@@ -382,7 +382,7 @@ def make_alpine_residents(
         return float(sample_y(px, pz))
 
     hx, hz = 107.0, 101.0
-    ax_n, az_n = alpine_x + 23.5, alpine_z + 21.5
+    ax_n, az_n = 148.0, 131.0
     return [
         TownsfolkNPC(
             npc_id="hermit_halvar",
@@ -417,7 +417,7 @@ def make_alpine_residents(
             x=ax_n,
             y=_y(ax_n, az_n),
             z=az_n,
-            facing_deg=-135.0,
+            facing_deg=-45.0,
             robe_primary_rgb=(34, 40, 104),     # deep celestial indigo cloak
             robe_accent_rgb=(242, 198, 72),     # brass & starlight gold trim
             hair_rgb=(212, 178, 114),           # pale honey-gold hair

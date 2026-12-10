@@ -391,6 +391,10 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertIn("stargazer_astrid", npcs_by_id)
         halvar = npcs_by_id["hermit_halvar"]
         astrid = npcs_by_id["stargazer_astrid"]
+        self.assertAlmostEqual(astrid.x, 148.0, places=2)
+        self.assertEqual(round(astrid.y), 11)
+        self.assertAlmostEqual(astrid.z, 131.0, places=2)
+        self.assertAlmostEqual(astrid.facing_deg, -45.0, places=2)
         self.assertEqual(halvar.shop_id, "alpine_hermit")
         self.assertIn("healing_potion", {it.item_id for it in get_merchant_stock("alpine_hermit")})
         # Old Halvar's cabin fire is a decorative visual/light fire in world.campfires, NOT a healing explorer campfire
@@ -599,8 +603,11 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertIn("_add_giant_bioluminescent_toadstool", fn_names)
         # Coral Cove gray cube rocks (126, 132, 138) removed completely (#162)
         self.assertNotIn("(126, 132, 138)", src)
-        # Pinecrest Inn mullioned tavern windows & Star Sanctum grand refractor telescope present (#162)
+        # Pinecrest Inn mullioned tavern windows, Crownwatch leaded windows & Star Sanctum grand refractor telescope present
+        self.assertIn("_add_leaded_window", fn_names)
         self.assertIn("_tavern_window_z", src)
+        self.assertNotIn("(3.45, 4.35, 2.15)", src)
+        self.assertIn("variant=h_idx", src)
         self.assertIn("tele_piv", src)
 
 

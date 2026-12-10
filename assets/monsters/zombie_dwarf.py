@@ -1,11 +1,11 @@
-"""Zombie Dwarf monster definition (Humanoid, always-aggressive undead miner wielding a Pickaxe)."""
+"""Zombie Dwarf monster definition (Undead, always-aggressive undead miner wielding a Pickaxe)."""
 from __future__ import annotations
 
-from assets.monsters.base import Humanoid
+from assets.monsters.base import Undead
 from assets.weapons import Pickaxe, Weapon
 
 
-class ZombieDwarf(Humanoid):
+class ZombieDwarf(Undead):
     """Decayed, blue-skinned undead dwarven miner haunting the depths of the Echoing Caverns, relentlessly swinging a rusted Pickaxe."""
 
     native_biomes: tuple[str, ...] = ("echoing_caverns",)

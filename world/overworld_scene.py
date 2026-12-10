@@ -893,6 +893,73 @@ class WorldScene:
         self._box((0.44, 0.80, -0.92), (0.44, 0.42, 0.08), (255, 206, 86), parent=piv_u, emissive=True)
         self._box((1.09, 0.80, 0.0), (0.08, 0.44, 0.48), (255, 206, 86), parent=piv_u, emissive=True)
 
+    def _add_leaded_window(
+        self,
+        piv: Entity,
+        piv_u: Entity,
+        *,
+        axis: str,
+        u_pos: float,
+        wy_pos: float,
+        wall_plane: float,
+        dir_n: float,
+        w_w: float,
+        w_h: float,
+        shutters: bool = True,
+        casing_rgb: tuple[int, int, int] = (76, 48, 30),
+        trim_rgb: tuple[int, int, int] = (118, 76, 46),
+        shutter_rgb: tuple[int, int, int] = (96, 60, 36),
+        flowerbox_cols: tuple[tuple[int, int, int], ...] | None = None,
+    ) -> None:
+        """Build a cozy multi-pane leaded casement window on a `±Z` (`axis='z'`) or `±X` (`axis='x'`) wall."""
+        win_amber = (232, 150, 56)
+        win_bright = (255, 226, 132)
+        lead_mullion = (44, 34, 28)
+        iron_col = (46, 48, 54)
+
+        def _wbox(du: float, dy: float, dn: float, su: float, sy: float, sn: float, rgb: tuple[int, int, int], *, emissive: bool = False) -> None:
+            par = piv_u if emissive else piv
+            if axis == "z":
+                self._box((u_pos + du, wy_pos + dy, wall_plane + dir_n * dn), (su, sy, sn), rgb, parent=par, emissive=emissive)
+            else:
+                self._box((wall_plane + dir_n * dn, wy_pos + dy, u_pos + du), (sn, sy, su), rgb, parent=par, emissive=emissive)
+
+        # Molded oak casing + overhanging header hood + deep projecting sill (stepped planes prevent Z-fighting)
+        _wbox(0.0, 0.0, 0.045, w_w + 0.20, w_h + 0.18, 0.09, casing_rgb)
+        _wbox(0.0, w_h * 0.5 + 0.125, 0.095, w_w + 0.32, 0.11, 0.19, trim_rgb)
+        _wbox(0.0, -w_h * 0.5 - 0.125, 0.110, w_w + 0.34, 0.11, 0.22, trim_rgb)
+
+        # Warm hearth-amber backdrop + 4 bright candlelit inner panes stepped +0.018u proud
+        _wbox(0.0, 0.0, 0.098, w_w, w_h, 0.024, win_amber, emissive=True)
+        pw = w_w * 0.36
+        ph = w_h * 0.34
+        for pu in (-w_w * 0.24, w_w * 0.24):
+            for py_c in (-w_h * 0.23, w_h * 0.23):
+                _wbox(pu, py_c, 0.116, pw, ph, 0.020, win_bright, emissive=True)
+
+        # Staggered dark lead cross-mullions on distinct outward planes
+        mul_t = max(0.045, min(0.065, min(w_w, w_h) * 0.078))
+        _wbox(0.0, 0.0, 0.130, mul_t, w_h + 0.02, 0.022, lead_mullion)
+        _wbox(0.0, 0.0, 0.142, w_w + 0.02, mul_t, 0.022, lead_mullion)
+
+        if shutters:
+            sh_w = max(0.20, min(0.28, w_w * 0.28))
+            for s_side in (-1.0, 1.0):
+                sh_u = s_side * (w_w * 0.5 + 0.115 + sh_w * 0.5)
+                _wbox(sh_u, 0.0, 0.070, sh_w, w_h + 0.06, 0.056, shutter_rgb)
+                for hy_s in (-w_h * 0.28, w_h * 0.28):
+                    _wbox(sh_u - s_side * 0.03, hy_s, 0.106, sh_w * 0.74, 0.046, 0.024, iron_col)
+
+        if flowerbox_cols:
+            trough_y = -w_h * 0.5 - 0.235
+            trough_w = w_w + 0.24
+            _wbox(0.0, trough_y, 0.145, trough_w, 0.13, 0.19, casing_rgb)
+            _wbox(0.0, trough_y + 0.085, 0.145, trough_w - 0.06, 0.07, 0.14, (64, 128, 58))
+            n_bl = len(flowerbox_cols)
+            for b_idx, b_col in enumerate(flowerbox_cols):
+                bu = (b_idx - (n_bl - 1) * 0.5) * (trough_w / max(2.2, float(n_bl) + 0.4))
+                _wbox(bu, trough_y + 0.145, 0.148, 0.10, 0.08, 0.10, b_col)
+
     def _add_tavern_exterior(self, cx: float, cz: float) -> None:
         """Build a cozy two-story timber-framed Alpine inn ('The Pinecrest Inn') facing South (-Z)."""
         cy = float(sample_terrain_height(cx, cz))
@@ -910,6 +977,7 @@ class WorldScene:
         roof_trim = (112, 72, 48)
         iron_col = (46, 48, 54)
         win_glow = (255, 204, 92)
+        shutter_wood = (96, 60, 36)
 
         # 1. Stone foundation plinth & front porch deck (extends slightly underground for slope blending)
         self._box((0.0, -0.10, 0.0), (8.2, 0.90, 6.2), stone_dark, parent=piv)
@@ -918,20 +986,31 @@ class WorldScene:
         self._box((0.0, 0.24, -3.35), (4.6, 0.32, 1.55), timber_mid, parent=piv)
         self._box((0.0, 0.06, -4.22), (2.6, 0.22, 0.55), timber_warm, parent=piv)
 
-        # 2. Ground Floor (stone wainscoting + warm timber-framed walls, y = 0.42 .. 2.72)
-        self._box((0.0, 0.90, 0.0), (7.3, 0.96, 5.3), stone_mid, parent=piv)
-        self._box((0.0, 2.02, 0.0), (7.2, 1.40, 5.2), timber_warm, parent=piv)
-        # Ground-floor dark corner beams & mid-rail
-        for sx in (-3.62, 3.62):
-            for sz in (-2.62, 2.62):
-                self._box((sx, 1.58, sz), (0.28, 2.40, 0.28), timber_dark, parent=piv)
-        self._box((0.0, 2.70, 0.0), (7.9, 0.22, 5.9), timber_dark, parent=piv)
+        # 2. Ground Floor (consistent stone wainscoting + belt rail + warm timber-framed walls on all 4 sides)
+        self._box((0.0, 0.88, 0.0), (7.36, 0.92, 5.36), stone_mid, parent=piv)
+        self._box((0.0, 1.38, 0.0), (7.52, 0.12, 5.52), timber_dark, parent=piv)
+        self._box((0.0, 2.04, 0.0), (7.24, 1.24, 5.24), timber_warm, parent=piv)
+        # Ground-floor dark corner beams, bay studs & overhanging floor jetty rail
+        for sx in (-3.64, 3.64):
+            for sz in (-2.64, 2.64):
+                self._box((sx, 1.56, sz), (0.26, 2.24, 0.26), timber_dark, parent=piv)
+        for sx in (-1.22, 1.22):
+            self._box((sx, 2.04, -2.64), (0.18, 1.24, 0.14), timber_dark, parent=piv)
+            self._box((sx, 2.04, 2.64), (0.18, 1.24, 0.14), timber_dark, parent=piv)
+        for sx in (-3.64, 3.64):
+            self._box((sx, 2.04, 0.0), (0.14, 1.24, 0.18), timber_dark, parent=piv)
+        self._box((0.0, 2.70, 0.0), (7.96, 0.22, 5.96), timber_dark, parent=piv)
 
-        # Heavy arched oak Front Door (South face, z = -2.65)
+        # Heavy arched oak Front Door (South face, z = -2.62) + sturdy North back service door
         self._box((0.0, 1.44, -2.66), (1.42, 2.04, 0.18), timber_dark, parent=piv)
         self._box((0.0, 1.40, -2.72), (1.16, 1.88, 0.14), (96, 58, 34), parent=piv)
         self._box((0.0, 2.24, -2.72), (1.18, 0.14, 0.16), iron_col, parent=piv)
         self._box((0.36, 1.32, -2.81), (0.12, 0.16, 0.10), (218, 178, 72), parent=piv)
+
+        self._box((0.0, 1.38, 2.66), (1.24, 1.88, 0.16), timber_dark, parent=piv)
+        self._box((0.0, 1.35, 2.72), (1.02, 1.72, 0.12), (96, 58, 34), parent=piv)
+        self._box((0.0, 1.98, 2.73), (1.00, 0.10, 0.14), iron_col, parent=piv)
+        self._box((0.0, 0.28, 3.04), (1.56, 0.26, 0.64), stone_dark, parent=piv)
 
         # Covered Front Porch Roof + Support Posts + Hanging Lanterns
         for px in (-2.05, -1.05, 1.05, 2.05):
@@ -947,66 +1026,80 @@ class WorldScene:
         self._box((-4.22, 2.02, -2.40), (0.86, 0.62, 0.10), timber_mid, parent=piv)
         self._box((-4.22, 2.02, -2.40), (0.72, 0.46, 0.13), (218, 176, 84), parent=piv)
 
-        # 3. Overhanging Second Floor (classic Alpine half-timbered plaster, y = 2.80 .. 5.05)
-        self._box((0.0, 3.92, 0.0), (7.8, 2.25, 5.8), plaster_cream, parent=piv)
-        # Dark timber vertical & horizontal half-timber framing on all 4 sides
-        for sx in (-3.92, -1.95, 0.0, 1.95, 3.92):
-            self._box((sx, 3.92, -2.92), (0.20, 2.28, 0.14), timber_dark, parent=piv)
-            self._box((sx, 3.92, 2.92), (0.20, 2.28, 0.14), timber_dark, parent=piv)
-        for sz in (-2.92, -1.0, 1.0, 2.92):
-            self._box((-3.92, 3.92, sz), (0.14, 2.28, 0.20), timber_dark, parent=piv)
-            self._box((3.92, 3.92, sz), (0.14, 2.28, 0.20), timber_dark, parent=piv)
-        self._box((0.0, 5.04, 0.0), (8.05, 0.20, 6.05), timber_dark, parent=piv)
+        # 3. Overhanging Second Floor (classic Alpine half-timbered plaster, y = 2.81 .. 5.03)
+        self._box((0.0, 3.92, 0.0), (7.80, 2.22, 5.80), plaster_cream, parent=piv)
+        # Clean 3-bay front/back & 2-bay East/West half-timber vertical studs (zero collisions with windows!)
+        for sx in (-3.90, -1.30, 1.30, 3.90):
+            self._box((sx, 3.92, -2.92), (0.20, 2.24, 0.14), timber_dark, parent=piv)
+            self._box((sx, 3.92, 2.92), (0.20, 2.24, 0.14), timber_dark, parent=piv)
+        for sz in (-2.88, 0.0, 2.88):
+            self._box((-3.92, 3.92, sz), (0.14, 2.24, 0.20), timber_dark, parent=piv)
+            self._box((3.92, 3.92, sz), (0.14, 2.24, 0.20), timber_dark, parent=piv)
+        self._box((0.0, 5.04, 0.0), (8.06, 0.20, 6.06), timber_dark, parent=piv)
 
-        # Cozy leaded-pane Tavern Windows (warm amber hearth glow, candlelit panes, staggered mullions, lintels & shutters!)
-        win_amber = (232, 150, 56)
-        win_bright = (255, 226, 132)
-        shutter_wood = (96, 60, 36)
-        lead_mullion = (44, 34, 28)
-
+        # Cozy leaded-pane Tavern Windows across all 4 ground & 2nd-floor facades
         def _tavern_window_z(wx_p: float, wy_p: float, wz_wall: float, dir_z: float, w_w: float, w_h: float, shutters: bool = True) -> None:
-            # Molded oak casing + overhanging header hood + deep wooden sill
-            self._box((wx_p, wy_p, wz_wall + dir_z * 0.045), (w_w + 0.22, w_h + 0.20, 0.09), timber_dark, parent=piv)
-            self._box((wx_p, wy_p + w_h * 0.5 + 0.13, wz_wall + dir_z * 0.10), (w_w + 0.34, 0.11, 0.18), timber_mid, parent=piv)
-            self._box((wx_p, wy_p - w_h * 0.5 - 0.10, wz_wall + dir_z * 0.12), (w_w + 0.36, 0.12, 0.22), timber_mid, parent=piv)
-            # Recessed warm hearth-amber backdrop + glowing candlelit inner panes (stepped 0.014u proud)
-            self._box((wx_p, wy_p, wz_wall + dir_z * 0.098), (w_w, w_h, 0.03), win_amber, parent=piv_u, emissive=True)
-            pw = w_w * 0.36
-            ph = w_h * 0.34
-            for px_c in (-w_w * 0.24, w_w * 0.24):
-                for py_c in (-w_h * 0.23, w_h * 0.23):
-                    self._box((wx_p + px_c, wy_p + py_c, wz_wall + dir_z * 0.118), (pw, ph, 0.02), win_bright, parent=piv_u, emissive=True)
-            # Staggered leaded casement cross-mullions (vertical & horizontal bars on distinct Z planes)
-            self._box((wx_p, wy_p, wz_wall + dir_z * 0.132), (0.065, w_h + 0.02, 0.025), lead_mullion, parent=piv)
-            self._box((wx_p, wy_p, wz_wall + dir_z * 0.142), (w_w + 0.02, 0.065, 0.025), lead_mullion, parent=piv)
-            if shutters:
-                sh_w = 0.28
-                for s_side in (-1.0, 1.0):
-                    sh_x = wx_p + s_side * (w_w * 0.5 + 0.12 + sh_w * 0.5)
-                    self._box((sh_x, wy_p, wz_wall + dir_z * 0.075), (sh_w, w_h + 0.08, 0.06), shutter_wood, parent=piv)
-                    for hy_s in (-w_h * 0.28, w_h * 0.28):
-                        self._box((sh_x - s_side * 0.04, wy_p + hy_s, wz_wall + dir_z * 0.112), (sh_w * 0.72, 0.05, 0.025), iron_col, parent=piv)
+            self._add_leaded_window(
+                piv,
+                piv_u,
+                axis="z",
+                u_pos=wx_p,
+                wy_pos=wy_p,
+                wall_plane=wz_wall,
+                dir_n=dir_z,
+                w_w=w_w,
+                w_h=w_h,
+                shutters=shutters,
+                casing_rgb=timber_dark,
+                trim_rgb=timber_mid,
+                shutter_rgb=shutter_wood,
+            )
 
-        for wx in (-2.35, 2.35):
-            _tavern_window_z(wx, 1.72, -2.60, -1.0, 1.00, 0.80, shutters=True)
-        for wx in (-2.85, 0.0, 2.85):
-            _tavern_window_z(wx, 3.96, -2.90, -1.0, 0.94, 0.80, shutters=(wx != 0.0))
-            _tavern_window_z(wx, 3.96, 2.90, 1.0, 0.94, 0.80, shutters=(wx != 0.0))
+        for wx in (-2.42, 2.42):
+            _tavern_window_z(wx, 1.94, -2.62, -1.0, 0.94, 0.74, shutters=True)
+            _tavern_window_z(wx, 1.94, 2.62, 1.0, 0.94, 0.74, shutters=True)
+        for side_x in (-3.62, 3.62):
+            dir_x = -1.0 if side_x < 0 else 1.0
+            for wz in (-1.32, 1.32):
+                self._add_leaded_window(
+                    piv,
+                    piv_u,
+                    axis="x",
+                    u_pos=wz,
+                    wy_pos=1.94,
+                    wall_plane=side_x,
+                    dir_n=dir_x,
+                    w_w=0.88,
+                    w_h=0.72,
+                    shutters=True,
+                    casing_rgb=timber_dark,
+                    trim_rgb=timber_mid,
+                    shutter_rgb=shutter_wood,
+                )
+
+        for wx in (-2.60, 0.0, 2.60):
+            _tavern_window_z(wx, 3.94, -2.90, -1.0, 0.92, 0.80, shutters=True)
+            _tavern_window_z(wx, 3.94, 2.90, 1.0, 0.92, 0.80, shutters=True)
         for side_x in (-3.90, 3.90):
             dir_x = -1.0 if side_x < 0 else 1.0
-            for wz in (-1.50, 1.50):
-                w_w, w_h = 0.90, 0.76
-                self._box((side_x + dir_x * 0.045, 3.96, wz), (0.09, w_h + 0.20, w_w + 0.22), timber_dark, parent=piv)
-                self._box((side_x + dir_x * 0.10, 3.96 + w_h * 0.5 + 0.13, wz), (0.18, 0.11, w_w + 0.32), timber_mid, parent=piv)
-                self._box((side_x + dir_x * 0.12, 3.96 - w_h * 0.5 - 0.10, wz), (0.22, 0.12, w_w + 0.34), timber_mid, parent=piv)
-                self._box((side_x + dir_x * 0.098, 3.96, wz), (0.03, w_h, w_w), win_amber, parent=piv_u, emissive=True)
-                for pz_c in (-w_w * 0.24, w_w * 0.24):
-                    for py_c in (-w_h * 0.23, w_h * 0.23):
-                        self._box((side_x + dir_x * 0.118, 3.96 + py_c, wz + pz_c), (0.02, w_h * 0.34, w_w * 0.36), win_bright, parent=piv_u, emissive=True)
-                self._box((side_x + dir_x * 0.132, 3.96, wz), (0.025, w_h + 0.02, 0.065), lead_mullion, parent=piv)
-                self._box((side_x + dir_x * 0.142, 3.96, wz), (0.025, 0.065, w_w + 0.02), lead_mullion, parent=piv)
+            for wz in (-1.45, 1.45):
+                self._add_leaded_window(
+                    piv,
+                    piv_u,
+                    axis="x",
+                    u_pos=wz,
+                    wy_pos=3.94,
+                    wall_plane=side_x,
+                    dir_n=dir_x,
+                    w_w=0.90,
+                    w_h=0.78,
+                    shutters=True,
+                    casing_rgb=timber_dark,
+                    trim_rgb=timber_mid,
+                    shutter_rgb=shutter_wood,
+                )
 
-        # 4. Steeply Pitched Alpine Shingle Gable Roof (stepped tiers + ridge beam)
+        # 4. Steeply Pitched Alpine Shingle Gable Roof (stepped tiers + half-timbered gable peaks + ridge beam)
         roof_tiers = [
             (5.26, 8.7, 0.42, 6.6, roof_dark),
             (5.68, 8.6, 0.44, 5.6, roof_mid),
@@ -1017,15 +1110,32 @@ class WorldScene:
         ]
         for ry, rx, rh, rz, rcol in roof_tiers:
             self._box((0.0, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
-        # Gable end plaster triangles (West & East ends)
-        self._box((-3.95, 5.85, 0.0), (0.18, 1.45, 4.2), plaster_cream, parent=piv)
-        self._box((3.95, 5.85, 0.0), (0.18, 1.45, 4.2), plaster_cream, parent=piv)
+        # Stepped plaster gable ends (West & East) with timber framing & small attic casement windows
+        for gx, dir_gx in ((-3.88, -1.0), (3.88, 1.0)):
+            self._box((gx, 5.52, 0.0), (0.16, 0.82, 4.30), plaster_cream, parent=piv)
+            self._box((gx, 6.18, 0.0), (0.16, 0.56, 3.10), plaster_cream, parent=piv)
+            self._box((gx, 6.72, 0.0), (0.16, 0.56, 1.90), plaster_cream, parent=piv)
+            self._box((gx + dir_gx * 0.09, 6.44, 0.0), (0.06, 0.14, 2.65), timber_dark, parent=piv)
+            self._add_leaded_window(
+                piv,
+                piv_u,
+                axis="x",
+                u_pos=0.0,
+                wy_pos=5.78,
+                wall_plane=gx + dir_gx * 0.08,
+                dir_n=dir_gx,
+                w_w=0.52,
+                w_h=0.50,
+                shutters=False,
+                casing_rgb=timber_dark,
+                trim_rgb=timber_mid,
+            )
         self._box((0.0, 7.56, 0.0), (8.45, 0.22, 0.28), timber_dark, parent=piv)
 
-        # 5. Tall Cobblestone Chimney on East-North corner with warm glowing ember top
-        self._box((3.45, 4.35, 2.15), (1.15, 7.8, 1.15), stone_mid, parent=piv)
-        self._box((3.45, 8.28, 2.15), (1.35, 0.28, 1.35), stone_dark, parent=piv)
-        self._box((3.45, 8.44, 2.15), (0.68, 0.14, 0.68), (255, 146, 56), parent=piv_u, emissive=True)
+        # 5. Rooftop-only Cobblestone Chimney Stack emerging near the upper ridge (zero wall/window/eave protrusion!)
+        self._box((2.05, 7.42, 0.92), (0.94, 1.72, 0.94), stone_mid, parent=piv)
+        self._box((2.05, 8.32, 0.92), (1.14, 0.24, 1.14), stone_dark, parent=piv)
+        self._box((2.05, 8.46, 0.92), (0.60, 0.12, 0.60), (255, 146, 56), parent=piv_u, emissive=True)
 
         # 6. Cozy Exterior Details: Ale barrels & firewood stack beside porch
         for bx, bz in ((3.15, -3.15), (3.65, -2.85)):
@@ -1365,6 +1475,7 @@ class WorldScene:
                 or math.hypot(px - shx, pz - shz) < 3.5
                 or math.hypot(px - hcx, pz - hcz) < 5.5
                 or math.hypot(px - ssx, pz - ssz) < 7.0
+                or math.hypot(px - 148.0, pz - 131.0) < 2.8
             ):
                 continue
             sc = float(rng.uniform(0.60, 2.05))
@@ -3410,55 +3521,260 @@ class WorldScene:
         width: float = 5.4,
         depth: float = 4.6,
         pennant: str | None = None,
+        variant: int = 0,
     ) -> None:
-        """Build a cozy two-story half-timbered Tudor medieval townhouse with stone base, jetty, chimney & pennants."""
+        """Build a cozy two-story half-timbered Tudor medieval townhouse with varied 1st-floor craft/shopfront details & leaded windows."""
         y = float(sample_terrain_height(x, z))
         piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=rot_deg)
         piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, y, z), rotation_y=rot_deg)
 
-        stone_base = (96, 102, 106)
-        stone_dark = (72, 78, 84)
-        plaster = (212, 198, 168)
+        stone_base = (98, 104, 110)
+        stone_dark = (72, 78, 86)
+        stone_warm = (138, 130, 116)
+        brick_warm = (146, 92, 74)
+        plaster = (214, 200, 170)
+        plaster_warm = (224, 206, 172)
         timber = (66, 46, 30)
+        timber_mid = (112, 74, 46)
+        timber_warm = (138, 94, 56)
+        shutter_green = (58, 92, 66)
+        shutter_navy = (52, 72, 104)
+        shutter_oak = (96, 62, 38)
         pot_red = (176, 86, 58)
-        win_glow = (255, 220, 128)
+        iron_col = (46, 48, 54)
+        brass_col = (218, 178, 72)
+        win_glow = (255, 214, 108)
         flag_red = (206, 44, 44)
         flag_blue = (34, 96, 198)
 
-        # 1. Ground-floor stone foundation + wooden door + front stone stoop
-        self._box((0.0, 1.25, 0.0), (width, 2.55, depth), stone_base, parent=piv)
-        self._box((0.0, 0.30, depth * 0.5 + 0.42), (1.7, 0.42, 0.85), stone_dark, parent=piv)
-        self._box((0.0, 1.20, depth * 0.5 + 0.04), (1.15, 1.95, 0.14), timber, parent=piv)
+        v_idx = int(variant) % 6
+        is_library = (v_idx == 5)
+        shutter_col = (shutter_oak, shutter_green, shutter_oak, shutter_navy, shutter_green, shutter_navy)[v_idx]
+
+        # 1. Varied First-Floor Architecture (plinth + wainscoting/stone/brick/timber + corner quoins/posts + framed door)
+        # Stepped cut-stone foundation plinth (proud by +0.06u per side so zero coplanar wall faces)
+        self._box((0.0, 0.22, 0.0), (width + 0.14, 0.52, depth + 0.14), stone_dark, parent=piv)
+
+        if v_idx in (0, 4):
+            # Cut-stone lower wainscoting + warm plaster & half-timber upper 1st floor
+            self._box((0.0, 0.80, 0.0), (width + 0.04, 0.72, depth + 0.04), stone_base, parent=piv)
+            self._box((0.0, 1.18, 0.0), (width + 0.12, 0.10, depth + 0.12), timber, parent=piv)
+            self._box((0.0, 1.84, 0.0), (width, 1.24, depth), plaster_warm if v_idx == 0 else plaster, parent=piv)
+        elif v_idx == 1:
+            # Baker / Provisioner townhouse: stone wainscoting + warm russet Tudor brickwork upper 1st floor
+            self._box((0.0, 0.76, 0.0), (width + 0.04, 0.64, depth + 0.04), stone_base, parent=piv)
+            self._box((0.0, 1.12, 0.0), (width + 0.12, 0.10, depth + 0.12), stone_warm, parent=piv)
+            self._box((0.0, 1.82, 0.0), (width, 1.32, depth), brick_warm, parent=piv)
+        elif v_idx == 2:
+            # Apothecary / Guild house: stone wainscoting + warm cedar-board & timber-framed ground floor (Pinecrest cousin)
+            self._box((0.0, 0.78, 0.0), (width + 0.04, 0.68, depth + 0.04), stone_base, parent=piv)
+            self._box((0.0, 1.16, 0.0), (width + 0.12, 0.10, depth + 0.12), timber, parent=piv)
+            self._box((0.0, 1.83, 0.0), (width, 1.26, depth), timber_warm, parent=piv)
+        elif is_library:
+            # Crownwatch Library: stately dressed-limestone lower hall with warm ashlar belt course & dark oak pilasters
+            self._box((0.0, 1.44, 0.0), (width, 2.04, depth), stone_warm, parent=piv)
+            self._box((0.0, 0.96, 0.0), (width + 0.08, 0.10, depth + 0.08), stone_base, parent=piv)
+        else:
+            # Dressed highland stone masonry with warm limestone stringcourse
+            self._box((0.0, 1.44, 0.0), (width, 2.04, depth), stone_base, parent=piv)
+            self._box((0.0, 1.12, 0.0), (width + 0.08, 0.10, depth + 0.08), stone_warm, parent=piv)
+
+        # Heavy corner timber posts or dressed stone corner quoins on 1st floor
+        for sx_c in (-width * 0.5, width * 0.5):
+            for sz_c in (-depth * 0.5, depth * 0.5):
+                if v_idx in (1, 3):
+                    for q_i, qy in enumerate((0.68, 1.16, 1.64, 2.12)):
+                        qw = 0.30 if q_i % 2 == 0 else 0.22
+                        qd = 0.22 if q_i % 2 == 0 else 0.30
+                        self._box((sx_c, qy, sz_c), (qw, 0.34, qd), stone_dark if v_idx == 3 else stone_warm, parent=piv)
+                else:
+                    self._box((sx_c, 1.45, sz_c), (0.22, 2.06, 0.22), timber, parent=piv)
+
+        # Front stone stoop + framed oak plank door with iron strap hinges, brass handle & warm doorway lantern
+        door_w = 1.32 if is_library else 1.12
+        self._box((0.0, 0.24, depth * 0.5 + 0.38), (door_w + 0.56, 0.36, 0.78), stone_dark, parent=piv)
+        self._box((0.0, 1.24, depth * 0.5 + 0.045), (door_w + 0.22, 2.04, 0.11), timber, parent=piv)
+        self._box((0.0, 2.29, depth * 0.5 + 0.09), (door_w + 0.34, 0.12, 0.18), stone_warm if v_idx in (1, 3, 5) else timber_mid, parent=piv)
+        self._box((0.0, 1.22, depth * 0.5 + 0.085), (door_w, 1.90, 0.08), (94, 58, 34), parent=piv)
+        for hy_d in (0.78, 1.68):
+            self._box((-door_w * 0.24, hy_d, depth * 0.5 + 0.132), (door_w * 0.42, 0.06, 0.024), iron_col, parent=piv)
+        self._box((door_w * 0.32, 1.18, depth * 0.5 + 0.14), (0.10, 0.14, 0.06), brass_col, parent=piv)
+        # Wrought-iron bracket lantern beside doorway (skip duplicate on Library which has center crest lantern above)
+        if not is_library:
+            lan_x = (door_w * 0.5 + 0.26) * (-1.0 if v_idx % 2 == 1 else 1.0)
+            self._box((lan_x, 2.02, depth * 0.5 + 0.14), (0.06, 0.06, 0.26), iron_col, parent=piv)
+            self._box((lan_x, 1.84, depth * 0.5 + 0.24), (0.20, 0.24, 0.20), win_glow, parent=piv_u, emissive=True)
+
+        # First-floor leaded windows (varied sizes: smaller cottage windows up to Pinecrest-Inn-sized casements!)
+        # Left & right front bays flank the center doorway cleanly without touching corner posts or door surround
+        front_bay_x = width * 0.295
+        if is_library:
+            # Grand symmetry for Crownwatch Library reading rooms (large Inn-sized leaded windows)
+            for side_s in (-1.0, 1.0):
+                self._add_leaded_window(
+                    piv, piv_u, axis="z", u_pos=side_s * (width * 0.305), wy_pos=1.54,
+                    wall_plane=depth * 0.5, dir_n=1.0, w_w=0.96, w_h=0.82, shutters=True,
+                    casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
+                )
+        else:
+            # Asymmetric & varied 1st-floor window pairs across village townhouses (small 0.52..0.58 vs Inn-sized 0.88..0.96)
+            gf_specs: tuple[
+                tuple[tuple[float, float, bool, tuple[tuple[int, int, int], ...] | None], tuple[float, float, bool, tuple[tuple[int, int, int], ...] | None]],
+                ...,
+            ] = (
+                ((0.90, 0.76, True, ((236, 78, 86), (250, 206, 74), (236, 78, 86))), (0.54, 0.56, False, None)),
+                ((0.54, 0.58, False, None), (0.94, 0.78, False, None)),
+                ((0.92, 0.78, True, None), (0.56, 0.54, False, ((168, 108, 228), (244, 214, 88), (168, 108, 228)))),
+                ((0.52, 0.56, False, None), (0.86, 0.74, True, ((238, 118, 64), (248, 218, 96), (238, 118, 64)))),
+                ((0.88, 0.76, True, None), (0.52, 0.52, False, None)),
+            )
+            left_sp, right_sp = gf_specs[v_idx]
+            for side_s, (gw, gh, g_shut, g_flw) in ((-1.0, left_sp), (1.0, right_sp)):
+                # Narrower bay clearance check so shutters never overlap door frame or corner post
+                use_sh = g_shut and (front_bay_x - (gw * 0.5 + 0.36) > door_w * 0.5 + 0.14)
+                self._add_leaded_window(
+                    piv, piv_u, axis="z", u_pos=side_s * front_bay_x, wy_pos=1.60,
+                    wall_plane=depth * 0.5, dir_n=1.0, w_w=gw, w_h=gh, shutters=use_sh,
+                    casing_rgb=timber, trim_rgb=stone_warm if v_idx in (1, 3) else timber_mid,
+                    shutter_rgb=shutter_col, flowerbox_cols=g_flw,
+                )
+
+            # Distinct 1st-floor storefront / village life accents per townhouse variant
+            if v_idx == 1:
+                # Striped wooden baker's awning over the wide right shopfront window + oak barrel
+                aw_x = front_bay_x
+                self._box((aw_x - 0.32, 2.18, depth * 0.5 + 0.26), (0.62, 0.08, 0.48), flag_red, rot_x=18.0, parent=piv)
+                self._box((aw_x + 0.32, 2.18, depth * 0.5 + 0.26), (0.62, 0.08, 0.48), plaster, rot_x=18.0, parent=piv)
+                self._box((-width * 0.38, 0.44, depth * 0.5 + 0.34), (0.48, 0.62, 0.48), timber_mid, parent=piv)
+                self._box((-width * 0.38, 0.58, depth * 0.5 + 0.34), (0.52, 0.06, 0.52), iron_col, parent=piv)
+            elif v_idx == 2:
+                # Hanging painted wooden guild sign on wrought-iron bracket + stacked crates
+                self._box((width * 0.5 + 0.34, 2.24, depth * 0.34), (0.68, 0.06, 0.06), iron_col, parent=piv)
+                self._box((width * 0.5 + 0.46, 1.90, depth * 0.34), (0.56, 0.44, 0.08), timber_mid, parent=piv)
+                self._box((width * 0.5 + 0.46, 1.90, depth * 0.34), (0.44, 0.32, 0.11), brass_col, parent=piv)
+                self._box((width * 0.36, 0.38, depth * 0.5 + 0.32), (0.56, 0.44, 0.44), timber_mid, parent=piv)
+            elif v_idx == 0:
+                # Cozy wooden cottage bench under the small right window
+                self._box((front_bay_x, 0.42, depth * 0.5 + 0.30), (1.06, 0.08, 0.36), timber_mid, parent=piv)
+                for bx_l in (-0.38, 0.38):
+                    self._box((front_bay_x + bx_l, 0.24, depth * 0.5 + 0.30), (0.10, 0.32, 0.30), timber, parent=piv)
+            elif v_idx == 3:
+                # Neatly stacked split firewood rack beside the cottage stoop
+                self._box((-front_bay_x, 0.38, depth * 0.5 + 0.28), (0.88, 0.40, 0.38), timber, parent=piv)
+                self._box((-front_bay_x, 0.60, depth * 0.5 + 0.28), (0.96, 0.07, 0.44), timber_mid, parent=piv)
+            elif v_idx == 4:
+                # Twin terracotta herb/shrub planters flanking the stone stoop
+                for px_s in (-door_w * 0.5 - 0.34, door_w * 0.5 + 0.34):
+                    self._box((px_s, 0.28, depth * 0.5 + 0.34), (0.32, 0.32, 0.32), pot_red, parent=piv)
+                    self._box((px_s, 0.52, depth * 0.5 + 0.34), (0.36, 0.28, 0.36), (62, 124, 58), parent=piv)
+
+        # Side (±X) and Back (-Z) 1st-floor varied leaded windows so no wall is ever a bare gray block
+        side_gf_sizes = ((0.76, 0.68), (0.54, 0.56), (0.88, 0.74), (0.58, 0.60), (0.74, 0.66), (0.90, 0.78))
+        sw_a, sh_a = side_gf_sizes[v_idx]
+        sw_b, sh_b = side_gf_sizes[(v_idx + 1) % 6]
+        for side_x, dir_x, (sw_cur, sh_cur) in ((-width * 0.5, -1.0, (sw_a, sh_a)), (width * 0.5, 1.0, (sw_b, sh_b))):
+            self._add_leaded_window(
+                piv, piv_u, axis="x", u_pos=0.0, wy_pos=1.58,
+                wall_plane=side_x, dir_n=dir_x, w_w=sw_cur, w_h=sh_cur, shutters=(sw_cur >= 0.74),
+                casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
+            )
+        for bw_x, (bw_w, bw_h) in ((-width * 0.27, (sw_b, sh_b)), (width * 0.27, (sw_a, sh_a))):
+            self._add_leaded_window(
+                piv, piv_u, axis="z", u_pos=bw_x, wy_pos=1.58,
+                wall_plane=-depth * 0.5, dir_n=-1.0, w_w=bw_w, w_h=bw_h, shutters=(bw_w >= 0.80),
+                casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
+            )
 
         # 2. Overhanging 2nd-story half-timbered jetty (cream plaster + dark timber studs & floor beam)
         w2, d2 = width + 0.48, depth + 0.44
-        self._box((0.0, 2.58, 0.0), (w2 + 0.12, 0.24, d2 + 0.12), timber, parent=piv)
-        self._box((0.0, 3.85, 0.0), (w2, 2.38, d2), plaster, parent=piv)
-        # Corner timber posts & front/back vertical Tudor cross-beams
-        for sx in (-w2 * 0.48, -w2 * 0.18, w2 * 0.18, w2 * 0.48):
-            self._box((sx, 3.85, d2 * 0.5 + 0.03), (0.18, 2.40, 0.10), timber, parent=piv)
-            self._box((sx, 3.85, -d2 * 0.5 - 0.03), (0.18, 2.40, 0.10), timber, parent=piv)
-        self._box((0.0, 5.02, 0.0), (w2 + 0.12, 0.20, d2 + 0.12), timber, parent=piv)
-        # Warm glowing paned upstairs windows
-        for wx in (-w2 * 0.32, 0.0, w2 * 0.32):
-            self._box((wx, 3.88, d2 * 0.5 + 0.06), (0.72, 0.86, 0.08), timber, parent=piv)
-            self._box((wx, 3.88, d2 * 0.5 + 0.09), (0.54, 0.68, 0.06), win_glow, parent=piv_u, emissive=True)
+        self._box((0.0, 2.58, 0.0), (w2 + 0.14, 0.24, d2 + 0.14), timber, parent=piv)
+        self._box((0.0, 3.85, 0.0), (w2, 2.34, d2), plaster, parent=piv)
+        # Corner timber posts & 3-bay front/back + 2-bay side vertical Tudor studs (aligned cleanly outside window bays)
+        for sx in (-w2 * 0.49, -w2 * 0.168, w2 * 0.168, w2 * 0.49):
+            self._box((sx, 3.85, d2 * 0.5 + 0.04), (0.16, 2.36, 0.10), timber, parent=piv)
+            self._box((sx, 3.85, -d2 * 0.5 - 0.04), (0.16, 2.36, 0.10), timber, parent=piv)
+        for sz in (-d2 * 0.48, 0.0, d2 * 0.48):
+            self._box((-w2 * 0.5 - 0.04, 3.85, sz), (0.10, 2.36, 0.16), timber, parent=piv)
+            self._box((w2 * 0.5 + 0.04, 3.85, sz), (0.10, 2.36, 0.16), timber, parent=piv)
+        self._box((0.0, 5.02, 0.0), (w2 + 0.14, 0.20, d2 + 0.14), timber, parent=piv)
+
+        # Varied 2nd-floor multi-pane leaded windows across front, back, and sides!
+        # Bay centers sit at (-w2*0.33, 0.0, +w2*0.33), giving ~w2*0.30 clear width per bay.
+        up_front_patterns: tuple[tuple[tuple[float, float], tuple[float, float], tuple[float, float]], ...] = (
+            ((0.58, 0.62), (0.92, 0.80), (0.58, 0.62)),  # small flanking + large Pinecrest-Inn-sized center casement
+            ((0.86, 0.78), (0.54, 0.58), (0.86, 0.78)),  # wide outer casements + compact center casement
+            ((0.76, 0.74), (0.76, 0.74), (0.76, 0.74)),  # classic balanced trio of medium Tudor casements
+            ((0.90, 0.80), (0.56, 0.60), (0.72, 0.70)),  # organic medieval varied trio
+            ((0.56, 0.60), (0.88, 0.78), (0.74, 0.72)),  # varied small + Inn-sized + medium
+            ((0.94, 0.82), (0.82, 0.74), (0.94, 0.82)),  # Crownwatch Library grand upper scriptorium windows
+        )
+        bay_xs = (-w2 * 0.33, 0.0, w2 * 0.33)
+        pat_f = up_front_patterns[v_idx]
+        for b_i, (wx_u, (uw_w, uw_h)) in enumerate(zip(bay_xs, pat_f)):
+            # Center bay on narrower townhouses skips shutters so wide 0.92u casements stay crisp inside the 1.6u bay
+            can_shutter = (uw_w <= 0.78) and (b_i != 1 or is_library)
+            wy_front = 4.02 if (is_library and b_i == 1) else 3.88
+            uh_front = 0.68 if (is_library and b_i == 1) else uw_h
+            self._add_leaded_window(
+                piv, piv_u, axis="z", u_pos=wx_u, wy_pos=wy_front,
+                wall_plane=d2 * 0.5, dir_n=1.0, w_w=uw_w, w_h=uh_front, shutters=can_shutter,
+                casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
+                flowerbox_cols=((236, 78, 86), (250, 210, 84), (236, 78, 86)) if (v_idx in (0, 2) and b_i == 1) else None,
+            )
+            # Back (-Z) 2nd-floor leaded windows
+            bw_u, bh_u = pat_f[(b_i + 1) % 3]
+            self._add_leaded_window(
+                piv, piv_u, axis="z", u_pos=wx_u, wy_pos=3.88,
+                wall_plane=-d2 * 0.5, dir_n=-1.0, w_w=bw_u, w_h=bh_u, shutters=False,
+                casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
+            )
+
+        # Side (±X) 2nd-floor leaded windows centered in the two side bays (±d2 * 0.24)
+        side_up_pairs = (
+            ((0.84, 0.74), (0.54, 0.58)),
+            ((0.58, 0.62), (0.86, 0.76)),
+            ((0.76, 0.72), (0.76, 0.72)),
+            ((0.88, 0.76), (0.56, 0.58)),
+            ((0.54, 0.58), (0.84, 0.74)),
+            ((0.90, 0.78), (0.90, 0.78)),
+        )[v_idx]
+        for side_x, dir_x in ((-w2 * 0.5, -1.0), (w2 * 0.5, 1.0)):
+            for wz_u, (sw_u, sh_u) in zip((-d2 * 0.245, d2 * 0.245), side_up_pairs):
+                self._add_leaded_window(
+                    piv, piv_u, axis="x", u_pos=wz_u, wy_pos=3.88,
+                    wall_plane=side_x, dir_n=dir_x, w_w=sw_u, w_h=sh_u, shutters=False,
+                    casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
+                )
+
+        # Crownwatch Library gilded open-book crest & warm lantern mounted cleanly on the jetty beam above the entrance
+        if is_library:
+            cz_crest = d2 * 0.5 + 0.14
+            self._box((0.0, 2.86, cz_crest), (1.44, 0.54, 0.12), timber, parent=piv)
+            self._box((-0.24, 2.86, cz_crest + 0.075), (0.44, 0.36, 0.05), (242, 232, 198), parent=piv)
+            self._box((0.24, 2.86, cz_crest + 0.075), (0.44, 0.36, 0.05), (242, 232, 198), parent=piv)
+            self._box((0.0, 2.86, cz_crest + 0.095), (0.06, 0.38, 0.05), (212, 172, 62), parent=piv)
+            self._box((0.0, 2.34, cz_crest + 0.12), (0.30, 0.32, 0.22), (255, 214, 112), parent=piv_u, emissive=True)
 
         # 3. Steeply pitched shingled A-frame roof + dark timber ridge beam
         self._box((0.0, 5.88, -d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=38, parent=piv)
         self._box((0.0, 5.88, d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=-38, parent=piv)
         self._box((0.0, 6.72, 0.0), (w2 + 0.52, 0.26, 0.28), timber, parent=piv)
-        # Gable infill triangles (stepped plaster + timber under roof peaks)
-        for gx in (-w2 * 0.49, w2 * 0.49):
+        # Gable infill triangles (stepped plaster + small leaded attic casement under roof peaks)
+        for gx, dir_gx in ((-w2 * 0.49, -1.0), (w2 * 0.49, 1.0)):
             self._box((gx, 5.65, 0.0), (0.18, 1.15, d2 * 0.62), plaster, parent=piv)
             self._box((gx, 6.22, 0.0), (0.18, 0.72, d2 * 0.30), plaster, parent=piv)
+            self._add_leaded_window(
+                piv, piv_u, axis="x", u_pos=0.0, wy_pos=5.72,
+                wall_plane=gx + dir_gx * 0.09, dir_n=dir_gx, w_w=0.48, w_h=0.46, shutters=False,
+                casing_rgb=timber, trim_rgb=timber_mid,
+            )
 
-        # 4. Tall stone chimney with twin terracotta chimney pots
-        cx_ch = w2 * 0.32
-        self._box((cx_ch, 6.45, -d2 * 0.18), (0.86, 2.35, 0.86), stone_dark, parent=piv)
-        self._box((cx_ch, 7.66, -d2 * 0.18), (0.98, 0.18, 0.98), stone_base, parent=piv)
-        self._box((cx_ch - 0.18, 7.92, -d2 * 0.18), (0.20, 0.36, 0.20), pot_red, parent=piv)
-        self._box((cx_ch + 0.18, 7.92, -d2 * 0.18), (0.20, 0.36, 0.20), pot_red, parent=piv)
+        # 4. Tall stone chimney emerging above roof slope with twin terracotta chimney pots
+        cx_ch = w2 * 0.28
+        self._box((cx_ch, 6.68, -d2 * 0.16), (0.82, 1.88, 0.82), stone_dark, parent=piv)
+        self._box((cx_ch, 7.66, -d2 * 0.16), (0.96, 0.18, 0.96), stone_base, parent=piv)
+        self._box((cx_ch - 0.18, 7.92, -d2 * 0.16), (0.20, 0.36, 0.20), pot_red, parent=piv)
+        self._box((cx_ch + 0.18, 7.92, -d2 * 0.16), (0.20, 0.36, 0.20), pot_red, parent=piv)
 
         # 5. Optional red/blue medieval pennant flying on dark wooden pole
         if pennant in ("red", "blue", "both"):
@@ -3519,18 +3835,8 @@ class WorldScene:
             (8.4, 10.8, -88.0, roof_brown, 5.2, 4.4, "blue"),
             (0.0, 15.5, 180.0, (54, 88, 152), 6.8, 5.2, "both"),  # Crownwatch Library (North Hall)
         )
-        for hx, hz, hrot, rcol, hw, hd, pen in houses:
-            self._add_medieval_townhouse(cw_x + hx, cw_z + hz, hrot, rcol, width=hw, depth=hd, pennant=pen)
-
-        # Crownwatch Library exterior sign, open-book emblem & warm doorway lantern
-        lib_x, lib_z = cw_x, cw_z + 12.75
-        lib_y = float(sample_terrain_height(lib_x, lib_z))
-        # Gilded open-book crest mounted above the library entrance
-        self._box((lib_x, lib_y + 2.82, lib_z), (1.42, 0.56, 0.14), timber)
-        self._box((lib_x - 0.24, lib_y + 2.82, lib_z - 0.08), (0.44, 0.36, 0.06), (242, 232, 198))
-        self._box((lib_x + 0.24, lib_y + 2.82, lib_z - 0.08), (0.44, 0.36, 0.06), (242, 232, 198))
-        self._box((lib_x, lib_y + 2.82, lib_z - 0.09), (0.06, 0.38, 0.06), (212, 172, 62))
-        self._box((lib_x, lib_y + 2.30, lib_z - 0.18), (0.32, 0.34, 0.22), (255, 214, 112), emissive=True)
+        for h_idx, (hx, hz, hrot, rcol, hw, hd, pen) in enumerate(houses):
+            self._add_medieval_townhouse(cw_x + hx, cw_z + hz, hrot, rcol, width=hw, depth=hd, pennant=pen, variant=h_idx)
 
         # Crownwatch Temple: dedicated pale-limestone sanctuary with colonnade portico & spire facing East onto the Square
         self._add_crownwatch_temple_exterior(cw_x - 9.2, cw_z + 0.5)
