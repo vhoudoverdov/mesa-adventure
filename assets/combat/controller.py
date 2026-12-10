@@ -158,6 +158,12 @@ class CombatController:
             self.weapon = weapon
             self.has_weapon_equipped = True
 
+    def sheath_weapon(self) -> bool:
+        """Immediately sheath any drawn weapon (returns True if weapon was previously drawn)."""
+        was_drawn = bool(self.has_weapon_equipped and self.weapon_drawn)
+        self.weapon_drawn = False
+        return was_drawn
+
     def toggle_sheath(self) -> bool:
         """Sheath or unsheath the active weapon (returns new `weapon_drawn` state; False if unarmed)."""
         if not self.has_weapon_equipped:
@@ -1127,12 +1133,20 @@ class CombatController:
                 ally.removed = True
             return
 
-        # Temporary summon expiry
+        if getattr(ally, "is_dissipating", False):
+            if ally.tick_summon_dissipate(dt):
+                ally.hp = 0
+                ally.removed = True
+            return
+
+        # Temporary summon expiry (Tesseract-style shrink-out dissipation rather than instant pop)
         if getattr(ally, "is_summoned", False) and getattr(ally, "summon_lifetime", 0.0) > 0.0:
             ally.summon_lifetime -= dt
             if ally.summon_lifetime <= 0.0:
-                ally.hp = 0
-                ally.removed = True
+                ally.begin_summon_dissipate()
+                for bm in self.beams:
+                    if bm.owner_id == ally.id:
+                        bm.alive = False
                 events.append(
                     CombatEvent(
                         kind="alert",
@@ -1146,6 +1160,7 @@ class CombatController:
                 return
 
         # Core timers & knockback decay
+        ally.tick_summon_materialize(dt)
         ally.hit_flash_timer = max(0.0, ally.hit_flash_timer - dt)
         ally.tick_restorative_effects(dt)
         if getattr(ally, "is_stopped", False):
@@ -1472,6 +1487,7 @@ class CombatController:
         biome_id: str | None = None,
         player_effects=None,
         resting_near_campfire: bool = False,
+        allow_passive_regen: bool | None = None,
     ) -> list[CombatEvent]:
         """Tick weapon timers, monster AI, ranged MagicProjectiles, incoming damage, and passive regen."""
         if self.is_ko:
@@ -1486,6 +1502,13 @@ class CombatController:
         if self.hurt_grace_timer > 0.0:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
         if self.room_entry_grace_timer > 0.0:
+            for m in monsters:
+                if not m.removed and getattr(m, "summon_materialize_timer", 0.0) > 0.0:
+                    m.tick_summon_materialize(dt)
+                if not m.removed and getattr(m, "is_dissipating", False):
+                    if m.tick_summon_dissipate(dt):
+                        m.hp = 0
+                        m.removed = True
             self.room_entry_grace_timer = max(0.0, self.room_entry_grace_timer - dt)
             return events
 
@@ -1496,7 +1519,7 @@ class CombatController:
         newly_spawned_monsters: list[Monster] = []
         living_allies = [
             am for am in monsters
-            if getattr(am, "is_player_ally", False) and am.alive and not am.removed
+            if getattr(am, "is_player_ally", False) and am.alive and not am.removed and not getattr(am, "is_dissipating", False)
         ]
         hostile_monsters = [
             hm for hm in monsters
@@ -1505,6 +1528,8 @@ class CombatController:
         for m in list(monsters):
             if m.removed:
                 continue
+            if getattr(m, "summon_materialize_timer", 0.0) > 0.0 and not getattr(m, "is_player_ally", False):
+                m.tick_summon_materialize(dt)
             if getattr(m, "is_player_ally", False):
                 self._update_player_ally(
                     m,
@@ -2361,29 +2386,49 @@ class CombatController:
                 )
             )
 
-        if not any_engaged and self.hp < self.max_hp:
+        passive_regen_ok = (
+            (not getattr(world, "is_dungeon_world", False))
+            if allow_passive_regen is None
+            else bool(allow_passive_regen)
+        )
+        if passive_regen_ok and not any_engaged and self.hp < self.max_hp:
             regen_interval = self.CAMPFIRE_REGEN_INTERVAL_S if resting_near_campfire else self.DEFAULT_REGEN_INTERVAL_S
             regen_interval = max(0.8, regen_interval / max(0.5, self.player_stats.regen_speed_multiplier))
             self.out_of_combat_timer += dt
             if self.out_of_combat_timer >= regen_interval:
                 self.out_of_combat_timer = 0.0
                 self.hp = min(self.max_hp, self.hp + 1)
+        elif not passive_regen_ok:
+            self.out_of_combat_timer = 0.0
 
-        # Mercenary bonfire regeneration: matches the player's campfire healing rate while in range & out of combat
+        # Mercenary overworld & explorer-campfire regeneration: matches the player's healing rate
+        # on the overworld (and faster near explorer campfires), never passively inside tombs!
         has_campfire_check = hasattr(world, "is_near_campfire")
         for am in living_allies:
             if not getattr(am, "is_mercenary", False) or not am.alive or am.removed:
                 continue
-            merc_near_campfire = bool(has_campfire_check and world.is_near_campfire(am.x, am.z, radius=4.0))
-            if not any_engaged and not am.engaged and merc_near_campfire and am.hp < am.max_hp:
+            merc_near_campfire = bool(
+                passive_regen_ok and has_campfire_check and world.is_near_campfire(am.x, am.z, radius=4.0)
+            )
+            if passive_regen_ok and not any_engaged and not am.engaged and am.hp < am.max_hp:
                 merc_stats = getattr(am, "_gear_stats", None)
                 merc_regen_mult = float(getattr(merc_stats, "regen_speed_multiplier", 1.0)) if merc_stats is not None else 1.0
-                merc_interval = max(0.8, self.CAMPFIRE_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
-                am.campfire_regen_timer = float(getattr(am, "campfire_regen_timer", 0.0)) + dt
-                if am.campfire_regen_timer >= merc_interval:
+                if merc_near_campfire:
+                    am.out_of_combat_regen_timer = 0.0
+                    merc_interval = max(0.8, self.CAMPFIRE_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
+                    am.campfire_regen_timer = float(getattr(am, "campfire_regen_timer", 0.0)) + dt
+                    if am.campfire_regen_timer >= merc_interval:
+                        am.campfire_regen_timer = 0.0
+                        am.hp = min(am.max_hp, am.hp + 1)
+                else:
                     am.campfire_regen_timer = 0.0
-                    am.hp = min(am.max_hp, am.hp + 1)
+                    merc_interval = max(0.8, self.DEFAULT_REGEN_INTERVAL_S / max(0.5, merc_regen_mult))
+                    am.out_of_combat_regen_timer = float(getattr(am, "out_of_combat_regen_timer", 0.0)) + dt
+                    if am.out_of_combat_regen_timer >= merc_interval:
+                        am.out_of_combat_regen_timer = 0.0
+                        am.hp = min(am.max_hp, am.hp + 1)
             else:
                 am.campfire_regen_timer = 0.0
+                am.out_of_combat_regen_timer = 0.0
 
         return events

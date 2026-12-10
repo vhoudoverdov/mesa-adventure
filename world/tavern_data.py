@@ -685,7 +685,7 @@ class TavernWorldData:
                 skin_rgb=(242, 206, 174),
                 dialogue_lines=INNKEEPER_LINES,
                 grammar_key="tavern_innkeeper",
-                next_chatter_at=2.5,
+                next_chatter_at=9.0,
             )
         )
 
@@ -725,7 +725,7 @@ class TavernWorldData:
                     grammar_key=spec.get("grammar_key", "tavern_scout"),
                     waypoints=wps,
                     pause_timer=self.rng.uniform(2.0, 5.5),
-                    next_chatter_at=self.rng.uniform(3.5, 9.0),
+                    next_chatter_at=self.rng.uniform(12.0, 26.0),
                 )
             )
 
@@ -778,7 +778,7 @@ class TavernWorldData:
                     hair_rgb=spec.get("hair_rgb", (78, 54, 38)),
                     grammar_key="tavern_guest",
                     room_number=rm.room_number,
-                    next_chatter_at=self.rng.uniform(6.0, 14.0),
+                    next_chatter_at=self.rng.uniform(18.0, 38.0),
                 )
             )
         self.occupancy_version += 1
@@ -1085,7 +1085,7 @@ class TavernWorldData:
                         gender=prof.gender,
                         hair_rgb=prof.hair_rgb,
                         grammar_key="tavern_visitor",
-                        next_chatter_at=4.5,
+                        next_chatter_at=14.0,
                     )
                 )
         self.occupancy_version += 1
@@ -1244,7 +1244,7 @@ class TavernWorldData:
             line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
         npc.chat_text = line
         npc.chat_until = sim_time + 5.8
-        npc.next_chatter_at = sim_time + self.rng.uniform(11.0, 18.0)
+        npc.next_chatter_at = sim_time + self.rng.uniform(24.0, 40.0)
         return line
 
     def wave_at_npcs(self, px: float, py: float, pz: float, sim_time: float) -> tuple[str, list[tuple[TavernNPC, str]]]:
@@ -1336,7 +1336,7 @@ class TavernWorldData:
 
             # Periodic cozy ambient chatter from NPCs on the same floor
             if sim_time >= npc.next_chatter_at:
-                npc.next_chatter_at = sim_time + self.rng.uniform(12.0, 22.0)
+                npc.next_chatter_at = sim_time + self.rng.uniform(32.0, 56.0)
                 if npc.floor == player_floor and math.hypot(px - npc.x, pz - npc.z) <= 13.0:
                     # Upstairs guests only chime in ambiently if their door is open
                     if npc.room_number is not None:

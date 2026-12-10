@@ -350,24 +350,31 @@ class TestWorldAndBiomes(MesaWorldTestCase):
     def test_campfire_accelerated_health_regeneration(self):
         from assets.combat import CombatController
 
-        # 1. WorldData.is_near_campfire detects proximity to any lit overworld campfire
+        # 1. Decorative overworld fires do NOT trigger explorer campfire rest/regen; only explorer-placed campfires do!
         self.assertGreater(len(self.world.campfires), 0)
-        fx, _fy, fz = self.world.campfires[0]
-        self.assertTrue(self.world.is_near_campfire(fx + 1.5, fz, radius=4.0))
-        self.assertFalse(self.world.is_near_campfire(fx + 12.0, fz + 12.0, radius=4.0))
+        fx, fy, fz = self.world.campfires[0]
+        self.assertFalse(self.world.is_near_campfire(fx + 1.5, fz, radius=4.0))
+        ex_x, ex_z = 24.0, 24.0
+        self.world.register_explorer_campfire(ex_x, fy, ex_z)
+        try:
+            self.assertTrue(self.world.is_near_campfire(ex_x + 1.5, ex_z, radius=4.0))
+            self.assertFalse(self.world.is_near_campfire(ex_x + 12.0, ex_z + 12.0, radius=4.0))
 
-        # 2. Resting near a campfire regenerates HP faster than default out-of-combat regen
-        c_default = CombatController(max_hp=20)
-        c_camp = CombatController(max_hp=20)
-        c_default.hp = 10
-        c_camp.hp = 10
-        # Tick 3.3s (66 frames @ 0.05s): default (3.5s/HP) hasn't ticked yet; campfire (1.6s/HP) has healed +2 HP!
-        for _ in range(66):
-            c_default.update(0.05, 0.0, 0.0, 0.0, [], self.world, resting_near_campfire=False)
-            c_camp.update(0.05, fx + 1.5, 0.0, fz, [], self.world, resting_near_campfire=True)
-        self.assertEqual(c_default.hp, 10)
-        self.assertEqual(c_camp.hp, 12)
-        self.assertGreater(c_camp.hp, c_default.hp)
+            # 2. Resting near an explorer campfire regenerates HP faster than default out-of-combat regen
+            c_default = CombatController(max_hp=20)
+            c_camp = CombatController(max_hp=20)
+            c_default.hp = 10
+            c_camp.hp = 10
+            # Tick 3.3s (66 frames @ 0.05s): default (3.5s/HP) hasn't ticked yet; campfire (1.6s/HP) has healed +2 HP!
+            for _ in range(66):
+                c_default.update(0.05, 0.0, 0.0, 0.0, [], self.world, resting_near_campfire=False)
+                c_camp.update(0.05, ex_x + 1.5, 0.0, ex_z, [], self.world, resting_near_campfire=True)
+            self.assertEqual(c_default.hp, 10)
+            self.assertEqual(c_camp.hp, 12)
+            self.assertGreater(c_camp.hp, c_default.hp)
+        finally:
+            self.world.unregister_explorer_campfire(ex_x, ex_z)
+            self.assertFalse(self.world.is_near_campfire(ex_x + 1.5, ex_z, radius=4.0))
 
     def test_alpine_peaks_hermit_star_sanctum_yeti_and_snow_wolves(self):
         import json
@@ -384,9 +391,15 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertIn("stargazer_astrid", npcs_by_id)
         halvar = npcs_by_id["hermit_halvar"]
         astrid = npcs_by_id["stargazer_astrid"]
+        self.assertAlmostEqual(astrid.x, 148.0, places=2)
+        self.assertEqual(round(astrid.y), 11)
+        self.assertAlmostEqual(astrid.z, 131.0, places=2)
+        self.assertAlmostEqual(astrid.facing_deg, -45.0, places=2)
         self.assertEqual(halvar.shop_id, "alpine_hermit")
         self.assertIn("healing_potion", {it.item_id for it in get_merchant_stock("alpine_hermit")})
-        self.assertTrue(self.world.is_near_campfire(halvar.x, halvar.z, radius=5.0))
+        # Old Halvar's cabin fire is a decorative visual/light fire in world.campfires, NOT a healing explorer campfire
+        self.assertTrue(any(math.hypot(halvar.x - fx, halvar.z - fz) <= 5.0 for fx, _fy, fz in self.world.campfires))
+        self.assertFalse(self.world.is_near_campfire(halvar.x, halvar.z, radius=5.0))
 
         lm_ids = {lm.id for lm in self.world.landmarks}
         self.assertIn("alpine_hermit_cabin", lm_ids)
@@ -577,6 +590,25 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         combat_monsters = [m for rm in fane.rooms for m in rm.monsters if m.species_id != "loot_chest"]
         self.assertGreater(len(combat_monsters), 0)
         self.assertEqual({m.species_id for m in combat_monsters}, {"machine_elf"})
+
+    def test_refined_overworld_props_and_coral_cove_pirate_flotsam(self) -> None:
+        import ast
+        from pathlib import Path
+
+        src = (Path(__file__).resolve().parent.parent / "world" / "overworld_scene.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        fn_names = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+        self.assertIn("_add_heraldic_ship_banner", fn_names)
+        self.assertIn("_add_floating_pirate_flotsam", fn_names)
+        self.assertIn("_add_giant_bioluminescent_toadstool", fn_names)
+        # Coral Cove gray cube rocks (126, 132, 138) removed completely (#162)
+        self.assertNotIn("(126, 132, 138)", src)
+        # Pinecrest Inn mullioned tavern windows, Crownwatch leaded windows & Star Sanctum grand refractor telescope present
+        self.assertIn("_add_leaded_window", fn_names)
+        self.assertIn("_tavern_window_z", src)
+        self.assertNotIn("(3.45, 4.35, 2.15)", src)
+        self.assertIn("variant=h_idx", src)
+        self.assertIn("tele_piv", src)
 
 
 if __name__ == "__main__":

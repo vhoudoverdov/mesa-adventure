@@ -318,8 +318,8 @@ class InkBlotVisual:
 
 
 class QuicksilverVisual:
-    """Gleaming liquid-chrome/mercury Ooze extending the squat gelatinous silhouette with specular
-    metallic highlights, orbiting mercury beads, glowing cyan melted eyes, and 50% split scaling.
+    """Gleaming liquid-chrome/mercury Ooze with a pure faceless liquid-metal dome,
+    specular metallic highlights, and 50% split scaling.
     """
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
@@ -347,50 +347,28 @@ class QuicksilverVisual:
                 self._parts.append((ent, rgb))
             return ent
 
-        chrome_base = (124, 136, 152)
+        chrome_deep = (96, 108, 124)
+        chrome_base = (128, 140, 158)
         chrome_mid = (188, 200, 214)
-        chrome_bright = (224, 234, 246)
+        chrome_bright = (226, 236, 248)
         chrome_spec = (248, 252, 255)
-        eye_cyan = (68, 236, 255)
-        eye_drip = (168, 248, 255)
-        mouth_steel = (52, 62, 76)
 
-        # Wide gleaming liquid-mercury puddle base
-        part((0.0, 0.035, 0.0), (1.16, 0.07, 1.12), chrome_base)
-        part((0.0, 0.085, 0.0), (1.06, 0.055, 1.02), chrome_mid)
+        # Wide gleaming liquid-mercury puddle base with beveled perimeter sheen
+        part((0.0, 0.032, 0.0), (1.18, 0.064, 1.14), chrome_deep)
+        part((0.0, 0.048, 0.0), (1.06, 0.056, 1.02), chrome_base, rot=(0, 45, 0))
+        part((0.0, 0.095, 0.0), (1.04, 0.06, 1.00), chrome_mid)
 
-        # Squat layered chrome dome tapering upward with specular sheen bands
-        part((0.0, 0.21, 0.0), (1.02, 0.22, 0.98), chrome_mid)
-        part((0.0, 0.41, 0.0), (0.94, 0.20, 0.90), chrome_bright)
-        part((0.0, 0.58, 0.0), (0.84, 0.14, 0.80), chrome_mid)
-        part((0.0, 0.68, 0.0), (0.74, 0.08, 0.70), chrome_spec, emissive=True)
-        # Bright specular mirror streaks across the dome
-        part((-0.26, 0.48, 0.36), (0.20, 0.18, 0.14), chrome_spec, rot=(0, 12, 0), emissive=True)
-        part((0.28, 0.34, -0.30), (0.18, 0.14, 0.14), chrome_spec, rot=(0, -16, 0), emissive=True)
-
-        # 4 orbiting liquid mercury droplets around the puddle rim
-        self._droplets: list[Entity] = []
-        for idx in range(4):
-            ang = idx * (math.tau / 4.0) + 0.4
-            dr = part(
-                (math.cos(ang) * 0.66, 0.14 + (idx % 2) * 0.10, math.sin(ang) * 0.66),
-                (0.14, 0.12, 0.14),
-                chrome_bright,
-                model="sphere",
-            )
-            self._droplets.append(dr)
-
-        # Glowing electric-cyan melted eyes
-        part((-0.18, 0.46, 0.48), (0.15, 0.13, 0.07), eye_cyan, rot=(0, 0, -8), emissive=True)
-        part((-0.21, 0.37, 0.49), (0.055, 0.055, 0.05), eye_drip, emissive=True)
-        part((0.18, 0.47, 0.48), (0.15, 0.13, 0.07), eye_cyan, rot=(0, 0, 10), emissive=True)
-        part((0.21, 0.38, 0.49), (0.055, 0.05, 0.05), eye_drip, emissive=True)
-
-        # Continuous zig-zag mouth line in dark polished steel
-        self.scoop_lip = Entity(parent=self.body_pivot, position=(0.0, 0.22, 0.50))
-        for zi, zx in enumerate((-0.22, -0.132, -0.044, 0.044, 0.132, 0.22)):
-            z_rot = 38 if zi % 2 == 0 else -38
-            part((zx, 0.0, 0.02), (0.115, 0.032, 0.04), mouth_steel, par=self.scoop_lip, rot=(0, 0, z_rot))
+        # Faceless layered liquid-chrome dome tapering upward with beveled metallic contours
+        part((0.0, 0.22, 0.0), (1.00, 0.22, 0.96), chrome_mid)
+        part((0.0, 0.24, 0.0), (0.90, 0.20, 0.86), chrome_base, rot=(0, 45, 0))
+        part((0.0, 0.41, 0.0), (0.92, 0.20, 0.88), chrome_bright)
+        part((0.0, 0.43, 0.0), (0.82, 0.18, 0.78), chrome_mid, rot=(0, 45, 0))
+        part((0.0, 0.57, 0.0), (0.80, 0.14, 0.76), chrome_mid)
+        part((0.0, 0.67, 0.0), (0.66, 0.08, 0.62), chrome_bright)
+        part((0.0, 0.73, 0.0), (0.46, 0.05, 0.44), chrome_spec, emissive=True)
+        # Sleek mirror-like specular surface streaks across the mercury dome (no face or orbiting spheres)
+        part((-0.25, 0.49, 0.34), (0.20, 0.16, 0.10), chrome_spec, rot=(-14, 18, 0), emissive=True)
+        part((0.26, 0.35, -0.29), (0.18, 0.13, 0.10), chrome_spec, rot=(12, -20, 0), emissive=True)
 
         self.shadow = Entity(
             parent=world_root,
@@ -442,18 +420,10 @@ class QuicksilverVisual:
         self.body_pivot.scale = (b_sc * (1.0 + 0.15 * wobble), b_sc * (1.0 - 0.13 * wobble), b_sc * (1.0 + 0.13 * wobble_z))
         self.body_pivot.rotation_z = math.sin(time_s * 4.5 + self._phase) * 5.0
 
-        for idx, dr in enumerate(self._droplets):
-            ang = idx * (math.tau / 4.0) + time_s * 1.45 + self._phase
-            dr.position = (math.cos(ang) * 0.66, 0.14 + 0.08 * math.sin(time_s * 4.0 + idx * 1.4), math.sin(ang) * 0.66)
-
         if m.attack_swing_timer > 0.0:
             p = math.sin(min(1.0, max(0.0, 1.0 - m.attack_swing_timer / 0.30)) * math.pi)
-            self.scoop_lip.rotation_x = -46.0 * p
-            self.scoop_lip.y = 0.22 + 0.14 * p
             self.body_pivot.rotation_x = -14.0 * p
         else:
-            self.scoop_lip.rotation_x = 0.0
-            self.scoop_lip.y = 0.22
             self.body_pivot.rotation_x = 0.0
 
         flashing = m.hit_flash_timer > 0.0

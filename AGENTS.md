@@ -40,6 +40,7 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
   - Scarves/collars/beards vs. head & torso/armor front faces.
   - Overlapping cross bars (stagger Z thickness by `>= 0.006u`).
   - Striped roofs, carpets, pennants, and humanoid shoulders (space arm pivots cleanly outside torso half-width).
+  - When adding or modifying 3D models, consult `../.agents/skills/add-game-content/SKILL.md` and run `unittest -q -f -b -k coplanar_z_fighting tests/test_monsters_companions.py` after `python -m wiki.export`.
 
 ## 3. Subsystem File Map
 | Subsystem | Primary Files | Deep Docs (`../mesa-adventure-docs/`) |

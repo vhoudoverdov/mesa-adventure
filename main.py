@@ -58,7 +58,7 @@ from world.tavern_data import TAVERN_ENTRY_SPAWN, TavernWorldData
 from world.tavern_scene import TavernScene
 from world.library_data import LIBRARY_ENTRY_SPAWN, LibraryWorldData
 from world.library_scene import LibraryScene
-from world.temple_data import TEMPLE_ENTRY_SPAWN, TempleWorldData
+from world.temple_data import TEMPLE_ENTRY_SPAWN, TEMPLE_RESPAWN_SPAWN, TempleWorldData
 from world.temple_scene import TempleScene
 from world.bell_shrine_data import (
     BELL_SHRINE_ENTRY_SPAWN,
@@ -393,6 +393,7 @@ class MesaUrsinaApp:
         from ui.mercenary_ui import MercenaryHireUI, MercenaryInventoryUI
 
         self.active_mercenary: Mercenary | None = None
+        self._indoor_companions: list = []
         if isinstance(self.profile.mercenary_data, dict):
             self.active_mercenary = Mercenary.from_save_dict(
                 self.profile.mercenary_data,
@@ -512,19 +513,24 @@ class MesaUrsinaApp:
         if self.current_zone == "tomb":
             return self.tomb_scene.active_spec.monsters
         if self.is_indoor_safe_zone:
-            if self.active_mercenary is not None and self.active_mercenary.alive and not self.active_mercenary.removed:
-                return [self.active_mercenary]
-            return ()
+            self._indoor_companions[:] = [
+                m for m in self._indoor_companions if m is not None and m.alive and not m.removed
+            ]
+            if (
+                self.active_mercenary is not None
+                and self.active_mercenary.alive
+                and not self.active_mercenary.removed
+                and self.active_mercenary not in self._indoor_companions
+            ):
+                self._indoor_companions.insert(0, self.active_mercenary)
+            return self._indoor_companions
         return self.world_data.monsters
 
     def _sync_mercenary_to_active_zone(self) -> None:
-        """Keep the active hired mercenary zoned alongside the player across every transition."""
-        merc = self.active_mercenary
-        if merc is None or not merc.alive or merc.removed:
-            return
-        # Remove from overworld & any tomb room lists first to avoid duplicates
-        if merc in self.world_data.monsters:
-            self.world_data.monsters.remove(merc)
+        """Keep the active hired mercenary and all living summoned allies zoned alongside the player."""
+        from assets.monsters.base import sync_player_allies_to_zone
+
+        source_lists = [self.world_data.monsters, self._indoor_companions]
         for dng in (
             self.sun_tomb_dungeon,
             self.caverns_dungeon,
@@ -536,39 +542,24 @@ class MesaUrsinaApp:
             self.fane_dungeon,
         ):
             for rm in getattr(dng, "rooms", ()):
-                if merc in rm.monsters:
-                    rm.monsters.remove(merc)
-
-        # Reposition slightly forward-and-left of the player's facing direction so both the
-        # companion and any doorway speech bubble appear inside the camera view on arrival!
-        w = self.active_world
-        yaw_rad = math.radians(self.player.facing_deg)
-        fx, fz = math.sin(yaw_rad), math.cos(yaw_rad)
-        rx, rz = math.cos(yaw_rad), -math.sin(yaw_rad)
-        mx, mz = w.resolve_collisions(
-            self.player.x + fx * 1.15 - rx * 1.10,
-            self.player.z + fz * 1.15 - rz * 1.10,
-            player_radius=merc.collision_radius,
-        )
-        if math.hypot(mx - self.player.x, mz - self.player.z) < 0.55:
-            mx, mz = w.resolve_collisions(
-                self.player.x + fx * 1.15 + rx * 1.10,
-                self.player.z + fz * 1.15 + rz * 1.10,
-                player_radius=merc.collision_radius,
-            )
-        my, _ = w.sample_ground(mx, mz)
-        merc.x, merc.y, merc.z = mx, my, mz
-        merc.facing_deg = self.player.facing_deg
-        merc.vx = 0.0
-        merc.vz = 0.0
-        merc.engaged = False
+                source_lists.append(rm.monsters)
 
         if self.current_zone == "tomb":
-            if merc not in self.tomb_scene.active_spec.monsters:
-                self.tomb_scene.active_spec.monsters.append(merc)
-        elif not self.is_indoor_safe_zone:
-            if merc not in self.world_data.monsters:
-                self.world_data.monsters.append(merc)
+            dest_list = self.tomb_scene.active_spec.monsters
+        elif self.is_indoor_safe_zone:
+            dest_list = self._indoor_companions
+        else:
+            dest_list = self.world_data.monsters
+
+        sync_player_allies_to_zone(
+            player_x=self.player.x,
+            player_z=self.player.z,
+            player_facing_deg=self.player.facing_deg,
+            dest_world=self.active_world,
+            dest_monsters=dest_list,
+            source_monster_lists=source_lists,
+            explicit_allies=(self.active_mercenary,),
+        )
 
     def _mercenary_zone_label(self) -> str:
         """Return a readable chat zone tag for spoken mercenary dialogue."""
@@ -1149,8 +1140,6 @@ class MesaUrsinaApp:
 
         if announce_entry:
             self.set_toast(f"Entered {self.tomb_dungeon.display_name} — {len(self.tomb_dungeon.rooms)} Chambers to Explore!", 3.4)
-        else:
-            self.set_toast(f"Room {spec.room_id + 1:02d}/{len(self.tomb_dungeon.rooms)}: {spec.name} (Depth {spec.depth})", 2.6)
 
     def _refresh_tomb_card(self) -> None:
         self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
@@ -1252,9 +1241,13 @@ class MesaUrsinaApp:
             self.tomb_dungeon.room_history.clear()
             self._transition_tomb_room(0, entry_dir="S")
         else:
-            spot = FAST_TRAVEL_SPOTS["mesa"]
-            self.player.teleport(spot.x, spot.z, spot.facing_deg)
-            self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
+            if self.current_zone != "temple":
+                self.enter_temple()
+            rx, rz, rf = TEMPLE_RESPAWN_SPAWN
+            self.player.teleport(rx, rz, rf)
+            self.cam_rig.snap_to(self.player, yaw_deg=rf)
+            self._sync_mercenary_to_active_zone()
+            self.set_toast("Awakened inside Crownwatch Temple before Brother Aldric.", 3.4)
 
     def enter_interior(self, zone_id: str) -> None:
         """Unified entry transition for any registered peaceful interior building."""
@@ -1452,6 +1445,7 @@ class MesaUrsinaApp:
             ]
             res = self.tomb_dungeon.unwind_room(self.tomb_scene.current_room_id, extra_allies=allies_here)
             self._apply_unwind_result(res)
+            self.combat_vis.spawn_unwind_coil(self.player.x, self.player.y, self.player.z)
             dest_name = self.tomb_dungeon.get_room(res.to_room_id).name if res is not None else "Previous Chamber"
             msg = f"Invoked {spell.name}! Rewound party to {dest_name} and reset chamber ({item.charges}/{item.max_charges} left)!"
             self.inventory_ui.refresh()
@@ -2210,9 +2204,9 @@ class MesaUrsinaApp:
             self._apply_unwind_result(uw_res)
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind in ("cast", "nova", "unwind", "debuff") and ev.message:
+            if ev.kind in ("cast", "nova", "unwind", "debuff", "summon") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(138, 224, 255))
-                if ev.kind == "unwind":
+                if ev.kind in ("unwind", "summon"):
                     self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 if self.inventory_ui.is_open:
@@ -2445,12 +2439,11 @@ class MesaUrsinaApp:
             self.bell_shrine_data.reset_to_upper()
             self.exit_interior("bell_shrine")
         elif k == "bell_shrine_ring":
-            direction = self.bell_shrine_data.start_elevator()
+            direction = self.bell_shrine_data.start_elevator(
+                player=self.player,
+                companions=self.active_monsters,
+            )
             if direction is not None:
-                # Keep the player neatly on the bare stone elevator slab as it detaches
-                px_e = max(-1.35, min(1.35, self.player.x))
-                pz_e = max(-1.35, min(1.35, self.player.z))
-                self.player.teleport(px_e, pz_e, self.player.facing_deg)
                 if direction == "descending":
                     self.bell_shrine_data.bell_ring_count += 1
                     self.bell_shrine_scene.ring_bell()
@@ -2605,11 +2598,12 @@ class MesaUrsinaApp:
                 msg = spec.end_text if spec else "You stop emoting."
             else:
                 if not self.player.grounded or self.player.in_water:
+                    act_word = "sit" if sub.emote_id == "sit" else f"/{sub.command or sub.emote_id}"
                     self.mmo.push_chat(
                         ChatMessage(
                             sender="",
                             biome="Emote",
-                            text="You can only sit while standing on solid ground.",
+                            text=f"You can only {act_word} while standing on solid ground.",
                             rgb=(255, 168, 118),
                             is_system=True,
                             channel="general",
@@ -2618,8 +2612,32 @@ class MesaUrsinaApp:
                     return
                 self.fishing.cancel()
                 self.mining.cancel()
+                if sub.emote_id == "sit" and self.combat.is_weapon_visibly_drawn:
+                    self.combat.sheath_weapon()
                 self.player.set_emote(sub.emote_id)
                 msg = spec.start_text if spec else sub.text
+                self.mmo.push_chat(
+                    ChatMessage(
+                        sender="",
+                        biome="Emote",
+                        text=msg,
+                        rgb=(248, 214, 134),
+                        is_system=True,
+                        channel="general",
+                    )
+                )
+                if (
+                    spec is not None
+                    and spec.reciprocate_chance > 0.0
+                    and self.current_zone == "overworld"
+                ):
+                    self.mmo.notify_local_player_emote(
+                        sub.emote_id,
+                        self.player.x,
+                        self.player.z,
+                        reciprocate_chance=spec.reciprocate_chance,
+                    )
+                return
             self.mmo.push_chat(
                 ChatMessage(
                     sender="",
@@ -2752,6 +2770,9 @@ class MesaUrsinaApp:
             return
         if self.merchant_dialog_ui.is_open:
             self.merchant_dialog_ui.handle_input(key)
+            return
+        if self.merchant_shop_ui.is_open and self.merchant_shop_ui.confirm_slot is not None:
+            self.merchant_shop_ui.handle_input(key)
             return
         if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click"):
             if self.inventory_ui.handle_input(key):
@@ -3299,6 +3320,7 @@ class MesaUrsinaApp:
                 biome_id=cur_biome_upd,
                 player_effects=self.player_effects,
                 resting_near_campfire=resting_near_campfire,
+                allow_passive_regen=(self.current_zone == "overworld"),
             )
             self.combat_vis.trigger_events(combat_events)
             for ev in combat_events:
@@ -3505,6 +3527,10 @@ class MesaUrsinaApp:
                 self.set_toast("Returned to the Sunken Bell-Shrine Belfry.", 3.0)
 
             if self.bell_shrine_data.is_riding_elevator:
+                self.bell_shrine_data.elevator_platform.keep_passengers_aboard(
+                    player=self.player,
+                    companions=self.active_monsters,
+                )
                 u_scene.fog_color = color.rgb32(10, 14, 12)
                 u_scene.fog_density = 0.055
                 self.atmo.sun_light.color = color.rgb32(72, 92, 82)

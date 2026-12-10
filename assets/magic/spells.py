@@ -2403,6 +2403,7 @@ class SummonSpell(MagicAttack, ABC):
     ):
         """Instantiate the summoned monster and return `(monster, is_hostile)`."""
         from assets.monsters import spawn_monster
+        from assets.monsters.base import SUMMON_MATERIALIZE_DURATION
 
         r = rng or random
         is_hostile = self.hostile_chance > 0.0 and r.random() < self.hostile_chance
@@ -2417,6 +2418,7 @@ class SummonSpell(MagicAttack, ABC):
             seed=r.randint(1, 999999),
         )
         m.is_summoned = True
+        m.summon_materialize_timer = SUMMON_MATERIALIZE_DURATION
         if is_hostile:
             m.is_player_ally = False
             m.engaged = True
@@ -2746,13 +2748,15 @@ class WizardUnwind(MagicAttack):
     def recharge_seconds(self) -> float | None:
         return None
 
+    aura_style: str = "unwind_coil"
+
     @property
     def color_rgb(self) -> tuple[int, int, int]:
-        return (186, 226, 255)
+        return (54, 152, 252)
 
     @property
     def core_rgb(self) -> tuple[int, int, int]:
-        return (248, 250, 255)
+        return (182, 236, 255)
 
     @property
     def description(self) -> str:

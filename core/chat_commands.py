@@ -6,6 +6,53 @@ can be added declaratively in `EMOTE_REGISTRY`.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
+
+SIT_TRANSITION_DURATION: float = 1.0
+SIT_STAND_DURATION: float = 0.35
+BOW_DURATION: float = 2.0
+WAVE_DURATION: float = 2.0
+EMOTE_RECIPROCATE_CHANCE: float = 0.70
+
+
+def _smoothstep(u: float) -> float:
+    c = max(0.0, min(1.0, float(u)))
+    return c * c * (3.0 - 2.0 * c)
+
+
+def compute_sit_progress(prev_progress: float, sitting_active: bool, dt: float) -> float:
+    """Advance smooth 1.0s sitting transition progress (`0.0` standing -> `1.0` seated)."""
+    step = max(0.0, float(dt))
+    if sitting_active:
+        return min(1.0, float(prev_progress) + step / SIT_TRANSITION_DURATION)
+    return max(0.0, float(prev_progress) - step / SIT_STAND_DURATION)
+
+
+def compute_bow_amount(timer: float, duration: float = BOW_DURATION) -> float:
+    """Return normalized bow bend `0.0 -> 1.0 -> 0.0` (slowly bow forward, brief pause, stand straight)."""
+    dur = max(0.1, float(duration))
+    u = max(0.0, min(1.0, float(timer) / dur))
+    if u < 0.42:
+        return _smoothstep(u / 0.42)
+    if u <= 0.58:
+        return 1.0
+    return 1.0 - _smoothstep((u - 0.58) / 0.42)
+
+
+def compute_wave_pose(timer: float, duration: float = WAVE_DURATION) -> tuple[float, float]:
+    """Return `(raise_envelope, side_osc_deg)` for a natural raised-arm wave and smooth return."""
+    dur = max(0.1, float(duration))
+    u = max(0.0, min(1.0, float(timer) / dur))
+    if u < 0.20:
+        env = _smoothstep(u / 0.20)
+        osc = 0.0
+    elif u <= 0.80:
+        env = 1.0
+        osc = math.sin(((u - 0.20) / 0.60) * math.pi * 4.0) * 24.0
+    else:
+        env = 1.0 - _smoothstep((u - 0.80) / 0.20)
+        osc = 0.0
+    return env, osc
 
 
 @dataclass(frozen=True)
@@ -18,6 +65,9 @@ class EmoteSpec:
     end_text: str                 # chat text when toggling out of the emote
     description: str              # short help description
     aliases: tuple[str, ...] = () # optional alternative command names
+    looping: bool = False         # True for persistent poses (/sit), False for timed one-shots (/bow, /wave)
+    duration_s: float = 0.0       # transition duration (if looping) or full emote duration (if one-shot)
+    reciprocate_chance: float = 0.0
 
 
 EMOTE_REGISTRY: dict[str, EmoteSpec] = {
@@ -27,6 +77,28 @@ EMOTE_REGISTRY: dict[str, EmoteSpec] = {
         start_text="You sit down cross-legged.",
         end_text="You stand back up.",
         description="Sit cross-legged on the ground (great by a campfire).",
+        looping=True,
+        duration_s=SIT_TRANSITION_DURATION,
+    ),
+    "bow": EmoteSpec(
+        command="bow",
+        emote_id="bow",
+        start_text="You bow respectfully.",
+        end_text="You straighten up.",
+        description="Perform a respectful standing bow.",
+        looping=False,
+        duration_s=BOW_DURATION,
+        reciprocate_chance=EMOTE_RECIPROCATE_CHANCE,
+    ),
+    "wave": EmoteSpec(
+        command="wave",
+        emote_id="wave",
+        start_text="You wave in greeting.",
+        end_text="You lower your hand.",
+        description="Wave cheerfully to nearby explorers.",
+        looping=False,
+        duration_s=WAVE_DURATION,
+        reciprocate_chance=EMOTE_RECIPROCATE_CHANCE,
     ),
 }
 

@@ -80,6 +80,18 @@ class Hierophant(Humanoid):
     def attack_cooldown(self) -> float:
         return 2.0
 
+    def evaluate_combat_flee(
+        self,
+        px: float,
+        pz: float,
+        monsters: list[Monster] | tuple[Monster, ...] | None = None,
+        player_alive: bool = True,
+    ) -> bool:
+        """Refresh friendly-ally awareness (excluding mercenaries/player summons) before AI ticks."""
+        ally_r = max(self.sight_range, float(self.fervor_spell.cast_range))
+        self._has_allies = self.has_living_combat_allies(monsters, radius=ally_r)
+        return super().evaluate_combat_flee(px, pz, monsters=monsters, player_alive=player_alive)
+
     def update_ai(self, dt: float, px: float, pz: float, world, player_alive: bool = True) -> int:
         """Pure support AI: stands back to buff allies, and flees from the player when alone."""
         dt = min(dt, 0.05)

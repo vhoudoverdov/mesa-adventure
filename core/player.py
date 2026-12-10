@@ -84,6 +84,8 @@ class ExplorerController:
         self.two_handed_grip: bool = False
         self.dual_wield_grip: bool = False
         self.active_emote: str | None = None
+        self.emote_timer: float = 0.0
+        self.sit_progress: float = 0.0
 
         # Build Ursina 3D articulated explorer rig
         self.root = Entity()
@@ -154,10 +156,10 @@ class ExplorerController:
         # Warm amber adventurer backpack on back (-Z in local facing +Z frame)
         part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), (244, 174, 54))
 
-        # Coral scarf (proud in Z of both torso/plate-armor ±0.20 and head ±0.19)
-        part((0.0, 1.105, 0.0), (0.48, 0.13, 0.42), (246, 86, 86))
+        # Coral scarf (encloses lower head base with >=0.02u X/Z overhang so neck/chin never Z-fight)
+        part((0.0, 1.11, 0.0), (0.48, 0.14, 0.42), (246, 86, 86))
 
-        # Head + western mesa wide-brim explorer hat (cleanly seated above scarf; hat hides when Helm/Hood equipped!)
+        # Head + western mesa wide-brim explorer hat (cleanly seated into scarf; hat hides when Helm/Hood equipped!)
         part((0.0, 1.345, 0.0), (0.38, 0.36, 0.38), (246, 208, 174))
         self._hat_brim = part((0.0, 1.565, 0.0), (0.68, 0.10, 0.68), (162, 102, 54))
         self._hat_crown = part((0.0, 1.675, 0.0), (0.36, 0.18, 0.36), (146, 90, 48))
@@ -251,9 +253,9 @@ class ExplorerController:
             self._hat_crown.enabled = False
             h_rgb, _, h_acc, h_style = _palette(head_item, "robe")
             if h_style == "plate":
-                overlay((0.0, 1.38, 0.0), (0.44, 0.42, 0.44), h_rgb)
-                overlay((0.0, 1.38, 0.23), (0.34, 0.06, 0.03), (24, 28, 36))
-                overlay((0.0, 1.60, 0.0), (0.10, 0.10, 0.38), h_acc)
+                overlay((0.0, 1.395, 0.0), (0.44, 0.40, 0.45), h_rgb)
+                overlay((0.0, 1.395, 0.235), (0.34, 0.06, 0.03), (24, 28, 36))
+                overlay((0.0, 1.605, 0.0), (0.10, 0.10, 0.38), h_acc)
             elif h_style == "robe":
                 overlay((0.0, 1.48, 0.0), (0.46, 0.16, 0.46), h_rgb)
                 overlay((0.0, 1.36, -0.20), (0.44, 0.34, 0.10), h_rgb)
@@ -279,22 +281,28 @@ class ExplorerController:
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_r_piv)
 
     def set_emote(self, emote_id: str | None) -> str | None:
-        """Activate or clear a player emote (e.g. `'sit'` for cross-legged campfire sitting)."""
+        """Activate or clear a player emote (`/sit`, `/bow`, `/wave`)."""
         self.active_emote = emote_id
+        self.emote_timer = 0.0
         if emote_id is not None:
             self.vx = 0.0
             self.vz = 0.0
             self.speed_ratio = 0.0
+            if emote_id != "sit":
+                self.sit_progress = 0.0
         self._sync_transforms()
         return self.active_emote
 
     def clear_emote(self) -> None:
         if self.active_emote is not None:
             self.active_emote = None
+            self.emote_timer = 0.0
             self._sync_transforms()
 
     def teleport(self, x: float, z: float, facing_deg: float) -> None:
         self.active_emote = None
+        self.emote_timer = 0.0
+        self.sit_progress = 0.0
         self.x = x
         self.z = z
         gy, in_w = self.world.sample_ground(x, z)
@@ -324,8 +332,27 @@ class ExplorerController:
             self.vz = 0.0
             return
 
-        if self.active_emote is not None and (abs(move_fwd) > 1e-3 or abs(move_right) > 1e-3 or jump):
+        if (self.active_emote is not None or self.sit_progress > 0.0) and (
+            abs(move_fwd) > 1e-3 or abs(move_right) > 1e-3 or jump
+        ):
             self.active_emote = None
+            self.emote_timer = 0.0
+            self.sit_progress = 0.0
+
+        from core.chat_commands import EMOTE_REGISTRY, compute_sit_progress
+
+        self.sit_progress = compute_sit_progress(
+            self.sit_progress,
+            sitting_active=bool(self.active_emote == "sit" and self.grounded),
+            dt=dt,
+        )
+        if self.active_emote is not None:
+            spec_e = EMOTE_REGISTRY.get(self.active_emote)
+            self.emote_timer += dt
+            if spec_e is not None and not spec_e.looping and spec_e.duration_s > 0.0:
+                if self.emote_timer >= spec_e.duration_s:
+                    self.active_emote = None
+                    self.emote_timer = 0.0
 
         # Camera looks along (+sin(yaw), +cos(yaw)) in Ursina (+Z = North)
         rad = math.radians(cam_yaw_deg)
@@ -414,26 +441,79 @@ class ExplorerController:
         self._sync_transforms()
 
     def _sync_transforms(self) -> None:
+        from core.chat_commands import BOW_DURATION, WAVE_DURATION, _smoothstep, compute_bow_amount, compute_wave_pose
+
         self.root.position = (self.x, self.y, self.z)
         self.root.rotation_y = self.facing_deg
 
-        if self.active_emote == "sit" and self.grounded:
-            self.body_pivot.y = -0.34
-            self.body_pivot.rotation_x = 5.0
-            self.leg_l_piv.enabled = False
-            self.leg_r_piv.enabled = False
-            self._sit_legs_root.enabled = True
-            self.arm_l_piv.rotation = (-34.0, 20.0, -10.0)
-            self.arm_r_piv.rotation = (-34.0, -20.0, 10.0)
+        # 1. Smooth 1.0s cross-legged sitting transition (and smooth stand-up)
+        if self.sit_progress > 1e-3 and self.grounded:
+            p = _smoothstep(self.sit_progress)
+            self.body_pivot.position = (0.0, -0.34 * p, 0.0)
+            self.body_pivot.rotation_x = 12.0 * math.sin(p * math.pi) + 5.0 * p
+            if p >= 0.72:
+                self.leg_l_piv.enabled = False
+                self.leg_r_piv.enabled = False
+                self._sit_legs_root.enabled = True
+            else:
+                k = p / 0.72
+                self.leg_l_piv.enabled = True
+                self.leg_r_piv.enabled = True
+                self._sit_legs_root.enabled = False
+                self.leg_l_piv.rotation = (-68.0 * k, -16.0 * k, 0.0)
+                self.leg_r_piv.rotation = (-68.0 * k, 16.0 * k, 0.0)
+            self.arm_l_piv.rotation = (-34.0 * p, 20.0 * p, -10.0 * p)
+            self.arm_r_piv.rotation = (-34.0 * p, -20.0 * p, 10.0 * p)
             self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
             self.contact_shadow.rotation_y = self.facing_deg
-            self.contact_shadow.scale = (1.02, 0.03, 1.02)
+            sh_w = 0.86 + 0.16 * p
+            self.contact_shadow.scale = (sh_w, 0.03, sh_w)
             return
 
+        # 2. Standing respectful /bow emote (legs stay upright & planted on ground while waist hinges forward)
+        if self.active_emote == "bow" and self.grounded:
+            bow_amt = compute_bow_amount(self.emote_timer, BOW_DURATION)
+            bow_deg = 42.0 * bow_amt
+            bow_rad = math.radians(bow_deg)
+            hip_h = 0.50
+            self.leg_l_piv.enabled = True
+            self.leg_r_piv.enabled = True
+            self._sit_legs_root.enabled = False
+            self.body_pivot.position = (0.0, hip_h * (1.0 - math.cos(bow_rad)), -hip_h * math.sin(bow_rad))
+            self.body_pivot.rotation_x = bow_deg
+            self.leg_l_piv.rotation = (-bow_deg, 0.0, 0.0)
+            self.leg_r_piv.rotation = (-bow_deg, 0.0, 0.0)
+            self.arm_r_piv.rotation = (-38.0 * bow_amt, -32.0 * bow_amt, 26.0 * bow_amt)
+            self.arm_l_piv.rotation = (14.0 * bow_amt, 0.0, -10.0 * bow_amt)
+            self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
+            self.contact_shadow.rotation_y = self.facing_deg
+            self.contact_shadow.scale = (0.86, 0.03, 0.86)
+            return
+
+        # 3. Cheerful standing /wave emote
+        if self.active_emote == "wave" and self.grounded:
+            env, osc = compute_wave_pose(self.emote_timer, WAVE_DURATION)
+            self.leg_l_piv.enabled = True
+            self.leg_r_piv.enabled = True
+            self._sit_legs_root.enabled = False
+            self.body_pivot.position = (0.0, 0.0, 0.0)
+            self.body_pivot.rotation_x = 0.0
+            self.leg_l_piv.rotation = (0.0, 0.0, 0.0)
+            self.leg_r_piv.rotation = (0.0, 0.0, 0.0)
+            self.arm_r_piv.rotation = (-148.0 * env, 0.0, (14.0 + osc) * env)
+            self.arm_l_piv.rotation = (0.0, 0.0, -6.0 * env)
+            self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
+            self.contact_shadow.rotation_y = self.facing_deg
+            self.contact_shadow.scale = (0.86, 0.03, 0.86)
+            return
+
+        self.body_pivot.position = (0.0, 0.0, 0.0)
         self.body_pivot.rotation_x = 0.0
         self.leg_l_piv.enabled = True
         self.leg_r_piv.enabled = True
         self._sit_legs_root.enabled = False
+        self.leg_l_piv.rotation = (0.0, 0.0, 0.0)
+        self.leg_r_piv.rotation = (0.0, 0.0, 0.0)
 
         swing = math.sin(self.walk_phase) * 32.0 * self.speed_ratio if self.grounded else 18.0
         bob = abs(math.sin(self.walk_phase)) * 0.06 * self.speed_ratio if self.grounded else 0.0

@@ -951,12 +951,16 @@ class SimulatedPlayer:
     gather_z: float = 0.0
     gather_label: str = ""
 
-    # Overhead speech bubble
+    # Overhead speech bubble & animated emote state
     speech_text: str = ""
     speech_until: float = 0.0
     greet_cooldown: float = 0.0
-    chat_cooldown: float = 4.0
+    chat_cooldown: float = 14.0
     in_tavern: bool = False
+    active_emote: str | None = None
+    emote_timer: float = 0.0
+    emote_duration: float = 0.0
+    sit_progress: float = 0.0
 
 
 class MMOSimulator:
@@ -970,8 +974,8 @@ class MMOSimulator:
         self.elapsed: float = 0.0
         self._max_log = 64
         self._recent_idle: list[str] = []
-        self._remote_chat_cooldown: float = self.rng.uniform(14.0, 26.0)
-        self._pair_chat_cooldown: float = self.rng.uniform(10.0, 20.0)
+        self._remote_chat_cooldown: float = self.rng.uniform(38.0, 66.0)
+        self._pair_chat_cooldown: float = self.rng.uniform(34.0, 58.0)
         self.emergence: object | None = None
 
         self._spawn_roster()
@@ -1005,7 +1009,7 @@ class MMOSimulator:
                 facing_deg=sdeg,
                 state=init_state,
                 state_duration=self.rng.uniform(2.5, 6.5),
-                chat_cooldown=self.rng.uniform(2.5, 9.0) + idx * 1.1,
+                chat_cooldown=self.rng.uniform(14.0, 32.0) + idx * 2.8,
             )
             if init_state == "fish_wait":
                 self._start_fishing(sp)
@@ -1119,6 +1123,49 @@ class MMOSimulator:
         sp.state_timer = 0.0
         sp.state_duration = self.rng.uniform(4.5, 9.5)
         return True
+
+    def notify_local_player_emote(
+        self,
+        emote_id: str,
+        px: float,
+        pz: float,
+        reciprocate_chance: float = 0.70,
+        radius: float = 12.0,
+    ) -> list[SimulatedPlayer]:
+        """Trigger nearby explorers (~70% chance each) to reciprocate `/bow` or `/wave` visually."""
+        from core.chat_commands import BOW_DURATION, WAVE_DURATION
+
+        if emote_id not in ("bow", "wave"):
+            return []
+        dur = BOW_DURATION if emote_id == "bow" else WAVE_DURATION
+        verb = "bows back respectfully." if emote_id == "bow" else "waves back at you."
+        reacted: list[SimulatedPlayer] = []
+        for sp in self.players:
+            if sp.in_tavern:
+                continue
+            dist = math.hypot(sp.x - px, sp.z - pz)
+            if dist > radius or sp.state == "fish_bite":
+                continue
+            if self.rng.random() < reciprocate_chance:
+                if sp.state not in ("fish_wait", "fish_bite", "fish_caught"):
+                    if dist > 1e-4:
+                        sp.facing_deg = math.degrees(math.atan2(px - sp.x, pz - sp.z))
+                    sp.speed_ratio = 0.0
+                sp.active_emote = emote_id
+                sp.emote_timer = 0.0
+                sp.emote_duration = dur
+                reacted.append(sp)
+                self.push_chat(
+                    ChatMessage(
+                        sender="",
+                        biome="Emote",
+                        text=f"{sp.profile.handle} {verb}",
+                        rgb=(236, 214, 152),
+                        is_system=True,
+                        channel="general",
+                    )
+                )
+        return reacted
 
     def notify_local_player_wave(self, px: float, pz: float) -> str:
         """Called when the local player presses [Y] to wave/say hi; nearby wanderers react!"""
@@ -1309,14 +1356,34 @@ class MMOSimulator:
                 sp.vy = 0.0
                 sp.grounded = True
 
+            # Tick smooth 1.0s sitting progress & timed one-shot emotes (/bow, /wave)
+            from core.chat_commands import compute_sit_progress
+
+            sp.sit_progress = compute_sit_progress(
+                sp.sit_progress,
+                sitting_active=bool(sp.active_emote == "sit" and sp.grounded),
+                dt=dt,
+            )
+            if sp.active_emote is not None:
+                sp.emote_timer += dt
+                if sp.emote_duration > 0.0 and sp.emote_timer >= sp.emote_duration:
+                    sp.active_emote = None
+                    sp.emote_timer = 0.0
+                    sp.emote_duration = 0.0
+
             # Friendly proximity greeting when the local player walks right up to a wanderer!
             if dist_to_local < 4.8 and sp.greet_cooldown <= 0.0 and self.elapsed > sp.speech_until:
-                sp.greet_cooldown = self.rng.uniform(22.0, 38.0)
+                sp.greet_cooldown = self.rng.uniform(55.0, 90.0)
                 if self._someone_fishing_nearby(sp.x, sp.z, local_is_fishing) and self.rng.random() < 0.45:
                     g_line = self.rng.choice(_FISHING_GREET_LINES)
                 else:
                     g_line = self.rng.choice(_GREET_LINES)
                 self._say(sp, g_line, duration=4.0, to_log=True)
+
+            if sp.active_emote in ("bow", "wave"):
+                sp.speed_ratio = 0.0
+                sp.walk_phase *= math.exp(-6.0 * dt)
+                continue
 
             # Behavior state transitions
             if sp.state == "roam":
@@ -1417,7 +1484,7 @@ class MMOSimulator:
                                 f"{sp.profile.handle} mined {sp.gather_label or 'ore'} in {b_pretty}.",
                                 category="gathering",
                             )
-                    if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.25:
+                    if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.12:
                         self._say(sp, self.rng.choice(_MINE_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
                     sp.state = "roam"
@@ -1438,7 +1505,7 @@ class MMOSimulator:
                                 f"{sp.profile.handle} gathered {sp.gather_label or 'wild herbs'} in {b_pretty}.",
                                 category="gathering",
                             )
-                    if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.22:
+                    if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.10:
                         self._say(sp, self.rng.choice(_HERB_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
                     sp.state = "roam"
@@ -1527,7 +1594,7 @@ class MMOSimulator:
                     if other.in_tavern:
                         continue
                     if math.hypot(other.x - sp.x, other.z - sp.z) <= 5.5:
-                        self._pair_chat_cooldown = self.rng.uniform(24.0, 42.0)
+                        self._pair_chat_cooldown = self.rng.uniform(65.0, 110.0)
                         b_here = dominant_biome(sp.x, sp.z)
                         b_pretty = BIOME_DISPLAY_NAMES.get(b_here, b_here.title()).title()
                         if self.emergence is not None and hasattr(self.emergence, "record_pair_tuple"):
@@ -1543,12 +1610,12 @@ class MMOSimulator:
                                 biome=b_pretty,
                             )
                             self._say(sp, p_line, duration=4.2, to_log=True)
-                            sp.chat_cooldown = self.rng.uniform(12.0, 22.0)
+                            sp.chat_cooldown = self.rng.uniform(32.0, 58.0)
                         break
 
             # Organic ambient chatter for nearby explorers + occasional world-chat remarks from distant zones!
             if sp.chat_cooldown <= 0.0 and self.elapsed > sp.speech_until:
-                sp.chat_cooldown = self.rng.uniform(11.0, 24.0)
+                sp.chat_cooldown = self.rng.uniform(34.0, 68.0)
                 if dist_to_local < 28.0:
                     if sp.state == "fish_wait" and self.rng.random() < 0.55:
                         line = self.rng.choice(_FISH_WAIT_LINES)
@@ -1558,10 +1625,10 @@ class MMOSimulator:
 
         # Gentle cross-zone world chat: periodically let an explorer in another biome chime into the chat feed
         if self._remote_chat_cooldown <= 0.0 and remote_candidates:
-            self._remote_chat_cooldown = self.rng.uniform(22.0, 36.0)
+            self._remote_chat_cooldown = self.rng.uniform(58.0, 96.0)
             other_zone_pool = [c for c in remote_candidates if dominant_biome(c.x, c.z) != local_biome]
             speaker = self.rng.choice(other_zone_pool or remote_candidates)
-            speaker.chat_cooldown = self.rng.uniform(14.0, 26.0)
+            speaker.chat_cooldown = self.rng.uniform(36.0, 68.0)
             if speaker.state == "fish_wait" and self.rng.random() < 0.25:
                 r_line = self.rng.choice(_FISH_WAIT_LINES)
             else:

@@ -997,7 +997,12 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertFalse(merc.is_fervor_inspired)
 
         cc = CombatController()
-        evs = cc.update(0.05, 0.0, 0.0, 0.0, [hiero, merc], self.world)
+        # Even if Hierophant previously had an enemy ally (_has_allies=True) that dies while merc lives, it immediately kneels!
+        dead_skel = Skeleton("dead_enemy_skel", 2.0, 0.0)
+        dead_skel.hp = 0
+        hiero._has_allies = True
+        evs = cc.update(0.05, 0.0, 0.0, 0.0, [hiero, merc, dead_skel], self.world)
+        self.assertFalse(hiero._has_allies)
         self.assertTrue(hiero.is_fleeing_combat)
         self.assertGreater(hiero.kneel_progress, 0.0)
         self.assertTrue(any(ev.kind == "flee" and "kneels and begs for mercy" in ev.message for ev in evs))
@@ -1035,35 +1040,47 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertIsNone(p_inv.get_slot(p_sw_slot))
         self.assertEqual(m_inv.used_slots, 1)
 
-        # 6. Mercenary bonfire regeneration matches player campfire rate, stops when moving away / engaging, and resumes on return
+        # 6. Mercenary explorer-campfire & overworld regeneration matches player rates (and decorative fires do NOT trigger campfire regen)
         self.assertTrue(len(self.world.campfires) > 0)
-        fx, fy, fz = self.world.campfires[0]
-        camp_merc = BarbarianMercenary("camp_merc", fx + 1.2, fz + 0.8, y=fy)
-        camp_merc.hp = camp_merc.max_hp - 4
-        camp_cc = CombatController()
-        camp_cc.hp = camp_cc.max_hp - 4
+        dec_x, dec_y, dec_z = self.world.campfires[0]
+        self.assertFalse(self.world.is_near_campfire(dec_x, dec_z, radius=4.0))
+        fx, fy, fz = 30.0, dec_y, 30.0
+        self.world.register_explorer_campfire(fx, fy, fz)
+        try:
+            camp_merc = BarbarianMercenary("camp_merc", fx + 1.2, fz + 0.8, y=fy)
+            camp_merc.hp = camp_merc.max_hp - 4
+            camp_cc = CombatController()
+            camp_cc.hp = camp_cc.max_hp - 4
 
-        # Tick 1.65s (33 x 0.05s) near campfire -> both player & mercenary heal +1 HP at the exact same rate!
-        for _ in range(33):
-            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
-        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 3)
-        self.assertEqual(camp_merc.hp, camp_merc.max_hp - 3)
+            # Tick 1.65s (33 x 0.05s) near explorer campfire -> both player & mercenary heal +1 HP at the exact same 1.6s rate!
+            for _ in range(33):
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+            self.assertEqual(camp_cc.hp, camp_cc.max_hp - 3)
+            self.assertEqual(camp_merc.hp, camp_merc.max_hp - 3)
 
-        # Move mercenary away from the bonfire (outside 4.0u radius) -> merc regen stops & timer resets!
-        camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
-        hp_away = camp_merc.hp
-        for _ in range(33):
+            # Move mercenary away from the explorer campfire (outside 4.0u radius) -> fast campfire regen stops, switches to normal 3.5s overworld rate!
             camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
-            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
-        self.assertEqual(camp_merc.hp, hp_away)
-        self.assertEqual(camp_merc.campfire_regen_timer, 0.0)
-        self.assertEqual(camp_cc.hp, camp_cc.max_hp - 2)
+            hp_away = camp_merc.hp
+            for _ in range(33):
+                camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+            self.assertEqual(camp_merc.hp, hp_away)
+            self.assertEqual(camp_merc.campfire_regen_timer, 0.0)
+            self.assertEqual(camp_cc.hp, camp_cc.max_hp - 2)
+            # After another 38 ticks (total 71 x 0.05s = 3.55s >= 3.5s), merc heals +1 HP at normal overworld rate matching player!
+            for _ in range(38):
+                camp_merc.x, camp_merc.z = fx + 8.0, fz + 8.0
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=False)
+            self.assertEqual(camp_merc.hp, hp_away + 1)
 
-        # Return mercenary within bonfire vicinity -> regeneration resumes at the same rate!
-        camp_merc.x, camp_merc.z = fx + 1.2, fz + 0.8
-        for _ in range(33):
-            camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
-        self.assertEqual(camp_merc.hp, hp_away + 1)
+            # Return mercenary within explorer campfire vicinity -> fast 1.6s regeneration resumes!
+            hp_before_return = camp_merc.hp
+            camp_merc.x, camp_merc.z = fx + 1.2, fz + 0.8
+            for _ in range(33):
+                camp_cc.update(0.05, fx + 0.8, fy, fz + 0.6, [camp_merc], self.world, resting_near_campfire=True)
+            self.assertEqual(camp_merc.hp, hp_before_return + 1)
+        finally:
+            self.world.unregister_explorer_campfire(fx, fz)
 
     def test_mercenary_situational_dialogue_and_town_lay_low_stealth(self) -> None:
         """Verify Torvald & Vex situational dialogue pools, occasional cooldown gating, town lay-low phase, and speech bubbles."""
@@ -1224,6 +1241,90 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             r_vis.update(60.0, 2.0, 2.0, show_ui=False)
             self.assertFalse(b_vis.bubble_bg.enabled)
             self.assertFalse(r_vis.bubble_bg.enabled)
+
+    def test_monster_models_have_no_coplanar_z_fighting_faces(self) -> None:
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {m["id"]: m for m in wiki_data["monsters"]}
+
+        audited_ids = (
+            "brimstone_imp", "soot_imp", "arch_tesseract", "quicksilver",
+            "skeleton", "zombie", "mage", "undead_cleric", "mummy", "drowned_deckhand", "dread_skull",
+            "badger", "bear", "brown_bear", "mushroom", "goblin", "orc", "yeti", "snow_wolf",
+            "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
+            "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
+            "merc_barbarian", "merc_rogue", "loot_chest",
+        )
+
+        # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars
+        qs_nodes: list[dict] = []
+
+        def _walk_all(n: dict) -> None:
+            qs_nodes.append(n)
+            for c_n in n.get("ch", []):
+                _walk_all(c_n)
+
+        _walk_all(by_id["quicksilver"]["model"])
+        self.assertFalse(any(n.get("m") == "sphere" for n in qs_nodes), "Quicksilver should have no orbiting spheres")
+        qs_pal_rgbs = {tuple(p["rgb"]) for p in by_id["quicksilver"]["palette"]}
+        self.assertNotIn((68, 236, 255), qs_pal_rgbs)
+        self.assertNotIn((168, 248, 255), qs_pal_rgbs)
+        self.assertNotIn((52, 62, 76), qs_pal_rgbs)
+
+        def _collect_boxes(node: dict, px=0.0, py=0.0, pz=0.0, sx=1.0, sy=1.0, sz=1.0, out=None):
+            if out is None:
+                out = []
+            lp = node.get("p", [0.0, 0.0, 0.0])
+            lr = node.get("r", [0.0, 0.0, 0.0])
+            ls = node.get("s", [1.0, 1.0, 1.0])
+            wx = px + lp[0] * sx
+            wy = py + lp[1] * sy
+            wz = pz + lp[2] * sz
+            wsx = sx * ls[0]
+            wsy = sy * ls[1]
+            wsz = sz * ls[2]
+            rotated = any(abs(a) > 2.0 for a in lr)
+            if "c" in node and node.get("m", "cube") == "cube" and not rotated:
+                out.append((wx, wy, wz, wsx, wsy, wsz, tuple(node["c"][:3])))
+            if not rotated:
+                for ch in node.get("ch", []):
+                    _collect_boxes(ch, wx, wy, wz, wsx, wsy, wsz, out)
+            return out
+
+        def _ov(a0: float, a1: float, b0: float, b1: float, pad: float = 0.004) -> bool:
+            return min(a1, b1) - max(a0, b0) > pad
+
+        eps = 0.0059
+        violations: list[str] = []
+        for mid in audited_ids:
+            self.assertIn(mid, by_id)
+            boxes = _collect_boxes(by_id[mid]["model"])
+            self.assertGreater(len(boxes), 0, f"{mid} exported 0 axis-aligned boxes")
+            for i in range(len(boxes)):
+                ax, ay, az, asx, asy, asz, ac = boxes[i]
+                ab = (ax - asx * 0.5, ax + asx * 0.5, ay - asy * 0.5, ay + asy * 0.5, az - asz * 0.5, az + asz * 0.5)
+                for j in range(i + 1, len(boxes)):
+                    bx, by, bz, bsx, bsy, bsz, bc = boxes[j]
+                    if ac == bc:
+                        continue
+                    bb = (bx - bsx * 0.5, bx + bsx * 0.5, by - bsy * 0.5, by + bsy * 0.5, bz - bsz * 0.5, bz + bsz * 0.5)
+                    if _ov(ab[2], ab[3], bb[2], bb[3]) and _ov(ab[4], ab[5], bb[4], bb[5]):
+                        for s_idx, axis in ((0, "-X"), (1, "+X")):
+                            if abs(ab[s_idx] - bb[s_idx]) < eps:
+                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
+                    if _ov(ab[0], ab[1], bb[0], bb[1]) and _ov(ab[4], ab[5], bb[4], bb[5]):
+                        for s_idx, axis in ((2, "-Y"), (3, "+Y")):
+                            if abs(ab[s_idx] - bb[s_idx]) < eps:
+                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
+                    if _ov(ab[0], ab[1], bb[0], bb[1]) and _ov(ab[2], ab[3], bb[2], bb[3]):
+                        for s_idx, axis in ((4, "-Z"), (5, "+Z")):
+                            if abs(ab[s_idx] - bb[s_idx]) < eps:
+                                violations.append(f"{mid} {axis} box#{i}({ab[s_idx]:.4f}) vs box#{j}({bb[s_idx]:.4f})")
+
+        self.assertEqual(violations, [], f"Coplanar Z-fighting faces detected: {violations[:10]}")
 
 
 if __name__ == "__main__":

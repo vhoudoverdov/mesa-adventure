@@ -1182,6 +1182,76 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(player_inv.get_slot(10).quantity, MAX_STACK_SIZE)
         self.assertEqual(merc_inv.get_slot(12).quantity, 1)
 
+    def test_vendor_bulk_purchase_quantity_mechanic(self) -> None:
+        """Verify bulk vendor purchasing (#146) for stackables/consumables (potions) using stack-split limits & atomic bag checks."""
+        from assets.items import make_inventory_item
+        from core.currency import Currency
+        from core.inventory import MAX_STACK_SIZE, Inventory
+        from ui.merchant_shop_ui import (
+            inventory_capacity_for_item,
+            is_bulk_purchasable_item,
+            max_purchasable_quantity,
+            purchase_merchant_item,
+        )
+
+        potion = make_inventory_item("healing_potion")
+        sword = make_inventory_item("short_sword")
+        self.assertTrue(is_bulk_purchasable_item(potion))
+        self.assertFalse(is_bulk_purchasable_item(sword))
+
+        inv = Inventory()
+        unit_cost = int(potion.value_copper)
+        purse = Currency(unit_cost * 7 + (unit_cost // 2))
+        vendor_purse = Currency(100)
+
+        # Affordability caps max_purchasable_quantity to 7 potions
+        self.assertEqual(max_purchasable_quantity(potion, inv, purse), 7)
+        self.assertEqual(max_purchasable_quantity(sword, inv, Currency(sword.value_copper * 5)), 1)
+
+        # Quantity 0 cancels cleanly without modifying coin or inventory
+        ok_zero, msg_zero = purchase_merchant_item(potion, inv, purse, merchant_purse=vendor_purse, quantity=0)
+        self.assertFalse(ok_zero)
+        self.assertIn("cancelled", msg_zero.lower())
+        self.assertEqual(inv.used_slots, 0)
+
+        # Buy 5x Healing Potion in one transaction -> stacks into 1 slot and transfers 5 * unit_cost copper
+        before_c = purse.total_copper
+        ok_5, msg_5 = purchase_merchant_item(potion, inv, purse, merchant_purse=vendor_purse, quantity=5)
+        self.assertTrue(ok_5)
+        self.assertIn("5x", msg_5)
+        self.assertEqual(purse.total_copper, before_c - unit_cost * 5)
+        self.assertEqual(vendor_purse.total_copper, 100 + unit_cost * 5)
+        self.assertEqual(inv.used_slots, 1)
+        self.assertEqual(inv.get_slot(0).quantity, 5)
+
+        # Trying to buy 3 more when only 2 are affordable fails atomically
+        ok_over, _ = purchase_merchant_item(potion, inv, purse, merchant_purse=vendor_purse, quantity=3)
+        self.assertFalse(ok_over)
+        self.assertEqual(inv.get_slot(0).quantity, 5)
+
+        # Buying 2 more tops up the existing stack of 5 -> 7
+        ok_2, _ = purchase_merchant_item(potion, inv, purse, merchant_purse=vendor_purse, quantity=2)
+        self.assertTrue(ok_2)
+        self.assertEqual(inv.used_slots, 1)
+        self.assertEqual(inv.get_slot(0).quantity, 7)
+
+        # Atomic bag capacity check when almost completely full (0 empty slots, 1 partial stack with 3 room left)
+        full_inv = Inventory()
+        for s_idx in range(full_inv.capacity - 1):
+            full_inv.active_bag.set(s_idx, make_inventory_item("short_sword"))
+        near_full_pot = make_inventory_item("healing_potion")
+        near_full_pot.quantity = MAX_STACK_SIZE - 3
+        full_inv.active_bag.set(full_inv.capacity - 1, near_full_pot)
+        self.assertEqual(inventory_capacity_for_item(full_inv, potion), 3)
+        rich_purse = Currency(unit_cost * 50)
+        self.assertEqual(max_purchasable_quantity(potion, full_inv, rich_purse), 3)
+        ok_too_many, _ = purchase_merchant_item(potion, full_inv, rich_purse, quantity=4)
+        self.assertFalse(ok_too_many)
+        self.assertEqual(full_inv.get_slot(full_inv.capacity - 1).quantity, MAX_STACK_SIZE - 3)
+        ok_exact, _ = purchase_merchant_item(potion, full_inv, rich_purse, quantity=3)
+        self.assertTrue(ok_exact)
+        self.assertEqual(full_inv.get_slot(full_inv.capacity - 1).quantity, MAX_STACK_SIZE)
+
 
 if __name__ == "__main__":
     unittest.main()

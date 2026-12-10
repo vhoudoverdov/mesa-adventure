@@ -351,6 +351,82 @@ class _EntropicDissipationVisual:
         return True
 
 
+class _UnwindCoilVisual:
+    """Blue upward-tapering animated spiral ('magical coil') starting at player's base and rising to the top."""
+
+    DURATION: float = 2.35
+    N_STEPS: int = 28
+    follows_player: bool = True
+
+    def __init__(self, x: float, y: float, z: float, world_root: Entity) -> None:
+        self.age: float = 0.0
+        self.root = Entity(parent=world_root, position=(x, y, z))
+        self.segments: list[tuple[Entity, Entity]] = []
+        for _ in range(self.N_STEPS):
+            outer = Entity(
+                parent=self.root,
+                model="cube",
+                color=color.rgba32(54, 152, 252, 224),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            core = Entity(
+                parent=self.root,
+                model="cube",
+                color=color.rgba32(182, 236, 255, 246),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.segments.append((outer, core))
+        self._sync_coil(0.0)
+
+    def _sync_coil(self, t_norm: float) -> None:
+        # Rise envelope: draws upward from base over first 70% of lifetime, then gently tapers & fades out
+        draw_head = min(1.0, t_norm / 0.58)
+        tail_fade = 1.0 if t_norm < 0.72 else max(0.0, 1.0 - (t_norm - 0.72) / 0.28)
+        spin = self.age * 2.2
+        turns = 3.0 * math.tau
+        for idx, (outer, core) in enumerate(self.segments):
+            s0 = ((idx / self.N_STEPS) + self.age * 0.26) % 1.0
+            if s0 > draw_head:
+                _set_enabled(outer, False)
+                _set_enabled(core, False)
+                continue
+            _set_enabled(outer, True)
+            _set_enabled(core, True)
+            s1 = min(1.02, s0 + 1.0 / self.N_STEPS)
+            r0 = 0.86 * (1.0 - 0.81 * s0)
+            r1 = 0.86 * (1.0 - 0.81 * min(1.0, s1))
+            y0 = 0.08 + s0 * 1.88
+            y1 = 0.08 + s1 * 1.88
+            a0 = s0 * turns - spin
+            a1 = s1 * turns - spin
+            x0, z0 = math.cos(a0) * r0, math.sin(a0) * r0
+            x1, z1 = math.cos(a1) * r1, math.sin(a1) * r1
+            mx, my, mz = (x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5
+            seg_len = max(0.05, math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2 + (z1 - z0) ** 2))
+            th = 0.078 * (1.0 - 0.44 * s0)
+            end_env = (s0 / 0.10) if s0 < 0.10 else ((1.0 - s0) / 0.14 if s0 > 0.86 else 1.0)
+            alpha_f = max(0.0, min(1.0, end_env * tail_fade))
+            outer.position = Vec3(mx, my, mz)
+            outer.look_at(self.root.world_position + Vec3(x1, y1, z1))
+            outer.scale = (th, th * 0.78, seg_len * 1.18)
+            outer.color = color.rgba32(54, 152, 252, int(224 * alpha_f))
+            core.position = Vec3(mx, my, mz)
+            core.rotation = outer.rotation
+            core.scale = (th * 0.44, th * 0.38, seg_len * 1.14)
+            core.color = color.rgba32(182, 236, 255, int(248 * alpha_f))
+
+    def update(self, dt: float) -> bool:
+        self.age += dt
+        t = self.age / self.DURATION
+        if t >= 1.0:
+            destroy(self.root)
+            return False
+        self._sync_coil(t)
+        return True
+
+
 class _BombExplosionVisual:
     """Short punchy fiery explosion + smoke puff + flying embers where a Sapper bomb detonates."""
 
@@ -1240,6 +1316,10 @@ class CombatVisualManager:
         self._popups.clear()
         self._spark_timer = 0.0
 
+    def spawn_unwind_coil(self, x: float, y: float, z: float) -> None:
+        """Spawn the blue upward-tapering magical coil around `(x, y, z)` for Wizard's Unwind."""
+        self._nova_waves.append(_UnwindCoilVisual(x, y, z, self.world_root))
+
     def trigger_events(self, events: list[CombatEvent]) -> None:
         """Spawn floating damage numbers & impact sparks for combat events."""
         for ev in events:
@@ -1263,6 +1343,8 @@ class CombatVisualManager:
                 self._nova_waves.append(_BombExplosionVisual(ev.x, ev.y, ev.z, self.world_root))
             elif ev.kind == "entropic_dissipate":
                 self._nova_waves.append(_EntropicDissipationVisual(ev.x, ev.y, ev.z, self.world_root))
+            elif ev.kind == "unwind":
+                self.spawn_unwind_coil(ev.x, ev.y - 1.25, ev.z)
             if ev.kind in ("hit", "kill"):
                 self._spark_origin = Vec3(ev.x, ev.y - 0.5, ev.z)
                 self._spark_timer = 0.28
@@ -1557,6 +1639,32 @@ class CombatVisualManager:
             if hasattr(m_vis, "_allow_speech_ui"):
                 m_vis._allow_speech_ui = bool(show_ui)
             m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
+            if getattr(m, "is_dissipating", False):
+                for ui_attr in ("hp_bg", "hp_fill", "label_text"):
+                    ui_ent = getattr(m_vis, ui_attr, None)
+                    if ui_ent is not None:
+                        _set_enabled(ui_ent, False)
+            mat_s = float(getattr(m, "summon_transition_scale", getattr(m, "summon_materialize_scale", 1.0)))
+            if m.alive and mat_s < 0.999:
+                m_vis._was_materializing = True
+                m_vis.root.scale = (mat_s, mat_s, mat_s)
+                sh_ent = getattr(m_vis, "shadow", None)
+                if sh_ent is not None:
+                    base_sh = getattr(m_vis, "_base_shadow_scale", None)
+                    if base_sh is None:
+                        base_sh = (float(sh_ent.scale_x), float(sh_ent.scale_y), float(sh_ent.scale_z))
+                        m_vis._base_shadow_scale = base_sh
+                    if abs(float(getattr(sh_ent, "rotation_x", 0.0))) > 45.0:
+                        sh_ent.scale = (base_sh[0] * mat_s, base_sh[1] * mat_s, base_sh[2])
+                    else:
+                        sh_ent.scale = (base_sh[0] * mat_s, base_sh[1], base_sh[2] * mat_s)
+            elif getattr(m_vis, "_was_materializing", False):
+                m_vis._was_materializing = False
+                m_vis.root.scale = (1.0, 1.0, 1.0)
+                sh_ent = getattr(m_vis, "shadow", None)
+                base_sh = getattr(m_vis, "_base_shadow_scale", None)
+                if sh_ent is not None and base_sh is not None:
+                    sh_ent.scale = base_sh
             self._sync_restorative_aura(m, vis_time_s)
             self._sync_ward_aura(m, vis_time_s)
             self._sync_fervor_aura(m, vis_time_s)
@@ -1583,6 +1691,9 @@ class CombatVisualManager:
         if self._bolt_flashes:
             self._bolt_flashes = [f for f in self._bolt_flashes if f.update(dt)]
         if self._nova_waves:
+            for w in self._nova_waves:
+                if getattr(w, "follows_player", False):
+                    w.root.position = (px, py, pz)
             self._nova_waves = [w for w in self._nova_waves if w.update(dt)]
 
         # 1b-ii. Sync active ground hazards (e.g. Ink Blot's Adept's Void)

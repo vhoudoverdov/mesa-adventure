@@ -660,6 +660,7 @@ class WorldData:
         self._col_grid: dict[tuple[int, int], list[CircleCollider]] = {}
         self.landmarks: list[Landmark] = []
         self.campfires: list[tuple[float, float, float]] = []
+        self.explorer_campfires: list[tuple[float, float, float]] = []
         self.shrine_lights: list[tuple[float, float, float, tuple[float, float, float]]] = []
         self.ore_deposits: list[OreDeposit] = []
         self.herb_nodes: list[HerbNode] = []
@@ -752,7 +753,7 @@ class WorldData:
         ssx, ssz = STAR_SANCTUM_CENTER
         ssy = float(sample_terrain_height(ssx, ssz))
         self.colliders.append(CircleCollider(ssx, ssz, 2.45))
-        self.colliders.append(CircleCollider(ax + 23.5, az + 21.5, 0.52))  # Astrid personal space
+        self.colliders.append(CircleCollider(148.0, 131.0, 0.52))  # Astrid personal space
         self.shrine_lights.append((ssx, ssy + 5.2, ssz, (1.0, 0.86, 0.48)))
         self.landmarks.append(Landmark("star_sanctum", "The Star Sanctum", "alpine", ssx, ssz, 6.8, kind="building"))
 
@@ -1402,10 +1403,22 @@ class WorldData:
 
         return True, "Camp pitched!", center_y
 
+    def register_explorer_campfire(self, fx: float, fy: float, fz: float) -> None:
+        """Register an explorer-placed campfire (the only fires that grant accelerated resting HP regen)."""
+        self.explorer_campfires.append((float(fx), float(fy), float(fz)))
+
+    def unregister_explorer_campfire(self, fx: float, fz: float) -> None:
+        """Remove an explorer-placed campfire when packed up or decayed."""
+        self.explorer_campfires = [
+            cf
+            for cf in self.explorer_campfires
+            if not (abs(cf[0] - float(fx)) < 0.05 and abs(cf[2] - float(fz)) < 0.05)
+        ]
+
     def is_near_campfire(self, x: float, z: float, radius: float = 4.0) -> bool:
-        """True if `(x, z)` is within `radius` units of any lit overworld or player-pitched campfire."""
+        """True if `(x, z)` is within `radius` units of an explorer-placed campfire (decorative world fires excluded)."""
         r2 = float(radius) * float(radius)
-        for fx, _fy, fz in self.campfires:
+        for fx, _fy, fz in self.explorer_campfires:
             dx = x - fx
             dz = z - fz
             if dx * dx + dz * dz <= r2:

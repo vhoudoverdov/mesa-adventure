@@ -71,6 +71,34 @@ class WandererVisual:
         part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_r)
         part((0, -0.44, 0.02), (0.21, 0.12, 0.25), boot_rgb, par=self.leg_r)
 
+        # Cross-legged sitting rig for smooth 1.0s `/sit` animations on simulated explorers
+        self._sit_legs_root = Entity(parent=self.body_pivot, enabled=False)
+        for l_pos, l_sc, l_ry in (
+            ((-0.22, 0.44, 0.14), (0.20, 0.18, 0.40), -42.0),
+            ((0.22, 0.44, 0.14), (0.20, 0.18, 0.40), 42.0),
+            ((-0.03, 0.415, 0.28), (0.40, 0.16, 0.17), 22.0),
+            ((0.03, 0.445, 0.30), (0.40, 0.16, 0.17), -22.0),
+        ):
+            Entity(
+                parent=self._sit_legs_root,
+                model="cube",
+                position=l_pos,
+                scale=l_sc,
+                rotation_y=l_ry,
+                color=color.rgb32(*pants_rgb),
+                shader=lit_with_shadows_shader,
+            )
+        for b_pos, b_ry in (((0.18, 0.41, 0.34), 22.0), ((-0.18, 0.44, 0.36), -22.0)):
+            Entity(
+                parent=self._sit_legs_root,
+                model="cube",
+                position=b_pos,
+                scale=(0.14, 0.13, 0.18),
+                rotation_y=b_ry,
+                color=color.rgb32(*boot_rgb),
+                shader=lit_with_shadows_shader,
+            )
+
         # Varied clothing silhouettes (tunic, cloak, vest, coat, poncho) + gender-aware framing
         is_female = getattr(prof, "gender", "male") == "female"
         outfit_style = getattr(prof, "outfit_style", "tunic")
@@ -147,26 +175,26 @@ class WandererVisual:
             part((0.0, 0.76, -0.38), (0.06, 0.36, 0.06), (118, 76, 44))
         # pack_style == "none": unburdened silhouette
 
-        # Scarf cleanly proud in Z (±0.205) of torso (±0.17), cloak mantle, and head (±0.19) — zero chin/neck Z-fighting!
-        part((0.0, 1.095, 0.0), (0.46, 0.125, 0.41), prof.scarf_rgb)
+        # Scarf cleanly proud in X/Z (±0.235/±0.21) of torso, cloak mantle, and head (±0.19) while enclosing head base Y=1.16
+        part((0.0, 1.10, 0.0), (0.47, 0.14, 0.42), prof.scarf_rgb)
         part((0.0, 1.34, 0.0), (0.38, 0.36, 0.38), skin_rgb)
-        # Natural expressive eyes (white sclera + varied natural iris color)
-        part((-0.092, 1.36, 0.192), (0.075, 0.055, 0.018), (242, 240, 236))
-        part((0.092, 1.36, 0.192), (0.075, 0.055, 0.018), (242, 240, 236))
-        part((-0.088, 1.36, 0.200), (0.048, 0.050, 0.014), eye_rgb)
-        part((0.088, 1.36, 0.200), (0.048, 0.050, 0.014), eye_rgb)
+        # Natural expressive eyes (white sclera + varied natural iris color, proud of head Z=+0.190)
+        part((-0.092, 1.36, 0.196), (0.075, 0.055, 0.018), (242, 240, 236))
+        part((0.092, 1.36, 0.196), (0.075, 0.055, 0.018), (242, 240, 236))
+        part((-0.088, 1.36, 0.208), (0.048, 0.050, 0.014), eye_rgb)
+        part((0.088, 1.36, 0.208), (0.048, 0.050, 0.014), eye_rgb)
 
         hair_rgb = getattr(prof, "hair_rgb", (92, 62, 42))
         if is_female:
             # Flowing blocky hair framing sides and back of head + ribbon
-            part((0.0, 1.32, -0.18), (0.44, 0.44, 0.14), hair_rgb)
-            part((-0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
-            part((0.20, 1.28, -0.02), (0.09, 0.38, 0.28), hair_rgb)
+            part((0.0, 1.32, -0.165), (0.435, 0.44, 0.13), hair_rgb)
+            part((-0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
+            part((0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
             part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb)
         elif hat_style in ("none", "bandana"):
             # Short styled hair cap cleanly proud of forehead Z=+0.190
             part((0.0, 1.50, -0.005), (0.415, 0.13, 0.415), hair_rgb)
-            part((0.0, 1.38, -0.195), (0.415, 0.26, 0.09), hair_rgb)
+            part((0.0, 1.38, -0.19), (0.405, 0.26, 0.08), hair_rgb)
 
         # Varied Hat Silhouettes (wide_brim, beanie, hood, tricorn, feather_cap, bandana, none)
         hat_top = (max(0, prof.hat_rgb[0] - 18), max(0, prof.hat_rgb[1] - 18), max(0, prof.hat_rgb[2] - 18))
@@ -191,11 +219,11 @@ class WandererVisual:
             part((0.0, 1.64, -0.06), (0.34, 0.14, 0.42), hat_top)
             part((0.24, 1.72, -0.04), (0.06, 0.24, 0.10), prof.scarf_rgb)
         elif hat_style == "bandana":
-            part((0.0, 1.46, 0.0), (0.43, 0.11, 0.43), prof.hat_rgb)
-            part((0.0, 1.42, -0.25), (0.14, 0.18, 0.08), prof.hat_rgb)
+            part((0.0, 1.46, -0.005), (0.465, 0.11, 0.465), prof.hat_rgb)
+            part((0.0, 1.42, -0.27), (0.14, 0.18, 0.08), prof.hat_rgb)
         elif is_female:
-            # Bareheaded female explorers keep a neat ribbon band over their flowing hair
-            part((0.0, 1.49, 0.0), (0.43, 0.08, 0.43), prof.scarf_rgb)
+            # Bareheaded female explorers keep a neat ribbon band cleanly proud of flowing hair
+            part((0.0, 1.49, -0.005), (0.465, 0.08, 0.465), prof.scarf_rgb)
 
         self.shadow = Entity(
             parent=world_root,
@@ -206,12 +234,51 @@ class WandererVisual:
             unlit=True,
         )
 
-        # Compact 3D fishing gear (rod, line dots, red/white bobber, bite "!")
+        # Compact 3D fishing gear (connected straight/slightly-crooked rod, line dots, red/white bobber, bite "!")
         self.fish_root = Entity(parent=world_root, enabled=False)
-        self.rod_segs = [
-            Entity(parent=self.fish_root, model="cube", scale=(0.07, 0.07, 0.34), color=color.rgb32(150, 98, 56), shader=lit_with_shadows_shader)
-            for _ in range(4)
-        ]
+        self.rod_pivot = Entity(parent=self.fish_root)
+        m_grip = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.13),
+            scale=(0.068, 0.068, 0.26),
+            color=color.rgb32(94, 58, 36),
+            shader=lit_with_shadows_shader,
+        )
+        m_ferrule = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.27),
+            scale=(0.078, 0.078, 0.048),
+            color=color.rgb32(196, 162, 76),
+            shader=lit_with_shadows_shader,
+        )
+        m_shaft = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.72),
+            scale=(0.050, 0.050, 0.88),
+            color=color.rgb32(150, 98, 56),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_tip_piv = Entity(parent=self.rod_pivot, position=(0.0, 0.0, 1.14), rotation_x=6.5)
+        m_tip = Entity(
+            parent=self.rod_tip_piv,
+            model="cube",
+            position=(0.0, 0.0, 0.18),
+            scale=(0.036, 0.036, 0.40),
+            color=color.rgb32(170, 116, 66),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_eyelet = Entity(
+            parent=self.rod_tip_piv,
+            model="cube",
+            position=(0.0, -0.022, 0.37),
+            scale=(0.026, 0.026, 0.026),
+            color=color.rgb32(210, 176, 84),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_segs = [m_grip, m_ferrule, m_shaft, m_tip, self.rod_eyelet]
         self.line_dots = [
             Entity(parent=self.fish_root, model="cube", scale=0.045, color=color.rgb32(232, 240, 250), shader=unlit_shader, unlit=True)
             for _ in range(5)
@@ -298,31 +365,91 @@ class WandererVisual:
         self.root.position = (sp.x, sp.y, sp.z)
         self.root.rotation_y = sp.facing_deg
 
+        from core.chat_commands import BOW_DURATION, WAVE_DURATION, _smoothstep, compute_bow_amount, compute_wave_pose
+
         swing = math.sin(sp.walk_phase) * 30.0 * sp.speed_ratio if sp.grounded else 16.0
         bob = abs(math.sin(sp.walk_phase)) * 0.05 * sp.speed_ratio if sp.grounded else 0.0
-        self.body_pivot.y = bob
-        if sp.state == "mine_swing":
-            self.pickaxe_root.enabled = True
-            self.body_pivot.rotation_x = 8.0
-            self.leg_l.rotation_x = 0.0
-            self.leg_r.rotation_x = 0.0
-            self.arm_l.rotation_x = -14.0
-            self.arm_r.rotation_x = -62.0 + math.sin(sp.walk_phase) * 52.0
-        elif sp.state == "herb_gather":
+        sit_prog = float(getattr(sp, "sit_progress", 0.0))
+        act_emote = getattr(sp, "active_emote", None)
+        em_timer = float(getattr(sp, "emote_timer", 0.0))
+        em_dur = float(getattr(sp, "emote_duration", 0.0))
+
+        if sit_prog > 1e-3 and sp.grounded:
             self.pickaxe_root.enabled = False
-            self.body_pivot.rotation_x = 20.0
-            self.leg_l.rotation_x = 0.0
-            self.leg_r.rotation_x = 0.0
-            pluck = math.sin(sp.walk_phase) * 18.0
-            self.arm_l.rotation_x = -46.0 + pluck
-            self.arm_r.rotation_x = -46.0 - pluck
-        else:
+            p = _smoothstep(sit_prog)
+            self.body_pivot.position = (0.0, -0.34 * p, 0.0)
+            self.body_pivot.rotation_x = 12.0 * math.sin(p * math.pi) + 5.0 * p
+            if p >= 0.72:
+                self.leg_l.enabled = False
+                self.leg_r.enabled = False
+                self._sit_legs_root.enabled = True
+            else:
+                k = p / 0.72
+                self.leg_l.enabled = True
+                self.leg_r.enabled = True
+                self._sit_legs_root.enabled = False
+                self.leg_l.rotation = (-68.0 * k, -16.0 * k, 0.0)
+                self.leg_r.rotation = (-68.0 * k, 16.0 * k, 0.0)
+            self.arm_l.rotation = (-34.0 * p, 20.0 * p, -10.0 * p)
+            self.arm_r.rotation = (-34.0 * p, -20.0 * p, 10.0 * p)
+        elif act_emote == "bow" and sp.grounded:
             self.pickaxe_root.enabled = False
+            self.leg_l.enabled = True
+            self.leg_r.enabled = True
+            self._sit_legs_root.enabled = False
+            bow_amt = compute_bow_amount(em_timer, em_dur if em_dur > 0.0 else BOW_DURATION)
+            bow_deg = 42.0 * bow_amt
+            bow_rad = math.radians(bow_deg)
+            hip_h = 0.50
+            self.body_pivot.position = (0.0, hip_h * (1.0 - math.cos(bow_rad)), -hip_h * math.sin(bow_rad))
+            self.body_pivot.rotation_x = bow_deg
+            self.leg_l.rotation = (-bow_deg, 0.0, 0.0)
+            self.leg_r.rotation = (-bow_deg, 0.0, 0.0)
+            self.arm_r.rotation = (-38.0 * bow_amt, -32.0 * bow_amt, 26.0 * bow_amt)
+            self.arm_l.rotation = (14.0 * bow_amt, 0.0, -10.0 * bow_amt)
+        elif act_emote == "wave" and sp.grounded:
+            self.pickaxe_root.enabled = False
+            self.leg_l.enabled = True
+            self.leg_r.enabled = True
+            self._sit_legs_root.enabled = False
+            env, osc = compute_wave_pose(em_timer, em_dur if em_dur > 0.0 else WAVE_DURATION)
+            self.body_pivot.position = (0.0, 0.0, 0.0)
             self.body_pivot.rotation_x = 0.0
-            self.leg_l.rotation_x = swing
-            self.leg_r.rotation_x = -swing
-            self.arm_l.rotation_x = -swing * 0.85
-            self.arm_r.rotation_x = swing * 0.85
+            self.leg_l.rotation = (0.0, 0.0, 0.0)
+            self.leg_r.rotation = (0.0, 0.0, 0.0)
+            self.arm_r.rotation = (-148.0 * env, 0.0, (14.0 + osc) * env)
+            self.arm_l.rotation = (0.0, 0.0, -6.0 * env)
+        else:
+            self.leg_l.enabled = True
+            self.leg_r.enabled = True
+            self._sit_legs_root.enabled = False
+            self.body_pivot.position = (0.0, bob, 0.0)
+            self.leg_l.rotation = (0.0, 0.0, 0.0)
+            self.leg_r.rotation = (0.0, 0.0, 0.0)
+            self.arm_l.rotation = (0.0, 0.0, 0.0)
+            self.arm_r.rotation = (0.0, 0.0, 0.0)
+            if sp.state == "mine_swing":
+                self.pickaxe_root.enabled = True
+                self.body_pivot.rotation_x = 8.0
+                self.leg_l.rotation_x = 0.0
+                self.leg_r.rotation_x = 0.0
+                self.arm_l.rotation_x = -14.0
+                self.arm_r.rotation_x = -62.0 + math.sin(sp.walk_phase) * 52.0
+            elif sp.state == "herb_gather":
+                self.pickaxe_root.enabled = False
+                self.body_pivot.rotation_x = 20.0
+                self.leg_l.rotation_x = 0.0
+                self.leg_r.rotation_x = 0.0
+                pluck = math.sin(sp.walk_phase) * 18.0
+                self.arm_l.rotation_x = -46.0 + pluck
+                self.arm_r.rotation_x = -46.0 - pluck
+            else:
+                self.pickaxe_root.enabled = False
+                self.body_pivot.rotation_x = 0.0
+                self.leg_l.rotation_x = swing
+                self.leg_r.rotation_x = -swing
+                self.arm_l.rotation_x = -swing * 0.85
+                self.arm_r.rotation_x = swing * 0.85
 
         jump_h = max(0.0, sp.y - sp.ground_y)
         sc = max(0.45, 1.0 - jump_h * 0.20)
@@ -339,11 +466,11 @@ class WandererVisual:
             ry0 = sp.y + 0.88
             rz0 = sp.z - 0.34 * s + 0.24 * c
             bend = 0.20 if sp.state == "fish_bite" else 0.0
-            tip = Vec3(rx0 + 1.10 * s, ry0 + 1.00 - bend, rz0 + 1.10 * c)
-            for k, seg in enumerate(self.rod_segs):
-                t = (k + 0.5) / len(self.rod_segs)
-                seg.position = Vec3(rx0 + (tip.x - rx0) * t, ry0 + (tip.y - ry0) * t, rz0 + (tip.z - rz0) * t)
-                seg.rotation_y = sp.cast_deg
+            aim_pt = Vec3(rx0 + 1.10 * s, ry0 + 1.00 - bend, rz0 + 1.10 * c)
+            self.rod_pivot.position = Vec3(rx0, ry0, rz0)
+            self.rod_pivot.look_at(aim_pt)
+            self.rod_tip_piv.rotation_x = 15.0 if sp.state == "fish_bite" else 6.5
+            tip = Vec3(self.rod_eyelet.world_position)
 
             show_bob = sp.state in ("fish_wait", "fish_bite")
             self.bobber.enabled = show_bob

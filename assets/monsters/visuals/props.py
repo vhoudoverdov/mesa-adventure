@@ -91,8 +91,8 @@ class LootChestVisual:
         part((0.0, 0.30, 0.0), (1.16, 0.56, 0.74), iron_dark)
         # Steel trim bands & corner brackets
         for bx in (-0.48, 0.0, 0.48):
-            part((bx, 0.30, 0.0), (0.12, 0.60, 0.78), steel_band)
-        part((0.0, 0.06, 0.0), (1.22, 0.10, 0.80), iron_mid)
+            part((bx, 0.315, 0.0), (0.12, 0.57, 0.78), steel_band)
+        part((0.0, 0.05, 0.0), (1.22, 0.10, 0.81), iron_mid)
         # Iron side handles
         part((-0.62, 0.34, 0.0), (0.08, 0.14, 0.24), steel_band)
         part((0.62, 0.34, 0.0), (0.08, 0.14, 0.24), steel_band)
@@ -101,13 +101,13 @@ class LootChestVisual:
         self.inner_glow.enabled = False
 
         # Hinged metal lid pivot (at rear top edge -Z so it swings cleanly backward open!)
-        self.lid_pivot = Entity(parent=self.root, position=(0.0, 0.58, -0.36))
-        part((0.0, 0.14, 0.36), (1.20, 0.28, 0.78), iron_mid, par=self.lid_pivot)
+        self.lid_pivot = Entity(parent=self.root, position=(0.0, 0.60, -0.36))
+        part((0.0, 0.14, 0.36), (1.20, 0.26, 0.78), iron_mid, par=self.lid_pivot)
         part((0.0, 0.28, 0.36), (1.06, 0.14, 0.58), iron_dark, par=self.lid_pivot)
         for bx in (-0.48, 0.0, 0.48):
-            part((bx, 0.18, 0.36), (0.13, 0.34, 0.82), steel_band, par=self.lid_pivot)
+            part((bx, 0.19, 0.36), (0.13, 0.34, 0.82), steel_band, par=self.lid_pivot)
         # Gleaming golden front lock clasp
-        part((0.0, 0.04, 0.76), (0.24, 0.26, 0.08), gold_lock, par=self.lid_pivot, emissive=True)
+        part((0.0, 0.04, 0.78), (0.24, 0.26, 0.08), gold_lock, par=self.lid_pivot, emissive=True)
 
         # Ground shadow
         self.shadow = Entity(
