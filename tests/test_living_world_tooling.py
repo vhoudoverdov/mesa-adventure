@@ -1,0 +1,1027 @@
+"""MMO simulator, procedural dialogue, emergence, history chronicle, chat UI, updater, and AST static checks."""
+from __future__ import annotations
+
+from tests._mesa_base import (
+    MesaWorldTestCase,
+    BIOME_IDS,
+    CombatController,
+    FISH_CATALOG,
+    GlowMoth,
+    MMOSimulator,
+    Mushroom,
+    Path,
+    PlayerProfile,
+    random,
+    spawn_monster,
+    unittest,
+)
+
+
+class TestLivingWorldAndTooling(MesaWorldTestCase):
+    def test_mmo_simulator_wandering_fishing_and_reactions(self) -> None:
+        sim = MMOSimulator(self.world, seed=123)
+        self.assertGreaterEqual(len(sim.players), 8)
+        biomes = {p.profile.home_biome for p in sim.players}
+        self.assertEqual(biomes, set(BIOME_IDS))
+
+        # Step simulation over 15 seconds so roamers move & anglers catch fish
+        init_pos = (sim.players[1].x, sim.players[1].z)
+        for _ in range(300):
+            sim.update(0.05, 2.3, -1.2, "SUNSET")
+        moved = abs(sim.players[1].x - init_pos[0]) + abs(sim.players[1].z - init_pos[1])
+        self.assertGreater(moved, 1.0)
+
+        # Waving near Mesa logs our wave & triggers nearby replies in overhead speech bubbles
+        sim.notify_local_player_wave(2.3, -1.2)
+        self.assertTrue(any(m.sender == "You" for m in sim.chat_log))
+        speaking = [p for p in sim.players if p.speech_text and p.speech_until > sim.elapsed]
+        self.assertGreaterEqual(len(speaking), 1)
+
+        # Catching a non-shiny personal-best logs our catch & triggers cheers from nearby wanderers
+        sim.notify_local_player_catch(2.3, -1.2, FISH_CATALOG[3], 78.4, False, is_new_pb=True)
+        self.assertTrue(any("Mirage Koi" in m.text for m in sim.chat_log))
+
+    def test_paint_color_enum_and_wiki_palettes(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.colors import PaintColor, nearest_paint, paint_swatch_dict
+
+        # All PaintColor entries have unique display names and valid 0..255 RGB triples
+        names = [p.display_name for p in PaintColor]
+        self.assertEqual(len(names), len(set(names)))
+        for paint in PaintColor:
+            r, g, b = paint.rgb
+            self.assertTrue(0 <= r <= 255 and 0 <= g <= 255 and 0 <= b <= 255)
+            self.assertEqual(nearest_paint(paint.rgb), paint)
+
+        # Spot-check iconic model-paint colors (0..255 and 0..1 inputs)
+        self.assertEqual(nearest_paint((206, 44, 42)), PaintColor.CRIMSON_RED)
+        self.assertEqual(nearest_paint((54, 146, 80)), PaintColor.VIRIDIAN_GREEN)
+        self.assertEqual(nearest_paint((206 / 255.0, 44 / 255.0, 42 / 255.0)), PaintColor.CRIMSON_RED)
+
+        sw = paint_swatch_dict((54, 146, 80))
+        self.assertEqual(sw["name"], "Viridian Green")
+        self.assertEqual(sw["enum"], "VIRIDIAN_GREEN")
+        self.assertEqual(sw["rgb"], [54, 146, 80])
+
+        # Verify wiki/data.json exports named paint palettes for every monster and biome
+        wiki_data = json.loads((Path(__file__).resolve().parent.parent / "wiki" / "data.json").read_text(encoding="utf-8"))
+        valid_enums = {p.name for p in PaintColor}
+        for m in wiki_data["monsters"]:
+            self.assertGreater(len(m.get("palette", [])), 0, f"Monster {m['id']} missing palette")
+            for entry in m["palette"]:
+                self.assertIn(entry["enum"], valid_enums)
+                self.assertTrue(entry["name"])
+                self.assertEqual(len(entry["rgb"]), 3)
+        for b in wiki_data["biomes"]:
+            self.assertGreater(len(b.get("palette", [])), 0, f"Biome {b['id']} missing palette")
+            for entry in b["palette"]:
+                self.assertIn(entry["enum"], valid_enums)
+                self.assertTrue(entry["name"])
+                self.assertEqual(len(entry["rgb"]), 3)
+
+    def test_chat_dialogue_filter_excludes_combat_and_system_status(self) -> None:
+        mmo = MMOSimulator(self.world, seed=19)
+        # Initial welcome system message should not mention [Y] wave
+        self.assertTrue(mmo.chat_log)
+        self.assertNotIn("[Y]", mmo.chat_log[0].text)
+
+        mmo.push_combat("You struck Skeleton for 4 DMG.")
+        mmo.push_dialogue("cactus_jack", "Mesa", "nice breeze today!")
+        mmo.push_dialogue("Mushroom", "Hollow", "*soft spore chime*")
+        mmo.notify_local_player_camp(0.0, 0.0)  # system status message
+
+        dlg = mmo.recent_messages(tab="dialogue", limit=10)
+        dlg_texts = [m.text for m in dlg]
+        self.assertIn("nice breeze today!", dlg_texts)
+        self.assertIn("*soft spore chime*", dlg_texts)
+        for m in dlg:
+            self.assertFalse(m.is_system, f"System message leaked into Dialogue tab: {m}")
+            self.assertNotEqual(m.channel, "combat", f"Combat message leaked into Dialogue tab: {m}")
+
+        cbt = mmo.recent_messages(tab="combat", limit=10)
+        self.assertEqual(len(cbt), 1)
+        self.assertEqual(cbt[0].channel, "combat")
+
+    def test_manual_client_updater_paths_and_restart_command(self) -> None:
+        import subprocess
+        from pathlib import Path
+        from core.updater import ManualUpdater, pull_latest_update, spawn_restarted_game
+
+        repo = Path(__file__).resolve().parent.parent
+
+        def make_cp(stdout: str = "", returncode: int = 0, stderr: str = "") -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(args=[], returncode=returncode, stdout=stdout, stderr=stderr)
+
+        # 1. Non-main branch refuses pull safely
+        res_branch = pull_latest_update(
+            repo,
+            runner=lambda cmd, cwd, timeout: make_cp("feat/test\n"),
+        )
+        self.assertEqual(res_branch.status, "wrong_branch")
+        self.assertFalse(res_branch.should_restart)
+
+        # 2. Dirty working tree refuses pull safely
+        def dirty_runner(cmd, cwd, timeout):
+            if cmd[:2] == ["git", "rev-parse"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp(" M main.py\n")
+            return make_cp()
+
+        res_dirty = pull_latest_update(repo, runner=dirty_runner)
+        self.assertEqual(res_dirty.status, "dirty")
+        self.assertFalse(res_dirty.should_restart)
+
+        # 3. Already up to date -> no pull, no restart
+        def up_to_date_runner(cmd, cwd, timeout):
+            if cmd == ["git", "rev-parse", "--abbrev-ref", "HEAD"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp("")
+            if cmd == ["git", "rev-parse", "--short", "HEAD"]:
+                return make_cp("abc1234\n")
+            if cmd[:2] == ["git", "fetch"]:
+                return make_cp("")
+            if cmd[:2] == ["git", "rev-list"]:
+                return make_cp("0\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        res_uptodate = pull_latest_update(repo, boot_sha="abc1234", runner=up_to_date_runner)
+        self.assertEqual(res_uptodate.status, "up_to_date")
+        self.assertFalse(res_uptodate.should_restart)
+
+        # 3b. External git pull advanced disk HEAD ahead of boot_sha (0 incoming commits, still restarts!)
+        def drifted_runner(cmd, cwd, timeout):
+            if cmd == ["git", "rev-parse", "--abbrev-ref", "HEAD"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp("")
+            if cmd == ["git", "rev-parse", "--short", "HEAD"]:
+                return make_cp("4167b98\n")
+            if cmd[:2] == ["git", "fetch"]:
+                return make_cp("")
+            if cmd[:2] == ["git", "rev-list"]:
+                return make_cp("0\n")
+            if cmd[:2] == ["git", "diff"]:
+                return make_cp("assets/monsters/goblin.py\n")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        res_drifted = pull_latest_update(repo, boot_sha="c147446", runner=drifted_runner)
+        self.assertEqual(res_drifted.status, "updated")
+        self.assertTrue(res_drifted.should_restart)
+        self.assertEqual(res_drifted.old_sha, "c147446")
+        self.assertEqual(res_drifted.new_sha, "4167b98")
+
+        # 4. Fast-forward update with requirements.txt change triggers pip & restart
+        calls: list[list[str]] = []
+        sha_seq = iter(["abc1234\n", "def5678\n"])
+
+        def update_runner(cmd, cwd, timeout):
+            calls.append(cmd)
+            if cmd == ["git", "rev-parse", "--abbrev-ref", "HEAD"]:
+                return make_cp("main\n")
+            if cmd[:2] == ["git", "status"]:
+                return make_cp("")
+            if cmd == ["git", "rev-parse", "--short", "HEAD"]:
+                return make_cp(next(sha_seq))
+            if cmd[:2] == ["git", "fetch"]:
+                return make_cp("")
+            if cmd[:2] == ["git", "rev-list"]:
+                return make_cp("2\n")
+            if cmd[:2] == ["git", "pull"]:
+                return make_cp("Updating abc1234..def5678\n")
+            if cmd[:2] == ["git", "diff"]:
+                return make_cp("main.py\npyproject.toml\n")
+            if "pip" in cmd:
+                return make_cp("")
+            raise AssertionError(f"Unexpected command: {cmd}")
+
+        res_upd = pull_latest_update(repo, python_exe="python", runner=update_runner)
+        self.assertEqual(res_upd.status, "updated")
+        self.assertTrue(res_upd.should_restart)
+        self.assertEqual(res_upd.commits_pulled, 2)
+        self.assertEqual(res_upd.old_sha, "abc1234")
+        self.assertEqual(res_upd.new_sha, "def5678")
+        self.assertTrue(res_upd.deps_updated)
+        self.assertTrue(any("pip" in c for c in calls))
+
+        # 5. ManualUpdater never runs until start() is called and delivers result via poll_result()
+        upd = ManualUpdater(repo, runner=up_to_date_runner)
+        self.assertFalse(upd.is_running)
+        self.assertIsNone(upd.poll_result())
+        self.assertTrue(upd.start())
+        import time as _time
+        deadline = _time.monotonic() + 3.0
+        polled = None
+        while _time.monotonic() < deadline:
+            polled = upd.poll_result()
+            if polled is not None:
+                break
+            _time.sleep(0.01)
+        self.assertIsNotNone(polled)
+        self.assertEqual(polled.status, "up_to_date")
+
+        # 6. spawn_restarted_game preserves CLI flags and targets main.py
+        spawned: list[tuple[list[str], dict]] = []
+        cmd = spawn_restarted_game(
+            repo,
+            argv=["main.py", "--biome", "valley", "--no-save"],
+            python_exe="py.exe",
+            popen_fn=lambda c, **kw: spawned.append((c, kw)),
+        )
+        self.assertEqual(cmd[0], "py.exe")
+        self.assertTrue(cmd[1].endswith("main.py"))
+        self.assertEqual(cmd[2:], ["--biome", "valley", "--no-save"])
+        self.assertEqual(len(spawned), 1)
+
+    def test_procedural_dialogue_grammar_tavern_and_overworld(self) -> None:
+        from core.dialogue_grammar import (
+            ROLE_GRAMMARS,
+            build_biome_context,
+            expand_grammar,
+            generate_dialogue,
+        )
+        from world.tavern_data import TavernWorldData
+
+        rng = random.Random(77)
+
+        # 1. Grammar modifiers (#a:, #cap:, #price#, recursive nested tokens)
+        s1 = expand_grammar("Traded #price# for #a:trade_item# out in #biome#!", rng=rng)
+        self.assertNotIn("#", s1)
+        self.assertIn("Traded ", s1)
+        self.assertIn(" out in ", s1)
+        self.assertEqual(expand_grammar("#a:item#", context={"item": "iron lantern"}), "an iron lantern")
+        self.assertEqual(expand_grammar("#a:item#", context={"item": "wheel of cheese"}), "a wheel of cheese")
+
+        # 2. Every role grammar expands cleanly with zero leftover '#' tokens and high variety
+        for role_key in ROLE_GRAMMARS:
+            ctx = build_biome_context("valley") if role_key == "overworld_idle" else None
+            seen: list[str] = []
+            for _ in range(18):
+                line = generate_dialogue(role_key, rng=rng, context=ctx, recent=seen[-6:])
+                self.assertNotIn("#", line, f"Unexpanded token in {role_key}: {line}")
+                self.assertTrue(len(line) > 10)
+                if seen:
+                    self.assertNotEqual(line, seen[-1])
+                seen.append(line)
+            self.assertGreaterEqual(len(set(seen)), 10, f"Low variety for {role_key}")
+
+        # 3. Tavern NPCs produce fresh procedural lines through talk_to_npc
+        tav = TavernWorldData(seed=19)
+        inn = next(n for n in tav.npcs if n.role == "innkeeper")
+        inn_lines = [tav.talk_to_npc(inn, 6.5, 0.0, sim_time=float(i * 10)) for i in range(12)]
+        self.assertTrue(all("#" not in ln for ln in inn_lines))
+        self.assertGreaterEqual(len(set(inn_lines)), 8)
+
+    def test_world_emergence_moods_rumors_ecosystem_pantry_and_records(self) -> None:
+        from core.currency import Currency
+        from core.dialogue_grammar import build_emergence_context, expand_grammar
+        from core.emergence import EmergenceManager
+        from world.tavern_data import TavernWorldData
+
+        em = EmergenceManager(seed=101)
+
+        # 1. NPC Mood, Purse, and 4-item Short-Term Memory Ring
+        st = em.get_npc_state("tavern_patron_lyra")
+        st.adjust_purse(-15)
+        st.remember("lost 15c at Poker Dice", mood_delta=-0.35)
+        self.assertEqual(st.purse_copper, 30)
+        self.assertEqual(st.latest_memory(), "lost 15c at Poker Dice")
+        for i in range(6):
+            st.remember(f"mem_{i}")
+        self.assertEqual(len(st.memories), 4)
+        self.assertEqual(st.latest_memory(), "mem_5")
+
+        # 2. World Event Log & Rumor Mill -> Dialogue Grammar injection
+        em.record_event("You landed a 92 cm Aurora Sturgeon in Alpine Peaks")
+        ctx, reactive = build_emergence_context(em, "tavern_patron_lyra", rng=random.Random(3))
+        self.assertIn("recent_rumor", ctx)
+        self.assertIn("npc_memory", ctx)
+        self.assertIn("daily_special", ctx)
+        self.assertIn("darts_champ", ctx)
+        self.assertTrue(len(reactive) >= 4)
+        for tpl in reactive:
+            out = expand_grammar(tpl, rng=random.Random(5), context=ctx)
+            self.assertNotIn("#", out)
+
+        # 3. Inn Pantry decay, scarcity bonus payout, and Daily Special update
+        em.pantry.fish = 18.0  # scarce!
+        self.assertEqual(em.pantry.payout_copper("fish"), 28)
+        cur = Currency(0)
+        pay, special = em.pantry.deliver_supply("fish", "Brook Trout", cur)
+        self.assertEqual(pay, 28)
+        self.assertEqual(cur.total_copper, 28)
+        self.assertIn("Brook Trout", special)
+        self.assertGreater(em.pantry.fish, 45.0)
+        self.assertLess(em.pantry.payout_copper("fish"), 28)
+
+        # 4. Tavern Records (Darts & Dice streak)
+        self.assertTrue(em.records.record_darts_score(120, holder="You"))
+        self.assertEqual(em.records.darts_holder, "You")
+        self.assertEqual(em.records.darts_best_score, 120)
+        self.assertFalse(em.records.record_darts_score(95, holder="Doran"))
+        for _ in range(3):
+            em.records.record_dice_outcome("win", holder="You")
+        self.assertEqual(em.records.dice_holder, "You")
+        self.assertEqual(em.records.dice_best_streak, 3)
+
+        # 5. Local 2 Hz Ecosystem (throttled + predator-prey fleeing + bear campfire curiosity, never breaks combat)
+        frog = spawn_monster("frog", "eco_frog", 10.0, 10.0, seed=1)
+        sal = spawn_monster("red_salamander", "eco_sal", 12.0, 10.0, seed=2)
+        bear = spawn_monster("bear", "eco_bear", 20.0, 20.0, seed=3)
+        # Sub-0.5s call is throttled to 0 work!
+        self.assertEqual(em.tick_local_ecosystem(0.10, 11.0, 10.0, [frog, sal, bear], campfires=[(12.0, 0.0, 20.0)]), 0)
+        # Crossing 0.5s triggers frog fleeing salamander & bear approaching campfire!
+        nudges = em.tick_local_ecosystem(0.45, 11.0, 10.0, [frog, sal, bear], campfires=[(12.0, 0.0, 20.0)], phase_name="NIGHT")
+        self.assertGreaterEqual(nudges, 2)
+        self.assertLess(frog._wander_x, frog.x)  # frog flees West away from salamander!
+        self.assertLess(bear._wander_x, bear.x)  # bear approaches campfire to the West!
+
+        # 6. Persistence roundtrip inside PlayerProfile
+        prof = PlayerProfile()
+        prof.emergence = em
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.emergence.records.darts_best_score, 120)
+        self.assertEqual(restored.emergence.records.darts_holder, "You")
+        self.assertIn("Brook Trout", restored.emergence.pantry.daily_special)
+        self.assertEqual(restored.emergence.get_npc_state("tavern_patron_lyra").purse_copper, 30)
+        self.assertIn("You landed a 92 cm Aurora Sturgeon in Alpine Peaks", restored.emergence.world_events)
+
+        # 7. Tavern NPCs seamlessly pull emergence context without errors
+        tav = TavernWorldData(seed=5)
+        tav.emergence = restored.emergence
+        inn = next(n for n in tav.npcs if n.role == "innkeeper")
+        for i in range(8):
+            ln = tav.talk_to_npc(inn, 6.5, 0.0, sim_time=float(i * 5))
+            self.assertNotIn("#", ln)
+
+    def test_emergence_social_arcs_pulses_visitors_and_notice_board(self) -> None:
+        from assets.npcs.mmo_sim import MMOSimulator
+        from core.currency import Currency
+        from core.dialogue_grammar import build_emergence_context, expand_grammar
+        from core.emergence import EmergenceManager, VISITING_EXPLORER_POOL
+        from world.tavern_data import TavernWorldData
+
+        em = EmergenceManager(seed=77)
+        rng = random.Random(13)
+
+        # 1. Social Graph (Relationships, Rivalries & Friendships)
+        gossip = em.sample_relationship_gossip(rng=rng)
+        self.assertIsNotNone(gossip)
+        self.assertTrue(len(gossip) > 12)
+
+        # 2. NPC Personal Mini-Arcs advance through 3 stages and log World Events on completion
+        arc = em.mini_arcs["tavern_patron_lyra"]
+        self.assertEqual(arc.stage_idx, 0)
+        done1, ev1 = arc.advance()
+        self.assertFalse(done1)
+        self.assertEqual(ev1, "")
+        self.assertEqual(arc.stage_idx, 1)
+        done2, ev2 = arc.advance()
+        self.assertTrue(done2)
+        self.assertIn("Lyra", ev2)
+        self.assertEqual(arc.stage_idx, 2)
+        done3, _ = arc.advance()
+        self.assertFalse(done3)
+        self.assertEqual(arc.stage_idx, 0)
+        # World clock also advances mini-arcs every ~5 in-game hours
+        stages_before = sum(a.stage_idx for a in em.mini_arcs.values())
+        em.tick_game_hours(5.5)
+        self.assertNotEqual(sum(a.stage_idx for a in em.mini_arcs.values()), stages_before)
+
+        # 3. Regional World Pulse Conditions (2 active, biome modifiers, rotation after 10h)
+        self.assertEqual(len(em.active_pulses), 2)
+        initial_ids = {p.pulse_id for p in em.active_pulses}
+        # Verify at least one gameplay modifier activates on its target biome
+        found_mod = False
+        for p in em.active_pulses:
+            if (
+                em.fishing_wait_multiplier(p.biome_id) < 1.0
+                or em.herb_shiny_bonus(p.biome_id) > 0.0
+                or em.mining_chip_multiplier(p.biome_id) < 1.0
+                or em.bonus_copper_for_biome(p.biome_id) > 0
+            ):
+                found_mod = True
+        self.assertTrue(found_mod)
+        # Advance 11h to trigger pulse rotation
+        em.tick_game_hours(11.0)
+        self.assertEqual(len(em.active_pulses), 2)
+        self.assertNotEqual({p.pulse_id for p in em.active_pulses}, initial_ids)
+
+        # Dialogue grammar injects social_gossip, world_pulse, and mini_arc cleanly
+        ctx, reactive = build_emergence_context(em, "tavern_patron_lyra", rng=rng)
+        self.assertIn("social_gossip", ctx)
+        self.assertIn("world_pulse", ctx)
+        self.assertIn("mini_arc", ctx)
+        for tpl in reactive:
+            out = expand_grammar(tpl, rng=rng, context=ctx)
+            self.assertNotIn("#", out)
+
+        # 4. Traveling Overworld Explorers Visiting The Pinecrest Inn (never in two places at once)
+        em.visiting_explorer_handle = VISITING_EXPLORER_POOL[0]
+        em.visitor_version += 1
+        tav = TavernWorldData(seed=7)
+        tav.emergence = em
+        tav.sync_visiting_explorer()
+        visitors = [n for n in tav.npcs if n.role == "visitor"]
+        self.assertEqual(len(visitors), 1)
+        self.assertEqual(visitors[0].npc_id, f"tavern_visitor_{VISITING_EXPLORER_POOL[0]}")
+        self.assertLessEqual(tav.ground_floor_npc_count, 6)
+        v_line = tav.talk_to_npc(visitors[0], visitors[0].x, visitors[0].z, sim_time=12.0)
+        self.assertNotIn("#", v_line)
+
+        mmo = MMOSimulator(self.world)
+        mmo.emergence = em
+        mmo.update(0.1, 0.0, 0.0, "DAY")
+        vis_overworld = next(p for p in mmo.players if p.profile.handle == VISITING_EXPLORER_POOL[0])
+        self.assertTrue(vis_overworld.in_tavern)
+        others_in_tavern = [p for p in mmo.players if p.profile.handle != VISITING_EXPLORER_POOL[0] and p.in_tavern]
+        self.assertEqual(len(others_in_tavern), 0)
+
+        # 5. Dynamic Tavern Notice Board (progress, claim payout, rotation, proximity, persistence)
+        self.assertTrue(tav.is_near_notice_board(4.6, 0.0, 8.6))
+        self.assertFalse(tav.is_near_notice_board(0.0, 0.0, 0.0))
+        self.assertEqual(len(em.notices), 3)
+        n0 = em.notices[0]
+        cur = Currency(0)
+        ok_early, _ = em.claim_notice(0, cur)
+        self.assertFalse(ok_early)
+        completed = em.record_notice_progress(n0.kind, n0.target_biome, amount=n0.goal)
+        self.assertTrue(any(c.notice_id == n0.notice_id for c in completed))
+        expected_reward = n0.reward_copper
+        ok_claim, msg_claim = em.claim_notice(0, cur)
+        self.assertTrue(ok_claim, msg_claim)
+        self.assertEqual(cur.total_copper, expected_reward)
+        self.assertEqual(len(em.notices), 3)
+
+        # 6. Persistence roundtrip preserves pulses, visitor, arcs, and notices
+        prof = PlayerProfile()
+        prof.emergence = em
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(len(restored.emergence.active_pulses), 2)
+        self.assertEqual(restored.emergence.visiting_explorer_handle, em.visiting_explorer_handle)
+        self.assertEqual(len(restored.emergence.notices), 3)
+        self.assertEqual(restored.emergence.mini_arcs["tavern_patron_lyra"].stage_idx, em.mini_arcs["tavern_patron_lyra"].stage_idx)
+
+    def test_chat_word_wrap_and_mode_cycling(self) -> None:
+        from assets.npcs.mmo_sim import (
+            ChatMessage,
+            cycle_chat_mode,
+            format_chat_message,
+            wrap_chat_messages,
+        )
+
+        # 1. Three-state chat view mode cycle matches map-style cycling
+        self.assertEqual(cycle_chat_mode("compact"), "expanded")
+        self.assertEqual(cycle_chat_mode("expanded"), "off")
+        self.assertEqual(cycle_chat_mode("off"), "compact")
+        self.assertEqual(cycle_chat_mode("unknown"), "compact")
+
+        # 2. Long messages wrap cleanly without truncation and indent continuation lines
+        long_msg = ChatMessage(
+            sender="Lyra",
+            biome="Tavern",
+            text="Just heard Bramwell ran low on Brook Trout and offered extra copper to anyone returning from Emerald Valley with a fresh catch!",
+            rgb=(255, 228, 152),
+            channel="dialogue",
+        )
+        full = format_chat_message(long_msg)
+        self.assertIn("fresh catch!", full)
+        wrapped = wrap_chat_messages([long_msg], max_chars=44, max_lines=10)
+        self.assertGreaterEqual(len(wrapped), 3)
+        for idx, (ln, rgb) in enumerate(wrapped):
+            self.assertLessEqual(len(ln), 44)
+            self.assertEqual(rgb, (255, 228, 152))
+            if idx > 0:
+                self.assertTrue(ln.startswith("  "))
+        rejoined = " ".join(ln.strip() for ln, _ in wrapped)
+        self.assertIn("fresh catch!", rejoined)
+
+        # 3. Visual line cap keeps only the most recent lines at the bottom
+        many = [
+            ChatMessage(sender="Bramwell", biome="Tavern", text=f"Line number {i} with enough words to wrap nicely across rows", channel="dialogue")
+            for i in range(12)
+        ]
+        compact_lines = wrap_chat_messages(many, max_chars=40, max_lines=7)
+        expanded_lines = wrap_chat_messages(many, max_chars=80, max_lines=20)
+        self.assertEqual(len(compact_lines), 7)
+        self.assertIn("Line number 11", " ".join(ln for ln, _ in compact_lines))
+        self.assertGreater(len(expanded_lines), len(compact_lines))
+
+    def test_world_calendar_history_chronicle_and_crownwatch_library(self) -> None:
+        """Year 0 Day 0 calendar rollover, WorldHistory emergence hooks, and Crownwatch Library layout."""
+        from core.emergence import EmergenceManager
+        from core.history import DAYS_PER_YEAR, WorldCalendar, WorldHistory
+        from world.library_data import LIBRARY_ENTRY_SPAWN, LIBRARY_LECTERN_POS, LibraryWorldData
+        from world.overworld_data import LIBRARY_EXTERIOR_CENTER
+
+        # 1. WorldCalendar starts at Year 0, Day 0, rolls over at 24h/day and 100 days/year
+        cal = WorldCalendar(year=0, day=0, hour=23.0)
+        cal.advance_hours(2.5)
+        self.assertEqual((cal.year, cal.day), (0, 1))
+        self.assertAlmostEqual(cal.hour, 1.5, places=3)
+        cal.advance_hours(24.0 * (DAYS_PER_YEAR - 1))
+        self.assertEqual((cal.year, cal.day), (1, 0))
+        self.assertEqual(cal.format_short(), "Y1 D0 01:30")
+
+        # 2. WorldHistory records session chronicle entries, filters by category, and receives EmergenceManager beats
+        hist = WorldHistory(start_hour=12.0)
+        self.assertEqual(len(hist.entries), 1)
+        em = EmergenceManager(seed=19)
+        em.history = hist
+        em.record_event("You purchased the permanent deed to Room 101 at The Pinecrest Inn", category="inn")
+        hist.advance_hours(2.0)
+        em.tick_game_hours(2.0)
+        self.assertGreaterEqual(len(hist.entries), 3)
+        self.assertTrue(any("Room 101" in e.text for e in hist.filtered("inn")))
+
+        # 3. Crownwatch Library exterior trigger & interior lectern/exit/collision
+        lx, lz = LIBRARY_EXTERIOR_CENTER
+        self.assertTrue(self.world.is_near_library_entrance(lx, lz - 3.0))
+        lib = LibraryWorldData()
+        sx, sz, _ = LIBRARY_ENTRY_SPAWN
+        self.assertTrue(lib.is_near_exit(sx, sz - 1.2))
+        self.assertTrue(lib.is_near_chronicle_lectern(LIBRARY_LECTERN_POS[0], LIBRARY_LECTERN_POS[1] - 1.2))
+        clamped_x, clamped_z = lib.resolve_collisions(99.0, 99.0)
+        self.assertLess(clamped_x, 10.0)
+        self.assertLess(clamped_z, 16.0)
+
+    def test_expanded_dialogue_grammar_relational_tuples_and_natural_features(self) -> None:
+        import random
+        from assets.npcs.mmo_sim import NATURAL_EYE_COLORS, NATURAL_SKIN_TONES, WANDERER_ROSTER
+        from core.dialogue_grammar import (
+            BASE_RULES,
+            ROLE_GRAMMARS,
+            build_biome_context,
+            build_emergence_context,
+            generate_dialogue,
+        )
+        from core.emergence import EmergenceManager
+
+        # 1. Expanded grammar atom pools & zero unexpanded tokens across all role grammars
+        for atom_key in ("spell_lore", "landmark", "wildlife", "weather_mood", "gear_note", "town_folk"):
+            self.assertIn(atom_key, BASE_RULES)
+            self.assertGreaterEqual(len(BASE_RULES[atom_key]), 5)
+        self.assertIn("townsfolk_librarian", ROLE_GRAMMARS)
+
+        rng = random.Random(101)
+        em = EmergenceManager(seed=101)
+        em.record_pair_tuple("trout_wizard", "prairie_wren", "traded herbs with", "Crownwatch Village")
+        self.assertIn(("trout_wizard", "prairie_wren", "traded herbs with", "Crownwatch Village"), em.pair_tuples)
+        self.assertGreater(len(em.sample_pair_tuple(rng=rng) or ""), 10)
+
+        ctx = dict(build_biome_context("valley"))
+        em_ctx, em_tpls = build_emergence_context(em, npc_id="trout_wizard", rng=rng, biome_id="valley")
+        self.assertIn("pair_story", em_ctx)
+        self.assertIn("biome_condition", em_ctx)
+        self.assertIn("pantry_status", em_ctx)
+        ctx.update(em_ctx)
+
+        generated: set[str] = set()
+        for role_key in ROLE_GRAMMARS:
+            for _ in range(12):
+                line = generate_dialogue(role_key, rng=rng, context=ctx, extra_templates=em_tpls)
+                self.assertNotIn("#", line, f"Unexpanded token in {role_key}: {line}")
+                self.assertGreater(len(line), 8)
+                generated.add(line)
+        self.assertGreaterEqual(len(generated), 40)
+
+        # 2. Pantry status tuple reacts to scarcity vs abundance & persists pair_tuples + biome_conditions
+        em.pantry.fish = 15.0
+        self.assertEqual(em.pantry_status_tuple()[0], "low_fish")
+        em.pantry.fish = 90.0
+        em.pantry.herbs = 15.0
+        self.assertEqual(em.pantry_status_tuple()[0], "low_herbs")
+        em.pantry.herbs = 90.0
+        self.assertEqual(em.pantry_status_tuple()[0], "abundant")
+
+        em.tick_game_hours(10.5)
+        saved = em.to_dict()
+        em2 = EmergenceManager(seed=202)
+        em2.load_dict(saved)
+        self.assertEqual(em2.pair_tuples, em.pair_tuples)
+        self.assertEqual(em2.biome_conditions, em.biome_conditions)
+
+        # 3. Natural skin tones (strictly warm R > G > B, never green/blue) and natural eye colors across all 24 explorers
+        self.assertEqual(len(WANDERER_ROSTER), 24)
+        skins_used = {p.skin_rgb for p in WANDERER_ROSTER}
+        eyes_used = {p.eye_rgb for p in WANDERER_ROSTER}
+        self.assertEqual(skins_used, set(NATURAL_SKIN_TONES))
+        self.assertEqual(eyes_used, set(NATURAL_EYE_COLORS))
+        for p in WANDERER_ROSTER:
+            r, g, b = p.skin_rgb
+            self.assertGreater(r, g, f"Unnatural skin tone on {p.handle}: {p.skin_rgb}")
+            self.assertGreater(g, b, f"Unnatural skin tone on {p.handle}: {p.skin_rgb}")
+
+    def test_monster_reaction_emergence_rules(self) -> None:
+        """General MonsterReactionRule tuple schema & Mushroom Hollow Will-o'-Wisp -> Mushroom aggro rule."""
+        from assets.combat import CombatController
+        from assets.monsters import GlowMoth, Mushroom
+        from core.emergence import (
+            DEFAULT_MONSTER_REACTION_RULES,
+            MonsterReactionRule,
+            evaluate_monster_reactions,
+        )
+
+        # 1. Verify Mushroom Hollow rule tuple is registered in DEFAULT_MONSTER_REACTION_RULES
+        self.assertTrue(
+            any(
+                r.as_tuple() == ("mushroom", "attacked", "glow_moth", "aggro", "sight_range", 1.0, "hollow")
+                for r in DEFAULT_MONSTER_REACTION_RULES
+            )
+        )
+
+        # 2. Attacking a Will-o'-Wisp aggros Mushrooms within sight_range (11.5u), not distant ones
+        wisp = GlowMoth("wisp_1", 0.0, 1.4, temperament="passive", seed=1)
+        near_shroom = Mushroom("mush_near", 6.0, 1.4, temperament="passive", seed=2)   # dist = 6.0 <= 11.5
+        far_shroom = Mushroom("mush_far", 20.0, 1.4, temperament="passive", seed=3)    # dist = 20.0 > 11.5
+        self.assertFalse(near_shroom.engaged)
+        self.assertFalse(far_shroom.engaged)
+
+        combat = CombatController()
+        events = combat.try_attack(0.0, 0.0, 0.0, 0.0, [wisp, near_shroom, far_shroom], biome_id="hollow")
+        self.assertFalse(wisp.alive)
+        self.assertTrue(near_shroom.engaged)
+        self.assertFalse(far_shroom.engaged)
+        self.assertTrue(any(ev.kind == "alert" for ev in events))
+
+        # 3. General schema also supports ongoing 'engaged_in_combat' peer triggers
+        peer_rule = MonsterReactionRule(
+            reactor_species="mushroom",
+            trigger="engaged_in_combat",
+            subject_species="mushroom",
+            reaction="aggro",
+            radius_mode="sight_range",
+            radius_scale=1.0,
+        )
+        buddy = Mushroom("mush_buddy", 12.0, 1.4, temperament="passive", seed=4)  # dist to near_shroom = 6.0 <= 11.5
+        self.assertFalse(buddy.engaged)
+        hits = evaluate_monster_reactions(
+            trigger="engaged_in_combat",
+            subject=near_shroom,
+            monsters=[near_shroom, buddy, far_shroom],
+            rules=(peer_rule,),
+        )
+        self.assertEqual([r.id for r, _ in hits], ["mush_buddy"])
+        self.assertTrue(buddy.engaged)
+        self.assertFalse(far_shroom.engaged)
+
+    def test_no_undefined_names_across_codebase(self) -> None:
+        """Static AST check across all game modules (including Ursina 3D scenes & UI) to catch NameErrors."""
+        import ast
+        import builtins
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        builtin_names = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__package__", "__spec__"}
+        scan_paths: list[Path] = [root / "main.py"]
+        for sub in ("core", "world", "assets", "ui", "wiki", "tests"):
+            sub_dir = root / sub
+            if sub_dir.is_dir():
+                scan_paths.extend(sorted(sub_dir.rglob("*.py")))
+
+        def _collect_targets(node: ast.AST, out: set[str]) -> None:
+            if isinstance(node, ast.Name):
+                out.add(node.id)
+            elif isinstance(node, (ast.Tuple, ast.List)):
+                for elt in node.elts:
+                    _collect_targets(elt, out)
+            elif isinstance(node, ast.Starred):
+                _collect_targets(node.value, out)
+
+        def _collect_scope_bindings(stmts: list[ast.AST]) -> set[str]:
+            """Collect all names bound directly in a scope (excluding nested function/class bodies)."""
+            bound: set[str] = set()
+
+            def _walk(n: ast.AST) -> None:
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    bound.add(n.name)
+                    return
+                if isinstance(n, ast.Lambda):
+                    return
+                if isinstance(n, ast.Import):
+                    for alias in n.names:
+                        bound.add(alias.asname or alias.name.split(".")[0])
+                    return
+                if isinstance(n, ast.ImportFrom):
+                    for alias in n.names:
+                        if alias.name != "*":
+                            bound.add(alias.asname or alias.name)
+                    return
+                if isinstance(n, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+                    if isinstance(n, ast.Assign):
+                        for tgt in n.targets:
+                            _collect_targets(tgt, bound)
+                    else:
+                        _collect_targets(n.target, bound)
+                elif isinstance(n, ast.NamedExpr):
+                    _collect_targets(n.target, bound)
+                elif isinstance(n, (ast.For, ast.AsyncFor)):
+                    _collect_targets(n.target, bound)
+                elif isinstance(n, (ast.With, ast.AsyncWith)):
+                    for item in n.items:
+                        if item.optional_vars is not None:
+                            _collect_targets(item.optional_vars, bound)
+                elif isinstance(n, ast.ExceptHandler) and n.name:
+                    bound.add(n.name)
+                elif isinstance(n, (ast.Global, ast.Nonlocal)):
+                    bound.update(n.names)
+                elif isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                    return
+                for ch in ast.iter_child_nodes(n):
+                    _walk(ch)
+
+            for s in stmts:
+                _walk(s)
+            return bound
+
+        def _arg_names(args: ast.arguments) -> set[str]:
+            out = {a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs)}
+            if args.vararg:
+                out.add(args.vararg.arg)
+            if args.kwarg:
+                out.add(args.kwarg.arg)
+            return out
+
+        errors: list[str] = []
+
+        for py_file in scan_paths:
+            src = py_file.read_text(encoding="utf-8")
+            tree = ast.parse(src, filename=str(py_file))
+            has_future_ann = any(
+                isinstance(n, ast.ImportFrom)
+                and n.module == "__future__"
+                and any(a.name == "annotations" for a in n.names)
+                for n in tree.body[:8]
+            )
+            rel = py_file.relative_to(root)
+
+            def _check_node(node: ast.AST, env: set[str]) -> None:
+                if isinstance(node, ast.Name):
+                    if isinstance(node.ctx, ast.Load) and node.id not in env:
+                        errors.append(f"{rel}:{node.lineno}: undefined name '{node.id}'")
+                    return
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    for dec in node.decorator_list:
+                        _check_node(dec, env)
+                    for d in (*node.args.defaults, *[x for x in node.args.kw_defaults if x is not None]):
+                        _check_node(d, env)
+                    if not has_future_ann:
+                        for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs):
+                            if a.annotation is not None:
+                                _check_node(a.annotation, env)
+                        if node.returns is not None:
+                            _check_node(node.returns, env)
+                    fn_env = env | _arg_names(node.args) | _collect_scope_bindings(node.body)
+                    for st in node.body:
+                        _check_node(st, fn_env)
+                    return
+                if isinstance(node, ast.ClassDef):
+                    for dec in node.decorator_list:
+                        _check_node(dec, env)
+                    for b in node.bases:
+                        _check_node(b, env)
+                    for kw in node.keywords:
+                        _check_node(kw.value, env)
+                    cls_env = env | _collect_scope_bindings(node.body)
+                    for st in node.body:
+                        _check_node(st, cls_env)
+                    return
+                if isinstance(node, ast.Lambda):
+                    for d in (*node.args.defaults, *[x for x in node.args.kw_defaults if x is not None]):
+                        _check_node(d, env)
+                    _check_node(node.body, env | _arg_names(node.args))
+                    return
+                if isinstance(node, ast.NamedExpr):
+                    _check_node(node.value, env)
+                    _collect_targets(node.target, env)
+                    return
+                if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+                    comp_env = set(env)
+                    for gen in node.generators:
+                        _check_node(gen.iter, comp_env)
+                        _collect_targets(gen.target, comp_env)
+                        for if_clause in gen.ifs:
+                            _check_node(if_clause, comp_env)
+                    if isinstance(node, ast.DictComp):
+                        _check_node(node.key, comp_env)
+                        _check_node(node.value, comp_env)
+                    else:
+                        _check_node(node.elt, comp_env)
+                    return
+                if isinstance(node, ast.AnnAssign):
+                    if not has_future_ann and node.annotation is not None:
+                        _check_node(node.annotation, env)
+                    if node.value is not None:
+                        _check_node(node.value, env)
+                    return
+                if isinstance(node, ast.If):
+                    # Skip `if TYPE_CHECKING:` blocks since those are type-only imports
+                    if isinstance(node.test, ast.Name) and node.test.id == "TYPE_CHECKING":
+                        return
+                for ch in ast.iter_child_nodes(node):
+                    _check_node(ch, env)
+
+            mod_env = builtin_names | _collect_scope_bindings(tree.body)
+            for st in tree.body:
+                _check_node(st, mod_env)
+
+        self.assertEqual(errors, [], "Undefined names found:\n" + "\n".join(errors[:20]))
+
+    def test_scrollable_chat_window_slicing_and_history(self):
+        from assets.npcs.mmo_sim import (
+            MMOSimulator,
+            slice_chat_window,
+            wrap_all_chat_messages,
+        )
+
+        sim = MMOSimulator(self.world, seed=11)
+        # Clear any initial greeting so message ordering is deterministic
+        sim.chat_log.clear()
+        for i in range(1, 31):
+            sim.push_dialogue(f"Hero{i}", "General", f"Message number {i}", rgb=(220, 220, 220))
+
+        # 1. all_messages returns full filtered history (not truncated to 8)
+        all_msgs = sim.all_messages("all")
+        self.assertEqual(len(all_msgs), 30)
+        self.assertEqual(all_msgs[0].text, "Message number 1")
+        self.assertEqual(all_msgs[-1].text, "Message number 30")
+
+        # 2. Compact mode (7 visible lines): scroll_from_bottom=0 pins to latest 7
+        wrapped_compact = wrap_all_chat_messages(all_msgs, max_chars=72)
+        self.assertEqual(len(wrapped_compact), 30)
+        vis_bottom, clamped_0, max_sc_c = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=0)
+        self.assertEqual(clamped_0, 0)
+        self.assertEqual(max_sc_c, 23)
+        self.assertEqual(len(vis_bottom), 7)
+        self.assertIn("Message number 24", vis_bottom[0][0])
+        self.assertIn("Message number 30", vis_bottom[-1][0])
+
+        # Scrolling up by 5 lines shifts window 5 lines earlier
+        vis_mid, clamped_5, _ = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=5)
+        self.assertEqual(clamped_5, 5)
+        self.assertIn("Message number 19", vis_mid[0][0])
+        self.assertIn("Message number 25", vis_mid[-1][0])
+
+        # Scrolling past the top clamps cleanly to max_scroll and shows oldest lines
+        vis_top, clamped_top, _ = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=999)
+        self.assertEqual(clamped_top, 23)
+        self.assertIn("Message number 1", vis_top[0][0])
+        self.assertIn("Message number 7", vis_top[-1][0])
+
+        # Scrolling below 0 clamps cleanly to 0
+        _, clamped_neg, _ = slice_chat_window(wrapped_compact, visible_lines=7, scroll_from_bottom=-10)
+        self.assertEqual(clamped_neg, 0)
+
+        # 3. Expanded mode (20 visible lines): max_scroll = 10
+        wrapped_exp = wrap_all_chat_messages(all_msgs, max_chars=108)
+        vis_exp_bot, _, max_sc_e = slice_chat_window(wrapped_exp, visible_lines=20, scroll_from_bottom=0)
+        self.assertEqual(max_sc_e, 10)
+        self.assertEqual(len(vis_exp_bot), 20)
+        self.assertIn("Message number 11", vis_exp_bot[0][0])
+        self.assertIn("Message number 30", vis_exp_bot[-1][0])
+
+        vis_exp_top, clamped_e_top, _ = slice_chat_window(wrapped_exp, visible_lines=20, scroll_from_bottom=10)
+        self.assertEqual(clamped_e_top, 10)
+        self.assertIn("Message number 1", vis_exp_top[0][0])
+        self.assertIn("Message number 20", vis_exp_top[-1][0])
+
+    def test_chat_slash_commands_and_sit_emote(self) -> None:
+        from assets.npcs.mmo_sim import MMOSimulator
+        from core.chat_commands import EMOTE_REGISTRY, list_emote_commands, parse_chat_input
+
+        self.assertIn("sit", EMOTE_REGISTRY)
+        self.assertIn("/sit", list_emote_commands())
+
+        # Empty / whitespace input
+        self.assertEqual(parse_chat_input("").kind, "empty")
+        self.assertEqual(parse_chat_input("   ").kind, "empty")
+
+        # Arbitrary chat message
+        chat_sub = parse_chat_input("Hello by the bonfire!")
+        self.assertEqual(chat_sub.kind, "chat")
+        self.assertEqual(chat_sub.text, "Hello by the bonfire!")
+        self.assertIsNone(chat_sub.emote_id)
+
+        # /sit emote (case-insensitive)
+        for raw in ("/sit", "/SIT", "  /Sit  "):
+            sub = parse_chat_input(raw)
+            self.assertEqual(sub.kind, "emote")
+            self.assertEqual(sub.emote_id, "sit")
+            self.assertEqual(sub.command, "sit")
+            self.assertIn("cross-legged", sub.text)
+
+        # Unknown slash command returns helpful error listing available emotes
+        err = parse_chat_input("/backflip")
+        self.assertEqual(err.kind, "error")
+        self.assertIn("/sit", err.text)
+
+        # Player chat message flows into MMOSimulator All & Dialogue tabs
+        sim = MMOSimulator(self.world)
+        sim.push_dialogue("You", "Emerald Valley", "Warm fire tonight!", rgb=(162, 242, 186))
+        self.assertTrue(any(m.sender == "You" and m.text == "Warm fire tonight!" for m in sim.all_messages("all")))
+        self.assertTrue(any(m.sender == "You" and m.text == "Warm fire tonight!" for m in sim.all_messages("dialogue")))
+
+    def test_expanded_emergent_dialogue_cross_zone_weather_and_encounters(self) -> None:
+        from assets.npcs.mmo_sim import _IDLE_LINES, _PERSONALITY_LINES, MMOSimulator
+        from core.dialogue_grammar import (
+            BASE_RULES,
+            build_biome_context,
+            build_emergence_context,
+            expand_grammar,
+        )
+        from core.emergence import WORLD_PULSE_CATALOG, EmergenceManager
+
+        rng = random.Random(2026)
+
+        # 1. All 8 live dungeons are represented and legacy placeholder dungeon names are gone
+        dungeons = set(BASE_RULES["dungeon"])
+        self.assertEqual(
+            dungeons,
+            {
+                "Sunken Sun Tomb",
+                "Echoing Caverns",
+                "The Ossuary",
+                "Shattered Keep",
+                "Smuggler's Grotto",
+                "Astral Realm",
+                "Forsaken Chapel",
+                "Desecrated Fane",
+            },
+        )
+        for slot in ("zone_weather_report", "dungeon_sighting", "monster_quirk", "faire_chatter", "interior_note"):
+            self.assertIn(slot, BASE_RULES)
+            self.assertGreaterEqual(len(BASE_RULES[slot]), 8)
+            for entry in BASE_RULES[slot]:
+                self.assertNotIn("#", expand_grammar(entry, rng=rng))
+
+        # 2. All 13 biomes have rich idle lines, World Pulses, and clean cross-zone exclusion
+        pulse_biomes = {p.biome_id for p in WORLD_PULSE_CATALOG}
+        self.assertEqual(pulse_biomes, set(BIOME_IDS))
+        self.assertEqual(set(_IDLE_LINES.keys()), set(BIOME_IDS))
+        for bid in BIOME_IDS:
+            self.assertGreaterEqual(len(_IDLE_LINES[bid]), 10, f"Sparse idle lines for {bid}")
+            for phase in ("DAWN", "DAY", "SUNSET", "NIGHT"):
+                b_ctx = build_biome_context(bid, phase_name=phase)
+                self.assertNotIn(b_ctx["biome_name"], b_ctx["other_biome"])
+                for p_tpls in _PERSONALITY_LINES.values():
+                    for tpl in p_tpls:
+                        out = expand_grammar(tpl, rng=rng, context=b_ctx)
+                        self.assertNotIn("#", out)
+
+        # 3. Cross-zone weather, Notice Board rumors, and angler PB records flow cleanly into dialogue
+        em = EmergenceManager(seed=314)
+        em.record_fish_catch("trout_wizard", "Emerald Bass", 54.2)
+        for bid in BIOME_IDS:
+            ow = em.sample_other_biome_weather(exclude_biome=bid, rng=rng)
+            self.assertIsNotNone(ow)
+            b_ctx = build_biome_context(bid, phase_name="SUNSET")
+            self.assertNotIn(str(b_ctx["biome_name"]), ow)
+        self.assertIsNotNone(em.sample_notice_rumor(rng=rng))
+        self.assertIn("trout_wizard", em.sample_fish_record_rumor(rng=rng) or "")
+
+        em_ctx, reactive = build_emergence_context(em, "forest_rowan", rng=rng, biome_id="dark_forest")
+        self.assertIn("other_biome_weather", em_ctx)
+        self.assertIn("notice_rumor", em_ctx)
+        self.assertIn("fish_record_rumor", em_ctx)
+        for tpl in reactive:
+            expanded = expand_grammar(tpl, rng=rng, context=em_ctx)
+            self.assertNotIn("#", expanded)
+
+        # 4. MMOSimulator cross-zone world chat & live explorer path-crossing pair tuples
+        sim = MMOSimulator(self.world, seed=88)
+        sim.emergence = em
+        # Trigger remote cross-zone chat while local player stands in Red-Rock Mesa
+        before_dlg = len(sim.all_messages("dialogue"))
+        sim._remote_chat_cooldown = 0.01
+        sim._pair_chat_cooldown = 99.0
+        for sp in sim.players:
+            sp.chat_cooldown = 99.0  # suppress local-radius chatter so remote chime-in is isolated
+            sp.greet_cooldown = 99.0
+        sim.update(0.05, 0.0, 0.0, "DAY")
+        after_msgs = sim.all_messages("dialogue")
+        self.assertEqual(len(after_msgs), before_dlg + 1)
+        self.assertNotEqual(after_msgs[-1].biome, "Red-Rock")
+        self.assertNotIn("#", after_msgs[-1].text)
+
+        # Co-locate two active explorers near the player to trigger path-crossing greeting + pair tuple
+        active_roamers = [p for p in sim.players if not p.in_tavern][:2]
+        a, b = active_roamers[0], active_roamers[1]
+        a.x, a.z = 4.0, 4.0
+        b.x, b.z = 5.2, 4.2
+        a.state = "roam"
+        a.speech_until = 0.0
+        a.greet_cooldown = 99.0
+        b.greet_cooldown = 99.0
+        sim._pair_chat_cooldown = 0.0
+        sim._remote_chat_cooldown = 99.0
+        pairs_before = list(em.pair_tuples)
+        sim.update(0.05, 3.0, 3.0, "SUNSET")
+        self.assertNotEqual(em.pair_tuples[-1], pairs_before[-1])
+        self.assertEqual({em.pair_tuples[-1][0], em.pair_tuples[-1][1]}, {a.profile.handle, b.profile.handle})
+        self.assertIn(b.profile.handle, a.speech_text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,1187 @@
+"""Inventory, stack split, currency, Grand Merchant Faire shops, armor, trinkets, rolls, and 4-stat sheet."""
+from __future__ import annotations
+
+from tests._mesa_base import (
+    MesaWorldTestCase,
+    Butterfly,
+    CombatController,
+    LootChest,
+    Path,
+    PlayerProfile,
+    Skeleton,
+    random,
+    spawn_monster,
+    unittest,
+)
+
+
+class TestItemsAndEconomy(MesaWorldTestCase):
+    def test_inventory_grid_move_swap_and_save_roundtrip(self) -> None:
+        from core.inventory import DEFAULT_BAG_SLOTS, Inventory, InventoryItem, default_starter_inventory
+
+        inv = default_starter_inventory()
+        self.assertEqual(inv.capacity, DEFAULT_BAG_SLOTS)
+        self.assertEqual(inv.capacity, 25)
+        self.assertEqual(inv.used_slots, 3)
+        self.assertEqual(inv.get_slot(0).item_id, "short_sword")
+        self.assertEqual(inv.get_slot(1).item_id, "pickaxe")
+        self.assertEqual(inv.get_slot(2).item_id, "fishing_rod")
+        self.assertIsNone(inv.get_slot(3))
+
+        # Move Short Sword from slot 0 -> slot 12 (center of 5x5 grid)
+        self.assertTrue(inv.move_or_swap(0, 12))
+        self.assertIsNone(inv.get_slot(0))
+        self.assertEqual(inv.get_slot(12).item_id, "short_sword")
+
+        # Swap Pickaxe (slot 1) with Short Sword (slot 12)
+        self.assertTrue(inv.move_or_swap(1, 12))
+        self.assertEqual(inv.get_slot(1).item_id, "short_sword")
+        self.assertEqual(inv.get_slot(12).item_id, "pickaxe")
+
+        # Add a new stackable item and verify stacking + PlayerProfile save roundtrip
+        potion = InventoryItem("berry_tea", "Berry Tea", category="consumable", stackable=True, quantity=2)
+        slot_idx = inv.add_item(potion)
+        self.assertEqual(slot_idx, 0)
+        inv.add_item(InventoryItem("berry_tea", "Berry Tea", category="consumable", stackable=True, quantity=3))
+        self.assertEqual(inv.get_slot(0).quantity, 5)
+
+        prof = PlayerProfile()
+        prof.inventory = inv
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.inventory.capacity, 25)
+        self.assertEqual(restored.inventory.get_slot(0).quantity, 5)
+        self.assertEqual(restored.inventory.get_slot(1).item_id, "short_sword")
+        self.assertEqual(restored.inventory.get_slot(12).item_id, "pickaxe")
+
+    def test_currency_taxonomy_monster_drops_auto_pickup_and_persistence(self) -> None:
+        import random
+        from assets.combat import CombatController
+        from assets.monsters import spawn_monster
+        from core.currency import Currency, format_copper, roll_monster_currency_drop
+
+        # 1. WoW-style 100c = 1s, 100s = 1g, 100g = 1p conversion
+        c = Currency()
+        c.add(1_020_304)  # 1p 2g 3s 4c
+        self.assertEqual((c.platinum, c.gold, c.silver, c.copper), (1, 2, 3, 4))
+        self.assertEqual(c.format_short(), "1p 2g 3s 4c")
+        self.assertEqual(format_copper(215), "2s 15c")
+        self.assertTrue(c.spend(304))
+        self.assertEqual((c.platinum, c.gold, c.silver, c.copper), (1, 2, 0, 0))
+        self.assertFalse(c.spend(9_999_999))
+
+        # 2. Drop ranges: aggressive non-ogres = 1..15c, Ogres & Ogre Mages = 15..25c, passive/critters = 0c
+        rng = random.Random(123)
+        skel = spawn_monster("skeleton", "c_skel", 0.0, 0.0, temperament="aggressive", seed=1)
+        ogre = spawn_monster("ogre", "c_ogre", 0.0, 0.0, seed=2)
+        ogre_mage = spawn_monster("ogre_mage", "c_om", 0.0, 0.0, seed=3)
+        passive_b = spawn_monster("badger", "c_pb", 0.0, 0.0, temperament="passive", seed=4)
+        crab = spawn_monster("crab", "c_crab", 0.0, 0.0, seed=5)
+
+        skel_drops = [roll_monster_currency_drop(skel, rng=rng) for _ in range(80)]
+        self.assertIn(0, skel_drops)  # does not always drop
+        nonzero_skel = [d for d in skel_drops if d > 0]
+        self.assertGreater(len(nonzero_skel), 20)
+        self.assertTrue(all(1 <= d <= 15 for d in nonzero_skel))
+
+        ogre_drops = [roll_monster_currency_drop(ogre, rng=rng, drop_chance=1.0) for _ in range(40)]
+        om_drops = [roll_monster_currency_drop(ogre_mage, rng=rng, drop_chance=1.0) for _ in range(40)]
+        self.assertTrue(all(15 <= d <= 25 for d in ogre_drops))
+        self.assertTrue(all(15 <= d <= 25 for d in om_drops))
+        self.assertEqual(roll_monster_currency_drop(passive_b, rng=rng, drop_chance=1.0), 0)
+        self.assertEqual(roll_monster_currency_drop(crab, rng=rng, drop_chance=1.0), 0)
+
+        # 3. Defeating an aggressive monster spawns bouncing coins that auto-pickup into PlayerProfile.currency
+        prof = PlayerProfile()
+        used_before = prof.inventory.used_slots
+        combat = CombatController()
+        target = spawn_monster("goblin", "c_gob", 0.0, 1.5, temperament="aggressive", seed=7)
+        target.hp = 1
+        combat.try_attack(0.0, 0.0, 0.0, 0.0, [target], rng=random.Random(1))
+        self.assertFalse(target.alive)
+        self.assertGreater(len(combat.coin_drops), 0)
+        expected_total = sum(cd.amount_copper for cd in combat.coin_drops)
+        self.assertTrue(1 <= expected_total <= 15)
+
+        pickup_events = []
+        for _ in range(60):
+            evs = combat.update(0.05, 0.0, 0.0, 0.0, [target], self.world, currency=prof.currency)
+            pickup_events.extend(ev for ev in evs if ev.kind == "coin_pickup")
+        self.assertEqual(prof.currency.total_copper, expected_total)
+        self.assertEqual(len(combat.coin_drops), 0)
+        self.assertGreater(len(pickup_events), 0)
+        # Currency takes ZERO inventory grid slots!
+        self.assertEqual(prof.inventory.used_slots, used_before)
+
+        # 4. Persists cleanly in PlayerProfile save/load roundtrip
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.currency.total_copper, expected_total)
+
+    def test_grand_merchant_faire_and_weapon_shop(self) -> None:
+        from core.currency import Currency
+        from core.interactions import resolve_contextual_interaction
+        from core.inventory import Inventory, InventoryItem
+        from ui.merchant_shop_ui import get_weapon_merchant_stock, purchase_merchant_item
+        from world.overworld_data import CROWNWATCH_CENTER, DARK_FOREST_CENTER, FAIRE_CENTER, sample_terrain_height
+
+        # 1. Faire lies cleanly between Dark Forest and Crownwatch on level dry meadow terrain
+        fx, fz = FAIRE_CENTER
+        self.assertGreater(fx, DARK_FOREST_CENTER[0])
+        self.assertLess(fx, CROWNWATCH_CENTER[0])
+        h_center = float(sample_terrain_height(fx, fz))
+        self.assertAlmostEqual(h_center, 0.62, delta=0.05)
+        _, in_water = self.world.sample_ground(fx, fz)
+        self.assertFalse(in_water)
+        self.assertTrue(any(lm.id == "crownwatch_faire" for lm in self.world.landmarks))
+
+        # 2. Faire merchants are present, with Master Garrick as the Weapons Merchant
+        merchants = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        self.assertIn("merchant_garrick", merchants)
+        garrick = merchants["merchant_garrick"]
+        self.assertEqual(garrick.role, "merchant")
+        self.assertEqual(garrick.shop_id, "faire_weapons")
+        self.assertGreaterEqual(len(merchants), 4)
+
+        # 3. Standing in front of Master Garrick's counter resolves contextual interaction to overworld_npc
+        ix = resolve_contextual_interaction(
+            zone="overworld",
+            px=garrick.x,
+            py=garrick.y,
+            pz=garrick.z - 2.2,
+            facing_deg=0.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix)
+        self.assertEqual(ix.kind, "overworld_npc")
+        self.assertIs(ix.target, garrick)
+
+        # 4. Weapons Merchant stocks ONLY defined swords (no pickaxe, no fishing rod)
+        stock = get_weapon_merchant_stock()
+        stock_ids = {it.item_id for it in stock}
+        expected_swords = {
+            "short_sword",
+            "estoc",
+            "falchion",
+            "tulwar",
+            "shamshir",
+            "longsword",
+            "claymore",
+            "zweihander",
+            "tundra_gothic_axe",
+            "twin_daggers",
+            "singing_steel_blade",
+            "rune_etched_longsword",
+            "starforged_claymore",
+        }
+        self.assertEqual(stock_ids, expected_swords)
+        self.assertNotIn("pickaxe", stock_ids)
+        self.assertNotIn("fishing_rod", stock_ids)
+
+        # 5. Purchase validation: affordable purchase deducts coin and adds a copy to player inventory
+        inv = Inventory()
+        cur = Currency(total_copper=100)
+        longsword = next(it for it in stock if it.item_id == "longsword")
+        ok, msg = purchase_merchant_item(longsword, inv, cur)
+        self.assertTrue(ok, msg)
+        self.assertEqual(cur.total_copper, 100 - longsword.value_copper)
+        self.assertTrue(any((s := inv.get_slot(i)) is not None and s.item_id == "longsword" for i in range(inv.capacity)))
+
+        # 6. Insufficient funds rejected cleanly
+        zweihander = next(it for it in stock if it.item_id == "zweihander")
+        ok_poor, msg_poor = purchase_merchant_item(zweihander, inv, cur)
+        self.assertFalse(ok_poor)
+        self.assertIn("Not enough coin", msg_poor)
+
+        # 7. Full backpack rejected cleanly without deducting coin
+        full_inv = Inventory()
+        for i in range(full_inv.capacity):
+            full_inv.add_item(InventoryItem(item_id=f"filler_{i}", name=f"Filler {i}"))
+        rich = Currency(total_copper=500)
+        ok_full, msg_full = purchase_merchant_item(longsword, full_inv, rich)
+        self.assertFalse(ok_full)
+        self.assertIn("full", msg_full.lower())
+        self.assertEqual(rich.total_copper, 500)
+
+        # 8. NPC purses: Garrick starts with 100 silver (10,000c); buying credits his purse; selling deducts from his purse
+        from assets.professions.core import PlayerProfile
+        from assets.weapons import weapon_from_inventory_item
+        from core.currency import COPPER_PER_SILVER
+        from core.inventory import default_starter_inventory
+        from ui.merchant_shop_ui import sell_item_to_merchant
+
+        self.assertEqual(garrick.purse.total_copper, 100 * COPPER_PER_SILVER)
+        m_purse = Currency(total_copper=100 * COPPER_PER_SILVER)
+        p_cur = Currency(total_copper=200)
+        p_inv = default_starter_inventory()
+        estoc = next(it for it in stock if it.item_id == "estoc")
+        ok_buy, _ = purchase_merchant_item(estoc, p_inv, p_cur, merchant_purse=m_purse)
+        self.assertTrue(ok_buy)
+        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER + estoc.value_copper)
+
+        # Sell the purchased Estoc back to Garrick
+        estoc_slot = next(i for i in range(p_inv.capacity) if (s := p_inv.get_slot(i)) is not None and s.item_id == "estoc")
+        ok_sell, sell_msg, sold_item = sell_item_to_merchant(estoc_slot, p_inv, p_cur, m_purse, merchant_name="Master Garrick")
+        self.assertTrue(ok_sell, sell_msg)
+        self.assertEqual(sold_item.item_id, "estoc")
+        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER)
+        self.assertEqual(p_cur.total_copper, 200)
+        self.assertIsNone(p_inv.get_slot(estoc_slot))
+
+        # Reject sale if merchant purse lacks enough coin
+        broke_purse = Currency(total_copper=10)
+        ok_broke, broke_msg, _ = sell_item_to_merchant(0, p_inv, p_cur, broke_purse, merchant_name="Master Garrick")
+        self.assertFalse(ok_broke)
+        self.assertIn("enough coin", broke_msg.lower())
+        self.assertIsNotNone(p_inv.get_slot(0))
+
+        # 9. Equipping items across categories (Weapons, Armor, Trinkets, Profession tools)
+        eq_inv = default_starter_inventory()
+        self.assertEqual(eq_inv.get_equipped("weapon").item_id, "short_sword")
+        self.assertEqual(eq_inv.get_equipped("profession", "pickaxe").item_id, "pickaxe")
+        self.assertEqual(eq_inv.get_equipped("profession", "fishing_rod").item_id, "fishing_rod")
+
+        # Equipping Estoc replaces Short Sword (Short Sword stays in inventory unequipped)
+        estoc_idx = eq_inv.add_item(InventoryItem.from_dict(estoc.to_dict()))
+        ok_eq, _ = eq_inv.equip_slot(estoc_idx)
+        self.assertTrue(ok_eq)
+        self.assertEqual(eq_inv.get_equipped("weapon").item_id, "estoc")
+        self.assertFalse(eq_inv.get_slot(0).equipped)
+        self.assertTrue(eq_inv.get_slot(estoc_idx).equipped)
+        wpn = weapon_from_inventory_item(eq_inv.get_equipped("weapon"))
+        self.assertEqual(wpn.id, "estoc")
+        self.assertEqual((wpn.min_damage, wpn.max_damage), (3, 6))
+
+        # Equipping Armor & Trinket slots independently + replacing Armor
+        r1 = eq_inv.add_item(InventoryItem(item_id="robe_1", name="Linen Robe", category="armor", subtype="robe"))
+        r2 = eq_inv.add_item(InventoryItem(item_id="robe_2", name="Silk Robe", category="armor", subtype="robe"))
+        t1 = eq_inv.add_item(InventoryItem(item_id="neck_1", name="Amber Pendant", category="trinket", subtype="necklace"))
+        eq_inv.equip_slot(r1)
+        eq_inv.equip_slot(t1)
+        self.assertEqual(eq_inv.get_equipped("armor").item_id, "robe_1")
+        self.assertEqual(eq_inv.get_equipped("trinket").item_id, "neck_1")
+        eq_inv.equip_slot(r2)
+        self.assertEqual(eq_inv.get_equipped("armor").item_id, "robe_2")
+        self.assertFalse(eq_inv.get_slot(r1).equipped)
+        self.assertEqual(eq_inv.get_equipped("weapon").item_id, "estoc")
+
+        # Equipping a new Pickaxe replaces Pickaxe without unequipping Fishing Rod
+        pk2 = eq_inv.add_item(InventoryItem(item_id="steel_pick", name="Steel Pickaxe", category="profession", subtype="pickaxe"))
+        eq_inv.equip_slot(pk2)
+        self.assertEqual(eq_inv.get_equipped("profession", "pickaxe").item_id, "steel_pick")
+        self.assertEqual(eq_inv.get_equipped("profession", "fishing_rod").item_id, "fishing_rod")
+
+        # Save/load round-trip preserves equipped flags and npc_purses
+        prof = PlayerProfile(inventory=eq_inv, npc_purses={"merchant_garrick": 9850})
+        loaded = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(loaded.npc_purses["merchant_garrick"], 9850)
+        self.assertEqual(loaded.inventory.get_equipped("weapon").item_id, "estoc")
+        self.assertEqual(loaded.inventory.get_equipped("profession", "pickaxe").item_id, "steel_pick")
+
+        # 10. CombatController unarmed/equipped state & sheath rules + Armor visual styles
+        from assets.combat import CombatController
+        from core.player import ARMOR_VISUAL_STYLES
+
+        ctrl = CombatController()
+        self.assertTrue(ctrl.has_weapon_equipped)
+        self.assertTrue(ctrl.is_weapon_visibly_drawn)
+        # Unequipping weapon hides weapon visually and prevents drawing an empty hand
+        ctrl.set_equipped_weapon(None)
+        self.assertFalse(ctrl.has_weapon_equipped)
+        self.assertFalse(ctrl.is_weapon_visibly_drawn)
+        self.assertFalse(ctrl.toggle_sheath())
+        # Equipping Zweihander restores drawn state and sheath/unsheath toggling
+        zwei = weapon_from_inventory_item(next(it for it in stock if it.item_id == "zweihander"))
+        ctrl.set_equipped_weapon(zwei)
+        self.assertTrue(ctrl.has_weapon_equipped)
+        self.assertEqual(ctrl.weapon.id, "zweihander")
+        self.assertTrue(ctrl.toggle_sheath())
+        self.assertTrue(ctrl.is_weapon_visibly_drawn)
+        self.assertFalse(ctrl.toggle_sheath())
+        self.assertFalse(ctrl.is_weapon_visibly_drawn)
+        # Extensible armor visual registry covers future armor subtypes
+        for sub in ("robe", "tunic", "mail", "plate"):
+            self.assertIn(sub, ARMOR_VISUAL_STYLES)
+
+        # 11. Two-handed vs one-handed weapons & shield mutual-exclusion rules
+        from assets.items import ITEM_CATALOG
+
+        two_handed_ids = {
+            iid for iid, it in ITEM_CATALOG.items() if it.category == "weapon" and getattr(it, "is_two_handed", False)
+        }
+        self.assertEqual(two_handed_ids, {"zweihander", "tundra_gothic_axe", "twin_daggers"})
+        self.assertTrue(zwei.two_handed)
+        self.assertFalse(weapon_from_inventory_item(longsword).two_handed)
+        self.assertFalse(weapon_from_inventory_item(estoc).two_handed)
+
+        # Shield pairs cleanly with a one-handed sword, but unequips / is unequipped by Zweihander
+        sh_inv = default_starter_inventory()
+        sh_idx = sh_inv.add_item(InventoryItem(item_id="iron_shield", name="Iron Shield", category="shield", subtype="shield"))
+        zwei_idx = sh_inv.add_item(InventoryItem.from_dict(zweihander.to_dict()))
+        ok_sh, _ = sh_inv.equip_slot(sh_idx)
+        self.assertTrue(ok_sh)
+        self.assertEqual(sh_inv.get_equipped("weapon").item_id, "short_sword")
+        self.assertEqual(sh_inv.get_equipped("offhand").item_id, "iron_shield")
+        # Equipping Zweihander automatically unequips the shield
+        ok_zw, zw_msg = sh_inv.equip_slot(zwei_idx)
+        self.assertTrue(ok_zw)
+        self.assertIn("two-handed", zw_msg.lower())
+        self.assertEqual(sh_inv.get_equipped("weapon").item_id, "zweihander")
+        self.assertIsNone(sh_inv.get_equipped("offhand"))
+        # Equipping the shield back automatically unequips Zweihander
+        ok_sh2, sh2_msg = sh_inv.equip_slot(sh_idx)
+        self.assertTrue(ok_sh2)
+        self.assertIn("two-handed", sh2_msg.lower())
+        self.assertEqual(sh_inv.get_equipped("offhand").item_id, "iron_shield")
+        self.assertIsNone(sh_inv.get_equipped("weapon"))
+
+    def test_common_medieval_armor_ecosystem(self) -> None:
+        import json
+        from collections import Counter
+        from pathlib import Path
+        from assets.items import ARMOR_CATALOG, ITEM_CATALOG, ItemRarity, make_inventory_item
+        from core.inventory import default_starter_inventory
+
+        # 1. Exactly 80 common non-magic armor pieces: 10 each across all 8 categories
+        self.assertEqual(len(ARMOR_CATALOG), 80)
+        by_sub = Counter(it.subtype for it in ARMOR_CATALOG.values())
+        expected_subs = (
+            "caster_helm",
+            "caster_chest",
+            "leather_helm",
+            "leather_chest",
+            "leather_legs",
+            "fighter_helm",
+            "fighter_chest",
+            "fighter_legs",
+        )
+        for sub in expected_subs:
+            self.assertEqual(by_sub[sub], 10, f"Expected 10 items in {sub}, got {by_sub[sub]}")
+            group = [it for it in ARMOR_CATALOG.values() if it.subtype == sub]
+            # Every piece is Common, non-magic, and spans a value & armor spectrum with distinct traits
+            for it in group:
+                self.assertEqual(it.rarity, ItemRarity.COMMON)
+                self.assertEqual(it.category, "armor")
+                self.assertGreater(it.value_copper, 0)
+                self.assertGreater(it.defense, 0)
+                self.assertIn("Trait", it.stats)
+            vals = [it.value_copper for it in group]
+            defs = [it.defense for it in group]
+            self.assertEqual(vals, sorted(vals), f"{sub} values should form an ascending spectrum")
+            self.assertEqual(defs, sorted(defs), f"{sub} defense should form an ascending spectrum")
+            self.assertEqual(len({it.stats["Trait"] for it in group}), 10, f"{sub} traits should motivate choice")
+
+        # 2. Head, Chest, and Legs equip slots work independently in Inventory
+        inv = default_starter_inventory()
+        h1 = inv.add_item(make_inventory_item("novice_cloth_hood"))
+        h2 = inv.add_item(make_inventory_item("gothic_sallet"))
+        c1 = inv.add_item(make_inventory_item("padded_gambeson"))
+        l1 = inv.add_item(make_inventory_item("hinged_steel_greaves"))
+        inv.equip_slot(h1)
+        inv.equip_slot(c1)
+        inv.equip_slot(l1)
+        self.assertEqual(inv.get_equipped("armor", "head").item_id, "novice_cloth_hood")
+        self.assertEqual(inv.get_equipped("armor", "chest").item_id, "padded_gambeson")
+        self.assertEqual(inv.get_equipped("armor", "legs").item_id, "hinged_steel_greaves")
+        # Swapping helmet replaces only head, leaving chest and legs equipped
+        inv.equip_slot(h2)
+        self.assertEqual(inv.get_equipped("armor", "head").item_id, "gothic_sallet")
+        self.assertFalse(inv.get_slot(h1).equipped)
+        self.assertEqual(inv.get_equipped("armor", "chest").item_id, "padded_gambeson")
+        self.assertEqual(inv.get_equipped("armor", "legs").item_id, "hinged_steel_greaves")
+
+        # 3. Wiki data.json exports all 156 items with valid humanoid 3D armor models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
+        self.assertEqual(len(wiki_data["items"]), 160)
+        armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
+        self.assertEqual(len(armor_wiki), 105)
+        for it in armor_wiki:
+            self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
+
+        # 4. Toren is the Faire's Armor Vendor selling all 80 armors with 4-page vendor pagination (25/page)
+        from core.currency import COPPER_PER_SILVER, Currency
+        from core.interactions import resolve_contextual_interaction
+        from ui.merchant_shop_ui import (
+            get_merchant_stock,
+            paginate_merchant_stock,
+            purchase_merchant_item,
+        )
+
+        by_npc_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        toren = by_npc_id["merchant_toren"]
+        self.assertEqual(toren.title, "Armor Merchant")
+        self.assertEqual(toren.shop_id, "faire_armor")
+        self.assertEqual(toren.purse.total_copper, 150 * COPPER_PER_SILVER)
+
+        ix_toren = resolve_contextual_interaction(
+            zone="overworld",
+            px=toren.x,
+            py=toren.y,
+            pz=toren.z - 2.2,
+            facing_deg=0.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix_toren)
+        self.assertEqual(ix_toren.kind, "overworld_npc")
+        self.assertIs(ix_toren.target, toren)
+
+        armor_stock = get_merchant_stock("faire_armor")
+        self.assertEqual(len(armor_stock), 105)
+        self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 13)
+
+        # Pagination slices 105 items into 5 pages: 25, 25, 25, 25, 5 (with clamping)
+        p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
+        p1, c1, _ = paginate_merchant_stock(armor_stock, 1)
+        p2, c2, _ = paginate_merchant_stock(armor_stock, 2)
+        p3, c3, _ = paginate_merchant_stock(armor_stock, 3)
+        p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
+        p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
+        self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (5, 0, 1, 2, 3, 4, 4))
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 5, 5])
+        # Weapon stock (8 items) stays single-page
+        _, _, w_tot = paginate_merchant_stock(get_merchant_stock("faire_weapons"), 0)
+        self.assertEqual(w_tot, 1)
+
+        # Buying an armor piece from Toren credits Toren's purse and adds it to player inventory
+        t_purse = Currency(total_copper=toren.purse.total_copper)
+        buyer_cur = Currency(total_copper=300)
+        buyer_inv = default_starter_inventory()
+        sallet = next(it for it in armor_stock if it.item_id == "gothic_sallet")
+        ok_b, _ = purchase_merchant_item(sallet, buyer_inv, buyer_cur, merchant_purse=t_purse)
+        self.assertTrue(ok_b)
+        self.assertEqual(t_purse.total_copper, toren.purse.total_copper + sallet.value_copper)
+        self.assertEqual(buyer_cur.total_copper, 300 - sallet.value_copper)
+
+        # 5. Three passive grazing horses spawn across the path from Garrick & Toren with varied coats & manes
+        from assets.monsters.horse import HORSE_COAT_PALETTES
+
+        faire_horses = [m for m in self.world.monsters if m.id.startswith("faire_horse_")]
+        self.assertEqual(len(faire_horses), 3)
+        for fh in faire_horses:
+            self.assertEqual(fh.species_id, "brown_horse")
+            self.assertEqual(fh.temperament, "passive")
+            self.assertIn(fh.coat_variant, HORSE_COAT_PALETTES)
+        self.assertEqual(len({fh.coat_variant for fh in faire_horses}), 3)
+        self.assertEqual(len({HORSE_COAT_PALETTES[fh.coat_variant][4] for fh in faire_horses}), 3)
+
+    def test_trinket_vendor_necklaces_and_charms(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.items import ITEM_CATALOG, TRINKET_CATALOG, ItemRarity, make_inventory_item
+        from core.currency import COPPER_PER_SILVER, Currency
+        from core.interactions import resolve_contextual_interaction
+        from core.inventory import default_starter_inventory
+        from ui.merchant_shop_ui import get_merchant_stock, paginate_merchant_stock, purchase_merchant_item
+
+        # 1. 20 Common trinkets: 10 Necklaces + 10 Charms
+        self.assertEqual(len(TRINKET_CATALOG), 20)
+        necklaces = [it for it in TRINKET_CATALOG.values() if it.subtype == "necklace"]
+        charms = [it for it in TRINKET_CATALOG.values() if it.subtype == "charm"]
+        self.assertEqual(len(necklaces), 10)
+        self.assertEqual(len(charms), 10)
+        for it in TRINKET_CATALOG.values():
+            self.assertEqual(it.category, "trinket")
+            self.assertEqual(it.rarity, ItemRarity.COMMON)
+            self.assertGreater(it.value_copper, 0)
+
+        # 2. Player can equip 1 Necklace AND 1 Charm independently; equipping another of the same subtype replaces it
+        inv = default_starter_inventory()
+        n1 = inv.add_item(make_inventory_item("cobalt_nazar_pendant"))
+        n2 = inv.add_item(make_inventory_item("solomon_seal_pendant"))
+        c1 = inv.add_item(make_inventory_item("pocket_iron_horseshoe"))
+        c2 = inv.add_item(make_inventory_item("pocket_lodestone"))
+        inv.equip_slot(n1)
+        inv.equip_slot(c1)
+        self.assertEqual(inv.get_equipped("trinket", "necklace").item_id, "cobalt_nazar_pendant")
+        self.assertEqual(inv.get_equipped("trinket", "charm").item_id, "pocket_iron_horseshoe")
+        # Equipping a second necklace replaces only the necklace, leaving the charm equipped
+        inv.equip_slot(n2)
+        self.assertEqual(inv.get_equipped("trinket", "necklace").item_id, "solomon_seal_pendant")
+        self.assertFalse(inv.get_slot(n1).equipped)
+        self.assertEqual(inv.get_equipped("trinket", "charm").item_id, "pocket_iron_horseshoe")
+        # Equipping a second charm replaces only the charm, leaving the necklace equipped
+        inv.equip_slot(c2)
+        self.assertEqual(inv.get_equipped("trinket", "charm").item_id, "pocket_lodestone")
+        self.assertFalse(inv.get_slot(c1).equipped)
+        self.assertEqual(inv.get_equipped("trinket", "necklace").item_id, "solomon_seal_pendant")
+
+        # 3. Vespera is positioned next to Mireille with shop_id="faire_trinkets" and sells all 20 trinkets
+        by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        self.assertIn("merchant_vespera", by_id)
+        vespera = by_id["merchant_vespera"]
+        self.assertEqual(vespera.title, "Trinket Merchant")
+        self.assertEqual(vespera.shop_id, "faire_trinkets")
+        self.assertEqual(vespera.purse.total_copper, 120 * COPPER_PER_SILVER)
+        ix = resolve_contextual_interaction(
+            zone="overworld",
+            px=vespera.x,
+            py=vespera.y,
+            pz=vespera.z + 2.2,
+            facing_deg=180.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix)
+        self.assertEqual(ix.kind, "overworld_npc")
+        self.assertIs(ix.target, vespera)
+
+        stock = get_merchant_stock("faire_trinkets")
+        self.assertEqual(len(stock), 27)
+        self.assertTrue(set(TRINKET_CATALOG.keys()).issubset({it.item_id for it in stock}))
+        _, _, tot_pages = paginate_merchant_stock(stock, 0)
+        self.assertEqual(tot_pages, 2)
+
+        # Purchase from Vespera credits her purse
+        v_purse = Currency(total_copper=vespera.purse.total_copper)
+        p_cur = Currency(total_copper=200)
+        p_inv = default_starter_inventory()
+        scarab = next(it for it in stock if it.item_id == "faience_scarab_amulet")
+        ok, _ = purchase_merchant_item(scarab, p_inv, p_cur, merchant_purse=v_purse)
+        self.assertTrue(ok)
+        self.assertEqual(v_purse.total_copper, vespera.purse.total_copper + scarab.value_copper)
+
+        # 4. Wiki exports all 20 trinkets with valid 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        trinket_wiki = [it for it in wiki_data["items"] if it["category"] == "trinket"]
+        self.assertEqual(len(trinket_wiki), 28)
+        for it in trinket_wiki:
+            self.assertGreaterEqual(it["part_count"], 5, f"Trinket {it['id']} missing 3D model parts!")
+
+    def test_consumables_healing_potion_stacking_and_mireille(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.items import ConsumableItem, HealingPotionItem, ITEM_CATALOG, ItemRarity, make_inventory_item
+        from core.currency import COPPER_PER_SILVER, Currency
+        from core.inventory import MAX_STACK_SIZE, default_starter_inventory
+        from ui.merchant_shop_ui import get_merchant_stock, purchase_merchant_item, sell_item_to_merchant
+
+        # 1. Taxonomy: Item > Consumable > Healing Potion (Common, 50c, +20 HP, stackable up to 99)
+        pot = ITEM_CATALOG["healing_potion"]
+        self.assertIsInstance(pot, ConsumableItem)
+        self.assertIsInstance(pot, HealingPotionItem)
+        self.assertEqual(pot.taxonomy_path, "Item > Consumable > Healing Potion")
+        self.assertEqual(pot.rarity, ItemRarity.COMMON)
+        self.assertEqual(pot.value_copper, 50)
+        self.assertEqual(pot.heal_hp, 20)
+        self.assertTrue(pot.stackable)
+        self.assertEqual(MAX_STACK_SIZE, 99)
+
+        # 2. Never equippable; stacks up to 99 per slot and overflows cleanly into a second slot
+        inv = default_starter_inventory()
+        s1 = inv.add_item(make_inventory_item("healing_potion", quantity=95))
+        self.assertIsNotNone(s1)
+        ok_eq, _ = inv.equip_slot(s1)
+        self.assertFalse(ok_eq)
+        self.assertFalse(inv.get_slot(s1).equipped)
+        inv.add_item(make_inventory_item("healing_potion", quantity=10))
+        pot_slots = [inv.get_slot(i) for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "healing_potion"]
+        self.assertEqual(sorted(p.quantity for p in pot_slots), [6, 99])
+
+        # 3. Consuming decrements stack by 1 and removes slot when depleted
+        s_small = next(i for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == "healing_potion" and it.quantity == 6)
+        ok_c, _, consumed = inv.consume_slot(s_small)
+        self.assertTrue(ok_c)
+        self.assertEqual(consumed.item_id, "healing_potion")
+        self.assertEqual(inv.get_slot(s_small).quantity, 5)
+        for _ in range(5):
+            ok_c, _, _ = inv.consume_slot(s_small)
+            self.assertTrue(ok_c)
+        self.assertIsNone(inv.get_slot(s_small))
+
+        # 4. Mireille sells Healing Potions at 50c; selling 1 from a stack decrements by 1
+        by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        mireille = by_id["merchant_mireille"]
+        self.assertEqual(mireille.shop_id, "faire_apothecary")
+        self.assertEqual(mireille.purse.total_copper, 80 * COPPER_PER_SILVER)
+        stock = get_merchant_stock("faire_apothecary")
+        self.assertIn("healing_potion", {it.item_id for it in stock})
+
+        p_inv = default_starter_inventory()
+        p_cur = Currency(total_copper=200)
+        m_purse = Currency(total_copper=mireille.purse.total_copper)
+        hp_stock = next(it for it in stock if it.item_id == "healing_potion")
+        for _ in range(3):
+            ok_b, _ = purchase_merchant_item(hp_stock, p_inv, p_cur, merchant_purse=m_purse)
+            self.assertTrue(ok_b)
+        self.assertEqual(p_cur.total_copper, 50)
+        pot_idx = next(i for i in range(p_inv.capacity) if (it := p_inv.get_slot(i)) is not None and it.item_id == "healing_potion")
+        self.assertEqual(p_inv.get_slot(pot_idx).quantity, 3)
+
+        ok_s, _, sold = sell_item_to_merchant(pot_idx, p_inv, p_cur, m_purse, merchant_name="Mireille")
+        self.assertTrue(ok_s)
+        self.assertEqual(sold.item_id, "healing_potion")
+        self.assertEqual(p_inv.get_slot(pot_idx).quantity, 2)
+        self.assertEqual(p_cur.total_copper, 100)
+
+        # 5. Wiki exports Healing Potion with 3D model
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_wid = {it["id"]: it for it in wiki_data["items"]}
+        self.assertIn("healing_potion", by_wid)
+        self.assertEqual(by_wid["healing_potion"]["category"], "consumable")
+        self.assertGreaterEqual(by_wid["healing_potion"]["part_count"], 5)
+
+    def test_all_item_3d_models_are_connected(self):
+        """Verify every exported item 3D model (weapons, tools, armor, trinkets, consumables) forms a single connected component."""
+        import json
+        import math
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        items = wiki_data["items"]
+        self.assertGreaterEqual(len(items), 110)
+
+        def _world_aabb(node: dict) -> tuple[float, float, float, float, float, float]:
+            px, py, pz = node.get("p", [0.0, 0.0, 0.0])
+            rx, ry, rz = node.get("r", [0.0, 0.0, 0.0])
+            sx, sy, sz = node.get("s", [1.0, 1.0, 1.0])
+            # Match `wiki/app.js` line 139-140: Euler YXZ with (rx, ry, -rz)
+            ax, ay, az = math.radians(rx), math.radians(ry), -math.radians(rz)
+            cx, s_x = math.cos(ax), math.sin(ax)
+            cy, s_y = math.cos(ay), math.sin(ay)
+            cz, s_z = math.cos(az), math.sin(az)
+            hx, hy, hz = sx * 0.5, sy * 0.5, sz * 0.5
+            xs: list[float] = []
+            ys: list[float] = []
+            zs: list[float] = []
+            for dx in (-hx, hx):
+                for dy in (-hy, hy):
+                    for dz in (-hz, hz):
+                        # Intrinsic YXZ == apply Z, then X, then Y
+                        x1 = dx * cz - dy * s_z
+                        y1 = dx * s_z + dy * cz
+                        z1 = dz
+                        y2 = y1 * cx - z1 * s_x
+                        z2 = y1 * s_x + z1 * cx
+                        x2 = x1
+                        x3 = x2 * cy + z2 * s_y
+                        z3 = -x2 * s_y + z2 * cy
+                        y3 = y2
+                        xs.append(px + x3)
+                        ys.append(py + y3)
+                        zs.append(pz + z3)
+            return (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+
+        def _aabb_touches(a, b, tol: float = 0.015) -> bool:
+            return (
+                a[0] <= b[1] + tol and a[1] >= b[0] - tol
+                and a[2] <= b[3] + tol and a[3] >= b[2] - tol
+                and a[4] <= b[5] + tol and a[5] >= b[4] - tol
+            )
+
+        for it in items:
+            parts = it["model"].get("ch", [])
+            self.assertGreaterEqual(len(parts), 2, f"Item {it['id']} has too few 3D parts")
+            boxes = [_world_aabb(p) for p in parts]
+            visited = {0}
+            queue = [0]
+            while queue:
+                cur = queue.pop()
+                for nxt in range(len(boxes)):
+                    if nxt not in visited and _aabb_touches(boxes[cur], boxes[nxt]):
+                        visited.add(nxt)
+                        queue.append(nxt)
+            self.assertEqual(
+                len(visited),
+                len(boxes),
+                f"Item '{it['name']}' ({it['id']}, category={it['category']}) has disjointed 3D parts ({len(visited)}/{len(boxes)} connected)!",
+            )
+
+    def test_magic_and_renowned_item_rolls_pricing_and_no_real_countries(self):
+        """Diablo-style Magic & Renowned items roll variable stats/spells, dynamic value, stock Faire vendors, and avoid real-world country names."""
+        import random as _rnd
+        import re
+
+        from assets.items import (
+            ITEM_CATALOG,
+            MAGIC_ARMOR_CATALOG,
+            MAGIC_ITEM_CATALOG,
+            MAGIC_STAFF_CATALOG,
+            MAGIC_SWORD_CATALOG,
+            MAGIC_TRINKET_CATALOG,
+            ItemRarity,
+            compute_rolled_value_copper,
+            make_inventory_item,
+        )
+        from assets.magic import SPELL_CATALOG
+        from ui.merchant_shop_ui import get_merchant_stock
+
+        # 1. All 42 Magic/Renowned items exist (32 Magic + 10 Renowned)
+        self.assertEqual(len(MAGIC_ITEM_CATALOG), 44)
+        magic_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.MAGIC)
+        renowned_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.RENOWNED)
+        self.assertEqual(magic_n, 33)
+        self.assertEqual(renowned_n, 11)
+        self.assertEqual(len(MAGIC_ARMOR_CATALOG), 25)
+        self.assertEqual(len(MAGIC_STAFF_CATALOG), 9)
+        self.assertEqual(len(MAGIC_TRINKET_CATALOG), 7)
+        self.assertEqual(len(MAGIC_SWORD_CATALOG), 3)
+
+        # 2. Every magic staff's spell pool maps strictly to SPELL_CATALOG and rolls within 6..24 charges
+        for st in MAGIC_STAFF_CATALOG.values():
+            for entry in st.spell_pool:
+                self.assertIn(entry.spell_id, SPELL_CATALOG)
+            rolled_charges = set()
+            rolled_spells = set()
+            rolled_values = set()
+            for s in range(40):
+                inst = make_inventory_item(st.id, rng=_rnd.Random(100 + s))
+                self.assertGreaterEqual(inst.max_charges, 6)
+                self.assertLessEqual(inst.max_charges, 24)
+                self.assertIn(inst.spell_id, SPELL_CATALOG)
+                rolled_charges.add(inst.max_charges)
+                rolled_spells.add(inst.spell_id)
+                rolled_values.add(inst.value_copper)
+            self.assertGreater(len(rolled_charges), 1, f"Staff {st.id} should roll variable charges")
+            self.assertGreater(len(rolled_spells), 1, f"Staff {st.id} should roll variable spells")
+            self.assertGreater(len(rolled_values), 1, f"Staff {st.id} should have dynamic pricing")
+
+        # 3. Dynamic pricing: high rolls pay more than low rolls, and Renowned items hold a rarity floor premium
+        low_m = compute_rolled_value_copper(200, ItemRarity.MAGIC, 0.0)
+        high_m = compute_rolled_value_copper(200, ItemRarity.MAGIC, 1.0)
+        low_r = compute_rolled_value_copper(200, ItemRarity.RENOWNED, 0.0)
+        high_r = compute_rolled_value_copper(200, ItemRarity.RENOWNED, 1.0)
+        self.assertGreater(high_m, low_m)
+        self.assertGreater(high_r, low_r)
+        self.assertGreater(low_r, low_m)
+        self.assertGreater(low_r, 200)
+
+        # 4. Faire vendors stock their corresponding Magic & Renowned items
+        self.assertTrue(set(MAGIC_ARMOR_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_armor")}))
+        self.assertTrue(set(MAGIC_STAFF_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_magic_weapons")}))
+        self.assertTrue(set(MAGIC_TRINKET_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_trinkets")}))
+        self.assertTrue(set(MAGIC_SWORD_CATALOG.keys()).issubset({x.item_id for x in get_merchant_stock("faire_weapons")}))
+
+        # 5. No real-world countries or real-world geographic regions in any item name or description
+        banned = re.compile(
+            r"\b(italian|german|french|scottish|highland|european|indian|persian|english|venetian|"
+            r"burgundian|bohemian|milanese|florentine|norman|renaissance|spanish|roman|byzantine)\b",
+            re.IGNORECASE,
+        )
+        for it in ITEM_CATALOG.values():
+            blob = f"{it.name} {it.description}"
+            self.assertIsNone(banned.search(blob), f"Real-world location reference found in {it.id}: {blob}")
+
+    def test_tomb_loot_chest_item_drops_and_pickup(self):
+        """Breaking a tomb LootChest keeps simulated visual loot AND drops 0-5 real pickable items with bounce physics."""
+        import random as _rnd
+
+        from assets.combat import CombatController, WorldItemDrop
+        from assets.items import ITEM_CATALOG
+        from assets.monsters import LootChest
+        from core.inventory import Inventory
+
+        # 1. Across multiple seeds, spawn_tomb_chest_items produces 0..5 real items from ITEM_CATALOG
+        seen_counts: set[int] = set()
+        for s in range(40):
+            c = CombatController()
+            drops = c.spawn_tomb_chest_items(0.0, 0.0, 0.0, rng=_rnd.Random(500 + s))
+            self.assertGreaterEqual(len(drops), 0)
+            self.assertLessEqual(len(drops), 5)
+            for d in drops:
+                self.assertIsInstance(d, WorldItemDrop)
+                self.assertIn(d.item.item_id, ITEM_CATALOG)
+            seen_counts.add(len(drops))
+        self.assertIn(0, seen_counts)
+        self.assertIn(5, seen_counts)
+
+        # 2. Shattering a LootChest spawns both simulated visual loot AND real WorldItemDrops that bounce & land
+        ctrl = CombatController()
+        chest = LootChest("tomb_chest_1", 0.0, 1.6, seed=11)
+        evs = ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [chest], rng=_rnd.Random(2))  # seed 2 -> >0 items
+        self.assertFalse(chest.alive)
+        self.assertGreater(len(chest.dropped_loot), 0)
+        self.assertTrue(any(ev.kind == "kill" for ev in evs))
+        if not ctrl.item_drops:
+            ctrl.spawn_tomb_chest_items(chest.x, chest.y, chest.z, rng=_rnd.Random(9), count=3)
+        self.assertGreater(len(ctrl.item_drops), 0)
+        # While airborne, find_nearest_ground_item returns None
+        self.assertIsNone(ctrl.find_nearest_ground_item(0.0, 1.6))
+
+        # Tick physics until all drops land on the floor
+        for _ in range(80):
+            ctrl.update(0.05, 0.0, 0.0, 0.0, [chest], self.world)
+            if all(d.landed for d in ctrl.item_drops):
+                break
+        self.assertTrue(all(d.landed for d in ctrl.item_drops))
+
+        # Standing near a landed drop resolves it and picks it up into Inventory
+        target = ctrl.item_drops[0]
+        near = ctrl.find_nearest_ground_item(target.x, target.z, max_dist=3.2)
+        self.assertIs(near, target)
+        inv = Inventory()
+        ok, msg = ctrl.pickup_ground_item(near, inv)
+        self.assertTrue(ok, msg)
+        self.assertTrue(inv.has_item(target.item.item_id))
+        self.assertNotIn(target, ctrl.item_drops)
+
+    def test_character_4_stats_tattooed_affixes_bazaar_charges_and_monster_drops(self):
+        """Verify 4-stat engine, Diablo-style tattooed affixes (Magic 1 / Renowned 3-5 / Sacred 4-7), Vendor Bazaar, right-click charges & sporadic monster drops."""
+        import random as _rnd
+
+        from assets.combat import CombatController
+        from assets.items import ItemRarity, make_inventory_item
+        from assets.items.rolls import roll_rarity_affixes
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import Butterfly, Ogre, Skeleton, Yeti
+        from core.inventory import Inventory, InventoryItem
+        from core.player_effects import PlayerEffectManager
+        from core.stats import BASE_STAT_VALUE, compute_character_stats
+        from ui.merchant_shop_ui import get_merchant_stock
+
+        # 1. Tattooed affix counts by rarity: Common=0, Magic=1, Renowned=3..5, Sacred=4..7
+        common_sw = make_inventory_item("short_sword", rng=_rnd.Random(1))
+        self.assertEqual(len(common_sw.affixes), 0)
+
+        magic_stats_seen: set[tuple[str, int]] = set()
+        for s in range(30):
+            mh = make_inventory_item("vesper_chant_hood", rng=_rnd.Random(200 + s))
+            self.assertEqual(len(mh.affixes), 1)
+            afx = mh.affixes[0]
+            self.assertIn(afx["stat"], ("strength", "dexterity", "magic", "vitality"))
+            self.assertGreaterEqual(afx["value"], 1)
+            self.assertLessEqual(afx["value"], 4)
+            magic_stats_seen.add((afx["stat"], afx["value"]))
+        self.assertGreater(len(magic_stats_seen), 4)
+
+        renowned_charge_seen = False
+        for s in range(40):
+            ri = make_inventory_item("diadem_of_the_seven_litanies", rng=_rnd.Random(300 + s))
+            self.assertGreaterEqual(len(ri.affixes), 3)
+            self.assertLessEqual(len(ri.affixes), 5)
+            if ri.has_usable_spell_charges:
+                renowned_charge_seen = True
+                self.assertIn(ri.spell_id, SPELL_CATALOG)
+                self.assertGreaterEqual(ri.max_charges, 4)
+                before_c = ri.charges
+                self.assertTrue(ri.consume_charge())
+                self.assertEqual(ri.charges, before_c - 1)
+                self.assertIn("Right-Click Spell", ri.stats)
+        self.assertTrue(renowned_charge_seen, "Expected Renowned non-weapon items to occasionally roll right-click spell charges")
+
+        # Sacred rolls 4..7 distinct affixes
+        for s in range(20):
+            sac_afx, _, _, _ = roll_rarity_affixes(ItemRarity.SACRED, category="armor", rng=_rnd.Random(400 + s))
+            self.assertGreaterEqual(len(sac_afx), 4)
+            self.assertLessEqual(len(sac_afx), 7)
+
+        # Tattooed affixes persist cleanly across to_dict/from_dict
+        sample_r = make_inventory_item("aegis_plate_of_the_bastion", rng=_rnd.Random(77))
+        reloaded = InventoryItem.from_dict(sample_r.to_dict())
+        self.assertEqual(reloaded.affixes, sample_r.affixes)
+        self.assertEqual(reloaded.value_copper, sample_r.value_copper)
+
+        # 2. 4-Stat Character System responds to equipped tattooed gear + active buffs/debuffs
+        inv = Inventory()
+        effects = PlayerEffectManager()
+        base_st = compute_character_stats(inv, effects)
+        self.assertEqual(
+            (base_st.strength, base_st.dexterity, base_st.magic, base_st.vitality),
+            (BASE_STAT_VALUE, BASE_STAT_VALUE, BASE_STAT_VALUE, BASE_STAT_VALUE),
+        )
+        self.assertEqual(base_st.max_hp, 20)
+
+        custom_helm = make_inventory_item("vesper_chant_hood", rng=_rnd.Random(10))
+        custom_helm.affixes = [
+            {"stat": "strength", "value": 6, "label": "Increases Strength by 6"},
+            {"stat": "vitality", "value": 5, "label": "Increases Vitality by 5"},
+            {"stat": "magic", "value": 3, "label": "Increases Magic by 3"},
+        ]
+        slot_h = inv.add_item(custom_helm)
+        inv.equip_slot(slot_h)
+        effects.apply_spell(SPELL_CATALOG["apprentice_haste"], caster_name="Test")
+        buffed_st = compute_character_stats(inv, effects)
+        self.assertEqual(buffed_st.strength, 16)
+        self.assertEqual(buffed_st.dexterity, 13)
+        self.assertEqual(buffed_st.magic, 13)
+        self.assertEqual(buffed_st.vitality, 15)
+        self.assertEqual(buffed_st.max_hp, 25)
+        self.assertEqual(buffed_st.melee_damage_bonus, 2)
+        self.assertEqual(
+            buffed_st.spell_damage_bonus,
+            1 + int(round(buffed_st.bonus_spell_focus_pct * 10.0)),
+        )
+        self.assertGreater(buffed_st.move_speed_multiplier, 1.0)
+        self.assertGreater(buffed_st.charge_regen_multiplier, 1.0)
+
+        ctrl = CombatController()
+        ctrl.apply_character_stats(buffed_st)
+        self.assertEqual(ctrl.max_hp, 25)
+        self.assertEqual(ctrl.hp, 25)
+
+        # 3. Vendor Bazaar rolls fresh instances each time a shop window opens
+        seen_hood_affixes = set()
+        for _ in range(12):
+            stock = get_merchant_stock("faire_armor")
+            hood = next(it for it in stock if it.item_id == "vesper_chant_hood")
+            seen_hood_affixes.add((hood.affixes[0]["stat"], hood.affixes[0]["value"]))
+        self.assertGreater(len(seen_hood_affixes), 1)
+
+        # 4. Sporadic monster item drops (critters never drop, standard monsters sporadic, apex bosses always drop)
+        drop_ctrl = CombatController()
+        bfly = Butterfly("bf_drop", 0.0, 0.0, seed=1)
+        self.assertEqual(drop_ctrl.spawn_monster_item_drop(bfly, rng=_rnd.Random(1), force_drop=True), [])
+
+        skel_drops = 0
+        for s in range(100):
+            sk = Skeleton(f"sk_d_{s}", 0.0, 0.0, seed=s)
+            skel_drops += len(drop_ctrl.spawn_monster_item_drop(sk, rng=_rnd.Random(600 + s)))
+        self.assertGreaterEqual(skel_drops, 3)
+        self.assertLessEqual(skel_drops, 25)
+
+        yeti = Yeti("yeti_drop", 2.0, 2.0, seed=5)
+        y_drops = drop_ctrl.spawn_monster_item_drop(yeti, rng=_rnd.Random(42))
+        self.assertEqual(len(y_drops), 1)
+        self.assertFalse(y_drops[0].picked_up)
+
+        # 5. Innate signature perks (e.g. Starlight Edge: +2 Magic, Max HP: +6, Stride, All Wards) stack with tattooed affixes
+        innate_inv = Inventory()
+        claymore = make_inventory_item("starforged_claymore", rng=_rnd.Random(101))
+        claymore.stats["Starlight Edge"] = "+2 Magic"
+        claymore.stats["Max HP"] = "+6"
+        claymore.affixes = [
+            {"stat": "magic", "value": 4, "label": "Increases Magic by 4"},
+            {"stat": "dexterity", "value": 2, "label": "Increases Dexterity by 2"},
+            {"stat": "strength", "value": 5, "label": "Increases Strength by 5"},
+        ]
+        c_slot = innate_inv.add_item(claymore)
+        innate_inv.equip_slot(c_slot)
+        c_stats = compute_character_stats(innate_inv)
+        self.assertEqual(c_stats.magic, BASE_STAT_VALUE + 6)
+        self.assertEqual(c_stats.dexterity, BASE_STAT_VALUE + 2)
+        self.assertEqual(c_stats.strength, BASE_STAT_VALUE + 5)
+        self.assertEqual(c_stats.max_hp, 26)
+        self.assertEqual(c_stats.bonus_max_hp, 6)
+
+        # 6. Every staff (including ivory_stave_of_dying_stars) resolves as a staff pole, and staff spells dispatch true behavior
+        from assets.combat.visuals import CombatVisualManager
+        from assets.items.magic_catalog import MAGIC_STAFF_CATALOG
+        from assets.weapons import weapon_from_inventory_item
+
+        for st_id in ("simple_wooden_staff", "cantors_apprentice_stave", *MAGIC_STAFF_CATALOG.keys()):
+            self.assertTrue(CombatVisualManager._is_staff_weapon_id(st_id), f"{st_id} should render as a staff pole!")
+        self.assertFalse(CombatVisualManager._is_staff_weapon_id("starforged_claymore"))
+        self.assertFalse(CombatVisualManager._is_staff_weapon_id("short_sword"))
+
+        # Ivory Stave of Dying Stars with Adept's Void spawns a player-owned GroundHazard (not a Magic Bolt projectile)
+        void_staff_item = make_inventory_item("ivory_stave_of_dying_stars", rng=_rnd.Random(7))
+        void_staff_item.spell_id = "adept_void"
+        void_staff_item.charges = 6
+        void_staff_item.max_charges = 6
+        void_ctrl = CombatController()
+        void_ctrl.set_equipped_weapon(weapon_from_inventory_item(void_staff_item))
+        target_sk = Skeleton("void_target", 0.0, 4.0, seed=1)
+        void_evs = void_ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [target_sk], rng=_rnd.Random(3))
+        self.assertTrue(any(e.kind == "cast" for e in void_evs))
+        self.assertEqual(len(void_ctrl.projectiles), 0)
+        self.assertEqual(len(void_ctrl.hazards), 1)
+        self.assertTrue(void_ctrl.hazards[0].from_player)
+        self.assertEqual(void_ctrl.hazards[0].spell_id, "adept_void")
+        self.assertEqual(void_staff_item.charges, 5)
+
+        # Quicksilver-Ferrule Staff with Apprentice's Haste applies the buff directly to PlayerEffectManager
+        haste_staff_item = make_inventory_item("quicksilver_ferrule_staff", rng=_rnd.Random(8))
+        haste_staff_item.spell_id = "apprentice_haste"
+        haste_staff_item.charges = 8
+        haste_staff_item.max_charges = 8
+        haste_ctrl = CombatController()
+        haste_ctrl.set_equipped_weapon(weapon_from_inventory_item(haste_staff_item))
+        haste_fx = PlayerEffectManager()
+        haste_ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [], rng=_rnd.Random(4), player_effects=haste_fx)
+        self.assertEqual(len(haste_ctrl.projectiles), 0)
+        self.assertIn("apprentice_haste", haste_fx.active)
+        self.assertEqual(haste_staff_item.charges, 7)
+
+        # 7. Concise affix label formatting ("+4 Magic", "+2 Dexterity", "+12% Charge Refresh") including legacy normalization
+        from assets.items.rolls import format_affix_label
+
+        self.assertEqual(format_affix_label({"stat": "magic", "value": 4, "label": "Increases Magic by 4"}), "+4 Magic")
+        self.assertEqual(format_affix_label({"stat": "dexterity", "value": 2, "label": "+2 Dexterity"}), "+2 Dexterity")
+        self.assertEqual(format_affix_label({"stat": "charge_refresh", "value": 12, "label": "Speeds Charge Refresh by 12%"}), "+12% Charge Refresh")
+        fresh_magic = make_inventory_item("vesper_chant_hood", rng=_rnd.Random(99))
+        self.assertTrue(fresh_magic.affixes[0]["label"].startswith("+"))
+        self.assertNotIn("Increases", fresh_magic.affixes[0]["label"])
+
+    def test_inventory_get_equipped_for_item_ctrl_compare(self) -> None:
+        from core.inventory import Inventory, InventoryItem
+
+        inv = Inventory()
+        # Equip a pair of pants (armor:legs) and a weapon
+        eq_pants = InventoryItem(
+            item_id="leather_greaves",
+            name="Leather Greaves",
+            category="armor",
+            subtype="legs",
+            stats={"Defense": "+2", "Slot": "Legs"},
+            equipped=True,
+        )
+        inv.add_item(eq_pants)
+
+        # Unequipped prospective pants (e.g. from backpack or merchant stock) match equipped pants
+        shop_pants = InventoryItem(
+            item_id="iron_greaves",
+            name="Iron Greaves",
+            category="armor",
+            subtype="legs",
+            stats={"Defense": "+4", "Slot": "Legs"},
+            equipped=False,
+        )
+        self.assertIs(inv.get_equipped_for_item(shop_pants), eq_pants)
+
+        # Already-equipped item returns None (no redundant self-comparison)
+        self.assertIsNone(inv.get_equipped_for_item(eq_pants))
+
+        # Different armor slot (head) with nothing equipped returns None
+        shop_helm = InventoryItem(
+            item_id="iron_helm",
+            name="Iron Helm",
+            category="armor",
+            subtype="helm",
+            stats={"Defense": "+3", "Slot": "Head"},
+            equipped=False,
+        )
+        self.assertIsNone(inv.get_equipped_for_item(shop_helm))
+
+        # Non-equippable consumable returns None
+        potion = InventoryItem(
+            item_id="health_potion",
+            name="Health Potion",
+            category="consumable",
+            subtype="potion",
+        )
+        self.assertIsNone(inv.get_equipped_for_item(potion))
+
+    def test_stack_split_input_and_cross_inventory_placement(self) -> None:
+        """Stack splitting validates 0..amount via typing or Up/Down arrows and places into player or merc slots."""
+        from assets.items import make_inventory_item
+        from core.inventory import Inventory, MAX_STACK_SIZE, SplitStackInput, split_stack_to_slot
+
+        # 1. Text-field + Up/Down stepper for a stack of 6 potions (0..6 inclusive)
+        sel = SplitStackInput(max_amount=6)
+        self.assertEqual(sel.value, 3)
+        self.assertFalse(sel.focused)
+
+        # When text field is NOT focused, digit/letter keys are ignored; Up/Down arrows step cleanly
+        self.assertEqual(sel.handle_key("2"), "ignored")
+        self.assertEqual(sel.handle_key("a"), "ignored")
+        self.assertEqual(sel.display_text, "3")
+
+        # Down arrow clamps at 0; cannot go negative
+        self.assertEqual(sel.handle_key("down arrow"), "changed")
+        self.assertEqual(sel.display_text, "2")
+        sel.handle_key("down arrow")
+        sel.handle_key("down arrow")
+        sel.handle_key("down arrow")
+        self.assertEqual(sel.display_text, "0")
+
+        # Up arrow clamps at max_amount (6); cannot exceed 6
+        for expected in range(1, 7):
+            self.assertEqual(sel.handle_key("up arrow"), "changed")
+            self.assertEqual(sel.display_text, str(expected))
+        sel.handle_key("up arrow")
+        self.assertEqual(sel.display_text, "6")
+
+        # Focusing the text field allows typing freely; validation happens on try_confirm()
+        sel.focus()
+        self.assertEqual(sel.handle_key("9"), "changed")
+        self.assertEqual(sel.handle_key("9"), "changed")
+        self.assertEqual(sel.display_text, "99")
+        ok_bad, val_bad, err_bad = sel.try_confirm()
+        self.assertFalse(ok_bad)
+        self.assertIsNone(val_bad)
+        self.assertIn("0 and 6", err_bad)
+
+        # Clearing to empty is also rejected on confirm
+        sel.handle_key("backspace")
+        sel.handle_key("backspace")
+        self.assertEqual(sel.display_text, "")
+        ok_empty, _, err_empty = sel.try_confirm()
+        self.assertFalse(ok_empty)
+        self.assertIn("0 to 6", err_empty)
+
+        # Negative number rejected on confirm
+        sel.handle_key("-")
+        sel.handle_key("2")
+        self.assertEqual(sel.display_text, "-2")
+        ok_neg_t, _, _ = sel.try_confirm()
+        self.assertFalse(ok_neg_t)
+
+        # Valid number (e.g. "4") confirms cleanly
+        sel.focus()
+        sel.handle_key("4")
+        ok_good, val_good, err_good = sel.try_confirm()
+        self.assertTrue(ok_good)
+        self.assertEqual(val_good, 4)
+        self.assertEqual(err_good, "")
+
+        # Enter confirms, Escape cancels
+        self.assertEqual(sel.handle_key("enter"), "confirm")
+        self.assertEqual(sel.handle_key("escape"), "cancel")
+
+        # 2. Splitting a stack of 6 potions within player inventory and into mercenary inventory
+        player_inv = Inventory()
+        merc_inv = Inventory()
+        potions = make_inventory_item("healing_potion")
+        potions.quantity = 6
+        player_inv.active_bag.set(0, potions)
+        sword = make_inventory_item("short_sword")
+        player_inv.active_bag.set(1, sword)
+
+        # Split 0 -> no-op
+        ok0, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, 0)
+        self.assertFalse(ok0)
+        self.assertEqual(player_inv.get_slot(0).quantity, 6)
+        self.assertIsNone(player_inv.get_slot(5))
+
+        # Out-of-range amounts rejected cleanly
+        ok_neg, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, -1)
+        ok_hi, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, 7)
+        self.assertFalse(ok_neg)
+        self.assertFalse(ok_hi)
+        self.assertEqual(player_inv.get_slot(0).quantity, 6)
+
+        # Partial split onto an occupied non-matching slot (sword in slot 1) is rejected
+        ok_occ, _ = split_stack_to_slot(player_inv, 0, player_inv, 1, 2)
+        self.assertFalse(ok_occ)
+        self.assertEqual(player_inv.get_slot(0).quantity, 6)
+        self.assertEqual(player_inv.get_slot(1).item_id, "short_sword")
+
+        # Split 2 of 6 potions into empty player slot 5
+        ok_p, _ = split_stack_to_slot(player_inv, 0, player_inv, 5, 2)
+        self.assertTrue(ok_p)
+        self.assertEqual(player_inv.get_slot(0).quantity, 4)
+        self.assertEqual(player_inv.get_slot(5).quantity, 2)
+        self.assertEqual(player_inv.get_slot(5).item_id, "healing_potion")
+
+        # Split 3 of remaining 4 potions into empty mercenary slot 8
+        ok_m, _ = split_stack_to_slot(player_inv, 0, merc_inv, 8, 3)
+        self.assertTrue(ok_m)
+        self.assertEqual(player_inv.get_slot(0).quantity, 1)
+        self.assertEqual(merc_inv.get_slot(8).quantity, 3)
+
+        # Split 1 from merc slot 8 onto matching player stack in slot 5 -> merges to 3
+        ok_merge, _ = split_stack_to_slot(merc_inv, 8, player_inv, 5, 1)
+        self.assertTrue(ok_merge)
+        self.assertEqual(merc_inv.get_slot(8).quantity, 2)
+        self.assertEqual(player_inv.get_slot(5).quantity, 3)
+
+        # Split full remaining 2 from merc slot 8 into empty merc slot 12 -> source slot cleared
+        ok_all, _ = split_stack_to_slot(merc_inv, 8, merc_inv, 12, 2)
+        self.assertTrue(ok_all)
+        self.assertIsNone(merc_inv.get_slot(8))
+        self.assertEqual(merc_inv.get_slot(12).quantity, 2)
+
+        # Respect MAX_STACK_SIZE cap when merging
+        big_p = make_inventory_item("healing_potion")
+        big_p.quantity = MAX_STACK_SIZE - 1
+        player_inv.active_bag.set(10, big_p)
+        ok_cap, _ = split_stack_to_slot(merc_inv, 12, player_inv, 10, 2)
+        self.assertTrue(ok_cap)
+        self.assertEqual(player_inv.get_slot(10).quantity, MAX_STACK_SIZE)
+        self.assertEqual(merc_inv.get_slot(12).quantity, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

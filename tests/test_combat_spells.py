@@ -1,0 +1,924 @@
+"""Weapons, magic staves, spell ranks/casters, restoratives, summons, and time magic."""
+from __future__ import annotations
+
+from tests._mesa_base import (
+    MesaWorldTestCase,
+    BIOME_IDS,
+    CombatController,
+    FISH_CATALOG,
+    MAGIC_CATALOG,
+    MMOSimulator,
+    MONSTER_TYPES,
+    Mage,
+    MagicAttack,
+    MagicBolt,
+    MagicProjectile,
+    Monster,
+    OVERWORLD_EXIT_ID,
+    Path,
+    ShortSword,
+    Skeleton,
+    SpellSlot,
+    TombDungeon,
+    TombRoomWorldData,
+    Undead,
+    Zombie,
+    dominant_biome,
+    random,
+    spawn_monster,
+    unittest,
+)
+
+
+class TestCombatAndSpells(MesaWorldTestCase):
+    def test_zombie_and_mage_monsters_and_magic_bolts(self) -> None:
+        # Both Zombie and Mage extend Monster and are registered in MONSTER_TYPES
+        self.assertIn("zombie", MONSTER_TYPES)
+        self.assertIn("mage", MONSTER_TYPES)
+
+        skel = spawn_monster("skeleton", "cmp_skel", 0.0, 0.0, temperament="aggressive", seed=1)
+        zomb = spawn_monster("zombie", "cmp_zomb", 0.0, 0.0, temperament="passive", seed=2)
+        mage = spawn_monster("mage", "cmp_mage", 0.0, 6.0, temperament="aggressive", seed=3)
+
+        self.assertIsInstance(zomb, Zombie)
+        self.assertIsInstance(zomb, Monster)
+        self.assertGreater(zomb.max_hp, skel.max_hp)
+        self.assertLess(zomb.move_speed, skel.move_speed)
+        self.assertLess(zomb.wander_speed, skel.wander_speed)
+        self.assertEqual(zomb.hp, zomb.max_hp)
+
+        self.assertIsInstance(mage, Mage)
+        self.assertIsInstance(mage, Monster)
+        self.assertGreater(mage.attack_range, skel.attack_range)
+
+        # MagicAttack hierarchy is distinct from physical Weapon and registered in MAGIC_CATALOG
+        self.assertEqual(ShortSword().damage_type, "physical")
+        self.assertIn("magic_bolt", MAGIC_CATALOG)
+        bolt_spell = MAGIC_CATALOG["magic_bolt"]
+        self.assertIsInstance(bolt_spell, MagicAttack)
+        self.assertIsInstance(bolt_spell, MagicBolt)
+        self.assertEqual(bolt_spell.damage_type, "magic")
+        self.assertGreater(bolt_spell.max_uses, 0)
+
+        # SpellSlot enforces per-spell charge limits and optional recharge
+        finite_slot = SpellSlot(bolt_spell, max_uses=2, recharge_seconds=None)
+        self.assertEqual(finite_slot.uses_remaining, 2)
+        p1 = finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0))
+        self.assertEqual(len(p1), 1)
+        self.assertIsInstance(p1[0], MagicProjectile)
+        self.assertEqual(p1[0].spell_id, "magic_bolt")
+        self.assertEqual(p1[0].damage_type, "magic")
+        self.assertEqual(finite_slot.uses_remaining, 1)
+        # Cooldown blocks immediate recast
+        self.assertEqual(finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0)), [])
+        finite_slot.tick(bolt_spell.cooldown + 0.1)
+        p2 = finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0))
+        self.assertEqual(len(p2), 1)
+        self.assertTrue(finite_slot.is_depleted)
+        finite_slot.tick(30.0)
+        self.assertTrue(finite_slot.is_depleted)  # non-recharging slot stays at 0
+        self.assertEqual(finite_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0)), [])
+
+        # Recharging slot recovers 1 charge after recharge_seconds
+        recharging_slot = SpellSlot(bolt_spell, max_uses=2, recharge_seconds=4.0)
+        recharging_slot.try_cast("caster", "Caster", (0.0, 1.0, 0.0), (0.0, 1.0, 5.0))
+        self.assertEqual(recharging_slot.uses_remaining, 1)
+        recharging_slot.tick(4.05)
+        self.assertEqual(recharging_slot.uses_remaining, 2)
+
+        # Mage engages at range, spends a charge from its SpellSlot, and fires a MagicProjectile that damages player
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        rw = TombRoomWorldData(dungeon.get_room(0))
+        combat = CombatController(weapon=ShortSword(), max_hp=20)
+        mage.x, mage.y, mage.z = 0.0, 0.0, 5.0
+        mage.home_x, mage.home_z = 0.0, 5.0
+        initial_uses = mage.spell_slot.uses_remaining
+
+        # First tick fires a MagicProjectile toward the player at (0, 0, -2)
+        combat.update(0.05, 0.0, 0.0, -2.0, [mage], rw)
+        self.assertTrue(mage.engaged)
+        self.assertEqual(mage.spell_slot.uses_remaining, initial_uses - 1)
+        self.assertEqual(len(combat.projectiles), 1)
+        self.assertIsInstance(combat.projectiles[0], MagicProjectile)
+
+        # Step simulation until the projectile hits the player with magic damage_type
+        hit_events = []
+        for _ in range(40):
+            evs = combat.update(0.04, 0.0, 0.0, -2.0, [mage], rw)
+            hit_events.extend(e for e in evs if e.kind == "player_hurt")
+            if hit_events:
+                break
+        self.assertTrue(hit_events)
+        self.assertEqual(hit_events[0].damage_type, "magic")
+        self.assertLess(combat.hp, combat.max_hp)
+
+        # Overworld monsters all spawn on dry land; Tomb spawns all three undead species (skeleton, zombie, mage)
+        ow_species = {m.species_id for m in self.world.monsters}
+        self.assertNotIn("zombie", ow_species)
+        self.assertNotIn("skeleton", ow_species)
+        self.assertNotIn("mage", ow_species)
+        for m in self.world.monsters:
+            _, in_water = self.world.sample_ground(m.x, m.z)
+            self.assertFalse(in_water, f"Overworld monster {m.id} spawned in water!")
+
+        tomb_species = {m.species_id for rm in dungeon.rooms for m in rm.monsters}
+        self.assertTrue({"skeleton", "zombie", "mage", "loot_chest"}.issubset(tomb_species))
+
+    def test_combat_log_no_global_shiny_mmo_spread_and_mesa_skeletons(self) -> None:
+        mmo = MMOSimulator(self.world, seed=17)
+
+        # 1. Combat Log filtering ('all' vs 'combat')
+        mmo.push_combat("Hit Skeleton for 4 dmg (1/5 HP)")
+        mmo.push_combat("Defeated Skeleton!")
+        all_msgs = mmo.recent_messages("all", limit=6)
+        combat_msgs = mmo.recent_messages("combat", limit=6)
+        self.assertGreaterEqual(len(all_msgs), 3)
+        self.assertEqual(len(combat_msgs), 2)
+        self.assertTrue(all(m.channel == "combat" for m in combat_msgs))
+
+        # 2. No global shiny announcements on catch or mine
+        before_len = len(mmo.chat_log)
+        mmo.notify_local_player_catch(0.0, 0.0, FISH_CATALOG[0], 42.0, is_shiny=True)
+        mmo.notify_local_player_mine(0.0, 0.0, "Gold", 12.5, is_shiny=True, rarity="rare")
+        new_sys = [m for m in mmo.chat_log[before_len:] if m.is_system]
+        self.assertEqual(new_sys, [])
+
+        # 3. 14 simulated players (including 3 new female explorers in coast/fen/hollow) spread across 9 overworld biomes
+        self.assertEqual(len(mmo.players), 24)
+        self.assertEqual(len({p.profile.handle for p in mmo.players}), 24)
+        player_biomes = {sp.profile.home_biome for sp in mmo.players}
+        self.assertEqual(player_biomes, set(BIOME_IDS))
+
+        # 4. In Red-Rock Mesa, no outdoor skeletons or skeleton mages spawn (undead remain inside the Tomb)
+        mesa_undead = [
+            m for m in self.world.monsters
+            if m.species_id in ("skeleton", "mage") and dominant_biome(m.x, m.z) == "mesa"
+        ]
+        self.assertEqual(mesa_undead, [])
+
+    def test_spell_taxonomy_ranks_casters_and_wiki_export(self) -> None:
+        """SpellRank hierarchy, ranked Magic Bolt & Enrage spells, caster wiring, and wiki export."""
+        import json
+        from assets.magic import (
+            SPELL_CATALOG,
+            SPELL_RANKS,
+            AdeptEnrage,
+            AdeptMagicBolt,
+            ApprenticeMagicBolt,
+            SpellRank,
+        )
+        from assets.monsters import Mage, OgreMage
+
+        # 1. Canonical rank ordering: Apprentice < Adept < Archmage < Wizard
+        self.assertEqual(
+            [r.id for r in SPELL_RANKS],
+            ["apprentice", "adept", "archmage", "wizard"],
+        )
+        self.assertEqual([r.tier for r in SPELL_RANKS], [1, 2, 3, 4])
+
+        # 2. All ranked offensive & restorative spells registered in SPELL_CATALOG
+        self.assertTrue(
+            {
+                "apprentice_magic_bolt",
+                "adept_magic_bolt",
+                "adept_enrage",
+                "apprentice_heal",
+                "apprentice_bless",
+                "apprentice_regen",
+            }.issubset(set(SPELL_CATALOG.keys()))
+        )
+        app_bolt = SPELL_CATALOG["apprentice_magic_bolt"]
+        adept_bolt = SPELL_CATALOG["adept_magic_bolt"]
+        enrage = SPELL_CATALOG["adept_enrage"]
+        self.assertIsInstance(app_bolt, ApprenticeMagicBolt)
+        self.assertIsInstance(adept_bolt, AdeptMagicBolt)
+        self.assertIsInstance(enrage, AdeptEnrage)
+        self.assertEqual(app_bolt.rank, SpellRank.APPRENTICE)
+        self.assertEqual(adept_bolt.rank, SpellRank.ADEPT)
+        self.assertGreater(adept_bolt.max_damage, app_bolt.max_damage)
+        self.assertGreater(adept_bolt.projectile_speed, app_bolt.projectile_speed)
+        self.assertEqual(enrage.school, "buff")
+        self.assertGreater(enrage.buff_duration, 0.0)
+
+        # 3. Skeleton Mage uses Apprentice's Magic Bolt; Ogre Mage uses Adept's Magic Bolt & Adept's Enrage
+        mage = Mage("test_mage", 0.0, 0.0)
+        ogre_mage = OgreMage("test_om", 0.0, 0.0)
+        self.assertEqual(mage.spell_slot.attack.id, "apprentice_magic_bolt")
+        self.assertEqual(ogre_mage.spell_slot.attack.id, "adept_magic_bolt")
+        self.assertEqual(ogre_mage.buff_spell.id, "adept_enrage")
+
+        # 4. Wiki exports spells with animated caster 3D FX and zero duplicate palette names
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        spells = wiki_data.get("spells", [])
+        self.assertGreaterEqual(len(spells), 6)
+        by_id = {s["id"]: s for s in spells}
+        self.assertEqual(by_id["apprentice_magic_bolt"]["showcase_caster"], "Mage")
+        self.assertEqual(by_id["adept_magic_bolt"]["showcase_caster"], "Ogre Mage")
+        self.assertEqual(by_id["adept_enrage"]["target_type"], "allies")
+        self.assertEqual(by_id["adept_enrage"]["showcase_caster"], "Ogre")
+        # Adept projectile FX is visibly larger and more impressive than Apprentice
+        app_fx = next(ch for ch in by_id["apprentice_magic_bolt"]["model"]["ch"] if ch.get("fx") == "projectile")
+        adept_fx = next(ch for ch in by_id["adept_magic_bolt"]["model"]["ch"] if ch.get("fx") == "projectile")
+        self.assertGreater(adept_fx["ch"][0]["s"][0], app_fx["ch"][0]["s"][0])
+        self.assertGreater(len(adept_fx["ch"]), len(app_fx["ch"]))
+        for s in spells:
+            fx_tags = [ch.get("fx") for ch in s["model"].get("ch", []) if ch.get("fx")]
+            self.assertGreaterEqual(len(fx_tags), 1)
+            pnames = [p["name"] for p in s.get("palette", [])]
+            self.assertEqual(len(pnames), len(set(pnames)))
+
+    def test_restorative_spells_and_undead_cleric(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.magic import (
+            SPELL_CATALOG,
+            ApprenticeBless,
+            ApprenticeHeal,
+            ApprenticeRegen,
+            RestorativeSpell,
+        )
+        from assets.monsters import MONSTER_TYPES, Skeleton, Undead, UndeadCleric
+
+        # 1. Restorative spells exist in the same taxonomy with self_or_allies targeting
+        heal = SPELL_CATALOG["apprentice_heal"]
+        bless = SPELL_CATALOG["apprentice_bless"]
+        regen = SPELL_CATALOG["apprentice_regen"]
+        for sp, cls in ((heal, ApprenticeHeal), (bless, ApprenticeBless), (regen, ApprenticeRegen)):
+            self.assertIsInstance(sp, cls)
+            self.assertIsInstance(sp, RestorativeSpell)
+            self.assertTrue(sp.is_restorative)
+            self.assertEqual(sp.target_type, "self_or_allies")
+            self.assertIn("undead_cleric", sp.casters)
+            # Faction casting rules: monsters only heal monsters; NPC explorers never heal monsters; manual player can cast on anyone
+            self.assertTrue(sp.can_cast_on("monster", "monster"))
+            self.assertFalse(sp.can_cast_on("monster", "explorer"))
+            self.assertTrue(sp.can_cast_on("explorer", "explorer"))
+            self.assertFalse(sp.can_cast_on("explorer", "monster"))
+            self.assertTrue(sp.can_cast_on("explorer", "monster", is_manual_player=True))
+
+        self.assertAlmostEqual(bless.buff_duration, 600.0, places=1)
+        self.assertTrue(bless.persistent_fx)
+        self.assertAlmostEqual(regen.buff_duration, 120.0, places=1)
+        self.assertTrue(regen.persistent_fx)
+        self.assertFalse(heal.persistent_fx)
+
+        # 2. Undead Cleric casts Heal (blue bars on caster & target), Regen (2m ticks), and Bless (10m)
+        self.assertIn("undead_cleric", MONSTER_TYPES)
+        cleric = UndeadCleric("test_cleric", 0.0, 0.0, seed=7)
+        self.assertIsInstance(cleric, Undead)
+        ally = Skeleton("test_ally_skel", 2.0, 0.0, seed=8)
+        ally.hp = 1
+        ally.engaged = True
+
+        # Cast 1: Heal mends ally and activates heal_fx_timer on BOTH caster and target
+        casts = cleric.try_cast_restorative(0.04, [cleric, ally])
+        self.assertEqual(len(casts), 1)
+        self.assertIs(casts[0][0], cleric.heal_spell)
+        self.assertIs(casts[0][1], ally)
+        self.assertGreater(ally.hp, 1)
+        self.assertTrue(cleric.is_heal_flashing)
+        self.assertTrue(ally.is_heal_flashing)
+
+        # Cast 2: Regen on injured ally (2 minutes)
+        ally.hp = 3
+        casts2 = cleric.try_cast_restorative(0.04, [cleric, ally])
+        self.assertEqual(len(casts2), 1)
+        self.assertIs(casts2[0][0], cleric.regen_spell)
+        self.assertTrue(ally.is_regenerating)
+        self.assertAlmostEqual(ally.regen_timer, 120.0, places=1)
+        # Tick Regen for 4.1s -> restores +1 HP
+        healed_tick = 0
+        for _ in range(100):
+            healed_tick += ally.tick_restorative_effects(0.05)
+        self.assertGreaterEqual(healed_tick, 1)
+
+        # Cast 3: Bless on unblessed ally (10 minutes)
+        casts3 = cleric.try_cast_restorative(0.04, [cleric, ally])
+        self.assertEqual(len(casts3), 1)
+        self.assertIs(casts3[0][0], cleric.bless_spell)
+        self.assertTrue(ally.is_blessed)
+        self.assertAlmostEqual(ally.bless_timer, 600.0, places=1)
+
+        # 3. Wiki exports Undead Cleric and shows default target (Crownwatch Escort) for targetable/self_or_allies spells
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        monster_ids = {m["id"] for m in wiki_data.get("monsters", [])}
+        self.assertIn("undead_cleric", monster_ids)
+        by_id = {s["id"]: s for s in wiki_data.get("spells", [])}
+        for sid in ("apprentice_heal", "apprentice_bless", "apprentice_regen"):
+            self.assertIn(sid, by_id)
+            self.assertEqual(by_id[sid]["target_type"], "self_or_allies")
+            self.assertEqual(by_id[sid]["showcase_caster"], "Crownwatch Escort")
+            fx = next(ch for ch in by_id[sid]["model"]["ch"] if ch.get("fx") == "aura")
+            self.assertEqual(len(fx["ch"]), 8)
+        self.assertEqual(by_id["archmage_enrage"]["showcase_caster"], "Crownwatch Escort")
+        self.assertEqual(by_id["archmage_enrage"]["showcase_badge"], "Target: Enraged Crownwatch Escort")
+        self.assertEqual(by_id["archmage_haste"]["showcase_caster"], "Crownwatch Escort")
+        self.assertEqual(by_id["archmage_haste"]["showcase_badge"], "Target: Crownwatch Escort")
+
+    def test_staff_weapons_magic_charges_and_cantor_orin(self):
+        """Item > Weapon > Staff supports physical & charged spellcasting staves, slow refresh, and Cantor Orin's Faire pavilion."""
+        from assets.combat import CombatController
+        from assets.items import (
+            ITEM_CATALOG,
+            CantorsApprenticeStaveItem,
+            ItemRarity,
+            SimpleWoodenStaffItem,
+            StaffItem,
+            make_inventory_item,
+        )
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import Skeleton
+        from assets.weapons import InventoryStaffWeapon, weapon_from_inventory_item
+        from core.currency import Currency
+        from core.inventory import Inventory, InventoryItem
+        from ui.merchant_shop_ui import get_merchant_stock, purchase_merchant_item, recharge_player_staves
+
+        # 1. Taxonomy & catalog metadata
+        wood = ITEM_CATALOG["simple_wooden_staff"]
+        cantor = ITEM_CATALOG["cantors_apprentice_stave"]
+        self.assertIsInstance(wood, SimpleWoodenStaffItem)
+        self.assertIsInstance(cantor, CantorsApprenticeStaveItem)
+        self.assertIsInstance(wood, StaffItem)
+        self.assertIsInstance(cantor, StaffItem)
+        self.assertEqual(wood.taxonomy_path, "Item > Weapon > Staff")
+        self.assertEqual(cantor.taxonomy_path, "Item > Weapon > Staff")
+        self.assertFalse(wood.is_two_handed)
+        self.assertFalse(cantor.is_two_handed)
+        self.assertEqual(wood.rarity, ItemRarity.COMMON)
+        self.assertEqual(cantor.rarity, ItemRarity.MAGIC)
+        self.assertFalse(wood.has_magic)
+        self.assertEqual(wood.max_charges, 0)
+        self.assertTrue(cantor.has_magic)
+        self.assertEqual(cantor.spell_id, "apprentice_magic_bolt")
+        self.assertIn(cantor.spell_id, SPELL_CATALOG)
+        self.assertEqual(cantor.max_charges, 15)
+
+        # 2. Non-magic Simple Wooden Staff swings physically (no projectiles)
+        wood_inv = make_inventory_item("simple_wooden_staff")
+        wood_w = weapon_from_inventory_item(wood_inv)
+        self.assertIsInstance(wood_w, InventoryStaffWeapon)
+        self.assertFalse(wood_w.can_cast_spell)
+        ctrl = CombatController(weapon=wood_w)
+        skel_melee = Skeleton("sk_staff_melee", 0.0, 1.8, seed=1)
+        evs_m = ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [skel_melee])
+        self.assertTrue(any(ev.kind in ("hit", "kill") for ev in evs_m))
+        self.assertEqual(len(ctrl.projectiles), 0)
+
+        # 3. Cantor's Apprentice Stave rolls 12-18 charges & spell from SPELL_CATALOG, casts on swing, and falls back at 0
+        import random as _rnd
+
+        cantor_inv = make_inventory_item("cantors_apprentice_stave", rng=_rnd.Random(7))
+        self.assertGreaterEqual(cantor_inv.max_charges, 12)
+        self.assertLessEqual(cantor_inv.max_charges, 18)
+        self.assertEqual(cantor_inv.charges, cantor_inv.max_charges)
+        self.assertIn(cantor_inv.spell_id, SPELL_CATALOG)
+        init_max_c = cantor_inv.max_charges
+        cantor_w = weapon_from_inventory_item(cantor_inv)
+        self.assertIsInstance(cantor_w, InventoryStaffWeapon)
+        self.assertTrue(cantor_w.can_cast_spell)
+
+        ctrl_c = CombatController(weapon=cantor_w)
+        skel_far = Skeleton("sk_staff_cast", 0.0, 7.0, seed=2)
+        hp0 = skel_far.hp
+        evs_cast = ctrl_c.try_attack(0.0, 0.0, 0.0, 0.0, [skel_far])
+        self.assertTrue(any(ev.kind == "cast" for ev in evs_cast))
+        self.assertEqual(cantor_inv.charges, init_max_c - 1)
+        self.assertEqual(len(ctrl_c.projectiles), 1)
+        self.assertTrue(ctrl_c.projectiles[0].from_player)
+        self.assertEqual(ctrl_c.projectiles[0].spell_id, cantor_inv.spell_id)
+
+        # Advance projectile until it strikes skel_far
+        hit_bolt = False
+        for _ in range(30):
+            u_evs = ctrl_c.update(0.05, 0.0, 0.0, 0.0, [skel_far], self.world)
+            if any(ev.kind in ("hit", "kill") for ev in u_evs):
+                hit_bolt = True
+                break
+        self.assertTrue(hit_bolt)
+        self.assertLess(skel_far.hp, hp0)
+
+        # Drain remaining charges -> staff falls back to physical melee swing!
+        cantor_inv.charges = 0
+        cantor_inv.sync_charge_stat()
+        self.assertFalse(cantor_w.can_cast_spell)
+        ctrl_c.cooldown_timer = 0.0
+        skel_close = Skeleton("sk_staff_fallback", 0.0, 1.8, seed=3)
+        evs_fb = ctrl_c.try_attack(0.0, 0.0, 0.0, 0.0, [skel_close])
+        self.assertTrue(any(ev.kind in ("hit", "kill") for ev in evs_fb))
+        self.assertFalse(any(ev.kind == "cast" for ev in evs_fb))
+
+        # 4. Save/load persistence & slow passive charge refresh
+        reloaded = InventoryItem.from_dict(cantor_inv.to_dict())
+        self.assertEqual(reloaded.charges, 0)
+        self.assertEqual(reloaded.max_charges, init_max_c)
+        inv = Inventory()
+        inv.add_item(reloaded)
+        self.assertEqual(inv.tick_staff_charges(20.0), [])
+        self.assertEqual(reloaded.charges, 0)
+        self.assertEqual(len(inv.tick_staff_charges(26.0)), 1)
+        self.assertEqual(reloaded.charges, 1)
+
+        # 5. Cantor Orin at the Grand Merchant Faire sells all staves and recharges spent staves
+        orin = next((n for n in self.world.overworld_npcs if n.npc_id == "merchant_orin"), None)
+        self.assertIsNotNone(orin)
+        self.assertEqual(orin.name, "Cantor Orin")
+        self.assertEqual(orin.shop_id, "faire_magic_weapons")
+        stock_ids = {it.item_id for it in get_merchant_stock("faire_magic_weapons")}
+        self.assertIn("simple_wooden_staff", stock_ids)
+        self.assertIn("cantors_apprentice_stave", stock_ids)
+        self.assertEqual(len(stock_ids), 11)
+
+        cur = Currency(total_copper=200)
+        orin_purse = Currency(total_copper=orin.purse.total_copper)
+        missing_c = init_max_c - 1
+        ok_r, msg_r, restored = recharge_player_staves(inv, cur, merchant_purse=orin_purse, copper_per_charge=1)
+        self.assertTrue(ok_r, msg_r)
+        self.assertEqual(restored, missing_c)
+        self.assertEqual(reloaded.charges, init_max_c)
+        self.assertEqual(cur.total_copper, 200 - missing_c)
+        self.assertEqual(orin_purse.total_copper, orin.purse.total_copper + missing_c)
+
+    def test_dread_skull_and_archmage_entropic_decay(self) -> None:
+        from assets.combat import CombatController
+        from assets.magic import SPELL_CATALOG, SpellRank
+        from assets.monsters import DreadSkull
+        from world.overworld_data import CircleCollider
+
+        # 1. Spell catalog entry & Dread Skull stats
+        spell = SPELL_CATALOG["archmage_entropic_decay"]
+        self.assertEqual(spell.name, "Archmage's Entropic Decay")
+        self.assertEqual(spell.rank, SpellRank.ARCHMAGE)
+        self.assertEqual(spell.damage_type, "shadow")
+
+        skull = DreadSkull("ds_test", 0.0, -8.0, seed=7)
+        self.assertTrue(skull.floats)
+        self.assertEqual(skull.spell_slots[0].max_uses, 2)
+        self.assertEqual(skull.spell_slots[0].uses_remaining, 2)
+        skull.engaged = True
+
+        # 2. Casting spawns slow 20s homing shadow orb with 50% current-HP hit & dissipation FX
+        projs = skull.try_cast_spell(0.05, 0.0, 0.0, 0.0, player_alive=True)
+        self.assertEqual(len(projs), 1)
+        orb = projs[0]
+        self.assertEqual(orb.spell_id, "archmage_entropic_decay")
+        self.assertAlmostEqual(orb.max_age, 20.0)
+        self.assertAlmostEqual(orb.current_hp_pct, 0.5)
+        self.assertTrue(orb.dissipate_fx)
+        self.assertGreater(orb.homing_speed, 0.0)
+        self.assertLess(orb.homing_speed, 3.0)
+        self.assertEqual(skull.spell_slots[0].uses_remaining, 1)
+
+        # 3. Homing steers toward a displaced player & player hit halves current HP (rounded down) + dissipates
+        class _OpenWorld:
+            def __init__(self, colliders=()):
+                self.colliders = list(colliders)
+
+            def sample_ground(self, x: float, z: float):
+                return 0.0, False
+
+            def resolve_collisions(self, x: float, z: float, player_radius: float = 0.45):
+                for c in self.colliders:
+                    dx, dz = x - c.x, z - c.z
+                    d = (dx * dx + dz * dz) ** 0.5
+                    min_d = c.radius + player_radius
+                    if d < min_d:
+                        if d < 1e-6:
+                            return c.x + min_d, c.z
+                        return c.x + (dx / d) * min_d, c.z + (dz / d) * min_d
+                return x, z
+
+        combat = CombatController(max_hp=25)
+        combat.hp = 21  # 50% rounded down = 10 dmg -> 11 HP remaining
+        combat.projectiles.append(orb)
+        ow = _OpenWorld()
+        # Steer orb toward player moved off-axis to (3.0, 0.0, -7.5)
+        evs = combat.update(0.05, 3.0, 0.0, -7.5, [], ow)
+        self.assertGreater(orb.vx, 1.5, "Entropic Decay orb must home toward player's new X position")
+        # Now place player right in the orb's path -> deals 10 dmg and dissipates
+        orb.x, orb.y, orb.z = 3.0, 1.0, -7.5
+        evs = combat.update(0.05, 3.0, 0.0, -7.5, [], ow)
+        self.assertEqual(combat.hp, 11)
+        self.assertTrue(any(e.kind == "entropic_dissipate" for e in evs))
+        self.assertEqual(len(combat.projectiles), 0)
+
+        # 4. Obstacle collision dissipates the orb without harming the player
+        pillar_world = _OpenWorld(colliders=[CircleCollider(0.0, -4.0, 1.0)])
+        orb2 = spell.cast("ds_test", "Dread Skull", (0.0, 1.0, -5.2), (0.0, 1.0, 0.0), seq=2)[0]
+        combat.projectiles.append(orb2)
+        hp_before = combat.hp
+        evs2 = combat.update(0.05, 0.0, 0.0, 4.0, [], pillar_world)
+        self.assertEqual(combat.hp, hp_before)
+        self.assertTrue(any(e.kind == "entropic_dissipate" for e in evs2))
+        self.assertEqual(len(combat.projectiles), 0)
+
+        # 5. Duration expiry (20s) dissipates the orb cleanly without harming the player
+        orb3 = spell.cast("ds_test", "Dread Skull", (0.0, 1.0, -10.0), (0.0, 1.0, 10.0), seq=3)[0]
+        orb3.age = 19.98
+        combat.projectiles.append(orb3)
+        evs3 = combat.update(0.05, 0.0, 0.0, 10.0, [], ow)
+        self.assertEqual(combat.hp, hp_before)
+        self.assertTrue(any(e.kind == "entropic_dissipate" for e in evs3))
+        self.assertEqual(len(combat.projectiles), 0)
+
+    def test_summoning_spell_taxonomy_and_inverted_combat(self) -> None:
+        import random
+        from assets.combat.controller import CombatController
+        from core.player_effects import PlayerEffectManager
+        from assets.magic import SPELL_CATALOG, SpellRank, SummonSpell
+        from assets.monsters import Skeleton, UndeadCleric
+
+        expected = {
+            "apprentice_summon_skeleton": (SpellRank.APPRENTICE, "skeleton", 0.0),
+            "apprentice_summon_zombie": (SpellRank.APPRENTICE, "zombie", 0.0),
+            "adept_summon_werebear": (SpellRank.ADEPT, "brown_bear", 0.0),
+            "adept_summon_gargoyle": (SpellRank.ADEPT, "chapel_guardian", 0.0),
+            "archmage_summon_fiend": (SpellRank.ARCHMAGE, "brimstone_imp", 0.50),
+            "archmage_summon_stone_golem": (SpellRank.ARCHMAGE, "petrified_golem", 0.0),
+            "wizard_summon_undead_cleric": (SpellRank.WIZARD, "undead_cleric", 0.0),
+        }
+        for sp_id, (rank, species_id, h_chance) in expected.items():
+            self.assertIn(sp_id, SPELL_CATALOG)
+            sp = SPELL_CATALOG[sp_id]
+            self.assertIsInstance(sp, SummonSpell)
+            self.assertEqual(sp.rank, rank)
+            self.assertEqual(sp.summon_species, species_id)
+            self.assertAlmostEqual(sp.hostile_chance, h_chance, places=2)
+
+        # 50/50 hostile backfire on Archmage's Summon Fiend
+        fiend_sp = SPELL_CATALOG["archmage_summon_fiend"]
+        rng = random.Random(42)
+        friendly_count = 0
+        hostile_count = 0
+        for _ in range(40):
+            m, is_hostile = fiend_sp.spawn_summon(0.0, 0.0, 0.0, rng=rng)
+            if not is_hostile:
+                friendly_count += 1
+                self.assertTrue(m.is_player_ally)
+            else:
+                hostile_count += 1
+                self.assertFalse(m.is_player_ally)
+                self.assertEqual(m.temperament, "aggressive")
+                self.assertTrue(m.engaged)
+        self.assertGreater(friendly_count, 5)
+        self.assertGreater(hostile_count, 5)
+
+        # Summoned Undead Cleric inherits full base HP/stats, heals the PLAYER, and never gets hit by player melee
+        cleric_sp = SPELL_CATALOG["wizard_summon_undead_cleric"]
+        base_cleric = UndeadCleric("base_c", 0.0, 0.0)
+        summoned_cleric, is_hostile_c = cleric_sp.spawn_summon(1.0, 1.0, 0.0, rng=random.Random(1))
+        self.assertFalse(is_hostile_c)
+        self.assertTrue(summoned_cleric.is_player_ally)
+        self.assertEqual(summoned_cleric.max_hp, base_cleric.max_hp)
+
+        cc = CombatController()
+        cc.hp = max(1, cc.max_hp - 12)
+        pe = PlayerEffectManager()
+        enemy = Skeleton("hostile_sk", 3.0, 1.0, seed=5)
+        enemy.temperament = "aggressive"
+        monsters = [summoned_cleric, enemy]
+
+        # Player melee swing toward summoned cleric does NOT damage player-friendly summon
+        hp_before = summoned_cleric.hp
+        cc.try_attack(0.0, 0.0, 0.0, 45.0, monsters, rng=random.Random(2))
+        self.assertEqual(summoned_cleric.hp, hp_before)
+
+        # Tick combat: summoned cleric heals player AND engages hostile skeleton
+        hp_player_before = cc.hp
+        events = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
+        self.assertGreater(cc.hp, hp_player_before)
+        self.assertTrue(any(ev.kind == "buff" and ev.target_name == "player" for ev in events))
+
+    def test_time_magic_archmage_stop_wizard_unwind_and_machine_elf(self) -> None:
+        import json
+        import math
+        import os
+        import random
+        from assets.combat.controller import CombatController
+        from assets.items import MAGIC_ITEM_CATALOG
+        from assets.items.rolls import NON_WEAPON_CHARGE_SPELL_POOL
+        from assets.magic import ArchmageStop, SPELL_CATALOG, SpellRank, WizardUnwind
+        from assets.monsters import Goblin, MONSTER_TYPES, MachineElf, Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary, RogueMercenary
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from assets.weapons.base import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+        from core.player_effects import PlayerEffectManager
+        from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon
+
+        # 1. Spell taxonomy & item pool integration
+        self.assertIn("archmage_stop", SPELL_CATALOG)
+        self.assertIn("wizard_unwind", SPELL_CATALOG)
+        stop_sp = SPELL_CATALOG["archmage_stop"]
+        unwind_sp = SPELL_CATALOG["wizard_unwind"]
+        self.assertIsInstance(stop_sp, ArchmageStop)
+        self.assertIsInstance(unwind_sp, WizardUnwind)
+        self.assertEqual(stop_sp.rank, SpellRank.ARCHMAGE)
+        self.assertEqual(stop_sp.school, "buff")
+        self.assertEqual(stop_sp.effect_type, "debuff")
+        self.assertEqual(stop_sp.target_type, "enemy")
+        self.assertFalse(stop_sp.is_beneficial)
+        self.assertFalse(stop_sp.is_restorative)
+        self.assertAlmostEqual(stop_sp.buff_duration, 10.0)
+        self.assertAlmostEqual(stop_sp.speed_multiplier, 0.0)
+        self.assertEqual(stop_sp.max_uses, 5)
+        self.assertIsNone(stop_sp.recharge_seconds)
+        self.assertEqual(stop_sp.aura_style, "overhead_clock")
+        self.assertEqual(stop_sp.icon_style, "analog_clock")
+        self.assertTrue(getattr(stop_sp, "is_time_stop", False))
+
+        self.assertEqual(unwind_sp.rank, SpellRank.WIZARD)
+        self.assertEqual(unwind_sp.school, "buff")
+        self.assertEqual(unwind_sp.effect_type, "unwind")
+        self.assertFalse(unwind_sp.is_restorative)
+        self.assertIn("wizard_unwind", {e.spell_id for e in NON_WEAPON_CHARGE_SPELL_POOL})
+        qs_pool = {e.spell_id for e in MAGIC_ITEM_CATALOG["quicksilver_ferrule_staff"]._spec.spell_pool}
+        iv_pool = {e.spell_id for e in MAGIC_ITEM_CATALOG["ivory_stave_of_dying_stars"]._spec.spell_pool}
+        self.assertIn("archmage_stop", qs_pool)
+        self.assertIn("archmage_stop", iv_pool)
+        self.assertIn("wizard_unwind", iv_pool)
+
+        # 2. Machine Elf stats, diminutive scale (~half Goblin), evasive AI, and 5-cast Stop cap
+        self.assertIn("machine_elf", MONSTER_TYPES)
+        self.assertIn("machine_elf", MONSTER_VISUAL_BUILDERS)
+        gob = Goblin("gob_ref", 0.0, 0.0)
+        elf = MachineElf("elf_1", 0.0, 4.0, seed=2)
+        self.assertEqual(elf.family, "fiend")
+        self.assertEqual(elf.max_hp, 4)
+        self.assertEqual(elf.attack_damage, 0)
+        self.assertLess(elf.collision_radius, gob.collision_radius * 0.65)
+        self.assertLess(elf.overhead_fx_height, 1.1)
+        self.assertEqual(elf.stop_slot.uses_remaining, 5)
+
+        # Approaching within retreat_range makes Machine Elf actively retreat away from direct combat
+        d0 = math.hypot(elf.x - 0.0, elf.z - 0.0)
+        for _ in range(12):
+            elf.update_ai(0.05, 0.0, 0.0, self.world, player_alive=True)
+        d1 = math.hypot(elf.x - 0.0, elf.z - 0.0)
+        self.assertGreater(d1, d0 + 0.35)
+
+        # Casts Archmage's Stop up to 5 times and then depletes permanently
+        cast_elf = MachineElf("elf_caster", 0.0, 6.0, seed=4)
+        cast_elf.engaged = True
+        for expected_rem in (4, 3, 2, 1, 0):
+            cast_elf.stop_slot.cooldown_timer = 0.0
+            res_cast = cast_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False)
+            self.assertIsNotNone(res_cast)
+            self.assertEqual(res_cast[1], "player")
+            self.assertEqual(cast_elf.stop_slot.uses_remaining, expected_rem)
+        cast_elf.stop_slot.cooldown_timer = 0.0
+        self.assertTrue(cast_elf.stop_slot.is_depleted)
+        self.assertIsNone(cast_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False))
+
+        # 3. Placed in two dungeons (Astral Realm & Desecrated Fane) and absent from The Ossuary and overworld
+        astral_d = TombDungeon.generate(num_rooms=25, seed=108, theme="astral_realm")
+        fane_d = TombDungeon.generate(num_rooms=25, seed=108, theme="desecrated_fane")
+        ossuary_d = TombDungeon.generate(num_rooms=25, seed=108, theme="the_ossuary")
+        self.assertIn("machine_elf", {m.species_id for r in astral_d.rooms for m in r.monsters})
+        self.assertIn("machine_elf", {m.species_id for r in fane_d.rooms for m in r.monsters})
+        self.assertNotIn("machine_elf", {m.species_id for r in ossuary_d.rooms for m in r.monsters})
+        self.assertNotIn("machine_elf", {m.species_id for m in self.world.monsters})
+
+        # 4. Archmage's Stop combat & aggression schemas (monster -> ally/player, player/merc -> monster)
+        cc = CombatController()
+        pe = PlayerEffectManager()
+        hostile_elf = MachineElf("hostile_elf", 0.0, 7.0, seed=7)
+        rogue = RogueMercenary("merc_rogue_1", 0.0, 3.5, 0.0)
+        rogue.stealth_active = True
+        rogue.stealth_timer = 5.0
+        monsters = [hostile_elf, rogue]
+
+        # Closer mercenary is stopped first; then after cooldown, player is stopped!
+        ev1 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
+        self.assertTrue(rogue.is_stopped)
+        self.assertAlmostEqual(rogue.stop_timer, 10.0, delta=0.15)
+        self.assertFalse(pe.is_stopped)
+        self.assertTrue(any(e.kind == "debuff" and rogue.name in e.target_name for e in ev1))
+
+        # Stopped RogueMercenary cannot evade via stealth-phase, takes normal damage without knockback slide, and cannot self-counter
+        rx_before, rz_before = rogue.x, rogue.z
+        rng_hit = random.Random(99)
+        for _ in range(25):
+            rogue.hp = rogue.max_hp
+            dmg_taken, _ = rogue.take_damage(3, 0.0, 0.0, knockback=5.0, rng=rng_hit)
+            self.assertFalse(rogue.last_hit_phased)
+            self.assertGreater(dmg_taken, 0)
+            self.assertEqual((rogue.vx, rogue.vz), (0.0, 0.0))
+        self.assertEqual((rogue.x, rogue.z), (rx_before, rz_before))
+        self.assertFalse(rogue.clear_stop(caster_id="self"))
+        self.assertFalse(rogue.clear_stop(caster_id=rogue.id))
+        self.assertTrue(rogue.is_stopped)
+
+        # Next Machine Elf cast targets the player (since Rogue is already stopped)
+        hostile_elf.stop_slot.cooldown_timer = 0.0
+        ev2 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
+        self.assertTrue(pe.is_stopped)
+        self.assertEqual(pe.total_speed_multiplier(), 0.0)
+        self.assertTrue(any(e.kind == "debuff" and e.target_name == "player" for e in ev2))
+        stop_eff = pe.active["archmage_stop"]
+        self.assertFalse(stop_eff.can_cancel_by_click)
+        self.assertIsNone(pe.cancel_buff("archmage_stop"))
+        self.assertEqual(stop_eff.icon_style, "analog_clock")
+
+        # Stopped player cannot attack and cannot self-cancel/self-counter, still takes normal damage,
+        # and CAN be countered by someone else casting a counter on them!
+        foe_sk = Skeleton("sk_hitter", 0.0, 0.95, seed=3)
+        foe_sk.temperament = "aggressive"
+        foe_sk.engaged = True
+        foe_sk.attack_cooldown_timer = 0.0
+        self.assertEqual(cc.try_attack(0.0, 0.0, 0.0, 0.0, [foe_sk], player_effects=pe), [])
+        hp_p_before = cc.hp
+        cc.hurt_grace_timer = 0.0
+        for _ in range(15):
+            cc.update(0.05, 0.0, 0.0, 0.0, [foe_sk], self.world, player_effects=pe)
+            if cc.hp < hp_p_before:
+                break
+        self.assertLess(cc.hp, hp_p_before)
+        self.assertEqual(pe.counter_time_stop("player"), [])
+        self.assertEqual(pe.counter_time_stop("self"), [])
+        self.assertTrue(pe.is_stopped)
+        # External ally counter works; re-apply to verify natural 10s expiry too
+        self.assertEqual(len(pe.counter_time_stop("ally_cleric")), 1)
+        self.assertFalse(pe.is_stopped)
+        pe.apply_spell(stop_sp, caster_name="Machine Elf")
+        self.assertTrue(pe.is_stopped)
+        for _ in range(42):
+            pe.tick(0.25)
+        self.assertFalse(pe.is_stopped)
+
+        # Rogue stop also expires cleanly after 10 seconds (and external counter also works)
+        for _ in range(205):
+            rogue.tick_restorative_effects(0.05)
+        self.assertFalse(rogue.is_stopped)
+        rogue.apply_stop(10.0)
+        self.assertTrue(rogue.clear_stop(caster_id="ally_cleric"))
+        self.assertFalse(rogue.is_stopped)
+
+        # Player wielding an Archmage's Stop staff freezes a hostile enemy for 10s while ignoring allies
+        stop_staff_item = InventoryItem(
+            item_id="test_stop_staff",
+            name="Chronometer Staff",
+            category="weapon",
+            subtype="staff",
+            rarity="renowned",
+            icon_key="staff",
+            spell_id="archmage_stop",
+            max_charges=5,
+            charges=5,
+        )
+        cc.equip(weapon_from_inventory_item(stop_staff_item))
+        cc.cooldown_timer = 0.0
+        target_enemy = Skeleton("sk_freeze_target", 0.0, 5.0, seed=11)
+        target_enemy.temperament = "aggressive"
+        ally_near = BarbarianMercenary("merc_barb_ally", 0.2, 2.5, 0.0)
+        cast_evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [ally_near, target_enemy], player_effects=pe)
+        self.assertTrue(target_enemy.is_stopped)
+        self.assertAlmostEqual(target_enemy.stop_timer, 10.0, places=2)
+        self.assertFalse(ally_near.is_stopped)
+        self.assertEqual(stop_staff_item.charges, 4)
+        self.assertTrue(any(e.kind == "debuff" and e.target_name == target_enemy.name for e in cast_evs))
+        # Frozen enemy cannot move or deal damage while stopped, but takes normal damage
+        tx0, tz0 = target_enemy.x, target_enemy.z
+        self.assertEqual(target_enemy.update_ai(0.05, 0.0, 0.5, self.world), 0)
+        self.assertEqual((target_enemy.x, target_enemy.z), (tx0, tz0))
+
+        # Mercenary wielding an Archmage's Stop staff freezes hostile enemies (inverted aggression schema)
+        merc_stop_staff = InventoryItem(
+            item_id="merc_stop_staff",
+            name="Mercenary Chronometer Staff",
+            category="weapon",
+            subtype="staff",
+            rarity="renowned",
+            icon_key="staff",
+            spell_id="archmage_stop",
+            max_charges=3,
+            charges=3,
+        )
+        idx_ms = ally_near.inventory.add_item(merc_stop_staff)
+        ally_near.inventory.equip_slot(idx_ms)
+        ally_near.sync_gear_stats()
+        ally_near.attack_cooldown_timer = 0.0
+        second_enemy = Skeleton("sk_freeze_2", 0.4, 5.5, seed=12)
+        second_enemy.temperament = "aggressive"
+        ev_merc_stop = cc.update(0.05, 0.0, 0.0, 0.0, [ally_near, second_enemy], self.world, player_effects=pe)
+        self.assertTrue(second_enemy.is_stopped)
+        self.assertFalse(pe.is_stopped)
+        self.assertTrue(any(e.kind == "debuff" and second_enemy.name in e.target_name for e in ev_merc_stop))
+
+        # 5. Wizard's Unwind: rewinds player + mercs + friendly summons to previous room & resets unwound room!
+        tomb = TombDungeon.generate(num_rooms=12, seed=77, theme="sun_tomb")
+        unwind_staff_item = InventoryItem(
+            item_id="test_unwind_staff",
+            name="Hourglass Stave",
+            category="weapon",
+            subtype="staff",
+            rarity="sacred",
+            icon_key="staff",
+            spell_id="wizard_unwind",
+            max_charges=3,
+            charges=3,
+        )
+        cc.equip(weapon_from_inventory_item(unwind_staff_item))
+        cc.cooldown_timer = 0.0
+
+        # Fizzles without consuming a charge when room_history is empty
+        fizzle_evs = cc.try_attack(
+            0.0, 0.0, 0.0, 0.0, tomb.rooms[0].monsters, player_effects=pe, tomb_dungeon=tomb, current_room_id=0
+        )
+        self.assertEqual(unwind_staff_item.charges, 3)
+        self.assertTrue(any(e.kind == "alert" for e in fizzle_evs))
+
+        # Find a room chain from room 0 into a room with >= 1 combat monster (or populate traversal to it)
+        room0 = tomb.get_room(0)
+        room0.visited = True
+        step_dir, next_rid = next((d, tid) for d, tid in room0.doors.items() if tid != OVERWORLD_EXIT_ID)
+        prev_rid = 0
+        cur_rid = next_rid
+        tomb.record_room_transition(prev_rid, step_dir, cur_rid)
+        cur_room = tomb.get_room(cur_rid)
+        # If the first adjacent room happened to have 0 combat mobs, step one room deeper so we test full monster revival + door re-seal!
+        if len([m for m in cur_room.monsters if m.species_id != "loot_chest"]) == 0:
+            cur_room.visited = True
+            d2, rid2 = next(
+                (d, tid) for d, tid in cur_room.doors.items() if tid != OVERWORLD_EXIT_ID and tid != prev_rid
+            )
+            prev_rid = cur_rid
+            step_dir = d2
+            cur_rid = rid2
+            tomb.record_room_transition(prev_rid, step_dir, cur_rid)
+            cur_room = tomb.get_room(cur_rid)
+
+        cur_room.visited = True
+        initial_ids_and_hp = [(m.id, m.species_id, m.max_hp, m.x, m.z) for m in cur_room.monsters]
+        self.assertGreater(len(initial_ids_and_hp), 0)
+
+        # Mutate the room: kill first monster, damage/displace any others, solve puzzles, and bring Mercenary + Summon inside
+        cur_room.monsters[0].hp = 0
+        cur_room.monsters[0].removed = True
+        for extra_m in cur_room.monsters[1:]:
+            extra_m.hp = max(1, extra_m.max_hp - 2)
+            extra_m.x += 1.5
+        for p in cur_room.puzzles:
+            p.solved = True
+        merc_companion = BarbarianMercenary("unwind_merc", 1.0, 1.0, 0.0)
+        summon_sp = SPELL_CATALOG["apprentice_summon_skeleton"]
+        friendly_summon, _ = summon_sp.spawn_summon(-1.0, 1.0, 0.0, rng=random.Random(5))
+        # Also inject a temporary hostile clone/summon that was NOT part of initial spawns — must disappear on reset!
+        rogue_clone = Skeleton("temp_clone_999", 2.0, 2.0, seed=55)
+        cur_room.monsters.extend([merc_companion, friendly_summon, rogue_clone])
+
+        cc.cooldown_timer = 0.0
+        cc.last_unwind_result = None
+        unwind_evs = cc.try_attack(
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            cur_room.monsters,
+            player_effects=pe,
+            tomb_dungeon=tomb,
+            current_room_id=cur_rid,
+        )
+        self.assertEqual(unwind_staff_item.charges, 2)
+        self.assertTrue(any(e.kind == "unwind" for e in unwind_evs))
+        uw_res = cc.last_unwind_result
+        self.assertIsNotNone(uw_res)
+        self.assertEqual(uw_res.from_room_id, cur_rid)
+        self.assertEqual(uw_res.to_room_id, prev_rid)
+
+        # Player spawn lands in previous room; both Mercenary and friendly Summon moved back to previous room!
+        prev_room = tomb.get_room(prev_rid)
+        prev_ally_ids = {m.id for m in prev_room.monsters if getattr(m, "is_player_ally", False)}
+        self.assertIn(merc_companion.id, prev_ally_ids)
+        self.assertIn(friendly_summon.id, prev_ally_ids)
+
+        # Unwound room is completely reset: visited=False, temp clone gone, allies moved out, all initial monsters alive at full HP & home coords!
+        self.assertFalse(cur_room.visited)
+        reset_snapshot = [(m.id, m.species_id, m.hp, m.x, m.z) for m in cur_room.monsters]
+        self.assertEqual(reset_snapshot, initial_ids_and_hp)
+        self.assertTrue(all(not p.solved for p in cur_room.puzzles))
+        # Door seals reset: if cur_room has an unexplored exit and live combat monsters, that door is sealed again
+        unexplored_dirs = [
+            d
+            for d, tid in cur_room.doors.items()
+            if tid != OVERWORLD_EXIT_ID and not tomb.get_room(tid).visited
+        ]
+        if cur_room.remaining_combat_monsters > 0 and unexplored_dirs:
+            self.assertTrue(tomb.is_door_blocked(cur_rid, unexplored_dirs[0]))
+
+        # 6. Wiki data.json includes Machine Elf + both new time magic spells
+        wiki_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "wiki", "data.json")
+        with open(wiki_path, "r", encoding="utf-8") as fh:
+            wdata = json.load(fh)
+        w_monsters = {m["id"]: m for m in wdata["monsters"]}
+        w_spells = {s["id"]: s for s in wdata["spells"]}
+        self.assertIn("machine_elf", w_monsters)
+        self.assertGreater(w_monsters["machine_elf"]["part_count"], 15)
+        self.assertIn("archmage_stop", w_spells)
+        self.assertIn("wizard_unwind", w_spells)
+        self.assertIsNotNone(w_spells["archmage_stop"]["model"])
+
+
+if __name__ == "__main__":
+    unittest.main()

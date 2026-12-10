@@ -1,0 +1,337 @@
+"""Shared 3D held weapon, dual-wield, staff, shield, and armor palette builders."""
+from __future__ import annotations
+
+import math
+from ursina import Entity, Vec3, color
+from ursina.shaders import lit_with_shadows_shader, unlit_shader
+from assets.monsters import Monster
+
+
+def is_staff_weapon_id(weapon_id: str | None) -> bool:
+    """True if `weapon_id` belongs to any staff/stave/sceptre in `ITEM_CATALOG`."""
+    wid = (weapon_id or "").lower().strip()
+    if not wid:
+        return False
+    if "staff" in wid or "stave" in wid or "sceptre" in wid or "scepter" in wid:
+        return True
+    try:
+        from assets.items import get_item
+
+        cat_it = get_item(wid)
+        if cat_it is not None and (getattr(cat_it, "subtype", "") or "").lower() == "staff":
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def is_dual_wield_weapon_id(weapon_id: str | None) -> bool:
+    """True if `weapon_id` is a paired dual-wield weapon (one held in each hand, e.g. Twin Daggers)."""
+    wid = (weapon_id or "").lower().strip()
+    if not wid:
+        return False
+    if wid == "twin_daggers":
+        return True
+    try:
+        from assets.items import get_item
+
+        cat_it = get_item(wid)
+        if cat_it is not None and bool(getattr(cat_it, "is_dual_wield", False)):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def build_held_weapon_parts(
+    parent: Entity,
+    weapon_id: str,
+) -> tuple[list[tuple[Entity, tuple[int, int, int], bool]], tuple[float, float, float]]:
+    """Build 3D weapon geometry along `+Z` under `parent` for player or mercenary rigs.
+
+    Returns `(parts_with_rgb_and_unlit, (slash_z, slash_len, slash_w))`.
+    """
+    created: list[tuple[Entity, tuple[int, int, int], bool]] = []
+
+    def part(pos, sc, rgb, rot=(0.0, 0.0, 0.0), unlit: bool = False) -> Entity:
+        kwargs = {
+            "parent": parent,
+            "model": "cube",
+            "position": pos,
+            "scale": sc,
+            "rotation": rot,
+            "color": color.rgb32(*rgb),
+            "shader": unlit_shader if unlit else lit_with_shadows_shader,
+        }
+        if unlit:
+            kwargs["unlit"] = True
+        ent = Entity(**kwargs)
+        created.append((ent, rgb, unlit))
+        return ent
+
+    def chain_xz(
+        pts: list[tuple[float, float]],
+        widths: list[float],
+        thickness: float,
+        colors: list[tuple[int, int, int]],
+        overlap: float = 0.04,
+    ) -> None:
+        for i in range(len(pts) - 1):
+            x0, z0 = pts[i]
+            x1, z1 = pts[i + 1]
+            dx, dz = x1 - x0, z1 - z0
+            seg_len = math.hypot(dx, dz)
+            if seg_len < 1e-4:
+                continue
+            mx, mz = (x0 + x1) * 0.5, (z0 + z1) * 0.5
+            rot_y = math.degrees(math.atan2(dx, dz))
+            w = widths[min(i, len(widths) - 1)]
+            col = colors[min(i, len(colors) - 1)]
+            part((mx, 0.0, mz), (w, thickness, seg_len + overlap), col, rot=(0.0, rot_y, 0.0))
+
+    steel = (214, 224, 240)
+    steel_hi = (240, 246, 255)
+    steel_dark = (146, 158, 178)
+    gold = (238, 192, 68)
+    brass = (206, 162, 64)
+    leather = (118, 72, 42)
+    leather_dark = (78, 48, 30)
+    crimson = (138, 34, 44)
+
+    slash_z, slash_len, slash_w = 0.86, 0.92, 0.55
+
+    if weapon_id == "twin_daggers":
+        # Sleek shadow-steel rogue dagger (built per hand when dual-wielding!)
+        part((0.0, 0.0, 0.05), (0.056, 0.056, 0.22), (54, 42, 36))
+        part((0.0, 0.0, -0.08), (0.082, 0.082, 0.065), (96, 104, 118))
+        part((0.0, 0.0, 0.18), (0.24, 0.064, 0.055), (108, 116, 132))
+        part((-0.11, 0.0, 0.21), (0.075, 0.052, 0.050), steel_dark, rot=(0.0, -24.0, 0.0))
+        part((0.11, 0.0, 0.21), (0.075, 0.052, 0.050), steel_dark, rot=(0.0, 24.0, 0.0))
+        part((0.0, 0.0, 0.44), (0.088, 0.036, 0.48), steel)
+        part((0.0, 0.0, 0.41), (0.032, 0.050, 0.36), (72, 78, 92))
+        part((0.0, 0.0, 0.73), (0.052, 0.028, 0.14), steel_hi)
+        slash_z, slash_len, slash_w = 0.56, 0.68, 0.42
+    elif weapon_id == "estoc":
+        part((0.0, 0.0, 0.08), (0.06, 0.06, 0.30), leather_dark)
+        part((0.0, 0.0, -0.09), (0.09, 0.09, 0.09), steel_dark)
+        part((0.0, 0.0, 0.25), (0.34, 0.07, 0.07), steel_dark)
+        part((0.0, 0.0, 0.80), (0.065, 0.048, 1.08), steel)
+        part((0.0, 0.0, 1.38), (0.038, 0.032, 0.16), steel_hi)
+        slash_z, slash_len, slash_w = 0.96, 1.15, 0.38
+    elif weapon_id == "falchion":
+        part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
+        part((0.0, 0.0, -0.08), (0.11, 0.10, 0.09), brass)
+        part((0.0, 0.0, 0.24), (0.36, 0.08, 0.08), brass)
+        chain_xz(
+            [(0.0, 0.28), (0.01, 0.62), (0.04, 0.94), (0.05, 1.16), (0.01, 1.26)],
+            widths=[0.12, 0.15, 0.21, 0.17],
+            thickness=0.045,
+            colors=[steel, steel, steel_hi, steel_hi],
+            overlap=0.05,
+        )
+        slash_z, slash_len, slash_w = 0.92, 1.02, 0.62
+    elif weapon_id == "tulwar":
+        part((0.0, 0.0, 0.08), (0.065, 0.065, 0.26), crimson)
+        part((0.0, 0.0, -0.08), (0.15, 0.14, 0.05), gold)
+        part((0.0, 0.0, 0.23), (0.34, 0.08, 0.07), gold)
+        chain_xz(
+            [(0.15, 0.23), (0.17, 0.08), (0.12, -0.06)],
+            widths=[0.04, 0.04],
+            thickness=0.045,
+            colors=[gold, gold],
+            overlap=0.03,
+        )
+        chain_xz(
+            [(0.0, 0.26), (0.02, 0.50), (0.07, 0.74), (0.16, 0.96), (0.28, 1.16), (0.38, 1.28)],
+            widths=[0.11, 0.105, 0.10, 0.085, 0.06],
+            thickness=0.04,
+            colors=[steel, steel, steel, steel_hi, steel_hi],
+            overlap=0.05,
+        )
+        slash_z, slash_len, slash_w = 0.94, 1.08, 0.62
+    elif weapon_id == "shamshir":
+        part((0.0, 0.0, 0.09), (0.06, 0.06, 0.24), leather_dark)
+        part((-0.05, 0.0, -0.05), (0.065, 0.065, 0.14), leather_dark, rot=(0.0, 38.0, 0.0))
+        part((0.0, 0.0, 0.23), (0.32, 0.07, 0.065), gold)
+        chain_xz(
+            [(0.0, 0.26), (0.03, 0.48), (0.10, 0.70), (0.22, 0.90), (0.38, 1.08), (0.54, 1.20), (0.64, 1.24)],
+            widths=[0.095, 0.09, 0.085, 0.08, 0.07, 0.05],
+            thickness=0.038,
+            colors=[steel, steel, steel, steel_hi, steel_hi, steel_hi],
+            overlap=0.05,
+        )
+        slash_z, slash_len, slash_w = 0.94, 1.10, 0.68
+    elif weapon_id == "longsword":
+        part((0.0, 0.0, 0.06), (0.07, 0.07, 0.36), leather_dark)
+        part((0.0, 0.0, -0.14), (0.12, 0.11, 0.10), gold)
+        part((0.0, 0.0, 0.26), (0.48, 0.085, 0.08), steel_dark)
+        part((0.0, 0.0, 0.86), (0.13, 0.045, 1.16), steel)
+        part((0.0, 0.0, 1.49), (0.075, 0.035, 0.18), steel_hi)
+        slash_z, slash_len, slash_w = 1.04, 1.24, 0.64
+    elif weapon_id == "claymore":
+        part((0.0, 0.0, 0.04), (0.075, 0.075, 0.42), leather)
+        part((0.0, 0.0, -0.19), (0.13, 0.12, 0.11), steel_dark)
+        part((-0.17, 0.0, 0.34), (0.34, 0.075, 0.075), steel_dark, rot=(0.0, -28.0, 0.0))
+        part((0.17, 0.0, 0.34), (0.34, 0.075, 0.075), steel_dark, rot=(0.0, 28.0, 0.0))
+        part((-0.31, 0.0, 0.42), (0.09, 0.09, 0.09), steel_hi)
+        part((0.31, 0.0, 0.42), (0.09, 0.09, 0.09), steel_hi)
+        part((0.0, 0.0, 0.96), (0.15, 0.05, 1.34), steel)
+        part((0.0, 0.0, 1.68), (0.085, 0.038, 0.20), steel_hi)
+        slash_z, slash_len, slash_w = 1.16, 1.42, 0.72
+    elif weapon_id == "zweihander":
+        part((0.0, 0.0, 0.02), (0.08, 0.08, 0.48), crimson)
+        part((0.0, 0.0, -0.24), (0.14, 0.13, 0.12), gold)
+        part((0.0, 0.0, 0.28), (0.62, 0.09, 0.085), gold)
+        part((0.0, 0.0, 0.44), (0.11, 0.06, 0.28), leather_dark)
+        part((-0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, -24.0, 0.0))
+        part((0.13, 0.0, 0.62), (0.24, 0.06, 0.06), gold, rot=(0.0, 24.0, 0.0))
+        part((0.0, 0.0, 1.18), (0.16, 0.052, 1.32), steel)
+        part((0.0, 0.0, 1.90), (0.09, 0.04, 0.22), steel_hi)
+        slash_z, slash_len, slash_w = 1.30, 1.64, 0.80
+    elif weapon_id == "tundra_gothic_axe":
+        haft_w = (112, 82, 54)
+        etch = (88, 92, 104)
+        mid_s = (144, 152, 166)
+        part((0.0, 0.0, 0.48), (0.095, 0.095, 1.66), haft_w)
+        part((0.0, 0.0, 0.04), (0.115, 0.115, 0.56), leather_dark)
+        part((0.0, 0.0, -0.28), (0.145, 0.145, 0.16), etch)
+        part((0.0, 0.0, -0.18), (0.135, 0.135, 0.055), brass)
+        part((0.0, 0.0, 0.34), (0.135, 0.135, 0.06), brass)
+        part((0.0, 0.0, 0.90), (0.155, 0.155, 0.06), brass)
+        part((0.0, 0.0, 1.12), (0.21, 0.21, 0.36), mid_s)
+        part((0.0, 0.0, 1.34), (0.16, 0.16, 0.07), brass)
+        part((0.0, 0.0, 1.43), (0.09, 0.09, 0.14), brass)
+        for side in (-1, 1):
+            part((side * 0.26, 0.0, 1.12), (0.34, 0.065, 0.46), etch)
+            part((side * 0.34, 0.0, 1.38), (0.30, 0.055, 0.30), etch, rot=(0.0, -side * 28.0, 0.0))
+            part((side * 0.34, 0.0, 0.86), (0.30, 0.055, 0.30), etch, rot=(0.0, side * 28.0, 0.0))
+            part((side * 0.48, 0.0, 1.12), (0.13, 0.048, 0.56), steel_hi)
+            part((side * 0.43, 0.0, 1.48), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, -side * 24.0, 0.0))
+            part((side * 0.43, 0.0, 0.76), (0.12, 0.038, 0.34), steel_hi, rot=(0.0, side * 24.0, 0.0))
+        slash_z, slash_len, slash_w = 1.24, 1.56, 0.92
+    elif weapon_id == "simple_wooden_staff":
+        wood_ash = (146, 104, 62)
+        part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), wood_ash)
+        part((0.0, 0.0, 0.06), (0.098, 0.098, 0.36), leather)
+        part((0.0, 0.0, -0.28), (0.096, 0.096, 0.10), brass)
+        part((0.0, 0.0, 1.40), (0.105, 0.105, 0.12), brass)
+        slash_z, slash_len, slash_w = 0.92, 1.24, 0.56
+    elif is_staff_weapon_id(weapon_id):
+        from assets.items import ItemRarity, get_item
+
+        cat_st = get_item(weapon_id)
+        shaft_c = tuple(getattr(cat_st, "primary_rgb", (84, 54, 34))) if cat_st is not None else (84, 54, 34)
+        wrap_c = tuple(getattr(cat_st, "accent_rgb", (36, 62, 128))) if cat_st is not None else (36, 62, 128)
+        crys_c = tuple(getattr(cat_st, "crystal_rgb", (96, 214, 255))) if cat_st is not None else (96, 214, 255)
+        is_renowned = cat_st is not None and getattr(cat_st, "rarity", ItemRarity.COMMON) >= ItemRarity.RENOWNED
+        part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), shaft_c)
+        part((0.0, 0.0, 0.06), (0.102, 0.102, 0.36), wrap_c)
+        part((0.0, 0.0, -0.28), (0.10, 0.10, 0.10), gold)
+        part((0.0, 0.0, 1.38), (0.15, 0.15, 0.14), gold)
+        part((-0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
+        part((0.09, 0.0, 1.50), (0.045, 0.045, 0.22), gold)
+        if is_renowned:
+            part((0.0, -0.09, 1.50), (0.045, 0.045, 0.22), gold)
+            part((0.0, 0.09, 1.50), (0.045, 0.045, 0.22), gold)
+            part((0.0, 0.0, 1.58), (0.18, 0.18, 0.20), crys_c, unlit=True)
+        else:
+            part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), crys_c, unlit=True)
+        slash_z, slash_len, slash_w = 0.98, 1.26, 0.58
+    elif weapon_id in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
+        from assets.items import get_item
+
+        cat_sw = get_item(weapon_id)
+        blade_c = tuple(getattr(cat_sw, "primary_rgb", steel)) if cat_sw is not None else steel
+        glow_c = tuple(getattr(cat_sw, "accent_rgb", (112, 214, 255))) if cat_sw is not None else (112, 214, 255)
+        b_len = 1.34 if weapon_id == "starforged_claymore" else (1.14 if weapon_id == "rune_etched_longsword" else 0.96)
+        part((0.0, 0.0, 0.06), (0.075, 0.075, 0.36), (48, 42, 86))
+        part((0.0, 0.0, -0.14), (0.12, 0.12, 0.10), glow_c, unlit=True)
+        part((0.0, 0.0, 0.26), (0.46, 0.085, 0.085), gold)
+        part((0.0, 0.0, 0.28 + b_len * 0.5), (0.14, 0.048, b_len), blade_c)
+        part((0.0, 0.0, 0.28 + b_len * 0.48), (0.045, 0.062, b_len * 0.82), glow_c, unlit=True)
+        part((0.0, 0.0, 0.28 + b_len + 0.09), (0.085, 0.036, 0.18), steel_hi)
+        slash_z, slash_len, slash_w = 1.06, 1.34, 0.68
+    else:
+        # Default: trusty Short Sword
+        part((0.0, 0.0, 0.08), (0.07, 0.07, 0.28), leather)
+        part((0.0, 0.0, -0.08), (0.10, 0.10, 0.08), gold)
+        part((0.0, 0.0, 0.24), (0.36, 0.09, 0.08), gold)
+        part((0.0, 0.0, 0.68), (0.13, 0.045, 0.84), steel)
+        part((0.0, 0.0, 1.15), (0.08, 0.035, 0.16), steel_hi)
+
+    return created, (slash_z, slash_len, slash_w)
+
+
+def build_held_shield_parts(parent: Entity) -> list[tuple[Entity, tuple[int, int, int], bool]]:
+    """Build a crisp blocky iron-rimmed oak heater shield for offhand shield equipment."""
+    created: list[tuple[Entity, tuple[int, int, int], bool]] = []
+    for pos, sc, rgb in (
+        ((-0.09, 0.02, 0.10), (0.06, 0.46, 0.36), (118, 76, 44)),
+        ((-0.11, 0.02, 0.10), (0.04, 0.50, 0.40), (156, 168, 186)),
+        ((-0.135, 0.02, 0.10), (0.03, 0.14, 0.14), (228, 186, 72)),
+    ):
+        ent = Entity(
+            parent=parent,
+            model="cube",
+            position=pos,
+            scale=sc,
+            color=color.rgb32(*rgb),
+            shader=lit_with_shadows_shader,
+        )
+        created.append((ent, rgb, False))
+    return created
+
+
+def resolve_armor_visual_palette(
+    item,
+    fallback_style: str = "robe",
+) -> tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], str]:
+    """Resolve `(torso_rgb, sleeve_rgb, trim_rgb, style)` for any equipped `Armor` `InventoryItem`."""
+    from assets.items import get_item
+    from core.player import ARMOR_VISUAL_STYLES
+
+    iid = str(getattr(item, "item_id", "") or "").lower()
+    cat_it = get_item(iid)
+    if cat_it is not None and hasattr(cat_it, "primary_rgb"):
+        pr = tuple(cat_it.primary_rgb)
+        ar = tuple(cat_it.accent_rgb)
+        sl = tuple(max(12, int(c * 0.84)) for c in pr)
+        acls = getattr(cat_it, "armor_class", "caster")
+        st = "robe" if acls == "caster" else ("plate" if acls == "fighter" else "tunic")
+        return pr, sl, ar, st
+    sub = str(getattr(item, "subtype", "") or "").lower()
+    return ARMOR_VISUAL_STYLES.get(iid, ARMOR_VISUAL_STYLES.get(sub, ARMOR_VISUAL_STYLES[fallback_style]))
+
+
+def _merc_equip_snapshot(monster: Monster) -> tuple[str, str, str, str, str]:
+    """Return a fast cache key `(weapon, offhand, head, chest, legs)` for a mercenary's equipped gear."""
+    inv = getattr(monster, "inventory", None)
+    if inv is None:
+        return ("", "", "", "", "")
+
+    def _k(it) -> str:
+        if it is None:
+            return ""
+        return f"{getattr(it, 'item_id', '')}|{getattr(it, 'subtype', '')}"
+
+    return (
+        _k(inv.get_equipped("weapon")),
+        _k(inv.get_equipped("offhand")),
+        _k(inv.get_equipped("armor", "head")),
+        _k(inv.get_equipped("armor", "chest")),
+        _k(inv.get_equipped("armor", "legs")),
+    )
+
+
+def _classify_merc_weapon_mode(eq_wpn) -> str:
+    """Classify an equipped mercenary weapon into `'unarmed'`, `'one_handed'`, `'two_handed'`, or `'dual_wield'`."""
+    if eq_wpn is None:
+        return "unarmed"
+    from core.inventory import is_dual_wield_item, is_two_handed_item
+
+    wid = str(getattr(eq_wpn, "item_id", "") or "")
+    if is_dual_wield_item(eq_wpn) or is_dual_wield_weapon_id(wid):
+        return "dual_wield"
+    if is_two_handed_item(eq_wpn):
+        return "two_handed"
+    return "one_handed"

@@ -1,0 +1,583 @@
+"""Overworld biomes, terrain/water blending, sky/atmosphere, camps, camera, and landmarks."""
+from __future__ import annotations
+
+from tests._mesa_base import (
+    MesaWorldTestCase,
+    ALPINE_CENTER,
+    BADLANDS_CENTER,
+    BIOME_IDS,
+    Bear,
+    Beast,
+    CALDERA_CENTER,
+    COAST_CENTER,
+    CombatController,
+    Crab,
+    Critter,
+    DWARVEN_CENTER,
+    FAST_TRAVEL_SPOTS,
+    FEN_CENTER,
+    Frog,
+    GlowMoth,
+    HOLLOW_CENTER,
+    Lizard,
+    LootChest,
+    MAGIC_CATALOG,
+    MESA_CENTER,
+    MONSTER_TYPES,
+    MagicBolt,
+    Mushroom,
+    PRAIRIE_CENTER,
+    Path,
+    PlayerProfile,
+    ShortSword,
+    Snake,
+    SporeBolt,
+    TAIGA_CENTER,
+    TombDungeon,
+    TombRoomWorldData,
+    VALLEY_CENTER,
+    atmosphere,
+    biome_weight_map,
+    biome_weights,
+    compass_dir,
+    cycle_overworld_map_mode,
+    dominant_biome,
+    heading_arrow_rotation_z,
+    indoor_isometric_pose,
+    load_profile,
+    sample_sky_state,
+    save_profile,
+    spawn_monster,
+    tempfile,
+    unittest,
+)
+
+
+class TestWorldAndBiomes(MesaWorldTestCase):
+    def test_biome_regions_and_blending(self) -> None:
+        centers = {
+            "mesa": MESA_CENTER,
+            "valley": VALLEY_CENTER,
+            "alpine": ALPINE_CENTER,
+            "taiga": TAIGA_CENTER,
+            "prairie": PRAIRIE_CENTER,
+            "dwarven": DWARVEN_CENTER,
+            "fen": FEN_CENTER,
+            "badlands": BADLANDS_CENTER,
+            "coast": COAST_CENTER,
+            "hollow": HOLLOW_CENTER,
+            "caldera": CALDERA_CENTER,
+            "dark_forest": (-64.0, 194.0),
+            "crownwatch": (128.0, 194.0),
+        }
+        self.assertEqual(set(centers.keys()), set(BIOME_IDS))
+        for bid, (cx, cz) in centers.items():
+            self.assertEqual(dominant_biome(cx, cz), bid)
+
+        # Golden Prairie sits between Red-Rock Mesa and the three cooler biomes
+        dist_mp = ((MESA_CENTER[0] - PRAIRIE_CENTER[0]) ** 2 + (MESA_CENTER[1] - PRAIRIE_CENTER[1]) ** 2) ** 0.5
+        for cool_center in (VALLEY_CENTER, ALPINE_CENTER, TAIGA_CENTER):
+            dist_mc = ((MESA_CENTER[0] - cool_center[0]) ** 2 + (MESA_CENTER[1] - cool_center[1]) ** 2) ** 0.5
+            self.assertGreater(dist_mc, dist_mp * 1.6)
+
+        # Midpoint borderland between Mesa & Golden Prairie blends smoothly
+        mp_x = 0.5 * (MESA_CENTER[0] + PRAIRIE_CENTER[0])
+        mp_z = 0.5 * (MESA_CENTER[1] + PRAIRIE_CENTER[1])
+        mp_w = biome_weight_map(mp_x, mp_z)
+        self.assertGreater(mp_w["mesa"], 0.20)
+        self.assertGreater(mp_w["prairie"], 0.20)
+
+        # Borderland between Mesa & Dwarven Mountains (SW) blends smoothly
+        md_x = MESA_CENTER[0] + 0.40 * (DWARVEN_CENTER[0] - MESA_CENTER[0])
+        md_z = MESA_CENTER[1] + 0.40 * (DWARVEN_CENTER[1] - MESA_CENTER[1])
+        md_w = biome_weight_map(md_x, md_z)
+        self.assertGreater(md_w["mesa"], 0.20)
+        self.assertGreater(md_w["dwarven"], 0.20)
+
+        # Midpoint borderland between Alpine Peaks & Boreal Taiga blends smoothly
+        at_x = 0.5 * (ALPINE_CENTER[0] + TAIGA_CENTER[0])
+        at_z = 0.5 * (ALPINE_CENTER[1] + TAIGA_CENTER[1])
+        at_w = biome_weight_map(at_x, at_z)
+        self.assertGreater(at_w["alpine"], 0.20)
+        self.assertGreater(at_w["taiga"], 0.20)
+
+        for x, z in list(centers.values()) + [(mp_x, mp_z), (md_x, md_z), (at_x, at_z)]:
+            ws = biome_weights(x, z)
+            self.assertEqual(len(ws), len(BIOME_IDS))
+            self.assertAlmostEqual(float(sum(ws)), 1.0, places=5)
+
+    def test_bridges_keep_player_above_water(self) -> None:
+        self.assertGreaterEqual(len(self.world.bridges), 3)
+        for br in self.world.bridges:
+            gy, in_water = self.world.sample_ground(br.cx, br.cz)
+            self.assertFalse(in_water)
+            self.assertGreater(gy, -0.8)
+
+    def test_sky_day_night_states(self) -> None:
+        night = sample_sky_state(22.5)
+        noon = sample_sky_state(12.0)
+        sunset = sample_sky_state(17.5)
+        self.assertEqual(sunset.phase_name, "SUNSET")
+        self.assertEqual(noon.phase_name, "DAY")
+        self.assertEqual(night.phase_name, "NIGHT")
+        self.assertGreater(night.star_alpha, 0.8)
+        self.assertEqual(noon.star_alpha, 0.0)
+
+        # Biome atmospheric tinting shifts gradually from warm Mesa -> cool Alpine
+        mesa_noon = sample_sky_state(12.0, 1.0, 0.0, 0.0)
+        mid_noon = sample_sky_state(12.0, 0.5, 0.0, 0.5)
+        alpine_noon = sample_sky_state(12.0, 0.0, 0.0, 1.0)
+        self.assertGreater(mesa_noon.sun_rgb[0], alpine_noon.sun_rgb[0])   # Mesa sun is warmer red
+        self.assertGreater(alpine_noon.sun_rgb[2], mesa_noon.sun_rgb[2])   # Alpine sun is cooler blue
+        self.assertTrue(alpine_noon.sun_rgb[0] < mid_noon.sun_rgb[0] < mesa_noon.sun_rgb[0])
+
+    def test_camp_validation_and_persistence(self) -> None:
+        # Rejects water (canyon riverbed at x=-1.2, z=0.0)
+        ok_w, msg_w, _ = self.world.validate_camp_spot(-1.2, 0.0)
+        self.assertFalse(ok_w)
+        self.assertIn("water", msg_w.lower())
+
+        # Rejects bridge deck
+        br = self.world.bridges[0]
+        ok_b, msg_b, _ = self.world.validate_camp_spot(br.cx, br.cz)
+        self.assertFalse(ok_b)
+        self.assertIn("bridge", msg_b.lower())
+
+        # Rejects colliding with an existing world object (Mesa Outpost campfire at 6.4, 2.0)
+        ok_o, msg_o, _ = self.world.validate_camp_spot(6.8, 2.2)
+        self.assertFalse(ok_o)
+        self.assertIn("object", msg_o.lower())
+
+        # Rejects colliding with another player on clear dry land (x=12.0, z=-4.0)
+        ok_p, msg_p, _ = self.world.validate_camp_spot(12.0, -4.0, player_positions=[(12.5, -4.0)])
+        self.assertFalse(ok_p)
+        self.assertIn("explorer", msg_p.lower())
+
+        # Accepts open dry land when clear of objects & players
+        ok_good, _, _ = self.world.validate_camp_spot(12.0, -4.0, player_positions=[(0.0, 0.0)])
+        self.assertTrue(ok_good)
+
+        # Persists player_camps cleanly in save.json
+        prof = PlayerProfile()
+        prof.player_camps.append({"x": 12.0, "z": -4.0, "yaw_deg": 45.0})
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "save.json"
+            self.assertTrue(save_profile(prof, p))
+            loaded = load_profile(p)
+            self.assertEqual(len(loaded.player_camps), 1)
+            self.assertAlmostEqual(loaded.player_camps[0]["x"], 12.0)
+
+    def test_crisp_hd_only_no_pixel_presets(self) -> None:
+        self.assertFalse(hasattr(atmosphere, "PIXEL_MODES"))
+        self.assertFalse(hasattr(atmosphere, "create_retro_pixel_shader"))
+
+    def test_first_person_swing_scale_and_indoor_isometric_camera(self) -> None:
+        # ShortSword exposes first_person_swing_scale > 1.0 for extended first-person readability
+        sword = ShortSword()
+        self.assertGreater(sword.first_person_swing_scale, 1.0)
+
+        # Indoor isometric camera stays strictly inside tomb walls and below ceiling from every corner
+        dungeon = TombDungeon.generate(num_rooms=25, seed=42)
+        rw = TombRoomWorldData(dungeon.get_room(0))
+        min_x, max_x, min_z, max_z, max_y = rw.camera_bounds
+
+        for fx, fz in ((0.0, 0.0), (min_x + 0.5, min_z + 0.5), (max_x - 0.5, max_z - 0.5)):
+            for yaw in (0.0, 45.0, 135.0, -90.0):
+                (cx, cy, cz), look_p, _ = indoor_isometric_pose((fx, 0.0, fz), yaw, 34.0, 1.0, rw.camera_bounds)
+                self.assertGreaterEqual(cx, min_x)
+                self.assertLessEqual(cx, max_x)
+                self.assertGreaterEqual(cz, min_z)
+                self.assertLessEqual(cz, max_z)
+                self.assertLessEqual(cy, max_y)
+                self.assertGreater(look_p, 5.0)
+                self.assertLess(look_p, 70.0)
+
+    def test_minimap_compass_heading_and_arrow_rotation(self) -> None:
+        self.assertEqual(compass_dir(0.0), "N")
+        self.assertEqual(compass_dir(90.0), "E")
+        self.assertEqual(compass_dir(180.0), "S")
+        self.assertEqual(compass_dir(-90.0), "W")
+        self.assertEqual(compass_dir(45.0), "NE")
+        self.assertEqual(compass_dir(-45.0), "NW")
+
+        self.assertAlmostEqual(heading_arrow_rotation_z(0.0), 0.0)
+        self.assertAlmostEqual(heading_arrow_rotation_z(90.0), 90.0)
+        self.assertAlmostEqual(heading_arrow_rotation_z(-90.0), 270.0)
+        self.assertAlmostEqual(heading_arrow_rotation_z(405.0), 45.0)
+
+        # Overworld [M] map cycle: off -> full -> minimap -> off
+        self.assertEqual(cycle_overworld_map_mode("off"), "full")
+        self.assertEqual(cycle_overworld_map_mode("full"), "minimap")
+        self.assertEqual(cycle_overworld_map_mode("minimap"), "off")
+
+        # Tomb Compass is always active as a persistent HUD feature (never dropped from chests)
+        d1 = TombDungeon.generate(num_rooms=25, seed=42)
+        self.assertTrue(d1.has_compass)
+        self.assertIsNone(d1.compass_room_id)
+        compass_chests = [
+            m for rm in d1.rooms for m in rm.monsters
+            if isinstance(m, LootChest) and m.special_item == "tomb_compass"
+        ]
+        self.assertEqual(len(compass_chests), 0)
+
+        # Regenerating the Tomb keeps the persistent dungeon compass active without spawning chests
+        d2 = TombDungeon.generate(num_rooms=25, seed=99)
+        self.assertTrue(d2.has_compass)
+        self.assertIsNone(d2.compass_room_id)
+
+    def test_camp_unattended_decay_after_six_game_hours(self) -> None:
+        prof = PlayerProfile()
+        prof.player_camps.append({"x": 10.0, "z": 10.0, "yaw_deg": 0.0, "unattended_hours": 0.0})
+
+        # While player stays near the camp (<= 18 units), unattended_hours stays 0 and camp never expires
+        self.assertEqual(prof.tick_camps(4.0, 12.0, 12.0, in_overworld=True), [])
+        self.assertEqual(prof.player_camps[0]["unattended_hours"], 0.0)
+
+        # Walking far away for 5.5 in-game hours accumulates unattended time without expiring yet
+        self.assertEqual(prof.tick_camps(5.5, 90.0, 90.0, in_overworld=True), [])
+        self.assertEqual(len(prof.player_camps), 1)
+        self.assertAlmostEqual(prof.player_camps[0]["unattended_hours"], 5.5, places=3)
+
+        # Returning near the camp resets unattended_hours back to 0!
+        self.assertEqual(prof.tick_camps(0.5, 10.0, 15.0, in_overworld=True), [])
+        self.assertEqual(prof.player_camps[0]["unattended_hours"], 0.0)
+
+        # Leaving it unattended for >= 6.0 in-game hours (e.g., far away or inside the Tomb) phases it out!
+        self.assertEqual(prof.tick_camps(3.0, 10.0, 10.0, in_overworld=False), [])
+        expired = prof.tick_camps(3.1, 10.0, 10.0, in_overworld=False)
+        self.assertEqual(len(expired), 1)
+        self.assertEqual(len(prof.player_camps), 0)
+
+    def test_five_new_expansion_biomes_and_critters(self) -> None:
+        for bid in ("fen", "badlands", "coast", "hollow", "caldera"):
+            self.assertIn(bid, FAST_TRAVEL_SPOTS)
+            self.assertIn(bid, BIOME_IDS)
+
+        for sp_id, cls, expected_biome in (
+            ("frog", Frog, "fen"),
+            ("snake", Snake, "fen"),
+            ("lizard", Lizard, "badlands"),
+            ("crab", Crab, "coast"),
+            ("glow_moth", GlowMoth, "hollow"),
+        ):
+            self.assertTrue(issubclass(cls, Critter))
+            self.assertIn(sp_id, MONSTER_TYPES)
+            found = [m for m in self.world.monsters if m.species_id == sp_id]
+            self.assertGreaterEqual(len(found), 4)
+            for m in found:
+                self.assertIsInstance(m, cls)
+                self.assertTrue(m.never_engages)
+                self.assertEqual(dominant_biome(m.x, m.z), expected_biome)
+                _, in_water = self.world.sample_ground(m.x, m.z)
+                self.assertFalse(in_water, f"{sp_id} {m.id} spawned in water!")
+
+        caldera_ores = [d for d in self.world.ore_deposits if d.biome == "caldera"]
+        self.assertGreaterEqual(len(caldera_ores), 4)
+
+        # Mushroom Hollow passive Mushroom monsters cast yellow SporeBolt magic attacks when provoked
+        self.assertIn("mushroom", MONSTER_TYPES)
+        self.assertIn("spore_bolt", MAGIC_CATALOG)
+        self.assertTrue(issubclass(SporeBolt, MagicBolt))
+        mushrooms = [m for m in self.world.monsters if m.species_id == "mushroom"]
+        self.assertGreaterEqual(len(mushrooms), 4)
+        for shroom in mushrooms:
+            self.assertIsInstance(shroom, Mushroom)
+            self.assertEqual(shroom.temperament, "passive")
+            self.assertTrue(shroom.can_cast_magic)
+            self.assertIsInstance(shroom.spell_slot.attack, SporeBolt)
+            self.assertEqual(dominant_biome(shroom.x, shroom.z), "hollow")
+            _, in_water = self.world.sample_ground(shroom.x, shroom.z)
+            self.assertFalse(in_water, f"Mushroom {shroom.id} spawned in water!")
+
+        # Provoking a Mushroom makes it fire a SporeBolt projectile
+        sh = mushrooms[0]
+        sh.take_damage(1, sh.x + 5.0, sh.z)
+        self.assertTrue(sh.engaged)
+        sh.update_ai(0.05, sh.x + 5.0, sh.z, self.world, player_alive=True)
+        projs = sh.pop_projectiles()
+        self.assertEqual(len(projs), 1)
+        self.assertEqual(projs[0].spell_id, "spore_bolt")
+
+    def test_dark_forest_rectangular_biome_lighting_and_brown_bear(self) -> None:
+        import json
+        from pathlib import Path
+        from assets.monsters import Bear, BrownBear, MONSTER_TYPES
+        from world.atmosphere import sample_sky_state
+        from world.overworld_data import DARK_FOREST_CENTER, TAVERN_EXTERIOR_CENTER, biome_weight_map
+
+        # 1. Rectangular Dark Forest sits North of both Lantern Fen and Emerald Valley without encroaching on the Inn
+        self.assertEqual(dominant_biome(*DARK_FOREST_CENTER), "dark_forest")
+        self.assertEqual(dominant_biome(-118.0, 194.0), "dark_forest")  # North of Lantern Fen
+        self.assertEqual(dominant_biome(-8.0, 194.0), "dark_forest")    # North of Emerald Valley
+        self.assertEqual(dominant_biome(*TAVERN_EXTERIOR_CENTER), "valley")
+
+        # 2. Dark Forest canopy lighting is noticeably dimmer than Emerald Valley at noon yet readable
+        val_noon = sample_sky_state(12.0, weights_by_biome=biome_weight_map(-8.0, 124.0))
+        df_noon = sample_sky_state(12.0, weights_by_biome=biome_weight_map(*DARK_FOREST_CENTER))
+        self.assertLess(sum(df_noon.sun_rgb), sum(val_noon.sun_rgb))
+        self.assertLess(sum(df_noon.ambient_rgb), sum(val_noon.ambient_rgb))
+        self.assertGreater(df_noon.ambient_rgb[1], 0.25)
+
+        # 3. BrownBear subclasses Bear, spawns in Dark Forest on dry land
+        self.assertTrue(issubclass(BrownBear, Bear))
+        self.assertIn("brown_bear", MONSTER_TYPES)
+        df_bears = [m for m in self.world.monsters if m.species_id == "brown_bear"]
+        self.assertGreaterEqual(len(df_bears), 3)
+        for b in df_bears:
+            self.assertEqual(dominant_biome(b.x, b.z), "dark_forest")
+            _, in_water = self.world.sample_ground(b.x, b.z)
+            self.assertFalse(in_water)
+
+        # 4. Explorer's Guide exports dark_forest, crownwatch, and brown_bear
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        self.assertIn("dark_forest", {b["id"] for b in wiki_data["biomes"]})
+        self.assertIn("crownwatch", {b["id"] for b in wiki_data["biomes"]})
+        self.assertIn("brown_bear", {m["id"] for m in wiki_data["monsters"]})
+
+        # 5. Crownwatch Village sits in the far Northeast (East of Dark Forest & North of Alpine Peaks)
+        from world.overworld_data import CROWNWATCH_CENTER, FAST_TRAVEL_SPOTS
+        self.assertEqual(dominant_biome(*CROWNWATCH_CENTER), "crownwatch")
+        cw_spot = FAST_TRAVEL_SPOTS["crownwatch"]
+        _, cw_in_water = self.world.sample_ground(cw_spot.x, cw_spot.z)
+        self.assertFalse(cw_in_water)
+        cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
+        self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple", "crownwatch_faire"})
+        # All landmarks must strictly be enterable tombs/dungeons or buildings (11 total)
+        self.assertEqual(len(self.world.landmarks), 17)
+        self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
+
+    def test_campfire_accelerated_health_regeneration(self):
+        from assets.combat import CombatController
+
+        # 1. WorldData.is_near_campfire detects proximity to any lit overworld campfire
+        self.assertGreater(len(self.world.campfires), 0)
+        fx, _fy, fz = self.world.campfires[0]
+        self.assertTrue(self.world.is_near_campfire(fx + 1.5, fz, radius=4.0))
+        self.assertFalse(self.world.is_near_campfire(fx + 12.0, fz + 12.0, radius=4.0))
+
+        # 2. Resting near a campfire regenerates HP faster than default out-of-combat regen
+        c_default = CombatController(max_hp=20)
+        c_camp = CombatController(max_hp=20)
+        c_default.hp = 10
+        c_camp.hp = 10
+        # Tick 3.3s (66 frames @ 0.05s): default (3.5s/HP) hasn't ticked yet; campfire (1.6s/HP) has healed +2 HP!
+        for _ in range(66):
+            c_default.update(0.05, 0.0, 0.0, 0.0, [], self.world, resting_near_campfire=False)
+            c_camp.update(0.05, fx + 1.5, 0.0, fz, [], self.world, resting_near_campfire=True)
+        self.assertEqual(c_default.hp, 10)
+        self.assertEqual(c_camp.hp, 12)
+        self.assertGreater(c_camp.hp, c_default.hp)
+
+    def test_alpine_peaks_hermit_star_sanctum_yeti_and_snow_wolves(self):
+        import json
+        import math
+        from pathlib import Path
+        from assets.monsters import Beast, SnowWolf, Yeti, spawn_monster
+        from core.emergence import evaluate_monster_reactions
+        from ui.merchant_shop_ui import get_merchant_stock
+        from world.overworld_data import ALPINE_CENTER, HERMIT_CABIN_CENTER, STAR_SANCTUM_CENTER, YETI_LAIR_CENTER
+
+        # 1. Hermit Ice-Fisher (Old Halvar) & Star Sanctum Astronomer (Astrid) + Landmarks
+        npcs_by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
+        self.assertIn("hermit_halvar", npcs_by_id)
+        self.assertIn("stargazer_astrid", npcs_by_id)
+        halvar = npcs_by_id["hermit_halvar"]
+        astrid = npcs_by_id["stargazer_astrid"]
+        self.assertEqual(halvar.shop_id, "alpine_hermit")
+        self.assertIn("healing_potion", {it.item_id for it in get_merchant_stock("alpine_hermit")})
+        self.assertTrue(self.world.is_near_campfire(halvar.x, halvar.z, radius=5.0))
+
+        lm_ids = {lm.id for lm in self.world.landmarks}
+        self.assertIn("alpine_hermit_cabin", lm_ids)
+        self.assertIn("star_sanctum", lm_ids)
+
+        # 2. Rare Yeti Stalker: exactly 1, always aggressive, no weapon/spells, gargoyle-sized melee brute, secluded far from people
+        yetis = [m for m in self.world.monsters if m.species_id == "yeti"]
+        self.assertEqual(len(yetis), 1)
+        yeti = yetis[0]
+        self.assertIsInstance(yeti, Yeti)
+        self.assertIsInstance(yeti, Beast)
+        self.assertEqual(yeti.temperament, "aggressive")
+        self.assertFalse(yeti.can_cast_magic)
+        self.assertIsNone(getattr(yeti, "weapon", None))
+        self.assertGreaterEqual(yeti.attack_damage, 4)
+        self.assertAlmostEqual(yeti.collision_radius, 0.62, places=2)
+        # Always aggressive even if caller passes temperament="passive"
+        yeti_probe = spawn_monster("yeti", "y_probe", 0.0, 0.0, temperament="passive", seed=1)
+        self.assertEqual(yeti_probe.temperament, "aggressive")
+        # Remote from Halvar, Astrid, cabin, Star Sanctum, and Alpine dock
+        for px_ref, pz_ref in (
+            (halvar.x, halvar.z),
+            (astrid.x, astrid.z),
+            HERMIT_CABIN_CENTER,
+            STAR_SANCTUM_CENTER,
+            (ALPINE_CENTER[0] - 4.4, ALPINE_CENTER[1] - 1.5),
+        ):
+            self.assertGreater(math.hypot(yeti.x - px_ref, yeti.z - pz_ref), 25.0)
+        self.assertAlmostEqual(yeti.x, YETI_LAIR_CENTER[0], places=1)
+        self.assertAlmostEqual(yeti.z, YETI_LAIR_CENTER[1], places=1)
+
+        # 3. Snow Wolves: exactly 1 tight pack of <= 4 wolves, with pack rally emergence
+        wolves = [m for m in self.world.monsters if m.species_id == "snow_wolf"]
+        self.assertGreaterEqual(len(wolves), 2)
+        self.assertLessEqual(len(wolves), 4)
+        for w in wolves:
+            self.assertIsInstance(w, SnowWolf)
+            self.assertIsInstance(w, Beast)
+            # Tight single group (within 10u of packmate 0)
+            self.assertLess(math.hypot(w.x - wolves[0].x, w.z - wolves[0].z), 10.0)
+        w0 = SnowWolf("w_0", 0.0, 0.0, seed=1)
+        w1 = SnowWolf("w_1", 5.0, 0.0, seed=2)
+        w2 = SnowWolf("w_2", 6.0, 2.0, seed=3)
+        w_far = SnowWolf("w_far", 16.0, 0.0, seed=4)  # within 1.5*sight_range of w0, but > leash_range from player at -10
+        w0.engaged = True
+        combat = CombatController()
+        # First update rallies w1 & w2 together -> emits the pack-join alert ONCE (not once per wolf),
+        # and does not ping-pong re-aggro w_far (which is beyond its leash_range from the player at x=-10)
+        evs1 = combat.update(0.05, -10.0, 0.0, 0.0, [w0, w1, w2, w_far], self.world, biome_id="alpine")
+        alerts1 = [ev for ev in evs1 if ev.kind == "alert"]
+        self.assertEqual(len(alerts1), 1)
+        self.assertIn("Nearby Snow Wolves", alerts1[0].message)
+        self.assertTrue(w1.engaged and w2.engaged)
+        self.assertFalse(w_far.engaged)
+        # Subsequent ticks emit zero duplicate pack-join alerts
+        evs2 = combat.update(0.05, -10.0, 0.0, 0.0, [w0, w1, w2, w_far], self.world, biome_id="alpine")
+        self.assertEqual([ev for ev in evs2 if ev.kind == "alert"], [])
+        # Only when a separate unengaged wolf enters leash range does it join and emit once
+        w_far.x = 8.0
+        evs3 = combat.update(0.05, -10.0, 0.0, 0.0, [w0, w1, w2, w_far], self.world, biome_id="alpine")
+        alerts3 = [ev for ev in evs3 if ev.kind == "alert"]
+        self.assertEqual(len(alerts3), 1)
+        self.assertTrue(w_far.engaged)
+
+        # 4. Wiki exports Yeti Stalker & Snow Wolf with full 3D models
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_mid = {m["id"]: m for m in wiki_data["monsters"]}
+        self.assertIn("yeti", by_mid)
+        self.assertIn("snow_wolf", by_mid)
+        self.assertEqual(by_mid["yeti"]["family"], "beast")
+        self.assertEqual(by_mid["snow_wolf"]["family"], "beast")
+        self.assertGreaterEqual(by_mid["yeti"]["part_count"], 18)
+        self.assertGreaterEqual(by_mid["snow_wolf"]["part_count"], 15)
+
+    def test_lantern_fen_expansion_and_bell_shrine(self) -> None:
+        from assets.monsters import Critter, LanternTurtle
+        from core.interactions import resolve_contextual_interaction
+        from world.bell_shrine_data import (
+            BELL_SHRINE_CEIL_Y,
+            BELL_SHRINE_ENTRY_SPAWN,
+            BELL_SHRINE_EXIT_POS,
+            BELL_SHRINE_ROPE_POS,
+            BellShrineWorldData,
+        )
+        from world.overworld_data import BELL_SHRINE_EXTERIOR_PORTAL
+
+        # 1. All 3 new Lantern Fen landmarks exist in the fen biome
+        fen_lm_ids = {lm.id for lm in self.world.landmarks if lm.biome == "fen"}
+        for req_lm in ("fen_stilt_house", "fen_bell_shrine", "fen_witch_clearing"):
+            self.assertIn(req_lm, fen_lm_ids)
+
+        # 2. Old Wick (lamplighter) and Bog-Witch Maren (swamp_hag) exist in overworld_npcs
+        by_npc = {n.npc_id: n for n in self.world.overworld_npcs}
+        self.assertIn("lamplighter_wick", by_npc)
+        self.assertEqual(by_npc["lamplighter_wick"].role, "lamplighter")
+        self.assertIn("bog_witch_maren", by_npc)
+        self.assertEqual(by_npc["bog_witch_maren"].role, "swamp_hag")
+
+        # 3. Passive Lantern Turtles spawn in Lantern Fen
+        turtles = [m for m in self.world.monsters if m.species_id == "lantern_turtle"]
+        self.assertGreaterEqual(len(turtles), 2)
+        for t in turtles:
+            self.assertIsInstance(t, LanternTurtle)
+            self.assertIsInstance(t, Critter)
+            self.assertEqual(t.temperament, "passive")
+            self.assertEqual(dominant_biome(t.x, t.z), "fen")
+
+        # 4. Sunken Bell-Shrine exterior entrance & oversized interior data
+        bx, bz, _ = BELL_SHRINE_EXTERIOR_PORTAL
+        self.assertEqual(dominant_biome(bx, bz), "fen")
+        self.assertTrue(self.world.is_near_bell_shrine_entrance(bx, bz))
+        shrine = BellShrineWorldData()
+        self.assertGreaterEqual(BELL_SHRINE_CEIL_Y, 12.0)
+        _, dry_center = shrine.sample_ground(0.0, 0.0)
+        self.assertFalse(dry_center)
+        _, wet_corner = shrine.sample_ground(4.5, 4.5)
+        self.assertTrue(wet_corner)
+        self.assertTrue(shrine.is_near_exit(*BELL_SHRINE_EXIT_POS))
+        self.assertTrue(shrine.is_near_bell_rope(*BELL_SHRINE_ROPE_POS))
+        ix_ring = resolve_contextual_interaction(
+            zone="bell_shrine",
+            px=BELL_SHRINE_ROPE_POS[0],
+            py=0.0,
+            pz=BELL_SHRINE_ROPE_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            bell_shrine_data=shrine,
+        )
+        self.assertIsNotNone(ix_ring)
+        self.assertEqual(ix_ring.kind, "bell_shrine_ring")
+        ix_exit = resolve_contextual_interaction(
+            zone="bell_shrine",
+            px=BELL_SHRINE_EXIT_POS[0],
+            py=0.0,
+            pz=BELL_SHRINE_EXIT_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            bell_shrine_data=shrine,
+        )
+        self.assertIsNotNone(ix_exit)
+        self.assertEqual(ix_exit.kind, "bell_shrine_exit")
+        self.assertEqual(len(BELL_SHRINE_ENTRY_SPAWN), 3)
+
+        # 5. Pulling the rope descends the bare stone elevator to the Sunken Undercroft and back up!
+        self.assertEqual(shrine.level, "upper")
+        self.assertEqual(shrine.start_elevator(), "descending")
+        self.assertTrue(shrine.is_riding_elevator)
+        self.assertFalse(shrine.is_near_exit(*BELL_SHRINE_EXIT_POS))
+        # Mid-ride swaps to lower level; full 20s duration completes arrival
+        shrine.tick_elevator(10.2)
+        self.assertEqual(shrine.level, "lower")
+        self.assertTrue(shrine.is_riding_elevator)
+        arrived = shrine.tick_elevator(10.2)
+        self.assertEqual(arrived, "arrived_lower")
+        self.assertFalse(shrine.is_riding_elevator)
+        # Ascend back to upper belfry
+        self.assertEqual(shrine.start_elevator(), "ascending")
+        shrine.tick_elevator(10.2)
+        self.assertEqual(shrine.level, "upper")
+        self.assertEqual(shrine.tick_elevator(10.2), "arrived_upper")
+        self.assertFalse(shrine.is_riding_elevator)
+
+        # 6. Desecrated Fane portal in Sunken Undercroft & 25-room monsterless dungeon generation
+        from world.bell_shrine_data import BELL_SHRINE_FANE_PORTAL_POS
+        shrine.level = "lower"
+        self.assertTrue(shrine.is_near_fane_entrance(*BELL_SHRINE_FANE_PORTAL_POS))
+        ix_fane = resolve_contextual_interaction(
+            zone="bell_shrine",
+            px=BELL_SHRINE_FANE_PORTAL_POS[0],
+            py=0.0,
+            pz=BELL_SHRINE_FANE_PORTAL_POS[1],
+            facing_deg=0.0,
+            world_data=self.world,
+            bell_shrine_data=shrine,
+        )
+        self.assertIsNotNone(ix_fane)
+        self.assertEqual(ix_fane.kind, "enter_dungeon")
+        self.assertEqual(ix_fane.target, "desecrated_fane")
+
+        fane = TombDungeon.generate(num_rooms=25, seed=77, theme="desecrated_fane")
+        self.assertEqual(len(fane.rooms), 25)
+        self.assertEqual(fane.display_name, "Desecrated Fane")
+        self.assertEqual(fane.get_room(0).name, "Drowned Narthex")
+        sanctum = next(r for r in fane.rooms if r.archetype == "sun_sanctum")
+        self.assertEqual(sanctum.name, "Sanctum of the Drowned Star")
+        # Elusive Machine Elves haunt the drowned chambers of Desecrated Fane (alongside loot chests)
+        combat_monsters = [m for rm in fane.rooms for m in rm.monsters if m.species_id != "loot_chest"]
+        self.assertGreater(len(combat_monsters), 0)
+        self.assertEqual({m.species_id for m in combat_monsters}, {"machine_elf"})
+
+
+if __name__ == "__main__":
+    unittest.main()

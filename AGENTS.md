@@ -5,11 +5,12 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
 ## 1. Environment, Quiet Testing & Context Conservation
 - **OS / Shell:** Windows PowerShell 5.1 — use `;` (never `&&` or `||`), and cap bulky shell output with `| Select-Object -First 40` or `| Select-Object -Last 30`.
 - **Python venv:** Always run `.venv\Scripts\python.exe` from the `mesa-adventure` repo root (`pytest` is **not** installed; use built-in `unittest`).
-- **Targeted unit tests during iteration (~0.2s, 3-line output):**
+- **Targeted subsystem unit tests during iteration (~0.2–0.6s, 3-line output):**
   ```powershell
-  .venv\Scripts\python.exe -m unittest -q -f -b -k <keyword> tests/test_mesa.py
+  .venv\Scripts\python.exe -m unittest -q -f -b tests/test_<subsystem>.py   # or add -k <keyword>
   ```
-- **Full unit test suite (fast, headless, ~4s):**
+  *(Modules: `test_world_biomes.py`, `test_dungeons_interiors.py`, `test_monsters_companions.py`, `test_combat_spells.py`, `test_items_economy.py`, `test_professions.py`, `test_living_world_tooling.py`.)*
+- **Full headless unit test suite (aggregates all 7 suites, ~4.5s):**
   ```powershell
   .venv\Scripts\python.exe -m unittest -q -b tests/test_mesa.py
   ```
@@ -23,7 +24,7 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
   ```
 - **Run game:** `.venv\Scripts\python.exe main.py`
 - **Narrow Domain Skills (`../.agents/skills/`):** Load only the matching skill for the task: `manage-monsters`, `manage-spells`, `manage-biomes`, `manage-items`, `manage-professions`, `run-tests`, `add-game-content` (3D Z-fighting rules), and `prm` (PR & squash-merge via `git credential fill` + GitHub REST API; `gh` CLI is not installed).
-- **Search First, Slice Only (>800-line files):** Never read giant files (`assets/monsters/visuals.py` ~11.7k lines, `tests/test_mesa.py` ~7k, `world/overworld_scene.py` ~3.7k, `main.py` ~3.5k, `wiki/export.py` ~2.6k, `assets/combat/controller.py` ~2.3k, `assets/magic/spells.py` ~2.3k) without a target. Find line numbers first (`Select-String -Path assets\monsters\*.py -Pattern 'class Foo|def bar'` — always use `*.py` globs to avoid `__pycache__` access-denied errors), then read only that `±50` line slice.
+- **Search First, Slice Only (>800-line files):** Never read large files (`world/overworld_scene.py` ~3.7k lines, `main.py` ~3.5k, `wiki/export.py` ~2.6k, `assets/combat/controller.py` ~2.3k, `assets/magic/spells.py` ~2.3k, `assets/monsters/visuals/<family>.py` ~800–2.1k) without a target. Find line numbers first (`Select-String -Path assets\monsters\visuals\*.py -Pattern 'class Foo|def bar'` — always use `*.py` globs to avoid `__pycache__` access-denied errors), then read only that `±50` line slice.
 
 ## 2. Critical Codebase Invariants (Read Before Editing)
 - **Always check target class definitions before calling methods.** Never guess method names (e.g., `Currency` has `format_short()` and module-level `format_copper(n)` in `core/currency.py` — not `.format()`).
@@ -44,7 +45,7 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
 | Subsystem | Primary Files | Deep Docs (`../mesa-adventure-docs/`) |
 | :--- | :--- | :--- |
 | App loop, zoning, inputs | `main.py`, `core/player.py`, `core/chat_commands.py` | `01-architecture-and-loop.md` |
-| Monsters, companions, visuals | `assets/monsters/` (`base.py`, `mercenary.py`, `visuals.py`) | `02-monsters-and-critters.md` |
+| Monsters, companions, visuals | `assets/monsters/` (`base.py`, `mercenary.py`, `visuals/<family>.py`) | `02-monsters-and-critters.md` |
 | Combat, weapons, spells | `assets/combat/controller.py`, `assets/weapons/base.py`, `assets/magic/spells.py` | `03-weapons-spells-and-combat.md` |
 | Professions, inventory, currency | `assets/professions/core.py`, `core/inventory.py`, `core/currency.py` | `04-professions-inventory-and-currency.md` |
 | Overworld, tombs, interiors, props | `world/` (`overworld_scene.py`, `tomb_dungeon.py`, `temple_scene.py`, `statue_props.py`, `candle_props.py`, `bottle_props.py`) | `05-world-biomes-and-interiors.md` |
