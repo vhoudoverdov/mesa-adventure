@@ -2,23 +2,28 @@
 
 Compact, always-relevant project reference for working cleanly in fresh conversations without relying on long chat history. For deep architectural dives, read the relevant chapter in the sibling `../mesa-adventure-docs/` repository on demand (do **not** proactively edit `mesa-adventure-docs` unless explicitly requested).
 
-## 1. Environment & Commands
-- **OS / Shell:** Windows PowerShell 5.1 — use `;` (never `&&` or `||`).
-- **Python venv:** Always run `.venv\Scripts\python.exe` from the `mesa-adventure` repo root.
-- **Unit tests (fast, headless, ~4s):**
+## 1. Environment, Quiet Testing & Context Conservation
+- **OS / Shell:** Windows PowerShell 5.1 — use `;` (never `&&` or `||`), and cap bulky shell output with `| Select-Object -First 40` or `| Select-Object -Last 30`.
+- **Python venv:** Always run `.venv\Scripts\python.exe` from the `mesa-adventure` repo root (`pytest` is **not** installed; use built-in `unittest`).
+- **Targeted unit tests during iteration (~0.2s, 3-line output):**
   ```powershell
-  .venv\Scripts\python.exe -m unittest tests/test_mesa.py
+  .venv\Scripts\python.exe -m unittest -q -f -b -k <keyword> tests/test_mesa.py
+  ```
+- **Full unit test suite (fast, headless, ~4s):**
+  ```powershell
+  .venv\Scripts\python.exe -m unittest -q -b tests/test_mesa.py
   ```
 - **Off-screen startup & rendering smoke test (~40s):**
   ```powershell
-  .venv\Scripts\python.exe -m unittest tests/test_smoke.py
+  .venv\Scripts\python.exe -m unittest -q -b tests/test_smoke.py
   ```
 - **Rebuild Wiki data (`wiki/data.json`):**
   ```powershell
   .venv\Scripts\python.exe -m wiki.export
   ```
 - **Run game:** `.venv\Scripts\python.exe main.py`
-- **PR & Merge (`prm`):** Follow the `prm` skill (`.agents/skills/prm/SKILL.md`). `gh` CLI is not installed; PR creation/squash-merge uses `git credential fill` + GitHub REST API.
+- **Narrow Domain Skills (`../.agents/skills/`):** Load only the matching skill for the task: `manage-monsters`, `manage-spells`, `manage-biomes`, `manage-items`, `manage-professions`, `run-tests`, `add-game-content` (3D Z-fighting rules), and `prm` (PR & squash-merge via `git credential fill` + GitHub REST API; `gh` CLI is not installed).
+- **Search First, Slice Only (>800-line files):** Never read giant files (`assets/monsters/visuals.py` ~11.7k lines, `tests/test_mesa.py` ~7k, `world/overworld_scene.py` ~3.7k, `main.py` ~3.5k, `wiki/export.py` ~2.6k, `assets/combat/controller.py` ~2.3k, `assets/magic/spells.py` ~2.3k) without a target. Find line numbers first (`Select-String -Path assets\monsters\*.py -Pattern 'class Foo|def bar'` — always use `*.py` globs to avoid `__pycache__` access-denied errors), then read only that `±50` line slice.
 
 ## 2. Critical Codebase Invariants (Read Before Editing)
 - **Always check target class definitions before calling methods.** Never guess method names (e.g., `Currency` has `format_short()` and module-level `format_copper(n)` in `core/currency.py` — not `.format()`).
