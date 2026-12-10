@@ -1,4 +1,4 @@
-"""Soft-tonal procedural ground detail shader (overworld terrain, roads, and dungeon floors).
+"""Soft-tonal procedural ground detail shader (overworld terrain, roads, dungeon floors) + animated water.
 
 Shares the fixed shadow/lighting model of `world.atmosphere._FIXED_LIT_FRAGMENT`, but adds per-pixel,
 world-space value-noise variation to the vertex colour: broad soft patches plus a fine grain that fades
@@ -67,20 +67,49 @@ vec3 terrain_detail(vec3 col) {
     return mix(col, th_vary(col, v), detail_strength);
 }
 
+uniform float water_time;
+
+// Water: two slowly drifting ripple layers (crossing directions) over a lazy broad swell, plus soft
+// light glints where ripples crest. Hue-aware like the ground, so ice, sea and swamp keep their colour.
+vec3 water_detail(vec3 col) {
+    vec2 p = wpos.xz;
+    float dist = length(vpos);
+    float near = 1.0 - smoothstep(12.0, 60.0, dist);
+    float t = water_time;
+
+    float broad = th_noise(p * 0.05 + vec2(t * 0.020, -t * 0.015));
+    float a = th_noise(p * 0.35 + vec2(t * 0.22, t * 0.13));
+    float b = th_noise(p * 0.60 + vec2(-t * 0.17, t * 0.26) + 13.0);
+    float ripple = 0.5 * (a + b);
+
+    float v = (broad - 0.5) * 0.6 + (ripple - 0.5) * 1.2 * near;
+    vec3 c = th_vary(col, v);
+    float crest = smoothstep(0.70, 0.88, ripple) * near;
+    c = mix(c, c * 1.08 + vec3(0.06), crest * 0.55);
+    return mix(col, c, detail_strength);
+}
+
 void main() {"""
 
 _BASE_LINE = "vec4 base_col = texture(p3d_Texture0, texcoords) * p3d_ColorScale * vertex_color;"
 assert "void main() {" in _FIXED_LIT_FRAGMENT and _BASE_LINE in _FIXED_LIT_FRAGMENT
 assert "wpos = vertex.xyz;" in _TERRAIN_VERTEX
 
-_TERRAIN_FRAGMENT = _FIXED_LIT_FRAGMENT.replace("void main() {", _DETAIL_GLSL, 1).replace(
-    _BASE_LINE,
-    _BASE_LINE + "\n    base_col.rgb = terrain_detail(base_col.rgb);",
-    1,
-)
+
+def _build_fragment(detail_fn: str) -> str:
+    return _FIXED_LIT_FRAGMENT.replace("void main() {", _DETAIL_GLSL, 1).replace(
+        _BASE_LINE,
+        _BASE_LINE + f"\n    base_col.rgb = {detail_fn}(base_col.rgb);",
+        1,
+    )
+
+
+_TERRAIN_FRAGMENT = _build_fragment("terrain_detail")
+_WATER_FRAGMENT = _build_fragment("water_detail")
 
 _default_input = dict(lit_with_shadows_shader.default_input)
 _default_input["detail_strength"] = 1.0
+_default_input["water_time"] = 0.0
 
 terrain_detail_shader = Shader(
     name="terrain_detail_shader",
@@ -88,4 +117,13 @@ terrain_detail_shader = Shader(
     vertex=_TERRAIN_VERTEX,
     fragment=_TERRAIN_FRAGMENT,
     default_input=_default_input,
+)
+
+# Animated water variant: drive with `ent.set_shader_input("water_time", time_s)` each frame.
+water_detail_shader = Shader(
+    name="water_detail_shader",
+    language=Shader.GLSL,
+    vertex=_TERRAIN_VERTEX,
+    fragment=_WATER_FRAGMENT,
+    default_input=dict(_default_input),
 )
