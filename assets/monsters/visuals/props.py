@@ -169,6 +169,8 @@ class LootChestVisual:
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
         m = self.monster
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, True)
         if not m.alive:
             # Blast lid wide open, drop padlock, and reveal inner golden glow!
             self.root.rotation_z = 0.0
@@ -185,6 +187,7 @@ class LootChestVisual:
                         self._loot_entities.append(_create_loot_item_entity(item, self.world_root))
                 # Sync bouncing physics & gentle gleaming idle hover/spin on floor!
                 for item, ent in zip(m.dropped_loot, self._loot_entities):
+                    _set_enabled(ent, True)
                     if item.landed:
                         ent.position = (item.x, item.y + math.sin(time_s * 3.2 + item.x) * 0.04, item.z)
                         ent.rotation_y = time_s * 72.0 + item.spin_speed

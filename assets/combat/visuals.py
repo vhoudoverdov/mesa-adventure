@@ -1606,6 +1606,8 @@ class CombatVisualManager:
                     _set_enabled(existing.root, False)
                     if hasattr(existing, "shadow"):
                         _set_enabled(existing.shadow, False)
+                    for le in getattr(existing, "_loot_entities", ()):
+                        _set_enabled(le, False)
                     if hasattr(existing, "hp_bg"):
                         _set_enabled(existing.hp_bg, False)
                     if hasattr(existing, "hp_fill"):

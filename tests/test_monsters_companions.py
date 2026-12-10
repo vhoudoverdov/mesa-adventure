@@ -1638,6 +1638,14 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             w_root = _ShimEntity()
             u_root = _ShimEntity()
             vis_lc = props_mod.LootChestVisual(LootChest("z_audit_lc", 0.0, 0.0, is_locked=True), w_root, u_root)
+            # Regression check: after overworld distance culling disables root/shadow (>56u away at Faire),
+            # LootChestVisual.update() must re-enable root, shadow, and any floor loot upon returning!
+            vis_lc.root.enabled = False
+            vis_lc.shadow.enabled = False
+            vis_lc.update(1.0, 0.0, 0.0, False)
+            self.assertTrue(vis_lc.root.enabled)
+            self.assertTrue(vis_lc.shadow.enabled)
+
             tree, part_cnt = _serialize_entity(vis_lc.root, set())
             self.assertIsNotNone(tree)
             self.assertGreaterEqual(part_cnt, 18)
