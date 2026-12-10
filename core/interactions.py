@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from assets.monsters.loot_chest import find_nearby_locked_chest
 from assets.professions.fishing import find_cast_target
 from assets.professions.herbalism import find_nearby_herb
 from assets.professions.mining import find_nearby_deposit
@@ -38,6 +39,64 @@ class ContextualInteraction:
     show_hint: bool = True
 
 
+def _resolve_locked_chest_interaction(
+    px: float,
+    pz: float,
+    monsters: Any,
+    active_mercenary: Any,
+) -> ContextualInteraction | None:
+    """Build a contextual `[F]` prompt when standing near an intact locked `LootChest`."""
+    chest = find_nearby_locked_chest(px, pz, monsters, radius=3.2)
+    if chest is None:
+        return None
+    if getattr(chest, "trap_active", False):
+        return ContextualInteraction(
+            kind="locked_chest",
+            label="Locked Loot Chest (Trap Discharging!)",
+            text_rgb=(255, 146, 138),
+            bg_rgb=(56, 20, 28),
+            target=chest,
+        )
+    if (
+        active_mercenary is not None
+        and getattr(active_mercenary, "alive", False)
+        and not getattr(active_mercenary, "removed", False)
+        and getattr(active_mercenary, "can_pick_locks", False)
+    ):
+        hostiles_engaged = any(
+            getattr(m, "alive", False)
+            and not getattr(m, "removed", False)
+            and not getattr(m, "is_player_ally", False)
+            and getattr(m, "family", "") != "destructible"
+            and not getattr(m, "never_engages", False)
+            and getattr(m, "engaged", False)
+            for m in (monsters or ())
+        )
+        if getattr(active_mercenary, "engaged", False) or hostiles_engaged:
+            return ContextualInteraction(
+                kind="locked_chest",
+                label="[F] Locked Loot Chest (Vex Busy in Combat)",
+                text_rgb=(255, 192, 128),
+                bg_rgb=(52, 32, 20),
+                target=chest,
+            )
+        pct = int(round(float(getattr(active_mercenary, "lockpick_chance", 0.75)) * 100))
+        return ContextualInteraction(
+            kind="locked_chest",
+            label=f"[F] Have Vex Pick Lock ({pct}%)",
+            text_rgb=(255, 226, 134),
+            bg_rgb=(48, 34, 20),
+            target=chest,
+        )
+    return ContextualInteraction(
+        kind="locked_chest",
+        label="[F] Inspect Locked Loot Chest (Locked)",
+        text_rgb=(224, 196, 162),
+        bg_rgb=(44, 30, 24),
+        target=chest,
+    )
+
+
 def resolve_contextual_interaction(
     *,
     zone: str,
@@ -55,6 +114,8 @@ def resolve_contextual_interaction(
     temple_data: Any = None,
     fortress_data: Any = None,
     bell_shrine_data: Any = None,
+    active_mercenary: Any = None,
+    active_monsters: Any = None,
     include_professions: bool = True,
 ) -> ContextualInteraction | None:
     """Resolve the closest/highest-priority contextual `[F]` interaction for the current zone."""
@@ -98,6 +159,14 @@ def resolve_contextual_interaction(
                     bg_rgb=(24, 38, 36),
                     target=(direction, target_id),
                 )
+            tomb_monsters = (
+                active_monsters
+                if active_monsters is not None
+                else getattr(getattr(tomb_active_world, "spec", None), "monsters", None)
+            )
+            lc_ix = _resolve_locked_chest_interaction(px, pz, tomb_monsters, active_mercenary)
+            if lc_ix is not None:
+                return lc_ix
         if include_professions and find_nearby_deposit(px, pz, active_deposits, include_depleted=True) is not None:
             return ContextualInteraction(
                 kind="mine",
@@ -266,6 +335,11 @@ def resolve_contextual_interaction(
         check_fn = getattr(world_data, check_fn_name, None)
         if check_fn is not None and check_fn(px, pz):
             return ContextualInteraction(kind=kind, label=label, text_rgb=text_rgb, bg_rgb=bg_rgb, target=target_id)
+
+    ow_monsters = active_monsters if active_monsters is not None else getattr(world_data, "monsters", None)
+    ow_lc_ix = _resolve_locked_chest_interaction(px, pz, ow_monsters, active_mercenary)
+    if ow_lc_ix is not None:
+        return ow_lc_ix
 
     if include_professions:
         if find_nearby_deposit(px, pz, world_data.ore_deposits, include_depleted=True) is not None:

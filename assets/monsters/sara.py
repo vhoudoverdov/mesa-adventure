@@ -92,6 +92,11 @@ class Sara(Critter):
         dt = min(dt, 0.05)
         self.engaged = False
         self.hp = self.max_hp
+        if self.is_stopped:
+            self.vx = 0.0
+            self.vz = 0.0
+            self.speed_ratio = 0.0
+            return 0
 
         wdx = self._wander_x - self.x
         wdz = self._wander_z - self.z

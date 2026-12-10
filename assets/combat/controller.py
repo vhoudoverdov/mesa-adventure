@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
-from assets.monsters import Monster
+from assets.monsters import ChestTrap, LootChest, Monster, TrapSpellStep
 from assets.weapons import InventoryStaffWeapon, ShortSword, Weapon
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core.stats import CharacterStats
@@ -82,6 +82,16 @@ class CombatEvent:
     message: str = ""
 
 
+@dataclass
+class ActiveChestTrapSequence:
+    """In-flight multi-step spell trap triggered from a locked `LootChest`."""
+
+    chest: LootChest
+    trap: ChestTrap
+    elapsed_s: float = 0.0
+    fired_indices: set[int] = field(default_factory=set)
+
+
 class CombatController:
     """Tracks player health, equipped weapon, active swing timing, magic projectiles, and monster combat ticks."""
 
@@ -110,6 +120,7 @@ class CombatController:
         self.projectiles: list[MagicProjectile] = []
         self.hazards: list[GroundHazard] = []
         self.beams: list[ChanneledBeam] = []
+        self.active_traps: list[ActiveChestTrapSequence] = []
         self.coin_drops: list[CoinDrop] = []
         self._coin_seq: int = 0
         self.item_drops: list[WorldItemDrop] = []
@@ -137,6 +148,7 @@ class CombatController:
         self.projectiles.clear()
         self.hazards.clear()
         self.beams.clear()
+        self._clear_active_traps()
         if monsters is not None:
             for om in monsters:
                 om.engaged = False
@@ -176,12 +188,440 @@ class CombatController:
         self.projectiles.clear()
         self.hazards.clear()
         self.beams.clear()
+        self._clear_active_traps()
         if currency is not None:
             for c in self.coin_drops:
                 if c.alive and c.amount_copper > 0:
                     currency.add(c.amount_copper)
         self.coin_drops.clear()
         self.item_drops.clear()
+
+    def _clear_active_traps(self) -> None:
+        for seq in self.active_traps:
+            seq.chest.trap_active = False
+        self.active_traps.clear()
+
+    def try_open_locked_chest(
+        self,
+        chest: LootChest,
+        *,
+        mercenary: Monster | None,
+        px: float,
+        py: float,
+        pz: float,
+        monsters: list[Monster],
+        world=None,
+        player_effects=None,
+        rng: random.Random | None = None,
+    ) -> tuple[str, list[CombatEvent]]:
+        """Attempt to open a locked `LootChest` via a hired lockpicking mercenary (Vex).
+
+        Returns `(outcome, events)` where `outcome` is one of:
+        `"not_locked"`, `"trap_busy"`, `"no_lockpicker"`, `"in_combat"`, `"unavailable"`,
+        `"unlocked"`, or `"trap_sprung"`.
+        """
+        events: list[CombatEvent] = []
+        if not chest.alive or chest.removed or not chest.is_locked:
+            return "not_locked", events
+        if chest.trap_active:
+            msg = f"{chest.name}'s arcane ward trap is actively discharging!"
+            events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.3, z=chest.z, target_name=chest.name, message=msg))
+            return "trap_busy", events
+
+        if mercenary is None or not getattr(mercenary, "can_pick_locks", False):
+            msg = "This chest is securely locked and warded — there is no way to open it without Vex."
+            events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.3, z=chest.z, target_name=chest.name, message=msg))
+            return "no_lockpicker", events
+
+        hostiles_engaged = any(
+            m.alive
+            and not m.removed
+            and not getattr(m, "is_player_ally", False)
+            and getattr(m, "family", "") != "destructible"
+            and not getattr(m, "never_engages", False)
+            and m.engaged
+            for m in monsters
+        )
+        can_pick, reason = mercenary.can_attempt_lockpick(hostiles_engaged=hostiles_engaged)
+        if not can_pick:
+            outcome = "in_combat" if ("combat" in reason.lower()) else "unavailable"
+            events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.3, z=chest.z, target_name=chest.name, message=reason))
+            return outcome, events
+
+        # Position Vex right beside the chest's front clasp to work the tumblers
+        f_rad = math.radians(chest.facing_deg)
+        pick_x = chest.x + math.sin(f_rad) * 1.15
+        pick_z = chest.z + math.cos(f_rad) * 1.15
+        if world is not None and hasattr(world, "resolve_collisions"):
+            pick_x, pick_z = world.resolve_collisions(pick_x, pick_z, player_radius=mercenary.collision_radius)
+        if world is not None and hasattr(world, "sample_ground"):
+            mercenary.y = float(world.sample_ground(pick_x, pick_z)[0])
+        mercenary.x, mercenary.z = pick_x, pick_z
+        mercenary.facing_deg = math.degrees(math.atan2(chest.x - mercenary.x, chest.z - mercenary.z))
+        mercenary.attack_swing_timer = 0.35
+
+        r = rng if rng is not None else random
+        if mercenary.roll_lockpick(rng=r):
+            chest.unlock_and_open()
+            chest_drops = self.spawn_tomb_chest_items(chest.x, chest.y, chest.z, rng=r)
+            n_cd = len(chest_drops)
+            drop_note = (
+                f" ({n_cd} item{'s' if n_cd != 1 else ''} dropped!)"
+                if n_cd > 0
+                else " (No equipment inside.)"
+            )
+            events.append(
+                CombatEvent(
+                    kind="kill",
+                    damage=0,
+                    damage_type="physical",
+                    x=chest.x,
+                    y=chest.y + 1.5,
+                    z=chest.z,
+                    target_name=chest.name,
+                    message=f"{mercenary.name} picked the lock on {chest.name}! Treasure bursts onto the floor!{drop_note}",
+                )
+            )
+            return "unlocked", events
+
+        # Failed lockpick (25% chance): 100% chance of springing the chest's trap!
+        events.append(
+            CombatEvent(
+                kind="alert",
+                x=chest.x,
+                y=chest.y + 1.4,
+                z=chest.z,
+                target_name=chest.name,
+                message=f"{mercenary.name} failed to pick {chest.name} — TRAP SPRUNG!",
+            )
+        )
+        if chest.trap is not None:
+            trap_evs = self.trigger_chest_trap(
+                chest,
+                px=px,
+                py=py,
+                pz=pz,
+                monsters=monsters,
+                world=world,
+                player_effects=player_effects,
+                rng=r,
+            )
+            events.extend(trap_evs)
+        return "trap_sprung", events
+
+    def trigger_chest_trap(
+        self,
+        chest: LootChest,
+        *,
+        px: float,
+        py: float,
+        pz: float,
+        monsters: list[Monster],
+        world=None,
+        player_effects=None,
+        rng: random.Random | None = None,
+    ) -> list[CombatEvent]:
+        """Spring `chest.trap`, firing immediate (`delay_s <= 0`) steps and queueing delayed steps."""
+        events: list[CombatEvent] = []
+        trap = chest.trap
+        if trap is None or not trap.steps:
+            return events
+        chest.trap_sprung_count += 1
+        seq = ActiveChestTrapSequence(chest=chest, trap=trap, elapsed_s=0.0)
+        for idx, step in enumerate(trap.steps):
+            if step.delay_s <= 1e-6:
+                seq.fired_indices.add(idx)
+                self._execute_trap_spell_step(
+                    chest,
+                    step,
+                    px=px,
+                    py=py,
+                    pz=pz,
+                    monsters=monsters,
+                    world=world,
+                    events=events,
+                    player_effects=player_effects,
+                    rng=rng,
+                )
+        if len(seq.fired_indices) < len(trap.steps) and not self.is_ko:
+            chest.trap_active = True
+            self.active_traps.append(seq)
+        else:
+            chest.trap_active = False
+        return events
+
+    def _execute_trap_spell_step(
+        self,
+        chest: LootChest,
+        step: TrapSpellStep,
+        *,
+        px: float,
+        py: float,
+        pz: float,
+        monsters: list[Monster],
+        world=None,
+        events: list[CombatEvent],
+        player_effects=None,
+        rng: random.Random | None = None,
+    ) -> None:
+        """Execute a single generalized spell step cast radially from `chest` onto everyone in range."""
+        from assets.magic import MAGIC_CATALOG
+
+        spell = MAGIC_CATALOG.get(step.spell_id)
+        if spell is None:
+            return
+        r = rng if rng is not None else random
+        cx, cy, cz = chest.x, chest.y, chest.z
+        caster_label = f"{chest.name} Trap"
+
+        # 1. Time-Stop trap step (e.g. Archmage's Stop): freezes EVERYONE in radius (player, Vex/allies, critters, monsters)
+        if getattr(spell, "is_time_stop", False) or spell.id == "archmage_stop":
+            stop_r = float(step.radius_override) if step.radius_override is not None else 7.5
+            dur_s = float(getattr(spell, "buff_duration", 10.0))
+            dur_lbl = int(round(dur_s))
+
+            if self.hp > 0 and not self.is_ko and math.hypot(px - cx, pz - cz) <= stop_r:
+                if player_effects is not None:
+                    player_effects.apply_spell(spell, caster_name=caster_label, is_debuff=True)
+                events.append(
+                    CombatEvent(
+                        kind="debuff",
+                        x=px,
+                        y=py + 1.65,
+                        z=pz,
+                        target_name="player",
+                        message=f"{caster_label} cast {spell.name} on you — FROZEN in place for {dur_lbl}s!",
+                    )
+                )
+
+            for m in monsters:
+                if not m.alive or m.removed or m is chest or not getattr(m, "is_spell_targetable", True):
+                    continue
+                if math.hypot(m.x - cx, m.z - cz) <= stop_r + float(getattr(m, "collision_radius", 0.42)):
+                    if m.apply_stop(dur_s):
+                        events.append(
+                            CombatEvent(
+                                kind="debuff",
+                                x=m.x,
+                                y=m.y + 1.6,
+                                z=m.z,
+                                target_name=m.name,
+                                message=f"{caster_label} cast {spell.name} on {m.name} — FROZEN in place for {dur_lbl}s!",
+                            )
+                        )
+            return
+
+        # 2. Radial Nova trap step (e.g. Archmage's Nova): blasts EVERYONE in radius per usual Nova mechanics
+        if getattr(spell, "aura_style", "") == "cosmic_nova" or spell.id == "archmage_nova":
+            default_nr = max(5.5, float(getattr(spell, "zone_radius", 3.8)))
+            nova_r = float(step.radius_override) if step.radius_override is not None else default_nr
+            dmg = max(1, spell.roll_damage(rng=r))
+            dmg_type = getattr(spell, "damage_type", "magic")
+            self.out_of_combat_timer = 0.0
+            events.append(
+                CombatEvent(
+                    kind="nova",
+                    damage=dmg,
+                    damage_type=dmg_type,
+                    x=cx,
+                    y=cy + 0.45,
+                    z=cz,
+                    target_name=chest.name,
+                    message=f"{caster_label} erupted with {spell.name}!",
+                )
+            )
+            for m in list(monsters):
+                if not m.alive or m.removed or m is chest or getattr(m, "is_locked", False):
+                    continue
+                if math.hypot(m.x - cx, m.z - cz) <= nova_r + float(getattr(m, "collision_radius", 0.42)):
+                    actual, killed = m.take_damage(dmg, cx, cz, knockback=3.2)
+                    if getattr(m, "last_hit_phased", False):
+                        events.append(
+                            CombatEvent(
+                                kind="miss",
+                                damage=0,
+                                damage_type=dmg_type,
+                                x=m.x,
+                                y=m.y + 1.5,
+                                z=m.z,
+                                target_name=m.name,
+                                message=f"{m.name} phased through {caster_label}'s {spell.name}!",
+                            )
+                        )
+                    elif killed:
+                        if getattr(m, "is_player_ally", False):
+                            self._finalize_dead_ally(m, events)
+                        else:
+                            is_chest = m.species_id == "loot_chest"
+                            if not is_chest:
+                                if getattr(m, "family", "") != "critter":
+                                    self.total_defeated += 1
+                                dropped_c = roll_monster_currency_drop(m, rng=r)
+                                if dropped_c > 0:
+                                    self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=r)
+                                self.spawn_monster_item_drop(m, rng=r)
+                            else:
+                                self.spawn_tomb_chest_items(m.x, m.y, m.z, rng=r)
+                            events.append(
+                                CombatEvent(
+                                    kind="kill",
+                                    damage=actual,
+                                    damage_type=dmg_type,
+                                    x=m.x,
+                                    y=m.y + 1.5,
+                                    z=m.z,
+                                    target_name=m.name,
+                                    message=f"{caster_label}'s {spell.name} defeated {m.name} (-{actual} dmg)!",
+                                )
+                            )
+                    else:
+                        events.append(
+                            CombatEvent(
+                                kind="hit",
+                                damage=actual,
+                                damage_type=dmg_type,
+                                x=m.x,
+                                y=m.y + 1.5,
+                                z=m.z,
+                                target_name=m.name,
+                                message=f"{caster_label}'s {spell.name} blasted {m.name} for -{actual} HP ({m.hp}/{m.max_hp})",
+                            )
+                        )
+            if self.hp > 0 and not self.is_ko and math.hypot(px - cx, pz - cz) <= nova_r + 0.35:
+                self._apply_player_damage(
+                    dmg,
+                    f"{caster_label}'s {spell.name}",
+                    px,
+                    py,
+                    pz,
+                    monsters,
+                    events,
+                    verb="blasted",
+                    damage_type=dmg_type,
+                    player_effects=player_effects,
+                )
+            return
+
+        # 3. Ground Hazard trap step (e.g. Adept's Void): persistent neutral hazard centered on the chest
+        if getattr(spell, "school", "") == "hazard":
+            hz_r = float(step.radius_override) if step.radius_override is not None else float(getattr(spell, "zone_radius", 2.8))
+            hz_dmg = max(1, spell.roll_damage(rng=r))
+            self._proj_seq += 1
+            hz = GroundHazard(
+                hazard_id=f"traphz_{self._proj_seq}",
+                spell_id=spell.id,
+                owner_id=chest.id,
+                owner_name=caster_label,
+                x=cx,
+                y=cy,
+                z=cz,
+                radius=hz_r,
+                damage=hz_dmg,
+                damage_type=getattr(spell, "damage_type", "magic"),
+                tick_interval=float(getattr(spell, "tick_interval", 1.0) or 1.0),
+                max_age=float(getattr(spell, "zone_duration", getattr(spell, "max_age", 6.0)) or 6.0),
+                color_rgb=spell.color_rgb,
+                core_rgb=spell.core_rgb,
+                from_player=False,
+            )
+            hz.from_trap = True
+            self.hazards.append(hz)
+            events.append(
+                CombatEvent(
+                    kind="hazard",
+                    damage=hz_dmg,
+                    damage_type=hz.damage_type,
+                    x=cx,
+                    y=cy + 0.35,
+                    z=cz,
+                    target_name=spell.name,
+                    message=f"{caster_label} unleashed {spell.name}!",
+                )
+            )
+            return
+
+        # 4. Other debuffs (e.g. Adept's Slow): apply to player in range
+        if getattr(spell, "effect_type", "") == "debuff":
+            deb_r = float(step.radius_override) if step.radius_override is not None else float(getattr(spell, "cast_range", 7.5))
+            if self.hp > 0 and not self.is_ko and math.hypot(px - cx, pz - cz) <= deb_r:
+                if player_effects is not None:
+                    player_effects.apply_spell(spell, caster_name=caster_label, is_debuff=True)
+                events.append(
+                    CombatEvent(
+                        kind="debuff",
+                        x=px,
+                        y=py + 1.65,
+                        z=pz,
+                        target_name="player",
+                        message=f"{caster_label} afflicted you with {spell.name}!",
+                    )
+                )
+            return
+
+        # 5. Projectile / Sky-strike spells (e.g. Adept's Bolt, Magic Bolts, Entropic Decay)
+        proj_r = float(step.radius_override) if step.radius_override is not None else float(getattr(spell, "cast_range", 10.0))
+        targets: list[tuple[float, float, float]] = []
+        if self.hp > 0 and not self.is_ko and math.hypot(px - cx, pz - cz) <= proj_r:
+            targets.append((px, py + 0.9, pz))
+        for m in monsters:
+            if m.alive and not m.removed and m is not chest and getattr(m, "is_spell_targetable", True):
+                if math.hypot(m.x - cx, m.z - cz) <= proj_r:
+                    targets.append((m.x, m.y + 0.9, m.z))
+        if not targets:
+            targets.append((cx + 3.0, cy + 0.9, cz))
+        for tx, ty, tz in targets[:4]:
+            self._proj_seq += 1
+            spawned = spell.cast(
+                owner_id=chest.id,
+                owner_name=caster_label,
+                origin=(cx, cy + 0.85, cz),
+                target=(tx, ty, tz),
+                seq=self._proj_seq,
+                rng=r,
+            )
+            for p in spawned:
+                p.from_player = False
+                self.projectiles.append(p)
+        events.append(
+            CombatEvent(
+                kind="alert",
+                x=cx,
+                y=cy + 1.2,
+                z=cz,
+                target_name=spell.name,
+                message=f"{caster_label} triggered {spell.name}!",
+            )
+        )
+
+    def _finalize_dead_ally(self, ally: Monster, events: list[CombatEvent]) -> None:
+        """Handle permanent mercenary death (dropping all gear) or summon removal idempotently."""
+        if getattr(ally, "is_mercenary", False):
+            if getattr(ally, "_death_dropped", False):
+                return
+            ally._death_dropped = True
+            ally.removed = True
+            dropped_items = ally.extract_all_items() if hasattr(ally, "extract_all_items") else []
+            for inv_item in dropped_items:
+                self.spawn_ground_item(inv_item, ally.x, ally.y, ally.z)
+            gear_note = (
+                f" ({len(dropped_items)} item{'s' if len(dropped_items) != 1 else ''} dropped to the ground!)"
+                if dropped_items
+                else ""
+            )
+            events.append(
+                CombatEvent(
+                    kind="merc_died",
+                    damage=0,
+                    damage_type="physical",
+                    x=ally.x,
+                    y=ally.y + 1.4,
+                    z=ally.z,
+                    target_name=ally.name,
+                    message=f"{ally.name} has fallen permanently in battle!{gear_note}",
+                )
+            )
+        elif getattr(ally, "is_summoned", False):
+            ally.removed = True
 
     def apply_character_stats(self, stats: CharacterStats) -> None:
         """Apply live 4-stat snapshot (Strength, Dexterity, Magic, Vitality) to combat & Max HP."""
@@ -716,6 +1156,19 @@ class CombatController:
                         if not m.alive or m.removed or getattr(m, "is_player_ally", False):
                             continue
                         if math.hypot(m.x - px, m.z - pz) <= nova_r + float(getattr(m, "collision_radius", 0.45)):
+                            if getattr(m, "is_locked", False):
+                                m.take_damage(dmg, px, pz, knockback=0.0)
+                                events.append(
+                                    CombatEvent(
+                                        kind="alert",
+                                        x=m.x,
+                                        y=m.y + 1.35,
+                                        z=m.z,
+                                        target_name=m.name,
+                                        message=f"{m.name} is warded and cannot be broken open by magic!",
+                                    )
+                                )
+                                continue
                             actual, killed = m.take_damage(dmg, px, pz, knockback=3.2)
                             if killed:
                                 is_chest = m.species_id == "loot_chest"
@@ -883,6 +1336,21 @@ class CombatController:
                         )
                     )
                     continue
+                if getattr(m, "is_locked", False):
+                    m.take_damage(1, px, pz, knockback=0.0)
+                    events.append(
+                        CombatEvent(
+                            kind="alert",
+                            damage=0,
+                            damage_type=self.weapon.damage_type,
+                            x=m.x,
+                            y=m.y + 1.35,
+                            z=m.z,
+                            target_name=m.name,
+                            message=f"{m.name} is reinforced and cannot be broken! Press [F] to inspect the lock.",
+                        )
+                    )
+                    continue
                 dmg = max(1, self.weapon.roll_damage(rng=rng) + self.player_stats.melee_damage_bonus)
                 kb = self.weapon.knockback * self.player_stats.knockback_multiplier
                 actual, killed = m.take_damage(dmg, px, pz, knockback=kb)
@@ -1018,6 +1486,7 @@ class CombatController:
             self.projectiles.clear()
             self.hazards.clear()
             self.beams.clear()
+            self._clear_active_traps()
             for om in monsters:
                 om.engaged = False
                 om.stop_timer = 0.0
@@ -1106,31 +1575,7 @@ class CombatController:
         - Follows the player within `follow_leash` when no enemies are spotted.
         """
         if not ally.alive:
-            if getattr(ally, "is_mercenary", False) and not getattr(ally, "_death_dropped", False):
-                ally._death_dropped = True
-                ally.removed = True
-                dropped_items = ally.extract_all_items() if hasattr(ally, "extract_all_items") else []
-                for inv_item in dropped_items:
-                    self.spawn_ground_item(inv_item, ally.x, ally.y, ally.z)
-                gear_note = (
-                    f" ({len(dropped_items)} item{'s' if len(dropped_items) != 1 else ''} dropped to the ground!)"
-                    if dropped_items
-                    else ""
-                )
-                events.append(
-                    CombatEvent(
-                        kind="merc_died",
-                        damage=0,
-                        damage_type="physical",
-                        x=ally.x,
-                        y=ally.y + 1.4,
-                        z=ally.z,
-                        target_name=ally.name,
-                        message=f"{ally.name} has fallen permanently in battle!{gear_note}",
-                    )
-                )
-            elif getattr(ally, "is_summoned", False):
-                ally.removed = True
+            self._finalize_dead_ally(ally, events)
             return
 
         if getattr(ally, "is_dissipating", False):
@@ -1501,6 +1946,36 @@ class CombatController:
             self.cooldown_timer = max(0.0, self.cooldown_timer - dt)
         if self.hurt_grace_timer > 0.0:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
+
+        # Tick any in-flight multi-step chest trap sequences (e.g. delayed Archmage's Nova after Stop!)
+        if self.active_traps:
+            remaining_traps: list[ActiveChestTrapSequence] = []
+            for seq in self.active_traps:
+                if not seq.chest.alive or seq.chest.removed or self.is_ko:
+                    seq.chest.trap_active = False
+                    continue
+                seq.elapsed_s += dt
+                for idx, step in enumerate(seq.trap.steps):
+                    if idx not in seq.fired_indices and seq.elapsed_s >= step.delay_s:
+                        seq.fired_indices.add(idx)
+                        self._execute_trap_spell_step(
+                            seq.chest,
+                            step,
+                            px=px,
+                            py=py,
+                            pz=pz,
+                            monsters=monsters,
+                            world=world,
+                            events=events,
+                            player_effects=player_effects,
+                        )
+                if len(seq.fired_indices) < len(seq.trap.steps) and not self.is_ko:
+                    remaining_traps.append(seq)
+                else:
+                    seq.chest.trap_active = False
+            self.active_traps = remaining_traps
+            if self.is_ko:
+                return events
         if self.room_entry_grace_timer > 0.0:
             for m in monsters:
                 if not m.removed and getattr(m, "summon_materialize_timer", 0.0) > 0.0:
@@ -1995,6 +2470,21 @@ class CombatController:
                 if hit_monster is not None:
                     bolt.alive = False
                     self.out_of_combat_timer = 0.0
+                    if getattr(hit_monster, "is_locked", False):
+                        hit_monster.take_damage(1, bolt.x, bolt.z, knockback=0.0)
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                damage=0,
+                                damage_type=bolt.damage_type,
+                                x=hit_monster.x,
+                                y=hit_monster.y + 1.35,
+                                z=hit_monster.z,
+                                target_name=hit_monster.name,
+                                message=f"{hit_monster.name} resists your spell and cannot be broken!",
+                            )
+                        )
+                        continue
                     actual, killed = hit_monster.take_damage(bolt.damage, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
                     if killed:
                         is_chest = hit_monster.species_id == "loot_chest"
@@ -2172,7 +2662,7 @@ class CombatController:
                 if hz.player_tick_timer <= 0.0:
                     hz.player_tick_timer = hz.tick_interval
                     for m in monsters:
-                        if not m.alive or m.removed or getattr(m, "is_player_ally", False):
+                        if not m.alive or m.removed or getattr(m, "is_player_ally", False) or getattr(m, "is_locked", False):
                             continue
                         if (
                             math.hypot(m.x - hz.x, m.z - hz.z) <= (hz.radius + float(getattr(m, "collision_radius", 0.45)))
@@ -2216,6 +2706,47 @@ class CombatController:
                                 )
                 alive_hazards.append(hz)
                 continue
+            if getattr(hz, "from_trap", False):
+                hz.trap_entity_tick_timer = max(0.0, float(getattr(hz, "trap_entity_tick_timer", 0.0)) - dt)
+                if hz.trap_entity_tick_timer <= 0.0:
+                    hz.trap_entity_tick_timer = hz.tick_interval
+                    for m in list(monsters):
+                        if not m.alive or m.removed or getattr(m, "is_locked", False) or m.id == hz.owner_id:
+                            continue
+                        if (
+                            math.hypot(m.x - hz.x, m.z - hz.z) <= (hz.radius + float(getattr(m, "collision_radius", 0.45)))
+                            and abs(m.y - hz.y) <= 1.8
+                        ):
+                            actual, killed = m.take_damage(hz.damage, hz.x, hz.z, knockback=0.5)
+                            if killed:
+                                if getattr(m, "is_player_ally", False):
+                                    self._finalize_dead_ally(m, events)
+                                else:
+                                    events.append(
+                                        CombatEvent(
+                                            kind="kill",
+                                            damage=actual,
+                                            damage_type=hz.damage_type,
+                                            x=m.x,
+                                            y=m.y + 1.5,
+                                            z=m.z,
+                                            target_name=m.name,
+                                            message=f"{hz.owner_name} defeated {m.name} (-{actual} dmg)!",
+                                        )
+                                    )
+                            elif actual > 0:
+                                events.append(
+                                    CombatEvent(
+                                        kind="hit",
+                                        damage=actual,
+                                        damage_type=hz.damage_type,
+                                        x=m.x,
+                                        y=m.y + 1.5,
+                                        z=m.z,
+                                        target_name=m.name,
+                                        message=f"{hz.owner_name} seared {m.name} for -{actual} HP ({m.hp}/{m.max_hp})",
+                                    )
+                                )
             in_zone = (
                 math.hypot(px - hz.x, pz - hz.z) <= (hz.radius + 0.25)
                 and abs(py - hz.y) <= 1.6

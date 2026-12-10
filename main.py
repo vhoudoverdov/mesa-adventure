@@ -2227,7 +2227,7 @@ class MesaUrsinaApp:
                 cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
                 bonus_c = 0
                 done_notices = []
-                if ev.target_name != "Metal Loot Chest":
+                if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
                     bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
                     if bonus_c > 0:
                         self.profile.currency.add(bonus_c)
@@ -2307,8 +2307,63 @@ class MesaUrsinaApp:
             temple_data=self.temple_data,
             fortress_data=self.fortress_data,
             bell_shrine_data=self.bell_shrine_data,
+            active_mercenary=self.active_mercenary,
+            active_monsters=self.active_monsters,
             include_professions=include_professions,
         )
+
+    def _handle_locked_chest_interaction(self, chest: LootChest) -> None:
+        """Execute `[F]` on a nearby locked `LootChest` (Vex 75% lockpick or trap spring)."""
+        outcome, evs = self.combat.try_open_locked_chest(
+            chest,
+            mercenary=self.active_mercenary,
+            px=self.player.x,
+            py=self.player.y,
+            pz=self.player.z,
+            monsters=self.active_monsters,
+            world=self.active_world,
+            player_effects=self.player_effects,
+        )
+        self.combat_vis.trigger_events(evs)
+        toast_shown = False
+        for ev in evs:
+            if ev.kind == "kill" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
+                self.set_toast(ev.message, 3.8)
+                toast_shown = True
+            elif ev.kind == "alert" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
+                if not toast_shown:
+                    self.set_toast(ev.message, 3.4)
+                    toast_shown = True
+            elif ev.kind == "debuff" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(246, 206, 108))
+            elif ev.kind == "nova" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(222, 134, 255))
+            elif ev.kind == "hit" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(168, 224, 255))
+            elif ev.kind == "player_hurt" and ev.message:
+                self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
+            elif ev.kind == "player_ko":
+                self.ko_detail_text.text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
+                self.ko_root.enabled = True
+                self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
+            elif ev.kind == "merc_died":
+                if self.mercenary_inv_ui.visible:
+                    self.toggle_mercenary_inventory()
+                self.active_mercenary = None
+                self.profile.mercenary_data = None
+                self.persist()
+                self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
+                self.set_toast(ev.message, 4.5)
+                toast_shown = True
+
+        if outcome == "unlocked":
+            self._maybe_mercenary_remark("lockpick_success", chance=0.92, cooldown_s=4.0, ignore_cooldown=True)
+        elif outcome == "trap_sprung":
+            self._maybe_mercenary_remark("lockpick_fail", chance=0.95, cooldown_s=4.0, ignore_cooldown=True)
+        elif outcome == "no_lockpicker":
+            self._maybe_mercenary_remark("locked_chest_blocked", chance=0.80, cooldown_s=8.0)
 
     def _handle_contextual_action(self) -> None:
         """Execute [F] contextually using the unified engine-agnostic interaction resolver."""
@@ -2356,6 +2411,8 @@ class MesaUrsinaApp:
                 self._transition_tomb_room(target_id, entry_dir=DIR_OPPOSITE[direction])
         elif k == "tomb_door_blocked":
             pass
+        elif k == "locked_chest":
+            self._handle_locked_chest_interaction(ix.target)
         elif k == "tavern_exit":
             self.exit_tavern()
         elif k == "tavern_door":
@@ -3333,7 +3390,7 @@ class MesaUrsinaApp:
                 elif ev.kind == "kill" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                     cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
-                    if ev.target_name != "Metal Loot Chest":
+                    if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
                         bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
                         if bonus_c > 0:
                             self.profile.currency.add(bonus_c)

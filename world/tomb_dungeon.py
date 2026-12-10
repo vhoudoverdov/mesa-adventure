@@ -15,12 +15,13 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from assets.monsters import LootChest, Monster, spawn_monster
+from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, LootChest, Monster, spawn_monster
 from assets.professions.mining import OreDeposit
 from world.overworld_data import CircleCollider
 
 
 OVERWORLD_EXIT_ID = -1
+LOCKED_CHEST_ROOM_CHANCE: float = 0.08
 CARDINAL_DIRS: tuple[str, ...] = ("N", "S", "E", "W")
 DIR_OPPOSITE: dict[str, str] = {"N": "S", "S": "N", "E": "W", "W": "E"}
 DIR_LABELS: dict[str, str] = {"N": "North", "S": "South", "E": "East", "W": "West"}
@@ -529,7 +530,7 @@ class TombRoomSpec:
     return_portal_pos: tuple[float, float] | None = None
     visited: bool = False
     theme: str = "sun_tomb"
-    _initial_monster_spawns: list[tuple[str, str, float, float, float, str, float, int]] = field(
+    _initial_monster_spawns: list[tuple[str, str, float, float, float, str, float, int, dict]] = field(
         default_factory=list,
         repr=False,
     )
@@ -546,6 +547,11 @@ class TombRoomSpec:
                     m.temperament,
                     float(getattr(m, "_initial_facing_deg", m.facing_deg)),
                     int(getattr(m, "_spawn_seed", 0)),
+                    (
+                        {"is_locked": True, "trap": getattr(m, "trap", DEFAULT_LOCKED_CHEST_TRAP)}
+                        if getattr(m, "was_locked", False)
+                        else {}
+                    ),
                 )
                 for m in self.monsters
                 if not getattr(m, "is_player_ally", False)
@@ -572,8 +578,9 @@ class TombRoomSpec:
                 temperament=temp,
                 facing_deg=fdeg,
                 seed=s_seed,
+                **extra_kw,
             )
-            for (sp_id, mid, hx, hz, hy, temp, fdeg, s_seed) in self._initial_monster_spawns
+            for (sp_id, mid, hx, hz, hy, temp, fdeg, s_seed, extra_kw) in self._initial_monster_spawns
         ]
         for p in self.puzzles:
             p.solved = False
@@ -1391,6 +1398,52 @@ class TombDungeon:
                         seed=seed + rid * 97,
                     )
                 )
+            elif rid > 0:
+                # Sporadic locked & trapped chest (low chance in non-entry, non-final tomb rooms;
+                # dedicated per-room RNG keeps all existing room/monster seeds unchanged).
+                theme_salt = sum(ord(ch) * (i + 1) for i, ch in enumerate(theme))
+                locked_rng = random.Random(((seed & 0xFFFFFFFF) ^ 0x4C434853) + rid * 137 + theme_salt)
+                if locked_rng.random() < LOCKED_CHEST_ROOM_CHANCE:
+                    cand_spots: list[tuple[float, float]] = [
+                        (-hx + 2.6, -hz + 2.6),
+                        (hx - 2.6, -hz + 2.6),
+                        (-hx + 2.6, hz - 2.6),
+                        (hx - 2.6, hz - 2.6),
+                        (0.0, hz - 2.5),
+                        (0.0, -hz + 2.5),
+                        (hx - 2.5, 0.0),
+                        (-hx + 2.5, 0.0),
+                    ]
+                    locked_rng.shuffle(cand_spots)
+                    for sx, sz in cand_spots:
+                        if not _is_clear_of_doors(sx, sz, hx, hz, rm_doors, clearance=3.2):
+                            continue
+                        if center_feat != "none" and math.hypot(sx, sz) < 3.2:
+                            continue
+                        if any((sx - px) ** 2 + (sz - pz) ** 2 < 2.5 ** 2 for px, pz in pillars):
+                            continue
+                        if any((sx - bx) ** 2 + (sz - bz) ** 2 < 2.1 ** 2 for bx, bz in braziers):
+                            continue
+                        if any((sx - od.x) ** 2 + (sz - od.z) ** 2 < 2.0 ** 2 for od in ore_list):
+                            continue
+                        if any((sx - mm.x) ** 2 + (sz - mm.z) ** 2 < 1.9 ** 2 for mm in rm_monsters):
+                            continue
+                        lc_yaw = math.degrees(math.atan2(-sx, -sz))
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id="loot_chest",
+                                monster_id=f"{theme}_r{rid:02d}_locked_chest",
+                                x=round(sx, 2),
+                                z=round(sz, 2),
+                                y=0.0,
+                                temperament="passive",
+                                facing_deg=round(lc_yaw, 1),
+                                seed=seed + rid * 113,
+                                is_locked=True,
+                                trap=DEFAULT_LOCKED_CHEST_TRAP,
+                            )
+                        )
+                        break
 
             gx, gz = coords[rid]
             rooms.append(

@@ -1326,6 +1326,350 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
 
         self.assertEqual(violations, [], f"Coplanar Z-fighting faces detected: {violations[:10]}")
 
+    def test_locked_chests_vex_lockpicking_merc_characteristics_and_stop_nova_traps(self) -> None:
+        import random
+        from unittest.mock import patch
+
+        from assets.combat import CombatController
+        from assets.monsters import (
+            DEFAULT_LOCKED_CHEST_TRAP,
+            MERCENARY_CHARACTERISTICS,
+            BarbarianMercenary,
+            Butterfly,
+            ChestTrap,
+            ChurchMouse,
+            LootChest,
+            RogueMercenary,
+            Skeleton,
+            TrapSpellStep,
+        )
+        from assets.monsters.mercenary import MERCENARY_CATALOG
+        from core.interactions import resolve_contextual_interaction
+        from core.player_effects import PlayerEffectManager
+        from world.overworld_data import WorldData
+        from world.tomb_dungeon import TombDungeon, TombRoomWorldData
+
+        # 1. Mercenary Characteristics: Torvald vs Vex structured traits & 75% lockpicking
+        barb = BarbarianMercenary("test_barb_char", 0.0, 0.0)
+        vex = RogueMercenary("test_vex_char", 0.0, 0.0)
+        self.assertIn("merc_barbarian", MERCENARY_CHARACTERISTICS)
+        self.assertIn("merc_rogue", MERCENARY_CHARACTERISTICS)
+        self.assertEqual(MERCENARY_CATALOG["merc_barbarian"]["characteristics"], barb.characteristics)
+        self.assertEqual(MERCENARY_CATALOG["merc_rogue"]["characteristics"], vex.characteristics)
+        self.assertTrue(barb.has_characteristic("whirlwind_cleave"))
+        self.assertFalse(barb.can_pick_locks)
+        self.assertEqual(barb.lockpick_chance, 0.0)
+        self.assertTrue(vex.has_characteristic("shadow_phase"))
+        self.assertTrue(vex.has_characteristic("lockpicking"))
+        self.assertTrue(vex.can_pick_locks)
+        self.assertAlmostEqual(vex.lockpick_chance, 0.75)
+
+        rng_stat = random.Random(2026)
+        picks = sum(1 for _ in range(600) if vex.roll_lockpick(rng=rng_stat))
+        self.assertTrue(410 <= picks <= 490, f"Expected ~75% (450/600) lockpick rate, got {picks}")
+
+        # 2. Locked chest cannot be broken by melee, magic projectiles, or player Archmage's Nova
+        ctrl = CombatController()
+        locked = LootChest("locked_1", 0.0, 1.5, is_locked=True)
+        self.assertTrue(locked.is_locked)
+        self.assertEqual(locked.name, "Locked Loot Chest")
+        self.assertEqual(locked.trap, DEFAULT_LOCKED_CHEST_TRAP)
+
+        evs_melee = ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [locked], rng=random.Random(1))
+        self.assertTrue(locked.alive)
+        self.assertTrue(locked.is_locked)
+        self.assertEqual(locked.dropped_loot, [])
+        self.assertEqual(ctrl.item_drops, [])
+        self.assertTrue(any(ev.kind == "alert" for ev in evs_melee))
+
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+
+        nova_staff_item = InventoryItem(
+            item_id="test_nova_staff",
+            name="Nova Test Staff",
+            category="weapon",
+            subtype="staff",
+            rarity="renowned",
+            icon_key="staff",
+            spell_id="archmage_nova",
+            max_charges=3,
+            charges=3,
+        )
+        ctrl.set_equipped_weapon(weapon_from_inventory_item(nova_staff_item))
+        ctrl.cooldown_timer = 0.0
+        ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [locked], rng=random.Random(3))
+        self.assertTrue(locked.alive)
+        self.assertTrue(locked.is_locked)
+        self.assertEqual(locked.dropped_loot, [])
+
+        # 3. Without Vex (no merc or Torvald hired), there is no way to open a locked chest
+        ix_none = resolve_contextual_interaction(
+            zone="overworld",
+            px=0.0,
+            py=0.0,
+            pz=0.0,
+            facing_deg=0.0,
+            world_data=self.world,
+            active_mercenary=None,
+            active_monsters=[locked],
+        )
+        self.assertIsNotNone(ix_none)
+        self.assertEqual(ix_none.kind, "locked_chest")
+        self.assertIn("Locked", ix_none.label)
+
+        out_none, _ = ctrl.try_open_locked_chest(
+            locked, mercenary=None, px=0.0, py=0.0, pz=0.0, monsters=[locked]
+        )
+        self.assertEqual(out_none, "no_lockpicker")
+        out_barb, _ = ctrl.try_open_locked_chest(
+            locked, mercenary=barb, px=0.0, py=0.0, pz=0.0, monsters=[locked, barb]
+        )
+        self.assertEqual(out_barb, "no_lockpicker")
+        self.assertTrue(locked.is_locked)
+
+        # 4. Vex cannot pick locks while dead or while in combat
+        sk_hostile = Skeleton("near_foe", 3.0, 2.0)
+        sk_hostile.engaged = True
+        ix_combat = resolve_contextual_interaction(
+            zone="overworld",
+            px=0.0,
+            py=0.0,
+            pz=0.0,
+            facing_deg=0.0,
+            world_data=self.world,
+            active_mercenary=vex,
+            active_monsters=[locked, vex, sk_hostile],
+        )
+        self.assertIn("Combat", ix_combat.label)
+        out_combat, _ = ctrl.try_open_locked_chest(
+            locked, mercenary=vex, px=0.0, py=0.0, pz=0.0, monsters=[locked, vex, sk_hostile]
+        )
+        self.assertEqual(out_combat, "in_combat")
+        self.assertTrue(locked.is_locked)
+
+        vex.hp = 0
+        out_dead, _ = ctrl.try_open_locked_chest(
+            locked, mercenary=vex, px=0.0, py=0.0, pz=0.0, monsters=[locked, vex]
+        )
+        self.assertEqual(out_dead, "unavailable")
+        vex.hp = vex.max_hp
+
+        # 5. Vex out of combat: successful pick (roll < 0.75) opens chest & follows existing chest loot rules
+        ix_vex = resolve_contextual_interaction(
+            zone="overworld",
+            px=0.0,
+            py=0.0,
+            pz=0.0,
+            facing_deg=0.0,
+            world_data=self.world,
+            active_mercenary=vex,
+            active_monsters=[locked, vex],
+        )
+        self.assertIn("75%", ix_vex.label)
+        # Find deterministic seeds for success (< 0.75) and failure (>= 0.75)
+        succ_seed = next(s for s in range(50) if random.Random(s).random() < 0.75)
+        fail_seed = next(s for s in range(50) if random.Random(s).random() >= 0.75)
+
+        out_ok, evs_ok = ctrl.try_open_locked_chest(
+            locked,
+            mercenary=vex,
+            px=0.0,
+            py=0.0,
+            pz=0.0,
+            monsters=[locked, vex],
+            world=self.world,
+            rng=random.Random(succ_seed),
+        )
+        self.assertEqual(out_ok, "unlocked")
+        self.assertFalse(locked.is_locked)
+        self.assertFalse(locked.alive)
+        self.assertGreaterEqual(len(locked.dropped_loot), 8)
+        self.assertTrue(any(ev.kind == "kill" for ev in evs_ok))
+
+        # 6. Vex failed pick (roll >= 0.75): 100% triggers Stop on EVERYONE in radius (player, Vex, critters, monsters),
+        #    followed by Archmage's Nova blasted from the chest!
+        trap_ctrl = CombatController()
+        pe = PlayerEffectManager()
+        trapped_chest = LootChest("locked_trapped", 0.0, 2.0, is_locked=True)
+        vex2 = RogueMercenary("vex_trap", -1.0, 1.0)
+        vex2.stealth_active = True  # Even if in stealth, Stop prevents Vex from phasing through Nova!
+        mouse_near = ChurchMouse("mouse_in_radius", 1.5, 2.5)
+        b_fly_near = Butterfly("bfly_in_radius", -1.2, 3.0)
+        skel_near = Skeleton("skel_in_radius", 2.0, 3.2)
+        skel_near.hp = 12
+        skel_far = Skeleton("skel_out_of_radius", 20.0, 20.0)
+        room_entities = [trapped_chest, vex2, mouse_near, b_fly_near, skel_near, skel_far]
+
+        out_fail, evs_fail = trap_ctrl.try_open_locked_chest(
+            trapped_chest,
+            mercenary=vex2,
+            px=0.0,
+            py=0.0,
+            pz=0.5,
+            monsters=room_entities,
+            world=self.world,
+            player_effects=pe,
+            rng=random.Random(fail_seed),
+        )
+        self.assertEqual(out_fail, "trap_sprung")
+        self.assertTrue(trapped_chest.is_locked)
+        self.assertTrue(trapped_chest.alive)
+        self.assertEqual(trapped_chest.trap_sprung_count, 1)
+        # Immediate Step 1: Archmage's Stop freezes player, Vex, critters, and monsters within radius!
+        self.assertTrue(pe.is_stopped)
+        self.assertTrue(vex2.is_stopped)
+        self.assertTrue(mouse_near.is_stopped)
+        self.assertTrue(b_fly_near.is_stopped)
+        self.assertTrue(skel_near.is_stopped)
+        self.assertFalse(skel_far.is_stopped)
+        self.assertTrue(trapped_chest.trap_active)
+
+        # Step 2: Advance time past 0.65s -> Archmage's Nova erupts from the chest!
+        hp_player_before = trap_ctrl.hp
+        hp_vex_before = vex2.hp
+        hp_skel_before = skel_near.hp
+        nova_seen = False
+        for _ in range(18):
+            step_evs = trap_ctrl.update(
+                0.05, 0.0, 0.0, 0.5, room_entities, self.world, player_effects=pe
+            )
+            if any(ev.kind == "nova" for ev in step_evs):
+                nova_seen = True
+        self.assertTrue(nova_seen)
+        self.assertFalse(trapped_chest.trap_active)
+        self.assertLess(trap_ctrl.hp, hp_player_before)
+        self.assertLess(vex2.hp, hp_vex_before)
+        self.assertLess(skel_near.hp, hp_skel_before)
+        self.assertFalse(mouse_near.alive)  # 1-HP critter in Nova radius is caught in the blast
+        self.assertEqual(skel_far.hp, skel_far.max_hp)
+
+        # 7. Generalized ChestTrap: custom spell trap (e.g. Adept's Void hazard) works via the same engine
+        void_trap = ChestTrap(
+            trap_id="void_ward",
+            name="Void Ward Trap",
+            steps=(TrapSpellStep(spell_id="adept_void", delay_s=0.0, radius_override=3.0),),
+        )
+        void_chest = LootChest("locked_void", 0.0, 2.0, is_locked=True, trap=void_trap)
+        hz_ctrl = CombatController()
+        hz_evs = hz_ctrl.trigger_chest_trap(
+            void_chest, px=0.0, py=0.0, pz=0.5, monsters=[void_chest]
+        )
+        self.assertEqual(len(hz_ctrl.hazards), 1)
+        self.assertTrue(getattr(hz_ctrl.hazards[0], "from_trap", False))
+        self.assertTrue(any(ev.kind == "hazard" for ev in hz_evs))
+
+        # 8. Tomb & Overworld spawning rules: final sanctum chest is NEVER locked; non-final tomb rooms & overworld
+        #    sporadically spawn locked chests on clear dry ground without blocking room doors, and reset_room preserves them
+        found_tomb_locked = 0
+        for s in range(12):
+            dng = TombDungeon.generate(num_rooms=25, seed=100 + s, theme="sun_tomb")
+            for rm in dng.rooms:
+                for m in rm.monsters:
+                    if isinstance(m, LootChest):
+                        if rm.archetype == "sun_sanctum":
+                            self.assertFalse(m.is_locked, "Final dungeon loot chest must remain unlocked/breakable!")
+                        elif rm.room_id > 0 and m.is_locked:
+                            found_tomb_locked += 1
+                            self.assertEqual(m.trap, DEFAULT_LOCKED_CHEST_TRAP)
+                            # Locked chest never counts as a required combat monster blocking room doors
+                            for cm in rm.monsters:
+                                if cm.family not in ("destructible", "critter"):
+                                    cm.hp = 0
+                            self.assertEqual(rm.remaining_combat_monsters, 0)
+                            # Wizard's Unwind / reset_room restores the locked chest in its locked + trapped state
+                            m.unlock_and_open()
+                            self.assertFalse(m.is_locked)
+                            rm.reset_room()
+                            restored_locked = [x for x in rm.monsters if isinstance(x, LootChest) and x.is_locked]
+                            self.assertEqual(len(restored_locked), 1)
+                            self.assertEqual(restored_locked[0].trap, DEFAULT_LOCKED_CHEST_TRAP)
+                            rw = TombRoomWorldData(rm)
+                            ix_tomb = resolve_contextual_interaction(
+                                zone="tomb",
+                                px=restored_locked[0].x,
+                                py=0.0,
+                                pz=restored_locked[0].z,
+                                facing_deg=0.0,
+                                world_data=self.world,
+                                tomb_active_world=rw,
+                                tomb_dungeon=dng,
+                                active_mercenary=vex,
+                                active_monsters=rm.monsters,
+                            )
+                            self.assertIsNotNone(ix_tomb)
+                            self.assertEqual(ix_tomb.kind, "locked_chest")
+        self.assertGreater(found_tomb_locked, 0, "Expected sporadic locked chests across 12 generated 25-room tombs")
+
+        found_ow_locked = 0
+        for s in range(12):
+            wd = WorldData(seed=300 + s)
+            test_chest = next(m for m in wd.monsters if m.id == "badlands_test_loot_chest")
+            self.assertFalse(getattr(test_chest, "is_locked", False))
+            for m in wd.monsters:
+                if isinstance(m, LootChest) and m.is_locked:
+                    found_ow_locked += 1
+                    _, in_water = wd.sample_ground(m.x, m.z)
+                    self.assertFalse(in_water)
+        self.assertGreater(found_ow_locked, 0, "Expected uncommon overworld locked chests across 12 seeds")
+
+        # 9. Locked LootChest 3D padlock geometry has zero coplanar Z-fighting faces
+        import sys
+        import types
+        from wiki.export import _ShimColor, _ShimEntity, _ShimText, _serialize_entity
+
+        fake_ursina = types.ModuleType("ursina")
+        fake_ursina.Entity = _ShimEntity
+        fake_ursina.Text = _ShimText
+        fake_ursina.Vec3 = lambda *a: a
+        fake_ursina.color = _ShimColor()
+        fake_ursina.destroy = lambda e: None
+        fake_shaders = types.ModuleType("ursina.shaders")
+        fake_shaders.lit_with_shadows_shader = "lit"
+        fake_shaders.unlit_shader = "unlit"
+        with patch.dict(sys.modules, {"ursina": fake_ursina, "ursina.shaders": fake_shaders}):
+            import importlib
+            import assets.monsters.visuals.props as props_mod
+
+            importlib.reload(props_mod)
+            w_root = _ShimEntity()
+            u_root = _ShimEntity()
+            vis_lc = props_mod.LootChestVisual(LootChest("z_audit_lc", 0.0, 0.0, is_locked=True), w_root, u_root)
+            tree, part_cnt = _serialize_entity(vis_lc.root, set())
+            self.assertIsNotNone(tree)
+            self.assertGreaterEqual(part_cnt, 18)
+
+            def _gather_boxes(node, px=0.0, py=0.0, pz=0.0, out=None):
+                if out is None:
+                    out = []
+                lp = node.get("p", [0.0, 0.0, 0.0])
+                ls = node.get("s", [1.0, 1.0, 1.0])
+                wx, wy, wz = px + lp[0], py + lp[1], pz + lp[2]
+                if "c" in node and node.get("m", "cube") == "cube":
+                    out.append((wx, wy, wz, ls[0], ls[1], ls[2], tuple(node["c"][:3])))
+                for ch in node.get("ch", []):
+                    _gather_boxes(ch, wx, wy, wz, out)
+                return out
+
+            lc_boxes = _gather_boxes(tree)
+            for i in range(len(lc_boxes)):
+                ax, ay, az, asx, asy, asz, ac = lc_boxes[i]
+                ab = (ax - asx * 0.5, ax + asx * 0.5, ay - asy * 0.5, ay + asy * 0.5, az - asz * 0.5, az + asz * 0.5)
+                for j in range(i + 1, len(lc_boxes)):
+                    bx, by, bz, bsx, bsy, bsz, bc = lc_boxes[j]
+                    if ac == bc:
+                        continue
+                    bb = (bx - bsx * 0.5, bx + bsx * 0.5, by - bsy * 0.5, by + bsy * 0.5, bz - bsz * 0.5, bz + bsz * 0.5)
+                    if (min(ab[3], bb[3]) - max(ab[2], bb[2]) > 0.004) and (min(ab[5], bb[5]) - max(ab[4], bb[4]) > 0.004):
+                        self.assertGreaterEqual(abs(ab[0] - bb[0]), 0.006)
+                        self.assertGreaterEqual(abs(ab[1] - bb[1]), 0.006)
+                    if (min(ab[1], bb[1]) - max(ab[0], bb[0]) > 0.004) and (min(ab[5], bb[5]) - max(ab[4], bb[4]) > 0.004):
+                        self.assertGreaterEqual(abs(ab[2] - bb[2]), 0.006)
+                        self.assertGreaterEqual(abs(ab[3] - bb[3]), 0.006)
+                    if (min(ab[1], bb[1]) - max(ab[0], bb[0]) > 0.004) and (min(ab[3], bb[3]) - max(ab[2], bb[2]) > 0.004):
+                        self.assertGreaterEqual(abs(ab[4] - bb[4]), 0.006)
+                        self.assertGreaterEqual(abs(ab[5] - bb[5]), 0.006)
+
 
 if __name__ == "__main__":
     unittest.main()

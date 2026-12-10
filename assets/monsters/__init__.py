@@ -33,7 +33,14 @@ from assets.monsters.hierophant import Hierophant
 from assets.monsters.horse import BrownHorse, Horse
 from assets.monsters.ink_blot import InkBlot
 from assets.monsters.lizard import Lizard
-from assets.monsters.loot_chest import LootChest, LootDropItem
+from assets.monsters.loot_chest import (
+    DEFAULT_LOCKED_CHEST_TRAP,
+    ChestTrap,
+    LootChest,
+    LootDropItem,
+    TrapSpellStep,
+    find_nearby_locked_chest,
+)
 from assets.monsters.machine_elf import MachineElf
 from assets.monsters.mage import Mage
 from assets.monsters.mummy import Mummy
@@ -65,7 +72,13 @@ from assets.monsters.dread_skull import DreadSkull
 from assets.monsters.drowned_deckhand import DrownedDeckhand
 from assets.monsters.keep_sapper import KeepSapper
 from assets.monsters.lantern_turtle import LanternTurtle
-from assets.monsters.mercenary import BarbarianMercenary, Mercenary, RogueMercenary
+from assets.monsters.mercenary import (
+    MERCENARY_CHARACTERISTICS,
+    BarbarianMercenary,
+    Mercenary,
+    MercenaryCharacteristic,
+    RogueMercenary,
+)
 from assets.monsters.petrified_golem import PetrifiedGolem
 from assets.monsters.sconce_crawler import SconceCrawler
 from assets.monsters.sea_hag import SeaHag
@@ -151,6 +164,7 @@ def spawn_monster(
     temperament: str = "aggressive",
     facing_deg: float = 0.0,
     seed: int = 0,
+    **kwargs,
 ) -> Monster:
     """Factory helper to instantiate any registered monster species by id."""
     cls = MONSTER_TYPES[species_id]
@@ -162,6 +176,7 @@ def spawn_monster(
         temperament=temperament,
         facing_deg=facing_deg,
         seed=seed,
+        **kwargs,
     )
 
 
@@ -218,6 +233,8 @@ __all__ = [
     "CandelabraWraith",
     "SconceCrawler",
     "Mercenary",
+    "MercenaryCharacteristic",
+    "MERCENARY_CHARACTERISTICS",
     "BarbarianMercenary",
     "RogueMercenary",
     "Forestman",
@@ -242,6 +259,10 @@ __all__ = [
     "ChurchMouse",
     "LootChest",
     "LootDropItem",
+    "ChestTrap",
+    "TrapSpellStep",
+    "DEFAULT_LOCKED_CHEST_TRAP",
+    "find_nearby_locked_chest",
     "MONSTER_TYPES",
     "spawn_monster",
 ]
