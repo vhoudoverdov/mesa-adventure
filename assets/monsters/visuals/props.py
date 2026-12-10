@@ -109,6 +109,18 @@ class LootChestVisual:
         # Gleaming golden front lock clasp
         part((0.0, 0.04, 0.78), (0.24, 0.26, 0.08), gold_lock, par=self.lid_pivot, emissive=True)
 
+        # Heavy rune-warded 3D padlock (proud in +Z by >= 0.020u so zero coplanar faces with clasp/lid)
+        self.padlock_group = Entity(parent=self.lid_pivot)
+        padlock_iron = (44, 38, 56)
+        padlock_shackle = (232, 184, 62)
+        padlock_rune = (196, 98, 255)
+        part((0.0, -0.08, 0.87), (0.22, 0.22, 0.06), padlock_iron, par=self.padlock_group)
+        part((0.0, -0.08, 0.90), (0.08, 0.10, 0.04), padlock_rune, par=self.padlock_group, emissive=True)
+        part((-0.065, 0.07, 0.87), (0.036, 0.10, 0.036), padlock_shackle, par=self.padlock_group)
+        part((0.065, 0.07, 0.87), (0.036, 0.10, 0.036), padlock_shackle, par=self.padlock_group)
+        part((0.0, 0.138, 0.87), (0.166, 0.036, 0.036), padlock_shackle, par=self.padlock_group)
+        _set_enabled(self.padlock_group, bool(getattr(monster, "is_locked", False)))
+
         # Ground shadow
         self.shadow = Entity(
             parent=world_root,
@@ -120,10 +132,18 @@ class LootChestVisual:
             unlit=True,
         )
 
-        # Overhead gold label when intact
+        # Overhead gold/amber label when intact
         is_compass = isinstance(monster, LootChest) and monster.special_item == "tomb_compass"
-        lbl_txt = "Compass Chest  [Attack to Open]" if is_compass else "Metal Loot Chest  [Attack to Break]"
-        lbl_col = color.rgb32(148, 242, 255) if is_compass else color.rgb32(255, 226, 118)
+        is_locked = bool(getattr(monster, "is_locked", False))
+        if is_locked:
+            lbl_txt = "Locked Loot Chest  [Press F]"
+            lbl_col = color.rgb32(255, 184, 112)
+        elif is_compass:
+            lbl_txt = "Compass Chest  [Attack to Open]"
+            lbl_col = color.rgb32(148, 242, 255)
+        else:
+            lbl_txt = "Metal Loot Chest  [Attack to Break]"
+            lbl_col = color.rgb32(255, 226, 118)
         self.label_text = _ui_layer(
             Text(
                 parent=ui_root,
@@ -149,8 +169,12 @@ class LootChestVisual:
 
     def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
         m = self.monster
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, True)
         if not m.alive:
-            # Blast lid wide open and reveal inner golden glow!
+            # Blast lid wide open, drop padlock, and reveal inner golden glow!
+            self.root.rotation_z = 0.0
+            _set_enabled(self.padlock_group, False)
             t_open = min(1.0, m.death_timer / 0.22)
             self.lid_pivot.rotation_x = -112.0 * t_open
             _set_enabled(self.inner_glow, True)
@@ -163,6 +187,7 @@ class LootChestVisual:
                         self._loot_entities.append(_create_loot_item_entity(item, self.world_root))
                 # Sync bouncing physics & gentle gleaming idle hover/spin on floor!
                 for item, ent in zip(m.dropped_loot, self._loot_entities):
+                    _set_enabled(ent, True)
                     if item.landed:
                         ent.position = (item.x, item.y + math.sin(time_s * 3.2 + item.x) * 0.04, item.z)
                         ent.rotation_y = time_s * 72.0 + item.spin_speed
@@ -172,7 +197,12 @@ class LootChestVisual:
                         ent.rotation_x = m.death_timer * item.spin_speed
             return
 
-        # Intact chest: subtle enticing shimmer on label when player is nearby
+        # Intact chest: sync padlock state, clink shudder on blocked strike, and nearby label
+        is_locked_now = bool(getattr(m, "is_locked", False))
+        _set_enabled(self.padlock_group, is_locked_now)
+        clink_t = float(getattr(m, "locked_clink_timer", 0.0))
+        self.root.rotation_z = math.sin(clink_t * 65.0) * 4.5 if clink_t > 0.0 else 0.0
+
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         if not show_ui or dist2 > (18.0 * 18.0):
             _set_enabled(self.label_text, False)

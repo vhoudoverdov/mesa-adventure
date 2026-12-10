@@ -12,11 +12,12 @@ Coordinate system matches Ursina / Panda3D conventions:
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass
 
 import numpy as np
 
-from assets.monsters import Monster, spawn_monster
+from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
 
@@ -651,10 +652,29 @@ def sample_ground_fast(x: float, z: float) -> tuple[float, float]:
     return ty, wy
 
 
+OVERWORLD_LOCKED_CHEST_CHANCE: float = 0.18
+OVERWORLD_LOCKED_CHEST_SPOTS: tuple[tuple[str, float, float, float], ...] = (
+    ("mesa_overlook", MESA_CENTER[0] - 24.0, MESA_CENTER[1] + 18.5, 135.0),
+    ("prairie_ridge", PRAIRIE_CENTER[0] + 19.5, PRAIRIE_CENTER[1] - 16.0, -45.0),
+    ("valley_glade", VALLEY_CENTER[0] + 24.0, VALLEY_CENTER[1] - 18.0, -120.0),
+    ("alpine_ledge", ALPINE_CENTER[0] - 26.0, ALPINE_CENTER[1] - 19.0, 40.0),
+    ("taiga_clearing", TAIGA_CENTER[0] - 22.0, TAIGA_CENTER[1] + 21.0, 155.0),
+    ("dwarven_spur", DWARVEN_CENTER[0] + 23.0, DWARVEN_CENTER[1] + 19.0, -135.0),
+    ("fen_knoll", FEN_CENTER[0] + 24.0, FEN_CENTER[1] - 22.0, -35.0),
+    ("badlands_wash", BADLANDS_CENTER[0] + 22.0, BADLANDS_CENTER[1] - 18.0, 65.0),
+    ("coast_bluff", COAST_CENTER[0] - 24.0, COAST_CENTER[1] + 22.0, 145.0),
+    ("hollow_nook", HOLLOW_CENTER[0] - 21.0, HOLLOW_CENTER[1] + 19.5, 125.0),
+    ("caldera_shelf", CALDERA_CENTER[0] + 25.0, CALDERA_CENTER[1] + 21.0, -140.0),
+    ("woodland_hollow", DARK_FOREST_CENTER[0] + 22.0, DARK_FOREST_CENTER[1] - 24.0, 20.0),
+)
+
+
 class WorldData:
     """Engine-independent collision, bridge, and landmark database for the expansive world."""
 
-    def __init__(self) -> None:
+    def __init__(self, seed: int | None = None) -> None:
+        self.seed: int | None = seed
+        self._locked_chest_rng = random.Random(seed)
         self.bridges: list[BridgeDeck] = []
         self.colliders: list[CircleCollider] = []
         self._col_grid: dict[tuple[int, int], list[CircleCollider]] = {}
@@ -667,6 +687,48 @@ class WorldData:
         self.monsters: list[Monster] = []
         self._register_layout()
         self._rebuild_collider_grid()
+        self._populate_sporadic_locked_chests()
+
+    def _populate_sporadic_locked_chests(self) -> None:
+        """Uncommonly spawn locked, trapped chests at secluded dry-land spots in the overworld."""
+        rng = self._locked_chest_rng
+        for idx, (tag, base_x, base_z, base_yaw) in enumerate(OVERWORLD_LOCKED_CHEST_SPOTS):
+            if rng.random() >= OVERWORLD_LOCKED_CHEST_CHANCE:
+                continue
+            placed = False
+            for attempt in range(8):
+                jx = 0.0 if attempt == 0 else rng.uniform(-4.5, 4.5)
+                jz = 0.0 if attempt == 0 else rng.uniform(-4.5, 4.5)
+                cx = round(base_x + jx, 2)
+                cz = round(base_z + jz, 2)
+                gy, in_water = self.sample_ground(cx, cz)
+                if in_water:
+                    continue
+                rx, rz = self.resolve_collisions(cx, cz, player_radius=0.95)
+                if math.hypot(rx - cx, rz - cz) > 0.03:
+                    continue
+                if any((cx - m.x) ** 2 + (cz - m.z) ** 2 < 3.0 ** 2 for m in self.monsters):
+                    continue
+                if any((cx - fx) ** 2 + (cz - fz) ** 2 < 3.2 ** 2 for fx, _, fz in self.campfires):
+                    continue
+                yaw = round(base_yaw + rng.uniform(-25.0, 25.0), 1)
+                self.monsters.append(
+                    spawn_monster(
+                        species_id="loot_chest",
+                        monster_id=f"overworld_locked_chest_{tag}",
+                        x=cx,
+                        z=cz,
+                        y=float(gy),
+                        temperament="passive",
+                        facing_deg=yaw,
+                        seed=2700 + idx * 31,
+                        is_locked=True,
+                        trap=DEFAULT_LOCKED_CHEST_TRAP,
+                    )
+                )
+                placed = True
+                break
+            _ = placed
 
     def _register_layout(self) -> None:
         # 1. RED-ROCK MESA CANYON (South-Central: around (0, 2))
@@ -1185,8 +1247,9 @@ class WorldData:
             ("snow_wolf", "alpine_snow_wolf_2", ax + 21.5, az - 14.2, "aggressive", -110.0, 1502),
             ("snow_wolf", "alpine_snow_wolf_3", ax + 16.8, az - 19.2, "aggressive", 25.0, 1503),
             ("yeti", "alpine_yeti_stalker", YETI_LAIR_CENTER[0], YETI_LAIR_CENTER[1], "aggressive", 140.0, 1510),
-            # Petrified Badlands: breakable Metal Loot Chest placed ~4.6u ahead of the fast-travel spawn for quick testing
+            # Petrified Badlands: breakable Metal Loot Chest + nearby Locked Loot Chest ahead of fast-travel spawn for quick testing
             ("loot_chest", "badlands_test_loot_chest", bad_x - 31.2, bad_z + 20.4, "passive", -55.0, 1599),
+            ("loot_chest", "badlands_test_locked_chest", bad_x - 28.8, bad_z + 23.6, "passive", -95.0, 1600),
         ]
         for sp_id, mid, mx, mz, temp, fdeg, mseed in overworld_monsters:
             my = float(sample_terrain_height(mx, mz))
@@ -1200,7 +1263,20 @@ class WorldData:
                 facing_deg=fdeg,
                 seed=mseed,
             )
-            if mid == "dark_forest_horse_1":
+            if mid == "badlands_test_locked_chest":
+                m_inst = spawn_monster(
+                    species_id=sp_id,
+                    monster_id=mid,
+                    x=mx,
+                    z=mz,
+                    y=my,
+                    temperament=temp,
+                    facing_deg=fdeg,
+                    seed=mseed,
+                    is_locked=True,
+                    trap=DEFAULT_LOCKED_CHEST_TRAP,
+                )
+            elif mid == "dark_forest_horse_1":
                 m_inst.coat_variant = "bay"
             elif mid == "dark_forest_horse_2":
                 m_inst.coat_variant = "light"

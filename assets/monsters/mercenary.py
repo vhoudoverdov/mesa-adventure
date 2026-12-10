@@ -11,10 +11,53 @@ from __future__ import annotations
 import math
 import random
 from abc import ABC
+from dataclasses import dataclass
 
 from assets.monsters.base import Humanoid, Monster
 from core.inventory import Inventory, InventoryItem
 from core.stats import CharacterStats, compute_character_stats
+
+
+@dataclass(frozen=True)
+class MercenaryCharacteristic:
+    """Innate class trait or field capability carried by a hired mercenary."""
+
+    id: str
+    name: str
+    description: str
+    value: float = 0.0
+
+
+MERCENARY_CHARACTERISTICS: dict[str, tuple[MercenaryCharacteristic, ...]] = {
+    "merc_barbarian": (
+        MercenaryCharacteristic(
+            id="whirlwind_cleave",
+            name="Whirlwind Cleave",
+            description="Periodically spins 360 degrees with his battle-axe, cleaving all nearby foes.",
+            value=2.85,
+        ),
+        MercenaryCharacteristic(
+            id="northern_brawn",
+            name="Northern Brawn",
+            description="High base vitality (28 HP) and two-handed heavy cleave mastery.",
+            value=28.0,
+        ),
+    ),
+    "merc_rogue": (
+        MercenaryCharacteristic(
+            id="shadow_phase",
+            name="Shadow Phase (25%)",
+            description="Phases through 25% of incoming attacks while moving in shadow-stealth.",
+            value=0.25,
+        ),
+        MercenaryCharacteristic(
+            id="lockpicking",
+            name="Lockpicking (75%)",
+            description="Picks locked chests out of combat with a 75% chance to open them (failure springs any trap).",
+            value=0.75,
+        ),
+    ),
+}
 
 MERCENARY_CATALOG: dict[str, dict] = {
     "merc_barbarian": {
@@ -22,6 +65,7 @@ MERCENARY_CATALOG: dict[str, dict] = {
         "name": "Torvald the Barbarian",
         "class_label": "Barbarian",
         "cost_copper": 250,
+        "characteristics": MERCENARY_CHARACTERISTICS["merc_barbarian"],
         "summary": "Fur-clad northern bruiser wielding a massive battle-axe. Periodically unleashes a 360-degree Whirlwind cleave hitting all nearby foes.",
     },
     "merc_rogue": {
@@ -29,7 +73,8 @@ MERCENARY_CATALOG: dict[str, dict] = {
         "name": "Vex the Shadow-Rogue",
         "class_label": "Rogue",
         "cost_copper": 250,
-        "summary": "Agile hooded cutthroat moving in shadow-stealth. Phases through 25% (1/4) of incoming attacks and strikes swiftly at close range.",
+        "characteristics": MERCENARY_CHARACTERISTICS["merc_rogue"],
+        "summary": "Agile hooded cutthroat moving in shadow-stealth. Phases through 25% of attacks and picks locked chests out of combat (75% chance).",
     },
 }
 
@@ -111,6 +156,9 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         "loot_chest": (
             "Iron lock? Bah—one good chop opens any chest faster than a tiny key!",
+        ),
+        "locked_chest_blocked": (
+            "Bah! That rune-bound padlock won't even dent under my axe—takes a nimble lockpicker!",
         ),
         "enemy_flee": (
             "Hahaha! Run faster, little coward—my axe has longer legs!",
@@ -201,6 +249,15 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
         "loot_chest": (
             "Music to my ears—check the shine on that haul! Always peek behind the pillars for a second chest.",
             "Cracked right open. Let's see if there's something Renowned glinting at the bottom.",
+        ),
+        "lockpick_success": (
+            "Click—tumblers gave right up. Stand back and count the shine!",
+            "Child's play. Never met an iron padlock that truly wanted to stay shut.",
+            "Clean pick, zero scratches. Let's see what they thought was worth locking up!",
+        ),
+        "lockpick_fail": (
+            "Blast—tripwire inside the latch! Watch out—",
+            "Snapped a pin on an arcane ward—BRACE!",
         ),
         "enemy_flee": (
             "Smart move running—shame they didn't drop their coin pouch on the way out.",
@@ -385,6 +442,47 @@ class Mercenary(Humanoid, ABC):
     def role_title(self) -> str:
         entry = MERCENARY_CATALOG.get(self.species_id)
         return str(entry.get("class_label", "Mercenary")) if entry else "Mercenary"
+
+    @property
+    def characteristics(self) -> tuple[MercenaryCharacteristic, ...]:
+        """Return this mercenary's structured innate characteristics."""
+        return MERCENARY_CHARACTERISTICS.get(self.species_id, ())
+
+    def has_characteristic(self, char_id: str) -> bool:
+        """Return True if this mercenary possesses the characteristic `char_id`."""
+        return any(c.id == char_id for c in self.characteristics)
+
+    def characteristic_value(self, char_id: str, default: float = 0.0) -> float:
+        """Return the numeric value associated with characteristic `char_id`, or `default`."""
+        for c in self.characteristics:
+            if c.id == char_id:
+                return float(c.value)
+        return float(default)
+
+    @property
+    def can_pick_locks(self) -> bool:
+        return self.has_characteristic("lockpicking") and self.lockpick_chance > 0.0
+
+    @property
+    def lockpick_chance(self) -> float:
+        return max(0.0, min(1.0, self.characteristic_value("lockpicking", 0.0)))
+
+    def can_attempt_lockpick(self, *, hostiles_engaged: bool = False) -> tuple[bool, str]:
+        """Check whether this mercenary can currently attempt picking a locked chest."""
+        if not self.can_pick_locks:
+            return False, f"{self.name} does not know how to pick locks."
+        if not self.alive or self.removed:
+            return False, f"{self.name} is not alive to pick the lock."
+        if self.is_stopped:
+            return False, f"{self.name} is frozen in time and cannot pick locks!"
+        if self.engaged or hostiles_engaged:
+            return False, f"{self.name} cannot pick locks while in combat!"
+        return True, ""
+
+    def roll_lockpick(self, *, rng: random.Random | None = None) -> bool:
+        """Roll lockpicking success (e.g. 75% for Vex)."""
+        r = rng if rng is not None else self._rng
+        return r.random() < self.lockpick_chance
 
     @property
     def damage(self) -> int:

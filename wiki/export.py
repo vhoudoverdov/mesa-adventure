@@ -1043,11 +1043,13 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
     from world.atmosphere import _BIOME_MODS, sample_sky_state
     from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData, dominant_biome
 
-    world = WorldData()
+    world = WorldData(seed=42)
 
     # Map spawned monsters & native_biomes -> biome_id
     biome_monster_ids: dict[str, set[str]] = {bid: set() for bid in FAST_TRAVEL_SPOTS}
     for m in world.monsters:
+        if getattr(m, "was_locked", False):
+            continue
         bid = dominant_biome(m.x, m.z)
         if bid in biome_monster_ids:
             biome_monster_ids[bid].add(m.species_id)

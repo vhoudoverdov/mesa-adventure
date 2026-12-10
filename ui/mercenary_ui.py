@@ -335,22 +335,34 @@ class MercenaryHireUI:
                 76,
             )
             cost_c = int(spec["cost_copper"])
-            stats_line = (
-                "HP: 28   ATK: 4   Whirlwind AoE"
-                if spec["species_id"] == "merc_barbarian"
-                else "HP: 20   ATK: 3   25% Stealth Phase"
-            )
+            base_hp = 28 if spec["species_id"] == "merc_barbarian" else 20
+            base_atk = 4 if spec["species_id"] == "merc_barbarian" else 3
+            chars = spec.get("characteristics", ())
+            trait_names = " · ".join(str(getattr(c, "name", "")) for c in chars if getattr(c, "name", ""))
+            stats_line = f"HP: {base_hp}   ATK: {base_atk}"
             _ui_layer(
                 Text(
                     parent=card,
                     text=stats_line,
-                    position=(0.0, 0.064),
+                    position=(0.0, 0.075),
                     origin=(0, 0),
                     scale=0.72,
                     color=color.rgb32(152, 232, 168),
                 ),
                 76,
             )
+            if trait_names:
+                _ui_layer(
+                    Text(
+                        parent=card,
+                        text=trait_names,
+                        position=(0.0, 0.046),
+                        origin=(0, 0),
+                        scale=0.58,
+                        color=color.rgb32(252, 212, 124),
+                    ),
+                    76,
+                )
             # Wrap description
             words = str(spec["summary"]).split()
             lines: list[str] = []
@@ -367,9 +379,9 @@ class MercenaryHireUI:
                 Text(
                     parent=card,
                     text="\n".join(lines[:4]),
-                    position=(0.0, -0.015),
+                    position=(0.0, -0.024),
                     origin=(0, 0),
-                    scale=0.66,
+                    scale=0.64,
                     color=color.rgb32(218, 212, 198),
                 ),
                 76,
@@ -648,15 +660,27 @@ class MercenaryInventoryUI:
             self._slot_qty_texts.append(qtxt)
             self._slot_equip_badges.append(eq_badge)
 
-        # Clean stats footer (no feat blurbs) + subtle controls hint
+        # Clean stats + innate characteristics footer + subtle controls hint
         self._stats_txt = _ui_layer(
             Text(
                 parent=self._root,
                 text="",
-                position=(0.0, -0.256),
+                position=(0.0, -0.250),
                 origin=(0, 0),
                 scale=0.68,
                 color=color.rgb32(226, 228, 236),
+                use_tags=False,
+            ),
+            55,
+        )
+        self._traits_txt = _ui_layer(
+            Text(
+                parent=self._root,
+                text="",
+                position=(0.0, -0.288),
+                origin=(0, 0),
+                scale=0.55,
+                color=color.rgb32(252, 212, 124),
                 use_tags=False,
             ),
             55,
@@ -665,7 +689,7 @@ class MercenaryInventoryUI:
             Text(
                 parent=self._root,
                 text="Dbl-click: Equip  |  Shift-click: Split  |  Right-click: Transfer",
-                position=(0.0, -0.320),
+                position=(0.0, -0.326),
                 origin=(0, 0),
                 scale=0.52,
                 color=color.rgb32(152, 166, 190),
@@ -1010,6 +1034,9 @@ class MercenaryInventoryUI:
             f"HP: {self.merc.hp}/{self.merc.max_hp}    "
             f"ATK: {self.merc.damage}    DEF: +{self.merc.defense}"
         )
+        merc_chars = getattr(self.merc, "characteristics", ())
+        trait_summary = "  ·  ".join(c.name for c in merc_chars)
+        self._traits_txt.text = f"Traits: {trait_summary}" if trait_summary else ""
 
         for idx in range(self._COLS * self._ROWS):
             if self._slot_icons[idx] is not None:
