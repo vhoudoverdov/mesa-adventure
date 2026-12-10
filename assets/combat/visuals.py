@@ -1175,6 +1175,8 @@ class CombatVisualManager:
         # Impact sparks on sword contact
         self._sword_in_camera: bool = False
         self._offhand_in_camera: bool = False
+        self._sword_in_hand: bool = False
+        self._offhand_in_hand: bool = False
         self._fp_swing_t: float | None = None
         self._was_swinging: bool = False
         self._sparks = [
@@ -1389,6 +1391,62 @@ class CombatVisualManager:
                 )
                 self._popups.append(_DamagePopup(text_entity=t, world_pos=Vec3(ev.x, ev.y + 0.45, ev.z)))
 
+    def _detach_hand_pivots_to_world(self) -> None:
+        if self._sword_in_hand:
+            self.sword_pivot.parent = self.world_root
+            self._sword_in_hand = False
+        if self._offhand_in_hand:
+            self.offhand_pivot.parent = self.world_root
+            self._offhand_in_hand = False
+
+    def _update_third_person_two_handed_stow(
+        self,
+        stow_t: float,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+    ) -> None:
+        """Sweep a two-handed weapon between front 2H grip (`stow_t=0`) and over-shoulder back stow (`stow_t=1`)."""
+        self._detach_hand_pivots_to_world()
+        if self._sword_in_camera:
+            self.sword_pivot.parent = self.world_root
+            self._sword_in_camera = False
+        if self._offhand_in_camera:
+            self.offhand_pivot.parent = self.world_root
+            self._offhand_in_camera = False
+        _set_enabled(self.offhand_pivot, False)
+        _set_enabled(self.offhand_slash_arc, False)
+        _set_enabled(self.slash_arc, False)
+
+        rad = math.radians(facing_deg)
+        right_x, right_z = math.cos(rad), -math.sin(rad)
+        fwd_x, fwd_z = math.sin(rad), math.cos(rad)
+        s = max(0.0, min(1.0, float(stow_t)))
+        fwd_off = 0.40 * (1.0 - s) + (-0.28) * s
+        right_off = 0.14 * s
+        lift = math.sin(s * math.pi) * 0.34
+        y_off = 0.84 * (1.0 - s) + 1.06 * s + lift
+        self.sword_pivot.position = Vec3(
+            px + right_x * right_off + fwd_x * fwd_off,
+            py + y_off,
+            pz + right_z * right_off + fwd_z * fwd_off,
+        )
+        self.sword_pivot.rotation = (-88.0 - 68.0 * s, facing_deg, 24.0 * s)
+
+    def _update_first_person_two_handed_stow(self, stow_t: float) -> None:
+        """Lower or raise the first-person 2H viewmodel smoothly during 2H `/wave` sheath & unsheath."""
+        self._detach_hand_pivots_to_world()
+        if not self._sword_in_camera:
+            self.sword_pivot.parent = camera
+            self._sword_in_camera = True
+        _set_enabled(self.offhand_pivot, False)
+        _set_enabled(self.offhand_slash_arc, False)
+        _set_enabled(self.slash_arc, False)
+        s = max(0.0, min(1.0, float(stow_t)))
+        self.sword_pivot.position = Vec3(0.32 + 0.14 * s, -0.62 - 0.72 * s, 0.94 - 0.22 * s)
+        self.sword_pivot.rotation = (-88.0 + 40.0 * s, -4.0 - 20.0 * s, 3.0 + 19.0 * s)
+
     def _update_third_person_sword(
         self,
         time_s: float,
@@ -1397,12 +1455,67 @@ class CombatVisualManager:
         py: float,
         pz: float,
         facing_deg: float,
+        player: object | None = None,
     ) -> None:
         rad = math.radians(facing_deg)
         right_x, right_z = math.cos(rad), -math.sin(rad)
         fwd_x, fwd_z = math.sin(rad), math.cos(rad)
         is_dual_wield = bool(getattr(combat.weapon, "dual_wield", False)) or self._is_dual_wield_visual
         is_two_handed = bool(getattr(combat.weapon, "two_handed", False)) and not is_dual_wield
+
+        # Waving while holding a 1H or dual-wield weapon: lock weapon directly to the waving right hand!
+        if (
+            not is_two_handed
+            and not combat.is_swinging
+            and player is not None
+            and getattr(player, "active_emote", None) == "wave"
+            and bool(getattr(player, "grounded", False))
+            and not bool(getattr(player, "wave_two_handed_sequence", False))
+            and hasattr(player, "arm_r_piv")
+        ):
+            from core.chat_commands import WAVE_DURATION, compute_wave_pose
+
+            env, _ = compute_wave_pose(float(getattr(player, "emote_timer", 0.0)), WAVE_DURATION)
+            if self.sword_pivot.parent is not player.arm_r_piv:
+                self.sword_pivot.parent = player.arm_r_piv
+            self._sword_in_hand = True
+            _set_enabled(self.slash_arc, False)
+            if is_dual_wield:
+                bob = math.sin(time_s * 3.2) * 0.025 * (1.0 - env)
+                self.sword_pivot.position = Vec3(
+                    0.015 * (1.0 - env),
+                    (-0.20 + bob) * (1.0 - env) + (-0.36) * env,
+                    0.24 * (1.0 - env) + 0.04 * env,
+                )
+                self.sword_pivot.rotation = (18.0 + 58.0 * env, 8.0 + 8.0 * env, 0.0)
+                _set_enabled(self.offhand_pivot, True)
+                _set_enabled(self.offhand_slash_arc, False)
+                if hasattr(player, "arm_l_piv"):
+                    if self.offhand_pivot.parent is not player.arm_l_piv:
+                        self.offhand_pivot.parent = player.arm_l_piv
+                    self._offhand_in_hand = True
+                    self.offhand_pivot.position = Vec3(
+                        -0.015,
+                        (-0.20 - bob) * (1.0 - env) + (-0.36) * env,
+                        0.24 * (1.0 - env) + 0.08 * env,
+                    )
+                    self.offhand_pivot.rotation = (18.0 + 26.0 * env, -8.0, 0.0)
+            else:
+                _set_enabled(self.offhand_pivot, False)
+                _set_enabled(self.offhand_slash_arc, False)
+                if self._offhand_in_hand:
+                    self.offhand_pivot.parent = self.world_root
+                    self._offhand_in_hand = False
+                bob = math.sin(time_s * 3.0) * 0.03 * (1.0 - env)
+                self.sword_pivot.position = Vec3(
+                    0.035 * (1.0 - env),
+                    (-0.24 + bob) * (1.0 - env) + (-0.36) * env,
+                    0.16 * (1.0 - env) + 0.04 * env,
+                )
+                self.sword_pivot.rotation = (34.0 + 42.0 * env, 10.0 + 6.0 * env, 0.0)
+            return
+
+        self._detach_hand_pivots_to_world()
         if is_dual_wield:
             _set_enabled(self.offhand_pivot, True)
             if combat.is_swinging:
@@ -1476,13 +1589,20 @@ class CombatVisualManager:
             self.sword_pivot.rotation = (34.0, facing_deg + 10.0, 0.0)
             _set_enabled(self.slash_arc, False)
 
-    def _update_first_person_sword(self, dt: float, time_s: float, combat: CombatController) -> None:
+    def _update_first_person_sword(
+        self,
+        dt: float,
+        time_s: float,
+        combat: CombatController,
+        player: object | None = None,
+    ) -> None:
         """Render the sword as a camera-attached viewmodel with a stretched, view-filling swing.
 
         The gameplay swing (`weapon.swing_duration`) is far too brief to read in first person, so the
         animation is slowed visually by `weapon.first_person_swing_scale` and swept across the screen.
         Hit detection is unaffected; it still uses the weapon's real swing timing.
         """
+        self._detach_hand_pivots_to_world()
         if not self._sword_in_camera:
             self.sword_pivot.parent = camera
             self._sword_in_camera = True
@@ -1510,10 +1630,30 @@ class CombatVisualManager:
                 # Blend in from the resting pose, then back out again so there's no pop
                 swing_w = max(0.0, min(1.0, p / 0.18, (1.0 - p) / 0.25))
 
+        wave_env = 0.0
+        wave_osc = 0.0
+        if (
+            self._fp_swing_t is None
+            and player is not None
+            and getattr(player, "active_emote", None) == "wave"
+            and bool(getattr(player, "grounded", False))
+            and not bool(getattr(player, "wave_two_handed_sequence", False))
+        ):
+            from core.chat_commands import WAVE_DURATION, compute_wave_pose
+
+            wave_env, wave_osc = compute_wave_pose(float(getattr(player, "emote_timer", 0.0)), WAVE_DURATION)
+
         bob = math.sin(time_s * 2.6) * 0.012
         if is_dual:
             _set_enabled(self.offhand_pivot, True)
-            idle_r = (0.44, -0.46 + bob, 0.78, -46.0, -14.0, 14.0)
+            idle_r = (
+                0.44 - 0.14 * (wave_osc / 24.0) * wave_env,
+                -0.46 + bob + 0.22 * wave_env,
+                0.78,
+                -46.0 - 22.0 * wave_env,
+                -14.0,
+                14.0 - wave_osc * 0.85 * wave_env,
+            )
             sw_r = (0.48 - 0.72 * q, -0.36 - 0.12 * q, 0.78 + 0.06 * math.sin(math.pi * q), -52.0 + 38.0 * q, 44.0 - 94.0 * q, 26.0 - 48.0 * q)
             pose_r = [i + (s - i) * swing_w for i, s in zip(idle_r, sw_r)]
             self.sword_pivot.position = Vec3(pose_r[0], pose_r[1], pose_r[2])
@@ -1535,7 +1675,14 @@ class CombatVisualManager:
         if bool(getattr(weapon, "two_handed", False)):
             idle = (0.32, -0.62 + bob, 0.94, -88.0, -4.0, 3.0)
         else:
-            idle = (0.50, -0.52 + bob, 0.88, -52.0, -12.0, 12.0)
+            idle = (
+                0.50 - 0.15 * (wave_osc / 24.0) * wave_env,
+                -0.52 + bob + 0.24 * wave_env,
+                0.88,
+                -52.0 - 24.0 * wave_env,
+                -12.0,
+                12.0 - wave_osc * 0.85 * wave_env,
+            )
         # Slash pose: wind up high on the right, chop diagonally down across to the left
         sw = (
             0.55 - 0.85 * q,
@@ -1565,6 +1712,7 @@ class CombatVisualManager:
         show_health_bars: bool = False,
         first_person: bool = False,
         player_is_stopped: bool = False,
+        player: object | None = None,
     ) -> None:
         # 1. Sync active zone monster visuals (avoid rebuilding set when monster list is unchanged!)
         if len(self._monster_visuals) > 0:
@@ -1745,10 +1893,29 @@ class CombatVisualManager:
         target_wpn_id = combat.weapon.id if (has_wpn and combat.weapon is not None) else None
         if target_wpn_id != self._equipped_weapon_id:
             self.set_equipped_weapon(target_wpn_id)
-        effective_show = bool(show_sword and has_wpn and self._equipped_weapon_id is not None)
+
+        wave_2h_stow_t: float | None = None
+        if (
+            has_wpn
+            and self._equipped_weapon_id is not None
+            and player is not None
+            and getattr(player, "active_emote", None) == "wave"
+            and bool(getattr(player, "grounded", False))
+            and bool(getattr(player, "wave_two_handed_sequence", False))
+        ):
+            from core.chat_commands import compute_two_handed_wave_state
+
+            w_phase, w_prog, _, _ = compute_two_handed_wave_state(float(getattr(player, "emote_timer", 0.0)))
+            if w_phase == "sheath":
+                wave_2h_stow_t = w_prog
+            elif w_phase == "unsheath":
+                wave_2h_stow_t = 1.0 - w_prog
+
+        effective_show = bool((show_sword or wave_2h_stow_t is not None) and has_wpn and self._equipped_weapon_id is not None)
         _set_enabled(self.sword_pivot, effective_show)
-        _set_enabled(self.offhand_pivot, effective_show and self._is_dual_wield_visual)
+        _set_enabled(self.offhand_pivot, effective_show and self._is_dual_wield_visual and wave_2h_stow_t is None)
         if not effective_show:
+            self._detach_hand_pivots_to_world()
             _set_enabled(self.slash_arc, False)
             _set_enabled(self.offhand_slash_arc, False)
         if player_is_stopped:
@@ -1761,8 +1928,15 @@ class CombatVisualManager:
             p_time_s = time_s
             p_dt = dt
         if effective_show:
-            if first_person:
-                self._update_first_person_sword(p_dt, p_time_s, combat)
+            if wave_2h_stow_t is not None:
+                self._fp_swing_t = None
+                self._was_swinging = False
+                if first_person:
+                    self._update_first_person_two_handed_stow(wave_2h_stow_t)
+                else:
+                    self._update_third_person_two_handed_stow(wave_2h_stow_t, px, py, pz, facing_deg)
+            elif first_person:
+                self._update_first_person_sword(p_dt, p_time_s, combat, player=player)
             else:
                 self._fp_swing_t = None
                 self._was_swinging = False
@@ -1772,7 +1946,7 @@ class CombatVisualManager:
                 if self._offhand_in_camera:
                     self.offhand_pivot.parent = self.world_root
                     self._offhand_in_camera = False
-                self._update_third_person_sword(p_time_s, combat, px, py, pz, facing_deg)
+                self._update_third_person_sword(p_time_s, combat, px, py, pz, facing_deg, player=player)
 
         # 3. Impact spark burst
         if self._spark_timer > 0.0:

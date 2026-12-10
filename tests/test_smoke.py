@@ -205,7 +205,16 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.merchant_shop_ui._execute_confirm_purchase()
             game.merchant_shop_ui.close()
 
-            # Animated /sit sheaths drawn weapon immediately; /bow and /wave animate cleanly
+            # Animated /sit sheaths drawn weapon immediately; /bow and /wave animate cleanly (#161, #168)
+            from assets.items import make_inventory_item
+            from assets.weapons import weapon_from_inventory_item
+            from core.chat_commands import WAVE_2H_SHEATH_DURATION, WAVE_2H_TOTAL_DURATION, WAVE_DURATION
+
+            game.combat.set_equipped_weapon(weapon_from_inventory_item(make_inventory_item("short_sword")))
+            game.combat_vis.set_equipped_weapon("short_sword")
+            game._sync_player_weapon_grip()
+
+            game.cam_rig.mode_idx = 0  # third_person
             game.combat.weapon_drawn = True
             game.player.grounded = True
             game.player.in_water = False
@@ -215,7 +224,74 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
             game._submit_chat_input("/bow")
             game.update()
+
+            # (#168) 1H drawn weapon stays in the waving right hand and moves overhead with the wave animation
+            game.combat.unsheath_weapon()
             game._submit_chat_input("/wave")
+            self.assertTrue(game.combat.weapon_drawn)
+            self.assertFalse(game.player.wave_two_handed_sequence)
+            game.player.emote_timer = WAVE_DURATION * 0.275
+            game.player._sync_transforms()
+            game.update()
+            self.assertTrue(game.combat_vis.sword_pivot.enabled)
+            self.assertIs(game.combat_vis.sword_pivot.parent, game.player.arm_r_piv)
+            pos_wave_a = game.combat_vis.sword_pivot.getPos(game.player.root)
+            self.assertGreater(float(pos_wave_a.y), 1.05)
+            game.player.emote_timer = WAVE_DURATION * 0.425
+            game.player._sync_transforms()
+            game.update()
+            pos_wave_b = game.combat_vis.sword_pivot.getPos(game.player.root)
+            self.assertGreater(abs(float(pos_wave_b.x) - float(pos_wave_a.x)), 0.15)
+            game.player.clear_emote()
+            game.update()
+            self.assertIs(game.combat_vis.sword_pivot.parent, game.combat_vis.world_root)
+
+            # (#168) 2H drawn weapon sheaths first, hides during empty-handed wave, then unsheaths back to 2H grip
+            game.combat.set_equipped_weapon(weapon_from_inventory_item(make_inventory_item("zweihander")))
+            game.combat_vis.set_equipped_weapon("zweihander")
+            game.combat.unsheath_weapon()
+            game._sync_player_weapon_grip()
+            game.update()
+            self.assertTrue(game.player.two_handed_grip)
+
+            game._submit_chat_input("/wave")
+            self.assertFalse(game.combat.weapon_drawn)
+            self.assertTrue(game.player.wave_two_handed_sequence)
+            # Sheath sweep visible at start
+            game.player.emote_timer = 0.12
+            game.player._sync_transforms()
+            game.update()
+            self.assertTrue(game.combat_vis.sword_pivot.enabled)
+            # Hidden during active empty-handed wave
+            game.player.emote_timer = WAVE_2H_SHEATH_DURATION + WAVE_DURATION * 0.45
+            game.player._sync_transforms()
+            game.update()
+            self.assertFalse(game.combat_vis.sword_pivot.enabled)
+            # Unsheath sweep visible near end
+            game.player.emote_timer = WAVE_2H_SHEATH_DURATION + WAVE_DURATION + 0.12
+            game.player._sync_transforms()
+            game.update()
+            self.assertTrue(game.combat_vis.sword_pivot.enabled)
+            # Completion restores weapon_drawn=True and two_handed_grip=True
+            game.player.emote_timer = WAVE_2H_TOTAL_DURATION - 0.01
+            game.player.update_physics(0.03, 0.0, 0.0, game.cam_rig.yaw_deg, False, False)
+            game.update()
+            self.assertIsNone(game.player.active_emote)
+            self.assertFalse(game.player.wave_two_handed_sequence)
+            self.assertTrue(game.combat.weapon_drawn)
+            self.assertTrue(game.player.two_handed_grip)
+            self.assertTrue(game.combat_vis.sword_pivot.enabled)
+
+            # Already-sheathed 2H weapon stays sheathed after /wave
+            game.combat.sheath_weapon()
+            game._submit_chat_input("/wave")
+            self.assertFalse(game.player.wave_two_handed_sequence)
+            game.player.clear_emote()
+            self.assertFalse(game.combat.weapon_drawn)
+
+            # Restore equipped weapon from profile
+            game._sync_equipped_gear()
+            game.combat.unsheath_weapon()
             game.update()
 
             # Pinecrest Inn & Crownwatch Temple interiors build & tick cleanly

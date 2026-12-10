@@ -12,6 +12,9 @@ SIT_TRANSITION_DURATION: float = 1.0
 SIT_STAND_DURATION: float = 0.35
 BOW_DURATION: float = 2.0
 WAVE_DURATION: float = 2.0
+WAVE_2H_SHEATH_DURATION: float = 0.35
+WAVE_2H_UNSHEATH_DURATION: float = 0.35
+WAVE_2H_TOTAL_DURATION: float = WAVE_2H_SHEATH_DURATION + WAVE_DURATION + WAVE_2H_UNSHEATH_DURATION
 EMOTE_RECIPROCATE_CHANCE: float = 0.70
 
 
@@ -53,6 +56,33 @@ def compute_wave_pose(timer: float, duration: float = WAVE_DURATION) -> tuple[fl
         env = 1.0 - _smoothstep((u - 0.80) / 0.20)
         osc = 0.0
     return env, osc
+
+
+def compute_two_handed_wave_state(
+    timer: float,
+    *,
+    sheath_duration: float = WAVE_2H_SHEATH_DURATION,
+    wave_duration: float = WAVE_DURATION,
+    unsheath_duration: float = WAVE_2H_UNSHEATH_DURATION,
+) -> tuple[str, float, float, float]:
+    """Return `(phase, phase_progress, wave_env, wave_osc)` for a 2H sheath -> wave -> unsheath sequence.
+
+    - `phase == "sheath"`: `phase_progress` eases `0.0` (front 2H grip) -> `1.0` (stowed on back).
+    - `phase == "wave"`: weapon is stowed; `(wave_env, wave_osc)` drives the empty-handed wave.
+    - `phase == "unsheath"`: `phase_progress` eases `0.0` (stowed on back) -> `1.0` (front 2H grip).
+    """
+    t = max(0.0, float(timer))
+    sh_dur = max(0.05, float(sheath_duration))
+    wv_dur = max(0.1, float(wave_duration))
+    un_dur = max(0.05, float(unsheath_duration))
+    if t < sh_dur:
+        return "sheath", _smoothstep(t / sh_dur), 0.0, 0.0
+    if t < sh_dur + wv_dur:
+        wt = t - sh_dur
+        env, osc = compute_wave_pose(wt, wv_dur)
+        return "wave", max(0.0, min(1.0, wt / wv_dur)), env, osc
+    ut = min(un_dur, t - (sh_dur + wv_dur))
+    return "unsheath", _smoothstep(ut / un_dur), 0.0, 0.0
 
 
 @dataclass(frozen=True)
