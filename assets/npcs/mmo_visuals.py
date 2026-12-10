@@ -206,12 +206,51 @@ class WandererVisual:
             unlit=True,
         )
 
-        # Compact 3D fishing gear (rod, line dots, red/white bobber, bite "!")
+        # Compact 3D fishing gear (connected straight/slightly-crooked rod, line dots, red/white bobber, bite "!")
         self.fish_root = Entity(parent=world_root, enabled=False)
-        self.rod_segs = [
-            Entity(parent=self.fish_root, model="cube", scale=(0.07, 0.07, 0.34), color=color.rgb32(150, 98, 56), shader=lit_with_shadows_shader)
-            for _ in range(4)
-        ]
+        self.rod_pivot = Entity(parent=self.fish_root)
+        m_grip = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.13),
+            scale=(0.068, 0.068, 0.26),
+            color=color.rgb32(94, 58, 36),
+            shader=lit_with_shadows_shader,
+        )
+        m_ferrule = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.27),
+            scale=(0.078, 0.078, 0.048),
+            color=color.rgb32(196, 162, 76),
+            shader=lit_with_shadows_shader,
+        )
+        m_shaft = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.72),
+            scale=(0.050, 0.050, 0.88),
+            color=color.rgb32(150, 98, 56),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_tip_piv = Entity(parent=self.rod_pivot, position=(0.0, 0.0, 1.14), rotation_x=6.5)
+        m_tip = Entity(
+            parent=self.rod_tip_piv,
+            model="cube",
+            position=(0.0, 0.0, 0.18),
+            scale=(0.036, 0.036, 0.40),
+            color=color.rgb32(170, 116, 66),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_eyelet = Entity(
+            parent=self.rod_tip_piv,
+            model="cube",
+            position=(0.0, -0.022, 0.37),
+            scale=(0.026, 0.026, 0.026),
+            color=color.rgb32(210, 176, 84),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_segs = [m_grip, m_ferrule, m_shaft, m_tip, self.rod_eyelet]
         self.line_dots = [
             Entity(parent=self.fish_root, model="cube", scale=0.045, color=color.rgb32(232, 240, 250), shader=unlit_shader, unlit=True)
             for _ in range(5)
@@ -339,11 +378,11 @@ class WandererVisual:
             ry0 = sp.y + 0.88
             rz0 = sp.z - 0.34 * s + 0.24 * c
             bend = 0.20 if sp.state == "fish_bite" else 0.0
-            tip = Vec3(rx0 + 1.10 * s, ry0 + 1.00 - bend, rz0 + 1.10 * c)
-            for k, seg in enumerate(self.rod_segs):
-                t = (k + 0.5) / len(self.rod_segs)
-                seg.position = Vec3(rx0 + (tip.x - rx0) * t, ry0 + (tip.y - ry0) * t, rz0 + (tip.z - rz0) * t)
-                seg.rotation_y = sp.cast_deg
+            aim_pt = Vec3(rx0 + 1.10 * s, ry0 + 1.00 - bend, rz0 + 1.10 * c)
+            self.rod_pivot.position = Vec3(rx0, ry0, rz0)
+            self.rod_pivot.look_at(aim_pt)
+            self.rod_tip_piv.rotation_x = 15.0 if sp.state == "fish_bite" else 6.5
+            tip = Vec3(self.rod_eyelet.world_position)
 
             show_bob = sp.state in ("fish_wait", "fish_bite")
             self.bobber.enabled = show_bob

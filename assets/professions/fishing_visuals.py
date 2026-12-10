@@ -152,11 +152,58 @@ class FishingVisuals:
     def __init__(self) -> None:
         self.root = Entity(enabled=False)
 
-        # Segmented blocky fishing rod
-        self.rod_segs = [
-            Entity(parent=self.root, model="cube", scale=(0.08, 0.08, 0.30), color=color.rgb32(154, 102, 58), shader=lit_with_shadows_shader)
-            for _ in range(5)
-        ]
+        # Connected staff-like wooden fishing rod (handle grip, brass ferrule/reel, straight shaft & slightly crooked tapered tip)
+        self.rod_pivot = Entity(parent=self.root)
+        rod_grip = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.14),
+            scale=(0.072, 0.072, 0.28),
+            color=color.rgb32(94, 58, 36),
+            shader=lit_with_shadows_shader,
+        )
+        rod_ferrule = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.29),
+            scale=(0.084, 0.084, 0.052),
+            color=color.rgb32(198, 164, 78),
+            shader=lit_with_shadows_shader,
+        )
+        rod_reel = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, -0.058, 0.27),
+            scale=(0.052, 0.072, 0.072),
+            color=color.rgb32(168, 138, 68),
+            shader=lit_with_shadows_shader,
+        )
+        rod_shaft = Entity(
+            parent=self.rod_pivot,
+            model="cube",
+            position=(0.0, 0.0, 0.77),
+            scale=(0.054, 0.054, 0.94),
+            color=color.rgb32(156, 104, 58),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_tip_piv = Entity(parent=self.rod_pivot, position=(0.0, 0.0, 1.22), rotation_x=6.5)
+        rod_tip = Entity(
+            parent=self.rod_tip_piv,
+            model="cube",
+            position=(0.0, 0.0, 0.20),
+            scale=(0.038, 0.038, 0.44),
+            color=color.rgb32(174, 120, 68),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_eyelet = Entity(
+            parent=self.rod_tip_piv,
+            model="cube",
+            position=(0.0, -0.026, 0.41),
+            scale=(0.028, 0.028, 0.028),
+            color=color.rgb32(212, 178, 86),
+            shader=lit_with_shadows_shader,
+        )
+        self.rod_segs = [rod_grip, rod_ferrule, rod_reel, rod_shaft, rod_tip, self.rod_eyelet]
         # Arching fishing line segments
         self.line_dots = [
             Entity(parent=self.root, model="cube", scale=0.05, color=color.rgb32(236, 244, 252), shader=unlit_shader, unlit=True)
@@ -214,21 +261,16 @@ class FishingVisuals:
         yaw_rad = math.radians(session.cast_deg)
         s, c = math.sin(yaw_rad), math.cos(yaw_rad)
 
-        # Rod handle at explorer's right hand -> tip extending forward & upward
+        # Rod handle at explorer's right hand -> continuous staff-like shaft aimed forward & upward
         rx0 = px + 0.34 * c + 0.25 * s
         ry0 = py + 0.88
         rz0 = pz - 0.34 * s + 0.25 * c
-        bend = 0.24 if session.state == FishingSession.BITE else 0.0
-        tip = Vec3(rx0 + 1.18 * s, ry0 + 1.06 - bend, rz0 + 1.18 * c)
-
-        for k, seg in enumerate(self.rod_segs):
-            t = (k + 0.5) / len(self.rod_segs)
-            seg.position = Vec3(
-                rx0 + (tip.x - rx0) * t,
-                ry0 + (tip.y - ry0) * t + 0.08 * t * (1.0 - t),
-                rz0 + (tip.z - rz0) * t,
-            )
-            seg.rotation_y = session.cast_deg
+        bend = 0.22 if session.state == FishingSession.BITE else 0.0
+        aim_pt = Vec3(rx0 + 1.18 * s, ry0 + 1.06 - bend, rz0 + 1.18 * c)
+        self.rod_pivot.position = Vec3(rx0, ry0, rz0)
+        self.rod_pivot.look_at(aim_pt)
+        self.rod_tip_piv.rotation_x = 16.0 if session.state == FishingSession.BITE else 6.5
+        tip = Vec3(self.rod_eyelet.world_position)
 
         show_bobber = session.state in (FishingSession.WAITING, FishingSession.BITE)
         self.bobber_piv.enabled = show_bobber

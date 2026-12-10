@@ -2745,6 +2745,9 @@ class MesaUrsinaApp:
         if self.merchant_dialog_ui.is_open:
             self.merchant_dialog_ui.handle_input(key)
             return
+        if self.merchant_shop_ui.is_open and self.merchant_shop_ui.confirm_slot is not None:
+            self.merchant_shop_ui.handle_input(key)
+            return
         if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click"):
             if self.inventory_ui.handle_input(key):
                 return

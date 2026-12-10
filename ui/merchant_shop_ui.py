@@ -5,7 +5,7 @@ import math
 from typing import Callable
 
 from core.currency import Currency, format_copper
-from core.inventory import Inventory, InventoryItem
+from core.inventory import MAX_STACK_SIZE, Inventory, InventoryItem, SplitStackInput
 
 MERCHANT_PAGE_SIZE: int = 25
 
@@ -135,32 +135,93 @@ def paginate_merchant_stock(
     return stock[start : start + sz], clamped, total_pages
 
 
+def is_bulk_purchasable_item(item: InventoryItem | None) -> bool:
+    """True for stackable/consumable vendor wares (potions, arrows, etc.) that use the quantity-split purchase UI."""
+    if item is None:
+        return False
+    return bool(item.stackable or (item.category or "").strip().lower() == "consumable")
+
+
+def inventory_capacity_for_item(inventory: Inventory, item: InventoryItem) -> int:
+    """Return how many instances of `item` can fit into `inventory.active_bag` without overflow."""
+    slots = inventory.active_bag.slots
+    empty_slots = sum(1 for s in slots if s is None)
+    if is_bulk_purchasable_item(item) and item.stackable:
+        partial_room = sum(
+            MAX_STACK_SIZE - s.quantity
+            for s in slots
+            if s is not None and s.stackable and s.item_id == item.item_id and s.quantity < MAX_STACK_SIZE
+        )
+        return partial_room + empty_slots * MAX_STACK_SIZE
+    return empty_slots
+
+
+def max_purchasable_quantity(
+    item: InventoryItem,
+    inventory: Inventory,
+    currency: Currency,
+) -> int:
+    """Return the max single-transaction quantity `(0..MAX_STACK_SIZE)` the player can afford and fit."""
+    cap = inventory_capacity_for_item(inventory, item)
+    unit_cost = max(0, int(item.value_copper))
+    if not is_bulk_purchasable_item(item):
+        can_pay = True if unit_cost <= 0 else currency.can_afford(unit_cost)
+        return 1 if (cap >= 1 and can_pay) else 0
+    affordable = cap if unit_cost <= 0 else (currency.total_copper // unit_cost)
+    return max(0, min(MAX_STACK_SIZE, cap, affordable))
+
+
 def purchase_merchant_item(
     item: InventoryItem,
     inventory: Inventory,
     currency: Currency,
     merchant_purse: Currency | None = None,
+    quantity: int = 1,
 ) -> tuple[bool, str]:
-    """Attempt to purchase `item` from a merchant into `inventory`, deducting from `currency`.
+    """Attempt to purchase `quantity` copies of `item` from a merchant into `inventory`, deducting from `currency`.
 
     If `merchant_purse` is provided, the merchant's purse receives the payment.
     Engine-agnostic and unit-testable. Returns `(ok, message)`.
     """
-    cost = max(0, int(item.value_copper))
-    if not currency.can_afford(cost):
-        return False, f"Not enough coin! {item.name} costs {format_copper(cost)} (you have {currency.format_short()})."
+    qty = int(quantity)
+    if qty <= 0:
+        return False, "Purchase cancelled."
 
-    # Create a fresh copy so the merchant's display stock remains intact for browsing/future purchases
-    bought = InventoryItem.from_dict(item.to_dict())
-    bought.equipped = False
-    slot_idx = inventory.add_item(bought)
-    if slot_idx is None:
+    unit_cost = max(0, int(item.value_copper))
+    total_cost = unit_cost * qty
+    if not currency.can_afford(total_cost):
+        qty_lbl = f"{qty}x {item.name}" if qty > 1 else item.name
+        return (
+            False,
+            f"Not enough coin! {qty_lbl} costs {format_copper(total_cost)} (you have {currency.format_short()}).",
+        )
+
+    cap = inventory_capacity_for_item(inventory, item)
+    if cap <= 0:
         return False, "Your backpack is full! Free up an inventory slot first."
+    if qty > cap:
+        return False, f"Your backpack only has room for {cap}x {item.name}!"
 
-    currency.spend(cost)
+    if item.stackable:
+        bought = InventoryItem.from_dict(item.to_dict())
+        bought.equipped = False
+        bought.quantity = qty
+        slot_idx = inventory.add_item(bought)
+        if slot_idx is None:
+            return False, "Your backpack is full! Free up an inventory slot first."
+    else:
+        for _ in range(qty):
+            bought = InventoryItem.from_dict(item.to_dict())
+            bought.equipped = False
+            if inventory.add_item(bought) is None:
+                return False, "Your backpack is full! Free up an inventory slot first."
+
+    currency.spend(total_cost)
     if merchant_purse is not None:
-        merchant_purse.add(cost)
-    return True, f"Purchased {item.name} for {format_copper(cost)}!"
+        merchant_purse.add(total_cost)
+    if qty > 1:
+        return True, f"Purchased {qty}x {item.name} for {format_copper(total_cost)}!"
+    return True, f"Purchased {item.name} for {format_copper(total_cost)}!"
 
 
 def sell_item_to_merchant(
@@ -803,41 +864,119 @@ class MerchantShopUI:
         )
         self._last_cmp_key: str = ""
 
-        # Purchase Confirmation Modal overlay (appears when clicking a weapon in the merchant's grid)
+        # Purchase Confirmation / Bulk Stack-Split Quantity Modal overlay
+        self._confirm_is_bulk: bool = False
+        self._confirm_max_qty: int = 1
+        self._qty_selector: SplitStackInput = SplitStackInput(1, initial=1)
+        self._confirm_error_msg: str = ""
+        self._confirm_caret_timer: float = 0.0
+        self._confirm_icon_ent = None
+
         self._confirm_root = Entity(parent=camera.ui, enabled=False)
         _ui_layer(
             Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.0), scale=(2.4, 1.4), color=color.rgba32(6, 8, 14, 145)),
             110,
         )
-        _ui_layer(
-            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.54, 0.34), color=color.rgba32(216, 174, 86, 246)),
+        self._confirm_outer = _ui_layer(
+            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.56, 0.42), color=color.rgba32(216, 174, 86, 246)),
             112,
         )
-        _ui_layer(
-            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.52, 0.32), color=color.rgba32(18, 22, 32, 250)),
+        self._confirm_inner = _ui_layer(
+            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.54, 0.40), color=color.rgba32(18, 22, 32, 250)),
             113,
         )
         self._confirm_header = _ui_layer(
-            Text(parent=self._confirm_root, text="CONFIRM PURCHASE", origin=(0, 0), position=(0.0, 0.140), scale=0.76, color=color.rgb32(252, 220, 128), use_tags=False),
+            Text(parent=self._confirm_root, text="CONFIRM PURCHASE", origin=(0, 0), position=(0.0, 0.186), scale=0.78, color=color.rgb32(252, 220, 128), use_tags=False),
             116,
         )
         self._confirm_item_text = _ui_layer(
-            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.082), scale=0.78, color=color.rgb32(232, 238, 248), use_tags=False),
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.132), scale=0.76, color=color.rgb32(232, 238, 248), use_tags=False),
             116,
         )
         self._confirm_stats_text = _ui_layer(
-            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.032), scale=0.56, color=color.rgb32(186, 210, 228), use_tags=False),
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.090), scale=0.54, color=color.rgb32(186, 210, 228), use_tags=False),
             116,
         )
+
+        # Stack-split style quantity selector sub-root (enabled for stackable/consumable vendor items)
+        self._qty_root = Entity(parent=self._confirm_root, enabled=False)
+        qty_y = 0.024
+        self._qty_field_pos: tuple[float, float] = (0.0, qty_y)
+        self._qty_field_size: tuple[float, float] = (0.142, 0.058)
+        self._qty_down_pos: tuple[float, float] = (-0.106, qty_y)
+        self._qty_up_pos: tuple[float, float] = (0.106, qty_y)
+        self._qty_step_size: tuple[float, float] = (0.054, 0.054)
+
+        self._qty_prompt_text = _ui_layer(
+            Text(
+                parent=self._qty_root,
+                text="Select amount (0 - 1):",
+                origin=(0, 0),
+                position=(0.0, 0.062),
+                scale=0.52,
+                color=color.rgb32(186, 198, 218),
+                use_tags=False,
+            ),
+            116,
+        )
+        self._qty_num_border = _ui_layer(
+            Entity(parent=self._qty_root, model="quad", position=self._qty_field_pos, scale=self._qty_field_size, color=color.rgba32(216, 174, 86, 235)),
+            114,
+        )
+        self._qty_num_bg = _ui_layer(
+            Entity(parent=self._qty_root, model="quad", position=self._qty_field_pos, scale=(0.132, 0.048), color=color.rgba32(12, 14, 22, 246)),
+            115,
+        )
+        self._qty_value_txt = _ui_layer(
+            Text(parent=self._qty_root, text="1", origin=(0, 0), position=self._qty_field_pos, scale=1.02, color=color.rgb32(255, 236, 158), use_tags=False),
+            117,
+        )
+        _ui_layer(
+            Entity(parent=self._qty_root, model="quad", position=self._qty_down_pos, scale=self._qty_step_size, color=color.rgba32(96, 108, 134, 232)),
+            114,
+        )
+        self._qty_down_btn = _ui_layer(
+            Entity(parent=self._qty_root, model="quad", position=self._qty_down_pos, scale=(0.048, 0.048), color=color.rgba32(34, 40, 56, 246)),
+            115,
+        )
+        _ui_layer(
+            Text(parent=self._qty_root, text="-", origin=(0, 0), position=(self._qty_down_pos[0], qty_y + 0.002), scale=1.08, color=color.rgb32(236, 240, 248), use_tags=False),
+            117,
+        )
+        _ui_layer(
+            Entity(parent=self._qty_root, model="quad", position=self._qty_up_pos, scale=self._qty_step_size, color=color.rgba32(96, 108, 134, 232)),
+            114,
+        )
+        self._qty_up_btn = _ui_layer(
+            Entity(parent=self._qty_root, model="quad", position=self._qty_up_pos, scale=(0.048, 0.048), color=color.rgba32(34, 40, 56, 246)),
+            115,
+        )
+        _ui_layer(
+            Text(parent=self._qty_root, text="+", origin=(0, 0), position=(self._qty_up_pos[0], qty_y + 0.002), scale=1.00, color=color.rgb32(236, 240, 248), use_tags=False),
+            117,
+        )
+        self._qty_hint_txt = _ui_layer(
+            Text(
+                parent=self._qty_root,
+                text="Click number to type  |  Up/Down arrows  |  Buy / Cancel",
+                origin=(0, 0),
+                position=(0.0, -0.156),
+                scale=0.45,
+                color=color.rgb32(152, 166, 190),
+                use_tags=False,
+            ),
+            116,
+        )
+
         self._confirm_price_text = _ui_layer(
-            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, -0.022), scale=0.64, color=color.rgb32(252, 210, 94), use_tags=False),
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, -0.040), scale=0.62, color=color.rgb32(252, 210, 94), use_tags=False),
             116,
         )
 
         # Buy & Cancel buttons inside confirmation popup
-        self._buy_btn_pos: tuple[float, float] = (-0.115, -0.092)
-        self._cancel_btn_pos: tuple[float, float] = (0.115, -0.092)
-        self._confirm_btn_size: tuple[float, float] = (0.19, 0.056)
+        self._buy_btn_pos: tuple[float, float] = (-0.115, -0.106)
+        self._cancel_btn_pos: tuple[float, float] = (0.115, -0.106)
+        self._confirm_btn_size: tuple[float, float] = (0.19, 0.054)
         self._buy_btn_bg = _ui_layer(
             Entity(parent=self._confirm_root, model="quad", position=self._buy_btn_pos, scale=self._confirm_btn_size, color=color.rgba32(42, 122, 68, 248)),
             115,
@@ -1011,6 +1150,58 @@ class MerchantShopUI:
         self._currency_texts["silver"].text = f"{self.merchant_purse.silver}s"
         self._currency_texts["copper"].text = f"{self.merchant_purse.copper}c"
 
+    def _refresh_confirm_ui(self) -> None:
+        from ursina import color
+
+        item = self._item_at(self.confirm_slot)
+        if item is None:
+            return
+        unit_cost = max(0, int(item.value_copper))
+        if self._confirm_is_bulk:
+            caret = "|" if (self._qty_selector.focused and int(self._confirm_caret_timer * 2.0) % 2 == 0) else ""
+            self._qty_value_txt.text = f"{self._qty_selector.display_text}{caret}"
+            try:
+                preview_qty = max(0, int(self._qty_selector.text.strip()))
+            except ValueError:
+                preview_qty = self._qty_selector.value
+            total_cost = unit_cost * preview_qty
+            can_buy = (
+                preview_qty > 0
+                and preview_qty <= max(0, self._confirm_max_qty)
+                and self.currency.can_afford(total_cost)
+            )
+            self._confirm_price_text.text = (
+                f"Cost: {preview_qty}x = {format_copper(total_cost)}   (Your Purse: {self.currency.format_short()})"
+            )
+            if self._confirm_error_msg:
+                self._qty_num_border.color = color.rgba32(246, 118, 108, 250)
+                self._qty_num_bg.color = color.rgba32(34, 14, 18, 248)
+                self._qty_hint_txt.text = self._confirm_error_msg
+                self._qty_hint_txt.color = color.rgb32(246, 146, 132)
+            elif self._qty_selector.focused:
+                self._qty_num_border.color = color.rgba32(142, 212, 248, 255)
+                self._qty_num_bg.color = color.rgba32(18, 24, 38, 250)
+                self._qty_hint_txt.text = f"Typing amount (0-{self._qty_selector.max_amount})  |  Click Buy or Enter"
+                self._qty_hint_txt.color = color.rgb32(168, 218, 248)
+            else:
+                self._qty_num_border.color = color.rgba32(216, 174, 86, 235)
+                self._qty_num_bg.color = color.rgba32(12, 14, 22, 246)
+                self._qty_hint_txt.text = "Click number to type  |  Up/Down arrows or -/+  |  Buy / Cancel"
+                self._qty_hint_txt.color = color.rgb32(152, 166, 190)
+            self._confirm_price_text.color = (
+                color.rgb32(252, 214, 96) if (can_buy or preview_qty == 0) else color.rgb32(246, 122, 116)
+            )
+            self._buy_btn_txt.text = "Cancel (0)" if preview_qty == 0 else f"[Y] Buy ({preview_qty})"
+            self._buy_btn_bg.color = color.rgba32(42, 128, 72, 248) if can_buy else color.rgba32(62, 58, 66, 220)
+            self._buy_btn_txt.color = color.rgb32(246, 255, 246) if can_buy else color.rgb32(168, 166, 174)
+        else:
+            can_buy = self.currency.can_afford(unit_cost) and inventory_capacity_for_item(self.player_inventory, item) >= 1
+            self._confirm_price_text.text = f"Cost: {format_copper(unit_cost)}   (Your Purse: {self.currency.format_short()})"
+            self._confirm_price_text.color = color.rgb32(252, 214, 96) if can_buy else color.rgb32(246, 122, 116)
+            self._buy_btn_txt.text = "[Y] Buy"
+            self._buy_btn_bg.color = color.rgba32(42, 128, 72, 248) if can_buy else color.rgba32(62, 58, 66, 220)
+            self._buy_btn_txt.color = color.rgb32(246, 255, 246) if can_buy else color.rgb32(168, 166, 174)
+
     def _open_confirm(self, idx: int) -> None:
         from ursina import color
         from assets.items import parse_item_rarity
@@ -1021,35 +1212,106 @@ class MerchantShopUI:
         self.selected_slot = idx
         self.confirm_slot = idx
         self._tip_root.enabled = False
+        self._confirm_error_msg = ""
+        self._confirm_caret_timer = 0.0
+        self._confirm_is_bulk = is_bulk_purchasable_item(item)
+
         rar = parse_item_rarity(getattr(item, "rarity", "common"))
-        self._confirm_item_text.text = f"Buy {item.name}?"
         self._confirm_item_text.color = color.rgb32(*rar.color_rgb)
         stat_parts = [f"{k}: {v}" for k, v in list(item.stats.items())[:2]]
         self._confirm_stats_text.text = "  ·  ".join(stat_parts)
-        cost = int(item.value_copper)
-        can_buy = self.currency.can_afford(cost)
-        self._confirm_price_text.text = f"Cost: {format_copper(cost)}   (Your Purse: {self.currency.format_short()})"
-        self._confirm_price_text.color = color.rgb32(252, 214, 96) if can_buy else color.rgb32(246, 122, 116)
-        self._buy_btn_bg.color = color.rgba32(42, 128, 72, 248) if can_buy else color.rgba32(62, 58, 66, 220)
-        self._buy_btn_txt.color = color.rgb32(246, 255, 246) if can_buy else color.rgb32(168, 166, 174)
+
+        if self._confirm_is_bulk:
+            self._confirm_max_qty = max_purchasable_quantity(item, self.player_inventory, self.currency)
+            sel_max = self._confirm_max_qty if self._confirm_max_qty > 0 else 1
+            self._qty_selector = SplitStackInput(max_amount=sel_max, initial=1)
+            self._confirm_header.text = "BUY MULTIPLE"
+            self._confirm_item_text.text = f"{item.name}  ({format_copper(int(item.value_copper))} each)"
+            self._qty_prompt_text.text = f"Select amount (0 - {sel_max}):"
+            self._qty_root.enabled = True
+            self._confirm_price_text.y = -0.046
+        else:
+            self._confirm_max_qty = 1
+            self._qty_selector = SplitStackInput(max_amount=1, initial=1)
+            self._confirm_header.text = "CONFIRM PURCHASE"
+            self._confirm_item_text.text = f"Buy {item.name}?"
+            self._qty_root.enabled = False
+            self._confirm_price_text.y = 0.012
+
+        self._refresh_confirm_ui()
         self._confirm_root.enabled = True
         self._refresh_highlights()
 
     def _close_confirm(self) -> None:
         self.confirm_slot = None
+        self._confirm_error_msg = ""
+        self._qty_selector.blur()
         self._confirm_root.enabled = False
         self._refresh_highlights()
 
+    def _step_confirm_qty(self, delta: int) -> None:
+        if not self._confirm_is_bulk or self.confirm_slot is None:
+            return
+        self._qty_selector.blur()
+        if delta > 0:
+            self._qty_selector.step_up()
+        elif delta < 0:
+            self._qty_selector.step_down()
+        self._confirm_error_msg = ""
+        self._refresh_confirm_ui()
+
+    def click_confirm_at(self, mx: float, my: float) -> bool:
+        """Process a left-click at UI coords `(mx, my)` inside the active confirmation / quantity modal."""
+        if self.confirm_slot is None:
+            return False
+        if self._confirm_is_bulk:
+            if self._point_in_box(mx, my, self._qty_field_pos, self._qty_field_size):
+                self._qty_selector.focus()
+                self._confirm_caret_timer = 0.0
+                self._confirm_error_msg = ""
+                self._refresh_confirm_ui()
+                return True
+            if self._point_in_box(mx, my, self._qty_down_pos, self._qty_step_size):
+                self._step_confirm_qty(-1)
+                return True
+            if self._point_in_box(mx, my, self._qty_up_pos, self._qty_step_size):
+                self._step_confirm_qty(1)
+                return True
+        if self._point_in_box(mx, my, self._buy_btn_pos, self._confirm_btn_size):
+            self._execute_confirm_purchase()
+            return True
+        if self._point_in_box(mx, my, self._cancel_btn_pos, self._confirm_btn_size):
+            self._close_confirm()
+            return True
+        if self._confirm_is_bulk and self._qty_selector.focused:
+            self._qty_selector.blur()
+            self._refresh_confirm_ui()
+        return False
+
     def _execute_confirm_purchase(self) -> None:
         item = self._item_at(self.confirm_slot)
-        self._close_confirm()
         if item is None:
+            self._close_confirm()
             return
+        qty = 1
+        if self._confirm_is_bulk:
+            ok_q, parsed_q, err_q = self._qty_selector.try_confirm()
+            if not ok_q or parsed_q is None:
+                self._confirm_error_msg = err_q
+                self._refresh_confirm_ui()
+                return
+            if parsed_q == 0:
+                self._close_confirm()
+                return
+            qty = parsed_q
+
+        self._close_confirm()
         ok, msg = purchase_merchant_item(
             item,
             self.player_inventory,
             self.currency,
             merchant_purse=self.merchant_purse,
+            quantity=qty,
         )
         self.refresh()
         if ok:
@@ -1218,6 +1480,27 @@ class MerchantShopUI:
         if not self.is_open:
             return False
         if self.confirm_slot is not None:
+            if self._confirm_is_bulk:
+                res = self._qty_selector.handle_key(key)
+                if res == "confirm":
+                    self._execute_confirm_purchase()
+                    return True
+                if res == "cancel":
+                    self._close_confirm()
+                    return True
+                if res == "changed":
+                    self._confirm_error_msg = ""
+                    self._confirm_caret_timer = 0.0
+                    self._refresh_confirm_ui()
+                    return True
+                if not self._qty_selector.focused:
+                    if key == "y":
+                        self._execute_confirm_purchase()
+                        return True
+                    if key == "n":
+                        self._close_confirm()
+                        return True
+                return True
             if key in ("y", "enter"):
                 self._execute_confirm_purchase()
                 return True
@@ -1249,13 +1532,22 @@ class MerchantShopUI:
 
         mx, my = float(mouse.x), float(mouse.y)
 
-        # If confirmation popup is active, handle clicks on Buy / Cancel only
+        # If confirmation popup is active, handle hover/caret & clicks on quantity stepper / Buy / Cancel
         if self.confirm_slot is not None:
+            if self._confirm_is_bulk:
+                from ursina import color
+
+                hov_down = self._point_in_box(mx, my, self._qty_down_pos, self._qty_step_size)
+                hov_up = self._point_in_box(mx, my, self._qty_up_pos, self._qty_step_size)
+                self._qty_down_btn.color = color.rgba32(*(56, 68, 94, 252) if hov_down else (34, 40, 56, 246))
+                self._qty_up_btn.color = color.rgba32(*(56, 68, 94, 252) if hov_up else (34, 40, 56, 246))
+                if self._qty_selector.focused:
+                    prev_phase = int(self._confirm_caret_timer * 2.0) % 2
+                    self._confirm_caret_timer += max(0.0, dt)
+                    if int(self._confirm_caret_timer * 2.0) % 2 != prev_phase:
+                        self._refresh_confirm_ui()
             if just_pressed:
-                if self._point_in_box(mx, my, self._buy_btn_pos, self._confirm_btn_size):
-                    self._execute_confirm_purchase()
-                elif self._point_in_box(mx, my, self._cancel_btn_pos, self._confirm_btn_size):
-                    self._close_confirm()
+                self.click_confirm_at(mx, my)
             return
 
         # Close button & pagination buttons click

@@ -369,6 +369,21 @@ class TestProfessions(MesaWorldTestCase):
         self.assertEqual(sp.state, "gather_walk")
         self.assertIn(sp.gather_kind, ("mine", "herb"))
 
+        # 6. (#149) Active 3D fishing rod is built as a connected staff-like rod under rod_pivot + slightly crooked rod_tip_piv
+        from unittest.mock import patch
+        import assets.professions.fishing_visuals as fv
+        from wiki.export import _ShimColor, _ShimEntity
+
+        with patch.multiple(fv, Entity=_ShimEntity, color=_ShimColor):
+            fvis = fv.FishingVisuals()
+            self.assertIsNotNone(fvis.rod_pivot)
+            self.assertIsNotNone(fvis.rod_tip_piv)
+            self.assertIs(fvis.rod_tip_piv.parent, fvis.rod_pivot)
+            self.assertIs(fvis.rod_eyelet.parent, fvis.rod_tip_piv)
+            # Every segment of the rod is parented to rod_pivot or rod_tip_piv (never floating as unrotated root siblings)
+            for seg in fvis.rod_segs:
+                self.assertIn(seg.parent, (fvis.rod_pivot, fvis.rod_tip_piv))
+
 
 if __name__ == "__main__":
     unittest.main()
