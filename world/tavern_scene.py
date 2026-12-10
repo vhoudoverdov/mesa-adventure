@@ -829,10 +829,34 @@ class TavernScene:
         # Warm glowing lantern above exit door
         self._box(unlit_b, (0.0, 3.25, -hz + 0.35), (0.52, 0.32, 0.22), win_glow, emissive=True)
 
-        # Ground-floor warm interior windows on South & West walls
+        # Ground-floor warm leaded-pane tavern windows on South & West walls (amber glow + dark mullions + sills)
+        win_amber = (232, 154, 62)
+        win_core = (255, 224, 126)
+        lead_bar = (42, 34, 28)
         for wx in (-6.5, 6.5):
-            self._box(lit_b, (wx, 2.25, -hz + 0.06), (2.2, 1.35, 0.14), timber_dark)
-            self._box(unlit_b, (wx, 2.25, -hz + 0.12), (1.85, 1.05, 0.08), win_glow, emissive=True)
+            # Molded oak surround, deep tavern sill & header lintel
+            self._box(lit_b, (wx, 2.25, -hz + 0.05), (2.34, 1.48, 0.10), timber_dark)
+            self._box(lit_b, (wx, 1.48, -hz + 0.18), (2.52, 0.12, 0.26), timber_mid)
+            self._box(lit_b, (wx, 3.02, -hz + 0.15), (2.46, 0.12, 0.20), timber_mid)
+            # Layered warm amber glass + bright inner hearth-lit panes
+            self._box(unlit_b, (wx, 2.25, -hz + 0.115), (2.02, 1.18, 0.03), win_amber, emissive=True)
+            for px_o in (-0.64, 0.0, 0.64):
+                for py_o in (-0.26, 0.26):
+                    self._box(unlit_b, (wx + px_o, 2.25 + py_o, -hz + 0.136), (0.48, 0.38, 0.02), win_core, emissive=True)
+            # Staggered leaded mullions (3x2 pub casement grid, zero Z-fighting)
+            for mx_o in (-0.32, 0.32):
+                self._box(lit_b, (wx + mx_o, 2.25, -hz + 0.152), (0.07, 1.20, 0.03), lead_bar)
+            self._box(lit_b, (wx, 2.25, -hz + 0.162), (2.04, 0.07, 0.03), lead_bar)
+        for wz_w in (-3.2, 3.2):
+            self._box(lit_b, (-hx + 0.05, 2.25, wz_w), (0.10, 1.44, 2.14), timber_dark)
+            self._box(lit_b, (-hx + 0.18, 1.50, wz_w), (0.26, 0.12, 2.32), timber_mid)
+            self._box(lit_b, (-hx + 0.15, 2.98, wz_w), (0.20, 0.12, 2.26), timber_mid)
+            self._box(unlit_b, (-hx + 0.115, 2.25, wz_w), (0.03, 1.14, 1.84), win_amber, emissive=True)
+            for pz_o in (-0.44, 0.44):
+                for py_o in (-0.25, 0.25):
+                    self._box(unlit_b, (-hx + 0.136, 2.25 + py_o, wz_w + pz_o), (0.02, 0.36, 0.68), win_core, emissive=True)
+            self._box(lit_b, (-hx + 0.152, 2.25, wz_w), (0.03, 1.16, 0.07), lead_bar)
+            self._box(lit_b, (-hx + 0.162, 2.25, wz_w), (0.03, 0.07, 1.86), lead_bar)
 
         # Exposed timber vertical pilasters along walls
         for px in (-11.8, -6.0, 0.0, 6.0, 11.8):

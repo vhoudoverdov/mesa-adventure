@@ -587,16 +587,35 @@ class WorldScene:
         if by < float(sample_water_level(cx, cz)) + 0.14:
             return
         c_main, c_arm = _CACTUS_PALETTES[palette_idx % len(_CACTUS_PALETTES)]
+        c_ridge = (min(255, c_main[0] + 22), min(255, c_main[1] + 24), min(255, c_main[2] + 16))
+        c_base = (max(0, c_arm[0] - 18), max(0, c_arm[1] - 18), max(0, c_arm[2] - 12))
+        thorn_c = (232, 224, 186)
         piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, by, cz), rotation_y=rot_deg)
-        self._box((0, 0.85 * sc, 0), (0.30 * sc, 1.70 * sc, 0.30 * sc), c_main, parent=piv)
-        self._box((0.32 * sc, 0.92 * sc, 0), (0.38 * sc, 0.22 * sc, 0.24 * sc), c_arm, parent=piv)
-        self._box((0.45 * sc, 1.20 * sc, 0), (0.24 * sc, 0.58 * sc, 0.24 * sc), c_main, parent=piv)
+        # Woody root collar + ribbed octagonal saguaro trunk + rounded crown dome
+        self._box((0, 0.10 * sc, 0), (0.35 * sc, 0.22 * sc, 0.35 * sc), c_base, parent=piv)
+        self._box((0, 0.88 * sc, 0), (0.30 * sc, 1.66 * sc, 0.30 * sc), c_main, parent=piv)
+        self._box((0, 0.88 * sc, 0), (0.28 * sc, 1.62 * sc, 0.28 * sc), c_arm, rot_y=45.0, parent=piv)
+        self._box((0, 0.90 * sc, 0), (0.33 * sc, 1.54 * sc, 0.08 * sc), c_ridge, parent=piv)
+        self._box((0, 0.90 * sc, 0), (0.08 * sc, 1.52 * sc, 0.33 * sc), c_ridge, parent=piv)
+        self._box((0, 1.74 * sc, 0), (0.22 * sc, 0.12 * sc, 0.22 * sc), c_ridge, parent=piv)
+        # Subtle spine tufts along trunk ribs
+        for sy_t in (0.52, 1.02, 1.44):
+            self._box((0, sy_t * sc, 0), (0.38 * sc, 0.03 * sc, 0.03 * sc), thorn_c, rot_y=sy_t * 50.0, parent=piv)
+        # Right curved saguaro arm with elbow bevel, vertical rib & tapered crown
+        self._box((0.28 * sc, 0.90 * sc, 0), (0.32 * sc, 0.20 * sc, 0.22 * sc), c_arm, rot_z=-8.0, parent=piv)
+        self._box((0.45 * sc, 1.22 * sc, 0), (0.22 * sc, 0.58 * sc, 0.22 * sc), c_main, parent=piv)
+        self._box((0.45 * sc, 1.22 * sc, 0), (0.25 * sc, 0.50 * sc, 0.06 * sc), c_ridge, parent=piv)
+        self._box((0.45 * sc, 1.54 * sc, 0), (0.16 * sc, 0.09 * sc, 0.16 * sc), c_ridge, parent=piv)
         if sc >= 0.72:
-            self._box((-0.30 * sc, 0.72 * sc, 0), (0.36 * sc, 0.22 * sc, 0.24 * sc), c_arm, parent=piv)
-            self._box((-0.42 * sc, 0.98 * sc, 0), (0.24 * sc, 0.52 * sc, 0.24 * sc), c_main, parent=piv)
+            self._box((-0.27 * sc, 0.70 * sc, 0), (0.30 * sc, 0.20 * sc, 0.22 * sc), c_arm, rot_z=8.0, parent=piv)
+            self._box((-0.42 * sc, 1.00 * sc, 0), (0.22 * sc, 0.52 * sc, 0.22 * sc), c_main, parent=piv)
+            self._box((-0.42 * sc, 1.00 * sc, 0), (0.25 * sc, 0.44 * sc, 0.06 * sc), c_ridge, parent=piv)
+            self._box((-0.42 * sc, 1.29 * sc, 0), (0.16 * sc, 0.09 * sc, 0.16 * sc), c_ridge, parent=piv)
         if bloom_idx >= 0:
             bcol = _BLOSSOM_COLORS[bloom_idx % len(_BLOSSOM_COLORS)]
-            self._box((cx, by + 1.75 * sc, cz), (0.18 * sc, 0.14 * sc, 0.18 * sc), bcol, rot_y=rot_deg, emissive=True)
+            piv_u = self._static_parent(cx, cz, emissive=True)
+            self._box((cx, by + 1.83 * sc, cz), (0.20 * sc, 0.09 * sc, 0.20 * sc), bcol, rot_y=rot_deg, parent=piv_u, emissive=True)
+            self._box((cx, by + 1.89 * sc, cz), (0.10 * sc, 0.07 * sc, 0.10 * sc), (255, 236, 112), rot_y=rot_deg + 45.0, parent=piv_u, emissive=True)
         self.data.add_collider(cx, cz, 0.28 * sc)
 
     def _add_desert_shrub(self, sx: float, sz: float, sc: float, variant: int) -> None:
@@ -660,66 +679,107 @@ class WorldScene:
             trunk_c = (116, 76, 48) if palette_idx % 2 == 0 else (96, 62, 42)
 
         piv = Entity(parent=self._static_parent(tx, tz, emissive=False), position=(tx, ty, tz), rotation_y=(palette_idx * 47) % 360)
-        self._box((0, 0.36 * sc, 0), (0.24 * sc, 0.74 * sc, 0.24 * sc), trunk_c, parent=piv)
+        bark_dk = (max(0, trunk_c[0] - 22), max(0, trunk_c[1] - 16), max(0, trunk_c[2] - 12))
+        # Flared root collar + furrowed bark trunk
+        self._box((0, 0.10 * sc, 0), (0.36 * sc, 0.22 * sc, 0.36 * sc), bark_dk, rot_y=22.0, parent=piv)
+        self._box((0, 0.42 * sc, 0), (0.24 * sc, 0.82 * sc, 0.24 * sc), trunk_c, parent=piv)
+        self._box((0, 0.40 * sc, 0), (0.27 * sc, 0.70 * sc, 0.10 * sc), bark_dk, parent=piv)
 
         Entity(
             parent=piv,
-            model=_flat_cone_mesh(sides=6, radius=0.90 * sc, height=1.34 * sc),
-            position=(0, 0.56 * sc, 0),
+            model=_flat_cone_mesh(sides=7, radius=0.94 * sc, height=1.22 * sc),
+            position=(0, 0.54 * sc, 0),
             color=color.rgb32(*c1),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         Entity(
             parent=piv,
-            model=_flat_cone_mesh(sides=6, radius=0.66 * sc, height=1.12 * sc),
-            position=(0, 1.26 * sc, 0),
-            color=color.rgb32(*c2 if not tall_tiers else c1),
+            model=_flat_cone_mesh(sides=7, radius=0.76 * sc, height=1.08 * sc),
+            position=(0, 1.06 * sc, 0),
+            rotation_y=25.0,
+            color=color.rgb32(*c2),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        Entity(
+            parent=piv,
+            model=_flat_cone_mesh(sides=7, radius=0.56 * sc, height=0.96 * sc),
+            position=(0, 1.56 * sc, 0),
+            rotation_y=50.0,
+            color=color.rgb32(*c1 if tall_tiers else c2),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         if tall_tiers:
             Entity(
                 parent=piv,
-                model=_flat_cone_mesh(sides=6, radius=0.45 * sc, height=0.92 * sc),
-                position=(0, 1.92 * sc, 0),
-                color=color.rgb32(*c2),
+                model=_flat_cone_mesh(sides=7, radius=0.38 * sc, height=0.84 * sc),
+                position=(0, 2.06 * sc, 0),
+                rotation_y=15.0,
+                color=color.rgb32(*(238, 246, 252) if snow else c2),
+                shader=lit_with_shadows_shader,
+                double_sided=True,
+            )
+        elif snow:
+            Entity(
+                parent=piv,
+                model=_flat_cone_mesh(sides=7, radius=0.36 * sc, height=0.56 * sc),
+                position=(0, 1.98 * sc, 0),
+                rotation_y=18.0,
+                color=color.rgb32(236, 244, 252),
                 shader=lit_with_shadows_shader,
                 double_sided=True,
             )
         self.data.add_collider(tx, tz, 0.36 * sc)
 
     def _add_broadleaf_tree(self, tx: float, tz: float, sc: float = 1.0, palette_idx: int = 0) -> None:
-        """Sculpted multi-cluster deciduous / autumn tree with warm seasonal canopy colors."""
+        """Sculpted multi-cluster deciduous / autumn tree with flared roots, forked boughs & rich seasonal crown."""
         ty = float(sample_terrain_height(tx, tz))
         if ty < float(sample_water_level(tx, tz)) + 0.16:
             return
         c_main, c_hi = _BROADLEAF_PALETTES[palette_idx % len(_BROADLEAF_PALETTES)]
+        c_shade = (max(0, c_main[0] - 24), max(0, c_main[1] - 22), max(0, c_main[2] - 18))
+        bark_main = (112, 74, 48)
+        bark_dk = (86, 54, 34)
         piv = Entity(parent=self._static_parent(tx, tz, emissive=False), position=(tx, ty, tz), rotation_y=(palette_idx * 53) % 360)
-        self._box((0, 0.65 * sc, 0), (0.28 * sc, 1.32 * sc, 0.28 * sc), (112, 74, 48), parent=piv)
+        # Flared root buttress, furrowed bark trunk, and angled wooden bough forks
+        self._box((0, 0.12 * sc, 0), (0.44 * sc, 0.26 * sc, 0.44 * sc), bark_dk, rot_y=30.0, parent=piv)
+        self._box((0, 0.68 * sc, 0), (0.28 * sc, 1.34 * sc, 0.28 * sc), bark_main, parent=piv)
+        self._box((0, 0.66 * sc, 0), (0.31 * sc, 1.16 * sc, 0.11 * sc), bark_dk, parent=piv)
+        self._box((0.24 * sc, 1.34 * sc, 0.10 * sc), (0.52 * sc, 0.15 * sc, 0.16 * sc), bark_dk, rot_z=34.0, rot_y=-18.0, parent=piv)
+        self._box((-0.22 * sc, 1.28 * sc, -0.10 * sc), (0.48 * sc, 0.14 * sc, 0.15 * sc), bark_main, rot_z=-32.0, rot_y=22.0, parent=piv)
 
-        # Three overlapping faceted foliage puffs for a lush organic crown
+        # Four overlapping multi-tone faceted foliage puffs for a lush organic crown
         Entity(
             parent=piv,
-            model=_faceted_ellipsoid_mesh(0.95 * sc, 0.72 * sc, 0.90 * sc, segs=7, rings=4),
-            position=(0.0, 1.65 * sc, 0.0),
+            model=_faceted_ellipsoid_mesh(0.98 * sc, 0.70 * sc, 0.92 * sc, segs=8, rings=4),
+            position=(0.0, 1.66 * sc, 0.0),
             color=color.rgb32(*c_main),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         Entity(
             parent=piv,
-            model=_faceted_ellipsoid_mesh(0.72 * sc, 0.58 * sc, 0.68 * sc, segs=7, rings=4),
-            position=(0.45 * sc, 1.92 * sc, 0.25 * sc),
+            model=_faceted_ellipsoid_mesh(0.74 * sc, 0.58 * sc, 0.70 * sc, segs=7, rings=4),
+            position=(0.46 * sc, 1.94 * sc, 0.24 * sc),
             color=color.rgb32(*c_hi),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
         Entity(
             parent=piv,
-            model=_faceted_ellipsoid_mesh(0.66 * sc, 0.52 * sc, 0.66 * sc, segs=7, rings=4),
-            position=(-0.42 * sc, 1.78 * sc, -0.22 * sc),
-            color=color.rgb32(*c_main),
+            model=_faceted_ellipsoid_mesh(0.68 * sc, 0.52 * sc, 0.66 * sc, segs=7, rings=4),
+            position=(-0.44 * sc, 1.78 * sc, -0.22 * sc),
+            color=color.rgb32(*c_shade),
+            shader=lit_with_shadows_shader,
+            double_sided=True,
+        )
+        Entity(
+            parent=piv,
+            model=_faceted_ellipsoid_mesh(0.60 * sc, 0.48 * sc, 0.58 * sc, segs=7, rings=4),
+            position=(-0.08 * sc, 2.22 * sc, 0.12 * sc),
+            color=color.rgb32(*c_hi),
             shader=lit_with_shadows_shader,
             double_sided=True,
         )
@@ -898,23 +958,53 @@ class WorldScene:
             self._box((3.92, 3.92, sz), (0.14, 2.28, 0.20), timber_dark, parent=piv)
         self._box((0.0, 5.04, 0.0), (8.05, 0.20, 6.05), timber_dark, parent=piv)
 
-        # Warm glowing windows (Ground floor + 2nd floor front/sides/back)
+        # Cozy leaded-pane Tavern Windows (warm amber hearth glow, candlelit panes, staggered mullions, lintels & shutters!)
+        win_amber = (232, 150, 56)
+        win_bright = (255, 226, 132)
+        shutter_wood = (96, 60, 36)
+        lead_mullion = (44, 34, 28)
+
+        def _tavern_window_z(wx_p: float, wy_p: float, wz_wall: float, dir_z: float, w_w: float, w_h: float, shutters: bool = True) -> None:
+            # Molded oak casing + overhanging header hood + deep wooden sill
+            self._box((wx_p, wy_p, wz_wall + dir_z * 0.045), (w_w + 0.22, w_h + 0.20, 0.09), timber_dark, parent=piv)
+            self._box((wx_p, wy_p + w_h * 0.5 + 0.13, wz_wall + dir_z * 0.10), (w_w + 0.34, 0.11, 0.18), timber_mid, parent=piv)
+            self._box((wx_p, wy_p - w_h * 0.5 - 0.10, wz_wall + dir_z * 0.12), (w_w + 0.36, 0.12, 0.22), timber_mid, parent=piv)
+            # Recessed warm hearth-amber backdrop + glowing candlelit inner panes (stepped 0.014u proud)
+            self._box((wx_p, wy_p, wz_wall + dir_z * 0.098), (w_w, w_h, 0.03), win_amber, parent=piv_u, emissive=True)
+            pw = w_w * 0.36
+            ph = w_h * 0.34
+            for px_c in (-w_w * 0.24, w_w * 0.24):
+                for py_c in (-w_h * 0.23, w_h * 0.23):
+                    self._box((wx_p + px_c, wy_p + py_c, wz_wall + dir_z * 0.118), (pw, ph, 0.02), win_bright, parent=piv_u, emissive=True)
+            # Staggered leaded casement cross-mullions (vertical & horizontal bars on distinct Z planes)
+            self._box((wx_p, wy_p, wz_wall + dir_z * 0.132), (0.065, w_h + 0.02, 0.025), lead_mullion, parent=piv)
+            self._box((wx_p, wy_p, wz_wall + dir_z * 0.142), (w_w + 0.02, 0.065, 0.025), lead_mullion, parent=piv)
+            if shutters:
+                sh_w = 0.28
+                for s_side in (-1.0, 1.0):
+                    sh_x = wx_p + s_side * (w_w * 0.5 + 0.12 + sh_w * 0.5)
+                    self._box((sh_x, wy_p, wz_wall + dir_z * 0.075), (sh_w, w_h + 0.08, 0.06), shutter_wood, parent=piv)
+                    for hy_s in (-w_h * 0.28, w_h * 0.28):
+                        self._box((sh_x - s_side * 0.04, wy_p + hy_s, wz_wall + dir_z * 0.112), (sh_w * 0.72, 0.05, 0.025), iron_col, parent=piv)
+
         for wx in (-2.35, 2.35):
-            # Ground floor front windows
-            self._box((wx, 1.72, -2.64), (1.16, 0.96, 0.10), timber_dark, parent=piv)
-            self._box((wx, 1.72, -2.67), (0.94, 0.74, 0.08), win_glow, parent=piv_u, emissive=True)
-            self._box((wx, 1.20, -2.74), (1.24, 0.14, 0.22), timber_mid, parent=piv)
+            _tavern_window_z(wx, 1.72, -2.60, -1.0, 1.00, 0.80, shutters=True)
         for wx in (-2.85, 0.0, 2.85):
-            # Second floor front & back windows
-            self._box((wx, 3.96, -2.93), (1.12, 0.98, 0.10), timber_dark, parent=piv)
-            self._box((wx, 3.96, -2.96), (0.90, 0.76, 0.08), win_glow, parent=piv_u, emissive=True)
-            self._box((wx, 3.96, 2.93), (1.12, 0.98, 0.10), timber_dark, parent=piv)
-            self._box((wx, 3.96, 2.96), (0.90, 0.76, 0.08), win_glow, parent=piv_u, emissive=True)
-        for side_x in (-3.93, 3.93):
-            out = -0.03 if side_x < 0 else 0.03
-            for wz in (-1.45, 1.45):
-                self._box((side_x, 3.96, wz), (0.10, 0.94, 1.06), timber_dark, parent=piv)
-                self._box((side_x + out, 3.96, wz), (0.08, 0.72, 0.84), win_glow, parent=piv_u, emissive=True)
+            _tavern_window_z(wx, 3.96, -2.90, -1.0, 0.94, 0.80, shutters=(wx != 0.0))
+            _tavern_window_z(wx, 3.96, 2.90, 1.0, 0.94, 0.80, shutters=(wx != 0.0))
+        for side_x in (-3.90, 3.90):
+            dir_x = -1.0 if side_x < 0 else 1.0
+            for wz in (-1.50, 1.50):
+                w_w, w_h = 0.90, 0.76
+                self._box((side_x + dir_x * 0.045, 3.96, wz), (0.09, w_h + 0.20, w_w + 0.22), timber_dark, parent=piv)
+                self._box((side_x + dir_x * 0.10, 3.96 + w_h * 0.5 + 0.13, wz), (0.18, 0.11, w_w + 0.32), timber_mid, parent=piv)
+                self._box((side_x + dir_x * 0.12, 3.96 - w_h * 0.5 - 0.10, wz), (0.22, 0.12, w_w + 0.34), timber_mid, parent=piv)
+                self._box((side_x + dir_x * 0.098, 3.96, wz), (0.03, w_h, w_w), win_amber, parent=piv_u, emissive=True)
+                for pz_c in (-w_w * 0.24, w_w * 0.24):
+                    for py_c in (-w_h * 0.23, w_h * 0.23):
+                        self._box((side_x + dir_x * 0.118, 3.96 + py_c, wz + pz_c), (0.02, w_h * 0.34, w_w * 0.36), win_bright, parent=piv_u, emissive=True)
+                self._box((side_x + dir_x * 0.132, 3.96, wz), (0.025, w_h + 0.02, 0.065), lead_mullion, parent=piv)
+                self._box((side_x + dir_x * 0.142, 3.96, wz), (0.025, 0.065, w_w + 0.02), lead_mullion, parent=piv)
 
         # 4. Steeply Pitched Alpine Shingle Gable Roof (stepped tiers + ridge beam)
         roof_tiers = [
@@ -1210,16 +1300,49 @@ class WorldScene:
         self._box((0.0, 4.50, 0.0), (4.2, 0.34, 4.2), obs_light, parent=ss_piv)
         self._box((0.0, 4.50, 0.0), (4.2, 0.32, 4.2), obs_light, rot_y=45.0, parent=ss_piv)
         self._box((0.0, 4.70, 0.0), (4.28, 0.10, 4.28), brass, parent=ss_piv)
-        # Midnight-navy split observatory dome with brass ribs & snow dusting
-        self._box((0.0, 5.45, 0.0), (3.1, 1.55, 3.1), dome_navy, parent=ss_piv)
-        self._box((0.0, 6.45, 0.0), (2.2, 0.72, 2.2), dome_navy, parent=ss_piv)
-        self._box((0.0, 6.86, 0.0), (1.2, 0.24, 1.2), snow_c, parent=ss_piv)
-        self._box((0.0, 5.55, 0.0), (3.22, 0.12, 0.18), brass, parent=ss_piv)
-        self._box((0.0, 5.55, 0.0), (0.18, 0.12, 3.22), brass, parent=ss_piv)
-        # Gleaming angled brass telescope jutting out of the dome slit toward the night sky!
-        self._box((0.0, 6.05, 1.45), (0.44, 0.44, 2.65), brass, rot_x=-32.0, parent=ss_piv)
-        self._box((0.0, 6.72, 2.48), (0.56, 0.56, 0.32), brass_hi, rot_x=-32.0, parent=ss_piv)
-        self._box((0.0, 6.80, 2.62), (0.42, 0.42, 0.08), (118, 226, 255), rot_x=-32.0, parent=ss_piv_u, emissive=True)
+        # Midnight-navy split observatory dome with wide open celestial shutter slot & brass ribs
+        for d_side in (-1.0, 1.0):
+            self._box((d_side * 1.04, 5.52, 0.0), (1.22, 1.68, 3.24), dome_navy, parent=ss_piv)
+            self._box((d_side * 0.86, 6.52, 0.0), (0.92, 0.76, 2.34), dome_navy, parent=ss_piv)
+            self._box((d_side * 1.66, 5.58, 0.0), (0.14, 0.16, 3.36), brass, parent=ss_piv)
+            self._box((d_side * 0.52, 6.94, -0.15), (0.48, 0.18, 1.15), snow_c, parent=ss_piv)
+        self._box((0.0, 5.56, -1.32), (1.18, 1.62, 0.76), dome_navy, parent=ss_piv)
+        # Monumental Grand Celestial Refractor Telescope towering above the Alpine ridge (visible from afar!)
+        # Heavy equatorial fork/yoke cradle & counterweight balance shaft rising through the dome slot
+        self._box((0.0, 5.45, 0.15), (1.05, 1.65, 1.05), obs_dark, parent=ss_piv)
+        for yk_x in (-0.74, 0.74):
+            self._box((yk_x, 6.62, 0.32), (0.28, 1.75, 0.44), brass, parent=ss_piv)
+        self._box((0.0, 7.22, 0.36), (1.86, 0.34, 0.34), brass_hi, parent=ss_piv)
+        # Counterweight arm + brass balance discs on rear side
+        self._box((0.0, 6.72, -0.86), (0.22, 0.22, 2.25), obs_light, rot_x=56.0, parent=ss_piv)
+        self._box((0.0, 6.08, -1.28), (0.78, 0.78, 0.28), brass, rot_x=56.0, parent=ss_piv)
+        # Pivoted 7.4u-long 3-stage stepped brass & midnight-enamel telescope barrel aimed skyward (-34 deg)
+        tele_piv = Entity(parent=ss_piv, position=(0.0, 7.25, 0.36), rotation_x=-34.0)
+        tele_piv_u = Entity(parent=ss_piv_u, position=(0.0, 7.25, 0.36), rotation_x=-34.0)
+        # Rear focuser drawtube & brass eyepiece cradle
+        self._box((0.0, 0.0, -2.05), (0.58, 0.58, 1.35), brass_hi, parent=tele_piv)
+        self._box((0.0, 0.0, -2.86), (0.34, 0.34, 0.56), obs_dark, parent=tele_piv)
+        self._box((0.0, 0.0, -3.16), (0.44, 0.44, 0.12), brass, parent=tele_piv)
+        # Stage 1: Heavy primary cradle barrel (midnight-navy enamel + octagonal bevel + twin brass rings)
+        self._box((0.0, 0.0, -0.45), (1.16, 1.16, 2.20), (38, 52, 112), parent=tele_piv)
+        self._box((0.0, 0.0, -0.45), (1.12, 1.12, 2.16), (48, 64, 128), rot_z=45.0, parent=tele_piv)
+        self._box((0.0, 0.0, -1.32), (1.28, 1.28, 0.24), brass, parent=tele_piv)
+        self._box((0.0, 0.0, 0.52), (1.28, 1.28, 0.26), brass, parent=tele_piv)
+        # Stage 2: Gleaming burnished-brass mid-barrel
+        self._box((0.0, 0.0, 1.85), (1.02, 1.02, 2.50), brass, parent=tele_piv)
+        self._box((0.0, 0.0, 1.85), (0.98, 0.98, 2.46), brass_hi, rot_z=45.0, parent=tele_piv)
+        self._box((0.0, 0.0, 2.98), (1.18, 1.18, 0.24), brass_hi, parent=tele_piv)
+        # Stage 3: Flared grand dew-shield hood & blazing starlight-cyan objective lens high over the cliff!
+        self._box((0.0, 0.0, 3.72), (1.36, 1.36, 1.30), brass_hi, parent=tele_piv)
+        self._box((0.0, 0.0, 3.72), (1.32, 1.32, 1.26), brass, rot_z=45.0, parent=tele_piv)
+        self._box((0.0, 0.0, 4.30), (1.46, 1.46, 0.18), brass, parent=tele_piv)
+        self._box((0.0, 0.0, 4.38), (1.14, 1.14, 0.08), (96, 218, 255), parent=tele_piv_u, emissive=True)
+        self._box((0.0, 0.0, 4.43), (0.72, 0.72, 0.05), (224, 250, 255), rot_z=45.0, parent=tele_piv_u, emissive=True)
+        # Parallel top-mounted brass Finder Scope on twin ring brackets
+        for fz_b in (0.15, 1.95):
+            self._box((0.0, 0.72, fz_b), (0.16, 0.36, 0.16), obs_dark, parent=tele_piv)
+        self._box((0.0, 0.92, 1.05), (0.30, 0.30, 2.55), brass_hi, parent=tele_piv)
+        self._box((0.0, 0.92, 2.35), (0.22, 0.22, 0.06), (156, 238, 255), parent=tele_piv_u, emissive=True)
         # Front star-chart lectern & glowing golden astrolabe beside Astrid's terrace spot
         self._box((0.0, 0.85, -2.45), (0.68, 0.78, 0.58), obs_dark, parent=ss_piv)
         self._box((0.0, 1.48, -2.45), (0.56, 0.56, 0.08), brass_hi, rot_z=45.0, parent=ss_piv)
@@ -1672,19 +1795,25 @@ class WorldScene:
         self._box((wcx - 1.8, wcy + 0.42, wcz + 1.4), (0.85, 0.84, 0.85), (84, 62, 44))  # Potion stump
         self._box((wcx - 1.95, wcy + 0.96, wcz + 1.35), (0.18, 0.28, 0.18), (92, 242, 146), emissive=True)
         self._box((wcx - 1.62, wcy + 0.94, wcz + 1.52), (0.16, 0.24, 0.16), (224, 96, 242), emissive=True)
-        # Ring of spotted crimson & amber swamp toadstools around the clearing!
+        # Ring of spotted crimson & amber swamp toadstools around the clearing (bulbous stem, gills & raised warts!)
         for ti in range(7):
             tang = ti * (math.tau / 7.0) + 0.4
             tx_m = wcx + math.cos(tang) * 3.1
             tz_m = wcz + math.sin(tang) * 3.1
             ty_m = float(sample_terrain_height(tx_m, tz_m))
             tsc = 0.75 + (ti % 3) * 0.25
-            self._box((tx_m, ty_m + 0.24 * tsc, tz_m), (0.18 * tsc, 0.48 * tsc, 0.18 * tsc), (236, 228, 204))
+            self._box((tx_m, ty_m + 0.08 * tsc, tz_m), (0.24 * tsc, 0.18 * tsc, 0.24 * tsc), (212, 202, 178))
+            self._box((tx_m, ty_m + 0.27 * tsc, tz_m), (0.17 * tsc, 0.46 * tsc, 0.17 * tsc), (238, 230, 206))
+            self._box((tx_m, ty_m + 0.46 * tsc, tz_m), (0.38 * tsc, 0.06 * tsc, 0.38 * tsc), (196, 184, 158), rot_y=45.0)
             cap_c = (206, 48, 42) if ti % 2 == 0 else (232, 148, 48)
-            self._box((tx_m, ty_m + 0.52 * tsc, tz_m), (0.56 * tsc, 0.20 * tsc, 0.56 * tsc), cap_c)
-            self._box((tx_m + 0.12 * tsc, ty_m + 0.63 * tsc, tz_m + 0.08 * tsc), (0.11 * tsc, 0.05 * tsc, 0.11 * tsc), (246, 240, 222))
+            cap_hi = (228, 72, 64) if ti % 2 == 0 else (246, 176, 72)
+            self._box((tx_m, ty_m + 0.54 * tsc, tz_m), (0.58 * tsc, 0.16 * tsc, 0.58 * tsc), cap_c)
+            self._box((tx_m, ty_m + 0.55 * tsc, tz_m), (0.54 * tsc, 0.14 * tsc, 0.54 * tsc), cap_c, rot_y=45.0)
+            self._box((tx_m, ty_m + 0.65 * tsc, tz_m), (0.36 * tsc, 0.10 * tsc, 0.36 * tsc), cap_hi)
+            self._box((tx_m + 0.10 * tsc, ty_m + 0.71 * tsc, tz_m + 0.07 * tsc), (0.09 * tsc, 0.045 * tsc, 0.09 * tsc), (246, 240, 222))
+            self._box((tx_m - 0.21 * tsc, ty_m + 0.63 * tsc, tz_m - 0.08 * tsc), (0.08 * tsc, 0.04 * tsc, 0.08 * tsc), (246, 240, 222))
 
-        # Cypress / weeping swamp trees with hanging Spanish moss curtains (clear of boardwalk & all 3 landmarks)
+        # Cypress / weeping swamp trees with angled buttress knees, textured bark & hanging Spanish moss curtains
         for k in range(34):
             cx_f = fen_x + float(rng.uniform(-34.0, 34.0))
             cz_f = fen_z + float(rng.uniform(-32.0, 32.0))
@@ -1698,14 +1827,21 @@ class WorldScene:
                 continue
             cy_f = float(sample_terrain_height(cx_f, cz_f))
             sc = float(rng.uniform(0.85, 1.55))
-            # Buttressed cypress trunk
-            self._box((cx_f, cy_f + 1.45 * sc, cz_f), (0.58 * sc, 2.9 * sc, 0.58 * sc), (78, 62, 48))
-            self._box((cx_f, cy_f + 0.40 * sc, cz_f), (0.98 * sc, 0.80 * sc, 0.98 * sc), (68, 56, 44))
-            # Wide mossy swamp canopy + hanging Spanish moss strips
-            self._box((cx_f, cy_f + 3.0 * sc, cz_f), (2.7 * sc, 0.85 * sc, 2.7 * sc), (54, 108, 68))
-            self._box((cx_f, cy_f + 3.55 * sc, cz_f), (1.9 * sc, 0.60 * sc, 1.9 * sc), (68, 126, 78))
-            for mx_o, mz_o in ((-0.95, 0.75), (0.85, -0.85), (-0.75, -0.85), (0.92, 0.62)):
-                self._box((cx_f + mx_o * sc, cy_f + 2.05 * sc, cz_f + mz_o * sc), (0.16 * sc, 1.35 * sc, 0.16 * sc), (94, 148, 86))
+            c_piv = Entity(parent=self._static_parent(cx_f, cz_f, emissive=False), position=(cx_f, cy_f, cz_f), rotation_y=(k * 43.0) % 360.0)
+            # Flared buttressed cypress trunk + bark ridges + angled bough limbs
+            self._box((0.0, 0.38 * sc, 0.0), (1.06 * sc, 0.78 * sc, 1.06 * sc), (64, 52, 40), parent=c_piv)
+            self._box((0.0, 0.34 * sc, 0.0), (1.14 * sc, 0.62 * sc, 0.64 * sc), (56, 44, 34), rot_y=45.0, parent=c_piv)
+            self._box((0.0, 1.50 * sc, 0.0), (0.58 * sc, 2.85 * sc, 0.58 * sc), (82, 66, 50), parent=c_piv)
+            self._box((0.0, 1.48 * sc, 0.0), (0.64 * sc, 2.50 * sc, 0.22 * sc), (66, 52, 38), parent=c_piv)
+            self._box((0.55 * sc, 2.55 * sc, 0.12 * sc), (1.05 * sc, 0.22 * sc, 0.24 * sc), (72, 56, 42), rot_z=18.0, parent=c_piv)
+            self._box((-0.52 * sc, 2.68 * sc, -0.14 * sc), (0.98 * sc, 0.20 * sc, 0.22 * sc), (66, 52, 38), rot_z=-20.0, parent=c_piv)
+            # Multi-tier beveled mossy swamp canopy + hanging Spanish moss curtains
+            self._box((0.0, 3.02 * sc, 0.0), (2.75 * sc, 0.76 * sc, 2.75 * sc), (50, 102, 64), parent=c_piv)
+            self._box((0.0, 3.04 * sc, 0.0), (2.52 * sc, 0.68 * sc, 2.52 * sc), (58, 114, 72), rot_y=45.0, parent=c_piv)
+            self._box((0.55 * sc, 3.36 * sc, 0.35 * sc), (1.65 * sc, 0.54 * sc, 1.65 * sc), (68, 128, 78), parent=c_piv)
+            self._box((-0.42 * sc, 3.58 * sc, -0.25 * sc), (1.75 * sc, 0.56 * sc, 1.75 * sc), (76, 138, 84), rot_y=28.0, parent=c_piv)
+            for mx_o, mz_o, mh_o in ((-0.98, 0.78, 1.42), (0.88, -0.88, 1.28), (-0.78, -0.86, 1.50), (0.95, 0.64, 1.34), (0.12, 1.12, 1.18)):
+                self._box((mx_o * sc, 2.04 * sc, mz_o * sc), (0.15 * sc, mh_o * sc, 0.15 * sc), (96, 152, 88), parent=c_piv)
             self.data.add_collider(cx_f, cz_f, 0.50 * sc)
 
         # 8e. Atmospheric Fen Details: cypress knees, partially sunken rowboats, rotting logs & low marsh mist
@@ -1827,7 +1963,7 @@ class WorldScene:
                 for side in (-1.04, 1.04):
                     self._box((coa_x + 4.0 + side, pier_y - 0.45, pz_p), (0.18, 1.15, 0.18), (112, 78, 48))
 
-        # Half-buried tilted wooden Shipwreck hull & snapped mast
+        # Half-buried tilted wooden Shipwreck hull, snapped mast & tattered heraldic Coat-of-Arms banner (looted by pirates!)
         swx, swz = coa_x - 10.5, coa_z - 3.5
         swy = float(sample_terrain_height(swx, swz))
         sw_p = Entity(parent=self._static_parent(swx, swz, emissive=False), position=(swx, swy + 0.25, swz), rotation=(8, 28, -14))
@@ -1835,8 +1971,18 @@ class WorldScene:
         self._box((0.0, 1.38, 0.0), (2.2, 0.16, 4.8), (132, 92, 58), parent=sw_p)
         self._box((0.0, 2.85, -0.4), (0.28, 3.2, 0.28), (94, 64, 40), rot_z=12, parent=sw_p)
         self._box((0.0, 3.45, -0.4), (2.2, 0.18, 0.18), (94, 64, 40), rot_y=18, parent=sw_p)
+        # Tattered royal merchant Coat-of-Arms banner hanging from the snapped yardarm
+        self._add_heraldic_ship_banner(
+            sw_p,
+            pos=(-0.22, 2.66, -0.24),
+            scale=0.88,
+            field_rgb=(32, 68, 146),
+            quarter_rgb=(176, 38, 44),
+            rot=(6.0, 18.0, 10.0),
+            tattered=True,
+        )
 
-        # Coastal sea stacks & vibrant coral clusters along the shore
+        # Vibrant branching reef coral clusters along Coral Cove (zero gray cube rocks!)
         gr_x, gr_z = GROTTO_EXTERIOR_CENTER
         coral_cols = ((246, 114, 128), (248, 168, 72), (178, 118, 242), (76, 214, 188))
         for k in range(28):
@@ -1849,15 +1995,14 @@ class WorldScene:
             ):
                 continue
             cy_c = float(sample_terrain_height(cx_c, cz_c))
-            if k < 10:
-                # Coastal rock / sea stack
-                sc = float(rng.uniform(0.9, 2.1))
-                self._box((cx_c, cy_c + 0.65 * sc, cz_c), (1.5 * sc, 1.35 * sc, 1.3 * sc), (126, 132, 138), rot_y=float(rng.uniform(0, 180)))
-            else:
-                # Colorful coral cluster
-                cc = coral_cols[k % len(coral_cols)]
-                self._box((cx_c, cy_c + 0.28, cz_c), (0.48, 0.56, 0.48), cc, rot_y=float(rng.uniform(0, 180)))
-                self._box((cx_c + 0.26, cy_c + 0.20, cz_c - 0.18), (0.34, 0.40, 0.34), cc)
+            # Multi-branched colorful reef coral cluster (replaces former gray rock cubes entirely)
+            cc = coral_cols[k % len(coral_cols)]
+            cc_hi = (min(255, cc[0] + 24), min(255, cc[1] + 24), min(255, cc[2] + 24))
+            ry_c = float(rng.uniform(0, 180))
+            self._box((cx_c, cy_c + 0.12, cz_c), (0.54, 0.22, 0.54), cc, rot_y=ry_c)
+            self._box((cx_c, cy_c + 0.36, cz_c), (0.22, 0.54, 0.22), cc_hi, rot_x=12.0, rot_y=ry_c)
+            self._box((cx_c + 0.22, cy_c + 0.28, cz_c - 0.14), (0.18, 0.42, 0.18), cc, rot_z=-24.0, rot_y=ry_c + 35.0)
+            self._box((cx_c - 0.20, cy_c + 0.26, cz_c + 0.16), (0.16, 0.38, 0.16), cc_hi, rot_z=22.0, rot_y=ry_c - 30.0)
 
         # SMUGGLER'S GROTTO: Sea-cave embedded into the coastal hillside (shared exterior builder)
         gr_y = float(sample_terrain_height(gr_x + 3.2, gr_z)) - 0.10
@@ -1878,7 +2023,7 @@ class WorldScene:
             self._box((sx_h, sy_h + 1.35, sz_h), (0.78, 2.75, 0.56), (78, 86, 108), rot_y=math.degrees(-ang))
             self._box((sx_h, sy_h + 1.65, sz_h), (0.82, 0.36, 0.60), (88, 242, 232), rot_y=math.degrees(-ang), emissive=True)
 
-        # Giant Bioluminescent Toadstools (teal, violet & magenta spotted caps!)
+        # Giant Bioluminescent Toadstools (bulbous base, stem annulus, underside gills, beveled dome & raised glowing warts!)
         ap_x, ap_z = ASTRAL_PORTAL_CENTER
         cap_palettes = (
             ((68, 212, 216), (174, 252, 250)),
@@ -1893,13 +2038,7 @@ class WorldScene:
             my_h = float(sample_terrain_height(mx_h, mz_h))
             sc = float(rng.uniform(0.85, 1.95))
             cap_rgb, spot_rgb = cap_palettes[k % len(cap_palettes)]
-            # Pale cream stalk
-            self._box((mx_h, my_h + 1.15 * sc, mz_h), (0.58 * sc, 2.35 * sc, 0.58 * sc), (222, 216, 206))
-            # Wide mushroom cap + glowing bioluminescent spots
-            self._box((mx_h, my_h + 2.35 * sc, mz_h), (2.45 * sc, 0.58 * sc, 2.45 * sc), cap_rgb)
-            self._box((mx_h, my_h + 2.74 * sc, mz_h), (1.75 * sc, 0.38 * sc, 1.75 * sc), cap_rgb)
-            self._box((mx_h + 0.55 * sc, my_h + 2.66 * sc, mz_h + 0.40 * sc), (0.36 * sc, 0.14 * sc, 0.36 * sc), spot_rgb, emissive=True)
-            self._box((mx_h - 0.48 * sc, my_h + 2.66 * sc, mz_h - 0.36 * sc), (0.32 * sc, 0.14 * sc, 0.32 * sc), spot_rgb, emissive=True)
+            self._add_giant_bioluminescent_toadstool(mx_h, my_h, mz_h, sc, cap_rgb, spot_rgb, rot_deg=(k * 37.0) % 360.0)
             self.data.add_collider(mx_h, mz_h, 0.34 * sc)
 
         # ASTRAL REALM PORTAL: Carved stone pedestal (shared exterior builder) + live animated fog gate & monoliths
@@ -2004,8 +2143,11 @@ class WorldScene:
             gz_h = hol_z + float(rng.uniform(-32.0, 32.0))
             gy_h = float(sample_terrain_height(gx_h, gz_h))
             cap_rgb = (84, 242, 232) if k % 2 == 0 else (206, 118, 255)
+            cap_top_s = (168, 255, 248) if k % 2 == 0 else (238, 184, 255)
             self._box((gx_h, gy_h + 0.16, gz_h), (0.14, 0.30, 0.14), (218, 214, 206))
-            self._box((gx_h, gy_h + 0.34, gz_h), (0.38, 0.16, 0.38), cap_rgb, emissive=True)
+            self._box((gx_h, gy_h + 0.28, gz_h), (0.26, 0.05, 0.26), (186, 178, 168), rot_y=45.0)
+            self._box((gx_h, gy_h + 0.35, gz_h), (0.40, 0.13, 0.40), cap_rgb, emissive=True)
+            self._box((gx_h, gy_h + 0.43, gz_h), (0.24, 0.07, 0.24), cap_top_s, rot_y=45.0, emissive=True)
 
         # Sporadic outer giant bioluminescent toadstools filling out the wider Mushroom Hollow perimeter
         for k in range(24):
@@ -2020,11 +2162,7 @@ class WorldScene:
                 continue
             sc = float(rng.uniform(0.75, 1.75))
             cap_rgb, spot_rgb = cap_palettes[k % len(cap_palettes)]
-            self._box((mx_o, my_o + 1.15 * sc, mz_o), (0.58 * sc, 2.35 * sc, 0.58 * sc), (222, 216, 206))
-            self._box((mx_o, my_o + 2.35 * sc, mz_o), (2.45 * sc, 0.58 * sc, 2.45 * sc), cap_rgb)
-            self._box((mx_o, my_o + 2.74 * sc, mz_o), (1.75 * sc, 0.38 * sc, 1.75 * sc), cap_rgb)
-            self._box((mx_o + 0.52 * sc, my_o + 2.66 * sc, mz_o + 0.38 * sc), (0.34 * sc, 0.14 * sc, 0.34 * sc), spot_rgb, emissive=True)
-            self._box((mx_o - 0.46 * sc, my_o + 2.66 * sc, mz_o - 0.34 * sc), (0.30 * sc, 0.14 * sc, 0.30 * sc), spot_rgb, emissive=True)
+            self._add_giant_bioluminescent_toadstool(mx_o, my_o, mz_o, sc, cap_rgb, spot_rgb, rot_deg=(k * 53.0) % 360.0)
             self.data.add_collider(mx_o, mz_o, 0.34 * sc)
 
         # Sporadic outer small glowing ground mushrooms & twin clusters
@@ -2037,12 +2175,16 @@ class WorldScene:
             if gy_o < float(sample_water_level(gx_o, gz_o)) + 0.14:
                 continue
             cap_rgb = ((84, 242, 232), (206, 118, 255), (236, 108, 188))[k % 3]
+            cap_hi_s = ((168, 255, 248), (238, 184, 255), (255, 188, 226))[k % 3]
             h_m = float(rng.uniform(0.24, 0.44))
             self._box((gx_o, gy_o + h_m * 0.5, gz_o), (0.14, h_m, 0.14), (218, 214, 206))
-            self._box((gx_o, gy_o + h_m + 0.04, gz_o), (0.40, 0.16, 0.40), cap_rgb, emissive=True)
+            self._box((gx_o, gy_o + h_m - 0.02, gz_o), (0.28, 0.05, 0.28), (186, 178, 168), rot_y=45.0)
+            self._box((gx_o, gy_o + h_m + 0.05, gz_o), (0.42, 0.13, 0.42), cap_rgb, emissive=True)
+            self._box((gx_o, gy_o + h_m + 0.13, gz_o), (0.25, 0.07, 0.25), cap_hi_s, rot_y=45.0, emissive=True)
             if k % 3 == 0:
                 self._box((gx_o + 0.30, gy_o + 0.12, gz_o + 0.24), (0.10, 0.22, 0.10), (218, 214, 206))
-                self._box((gx_o + 0.30, gy_o + 0.25, gz_o + 0.24), (0.26, 0.12, 0.26), cap_rgb, emissive=True)
+                self._box((gx_o + 0.30, gy_o + 0.25, gz_o + 0.24), (0.28, 0.10, 0.28), cap_rgb, emissive=True)
+                self._box((gx_o + 0.30, gy_o + 0.31, gz_o + 0.24), (0.16, 0.05, 0.16), cap_hi_s, rot_y=45.0, emissive=True)
 
         # =====================================================================
         # 12. OBSIDIAN CALDERA (Far SW: Volcanic Basalt, Magma Fissures, Emberforge & Shattered Keep)
@@ -2166,39 +2308,170 @@ class WorldScene:
         for dep in self.data.ore_deposits:
             self._ore_visuals.append(OreDepositNodeVisual(dep, parent=self.root))
 
+    def _add_giant_bioluminescent_toadstool(
+        self,
+        mx: float,
+        my: float,
+        mz: float,
+        sc: float,
+        cap_rgb: tuple[int, int, int],
+        spot_rgb: tuple[int, int, int],
+        rot_deg: float = 0.0,
+    ) -> None:
+        """Sculpted giant bioluminescent toadstool with bulbous base, stem ring, gills, beveled dome & non-coplanar warts."""
+        piv = Entity(parent=self._static_parent(mx, mz, emissive=False), position=(mx, my, mz), rotation_y=rot_deg)
+        piv_u = Entity(parent=self._static_parent(mx, mz, emissive=True), position=(mx, my, mz), rotation_y=rot_deg)
+        stalk_base = (196, 188, 174)
+        stalk_cream = (226, 220, 208)
+        gill_col = (176, 166, 190)
+        cap_shade = (max(0, cap_rgb[0] - 24), max(0, cap_rgb[1] - 20), max(0, cap_rgb[2] - 20))
+        cap_crown = (min(255, cap_rgb[0] + 22), min(255, cap_rgb[1] + 22), min(255, cap_rgb[2] + 22))
+        # Flared bulbous stalk base, main cream stem, delicate mid-stem annulus skirt, and ribbed underside gills
+        self._box((0.0, 0.24 * sc, 0.0), (0.82 * sc, 0.52 * sc, 0.82 * sc), stalk_base, rot_y=22.0, parent=piv)
+        self._box((0.0, 1.18 * sc, 0.0), (0.56 * sc, 2.26 * sc, 0.56 * sc), stalk_cream, parent=piv)
+        self._box((0.0, 1.18 * sc, 0.0), (0.52 * sc, 2.22 * sc, 0.52 * sc), stalk_base, rot_y=45.0, parent=piv)
+        self._box((0.0, 1.48 * sc, 0.0), (0.78 * sc, 0.09 * sc, 0.78 * sc), stalk_base, rot_y=18.0, parent=piv)
+        self._box((0.0, 2.14 * sc, 0.0), (1.76 * sc, 0.18 * sc, 1.76 * sc), gill_col, rot_y=45.0, parent=piv)
+        # 3-tier beveled domed cap
+        self._box((0.0, 2.38 * sc, 0.0), (2.48 * sc, 0.44 * sc, 2.48 * sc), cap_rgb, parent=piv)
+        self._box((0.0, 2.40 * sc, 0.0), (2.34 * sc, 0.38 * sc, 2.34 * sc), cap_shade, rot_y=45.0, parent=piv)
+        self._box((0.0, 2.72 * sc, 0.0), (1.74 * sc, 0.30 * sc, 1.74 * sc), cap_rgb, parent=piv)
+        self._box((0.0, 2.94 * sc, 0.0), (1.06 * sc, 0.18 * sc, 1.06 * sc), cap_crown, rot_y=22.0, parent=piv)
+        # 5 glowing bioluminescent warts cleanly proud of their respective cap tiers (zero coplanar faces!)
+        self._box((0.0, 3.06 * sc, 0.0), (0.34 * sc, 0.09 * sc, 0.34 * sc), spot_rgb, parent=piv_u, emissive=True)
+        self._box((0.52 * sc, 2.90 * sc, 0.40 * sc), (0.32 * sc, 0.09 * sc, 0.32 * sc), spot_rgb, parent=piv_u, emissive=True)
+        self._box((-0.48 * sc, 2.90 * sc, -0.36 * sc), (0.28 * sc, 0.09 * sc, 0.28 * sc), spot_rgb, parent=piv_u, emissive=True)
+        self._box((-0.98 * sc, 2.63 * sc, 0.44 * sc), (0.26 * sc, 0.08 * sc, 0.26 * sc), spot_rgb, parent=piv_u, emissive=True)
+        self._box((0.96 * sc, 2.63 * sc, -0.46 * sc), (0.26 * sc, 0.08 * sc, 0.26 * sc), spot_rgb, parent=piv_u, emissive=True)
+
     def _add_barrel_cactus(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0, bloom: bool = True) -> None:
-        """Globular ribbed barrel cactus topped with an optional desert blossom."""
+        """Globular multi-ribbed barrel cactus with golden spine clusters & layered desert blossom."""
         y = float(sample_terrain_height(x, z))
         if y < float(sample_water_level(x, z)) + 0.18:
             return
         piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y, z), rotation_y=rot_deg)
         c_main = (52, 142, 74)
-        c_rib = (38, 118, 62)
+        c_rib = (36, 116, 60)
+        c_hi = (72, 166, 90)
+        spine_c = (238, 224, 164)
         self._box((0.0, 0.34 * sc, 0.0), (0.68 * sc, 0.66 * sc, 0.68 * sc), c_main, parent=piv)
-        self._box((0.0, 0.34 * sc, 0.0), (0.76 * sc, 0.56 * sc, 0.30 * sc), c_rib, parent=piv)
-        self._box((0.0, 0.34 * sc, 0.0), (0.30 * sc, 0.56 * sc, 0.76 * sc), c_rib, parent=piv)
-        self._box((0.0, 0.66 * sc, 0.0), (0.48 * sc, 0.14 * sc, 0.48 * sc), (64, 158, 82), parent=piv)
+        self._box((0.0, 0.34 * sc, 0.0), (0.78 * sc, 0.56 * sc, 0.24 * sc), c_rib, parent=piv)
+        self._box((0.0, 0.355 * sc, 0.0), (0.24 * sc, 0.54 * sc, 0.78 * sc), c_rib, parent=piv)
+        self._box((0.0, 0.33 * sc, 0.0), (0.76 * sc, 0.52 * sc, 0.22 * sc), c_hi, rot_y=45.0, parent=piv)
+        self._box((0.0, 0.345 * sc, 0.0), (0.22 * sc, 0.50 * sc, 0.76 * sc), c_hi, rot_y=45.0, parent=piv)
+        for sy_s in (0.24, 0.48):
+            self._box((0.0, sy_s * sc, 0.0), (0.86 * sc, 0.03 * sc, 0.03 * sc), spine_c, parent=piv)
+            self._box((0.0, (sy_s + 0.015) * sc, 0.0), (0.03 * sc, 0.03 * sc, 0.86 * sc), spine_c, parent=piv)
+        self._box((0.0, 0.68 * sc, 0.0), (0.46 * sc, 0.12 * sc, 0.46 * sc), c_hi, rot_y=22.0, parent=piv)
         if bloom:
             bloom_col = (252, 212, 64) if int(abs(x + z)) % 2 == 0 else (246, 108, 148)
-            self._box((0.0, 0.78 * sc, 0.0), (0.20 * sc, 0.14 * sc, 0.20 * sc), bloom_col, parent=piv)
+            self._box((0.0, 0.77 * sc, 0.0), (0.24 * sc, 0.09 * sc, 0.24 * sc), bloom_col, parent=piv)
+            self._box((0.0, 0.83 * sc, 0.0), (0.12 * sc, 0.07 * sc, 0.12 * sc), (255, 238, 124), rot_y=45.0, parent=piv)
 
     def _add_prickly_pear(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
-        """Tiered flat-pad prickly pear cactus with tiny crimson desert pears."""
+        """Tiered flat-pad prickly pear cactus with woody base, spine dots & ruby desert pears."""
         y = float(sample_terrain_height(x, z))
         if y < float(sample_water_level(x, z)) + 0.18:
             return
         piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y, z), rotation_y=rot_deg)
+        wood_base = (118, 92, 62)
         pad_a = (62, 154, 82)
-        pad_b = (74, 168, 88)
-        fruit = (224, 58, 78)
-        # Base pad + two branching upper pads + crimson prickly-pear fruits
-        self._box((0.0, 0.28 * sc, 0.0), (0.56 * sc, 0.58 * sc, 0.16 * sc), pad_a, parent=piv)
-        self._box((-0.34 * sc, 0.66 * sc, 0.04 * sc), (0.46 * sc, 0.48 * sc, 0.14 * sc), pad_b, rot_z=22, rot_y=14, parent=piv)
-        self._box((0.32 * sc, 0.62 * sc, -0.04 * sc), (0.44 * sc, 0.46 * sc, 0.14 * sc), pad_a, rot_z=-20, rot_y=-16, parent=piv)
-        self._box((0.04 * sc, 0.96 * sc, 0.06 * sc), (0.38 * sc, 0.40 * sc, 0.13 * sc), pad_b, rot_z=8, rot_y=24, parent=piv)
-        self._box((-0.44 * sc, 0.92 * sc, 0.04 * sc), (0.12 * sc, 0.14 * sc, 0.12 * sc), fruit, parent=piv)
-        self._box((0.40 * sc, 0.88 * sc, -0.04 * sc), (0.12 * sc, 0.14 * sc, 0.12 * sc), fruit, parent=piv)
-        self._box((0.04 * sc, 1.20 * sc, 0.06 * sc), (0.12 * sc, 0.14 * sc, 0.12 * sc), fruit, parent=piv)
+        pad_b = (78, 172, 92)
+        spine = (236, 228, 186)
+        fruit = (224, 54, 76)
+        # Woody corked lower stem + sculpted flat pads + spine tufts + ruby tuna fruits
+        self._box((0.0, 0.08 * sc, 0.0), (0.34 * sc, 0.18 * sc, 0.20 * sc), wood_base, parent=piv)
+        self._box((0.0, 0.32 * sc, 0.0), (0.54 * sc, 0.52 * sc, 0.15 * sc), pad_a, parent=piv)
+        self._box((0.0, 0.34 * sc, 0.0), (0.36 * sc, 0.34 * sc, 0.18 * sc), pad_b, parent=piv)
+        self._box((0.0, 0.36 * sc, 0.0), (0.14 * sc, 0.03 * sc, 0.24 * sc), spine, parent=piv)
+        self._box((-0.34 * sc, 0.68 * sc, 0.04 * sc), (0.46 * sc, 0.48 * sc, 0.14 * sc), pad_b, rot_z=22, rot_y=14, parent=piv)
+        self._box((-0.34 * sc, 0.68 * sc, 0.04 * sc), (0.28 * sc, 0.30 * sc, 0.17 * sc), pad_a, rot_z=22, rot_y=14, parent=piv)
+        self._box((0.32 * sc, 0.64 * sc, -0.04 * sc), (0.44 * sc, 0.46 * sc, 0.14 * sc), pad_a, rot_z=-20, rot_y=-16, parent=piv)
+        self._box((0.04 * sc, 0.98 * sc, 0.06 * sc), (0.38 * sc, 0.40 * sc, 0.13 * sc), pad_b, rot_z=8, rot_y=24, parent=piv)
+        for fx_p, fy_p, fz_p in ((-0.44, 0.94, 0.04), (-0.22, 0.92, 0.05), (0.40, 0.90, -0.04), (0.04, 1.22, 0.06)):
+            self._box((fx_p * sc, fy_p * sc, fz_p * sc), (0.12 * sc, 0.15 * sc, 0.12 * sc), fruit, parent=piv)
+
+    def _add_heraldic_ship_banner(
+        self,
+        parent: Entity,
+        pos: tuple[float, float, float],
+        *,
+        scale: float = 1.0,
+        field_rgb: tuple[int, int, int] = (34, 72, 152),
+        quarter_rgb: tuple[int, int, int] = (182, 42, 46),
+        rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        tattered: bool = True,
+    ) -> None:
+        """Build a heraldic merchant/royal Coat-of-Arms banner (quartered escutcheon shield, gold border & crown/cross,
+        with tattered split tails showing the vessel was ambushed and looted by pirates)."""
+        s = scale
+        b_piv = Entity(parent=parent, position=pos, rotation=rot)
+        gold = (232, 188, 68)
+        ivory = (244, 238, 222)
+        # Main banner cloth + gold top/bottom hoist trim + ragged pirate-torn fly streamers
+        self._box((0.68 * s, 0.0, 0.0), (1.36 * s, 0.72 * s, 0.06 * s), field_rgb, parent=b_piv)
+        self._box((0.06 * s, 0.0, 0.0), (0.10 * s, 0.78 * s, 0.09 * s), gold, parent=b_piv)
+        self._box((0.68 * s, 0.35 * s, 0.0), (1.34 * s, 0.06 * s, 0.08 * s), gold, parent=b_piv)
+        self._box((0.68 * s, -0.35 * s, 0.0), (1.34 * s, 0.06 * s, 0.08 * s), gold, parent=b_piv)
+        if tattered:
+            self._box((1.56 * s, 0.20 * s, 0.01 * s), (0.48 * s, 0.18 * s, 0.05 * s), field_rgb, rot_z=-8.0, parent=b_piv)
+            self._box((1.50 * s, -0.18 * s, -0.01 * s), (0.38 * s, 0.16 * s, 0.05 * s), quarter_rgb, rot_z=11.0, parent=b_piv)
+        # Heraldic Coat-of-Arms escutcheon shield centered on both faces (stepped Z planes — zero Z-fighting!)
+        self._box((0.66 * s, -0.01 * s, 0.0), (0.50 * s, 0.54 * s, 0.09 * s), gold, parent=b_piv)
+        self._box((0.66 * s, -0.26 * s, 0.0), (0.28 * s, 0.14 * s, 0.085 * s), gold, parent=b_piv)
+        # Quartered shield field (royal crimson & ivory quarters proud of gold backing)
+        self._box((0.55 * s, 0.11 * s, 0.0), (0.20 * s, 0.20 * s, 0.11 * s), quarter_rgb, parent=b_piv)
+        self._box((0.77 * s, 0.11 * s, 0.0), (0.20 * s, 0.20 * s, 0.11 * s), ivory, parent=b_piv)
+        self._box((0.55 * s, -0.11 * s, 0.0), (0.20 * s, 0.20 * s, 0.11 * s), ivory, parent=b_piv)
+        self._box((0.77 * s, -0.11 * s, 0.0), (0.20 * s, 0.20 * s, 0.11 * s), quarter_rgb, parent=b_piv)
+        # Central golden heraldic cross & crown crest proud of the quarters
+        self._box((0.66 * s, 0.0, 0.0), (0.43 * s, 0.065 * s, 0.128 * s), gold, parent=b_piv)
+        self._box((0.66 * s, 0.0, 0.0), (0.065 * s, 0.45 * s, 0.140 * s), gold, parent=b_piv)
+
+    def _add_floating_pirate_flotsam(
+        self,
+        cx: float,
+        cz: float,
+        items: tuple[tuple[str, float, float, float, float], ...],
+    ) -> None:
+        """Scatter floating wooden crates, banded rum/supply barrels, and pried-open looted cargo chests in Coral Cove water."""
+        wy = WATER_LEVEL_COAST
+        wood_crate = (144, 102, 60)
+        wood_dark = (98, 66, 38)
+        wood_barrel = (122, 78, 44)
+        iron_hoop = (52, 56, 64)
+        brass_clasp = (216, 174, 66)
+        velvet_lining = (138, 34, 42)
+        for kind, dx, dz, yaw, tilt in items:
+            fx, fz = cx + dx, cz + dz
+            if float(sample_terrain_height(fx, fz)) > wy + 0.18:
+                continue
+            fp = Entity(
+                parent=self._static_parent(fx, fz, emissive=False),
+                position=(fx, wy - 0.04, fz),
+                rotation=(tilt, yaw, -tilt * 0.7),
+            )
+            if kind == "crate":
+                # Framed wooden shipping crate bobbing half-submerged
+                self._box((0.0, 0.06, 0.0), (0.76, 0.68, 0.76), wood_crate, parent=fp)
+                self._box((0.0, 0.36, 0.0), (0.82, 0.10, 0.82), wood_dark, parent=fp)
+                self._box((0.0, -0.22, 0.0), (0.82, 0.10, 0.82), wood_dark, parent=fp)
+                self._box((0.0, 0.07, 0.0), (0.81, 0.10, 0.81), wood_dark, rot_x=36.0, parent=fp)
+            elif kind == "barrel":
+                # Iron-hooped wooden supply barrel floating on its side
+                self._box((0.0, 0.05, 0.0), (0.58, 0.58, 0.86), wood_barrel, parent=fp)
+                self._box((0.0, 0.05, 0.0), (0.54, 0.54, 0.88), wood_dark, rot_z=45.0, parent=fp)
+                for hz_b in (-0.26, 0.26):
+                    self._box((0.0, 0.05, hz_b), (0.63, 0.63, 0.08), iron_hoop, parent=fp)
+            else:
+                # Pried-open looted merchant cargo chest / strongbox floating empty after pirate raid!
+                self._box((0.0, -0.02, 0.0), (0.88, 0.42, 0.56), wood_dark, parent=fp)
+                self._box((0.0, 0.12, 0.0), (0.76, 0.16, 0.44), velvet_lining, parent=fp)
+                for bx_c in (-0.34, 0.34):
+                    self._box((bx_c, -0.01, 0.0), (0.09, 0.45, 0.60), iron_hoop, parent=fp)
+                self._box((0.0, 0.06, 0.295), (0.16, 0.14, 0.05), brass_clasp, parent=fp)
+                # Cracked-open lid tilted back on rear hinges
+                self._box((0.0, 0.34, -0.34), (0.90, 0.14, 0.56), wood_crate, rot_x=-52.0, parent=fp)
 
     def _add_coastal_ship(
         self,
@@ -2247,15 +2520,52 @@ class WorldScene:
         if half_submerged:
             self._box((-0.65 * s, 1.3 * s + mast_h * 0.48, 0.70 * s), (1.75 * s, 1.65 * s, 0.12 * s), sail_col, rot_z=14, parent=piv)
             self._box((0.85 * s, 1.3 * s + mast_h * 0.58, 0.68 * s), (1.10 * s, 1.05 * s, 0.12 * s), sail_col, rot_z=-18, parent=piv)
+            # Tattered royal Coat-of-Arms banner flying from the crippled merchant masthead!
+            self._add_heraldic_ship_banner(
+                piv,
+                pos=(0.14 * s, 1.3 * s + mast_h - 0.34 * s, 0.55 * s),
+                scale=1.05 * s,
+                field_rgb=(36, 74, 138),
+                quarter_rgb=(158, 42, 48),
+                rot=(8.0, -14.0, -12.0),
+                tattered=True,
+            )
         else:
             self._box((0.0, 1.3 * s + mast_h * 0.54, 0.76 * s), (3.15 * s, 2.35 * s, 0.14 * s), sail_col, parent=piv)
+            # Painted royal Coat-of-Arms crest emblazoned across the mainsail + tattered masthead heraldic banner!
+            self._box((0.0, 1.3 * s + mast_h * 0.54, 0.85 * s), (0.96 * s, 1.08 * s, 0.04 * s), (228, 184, 66), parent=piv)
+            self._box((-0.20 * s, 1.3 * s + mast_h * 0.54 + 0.22 * s, 0.885 * s), (0.38 * s, 0.40 * s, 0.03 * s), (178, 38, 44), parent=piv)
+            self._box((0.20 * s, 1.3 * s + mast_h * 0.54 - 0.22 * s, 0.885 * s), (0.38 * s, 0.40 * s, 0.03 * s), (178, 38, 44), parent=piv)
+            self._box((-0.20 * s, 1.3 * s + mast_h * 0.54 - 0.22 * s, 0.885 * s), (0.38 * s, 0.40 * s, 0.03 * s), (34, 72, 148), parent=piv)
+            self._box((0.20 * s, 1.3 * s + mast_h * 0.54 + 0.22 * s, 0.885 * s), (0.38 * s, 0.40 * s, 0.03 * s), (34, 72, 148), parent=piv)
             self._box((0.0, 1.3 * s + mast_h * 0.88, 0.55 * s), (0.80 * s, 0.38 * s, 0.80 * s), trim_col, parent=piv)
-            # Secondary stern mizzen mast & aft sail
+            # Secondary stern mizzen mast & pirate-slashed aft sail
             miz_h = 3.2 * s
             self._box((0.0, 2.4 * s + miz_h * 0.5, -1.85 * s), (0.18 * s, miz_h, 0.18 * s), (92, 62, 38), parent=piv)
-            self._box((0.0, 2.4 * s + miz_h * 0.55, -1.68 * s), (2.0 * s, 1.45 * s, 0.12 * s), sail_col, parent=piv)
-            # Red-and-gold pennant + glowing stern cabin lantern!
-            self._box((0.52 * s, 1.3 * s + mast_h + 0.12 * s, 0.55 * s), (1.05 * s, 0.26 * s, 0.08 * s), (216, 64, 54), parent=piv)
+            self._box((-0.28 * s, 2.4 * s + miz_h * 0.55, -1.68 * s), (1.35 * s, 1.38 * s, 0.12 * s), sail_col, rot_z=7.0, parent=piv)
+            self._box((0.68 * s, 2.4 * s + miz_h * 0.50, -1.66 * s), (0.52 * s, 0.96 * s, 0.11 * s), sail_col, rot_z=-14.0, parent=piv)
+            # Prominent tattered Coat-of-Arms banner at mainmast peak + secondary stern banner + cabin lantern!
+            self._add_heraldic_ship_banner(
+                piv,
+                pos=(0.14 * s, 1.3 * s + mast_h - 0.18 * s, 0.55 * s),
+                scale=1.18 * s,
+                field_rgb=(168, 38, 44),
+                quarter_rgb=(34, 72, 148),
+                rot=(0.0, -8.0, 0.0),
+                tattered=True,
+            )
+            self._add_heraldic_ship_banner(
+                piv,
+                pos=(0.10 * s, 2.4 * s + miz_h - 0.12 * s, -1.85 * s),
+                scale=0.82 * s,
+                field_rgb=(34, 72, 148),
+                quarter_rgb=(168, 38, 44),
+                rot=(0.0, 12.0, 0.0),
+                tattered=True,
+            )
+            # Ransacked deck cargo left behind on the looted ship deck
+            self._box((-0.62 * s, 1.62 * s, 1.45 * s), (0.64 * s, 0.44 * s, 0.48 * s), (102, 66, 38), rot_y=24.0, parent=piv)
+            self._box((0.56 * s, 1.58 * s, -0.35 * s), (0.52 * s, 0.52 * s, 0.72 * s), (124, 80, 46), rot_y=-32.0, parent=piv)
             self._box((0.0, 2.80 * s, -3.20 * s), (0.30 * s, 0.36 * s, 0.30 * s), (255, 224, 112), parent=piv_u, emissive=True)
 
     def _add_coastal_skiff(
@@ -2318,16 +2628,25 @@ class WorldScene:
             h_seg = 0.85 * sc
             tilt = lean_deg * (0.45 + seg * 0.22)
             rad = math.radians(tilt)
+            seg_w = (0.38 - seg * 0.03) * sc
             self._box(
                 (0.0, cur_y + h_seg * 0.5, cur_z + math.sin(rad) * h_seg * 0.4),
-                ((0.38 - seg * 0.03) * sc, h_seg * 1.06, (0.38 - seg * 0.03) * sc),
+                (seg_w, h_seg * 1.06, seg_w),
                 trunk_a if seg % 2 == 0 else trunk_b,
                 rot_x=tilt,
                 parent=piv,
             )
+            self._box(
+                (0.0, cur_y + h_seg * 0.82, cur_z + math.sin(rad) * h_seg * 0.72),
+                (seg_w + 0.05 * sc, 0.10 * sc, seg_w + 0.05 * sc),
+                (96, 68, 42),
+                rot_x=tilt,
+                rot_y=45.0,
+                parent=piv,
+            )
             cur_y += math.cos(rad) * h_seg
             cur_z += math.sin(rad) * h_seg
-        # Coconuts & splayed tropical palm fronds
+        # Coconuts & arched two-segment tropical palm fronds
         self._box((0.18 * sc, cur_y - 0.14 * sc, cur_z + 0.14 * sc), (0.22 * sc, 0.22 * sc, 0.22 * sc), (104, 68, 38), parent=piv)
         self._box((-0.16 * sc, cur_y - 0.16 * sc, cur_z - 0.10 * sc), (0.20 * sc, 0.20 * sc, 0.20 * sc), (94, 62, 34), parent=piv)
         for fi in range(6):
@@ -2335,11 +2654,20 @@ class WorldScene:
             rad_f = math.radians(ang)
             fx = math.sin(rad_f) * 1.15 * sc
             fz = math.cos(rad_f) * 1.15 * sc
+            f_col = frond_a if fi % 2 == 0 else frond_b
             self._box(
-                (fx * 0.55, cur_y + 0.14 * sc, cur_z + fz * 0.55),
-                (0.46 * sc, 0.12 * sc, 1.65 * sc),
-                frond_a if fi % 2 == 0 else frond_b,
-                rot_x=22.0,
+                (fx * 0.46, cur_y + 0.16 * sc, cur_z + fz * 0.46),
+                (0.44 * sc, 0.10 * sc, 1.25 * sc),
+                f_col,
+                rot_x=14.0,
+                rot_y=ang,
+                parent=piv,
+            )
+            self._box(
+                (fx * 1.04, cur_y - 0.08 * sc, cur_z + fz * 1.04),
+                (0.32 * sc, 0.08 * sc, 0.92 * sc),
+                frond_b if fi % 2 == 0 else frond_a,
+                rot_x=38.0,
                 rot_y=ang,
                 parent=piv,
             )
@@ -2398,11 +2726,49 @@ class WorldScene:
             self._box((hbx, hby + 0.42, hbz), (1.18, 0.84, 0.84), (218, 184, 82), rot_y=hrot)
             self._box((hbx, hby + 0.42, hbz), (1.20, 0.14, 0.86), (176, 138, 54), rot_y=hrot)
 
-        # --- 3. CORAL COVE: Anchored ships, detailed boats, coastal palms, dune grass & rich beach items ---
+        # --- 3. CORAL COVE: Pirate-looted ships, floating crates/barrels/boxes, boats, palms & beach items ---
         coa_x, coa_z = COAST_CENTER
         gr_x, gr_z = GROTTO_EXTERIOR_CENTER
         self._add_coastal_ship(coa_x + 10.5, coa_z - 20.5, rot_y=-38.0, half_submerged=False, scale=1.12)
         self._add_coastal_ship(coa_x - 4.5, coa_z - 22.0, rot_y=52.0, half_submerged=True, scale=1.15)
+        # Floating crates, iron-banded barrels & pried-open looted cargo boxes scattered in the water around the ships & boats!
+        self._add_floating_pirate_flotsam(
+            coa_x + 10.5,
+            coa_z - 20.5,
+            (
+                ("crate", -3.8, 2.2, 24.0, 9.0),
+                ("barrel", -2.9, -3.4, 68.0, 12.0),
+                ("box", 3.6, 1.8, -42.0, 8.0),
+                ("crate", 4.4, -2.6, 51.0, -11.0),
+                ("barrel", 1.2, 4.6, -18.0, 10.0),
+                ("box", -4.6, -1.2, 114.0, -9.0),
+            ),
+        )
+        self._add_floating_pirate_flotsam(
+            coa_x - 4.5,
+            coa_z - 22.0,
+            (
+                ("box", 3.4, 2.6, 34.0, 14.0),
+                ("crate", -3.6, 1.9, -28.0, -12.0),
+                ("barrel", -2.4, -3.8, 82.0, 11.0),
+                ("crate", 2.9, -3.2, -64.0, 13.0),
+                ("barrel", 4.5, 0.4, 19.0, -10.0),
+                ("box", -0.8, 4.4, 142.0, 10.0),
+            ),
+        )
+        self._add_floating_pirate_flotsam(
+            coa_x,
+            coa_z,
+            (
+                ("crate", -12.8, -7.2, 38.0, 11.0),
+                ("barrel", -8.4, -7.8, -54.0, 9.0),
+                ("box", -10.2, -9.6, 112.0, -12.0),
+                ("barrel", 5.4, -9.8, 44.0, 8.0),
+                ("crate", 9.0, -10.4, -26.0, -10.0),
+                ("box", 19.4, -14.8, 76.0, 9.0),
+                ("barrel", 23.6, -12.2, -35.0, 11.0),
+            ),
+        )
         # 4 distinct characterful coastal boats along Coral Cove
         self._add_coastal_skiff(coa_x + 7.2, WATER_LEVEL_COAST - 0.02, coa_z - 8.5, rot_y=22.0, trim_rgb=(54, 132, 186), has_lantern=True)
         bx_sk, bz_sk = coa_x - 18.5, coa_z + 2.5
@@ -2639,18 +3005,25 @@ class WorldScene:
         leaf_mid = (36, 138, 52)
         leaf_bright = (52, 162, 62)
 
-        # Flared sturdy roots & thick blocky trunk
-        self._box((0.0, 0.35 * sc, 0.0), (1.45 * sc, 0.72 * sc, 1.45 * sc), bark_dark, parent=piv)
+        # Flared sturdy buttress roots, furrowed bark trunk & gnarled forked boughs
+        self._box((0.0, 0.34 * sc, 0.0), (1.50 * sc, 0.70 * sc, 1.50 * sc), bark_dark, parent=piv)
+        self._box((0.0, 0.28 * sc, 0.0), (1.68 * sc, 0.54 * sc, 0.82 * sc), bark_dark, rot_y=45.0, parent=piv)
         self._box((0.0, 2.20 * sc, 0.0), (1.05 * sc, 3.60 * sc, 1.05 * sc), bark_mid, parent=piv)
+        self._box((0.0, 2.15 * sc, 0.0), (1.14 * sc, 3.20 * sc, 0.38 * sc), bark_dark, parent=piv)
+        self._box((0.0, 2.18 * sc, 0.0), (0.38 * sc, 3.10 * sc, 1.14 * sc), bark_dark, parent=piv)
         self._box((0.0, 4.35 * sc, 0.0), (0.82 * sc, 1.25 * sc, 0.82 * sc), bark_dark, parent=piv)
         # Gnarled spreading boughs
         self._box((0.95 * sc, 3.55 * sc, 0.15 * sc), (1.35 * sc, 0.36 * sc, 0.38 * sc), bark_mid, rot_z=14, parent=piv)
         self._box((-0.90 * sc, 3.85 * sc, -0.25 * sc), (1.25 * sc, 0.34 * sc, 0.36 * sc), bark_dark, rot_z=-16, parent=piv)
-        # Layered classic blocky woodland canopy pads
-        self._box((0.0, 4.95 * sc, 0.0), (3.40 * sc, 0.95 * sc, 3.30 * sc), leaf_dark, parent=piv)
-        self._box((0.95 * sc, 4.25 * sc, 0.35 * sc), (2.10 * sc, 0.72 * sc, 2.05 * sc), leaf_mid, parent=piv)
-        self._box((-0.95 * sc, 4.45 * sc, -0.35 * sc), (2.00 * sc, 0.72 * sc, 1.95 * sc), leaf_mid, parent=piv)
-        self._box((0.0, 5.75 * sc, 0.0), (2.35 * sc, 0.82 * sc, 2.25 * sc), leaf_bright, parent=piv)
+        self._box((0.18 * sc, 4.05 * sc, 0.88 * sc), (0.34 * sc, 0.32 * sc, 1.18 * sc), bark_dark, rot_x=-15, parent=piv)
+        # Multi-layered beveled woodland canopy clusters for organic depth
+        self._box((0.0, 4.92 * sc, 0.0), (3.42 * sc, 0.88 * sc, 3.32 * sc), leaf_dark, parent=piv)
+        self._box((0.0, 4.96 * sc, 0.0), (3.15 * sc, 0.78 * sc, 3.05 * sc), leaf_mid, rot_y=38.0, parent=piv)
+        self._box((0.98 * sc, 4.26 * sc, 0.36 * sc), (2.12 * sc, 0.72 * sc, 2.06 * sc), leaf_mid, rot_y=18.0, parent=piv)
+        self._box((-0.98 * sc, 4.46 * sc, -0.36 * sc), (2.02 * sc, 0.72 * sc, 1.96 * sc), leaf_mid, rot_y=-22.0, parent=piv)
+        self._box((0.16 * sc, 4.52 * sc, 1.02 * sc), (1.76 * sc, 0.64 * sc, 1.72 * sc), leaf_dark, rot_y=28.0, parent=piv)
+        self._box((0.0, 5.68 * sc, 0.0), (2.42 * sc, 0.78 * sc, 2.32 * sc), leaf_bright, parent=piv)
+        self._box((-0.18 * sc, 6.22 * sc, 0.12 * sc), (1.46 * sc, 0.54 * sc, 1.42 * sc), leaf_bright, rot_y=45.0, parent=piv)
         self.data.add_collider(x, z, 0.72 * sc)
 
     def _build_dark_forest_structures(self, rng: np.random.Generator) -> None:

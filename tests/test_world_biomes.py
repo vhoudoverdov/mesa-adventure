@@ -587,6 +587,22 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertGreater(len(combat_monsters), 0)
         self.assertEqual({m.species_id for m in combat_monsters}, {"machine_elf"})
 
+    def test_refined_overworld_props_and_coral_cove_pirate_flotsam(self) -> None:
+        import ast
+        from pathlib import Path
+
+        src = (Path(__file__).resolve().parent.parent / "world" / "overworld_scene.py").read_text(encoding="utf-8")
+        tree = ast.parse(src)
+        fn_names = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+        self.assertIn("_add_heraldic_ship_banner", fn_names)
+        self.assertIn("_add_floating_pirate_flotsam", fn_names)
+        self.assertIn("_add_giant_bioluminescent_toadstool", fn_names)
+        # Coral Cove gray cube rocks (126, 132, 138) removed completely (#162)
+        self.assertNotIn("(126, 132, 138)", src)
+        # Pinecrest Inn mullioned tavern windows & Star Sanctum grand refractor telescope present (#162)
+        self.assertIn("_tavern_window_z", src)
+        self.assertIn("tele_piv", src)
+
 
 if __name__ == "__main__":
     unittest.main()

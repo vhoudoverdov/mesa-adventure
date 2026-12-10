@@ -1251,13 +1251,28 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         by_id = {m["id"]: m for m in wiki_data["monsters"]}
 
         audited_ids = (
-            "brimstone_imp", "soot_imp", "arch_tesseract",
+            "brimstone_imp", "soot_imp", "arch_tesseract", "quicksilver",
             "skeleton", "zombie", "mage", "undead_cleric", "mummy", "drowned_deckhand", "dread_skull",
             "badger", "bear", "brown_bear", "mushroom", "goblin", "orc", "yeti", "snow_wolf",
             "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "loot_chest",
         )
+
+        # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars
+        qs_nodes: list[dict] = []
+
+        def _walk_all(n: dict) -> None:
+            qs_nodes.append(n)
+            for c_n in n.get("ch", []):
+                _walk_all(c_n)
+
+        _walk_all(by_id["quicksilver"]["model"])
+        self.assertFalse(any(n.get("m") == "sphere" for n in qs_nodes), "Quicksilver should have no orbiting spheres")
+        qs_pal_rgbs = {tuple(p["rgb"]) for p in by_id["quicksilver"]["palette"]}
+        self.assertNotIn((68, 236, 255), qs_pal_rgbs)
+        self.assertNotIn((168, 248, 255), qs_pal_rgbs)
+        self.assertNotIn((52, 62, 76), qs_pal_rgbs)
 
         def _collect_boxes(node: dict, px=0.0, py=0.0, pz=0.0, sx=1.0, sy=1.0, sz=1.0, out=None):
             if out is None:
