@@ -877,13 +877,16 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         with mock.patch.object(ows, "Entity", side_effect=lambda **k: object()):
             ows.WorldScene._add_crownwatch_castle_exterior(_Recorder(), *CASTLE_EXTERIOR_CENTER)
 
-        self.assertGreater(len(boxes), 230)
-        # Crownwatch royal blue & crimson red banners/pennants/spires + Tudor wing staggered tiles & terracotta chimney pot
+        self.assertGreater(len(boxes), 600)
+        # Crownwatch royal blue & crimson red banners/pennants/spires + staggered ashlar masonry, quoins & Tudor chimney
         rgbs = {b[2] for b in boxes}
         self.assertIn((34, 96, 198), rgbs)
         self.assertIn((206, 44, 44), rgbs)
         self.assertIn((44, 78, 142), rgbs)
         self.assertIn((176, 86, 58), rgbs)
+        self.assertIn((98, 104, 114), rgbs)
+        self.assertIn((198, 204, 212), rgbs)
+        self.assertIn((152, 158, 168), rgbs)
 
         import math
         tudor_pitched = [b for b in boxes if abs(abs(b[3][2]) - 35.0) < 1e-6]
@@ -919,6 +922,79 @@ class TestWorldAndBiomes(MesaWorldTestCase):
                     ):
                         self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006)
                         self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006)
+
+        # 4. Zero coplanar Z-fighting & staggered limestone/slate surfaces on Crownwatch Temple exterior & interior
+        import world.temple_scene as ts
+        from world.overworld_data import TEMPLE_EXTERIOR_CENTER
+        from world.temple_data import TempleWorldData
+
+        temple_ext_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+        class _TempleExtRec:
+            _add_staggered_gable_roof = ows.WorldScene._add_staggered_gable_roof
+
+            def _static_parent(self, *a, **k):
+                return None
+
+            def _box(self, pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k):
+                temple_ext_boxes.append((pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z))))
+
+        with mock.patch.object(ows, "Entity", side_effect=lambda **k: object()):
+            ows.WorldScene._add_crownwatch_temple_exterior(_TempleExtRec(), *TEMPLE_EXTERIOR_CENTER)
+
+        self.assertGreater(len(temple_ext_boxes), 350)
+        temple_pitched = [b for b in temple_ext_boxes if abs(abs(b[3][0]) - 34.0) < 1e-6]
+        self.assertGreaterEqual(len(temple_pitched), 80)
+        for pos, _scale, _rgb, (rx_val, _ry, _rz) in temple_pitched:
+            self.assertEqual(rx_val, -34.0 if pos[2] < 0.0 else 34.0)
+
+        temple_int_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+        class _TempleIntRec:
+            data = TempleWorldData()
+            _candle_flame_specs: list = []
+            _add_stained_glass_window = ts.TempleScene._add_stained_glass_window
+
+            def _box(self, _par, pos, scale, rgb, rot=(0.0, 0.0, 0.0), **k):
+                temple_int_boxes.append((pos, scale, rgb, (float(rot[0]), float(rot[1]), float(rot[2]))))
+
+        with (
+            mock.patch.object(ts, "add_votive_candle_cluster", lambda *a, **k: None),
+            mock.patch.object(ts, "add_orthodox_statue", lambda *a, **k: None),
+        ):
+            ts.TempleScene._build_architecture(_TempleIntRec(), object(), object())
+
+        self.assertGreater(len(temple_int_boxes), 900)
+
+        for grp in (temple_ext_boxes, temple_int_boxes):
+            for i in range(len(grp)):
+                p1, s1, c1, r1 = grp[i]
+                for j in range(i + 1, len(grp)):
+                    p2, s2, c2, r2 = grp[j]
+                    if c1 == c2 or r1 != r2:
+                        continue
+                    rx, ry, rz = r1
+                    if ry != 0.0 or (rx != 0.0 and rz != 0.0) or rz != 0.0:
+                        continue
+                    if rx != 0.0:
+                        rad = math.radians(rx)
+                        c_a, s_a = math.cos(rad), math.sin(rad)
+                        q1 = (p1[0], p1[1] * c_a + p1[2] * s_a, -p1[1] * s_a + p1[2] * c_a)
+                        q2 = (p2[0], p2[1] * c_a + p2[2] * s_a, -p2[1] * s_a + p2[2] * c_a)
+                    else:
+                        q1, q2 = p1, p2
+                    a0 = [q1[k] - s1[k] * 0.5 for k in range(3)]
+                    a1 = [q1[k] + s1[k] * 0.5 for k in range(3)]
+                    b0 = [q2[k] - s2[k] * 0.5 for k in range(3)]
+                    b1 = [q2[k] + s2[k] * 0.5 for k in range(3)]
+                    for ax in range(3):
+                        o1, o2 = (ax + 1) % 3, (ax + 2) % 3
+                        if (
+                            min(a1[o1], b1[o1]) - max(a0[o1], b0[o1]) > 0.004
+                            and min(a1[o2], b1[o2]) - max(a0[o2], b0[o2]) > 0.004
+                        ):
+                            self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006)
+                            self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006)
 
 
 if __name__ == "__main__":
