@@ -711,6 +711,8 @@ class TestWorldAndBiomes(MesaWorldTestCase):
                         self._in_roof = False
 
                 _add_leaded_window = ows.WorldScene._add_leaded_window
+                _add_staggered_wall_panel = ows.WorldScene._add_staggered_wall_panel
+                _add_interlocking_quoins = ows.WorldScene._add_interlocking_quoins
 
                 def _static_parent(self, *a, **k):
                     return None
@@ -745,7 +747,86 @@ class TestWorldAndBiomes(MesaWorldTestCase):
                 self.assertLess(gable_top, roof_top_at_corner)
 
             self.assertGreaterEqual(len(roof_and_chimney_boxes), 80)
-            _assert_zero_coplanar_boxes(roof_and_chimney_boxes)
+            self.assertGreaterEqual(len(th_boxes), 700)
+            _assert_zero_coplanar_boxes(th_boxes)
+
+        # 1b. Pinecrest Inn (_add_tavern_exterior) & Forsaken Chapel (emit_forsaken_chapel_exterior):
+        #     verify staggered running-bond wall/foundation surface relief and zero coplanar Z-fighting.
+        from world.tomb_exteriors import emit_forsaken_chapel_exterior
+
+        inn_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+        class _InnRec:
+            _add_leaded_window = ows.WorldScene._add_leaded_window
+            _add_staggered_wall_panel = ows.WorldScene._add_staggered_wall_panel
+            _add_interlocking_quoins = ows.WorldScene._add_interlocking_quoins
+
+            def _static_parent(self, *a, **k):
+                return None
+
+            def _box(self, pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k):
+                inn_boxes.append((pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z))))
+
+        with mock.patch.object(ows, "Entity", side_effect=lambda **k: object()):
+            ows.WorldScene._add_tavern_exterior(_InnRec(), 0.0, 0.0)
+        self.assertGreaterEqual(len(inn_boxes), 800)
+        _assert_zero_coplanar_boxes(inn_boxes)
+
+        chapel_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+        emit_forsaken_chapel_exterior(
+            lambda pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k: chapel_boxes.append(
+                (pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z)))
+            )
+        )
+        self.assertGreaterEqual(len(chapel_boxes), 320)
+        _assert_zero_coplanar_boxes(chapel_boxes)
+
+        # 1c. Lantern Fen (boardwalk, Old Wick's Stilt-House, Sunken Bell-Shrine) & Crownwatch gray stone walkways:
+        from world.overworld_data import (
+            BELL_SHRINE_EXTERIOR_CENTER,
+            CASTLE_EXTERIOR_CENTER,
+            CROWNWATCH_CENTER,
+            FEN_CENTER,
+            FEN_STILT_HOUSE_CENTER,
+            WATER_LEVEL_FEN,
+        )
+
+        class _SurfRec:
+            _add_staggered_gable_roof = ows.WorldScene._add_staggered_gable_roof
+            _add_stepped_roof_chimney = ows.WorldScene._add_stepped_roof_chimney
+            _add_leaded_window = ows.WorldScene._add_leaded_window
+            _add_staggered_wall_panel = ows.WorldScene._add_staggered_wall_panel
+            _add_interlocking_quoins = ows.WorldScene._add_interlocking_quoins
+
+            def __init__(self) -> None:
+                self.boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+            def _static_parent(self, *a, **k):
+                return None
+
+            def _box(self, pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k):
+                self.boxes.append((pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z))))
+
+        with mock.patch.object(ows, "Entity", side_effect=lambda **k: object()):
+            fen_bw = _SurfRec()
+            ows.WorldScene._add_fen_boardwalk(fen_bw, *FEN_CENTER, WATER_LEVEL_FEN + 0.44)
+            self.assertGreaterEqual(len(fen_bw.boxes), 380)
+            _assert_zero_coplanar_boxes(fen_bw.boxes)
+
+            fen_sh = _SurfRec()
+            ows.WorldScene._add_fen_stilt_house(fen_sh, *FEN_STILT_HOUSE_CENTER, WATER_LEVEL_FEN + 0.44)
+            self.assertGreaterEqual(len(fen_sh.boxes), 350)
+            _assert_zero_coplanar_boxes(fen_sh.boxes)
+
+            fen_bs = _SurfRec()
+            ows.WorldScene._add_sunken_bell_shrine_exterior(fen_bs, *BELL_SHRINE_EXTERIOR_CENTER)
+            self.assertGreaterEqual(len(fen_bs.boxes), 400)
+            _assert_zero_coplanar_boxes(fen_bs.boxes)
+
+            cw_wk = _SurfRec()
+            ows.WorldScene._add_crownwatch_stone_walkways(cw_wk, *CROWNWATCH_CENTER, *CASTLE_EXTERIOR_CENTER)
+            self.assertGreaterEqual(len(cw_wk.boxes), 540)
+            _assert_zero_coplanar_boxes(cw_wk.boxes)
 
         # 2. _build_medieval_faire (Toren's Armor Vendor Pavilion pitched marquee roof):
         faire_pitched: list[tuple[int, float]] = []

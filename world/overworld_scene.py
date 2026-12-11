@@ -925,10 +925,10 @@ class WorldScene:
             else:
                 self._box((wall_plane + dir_n * dn, wy_pos + dy, u_pos + du), (sn, sy, su), rgb, parent=par, emissive=emissive)
 
-        # Molded oak casing + overhanging header hood + deep projecting sill (stepped planes prevent Z-fighting)
-        _wbox(0.0, 0.0, 0.045, w_w + 0.20, w_h + 0.18, 0.09, casing_rgb)
-        _wbox(0.0, w_h * 0.5 + 0.125, 0.095, w_w + 0.32, 0.11, 0.19, trim_rgb)
-        _wbox(0.0, -w_h * 0.5 - 0.125, 0.110, w_w + 0.34, 0.11, 0.22, trim_rgb)
+        # Molded oak casing + overhanging header hood + deep projecting sill (non-overlapping Y tiers prevent Z-fighting)
+        _wbox(0.0, 0.0, 0.045, w_w + 0.20, w_h + 0.14, 0.090, casing_rgb)
+        _wbox(0.0, w_h * 0.5 + 0.125, 0.095, w_w + 0.32, 0.10, 0.190, trim_rgb)
+        _wbox(0.0, -w_h * 0.5 - 0.125, 0.110, w_w + 0.34, 0.10, 0.220, trim_rgb)
 
         # Warm hearth-amber backdrop + 4 bright candlelit inner panes stepped +0.018u proud
         _wbox(0.0, 0.0, 0.098, w_w, w_h, 0.024, win_amber, emissive=True)
@@ -949,17 +949,17 @@ class WorldScene:
                 sh_u = s_side * (w_w * 0.5 + 0.115 + sh_w * 0.5)
                 _wbox(sh_u, 0.0, 0.070, sh_w, w_h + 0.06, 0.056, shutter_rgb)
                 for hy_s in (-w_h * 0.28, w_h * 0.28):
-                    _wbox(sh_u - s_side * 0.03, hy_s, 0.106, sh_w * 0.74, 0.046, 0.024, iron_col)
+                    _wbox(sh_u - s_side * 0.012, hy_s, 0.110, sh_w * 0.70, 0.046, 0.020, iron_col)
 
         if flowerbox_cols:
-            trough_y = -w_h * 0.5 - 0.235
+            trough_y = -w_h * 0.5 - 0.250
             trough_w = w_w + 0.24
-            _wbox(0.0, trough_y, 0.145, trough_w, 0.13, 0.19, casing_rgb)
-            _wbox(0.0, trough_y + 0.085, 0.145, trough_w - 0.06, 0.07, 0.14, (64, 128, 58))
+            _wbox(0.0, trough_y, 0.140, trough_w, 0.12, 0.19, casing_rgb)
+            _wbox(0.0, trough_y + 0.082, 0.140, trough_w - 0.06, 0.040, 0.14, (64, 128, 58))
             n_bl = len(flowerbox_cols)
             for b_idx, b_col in enumerate(flowerbox_cols):
                 bu = (b_idx - (n_bl - 1) * 0.5) * (trough_w / max(2.2, float(n_bl) + 0.4))
-                _wbox(bu, trough_y + 0.145, 0.148, 0.10, 0.08, 0.10, b_col)
+                _wbox(bu, trough_y + 0.126, 0.144, 0.10, 0.044, 0.10, b_col)
 
     def _add_tavern_exterior(self, cx: float, cz: float) -> None:
         """Build a cozy two-story timber-framed Alpine inn ('The Pinecrest Inn') facing South (-Z)."""
@@ -969,10 +969,14 @@ class WorldScene:
 
         stone_dark = (88, 92, 100)
         stone_mid = (114, 118, 126)
+        stone_plinth_mortar = (58, 62, 70)
+        stone_wall_mortar = (78, 82, 90)
         timber_dark = (78, 50, 32)
         timber_mid = (118, 76, 46)
         timber_warm = (146, 98, 58)
+        cedar_shadow = (88, 56, 36)
         plaster_cream = (228, 214, 186)
+        plaster_mortar = (186, 172, 144)
         roof_dark = (68, 44, 34)
         roof_mid = (88, 56, 42)
         roof_trim = (112, 72, 48)
@@ -980,65 +984,174 @@ class WorldScene:
         win_glow = (255, 204, 92)
         shutter_wood = (96, 60, 36)
 
-        # 1. Stone foundation plinth & front porch deck (extends slightly underground for slope blending)
-        self._box((0.0, -0.10, 0.0), (8.2, 0.90, 6.2), stone_dark, parent=piv)
-        self._box((0.0, 0.34, 0.0), (7.8, 0.16, 5.8), stone_mid, parent=piv)
+        # 1. Staggered Cut-Stone Foundation Plinth on the Bottom & Front Porch Deck
+        hx_f, hz_f = 4.10, 3.10
+        self._box((0.0, -0.14, 0.0), (hx_f * 2.0, 0.80, hz_f * 2.0), stone_plinth_mortar, parent=piv)
+        fq_long, fq_short, fq_gap = 0.34, 0.22, 0.026
+        fq_shades = ((96, 100, 108), (78, 82, 90))
+        for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                piv, cx_q=sx_s * hx_f, cz_q=sz_s * hz_f, sx_s=sx_s, sz_s=sz_s,
+                y0=-0.22, y1=0.23, n_rows=2, shades=fq_shades, seed_tag=30 + q_i,
+                arm_long=fq_long, arm_short=fq_short, proud=0.040, gap_y=fq_gap,
+            )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_s * hx_f, out_s=sx_s, u0=-hz_f, u1=hz_f, y0=-0.22, y1=0.23,
+                n_rows=2, n_cols=6, base_rgb=stone_dark, seed_tag=40 + s_idx,
+                gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+                inset_l_even=fq_short + fq_gap, inset_l_odd=fq_long + fq_gap,
+                inset_r_even=fq_short + fq_gap, inset_r_odd=fq_long + fq_gap, tone_spread=10,
+            )
+        # South (-Z) foundation split around front porch (-2.30..+2.30); North (+Z) split around back stoop (-0.78..+0.78)
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_f, out_s=-1.0, u0=-hx_f, u1=-2.34, y0=-0.22, y1=0.23,
+            n_rows=2, n_cols=2, base_rgb=stone_dark, seed_tag=42,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+            inset_l_even=fq_long + fq_gap, inset_l_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_f, out_s=-1.0, u0=2.34, u1=hx_f, y0=-0.22, y1=0.23,
+            n_rows=2, n_cols=2, base_rgb=stone_dark, seed_tag=43,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+            inset_r_even=fq_long + fq_gap, inset_r_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_f, out_s=1.0, u0=-hx_f, u1=-0.82, y0=-0.22, y1=0.23,
+            n_rows=2, n_cols=4, base_rgb=stone_dark, seed_tag=44,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+            inset_l_even=fq_long + fq_gap, inset_l_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_f, out_s=1.0, u0=0.82, u1=hx_f, y0=-0.22, y1=0.23,
+            n_rows=2, n_cols=4, base_rgb=stone_dark, seed_tag=45,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+            inset_r_even=fq_long + fq_gap, inset_r_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        self._box((0.0, 0.34, 0.0), (7.84, 0.16, 5.84), stone_mid, parent=piv)
         # Front wooden porch platform & steps on South (-Z) side
         self._box((0.0, 0.24, -3.35), (4.6, 0.32, 1.55), timber_mid, parent=piv)
         self._box((0.0, 0.06, -4.22), (2.6, 0.22, 0.55), timber_warm, parent=piv)
 
-        # 2. Ground Floor (consistent stone wainscoting + belt rail + warm timber-framed walls on all 4 sides)
-        self._box((0.0, 0.88, 0.0), (7.36, 0.92, 5.36), stone_mid, parent=piv)
-        self._box((0.0, 1.38, 0.0), (7.52, 0.12, 5.52), timber_dark, parent=piv)
-        self._box((0.0, 2.04, 0.0), (7.24, 1.24, 5.24), timber_warm, parent=piv)
-        # Ground-floor dark corner beams, bay studs & overhanging floor jetty rail
-        for sx in (-3.64, 3.64):
-            for sz in (-2.64, 2.64):
-                self._box((sx, 1.56, sz), (0.26, 2.24, 0.26), timber_dark, parent=piv)
+        # 2. Ground Floor: Staggered Stone Wainscoting (y in [0.42, 1.32]) + Belt Rail + Staggered Cedar Planking (y in [1.44, 2.59])
+        hx1_low, hz1_low = 3.68, 2.68
+        hx1_up, hz1_up = 3.62, 2.62
+        self._box((0.0, 0.87, 0.0), (hx1_low * 2.0, 0.90, hz1_low * 2.0), stone_wall_mortar, parent=piv)
+        self._box((0.0, 1.38, 0.0), (7.64, 0.12, 5.64), timber_dark, parent=piv)
+        self._box((0.0, 2.015, 0.0), (hx1_up * 2.0, 1.15, hz1_up * 2.0), cedar_shadow, parent=piv)
+
+        # Ground-floor dark corner beams (split cleanly below/above belt rail), bay studs & overhanging floor jetty rail
+        for sx in (-3.62, 3.62):
+            for sz in (-2.62, 2.62):
+                self._box((sx, 0.87, sz), (0.26, 0.88, 0.26), timber_dark, parent=piv)
+                self._box((sx, 2.015, sz), (0.26, 1.13, 0.26), timber_dark, parent=piv)
         for sx in (-1.22, 1.22):
-            self._box((sx, 2.04, -2.64), (0.18, 1.24, 0.14), timber_dark, parent=piv)
-            self._box((sx, 2.04, 2.64), (0.18, 1.24, 0.14), timber_dark, parent=piv)
-        for sx in (-3.64, 3.64):
-            self._box((sx, 2.04, 0.0), (0.14, 1.24, 0.18), timber_dark, parent=piv)
+            self._box((sx, 2.015, -2.625), (0.18, 1.13, 0.13), timber_dark, parent=piv)
+            self._box((sx, 2.015, 2.625), (0.18, 1.13, 0.13), timber_dark, parent=piv)
+        for sx in (-3.625, 3.625):
+            self._box((sx, 2.015, 0.0), (0.13, 1.13, 0.18), timber_dark, parent=piv)
         self._box((0.0, 2.70, 0.0), (7.96, 0.22, 5.96), timber_dark, parent=piv)
 
-        # Heavy arched oak Front Door (South face, z = -2.62) + sturdy North back service door
-        self._box((0.0, 1.44, -2.66), (1.42, 2.04, 0.18), timber_dark, parent=piv)
-        self._box((0.0, 1.40, -2.72), (1.16, 1.88, 0.14), (96, 58, 34), parent=piv)
-        self._box((0.0, 2.24, -2.72), (1.18, 0.14, 0.16), iron_col, parent=piv)
-        self._box((0.36, 1.32, -2.81), (0.12, 0.16, 0.10), (218, 178, 72), parent=piv)
+        # Staggered dressed-stone lower wainscoting courses (stone_mid) across all 4 ground-floor faces
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_s * hx1_low, out_s=sx_s, u0=-2.46, u1=2.46, y0=0.45, y1=1.29,
+                n_rows=3, n_cols=6, base_rgb=stone_mid, seed_tag=50 + s_idx,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028,
+            )
+        for p_idx, (u0_s, u1_s) in enumerate(((-3.46, -0.76), (0.76, 3.46))):
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=-hz1_low, out_s=-1.0, u0=u0_s, u1=u1_s, y0=0.45, y1=1.29,
+                n_rows=3, n_cols=3, base_rgb=stone_mid, seed_tag=52 + p_idx,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028,
+            )
+        for p_idx, (u0_n, u1_n) in enumerate(((-3.46, -0.68), (0.68, 3.46))):
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=hz1_low, out_s=1.0, u0=u0_n, u1=u1_n, y0=0.45, y1=1.29,
+                n_rows=3, n_cols=3, base_rgb=stone_mid, seed_tag=54 + p_idx,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028,
+            )
 
-        self._box((0.0, 1.38, 2.66), (1.24, 1.88, 0.16), timber_dark, parent=piv)
-        self._box((0.0, 1.35, 2.72), (1.02, 1.72, 0.12), (96, 58, 34), parent=piv)
-        self._box((0.0, 1.98, 2.73), (1.00, 0.10, 0.14), iron_col, parent=piv)
-        self._box((0.0, 0.28, 3.04), (1.56, 0.26, 0.64), stone_dark, parent=piv)
+        # Staggered horizontal Alpine cedar-plank courses (timber_warm) across all ground-floor timber-framed bays
+        for s_idx, (z_pl, out_z, door_hw) in enumerate(((-hz1_up, -1.0, 0.76), (hz1_up, 1.0, 0.68))):
+            for b_idx, (bu0, bu1, bcols) in enumerate((
+                (-3.46, -1.34, 2),
+                (-1.10, -door_hw, 1),
+                (door_hw, 1.10, 1),
+                (1.34, 3.46, 2),
+            )):
+                self._add_staggered_wall_panel(
+                    piv, axis="z", wall_plane=z_pl, out_s=out_z, u0=bu0, u1=bu1, y0=1.47, y1=2.56,
+                    n_rows=4, n_cols=bcols, base_rgb=timber_warm, seed_tag=60 + s_idx * 4 + b_idx,
+                    gap_u=0.020, gap_y=0.020, d_out_std=0.018, d_out_boss=0.028, tone_spread=11,
+                )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            for b_idx, (bu0, bu1) in enumerate(((-2.46, -0.12), (0.12, 2.46))):
+                self._add_staggered_wall_panel(
+                    piv, axis="x", wall_plane=sx_s * hx1_up, out_s=sx_s, u0=bu0, u1=bu1, y0=1.47, y1=2.56,
+                    n_rows=4, n_cols=2, base_rgb=timber_warm, seed_tag=68 + s_idx * 2 + b_idx,
+                    gap_u=0.020, gap_y=0.020, d_out_std=0.018, d_out_boss=0.028, tone_spread=11,
+                )
+
+        # Heavy arched oak Front Door (South face) + sturdy North back service door stepped cleanly proud of wall relief
+        self._box((0.0, 1.44, -2.76), (1.42, 2.02, 0.08), timber_dark, parent=piv)
+        self._box((0.0, 1.41, -2.82), (1.16, 1.86, 0.03), (96, 58, 34), parent=piv)
+        self._box((0.0, 2.22, -2.85), (1.12, 0.12, 0.02), iron_col, parent=piv)
+        self._box((0.36, 1.32, -2.86), (0.12, 0.16, 0.04), (218, 178, 72), parent=piv)
+
+        self._box((0.0, 1.38, 2.76), (1.24, 1.88, 0.08), timber_dark, parent=piv)
+        self._box((0.0, 1.35, 2.82), (1.02, 1.72, 0.03), (96, 58, 34), parent=piv)
+        self._box((0.0, 1.98, 2.85), (0.98, 0.10, 0.02), iron_col, parent=piv)
+        self._box((0.0, 0.24, 3.46), (1.56, 0.32, 0.60), stone_dark, parent=piv)
 
         # Covered Front Porch Roof + Support Posts + Hanging Lanterns
         for px in (-2.05, -1.05, 1.05, 2.05):
-            self._box((px, 1.48, -3.96), (0.18, 2.18, 0.18), timber_dark, parent=piv)
-        self._box((0.0, 2.62, -3.35), (4.8, 0.18, 1.65), roof_mid, rot_x=10.0, parent=piv)
+            self._box((px, 1.48, -3.96), (0.18, 2.16, 0.18), timber_dark, parent=piv)
+        self._box((0.0, 2.62, -3.44), (4.8, 0.18, 1.56), roof_mid, rot_x=10.0, parent=piv)
         self._box((0.0, 2.50, -4.08), (4.85, 0.14, 0.16), timber_dark, parent=piv)
         for lx in (-1.55, 1.55):
             self._box((lx, 2.34, -3.86), (0.06, 0.22, 0.06), iron_col, parent=piv)
             self._box((lx, 2.12, -3.86), (0.24, 0.28, 0.24), win_glow, parent=piv_u, emissive=True)
 
-        # Hanging Tavern Sign on iron bracket (West of porch)
-        self._box((-3.95, 2.48, -2.40), (0.95, 0.08, 0.08), iron_col, parent=piv)
-        self._box((-4.22, 2.02, -2.40), (0.86, 0.62, 0.10), timber_mid, parent=piv)
-        self._box((-4.22, 2.02, -2.40), (0.72, 0.46, 0.13), (218, 176, 84), parent=piv)
+        # Hanging Tavern Sign on iron bracket (West of porch, stepped proud of cedar relief)
+        self._box((-4.18, 2.48, -2.40), (0.95, 0.08, 0.08), iron_col, parent=piv)
+        self._box((-4.28, 2.02, -2.40), (0.86, 0.62, 0.10), timber_mid, parent=piv)
+        self._box((-4.28, 2.02, -2.40), (0.72, 0.46, 0.13), (218, 176, 84), parent=piv)
 
-        # 3. Overhanging Second Floor (classic Alpine half-timbered plaster, y = 2.81 .. 5.03)
-        self._box((0.0, 3.92, 0.0), (7.80, 2.22, 5.80), plaster_cream, parent=piv)
-        # Clean 3-bay front/back & 2-bay East/West half-timber vertical studs (zero collisions with windows!)
-        for sx in (-3.90, -1.30, 1.30, 3.90):
-            self._box((sx, 3.92, -2.92), (0.20, 2.24, 0.14), timber_dark, parent=piv)
-            self._box((sx, 3.92, 2.92), (0.20, 2.24, 0.14), timber_dark, parent=piv)
-        for sz in (-2.88, 0.0, 2.88):
-            self._box((-3.92, 3.92, sz), (0.14, 2.24, 0.20), timber_dark, parent=piv)
-            self._box((3.92, 3.92, sz), (0.14, 2.24, 0.20), timber_dark, parent=piv)
+        # 3. Overhanging Second Floor (Alpine half-timbered cream plaster with staggered running-bond relief, y in [2.81, 4.94])
+        hx2, hz2 = 3.90, 2.90
+        self._box((0.0, 3.875, 0.0), (hx2 * 2.0, 2.13, hz2 * 2.0), plaster_mortar, parent=piv)
+        # Single-box corner timber posts & 3-bay front/back + 2-bay East/West half-timber vertical studs
+        for sx_s in (-1.0, 1.0):
+            for sz_s in (-1.0, 1.0):
+                self._box((sx_s * 3.87, 3.875, sz_s * 2.87), (0.18, 2.11, 0.18), timber_dark, parent=piv)
+        for sx in (-1.30, 1.30):
+            self._box((sx, 3.875, -2.91), (0.20, 2.11, 0.10), timber_dark, parent=piv)
+            self._box((sx, 3.875, 2.91), (0.20, 2.11, 0.10), timber_dark, parent=piv)
+        for sx_s in (-1.0, 1.0):
+            self._box((sx_s * 3.91, 3.875, 0.0), (0.10, 2.11, 0.20), timber_dark, parent=piv)
         self._box((0.0, 5.04, 0.0), (8.06, 0.20, 6.06), timber_dark, parent=piv)
 
-        # Cozy leaded-pane Tavern Windows across all 4 ground & 2nd-floor facades
+        for b_idx, (bu0, bu1) in enumerate(((-3.75, -1.43), (-1.17, 1.17), (1.43, 3.75))):
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=-hz2, out_s=-1.0, u0=bu0, u1=bu1, y0=2.85, y1=4.90,
+                n_rows=5, n_cols=3, base_rgb=plaster_cream, seed_tag=74 + b_idx,
+                gap_u=0.022, gap_y=0.022, d_out_std=0.018, d_out_boss=0.028, tone_spread=10,
+            )
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=hz2, out_s=1.0, u0=bu0, u1=bu1, y0=2.85, y1=4.90,
+                n_rows=5, n_cols=3, base_rgb=plaster_cream, seed_tag=78 + b_idx,
+                gap_u=0.022, gap_y=0.022, d_out_std=0.018, d_out_boss=0.028, tone_spread=10,
+            )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            for b_idx, (bu0, bu1) in enumerate(((-2.75, -0.13), (0.13, 2.75))):
+                self._add_staggered_wall_panel(
+                    piv, axis="x", wall_plane=sx_s * hx2, out_s=sx_s, u0=bu0, u1=bu1, y0=2.85, y1=4.90,
+                    n_rows=5, n_cols=3, base_rgb=plaster_cream, seed_tag=82 + s_idx * 2 + b_idx,
+                    gap_u=0.022, gap_y=0.022, d_out_std=0.018, d_out_boss=0.028, tone_spread=10,
+                )
+
+        # Cozy leaded-pane Tavern Windows across all 4 ground & 2nd-floor facades (stepped proud of wall relief)
         def _tavern_window_z(wx_p: float, wy_p: float, wz_wall: float, dir_z: float, w_w: float, w_h: float, shutters: bool = True) -> None:
             self._add_leaded_window(
                 piv,
@@ -1057,9 +1170,9 @@ class WorldScene:
             )
 
         for wx in (-2.42, 2.42):
-            _tavern_window_z(wx, 1.94, -2.62, -1.0, 0.94, 0.74, shutters=True)
-            _tavern_window_z(wx, 1.94, 2.62, 1.0, 0.94, 0.74, shutters=True)
-        for side_x in (-3.62, 3.62):
+            _tavern_window_z(wx, 2.02, -2.662, -1.0, 0.94, 0.74, shutters=True)
+            _tavern_window_z(wx, 2.02, 2.662, 1.0, 0.94, 0.74, shutters=True)
+        for side_x in (-3.662, 3.662):
             dir_x = -1.0 if side_x < 0 else 1.0
             for wz in (-1.32, 1.32):
                 self._add_leaded_window(
@@ -1067,7 +1180,7 @@ class WorldScene:
                     piv_u,
                     axis="x",
                     u_pos=wz,
-                    wy_pos=1.94,
+                    wy_pos=2.02,
                     wall_plane=side_x,
                     dir_n=dir_x,
                     w_w=0.88,
@@ -1079,9 +1192,9 @@ class WorldScene:
                 )
 
         for wx in (-2.60, 0.0, 2.60):
-            _tavern_window_z(wx, 3.94, -2.90, -1.0, 0.92, 0.80, shutters=True)
-            _tavern_window_z(wx, 3.94, 2.90, 1.0, 0.92, 0.80, shutters=True)
-        for side_x in (-3.90, 3.90):
+            _tavern_window_z(wx, 3.94, -2.942, -1.0, 0.92, 0.80, shutters=True)
+            _tavern_window_z(wx, 3.94, 2.942, 1.0, 0.92, 0.80, shutters=True)
+        for side_x in (-3.942, 3.942):
             dir_x = -1.0 if side_x < 0 else 1.0
             for wz in (-1.45, 1.45):
                 self._add_leaded_window(
@@ -1100,7 +1213,7 @@ class WorldScene:
                     shutter_rgb=shutter_wood,
                 )
 
-        # 4. Steeply Pitched Alpine Shingle Gable Roof (stepped tiers + half-timbered gable peaks + ridge beam)
+        # 4. Steeply Pitched Alpine Shingle Gable Roof (stepped tiers + textured half-timbered gable peaks + ridge beam)
         roof_tiers = [
             (5.26, 8.7, 0.42, 6.6, roof_dark),
             (5.68, 8.6, 0.44, 5.6, roof_mid),
@@ -1111,19 +1224,30 @@ class WorldScene:
         ]
         for ry, rx, rh, rz, rcol in roof_tiers:
             self._box((0.0, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
-        # Stepped plaster gable ends (West & East) with timber framing & small attic casement windows
-        for gx, dir_gx in ((-3.88, -1.0), (3.88, 1.0)):
-            self._box((gx, 5.52, 0.0), (0.16, 0.82, 4.30), plaster_cream, parent=piv)
-            self._box((gx, 6.18, 0.0), (0.16, 0.56, 3.10), plaster_cream, parent=piv)
-            self._box((gx, 6.72, 0.0), (0.16, 0.56, 1.90), plaster_cream, parent=piv)
+        # Stepped plaster gable ends (West & East) with staggered cream-plaster relief, timber tie-beam & attic windows
+        gable_specs = (
+            (5.15, 5.87, 4.30, 2, 5),
+            (5.89, 6.36, 3.10, 1, 4),
+            (6.52, 6.98, 1.90, 1, 3),
+        )
+        for g_idx, (gx, dir_gx) in enumerate(((-3.88, -1.0), (3.88, 1.0))):
+            w_pl_g = gx + dir_gx * 0.08
+            for t_i, (gy0, gy1, gz_span, g_rows, g_cols) in enumerate(gable_specs):
+                self._box((gx, (gy0 + gy1) * 0.5, 0.0), (0.16, gy1 - gy0, gz_span), plaster_mortar, parent=piv)
+                self._add_staggered_wall_panel(
+                    piv, axis="x", wall_plane=w_pl_g, out_s=dir_gx,
+                    u0=-gz_span * 0.5 + 0.04, u1=gz_span * 0.5 - 0.04, y0=gy0 + 0.02, y1=gy1 - 0.02,
+                    n_rows=g_rows, n_cols=g_cols, base_rgb=plaster_cream, seed_tag=90 + g_idx * 4 + t_i,
+                    gap_u=0.022, gap_y=0.018, d_out_std=0.016, d_out_boss=0.024, tone_spread=10,
+                )
             self._box((gx + dir_gx * 0.09, 6.44, 0.0), (0.06, 0.14, 2.65), timber_dark, parent=piv)
             self._add_leaded_window(
                 piv,
                 piv_u,
                 axis="x",
                 u_pos=0.0,
-                wy_pos=5.78,
-                wall_plane=gx + dir_gx * 0.08,
+                wy_pos=5.82,
+                wall_plane=w_pl_g + dir_gx * 0.036,
                 dir_n=dir_gx,
                 w_w=0.52,
                 w_h=0.50,
@@ -1133,17 +1257,28 @@ class WorldScene:
             )
         self._box((0.0, 7.56, 0.0), (8.45, 0.22, 0.28), timber_dark, parent=piv)
 
-        # 5. Rooftop-only Cobblestone Chimney Stack emerging near the upper ridge (zero wall/window/eave protrusion!)
-        self._box((2.05, 7.42, 0.92), (0.94, 1.72, 0.94), stone_mid, parent=piv)
+        # 5. Rooftop Cobblestone Chimney Stack with staggered ashlar masonry relief
+        self._box((2.05, 7.38, 0.92), (0.94, 1.64, 0.94), stone_wall_mortar, parent=piv)
+        for ch_s_idx, ch_dir in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=0.92 + ch_dir * 0.47, out_s=ch_dir, u0=1.62, u1=2.48, y0=6.96, y1=8.16,
+                n_rows=4, n_cols=2, base_rgb=stone_mid, seed_tag=98 + ch_s_idx,
+                gap_u=0.022, gap_y=0.022, d_out_std=0.016, d_out_boss=0.026,
+            )
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=2.05 + ch_dir * 0.47, out_s=ch_dir, u0=0.49, u1=1.35, y0=6.96, y1=8.16,
+                n_rows=4, n_cols=2, base_rgb=stone_mid, seed_tag=100 + ch_s_idx,
+                gap_u=0.022, gap_y=0.022, d_out_std=0.016, d_out_boss=0.026,
+            )
         self._box((2.05, 8.32, 0.92), (1.14, 0.24, 1.14), stone_dark, parent=piv)
         self._box((2.05, 8.46, 0.92), (0.60, 0.12, 0.60), (255, 146, 56), parent=piv_u, emissive=True)
 
-        # 6. Cozy Exterior Details: Ale barrels & firewood stack beside porch
-        for bx, bz in ((3.15, -3.15), (3.65, -2.85)):
-            self._box((bx, 0.72, bz), (0.58, 0.82, 0.58), timber_mid, parent=piv)
-            self._box((bx, 0.52, bz), (0.62, 0.08, 0.62), iron_col, parent=piv)
-            self._box((bx, 0.92, bz), (0.62, 0.08, 0.62), iron_col, parent=piv)
-        self._box((-3.20, 0.54, -3.05), (0.95, 0.44, 0.56), timber_dark, parent=piv)
+        # 6. Cozy Exterior Details: Ale barrels & firewood stack beside porch (stepped clear of foundation relief)
+        for bx, bz in ((3.15, -3.48), (3.68, -3.52)):
+            self._box((bx, 0.42, bz), (0.58, 0.82, 0.58), timber_mid, parent=piv)
+            self._box((bx, 0.22, bz), (0.62, 0.08, 0.62), iron_col, parent=piv)
+            self._box((bx, 0.62, bz), (0.62, 0.08, 0.62), iron_col, parent=piv)
+        self._box((-3.20, 0.22, -3.48), (0.95, 0.44, 0.56), timber_dark, parent=piv)
 
     def _add_cumulus_cloud(self, cx: float, cy: float, cz: float, sc: float, speed: float, seed_i: int) -> None:
         """Build a batched 2-draw-call sculpted multi-puff cumulus cloud (upper crown + underbelly)."""
@@ -1769,126 +1904,14 @@ class WorldScene:
         bs_x, bs_z = BELL_SHRINE_EXTERIOR_CENTER
         wcx, wcz = FEN_WITCH_CLEARING_CENTER
 
-        # 8a. Extended Raised Wooden Boardwalk Network spanning the enlarged dark swamp lagoons!
-        # 1) Long central E-W boardwalk across the main bog channel
-        for k in range(25):
-            bx_f = fen_x - 9.0 + k * 0.75
-            self._box((bx_f, fen_by, fen_z), (0.64, 0.11, 2.20), (88, 68, 48))
-            if k % 3 == 0:
-                for side in (-1.04, 1.04):
-                    self._box((bx_f, fen_by - 0.52, fen_z + side), (0.16, 1.25, 0.16), (64, 48, 34))
-        # 2) Extended NW boardwalk spur running north over open swamp water
-        for k in range(17):
-            bz_f = fen_z - 0.6 + k * 0.74
-            self._box((fen_x - 8.4, fen_by, bz_f), (2.20, 0.11, 0.64), (84, 64, 44))
-            if k % 3 == 0:
-                for side in (-1.04, 1.04):
-                    self._box((fen_x - 8.4 + side, fen_by - 0.52, bz_f), (0.16, 1.25, 0.16), (62, 46, 32))
-        # 3) West lagoon pier reaching directly across the swamp water to the half-submerged Bell-Shrine!
-        for k in range(12):
-            bx_p = fen_x - 7.6 - k * 0.74
-            self._box((bx_p, fen_by, fen_z + 10.2), (0.64, 0.11, 2.35), (82, 64, 46))
-            if k % 3 == 0:
-                for side in (-1.10, 1.10):
-                    self._box((bx_p, fen_by - 0.62, fen_z + 10.2 + side), (0.16, 1.45, 0.16), (58, 44, 30))
-        # 4) South-central lantern & fishing jetty jutting out over the expanded south swamp pool
-        for k in range(13):
-            bz_s = fen_z - 0.8 - k * 0.74
-            self._box((fen_x + 2.0, fen_by, bz_s), (2.20, 0.11, 0.64), (86, 66, 46))
-            if k % 3 == 0:
-                for side in (-1.04, 1.04):
-                    self._box((fen_x + 2.0 + side, fen_by - 0.52, bz_s), (0.16, 1.25, 0.16), (62, 46, 32))
-        # 5) East porch platform connecting central boardwalk to the Lamplighter's Stilt-House
-        self._box((fen_x + 10.4, fen_by, fen_z - 2.6), (6.8, 0.14, 6.0), (86, 66, 46))
-        for px_o in (-3.1, 0.0, 3.1):
-            for pz_o in (-2.7, 2.7):
-                self._box((fen_x + 10.4 + px_o, fen_by - 0.58, fen_z - 2.6 + pz_o), (0.24, 1.35, 0.24), (62, 46, 32))
+        # 8a. Staggered Swamp-Timber Boardwalk Network, Pilings, Stringers & Marsh Lantern Posts
+        self._add_fen_boardwalk(fen_x, fen_z, fen_by)
 
-        # Glowing warm marsh lantern posts lining the extended boardwalk network!
-        for lpx, lpz, arm_dx, arm_dz in (
-            (fen_x - 8.2, fen_z - 1.1, 0.0, 0.24),
-            (fen_x - 3.6, fen_z + 1.1, 0.0, -0.24),
-            (fen_x + 1.4, fen_z - 1.1, 0.0, 0.24),
-            (fen_x + 6.4, fen_z + 1.1, 0.0, -0.24),
-            (fen_x - 9.5, fen_z + 3.0, 0.24, 0.0),
-            (fen_x - 7.3, fen_z + 7.0, -0.24, 0.0),
-            (fen_x - 11.4, fen_z + 11.4, 0.0, -0.24),
-            (fen_x - 15.2, fen_z + 9.0, 0.0, 0.24),
-            (fen_x + 3.1, fen_z - 5.4, -0.24, 0.0),
-            (fen_x + 0.9, fen_z - 9.4, 0.24, 0.0),
-            (fen_x + 7.4, fen_z - 5.2, 0.24, 0.0),
-        ):
-            self._box((lpx, fen_by + 0.98, lpz), (0.16, 2.0, 0.16), (68, 52, 38))
-            self._box((lpx + arm_dx * 0.8, fen_by + 1.92, lpz + arm_dz * 0.8), (0.14 + abs(arm_dx) * 1.4, 0.12, 0.14 + abs(arm_dz) * 1.4), (68, 52, 38))
-            self._box((lpx + arm_dx * 1.45, fen_by + 1.66, lpz + arm_dz * 1.45), (0.32, 0.40, 0.32), (255, 210, 92), emissive=True)
+        # 8b. Old Wick's Lamplighter's Stilt-House (staggered weathered planks, mossy foundation & shingle roof)
+        self._add_fen_stilt_house(stx, stz, fen_by)
 
-        # 8b. LAMPLIGHTER'S STILT-HOUSE (leaning moss-roofed swamp cabin on pilings + moored rowboat underneath)
-        self._box((stx, fen_by + 1.55, stz), (4.4, 2.95, 4.2), (86, 64, 46), rot_z=1.5)
-        self._box((stx, fen_by + 0.05, stz), (4.8, 0.20, 4.6), (72, 54, 38))
-        for sx_p in (-2.0, 2.0):
-            for sz_p in (-1.9, 1.9):
-                self._box((stx + sx_p, fen_by - 0.65, stz + sz_p), (0.30, 1.55, 0.30), (62, 46, 32))
-        # Stepped mossy timber pitched roof & crooked stone chimney
-        self._box((stx, fen_by + 3.25, stz), (5.2, 0.65, 5.0), (54, 86, 52), rot_z=1.5)
-        self._box((stx, fen_by + 3.88, stz), (3.6, 0.65, 4.4), (62, 98, 56), rot_z=1.5)
-        self._box((stx, fen_by + 4.42, stz), (2.0, 0.50, 3.8), (48, 76, 46), rot_z=1.5)
-        self._box((stx + 1.55, fen_by + 4.35, stz - 1.25), (0.78, 2.2, 0.78), (94, 98, 102), rot_z=-5.0)
-        # Warm glowing cabin windows, timber door & hanging porch lantern
-        self._box((stx - 2.22, fen_by + 1.15, stz + 0.65), (0.12, 1.95, 1.05), (62, 42, 28))
-        self._box((stx - 2.22, fen_by + 1.65, stz - 0.95), (0.12, 0.85, 0.85), (255, 208, 102), emissive=True)
-        self._box((stx, fen_by + 1.65, stz - 2.12), (0.95, 0.85, 0.12), (255, 208, 102), emissive=True)
-        self._box((stx - 2.55, fen_by + 2.15, stz + 0.65), (0.28, 0.36, 0.28), (255, 214, 96), emissive=True)
-        # Weathered wooden rowboat moored in the bog water beside the stilt-house
-        self._box((stx - 1.2, WATER_LEVEL_FEN + 0.08, stz + 3.6), (2.4, 0.34, 1.15), (96, 68, 44), rot_y=18)
-        self._box((stx - 1.2, WATER_LEVEL_FEN + 0.22, stz + 3.6), (1.9, 0.16, 0.82), (68, 48, 32), rot_y=18)
-
-        # 8c. SUNKEN BELL-SHRINE EXTERIOR (half-submerged, leaning Romanesque bell tower rising directly from the murky swamp!)
-        bs_y = WATER_LEVEL_FEN - 0.65
-        bs_piv = Entity(
-            parent=self._static_parent(bs_x, bs_z, emissive=False),
-            position=(bs_x, bs_y, bs_z),
-            rotation=(4.5, 8.0, 6.8),  # Visibly tilted & sinking into the bog like Coral Cove's submerged boats!
-        )
-        bs_piv_u = Entity(
-            parent=self._static_parent(bs_x, bs_z, emissive=True),
-            position=(bs_x, bs_y, bs_z),
-            rotation=(4.5, 8.0, 6.8),
-        )
-        bs_wet = (40, 48, 38)        # Dark algae-stained submerged stone waterline
-        bs_stone_dk = (74, 72, 64)   # Weathered damp Romanesque ashlar
-        bs_stone_mid = (102, 98, 86)
-        bs_stone_lt = (124, 118, 102)
-        bs_void = (18, 22, 20)
-        bs_moss = (44, 68, 42)
-        # Tall slender Romanesque bell-tower shaft plunging straight into the swamp water
-        self._box((0.0, 1.15, 0.0), (3.85, 2.4, 3.85), bs_wet, parent=bs_piv)          # Submerged slime/waterline base
-        self._box((0.0, 5.45, 0.0), (3.65, 6.4, 3.65), bs_stone_mid, parent=bs_piv)    # Main tall tower shaft
-        self._box((0.0, 8.75, 0.0), (3.95, 0.42, 3.95), bs_stone_lt, parent=bs_piv)    # Moldering cornice ledge
-        # Stacked recessed dark belfry arch openings on all 4 sides
-        for wy, wh in ((5.4, 1.25), (7.35, 1.75)):
-            self._box((0.0, wy, -1.84), (1.05, wh, 0.16), bs_void, parent=bs_piv)
-            self._box((0.0, wy, 1.84), (1.05, wh, 0.16), bs_void, parent=bs_piv)
-            self._box((-1.84, wy, 0.0), (0.16, wh, 1.05), bs_void, parent=bs_piv)
-            self._box((1.84, wy, 0.0), (0.16, wh, 1.05), bs_void, parent=bs_piv)
-        # Pointed stepped pyramidal stone spire + crooked rusted iron weather-finial (Sant Romà de Sau silhouette!)
-        for sy, sw, sh in ((9.45, 3.25, 1.05), (10.45, 2.45, 1.05), (11.40, 1.65, 0.95), (12.25, 0.92, 0.85), (12.90, 0.42, 0.55)):
-            self._box((0.0, sy, 0.0), (sw, sh, sw), bs_stone_dk, parent=bs_piv)
-        self._box((0.0, 13.55, 0.0), (0.12, 0.95, 0.12), (42, 44, 48), rot_z=-12, parent=bs_piv)
-        self._box((0.0, 13.78, 0.0), (0.58, 0.10, 0.10), (42, 44, 48), rot_z=-12, parent=bs_piv)
-        # Crumbling half-submerged flooded nave arch jutting off the west side directly into the swamp water!
-        self._box((-3.8, 1.45, 0.2), (1.15, 2.9, 2.8), bs_wet, parent=bs_piv)
-        self._box((-2.8, 3.15, 0.2), (2.9, 1.05, 2.6), bs_stone_dk, parent=bs_piv)
-        self._box((-2.9, 1.55, 0.2), (1.55, 2.35, 2.65), bs_void, parent=bs_piv)       # Shadowed flooded archway
-        # Crumbling low moss-choked east nave ruin wall sinking into the water
-        self._box((3.2, 1.35, 0.4), (2.6, 2.5, 2.9), bs_stone_dk, parent=bs_piv)
-        self._box((3.4, 2.65, 0.4), (2.2, 0.42, 2.5), bs_moss, parent=bs_piv)
-        # Creeping dark moss & water-stained algae clinging up the lower masonry
-        for mx_v, my_v, mz_v in ((-1.75, 2.8, -1.82), (1.65, 3.2, -1.82), (-1.85, 2.4, 1.65)):
-            self._box((mx_v, my_v, mz_v), (0.58, 2.4, 0.18), bs_moss, parent=bs_piv)
-        # Flooded dark-teal shadowed doorway facing the wooden boardwalk pier + dim amber hanging lantern
-        self._box((0.0, 1.85, -1.94), (1.85, 2.95, 0.18), (24, 44, 40), emissive=True, parent=bs_piv_u)
-        self._box((0.0, 1.75, -2.02), (1.25, 2.25, 0.10), (54, 108, 96), emissive=True, parent=bs_piv_u)
-        self._box((1.35, 2.65, -2.18), (0.28, 0.36, 0.28), (236, 178, 72), emissive=True, parent=bs_piv_u)
+        # 8c. Sunken Bell-Shrine Exterior (tilted Romanesque ashlar masonry, interlocking quoins & submerged plinth)
+        self._add_sunken_bell_shrine_exterior(bs_x, bs_z)
 
         # 8d. BOG-WITCH'S CAULDRON CLEARING (bubbling emerald cauldron, crooked driftwood awning & spotted toadstool ring)
         wcy = float(sample_terrain_height(wcx, wcz))
@@ -3858,10 +3881,38 @@ class WorldScene:
         self._box((0.0, 0.02, 5.34), (8.60, 0.14, 1.44), moat_water, parent=piv)
         self._box((0.0, 0.06, 6.16), (8.88, 0.22, 0.16), stone_mid, parent=piv)
 
-        # 2-Arch Stone Causeway Bridge spanning the moat up to the gatehouse portal
+        # 2-Arch Stone Causeway Bridge spanning the moat up to the gatehouse portal (with staggered flagstone pavers)
         for pz_pier in (4.68, 5.42, 6.16):
             self._box((0.0, 0.18, pz_pier), (2.36, 0.52, 0.30), stone_mid, parent=piv)
-        self._box((0.0, 0.52, 5.42), (2.52, 0.16, 1.98), stone_light, parent=piv)
+        self._box((0.0, 0.51, 5.42), (2.52, 0.14, 1.98), stone_mortar, parent=piv)
+        br_z0, br_z1 = 4.48, 6.36
+        br_x0, br_x1 = -1.04, 1.04
+        n_bz, n_bx = 4, 3
+        bz_pitch = (br_z1 - br_z0) / float(n_bz)
+        for rz_b in range(n_bz):
+            zc_b = br_z0 + (rz_b + 0.5) * bz_pitch
+            odd_b = (rz_b % 2 == 1)
+            b_wts = ([0.5, 1.0, 1.0, 0.5] if odd_b else [1.0, 1.0, 1.0])
+            bx_pitch = (br_x1 - br_x0) / float(n_bx)
+            x_cur_b = br_x0
+            prev_bsh = -1
+            for cx_i, bw_col in enumerate(b_wts):
+                seg_bx = bw_col * bx_pitch
+                xc_b = x_cur_b + 0.5 * seg_bx
+                x_cur_b += seg_bx
+                b_sh = (41 + rz_b * 7 + cx_i * 11) % 4
+                if cx_i > 0 and b_sh == prev_bsh:
+                    b_sh = (b_sh + 1 + ((rz_b + cx_i) % 2)) % 4
+                prev_bsh = b_sh
+                honed_b = ((rz_b * 3 + cx_i * 5) % 4 == 2)
+                yb_p = 0.562 if honed_b else 0.568
+                yt_p = 0.608 if honed_b else 0.598
+                self._box(
+                    (xc_b, 0.5 * (yb_p + yt_p), zc_b),
+                    (max(0.10, seg_bx - 0.032), yt_p - yb_p, bz_pitch - 0.032),
+                    ashlar_shades[b_sh],
+                    parent=piv,
+                )
         # Sloped approach ramp descending gently toward +Z (rot_x > 0 drops +Z outer toe DOWN, lifts -Z bridge join UP)
         self._box((0.0, 0.29, 6.66), (2.42, 0.16, 0.72), stone_main, rot_x=18.0, parent=piv)
         for s_par in (-1.0, 1.0):
@@ -4201,6 +4252,575 @@ class WorldScene:
             )
         return _emit
 
+    def _add_fen_boardwalk(self, fen_x: float, fen_z: float, fen_by: float) -> None:
+        """Build Lantern Fen's raised wooden boardwalk network with recessed dark stringers & staggered weathered marsh planks."""
+        joist_rgb = (48, 34, 24)
+        piling_rgb = (60, 44, 30)
+        curb_rgb = (66, 50, 34)
+        plank_shades = (
+            (88, 68, 48),
+            (98, 76, 54),
+            (76, 58, 40),
+            (78, 68, 46),
+        )
+        iron_base = (44, 46, 52)
+        post_wood = (68, 52, 38)
+        lan_glow = (255, 210, 92)
+
+        def _emit_deck_run(
+            *,
+            run_axis: str,
+            x0: float,
+            x1: float,
+            z0: float,
+            z1: float,
+            n_courses: int,
+            n_boards: int,
+            seed_tag: int,
+            piling_step: int = 4,
+            curb_minus: tuple[tuple[float, float], ...] = (),
+            curb_plus: tuple[tuple[float, float], ...] = (),
+        ) -> None:
+            # Recessed dark sub-deck stringer beams + submerged swamp pilings (strictly below deck planks)
+            y_joist_c = fen_by - 0.085
+            joist_h = 0.090  # y in [fen_by - 0.130, fen_by - 0.040]
+            y_pile_top = fen_by - 0.138
+            pile_h = 1.24
+            y_pile_c = y_pile_top - 0.5 * pile_h
+            if run_axis == "x":
+                span_l = x1 - x0
+                span_w = z1 - z0
+                cx_m = 0.5 * (x0 + x1)
+                for z_j in (z0 + 0.22, z1 - 0.22):
+                    self._box((cx_m, y_joist_c, z_j), (span_l - 0.12, joist_h, 0.16), joist_rgb)
+                c_pitch = span_l / float(n_courses)
+                blk_l = max(0.10, c_pitch - 0.032)
+                for r in range(n_courses):
+                    xc = x0 + (r + 0.5) * c_pitch
+                    if piling_step > 0 and (r % piling_step == 1):
+                        for z_p in (z0 + 0.18, z1 - 0.18):
+                            self._box((xc, y_pile_c, z_p), (0.18, pile_h, 0.18), piling_rgb)
+                    is_odd = (r % 2 == 1)
+                    weights = ([0.5] + [1.0] * (n_boards - 1) + [0.5]) if (is_odd and n_boards > 1) else ([1.0] * n_boards)
+                    w_pitch = span_w / float(n_boards)
+                    z_cur = z0
+                    prev_sh = -1
+                    for c_i, wt in enumerate(weights):
+                        seg_w = wt * w_pitch
+                        blk_w = max(0.10, seg_w - 0.024)
+                        zc = z_cur + 0.5 * seg_w
+                        z_cur += seg_w
+                        sh_i = (seed_tag * 13 + r * 7 + c_i * 11) % 4
+                        if c_i > 0 and sh_i == prev_sh:
+                            sh_i = (sh_i + 1 + ((r + c_i) % 2)) % 4
+                        prev_sh = sh_i
+                        proud = ((seed_tag * 5 + r * 3 + c_i * 7) % 4 == 2)
+                        y_bot = fen_by - 0.030 if proud else fen_by - 0.022
+                        y_top = fen_by + 0.068 if proud else fen_by + 0.054
+                        self._box((xc, 0.5 * (y_bot + y_top), zc), (blk_l, y_top - y_bot, blk_w), plank_shades[sh_i])
+                for seg_a, seg_b in curb_minus:
+                    self._box((0.5 * (seg_a + seg_b), fen_by + 0.112, z0 + 0.065), (seg_b - seg_a, 0.068, 0.11), curb_rgb)
+                for seg_a, seg_b in curb_plus:
+                    self._box((0.5 * (seg_a + seg_b), fen_by + 0.112, z1 - 0.065), (seg_b - seg_a, 0.068, 0.11), curb_rgb)
+            else:
+                span_l = z1 - z0
+                span_w = x1 - x0
+                cz_m = 0.5 * (z0 + z1)
+                for x_j in (x0 + 0.22, x1 - 0.22):
+                    self._box((x_j, y_joist_c, cz_m), (0.16, joist_h, span_l - 0.12), joist_rgb)
+                c_pitch = span_l / float(n_courses)
+                blk_l = max(0.10, c_pitch - 0.032)
+                for r in range(n_courses):
+                    zc = z0 + (r + 0.5) * c_pitch
+                    if piling_step > 0 and (r % piling_step == 1):
+                        for x_p in (x0 + 0.18, x1 - 0.18):
+                            self._box((x_p, y_pile_c, zc), (0.18, pile_h, 0.18), piling_rgb)
+                    is_odd = (r % 2 == 1)
+                    weights = ([0.5] + [1.0] * (n_boards - 1) + [0.5]) if (is_odd and n_boards > 1) else ([1.0] * n_boards)
+                    w_pitch = span_w / float(n_boards)
+                    x_cur = x0
+                    prev_sh = -1
+                    for c_i, wt in enumerate(weights):
+                        seg_w = wt * w_pitch
+                        blk_w = max(0.10, seg_w - 0.024)
+                        xc = x_cur + 0.5 * seg_w
+                        x_cur += seg_w
+                        sh_i = (seed_tag * 13 + r * 7 + c_i * 11) % 4
+                        if c_i > 0 and sh_i == prev_sh:
+                            sh_i = (sh_i + 1 + ((r + c_i) % 2)) % 4
+                        prev_sh = sh_i
+                        proud = ((seed_tag * 5 + r * 3 + c_i * 7) % 4 == 2)
+                        y_bot = fen_by - 0.030 if proud else fen_by - 0.022
+                        y_top = fen_by + 0.068 if proud else fen_by + 0.054
+                        self._box((xc, 0.5 * (y_bot + y_top), zc), (blk_w, y_top - y_bot, blk_l), plank_shades[sh_i])
+                for seg_a, seg_b in curb_minus:
+                    self._box((x0 + 0.065, fen_by + 0.112, 0.5 * (seg_a + seg_b)), (0.11, 0.068, seg_b - seg_a), curb_rgb)
+                for seg_a, seg_b in curb_plus:
+                    self._box((x1 - 0.065, fen_by + 0.112, 0.5 * (seg_a + seg_b)), (0.11, 0.068, seg_b - seg_a), curb_rgb)
+
+        # 1) Central E-W boardwalk (x in [fen_x - 9.35, fen_x + 6.96], z in [fen_z - 1.12, fen_z + 1.12])
+        _emit_deck_run(
+            run_axis="x", x0=fen_x - 9.35, x1=fen_x + 6.96, z0=fen_z - 1.12, z1=fen_z + 1.12,
+            n_courses=26, n_boards=3, seed_tag=11, piling_step=4,
+            curb_minus=((fen_x - 9.30, fen_x + 0.84), (fen_x + 3.16, fen_x + 6.90)),
+            curb_plus=((fen_x - 7.24, fen_x + 6.90),),
+        )
+        # NE shoulder strip where central E-W BridgeDeck overhangs north of the East porch deck
+        _emit_deck_run(
+            run_axis="x", x0=fen_x + 7.00, x1=fen_x + 9.20, z0=fen_z + 0.44, z1=fen_z + 1.12,
+            n_courses=4, n_boards=1, seed_tag=12, piling_step=3,
+            curb_plus=((fen_x + 7.04, fen_x + 9.16),),
+        )
+        # 2) Extended NW N-S boardwalk spur (x in [fen_x - 9.50, fen_x - 7.30], z in [fen_z + 1.16, fen_z + 8.94])
+        _emit_deck_run(
+            run_axis="z", x0=fen_x - 9.50, x1=fen_x - 7.30, z0=fen_z + 1.16, z1=fen_z + 8.94,
+            n_courses=13, n_boards=3, seed_tag=13, piling_step=4,
+            curb_minus=((fen_z + 1.22, fen_z + 8.88),),
+            curb_plus=((fen_z + 1.22, fen_z + 8.88),),
+        )
+        # 3) West E-W lagoon pier reaching to the Sunken Bell-Shrine (x in [fen_x - 16.30, fen_x - 7.30], z in [fen_z + 8.98, fen_z + 11.42])
+        _emit_deck_run(
+            run_axis="x", x0=fen_x - 16.30, x1=fen_x - 7.30, z0=fen_z + 8.98, z1=fen_z + 11.42,
+            n_courses=15, n_boards=3, seed_tag=14, piling_step=4,
+            curb_minus=((fen_x - 16.24, fen_x - 9.56),),
+            curb_plus=((fen_x - 16.24, fen_x - 7.36),),
+        )
+        # 4) South-central N-S fishing jetty (x in [fen_x + 0.90, fen_x + 3.10], z in [fen_z - 9.90, fen_z - 1.16])
+        _emit_deck_run(
+            run_axis="z", x0=fen_x + 0.90, x1=fen_x + 3.10, z0=fen_z - 9.90, z1=fen_z - 1.16,
+            n_courses=14, n_boards=3, seed_tag=15, piling_step=4,
+            curb_minus=((fen_z - 9.84, fen_z - 1.22),),
+            curb_plus=((fen_z - 9.84, fen_z - 1.22),),
+        )
+        # 5) East porch platform connecting central boardwalk cleanly to Old Wick's Stilt-House deck
+        _emit_deck_run(
+            run_axis="z", x0=fen_x + 7.00, x1=fen_x + 11.54, z0=fen_z - 5.60, z1=fen_z + 0.40,
+            n_courses=10, n_boards=4, seed_tag=16, piling_step=3,
+            curb_minus=((fen_z - 5.54, fen_z - 1.18),),
+        )
+        _emit_deck_run(
+            run_axis="z", x0=fen_x + 11.58, x1=fen_x + 13.80, z0=fen_z - 1.84, z1=fen_z + 0.40,
+            n_courses=4, n_boards=2, seed_tag=17, piling_step=3,
+        )
+
+        # Glowing warm marsh lantern posts mounted on iron sockets cleanly clear of deck planks & curb rails
+        for lpx, lpz, arm_dx, arm_dz in (
+            (fen_x - 8.2, fen_z - 0.80, 0.0, 0.24),
+            (fen_x - 3.6, fen_z + 0.80, 0.0, -0.24),
+            (fen_x + 1.4, fen_z - 0.80, 0.0, 0.24),
+            (fen_x + 6.4, fen_z + 0.80, 0.0, -0.24),
+            (fen_x - 9.20, fen_z + 3.0, 0.24, 0.0),
+            (fen_x - 7.60, fen_z + 7.0, -0.24, 0.0),
+            (fen_x - 11.4, fen_z + 11.10, 0.0, -0.24),
+            (fen_x - 15.2, fen_z + 9.30, 0.0, 0.24),
+            (fen_x + 2.80, fen_z - 5.4, -0.24, 0.0),
+            (fen_x + 1.20, fen_z - 9.4, 0.24, 0.0),
+            (fen_x + 7.36, fen_z - 5.2, 0.24, 0.0),
+        ):
+            self._box((lpx, fen_by + 0.114, lpz), (0.24, 0.076, 0.24), iron_base)
+            self._box((lpx, fen_by + 1.06, lpz), (0.16, 1.80, 0.16), post_wood)
+            self._box(
+                (lpx + arm_dx * 0.8, fen_by + 2.03, lpz + arm_dz * 0.8),
+                (0.14 + abs(arm_dx) * 1.4, 0.12, 0.14 + abs(arm_dz) * 1.4),
+                post_wood,
+            )
+            self._box((lpx + arm_dx * 1.45, fen_by + 1.76, lpz + arm_dz * 1.45), (0.32, 0.40, 0.32), lan_glow, emissive=True)
+
+    def _add_fen_stilt_house(self, stx: float, stz: float, fen_by: float) -> None:
+        """Build Old Wick's Lamplighter's Stilt-House with staggered weathered cypress planks, mossy base & shingle roof."""
+        deck_piv = Entity(parent=self._static_parent(stx, stz, emissive=False), position=(stx, fen_by, stz))
+        shack_piv = Entity(
+            parent=self._static_parent(stx, stz, emissive=False),
+            position=(stx, fen_by + 0.18, stz),
+            rotation_z=1.5,
+        )
+        shack_piv_u = Entity(
+            parent=self._static_parent(stx, stz, emissive=True),
+            position=(stx, fen_by + 0.18, stz),
+            rotation_z=1.5,
+        )
+
+        piling_rgb = (58, 42, 28)
+        joist_rgb = (44, 32, 22)
+        deck_shades = ((76, 58, 42), (86, 66, 48), (66, 50, 34), (70, 60, 42))
+        moss_stone = (68, 76, 62)
+        moss_mortar = (42, 46, 38)
+        timber_dark = (58, 40, 26)
+        timber_trim = (92, 68, 46)
+        plank_wall = (86, 64, 46)
+        plank_shadow = (50, 36, 24)
+        shutter_moss = (52, 78, 48)
+        iron_col = (44, 46, 52)
+        brass_col = (196, 158, 66)
+        lan_glow = (255, 214, 96)
+
+        # 1. Swamp pilings & staggered weathered stilt-porch deck (4.84u x 4.64u, x in [-2.42, +2.42], z in [-2.32, +2.32])
+        for sx_p in (-2.05, 0.0, 2.05):
+            for sz_p in (-1.95, 1.95):
+                self._box((sx_p, -0.80, sz_p), (0.28, 1.32, 0.28), piling_rgb, parent=deck_piv)
+        self._box((0.0, -0.075, 0.0), (4.84, 0.11, 4.64), joist_rgb, parent=deck_piv)
+        n_dc, n_db = 8, 3
+        z0_d, z1_d = -2.28, 2.28
+        x0_d, x1_d = -2.38, 2.38
+        dz_p = (z1_d - z0_d) / float(n_dc)
+        for r in range(n_dc):
+            zc = z0_d + (r + 0.5) * dz_p
+            is_odd = (r % 2 == 1)
+            wts = ([0.5, 1.0, 1.0, 0.5] if is_odd else [1.0, 1.0, 1.0])
+            dx_p = (x1_d - x0_d) / float(n_db)
+            x_cur = x0_d
+            prev_sh = -1
+            for c_i, wt in enumerate(wts):
+                seg_x = wt * dx_p
+                xc = x_cur + 0.5 * seg_x
+                x_cur += seg_x
+                sh_i = (19 + r * 7 + c_i * 11) % 4
+                if c_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((r + c_i) % 2)) % 4
+                prev_sh = sh_i
+                proud = ((r * 3 + c_i * 5) % 4 == 1)
+                yb = -0.024 if proud else -0.016
+                yt = 0.068 if proud else 0.054
+                self._box((xc, 0.5 * (yb + yt), zc), (max(0.12, seg_x - 0.024), yt - yb, dz_p - 0.028), deck_shades[sh_i], parent=deck_piv)
+
+        # 2. Leaning Cabin Mossy-Stone Sill Plinth (y_local in [0.00, 0.44]) & Staggered Weathered Cypress-Plank Walls (y_local in [0.45, 2.85])
+        hx_s, hz_s = 2.18, 2.08
+        hx_f, hz_f = 2.23, 2.13
+        self._box((0.0, 0.22, 0.0), (hx_f * 2.0, 0.44, hz_f * 2.0), moss_mortar, parent=shack_piv)
+        fq_long, fq_short, fq_gap = 0.26, 0.16, 0.024
+        for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                shack_piv, cx_q=sx_s * hx_f, cz_q=sz_s * hz_f, sx_s=sx_s, sz_s=sz_s,
+                y0=0.03, y1=0.41, n_rows=2, shades=((76, 86, 68), (58, 66, 52)), seed_tag=60 + q_i,
+                arm_long=fq_long, arm_short=fq_short, proud=0.034, gap_y=fq_gap,
+            )
+        for z_idx, sz_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                shack_piv, axis="z", wall_plane=sz_s * hz_f, out_s=sz_s, u0=-hx_f, u1=hx_f, y0=0.03, y1=0.41,
+                n_rows=2, n_cols=5, base_rgb=moss_stone, seed_tag=64 + z_idx,
+                gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.016, d_out_boss=0.026,
+                inset_l_even=fq_long + fq_gap, inset_l_odd=fq_short + fq_gap,
+                inset_r_even=fq_long + fq_gap, inset_r_odd=fq_short + fq_gap, tone_spread=9,
+            )
+        self._add_staggered_wall_panel(
+            shack_piv, axis="x", wall_plane=hx_f, out_s=1.0, u0=-hz_f, u1=hz_f, y0=0.03, y1=0.41,
+            n_rows=2, n_cols=5, base_rgb=moss_stone, seed_tag=66,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.016, d_out_boss=0.026,
+            inset_l_even=fq_short + fq_gap, inset_l_odd=fq_long + fq_gap,
+            inset_r_even=fq_short + fq_gap, inset_r_odd=fq_long + fq_gap, tone_spread=9,
+        )
+        # West (-X) sill split around doorway threshold (z in [0.06, 1.24])
+        self._add_staggered_wall_panel(
+            shack_piv, axis="x", wall_plane=-hx_f, out_s=-1.0, u0=-hz_f, u1=0.04, y0=0.03, y1=0.41,
+            n_rows=2, n_cols=2, base_rgb=moss_stone, seed_tag=67,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.016, d_out_boss=0.026,
+            inset_l_even=fq_short + fq_gap, inset_l_odd=fq_long + fq_gap, tone_spread=9,
+        )
+        self._add_staggered_wall_panel(
+            shack_piv, axis="x", wall_plane=-hx_f, out_s=-1.0, u0=1.26, u1=hz_f, y0=0.03, y1=0.41,
+            n_rows=2, n_cols=1, base_rgb=moss_stone, seed_tag=68,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.016, d_out_boss=0.026,
+            inset_r_even=fq_short + fq_gap, inset_r_odd=fq_long + fq_gap, tone_spread=9,
+        )
+
+        # Recessed dark tarred-timber wall core + single-box proud corner posts & mid-wall studs
+        self._box((0.0, 1.65, 0.0), (hx_s * 2.0, 2.40, hz_s * 2.0), plank_shadow, parent=shack_piv)
+        for sx_s in (-1.0, 1.0):
+            for sz_s in (-1.0, 1.0):
+                self._box((sx_s * (hx_s - 0.03), 1.65, sz_s * (hz_s - 0.03)), (0.17, 2.38, 0.17), timber_dark, parent=shack_piv)
+        for sz_s in (-1.0, 1.0):
+            self._box((0.0, 1.65, sz_s * (hz_s + 0.008)), (0.15, 2.38, 0.094), timber_dark, parent=shack_piv)
+        self._box((hx_s + 0.008, 1.65, 0.0), (0.094, 2.38, 0.15), timber_dark, parent=shack_piv)
+        self._box((0.0, 2.93, 0.0), (4.54, 0.16, 4.34), timber_dark, parent=shack_piv)
+
+        # Staggered horizontal weathered cypress-plank courses across all 4 walls
+        for z_idx, sz_s in enumerate((-1.0, 1.0)):
+            for b_i, (bu0, bu1) in enumerate(((-hx_s + 0.145, -0.10), (0.10, hx_s - 0.145))):
+                self._add_staggered_wall_panel(
+                    shack_piv, axis="z", wall_plane=sz_s * hz_s, out_s=sz_s, u0=bu0, u1=bu1, y0=0.48, y1=2.82,
+                    n_rows=7, n_cols=2, base_rgb=plank_wall, seed_tag=70 + z_idx * 2 + b_i,
+                    gap_u=0.020, gap_y=0.022, d_out_std=0.018, d_out_boss=0.030, tone_spread=11,
+                )
+        for b_i, (bu0, bu1) in enumerate(((-hz_s + 0.145, -0.10), (0.10, hz_s - 0.145))):
+            self._add_staggered_wall_panel(
+                shack_piv, axis="x", wall_plane=hx_s, out_s=1.0, u0=bu0, u1=bu1, y0=0.48, y1=2.82,
+                n_rows=7, n_cols=2, base_rgb=plank_wall, seed_tag=74 + b_i,
+                gap_u=0.020, gap_y=0.022, d_out_std=0.018, d_out_boss=0.030, tone_spread=11,
+            )
+        # West (-X) front wall planks flanking & topping the entrance doorway (z in [0.08, 1.22], y_top = 2.12)
+        self._add_staggered_wall_panel(
+            shack_piv, axis="x", wall_plane=-hx_s, out_s=-1.0, u0=-hz_s + 0.145, u1=0.04, y0=0.48, y1=2.82,
+            n_rows=7, n_cols=2, base_rgb=plank_wall, seed_tag=76,
+            gap_u=0.020, gap_y=0.022, d_out_std=0.018, d_out_boss=0.030, tone_spread=11,
+        )
+        self._add_staggered_wall_panel(
+            shack_piv, axis="x", wall_plane=-hx_s, out_s=-1.0, u0=1.26, u1=hz_s - 0.145, y0=0.48, y1=2.82,
+            n_rows=7, n_cols=1, base_rgb=plank_wall, seed_tag=77,
+            gap_u=0.020, gap_y=0.022, d_out_std=0.018, d_out_boss=0.030, tone_spread=11,
+        )
+        self._add_staggered_wall_panel(
+            shack_piv, axis="x", wall_plane=-hx_s, out_s=-1.0, u0=0.08, u1=1.22, y0=2.20, y1=2.82,
+            n_rows=2, n_cols=2, base_rgb=plank_wall, seed_tag=78,
+            gap_u=0.020, gap_y=0.022, d_out_std=0.018, d_out_boss=0.030, tone_spread=11,
+        )
+
+        # Framed timber door, multi-pane leaded windows & Old Wick's hanging brass porch lantern
+        x_d = -hx_s - 0.082
+        self._box((x_d, 1.08, 0.65), (0.072, 1.98, 1.12), timber_dark, parent=shack_piv)
+        self._box((x_d - 0.056, 1.06, 0.65), (0.028, 1.84, 0.94), (72, 48, 32), parent=shack_piv)
+        for hy_d in (0.62, 1.50):
+            self._box((x_d - 0.082, hy_d, 0.84), (0.018, 0.055, 0.38), iron_col, parent=shack_piv)
+        self._box((x_d - 0.084, 1.04, 0.30), (0.024, 0.12, 0.08), brass_col, parent=shack_piv)
+        self._box((-hx_s - 0.24, 2.28, 0.65), (0.34, 0.07, 0.07), iron_col, parent=shack_piv)
+        self._box((-hx_s - 0.38, 2.02, 0.65), (0.28, 0.36, 0.28), lan_glow, parent=shack_piv_u, emissive=True)
+
+        self._add_leaded_window(
+            shack_piv, shack_piv_u, axis="x", u_pos=-0.98, wy_pos=1.60,
+            wall_plane=-hx_s - 0.042, dir_n=-1.0, w_w=0.78, w_h=0.72, shutters=True,
+            casing_rgb=timber_dark, trim_rgb=timber_trim, shutter_rgb=shutter_moss,
+        )
+        self._add_leaded_window(
+            shack_piv, shack_piv_u, axis="z", u_pos=-1.02, wy_pos=1.60,
+            wall_plane=-hz_s - 0.042, dir_n=-1.0, w_w=0.82, w_h=0.72, shutters=True,
+            casing_rgb=timber_dark, trim_rgb=timber_trim, shutter_rgb=shutter_moss,
+        )
+        self._add_leaded_window(
+            shack_piv, shack_piv_u, axis="z", u_pos=1.02, wy_pos=1.60,
+            wall_plane=hz_s + 0.042, dir_n=1.0, w_w=0.78, w_h=0.70, shutters=True,
+            casing_rgb=timber_dark, trim_rgb=timber_trim, shutter_rgb=shutter_moss,
+        )
+
+        # 3. Staggered Mossy Shingle Gable Roof (Z-axis ridge), Stepped Plank Gables & Stone Chimney
+        tan34 = math.tan(math.radians(34.0))
+        self._add_staggered_gable_roof(
+            shack_piv,
+            cx=0.0,
+            cz=0.0,
+            y_plate=2.93,
+            ridge_axis="z",
+            span=4.58,
+            wall_perp=4.36,
+            pitch_deg=34.0,
+            roof_rgb=(58, 92, 54),
+            timber_rgb=timber_dark,
+            stone_base_rgb=(74, 78, 74),
+            stone_cap_rgb=(96, 100, 96),
+            num_courses=5,
+            num_cols=6,
+            seed_tag=63,
+        )
+        gy0 = 3.02
+        gy1 = 2.93 + 0.14 * 4.36 * tan34
+        gy2 = 2.93 + 0.27 * 4.36 * tan34
+        gy3 = 2.93 + 0.38 * 4.36 * tan34
+        for g_idx, dir_gz in enumerate((-1.0, 1.0)):
+            gz_c = dir_gz * (hz_s - 0.08)
+            for t_i, (ty0, ty1, t_w, t_cols) in enumerate((
+                (gy0, gy1, 4.36 * 0.70, 3),
+                (gy1 + 0.008, gy2, 4.36 * 0.44, 2),
+                (gy2 + 0.008, gy3, 4.36 * 0.20, 1),
+            )):
+                self._box((0.0, 0.5 * (ty0 + ty1), gz_c), (t_w, ty1 - ty0, 0.16), plank_shadow, parent=shack_piv)
+                self._add_staggered_wall_panel(
+                    shack_piv, axis="z", wall_plane=dir_gz * hz_s, out_s=dir_gz,
+                    u0=-0.5 * t_w + 0.03, u1=0.5 * t_w - 0.03, y0=ty0 + 0.02, y1=ty1 - 0.02,
+                    n_rows=1, n_cols=t_cols, base_rgb=plank_wall, seed_tag=80 + g_idx * 3 + t_i,
+                    gap_u=0.020, gap_y=0.016, d_out_std=0.016, d_out_boss=0.024, tone_spread=10,
+                )
+        self._add_stepped_roof_chimney(
+            shack_piv,
+            ch_x=1.08,
+            ch_z=-1.08,
+            y_bot=3.16,
+            y_base_top=3.92,
+            shaft_h=0.98,
+            base_w=0.90,
+            stone_base_rgb=(84, 88, 92),
+            stone_shaft_rgb=(66, 70, 76),
+            stone_cap_rgb=(108, 112, 116),
+            pot_rgb=(142, 76, 54),
+            twin_pots=False,
+        )
+
+        # Weathered wooden rowboat moored in the bog water beside the stilt-house
+        self._box((stx - 1.2, WATER_LEVEL_FEN + 0.08, stz + 3.6), (2.40, 0.30, 1.15), (96, 68, 44), rot_y=18)
+        self._box((stx - 1.2, WATER_LEVEL_FEN + 0.27, stz + 3.6), (1.88, 0.08, 0.82), (68, 48, 32), rot_y=18)
+
+    def _add_sunken_bell_shrine_exterior(self, bs_x: float, bs_z: float) -> None:
+        """Build the half-submerged, leaning Romanesque Sunken Bell-Shrine with staggered damp ashlar & corner quoins."""
+        bs_y = WATER_LEVEL_FEN - 0.65
+        bs_piv = Entity(
+            parent=self._static_parent(bs_x, bs_z, emissive=False),
+            position=(bs_x, bs_y, bs_z),
+            rotation=(4.5, 8.0, 6.8),
+        )
+        bs_piv_u = Entity(
+            parent=self._static_parent(bs_x, bs_z, emissive=True),
+            position=(bs_x, bs_y, bs_z),
+            rotation=(4.5, 8.0, 6.8),
+        )
+        bs_wet = (40, 48, 38)
+        bs_wet_mortar = (24, 30, 22)
+        bs_stone_dk = (74, 72, 64)
+        bs_stone_mid = (102, 98, 86)
+        bs_stone_lt = (124, 118, 102)
+        bs_mortar = (52, 50, 44)
+        bs_void = (18, 22, 20)
+        bs_moss = (44, 68, 42)
+        iron_rust = (42, 44, 48)
+
+        # 1. Submerged Algae-Stained Foundation Plinth (y in [-0.05, 2.35], hx = hz = 1.925)
+        hx_b = 1.925
+        self._box((0.0, 1.15, 0.0), (hx_b * 2.0, 2.40, hx_b * 2.0), bs_wet_mortar, parent=bs_piv)
+        bq_long, bq_short, bq_gap = 0.32, 0.20, 0.028
+        for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                bs_piv, cx_q=sx_s * hx_b, cz_q=sz_s * hx_b, sx_s=sx_s, sz_s=sz_s,
+                y0=0.14, y1=2.28, n_rows=4, shades=((48, 58, 44), (34, 42, 32)), seed_tag=110 + q_i,
+                arm_long=bq_long, arm_short=bq_short, proud=0.042, gap_y=bq_gap,
+            )
+        # North (+Z) full submerged ashlar panel; South (-Z) split cleanly around flooded teal portal (x in [-0.96, +0.96])
+        self._add_staggered_wall_panel(
+            bs_piv, axis="z", wall_plane=hx_b, out_s=1.0, u0=-hx_b, u1=hx_b, y0=0.14, y1=2.28,
+            n_rows=4, n_cols=4, base_rgb=bs_wet, seed_tag=115,
+            gap_u=bq_gap, gap_y=bq_gap, d_out_std=0.020, d_out_boss=0.032,
+            inset_l_even=bq_long + bq_gap, inset_l_odd=bq_short + bq_gap,
+            inset_r_even=bq_long + bq_gap, inset_r_odd=bq_short + bq_gap, tone_spread=8,
+        )
+        self._add_staggered_wall_panel(
+            bs_piv, axis="z", wall_plane=-hx_b, out_s=-1.0, u0=-hx_b, u1=-0.98, y0=0.14, y1=2.28,
+            n_rows=4, n_cols=1, base_rgb=bs_wet, seed_tag=116,
+            gap_u=bq_gap, gap_y=bq_gap, d_out_std=0.020, d_out_boss=0.032,
+            inset_l_even=bq_long + bq_gap, inset_l_odd=bq_short + bq_gap, tone_spread=8,
+        )
+        self._add_staggered_wall_panel(
+            bs_piv, axis="z", wall_plane=-hx_b, out_s=-1.0, u0=0.98, u1=hx_b, y0=0.14, y1=2.28,
+            n_rows=4, n_cols=1, base_rgb=bs_wet, seed_tag=117,
+            gap_u=bq_gap, gap_y=bq_gap, d_out_std=0.020, d_out_boss=0.032,
+            inset_r_even=bq_long + bq_gap, inset_r_odd=bq_short + bq_gap, tone_spread=8,
+        )
+        self._box((0.0, 2.41, 0.0), (4.00, 0.12, 4.00), bs_stone_dk, parent=bs_piv)
+
+        # 2. Main Tall Romanesque Bell-Tower Shaft (y in [2.47, 8.54], hx_t = 1.82) with Quoins & Staggered Damp Ashlar
+        hx_t = 1.82
+        self._box((0.0, 5.505, 0.0), (hx_t * 2.0, 6.07, hx_t * 2.0), bs_mortar, parent=bs_piv)
+        tq_long, tq_short, tq_gap = 0.34, 0.21, 0.030
+        for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                bs_piv, cx_q=sx_s * hx_t, cz_q=sz_s * hx_t, sx_s=sx_s, sz_s=sz_s,
+                y0=2.52, y1=8.49, n_rows=10, shades=(bs_stone_lt, bs_stone_dk), seed_tag=120 + q_i,
+                arm_long=tq_long, arm_short=tq_short, proud=0.048, gap_y=tq_gap,
+            )
+        for z_idx, sz_s in enumerate((-1.0, 1.0)):
+            y_start_z = 3.42 if sz_s < 0 else 2.52
+            rows_z = 8 if sz_s < 0 else 10
+            if sz_s < 0:
+                for p_i, (u0_s, u1_s, in_l_e, in_l_o, in_r_e, in_r_o) in enumerate((
+                    (-hx_t, -0.98, tq_long + tq_gap, tq_short + tq_gap, 0.0, 0.0),
+                    (0.98, hx_t, 0.0, 0.0, tq_long + tq_gap, tq_short + tq_gap),
+                )):
+                    self._add_staggered_wall_panel(
+                        bs_piv, axis="z", wall_plane=-hx_t, out_s=-1.0, u0=u0_s, u1=u1_s, y0=2.52, y1=3.39,
+                        n_rows=2, n_cols=1, base_rgb=bs_stone_mid, seed_tag=124 + p_i,
+                        gap_u=tq_gap, gap_y=tq_gap, d_out_std=0.024, d_out_boss=0.036,
+                        inset_l_even=in_l_e, inset_l_odd=in_l_o, inset_r_even=in_r_e, inset_r_odd=in_r_o, tone_spread=13,
+                    )
+            self._add_staggered_wall_panel(
+                bs_piv, axis="z", wall_plane=sz_s * hx_t, out_s=sz_s, u0=-hx_t, u1=hx_t, y0=y_start_z, y1=8.49,
+                n_rows=rows_z, n_cols=4, base_rgb=bs_stone_mid, seed_tag=126 + z_idx,
+                gap_u=tq_gap, gap_y=tq_gap, d_out_std=0.024, d_out_boss=0.036,
+                inset_l_even=tq_long + tq_gap, inset_l_odd=tq_short + tq_gap,
+                inset_r_even=tq_long + tq_gap, inset_r_odd=tq_short + tq_gap, tone_spread=13,
+            )
+        # West (-X) & East (+X) upper shaft ashlar above the crumbling side nave ruins (y in [3.72, 8.49])
+        for x_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                bs_piv, axis="x", wall_plane=sx_s * hx_t, out_s=sx_s, u0=-hx_t, u1=hx_t, y0=3.72, y1=8.49,
+                n_rows=8, n_cols=4, base_rgb=bs_stone_mid, seed_tag=128 + x_idx,
+                gap_u=tq_gap, gap_y=tq_gap, d_out_std=0.024, d_out_boss=0.036,
+                inset_l_even=tq_short + tq_gap, inset_l_odd=tq_long + tq_gap,
+                inset_r_even=tq_short + tq_gap, inset_r_odd=tq_long + tq_gap, tone_spread=13,
+            )
+        self._box((0.0, 8.75, 0.0), (4.00, 0.42, 4.00), bs_stone_lt, parent=bs_piv)
+
+        # Stacked Romanesque belfry arch surrounds & deep dark voids stepped cleanly proud of tower ashlar
+        for wy, wh in ((5.40, 1.25), (7.35, 1.75)):
+            for sz_s in (-1.0, 1.0):
+                self._box((0.0, wy, sz_s * (hx_t + 0.080)), (1.24, wh + 0.18, 0.072), bs_stone_lt, parent=bs_piv)
+                self._box((0.0, wy, sz_s * (hx_t + 0.136)), (1.02, wh, 0.028), bs_void, parent=bs_piv)
+            for sx_s in (-1.0, 1.0):
+                self._box((sx_s * (hx_t + 0.080), wy, 0.0), (0.072, wh + 0.18, 1.24), bs_stone_lt, parent=bs_piv)
+                self._box((sx_s * (hx_t + 0.136), wy, 0.0), (0.028, wh, 1.02), bs_void, parent=bs_piv)
+
+        # 3. Pointed Stepped Pyramidal Stone Spire (with staggered stone courses) + Crooked Rusted Iron Finial
+        spire_tiers = (
+            (9.45, 3.24, 0.98, 2, 3),
+            (10.45, 2.44, 0.98, 2, 2),
+            (11.40, 1.64, 0.90, 2, 2),
+            (12.24, 0.92, 0.76, 0, 0),
+            (12.88, 0.44, 0.50, 0, 0),
+        )
+        for t_i, (sy, sw, sh, s_rows, s_cols) in enumerate(spire_tiers):
+            self._box((0.0, sy, 0.0), (sw, sh, sw), bs_mortar if s_rows > 0 else bs_stone_dk, parent=bs_piv)
+            if s_rows > 0:
+                hs_p = sw * 0.5
+                for d_i, dir_s in enumerate((-1.0, 1.0)):
+                    self._add_staggered_wall_panel(
+                        bs_piv, axis="z", wall_plane=dir_s * hs_p, out_s=dir_s,
+                        u0=-hs_p + 0.05, u1=hs_p - 0.05, y0=sy - sh * 0.5 + 0.03, y1=sy + sh * 0.5 - 0.03,
+                        n_rows=s_rows, n_cols=s_cols, base_rgb=bs_stone_dk, seed_tag=132 + t_i * 4 + d_i,
+                        gap_u=0.024, gap_y=0.022, d_out_std=0.016, d_out_boss=0.026, tone_spread=10,
+                    )
+                    self._add_staggered_wall_panel(
+                        bs_piv, axis="x", wall_plane=dir_s * hs_p, out_s=dir_s,
+                        u0=-hs_p + 0.05, u1=hs_p - 0.05, y0=sy - sh * 0.5 + 0.03, y1=sy + sh * 0.5 - 0.03,
+                        n_rows=s_rows, n_cols=s_cols, base_rgb=bs_stone_dk, seed_tag=134 + t_i * 4 + d_i,
+                        gap_u=0.024, gap_y=0.022, d_out_std=0.016, d_out_boss=0.026, tone_spread=10,
+                    )
+        self._box((0.0, 13.55, 0.0), (0.12, 0.95, 0.12), iron_rust, rot_z=-12, parent=bs_piv)
+        self._box((0.0, 13.78, 0.0), (0.58, 0.10, 0.10), iron_rust, rot_z=-12, parent=bs_piv)
+
+        # 4. Crumbling Half-Submerged West Flooded Nave Arch & East Moss-Choked Nave Ruin Wall (with staggered ashlar)
+        self._box((-3.82, 1.40, 0.20), (1.10, 2.80, 2.76), bs_wet_mortar, parent=bs_piv)
+        for z_idx, dir_z in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                bs_piv, axis="z", wall_plane=0.20 + dir_z * 1.38, out_s=dir_z, u0=-4.32, u1=-3.32, y0=0.20, y1=2.74,
+                n_rows=4, n_cols=2, base_rgb=bs_wet, seed_tag=146 + z_idx,
+                gap_u=0.026, gap_y=0.026, d_out_std=0.018, d_out_boss=0.028, tone_spread=9,
+            )
+        self._box((-2.88, 3.22, 0.20), (2.02, 0.84, 2.56), bs_mortar, parent=bs_piv)
+        for z_idx, dir_z in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                bs_piv, axis="z", wall_plane=0.20 + dir_z * 1.28, out_s=dir_z, u0=-3.84, u1=-1.94, y0=2.84, y1=3.60,
+                n_rows=2, n_cols=3, base_rgb=bs_stone_dk, seed_tag=148 + z_idx,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028, tone_spread=11,
+            )
+        self._box((-2.62, 1.54, 0.20), (1.36, 2.30, 2.66), bs_void, parent=bs_piv)
+
+        self._box((3.22, 1.32, 0.40), (2.48, 2.44, 2.84), bs_mortar, parent=bs_piv)
+        for z_idx, dir_z in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                bs_piv, axis="z", wall_plane=0.40 + dir_z * 1.42, out_s=dir_z, u0=2.04, u1=4.40, y0=0.24, y1=2.48,
+                n_rows=4, n_cols=3, base_rgb=bs_stone_dk, seed_tag=150 + z_idx,
+                gap_u=0.026, gap_y=0.026, d_out_std=0.018, d_out_boss=0.028, tone_spread=11,
+            )
+        self._add_staggered_wall_panel(
+            bs_piv, axis="x", wall_plane=4.46, out_s=1.0, u0=-0.96, u1=1.76, y0=0.24, y1=2.48,
+            n_rows=4, n_cols=3, base_rgb=bs_stone_dk, seed_tag=152,
+            gap_u=0.026, gap_y=0.026, d_out_std=0.018, d_out_boss=0.028, tone_spread=11,
+        )
+        self._box((3.36, 2.66, 0.40), (2.20, 0.24, 2.52), bs_moss, parent=bs_piv)
+
+        # Creeping dark moss clinging proudly outside the lower ashlar relief
+        self._box((-1.32, 2.96, -hx_t - 0.068), (0.56, 1.84, 0.056), bs_moss, parent=bs_piv)
+        self._box((1.32, 3.16, -hx_t - 0.068), (0.56, 2.04, 0.056), bs_moss, parent=bs_piv)
+        self._box((-hx_t - 0.068, 4.35, 1.15), (0.056, 1.64, 0.62), bs_moss, parent=bs_piv)
+
+        # Flooded dark-teal shadowed doorway facing the wooden boardwalk pier + dim amber hanging lantern
+        self._box((0.0, 1.82, -hx_b - 0.082), (1.84, 2.90, 0.072), (24, 44, 40), emissive=True, parent=bs_piv_u)
+        self._box((0.0, 1.74, -hx_b - 0.138), (1.24, 2.24, 0.028), (54, 108, 96), emissive=True, parent=bs_piv_u)
+        self._box((1.35, 2.65, -hx_b - 0.26), (0.28, 0.36, 0.28), (236, 178, 72), emissive=True, parent=bs_piv_u)
+
     def _add_forsaken_chapel_exterior(self, cx: float, cz: float) -> None:
         """Build the Forsaken Chapel in Dark Forest via the shared exterior builder."""
         cy = float(sample_terrain_height(cx, cz))
@@ -4384,6 +5004,116 @@ class WorldScene:
             self._box((ch_x, y_p0 + 0.14, ch_z), (0.26, 0.28, 0.22), pot_rgb, parent=piv)
             self._box((ch_x, y_p0 + 0.31, ch_z), (0.32, 0.06, 0.28), pot_rim, parent=piv)
 
+    def _add_staggered_wall_panel(
+        self,
+        piv: Entity,
+        *,
+        axis: str,
+        wall_plane: float,
+        out_s: float,
+        u0: float,
+        u1: float,
+        y0: float,
+        y1: float,
+        n_rows: int,
+        n_cols: int,
+        base_rgb: tuple[int, int, int],
+        seed_tag: int = 0,
+        gap_u: float = 0.026,
+        gap_y: float = 0.026,
+        d_out_std: float = 0.022,
+        d_out_boss: float = 0.034,
+        inset_l_even: float = 0.0,
+        inset_l_odd: float = 0.0,
+        inset_r_even: float = 0.0,
+        inset_r_odd: float = 0.0,
+        tone_spread: int = 12,
+    ) -> None:
+        """Emit running-bond half-tile staggered surface courses (stone, brick, planking, or pargeted plaster)."""
+        if n_rows <= 0 or n_cols <= 0 or (y1 - y0) <= gap_y:
+            return
+
+        def _shift(d: int) -> tuple[int, int, int]:
+            return (
+                max(16, min(248, base_rgb[0] + d)),
+                max(16, min(248, base_rgb[1] + int(round(d * 0.92)))),
+                max(16, min(248, base_rgb[2] + int(round(d * 0.84)))),
+            )
+
+        shades = (
+            base_rgb,
+            _shift(tone_spread),
+            _shift(-tone_spread),
+            _shift(max(4, tone_spread // 2)),
+        )
+        row_pitch = (y1 - y0) / float(n_rows)
+        blk_h = max(0.055, row_pitch - gap_y)
+        for r in range(n_rows):
+            yc = y0 + (r + 0.5) * row_pitch
+            is_odd = (r % 2 == 1)
+            ra0 = u0 + (inset_l_odd if is_odd else inset_l_even)
+            ra1 = u1 - (inset_r_odd if is_odd else inset_r_even)
+            span_u = ra1 - ra0
+            if span_u <= 0.11:
+                continue
+            eff_cols = max(1, min(n_cols, int(max(1.0, round(span_u / 0.24)))))
+            weights = ([0.5] + [1.0] * (eff_cols - 1) + [0.5]) if (is_odd and eff_cols > 1) else ([1.0] * eff_cols)
+            pitch_u = span_u / float(eff_cols)
+            u_cur = ra0
+            prev_sh = -1
+            for c_idx, w_col in enumerate(weights):
+                seg_w = w_col * pitch_u
+                blk_u = max(0.065, seg_w - gap_u)
+                uc = u_cur + 0.5 * seg_w
+                u_cur += seg_w
+                sh_idx = (seed_tag * 13 + r * 7 + c_idx * 11) % 4
+                if c_idx > 0 and sh_idx == prev_sh:
+                    sh_idx = (sh_idx + 1 + ((r + c_idx) % 2)) % 4
+                prev_sh = sh_idx
+                bossed = ((seed_tag * 5 + r * 3 + c_idx * 7) % 4 == 2)
+                d_in = 0.020 if bossed else 0.012
+                d_out = d_out_boss if bossed else d_out_std
+                thick = d_in + d_out
+                nc = wall_plane + out_s * (0.5 * (d_out - d_in))
+                if axis == "z":
+                    self._box((uc, yc, nc), (blk_u, blk_h, thick), shades[sh_idx], parent=piv)
+                else:
+                    self._box((nc, yc, uc), (thick, blk_h, blk_u), shades[sh_idx], parent=piv)
+
+    def _add_interlocking_quoins(
+        self,
+        piv: Entity,
+        *,
+        cx_q: float,
+        cz_q: float,
+        sx_s: float,
+        sz_s: float,
+        y0: float,
+        y1: float,
+        n_rows: int,
+        shades: tuple[tuple[int, int, int], tuple[int, int, int]],
+        seed_tag: int = 0,
+        arm_long: float = 0.28,
+        arm_short: float = 0.18,
+        proud: float = 0.044,
+        gap_y: float = 0.026,
+    ) -> None:
+        """Emit single-box alternating long/short 90-degree corner quoins with zero internal Z-fighting."""
+        if n_rows <= 0 or (y1 - y0) <= gap_y:
+            return
+        row_pitch = (y1 - y0) / float(n_rows)
+        qh = max(0.055, row_pitch - gap_y)
+        for r in range(n_rows):
+            yc = y0 + (r + 0.5) * row_pitch
+            even = (r % 2 == 0)
+            reach_x = arm_long if even else arm_short
+            reach_z = arm_short if even else arm_long
+            qx_len = reach_x + proud
+            qz_len = reach_z + proud
+            px = cx_q + sx_s * (proud - 0.5 * qx_len)
+            pz = cz_q + sz_s * (proud - 0.5 * qz_len)
+            self._box((px, yc, pz), (qx_len, qh, qz_len), shades[(r + seed_tag) % 2], parent=piv)
+
     def _add_medieval_townhouse(
         self,
         x: float,
@@ -4395,7 +5125,7 @@ class WorldScene:
         pennant: str | None = None,
         variant: int = 0,
     ) -> None:
-        """Build a cozy two-story half-timbered Tudor medieval townhouse with varied 1st-floor craft/shopfront details & leaded windows."""
+        """Build a cozy two-story half-timbered Tudor medieval townhouse with staggered wall/plinth relief & leaded windows."""
         y = float(sample_terrain_height(x, z))
         piv = Entity(parent=self._static_parent(x, z), position=(x, y, z), rotation_y=rot_deg)
         piv_u = Entity(parent=self._static_parent(x, z, emissive=True), position=(x, y, z), rotation_y=rot_deg)
@@ -4419,77 +5149,244 @@ class WorldScene:
         flag_red = (206, 44, 44)
         flag_blue = (34, 96, 198)
 
+        # Recessed shadow / mortar cores matched to each wall & foundation surface identity
+        plinth_mortar = (50, 54, 62)
+        stone_mortar = (66, 70, 78)
+        limestone_mortar = (98, 92, 82)
+        brick_mortar = (92, 56, 44)
+        cedar_shadow = (84, 54, 34)
+        plaster_mortar = (176, 162, 134)
+        plaster_warm_mortar = (184, 168, 138)
+
         v_idx = int(variant) % 6
         is_library = (v_idx == 5)
         shutter_col = (shutter_oak, shutter_green, shutter_oak, shutter_navy, shutter_green, shutter_navy)[v_idx]
-
-        # 1. Varied First-Floor Architecture (plinth + wainscoting/stone/brick/timber + corner quoins/posts + framed door)
-        # Stepped cut-stone foundation plinth (proud by +0.06u per side so zero coplanar wall faces)
-        self._box((0.0, 0.22, 0.0), (width + 0.14, 0.52, depth + 0.14), stone_dark, parent=piv)
-
-        if v_idx in (0, 4):
-            # Cut-stone lower wainscoting + warm plaster & half-timber upper 1st floor
-            self._box((0.0, 0.80, 0.0), (width + 0.04, 0.72, depth + 0.04), stone_base, parent=piv)
-            self._box((0.0, 1.18, 0.0), (width + 0.12, 0.10, depth + 0.12), timber, parent=piv)
-            self._box((0.0, 1.84, 0.0), (width, 1.24, depth), plaster_warm if v_idx == 0 else plaster, parent=piv)
-        elif v_idx == 1:
-            # Baker / Provisioner townhouse: stone wainscoting + warm russet Tudor brickwork upper 1st floor
-            self._box((0.0, 0.76, 0.0), (width + 0.04, 0.64, depth + 0.04), stone_base, parent=piv)
-            self._box((0.0, 1.12, 0.0), (width + 0.12, 0.10, depth + 0.12), stone_warm, parent=piv)
-            self._box((0.0, 1.82, 0.0), (width, 1.32, depth), brick_warm, parent=piv)
-        elif v_idx == 2:
-            # Apothecary / Guild house: stone wainscoting + warm cedar-board & timber-framed ground floor (Pinecrest cousin)
-            self._box((0.0, 0.78, 0.0), (width + 0.04, 0.68, depth + 0.04), stone_base, parent=piv)
-            self._box((0.0, 1.16, 0.0), (width + 0.12, 0.10, depth + 0.12), timber, parent=piv)
-            self._box((0.0, 1.83, 0.0), (width, 1.26, depth), timber_warm, parent=piv)
-        elif is_library:
-            # Crownwatch Library: stately dressed-limestone lower hall with warm ashlar belt course & dark oak pilasters
-            self._box((0.0, 1.44, 0.0), (width, 2.04, depth), stone_warm, parent=piv)
-            self._box((0.0, 0.96, 0.0), (width + 0.08, 0.10, depth + 0.08), stone_base, parent=piv)
-        else:
-            # Dressed highland stone masonry with warm limestone stringcourse
-            self._box((0.0, 1.44, 0.0), (width, 2.04, depth), stone_base, parent=piv)
-            self._box((0.0, 1.12, 0.0), (width + 0.08, 0.10, depth + 0.08), stone_warm, parent=piv)
-
-        # Heavy corner timber posts or dressed stone corner quoins on 1st floor
-        for sx_c in (-width * 0.5, width * 0.5):
-            for sz_c in (-depth * 0.5, depth * 0.5):
-                if v_idx in (1, 3):
-                    for q_i, qy in enumerate((0.68, 1.16, 1.64, 2.12)):
-                        qw = 0.30 if q_i % 2 == 0 else 0.22
-                        qd = 0.22 if q_i % 2 == 0 else 0.30
-                        self._box((sx_c, qy, sz_c), (qw, 0.34, qd), stone_dark if v_idx == 3 else stone_warm, parent=piv)
-                else:
-                    self._box((sx_c, 1.45, sz_c), (0.22, 2.06, 0.22), timber, parent=piv)
-
-        # Front stone stoop + framed oak plank door with iron strap hinges, brass handle & warm doorway lantern
+        hx1, hz1 = width * 0.5, depth * 0.5
         door_w = 1.32 if is_library else 1.12
-        self._box((0.0, 0.24, depth * 0.5 + 0.38), (door_w + 0.56, 0.36, 0.78), stone_dark, parent=piv)
-        self._box((0.0, 1.24, depth * 0.5 + 0.045), (door_w + 0.22, 2.04, 0.11), timber, parent=piv)
-        self._box((0.0, 2.29, depth * 0.5 + 0.09), (door_w + 0.34, 0.12, 0.18), stone_warm if v_idx in (1, 3, 5) else timber_mid, parent=piv)
-        self._box((0.0, 1.22, depth * 0.5 + 0.085), (door_w, 1.90, 0.08), (94, 58, 34), parent=piv)
-        for hy_d in (0.78, 1.68):
-            self._box((-door_w * 0.24, hy_d, depth * 0.5 + 0.132), (door_w * 0.42, 0.06, 0.024), iron_col, parent=piv)
-        self._box((door_w * 0.32, 1.18, depth * 0.5 + 0.14), (0.10, 0.14, 0.06), brass_col, parent=piv)
+        door_clear_x = door_w * 0.5 + 0.14
+
+        # 1. Staggered Cut-Stone Foundation Plinth on the Bottom (y in [-0.04, 0.48])
+        hx_f, hz_f = hx1 + 0.07, hz1 + 0.07
+        self._box((0.0, 0.22, 0.0), (hx_f * 2.0, 0.52, hz_f * 2.0), plinth_mortar, parent=piv)
+        plinth_quoin_shades = ((80, 86, 94), (66, 72, 80))
+        fq_long, fq_short, fq_gap = 0.26, 0.17, 0.026
+        for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                piv,
+                cx_q=sx_s * hx_f,
+                cz_q=sz_s * hz_f,
+                sx_s=sx_s,
+                sz_s=sz_s,
+                y0=0.02,
+                y1=0.45,
+                n_rows=2,
+                shades=plinth_quoin_shades,
+                seed_tag=v_idx * 4 + q_i,
+                arm_long=fq_long,
+                arm_short=fq_short,
+                proud=0.036,
+                gap_y=fq_gap,
+            )
+        stoop_hw = (door_w + 0.56) * 0.5
+        # Back (-Z) and Side (±X) foundation ashlar courses + Front (+Z) split cleanly around the entrance stoop
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_f, out_s=-1.0, u0=-hx_f, u1=hx_f, y0=0.02, y1=0.45,
+            n_rows=2, n_cols=6, base_rgb=stone_dark, seed_tag=v_idx * 17 + 1,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+            inset_l_even=fq_long + fq_gap, inset_l_odd=fq_short + fq_gap,
+            inset_r_even=fq_long + fq_gap, inset_r_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_s * hx_f, out_s=sx_s, u0=-hz_f, u1=hz_f, y0=0.02, y1=0.45,
+                n_rows=2, n_cols=5, base_rgb=stone_dark, seed_tag=v_idx * 17 + 2 + s_idx,
+                gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+                inset_l_even=fq_short + fq_gap, inset_l_odd=fq_long + fq_gap,
+                inset_r_even=fq_short + fq_gap, inset_r_odd=fq_long + fq_gap, tone_spread=10,
+            )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_f, out_s=1.0, u0=-hx_f, u1=-(stoop_hw + 0.028), y0=0.02, y1=0.45,
+            n_rows=2, n_cols=2, base_rgb=stone_dark, seed_tag=v_idx * 17 + 4,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+            inset_l_even=fq_long + fq_gap, inset_l_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_f, out_s=1.0, u0=stoop_hw + 0.028, u1=hx_f, y0=0.02, y1=0.45,
+            n_rows=2, n_cols=2, base_rgb=stone_dark, seed_tag=v_idx * 17 + 5,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.018, d_out_boss=0.028,
+            inset_r_even=fq_long + fq_gap, inset_r_odd=fq_short + fq_gap, tone_spread=10,
+        )
+
+        # 2. Varied First-Floor Walls (y in [0.48, 2.46]) with Recessed Mortar Cores & Staggered Material Relief
+        # Belt rail / ashlar stringcourse sits cleanly at y in [0.89, 0.99] across all variants (well below window sills)
+        use_stone_quoins = v_idx in (1, 3)
+        belt_rgb = stone_warm if v_idx in (1, 3) else (stone_base if is_library else timber)
+        self._box((0.0, 0.94, 0.0), (width + 0.15, 0.10, depth + 0.15), belt_rgb, parent=piv)
+
+        q1_long, q1_short, q1_gap = 0.28, 0.18, 0.026
+        post1_in = 0.136  # inner reach of timber corner post inside hx1/hz1
+        hx_low = hx1 + (0.015 if v_idx in (0, 1, 2, 4) else 0.0)
+        hz_low = hz1 + (0.015 if v_idx in (0, 1, 2, 4) else 0.0)
+        if use_stone_quoins:
+            q1_shades = ((82, 88, 96), (66, 72, 80)) if v_idx == 3 else ((148, 140, 124), (128, 120, 106))
+            for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+                self._add_interlocking_quoins(
+                    piv, cx_q=sx_s * hx_low, cz_q=sz_s * hz_low, sx_s=sx_s, sz_s=sz_s,
+                    y0=0.51, y1=0.86, n_rows=2, shades=q1_shades, seed_tag=v_idx * 4 + q_i,
+                    arm_long=q1_long, arm_short=q1_short, proud=0.044, gap_y=0.024,
+                )
+                self._add_interlocking_quoins(
+                    piv, cx_q=sx_s * hx1, cz_q=sz_s * hz1, sx_s=sx_s, sz_s=sz_s,
+                    y0=1.02, y1=2.43, n_rows=4, shades=q1_shades, seed_tag=v_idx * 4 + q_i + 1,
+                    arm_long=q1_long, arm_short=q1_short, proud=0.046, gap_y=q1_gap,
+                )
+            low_in_z_ev, low_in_z_od = q1_long + 0.026, q1_short + 0.026
+            low_in_x_ev, low_in_x_od = q1_short + 0.026, q1_long + 0.026
+            if v_idx == 1:
+                # 6-row Tudor brickwork sits cleanly between the 4-row dressed stone corner quoins
+                in_z_ev = in_z_od = q1_long + q1_gap
+                in_x_ev = in_x_od = q1_long + q1_gap
+            else:
+                in_z_ev, in_z_od = q1_long + q1_gap, q1_short + q1_gap
+                in_x_ev, in_x_od = q1_short + q1_gap, q1_long + q1_gap
+        else:
+            # Single-box lower & upper corner timber posts stepped proud (+0.056u) clear of belt rail & foundation
+            for sx_s in (-1.0, 1.0):
+                for sz_s in (-1.0, 1.0):
+                    px_c = sx_s * (hx1 - 0.040)
+                    pz_c = sz_s * (hz1 - 0.040)
+                    self._box((px_c, 0.685, pz_c), (0.192, 0.37, 0.192), timber, parent=piv)
+                    self._box((px_c, 1.725, pz_c), (0.192, 1.43, 0.192), timber, parent=piv)
+            in_z_ev = in_z_od = post1_in + 0.026
+            in_x_ev = in_x_od = post1_in + 0.026
+            low_in_z_ev = low_in_z_od = in_z_ev + (hx_low - hx1)
+            low_in_x_ev = low_in_x_od = in_x_ev + (hz_low - hz1)
+
+        # Lower 1st-floor wainscoting (y in [0.48, 0.89]) + Upper 1st-floor material (y in [0.99, 2.46])
+        low_base_rgb = stone_warm if is_library else stone_base
+        low_mortar_rgb = limestone_mortar if is_library else stone_mortar
+        if v_idx == 0:
+            up_base_rgb, up_mortar_rgb, up_rows, up_cols_z, up_cols_x, up_gap_u, up_gap_y, up_spread = (
+                plaster_warm, plaster_warm_mortar, 4, 6, 5, 0.024, 0.024, 10
+            )
+        elif v_idx == 1:
+            up_base_rgb, up_mortar_rgb, up_rows, up_cols_z, up_cols_x, up_gap_u, up_gap_y, up_spread = (
+                brick_warm, brick_mortar, 6, 9, 7, 0.022, 0.022, 13
+            )
+        elif v_idx == 2:
+            up_base_rgb, up_mortar_rgb, up_rows, up_cols_z, up_cols_x, up_gap_u, up_gap_y, up_spread = (
+                timber_warm, cedar_shadow, 5, 4, 3, 0.020, 0.020, 12
+            )
+        elif v_idx == 3:
+            up_base_rgb, up_mortar_rgb, up_rows, up_cols_z, up_cols_x, up_gap_u, up_gap_y, up_spread = (
+                stone_base, stone_mortar, 4, 6, 5, 0.028, 0.028, 12
+            )
+        elif v_idx == 4:
+            up_base_rgb, up_mortar_rgb, up_rows, up_cols_z, up_cols_x, up_gap_u, up_gap_y, up_spread = (
+                plaster, plaster_mortar, 4, 6, 5, 0.024, 0.024, 10
+            )
+        else:
+            up_base_rgb, up_mortar_rgb, up_rows, up_cols_z, up_cols_x, up_gap_u, up_gap_y, up_spread = (
+                stone_warm, limestone_mortar, 4, 7, 6, 0.028, 0.028, 11
+            )
+
+        self._box((0.0, 0.685, 0.0), (hx_low * 2.0, 0.41, hz_low * 2.0), low_mortar_rgb, parent=piv)
+        self._box((0.0, 1.725, 0.0), (width, 1.47, depth), up_mortar_rgb, parent=piv)
+
+        # Dress lower wainscoting (y in [0.51, 0.86]) across back, sides, and front flanking the doorway
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_low, out_s=-1.0, u0=-hx_low, u1=hx_low, y0=0.51, y1=0.86,
+            n_rows=2, n_cols=6, base_rgb=low_base_rgb, seed_tag=v_idx * 23 + 1,
+            gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028,
+            inset_l_even=low_in_z_ev, inset_l_odd=low_in_z_od,
+            inset_r_even=low_in_z_ev, inset_r_odd=low_in_z_od,
+        )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_s * hx_low, out_s=sx_s, u0=-hz_low, u1=hz_low, y0=0.51, y1=0.86,
+                n_rows=2, n_cols=5, base_rgb=low_base_rgb, seed_tag=v_idx * 23 + 2 + s_idx,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028,
+                inset_l_even=low_in_x_ev, inset_l_odd=low_in_x_od,
+                inset_r_even=low_in_x_ev, inset_r_odd=low_in_x_od,
+            )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_low, out_s=1.0, u0=-hx_low, u1=-door_clear_x, y0=0.51, y1=0.86,
+            n_rows=2, n_cols=2, base_rgb=low_base_rgb, seed_tag=v_idx * 23 + 4,
+            gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028,
+            inset_l_even=low_in_z_ev, inset_l_odd=low_in_z_od,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_low, out_s=1.0, u0=door_clear_x, u1=hx_low, y0=0.51, y1=0.86,
+            n_rows=2, n_cols=2, base_rgb=low_base_rgb, seed_tag=v_idx * 23 + 5,
+            gap_u=0.026, gap_y=0.024, d_out_std=0.018, d_out_boss=0.028,
+            inset_r_even=low_in_z_ev, inset_r_odd=low_in_z_od,
+        )
+
+        # Dress upper 1st-floor walls (y in [1.02, 2.43]) across back, sides, and front flanking the doorway
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz1, out_s=-1.0, u0=-hx1, u1=hx1, y0=1.02, y1=2.43,
+            n_rows=up_rows, n_cols=up_cols_z, base_rgb=up_base_rgb, seed_tag=v_idx * 29 + 1,
+            gap_u=up_gap_u, gap_y=up_gap_y, d_out_std=0.020, d_out_boss=0.032,
+            inset_l_even=in_z_ev, inset_l_odd=in_z_od,
+            inset_r_even=in_z_ev, inset_r_odd=in_z_od, tone_spread=up_spread,
+        )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_s * hx1, out_s=sx_s, u0=-hz1, u1=hz1, y0=1.02, y1=2.43,
+                n_rows=up_rows, n_cols=up_cols_x, base_rgb=up_base_rgb, seed_tag=v_idx * 29 + 2 + s_idx,
+                gap_u=up_gap_u, gap_y=up_gap_y, d_out_std=0.020, d_out_boss=0.032,
+                inset_l_even=in_x_ev, inset_l_odd=in_x_od,
+                inset_r_even=in_x_ev, inset_r_odd=in_x_od, tone_spread=up_spread,
+            )
+        front_side_cols = max(2, up_cols_z // 2 - 1)
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz1, out_s=1.0, u0=-hx1, u1=-door_clear_x, y0=1.02, y1=2.43,
+            n_rows=up_rows, n_cols=front_side_cols, base_rgb=up_base_rgb, seed_tag=v_idx * 29 + 4,
+            gap_u=up_gap_u, gap_y=up_gap_y, d_out_std=0.020, d_out_boss=0.032,
+            inset_l_even=in_z_ev, inset_l_odd=in_z_od, tone_spread=up_spread,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz1, out_s=1.0, u0=door_clear_x, u1=hx1, y0=1.02, y1=2.43,
+            n_rows=up_rows, n_cols=front_side_cols, base_rgb=up_base_rgb, seed_tag=v_idx * 29 + 5,
+            gap_u=up_gap_u, gap_y=up_gap_y, d_out_std=0.020, d_out_boss=0.032,
+            inset_r_even=in_z_ev, inset_r_odd=in_z_od, tone_spread=up_spread,
+        )
+
+        # Front stone stoop (with staggered flagstone treads) + framed oak plank door stepped proud of wall relief
+        z_stoop_in = hz_f + 0.044
+        self._box((0.0, 0.20, z_stoop_in + 0.36), (door_w + 0.56, 0.36, 0.72), stone_dark, parent=piv)
+        for st_i, st_dx in enumerate((-0.34 * (door_w + 0.44), 0.0, 0.34 * (door_w + 0.44))):
+            self._box(
+                (st_dx, 0.402, z_stoop_in + 0.36),
+                ((door_w + 0.44) * 0.31, 0.028, 0.68),
+                stone_base if st_i != 1 else (108, 114, 120),
+                parent=piv,
+            )
+        z_door_base = hz1 + 0.080
+        self._box((0.0, 1.33, z_door_base + 0.050), (door_w + 0.22, 1.82, 0.100), timber, parent=piv)
+        self._box((0.0, 2.31, z_door_base + 0.085), (door_w + 0.34, 0.11, 0.170), stone_warm if v_idx in (1, 3, 5) else timber_mid, parent=piv)
+        self._box((0.0, 1.31, z_door_base + 0.120), (door_w, 1.72, 0.028), (94, 58, 34), parent=piv)
+        for hy_d in (0.82, 1.72):
+            self._box((-door_w * 0.24, hy_d, z_door_base + 0.146), (door_w * 0.42, 0.06, 0.020), iron_col, parent=piv)
+        self._box((door_w * 0.32, 1.24, z_door_base + 0.152), (0.10, 0.14, 0.032), brass_col, parent=piv)
         # Wrought-iron bracket lantern beside doorway (skip duplicate on Library which has center crest lantern above)
         if not is_library:
             lan_x = (door_w * 0.5 + 0.26) * (-1.0 if v_idx % 2 == 1 else 1.0)
-            self._box((lan_x, 2.02, depth * 0.5 + 0.14), (0.06, 0.06, 0.26), iron_col, parent=piv)
-            self._box((lan_x, 1.84, depth * 0.5 + 0.24), (0.20, 0.24, 0.20), win_glow, parent=piv_u, emissive=True)
+            self._box((lan_x, 2.04, hz1 + 0.18), (0.06, 0.06, 0.26), iron_col, parent=piv)
+            self._box((lan_x, 1.86, hz1 + 0.28), (0.20, 0.24, 0.20), win_glow, parent=piv_u, emissive=True)
 
-        # First-floor leaded windows (varied sizes: smaller cottage windows up to Pinecrest-Inn-sized casements!)
-        # Left & right front bays flank the center doorway cleanly without touching corner posts or door surround
+        # First-floor leaded windows stepped cleanly proud (+0.044u) of the staggered 1st-floor relief
         front_bay_x = width * 0.295
+        gf_w_z = hz1 + 0.044
+        gf_w_x = hx1 + 0.044
         if is_library:
-            # Grand symmetry for Crownwatch Library reading rooms (large Inn-sized leaded windows)
             for side_s in (-1.0, 1.0):
                 self._add_leaded_window(
-                    piv, piv_u, axis="z", u_pos=side_s * (width * 0.305), wy_pos=1.54,
-                    wall_plane=depth * 0.5, dir_n=1.0, w_w=0.96, w_h=0.82, shutters=True,
+                    piv, piv_u, axis="z", u_pos=side_s * (width * 0.305), wy_pos=1.64,
+                    wall_plane=gf_w_z, dir_n=1.0, w_w=0.96, w_h=0.82, shutters=True,
                     casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
                 )
         else:
-            # Asymmetric & varied 1st-floor window pairs across village townhouses (small 0.52..0.58 vs Inn-sized 0.88..0.96)
             gf_specs: tuple[
                 tuple[tuple[float, float, bool, tuple[tuple[int, int, int], ...] | None], tuple[float, float, bool, tuple[tuple[int, int, int], ...] | None]],
                 ...,
@@ -4502,106 +5399,136 @@ class WorldScene:
             )
             left_sp, right_sp = gf_specs[v_idx]
             for side_s, (gw, gh, g_shut, g_flw) in ((-1.0, left_sp), (1.0, right_sp)):
-                # Narrower bay clearance check so shutters never overlap door frame or corner post
                 use_sh = g_shut and (front_bay_x - (gw * 0.5 + 0.36) > door_w * 0.5 + 0.14)
                 self._add_leaded_window(
-                    piv, piv_u, axis="z", u_pos=side_s * front_bay_x, wy_pos=1.60,
-                    wall_plane=depth * 0.5, dir_n=1.0, w_w=gw, w_h=gh, shutters=use_sh,
+                    piv, piv_u, axis="z", u_pos=side_s * front_bay_x, wy_pos=1.70,
+                    wall_plane=gf_w_z, dir_n=1.0, w_w=gw, w_h=gh, shutters=use_sh,
                     casing_rgb=timber, trim_rgb=stone_warm if v_idx in (1, 3) else timber_mid,
                     shutter_rgb=shutter_col, flowerbox_cols=g_flw,
                 )
 
-            # Distinct 1st-floor storefront / village life accents per townhouse variant
+            # Distinct 1st-floor storefront / village life accents per townhouse variant (stepped clear of plinth relief)
             if v_idx == 1:
-                # Striped wooden baker's awning over the wide right shopfront window + oak barrel
                 aw_x = front_bay_x
-                self._box((aw_x - 0.32, 2.18, depth * 0.5 + 0.26), (0.62, 0.08, 0.48), flag_red, rot_x=18.0, parent=piv)
-                self._box((aw_x + 0.32, 2.18, depth * 0.5 + 0.26), (0.62, 0.08, 0.48), plaster, rot_x=18.0, parent=piv)
-                self._box((-width * 0.38, 0.44, depth * 0.5 + 0.34), (0.48, 0.62, 0.48), timber_mid, parent=piv)
-                self._box((-width * 0.38, 0.58, depth * 0.5 + 0.34), (0.52, 0.06, 0.52), iron_col, parent=piv)
+                self._box((aw_x - 0.32, 2.28, hz1 + 0.30), (0.62, 0.08, 0.48), flag_red, rot_x=18.0, parent=piv)
+                self._box((aw_x + 0.32, 2.28, hz1 + 0.30), (0.62, 0.08, 0.48), plaster, rot_x=18.0, parent=piv)
+                self._box((-width * 0.38, 0.44, hz_f + 0.34), (0.48, 0.62, 0.48), timber_mid, parent=piv)
+                self._box((-width * 0.38, 0.58, hz_f + 0.34), (0.52, 0.06, 0.52), iron_col, parent=piv)
             elif v_idx == 2:
-                # Hanging painted wooden guild sign on wrought-iron bracket + stacked crates
-                self._box((width * 0.5 + 0.34, 2.24, depth * 0.34), (0.68, 0.06, 0.06), iron_col, parent=piv)
-                self._box((width * 0.5 + 0.46, 1.90, depth * 0.34), (0.56, 0.44, 0.08), timber_mid, parent=piv)
-                self._box((width * 0.5 + 0.46, 1.90, depth * 0.34), (0.44, 0.32, 0.11), brass_col, parent=piv)
-                self._box((width * 0.36, 0.38, depth * 0.5 + 0.32), (0.56, 0.44, 0.44), timber_mid, parent=piv)
+                self._box((hx1 + 0.38, 2.24, depth * 0.34), (0.68, 0.06, 0.06), iron_col, parent=piv)
+                self._box((hx1 + 0.50, 1.90, depth * 0.34), (0.56, 0.44, 0.08), timber_mid, parent=piv)
+                self._box((hx1 + 0.50, 1.90, depth * 0.34), (0.44, 0.32, 0.11), brass_col, parent=piv)
+                self._box((width * 0.36, 0.38, hz_f + 0.32), (0.56, 0.44, 0.44), timber_mid, parent=piv)
             elif v_idx == 0:
-                # Cozy wooden cottage bench under the small right window
-                self._box((front_bay_x, 0.42, depth * 0.5 + 0.30), (1.06, 0.08, 0.36), timber_mid, parent=piv)
+                self._box((front_bay_x, 0.42, hz_f + 0.30), (1.06, 0.08, 0.36), timber_mid, parent=piv)
                 for bx_l in (-0.38, 0.38):
-                    self._box((front_bay_x + bx_l, 0.24, depth * 0.5 + 0.30), (0.10, 0.32, 0.30), timber, parent=piv)
+                    self._box((front_bay_x + bx_l, 0.22, hz_f + 0.30), (0.10, 0.30, 0.30), timber, parent=piv)
             elif v_idx == 3:
-                # Neatly stacked split firewood rack beside the cottage stoop
-                self._box((-front_bay_x, 0.38, depth * 0.5 + 0.28), (0.88, 0.40, 0.38), timber, parent=piv)
-                self._box((-front_bay_x, 0.60, depth * 0.5 + 0.28), (0.96, 0.07, 0.44), timber_mid, parent=piv)
+                self._box((-front_bay_x, 0.38, hz_f + 0.30), (0.88, 0.40, 0.38), timber, parent=piv)
+                self._box((-front_bay_x, 0.61, hz_f + 0.30), (0.96, 0.07, 0.44), timber_mid, parent=piv)
             elif v_idx == 4:
-                # Twin terracotta herb/shrub planters flanking the stone stoop
-                for px_s in (-door_w * 0.5 - 0.34, door_w * 0.5 + 0.34):
-                    self._box((px_s, 0.28, depth * 0.5 + 0.34), (0.32, 0.32, 0.32), pot_red, parent=piv)
-                    self._box((px_s, 0.52, depth * 0.5 + 0.34), (0.36, 0.28, 0.36), (62, 124, 58), parent=piv)
+                for px_s in (-door_w * 0.5 - 0.46, door_w * 0.5 + 0.46):
+                    self._box((px_s, 0.28, hz_f + 0.30), (0.32, 0.32, 0.32), pot_red, parent=piv)
+                    self._box((px_s, 0.53, hz_f + 0.30), (0.36, 0.28, 0.36), (62, 124, 58), parent=piv)
 
-        # Side (±X) and Back (-Z) 1st-floor varied leaded windows so no wall is ever a bare gray block
+        # Side (±X) and Back (-Z) 1st-floor varied leaded windows
         side_gf_sizes = ((0.76, 0.68), (0.54, 0.56), (0.88, 0.74), (0.58, 0.60), (0.74, 0.66), (0.90, 0.78))
         sw_a, sh_a = side_gf_sizes[v_idx]
         sw_b, sh_b = side_gf_sizes[(v_idx + 1) % 6]
-        for side_x, dir_x, (sw_cur, sh_cur) in ((-width * 0.5, -1.0, (sw_a, sh_a)), (width * 0.5, 1.0, (sw_b, sh_b))):
+        for side_x, dir_x, (sw_cur, sh_cur) in ((-gf_w_x, -1.0, (sw_a, sh_a)), (gf_w_x, 1.0, (sw_b, sh_b))):
             self._add_leaded_window(
-                piv, piv_u, axis="x", u_pos=0.0, wy_pos=1.58,
+                piv, piv_u, axis="x", u_pos=0.0, wy_pos=1.68,
                 wall_plane=side_x, dir_n=dir_x, w_w=sw_cur, w_h=sh_cur, shutters=(sw_cur >= 0.74),
                 casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
             )
         for bw_x, (bw_w, bw_h) in ((-width * 0.27, (sw_b, sh_b)), (width * 0.27, (sw_a, sh_a))):
             self._add_leaded_window(
-                piv, piv_u, axis="z", u_pos=bw_x, wy_pos=1.58,
-                wall_plane=-depth * 0.5, dir_n=-1.0, w_w=bw_w, w_h=bw_h, shutters=(bw_w >= 0.80),
+                piv, piv_u, axis="z", u_pos=bw_x, wy_pos=1.68,
+                wall_plane=-gf_w_z, dir_n=-1.0, w_w=bw_w, w_h=bw_h, shutters=(bw_w >= 0.80),
                 casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
             )
 
-        # 2. Overhanging 2nd-story half-timbered jetty (cream plaster + dark timber studs & floor beam)
+        # 3. Overhanging 2nd-story half-timbered jetty (recessed plaster core + staggered pargeted plaster courses in Tudor bays)
         w2, d2 = width + 0.48, depth + 0.44
+        hx2, hz2 = w2 * 0.5, d2 * 0.5
         self._box((0.0, 2.58, 0.0), (w2 + 0.14, 0.24, d2 + 0.14), timber, parent=piv)
-        self._box((0.0, 3.85, 0.0), (w2, 2.34, d2), plaster, parent=piv)
-        # Corner timber posts & 3-bay front/back + 2-bay side vertical Tudor studs (aligned cleanly outside window bays)
-        for sx in (-w2 * 0.49, -w2 * 0.168, w2 * 0.168, w2 * 0.49):
-            self._box((sx, 3.85, d2 * 0.5 + 0.04), (0.16, 2.36, 0.10), timber, parent=piv)
-            self._box((sx, 3.85, -d2 * 0.5 - 0.04), (0.16, 2.36, 0.10), timber, parent=piv)
-        for sz in (-d2 * 0.48, 0.0, d2 * 0.48):
-            self._box((-w2 * 0.5 - 0.04, 3.85, sz), (0.10, 2.36, 0.16), timber, parent=piv)
-            self._box((w2 * 0.5 + 0.04, 3.85, sz), (0.10, 2.36, 0.16), timber, parent=piv)
+        self._box((0.0, 3.81, 0.0), (w2, 2.22, d2), plaster_mortar, parent=piv)
+        # Single-box corner timber posts + 3-bay front/back & 2-bay side vertical Tudor studs
+        for sx_s in (-1.0, 1.0):
+            for sz_s in (-1.0, 1.0):
+                self._box(
+                    (sx_s * (hx2 - 0.032), 3.81, sz_s * (hz2 - 0.032)),
+                    (0.176, 2.20, 0.176),
+                    timber,
+                    parent=piv,
+                )
+        stud_x = w2 * 0.168
+        for sx in (-stud_x, stud_x):
+            self._box((sx, 3.81, hz2 + 0.008), (0.16, 2.20, 0.096), timber, parent=piv)
+            self._box((sx, 3.81, -hz2 - 0.008), (0.16, 2.20, 0.096), timber, parent=piv)
+        for sx_s in (-1.0, 1.0):
+            self._box((sx_s * (hx2 + 0.008), 3.81, 0.0), (0.096, 2.20, 0.16), timber, parent=piv)
         self._box((0.0, 5.02, 0.0), (w2 + 0.14, 0.20, d2 + 0.14), timber, parent=piv)
 
-        # Varied 2nd-floor multi-pane leaded windows across front, back, and sides!
-        # Bay centers sit at (-w2*0.33, 0.0, +w2*0.33), giving ~w2*0.30 clear width per bay.
+        # Fill each 2nd-story Tudor bay with staggered running-bond cream-plaster relief
+        bay_z_spans = (
+            (-hx2 + 0.144, -stud_x - 0.104),
+            (-stud_x + 0.104, stud_x - 0.104),
+            (stud_x + 0.104, hx2 - 0.144),
+        )
+        for b_idx, (bu0, bu1) in enumerate(bay_z_spans):
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=hz2, out_s=1.0, u0=bu0, u1=bu1, y0=2.74, y1=4.88,
+                n_rows=5, n_cols=3, base_rgb=plaster, seed_tag=v_idx * 31 + b_idx,
+                gap_u=0.022, gap_y=0.022, d_out_std=0.018, d_out_boss=0.028, tone_spread=10,
+            )
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=-hz2, out_s=-1.0, u0=bu0, u1=bu1, y0=2.74, y1=4.88,
+                n_rows=5, n_cols=3, base_rgb=plaster, seed_tag=v_idx * 31 + 10 + b_idx,
+                gap_u=0.022, gap_y=0.022, d_out_std=0.018, d_out_boss=0.028, tone_spread=10,
+            )
+        bay_x_spans = (
+            (-hz2 + 0.144, -0.104),
+            (0.104, hz2 - 0.144),
+        )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            for b_idx, (bu0, bu1) in enumerate(bay_x_spans):
+                self._add_staggered_wall_panel(
+                    piv, axis="x", wall_plane=sx_s * hx2, out_s=sx_s, u0=bu0, u1=bu1, y0=2.74, y1=4.88,
+                    n_rows=5, n_cols=3, base_rgb=plaster, seed_tag=v_idx * 31 + 20 + s_idx * 3 + b_idx,
+                    gap_u=0.022, gap_y=0.022, d_out_std=0.018, d_out_boss=0.028, tone_spread=10,
+                )
+
+        # Varied 2nd-floor multi-pane leaded windows stepped cleanly proud (+0.040u) of 2nd-floor plaster relief
         up_front_patterns: tuple[tuple[tuple[float, float], tuple[float, float], tuple[float, float]], ...] = (
-            ((0.58, 0.62), (0.92, 0.80), (0.58, 0.62)),  # small flanking + large Pinecrest-Inn-sized center casement
-            ((0.86, 0.78), (0.54, 0.58), (0.86, 0.78)),  # wide outer casements + compact center casement
-            ((0.76, 0.74), (0.76, 0.74), (0.76, 0.74)),  # classic balanced trio of medium Tudor casements
-            ((0.90, 0.80), (0.56, 0.60), (0.72, 0.70)),  # organic medieval varied trio
-            ((0.56, 0.60), (0.88, 0.78), (0.74, 0.72)),  # varied small + Inn-sized + medium
-            ((0.94, 0.82), (0.82, 0.74), (0.94, 0.82)),  # Crownwatch Library grand upper scriptorium windows
+            ((0.58, 0.62), (0.92, 0.80), (0.58, 0.62)),
+            ((0.86, 0.78), (0.54, 0.58), (0.86, 0.78)),
+            ((0.76, 0.74), (0.76, 0.74), (0.76, 0.74)),
+            ((0.90, 0.80), (0.56, 0.60), (0.72, 0.70)),
+            ((0.56, 0.60), (0.88, 0.78), (0.74, 0.72)),
+            ((0.94, 0.82), (0.82, 0.74), (0.94, 0.82)),
         )
         bay_xs = (-w2 * 0.33, 0.0, w2 * 0.33)
         pat_f = up_front_patterns[v_idx]
+        up_w_z = hz2 + 0.040
+        up_w_x = hx2 + 0.040
         for b_i, (wx_u, (uw_w, uw_h)) in enumerate(zip(bay_xs, pat_f)):
-            # Center bay on narrower townhouses skips shutters so wide 0.92u casements stay crisp inside the 1.6u bay
             can_shutter = (uw_w <= 0.78) and (b_i != 1 or is_library)
             wy_front = 4.02 if (is_library and b_i == 1) else 3.88
             uh_front = 0.68 if (is_library and b_i == 1) else uw_h
             self._add_leaded_window(
                 piv, piv_u, axis="z", u_pos=wx_u, wy_pos=wy_front,
-                wall_plane=d2 * 0.5, dir_n=1.0, w_w=uw_w, w_h=uh_front, shutters=can_shutter,
+                wall_plane=up_w_z, dir_n=1.0, w_w=uw_w, w_h=uh_front, shutters=can_shutter,
                 casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
                 flowerbox_cols=((236, 78, 86), (250, 210, 84), (236, 78, 86)) if (v_idx in (0, 2) and b_i == 1) else None,
             )
-            # Back (-Z) 2nd-floor leaded windows
             bw_u, bh_u = pat_f[(b_i + 1) % 3]
             self._add_leaded_window(
                 piv, piv_u, axis="z", u_pos=wx_u, wy_pos=3.88,
-                wall_plane=-d2 * 0.5, dir_n=-1.0, w_w=bw_u, w_h=bh_u, shutters=False,
+                wall_plane=-up_w_z, dir_n=-1.0, w_w=bw_u, w_h=bh_u, shutters=False,
                 casing_rgb=timber, trim_rgb=timber_mid, shutter_rgb=shutter_col,
             )
 
-        # Side (±X) 2nd-floor leaded windows centered in the two side bays (±d2 * 0.24)
         side_up_pairs = (
             ((0.84, 0.74), (0.54, 0.58)),
             ((0.58, 0.62), (0.86, 0.76)),
@@ -4610,7 +5537,7 @@ class WorldScene:
             ((0.54, 0.58), (0.84, 0.74)),
             ((0.90, 0.78), (0.90, 0.78)),
         )[v_idx]
-        for side_x, dir_x in ((-w2 * 0.5, -1.0), (w2 * 0.5, 1.0)):
+        for side_x, dir_x in ((-up_w_x, -1.0), (up_w_x, 1.0)):
             for wz_u, (sw_u, sh_u) in zip((-d2 * 0.245, d2 * 0.245), side_up_pairs):
                 self._add_leaded_window(
                     piv, piv_u, axis="x", u_pos=wz_u, wy_pos=3.88,
@@ -4620,16 +5547,14 @@ class WorldScene:
 
         # Crownwatch Library gilded open-book crest & warm lantern mounted cleanly on the jetty beam above the entrance
         if is_library:
-            cz_crest = d2 * 0.5 + 0.14
+            cz_crest = hz2 + 0.15
             self._box((0.0, 2.86, cz_crest), (1.44, 0.54, 0.12), timber, parent=piv)
             self._box((-0.24, 2.86, cz_crest + 0.075), (0.44, 0.36, 0.05), (242, 232, 198), parent=piv)
             self._box((0.24, 2.86, cz_crest + 0.075), (0.44, 0.36, 0.05), (242, 232, 198), parent=piv)
             self._box((0.0, 2.86, cz_crest + 0.095), (0.06, 0.38, 0.05), (212, 172, 62), parent=piv)
             self._box((0.0, 2.34, cz_crest + 0.12), (0.30, 0.32, 0.22), (255, 214, 112), parent=piv_u, emissive=True)
 
-        # 3. Steeply pitched running-bond staggered block-tile roof + ridge beam & stone gable-peak copings
-        # In Ursina (and Three.js), rot_x displaces local z by dy = -z * sin(rot_x):
-        # -Z half uses rot_x = -38 (+Z ridge UP, -Z eave DOWN); +Z half uses rot_x = +38 (-Z ridge UP, +Z eave DOWN).
+        # 4. Steeply pitched running-bond staggered block-tile roof + ridge beam & stone gable-peak copings
         tan38 = math.tan(math.radians(38.0))
         self._add_staggered_gable_roof(
             piv,
@@ -4648,19 +5573,29 @@ class WorldScene:
             num_cols=(8 if is_library else 7),
             seed_tag=v_idx,
         )
-        # Gable infill triangles (3 non-overlapping stepped plaster tiers tucked cleanly under the 38° roof slope)
+        # Gable infill triangles (3 non-overlapping stepped mortar tiers + staggered plaster courses tucked under 38° roof)
         g_y0 = 5.12
         g_y1 = 5.02 + 0.14 * d2 * tan38
         g_y2 = 5.02 + 0.27 * d2 * tan38
         g_y3 = 5.02 + 0.39 * d2 * tan38
-        for dir_gx in (-1.0, 1.0):
-            gx = dir_gx * (w2 * 0.5 - 0.09)
-            self._box((gx, (g_y0 + g_y1) * 0.5, 0.0), (0.18, g_y1 - g_y0, d2 * 0.72), plaster, parent=piv)
-            self._box((gx, (g_y1 + g_y2) * 0.5, 0.0), (0.18, g_y2 - g_y1, d2 * 0.46), plaster, parent=piv)
-            self._box((gx, (g_y2 + g_y3) * 0.5, 0.0), (0.18, g_y3 - g_y2, d2 * 0.22), plaster, parent=piv)
+        gable_tiers = (
+            (g_y0, g_y1, d2 * 0.72, 4),
+            (g_y1 + 0.008, g_y2, d2 * 0.46, 3),
+            (g_y2 + 0.008, g_y3, d2 * 0.22, 2),
+        )
+        for g_idx, dir_gx in enumerate((-1.0, 1.0)):
+            gx = dir_gx * (hx2 - 0.09)
+            for t_i, (ty0, ty1, t_span, t_cols) in enumerate(gable_tiers):
+                self._box((gx, (ty0 + ty1) * 0.5, 0.0), (0.18, ty1 - ty0, t_span), plaster_mortar, parent=piv)
+                self._add_staggered_wall_panel(
+                    piv, axis="x", wall_plane=dir_gx * hx2, out_s=dir_gx,
+                    u0=-t_span * 0.5 + 0.03, u1=t_span * 0.5 - 0.03, y0=ty0 + 0.02, y1=ty1 - 0.02,
+                    n_rows=1, n_cols=t_cols, base_rgb=plaster, seed_tag=v_idx * 19 + g_idx * 5 + t_i,
+                    gap_u=0.022, gap_y=0.016, d_out_std=0.016, d_out_boss=0.024, tone_spread=9,
+                )
             self._add_leaded_window(
                 piv, piv_u, axis="x", u_pos=0.0, wy_pos=5.56,
-                wall_plane=dir_gx * (w2 * 0.5), dir_n=dir_gx, w_w=0.48, w_h=0.46, shutters=False,
+                wall_plane=dir_gx * (hx2 + 0.036), dir_n=dir_gx, w_w=0.48, w_h=0.46, shutters=False,
                 casing_rgb=timber, trim_rgb=timber_mid,
             )
 
@@ -4695,11 +5630,182 @@ class WorldScene:
                 self._box((px_p2, 7.65, 0.04), (0.11, 1.85, 0.11), timber, parent=piv)
                 self._box((px_p2 + 0.52, 8.32, 0.04), (0.96, 0.38, 0.08), flag_red, parent=piv)
 
+    def _add_crownwatch_stone_walkways(self, cw_x: float, cw_z: float, cas_x: float, cas_z: float) -> None:
+        """Build Crownwatch's gray stone paveways (main street, West lane, Town Square & East Castle walk) with staggered flagstones."""
+        grout_rgb = (96, 102, 110)
+        curb_rgb = (122, 128, 136)
+        paver_shades = (
+            (158, 164, 172),
+            (144, 150, 158),
+            (168, 174, 182),
+            (136, 142, 150),
+        )
+
+        def _emit_paver_pad(
+            *,
+            cx: float,
+            cz: float,
+            sy: float,
+            run_axis: str,
+            sx_pad: float,
+            sz_pad: float,
+            n_courses: int,
+            n_cols: int,
+            seed_tag: int,
+            curb_minus: bool = True,
+            curb_plus: bool = True,
+            curb_w: float = 0.20,
+            edge_inset: float = 0.030,
+            skip_center_rect: tuple[float, float, float, float] | None = None,
+        ) -> None:
+            # Recessed dark stone-grout bed: y in [sy - 0.030, sy + 0.050]
+            self._box((cx, sy + 0.010, cz), (sx_pad, 0.080, sz_pad), grout_rgb, ground=True)
+            if run_axis == "z":
+                if curb_minus:
+                    self._box((cx - 0.5 * (sx_pad - curb_w), sy + 0.077, cz), (curb_w, 0.038, sz_pad - 0.02), curb_rgb, ground=True)
+                if curb_plus:
+                    self._box((cx + 0.5 * (sx_pad - curb_w), sy + 0.077, cz), (curb_w, 0.038, sz_pad - 0.02), curb_rgb, ground=True)
+                x0_p = cx - 0.5 * sx_pad + (curb_w + 0.030 if curb_minus else edge_inset)
+                x1_p = cx + 0.5 * sx_pad - (curb_w + 0.030 if curb_plus else edge_inset)
+                z0_p = cz - 0.5 * sz_pad + edge_inset
+                z1_p = cz + 0.5 * sz_pad - edge_inset
+                c_pitch = (z1_p - z0_p) / float(n_courses)
+                paver_z = max(0.10, c_pitch - 0.038)
+                w_span = x1_p - x0_p
+                for r in range(n_courses):
+                    zc = z0_p + (r + 0.5) * c_pitch
+                    is_odd = (r % 2 == 1)
+                    wts = ([0.5] + [1.0] * (n_cols - 1) + [0.5]) if (is_odd and n_cols > 1) else ([1.0] * n_cols)
+                    x_pitch = w_span / float(n_cols)
+                    x_cur = x0_p
+                    prev_sh = -1
+                    for c_i, wt in enumerate(wts):
+                        seg_x = wt * x_pitch
+                        xc = x_cur + 0.5 * seg_x
+                        x_cur += seg_x
+                        sh_i = (seed_tag * 13 + r * 7 + c_i * 11) % 4
+                        if c_i > 0 and sh_i == prev_sh:
+                            sh_i = (sh_i + 1 + ((r + c_i) % 2)) % 4
+                        prev_sh = sh_i
+                        if skip_center_rect is not None:
+                            rx0, rx1, rz0, rz1 = skip_center_rect
+                            if rx0 < xc < rx1 and rz0 < zc < rz1:
+                                continue
+                        honed = ((seed_tag * 5 + r * 3 + c_i * 7) % 5 == 2)
+                        yb = sy + (0.032 if honed else 0.040)
+                        yt = sy + (0.078 if honed else 0.068)
+                        self._box((xc, 0.5 * (yb + yt), zc), (max(0.10, seg_x - 0.038), yt - yb, paver_z), paver_shades[sh_i], ground=True)
+            else:
+                if curb_minus:
+                    self._box((cx, sy + 0.077, cz - 0.5 * (sz_pad - curb_w)), (sx_pad - 0.02, 0.038, curb_w), curb_rgb, ground=True)
+                if curb_plus:
+                    self._box((cx, sy + 0.077, cz + 0.5 * (sz_pad - curb_w)), (sx_pad - 0.02, 0.038, curb_w), curb_rgb, ground=True)
+                z0_p = cz - 0.5 * sz_pad + (curb_w + 0.030 if curb_minus else edge_inset)
+                z1_p = cz + 0.5 * sz_pad - (curb_w + 0.030 if curb_plus else edge_inset)
+                x0_p = cx - 0.5 * sx_pad + edge_inset
+                x1_p = cx + 0.5 * sx_pad - edge_inset
+                c_pitch = (x1_p - x0_p) / float(n_courses)
+                paver_x = max(0.10, c_pitch - 0.038)
+                w_span = z1_p - z0_p
+                for r in range(n_courses):
+                    xc = x0_p + (r + 0.5) * c_pitch
+                    is_odd = (r % 2 == 1)
+                    wts = ([0.5] + [1.0] * (n_cols - 1) + [0.5]) if (is_odd and n_cols > 1) else ([1.0] * n_cols)
+                    z_pitch = w_span / float(n_cols)
+                    z_cur = z0_p
+                    prev_sh = -1
+                    for c_i, wt in enumerate(wts):
+                        seg_z = wt * z_pitch
+                        zc = z_cur + 0.5 * seg_z
+                        z_cur += seg_z
+                        sh_i = (seed_tag * 13 + r * 7 + c_i * 11) % 4
+                        if c_i > 0 and sh_i == prev_sh:
+                            sh_i = (sh_i + 1 + ((r + c_i) % 2)) % 4
+                        prev_sh = sh_i
+                        honed = ((seed_tag * 5 + r * 3 + c_i * 7) % 5 == 2)
+                        yb = sy + (0.032 if honed else 0.040)
+                        yt = sy + (0.078 if honed else 0.068)
+                        self._box((xc, 0.5 * (yb + yt), zc), (paver_x, yt - yb, max(0.10, seg_z - 0.038)), paver_shades[sh_i], ground=True)
+
+        # 1) Central Town Square Flagstone Plaza (11.20u x 9.60u, x in [cw_x - 5.60, cw_x + 5.60], z in [cw_z - 3.80, cw_z + 5.80])
+        sq_cz = cw_z + 1.0
+        sq_y = float(sample_terrain_height(cw_x, sq_cz))
+        _emit_paver_pad(
+            cx=cw_x, cz=sq_cz, sy=sq_y, run_axis="z", sx_pad=11.20, sz_pad=9.60,
+            n_courses=10, n_cols=9, seed_tag=201, curb_minus=False, curb_plus=False,
+            edge_inset=0.26,
+            skip_center_rect=(cw_x - 1.15, cw_x + 1.15, sq_cz - 1.15, sq_cz + 1.15),
+        )
+        # Cut-stone plaza border curbstones with clean street openings on N, S, W & NE Castle approach
+        self._box((cw_x - 3.94, sq_y + 0.077, cw_z - 3.69), (3.30, 0.038, 0.22), curb_rgb, ground=True)
+        self._box((cw_x + 3.94, sq_y + 0.077, cw_z - 3.69), (3.30, 0.038, 0.22), curb_rgb, ground=True)
+        self._box((cw_x - 3.94, sq_y + 0.077, cw_z + 5.69), (3.30, 0.038, 0.22), curb_rgb, ground=True)
+        self._box((cw_x + 5.49, sq_y + 0.077, cw_z + 0.36), (0.22, 0.038, 7.82), curb_rgb, ground=True)
+        self._box((cw_x - 5.49, sq_y + 0.077, cw_z - 2.24), (0.22, 0.038, 2.62), curb_rgb, ground=True)
+        self._box((cw_x - 5.49, sq_y + 0.077, cw_z + 4.24), (0.22, 0.038, 2.62), curb_rgb, ground=True)
+
+        # 2) South Main Street (9 non-overlapping staggered flagstone pads from z = cw_z - 22.76 up to plaza at cw_z - 3.84)
+        s_pads = 9
+        s_z0, s_z1 = cw_z - 22.76, cw_z - 3.84
+        s_step = (s_z1 - s_z0) / float(s_pads)
+        for p_i in range(s_pads):
+            sz = s_z0 + (p_i + 0.5) * s_step
+            taper = min(1.0, (cw_z - 3.84 - sz) / 4.0)
+            sx = cw_x + math.sin((sz - cw_z) * 0.14) * 0.62 * taper
+            sy = float(sample_terrain_height(sx, sz))
+            _emit_paver_pad(
+                cx=sx, cz=sz, sy=sy, run_axis="z", sx_pad=4.56, sz_pad=s_step - 0.04,
+                n_courses=3, n_cols=4, seed_tag=210 + p_i,
+            )
+
+        # 3) North Main Street to Crownwatch Library (4 non-overlapping pads from z = cw_z + 5.84 up to cw_z + 13.44)
+        n_pads = 4
+        n_z0, n_z1 = cw_z + 5.84, cw_z + 13.44
+        n_step = (n_z1 - n_z0) / float(n_pads)
+        for p_i in range(n_pads):
+            sz = n_z0 + (p_i + 0.5) * n_step
+            sy = float(sample_terrain_height(cw_x, sz))
+            _emit_paver_pad(
+                cx=cw_x, cz=sz, sy=sy, run_axis="z", sx_pad=4.56, sz_pad=n_step - 0.04,
+                n_courses=3, n_cols=4, seed_tag=225 + p_i, curb_plus=(p_i > 0),
+            )
+
+        # 4) West Approach Stone Walkway toward Merchant Faire & Dark Forest (9 non-overlapping pads)
+        w_pads = 9
+        w_x0, w_x1 = cw_x - 23.20, cw_x - 5.64
+        w_step = (w_x1 - w_x0) / float(w_pads)
+        for p_i in range(w_pads):
+            sx = w_x0 + (p_i + 0.5) * w_step
+            sy = float(sample_terrain_height(sx, sq_cz))
+            _emit_paver_pad(
+                cx=sx, cz=sq_cz, sy=sy, run_axis="x", sx_pad=w_step - 0.04, sz_pad=3.76,
+                n_courses=3, n_cols=3, seed_tag=240 + p_i,
+            )
+
+        # 5) East Royal Stone Walkway leading from the NE Town Square corner to Crownwatch Castle gatehouse bridge
+        ne_cx, ne_cz = cw_x + 3.96, cw_z + 6.55
+        ne_sy = float(sample_terrain_height(ne_cx, ne_cz))
+        _emit_paver_pad(
+            cx=ne_cx, cz=ne_cz, sy=ne_sy, run_axis="x", sx_pad=3.28, sz_pad=1.42,
+            n_courses=4, n_cols=2, seed_tag=258, curb_minus=False, curb_plus=True, curb_w=0.18,
+        )
+        c_pads = 11
+        c_x0, c_x1 = cw_x + 5.64, cas_x - 7.16
+        c_step = (c_x1 - c_x0) / float(c_pads)
+        for p_i in range(c_pads):
+            lx_c = c_x0 + (p_i + 0.5) * c_step
+            taper_c = min(1.0, min(lx_c - c_x0, c_x1 - lx_c) / 3.0)
+            lz_c = cas_z + 0.15 * math.sin((lx_c - cw_x) * 0.25) * taper_c
+            ly_c = float(sample_terrain_height(lx_c, lz_c))
+            _emit_paver_pad(
+                cx=lx_c, cz=lz_c, sy=ly_c, run_axis="x", sx_pad=c_step - 0.04, sz_pad=2.52,
+                n_courses=3, n_cols=3, seed_tag=260 + p_i, curb_w=0.18,
+            )
+
     def _build_crownwatch_village(self, rng: np.random.Generator) -> None:
-        """Build Crownwatch Village: cobbled street, 7 half-timbered Tudor houses, fences, market & red/blue pennants."""
+        """Build Crownwatch Village: staggered stone walkways, 6 Tudor townhouses, fences, market & red/blue pennants."""
         cw_x, cw_z = CROWNWATCH_CENTER
-        cobble_a = (158, 164, 172)
-        cobble_b = (142, 148, 156)
+        cas_x, cas_z = CASTLE_EXTERIOR_CENTER
         timber = (76, 52, 34)
         stone = (128, 134, 142)
         stone_d = (86, 92, 100)
@@ -4709,19 +5815,8 @@ class WorldScene:
         roof_moss = (94, 122, 92)
         roof_brown = (132, 98, 76)
 
-        # 1. Pale cobblestone main street (N-S) + West approach lane toward Dark Forest + central plaza
-        for rz in range(-22, 14, 2):
-            sx = cw_x + math.sin(rz * 0.14) * 0.65
-            sz = cw_z + rz
-            sy = float(sample_terrain_height(sx, sz))
-            self._box((sx, sy + 0.04, sz), (4.6, 0.10, 2.2), cobble_a if (rz // 2) % 2 == 0 else cobble_b, ground=True)
-        for rx in range(-22, 1, 2):
-            sx = cw_x + rx
-            sz = cw_z + 1.0
-            sy = float(sample_terrain_height(sx, sz))
-            self._box((sx, sy + 0.04, sz), (2.2, 0.10, 3.8), cobble_b if (rx // 2) % 2 == 0 else cobble_a, ground=True)
-        sq_y = float(sample_terrain_height(cw_x, cw_z + 1.0))
-        self._box((cw_x, sq_y + 0.05, cw_z + 1.0), (11.2, 0.10, 9.6), cobble_a, ground=True)
+        # 1. Staggered gray flagstone main street (N-S), West approach lane, Town Square & East Castle walkway
+        self._add_crownwatch_stone_walkways(cw_x, cw_z, cas_x, cas_z)
 
         # 2. Low wooden split-rail fences flanking the south cobblestone approach (like a classic village lane)
         for side_x in (-3.2, 3.2):
@@ -4750,17 +5845,6 @@ class WorldScene:
         self._add_crownwatch_temple_exterior(cw_x - 9.2, cw_z + 0.5)
 
         # Crownwatch Castle: spired grey-stone & Tudor royal stronghold in the eastern wooded clearing behind town
-        cas_x, cas_z = CASTLE_EXTERIOR_CENTER
-        for rx_c in range(2, 23, 2):
-            lx_c = cw_x + rx_c
-            lz_c = cas_z + 0.15 * math.sin(rx_c * 0.25)
-            ly_c = float(sample_terrain_height(lx_c, lz_c))
-            self._box(
-                (lx_c, ly_c + 0.04, lz_c),
-                (2.2, 0.10, 2.4),
-                cobble_a if (rx_c // 2) % 2 == 0 else cobble_b,
-                ground=True,
-            )
         self._add_crownwatch_castle_exterior(cas_x, cas_z)
 
         # 4. Central Stone Town Fountain & Red/Blue Market Stall
