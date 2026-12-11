@@ -227,7 +227,7 @@ class Monster(ABC):
         """True while completely immobilized in time by Archmage's Stop."""
         return self.alive and self.stop_timer > 0.0
 
-    def apply_stop(self, duration: float = 10.0) -> bool:
+    def apply_stop(self, duration: float = 5.0) -> bool:
         """Freeze this monster/companion in place in its current state for `duration` seconds."""
         if not self.alive or not self.is_spell_targetable:
             return False

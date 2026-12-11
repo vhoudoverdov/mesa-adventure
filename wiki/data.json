@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-11T06:17:25Z",
+  "generated_at": "2026-12-11T22:16:04Z",
   "summary": {
     "total_monsters": 65,
     "total_biomes": 13,
@@ -15151,7 +15151,7 @@
             "cast_range": 13.5,
             "cooldown": 8.5,
             "max_charges": 5,
-            "buff_duration": 10.0,
+            "buff_duration": 5.0,
             "healing_min": 0,
             "healing_max": 0
           }
@@ -128344,7 +128344,7 @@
       "effect_type": "debuff",
       "target_type": "enemy",
       "target_label": "Hostile Target",
-      "description": "Completely freezes one hostile target in place in whatever state they were in for 10 seconds, suspending a frozen black-and-white analog clock over their head while they remain vulnerable to damage (5 casts).",
+      "description": "Completely stops one hostile target in place in whatever state they were in for 5 seconds, suspending a frozen black-and-white analog clock over their head while they remain vulnerable to damage (5 casts).",
       "casters": [
         {
           "id": "machine_elf",
@@ -128368,7 +128368,7 @@
         "regen_tick_interval": 0.0,
         "damage_bonus": 0,
         "speed_multiplier": 0.0,
-        "buff_duration": 10.0,
+        "buff_duration": 5.0,
         "cast_fx_duration": 1.6,
         "persistent_fx": true,
         "zone_radius": 0.0,

@@ -393,7 +393,7 @@ class CombatController:
         # 1. Time-Stop trap step (e.g. Archmage's Stop): freezes EVERYONE in radius (player, Vex/allies, critters, monsters)
         if getattr(spell, "is_time_stop", False) or spell.id == "archmage_stop":
             stop_r = float(step.radius_override) if step.radius_override is not None else 7.5
-            dur_s = float(getattr(spell, "buff_duration", 10.0))
+            dur_s = float(getattr(spell, "buff_duration", 5.0))
             dur_lbl = int(round(dur_s))
 
             if self.hp > 0 and not self.is_ko and math.hypot(px - cx, pz - cz) <= stop_r:
@@ -406,7 +406,7 @@ class CombatController:
                         y=py + 1.65,
                         z=pz,
                         target_name="player",
-                        message=f"{caster_label} cast {spell.name} on you — FROZEN in place for {dur_lbl}s!",
+                        message=f"{caster_label} cast {spell.name} on you — STOPPED in place for {dur_lbl}s!",
                     )
                 )
 
@@ -422,7 +422,7 @@ class CombatController:
                                 y=m.y + 1.6,
                                 z=m.z,
                                 target_name=m.name,
-                                message=f"{caster_label} cast {spell.name} on {m.name} — FROZEN in place for {dur_lbl}s!",
+                                message=f"{caster_label} cast {spell.name} on {m.name} — STOPPED in place for {dur_lbl}s!",
                             )
                         )
             return
@@ -1112,7 +1112,7 @@ class CombatController:
                         rem = self.weapon.current_charges
                         max_c = self.weapon.max_charges
                         depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
-                        dur_s = float(getattr(spell, "buff_duration", 10.0))
+                        dur_s = float(getattr(spell, "buff_duration", 5.0))
                         best_stop_m.apply_stop(dur_s)
                         events.append(
                             CombatEvent(
@@ -1123,7 +1123,7 @@ class CombatController:
                                 y=best_stop_m.y + 1.6,
                                 z=best_stop_m.z,
                                 target_name=best_stop_m.name,
-                                message=f"Cast {spell.name} on {best_stop_m.name} — FROZEN for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}",
+                                message=f"Cast {spell.name} on {best_stop_m.name} — STOPPED for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}",
                             )
                         )
                         for reactor, rule in evaluate_monster_reactions(
@@ -1947,7 +1947,7 @@ class CombatController:
                         ally.attack_swing_timer = 0.38
                         if hasattr(ally, "cast_anim_timer"):
                             ally.cast_anim_timer = 0.50
-                        dur_st = float(getattr(sp_st, "buff_duration", 10.0))
+                        dur_st = float(getattr(sp_st, "buff_duration", 5.0))
                         best_enemy.apply_stop(dur_st)
                         events.append(
                             CombatEvent(
@@ -1956,7 +1956,7 @@ class CombatController:
                                 y=best_enemy.y + 1.6,
                                 z=best_enemy.z,
                                 target_name=best_enemy.name,
-                                message=f"{ally.name} cast {sp_st.name} on {best_enemy.name} — FROZEN for {int(round(dur_st))}s!",
+                                message=f"{ally.name} cast {sp_st.name} on {best_enemy.name} — STOPPED for {int(round(dur_st))}s!",
                             )
                         )
                 elif getattr(ally, "is_mercenary", False) and hasattr(ally, "inventory"):
@@ -1973,7 +1973,7 @@ class CombatController:
                         if sp_st is not None and dist <= float(getattr(sp_st, "cast_range", 13.5)) and eq_w.consume_charge():
                             ally.attack_cooldown_timer = float(getattr(sp_st, "cooldown", 8.5))
                             ally.attack_swing_timer = 0.38
-                            dur_st = float(getattr(sp_st, "buff_duration", 10.0))
+                            dur_st = float(getattr(sp_st, "buff_duration", 5.0))
                             best_enemy.apply_stop(dur_st)
                             events.append(
                                 CombatEvent(
@@ -1982,7 +1982,7 @@ class CombatController:
                                     y=best_enemy.y + 1.6,
                                     z=best_enemy.z,
                                     target_name=best_enemy.name,
-                                    message=f"{ally.name} cast {sp_st.name} on {best_enemy.name} — FROZEN for {int(round(dur_st))}s!",
+                                    message=f"{ally.name} cast {sp_st.name} on {best_enemy.name} — STOPPED for {int(round(dur_st))}s!",
                                 )
                             )
 
@@ -2663,9 +2663,9 @@ class CombatController:
                 )
                 if stop_cast is not None:
                     sp_s, tgt_kind, tgt_ally = stop_cast
-                    dur_s = int(round(float(getattr(sp_s, "buff_duration", 10.0))))
+                    dur_s = int(round(float(getattr(sp_s, "buff_duration", 5.0))))
                     if tgt_kind == "ally" and tgt_ally is not None and tgt_ally.alive:
-                        tgt_ally.apply_stop(float(getattr(sp_s, "buff_duration", 10.0)))
+                        tgt_ally.apply_stop(float(getattr(sp_s, "buff_duration", 5.0)))
                         events.append(
                             CombatEvent(
                                 kind="debuff",
@@ -2673,7 +2673,7 @@ class CombatController:
                                 y=tgt_ally.y + 1.6,
                                 z=tgt_ally.z,
                                 target_name=tgt_ally.name,
-                                message=f"{m.name} cast {sp_s.name} on {tgt_ally.name} — FROZEN in place for {dur_s}s!",
+                                message=f"{m.name} cast {sp_s.name} on {tgt_ally.name} — STOPPED in place for {dur_s}s!",
                             )
                         )
                     else:
@@ -2686,7 +2686,7 @@ class CombatController:
                                 y=py + 1.65,
                                 z=pz,
                                 target_name="player",
-                                message=f"{m.name} cast {sp_s.name} on you — FROZEN in place for {dur_s}s!",
+                                message=f"{m.name} cast {sp_s.name} on you — STOPPED in place for {dur_s}s!",
                             )
                         )
             if hasattr(m, "try_cast_debuff") and m.alive:
