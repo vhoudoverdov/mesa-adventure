@@ -3307,13 +3307,24 @@ class WorldScene:
             )
 
     def _add_crownwatch_temple_exterior(self, cx: float, cz: float) -> None:
-        """Build a limestone sanctuary Temple facing East (+X) with portico columns, blue slate roof & spire."""
+        """Build a dressed pale-limestone sanctuary Temple facing East (+X) with staggered ashlar masonry, quoins, portico, blue slate tile roof & spire."""
         cy = float(sample_terrain_height(cx, cz))
         piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz))
         piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz))
 
         limestone = (212, 214, 220)
         limestone_light = (234, 236, 242)
+        limestone_mortar = (144, 150, 162)
+        limestone_shades = (
+            limestone,
+            (224, 226, 232),
+            (198, 200, 208),
+            (188, 192, 200),
+        )
+        quoin_shades = (
+            (240, 242, 248),
+            (228, 230, 238),
+        )
         stone_trim = (158, 164, 176)
         stone_base = (122, 128, 140)
         roof_blue = (44, 78, 142)
@@ -3330,6 +3341,82 @@ class WorldScene:
         sg_amber = (244, 146, 52)
         sg_amethyst = (164, 78, 224)
 
+        def _add_temple_ashlar(
+            axis: str,
+            wall_plane: float,
+            out_s: float,
+            u0: float,
+            u1: float,
+            y0: float,
+            y1: float,
+            n_rows: int,
+            n_cols: int,
+            seed_tag: int,
+            inset_even: float = 0.0,
+            inset_odd: float = 0.0,
+        ) -> None:
+            gap_y = 0.030
+            gap_u = 0.030
+            row_pitch = (y1 - y0) / float(n_rows)
+            blk_h = max(0.08, row_pitch - gap_y)
+            for r in range(n_rows):
+                yc = y0 + (r + 0.5) * row_pitch
+                is_odd = (r % 2 == 1)
+                ins = inset_odd if is_odd else inset_even
+                ra0, ra1 = u0 + ins, u1 - ins
+                span_u = ra1 - ra0
+                if span_u <= 0.14:
+                    continue
+                weights = ([0.5] + [1.0] * (n_cols - 1) + [0.5]) if (is_odd and n_cols > 1) else ([1.0] * max(1, n_cols))
+                pitch_u = span_u / float(max(1, n_cols))
+                u_cur = ra0
+                prev_sh = -1
+                for c_idx, w_col in enumerate(weights):
+                    seg_w = w_col * pitch_u
+                    blk_u = max(0.08, seg_w - gap_u)
+                    uc = u_cur + 0.5 * seg_w
+                    u_cur += seg_w
+                    sh_idx = (seed_tag * 13 + r * 7 + c_idx * 11) % 4
+                    if c_idx > 0 and sh_idx == prev_sh:
+                        sh_idx = (sh_idx + 1 + ((r + c_idx) % 2)) % 4
+                    prev_sh = sh_idx
+                    bossed = ((seed_tag * 5 + r * 3 + c_idx * 7) % 4 == 2)
+                    d_in = 0.020 if bossed else 0.012
+                    d_out = 0.036 if bossed else 0.024
+                    thick = d_in + d_out
+                    nc = wall_plane + out_s * (0.5 * (d_out - d_in))
+                    if axis == "z":
+                        self._box((uc, yc, nc), (blk_u, blk_h, thick), limestone_shades[sh_idx], parent=piv)
+                    else:
+                        self._box((nc, yc, uc), (thick, blk_h, blk_u), limestone_shades[sh_idx], parent=piv)
+
+        def _add_temple_quoins(
+            cx_q: float,
+            cz_q: float,
+            sx_s: float,
+            sz_s: float,
+            y0: float,
+            y1: float,
+            n_rows: int,
+            seed_tag: int = 0,
+            arm_long: float = 0.34,
+            arm_short: float = 0.20,
+            proud: float = 0.048,
+        ) -> None:
+            gap_y = 0.030
+            row_pitch = (y1 - y0) / float(n_rows)
+            qh = max(0.08, row_pitch - gap_y)
+            for r in range(n_rows):
+                yc = y0 + (r + 0.5) * row_pitch
+                even = (r % 2 == 0)
+                reach_x = arm_long if even else arm_short
+                reach_z = arm_short if even else arm_long
+                qx_len = reach_x + proud
+                qz_len = reach_z + proud
+                px = cx_q + sx_s * (proud - 0.5 * qx_len)
+                pz = cz_q + sz_s * (proud - 0.5 * qz_len)
+                self._box((px, yc, pz), (qx_len, qh, qz_len), quoin_shades[(r + seed_tag) % 2], parent=piv)
+
         def _add_exterior_stained_window(
             wx: float,
             wy: float,
@@ -3340,22 +3427,22 @@ class WorldScene:
             win_h: float,
             grid: list[list[tuple[int, int, int] | None]],
         ) -> None:
-            """Simplified exterior stained-glass lancet/arch: limestone frame, dark lead backing & jewel mosaic."""
+            """Exterior stained-glass lancet/arch stepped cleanly proud (+0.040..+0.153u) of the staggered limestone courses."""
             rows = len(grid)
             cols = len(grid[0])
             frame_w = win_w + 0.20
             frame_h = win_h + 0.20
             step_w = win_w * 0.68
             if axis == "z":
-                # Limestone surround + stepped arch cap
-                self._box((wx, wy, wz), (frame_w, frame_h, 0.12), stone_trim, parent=piv)
-                self._box((wx, wy + frame_h * 0.5 + 0.08, wz), (step_w, 0.18, 0.12), stone_trim, parent=piv)
-                # Dark lead backing plate (shows through gaps between panes as lead cames)
-                self._box((wx, wy, wz + out_sign * 0.04), (win_w, win_h, 0.07), lead, parent=piv)
+                zf = wz + out_sign * 0.080
+                self._box((wx, wy, zf), (frame_w, frame_h, 0.08), stone_trim, parent=piv)
+                self._box((wx, wy + frame_h * 0.5 + 0.08, zf), (step_w, 0.16, 0.08), stone_trim, parent=piv)
+                self._box((wx, wy, wz + out_sign * 0.115), (win_w, win_h, 0.05), lead, parent=piv)
             else:
-                self._box((wx, wy, wz), (0.12, frame_h, frame_w), stone_trim, parent=piv)
-                self._box((wx, wy + frame_h * 0.5 + 0.08, wz), (0.12, 0.18, step_w), stone_trim, parent=piv)
-                self._box((wx + out_sign * 0.04, wy, wz), (0.07, win_h, win_w), lead, parent=piv)
+                xf = wx + out_sign * 0.080
+                self._box((xf, wy, wz), (0.08, frame_h, frame_w), stone_trim, parent=piv)
+                self._box((xf, wy + frame_h * 0.5 + 0.08, wz), (0.08, 0.16, step_w), stone_trim, parent=piv)
+                self._box((wx + out_sign * 0.115, wy, wz), (0.05, win_h, win_w), lead, parent=piv)
 
             pad = 0.04
             inner_w = win_w - pad * 2.0
@@ -3366,7 +3453,6 @@ class WorldScene:
             pane_w = max(0.04, cell_w - gap)
             pane_h = max(0.04, cell_h - gap)
             for r_idx, row in enumerate(grid):
-                # Row 0 is top of window, last row is bottom
                 py = wy + inner_h * 0.5 - (r_idx + 0.5) * cell_h
                 for c_idx, col_rgb in enumerate(row):
                     if col_rgb is None:
@@ -3374,16 +3460,16 @@ class WorldScene:
                     pu = -inner_w * 0.5 + (c_idx + 0.5) * cell_w
                     if axis == "z":
                         self._box(
-                            (wx + pu, py, wz + out_sign * 0.068),
-                            (pane_w, pane_h, 0.04),
+                            (wx + pu, py, wz + out_sign * 0.138),
+                            (pane_w, pane_h, 0.03),
                             col_rgb,
                             parent=piv_u,
                             emissive=True,
                         )
                     else:
                         self._box(
-                            (wx + out_sign * 0.068, py, wz + pu),
-                            (0.04, pane_h, pane_w),
+                            (wx + out_sign * 0.138, py, wz + pu),
+                            (0.03, pane_h, pane_w),
                             col_rgb,
                             parent=piv_u,
                             emissive=True,
@@ -3395,26 +3481,38 @@ class WorldScene:
         self._box((3.05, 0.22, 0.0), (0.72, 0.32, 3.0), stone_trim, parent=piv)
         self._box((3.52, 0.08, 0.0), (0.48, 0.18, 3.2), limestone, parent=piv)
 
-        # 2. Main limestone sanctuary nave (x in [-2.4, +1.8], z in [-2.3, +2.3])
-        self._box((-0.30, 1.95, 0.0), (4.2, 2.95, 4.5), limestone, parent=piv)
-        # Corner pilasters & horizontal cornice molding
-        for px in (-2.38, 1.78):
-            for pz in (-2.22, 2.22):
-                self._box((px, 1.95, pz), (0.34, 3.05, 0.34), limestone_light, parent=piv)
+        # 2. Main limestone sanctuary nave (x in [-2.40, +1.80], z in [-2.25, +2.25]) with staggered ashlar & corner quoins
+        self._box((-0.30, 1.925, 0.0), (4.20, 2.83, 4.50), limestone_mortar, parent=piv)
+        for q_idx, (px_q, sx_s) in enumerate(((-2.40, -1.0), (1.80, 1.0))):
+            for z_idx, (pz_q, sz_s) in enumerate(((-2.25, -1.0), (2.25, 1.0))):
+                _add_temple_quoins(px_q, pz_q, sx_s, sz_s, 0.56, 3.29, n_rows=6, seed_tag=q_idx * 2 + z_idx)
+        _add_temple_ashlar(
+            "z", 2.25, 1.0, -2.40, 1.80, 0.56, 3.29, n_rows=6, n_cols=5, seed_tag=1, inset_even=0.370, inset_odd=0.230
+        )
+        _add_temple_ashlar(
+            "z", -2.25, -1.0, -2.40, 1.80, 0.56, 3.29, n_rows=6, n_cols=5, seed_tag=2, inset_even=0.370, inset_odd=0.230
+        )
+        _add_temple_ashlar(
+            "x", -2.40, -1.0, -2.25, 2.25, 0.56, 3.29, n_rows=6, n_cols=5, seed_tag=3, inset_even=0.230, inset_odd=0.370
+        )
+        _add_temple_ashlar(
+            "x", 1.80, 1.0, -2.25, 2.25, 0.56, 3.29, n_rows=6, n_cols=5, seed_tag=4, inset_even=0.230, inset_odd=0.370
+        )
         self._box((0.25, 3.46, 0.0), (5.55, 0.24, 4.95), stone_trim, parent=piv)
 
-        # 3. East Colonnade Portico (4 fluted white limestone columns supporting the front gable!)
+        # 3. East Colonnade Portico (4 white limestone columns supporting the front gable)
         for pz in (-1.95, -0.78, 0.78, 1.95):
-            self._box((2.58, 0.60, pz), (0.44, 0.22, 0.44), stone_trim, parent=piv)
-            self._box((2.58, 1.96, pz), (0.28, 2.58, 0.28), limestone_light, parent=piv)
-            self._box((2.58, 3.30, pz), (0.46, 0.20, 0.46), stone_trim, parent=piv)
+            self._box((2.58, 0.60, pz), (0.44, 0.20, 0.44), stone_trim, parent=piv)
+            self._box((2.58, 1.95, pz), (0.28, 2.50, 0.28), limestone_light, parent=piv)
+            self._box((2.58, 3.26, pz), (0.46, 0.16, 0.46), stone_trim, parent=piv)
 
-        # Arched Oak Sanctuary Double Doors on East face (x = 1.82) + flanking blue lanterns
-        self._box((1.84, 1.52, 0.0), (0.18, 2.18, 1.56), stone_trim, parent=piv)
-        self._box((1.88, 1.48, 0.0), (0.14, 2.02, 1.32), oak_door, parent=piv)
-        self._box((1.96, 1.48, 0.0), (0.04, 1.98, 0.06), gold, parent=piv)
+        # Arched Oak Sanctuary Double Doors on East face (x = 1.80) stepped cleanly proud of ashlar blocks
+        self._box((1.885, 1.56, 0.0), (0.09, 2.04, 1.56), stone_trim, parent=piv)
+        self._box((1.885, 2.67, 0.0), (0.09, 0.18, 1.12), stone_trim, parent=piv)
+        self._box((1.928, 1.52, 0.0), (0.07, 1.92, 1.32), oak_door, parent=piv)
+        self._box((1.972, 1.52, 0.0), (0.03, 1.88, 0.06), gold, parent=piv)
         for lz in (-1.18, 1.18):
-            self._box((2.04, 2.18, lz), (0.22, 0.30, 0.22), lantern_glow, parent=piv_u, emissive=True)
+            self._box((2.06, 2.18, lz), (0.20, 0.30, 0.20), lantern_glow, parent=piv_u, emissive=True)
 
         # Tall arched stained-glass windows along North & South nave walls
         lancet_emerald = [
@@ -3429,7 +3527,7 @@ class WorldScene:
             [sg_amethyst, sg_emerald, sg_amethyst],
             [sg_sapphire, sg_ruby, sg_sapphire],
         ]
-        for side_z in (-2.28, 2.28):
+        for side_z in (-2.25, 2.25):
             out_sign = -1.0 if side_z < 0 else 1.0
             _add_exterior_stained_window(-1.35, 2.02, side_z, "z", out_sign, 0.72, 1.32, lancet_emerald)
             _add_exterior_stained_window(0.45, 2.02, side_z, "z", out_sign, 0.72, 1.32, lancet_rose)
@@ -3444,28 +3542,56 @@ class WorldScene:
         ]
         _add_exterior_stained_window(-2.40, 2.04, 0.0, "x", -1.0, 1.48, 1.56, grand_west_grid)
 
-        # 4. Stepped Royal-Blue Slate Gable Roof + East Pediment with Blue-Cross-on-White Sanctuary Crest
-        roof_tiers = [
-            (3.74, 5.9, 0.36, 5.3, roof_blue_dark),
-            (4.08, 5.8, 0.36, 4.3, roof_blue),
-            (4.42, 5.7, 0.36, 3.2, roof_blue_dark),
-            (4.76, 5.6, 0.34, 2.1, roof_blue),
-            (5.06, 5.5, 0.30, 1.0, roof_blue_dark),
-        ]
-        for ry, rx, rh, rz, rcol in roof_tiers:
-            self._box((0.20, ry, 0.0), (rx, rh, rz), rcol, parent=piv)
-        # Triangular limestone front pediment & crisp Blue Cross on White emblem facing the Square
-        self._box((2.82, 4.02, 0.0), (0.20, 0.72, 3.6), limestone_light, parent=piv)
-        self._box((2.82, 4.54, 0.0), (0.20, 0.56, 2.0), limestone_light, parent=piv)
-        self._box((2.96, 4.18, 0.0), (0.10, 0.78, 0.78), (248, 250, 255), parent=piv)
-        self._box((3.02, 4.18, 0.0), (0.06, 0.54, 0.16), cross_blue, parent=piv)
-        self._box((3.02, 4.18, 0.0), (0.06, 0.16, 0.54), cross_blue, parent=piv)
+        # 4. Pitched Running-Bond Staggered Royal-Blue Slate Roof + East Pediment with Blue-Cross-on-White Crest
+        self._add_staggered_gable_roof(
+            piv,
+            cx=0.20,
+            cz=0.0,
+            y_plate=3.54,
+            ridge_axis="x",
+            span=5.64,
+            wall_perp=4.80,
+            pitch_deg=34.0,
+            roof_rgb=roof_blue,
+            timber_rgb=stone_base,
+            stone_base_rgb=stone_trim,
+            stone_cap_rgb=limestone_light,
+            num_courses=5,
+            num_cols=8,
+            seed_tag=17,
+        )
+        # Stepped limestone gable infills on East portico pediment & West sanctuary rear gable (tucked under 34° slate slopes)
+        for gx_ped in (-2.31, 2.74):
+            self._box((gx_ped, 3.75, 0.0), (0.18, 0.34, 3.44), limestone_light, parent=piv)
+            self._box((gx_ped, 4.13, 0.0), (0.18, 0.42, 2.20), limestone_light, parent=piv)
+            self._box((gx_ped, 4.54, 0.0), (0.18, 0.40, 1.00), limestone_light, parent=piv)
+        # Crisp Blue-Cross-on-White Sanctuary Crest proud on the East front pediment
+        self._box((2.86, 4.14, 0.0), (0.06, 0.72, 0.72), (248, 250, 255), parent=piv)
+        self._box((2.905, 4.14, 0.0), (0.04, 0.52, 0.15), cross_blue, parent=piv)
+        self._box((2.905, 4.14, 0.0), (0.04, 0.15, 0.52), cross_blue, parent=piv)
 
-        # 5. Slender Stone Sanctuary Bell-Spire & Gilded Finial Cross rising above the ridge
-        self._box((0.20, 5.72, 0.0), (1.15, 1.15, 1.15), limestone_light, parent=piv)
+        # 5. Stepped Limestone Belfry Roof-Saddle Base, Quoined Stone Bell-Spire & Gilded Finial Cross
+        self._box((0.20, 4.98, 0.0), (1.38, 0.64, 1.38), stone_trim, parent=piv)
+        self._box((0.20, 5.37, 0.0), (1.26, 0.14, 1.26), stone_base, parent=piv)
+        self._box((0.20, 6.02, 0.0), (1.12, 1.16, 1.12), limestone_mortar, parent=piv)
+        for sx_b, b_tag in ((-1.0, 8), (1.0, 10)):
+            for sz_b, bz_off in ((-1.0, 0), (1.0, 1)):
+                _add_temple_quoins(
+                    0.20 + sx_b * 0.56,
+                    sz_b * 0.56,
+                    sx_b,
+                    sz_b,
+                    5.48,
+                    6.56,
+                    n_rows=3,
+                    seed_tag=b_tag + bz_off,
+                    arm_long=0.22,
+                    arm_short=0.15,
+                    proud=0.036,
+                )
         # Compact 2x2 stained-glass belfry windows on all four spire faces
-        self._box((0.20, 5.72, 0.0), (1.20, 0.56, 0.56), lead, parent=piv)
-        self._box((0.20, 5.72, 0.0), (0.56, 0.56, 1.20), lead, parent=piv)
+        self._box((0.20, 6.02, 0.0), (1.22, 0.54, 0.54), lead, parent=piv)
+        self._box((0.20, 6.02, 0.0), (0.54, 0.54, 1.22), lead, parent=piv)
         spire_quads = (
             (-0.13, 0.13, sg_sapphire),
             (0.13, 0.13, sg_gold),
@@ -3473,14 +3599,15 @@ class WorldScene:
             (0.13, -0.13, sg_emerald),
         )
         for u_off, v_off, q_rgb in spire_quads:
-            for face_x in (0.20 - 0.60, 0.20 + 0.60):
-                self._box((face_x, 5.72 + v_off, u_off), (0.04, 0.21, 0.21), q_rgb, parent=piv_u, emissive=True)
-            for face_z in (-0.60, 0.60):
-                self._box((0.20 + u_off, 5.72 + v_off, face_z), (0.21, 0.21, 0.04), q_rgb, parent=piv_u, emissive=True)
-        self._box((0.20, 6.52, 0.0), (0.86, 0.58, 0.86), roof_blue, parent=piv)
-        self._box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_blue_dark, parent=piv)
-        self._box((0.20, 7.66, 0.0), (0.12, 0.78, 0.12), gold, parent=piv)
-        self._box((0.20, 7.76, 0.0), (0.12, 0.12, 0.52), gold, parent=piv)
+            for face_x in (0.20 - 0.625, 0.20 + 0.625):
+                self._box((face_x, 6.02 + v_off, u_off), (0.03, 0.21, 0.21), q_rgb, parent=piv_u, emissive=True)
+            for face_z in (-0.625, 0.625):
+                self._box((0.20 + u_off, 6.02 + v_off, face_z), (0.21, 0.21, 0.03), q_rgb, parent=piv_u, emissive=True)
+        self._box((0.20, 6.66, 0.0), (1.24, 0.12, 1.24), stone_trim, parent=piv)
+        self._box((0.20, 7.00, 0.0), (0.92, 0.56, 0.92), roof_blue, parent=piv)
+        self._box((0.20, 7.54, 0.0), (0.52, 0.52, 0.52), roof_blue_dark, parent=piv)
+        self._box((0.20, 8.12, 0.0), (0.12, 0.76, 0.12), gold, parent=piv)
+        self._box((0.20, 8.22, 0.0), (0.12, 0.12, 0.52), gold, parent=piv)
 
     def _add_crownwatch_castle_exterior(self, cx: float, cz: float) -> None:
         """Build Crownwatch Castle in the eastern wooded clearing (~2x townhouse footprint, facing West -X).
@@ -3497,8 +3624,19 @@ class WorldScene:
         stone_main = (166, 172, 180)
         stone_light = (194, 200, 208)
         stone_mid = (134, 140, 150)
+        stone_mortar = (98, 104, 114)
         stone_rock = (86, 92, 100)
         stone_dark = (58, 62, 70)
+        ashlar_shades = (
+            stone_main,
+            (176, 182, 190),
+            (152, 158, 168),
+            (142, 148, 158),
+        )
+        quoin_shades = (
+            (198, 204, 212),
+            (184, 190, 200),
+        )
         moat_water = (56, 148, 218)
         flag_blue = (34, 96, 198)
         flag_red = (206, 44, 44)
@@ -3513,13 +3651,101 @@ class WorldScene:
         iron = (38, 42, 48)
         torch_glow = (255, 212, 98)
 
+        def _add_ashlar_panel(
+            axis: str,
+            wall_plane: float,
+            out_s: float,
+            u0: float,
+            u1: float,
+            y0: float,
+            y1: float,
+            n_rows: int,
+            n_cols: int,
+            seed_tag: int,
+            inset_even: float = 0.0,
+            inset_odd: float = 0.0,
+        ) -> None:
+            """Lay staggered running-bond ashlar stone courses proud of a recessed mortar-grey wall core."""
+            gap_y = 0.032
+            gap_u = 0.032
+            row_pitch = (y1 - y0) / float(n_rows)
+            blk_h = max(0.08, row_pitch - gap_y)
+            for r in range(n_rows):
+                yc = y0 + (r + 0.5) * row_pitch
+                is_odd = (r % 2 == 1)
+                ins = inset_odd if is_odd else inset_even
+                ra0, ra1 = u0 + ins, u1 - ins
+                span_u = ra1 - ra0
+                if span_u <= 0.14:
+                    continue
+                if n_cols <= 1:
+                    weights = [1.0]
+                    denom = 1.0
+                elif is_odd:
+                    weights = [0.5] + [1.0] * (n_cols - 1) + [0.5]
+                    denom = float(n_cols)
+                else:
+                    weights = [1.0] * n_cols
+                    denom = float(n_cols)
+                pitch_u = span_u / denom
+                u_cur = ra0
+                prev_sh = -1
+                for c_idx, w_col in enumerate(weights):
+                    seg_w = w_col * pitch_u
+                    blk_u = max(0.08, seg_w - gap_u)
+                    uc = u_cur + 0.5 * seg_w
+                    u_cur += seg_w
+                    sh_idx = (seed_tag * 13 + r * 7 + c_idx * 11) % 4
+                    if c_idx > 0 and sh_idx == prev_sh:
+                        sh_idx = (sh_idx + 1 + ((r + c_idx) % 2)) % 4
+                    prev_sh = sh_idx
+                    # ~1 in 4 dressed castle blocks stands slightly prouder (+0.036u vs +0.024u) for tactile relief
+                    bossed = ((seed_tag * 5 + r * 3 + c_idx * 7) % 4 == 1)
+                    d_in = 0.020 if bossed else 0.012
+                    d_out = 0.036 if bossed else 0.024
+                    thick = d_in + d_out
+                    nc = wall_plane + out_s * (0.5 * (d_out - d_in))
+                    if axis == "z":
+                        self._box((uc, yc, nc), (blk_u, blk_h, thick), ashlar_shades[sh_idx], parent=piv)
+                    else:
+                        self._box((nc, yc, uc), (thick, blk_h, blk_u), ashlar_shades[sh_idx], parent=piv)
+
+        def _add_corner_quoins(
+            cx_q: float,
+            cz_q: float,
+            sx_s: float,
+            sz_s: float,
+            y0: float,
+            y1: float,
+            n_rows: int,
+            seed_tag: int = 0,
+            arm_long: float = 0.36,
+            arm_short: float = 0.22,
+        ) -> None:
+            """Stack single-block alternating long/short cut-stone corner quoins wrapping a 90° tower corner."""
+            gap_y = 0.032
+            proud = 0.048
+            row_pitch = (y1 - y0) / float(n_rows)
+            qh = max(0.08, row_pitch - gap_y)
+            for r in range(n_rows):
+                yc = y0 + (r + 0.5) * row_pitch
+                even = (r % 2 == 0)
+                reach_x = arm_long if even else arm_short
+                reach_z = arm_short if even else arm_long
+                qx_len = reach_x + proud
+                qz_len = reach_z + proud
+                px = cx_q + sx_s * (proud - 0.5 * qx_len)
+                pz = cz_q + sz_s * (proud - 0.5 * qz_len)
+                q_col = quoin_shades[(r + seed_tag) % 2]
+                self._box((px, yc, pz), (qx_len, qh, qz_len), q_col, parent=piv)
+
         def _add_arrow_slit(ax: float, ay: float, az: float, axis: str, out_s: float, h: float = 0.86) -> None:
             if axis == "z":
-                self._box((ax, ay, az + out_s * 0.03), (0.38, h + 0.22, 0.06), stone_light, parent=piv)
-                self._box((ax, ay, az + out_s * 0.065), (0.12, h, 0.05), stone_dark, parent=piv)
+                self._box((ax, ay, az + out_s * 0.062), (0.38, h + 0.22, 0.06), stone_light, parent=piv)
+                self._box((ax, ay, az + out_s * 0.088), (0.12, h, 0.05), stone_dark, parent=piv)
             else:
-                self._box((ax + out_s * 0.03, ay, az), (0.06, h + 0.22, 0.38), stone_light, parent=piv)
-                self._box((ax + out_s * 0.065, ay, az), (0.05, h, 0.12), stone_dark, parent=piv)
+                self._box((ax + out_s * 0.062, ay, az), (0.06, h + 0.22, 0.38), stone_light, parent=piv)
+                self._box((ax + out_s * 0.088, ay, az), (0.05, h, 0.12), stone_dark, parent=piv)
 
         def _add_hanging_banner(
             bx: float,
@@ -3641,33 +3867,71 @@ class WorldScene:
         for s_par in (-1.0, 1.0):
             self._box((s_par * 1.18, 0.74, 5.42), (0.20, 0.28, 1.88), stone_mid, parent=piv)
 
-        # 2. Four-Sided Crenellated Curtain Walls (~10.0u wide x 7.3u deep, ~2x a Crownwatch townhouse)
-        self._box((0.0, 2.26, -0.15), (10.00, 3.60, 7.30), stone_main, parent=piv)
+        # 2. Four-Sided Crenellated Curtain Walls (~10.0u wide x 7.3u deep, mortar-grey core + staggered ashlar courses)
+        self._box((0.0, 2.26, -0.15), (10.00, 3.60, 7.30), stone_mortar, parent=piv)
         self._box((0.0, 4.17, -0.15), (10.28, 0.22, 7.58), stone_light, parent=piv)
-        # Curtain-wall merlons along right (+X) and rear (-Z) stretches between corner towers
+        # Exposed outer curtain-wall staggered ashlar masonry stretches between corner & gatehouse towers
+        _add_ashlar_panel("x", 5.00, 1.0, -2.14, 1.81, 0.54, 4.00, n_rows=6, n_cols=4, seed_tag=1)
+        _add_ashlar_panel("x", -5.00, -1.0, -2.21, 1.81, 0.54, 4.00, n_rows=6, n_cols=4, seed_tag=2)
+        _add_ashlar_panel("z", -3.80, -1.0, -3.42, -1.34, 0.54, 4.00, n_rows=6, n_cols=2, seed_tag=3)
+        _add_ashlar_panel("z", -3.80, -1.0, 2.18, 3.31, 0.54, 4.00, n_rows=6, n_cols=2, seed_tag=4)
+        _add_ashlar_panel("z", 3.50, 1.0, -3.43, -3.15, 0.76, 4.00, n_rows=5, n_cols=1, seed_tag=5)
+        _add_ashlar_panel("z", 3.50, 1.0, 3.15, 3.43, 0.76, 4.00, n_rows=5, n_cols=1, seed_tag=6)
+        # Curtain-wall merlons + pale stone coping caps along right (+X) and rear (-Z) stretches
         for mz_r in (-1.20, 0.15, 1.45):
-            self._box((4.96, 4.48, mz_r), (0.36, 0.40, 0.68), stone_main, parent=piv)
+            self._box((4.96, 4.46, mz_r), (0.36, 0.36, 0.68), stone_main, parent=piv)
+            self._box((4.96, 4.675, mz_r), (0.42, 0.07, 0.74), stone_light, parent=piv)
         for mx_b in (-2.65, 2.65):
-            self._box((mx_b, 4.48, -3.76), (0.72, 0.40, 0.36), stone_main, parent=piv)
+            self._box((mx_b, 4.46, -3.76), (0.72, 0.36, 0.36), stone_main, parent=piv)
+            self._box((mx_b, 4.675, -3.76), (0.78, 0.07, 0.42), stone_light, parent=piv)
         # Side hanging heraldic banners & arrow slits along the +X and -X outer curtain walls
         _add_hanging_banner(5.00, 3.62, 0.20, "x", 1.0, flag_blue, gold, bw=0.68, bh=1.54)
         _add_arrow_slit(5.00, 2.58, -1.35, "x", 1.0, h=0.80)
         _add_hanging_banner(-5.00, 3.62, -0.68, "x", -1.0, flag_red, gold, bw=0.68, bh=1.54)
         _add_arrow_slit(-5.00, 2.58, 0.72, "x", -1.0, h=0.80)
 
-        # 3. Twin-Towered Central Front Gatehouse (inspired by classic Lion Knights gatehouse proportions)
-        for side_g, b_col, emb_col in ((-1.0, flag_blue, flag_red), (1.0, flag_red, flag_blue)):
+        # 3. Twin-Towered Central Front Gatehouse (staggered ashlar masonry + interlocking corner quoins)
+        for g_idx, (side_g, b_col, emb_col) in enumerate(((-1.0, flag_blue, flag_red), (1.0, flag_red, flag_blue))):
             gx = side_g * 2.10
             gz = 3.65
-            self._box((gx, 3.31, gz), (2.00, 5.70, 2.30), stone_main, parent=piv)
+            self._box((gx, 3.31, gz), (2.00, 5.70, 2.30), stone_mortar, parent=piv)
+            # Interlocking full-height front corner quoins + upper rear corner quoins
+            _add_corner_quoins(gx + side_g * 1.00, gz + 1.15, side_g, 1.0, 0.76, 6.10, n_rows=9, seed_tag=10 + g_idx)
+            _add_corner_quoins(gx - side_g * 1.00, gz + 1.15, -side_g, 1.0, 0.76, 6.10, n_rows=9, seed_tag=12 + g_idx)
+            _add_corner_quoins(gx + side_g * 1.00, gz - 1.15, side_g, -1.0, 4.34, 6.10, n_rows=3, seed_tag=14 + g_idx)
+            # Front (+Z) full-height staggered ashlar panel interlocking between the twin front quoins
+            _add_ashlar_panel(
+                "z", gz + 1.15, 1.0, gx - 1.00, gx + 1.00, 0.76, 6.10,
+                n_rows=9, n_cols=2, seed_tag=20 + g_idx, inset_even=0.392, inset_odd=0.252,
+            )
+            # Outer flank (±X): lower protruding gatehouse cheek (z >= 3.58) + upper full-depth tower wall (y >= 4.34)
+            if side_g > 0:
+                _add_ashlar_panel("x", gx + 1.00, 1.0, 3.58, gz + 1.15 - 0.392, 0.76, 4.00, n_rows=5, n_cols=1, seed_tag=22)
+                _add_ashlar_panel(
+                    "x", gx + 1.00, 1.0, gz - 1.15, gz + 1.15, 4.34, 6.10,
+                    n_rows=3, n_cols=2, seed_tag=24, inset_even=0.252, inset_odd=0.392,
+                )
+            else:
+                _add_ashlar_panel("x", gx - 1.00, -1.0, 3.58, gz + 1.15 - 0.392, 0.76, 4.00, n_rows=5, n_cols=1, seed_tag=23)
+                _add_ashlar_panel(
+                    "x", gx - 1.00, -1.0, gz - 1.15, gz + 1.15, 4.34, 6.10,
+                    n_rows=3, n_cols=2, seed_tag=25, inset_even=0.252, inset_odd=0.392,
+                )
+            _add_ashlar_panel(
+                "z", gz - 1.15, -1.0, gx - 1.00, gx + 1.00, 4.34, 6.10,
+                n_rows=3, n_cols=2, seed_tag=26 + g_idx, inset_even=0.392, inset_odd=0.252,
+            )
             # Flared machicolated corbel band & crenellated parapet crown
             self._box((gx, 6.27, gz), (2.20, 0.22, 2.50), stone_mid, parent=piv)
             self._box((gx, 6.51, gz), (2.38, 0.26, 2.68), stone_light, parent=piv)
             for mx_off in (-0.84, 0.0, 0.84):
-                self._box((gx + mx_off, 6.86, gz + 1.12), (0.48, 0.44, 0.32), stone_main, parent=piv)
-                self._box((gx + mx_off, 6.86, gz - 1.12), (0.48, 0.44, 0.32), stone_main, parent=piv)
+                self._box((gx + mx_off, 6.84, gz + 1.12), (0.48, 0.40, 0.32), stone_main, parent=piv)
+                self._box((gx + mx_off, 7.075, gz + 1.12), (0.54, 0.07, 0.38), stone_light, parent=piv)
+                self._box((gx + mx_off, 6.84, gz - 1.12), (0.48, 0.40, 0.32), stone_main, parent=piv)
+                self._box((gx + mx_off, 7.075, gz - 1.12), (0.54, 0.07, 0.38), stone_light, parent=piv)
             for mz_off in (-0.42, 0.42):
-                self._box((gx + side_g * 0.98, 6.86, gz + mz_off), (0.32, 0.44, 0.48), stone_main, parent=piv)
+                self._box((gx + side_g * 0.98, 6.84, gz + mz_off), (0.32, 0.40, 0.48), stone_main, parent=piv)
+                self._box((gx + side_g * 0.98, 7.075, gz + mz_off), (0.38, 0.07, 0.54), stone_light, parent=piv)
             # Upper arrow-slit embrasure + long royal hanging banner below on each gatehouse tower front
             _add_arrow_slit(gx, 4.98, gz + 1.15, "z", 1.0, h=0.86)
             _add_hanging_banner(gx, 3.84, gz + 1.15, "z", 1.0, b_col, emb_col, bw=0.72, bh=1.68)
@@ -3684,7 +3948,8 @@ class WorldScene:
             )
 
         # Recessed Central Gatehouse Archway, Oak Double Gates, Iron Portcullis & Twin Heraldic Shields
-        self._box((0.0, 3.08, 3.52), (2.20, 5.32, 1.80), stone_mid, parent=piv)
+        self._box((0.0, 3.08, 3.52), (2.20, 5.32, 1.80), stone_mortar, parent=piv)
+        _add_ashlar_panel("z", 4.42, 1.0, -1.04, 1.04, 3.62, 5.68, n_rows=4, n_cols=2, seed_tag=29)
         self._box((0.0, 5.86, 3.52), (2.20, 0.24, 1.98), stone_light, parent=piv)
         # Gatehouse stone portal surround & keystone cap (front wall at z = 4.42)
         self._box((0.0, 1.94, 4.48), (1.98, 2.84, 0.12), stone_light, parent=piv)
@@ -3695,18 +3960,18 @@ class WorldScene:
             self._box((px_bar, 2.46, 4.615), (0.07, 0.96, 0.04), iron, parent=piv)
         for py_bar in (2.18, 2.62):
             self._box((0.0, py_bar, 4.625), (1.50, 0.07, 0.06), iron, parent=piv)
-        # Twin Crownwatch royal-blue & crimson-red heraldic shields side-by-side over the gate
+        # Twin Crownwatch royal-blue & crimson-red heraldic shields side-by-side over the gate (proud of ashlar courses)
         for sh_x, sh_col in ((-0.44, flag_blue), (0.44, flag_red)):
-            self._box((sh_x, 4.08, 4.455), (0.50, 0.58, 0.06), gold, parent=piv)
-            self._box((sh_x, 4.08, 4.498), (0.40, 0.48, 0.04), sh_col, parent=piv)
-            self._box((sh_x, 4.08, 4.528), (0.16, 0.22, 0.03), gold, parent=piv)
+            self._box((sh_x, 4.08, 4.488), (0.50, 0.58, 0.06), gold, parent=piv)
+            self._box((sh_x, 4.08, 4.531), (0.40, 0.48, 0.04), sh_col, parent=piv)
+            self._box((sh_x, 4.08, 4.561), (0.16, 0.22, 0.03), gold, parent=piv)
         # Arched guardroom window above the shields + flanking gatehouse torches
-        self._box((0.0, 5.04, 4.455), (0.76, 0.88, 0.07), stone_light, parent=piv)
-        self._box((0.0, 5.04, 4.502), (0.52, 0.64, 0.04), stone_dark, parent=piv)
-        self._box((0.0, 5.04, 4.534), (0.36, 0.48, 0.03), torch_glow, parent=piv_u, emissive=True)
+        self._box((0.0, 5.04, 4.488), (0.76, 0.88, 0.07), stone_light, parent=piv)
+        self._box((0.0, 5.04, 4.535), (0.52, 0.64, 0.04), stone_dark, parent=piv)
+        self._box((0.0, 5.04, 4.567), (0.36, 0.48, 0.03), torch_glow, parent=piv_u, emissive=True)
         for tx_l in (-1.34, 1.34):
-            self._box((tx_l, 2.24, 4.86), (0.10, 0.10, 0.16), iron, parent=piv)
-            self._box((tx_l, 2.44, 4.92), (0.22, 0.28, 0.22), torch_glow, parent=piv_u, emissive=True)
+            self._box((tx_l, 2.24, 4.91), (0.10, 0.10, 0.14), iron, parent=piv)
+            self._box((tx_l, 2.44, 4.96), (0.22, 0.28, 0.22), torch_glow, parent=piv_u, emissive=True)
 
         # 4. Half-Timbered Tudor Upper Bailey Hall Wing (-X Rampart, nestled cleanly between rear & front-left towers)
         tw_x, tw_z = -3.92, -0.22
@@ -3767,20 +4032,41 @@ class WorldScene:
         # 5. Three Asymmetric Castle Towers Crowned with Soaring Pointed Spires & Royal Pennants
         # 5a. Grand Rear-Center Royal Keep & Tallest Crownwatch Spire
         kx, kz = 0.42, -2.35
-        self._box((kx, 4.06, kz), (3.40, 7.20, 3.40), stone_main, parent=piv)
+        self._box((kx, 4.06, kz), (3.40, 7.20, 3.40), stone_mortar, parent=piv)
+        # Rear (-Z) outer keep corners are visible full height; front (+Z) bailey corners rise above the curtain wall
+        for sx_k, k_tag in ((-1.0, 31), (1.0, 32)):
+            _add_corner_quoins(kx + sx_k * 1.70, kz - 1.70, sx_k, -1.0, 0.54, 7.60, n_rows=11, seed_tag=k_tag)
+            _add_corner_quoins(kx + sx_k * 1.70, kz + 1.70, sx_k, 1.0, 4.34, 7.60, n_rows=5, seed_tag=k_tag + 2)
+        _add_ashlar_panel(
+            "z", kz - 1.70, -1.0, kx - 1.70, kx + 1.70, 0.54, 7.60,
+            n_rows=11, n_cols=3, seed_tag=35, inset_even=0.392, inset_odd=0.252,
+        )
+        _add_ashlar_panel(
+            "z", kz + 1.70, 1.0, kx - 1.70, kx + 1.70, 4.34, 7.60,
+            n_rows=5, n_cols=3, seed_tag=36, inset_even=0.392, inset_odd=0.252,
+        )
+        for sx_k, k_tag in ((-1.0, 37), (1.0, 38)):
+            _add_ashlar_panel(
+                "x", kx + sx_k * 1.70, sx_k, kz - 1.70, kz + 1.70, 4.34, 7.60,
+                n_rows=5, n_cols=3, seed_tag=k_tag, inset_even=0.392, inset_odd=0.392,
+            )
         self._box((kx, 7.77, kz), (3.68, 0.22, 3.68), stone_mid, parent=piv)
         self._box((kx, 8.01, kz), (3.88, 0.26, 3.88), stone_light, parent=piv)
         for km_off in (-1.36, -0.45, 0.45, 1.36):
-            self._box((kx + km_off, 8.34, kz + 1.72), (0.50, 0.40, 0.30), stone_main, parent=piv)
-            self._box((kx + km_off, 8.34, kz - 1.72), (0.50, 0.40, 0.30), stone_main, parent=piv)
-            self._box((kx + 1.72, 8.34, kz + km_off), (0.30, 0.40, 0.50), stone_main, parent=piv)
-            self._box((kx - 1.72, 8.34, kz + km_off), (0.30, 0.40, 0.50), stone_main, parent=piv)
-        # Warm keep lancet windows on all 4 upper faces
+            self._box((kx + km_off, 8.32, kz + 1.72), (0.50, 0.36, 0.30), stone_main, parent=piv)
+            self._box((kx + km_off, 8.535, kz + 1.72), (0.56, 0.07, 0.36), stone_light, parent=piv)
+            self._box((kx + km_off, 8.32, kz - 1.72), (0.50, 0.36, 0.30), stone_main, parent=piv)
+            self._box((kx + km_off, 8.535, kz - 1.72), (0.56, 0.07, 0.36), stone_light, parent=piv)
+            self._box((kx + 1.72, 8.32, kz + km_off), (0.30, 0.36, 0.50), stone_main, parent=piv)
+            self._box((kx + 1.72, 8.535, kz + km_off), (0.36, 0.07, 0.56), stone_light, parent=piv)
+            self._box((kx - 1.72, 8.32, kz + km_off), (0.30, 0.36, 0.50), stone_main, parent=piv)
+            self._box((kx - 1.72, 8.535, kz + km_off), (0.36, 0.07, 0.56), stone_light, parent=piv)
+        # Warm keep lancet windows on all 4 upper faces (proud of staggered ashlar blocks)
         for k_dir in (-1.0, 1.0):
-            self._box((kx, 6.45, kz + k_dir * 1.735), (0.66, 0.96, 0.07), stone_light, parent=piv)
-            self._box((kx, 6.45, kz + k_dir * 1.785), (0.38, 0.68, 0.03), torch_glow, parent=piv_u, emissive=True)
-            self._box((kx + k_dir * 1.735, 6.45, kz), (0.07, 0.96, 0.66), stone_light, parent=piv)
-            self._box((kx + k_dir * 1.785, 6.45, kz), (0.03, 0.68, 0.38), torch_glow, parent=piv_u, emissive=True)
+            self._box((kx, 6.45, kz + k_dir * 1.768), (0.66, 0.96, 0.07), stone_light, parent=piv)
+            self._box((kx, 6.45, kz + k_dir * 1.818), (0.38, 0.68, 0.03), torch_glow, parent=piv_u, emissive=True)
+            self._box((kx + k_dir * 1.768, 6.45, kz), (0.07, 0.96, 0.66), stone_light, parent=piv)
+            self._box((kx + k_dir * 1.818, 6.45, kz), (0.03, 0.68, 0.38), torch_glow, parent=piv_u, emissive=True)
         _add_pointed_spire(
             kx,
             8.14,
@@ -3795,7 +4081,21 @@ class WorldScene:
 
         # 5b. Rear-Right (+X, -Z) Corner Watchtower & Tall Royal-Blue Spire
         t1x, t1z = 4.42, -3.25
-        self._box((t1x, 3.56, t1z), (2.10, 6.20, 2.10), stone_main, parent=piv)
+        self._box((t1x, 3.56, t1z), (2.10, 6.20, 2.10), stone_mortar, parent=piv)
+        _add_corner_quoins(t1x + 1.05, t1z - 1.05, 1.0, -1.0, 0.54, 6.60, n_rows=10, seed_tag=40)
+        _add_corner_quoins(t1x + 1.05, t1z + 1.05, 1.0, 1.0, 0.54, 6.60, n_rows=10, seed_tag=41)
+        _add_corner_quoins(t1x - 1.05, t1z - 1.05, -1.0, -1.0, 0.54, 6.60, n_rows=10, seed_tag=42)
+        _add_corner_quoins(t1x - 1.05, t1z + 1.05, -1.0, 1.0, 4.34, 6.60, n_rows=4, seed_tag=43)
+        _add_ashlar_panel(
+            "x", t1x + 1.05, 1.0, t1z - 1.05, t1z + 1.05, 0.54, 6.60,
+            n_rows=10, n_cols=2, seed_tag=44, inset_even=0.252, inset_odd=0.392,
+        )
+        _add_ashlar_panel(
+            "z", t1z - 1.05, -1.0, t1x - 1.05, t1x + 1.05, 0.54, 6.60,
+            n_rows=10, n_cols=2, seed_tag=45, inset_even=0.392, inset_odd=0.252,
+        )
+        _add_ashlar_panel("x", t1x - 1.05, -1.0, t1z - 1.05 + 0.392, t1z + 1.05 - 0.392, 4.34, 6.60, n_rows=4, n_cols=2, seed_tag=46)
+        _add_ashlar_panel("z", t1z + 1.05, 1.0, t1x - 1.05 + 0.392, t1x + 1.05 - 0.392, 4.34, 6.60, n_rows=4, n_cols=2, seed_tag=47)
         self._box((t1x, 6.77, t1z), (2.30, 0.22, 2.30), stone_mid, parent=piv)
         self._box((t1x, 7.00, t1z), (2.46, 0.24, 2.46), stone_light, parent=piv)
         _add_arrow_slit(t1x + 1.05, 5.10, t1z, "x", 1.0, h=0.84)
@@ -3813,9 +4113,29 @@ class WorldScene:
         )
 
         # 5c. Matching Front-Right (+X, +Z) and Front-Left (-X, +Z) Flanking Corner Turrets & Crimson-and-Blue Spires
-        for side_ft, ft_pen in ((1.0, flag_red), (-1.0, flag_blue)):
+        for ft_idx, (side_ft, ft_pen) in enumerate(((1.0, flag_red), (-1.0, flag_blue))):
             t2x, t2z = side_ft * 4.46, 2.85
-            self._box((t2x, 3.26, t2z), (1.96, 5.60, 1.96), stone_main, parent=piv)
+            self._box((t2x, 3.26, t2z), (1.96, 5.60, 1.96), stone_mortar, parent=piv)
+            _add_corner_quoins(t2x + side_ft * 0.98, t2z + 0.98, side_ft, 1.0, 0.76, 6.00, n_rows=8, seed_tag=50 + ft_idx)
+            _add_corner_quoins(t2x + side_ft * 0.98, t2z - 0.98, side_ft, -1.0, 0.76, 6.00, n_rows=8, seed_tag=52 + ft_idx)
+            _add_corner_quoins(t2x - side_ft * 0.98, t2z + 0.98, -side_ft, 1.0, 0.76, 6.00, n_rows=8, seed_tag=54 + ft_idx)
+            _add_corner_quoins(t2x - side_ft * 0.98, t2z - 0.98, -side_ft, -1.0, 4.34, 6.00, n_rows=3, seed_tag=56 + ft_idx)
+            _add_ashlar_panel(
+                "x", t2x + side_ft * 0.98, side_ft, t2z - 0.98, t2z + 0.98, 0.76, 6.00,
+                n_rows=8, n_cols=2, seed_tag=58 + ft_idx, inset_even=0.252, inset_odd=0.392,
+            )
+            _add_ashlar_panel(
+                "z", t2z + 0.98, 1.0, t2x - 0.98, t2x + 0.98, 0.76, 6.00,
+                n_rows=8, n_cols=2, seed_tag=60 + ft_idx, inset_even=0.392, inset_odd=0.252,
+            )
+            _add_ashlar_panel(
+                "x", t2x - side_ft * 0.98, -side_ft, t2z - 0.98 + 0.392, t2z + 0.98 - 0.392, 4.34, 6.00,
+                n_rows=3, n_cols=2, seed_tag=62 + ft_idx,
+            )
+            _add_ashlar_panel(
+                "z", t2z - 0.98, -1.0, t2x - 0.98 + 0.392, t2x + 0.98 - 0.392, 4.34, 6.00,
+                n_rows=3, n_cols=2, seed_tag=64 + ft_idx,
+            )
             self._box((t2x, 6.17, t2z), (2.16, 0.22, 2.16), stone_mid, parent=piv)
             self._box((t2x, 6.40, t2z), (2.32, 0.24, 2.32), stone_light, parent=piv)
             _add_arrow_slit(t2x + side_ft * 0.98, 4.70, t2z, "x", side_ft, h=0.78)
@@ -3834,12 +4154,28 @@ class WorldScene:
 
         # 5d. Rear-Left (-X, -Z) Crenellated Corner Buttress Tower balancing the silhouette
         t3x, t3z = -4.46, -3.25
-        self._box((t3x, 3.16, t3z), (1.96, 5.40, 1.96), stone_main, parent=piv)
+        self._box((t3x, 3.16, t3z), (1.96, 5.40, 1.96), stone_mortar, parent=piv)
+        _add_corner_quoins(t3x - 0.98, t3z - 0.98, -1.0, -1.0, 0.54, 5.80, n_rows=8, seed_tag=70)
+        _add_corner_quoins(t3x - 0.98, t3z + 0.98, -1.0, 1.0, 0.54, 5.80, n_rows=8, seed_tag=71)
+        _add_corner_quoins(t3x + 0.98, t3z - 0.98, 1.0, -1.0, 0.54, 5.80, n_rows=8, seed_tag=72)
+        _add_corner_quoins(t3x + 0.98, t3z + 0.98, 1.0, 1.0, 4.34, 5.80, n_rows=3, seed_tag=73)
+        _add_ashlar_panel(
+            "x", t3x - 0.98, -1.0, t3z - 0.98, t3z + 0.98, 0.54, 5.80,
+            n_rows=8, n_cols=2, seed_tag=74, inset_even=0.252, inset_odd=0.392,
+        )
+        _add_ashlar_panel(
+            "z", t3z - 0.98, -1.0, t3x - 0.98, t3x + 0.98, 0.54, 5.80,
+            n_rows=8, n_cols=2, seed_tag=75, inset_even=0.392, inset_odd=0.252,
+        )
+        _add_ashlar_panel("x", t3x + 0.98, 1.0, t3z - 0.98 + 0.392, t3z + 0.98 - 0.392, 4.34, 5.80, n_rows=3, n_cols=2, seed_tag=76)
+        _add_ashlar_panel("z", t3z + 0.98, 1.0, t3x - 0.98 + 0.392, t3x + 0.98 - 0.392, 4.34, 5.80, n_rows=3, n_cols=2, seed_tag=77)
         self._box((t3x, 5.97, t3z), (2.14, 0.22, 2.14), stone_mid, parent=piv)
         self._box((t3x, 6.20, t3z), (2.28, 0.24, 2.28), stone_light, parent=piv)
         for m3 in (-0.72, 0.72):
-            self._box((t3x + m3, 6.52, t3z - 0.94), (0.44, 0.40, 0.28), stone_main, parent=piv)
-            self._box((t3x - 0.94, 6.52, t3z + m3), (0.28, 0.40, 0.44), stone_main, parent=piv)
+            self._box((t3x + m3, 6.50, t3z - 0.94), (0.44, 0.36, 0.28), stone_main, parent=piv)
+            self._box((t3x + m3, 6.715, t3z - 0.94), (0.50, 0.07, 0.34), stone_light, parent=piv)
+            self._box((t3x - 0.94, 6.50, t3z + m3), (0.28, 0.36, 0.44), stone_main, parent=piv)
+            self._box((t3x - 0.94, 6.715, t3z + m3), (0.34, 0.07, 0.50), stone_light, parent=piv)
 
     def _make_exterior_emitter(self, piv: Entity, piv_u: Entity):
         """Return a box-emitter callback bound to static lit/emissive pivots for `world.tomb_exteriors`."""
