@@ -3722,13 +3722,39 @@ class WorldScene:
             wx_wall = tw_x - tw_w * 0.5
             self._box((wx_wall - 0.035, 5.30, tw_z + wz_t), (0.07, 0.68, 0.64), timber, parent=piv)
             self._box((wx_wall - 0.075, 5.30, tw_z + wz_t), (0.03, 0.50, 0.46), torch_glow, parent=piv_u, emissive=True)
-        # Pitched Z-ridge shingle roof over Tudor hall: -X half uses rot_z = -35 (lifts +X ridge UP, drops -X eave DOWN)
+        # Pitched Z-ridge staggered block-tile roof + stepped stone chimney base over Tudor hall
         tan35 = math.tan(math.radians(35.0))
-        tr_cy = 6.12 + 0.24 * tw_w * tan35
-        tr_ridge_y = tr_cy + 0.26 * tw_w * tan35 + 0.07
-        self._box((tw_x - tw_w * 0.26, tr_cy, tw_z), (tw_w * 0.72, 0.22, tw_d + 0.32), roof_shingle, rot_z=-35.0, parent=piv)
-        self._box((tw_x + tw_w * 0.26, tr_cy, tw_z), (tw_w * 0.72, 0.22, tw_d + 0.32), roof_shingle, rot_z=35.0, parent=piv)
-        self._box((tw_x, tr_ridge_y, tw_z), (0.24, 0.22, tw_d + 0.40), timber, parent=piv)
+        self._add_staggered_gable_roof(
+            piv,
+            cx=tw_x,
+            cz=tw_z,
+            y_plate=6.12,
+            ridge_axis="z",
+            span=tw_d + 0.30,
+            wall_perp=tw_w,
+            pitch_deg=35.0,
+            roof_rgb=roof_shingle,
+            timber_rgb=timber,
+            stone_base_rgb=stone_mid,
+            stone_cap_rgb=stone_light,
+            num_courses=4,
+            num_cols=6,
+            seed_tag=11,
+        )
+        # Compact cut-stone chimney with stepped roof-flashing base on the outer -X Tudor hall slope
+        self._add_stepped_roof_chimney(
+            piv,
+            ch_x=tw_x - tw_w * 0.22,
+            ch_z=tw_z + 0.56,
+            y_bot=6.26,
+            y_base_top=6.92,
+            shaft_h=0.88,
+            base_w=0.82,
+            stone_base_rgb=stone_mid,
+            stone_shaft_rgb=stone_rock,
+            stone_cap_rgb=stone_light,
+            twin_pots=False,
+        )
         # Stepped plaster gable strips tucked strictly under the 35° Tudor roof slopes
         gy0 = 6.20
         gy1 = 6.12 + 0.16 * tw_w * tan35
@@ -3845,6 +3871,182 @@ class WorldScene:
         piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz))
         piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz))
         emit_forsaken_chapel_exterior(self._make_exterior_emitter(piv, piv_u))
+
+    def _add_staggered_gable_roof(
+        self,
+        piv: Entity,
+        *,
+        cx: float,
+        cz: float,
+        y_plate: float,
+        ridge_axis: str,
+        span: float,
+        wall_perp: float,
+        pitch_deg: float,
+        roof_rgb: tuple[int, int, int],
+        timber_rgb: tuple[int, int, int],
+        stone_base_rgb: tuple[int, int, int],
+        stone_cap_rgb: tuple[int, int, int],
+        num_courses: int = 5,
+        num_cols: int = 7,
+        seed_tag: int = 0,
+    ) -> float:
+        """Build a pitched running-bond staggered block-tile roof with dark sub-deck, ridge beam & stone peak copings."""
+        def _tint(dr: int, dg: int, db: int) -> tuple[int, int, int]:
+            return (
+                max(18, min(245, roof_rgb[0] + dr)),
+                max(18, min(245, roof_rgb[1] + dg)),
+                max(18, min(245, roof_rgb[2] + db)),
+            )
+
+        shades = (
+            roof_rgb,
+            _tint(15, 14, 11),
+            _tint(-13, -12, -10),
+            _tint(7, 6, 3),
+        )
+        rad = math.radians(pitch_deg)
+        sin_p, cos_p, tan_p = math.sin(rad), math.cos(rad), math.tan(rad)
+        y_mid = y_plate + 0.24 * wall_perp * tan_p
+
+        def _emit_slope_box(
+            u_c: float,
+            s_c: float,
+            n_c: float,
+            u_len: float,
+            s_len: float,
+            n_thick: float,
+            col_rgb: tuple[int, int, int],
+            side: float,
+        ) -> None:
+            perp_c = side * (0.26 * wall_perp + s_c * cos_p + n_c * sin_p)
+            y_c = y_mid - s_c * sin_p + n_c * cos_p
+            if ridge_axis == "x":
+                self._box(
+                    (cx + u_c, y_c, cz + perp_c),
+                    (u_len, n_thick, s_len),
+                    col_rgb,
+                    rot_x=side * pitch_deg,
+                    parent=piv,
+                )
+            else:
+                self._box(
+                    (cx + perp_c, y_c, cz + u_c),
+                    (s_len, n_thick, u_len),
+                    col_rgb,
+                    rot_z=side * pitch_deg,
+                    parent=piv,
+                )
+
+        s_top = -0.295 * wall_perp
+        s_bot = 0.365 * wall_perp
+        overlap_s = 0.055
+        step_s = (s_bot - s_top - overlap_s) / num_courses
+        tile_s_len = step_s + overlap_s
+        gap_u = 0.024
+
+        for side in (-1.0, 1.0):
+            # Solid dark-timber underlayment deck (inset cleanly from gable edges so seams read as dark shadow grooves)
+            _emit_slope_box(
+                0.0,
+                0.0325 * wall_perp,
+                -0.020,
+                span - 0.12,
+                0.635 * wall_perp,
+                0.140,
+                timber_rgb,
+                side,
+            )
+            for r in range(num_courses):
+                tier = num_courses - 1 - r
+                s_c = s_top + r * step_s + 0.5 * tile_s_len
+                # Step both bottom (embedded in deck) and top (+0.026u shingle lip per course) so overlapping rows never co-plane
+                n_bot = 0.004 + tier * 0.010
+                n_top = 0.130 + tier * 0.026
+                is_odd = (r % 2 == 1)
+                row_span = span - (0.032 if is_odd else 0.0)
+                weights = ([0.5] + [1.0] * (num_cols - 1) + [0.5]) if is_odd else ([1.0] * num_cols)
+                pitch_u = row_span / float(num_cols)
+                u_cur = -0.5 * row_span
+                prev_sh = -1
+                for c_idx, w_col in enumerate(weights):
+                    seg_w = w_col * pitch_u
+                    tile_u = max(0.09, seg_w - gap_u)
+                    u_c = u_cur + 0.5 * seg_w
+                    u_cur += seg_w
+                    sh_idx = (seed_tag * 13 + (0 if side < 0 else 5) + r * 7 + c_idx * 11) % 4
+                    if c_idx > 0 and sh_idx == prev_sh:
+                        sh_idx = (sh_idx + 1 + ((r + c_idx) % 2)) % 4
+                    prev_sh = sh_idx
+                    _emit_slope_box(
+                        u_c,
+                        s_c,
+                        0.5 * (n_bot + n_top),
+                        tile_u,
+                        tile_s_len,
+                        n_top - n_bot,
+                        shades[sh_idx],
+                        side,
+                    )
+
+        # Timber ridge beam + raised cut-stone gable-peak coping finials at both ends of the ridge
+        ridge_y = y_mid + 0.26 * wall_perp * tan_p + 0.13
+        if ridge_axis == "x":
+            self._box((cx, ridge_y, cz), (span + 0.08, 0.24, 0.30), timber_rgb, parent=piv)
+            for dir_u in (-1.0, 1.0):
+                uf = cx + dir_u * (span * 0.5 - 0.15)
+                self._box((uf, ridge_y + 0.08, cz), (0.26, 0.32, 0.36), stone_base_rgb, parent=piv)
+                self._box((uf, ridge_y + 0.28, cz), (0.32, 0.08, 0.42), stone_cap_rgb, parent=piv)
+        else:
+            self._box((cx, ridge_y, cz), (0.30, 0.24, span + 0.08), timber_rgb, parent=piv)
+            for dir_u in (-1.0, 1.0):
+                uf = cz + dir_u * (span * 0.5 - 0.15)
+                self._box((cx, ridge_y + 0.08, uf), (0.36, 0.32, 0.26), stone_base_rgb, parent=piv)
+                self._box((cx, ridge_y + 0.28, uf), (0.42, 0.08, 0.32), stone_cap_rgb, parent=piv)
+        return ridge_y
+
+    def _add_stepped_roof_chimney(
+        self,
+        piv: Entity,
+        *,
+        ch_x: float,
+        ch_z: float,
+        y_bot: float,
+        y_base_top: float,
+        shaft_h: float,
+        base_w: float,
+        stone_base_rgb: tuple[int, int, int],
+        stone_shaft_rgb: tuple[int, int, int],
+        stone_cap_rgb: tuple[int, int, int],
+        pot_rgb: tuple[int, int, int] = (176, 86, 58),
+        twin_pots: bool = True,
+    ) -> None:
+        """Build a stone chimney with a flared stepped roof-flashing base, ashlar band, corbelled crown & terracotta pot(s)."""
+        # 1. Stepped stone roof-saddle base & apron collar straddling the sloped tiles
+        self._box((ch_x, 0.5 * (y_bot + y_base_top), ch_z), (base_w, y_base_top - y_bot, base_w), stone_base_rgb, parent=piv)
+        self._box((ch_x, y_base_top + 0.075, ch_z), (base_w - 0.12, 0.15, base_w - 0.12), stone_cap_rgb, parent=piv)
+
+        # 2. Main stone chimney stack + proud mid-height masonry band
+        y_s0 = y_base_top + 0.15
+        y_s1 = y_s0 + shaft_h
+        self._box((ch_x, 0.5 * (y_s0 + y_s1), ch_z), (base_w - 0.26, shaft_h, base_w - 0.26), stone_shaft_rgb, parent=piv)
+        self._box((ch_x, y_s0 + shaft_h * 0.54, ch_z), (base_w - 0.20, 0.11, base_w - 0.20), stone_base_rgb, parent=piv)
+
+        # 3. Corbelled stone crown & recessed dark flue cap
+        self._box((ch_x, y_s1 + 0.055, ch_z), (base_w - 0.16, 0.11, base_w - 0.16), stone_base_rgb, parent=piv)
+        self._box((ch_x, y_s1 + 0.175, ch_z), (base_w - 0.04, 0.13, base_w - 0.04), stone_cap_rgb, parent=piv)
+        self._box((ch_x, y_s1 + 0.270, ch_z), (base_w - 0.34, 0.06, base_w - 0.34), stone_shaft_rgb, parent=piv)
+
+        # 4. Flanged terracotta chimney pot(s)
+        pot_rim = (min(245, pot_rgb[0] + 20), min(245, pot_rgb[1] + 16), min(245, pot_rgb[2] + 12))
+        y_p0 = y_s1 + 0.30
+        if twin_pots:
+            for dx_p in (-0.18, 0.18):
+                self._box((ch_x + dx_p, y_p0 + 0.15, ch_z), (0.20, 0.30, 0.20), pot_rgb, parent=piv)
+                self._box((ch_x + dx_p, y_p0 + 0.33, ch_z), (0.25, 0.06, 0.25), pot_rim, parent=piv)
+        else:
+            self._box((ch_x, y_p0 + 0.14, ch_z), (0.26, 0.28, 0.22), pot_rgb, parent=piv)
+            self._box((ch_x, y_p0 + 0.31, ch_z), (0.32, 0.06, 0.28), pot_rim, parent=piv)
 
     def _add_medieval_townhouse(
         self,
@@ -4089,15 +4291,27 @@ class WorldScene:
             self._box((0.0, 2.86, cz_crest + 0.095), (0.06, 0.38, 0.05), (212, 172, 62), parent=piv)
             self._box((0.0, 2.34, cz_crest + 0.12), (0.30, 0.32, 0.22), (255, 214, 112), parent=piv_u, emissive=True)
 
-        # 3. Steeply pitched shingled A-frame roof + dark timber ridge beam
+        # 3. Steeply pitched running-bond staggered block-tile roof + ridge beam & stone gable-peak copings
         # In Ursina (and Three.js), rot_x displaces local z by dy = -z * sin(rot_x):
-        # -Z half uses rot_x < 0 (+Z ridge UP, -Z eave DOWN); +Z half uses rot_x > 0 (-Z ridge UP, +Z eave DOWN).
+        # -Z half uses rot_x = -38 (+Z ridge UP, -Z eave DOWN); +Z half uses rot_x = +38 (-Z ridge UP, +Z eave DOWN).
         tan38 = math.tan(math.radians(38.0))
-        roof_cy = 5.02 + 0.24 * d2 * tan38
-        ridge_y = roof_cy + 0.26 * d2 * tan38 + 0.08
-        self._box((0.0, roof_cy, -d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=-38, parent=piv)
-        self._box((0.0, roof_cy, d2 * 0.26), (w2 + 0.42, 0.28, d2 * 0.72), roof_rgb, rot_x=38, parent=piv)
-        self._box((0.0, ridge_y, 0.0), (w2 + 0.52, 0.26, 0.28), timber, parent=piv)
+        self._add_staggered_gable_roof(
+            piv,
+            cx=0.0,
+            cz=0.0,
+            y_plate=5.02,
+            ridge_axis="x",
+            span=w2 + 0.42,
+            wall_perp=d2,
+            pitch_deg=38.0,
+            roof_rgb=roof_rgb,
+            timber_rgb=timber,
+            stone_base_rgb=stone_base,
+            stone_cap_rgb=stone_warm,
+            num_courses=5,
+            num_cols=(8 if is_library else 7),
+            seed_tag=v_idx,
+        )
         # Gable infill triangles (3 non-overlapping stepped plaster tiers tucked cleanly under the 38° roof slope)
         g_y0 = 5.12
         g_y1 = 5.02 + 0.14 * d2 * tan38
@@ -4114,12 +4328,25 @@ class WorldScene:
                 casing_rgb=timber, trim_rgb=timber_mid,
             )
 
-        # 4. Tall stone chimney emerging above roof slope with twin terracotta chimney pots
-        cx_ch = w2 * 0.28
-        self._box((cx_ch, 6.68, -d2 * 0.16), (0.82, 1.88, 0.82), stone_dark, parent=piv)
-        self._box((cx_ch, 7.66, -d2 * 0.16), (0.96, 0.18, 0.96), stone_base, parent=piv)
-        self._box((cx_ch - 0.18, 7.92, -d2 * 0.16), (0.20, 0.36, 0.20), pot_red, parent=piv)
-        self._box((cx_ch + 0.18, 7.92, -d2 * 0.16), (0.20, 0.36, 0.20), pot_red, parent=piv)
+        # 4. Stone chimney with flared stepped roof-flashing base, corbelled crown & flanged terracotta pot(s)
+        cx_ch = w2 * (0.31 if is_library else 0.27)
+        side_ch = 1.0 if (v_idx % 2 == 0) else -1.0
+        cz_ch = side_ch * d2 * 0.20
+        y_ch_high = 5.02 + (0.50 * d2 - (abs(cz_ch) - 0.54)) * tan38
+        self._add_stepped_roof_chimney(
+            piv,
+            ch_x=cx_ch,
+            ch_z=cz_ch,
+            y_bot=5.34,
+            y_base_top=y_ch_high + 0.28,
+            shaft_h=1.08,
+            base_w=1.08,
+            stone_base_rgb=stone_base,
+            stone_shaft_rgb=stone_dark,
+            stone_cap_rgb=stone_warm,
+            pot_rgb=pot_red,
+            twin_pots=(is_library or v_idx in (1, 2, 4)),
+        )
 
         # 5. Optional red/blue medieval pennant flying on dark wooden pole
         if pennant in ("red", "blue", "both"):

@@ -635,42 +635,117 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         fns = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 
         # 1. _add_medieval_townhouse (all 5 Crownwatch houses + Crownwatch Library):
-        #    verify both -Z and +Z roof halves slope UP toward z=0, and gable tiers stay below the roof top surface.
-        th_src = ast.get_source_segment(src, fns["_add_medieval_townhouse"]) or ""
-        self.assertIn("rot_x=-38", th_src)
-        self.assertIn("rot_x=38", th_src)
-        # Ensure -Z slab (-d2 * 0.26) uses negative rot_x and +Z slab (d2 * 0.26) uses positive rot_x
-        th_pitched: list[tuple[int, float]] = []
-        for call in ast.walk(fns["_add_medieval_townhouse"]):
-            if (
-                isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Attribute)
-                and call.func.attr == "_box"
-                and len(call.args) >= 2
-                and isinstance(call.args[0], ast.Tuple)
-            ):
-                kw = {k.arg: k.value for k in call.keywords if k.arg}
-                if "rot_x" in kw:
-                    rx_val = float(ast.literal_eval(kw["rot_x"]))
-                    if abs(abs(rx_val) - 38.0) < 1e-6:
-                        z_expr = ast.unparse(call.args[0].elts[2])
-                        z_sign = -1 if z_expr.lstrip().startswith("-") else 1
-                        th_pitched.append((z_sign, rx_val))
-        self.assertEqual(th_pitched, [(-1, -38.0), (1, 38.0)])
+        #    verify staggered running-bond block tiles on both -Z (rot_x=-38) and +Z (rot_x=+38) halves slope UP
+        #    toward z=0, gable tiers stay strictly below the roof surface, and zero coplanar Z-fighting occurs
+        #    on both axis-aligned façade/chimney tiers and tilted roof-slope planes across all 6 variants.
+        import unittest.mock as mock
+        import world.overworld_scene as ows
 
-        for width, depth in ((5.2, 4.4), (5.6, 4.6), (6.8, 5.2)):
+        def _assert_zero_coplanar_boxes(
+            recorded: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]],
+        ) -> None:
+            for i in range(len(recorded)):
+                p1, s1, c1, r1 = recorded[i]
+                for j in range(i + 1, len(recorded)):
+                    p2, s2, c2, r2 = recorded[j]
+                    if c1 == c2 or r1 != r2:
+                        continue
+                    rx, ry, rz = r1
+                    if ry != 0.0 or (rx != 0.0 and rz != 0.0):
+                        continue
+                    if rx != 0.0:
+                        rad = math.radians(rx)
+                        c_a, s_a = math.cos(rad), math.sin(rad)
+                        q1 = (p1[0], p1[1] * c_a + p1[2] * s_a, -p1[1] * s_a + p1[2] * c_a)
+                        q2 = (p2[0], p2[1] * c_a + p2[2] * s_a, -p2[1] * s_a + p2[2] * c_a)
+                    elif rz != 0.0:
+                        rad = math.radians(rz)
+                        c_a, s_a = math.cos(rad), math.sin(rad)
+                        q1 = (p1[0] * c_a - p1[1] * s_a, p1[0] * s_a + p1[1] * c_a, p1[2])
+                        q2 = (p2[0] * c_a - p2[1] * s_a, p2[0] * s_a + p2[1] * c_a, p2[2])
+                    else:
+                        q1, q2 = p1, p2
+                    a0 = [q1[k] - s1[k] * 0.5 for k in range(3)]
+                    a1 = [q1[k] + s1[k] * 0.5 for k in range(3)]
+                    b0 = [q2[k] - s2[k] * 0.5 for k in range(3)]
+                    b1 = [q2[k] + s2[k] * 0.5 for k in range(3)]
+                    for ax in range(3):
+                        o1, o2 = (ax + 1) % 3, (ax + 2) % 3
+                        if (
+                            min(a1[o1], b1[o1]) - max(a0[o1], b0[o1]) > 0.004
+                            and min(a1[o2], b1[o2]) - max(a0[o2], b0[o2]) > 0.004
+                        ):
+                            self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006)
+                            self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006)
+
+        base_roof = (132, 98, 76)
+        for v_idx, (width, depth, pen) in enumerate(
+            (
+                (5.2, 4.4, "red"),
+                (5.4, 4.5, "blue"),
+                (5.6, 4.6, "red"),
+                (5.2, 4.4, "red"),
+                (5.2, 4.4, "blue"),
+                (6.8, 5.2, "both"),
+            )
+        ):
+            th_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+            roof_and_chimney_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+            class _THRec:
+                _in_roof = False
+
+                def _add_staggered_gable_roof(self, *a, **k):
+                    self._in_roof = True
+                    try:
+                        return ows.WorldScene._add_staggered_gable_roof(self, *a, **k)
+                    finally:
+                        self._in_roof = False
+
+                def _add_stepped_roof_chimney(self, *a, **k):
+                    self._in_roof = True
+                    try:
+                        return ows.WorldScene._add_stepped_roof_chimney(self, *a, **k)
+                    finally:
+                        self._in_roof = False
+
+                _add_leaded_window = ows.WorldScene._add_leaded_window
+
+                def _static_parent(self, *a, **k):
+                    return None
+
+                def _box(self, pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k):
+                    entry = (pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z)))
+                    th_boxes.append(entry)
+                    if self._in_roof:
+                        roof_and_chimney_boxes.append(entry)
+
+            with mock.patch.object(ows, "Entity", side_effect=lambda **k: object()):
+                ows.WorldScene._add_medieval_townhouse(
+                    _THRec(), 128.0, 200.0, 90.0, base_roof, width=width, depth=depth, pennant=pen, variant=v_idx
+                )
+
+            pitched = [b for b in th_boxes if abs(abs(b[3][0]) - 38.0) < 1e-6]
+            self.assertGreaterEqual(len(pitched), 72)
+            tile_rgbs = {b[2] for b in pitched if b[2] != (66, 46, 30)}
+            self.assertGreaterEqual(len(tile_rgbs), 3)
+            for pos, scale, _rgb, (rx_val, _ry, _rz) in pitched:
+                self.assertEqual(rx_val, -38.0 if pos[2] < 0.0 else 38.0)
+                y_in, y_out = _slab_edge_heights(pos[1], pos[2], scale[2], rx_val, ridge_z=0.0)
+                self.assertGreater(y_in, y_out + 0.25)
+
             d2 = depth + 0.44
             tan38 = math.tan(math.radians(38.0))
             roof_cy = 5.02 + 0.24 * d2 * tan38
-            for z_sign, rx_val in th_pitched:
-                y_in, y_out = _slab_edge_heights(roof_cy, z_sign * d2 * 0.26, d2 * 0.72, rx_val, ridge_z=0.0)
-                self.assertGreater(y_in, y_out + 1.5)
-            # Every stepped gable infill outer top corner must remain strictly below the roof top surface
             sin38, cos38 = math.sin(math.radians(38.0)), math.cos(math.radians(38.0))
             for frac, top_coeff in ((0.36, 0.14), (0.23, 0.27), (0.11, 0.39)):
                 gable_top = 5.02 + top_coeff * d2 * tan38
-                roof_top_at_corner = roof_cy + (0.14 - (d2 * frac - d2 * 0.26) * sin38) / cos38
+                roof_top_at_corner = roof_cy + (0.13 - (d2 * frac - d2 * 0.26) * sin38) / cos38
                 self.assertLess(gable_top, roof_top_at_corner)
+
+            self.assertGreaterEqual(len(roof_and_chimney_boxes), 80)
+            _assert_zero_coplanar_boxes(roof_and_chimney_boxes)
 
         # 2. _build_medieval_faire (Toren's Armor Vendor Pavilion pitched marquee roof):
         faire_pitched: list[tuple[int, float]] = []
@@ -790,34 +865,52 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
 
         class _Recorder:
+            _add_staggered_gable_roof = ows.WorldScene._add_staggered_gable_roof
+            _add_stepped_roof_chimney = ows.WorldScene._add_stepped_roof_chimney
+
             def _static_parent(self, *a, **k):
                 return None
 
             def _box(self, pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k):
-                boxes.append((pos, scale, rgb, (rot_x, rot_y, rot_z)))
+                boxes.append((pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z))))
 
         with mock.patch.object(ows, "Entity", side_effect=lambda **k: object()):
             ows.WorldScene._add_crownwatch_castle_exterior(_Recorder(), *CASTLE_EXTERIOR_CENTER)
 
-        self.assertGreater(len(boxes), 180)
-        # Crownwatch royal blue & crimson red banners/pennants/spires are present
+        self.assertGreater(len(boxes), 230)
+        # Crownwatch royal blue & crimson red banners/pennants/spires + Tudor wing staggered tiles & terracotta chimney pot
         rgbs = {b[2] for b in boxes}
         self.assertIn((34, 96, 198), rgbs)
         self.assertIn((206, 44, 44), rgbs)
         self.assertIn((44, 78, 142), rgbs)
+        self.assertIn((176, 86, 58), rgbs)
+
+        import math
+        tudor_pitched = [b for b in boxes if abs(abs(b[3][2]) - 35.0) < 1e-6]
+        self.assertGreaterEqual(len(tudor_pitched), 50)
+        for pos, scale, _rgb, (_rx, _ry, rz_val) in tudor_pitched:
+            self.assertEqual(rz_val, -35.0 if pos[0] < -3.92 else 35.0)
 
         for i in range(len(boxes)):
             p1, s1, c1, r1 = boxes[i]
-            if any(r1):
-                continue
-            a0 = [p1[k] - s1[k] * 0.5 for k in range(3)]
-            a1 = [p1[k] + s1[k] * 0.5 for k in range(3)]
             for j in range(i + 1, len(boxes)):
                 p2, s2, c2, r2 = boxes[j]
-                if c1 == c2 or any(r2):
+                if c1 == c2 or r1 != r2:
                     continue
-                b0 = [p2[k] - s2[k] * 0.5 for k in range(3)]
-                b1 = [p2[k] + s2[k] * 0.5 for k in range(3)]
+                rx, ry, rz = r1
+                if ry != 0.0 or (rx != 0.0 and rz != 0.0) or rx != 0.0:
+                    continue
+                if rz != 0.0:
+                    rad = math.radians(rz)
+                    c_a, s_a = math.cos(rad), math.sin(rad)
+                    q1 = (p1[0] * c_a - p1[1] * s_a, p1[0] * s_a + p1[1] * c_a, p1[2])
+                    q2 = (p2[0] * c_a - p2[1] * s_a, p2[0] * s_a + p2[1] * c_a, p2[2])
+                else:
+                    q1, q2 = p1, p2
+                a0 = [q1[k] - s1[k] * 0.5 for k in range(3)]
+                a1 = [q1[k] + s1[k] * 0.5 for k in range(3)]
+                b0 = [q2[k] - s2[k] * 0.5 for k in range(3)]
+                b1 = [q2[k] + s2[k] * 0.5 for k in range(3)]
                 for ax in range(3):
                     o1, o2 = (ax + 1) % 3, (ax + 2) % 3
                     if (
