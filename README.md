@@ -1,6 +1,6 @@
 # mesa-adventure
 
-A modular, flat-shaded 3D adventure sandbox built in Python with **Ursina Engine (Panda3D)**, architected around a strict decoupling of **engine-agnostic simulation logic** and **3D/UI presentation**.
+A modular, flat-shaded 3D adventure RPG built in Python with **Ursina Engine (Panda3D)** and architected around a strict decoupling of **engine-agnostic simulation logic** and **3D/UI presentation**.
 
 Designed to stay lightweight, fast to test, and straightforward to extend—whether manually in an editor or with agentic coding workflows.
 
