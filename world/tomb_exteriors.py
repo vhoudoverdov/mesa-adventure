@@ -336,11 +336,13 @@ def emit_astral_realm_exterior(add_box: BoxEmitter, *, include_dynamic: bool = T
 
 
 def emit_forsaken_chapel_exterior(add_box: BoxEmitter) -> None:
-    """Forsaken Chapel: desecrated white-limestone church with stained-glass lancets, bell-spire & leaning cross."""
+    """Forsaken Chapel: desecrated white-limestone church with staggered weathered ashlar, quoins & leaning cross."""
     limestone = (196, 198, 206)
     limestone_light = (218, 220, 228)
+    limestone_mortar = (116, 118, 130)
     stone_trim = (132, 136, 148)
     stone_base = (96, 100, 112)
+    plinth_mortar = (58, 60, 70)
     soot_crack = (42, 40, 48)
     dark_vine = (34, 62, 38)
     roof_slate = (36, 56, 104)
@@ -355,60 +357,255 @@ def emit_forsaken_chapel_exterior(add_box: BoxEmitter) -> None:
     sg_amber = (198, 134, 48)
     dim_candle = (214, 178, 126)
 
-    # 1. Weathered limestone plinth & cracked East-facing steps
-    add_box((0.0, 0.12, 0.0), (5.8, 0.56, 5.4), stone_base)
-    add_box((0.0, 0.44, 0.0), (5.4, 0.14, 5.0), stone_trim)
-    add_box((3.05, 0.22, 0.0), (0.72, 0.32, 3.0), stone_trim)
-    add_box((3.52, 0.08, 0.0), (0.48, 0.18, 3.2), limestone)
-    # Dark creeping vines & scorch marks along foundation
-    add_box((-1.8, 0.72, 2.34), (1.35, 0.78, 0.12), dark_vine)
-    add_box((1.2, 0.62, -2.34), (1.15, 0.66, 0.12), dark_vine)
-    add_box((0.4, 1.55, 2.28), (0.14, 1.45, 0.08), soot_crack, rot_z=14.0)
+    def _emit_ashlar_panel(
+        axis: str,
+        wall_plane: float,
+        out_s: float,
+        u0: float,
+        u1: float,
+        y0: float,
+        y1: float,
+        n_rows: int,
+        n_cols: int,
+        shades: tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]],
+        seed_tag: int,
+        *,
+        gap_u: float = 0.028,
+        gap_y: float = 0.028,
+        d_out_std: float = 0.022,
+        d_out_boss: float = 0.034,
+        in_l_ev: float = 0.0,
+        in_l_od: float = 0.0,
+        in_r_ev: float = 0.0,
+        in_r_od: float = 0.0,
+    ) -> None:
+        row_pitch = (y1 - y0) / float(n_rows)
+        blk_h = max(0.06, row_pitch - gap_y)
+        for r in range(n_rows):
+            yc = y0 + (r + 0.5) * row_pitch
+            is_odd = (r % 2 == 1)
+            ra0 = u0 + (in_l_od if is_odd else in_l_ev)
+            ra1 = u1 - (in_r_od if is_odd else in_r_ev)
+            span_u = ra1 - ra0
+            if span_u <= 0.12:
+                continue
+            eff_cols = max(1, min(n_cols, int(max(1.0, round(span_u / 0.26)))))
+            weights = ([0.5] + [1.0] * (eff_cols - 1) + [0.5]) if (is_odd and eff_cols > 1) else ([1.0] * eff_cols)
+            pitch_u = span_u / float(eff_cols)
+            u_cur = ra0
+            prev_sh = -1
+            for c_idx, w_col in enumerate(weights):
+                seg_w = w_col * pitch_u
+                blk_u = max(0.07, seg_w - gap_u)
+                uc = u_cur + 0.5 * seg_w
+                u_cur += seg_w
+                sh_idx = (seed_tag * 13 + r * 7 + c_idx * 11) % 4
+                if c_idx > 0 and sh_idx == prev_sh:
+                    sh_idx = (sh_idx + 1 + ((r + c_idx) % 2)) % 4
+                prev_sh = sh_idx
+                bossed = ((seed_tag * 5 + r * 3 + c_idx * 7) % 4 == 2)
+                d_in = 0.020 if bossed else 0.012
+                d_out = d_out_boss if bossed else d_out_std
+                thick = d_in + d_out
+                nc = wall_plane + out_s * (0.5 * (d_out - d_in))
+                if axis == "z":
+                    add_box((uc, yc, nc), (blk_u, blk_h, thick), shades[sh_idx])
+                else:
+                    add_box((nc, yc, uc), (thick, blk_h, blk_u), shades[sh_idx])
 
-    # 2. Pale limestone nave + corner pilasters
-    add_box((-0.30, 1.95, 0.0), (4.2, 2.95, 4.5), limestone)
-    for px in (-2.38, 1.78):
-        for pz in (-2.22, 2.22):
-            add_box((px, 1.95, pz), (0.34, 3.05, 0.34), limestone_light)
+    def _emit_quoins(
+        cx_q: float,
+        cz_q: float,
+        sx_s: float,
+        sz_s: float,
+        y0: float,
+        y1: float,
+        n_rows: int,
+        q_shades: tuple[tuple[int, int, int], ...],
+        seed_tag: int = 0,
+        arm_long: float = 0.34,
+        arm_short: float = 0.20,
+        proud: float = 0.048,
+        gap_y: float = 0.028,
+    ) -> None:
+        row_pitch = (y1 - y0) / float(n_rows)
+        qh = max(0.06, row_pitch - gap_y)
+        for r in range(n_rows):
+            yc = y0 + (r + 0.5) * row_pitch
+            even = (r % 2 == 0)
+            reach_x = arm_long if even else arm_short
+            reach_z = arm_short if even else arm_long
+            qx_len = reach_x + proud
+            qz_len = reach_z + proud
+            px = cx_q + sx_s * (proud - 0.5 * qx_len)
+            pz = cz_q + sz_s * (proud - 0.5 * qz_len)
+            sh_i = 2 if ((seed_tag * 7 + r * 5) % 9 == 4 and len(q_shades) > 2) else ((r + seed_tag) % 2)
+            add_box((px, yc, pz), (qx_len, qh, qz_len), q_shades[sh_i])
+
+    plinth_shades = (
+        stone_base,
+        (108, 112, 124),
+        (84, 88, 100),
+        (76, 78, 90),
+    )
+    nave_shades = (
+        limestone,
+        (210, 212, 220),
+        (180, 182, 192),
+        (160, 162, 174),
+    )
+    gable_shades = (
+        limestone_light,
+        (228, 230, 238),
+        (202, 204, 214),
+        (186, 188, 198),
+    )
+    nave_quoin_shades = (limestone_light, (176, 180, 190), (124, 126, 138))
+
+    # 1. Weathered staggered cut-stone foundation plinth & cracked East-facing steps
+    hx_f, hz_f = 2.90, 2.70
+    add_box((0.0, 0.105, 0.0), (hx_f * 2.0, 0.53, hz_f * 2.0), plinth_mortar)
+    fq_long, fq_short, fq_gap = 0.28, 0.18, 0.026
+    for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+        _emit_quoins(
+            sx_s * hx_f, sz_s * hz_f, sx_s, sz_s, -0.08, 0.34, n_rows=2,
+            q_shades=((106, 110, 122), (84, 88, 100)), seed_tag=q_i,
+            arm_long=fq_long, arm_short=fq_short, proud=0.038, gap_y=fq_gap,
+        )
+    for z_idx, sz_s in enumerate((-1.0, 1.0)):
+        _emit_ashlar_panel(
+            "z", sz_s * hz_f, sz_s, -hx_f, hx_f, -0.08, 0.34, n_rows=2, n_cols=6,
+            shades=plinth_shades, seed_tag=10 + z_idx, gap_u=fq_gap, gap_y=fq_gap,
+            d_out_std=0.018, d_out_boss=0.028,
+            in_l_ev=fq_long + fq_gap, in_l_od=fq_short + fq_gap,
+            in_r_ev=fq_long + fq_gap, in_r_od=fq_short + fq_gap,
+        )
+    _emit_ashlar_panel(
+        "x", -hx_f, -1.0, -hz_f, hz_f, -0.08, 0.34, n_rows=2, n_cols=5,
+        shades=plinth_shades, seed_tag=12, gap_u=fq_gap, gap_y=fq_gap,
+        d_out_std=0.018, d_out_boss=0.028,
+        in_l_ev=fq_short + fq_gap, in_l_od=fq_long + fq_gap,
+        in_r_ev=fq_short + fq_gap, in_r_od=fq_long + fq_gap,
+    )
+    _emit_ashlar_panel(
+        "x", hx_f, 1.0, -hz_f, -1.64, -0.08, 0.34, n_rows=2, n_cols=2,
+        shades=plinth_shades, seed_tag=13, gap_u=fq_gap, gap_y=fq_gap,
+        d_out_std=0.018, d_out_boss=0.028, in_l_ev=fq_short + fq_gap, in_l_od=fq_long + fq_gap,
+    )
+    _emit_ashlar_panel(
+        "x", hx_f, 1.0, 1.64, hz_f, -0.08, 0.34, n_rows=2, n_cols=2,
+        shades=plinth_shades, seed_tag=14, gap_u=fq_gap, gap_y=fq_gap,
+        d_out_std=0.018, d_out_boss=0.028, in_r_ev=fq_short + fq_gap, in_r_od=fq_long + fq_gap,
+    )
+    add_box((0.0, 0.44, 0.0), (5.44, 0.14, 5.04), stone_trim)
+    add_box((3.28, 0.22, 0.0), (0.68, 0.32, 3.00), stone_trim)
+    add_box((3.84, 0.08, 0.0), (0.44, 0.18, 3.20), limestone)
+
+    # 2. Pale weathered limestone nave (x in [-2.40, +1.80], z in [-2.25, +2.25]) with staggered ashlar & corner quoins
+    add_box((-0.30, 1.925, 0.0), (4.20, 2.83, 4.50), limestone_mortar)
+    nq_long, nq_short, nq_gap = 0.34, 0.20, 0.028
+    for q_idx, (px_q, sx_s) in enumerate(((-2.40, -1.0), (1.80, 1.0))):
+        for z_idx, (pz_q, sz_s) in enumerate(((-2.25, -1.0), (2.25, 1.0))):
+            _emit_quoins(
+                px_q, pz_q, sx_s, sz_s, 0.55, 3.30, n_rows=6,
+                q_shades=nave_quoin_shades, seed_tag=q_idx * 2 + z_idx + 3,
+                arm_long=nq_long, arm_short=nq_short, proud=0.048, gap_y=nq_gap,
+            )
+    _emit_ashlar_panel(
+        "z", 2.25, 1.0, -2.40, 1.80, 0.55, 3.30, n_rows=6, n_cols=5,
+        shades=nave_shades, seed_tag=21, gap_u=nq_gap, gap_y=nq_gap,
+        d_out_std=0.024, d_out_boss=0.036,
+        in_l_ev=nq_long + nq_gap, in_l_od=nq_short + nq_gap,
+        in_r_ev=nq_long + nq_gap, in_r_od=nq_short + nq_gap,
+    )
+    _emit_ashlar_panel(
+        "z", -2.25, -1.0, -2.40, 1.80, 0.55, 3.30, n_rows=6, n_cols=5,
+        shades=nave_shades, seed_tag=22, gap_u=nq_gap, gap_y=nq_gap,
+        d_out_std=0.024, d_out_boss=0.036,
+        in_l_ev=nq_long + nq_gap, in_l_od=nq_short + nq_gap,
+        in_r_ev=nq_long + nq_gap, in_r_od=nq_short + nq_gap,
+    )
+    _emit_ashlar_panel(
+        "x", -2.40, -1.0, -2.25, 2.25, 0.55, 3.30, n_rows=6, n_cols=5,
+        shades=nave_shades, seed_tag=23, gap_u=nq_gap, gap_y=nq_gap,
+        d_out_std=0.024, d_out_boss=0.036,
+        in_l_ev=nq_short + nq_gap, in_l_od=nq_long + nq_gap,
+        in_r_ev=nq_short + nq_gap, in_r_od=nq_long + nq_gap,
+    )
+    # East sanctuary front wall (+X = 1.80) flanking & topping the ajar oak double doors
+    _emit_ashlar_panel(
+        "x", 1.80, 1.0, -2.25, -0.82, 0.55, 3.30, n_rows=6, n_cols=2,
+        shades=nave_shades, seed_tag=24, gap_u=nq_gap, gap_y=nq_gap,
+        d_out_std=0.024, d_out_boss=0.036, in_l_ev=nq_short + nq_gap, in_l_od=nq_long + nq_gap,
+    )
+    _emit_ashlar_panel(
+        "x", 1.80, 1.0, 0.82, 2.25, 0.55, 3.30, n_rows=6, n_cols=2,
+        shades=nave_shades, seed_tag=25, gap_u=nq_gap, gap_y=nq_gap,
+        d_out_std=0.024, d_out_boss=0.036, in_r_ev=nq_short + nq_gap, in_r_od=nq_long + nq_gap,
+    )
+    _emit_ashlar_panel(
+        "x", 1.80, 1.0, -0.76, 0.76, 2.66, 3.30, n_rows=1, n_cols=2,
+        shades=nave_shades, seed_tag=26, gap_u=nq_gap, gap_y=nq_gap,
+        d_out_std=0.024, d_out_boss=0.036,
+    )
     add_box((0.25, 3.46, 0.0), (5.55, 0.24, 4.95), stone_trim)
+
+    # Dark creeping vines & scorch marks stepped cleanly proud of the ashlar relief
+    add_box((-1.65, 0.90, 2.325), (1.28, 0.72, 0.06), dark_vine)
+    add_box((1.05, 0.84, -2.325), (1.12, 0.62, 0.06), dark_vine)
+    add_box((-2.475, 0.96, 1.15), (0.06, 0.82, 1.04), dark_vine)
+    add_box((0.40, 1.62, 2.316), (0.14, 1.38, 0.044), soot_crack, rot_z=14.0)
 
     # 3. East Colonnade Portico (one column cracked/chipped)
     for idx_c, pz in enumerate((-1.95, -0.78, 0.78, 1.95)):
-        add_box((2.58, 0.60, pz), (0.44, 0.22, 0.44), stone_trim)
-        col_h = 2.15 if idx_c == 0 else 2.58
-        add_box((2.58, 0.68 + col_h * 0.5, pz), (0.28, col_h, 0.28), limestone_light)
+        add_box((2.58, 0.62, pz), (0.44, 0.20, 0.44), stone_trim)
+        col_h = 2.08 if idx_c == 0 else 2.40
+        add_box((2.58, 0.72 + col_h * 0.5, pz), (0.28, col_h, 0.28), limestone_light)
         if idx_c != 0:
-            add_box((2.58, 3.30, pz), (0.46, 0.20, 0.46), stone_trim)
+            add_box((2.58, 3.23, pz), (0.46, 0.20, 0.46), stone_trim)
 
     # Heavy ajar sanctuary doors + one flickering lantern & one toppled lantern on the steps
-    add_box((1.84, 1.52, 0.0), (0.18, 2.18, 1.56), stone_trim)
-    add_box((1.88, 1.48, -0.34), (0.14, 2.02, 0.62), oak_door)
-    add_box((1.88, 1.48, 0.34), (0.14, 2.02, 0.62), oak_door, rot_y=18.0)
-    add_box((2.04, 2.18, 1.18), (0.22, 0.30, 0.22), dim_candle, emissive=True)
-    add_box((3.22, 0.36, -1.16), (0.30, 0.20, 0.22), soot_crack, rot_y=28.0, rot_z=78.0)
+    add_box((1.886, 1.56, 0.0), (0.084, 2.02, 1.56), stone_trim)
+    add_box((1.950, 1.52, -0.34), (0.036, 1.92, 0.62), oak_door)
+    add_box((1.995, 1.52, 0.36), (0.060, 1.92, 0.62), oak_door, rot_y=18.0)
+    add_box((2.08, 2.18, 1.18), (0.22, 0.30, 0.22), dim_candle, emissive=True)
+    add_box((3.36, 0.50, -1.16), (0.30, 0.20, 0.22), soot_crack, rot_y=28.0, rot_z=78.0)
 
-    # 4. Cracked exterior stained-glass lancets (half intact, half shattered dark voids)
+    # 4. Cracked exterior stained-glass lancets stepped cleanly proud (+0.044..+0.184u) of the limestone ashlar
     cracked_grid = [
         [sg_sapphire, shattered_void, sg_violet],
         [shattered_void, sg_amber, sg_sapphire],
         [sg_ruby, shattered_void, shattered_void],
         [sg_violet, sg_ruby, sg_sapphire],
     ]
-    for side_z in (-2.28, 2.28):
+    for side_z in (-2.25, 2.25):
         out_s = -1.0 if side_z < 0 else 1.0
         for wx in (-1.35, 0.45):
-            add_box((wx, 2.02, side_z), (0.92, 1.52, 0.12), stone_trim)
-            add_box((wx, 2.02, side_z + out_s * 0.04), (0.72, 1.32, 0.07), lead)
+            add_box((wx, 2.02, side_z + out_s * 0.080), (0.92, 1.52, 0.072), stone_trim)
+            add_box((wx, 2.02, side_z + out_s * 0.138), (0.72, 1.32, 0.028), lead)
             for r_i, row in enumerate(cracked_grid):
                 py = 2.02 + 0.46 - r_i * 0.31
                 for c_i, rgb in enumerate(row):
                     px_l = wx - 0.21 + c_i * 0.21
+                    z_p = side_z + out_s * 0.168
                     if rgb == shattered_void:
-                        add_box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), shattered_void)
+                        add_box((px_l, py, z_p), (0.17, 0.26, 0.020), shattered_void)
                     else:
-                        add_box((px_l, py, side_z + out_s * 0.068), (0.17, 0.26, 0.04), rgb, emissive=True)
+                        add_box((px_l, py, z_p), (0.17, 0.26, 0.020), rgb, emissive=True)
 
-    # 5. Darkened slate gable roof + leaning spire & tilted tarnished cross
+    # Shattered West rear sanctuary window matching the desecrated altar end
+    add_box((-2.480, 2.04, 0.0), (0.072, 1.56, 1.12), stone_trim)
+    add_box((-2.538, 2.04, 0.0), (0.028, 1.36, 0.90), lead)
+    for r_i, row in enumerate(cracked_grid):
+        py = 2.04 + 0.46 - r_i * 0.31
+        for c_i, rgb in enumerate(row):
+            pz_l = -0.26 + c_i * 0.26
+            if rgb == shattered_void:
+                add_box((-2.568, py, pz_l), (0.020, 0.26, 0.21), shattered_void)
+            else:
+                add_box((-2.568, py, pz_l), (0.020, 0.26, 0.21), rgb, emissive=True)
+
+    # 5. Darkened slate gable roof + textured East/West pediment gables + quoined bell-spire & leaning cross
     roof_tiers = [
         (3.74, 5.9, 0.36, 5.3, roof_dark),
         (4.08, 5.8, 0.36, 4.3, roof_slate),
@@ -418,16 +615,34 @@ def emit_forsaken_chapel_exterior(add_box: BoxEmitter) -> None:
     ]
     for ry, rx, rh, rz, rcol in roof_tiers:
         add_box((0.20, ry, 0.0), (rx, rh, rz), rcol)
-    add_box((2.82, 4.02, 0.0), (0.20, 0.72, 3.6), limestone_light)
-    add_box((2.82, 4.54, 0.0), (0.20, 0.56, 2.0), limestone_light)
-    # Bell-spire + leaning tarnished cross
-    add_box((0.20, 5.72, 0.0), (1.15, 1.15, 1.15), limestone_light)
-    add_box((0.20, 5.72, 0.0), (1.20, 0.54, 0.54), lead)
-    add_box((0.20, 5.72, 0.0), (0.54, 0.54, 1.20), lead)
-    add_box((0.20, 6.52, 0.0), (0.86, 0.58, 0.86), roof_slate)
-    add_box((0.20, 7.06, 0.0), (0.48, 0.58, 0.48), roof_dark)
-    add_box((0.26, 7.62, 0.0), (0.12, 0.78, 0.12), tarnished_gold, rot_z=-20.0)
-    add_box((0.30, 7.72, 0.0), (0.12, 0.12, 0.52), tarnished_gold, rot_z=-20.0)
+    for g_idx, (gx_p, dir_gx) in enumerate(((2.76, 1.0), (-2.36, -1.0))):
+        w_pl_g = gx_p + dir_gx * 0.08
+        for t_i, (gy0, gy1, gz_span, g_cols) in enumerate((
+            (3.62, 4.24, 3.56, 4),
+            (4.26, 4.82, 2.00, 3),
+        )):
+            add_box((gx_p, (gy0 + gy1) * 0.5, 0.0), (0.16, gy1 - gy0, gz_span), limestone_mortar)
+            _emit_ashlar_panel(
+                "x", w_pl_g, dir_gx, -gz_span * 0.5 + 0.04, gz_span * 0.5 - 0.04, gy0 + 0.02, gy1 - 0.02,
+                n_rows=1, n_cols=g_cols, shades=gable_shades, seed_tag=40 + g_idx * 3 + t_i,
+                gap_u=0.024, gap_y=0.018, d_out_std=0.016, d_out_boss=0.024,
+            )
+
+    # Quoined weathered-limestone bell-spire + leaning tarnished cross
+    add_box((0.20, 5.74, 0.0), (1.12, 1.12, 1.12), limestone_mortar)
+    for q_idx, (sx_b, sz_b) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+        _emit_quoins(
+            0.20 + sx_b * 0.56, sz_b * 0.56, sx_b, sz_b, 5.22, 6.26, n_rows=3,
+            q_shades=nave_quoin_shades, seed_tag=50 + q_idx,
+            arm_long=0.22, arm_short=0.15, proud=0.036, gap_y=0.024,
+        )
+    add_box((0.20, 5.74, 0.0), (1.22, 0.48, 0.48), lead)
+    add_box((0.20, 5.74, 0.0), (0.48, 0.48, 1.22), lead)
+    add_box((0.20, 6.36, 0.0), (1.24, 0.12, 1.24), stone_trim)
+    add_box((0.20, 6.68, 0.0), (0.88, 0.52, 0.88), roof_slate)
+    add_box((0.20, 7.18, 0.0), (0.48, 0.54, 0.48), roof_dark)
+    add_box((0.26, 7.72, 0.0), (0.12, 0.78, 0.12), tarnished_gold, rot_z=-20.0)
+    add_box((0.30, 7.82, 0.0), (0.12, 0.12, 0.52), tarnished_gold, rot_z=-20.0)
 
 
 TOMB_EXTERIOR_BUILDERS: dict[str, Callable[..., None]] = {
