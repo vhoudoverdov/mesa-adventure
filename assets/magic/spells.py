@@ -2587,7 +2587,7 @@ class WizardSummonUndeadCleric(SummonSpell):
 
 
 class ArchmageStop(MagicAttack):
-    """Archmage-rank time-magic hex that completely freezes one enemy target in place for 10 seconds."""
+    """Archmage-rank time-magic hex that completely stops one enemy target in place for 5 seconds."""
 
     is_time_stop: bool = True
 
@@ -2649,7 +2649,7 @@ class ArchmageStop(MagicAttack):
 
     @property
     def buff_duration(self) -> float:
-        return 10.0
+        return 5.0
 
     @property
     def speed_multiplier(self) -> float:
@@ -2686,7 +2686,7 @@ class ArchmageStop(MagicAttack):
     @property
     def description(self) -> str:
         return (
-            "Completely freezes one hostile target in place in whatever state they were in for 10 seconds, "
+            "Completely stops one hostile target in place in whatever state they were in for 5 seconds, "
             "suspending a frozen black-and-white analog clock over their head while they remain vulnerable to damage (5 casts)."
         )
 

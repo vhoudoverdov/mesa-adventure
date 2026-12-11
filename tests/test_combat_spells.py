@@ -624,7 +624,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertEqual(stop_sp.target_type, "enemy")
         self.assertFalse(stop_sp.is_beneficial)
         self.assertFalse(stop_sp.is_restorative)
-        self.assertAlmostEqual(stop_sp.buff_duration, 10.0)
+        self.assertAlmostEqual(stop_sp.buff_duration, 5.0)
         self.assertAlmostEqual(stop_sp.speed_multiplier, 0.0)
         self.assertEqual(stop_sp.max_uses, 5)
         self.assertIsNone(stop_sp.recharge_seconds)
@@ -696,7 +696,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         # Closer mercenary is stopped first; then after cooldown, player is stopped!
         ev1 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
         self.assertTrue(rogue.is_stopped)
-        self.assertAlmostEqual(rogue.stop_timer, 10.0, delta=0.15)
+        self.assertAlmostEqual(rogue.stop_timer, 5.0, delta=0.15)
         self.assertFalse(pe.is_stopped)
         self.assertTrue(any(e.kind == "debuff" and rogue.name in e.target_name for e in ev1))
 
@@ -742,24 +742,24 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertEqual(pe.counter_time_stop("player"), [])
         self.assertEqual(pe.counter_time_stop("self"), [])
         self.assertTrue(pe.is_stopped)
-        # External ally counter works; re-apply to verify natural 10s expiry too
+        # External ally counter works; re-apply to verify natural 5s expiry too
         self.assertEqual(len(pe.counter_time_stop("ally_cleric")), 1)
         self.assertFalse(pe.is_stopped)
         pe.apply_spell(stop_sp, caster_name="Machine Elf")
         self.assertTrue(pe.is_stopped)
-        for _ in range(42):
+        for _ in range(22):
             pe.tick(0.25)
         self.assertFalse(pe.is_stopped)
 
-        # Rogue stop also expires cleanly after 10 seconds (and external counter also works)
-        for _ in range(205):
+        # Rogue stop also expires cleanly after 5 seconds (and external counter also works)
+        for _ in range(105):
             rogue.tick_restorative_effects(0.05)
         self.assertFalse(rogue.is_stopped)
-        rogue.apply_stop(10.0)
+        rogue.apply_stop(5.0)
         self.assertTrue(rogue.clear_stop(caster_id="ally_cleric"))
         self.assertFalse(rogue.is_stopped)
 
-        # Player wielding an Archmage's Stop staff freezes a hostile enemy for 10s while ignoring allies
+        # Player wielding an Archmage's Stop staff stops a hostile enemy for 5s while ignoring allies
         stop_staff_item = InventoryItem(
             item_id="test_stop_staff",
             name="Chronometer Staff",
@@ -778,7 +778,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         ally_near = BarbarianMercenary("merc_barb_ally", 0.2, 2.5, 0.0)
         cast_evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [ally_near, target_enemy], player_effects=pe)
         self.assertTrue(target_enemy.is_stopped)
-        self.assertAlmostEqual(target_enemy.stop_timer, 10.0, places=2)
+        self.assertAlmostEqual(target_enemy.stop_timer, 5.0, places=2)
         self.assertFalse(ally_near.is_stopped)
         self.assertEqual(stop_staff_item.charges, 4)
         self.assertTrue(any(e.kind == "debuff" and e.target_name == target_enemy.name for e in cast_evs))

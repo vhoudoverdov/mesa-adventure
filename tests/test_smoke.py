@@ -168,7 +168,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game._transition_tomb_room(elf_room_id, entry_dir="S")
             game.combat.room_entry_grace_timer = 0.0
             elf_mob = next(m for m in game.tomb_scene.active_spec.monsters if m.species_id == "machine_elf")
-            elf_mob.apply_stop(10.0)
+            elf_mob.apply_stop(5.0)
             game.player_effects.apply_spell(SPELL_CATALOG["archmage_stop"], caster_name="Machine Elf")
             self.assertTrue(game.player_effects.is_stopped)
             self.assertIsNotNone(game.fast_travel_blocked_reason())
