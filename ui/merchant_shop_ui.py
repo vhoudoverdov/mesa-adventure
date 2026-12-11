@@ -51,13 +51,13 @@ def get_weapon_merchant_stock() -> list[InventoryItem]:
 
 
 def get_armor_merchant_stock() -> list[InventoryItem]:
-    """Return the Armor Merchant's stock: all defined Armor pieces in `ITEM_CATALOG`."""
+    """Return the Armor Merchant's stock: all defined Armor pieces plus the 5 vendor-stocked Shields."""
     from assets.items import ITEM_CATALOG
 
     return [
         item.to_inventory_item()
         for item in ITEM_CATALOG.values()
-        if item.category == "armor"
+        if item.category == "armor" or (item.category == "shield" and bool(getattr(item, "vendor_sold", False)))
     ]
 
 

@@ -425,6 +425,38 @@ class LegArmorItem(ArmorItem, ABC):
     armor_slot: str = "legs"
 
 
+class ShieldItem(Item, ABC):
+    """Item > Shield — one-handed defensive off-hand shield incompatible with two-handed weapons."""
+
+    category: str = "shield"
+    subtype: str = "shield"
+    visual_shape: str = "heater"
+    emblem: str = "boss"
+    primary_rgb: tuple[int, int, int] = (128, 84, 48)
+    accent_rgb: tuple[int, int, int] = (166, 176, 192)
+    emblem_rgb: tuple[int, int, int] = (224, 184, 72)
+
+    @property
+    def handedness(self) -> str:
+        return "one_handed"
+
+    @property
+    def is_two_handed(self) -> bool:
+        return False
+
+    @property
+    def defense(self) -> int:
+        return 1
+
+    @property
+    def block_reduction(self) -> int:
+        return 1
+
+    @property
+    def vendor_sold(self) -> bool:
+        return False
+
+
 class TrinketItem(Item, ABC):
     """Item > Trinket — wearable amulets, necklaces, and pocket charms."""
 

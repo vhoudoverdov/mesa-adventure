@@ -48,6 +48,8 @@ class CharacterStats:
     bonus_charge_refresh_pct: float = 0.0
     bonus_regen_pct: float = 0.0
     bonus_ward_flat: int = 0
+    shield_block_reduction: int = 0
+    shield_armor_bonus: int = 0
 
     @property
     def max_hp(self) -> int:
@@ -165,6 +167,10 @@ def _apply_innate_item_stats(
             extras["bonus_ward_flat"] += val
         elif k in ("fire ward", "water ward", "shadow ward"):
             extras["elemental_ward_sum"] += val
+        elif k == "block":
+            extras["shield_block_reduction"] += abs(val)
+        elif k == "armor" and str(getattr(item, "category", "") or "").lower() in ("shield", "offhand"):
+            extras["shield_armor_bonus"] += abs(val)
 
 
 def _effect_stat_deltas(effect) -> dict[str, int]:
@@ -213,6 +219,8 @@ def compute_character_stats(inventory=None, player_effects=None) -> CharacterSta
         "bonus_regen_pct": 0.0,
         "bonus_ward_flat": 0.0,
         "elemental_ward_sum": 0.0,
+        "shield_block_reduction": 0.0,
+        "shield_armor_bonus": 0.0,
     }
 
     if inventory is not None:
@@ -255,4 +263,6 @@ def compute_character_stats(inventory=None, player_effects=None) -> CharacterSta
         bonus_charge_refresh_pct=float(extras["bonus_charge_refresh_pct"]),
         bonus_regen_pct=float(extras["bonus_regen_pct"]),
         bonus_ward_flat=total_ward_flat,
+        shield_block_reduction=int(extras["shield_block_reduction"]),
+        shield_armor_bonus=int(extras["shield_armor_bonus"]),
     )

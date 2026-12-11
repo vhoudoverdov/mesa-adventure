@@ -1,8 +1,10 @@
 """Forestman monster definition (classic Sherwood-inspired green-hooded Dark Forest outlaw/scout)."""
 from __future__ import annotations
 
-from assets.monsters.base import Humanoid
-from assets.weapons import ShortSword, Weapon
+import math
+
+from assets.monsters.base import Humanoid, _wrap_deg
+from assets.weapons import Shield, ShortSword, Weapon
 
 
 class Forestman(Humanoid):
@@ -22,6 +24,7 @@ class Forestman(Humanoid):
         facing_deg: float = 0.0,
         seed: int = 0,
         weapon: Weapon | None = None,
+        shield: Shield | None = None,
     ) -> None:
         super().__init__(
             monster_id=monster_id,
@@ -33,6 +36,11 @@ class Forestman(Humanoid):
             seed=seed,
         )
         self.weapon: Weapon = weapon or ShortSword()
+        self.shield: Shield = shield or Shield(
+            id="forestmans_shield",
+            name="Forestman's Shield",
+            block_reduction=1,
+        )
 
     @property
     def species_id(self) -> str:
@@ -77,3 +85,21 @@ class Forestman(Humanoid):
     @property
     def collision_radius(self) -> float:
         return 0.44
+
+    def take_damage(
+        self,
+        amount: int,
+        from_x: float,
+        from_z: float,
+        knockback: float = 3.0,
+    ) -> tuple[int, bool]:
+        """Use the Forestman's Shield to soften frontal blows (minimum 1 damage)."""
+        effective_dmg = max(1, int(amount))
+        if self.shield.block_reduction > 0:
+            dx = from_x - self.x
+            dz = from_z - self.z
+            if math.hypot(dx, dz) > 1e-4:
+                attacker_deg = math.degrees(math.atan2(dx, dz))
+                if abs(_wrap_deg(attacker_deg - self.facing_deg)) <= 75.0:
+                    effective_dmg = max(1, effective_dmg - self.shield.block_reduction)
+        return super().take_damage(effective_dmg, from_x, from_z, knockback=knockback * 0.80)

@@ -457,6 +457,8 @@ class Inventory:
             target_key = "armor:chest"
         elif cat == "trinket" and sub in ("necklace", "charm"):
             target_key = f"trinket:{sub}"
+        elif cat in ("shield", "offhand") or sub == "shield":
+            target_key = "offhand"
         else:
             target_key = cat
         for bag in self.bags:
@@ -486,6 +488,8 @@ class Inventory:
                     if eq_key == key:
                         return eq
                     if key == "offhand" and eq_key == "weapon" and is_two_handed_item(eq):
+                        return eq
+                    if key == "weapon" and is_two_handed_item(item) and eq_key == "offhand":
                         return eq
         return None
 

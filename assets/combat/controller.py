@@ -709,7 +709,10 @@ class CombatController:
         if not pool:
             return []
 
-        item_id = r.choice(pool)
+        if sp_id == "forestman" and r.random() < 0.35:
+            item_id = "forestmans_shield"
+        else:
+            item_id = r.choice(pool)
         cat_drop = ITEM_CATALOG.get(item_id)
         drop_qty = r.randint(12, 25) if (cat_drop is not None and cat_drop.category == "ammo") else 1
         inv_item = make_inventory_item(item_id, quantity=drop_qty, rng=r)
@@ -1593,6 +1596,8 @@ class CombatController:
             return
         dt_l = (damage_type or "physical").lower().strip()
         if dt_l in ("", "physical", "slashing", "piercing", "bludgeoning"):
+            if self.player_stats.shield_block_reduction > 0:
+                dmg_in = max(1, dmg_in - self.player_stats.shield_block_reduction)
             if self.player_stats.glancing_dodge_chance > 0.0 and random.random() < self.player_stats.glancing_dodge_chance:
                 dmg_in = max(1, dmg_in - 1)
         elif self.player_stats.magic_resist_flat > 0:
