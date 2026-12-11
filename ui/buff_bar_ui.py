@@ -479,7 +479,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             name="Archmage's Stop",
             effect_type="debuff",
             remaining_s=t,
-            duration_s=max(t, 10.0),
+            duration_s=max(t, 5.0),
             dispellable=False,
             is_debuff=True,
             speed_multiplier=0.0,
