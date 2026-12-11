@@ -342,9 +342,12 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         _, cw_in_water = self.world.sample_ground(cw_spot.x, cw_spot.z)
         self.assertFalse(cw_in_water)
         cw_lms = [lm for lm in self.world.landmarks if lm.biome == "crownwatch"]
-        self.assertEqual({lm.id for lm in cw_lms}, {"crownwatch_library", "crownwatch_temple", "crownwatch_faire"})
-        # All landmarks must strictly be enterable tombs/dungeons or buildings (11 total)
-        self.assertEqual(len(self.world.landmarks), 17)
+        self.assertEqual(
+            {lm.id for lm in cw_lms},
+            {"crownwatch_library", "crownwatch_temple", "crownwatch_faire", "crownwatch_castle"},
+        )
+        # All landmarks must strictly be enterable tombs/dungeons or buildings (18 total)
+        self.assertEqual(len(self.world.landmarks), 18)
         self.assertTrue(all(lm.kind in ("tomb", "building") for lm in self.world.landmarks))
 
     def test_campfire_accelerated_health_regeneration(self):
@@ -699,6 +702,130 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         for slab in cw_slabs:
             y_in, y_out = _slab_edge_heights(slab["p"][1], slab["p"][2], slab["s"][2], slab["r"][0], ridge_z=-0.10)
             self.assertGreater(y_in, y_out + 0.3)
+
+    def test_crownwatch_castle_exterior_clearing_and_blank_interior_zoning(self) -> None:
+        import unittest.mock as mock
+
+        from core.interactions import resolve_contextual_interaction
+        from world.castle_data import (
+            CASTLE_CEIL_Y,
+            CASTLE_ENTRY_SPAWN,
+            CASTLE_EXIT_POS,
+            CASTLE_HALF_X,
+            CASTLE_HALF_Z,
+            CastleWorldData,
+        )
+        import world.overworld_scene as ows
+        from world.overworld_data import (
+            CASTLE_EXTERIOR_CENTER,
+            CASTLE_EXTERIOR_PORTAL,
+            dominant_biome,
+            sample_terrain_height,
+        )
+
+        # 1. Clearing location, level dry highland elevation, colliders & walkable stone causeway
+        self.assertEqual(CASTLE_EXTERIOR_CENTER, (158.0, 200.0))
+        self.assertEqual(dominant_biome(*CASTLE_EXTERIOR_CENTER), "crownwatch")
+        cy, in_water = self.world.sample_ground(*CASTLE_EXTERIOR_CENTER)
+        self.assertFalse(in_water)
+        self.assertAlmostEqual(float(sample_terrain_height(*CASTLE_EXTERIOR_CENTER)), 0.74, places=2)
+        self.assertGreater(cy, 0.5)
+
+        px, pz, _ = CASTLE_EXTERIOR_PORTAL
+        self.assertTrue(self.world.is_near_castle_entrance(px, pz))
+        ex, ez, ef = self.world.castle_exit_pos()
+        self.assertEqual(ef, -90.0)
+        self.assertTrue(self.world.is_near_castle_entrance(ex, ez))
+        # Bridge approach and return spawn remain unobstructed by castle masonry colliders
+        self.assertEqual(self.world.resolve_collisions(ex, ez), (ex, ez))
+        self.assertEqual(self.world.resolve_collisions(152.6, 200.0), (152.6, 200.0))
+        # Walking past the portcullis into the castle center is blocked solidly
+        pushed_x, _ = self.world.resolve_collisions(156.0, 200.0)
+        self.assertNotEqual(pushed_x, 156.0)
+
+        # 2. Contextual [F] prompts on overworld gatehouse & inside blank castle room
+        ix_enter = resolve_contextual_interaction(
+            zone="overworld",
+            px=px,
+            py=cy,
+            pz=pz,
+            facing_deg=90.0,
+            world_data=self.world,
+        )
+        self.assertIsNotNone(ix_enter)
+        self.assertEqual(ix_enter.kind, "enter_zone")
+        self.assertEqual(ix_enter.target, "castle")
+        self.assertIn("Crownwatch Castle", ix_enter.label)
+
+        castle = CastleWorldData()
+        self.assertGreater(CASTLE_HALF_X, 12.0)
+        self.assertGreater(CASTLE_HALF_Z, 12.0)
+        self.assertGreater(CASTLE_CEIL_Y, 8.0)
+        self.assertFalse(castle.is_near_exit(CASTLE_ENTRY_SPAWN[0], CASTLE_ENTRY_SPAWN[1]))
+        self.assertTrue(castle.is_near_exit(*CASTLE_EXIT_POS))
+        ix_exit = resolve_contextual_interaction(
+            zone="castle",
+            px=CASTLE_EXIT_POS[0],
+            py=0.0,
+            pz=CASTLE_EXIT_POS[1],
+            facing_deg=180.0,
+            world_data=self.world,
+            castle_data=castle,
+        )
+        self.assertIsNotNone(ix_exit)
+        self.assertEqual(ix_exit.kind, "castle_exit")
+        self.assertIsNone(
+            resolve_contextual_interaction(
+                zone="castle",
+                px=0.0,
+                py=0.0,
+                pz=0.0,
+                facing_deg=0.0,
+                world_data=self.world,
+                castle_data=castle,
+            )
+        )
+
+        # 3. Zero coplanar Z-fighting across Crownwatch Castle exterior (~2x townhouse footprint)
+        boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+        class _Recorder:
+            def _static_parent(self, *a, **k):
+                return None
+
+            def _box(self, pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k):
+                boxes.append((pos, scale, rgb, (rot_x, rot_y, rot_z)))
+
+        with mock.patch.object(ows, "Entity", side_effect=lambda **k: object()):
+            ows.WorldScene._add_crownwatch_castle_exterior(_Recorder(), *CASTLE_EXTERIOR_CENTER)
+
+        self.assertGreater(len(boxes), 180)
+        # Crownwatch royal blue & crimson red banners/pennants/spires are present
+        rgbs = {b[2] for b in boxes}
+        self.assertIn((34, 96, 198), rgbs)
+        self.assertIn((206, 44, 44), rgbs)
+        self.assertIn((44, 78, 142), rgbs)
+
+        for i in range(len(boxes)):
+            p1, s1, c1, r1 = boxes[i]
+            if any(r1):
+                continue
+            a0 = [p1[k] - s1[k] * 0.5 for k in range(3)]
+            a1 = [p1[k] + s1[k] * 0.5 for k in range(3)]
+            for j in range(i + 1, len(boxes)):
+                p2, s2, c2, r2 = boxes[j]
+                if c1 == c2 or any(r2):
+                    continue
+                b0 = [p2[k] - s2[k] * 0.5 for k in range(3)]
+                b1 = [p2[k] + s2[k] * 0.5 for k in range(3)]
+                for ax in range(3):
+                    o1, o2 = (ax + 1) % 3, (ax + 2) % 3
+                    if (
+                        min(a1[o1], b1[o1]) - max(a0[o1], b0[o1]) > 0.004
+                        and min(a1[o2], b1[o2]) - max(a0[o2], b0[o2]) > 0.004
+                    ):
+                        self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006)
+                        self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006)
 
 
 if __name__ == "__main__":

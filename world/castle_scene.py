@@ -1,0 +1,79 @@
+"""3D Ursina placeholder interior scene for Crownwatch Castle (batched blank stone room & exit door)."""
+from __future__ import annotations
+
+from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color
+from ursina.shaders import lit_with_shadows_shader, unlit_shader
+
+from world.castle_data import CASTLE_CEIL_Y, CASTLE_HALF_X, CASTLE_HALF_Z, CastleWorldData
+
+
+class CastleScene:
+    """Minimal batched blank dressed-stone castle chamber with a South exit gate back to Crownwatch Village."""
+
+    def __init__(self, data: CastleWorldData) -> None:
+        self.data = data
+        self.root = Entity(enabled=False)
+        self._lit_root = Entity(parent=self.root)
+        self._unlit_root = Entity(parent=self.root)
+
+        self._amb = AmbientLight(parent=self.root, color=Vec4(0.60, 0.62, 0.66, 1.0))
+        self._dir = DirectionalLight(parent=self.root, shadows=False, color=Vec4(0.88, 0.86, 0.82, 1.0))
+        self._dir.look_at((0.30, -1.0, 0.25))
+
+        self._build_blank_room()
+        self._lit_root.combine(auto_destroy=True)
+        self._unlit_root.combine(auto_destroy=True)
+
+    def _box(
+        self,
+        pos: tuple[float, float, float],
+        scale: tuple[float, float, float],
+        rgb: tuple[int, int, int],
+        *,
+        rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        emissive: bool = False,
+    ) -> Entity:
+        return Entity(
+            parent=self._unlit_root if emissive else self._lit_root,
+            model="cube",
+            position=pos,
+            scale=scale,
+            rotation=rot,
+            color=color.rgb32(*rgb),
+            shader=unlit_shader if emissive else lit_with_shadows_shader,
+            unlit=emissive,
+        )
+
+    def _build_blank_room(self) -> None:
+        hx, hz, cy = CASTLE_HALF_X, CASTLE_HALF_Z, CASTLE_CEIL_Y
+        floor_stone = (144, 150, 158)
+        wall_stone = (166, 172, 180)
+        trim_stone = (128, 134, 144)
+        ceil_stone = (118, 124, 132)
+        oak_door = (86, 54, 34)
+        iron = (42, 46, 54)
+        gold = (224, 186, 76)
+        torch_glow = (255, 214, 112)
+
+        # Blank stone floor, four perimeter walls, and ceiling slab (zero coplanar overlapping faces)
+        wall_t = 0.50
+        self._box((0.0, -0.20, 0.0), (hx * 2.0 + 1.0, 0.40, hz * 2.0 + 1.0), floor_stone)
+        self._box((0.0, cy * 0.5, hz + wall_t * 0.5), (hx * 2.0 + 1.0, cy, wall_t), wall_stone)
+        self._box((0.0, cy * 0.5, -hz - wall_t * 0.5), (hx * 2.0 + 1.0, cy, wall_t), wall_stone)
+        self._box((-hx - wall_t * 0.5, cy * 0.5, 0.0), (wall_t, cy, hz * 2.0), wall_stone)
+        self._box((hx + wall_t * 0.5, cy * 0.5, 0.0), (wall_t, cy, hz * 2.0), wall_stone)
+        self._box((0.0, cy + 0.20, 0.0), (hx * 2.0 + 1.0, 0.40, hz * 2.0 + 1.0), ceil_stone)
+
+        # Framed South exit double-doors (stepped cleanly proud of the South wall at z = -hz)
+        self._box((0.0, 1.80, -hz + 0.10), (2.90, 3.60, 0.20), trim_stone)
+        self._box((0.0, 1.66, -hz + 0.25), (2.20, 3.20, 0.10), oak_door)
+        for hy in (0.96, 2.32):
+            self._box((0.0, hy, -hz + 0.33), (2.06, 0.10, 0.05), iron)
+        for hx_r in (-0.22, 0.22):
+            self._box((hx_r, 1.54, -hz + 0.34), (0.12, 0.12, 0.06), gold)
+        for lx in (-1.92, 1.92):
+            self._box((lx, 2.36, -hz + 0.14), (0.10, 0.10, 0.28), iron)
+            self._box((lx, 2.54, -hz + 0.26), (0.24, 0.30, 0.24), torch_glow, emissive=True)
+
+    def set_active(self, active: bool) -> None:
+        self.root.enabled = active

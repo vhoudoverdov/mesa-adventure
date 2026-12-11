@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-10T23:20:36Z",
+  "generated_at": "2026-12-11T00:12:16Z",
   "summary": {
     "total_monsters": 65,
     "total_biomes": 13,
@@ -65519,6 +65519,11 @@
         {
           "id": "crownwatch_temple",
           "name": "Crownwatch Temple",
+          "kind": "building"
+        },
+        {
+          "id": "crownwatch_castle",
+          "name": "Crownwatch Castle",
           "kind": "building"
         },
         {

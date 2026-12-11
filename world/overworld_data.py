@@ -60,6 +60,9 @@ CROWNWATCH_CENTER = (128.0, 194.0)
 FAIRE_CENTER = (62.0, 195.0)
 LIBRARY_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0], CROWNWATCH_CENTER[1] + 15.5)
 TEMPLE_EXTERIOR_CENTER = (CROWNWATCH_CENTER[0] - 9.2, CROWNWATCH_CENTER[1] + 0.5)
+CASTLE_EXTERIOR_CENTER = (158.0, 200.0)
+CASTLE_EXTERIOR_PORTAL = (CASTLE_EXTERIOR_CENTER[0] - 5.8, CASTLE_EXTERIOR_CENTER[1], 3.4)
+CASTLE_RETURN_SPAWN = (CASTLE_EXTERIOR_CENTER[0] - 7.4, CASTLE_EXTERIOR_CENTER[1], -90.0)
 
 BIOME_IDS: tuple[str, ...] = (
     "mesa",
@@ -269,6 +272,7 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
     "tavern": "THE PINECREST INN",
     "bell_shrine": "SUNKEN BELL-SHRINE",
     "desecrated_fane": "DESECRATED FANE",
+    "castle": "CROWNWATCH CASTLE",
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
@@ -579,7 +583,12 @@ def sample_terrain_height(x: np.ndarray | float, z: np.ndarray | float):
     fx, fz = FAIRE_CENTER
     fr = np.hypot((x - fx) / 22.0, (z - fz) / 16.0)
     f_blend = np.exp(-np.clip(fr, 0.0, 4.0) ** 3.2)
-    return raw * (1.0 - f_blend) + 0.62 * f_blend
+    leveled = raw * (1.0 - f_blend) + 0.62 * f_blend
+    # Gently level the wooded clearing behind Crownwatch Village for Crownwatch Castle
+    cas_x, cas_z = CASTLE_EXTERIOR_CENTER
+    cas_r = np.hypot((x - cas_x) / 11.5, (z - cas_z) / 10.5)
+    cas_blend = np.exp(-np.clip(cas_r, 0.0, 4.0) ** 3.2)
+    return leveled * (1.0 - cas_blend) + 0.74 * cas_blend
 
 
 def sample_water_level(x: np.ndarray | float, z: np.ndarray | float):
@@ -971,6 +980,20 @@ class WorldData:
         self.landmarks.append(Landmark("crownwatch_library", "Crownwatch Library", "crownwatch", cw_x, cw_z + 13.0, 5.5, kind="building"))
         self.landmarks.append(Landmark("crownwatch_temple", "Crownwatch Temple", "crownwatch", cw_x - 6.8, cw_z + 0.5, 5.0, kind="building"))
 
+        # Crownwatch Castle in the eastern wooded clearing behind town (~2x townhouse footprint, West-facing gatehouse)
+        cas_x, cas_z = CASTLE_EXTERIOR_CENTER
+        for cx_off, cz_off, crad in (
+            (-0.2, 0.0, 4.4),    # Central bailey & rear keep (stops player cleanly at gatehouse portcullis)
+            (-2.3, 3.1, 2.55),   # NW gatehouse tower & north curtain wall
+            (-2.3, -3.1, 2.55),  # SW gatehouse tower & half-timbered wing
+            (2.2, 3.1, 2.45),    # NE spired watchtower & rear flank
+            (2.2, -3.1, 2.45),   # SE spired watchtower & rear flank
+        ):
+            self.colliders.append(CircleCollider(cas_x + cx_off, cas_z + cz_off, crad))
+        self.landmarks.append(
+            Landmark("crownwatch_castle", "Crownwatch Castle", "crownwatch", cas_x - 2.4, cas_z, 7.5, kind="building")
+        )
+
         # 3l. GRAND MERCHANT FAIRE (Between Crownwatch Village & Dark Forest: traveling pavilions, tents & wares!)
         fx, fz = FAIRE_CENTER
         for ox, oz, rad in (
@@ -1348,6 +1371,14 @@ class WorldData:
     def temple_exit_pos(self) -> tuple[float, float, float]:
         tx, tz = TEMPLE_EXTERIOR_CENTER
         return tx + 5.2, tz, 90.0
+
+    def is_near_castle_entrance(self, px: float, pz: float) -> bool:
+        ex, ez, er = CASTLE_EXTERIOR_PORTAL
+        dx, dz = px - ex, pz - ez
+        return (dx * dx + dz * dz) <= (er * er)
+
+    def castle_exit_pos(self) -> tuple[float, float, float]:
+        return CASTLE_RETURN_SPAWN
 
     def is_near_fortress_entrance(self, px: float, pz: float, radius: float = 4.0) -> bool:
         fx, fz = FORTRESS_EXTERIOR_CENTER

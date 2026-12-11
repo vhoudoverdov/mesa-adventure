@@ -38,6 +38,7 @@ from world.overworld_data import (
     BADLANDS_CENTER,
     BELL_SHRINE_EXTERIOR_CENTER,
     CALDERA_CENTER,
+    CASTLE_EXTERIOR_CENTER,
     CHAPEL_EXTERIOR_CENTER,
     CROWNWATCH_CENTER,
     DARK_FOREST_CENTER,
@@ -3481,6 +3482,339 @@ class WorldScene:
         self._box((0.20, 7.66, 0.0), (0.12, 0.78, 0.12), gold, parent=piv)
         self._box((0.20, 7.76, 0.0), (0.12, 0.12, 0.52), gold, parent=piv)
 
+    def _add_crownwatch_castle_exterior(self, cx: float, cz: float) -> None:
+        """Build Crownwatch Castle in the eastern wooded clearing (~2x townhouse footprint, facing West -X).
+
+        Combines dressed grey ashlar curtain walls, a twin-towered portcullis gatehouse behind a 2-arch
+        stone causeway & moat apron, a half-timbered Tudor rampart hall, three pointed royal spires, and
+        Crownwatch royal-blue & crimson-red hanging banners, heraldic shields, and swallowtail pennants.
+        """
+        cy = float(sample_terrain_height(cx, cz))
+        # rotation_y = -90.0 orients local +Z due West (-X) toward Crownwatch Village
+        piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz), rotation_y=-90.0)
+        piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz), rotation_y=-90.0)
+
+        stone_main = (166, 172, 180)
+        stone_light = (194, 200, 208)
+        stone_mid = (134, 140, 150)
+        stone_rock = (86, 92, 100)
+        stone_dark = (58, 62, 70)
+        moat_water = (56, 148, 218)
+        flag_blue = (34, 96, 198)
+        flag_red = (206, 44, 44)
+        crimson_deep = (172, 34, 44)
+        spire_blue = (44, 78, 142)
+        spire_blue_dark = (34, 60, 114)
+        gold = (228, 188, 72)
+        plaster = (224, 210, 182)
+        timber = (66, 46, 30)
+        roof_shingle = (138, 96, 68)
+        oak_door = (88, 54, 32)
+        iron = (38, 42, 48)
+        torch_glow = (255, 212, 98)
+
+        def _add_arrow_slit(ax: float, ay: float, az: float, axis: str, out_s: float, h: float = 0.86) -> None:
+            if axis == "z":
+                self._box((ax, ay, az + out_s * 0.03), (0.38, h + 0.22, 0.06), stone_light, parent=piv)
+                self._box((ax, ay, az + out_s * 0.065), (0.12, h, 0.05), stone_dark, parent=piv)
+            else:
+                self._box((ax + out_s * 0.03, ay, az), (0.06, h + 0.22, 0.38), stone_light, parent=piv)
+                self._box((ax + out_s * 0.065, ay, az), (0.05, h, 0.12), stone_dark, parent=piv)
+
+        def _add_hanging_banner(
+            bx: float,
+            by_top: float,
+            bz: float,
+            axis: str,
+            out_s: float,
+            cloth_rgb: tuple[int, int, int],
+            emblem_rgb: tuple[int, int, int],
+            bw: float = 0.72,
+            bh: float = 1.68,
+        ) -> None:
+            """Vertical swallowtail heraldic wall banner suspended from an iron & gilded crossbar."""
+            tail_h = 0.38
+            tail_w = bw * 0.42
+            tail_off = (bw - tail_w) * 0.5
+            if axis == "z":
+                zp_rod = bz + out_s * 0.09
+                zp_cloth = bz + out_s * 0.09
+                zp_trim = bz + out_s * 0.125
+                zp_emb = bz + out_s * 0.152
+                self._box((bx, by_top + 0.06, zp_rod), (bw + 0.24, 0.07, 0.07), iron, parent=piv)
+                for s_end in (-1.0, 1.0):
+                    self._box((bx + s_end * (bw * 0.5 + 0.15), by_top + 0.06, zp_rod), (0.11, 0.11, 0.11), gold, parent=piv)
+                self._box((bx, by_top - bh * 0.5, zp_cloth), (bw, bh, 0.045), cloth_rgb, parent=piv)
+                for s_end in (-1.0, 1.0):
+                    self._box((bx + s_end * tail_off, by_top - bh - tail_h * 0.5, zp_cloth), (tail_w, tail_h, 0.045), cloth_rgb, parent=piv)
+                self._box((bx, by_top - bh * 0.48, zp_trim), (0.14, bh * 0.64, 0.03), gold, parent=piv)
+                self._box((bx, by_top - bh * 0.42, zp_emb), (0.30, 0.30, 0.03), emblem_rgb, parent=piv)
+            else:
+                xp_rod = bx + out_s * 0.09
+                xp_cloth = bx + out_s * 0.09
+                xp_trim = bx + out_s * 0.125
+                xp_emb = bx + out_s * 0.152
+                self._box((xp_rod, by_top + 0.06, bz), (0.07, 0.07, bw + 0.24), iron, parent=piv)
+                for s_end in (-1.0, 1.0):
+                    self._box((xp_rod, by_top + 0.06, bz + s_end * (bw * 0.5 + 0.15)), (0.11, 0.11, 0.11), gold, parent=piv)
+                self._box((xp_cloth, by_top - bh * 0.5, bz), (0.045, bh, bw), cloth_rgb, parent=piv)
+                for s_end in (-1.0, 1.0):
+                    self._box((xp_cloth, by_top - bh - tail_h * 0.5, bz + s_end * tail_off), (0.045, tail_h, tail_w), cloth_rgb, parent=piv)
+                self._box((xp_trim, by_top - bh * 0.48, bz), (0.03, bh * 0.64, 0.14), gold, parent=piv)
+                self._box((xp_emb, by_top - bh * 0.42, bz), (0.03, 0.30, 0.30), emblem_rgb, parent=piv)
+
+        def _add_swallowtail_pennant(
+            px: float,
+            py_base: float,
+            pz: float,
+            pole_h: float,
+            main_rgb: tuple[int, int, int],
+            accent_rgb: tuple[int, int, int],
+            length: float = 1.18,
+            height: float = 0.40,
+        ) -> None:
+            """Mast with gilded finial & fluttering forked swallowtail pennant extending cleanly along +X."""
+            self._box((px, py_base + pole_h * 0.5, pz), (0.10, pole_h, 0.10), timber, parent=piv)
+            self._box((px, py_base + pole_h + 0.08, pz), (0.16, 0.16, 0.16), gold, parent=piv)
+            fy = py_base + pole_h - height * 0.5 - 0.08
+            body_l = length * 0.64
+            tail_l = length * 0.36
+            x_body = px + 0.065 + body_l * 0.5
+            self._box((x_body, fy, pz), (body_l, height, 0.055), main_rgb, parent=piv)
+            self._box((px + 0.065 + 0.22, fy, pz + 0.042), (0.24, height * 0.56, 0.025), gold, parent=piv)
+            self._box((px + 0.065 + 0.22, fy, pz - 0.042), (0.24, height * 0.56, 0.025), gold, parent=piv)
+            # Upper & lower forked swallowtail streamers (stepped slightly in Z for gentle flutter & zero coplanarity)
+            tail_h = height * 0.36
+            x_tail = px + 0.065 + body_l + tail_l * 0.5
+            self._box((x_tail, fy + height * 0.5 - tail_h * 0.5, pz + 0.014), (tail_l, tail_h, 0.045), accent_rgb, parent=piv)
+            self._box((x_tail, fy - height * 0.5 + tail_h * 0.5, pz - 0.014), (tail_l, tail_h, 0.045), main_rgb, parent=piv)
+
+        def _add_pointed_spire(
+            sx: float,
+            sy_base: float,
+            sz: float,
+            base_w: float,
+            spire_h: float,
+            tier_cols: tuple[tuple[int, int, int], ...],
+            pennant_main: tuple[int, int, int],
+            pennant_accent: tuple[int, int, int],
+            pennant_len: float = 1.18,
+        ) -> None:
+            """Stepped royal castle spire with non-overlapping tapered tiers, gilded spire lance & flying pennant."""
+            n_tiers = 5
+            th = spire_h / n_tiers
+            for t_i in range(n_tiers):
+                frac = 1.0 - (t_i / n_tiers) * 0.78
+                tw = base_w * frac
+                ty = sy_base + (t_i + 0.5) * th
+                col_t = tier_cols[t_i % len(tier_cols)]
+                self._box((sx, ty, sz), (tw, th, tw), col_t, parent=piv)
+            top_y = sy_base + spire_h
+            # Small gilded collar at spire apex before the timber/gold pennant mast
+            self._box((sx, top_y + 0.09, sz), (base_w * 0.26, 0.18, base_w * 0.26), gold, parent=piv)
+            _add_swallowtail_pennant(
+                sx,
+                top_y + 0.18,
+                sz,
+                pole_h=1.28,
+                main_rgb=pennant_main,
+                accent_rgb=pennant_accent,
+                length=pennant_len,
+                height=0.42 if pennant_len >= 1.25 else 0.36,
+            )
+
+        # 1. Craggy Highland Rock Foundation, Clear Royal-Blue Moat Strip & 2-Arch Stone Causeway Bridge
+        self._box((0.0, 0.08, -0.15), (10.60, 0.76, 8.20), stone_rock, parent=piv)
+        # Flank rocky crags framing the gatehouse moat (distinct heights & Z planes)
+        self._box((-3.55, 0.24, 4.22), (2.20, 0.92, 0.96), stone_dark, parent=piv)
+        self._box((3.55, 0.28, 4.22), (2.20, 1.00, 0.96), stone_dark, parent=piv)
+        # Shallow royal-blue moat basin along the front gatehouse base + outer cut-stone curb
+        self._box((0.0, 0.02, 5.34), (8.60, 0.14, 1.44), moat_water, parent=piv)
+        self._box((0.0, 0.06, 6.16), (8.88, 0.22, 0.16), stone_mid, parent=piv)
+
+        # 2-Arch Stone Causeway Bridge spanning the moat up to the gatehouse portal
+        for pz_pier in (4.68, 5.42, 6.16):
+            self._box((0.0, 0.18, pz_pier), (2.36, 0.52, 0.30), stone_mid, parent=piv)
+        self._box((0.0, 0.52, 5.42), (2.52, 0.16, 1.98), stone_light, parent=piv)
+        # Sloped approach ramp descending gently toward +Z (rot_x > 0 drops +Z outer toe DOWN, lifts -Z bridge join UP)
+        self._box((0.0, 0.29, 6.66), (2.42, 0.16, 0.72), stone_main, rot_x=18.0, parent=piv)
+        for s_par in (-1.0, 1.0):
+            self._box((s_par * 1.18, 0.74, 5.42), (0.20, 0.28, 1.88), stone_mid, parent=piv)
+
+        # 2. Four-Sided Crenellated Curtain Walls (~10.0u wide x 7.3u deep, ~2x a Crownwatch townhouse)
+        self._box((0.0, 2.26, -0.15), (10.00, 3.60, 7.30), stone_main, parent=piv)
+        self._box((0.0, 4.17, -0.15), (10.28, 0.22, 7.58), stone_light, parent=piv)
+        # Curtain-wall merlons along right (+X) and rear (-Z) stretches between corner towers
+        for mz_r in (-1.20, 0.15, 1.45):
+            self._box((4.96, 4.48, mz_r), (0.36, 0.40, 0.68), stone_main, parent=piv)
+        for mx_b in (-2.65, 2.65):
+            self._box((mx_b, 4.48, -3.76), (0.72, 0.40, 0.36), stone_main, parent=piv)
+        # Side hanging heraldic banners & arrow slits along the +X and -X outer curtain walls
+        _add_hanging_banner(5.00, 3.62, 0.20, "x", 1.0, flag_blue, gold, bw=0.68, bh=1.54)
+        _add_arrow_slit(5.00, 2.58, -1.35, "x", 1.0, h=0.80)
+        _add_hanging_banner(-5.00, 3.62, -0.68, "x", -1.0, flag_red, gold, bw=0.68, bh=1.54)
+        _add_arrow_slit(-5.00, 2.58, 0.72, "x", -1.0, h=0.80)
+
+        # 3. Twin-Towered Central Front Gatehouse (inspired by classic Lion Knights gatehouse proportions)
+        for side_g, b_col, emb_col in ((-1.0, flag_blue, flag_red), (1.0, flag_red, flag_blue)):
+            gx = side_g * 2.10
+            gz = 3.65
+            self._box((gx, 3.31, gz), (2.00, 5.70, 2.30), stone_main, parent=piv)
+            # Flared machicolated corbel band & crenellated parapet crown
+            self._box((gx, 6.27, gz), (2.20, 0.22, 2.50), stone_mid, parent=piv)
+            self._box((gx, 6.51, gz), (2.38, 0.26, 2.68), stone_light, parent=piv)
+            for mx_off in (-0.84, 0.0, 0.84):
+                self._box((gx + mx_off, 6.86, gz + 1.12), (0.48, 0.44, 0.32), stone_main, parent=piv)
+                self._box((gx + mx_off, 6.86, gz - 1.12), (0.48, 0.44, 0.32), stone_main, parent=piv)
+            for mz_off in (-0.42, 0.42):
+                self._box((gx + side_g * 0.98, 6.86, gz + mz_off), (0.32, 0.44, 0.48), stone_main, parent=piv)
+            # Upper arrow-slit embrasure + long royal hanging banner below on each gatehouse tower front
+            _add_arrow_slit(gx, 4.98, gz + 1.15, "z", 1.0, h=0.86)
+            _add_hanging_banner(gx, 3.84, gz + 1.15, "z", 1.0, b_col, emb_col, bw=0.72, bh=1.68)
+            # Short battlement pennant pole flying opposite Crownwatch color atop each gatehouse bastion
+            _add_swallowtail_pennant(
+                gx - 0.35,
+                6.64,
+                gz + 0.35,
+                pole_h=1.32,
+                main_rgb=b_col,
+                accent_rgb=gold,
+                length=0.98,
+                height=0.34,
+            )
+
+        # Recessed Central Gatehouse Archway, Oak Double Gates, Iron Portcullis & Twin Heraldic Shields
+        self._box((0.0, 3.08, 3.52), (2.20, 5.32, 1.80), stone_mid, parent=piv)
+        self._box((0.0, 5.86, 3.52), (2.20, 0.24, 1.98), stone_light, parent=piv)
+        # Gatehouse stone portal surround & keystone cap (front wall at z = 4.42)
+        self._box((0.0, 1.94, 4.48), (1.98, 2.84, 0.12), stone_light, parent=piv)
+        self._box((0.0, 3.46, 4.50), (1.46, 0.20, 0.16), stone_light, parent=piv)
+        # Heavy oak double doors & raised iron portcullis grille
+        self._box((0.0, 1.78, 4.565), (1.62, 2.48, 0.05), oak_door, parent=piv)
+        for px_bar in (-0.54, -0.18, 0.18, 0.54):
+            self._box((px_bar, 2.46, 4.615), (0.07, 0.96, 0.04), iron, parent=piv)
+        for py_bar in (2.18, 2.62):
+            self._box((0.0, py_bar, 4.625), (1.50, 0.07, 0.06), iron, parent=piv)
+        # Twin Crownwatch royal-blue & crimson-red heraldic shields side-by-side over the gate
+        for sh_x, sh_col in ((-0.44, flag_blue), (0.44, flag_red)):
+            self._box((sh_x, 4.08, 4.455), (0.50, 0.58, 0.06), gold, parent=piv)
+            self._box((sh_x, 4.08, 4.498), (0.40, 0.48, 0.04), sh_col, parent=piv)
+            self._box((sh_x, 4.08, 4.528), (0.16, 0.22, 0.03), gold, parent=piv)
+        # Arched guardroom window above the shields + flanking gatehouse torches
+        self._box((0.0, 5.04, 4.455), (0.76, 0.88, 0.07), stone_light, parent=piv)
+        self._box((0.0, 5.04, 4.502), (0.52, 0.64, 0.04), stone_dark, parent=piv)
+        self._box((0.0, 5.04, 4.534), (0.36, 0.48, 0.03), torch_glow, parent=piv_u, emissive=True)
+        for tx_l in (-1.34, 1.34):
+            self._box((tx_l, 2.24, 4.86), (0.10, 0.10, 0.16), iron, parent=piv)
+            self._box((tx_l, 2.44, 4.92), (0.22, 0.28, 0.22), torch_glow, parent=piv_u, emissive=True)
+
+        # 4. Half-Timbered Tudor Upper Bailey Hall Wing (-X Rampart, nestled cleanly between rear & front-left towers)
+        tw_x, tw_z = -3.92, -0.22
+        tw_w, tw_d = 2.56, 3.24
+        self._box((tw_x, 4.38, tw_z), (tw_w + 0.16, 0.20, tw_d + 0.16), timber, parent=piv)
+        self._box((tw_x, 5.26, tw_z), (tw_w, 1.56, tw_d), plaster, parent=piv)
+        for sz_st in (-1.50, 0.0, 1.50):
+            self._box((tw_x - tw_w * 0.5 - 0.04, 5.26, tw_z + sz_st), (0.08, 1.58, 0.14), timber, parent=piv)
+            self._box((tw_x + tw_w * 0.5 + 0.04, 5.26, tw_z + sz_st), (0.08, 1.58, 0.14), timber, parent=piv)
+        self._box((tw_x, 6.12, tw_z), (tw_w + 0.16, 0.16, tw_d + 0.16), timber, parent=piv)
+        # Warm glowing leaded windows along the outer Tudor hall wall
+        for wz_t in (-0.76, 0.76):
+            wx_wall = tw_x - tw_w * 0.5
+            self._box((wx_wall - 0.035, 5.30, tw_z + wz_t), (0.07, 0.68, 0.64), timber, parent=piv)
+            self._box((wx_wall - 0.075, 5.30, tw_z + wz_t), (0.03, 0.50, 0.46), torch_glow, parent=piv_u, emissive=True)
+        # Pitched Z-ridge shingle roof over Tudor hall: -X half uses rot_z = -35 (lifts +X ridge UP, drops -X eave DOWN)
+        tan35 = math.tan(math.radians(35.0))
+        tr_cy = 6.12 + 0.24 * tw_w * tan35
+        tr_ridge_y = tr_cy + 0.26 * tw_w * tan35 + 0.07
+        self._box((tw_x - tw_w * 0.26, tr_cy, tw_z), (tw_w * 0.72, 0.22, tw_d + 0.32), roof_shingle, rot_z=-35.0, parent=piv)
+        self._box((tw_x + tw_w * 0.26, tr_cy, tw_z), (tw_w * 0.72, 0.22, tw_d + 0.32), roof_shingle, rot_z=35.0, parent=piv)
+        self._box((tw_x, tr_ridge_y, tw_z), (0.24, 0.22, tw_d + 0.40), timber, parent=piv)
+        # Stepped plaster gable strips tucked strictly under the 35° Tudor roof slopes
+        gy0 = 6.20
+        gy1 = 6.12 + 0.16 * tw_w * tan35
+        gy2 = 6.12 + 0.32 * tw_w * tan35
+        for dir_gz in (-1.0, 1.0):
+            gz_g = tw_z + dir_gz * (tw_d * 0.5 - 0.08)
+            self._box((tw_x, (gy0 + gy1) * 0.5, gz_g), (tw_w * 0.66, gy1 - gy0, 0.16), plaster, parent=piv)
+            self._box((tw_x, (gy1 + gy2) * 0.5, gz_g), (tw_w * 0.34, gy2 - gy1, 0.16), plaster, parent=piv)
+
+        # 5. Three Asymmetric Castle Towers Crowned with Soaring Pointed Spires & Royal Pennants
+        # 5a. Grand Rear-Center Royal Keep & Tallest Crownwatch Spire
+        kx, kz = 0.42, -2.35
+        self._box((kx, 4.06, kz), (3.40, 7.20, 3.40), stone_main, parent=piv)
+        self._box((kx, 7.77, kz), (3.68, 0.22, 3.68), stone_mid, parent=piv)
+        self._box((kx, 8.01, kz), (3.88, 0.26, 3.88), stone_light, parent=piv)
+        for km_off in (-1.36, -0.45, 0.45, 1.36):
+            self._box((kx + km_off, 8.34, kz + 1.72), (0.50, 0.40, 0.30), stone_main, parent=piv)
+            self._box((kx + km_off, 8.34, kz - 1.72), (0.50, 0.40, 0.30), stone_main, parent=piv)
+            self._box((kx + 1.72, 8.34, kz + km_off), (0.30, 0.40, 0.50), stone_main, parent=piv)
+            self._box((kx - 1.72, 8.34, kz + km_off), (0.30, 0.40, 0.50), stone_main, parent=piv)
+        # Warm keep lancet windows on all 4 upper faces
+        for k_dir in (-1.0, 1.0):
+            self._box((kx, 6.45, kz + k_dir * 1.735), (0.66, 0.96, 0.07), stone_light, parent=piv)
+            self._box((kx, 6.45, kz + k_dir * 1.785), (0.38, 0.68, 0.03), torch_glow, parent=piv_u, emissive=True)
+            self._box((kx + k_dir * 1.735, 6.45, kz), (0.07, 0.96, 0.66), stone_light, parent=piv)
+            self._box((kx + k_dir * 1.785, 6.45, kz), (0.03, 0.68, 0.38), torch_glow, parent=piv_u, emissive=True)
+        _add_pointed_spire(
+            kx,
+            8.14,
+            kz,
+            base_w=2.92,
+            spire_h=2.95,
+            tier_cols=(spire_blue_dark, spire_blue),
+            pennant_main=flag_red,
+            pennant_accent=flag_blue,
+            pennant_len=1.42,
+        )
+
+        # 5b. Rear-Right (+X, -Z) Corner Watchtower & Tall Royal-Blue Spire
+        t1x, t1z = 4.42, -3.25
+        self._box((t1x, 3.56, t1z), (2.10, 6.20, 2.10), stone_main, parent=piv)
+        self._box((t1x, 6.77, t1z), (2.30, 0.22, 2.30), stone_mid, parent=piv)
+        self._box((t1x, 7.00, t1z), (2.46, 0.24, 2.46), stone_light, parent=piv)
+        _add_arrow_slit(t1x + 1.05, 5.10, t1z, "x", 1.0, h=0.84)
+        _add_arrow_slit(t1x, 5.10, t1z - 1.05, "z", -1.0, h=0.84)
+        _add_pointed_spire(
+            t1x,
+            7.12,
+            t1z,
+            base_w=1.94,
+            spire_h=2.25,
+            tier_cols=(spire_blue, spire_blue_dark),
+            pennant_main=flag_blue,
+            pennant_accent=flag_red,
+            pennant_len=1.18,
+        )
+
+        # 5c. Matching Front-Right (+X, +Z) and Front-Left (-X, +Z) Flanking Corner Turrets & Crimson-and-Blue Spires
+        for side_ft, ft_pen in ((1.0, flag_red), (-1.0, flag_blue)):
+            t2x, t2z = side_ft * 4.46, 2.85
+            self._box((t2x, 3.26, t2z), (1.96, 5.60, 1.96), stone_main, parent=piv)
+            self._box((t2x, 6.17, t2z), (2.16, 0.22, 2.16), stone_mid, parent=piv)
+            self._box((t2x, 6.40, t2z), (2.32, 0.24, 2.32), stone_light, parent=piv)
+            _add_arrow_slit(t2x + side_ft * 0.98, 4.70, t2z, "x", side_ft, h=0.78)
+            _add_arrow_slit(t2x, 4.70, t2z + 0.98, "z", 1.0, h=0.78)
+            _add_pointed_spire(
+                t2x,
+                6.52,
+                t2z,
+                base_w=1.80,
+                spire_h=2.05,
+                tier_cols=(crimson_deep, flag_red, spire_blue_dark),
+                pennant_main=ft_pen,
+                pennant_accent=gold,
+                pennant_len=1.12,
+            )
+
+        # 5d. Rear-Left (-X, -Z) Crenellated Corner Buttress Tower balancing the silhouette
+        t3x, t3z = -4.46, -3.25
+        self._box((t3x, 3.16, t3z), (1.96, 5.40, 1.96), stone_main, parent=piv)
+        self._box((t3x, 5.97, t3z), (2.14, 0.22, 2.14), stone_mid, parent=piv)
+        self._box((t3x, 6.20, t3z), (2.28, 0.24, 2.28), stone_light, parent=piv)
+        for m3 in (-0.72, 0.72):
+            self._box((t3x + m3, 6.52, t3z - 0.94), (0.44, 0.40, 0.28), stone_main, parent=piv)
+            self._box((t3x - 0.94, 6.52, t3z + m3), (0.28, 0.40, 0.44), stone_main, parent=piv)
+
     def _make_exterior_emitter(self, piv: Entity, piv_u: Entity):
         """Return a box-emitter callback bound to static lit/emissive pivots for `world.tomb_exteriors`."""
         def _emit(
@@ -3852,6 +4186,20 @@ class WorldScene:
         # Crownwatch Temple: dedicated pale-limestone sanctuary with colonnade portico & spire facing East onto the Square
         self._add_crownwatch_temple_exterior(cw_x - 9.2, cw_z + 0.5)
 
+        # Crownwatch Castle: spired grey-stone & Tudor royal stronghold in the eastern wooded clearing behind town
+        cas_x, cas_z = CASTLE_EXTERIOR_CENTER
+        for rx_c in range(2, 23, 2):
+            lx_c = cw_x + rx_c
+            lz_c = cas_z + 0.15 * math.sin(rx_c * 0.25)
+            ly_c = float(sample_terrain_height(lx_c, lz_c))
+            self._box(
+                (lx_c, ly_c + 0.04, lz_c),
+                (2.2, 0.10, 2.4),
+                cobble_a if (rx_c // 2) % 2 == 0 else cobble_b,
+                ground=True,
+            )
+        self._add_crownwatch_castle_exterior(cas_x, cas_z)
+
         # 4. Central Stone Town Fountain & Red/Blue Market Stall
         f_y = float(sample_terrain_height(cw_x, cw_z + 1.0))
         self._box((cw_x, f_y + 0.45, cw_z + 1.0), (2.8, 0.85, 2.8), stone)
@@ -3892,12 +4240,25 @@ class WorldScene:
                 continue
             if abs(tx_v - FAIRE_CENTER[0]) < 24.0 and abs(tz_v - FAIRE_CENTER[1]) < 18.0:
                 continue
+            if math.hypot(tx_v - cas_x, tz_v - cas_z) < 11.8:
+                continue
+            if cw_x <= tx_v <= cas_x and abs(tz_v - cas_z) < 4.4:
+                continue
             self._add_dark_forest_tree(
                 tx_v,
                 tz_v,
                 sc=float(rng.uniform(0.75, 1.15)),
                 rot_deg=float(rng.uniform(0.0, 360.0)),
             )
+        # Frame the outer rim of the eastern castle clearing with stately woodland trees
+        for c_tx, c_tz, c_sc, c_rot in (
+            (cas_x - 3.0, cas_z + 12.6, 1.08, 28.0),
+            (cas_x + 8.6, cas_z + 10.2, 1.16, 112.0),
+            (cas_x + 11.6, cas_z + 0.4, 1.22, 196.0),
+            (cas_x + 8.4, cas_z - 10.0, 1.14, 264.0),
+            (cas_x - 3.2, cas_z - 12.4, 1.04, 318.0),
+        ):
+            self._add_dark_forest_tree(c_tx, c_tz, sc=c_sc, rot_deg=c_rot)
 
     def _build_medieval_faire(self, rng: np.random.Generator) -> None:
         """Build the Grand Merchant Faire between Crownwatch Village and the Dark Forest.

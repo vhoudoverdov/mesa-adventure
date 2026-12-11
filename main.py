@@ -68,6 +68,8 @@ from world.bell_shrine_data import (
 from world.bell_shrine_scene import BellShrineScene
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
 from world.fortress_scene import FortressScene
+from world.castle_data import CASTLE_ENTRY_SPAWN, CastleWorldData
+from world.castle_scene import CastleScene
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
 from world.tavern_dice_visuals import OPPONENT_SEAT_POS, TavernDiceVisuals
@@ -222,7 +224,9 @@ class MesaUrsinaApp:
         self.fortress_scene = FortressScene(self.fortress_data)
         self.bell_shrine_data = BellShrineWorldData()
         self.bell_shrine_scene = BellShrineScene(self.bell_shrine_data)
-        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine"
+        self.castle_data = CastleWorldData()
+        self.castle_scene = CastleScene(self.castle_data)
+        self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine" | "castle"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
@@ -370,6 +374,21 @@ class MesaUrsinaApp:
                 enter_toast="Inside the Sunken Bell-Shrine",
                 exit_toast="Stepped back outside into Lantern Fen",
                 history_entry="You entered the Sunken Bell-Shrine in Lantern Fen.",
+            )
+        )
+        self.zones.register(
+            ZoneSpec(
+                "castle",
+                self.castle_data,
+                self.castle_scene,
+                is_safe_zone=True,
+                entry_spawn=CASTLE_ENTRY_SPAWN,
+                exit_pos_fn=self.world_data.castle_exit_pos,
+                exit_cam_yaw=-125.0,
+                landmark_id="crownwatch_castle",
+                enter_toast="Inside Crownwatch Castle",
+                exit_toast="Stepped back outside into Crownwatch Village",
+                history_entry="You entered Crownwatch Castle.",
             )
         )
 
@@ -573,6 +592,8 @@ class MesaUrsinaApp:
             return "Hollow Tree"
         if self.current_zone == "bell_shrine":
             return "Bell-Shrine"
+        if self.current_zone == "castle":
+            return "Crownwatch Castle"
         if self.current_zone == "tomb":
             return getattr(self.tomb_dungeon, "display_name", "Tomb")
         b = dominant_biome(self.player.x, self.player.z)
@@ -1286,7 +1307,7 @@ class MesaUrsinaApp:
         if (
             merc is not None
             and merc.species_id == "merc_rogue"
-            and zone_id in ("tavern", "temple", "library")
+            and zone_id in ("tavern", "temple", "library", "castle")
             and random.random() < 0.25
         ):
             self._maybe_mercenary_remark("town_lay_low", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
@@ -1759,6 +1780,12 @@ class MesaUrsinaApp:
     def exit_fortress(self) -> None:
         self.exit_interior("fortress")
 
+    def enter_castle(self) -> None:
+        self.enter_interior("castle")
+
+    def exit_castle(self) -> None:
+        self.exit_interior("castle")
+
     def _open_fortress_chest(self) -> None:
         if self.fortress_data.chest_looted:
             self.set_toast("The Forestmen treasure chest is empty for now.", 2.4)
@@ -2003,6 +2030,9 @@ class MesaUrsinaApp:
             return
         if self.current_zone == "temple":
             self.set_toast("No map needed inside Crownwatch Temple!", 2.2)
+            return
+        if self.current_zone == "castle":
+            self.set_toast("No map needed inside Crownwatch Castle!", 2.2)
             return
         if self.current_zone == "tomb":
             self.toggle_full_map()
@@ -2344,6 +2374,7 @@ class MesaUrsinaApp:
             temple_data=self.temple_data,
             fortress_data=self.fortress_data,
             bell_shrine_data=self.bell_shrine_data,
+            castle_data=self.castle_data,
             active_mercenary=self.active_mercenary,
             active_monsters=self.active_monsters,
             include_professions=include_professions,
@@ -2532,6 +2563,8 @@ class MesaUrsinaApp:
         elif k == "bell_shrine_exit":
             self.bell_shrine_data.reset_to_upper()
             self.exit_interior("bell_shrine")
+        elif k == "castle_exit":
+            self.exit_castle()
         elif k == "bell_shrine_ring":
             direction = self.bell_shrine_data.start_elevator(
                 player=self.player,
@@ -2591,6 +2624,9 @@ class MesaUrsinaApp:
             return False
         if self.current_zone == "library":
             self.set_toast("No need to pitch a tent inside Crownwatch Library!", 2.4)
+            return False
+        if self.current_zone == "castle":
+            self.set_toast("Can't pitch a camp inside Crownwatch Castle!", 2.4)
             return False
         if self.current_zone == "tomb":
             self.set_toast("Can't pitch a camp inside the Sunken Sun Tomb!", 2.4)
@@ -3634,6 +3670,14 @@ class MesaUrsinaApp:
             self.atmo.ambient_light.color = color.rgb32(142, 130, 112)
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.mmo_vis.update_chat_only(show_chat=(ui_ok and not self.fortress_notes_ui.is_open))
+        elif self.current_zone == "castle":
+            from ursina import scene as u_scene
+
+            u_scene.fog_density = 0.0
+            self.atmo.sun_light.color = color.rgb32(228, 232, 242)
+            self.atmo.ambient_light.color = color.rgb32(152, 158, 172)
+            ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            self.mmo_vis.update_chat_only(show_chat=ui_ok)
         elif self.current_zone == "bell_shrine":
             from ursina import scene as u_scene
 
