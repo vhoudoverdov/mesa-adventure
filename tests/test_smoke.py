@@ -294,8 +294,8 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.combat.unsheath_weapon()
             game.update()
 
-            # Pinecrest Inn & Crownwatch Temple interiors build & tick cleanly
-            for int_zone in ("tavern", "temple"):
+            # Pinecrest Inn, Crownwatch Temple & Crownwatch Castle interiors build & tick cleanly
+            for int_zone in ("tavern", "temple", "castle"):
                 game.enter_interior(int_zone)
                 self.assertEqual(game.current_zone, int_zone)
                 game.update()

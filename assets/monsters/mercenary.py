@@ -107,6 +107,9 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
         "enter_bell_shrine": (
             "Why build a stone tower halfway under bog water? Southern masons drink too much spiced mead.",
         ),
+        "enter_castle": (
+            "Thick stone walls and tall blue spires—much grander inside than that little gatehouse out in the woods!",
+        ),
         "enter_tomb_general": (
             "Dead kings and dusty bones... if it still walks, Torvald's axe puts it right back down!",
             "Stone halls thick with old blood and rust. Stay close—my axe clears a wide path!",
@@ -195,6 +198,9 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         "enter_bell_shrine": (
             "Twenty seconds down a wet granite shaft... there'd better be sunken treasure at the bottom of this well.",
+        ),
+        "enter_castle": (
+            "Royal banners outside and bare stone halls within... keep your voice low before the castle guard takes notice.",
         ),
         "enter_tomb_general": (
             "Smells like old traps and older treasure. Keep your eyes peeled for gilded chests—I'll work the shadows.",

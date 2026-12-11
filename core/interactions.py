@@ -114,6 +114,7 @@ def resolve_contextual_interaction(
     temple_data: Any = None,
     fortress_data: Any = None,
     bell_shrine_data: Any = None,
+    castle_data: Any = None,
     active_mercenary: Any = None,
     active_monsters: Any = None,
     include_professions: bool = True,
@@ -303,6 +304,11 @@ def resolve_contextual_interaction(
             return ContextualInteraction("bell_shrine_ring", "[F] Pull the Sunken Bell Rope", (174, 244, 232), (24, 48, 48))
         return None
 
+    if zone == "castle" and castle_data is not None:
+        if castle_data.is_near_exit(px, pz):
+            return ContextualInteraction("castle_exit", "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18))
+        return None
+
     # Overworld stationary Townsfolk / Faire Merchants
     find_ow_npc = getattr(world_data, "find_nearby_overworld_npc", None)
     if find_ow_npc is not None:
@@ -321,6 +327,7 @@ def resolve_contextual_interaction(
         ("is_near_tavern_entrance", "enter_zone", "tavern", "[F] Enter The Pinecrest Inn", (255, 222, 138), (52, 34, 20)),
         ("is_near_library_entrance", "enter_zone", "library", "[F] Enter Crownwatch Library", (184, 220, 255), (28, 36, 56)),
         ("is_near_temple_entrance", "enter_zone", "temple", "[F] Enter Crownwatch Temple", (186, 228, 255), (26, 44, 78)),
+        ("is_near_castle_entrance", "enter_zone", "castle", "[F] Enter Crownwatch Castle", (198, 224, 255), (34, 42, 78)),
         ("is_near_fortress_entrance", "enter_zone", "fortress", "[F] Enter Hollow Tree Fortress", (198, 246, 182), (30, 52, 28)),
         ("is_near_bell_shrine_entrance", "enter_zone", "bell_shrine", "[F] Enter Sunken Bell-Shrine", (166, 242, 226), (22, 46, 46)),
         ("is_near_tomb_entrance", "enter_dungeon", "sun_tomb", "[F] Enter Sunken Sun Tomb", (255, 224, 134), (52, 34, 18)),
