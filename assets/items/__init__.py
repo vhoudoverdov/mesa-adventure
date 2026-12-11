@@ -22,6 +22,7 @@ from assets.items.base import (
     ProfessionItem,
     RangedWeaponItem,
     RobeItem,
+    ShieldItem,
     SlingshotItem,
     StaffItem,
     SwordItem,
@@ -42,6 +43,14 @@ from assets.items.magic_catalog import (
     MagicTrinketItem,
 )
 from assets.items.rolls import SpellPoolEntry, StatRollSpec, compute_rolled_value_copper
+from assets.items.shield_catalog import (
+    MAGIC_SHIELD_CATALOG,
+    SHIELD_CATALOG,
+    SHIELD_SPECS,
+    VENDOR_SHIELD_IDS,
+    CatalogShieldItem,
+    ShieldSpec,
+)
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem, TrinketSpec
 from assets.items.catalog import (
     ITEM_CATALOG,
@@ -91,6 +100,13 @@ __all__ = [
     "CatalogArmorItem",
     "ARMOR_SPECS",
     "ARMOR_CATALOG",
+    "ShieldItem",
+    "ShieldSpec",
+    "CatalogShieldItem",
+    "SHIELD_SPECS",
+    "SHIELD_CATALOG",
+    "MAGIC_SHIELD_CATALOG",
+    "VENDOR_SHIELD_IDS",
     "MagicArmorItem",
     "MagicStaffItem",
     "MagicTrinketItem",

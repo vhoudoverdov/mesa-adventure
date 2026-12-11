@@ -214,7 +214,7 @@ class BarbarianMercenaryVisual:
             self.arm_r.rotation = (0.0, 0.0, 0.0)
 
         if eq_off is not None and self._weapon_mode in ("one_handed", "unarmed"):
-            self._equip_parts.extend(build_held_shield_parts(self.weapon_l_piv))
+            self._equip_parts.extend(build_held_shield_parts(self.weapon_l_piv, getattr(eq_off, "item_id", None)))
             self.weapon_l_piv.rotation = (0.0, 0.0, 0.0)
 
         # 2. Chest Armor
@@ -583,7 +583,7 @@ class RogueMercenaryVisual:
             self.arm_r.rotation = (0.0, 0.0, 0.0)
 
         if eq_off is not None and self._weapon_mode in ("one_handed", "unarmed"):
-            self._equip_parts.extend(build_held_shield_parts(self.weapon_l_piv))
+            self._equip_parts.extend(build_held_shield_parts(self.weapon_l_piv, getattr(eq_off, "item_id", None)))
             self.weapon_l_piv.rotation = (0.0, 0.0, 0.0)
 
         # 2. Chest Armor

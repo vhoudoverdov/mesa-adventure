@@ -1408,8 +1408,9 @@ class MesaUrsinaApp:
         eq_head = self.profile.inventory.get_equipped("armor", "head")
         eq_chest = self.profile.inventory.get_equipped("armor", "chest")
         eq_legs = self.profile.inventory.get_equipped("armor", "legs")
+        eq_offhand = self.profile.inventory.get_equipped("offhand")
         if getattr(self, "player", None) is not None:
-            self.player.set_equipped_armor(eq_chest, head_item=eq_head, legs_item=eq_legs)
+            self.player.set_equipped_armor(eq_chest, head_item=eq_head, legs_item=eq_legs, offhand_item=eq_offhand)
             if self.player.wave_two_handed_sequence:
                 is_still_single_2h = bool(
                     eq_wpn is not None
@@ -1795,10 +1796,17 @@ class MesaUrsinaApp:
         loot_c = random.randint(25, 45)
         self.profile.currency.add(loot_c)
         self.inventory_ui.refresh_currency()
-        self.profile.emergence.record_event(f"Someone raided the hidden Forestmen chest inside Hollow Tree Fortress (+{loot_c}c)")
-        self.world_history.record(f"Looted {format_copper(loot_c)} from the Hollow Tree Fortress treasure chest.", category="discovery")
+        from assets.items import make_inventory_item
+
+        fm_sh = make_inventory_item("forestmans_shield")
+        added_sh = self.profile.inventory.add_item(fm_sh) is not None
+        if added_sh and getattr(self, "inventory_ui", None) is not None:
+            self.inventory_ui.refresh()
+        sh_note = f" and {fm_sh.name}" if added_sh else ""
+        self.profile.emergence.record_event(f"Someone raided the hidden Forestmen chest inside Hollow Tree Fortress (+{loot_c}c{sh_note})")
+        self.world_history.record(f"Looted {format_copper(loot_c)}{sh_note} from the Hollow Tree Fortress treasure chest.", category="discovery")
         self.persist()
-        self.set_toast(f"Opened the Forestmen Treasure Chest! Found +{format_copper(loot_c)}!", 3.8)
+        self.set_toast(f"Opened the Forestmen Treasure Chest! Found +{format_copper(loot_c)}{sh_note}!", 3.8)
         self._maybe_mercenary_remark("loot_chest", chance=0.55, cooldown_s=9.0)
 
     def _read_fortress_notes(self) -> None:

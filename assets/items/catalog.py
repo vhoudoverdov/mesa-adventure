@@ -12,6 +12,13 @@ from assets.items.magic_catalog import (
     MAGIC_TRINKET_CATALOG,
 )
 from assets.items.rolls import SpellPoolEntry, compute_rolled_value_copper, pick_weighted_spell
+from assets.items.shield_catalog import (
+    MAGIC_SHIELD_CATALOG,
+    SHIELD_CATALOG,
+    SHIELD_SPECS,
+    VENDOR_SHIELD_IDS,
+    CatalogShieldItem,
+)
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem
 from assets.items.base import (
     AmmoItem,
@@ -856,6 +863,7 @@ ITEM_CATALOG: dict[str, Item] = {
     "healing_potion": HealingPotionItem(),
     "fragment_of_a_dead_star": FragmentOfDeadStarItem(),
     **ARMOR_CATALOG,
+    **SHIELD_CATALOG,
     **TRINKET_CATALOG,
     **MAGIC_ITEM_CATALOG,
 }

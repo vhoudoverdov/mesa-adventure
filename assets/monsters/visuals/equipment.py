@@ -280,23 +280,100 @@ def build_held_weapon_parts(
     return created, (slash_z, slash_len, slash_w)
 
 
-def build_held_shield_parts(parent: Entity) -> list[tuple[Entity, tuple[int, int, int], bool]]:
-    """Build a crisp blocky iron-rimmed oak heater shield for offhand shield equipment."""
+def build_held_shield_parts(
+    parent: Entity,
+    shield_id: str | None = None,
+) -> list[tuple[Entity, tuple[int, int, int], bool]]:
+    """Build a crisp blocky 3D shield (with distinct medieval silhouette & emblem) for offhand shield equipment."""
+    from assets.items import get_item
+
+    cat_sh = get_item(str(shield_id or "").lower()) if shield_id else None
+    shape = str(getattr(cat_sh, "visual_shape", "heater") or "heater")
+    emblem = str(getattr(cat_sh, "emblem", "boss") or "boss")
+    p_rgb = tuple(getattr(cat_sh, "primary_rgb", (118, 76, 44)))
+    a_rgb = tuple(getattr(cat_sh, "accent_rgb", (156, 168, 186)))
+    e_rgb = tuple(getattr(cat_sh, "emblem_rgb", (228, 186, 72)))
+    e_hi = tuple(min(255, int(c * 1.18)) for c in e_rgb)
+
     created: list[tuple[Entity, tuple[int, int, int], bool]] = []
-    for pos, sc, rgb in (
-        ((-0.09, 0.02, 0.10), (0.06, 0.46, 0.36), (118, 76, 44)),
-        ((-0.11, 0.02, 0.10), (0.04, 0.50, 0.40), (156, 168, 186)),
-        ((-0.135, 0.02, 0.10), (0.03, 0.14, 0.14), (228, 186, 72)),
-    ):
+
+    def part(pos, sc, rgb, rot=(0, 0, 0), unlit=False) -> None:
         ent = Entity(
             parent=parent,
             model="cube",
             position=pos,
             scale=sc,
+            rotation=rot,
             color=color.rgb32(*rgb),
-            shader=lit_with_shadows_shader,
+            shader=unlit_shader if unlit else lit_with_shadows_shader,
+            unlit=unlit,
         )
-        created.append((ent, rgb, False))
+        created.append((ent, rgb, unlit))
+
+    # Inner forearm strap / grip anchor
+    part((-0.055, 0.02, 0.10), (0.04, 0.14, 0.16), (76, 48, 28))
+
+    if shape == "buckler":
+        part((-0.095, 0.02, 0.10), (0.05, 0.30, 0.30), p_rgb)
+        part((-0.105, 0.02, 0.10), (0.055, 0.24, 0.24), a_rgb, rot=(45, 0, 0))
+    elif shape in ("targe", "rondache", "boss_round"):
+        sz = 0.44 if shape != "targe" else 0.40
+        part((-0.095, 0.02, 0.10), (0.05, sz, sz), p_rgb)
+        part((-0.110, 0.02 + sz * 0.48, 0.10), (0.065, 0.05, sz * 0.88), a_rgb)
+        part((-0.110, 0.02 - sz * 0.48, 0.10), (0.065, 0.05, sz * 0.88), a_rgb)
+        part((-0.110, 0.02, 0.10 + sz * 0.48), (0.065, sz * 0.80, 0.05), a_rgb)
+        part((-0.110, 0.02, 0.10 - sz * 0.48), (0.065, sz * 0.80, 0.05), a_rgb)
+    elif shape == "kite":
+        part((-0.095, 0.10, 0.10), (0.05, 0.44, 0.38), p_rgb)
+        part((-0.095, -0.20, 0.10), (0.05, 0.24, 0.26), p_rgb)
+        part((-0.095, -0.37, 0.10), (0.05, 0.14, 0.14), p_rgb)
+        part((-0.112, 0.33, 0.10), (0.068, 0.05, 0.42), a_rgb)
+        part((-0.112, 0.04, 0.30), (0.068, 0.54, 0.05), a_rgb)
+        part((-0.112, 0.04, -0.10), (0.068, 0.54, 0.05), a_rgb)
+    elif shape == "pavise":
+        part((-0.095, 0.02, 0.10), (0.05, 0.68, 0.44), p_rgb)
+        part((-0.118, 0.02, 0.10), (0.045, 0.70, 0.11), a_rgb)
+        part((-0.112, 0.37, 0.10), (0.065, 0.05, 0.46), a_rgb)
+        part((-0.112, -0.33, 0.10), (0.065, 0.05, 0.46), a_rgb)
+    elif shape == "winged":
+        part((-0.095, 0.00, 0.10), (0.05, 0.46, 0.38), p_rgb)
+        part((-0.095, 0.26, 0.20), (0.05, 0.20, 0.22), p_rgb)
+        part((-0.112, 0.18, 0.31), (0.068, 0.40, 0.05), a_rgb)
+        part((-0.112, -0.24, 0.10), (0.068, 0.05, 0.36), a_rgb)
+    else:
+        # Heater / Strapped shield
+        part((-0.095, 0.06, 0.10), (0.05, 0.44, 0.38), p_rgb)
+        part((-0.095, -0.20, 0.10), (0.05, 0.12, 0.24), p_rgb)
+        part((-0.112, 0.29, 0.10), (0.068, 0.05, 0.42), a_rgb)
+        part((-0.112, 0.06, 0.30), (0.068, 0.42, 0.05), a_rgb)
+        part((-0.112, 0.06, -0.10), (0.068, 0.42, 0.05), a_rgb)
+        part((-0.112, -0.27, 0.10), (0.068, 0.05, 0.20), a_rgb)
+
+    # Outward emblem on stepped -X planes (-0.136 / -0.146)
+    if emblem == "stag":
+        part((-0.136, 0.00, 0.10), (0.032, 0.10, 0.17), e_rgb)
+        part((-0.136, 0.09, 0.16), (0.032, 0.12, 0.06), e_rgb)
+        part((-0.136, 0.15, 0.19), (0.032, 0.06, 0.09), e_rgb)
+        part((-0.136, -0.09, 0.15), (0.032, 0.10, 0.042), e_rgb)
+        part((-0.136, -0.09, 0.04), (0.032, 0.10, 0.042), e_rgb)
+        part((-0.146, 0.22, 0.14), (0.024, 0.10, 0.036), e_hi)
+        part((-0.146, 0.23, 0.20), (0.024, 0.08, 0.036), e_hi)
+    elif emblem == "cross":
+        part((-0.138, 0.02, 0.10), (0.032, 0.38, 0.075), e_rgb)
+        part((-0.148, 0.08, 0.10), (0.026, 0.075, 0.26), e_rgb)
+    elif emblem == "chevron":
+        part((-0.138, 0.06, 0.16), (0.032, 0.07, 0.18), e_rgb, rot=(28, 0, 0))
+        part((-0.146, 0.06, 0.04), (0.026, 0.07, 0.18), e_rgb, rot=(-28, 0, 0))
+    elif emblem in ("sun", "star"):
+        part((-0.138, 0.04, 0.10), (0.034, 0.15, 0.15), e_rgb)
+        part((-0.148, 0.04, 0.10), (0.026, 0.15, 0.15), e_hi, rot=(45, 0, 0))
+    elif emblem == "studs":
+        part((-0.138, 0.02, 0.10), (0.034, 0.11, 0.11), e_rgb)
+        for dy, dz in ((0.13, 0.0), (-0.13, 0.0), (0.0, 0.13), (0.0, -0.13)):
+            part((-0.138, 0.02 + dy, 0.10 + dz), (0.030, 0.055, 0.055), e_rgb)
+    else:
+        part((-0.138, 0.03, 0.10), (0.036, 0.14, 0.14), e_rgb)
+
     return created
 
 

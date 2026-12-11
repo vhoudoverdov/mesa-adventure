@@ -148,6 +148,7 @@ class ExplorerController:
         # Swinging arms (cleanly spaced outside torso ±0.28 to avoid shoulder Z-fighting)
         self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.385, 0.96, 0.0))
         self._arm_l_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_l_piv)
+        self.shield_l_piv = Entity(parent=self.arm_l_piv, position=(-0.02, -0.34, 0.04))
 
         self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.385, 0.96, 0.0))
         self._arm_r_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_r_piv)
@@ -182,16 +183,17 @@ class ExplorerController:
         self.root.enabled = vis
         self.contact_shadow.enabled = vis
 
-    def set_equipped_armor(self, armor_item=None, *, head_item=None, legs_item=None) -> None:
-        """Reflect equipped Head, Chest, and Leg Armor items on the 3D explorer rig."""
+    def set_equipped_armor(self, armor_item=None, *, head_item=None, legs_item=None, offhand_item=None) -> None:
+        """Reflect equipped Head, Chest, Leg Armor, and Off-Hand Shield items on the 3D explorer rig."""
         from assets.items import get_item
+        from assets.monsters.visuals.equipment import build_held_shield_parts
 
         def _item_key(it) -> str:
             if it is None:
                 return ""
             return f"{getattr(it, 'item_id', '')}|{getattr(it, 'subtype', '')}"
 
-        key = f"{_item_key(head_item)}/{_item_key(armor_item)}/{_item_key(legs_item)}"
+        key = f"{_item_key(head_item)}/{_item_key(armor_item)}/{_item_key(legs_item)}/{_item_key(offhand_item)}"
         if key == self._equipped_armor_key:
             return
         self._equipped_armor_key = key
@@ -282,6 +284,11 @@ class ExplorerController:
             if l_style == "plate":
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_l_piv)
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_r_piv)
+
+        # 4. Off-Hand Shield (held on left arm when equipped)
+        if offhand_item is not None:
+            for sh_ent, _, _ in build_held_shield_parts(self.shield_l_piv, getattr(offhand_item, "item_id", None)):
+                self._armor_overlay_parts.append(sh_ent)
 
     def _finish_wave_unsheath(self, *, restore: bool = True) -> None:
         cb = self._on_wave_unsheath

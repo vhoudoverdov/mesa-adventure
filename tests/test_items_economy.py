@@ -390,11 +390,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(inv.get_equipped("armor", "chest").item_id, "padded_gambeson")
         self.assertEqual(inv.get_equipped("armor", "legs").item_id, "hinged_steel_greaves")
 
-        # 3. Wiki data.json exports all 156 items with valid humanoid 3D armor models
+        # 3. Wiki data.json exports all 182 items with valid humanoid 3D armor & shield models
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 162)
+        self.assertEqual(len(wiki_data["items"]), 182)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -428,11 +428,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix_toren.target, toren)
 
         armor_stock = get_merchant_stock("faire_armor")
-        self.assertEqual(len(armor_stock), 105)
+        self.assertEqual(len(armor_stock), 110)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
         self.assertEqual(len(get_merchant_stock("faire_weapons")), 15)
 
-        # Pagination slices 105 items into 5 pages: 25, 25, 25, 25, 5 (with clamping)
+        # Pagination slices 110 items into 5 pages: 25, 25, 25, 25, 10 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
         p1, c1, _ = paginate_merchant_stock(armor_stock, 1)
         p2, c2, _ = paginate_merchant_stock(armor_stock, 2)
@@ -440,7 +440,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
         self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (5, 0, 1, 2, 3, 4, 4))
-        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 5, 5])
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 10, 10])
         # Weapon stock (8 items) stays single-page
         _, _, w_tot = paginate_merchant_stock(get_merchant_stock("faire_weapons"), 0)
         self.assertEqual(w_tot, 1)
@@ -1395,6 +1395,139 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertFalse(ok_tight)
         self.assertEqual(tight_inv.count_ammo("bolts"), 60)
         self.assertEqual(rich.total_copper, 500)
+
+    def test_medieval_shields_rarities_vendor_cap_forestman_and_hand_swapping(self) -> None:
+        """Verify 20 medieval shields (Common/Magic/Renowned), 5-shield Armor Merchant stock, Forestman's Shield, and 1H/2H swapping."""
+        import json
+        import random as _rnd
+        from pathlib import Path
+
+        from assets.combat import CombatController
+        from assets.items import (
+            ITEM_CATALOG,
+            MAGIC_SHIELD_CATALOG,
+            SHIELD_CATALOG,
+            VENDOR_SHIELD_IDS,
+            ItemRarity,
+            ShieldItem,
+            make_inventory_item,
+        )
+        from assets.monsters import BarbarianMercenary, Forestman, RogueMercenary
+        from core.inventory import Inventory
+        from core.stats import compute_character_stats
+        from ui.merchant_shop_ui import get_merchant_stock
+
+        # 1. Exactly 20 shields across Common, Magic, and Renowned rarities, including Forestman's Shield with brown stag
+        self.assertEqual(len(SHIELD_CATALOG), 20)
+        rarities = {sh.rarity for sh in SHIELD_CATALOG.values()}
+        self.assertEqual(rarities, {ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED})
+        self.assertGreater(len(MAGIC_SHIELD_CATALOG), 0)
+        for sh in SHIELD_CATALOG.values():
+            self.assertIsInstance(sh, ShieldItem)
+            self.assertEqual(sh.category, "shield")
+            self.assertEqual(sh.handedness, "one_handed")
+            self.assertFalse(sh.is_two_handed)
+            self.assertEqual(sh.stats.get("Hands"), "One-Handed")
+
+        fm_sh = SHIELD_CATALOG["forestmans_shield"]
+        self.assertEqual(fm_sh.name, "Forestman's Shield")
+        self.assertEqual(fm_sh.emblem, "stag")
+        self.assertIn("brown stag", fm_sh.description.lower())
+
+        # Magic & Renowned shields roll variable stats, affixes, and dynamic copper values
+        for m_sh in MAGIC_SHIELD_CATALOG.values():
+            vals = {make_inventory_item(m_sh.id, rng=_rnd.Random(400 + s)).value_copper for s in range(25)}
+            self.assertGreater(len(vals), 1, f"Shield {m_sh.id} should have dynamic rolled value")
+            inst = make_inventory_item(m_sh.id, rng=_rnd.Random(77))
+            self.assertGreaterEqual(len(inst.affixes), 1 if m_sh.rarity == ItemRarity.MAGIC else 3)
+
+        # 2. Toren (Armor Merchant) sells strictly 5 shields; the other 15 are loot-only
+        armor_stock = get_merchant_stock("faire_armor")
+        sold_shields = [it for it in armor_stock if it.category == "shield"]
+        self.assertEqual(len(VENDOR_SHIELD_IDS), 5)
+        self.assertEqual(len(sold_shields), 5)
+        self.assertEqual({it.item_id for it in sold_shields}, set(VENDOR_SHIELD_IDS))
+        self.assertNotIn("forestmans_shield", VENDOR_SHIELD_IDS)
+        # Other vendors do not sell shields
+        for other_shop in ("faire_weapons", "faire_trinkets", "faire_apothecary", "faire_magic_weapons"):
+            self.assertFalse(any(it.category == "shield" for it in get_merchant_stock(other_shop)))
+
+        # Monsters and tomb chests can drop non-vendor shields
+        fm = Forestman("fm_shield_check", 0.0, 0.0, seed=12)
+        self.assertEqual(fm.shield.id, "forestmans_shield")
+        self.assertEqual(fm.shield.name, "Forestman's Shield")
+        # Frontal blow vs rear blow on Forestman
+        fm_front = Forestman("fm_front", 0.0, 0.0, facing_deg=0.0, seed=1)
+        fm_back = Forestman("fm_back", 0.0, 0.0, facing_deg=0.0, seed=1)
+        d_front, _ = fm_front.take_damage(4, 0.0, 3.0)
+        d_back, _ = fm_back.take_damage(4, 0.0, -3.0)
+        self.assertLess(d_front, d_back)
+
+        ctrl = CombatController()
+        dropped_ids = set()
+        for s in range(120):
+            for d in ctrl.spawn_monster_item_drop(fm, rng=_rnd.Random(900 + s), force_drop=True):
+                dropped_ids.add(d.item.item_id)
+        self.assertIn("forestmans_shield", dropped_ids)
+
+        # 3. One-handed / Two-handed equip swap rules on both Player and Mercenaries
+        for inv in (Inventory(), BarbarianMercenary("b_sh", 0.0, 0.0).inventory, RogueMercenary("r_sh", 0.0, 0.0).inventory):
+            # Clear starter equipped items first to test clean sequence, or verify direct swap from starter 2H/dual-wield!
+            s_2h = inv.add_item(make_inventory_item("zweihander"))
+            s_1h = inv.add_item(make_inventory_item("short_sword"))
+            s_sh1 = inv.add_item(make_inventory_item("forestmans_shield"))
+            s_sh2 = inv.add_item(make_inventory_item("teardrop_kite_shield"))
+
+            # Holding a 2H weapon -> equipping shield unequips 2H weapon, leaving ONLY the shield equipped
+            inv.equip_slot(s_2h)
+            self.assertIsNotNone(inv.get_equipped("weapon"))
+            self.assertIsNone(inv.get_equipped("offhand"))
+
+            inv.equip_slot(s_sh1)
+            self.assertIsNone(inv.get_equipped("weapon"))
+            self.assertEqual(inv.get_equipped("offhand").item_id, "forestmans_shield")
+            self.assertEqual(inv.get_equipped("shield").item_id, "forestmans_shield")
+
+            # Now equipping a 1H weapon takes the free hand alongside the shield
+            inv.equip_slot(s_1h)
+            self.assertEqual(inv.get_equipped("weapon").item_id, "short_sword")
+            self.assertEqual(inv.get_equipped("offhand").item_id, "forestmans_shield")
+
+            # Swapping to a different shield replaces only the shield, keeping the 1H weapon
+            inv.equip_slot(s_sh2)
+            self.assertEqual(inv.get_equipped("weapon").item_id, "short_sword")
+            self.assertEqual(inv.get_equipped("offhand").item_id, "teardrop_kite_shield")
+
+            # Trying to equip a 2H weapon while holding 1H + shield unequips both and equips the 2H weapon
+            inv.equip_slot(s_2h)
+            self.assertEqual(inv.get_equipped("weapon").item_id, "zweihander")
+            self.assertIsNone(inv.get_equipped("offhand"))
+            self.assertFalse(inv.get_slot(s_sh2).equipped)
+
+            # Trying to equip a 2H weapon while holding ONLY a shield unequips the shield and equips the 2H weapon
+            inv.equip_slot(s_sh1)
+            self.assertIsNone(inv.get_equipped("weapon"))
+            self.assertTrue(inv.get_slot(s_sh1).equipped)
+            # Ctrl-compare lookup from 2H weapon finds the equipped shield
+            self.assertIs(inv.get_equipped_for_item(inv.get_slot(s_2h)), inv.get_slot(s_sh1))
+            inv.equip_slot(s_2h)
+            self.assertFalse(inv.get_slot(s_sh1).equipped)
+            self.assertEqual(inv.get_equipped("weapon").item_id, "zweihander")
+
+        # 4. Equipped shield grants live shield_block_reduction & defense stats and exports to Wiki
+        st_inv = Inventory()
+        sh_slot = st_inv.add_item(make_inventory_item("teardrop_kite_shield"))
+        st_inv.equip_slot(sh_slot)
+        c_stats = compute_character_stats(st_inv)
+        self.assertEqual(c_stats.shield_block_reduction, 2)
+        self.assertEqual(c_stats.shield_armor_bonus, 5)
+
+        root = Path(__file__).resolve().parent.parent
+        wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        shield_wiki = [it for it in wiki_data["items"] if it["category"] == "shield"]
+        self.assertEqual(len(shield_wiki), 20)
+        fm_monster_wiki = next(m for m in wiki_data["monsters"] if m["id"] == "forestman")
+        self.assertEqual(fm_monster_wiki["equipment"]["shield"]["name"], "Forestman's Shield")
 
 
 if __name__ == "__main__":

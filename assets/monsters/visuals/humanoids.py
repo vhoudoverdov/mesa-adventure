@@ -1038,11 +1038,11 @@ class _DarkForestHumanoidVisual:
         part((0.0, 0.68, 0.195), (0.14, 0.10, 0.03), gold)
 
         if variant == "forestman":
-            # Back quiver with white-fletched arrows + forest cape
-            part((0.0, 0.92, -0.20), (0.50, 0.62, 0.08), tunic_d)
-            part((0.14, 1.00, -0.26), (0.16, 0.44, 0.14), leather, rot=(0, 0, -14))
-            for ao in (-0.04, 0.04):
-                part((0.18 + ao, 1.24, -0.26), (0.04, 0.14, 0.04), (242, 238, 224), rot=(0, 0, -14))
+            # Back quiver with white-fletched arrows + forest cape (staggered cleanly behind torso Z=-0.17)
+            part((0.0, 0.92, -0.225), (0.50, 0.62, 0.06), tunic_d)
+            part((0.14, 1.00, -0.32), (0.16, 0.44, 0.10), leather, rot=(0, 0, -14))
+            for ao, zo in ((-0.04, -0.31), (0.04, -0.33)):
+                part((0.18 + ao, 1.25, zo), (0.04, 0.16, 0.04), (242, 238, 224), rot=(0, 0, -14))
         else:
             # Royal gold crest on surcoat + steel pauldrons (raised cleanly above arm pivots)
             part((0.0, 0.98, 0.18), (0.18, 0.24, 0.04), gold)
@@ -1055,11 +1055,11 @@ class _DarkForestHumanoidVisual:
         part((-0.10, 0.23, 0.21), (0.07, 0.07, 0.04), eye_dark, par=self.head_pivot)
         part((0.10, 0.23, 0.21), (0.07, 0.07, 0.04), eye_dark, par=self.head_pivot)
         if variant == "forestman":
-            # Classic pointed Robin Hood Forestman cap with bright crimson feather!
-            part((0.0, 0.42, -0.02), (0.48, 0.14, 0.46), cap, par=self.head_pivot)
-            part((0.0, 0.54, -0.08), (0.34, 0.18, 0.34), cap, par=self.head_pivot, rot=(-16, 0, 0))
-            part((0.0, 0.64, -0.18), (0.20, 0.16, 0.22), tunic_d, par=self.head_pivot, rot=(-28, 0, 0))
-            part((0.20, 0.62, 0.02), (0.06, 0.34, 0.10), feather, par=self.head_pivot, rot=(10, 0, -24))
+            # Classic pointed Robin Hood Forestman cap with bright crimson feather (stepped cleanly to avoid Z-fighting)
+            part((0.0, 0.42, -0.02), (0.48, 0.14, 0.48), cap, par=self.head_pivot)
+            part((0.0, 0.54, -0.08), (0.34, 0.16, 0.34), cap, par=self.head_pivot, rot=(-16, 0, 0))
+            part((0.0, 0.65, -0.19), (0.20, 0.14, 0.20), tunic_d, par=self.head_pivot, rot=(-28, 0, 0))
+            part((0.26, 0.63, 0.02), (0.055, 0.34, 0.095), feather, par=self.head_pivot, rot=(10, 0, -24))
         else:
             # Silver Crownwatch kettle helmet with nasal guard & gold rim
             part((0.0, 0.42, 0.0), (0.50, 0.16, 0.48), steel, par=self.head_pivot)
@@ -1067,28 +1067,50 @@ class _DarkForestHumanoidVisual:
             part((0.0, 0.30, 0.22), (0.07, 0.18, 0.06), steel, par=self.head_pivot)
             part((0.0, 0.42, 0.25), (0.46, 0.06, 0.04), gold, par=self.head_pivot)
 
-        # Left arm (curved wooden bow for Forestman; blue & gold kite shield for Crownwatch Escort)
+        # Left arm (Forestman's Shield with stylized brown stag for Forestman; blue & gold kite shield for Crownwatch Escort)
         self.arm_l = Entity(parent=self.body_pivot, position=(-0.40, 1.15, 0.0))
         part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), tunic_d, par=self.arm_l)
-        part((0.0, -0.46, 0.02), (0.16, 0.14, 0.18), skin, par=self.arm_l)
+        part((0.0, -0.48, 0.02), (0.155, 0.14, 0.175), skin, par=self.arm_l)
         if variant == "forestman":
-            # Wooden longbow held in left hand
-            part((-0.06, -0.44, 0.16), (0.07, 0.68, 0.09), leather, par=self.arm_l, rot=(12, 0, 0))
-            part((-0.06, -0.12, 0.06), (0.06, 0.22, 0.08), leather_d, par=self.arm_l, rot=(-32, 0, 0))
-            part((-0.06, -0.76, 0.06), (0.06, 0.22, 0.08), leather_d, par=self.arm_l, rot=(32, 0, 0))
+            # Forestman's Shield: greenwood heater shield with dark oak rim and stylized brown stag emblem
+            sh_green = (36, 118, 52)
+            sh_rim = (74, 46, 26)
+            stag_brown = (132, 78, 38)
+            stag_hi = (168, 108, 56)
+            # Shield plank body & tapered lower heater tip (x in [-0.145, -0.095])
+            part((-0.120, -0.32, 0.14), (0.050, 0.48, 0.40), sh_green, par=self.arm_l)
+            part((-0.120, -0.58, 0.14), (0.050, 0.12, 0.24), sh_green, par=self.arm_l)
+            # Stepped dark oak outer rim bars (x in [-0.160, -0.080], >=0.015u proud on both +X and -X)
+            part((-0.120, -0.07, 0.14), (0.080, 0.055, 0.44), sh_rim, par=self.arm_l)
+            part((-0.120, -0.32, 0.345), (0.080, 0.44, 0.05), sh_rim, par=self.arm_l)
+            part((-0.120, -0.32, -0.065), (0.080, 0.44, 0.05), sh_rim, par=self.arm_l)
+            part((-0.120, -0.64, 0.14), (0.080, 0.055, 0.20), sh_rim, par=self.arm_l)
+            # Stylized brown stag emblem raised proudly on outward -X face (x in [-0.180, -0.140])
+            part((-0.160, -0.38, 0.14), (0.040, 0.11, 0.19), stag_brown, par=self.arm_l)   # torso
+            part((-0.160, -0.28, 0.21), (0.040, 0.13, 0.065), stag_brown, par=self.arm_l)  # neck
+            part((-0.160, -0.21, 0.24), (0.040, 0.065, 0.10), stag_brown, par=self.arm_l)  # snout/head
+            part((-0.160, -0.48, 0.20), (0.040, 0.11, 0.045), stag_brown, par=self.arm_l)  # foreleg
+            part((-0.160, -0.48, 0.07), (0.040, 0.11, 0.045), stag_brown, par=self.arm_l)  # hindleg
+            # Branched stag antlers on distinct stepped tier (x in [-0.196, -0.160])
+            part((-0.178, -0.13, 0.19), (0.036, 0.11, 0.038), stag_hi, par=self.arm_l)
+            part((-0.178, -0.12, 0.25), (0.036, 0.09, 0.038), stag_hi, par=self.arm_l)
+            part((-0.178, -0.10, 0.14), (0.036, 0.045, 0.08), stag_hi, par=self.arm_l)
         else:
-            # Royal blue & gold kite shield
-            part((-0.10, -0.34, 0.14), (0.08, 0.62, 0.46), tunic, par=self.arm_l)
-            part((-0.14, -0.34, 0.14), (0.04, 0.48, 0.10), gold, par=self.arm_l)
-            part((-0.14, -0.26, 0.14), (0.04, 0.10, 0.34), gold, par=self.arm_l)
+            # Royal blue & gold kite shield (stepped cross bars to prevent coplanarity)
+            part((-0.11, -0.34, 0.14), (0.065, 0.62, 0.46), tunic, par=self.arm_l)
+            part((-0.155, -0.34, 0.14), (0.035, 0.48, 0.10), gold, par=self.arm_l)
+            part((-0.164, -0.26, 0.14), (0.030, 0.10, 0.34), gold, par=self.arm_l)
 
-        # Right arm + Short Sword
+        # Right arm + Short Sword (cleanly centered beyond sleeve bottom to avoid Z-fighting)
         self.arm_r = Entity(parent=self.body_pivot, position=(0.40, 1.15, 0.0))
         part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), tunic_d, par=self.arm_r)
-        part((0.0, -0.46, 0.02), (0.155, 0.14, 0.175), skin, par=self.arm_r)
-        part((0.0, -0.46, 0.22), (0.055, 0.055, 0.22), leather_d, par=self.arm_r)
-        part((0.0, -0.46, 0.34), (0.20, 0.075, 0.06), gold, par=self.arm_r)
-        part((0.0, -0.46, 0.72), (0.048, 0.095, 0.72), steel, par=self.arm_r)
+        part((0.0, -0.48, 0.02), (0.155, 0.14, 0.175), skin, par=self.arm_r)
+        part((0.0, -0.48, 0.22), (0.055, 0.055, 0.22), leather_d, par=self.arm_r)
+        part((0.0, -0.48, 0.34), (0.20, 0.075, 0.06), gold, par=self.arm_r)
+        part((0.0, -0.48, 0.72), (0.048, 0.095, 0.72), steel, par=self.arm_r)
+        if variant == "forestman":
+            # Stowed wooden longbow strapped diagonally across back beside the quiver
+            part((-0.08, 0.94, -0.28), (0.065, 0.92, 0.075), leather_d, rot=(0, 0, 22))
 
         self.shadow = Entity(
             parent=world_root,
@@ -1178,7 +1200,7 @@ class _DarkForestHumanoidVisual:
 
 
 class ForestmanVisual(_DarkForestHumanoidVisual):
-    """Green-tunicked Sherwood Forestman with feathered cap, back quiver, longbow, and short sword."""
+    """Green-tunicked Sherwood Forestman with feathered cap, back quiver & bow, Forestman's Shield, and short sword."""
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         super().__init__(monster, world_root, ui_root, variant="forestman")

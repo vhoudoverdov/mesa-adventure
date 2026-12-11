@@ -63,10 +63,20 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.merchant_shop_ui.close()
                 self.assertFalse(game.merchant_shop_ui.is_open)
 
-            # 2b. Equip every new staff 3D viewmodel cleanly (verifies CombatVisuals.set_equipped_weapon)
+            # 2b. Equip every new staff 3D viewmodel and shield offhand visual cleanly
             for wid in ("simple_wooden_staff", "cantors_apprentice_stave", "short_sword"):
                 game.combat_vis.set_equipped_weapon(wid)
                 game.update()
+            from assets.items import make_inventory_item
+
+            sh_idx = game.profile.inventory.add_item(make_inventory_item("forestmans_shield"))
+            if sh_idx is not None:
+                game.profile.inventory.equip_slot(sh_idx)
+                game._sync_equipped_gear()
+                game.inventory_ui.refresh()
+                game.update()
+                game.profile.inventory.remove_slot(sh_idx)
+                game._sync_equipped_gear()
 
             # 3. Enter Sunken Sun Tomb, spawn & land a floor item drop (verifies 3D drop + floating tethered stat pane), and exit
             game.enter_tomb(theme="sun_tomb")

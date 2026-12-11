@@ -583,6 +583,28 @@ class Mercenary(Humanoid, ABC):
         else:
             self.hp = min(new_max, old_hp) if old_hp > 0 else new_max
 
+    def take_damage(
+        self,
+        amount: int,
+        from_x: float = 0.0,
+        from_z: float = 0.0,
+        knockback: float = 0.0,
+    ) -> tuple[int, bool]:
+        """Soften frontal blows when this mercenary has an equipped one-handed shield."""
+        effective_dmg = max(1, int(amount))
+        block_red = int(getattr(self._gear_stats, "shield_block_reduction", 0))
+        kb = knockback
+        if block_red > 0:
+            dx = from_x - self.x
+            dz = from_z - self.z
+            if math.hypot(dx, dz) > 1e-4:
+                attacker_deg = math.degrees(math.atan2(dx, dz))
+                diff_deg = ((attacker_deg - self.facing_deg + 180.0) % 360.0) - 180.0
+                if abs(diff_deg) <= 75.0:
+                    effective_dmg = max(1, effective_dmg - block_red)
+                    kb = knockback * 0.75
+        return super().take_damage(effective_dmg, from_x, from_z, kb)
+
     def extract_all_items(self) -> list[InventoryItem]:
         """Remove and return every equipped and bagged item (dropped to ground on permadeath)."""
         dropped: list[InventoryItem] = []

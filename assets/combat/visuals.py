@@ -1028,6 +1028,16 @@ class _WorldItemDropVisual:
             Entity(parent=self.root, model="cube", scale=(0.10, 0.04, 0.68), color=color.rgb32(214, 226, 244), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.0, -0.18), scale=(0.28, 0.06, 0.06), color=color.rgb32(236, 192, 72), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.01, 0.08), scale=(0.04, 0.05, 0.44), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)
+        elif cat in ("shield", "offhand") or sub == "shield":
+            from assets.items import get_item
+
+            cat_sh = get_item(str(getattr(item, "item_id", "") or "").lower())
+            p_rgb = tuple(getattr(cat_sh, "primary_rgb", (128, 84, 48)))
+            a_rgb = tuple(getattr(cat_sh, "accent_rgb", (166, 176, 192)))
+            e_rgb = tuple(getattr(cat_sh, "emblem_rgb", rar_rgb))
+            Entity(parent=self.root, model="cube", scale=(0.36, 0.08, 0.44), color=color.rgb32(*p_rgb), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.015, 0.21), scale=(0.38, 0.09, 0.06), color=color.rgb32(*a_rgb), shader=lit_with_shadows_shader)
+            Entity(parent=self.root, model="cube", position=(0.0, 0.05, 0.0), scale=(0.14, 0.05, 0.14), color=color.rgb32(*e_rgb), shader=unlit_shader, unlit=True)
         elif cat == "armor":
             Entity(parent=self.root, model="cube", scale=(0.38, 0.24, 0.34), color=color.rgb32(158, 170, 192), shader=lit_with_shadows_shader)
             Entity(parent=self.root, model="cube", position=(0.0, 0.13, 0.0), scale=(0.40, 0.05, 0.36), color=color.rgb32(*rar_rgb), shader=unlit_shader, unlit=True)

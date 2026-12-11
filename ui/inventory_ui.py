@@ -261,6 +261,54 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
             _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.018), scale=(0.044, 0.014), color=c_acc), bin_base + 1)
             _ui_layer(Entity(parent=root, model="quad", position=(-0.012, -0.006), scale=(0.017, 0.042), color=c_main), bin_base)
             _ui_layer(Entity(parent=root, model="quad", position=(0.012, -0.006), scale=(0.017, 0.042), color=c_main), bin_base)
+    elif icon_key.startswith("shield_"):
+        # Distinct 2D medieval shield icons (Forestman's stag shield, buckler, targe, rondache, kite, pavise, winged, heater)
+        sh_kind = icon_key[len("shield_"):]
+        if sh_kind == "forestman":
+            # Greenwood heater shield with dark oak border & stylized brown stag
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.004), scale=(0.048, 0.052), color=color.rgb32(74, 46, 26)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.022), scale=(0.028, 0.016), color=color.rgb32(74, 46, 26)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.005), scale=(0.038, 0.042), color=color.rgb32(36, 118, 52)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.018), scale=(0.020, 0.012), color=color.rgb32(36, 118, 52)), bin_base + 1)
+            # Stylized brown stag torso + neck + antlers
+            _ui_layer(Entity(parent=root, model="quad", position=(-0.002, -0.004), scale=(0.018, 0.010), color=color.rgb32(132, 78, 38)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.006, 0.006), scale=(0.007, 0.014), color=color.rgb32(132, 78, 38)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.013), scale=(0.010, 0.006), color=color.rgb32(132, 78, 38)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(-0.008, -0.013), scale=(0.0045, 0.010), color=color.rgb32(132, 78, 38)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.004, -0.013), scale=(0.0045, 0.010), color=color.rgb32(132, 78, 38)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.004, 0.019), scale=(0.004, 0.010), rotation_z=22, color=color.rgb32(176, 114, 58)), bin_base + 3)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.019), scale=(0.004, 0.009), rotation_z=-18, color=color.rgb32(176, 114, 58)), bin_base + 3)
+        elif sh_kind in ("buckler", "targe", "rondache", "boss_round"):
+            r_sz = 0.038 if sh_kind == "buckler" else 0.048
+            c_rim = color.rgb32(104, 114, 130) if sh_kind in ("buckler", "rondache") else color.rgb32(92, 58, 32)
+            c_face = color.rgb32(168, 182, 204) if sh_kind in ("buckler", "rondache") else color.rgb32(142, 94, 52)
+            _ui_layer(Entity(parent=root, model="circle", position=(0.0, 0.0), scale=(r_sz, r_sz), color=c_rim), bin_base)
+            _ui_layer(Entity(parent=root, model="circle", position=(0.0, 0.0), scale=(r_sz - 0.008, r_sz - 0.008), color=c_face), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="circle", position=(0.0, 0.0), scale=(0.013, 0.013), color=color.rgb32(236, 196, 78)), bin_base + 2)
+        elif sh_kind == "kite":
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.008), scale=(0.044, 0.042), color=color.rgb32(182, 192, 208)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.016), scale=(0.028, 0.022), color=color.rgb32(182, 192, 208)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.008), scale=(0.036, 0.034), color=color.rgb32(42, 82, 158)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.015), scale=(0.020, 0.018), color=color.rgb32(42, 82, 158)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.002), scale=(0.007, 0.038), color=color.rgb32(236, 196, 76)), bin_base + 2)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.008), scale=(0.026, 0.007), color=color.rgb32(236, 196, 76)), bin_base + 3)
+        elif sh_kind == "pavise":
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.044, 0.060), color=color.rgb32(156, 164, 178)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.036, 0.052), color=color.rgb32(138, 44, 42)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.009, 0.054), color=color.rgb32(228, 214, 178)), bin_base + 2)
+        elif sh_kind == "winged":
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.044, 0.046), color=color.rgb32(218, 178, 68)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.018), scale=(0.024, 0.020), color=color.rgb32(218, 178, 68)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.004), scale=(0.036, 0.038), color=color.rgb32(158, 38, 46)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.009, 0.016), scale=(0.018, 0.016), color=color.rgb32(158, 38, 46)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.012, 0.024), rotation_z=-24, color=color.rgb32(242, 232, 204)), bin_base + 2)
+        else:
+            # Heater / Strapped shield
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.004), scale=(0.046, 0.048), color=color.rgb32(172, 182, 198)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.020), scale=(0.026, 0.016), color=color.rgb32(172, 182, 198)), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.005), scale=(0.036, 0.038), color=color.rgb32(48, 92, 168)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.017), scale=(0.018, 0.012), color=color.rgb32(48, 92, 168)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.002), scale=(0.014, 0.014), rotation_z=45, color=color.rgb32(238, 196, 76)), bin_base + 2)
     elif icon_key == "trinket_necklace":
         # Golden chain loop + glowing sapphire/gold amulet pendant
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.016), scale=(0.036, 0.006), color=color.rgb32(236, 194, 78)), bin_base)
