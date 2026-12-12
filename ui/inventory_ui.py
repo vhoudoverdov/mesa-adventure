@@ -8,7 +8,7 @@ from ursina import Entity, Text, camera, color, destroy, held_keys, mouse, windo
 
 from core.currency import Currency
 from core.inventory import Inventory, InventoryItem, PendingSplit
-from ui.padlock_widget import PadlockToggleButton
+from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 
 def _is_ctrl_held() -> bool:
@@ -432,7 +432,14 @@ class InventoryUI:
             55,
         )
         # Clickable Padlock toggle icon in top-right corner of the Inventory header
-        self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.036, self._PANEL_H * 0.5 - 0.044)
+        self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.068, self._PANEL_H * 0.5 - 0.044)
+        self._close_btn = CloseToggleButton(
+            parent=self.root,
+            position=(self._PANEL_W * 0.5 - 0.036, self._PANEL_H * 0.5 - 0.044),
+            on_click=self.close,
+            size=0.026,
+            base_order=54,
+        )
         self._lock_size: tuple[float, float] = (0.028, 0.028)
         self._lock_btn = PadlockToggleButton(
             parent=self.root,
@@ -1024,7 +1031,7 @@ class InventoryUI:
         return self.panel_locked
 
     def _pointer_over_lock_btn(self) -> bool:
-        return self._lock_btn.is_pointer_over()
+        return self._lock_btn.is_pointer_over() or self._close_btn.is_pointer_over()
 
     def _clamp_panel_pos(self, x: float, y: float) -> tuple[float, float]:
         half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5

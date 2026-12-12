@@ -18,7 +18,7 @@ from assets.npcs.mmo_sim import (
     slice_chat_window,
     wrap_all_chat_messages,
 )
-from ui.padlock_widget import PadlockToggleButton
+from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 
 def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
@@ -723,6 +723,13 @@ class MMOVisuals:
             base_order=24,
             locked=True,
         )
+        self.close_btn = CloseToggleButton(
+            parent=self.chat_root,
+            position=(0.0, 0.0),
+            on_click=lambda: self.set_chat_mode("off"),
+            size=0.026,
+            base_order=24,
+        )
         self.chat_lines: list[Text] = []
         self._last_chat_state: list[tuple[str, tuple[int, int, int]]] = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
         for _ in range(self._MAX_VISUAL_LINES):
@@ -889,8 +896,9 @@ class MMOVisuals:
         self.chat_hint_txt.position = (-hw + 0.322, header_y + 0.008)
         self.chat_hint_txt.text = "([Enter] Chat | [K] Tab | [G] Hide)" if expanded else "([Enter] Chat | [K] Tab | [G] Expand)"
 
-        lock_x = hw - 0.024
+        lock_x = hw - 0.056
         self.lock_btn.root.position = (lock_x, header_y, 0.0)
+        self.close_btn.root.position = (hw - 0.024, header_y, 0.0)
         self.lock_btn.set_enabled(not expanded)
 
         left_x = -hw + (0.022 if expanded else 0.018)

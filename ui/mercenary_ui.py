@@ -25,7 +25,7 @@ from assets.monsters.mercenary import (
 from core.currency import Currency, format_copper
 from core.inventory import Inventory, InventoryItem, PendingSplit
 from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines
-from ui.padlock_widget import PadlockToggleButton
+from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 
 # ---------------------------------------------------------------------------
@@ -575,7 +575,15 @@ class MercenaryInventoryUI:
             ),
             55,
         )
-        self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.036, self._PANEL_H * 0.5 - 0.044)
+        self.on_close = None
+        self._lock_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.068, self._PANEL_H * 0.5 - 0.044)
+        self._close_btn = CloseToggleButton(
+            parent=self._root,
+            position=(self._PANEL_W * 0.5 - 0.036, self._PANEL_H * 0.5 - 0.044),
+            on_click=self._handle_close_click,
+            size=0.026,
+            base_order=54,
+        )
         self._lock_btn = PadlockToggleButton(
             parent=self._root,
             position=self._lock_pos,
@@ -908,7 +916,7 @@ class MercenaryInventoryUI:
                     # Don't hijack clicks on the padlock icon itself
                     lx = float(self._root.x) + self._lock_pos[0]
                     ly = float(self._root.y) + self._lock_pos[1]
-                    over_lock = abs(mx - lx) <= 0.025 and abs(my - ly) <= 0.025
+                    over_lock = (abs(mx - lx) <= 0.025 and abs(my - ly) <= 0.025) or self._close_btn.is_pointer_over()
                     if self.is_pointer_over() and not over_lock:
                         self._dragging_panel = True
                         self._panel_drag_offset = (float(self._root.x) - mx, float(self._root.y) - my)
@@ -925,6 +933,13 @@ class MercenaryInventoryUI:
         else:
             self._dragging_panel = False
         self._update_tooltip(dt)
+
+    def _handle_close_click(self) -> None:
+        """Close button: delegate to the owner's [O] toggle (restores player inventory state) or just hide."""
+        if self.on_close is not None:
+            self.on_close()
+        else:
+            self.hide()
 
     def show(self, merc: Mercenary | None) -> None:
         if merc is None or not merc.alive:
