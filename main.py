@@ -26,6 +26,7 @@ from assets.monsters import LootChest
 from assets.professions.fishing import FISH_CATALOG, FishingSession, find_cast_target
 from assets.professions.fishing_visuals import FishingVisuals
 from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tick_herbs
+from ui.padlock_widget import close_click_recent
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
 from ui.split_stack_modal import StackSplitModal
@@ -660,6 +661,14 @@ class MesaUrsinaApp:
         self._maybe_mercenary_remark("hired", chance=0.75, cooldown_s=6.0)
         return True, msg
 
+    def _on_merc_inv_close_clicked(self) -> None:
+        """Close button on the Mercenary Inventory: same effect as pressing [O] while it is open."""
+        merc = self.active_mercenary
+        if merc is None or not merc.alive or merc.removed:
+            self.mercenary_inv_ui.hide()
+        else:
+            self.toggle_mercenary_inventory()
+
     def toggle_mercenary_inventory(self) -> None:
         """Toggle the Mercenary Inventory side-by-side with player inventory (`[O]` key).
 
@@ -720,6 +729,10 @@ class MesaUrsinaApp:
         self.tomb_minimap = TombBlockMiniMap(parent=self.hud_root)
         # Top-left WoW-style persistent local Overworld Mini-Map (cycled via [M])
         self.overworld_minimap = OverworldMiniMap(parent=self.hud_root)
+        self.tomb_minimap_closed: bool = False
+        self.mercenary_inv_ui.on_close = self._on_merc_inv_close_clicked
+        self.tomb_minimap.on_close = self._on_tomb_minimap_closed
+        self.overworld_minimap.on_close = self._on_overworld_minimap_closed
         # Animated overhead white thought bubble for nearby Fishing / Mining interactables
         self.thought_bubble = ProfessionThoughtBubble(parent=self.hud_root)
         self._active_thought_kind: str | None = None
@@ -2028,6 +2041,15 @@ class MesaUrsinaApp:
         else:
             self._maybe_mercenary_remark(merc_dialogue_key_for_biome(biome_key), chance=0.42, cooldown_s=12.0)
 
+    def _on_tomb_minimap_closed(self) -> None:
+        """Close button on the Tomb minimap: stay hidden until [M] is pressed again."""
+        self.tomb_minimap_closed = True
+
+    def _on_overworld_minimap_closed(self) -> None:
+        """Close button on the Overworld minimap: switch map mode to Off (next [M] opens the Full Map)."""
+        if self.overworld_map_mode == "minimap":
+            self.overworld_map_mode = "off"
+
     def cycle_map_mode(self) -> None:
         """Cycle map display on [M]/[Tab]: Overworld (off -> full -> minimap -> off), Tomb (full toggle)."""
         if self.current_zone == "tavern":
@@ -2043,6 +2065,7 @@ class MesaUrsinaApp:
             self.set_toast("No map needed inside Crownwatch Castle!", 2.2)
             return
         if self.current_zone == "tomb":
+            self.tomb_minimap_closed = False
             self.toggle_full_map()
             return
 
@@ -3179,6 +3202,7 @@ class MesaUrsinaApp:
                 or self.health_bar_ui.is_pointer_over()
                 or self.merc_health_bar_ui.is_pointer_over()
                 or self.buff_bar_ui.is_pointer_over()
+                or close_click_recent()
             ):
                 return
             self._handle_attack_button()
@@ -3834,7 +3858,7 @@ class MesaUrsinaApp:
             if self.full_map.is_open:
                 self.full_map.update_status(self._status_line)
 
-            show_tomb_map = self.show_hud and self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open
+            show_tomb_map = self.show_hud and self.current_zone == "tomb" and not self.show_help and not self.full_map.is_open and not self.tomb_minimap_closed
             self.tomb_minimap.set_visible(show_tomb_map)
             if show_tomb_map:
                 self.tomb_minimap.update_heading(self.player.facing_deg)

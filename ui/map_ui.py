@@ -10,7 +10,7 @@ from panda3d.core import Texture as PandaTexture
 from ursina import Entity, Mesh, Text, Texture, Vec2, Vec3, camera, color, destroy, mouse, window
 
 from assets.professions.core import PlayerProfile
-from ui.padlock_widget import PadlockToggleButton
+from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 from world.tomb_dungeon import DIR_OFFSETS, OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec
 from world.overworld_data import (
     ALPINE_CENTER,
@@ -308,12 +308,27 @@ class _DraggableCornerPanel:
         )
         self._lock_btn = PadlockToggleButton(
             parent=self.root,
-            position=lock_pos,
+            position=(lock_pos[0] - 0.031, lock_pos[1]),
             on_click=self.toggle_lock,
             size=0.025,
             base_order=33,
             locked=True,
         )
+        self.on_close = None
+        self._close_btn = CloseToggleButton(
+            parent=self.root,
+            position=lock_pos,
+            on_click=self._handle_close_click,
+            size=0.025,
+            base_order=33,
+        )
+
+    def _handle_close_click(self) -> None:
+        """Hide this corner minimap until its hotkey is used again (owner supplies `on_close`)."""
+        self._dragging = False
+        self.root.enabled = False
+        if self.on_close is not None:
+            self.on_close()
 
     def toggle_lock(self) -> bool:
         """Toggle whether this corner minimap is locked in place or unlocked for dragging."""
@@ -341,7 +356,7 @@ class _DraggableCornerPanel:
         )
 
     def _pointer_over_lock_btn(self) -> bool:
-        return self._lock_btn.is_pointer_over()
+        return self._lock_btn.is_pointer_over() or self._close_btn.is_pointer_over()
 
     def update_drag(self) -> None:
         if self.locked or not self.root.enabled:
