@@ -1730,6 +1730,20 @@ class CombatController:
                 ally.removed = True
             return
 
+        if getattr(ally, "is_mercenary", False) and getattr(ally, "_stowed_ranged_item", None) is not None:
+            resumed = ally.try_resume_ranged_weapon()
+            if resumed is not None:
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        x=ally.x,
+                        y=ally.y + 1.5,
+                        z=ally.z,
+                        target_name=ally.name,
+                        message=f"{ally.name} is resupplied \u2014 sheathes its melee weapon and draws {resumed}!",
+                    )
+                )
+
         # Temporary summon expiry (Tesseract-style shrink-out dissipation rather than instant pop)
         if getattr(ally, "is_summoned", False) and getattr(ally, "summon_lifetime", 0.0) > 0.0:
             ally.summon_lifetime -= dt
@@ -2012,11 +2026,29 @@ class CombatController:
                 if (getattr(ally, "is_mercenary", False) and hasattr(ally, "get_equipped_ranged_weapon"))
                 else None
             )
-            if merc_ranged is not None:
-                ammo_t = merc_ranged.ammo_type
-                if not ally.inventory.has_ammo(ammo_t, 1):
-                    # Out of matching ammo in the mercenary's own inventory: cannot fire and never falls back to melee!
-                    if not getattr(ally, "_out_of_ammo_warned", False):
+            merc_staff = (
+                ally.get_equipped_staff_caster()
+                if (merc_ranged is None and getattr(ally, "is_mercenary", False) and hasattr(ally, "get_equipped_staff_caster"))
+                else None
+            )
+            if merc_ranged is not None or merc_staff is not None:
+                ammo_t = merc_ranged.ammo_type if merc_ranged is not None else ""
+                if merc_ranged is not None and not ally.inventory.has_ammo(ammo_t, 1):
+                    # Out of ammo: sheathe the ranged weapon and draw a carried melee weapon if there is one.
+                    melee_name = ally.swap_to_melee_weapon() if hasattr(ally, "swap_to_melee_weapon") else None
+                    if melee_name is not None:
+                        ally._out_of_ammo_warned = False
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=ally.x,
+                                y=ally.y + 1.5,
+                                z=ally.z,
+                                target_name=ally.name,
+                                message=f"{ally.name} is out of ammo — sheathes {merc_ranged.name} and draws {melee_name}!",
+                            )
+                        )
+                    elif not getattr(ally, "_out_of_ammo_warned", False):
                         ally._out_of_ammo_warned = True
                         ammo_lbl = ammo_t.replace("_", " ").title()
                         events.append(
@@ -2031,7 +2063,7 @@ class CombatController:
                         )
                     follow_leash = float(getattr(ally, "follow_leash", 5.5))
                     dp = math.hypot(px - ally.x, pz - ally.z)
-                    if dp > follow_leash:
+                    if melee_name is None and dp > follow_leash:
                         spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
                         step = min(spd * dt, dp - follow_leash * 0.85)
                         nx = ally.x + ((px - ally.x) / max(1e-4, dp)) * step
@@ -2078,7 +2110,10 @@ class CombatController:
                             dz = best_enemy.z - ally.z
                             dist = max(1e-4, math.hypot(dx, dz))
                             los_ok = has_line_of_sight(world, ally.x, ally.z, best_enemy.x, best_enemy.z)
-                    if dist <= reach + 0.15 and los_ok and ally.attack_cooldown_timer <= 0.0:
+                    if merc_staff is not None:
+                        if dist <= reach + 0.15 and los_ok and ally.attack_cooldown_timer <= 0.0:
+                            self._merc_cast_staff_spell(ally, merc_staff, best_enemy, events)
+                    elif dist <= reach + 0.15 and los_ok and ally.attack_cooldown_timer <= 0.0:
                         consumed = ally.inventory.consume_ammo(ammo_t, 1)
                         if consumed is not None:
                             ally.attack_cooldown_timer = ally.attack_cooldown
@@ -2148,6 +2183,22 @@ class CombatController:
                                 )
                             )
             else:
+                if getattr(ally, "has_depleted_ranged_staff", False):
+                    # Staff charges spent: sheathe it and draw a carried melee weapon (melee behavior from next tick).
+                    staff_name = ally.get_equipped_weapon().name
+                    melee_name = ally.swap_to_melee_weapon()
+                    if melee_name is not None:
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=ally.x,
+                                y=ally.y + 1.5,
+                                z=ally.z,
+                                target_name=ally.name,
+                                message=f"{ally.name}'s {staff_name} is spent — sheathes it and draws {melee_name}!",
+                            )
+                        )
+                        reach = float(ally.attack_range) + float(best_enemy.collision_radius)
                 if dist > reach * 0.88:
                     spd = base_spd * (ally.haste_speed_multiplier if getattr(ally, "is_hasted", False) else 1.0)
                     step = min(spd * dt, dist - reach * 0.72)
@@ -2256,6 +2307,77 @@ class CombatController:
             ally.speed_ratio = max(0.0, float(getattr(ally, "speed_ratio", 0.0)) - dt * 6.5)
             wrapped_ph = ((ally.walk_phase + math.pi) % math.tau) - math.pi
             ally.walk_phase = wrapped_ph * math.exp(-6.5 * dt)
+
+    def _merc_cast_staff_spell(self, ally, staff, enemy, events: list) -> bool:
+        """Mercenary fires one charge of its staff's ranged spell (Magic Bolt family or Adept's Bolt) at `enemy`."""
+        spell = staff.get_active_spell()
+        if spell is None or not staff.consume_spell_charge():
+            return False
+        rem, max_c = staff.current_charges, staff.max_charges
+        depleted_note = " (Depleted)" if rem <= 0 else ""
+        gear_st = getattr(ally, "_gear_stats", None)
+        spell_b = int(getattr(gear_st, "spell_damage_bonus", 0)) if gear_st is not None else 0
+        base_dmg = spell.roll_damage() if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
+        dmg = max(
+            1,
+            base_dmg + spell_b + int(getattr(ally, "bless_damage_bonus", 0)) + int(getattr(ally, "enrage_damage_bonus", 0)),
+        )
+        dmg_type = str(getattr(spell, "damage_type", "magic"))
+        ally.attack_cooldown_timer = max(
+            0.9, min(1.6, float(getattr(spell, "cooldown", 1.6))) * float(getattr(gear_st, "attack_cooldown_multiplier", 1.0))
+        )
+        ally.attack_swing_timer = 0.30
+        if hasattr(ally, "cast_anim_timer"):
+            ally.cast_anim_timer = 0.50
+        self._proj_seq += 1
+        if spell.id == "adept_bolt":
+            ox, oy, oz = enemy.x, enemy.y + 5.2, enemy.z
+            vx, vy, vz, radius, max_age = 0.0, -22.0, 0.0, 0.85, 0.65
+            ex, ey, ez = enemy.x, enemy.y + 1.5, enemy.z
+        else:
+            f_rad = math.radians(ally.facing_deg)
+            ox = ally.x + math.sin(f_rad) * 0.55
+            oy = ally.y + 1.28
+            oz = ally.z + math.cos(f_rad) * 0.55
+            ddx, ddy, ddz = enemy.x - ox, enemy.y + 1.05 - oy, enemy.z - oz
+            dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
+            spd = max(9.5, float(getattr(spell, "projectile_speed", 11.0) or 11.0))
+            vx, vy, vz = ddx / dlen * spd, ddy / dlen * spd, ddz / dlen * spd
+            radius = 0.36
+            max_age = max(1.4, min(3.2, float(getattr(spell, "cast_range", 12.5)) / max(1.0, spd) + 0.35))
+            ex, ey, ez = ox, oy, oz
+        self.projectiles.append(
+            MagicProjectile(
+                projectile_id=f"mstaff_{self._proj_seq}",
+                spell_id=spell.id,
+                owner_id=ally.id,
+                owner_name=ally.name,
+                x=ox,
+                y=oy,
+                z=oz,
+                vx=vx,
+                vy=vy,
+                vz=vz,
+                damage=dmg,
+                damage_type=dmg_type,
+                radius=radius,
+                max_age=max_age,
+                from_player=True,
+            )
+        )
+        events.append(
+            CombatEvent(
+                kind="cast",
+                damage=dmg,
+                damage_type=dmg_type,
+                x=ex,
+                y=ey,
+                z=ez,
+                target_name=enemy.name,
+                message=f"{ally.name} cast {spell.name} at {enemy.name} [{rem}/{max_c} charges]{depleted_note}",
+            )
+        )
+        return True
 
     def update(
         self,
