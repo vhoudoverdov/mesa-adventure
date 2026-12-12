@@ -2786,7 +2786,147 @@ class WizardUnwind(MagicAttack):
         return []
 
 
+class LockSpell(MagicAttack):
+    """Utility spells that only target locked treasure chests or locked doors (never monsters, players, or critters).
+
+    Every attempt springs the chest's trap, whether or not the lock yields. Doors carry no traps.
+    """
+
+    unlock_chance: float = 1.0
+    is_beneficial: bool = False
+
+    @property
+    def school(self) -> str:
+        return "utility"
+
+    @property
+    def effect_type(self) -> str:
+        return "unlock"
+
+    @property
+    def target_type(self) -> str:
+        return "lock"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def cast_range(self) -> float:
+        return 5.0
+
+    @property
+    def cooldown(self) -> float:
+        return 1.5
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    def roll_unlock(self, rng: random.Random | None = None) -> bool:
+        r = rng or random
+        return r.random() < self.unlock_chance
+
+    def can_cast_on(self, caster_faction: str, target_faction: str, *, is_manual_player: bool = False) -> bool:
+        return False
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
+class AdeptFiddle(LockSpell):
+    """Adept-rank lock tinkering: a 10% chance to open a locked chest or door (the trap springs regardless)."""
+
+    unlock_chance = 0.10
+
+    @property
+    def id(self) -> str:
+        return "adept_fiddle"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Fiddle"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def max_uses(self) -> int:
+        return 3
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (212, 172, 74)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 238, 170)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Tinkers with the tumblers of a locked chest or door in front of you for a 10% chance to open it. "
+            "Targets only locked chests and doors. The chest's trap is sprung whether or not the lock gives way."
+        )
+
+
+class WizardDisengage(LockSpell):
+    """Wizard-rank lock disengagement: opens any locked chest or door outright (the trap still springs)."""
+
+    unlock_chance = 1.0
+
+    @property
+    def id(self) -> str:
+        return "wizard_disengage"
+
+    @property
+    def name(self) -> str:
+        return "Wizard's Disengage"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.WIZARD
+
+    @property
+    def max_uses(self) -> int:
+        return 1
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (96, 196, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (222, 246, 255)
+
+    @property
+    def description(self) -> str:
+        return (
+            "Disengages every lock on a chest or door in front of you with 100% success. "
+            "Targets only locked chests and doors. The chest can be looted as normal, but its trap is sprung."
+        )
+
+
 SPELL_CATALOG: dict[str, MagicAttack] = {
+    "adept_fiddle": AdeptFiddle(),
+    "wizard_disengage": WizardDisengage(),
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "apprentice_tidal_bolt": ApprenticeTidalBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),

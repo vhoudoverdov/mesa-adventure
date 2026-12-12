@@ -2300,6 +2300,7 @@ class MesaUrsinaApp:
             current_room_id=(self.tomb_scene.current_room_id if self.current_zone == "tomb" else None),
             world=self.active_world,
             inventory=self.profile.inventory,
+            tavern_data=(self.tavern_data if self.current_zone == "tavern" else None),
         )
         if self.combat.last_unwind_result is not None:
             uw_res = self.combat.last_unwind_result
@@ -2309,7 +2310,7 @@ class MesaUrsinaApp:
         for ev in events:
             if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "debuff", "summon") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(226, 214, 178) if ev.kind == "ranged_shot" else (138, 224, 255))
-                if ev.kind in ("unwind", "summon"):
+                if ev.kind in ("unwind", "summon") or (ev.kind == "cast" and " door " in ev.message):
                     self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
                 if self.inventory_ui.is_open:

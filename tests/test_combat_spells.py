@@ -1303,3 +1303,62 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLockSpells(MesaWorldTestCase):
+    def _chest(self):
+        from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, LootChest
+
+        return LootChest(
+            monster_id="lk_chest", x=0.0, z=2.0, y=0.0, is_locked=True, trap=DEFAULT_LOCKED_CHEST_TRAP
+        )
+
+    def test_lock_spells_registered(self) -> None:
+        from assets.magic import AdeptFiddle, SPELL_CATALOG, SpellRank, WizardDisengage
+
+        fid, dis = SPELL_CATALOG["adept_fiddle"], SPELL_CATALOG["wizard_disengage"]
+        self.assertIsInstance(fid, AdeptFiddle)
+        self.assertIsInstance(dis, WizardDisengage)
+        self.assertEqual((fid.rank, fid.max_uses, fid.unlock_chance), (SpellRank.ADEPT, 3, 0.10))
+        self.assertEqual((dis.rank, dis.max_uses, dis.unlock_chance), (SpellRank.WIZARD, 1, 1.0))
+        self.assertFalse(fid.can_cast_on("player", "monster", is_manual_player=True))
+
+    def test_disengage_unlocks_and_springs_trap_fiddle_fail_keeps_lock(self) -> None:
+        from assets.magic import SPELL_CATALOG
+
+        ctrl = CombatController()
+        chest = self._chest()
+        charges = []
+        evs = ctrl.cast_lock_spell(
+            SPELL_CATALOG["wizard_disengage"], px=0.0, py=0.0, pz=0.0, facing_deg=0.0,
+            monsters=[chest], consume_charge=lambda: charges.append(1) or True, rng=random.Random(1),
+        )
+        self.assertEqual(charges, [1])
+        self.assertFalse(chest.is_locked)
+        self.assertEqual(chest.trap_sprung_count, 1)
+        self.assertTrue(any(e.kind == "kill" for e in evs))
+
+        class _Fail(random.Random):
+            def random(self):
+                return 0.99
+
+        chest2 = self._chest()
+        ctrl.cast_lock_spell(
+            SPELL_CATALOG["adept_fiddle"], px=0.0, py=0.0, pz=0.0, facing_deg=0.0,
+            monsters=[chest2], rng=_Fail(),
+        )
+        self.assertTrue(chest2.is_locked)
+        self.assertEqual(chest2.trap_sprung_count, 1)
+
+    def test_lock_spell_ignores_monsters_and_spends_no_charge(self) -> None:
+        from assets.magic import SPELL_CATALOG
+
+        ctrl = CombatController()
+        mob = spawn_monster("skeleton", "lk_skel", 0.0, 2.0, temperament="passive", seed=1)
+        charges = []
+        evs = ctrl.cast_lock_spell(
+            SPELL_CATALOG["wizard_disengage"], px=0.0, py=0.0, pz=0.0, facing_deg=0.0,
+            monsters=[mob], consume_charge=lambda: charges.append(1) or True,
+        )
+        self.assertEqual(charges, [])
+        self.assertTrue(any(e.kind == "alert" for e in evs))

@@ -5,7 +5,7 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
+from assets.magic import ChanneledBeam, GroundHazard, LockSpell, MagicProjectile
 from assets.monsters import ChestTrap, LootChest, Monster, TrapSpellStep
 from assets.monsters.base import (
     COMPANION_FORMATION_OFFSETS,
@@ -74,6 +74,9 @@ class WorldItemDrop:
     bounced: bool = False
     picked_up: bool = False
     age: float = 0.0
+
+
+LOCKED_CHEST_HINT = "The chest is securely locked and won't budge. It looks too tough to break."
 
 
 @dataclass(frozen=True)
@@ -245,7 +248,7 @@ class CombatController:
             return "trap_busy", events
 
         if mercenary is None or not getattr(mercenary, "can_pick_locks", False):
-            msg = "This chest is securely locked and warded — there is no way to open it without Vex."
+            msg = LOCKED_CHEST_HINT
             events.append(CombatEvent(kind="alert", x=chest.x, y=chest.y + 1.3, z=chest.z, target_name=chest.name, message=msg))
             return "no_lockpicker", events
 
@@ -324,6 +327,149 @@ class CombatController:
             )
             events.extend(trap_evs)
         return "trap_sprung", events
+
+    def cast_lock_spell(
+        self,
+        spell: LockSpell,
+        *,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+        monsters: list[Monster],
+        world=None,
+        player_effects=None,
+        tavern_data=None,
+        inventory=None,
+        rng: random.Random | None = None,
+        consume_charge=None,
+    ) -> list[CombatEvent]:
+        """Cast Adept's Fiddle / Wizard's Disengage at the locked chest or door in front of the player.
+
+        Only locked chests and locked doors are valid targets. A charge is consumed (via `consume_charge`)
+        only once a target is found. Chests always spring their trap, whether or not the lock yields.
+        """
+        events: list[CombatEvent] = []
+        r = rng if rng is not None else random
+        rng_range = float(spell.cast_range)
+        dir_x = math.sin(math.radians(facing_deg))
+        dir_z = math.cos(math.radians(facing_deg))
+
+        def _in_front(tx: float, tz: float) -> float | None:
+            dx, dz = tx - px, tz - pz
+            dist = math.hypot(dx, dz)
+            if dist > rng_range:
+                return None
+            if dist >= 0.25 and (dx / dist) * dir_x + (dz / dist) * dir_z < 0.25:
+                return None
+            return dist
+
+        best_chest: LootChest | None = None
+        best_d = 1e9
+        for m in monsters:
+            if not isinstance(m, LootChest) or not m.alive or m.removed or not m.is_locked:
+                continue
+            d = _in_front(m.x, m.z)
+            if d is not None and d < best_d:
+                best_chest, best_d = m, d
+        best_door = None
+        if tavern_data is not None:
+            for door in getattr(tavern_data, "doors", ()):
+                if not door.is_locked or door.is_open:
+                    continue
+                d = _in_front(door.x, door.z)
+                if d is not None and d < best_d:
+                    best_door, best_chest, best_d = door, None, d
+
+        if best_chest is None and best_door is None:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=spell.name,
+                    message=f"{spell.name} fizzles — it only works on a locked chest or door in front of you!",
+                )
+            )
+            return events
+        if best_chest is not None and best_chest.trap_active:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=best_chest.x,
+                    y=best_chest.y + 1.3,
+                    z=best_chest.z,
+                    target_name=best_chest.name,
+                    message=f"{best_chest.name}'s arcane ward trap is actively discharging!",
+                )
+            )
+            return events
+
+        if consume_charge is not None and not consume_charge():
+            return events
+        succeeded = spell.roll_unlock(r)
+
+        if best_door is not None:
+            if succeeded:
+                best_door.is_locked = False
+                msg = f"Cast {spell.name} — the lock on {best_door.label} door clicks open!"
+            else:
+                msg = f"Cast {spell.name} — the {best_door.label} door lock resists and stays locked."
+            events.append(
+                CombatEvent(kind="cast", x=best_door.x, y=py + 1.4, z=best_door.z, target_name=best_door.label, message=msg)
+            )
+            return events
+
+        chest = best_chest
+        # The trap springs on every attempt; capture it before unlocking clears it.
+        if chest.trap is not None:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=chest.x,
+                    y=chest.y + 1.4,
+                    z=chest.z,
+                    target_name=chest.name,
+                    message=f"{spell.name} sets off {chest.name} — TRAP SPRUNG!",
+                )
+            )
+            events.extend(
+                self.trigger_chest_trap(
+                    chest, px=px, py=py, pz=pz, monsters=monsters, world=world, player_effects=player_effects, rng=r
+                )
+            )
+        if succeeded:
+            chest.unlock_and_open()
+            chest_drops = self.spawn_tomb_chest_items(chest.x, chest.y, chest.z, rng=r)
+            n_cd = len(chest_drops)
+            drop_note = (
+                f" ({n_cd} item{'s' if n_cd != 1 else ''} dropped!)" if n_cd > 0 else " (No equipment inside.)"
+            )
+            events.append(
+                CombatEvent(
+                    kind="kill",
+                    damage=0,
+                    damage_type="magic",
+                    x=chest.x,
+                    y=chest.y + 1.5,
+                    z=chest.z,
+                    target_name=chest.name,
+                    message=f"{spell.name} unlocked {chest.name}! Treasure bursts onto the floor!{drop_note}",
+                )
+            )
+        else:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=chest.x,
+                    y=chest.y + 1.3,
+                    z=chest.z,
+                    target_name=chest.name,
+                    message=f"{spell.name} failed — {chest.name} remains locked.",
+                )
+            )
+        return events
 
     def trigger_chest_trap(
         self,
@@ -889,6 +1035,7 @@ class CombatController:
         current_room_id: int | None = None,
         world=None,
         inventory=None,
+        tavern_data=None,
     ) -> list[CombatEvent]:
         """Swing or fire the equipped weapon and resolve damage against contacted alive monsters."""
         if self.is_ko or self.cooldown_timer > 0.0:
@@ -1023,6 +1170,25 @@ class CombatController:
         if isinstance(self.weapon, InventoryStaffWeapon) and self.weapon.can_cast_spell:
             spell = self.weapon.get_active_spell()
             if spell is not None:
+                if isinstance(spell, LockSpell):
+                    self.out_of_combat_timer = 0.0
+                    lock_evs = self.cast_lock_spell(
+                        spell,
+                        px=px,
+                        py=py,
+                        pz=pz,
+                        facing_deg=facing_deg,
+                        monsters=monsters,
+                        world=world,
+                        player_effects=player_effects,
+                        tavern_data=tavern_data,
+                        inventory=inventory,
+                        rng=rng,
+                        consume_charge=self.weapon.consume_spell_charge,
+                    )
+                    events.extend(lock_evs)
+                    return events
+
                 # Pre-validate special time-magic spells before consuming a staff charge!
                 if spell.id == "wizard_unwind":
                     if tomb_dungeon is None or current_room_id is None or not tomb_dungeon.can_unwind(current_room_id):
@@ -2410,7 +2576,7 @@ class CombatController:
         if self.active_traps:
             remaining_traps: list[ActiveChestTrapSequence] = []
             for seq in self.active_traps:
-                if not seq.chest.alive or seq.chest.removed or self.is_ko:
+                if seq.chest.removed or self.is_ko:
                     seq.chest.trap_active = False
                     continue
                 seq.elapsed_s += dt

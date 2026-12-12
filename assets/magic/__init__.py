@@ -49,6 +49,9 @@ from assets.magic.spells import (
     WardSpell,
     WizardSummonUndeadCleric,
     WizardUnwind,
+    AdeptFiddle,
+    WizardDisengage,
+    LockSpell,
 )
 
 __all__ = [
@@ -98,6 +101,9 @@ __all__ = [
     "ArchmageSummonStoneGolem",
     "WizardSummonUndeadCleric",
     "WizardUnwind",
+    "AdeptFiddle",
+    "WizardDisengage",
+    "LockSpell",
     "SpellSlot",
     "SPELL_CATALOG",
     "MAGIC_CATALOG",
