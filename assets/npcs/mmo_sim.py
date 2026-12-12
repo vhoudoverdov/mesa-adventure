@@ -955,6 +955,7 @@ class SimulatedPlayer:
     speech_text: str = ""
     speech_until: float = 0.0
     greet_cooldown: float = 0.0
+    greet_delay: float = -1.0  # <0 = player not lingering nearby; >=0 counts down a randomized pre-greeting pause
     chat_cooldown: float = 14.0
     in_tavern: bool = False
     active_emote: str | None = None
@@ -1010,6 +1011,7 @@ class MMOSimulator:
                 state=init_state,
                 state_duration=self.rng.uniform(2.5, 6.5),
                 chat_cooldown=self.rng.uniform(14.0, 32.0) + idx * 2.8,
+                greet_cooldown=self.rng.uniform(12.0, 40.0),
             )
             if init_state == "fish_wait":
                 self._start_fishing(sp)
@@ -1372,13 +1374,25 @@ class MMOSimulator:
                     sp.emote_duration = 0.0
 
             # Friendly proximity greeting when the local player walks right up to a wanderer!
-            if dist_to_local < 4.8 and sp.greet_cooldown <= 0.0 and self.elapsed > sp.speech_until:
-                sp.greet_cooldown = self.rng.uniform(55.0, 90.0)
-                if self._someone_fishing_nearby(sp.x, sp.z, local_is_fishing) and self.rng.random() < 0.45:
-                    g_line = self.rng.choice(_FISHING_GREET_LINES)
+            # Never instant: the player must linger a randomized few seconds, and even then only some explorers speak up.
+            if dist_to_local >= 4.8:
+                sp.greet_delay = -1.0
+            elif sp.greet_cooldown <= 0.0 and self.elapsed > sp.speech_until:
+                if sp.greet_delay < 0.0:
+                    sp.greet_delay = self.rng.uniform(4.0, 11.0)
                 else:
-                    g_line = self.rng.choice(_GREET_LINES)
-                self._say(sp, g_line, duration=4.0, to_log=True)
+                    sp.greet_delay -= dt
+                    if sp.greet_delay <= 0.0:
+                        sp.greet_delay = -1.0
+                        if self.rng.random() < 0.5:
+                            sp.greet_cooldown = self.rng.uniform(75.0, 140.0)
+                            if self._someone_fishing_nearby(sp.x, sp.z, local_is_fishing) and self.rng.random() < 0.45:
+                                g_line = self.rng.choice(_FISHING_GREET_LINES)
+                            else:
+                                g_line = self.rng.choice(_GREET_LINES)
+                            self._say(sp, g_line, duration=4.0, to_log=True)
+                        else:
+                            sp.greet_cooldown = self.rng.uniform(20.0, 45.0)
 
             if sp.active_emote in ("bow", "wave"):
                 sp.speed_ratio = 0.0
