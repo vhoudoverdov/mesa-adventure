@@ -1,11 +1,11 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-12T20:40:39Z",
+  "generated_at": "2026-12-12T21:23:13Z",
   "summary": {
     "total_monsters": 65,
     "total_biomes": 13,
     "total_professions": 74,
-    "total_spells": 35,
+    "total_spells": 37,
     "total_items": 182,
     "families": {
       "undead": 10,
@@ -110267,6 +110267,600 @@
     }
   ],
   "spells": [
+    {
+      "id": "adept_fiddle",
+      "name": "Adept's Fiddle",
+      "rank": "adept",
+      "rank_label": "Adept",
+      "rank_tier": 2,
+      "school": "utility",
+      "effect_type": "unlock",
+      "target_type": "lock",
+      "target_label": "Locked Chest or Door",
+      "description": "Tinkers with the tumblers of a locked chest or door in front of you for a 10% chance to open it. Targets only locked chests and doors. The chest's trap is sprung whether or not the lock gives way.",
+      "casters": [],
+      "targets": [],
+      "showcase_caster": null,
+      "showcase_badge": null,
+      "stats": {
+        "damage_min": 0,
+        "damage_max": 0,
+        "healing_min": 0,
+        "healing_max": 0,
+        "regen_tick_hp": 0,
+        "regen_tick_interval": 0.0,
+        "damage_bonus": 0,
+        "speed_multiplier": 1.0,
+        "buff_duration": 0.0,
+        "cast_fx_duration": 1.6,
+        "persistent_fx": false,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
+        "cast_range": 5.0,
+        "cooldown": 1.5,
+        "projectile_speed": 0.0,
+        "max_uses": 3,
+        "recharge_seconds": 0.0
+      },
+      "palette": [
+        {
+          "name": "Prairie Gold",
+          "enum": "PRAIRIE_GOLD",
+          "rgb": [
+            212,
+            172,
+            74
+          ]
+        },
+        {
+          "name": "Pale Sulfur",
+          "enum": "PALE_SULFUR",
+          "rgb": [
+            255,
+            238,
+            170
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ],
+        "ch": [
+          {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0
+            ],
+            "s": [
+              1,
+              1,
+              1
+            ],
+            "fx": "aura",
+            "ch": [
+              {
+                "m": "cube",
+                "p": [
+                  0.78,
+                  0.3,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  0.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.8313725490196079,
+                  0.6745098039215687,
+                  0.2901960784313726,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.552,
+                  0.64,
+                  0.552
+                ],
+                "r": [
+                  30,
+                  22.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  1.0,
+                  0.9333333333333333,
+                  0.6666666666666666,
+                  0.94
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.0,
+                  0.98,
+                  0.78
+                ],
+                "r": [
+                  0,
+                  45.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.8313725490196079,
+                  0.6745098039215687,
+                  0.2901960784313726,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.552,
+                  1.32,
+                  0.552
+                ],
+                "r": [
+                  30,
+                  67.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  1.0,
+                  0.9333333333333333,
+                  0.6666666666666666,
+                  0.94
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.78,
+                  0.3,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  90.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.8313725490196079,
+                  0.6745098039215687,
+                  0.2901960784313726,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.552,
+                  0.64,
+                  -0.552
+                ],
+                "r": [
+                  30,
+                  112.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  1.0,
+                  0.9333333333333333,
+                  0.6666666666666666,
+                  0.94
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.0,
+                  0.98,
+                  -0.78
+                ],
+                "r": [
+                  0,
+                  135.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.8313725490196079,
+                  0.6745098039215687,
+                  0.2901960784313726,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.552,
+                  1.32,
+                  -0.552
+                ],
+                "r": [
+                  30,
+                  157.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  1.0,
+                  0.9333333333333333,
+                  0.6666666666666666,
+                  0.94
+                ],
+                "u": true
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "wizard_disengage",
+      "name": "Wizard's Disengage",
+      "rank": "wizard",
+      "rank_label": "Wizard",
+      "rank_tier": 4,
+      "school": "utility",
+      "effect_type": "unlock",
+      "target_type": "lock",
+      "target_label": "Locked Chest or Door",
+      "description": "Disengages every lock on a chest or door in front of you with 100% success. Targets only locked chests and doors. The chest can be looted as normal, but its trap is sprung.",
+      "casters": [],
+      "targets": [],
+      "showcase_caster": null,
+      "showcase_badge": null,
+      "stats": {
+        "damage_min": 0,
+        "damage_max": 0,
+        "healing_min": 0,
+        "healing_max": 0,
+        "regen_tick_hp": 0,
+        "regen_tick_interval": 0.0,
+        "damage_bonus": 0,
+        "speed_multiplier": 1.0,
+        "buff_duration": 0.0,
+        "cast_fx_duration": 1.6,
+        "persistent_fx": false,
+        "zone_radius": 0.0,
+        "tick_interval": 0.0,
+        "damage_type": "magic",
+        "cast_range": 5.0,
+        "cooldown": 1.5,
+        "projectile_speed": 0.0,
+        "max_uses": 1,
+        "recharge_seconds": 0.0
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            96,
+            196,
+            255
+          ]
+        },
+        {
+          "name": "Ice Wisp",
+          "enum": "ICE_WISP",
+          "rgb": [
+            222,
+            246,
+            255
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0,
+          0,
+          0
+        ],
+        "r": [
+          0,
+          0,
+          0
+        ],
+        "s": [
+          1,
+          1,
+          1
+        ],
+        "ch": [
+          {
+            "p": [
+              0,
+              0,
+              0
+            ],
+            "r": [
+              0,
+              0,
+              0
+            ],
+            "s": [
+              1,
+              1,
+              1
+            ],
+            "fx": "aura",
+            "ch": [
+              {
+                "m": "cube",
+                "p": [
+                  0.78,
+                  0.3,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  0.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.3764705882352941,
+                  0.7686274509803922,
+                  1.0,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.552,
+                  0.64,
+                  0.552
+                ],
+                "r": [
+                  30,
+                  22.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  0.8705882352941177,
+                  0.9647058823529412,
+                  1.0,
+                  0.94
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.0,
+                  0.98,
+                  0.78
+                ],
+                "r": [
+                  0,
+                  45.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.3764705882352941,
+                  0.7686274509803922,
+                  1.0,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.552,
+                  1.32,
+                  0.552
+                ],
+                "r": [
+                  30,
+                  67.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  0.8705882352941177,
+                  0.9647058823529412,
+                  1.0,
+                  0.94
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.78,
+                  0.3,
+                  0.0
+                ],
+                "r": [
+                  0,
+                  90.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.3764705882352941,
+                  0.7686274509803922,
+                  1.0,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.552,
+                  0.64,
+                  -0.552
+                ],
+                "r": [
+                  30,
+                  112.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  0.8705882352941177,
+                  0.9647058823529412,
+                  1.0,
+                  0.94
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  -0.0,
+                  0.98,
+                  -0.78
+                ],
+                "r": [
+                  0,
+                  135.0,
+                  0
+                ],
+                "s": [
+                  0.1,
+                  0.36,
+                  0.1
+                ],
+                "c": [
+                  0.3764705882352941,
+                  0.7686274509803922,
+                  1.0,
+                  0.88
+                ],
+                "u": true
+              },
+              {
+                "m": "cube",
+                "p": [
+                  0.552,
+                  1.32,
+                  -0.552
+                ],
+                "r": [
+                  30,
+                  157.5,
+                  45
+                ],
+                "s": [
+                  0.156,
+                  0.156,
+                  0.156
+                ],
+                "c": [
+                  0.8705882352941177,
+                  0.9647058823529412,
+                  1.0,
+                  0.94
+                ],
+                "u": true
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "id": "apprentice_magic_bolt",
       "name": "Apprentice's Magic Bolt",

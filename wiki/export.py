@@ -1239,6 +1239,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "self": "Self",
             "self_or_allies": "Caster or Allied Target",
             "any": "Player or Monster",
+            "lock": "Locked Chest or Door",
         }
         is_summon = sp.effect_type == "summon" and bool(getattr(sp, "summon_species", ""))
         summon_sid = str(getattr(sp, "summon_species", "")) if is_summon else ""
