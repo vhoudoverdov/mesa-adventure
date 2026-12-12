@@ -34,6 +34,7 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
 - **Player Allies (`is_player_ally = True`):** Hired mercenaries and friendly summons share the zone monster list. They must be excluded from:
   - Player melee, nova, projectile, and ground-hazard damage (`assets/combat/controller.py`).
   - Tomb room clear counts (`TombRoomSpec.remaining_combat_monsters` in `world/tomb_dungeon.py`).
+- **Mercenary ranged AI:** Ranged-weapon / charged-staff mercenaries hold firing range (`Mercenary.ranged_standoff_range()`); when out of ammo or staff charges they auto-swap to a carried melee weapon via `Mercenary.swap_to_melee_weapon()` (logic in `CombatController._update_player_ally`). Mercenary tests must strip carried melee weapons to assert the no-fallback case.
   - Note: `SummonSpell.spawn_summon(x, z, y)` takes `(x, z, y)` and returns `(monster, is_hostile)`.
 - **Ursina UI & Colors:** Use `color.rgba32(r, g, b, a)` for 0–255 alpha (not `color.rgba()`), and `_ui_layer(ent, order)` with fixed bins so UI elements never Z-fight. Always exercise newly added UI `.show()` / `.refresh()` paths in an off-screen Ursina check before finishing.
 - **Zero Z-Fighting on Blocky 3D Models:** Never place two different-colored boxes with overlapping dimensions on the same face plane (`abs(face1 - face2) < 0.006`). Common traps:

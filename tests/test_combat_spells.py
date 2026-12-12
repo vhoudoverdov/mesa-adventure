@@ -1150,6 +1150,10 @@ class TestCombatAndSpells(MesaWorldTestCase):
             m_xbow_slot = merc.inventory.add_item(make_inventory_item("crossbow"))
             ok_meq, _ = merc.inventory.equip_slot(m_xbow_slot)
             self.assertTrue(ok_meq)
+            # No carried melee weapon -> nothing to swap to when ammo runs out (swap covered by its own test)
+            for s_i, s_it in enumerate(merc.inventory.active_bag.slots):
+                if s_it is not None and not s_it.equipped and s_it.category == "weapon":
+                    merc.inventory.remove_slot(s_i)
             merc.sync_gear_stats()
             self.assertTrue(merc.has_ranged_weapon_equipped)
             self.assertFalse(merc.has_ammo_for_equipped_weapon)
@@ -1210,6 +1214,91 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertTrue(ok_tr)
         self.assertEqual(merc_transfer.inventory.count_ammo("bolts"), rem_before)
         self.assertEqual(p_inv.count_ammo("bolts"), 0)
+
+
+    def test_mercenary_ranged_standoff_and_melee_swap_when_out_of_ammo_or_charges(self) -> None:
+        """Ranged/staff mercenaries keep their distance; spent ranged gear is sheathed for a carried melee weapon."""
+        import math
+
+        from assets.combat import CombatController
+        from assets.items import make_inventory_item
+        from assets.monsters import BarbarianMercenary, Orc, RogueMercenary
+
+        def strip_weapons(m) -> None:
+            for i, it in enumerate(m.inventory.active_bag.slots):
+                if it is not None and not it.equipped and it.category == "weapon":
+                    m.inventory.remove_slot(i)
+
+        # 1. Crossbow + bolts: stays back (does not close to melee), shoots; when bolts run out swaps to sword.
+        merc = BarbarianMercenary("merc_standoff", 0.0, 0.0, y=0.0, seed=3)
+        merc.inventory.equip_slot(merc.inventory.add_item(make_inventory_item("crossbow")))
+        strip_weapons(merc)
+        merc.inventory.add_item(make_inventory_item("bolts", quantity=1))
+        sword_slot = merc.inventory.add_item(make_inventory_item("short_sword"))
+        merc.sync_gear_stats()
+        enemy = Orc("standoff_orc", 0.0, 9.0, y=0.0, temperament="aggressive", seed=9)
+        enemy.hp = 60
+        cc = CombatController()
+        evs = []
+        for _ in range(60):
+            enemy.attack_cooldown_timer = 99.0
+            evs.extend(cc.update(0.05, 0.0, 0.0, 0.0, [merc, enemy], self.world))
+            if merc.inventory.count_ammo("bolts") == 0 and not merc.has_ranged_weapon_equipped:
+                break
+        self.assertGreater(math.hypot(enemy.x - merc.x, enemy.z - merc.z), 4.0)  # held position at range
+        self.assertTrue(any(ev.kind == "ranged_shot" for ev in evs))
+        self.assertFalse(merc.has_ranged_weapon_equipped)
+        self.assertTrue(merc.inventory.get_slot(sword_slot).equipped)
+        self.assertTrue(any("draws" in ev.message for ev in evs))
+        # Melee behavior from now on: closes in and strikes
+        hp_before = enemy.hp
+        for _ in range(120):
+            enemy.attack_cooldown_timer = 99.0
+            cc.update(0.05, 0.0, 0.0, 0.0, [merc, enemy], self.world)
+        self.assertLess(enemy.hp, hp_before)
+
+        # Restock: bolts returned to the mercenary -> re-draws the crossbow automatically
+        merc.inventory.add_item(make_inventory_item("bolts", quantity=3))
+        resume_evs = cc.update(0.05, 0.0, 0.0, 0.0, [merc, enemy], self.world)
+        self.assertTrue(merc.has_ranged_weapon_equipped)
+        self.assertTrue(any("resupplied" in ev.message for ev in resume_evs))
+        # 2. Magic staff with Apprentice's Magic Bolt charges: casts from range, then swaps to melee when spent.
+        rogue = RogueMercenary("rogue_staff", 0.0, 0.0, y=0.0, seed=4)
+        staff = make_inventory_item("cantors_apprentice_stave")
+        staff.spell_id = "apprentice_magic_bolt"
+        staff.max_charges = 2
+        staff.charges = 2
+        rogue.inventory.equip_slot(rogue.inventory.add_item(staff))
+        strip_weapons(rogue)
+        dagger_slot = rogue.inventory.add_item(make_inventory_item("short_sword"))
+        rogue.sync_gear_stats()
+        self.assertIsNotNone(rogue.get_equipped_staff_caster())
+        self.assertGreater(rogue.attack_range, 8.0)
+        enemy2 = Orc("staff_orc", 0.0, 9.0, y=0.0, temperament="aggressive", seed=10)
+        enemy2.hp = 80
+        cc2 = CombatController()
+        evs2 = []
+        for _ in range(120):
+            enemy2.attack_cooldown_timer = 99.0
+            evs2.extend(cc2.update(0.05, 0.0, 0.0, 0.0, [rogue, enemy2], self.world))
+            if rogue.inventory.get_slot(dagger_slot).equipped:
+                break
+        self.assertEqual(sum(1 for ev in evs2 if ev.kind == "cast" and rogue.name in ev.message), 2)
+        self.assertEqual(staff.charges, 0)
+        self.assertTrue(rogue.inventory.get_slot(dagger_slot).equipped)
+        self.assertFalse(staff.equipped)
+
+        # Recharge: staff regains charges -> mercenary re-draws it
+        staff.charges = 2
+        cc2.update(0.05, 0.0, 0.0, 0.0, [rogue, enemy2], self.world)
+        self.assertTrue(staff.equipped)
+        self.assertFalse(rogue.inventory.get_slot(dagger_slot).equipped)
+        # 3. Spent ranged gear and no melee weapon carried: stays equipped (no swap target).
+        lone = BarbarianMercenary("lone_archer", 0.0, 0.0, y=0.0, seed=5)
+        lone.inventory.equip_slot(lone.inventory.add_item(make_inventory_item("crossbow")))
+        strip_weapons(lone)
+        self.assertIsNone(lone.swap_to_melee_weapon())
+        self.assertTrue(lone.has_ranged_weapon_equipped)
 
 
 if __name__ == "__main__":

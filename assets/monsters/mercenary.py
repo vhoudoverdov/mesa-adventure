@@ -395,6 +395,8 @@ class Mercenary(Humanoid, ABC):
         self._speech_rng: random.Random = random.Random()
         self._recent_speech: list[str] = []
         self._out_of_ammo_warned: bool = False
+        self._stowed_ranged_item: InventoryItem | None = None
+        self._swapped_melee_item: InventoryItem | None = None
         self.sync_gear_stats(preserve_hp_ratio=False)
 
     def maybe_speak(
@@ -538,6 +540,115 @@ class Mercenary(Humanoid, ABC):
     @property
     def has_ranged_weapon_equipped(self) -> bool:
         return self.get_equipped_ranged_weapon() is not None
+
+    def get_equipped_staff_caster(self):
+        """Return the equipped magic staff if it still holds charges of a ranged offensive spell
+        (Magic Bolt family or Adept's Bolt), else `None`."""
+        from assets.magic.spells import MagicBolt
+        from assets.weapons import InventoryStaffWeapon
+
+        wpn = self.get_equipped_weapon()
+        if not isinstance(wpn, InventoryStaffWeapon) or not wpn.can_cast_spell:
+            return None
+        sp = wpn.get_active_spell()
+        if sp is not None and (isinstance(sp, MagicBolt) or sp.id == "adept_bolt"):
+            return wpn
+        return None
+
+    @property
+    def has_depleted_ranged_staff(self) -> bool:
+        """True when the equipped staff is bound to a ranged offensive spell but has no charges left."""
+        from assets.magic.spells import MagicBolt
+        from assets.weapons import InventoryStaffWeapon
+
+        wpn = self.get_equipped_weapon()
+        if not isinstance(wpn, InventoryStaffWeapon) or not wpn.has_active_spell or wpn.can_cast_spell:
+            return False
+        sp = wpn.get_active_spell()
+        return sp is not None and (isinstance(sp, MagicBolt) or sp.id == "adept_bolt")
+
+    def ranged_standoff_range(self) -> float | None:
+        """Firing range for the equipped ranged weapon / charged staff, or `None` when fighting in melee."""
+        r_wpn = self.get_equipped_ranged_weapon()
+        if r_wpn is not None:
+            return float(r_wpn.reach)
+        staff = self.get_equipped_staff_caster()
+        if staff is not None:
+            sp = staff.get_active_spell()
+            return min(12.5, float(getattr(sp, "cast_range", 12.5)))
+        return None
+
+    def swap_to_melee_weapon(self) -> str | None:
+        """Sheathe the current ranged weapon/spent staff and equip the best carried melee weapon.
+
+        Returns the equipped melee weapon's name, or `None` if no melee weapon is carried.
+        """
+        from assets.weapons import InventoryStaffWeapon, MeleeWeapon, RangedWeapon, weapon_from_inventory_item
+        from core.inventory import equip_slot_key
+
+        best_idx: int | None = None
+        best_score = -1.0
+        for idx, it in enumerate(self.inventory.active_bag.slots):
+            if it is None or it.equipped or equip_slot_key(it) != "weapon":
+                continue
+            try:
+                w = weapon_from_inventory_item(it)
+            except Exception:
+                continue
+            if isinstance(w, RangedWeapon) or not isinstance(w, MeleeWeapon):
+                continue
+            if isinstance(w, InventoryStaffWeapon) and w.has_active_spell:
+                continue
+            score = (float(w.min_damage) + float(w.max_damage)) / 2.0
+            if score > best_score:
+                best_idx, best_score = idx, score
+        if best_idx is None:
+            return None
+        prev = self.inventory.get_equipped("weapon")
+        ok, _msg = self.inventory.equip_slot(best_idx)
+        if not ok:
+            return None
+        self._stowed_ranged_item = prev
+        self._swapped_melee_item = self.inventory.get_slot(best_idx)
+        self.sync_gear_stats()
+        return self._swapped_melee_item.name
+
+    def try_resume_ranged_weapon(self) -> str | None:
+        """Re-draw the ranged weapon/staff stowed by `swap_to_melee_weapon` once it is usable again
+        (ammo restocked or staff recharged). Returns its name, or `None` if nothing changed."""
+        stowed = getattr(self, "_stowed_ranged_item", None)
+        melee = getattr(self, "_swapped_melee_item", None)
+        if stowed is None:
+            return None
+        slots = self.inventory.active_bag.slots
+        if stowed not in slots or melee is None or not melee.equipped or stowed.equipped:
+            # Gear was moved/changed by the player: forget the stowed weapon.
+            self._stowed_ranged_item = None
+            self._swapped_melee_item = None
+            return None
+        from assets.magic.spells import MagicBolt
+        from assets.weapons import InventoryStaffWeapon, RangedWeapon, weapon_from_inventory_item
+
+        try:
+            w = weapon_from_inventory_item(stowed)
+        except Exception:
+            return None
+        if isinstance(w, RangedWeapon):
+            usable = self.inventory.has_ammo(w.ammo_type, 1)
+        elif isinstance(w, InventoryStaffWeapon):
+            sp = w.get_active_spell()
+            usable = w.can_cast_spell and sp is not None and (isinstance(sp, MagicBolt) or sp.id == "adept_bolt")
+        else:
+            usable = False
+        if not usable:
+            return None
+        ok, _msg = self.inventory.equip_slot(slots.index(stowed))
+        if not ok:
+            return None
+        self._stowed_ranged_item = None
+        self._swapped_melee_item = None
+        self.sync_gear_stats()
+        return stowed.name
 
     @property
     def has_ammo_for_equipped_weapon(self) -> bool:
@@ -703,9 +814,9 @@ class BarbarianMercenary(Mercenary):
 
     @property
     def attack_range(self) -> float:
-        r_wpn = self.get_equipped_ranged_weapon()
-        if r_wpn is not None:
-            return float(r_wpn.reach)
+        standoff = self.ranged_standoff_range()
+        if standoff is not None:
+            return standoff
         return 2.15
 
     @property
@@ -809,9 +920,9 @@ class RogueMercenary(Mercenary):
 
     @property
     def attack_range(self) -> float:
-        r_wpn = self.get_equipped_ranged_weapon()
-        if r_wpn is not None:
-            return float(r_wpn.reach)
+        standoff = self.ranged_standoff_range()
+        if standoff is not None:
+            return standoff
         return 1.90
 
     @property
