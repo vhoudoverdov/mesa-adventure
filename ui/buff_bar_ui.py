@@ -243,6 +243,9 @@ class ActiveBuffBarUI:
                     self._tip_bg.scale_x = max(0.22, min(0.56, len(tip) * 0.0092 + 0.032))
                 hx = float(self._slots[hovered_idx]["root"].x)
                 hy = base_y + 0.052
+                if hy + 0.016 > 0.5:
+                    # Near the top of the screen (e.g. top-left player bar): show tooltip below the icon row
+                    hy = base_y - 0.080
                 half_sw = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
                 half_tip = float(self._tip_bg.scale_x) * 0.5
                 hx = max(-half_sw + half_tip + 0.012, min(half_sw - half_tip - 0.012, hx))
