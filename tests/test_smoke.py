@@ -45,6 +45,18 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.summon_buff_bars_ui.update([], show_hud=True, anchor_x=0.0, anchor_y=0.0)
             self.assertFalse(bar0._tip_root.enabled)
 
+            # 1c. Player buff strip anchored near the top of the screen keeps its tooltip on-screen
+            from core.player_effects import ActiveSpellEffect
+
+            game.player_effects.active["_smoke"] = ActiveSpellEffect(
+                spell_id="_smoke", name="Bless", effect_type="buff", remaining_s=30.0, duration_s=60.0
+            )
+            with patch.object(type(mouse), "y", new_callable=PropertyMock, return_value=0.463):
+                game.buff_bar_ui.update(game.player_effects, show_hud=True, anchor_x=0.0, anchor_y=0.463)
+            self.assertTrue(game.buff_bar_ui._tip_root.enabled)
+            self.assertLess(float(game.buff_bar_ui._tip_root.y) + 0.016, 0.5)
+            game.player_effects.active.pop("_smoke", None)
+
             # 2. Open and close Armor, Trinket, Apothecary, Magic Weapons & Weapon Vendor shops cleanly
             #    and verify Ctrl-Compare tooltip displays equipped counterpart in MerchantShopUI & InventoryUI
             from ursina import held_keys
