@@ -165,6 +165,7 @@ class ActiveBuffBarUI:
         show_hud: bool = True,
         anchor_x: float = 0.0,
         anchor_y: float = -0.376,
+        tip_label: str = "",
     ) -> None:
         self._last_anchor_x = anchor_x
         self._last_anchor_y = anchor_y
@@ -234,6 +235,8 @@ class ActiveBuffBarUI:
             heff = self._slot_effects[hovered_idx]
             if heff is not None:
                 tip = f"{heff.name} (Right-click to remove)" if heff.can_cancel_by_click else f"{heff.name} (Cannot remove)"
+                if tip_label:
+                    tip = f"{tip_label}: {tip}"
                 if self._last_tip_text != tip:
                     self._last_tip_text = tip
                     self._tip_txt.text = tip
@@ -504,6 +507,37 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             icon_style="red_orb",
         )
     return mgr
+
+
+class SummonBuffBarsUI:
+    """Stacked buff/debuff icon strips (with hover tooltips) for active summoned player companions."""
+
+    _MAX_SUMMONS: int = 3
+
+    def __init__(self) -> None:
+        self._bars: list[ActiveBuffBarUI] = [ActiveBuffBarUI() for _ in range(self._MAX_SUMMONS)]
+
+    def is_pointer_over(self) -> bool:
+        return any(b.is_pointer_over() for b in self._bars)
+
+    def update(self, summons, *, show_hud: bool, anchor_x: float, anchor_y: float, step_y: float = 0.09) -> None:
+        """Show one strip per summon, stacked upward from `anchor_y`; hide unused strips."""
+        live = [
+            s for s in (summons or [])
+            if s is not None and getattr(s, "alive", False) and not getattr(s, "removed", False)
+        ][: self._MAX_SUMMONS]
+        for i, bar in enumerate(self._bars):
+            if show_hud and i < len(live):
+                eff = build_mercenary_effect_manager(live[i])
+                bar.update(
+                    eff,
+                    show_hud=True,
+                    anchor_x=anchor_x,
+                    anchor_y=anchor_y + i * step_y,
+                    tip_label=str(getattr(live[i], "name", "Summon")),
+                )
+            else:
+                bar.update(PlayerEffectManager(), show_hud=False)
 
 
 class MercenaryHealthBarUI(PlayerHealthBarUI):
