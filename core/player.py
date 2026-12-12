@@ -88,6 +88,8 @@ class ExplorerController:
         self.emote_timer: float = 0.0
         self.sit_progress: float = 0.0
         self.wave_two_handed_sequence: bool = False
+        self.bow_sheath_sequence: bool = False
+        self.has_offhand: bool = False
         self._on_wave_unsheath = None
 
         # Build Ursina 3D articulated explorer rig
@@ -193,6 +195,7 @@ class ExplorerController:
                 return ""
             return f"{getattr(it, 'item_id', '')}|{getattr(it, 'subtype', '')}"
 
+        self.has_offhand = offhand_item is not None
         key = f"{_item_key(head_item)}/{_item_key(armor_item)}/{_item_key(legs_item)}/{_item_key(offhand_item)}"
         if key == self._equipped_armor_key:
             return
@@ -292,8 +295,9 @@ class ExplorerController:
 
     def _finish_wave_unsheath(self, *, restore: bool = True) -> None:
         cb = self._on_wave_unsheath
-        was_2h_wave = self.wave_two_handed_sequence
+        was_2h_wave = self.wave_two_handed_sequence or self.bow_sheath_sequence
         self.wave_two_handed_sequence = False
+        self.bow_sheath_sequence = False
         self._on_wave_unsheath = None
         if was_2h_wave and restore and cb is not None:
             if bool(cb()):
@@ -302,6 +306,7 @@ class ExplorerController:
     def cancel_wave_unsheath(self) -> None:
         """Cancel any pending automatic 2H unsheath callback (e.g. manual sheath toggle or `/sit`)."""
         self.wave_two_handed_sequence = False
+        self.bow_sheath_sequence = False
         self._on_wave_unsheath = None
 
     def set_emote(
@@ -309,10 +314,11 @@ class ExplorerController:
         emote_id: str | None,
         *,
         two_handed_wave: bool = False,
+        bow_sheath: bool = False,
         on_wave_unsheath=None,
     ) -> str | None:
         """Activate or clear a player emote (`/sit`, `/bow`, `/wave`)."""
-        if self.wave_two_handed_sequence:
+        if self.wave_two_handed_sequence or self.bow_sheath_sequence:
             self._finish_wave_unsheath(restore=(emote_id != "sit"))
         self.active_emote = emote_id
         self.emote_timer = 0.0
@@ -320,6 +326,9 @@ class ExplorerController:
             self.wave_two_handed_sequence = True
             self._on_wave_unsheath = on_wave_unsheath
             self.two_handed_grip = False
+        if emote_id == "bow" and bow_sheath:
+            self.bow_sheath_sequence = True
+            self._on_wave_unsheath = on_wave_unsheath
         if emote_id is not None:
             self.vx = 0.0
             self.vz = 0.0
@@ -330,7 +339,7 @@ class ExplorerController:
         return self.active_emote
 
     def clear_emote(self, *, restore_weapon: bool = True) -> None:
-        if self.active_emote is not None or self.wave_two_handed_sequence:
+        if self.active_emote is not None or self.wave_two_handed_sequence or self.bow_sheath_sequence:
             self._finish_wave_unsheath(restore=restore_weapon)
             self.active_emote = None
             self.emote_timer = 0.0
@@ -497,6 +506,8 @@ class ExplorerController:
 
         self.root.position = (self.x, self.y, self.z)
         self.root.rotation_y = self.facing_deg
+        # Off-hand shield is tucked away for the duration of a sheath -> bow -> unsheath sequence.
+        self.shield_l_piv.enabled = not (self.bow_sheath_sequence and self.active_emote == "bow")
 
         # 1. Smooth 1.0s cross-legged sitting transition (and smooth stand-up)
         if self.sit_progress > 1e-3 and self.grounded:

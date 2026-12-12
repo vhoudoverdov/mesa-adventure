@@ -1436,6 +1436,12 @@ class MesaUrsinaApp:
             self._sync_player_weapon_grip()
         self._sync_character_stats()
 
+    def _restore_weapon_after_bow(self) -> bool:
+        """Redraw the weapon sheathed for a `/bow` and resync grip flags (shield reappears via player rig)."""
+        self.combat.unsheath_weapon()
+        self._sync_player_weapon_grip()
+        return False
+
     def _sync_player_weapon_grip(self) -> None:
         """Keep ExplorerController grip flags synchronized with drawn weapon handedness."""
         if getattr(self, "player", None) is None:
@@ -2793,8 +2799,21 @@ class MesaUrsinaApp:
                         two_handed_wave=True,
                         on_wave_unsheath=self.combat.unsheath_weapon,
                     )
+                elif sub.emote_id == "bow" and (
+                    self.combat.is_weapon_visibly_drawn
+                    or (self.player.has_offhand and not self.combat.has_weapon_equipped)
+                ):
+                    # Sheath weapon(s)/shield first, bow, then restore the original hand state.
+                    self.player.cancel_wave_unsheath()
+                    self.combat.sheath_weapon()
+                    self._sync_player_weapon_grip()
+                    self.player.set_emote(
+                        sub.emote_id,
+                        bow_sheath=True,
+                        on_wave_unsheath=self._restore_weapon_after_bow,
+                    )
                 else:
-                    if self.player.wave_two_handed_sequence:
+                    if self.player.wave_two_handed_sequence or self.player.bow_sheath_sequence:
                         self.player.clear_emote(restore_weapon=True)
                     self._sync_player_weapon_grip()
                     self.player.set_emote(sub.emote_id)
@@ -3231,7 +3250,7 @@ class MesaUrsinaApp:
             if not self.combat.has_weapon_equipped:
                 self.set_toast("No weapon equipped.", 1.6)
             else:
-                if self.player.wave_two_handed_sequence:
+                if self.player.wave_two_handed_sequence or self.player.bow_sheath_sequence:
                     self.player.clear_emote(restore_weapon=False)
                 drawn = self.combat.toggle_sheath()
                 self._sync_player_weapon_grip()

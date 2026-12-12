@@ -322,6 +322,29 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.player.clear_emote()
             self.assertFalse(game.combat.weapon_drawn)
 
+            # /bow with a drawn weapon: sheath -> bow -> unsheath back to original grip; sheathed stays sheathed
+            from core.chat_commands import BOW_DURATION
+
+            game.combat.unsheath_weapon()
+            game._sync_player_weapon_grip()
+            game._submit_chat_input("/bow")
+            self.assertFalse(game.combat.weapon_drawn)
+            self.assertTrue(game.player.bow_sheath_sequence)
+            game.update()
+            self.assertFalse(game.combat_vis.sword_pivot.enabled)
+            game.player.emote_timer = BOW_DURATION - 0.01
+            game.player.update_physics(0.03, 0.0, 0.0, game.cam_rig.yaw_deg, False, False)
+            game.update()
+            self.assertIsNone(game.player.active_emote)
+            self.assertFalse(game.player.bow_sheath_sequence)
+            self.assertTrue(game.combat.weapon_drawn)
+            self.assertTrue(game.player.two_handed_grip)
+            game.combat.sheath_weapon()
+            game._submit_chat_input("/bow")
+            self.assertFalse(game.player.bow_sheath_sequence)
+            game.player.clear_emote()
+            self.assertFalse(game.combat.weapon_drawn)
+
             # Restore equipped weapon from profile
             game._sync_equipped_gear()
             game.combat.unsheath_weapon()
