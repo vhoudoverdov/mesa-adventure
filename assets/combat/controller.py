@@ -142,6 +142,71 @@ class CombatController:
         self.ko_attacker_name: str = ""
         self.ko_summary: str = ""
         self.last_unwind_result = None
+        # Torvald's innate Scrounge passive: recent hostile KO sites & combat-state edge detection
+        self._scrounge_clock: float = 0.0
+        self._scrounge_seen_ids: set[str] = set()
+        self._scrounge_kills: list[tuple[float, float, float, float]] = []  # (time, x, y, z)
+        self._scrounge_prev_combat: bool = False
+
+    def _update_torvald_scrounge(
+        self,
+        dt: float,
+        monsters: list[Monster],
+        living_allies: list[Monster],
+        in_combat: bool,
+        events: list[CombatEvent],
+        rng: random.Random | None = None,
+    ) -> None:
+        """Torvald's innate (non-spell) Scrounge: after combat ends, 5% to trigger, then 10% to find loot."""
+        r = rng or random
+        self._scrounge_clock += dt
+        for m in monsters:
+            if m.alive or getattr(m, "is_player_ally", False) or m.species_id == "loot_chest":
+                continue
+            if m.id in self._scrounge_seen_ids:
+                continue
+            self._scrounge_seen_ids.add(m.id)
+            self._scrounge_kills.append((self._scrounge_clock, m.x, m.y, m.z))
+        if len(self._scrounge_seen_ids) > 256:
+            self._scrounge_seen_ids = {m.id for m in monsters}
+        horizon = self._scrounge_clock - 90.0
+        self._scrounge_kills = [k for k in self._scrounge_kills if k[0] >= horizon][-12:]
+
+        ended = self._scrounge_prev_combat and not in_combat
+        self._scrounge_prev_combat = in_combat
+        if not ended or not self._scrounge_kills:
+            return
+        for ally in living_allies:
+            if not hasattr(ally, "roll_scrounge_trigger") or not ally.roll_scrounge_trigger(r):
+                continue
+            near = [
+                k for k in self._scrounge_kills
+                if math.hypot(k[1] - ally.x, k[3] - ally.z) <= float(getattr(ally, "SCROUNGE_RANGE", 16.0))
+            ]
+            if not near or r.random() >= float(getattr(ally, "SCROUNGE_FIND_CHANCE", 0.10)):
+                continue
+            _, kx, ky, kz = r.choice(near)
+            self._spawn_coin_burst(kx, ky, kz, r.randint(2, 10), rng=r)
+            found = ["coins"]
+            if r.random() < 0.5:
+                from assets.items import make_inventory_item
+
+                n_pot = 1 if r.random() < 0.75 else 2
+                for _ in range(n_pot):
+                    self.spawn_ground_item(make_inventory_item("healing_potion", rng=r), kx, ky, kz, rng=r)
+                found.append("a potion" if n_pot == 1 else "potions")
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=ally.x,
+                    y=ally.y + 1.5,
+                    z=ally.z,
+                    target_name=ally.name,
+                    message=f"{ally.name} scrounged {' and '.join(found)} from a fallen foe!",
+                )
+            )
+            self._scrounge_kills = []
+            break
 
     def begin_room_entry_grace(self, seconds: float = 0.95) -> None:
         """Pause the room's monster combat/spell loop briefly (~1s max) right after entering a new room."""
@@ -3710,6 +3775,14 @@ class CombatController:
                     message=f"+{format_copper(picked_total)}",
                 )
             )
+
+        self._update_torvald_scrounge(
+            dt,
+            monsters,
+            [am for am in living_allies if getattr(am, "is_mercenary", False) and am.alive and not am.removed],
+            any_engaged or any(getattr(am, "engaged", False) for am in living_allies),
+            events,
+        )
 
         passive_regen_ok = (
             (not getattr(world, "is_dungeon_world", False))

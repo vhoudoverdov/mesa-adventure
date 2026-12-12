@@ -1886,5 +1886,52 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertEqual(reversals60, [0, 0, 0])
 
 
+class TestTorvaldScrounge(unittest.TestCase):
+    class _Rng:
+        def __init__(self, vals):
+            self.vals = list(vals)
+
+        def random(self):
+            return self.vals.pop(0) if self.vals else 0.99
+
+        def randint(self, a, b):
+            return a
+
+        def uniform(self, a, b):
+            return a
+
+        def choice(self, seq):
+            return seq[0]
+
+    def _setup(self):
+        from assets.monsters.mercenary import BarbarianMercenary
+
+        cc = CombatController()
+        torv = BarbarianMercenary("scr_t", 0.0, 0.0)
+        foe = Zombie("scr_z", 3.0, 0.0)
+        foe.hp = 0
+        foe.removed = True
+        return cc, torv, foe
+
+    def test_scrounge_after_combat_finds_loot(self):
+        cc, torv, foe = self._setup()
+        ev = []
+        cc._update_torvald_scrounge(0.1, [foe], [torv], True, ev, rng=self._Rng([]))
+        cc._update_torvald_scrounge(0.1, [], [torv], False, ev, rng=self._Rng([0.01, 0.01, 0.1, 0.1]))
+        self.assertTrue(cc.coin_drops)
+        self.assertTrue(cc.item_drops)
+        self.assertTrue(any("scrounged" in e.message for e in ev))
+
+    def test_scrounge_no_trigger_or_still_in_combat(self):
+        cc, torv, foe = self._setup()
+        ev = []
+        cc._update_torvald_scrounge(0.1, [foe], [torv], True, ev, rng=self._Rng([]))
+        cc._update_torvald_scrounge(0.1, [], [torv], True, ev, rng=self._Rng([0.01, 0.01]))
+        self.assertFalse(cc.coin_drops)
+        cc._update_torvald_scrounge(0.1, [], [torv], False, ev, rng=self._Rng([0.5]))
+        self.assertFalse(cc.coin_drops)
+        self.assertFalse(ev)
+
+
 if __name__ == "__main__":
     unittest.main()
