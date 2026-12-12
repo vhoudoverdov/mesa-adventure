@@ -955,6 +955,8 @@ class SimulatedPlayer:
     speech_text: str = ""
     speech_until: float = 0.0
     greet_cooldown: float = 0.0
+    quiet_until: float = 0.0  # sim-time before which this explorer won't start local dialog (zone-in grace)
+    near_local: bool = False  # was within local-chat range last frame
     greet_delay: float = -1.0  # <0 = player not lingering nearby; >=0 counts down a randomized pre-greeting pause
     chat_cooldown: float = 14.0
     in_tavern: bool = False
@@ -977,6 +979,8 @@ class MMOSimulator:
         self._recent_idle: list[str] = []
         self._remote_chat_cooldown: float = self.rng.uniform(38.0, 66.0)
         self._pair_chat_cooldown: float = self.rng.uniform(34.0, 58.0)
+        self._last_local_pos: tuple[float, float] | None = None
+        self._last_local_biome: str | None = None
         self.emergence: object | None = None
 
         self._spawn_roster()
@@ -1323,6 +1327,18 @@ class MMOSimulator:
         local_biome = dominant_biome(local_px, local_pz)
         remote_candidates: list[SimulatedPlayer] = []
 
+        # Zone-in grace: fast travel (position jump) or crossing into a new biome silences every explorer for a
+        # randomized stretch, so nobody ever speaks strictly on arrival.
+        jumped = self._last_local_pos is not None and math.hypot(
+            local_px - self._last_local_pos[0], local_pz - self._last_local_pos[1]
+        ) > 15.0
+        if jumped or (self._last_local_biome is not None and local_biome != self._last_local_biome):
+            for other in self.players:
+                other.quiet_until = max(other.quiet_until, self.elapsed + self.rng.uniform(8.0, 26.0))
+                other.greet_delay = -1.0
+        self._last_local_pos = (local_px, local_pz)
+        self._last_local_biome = local_biome
+
         visiting_handle = getattr(self.emergence, "visiting_explorer_handle", None) if self.emergence is not None else None
         for idx, sp in enumerate(self.players):
             sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle)
@@ -1333,6 +1349,13 @@ class MMOSimulator:
             sp.chat_cooldown = max(0.0, sp.chat_cooldown - dt)
 
             dist_to_local = math.hypot(sp.x - local_px, sp.z - local_pz)
+            # An explorer newly entering local range (player arrived, or it wandered in) gets a staggered grace.
+            now_near = dist_to_local < 28.0
+            if now_near and not sp.near_local:
+                sp.quiet_until = max(sp.quiet_until, self.elapsed + self.rng.uniform(8.0, 26.0))
+                sp.greet_delay = -1.0
+            sp.near_local = now_near
+            quiet = self.elapsed < sp.quiet_until
             if dist_to_local >= 28.0 and self.elapsed > sp.speech_until:
                 remote_candidates.append(sp)
 
@@ -1376,6 +1399,8 @@ class MMOSimulator:
             # Friendly proximity greeting when the local player walks right up to a wanderer!
             # Never instant: the player must linger a randomized few seconds, and even then only some explorers speak up.
             if dist_to_local >= 4.8:
+                sp.greet_delay = -1.0
+            elif quiet:
                 sp.greet_delay = -1.0
             elif sp.greet_cooldown <= 0.0 and self.elapsed > sp.speech_until:
                 if sp.greet_delay < 0.0:
@@ -1618,7 +1643,7 @@ class MMOSimulator:
                                 self.rng.choice(_PAIR_CROSSING_VERBS),
                                 b_pretty,
                             )
-                        if dist_to_local < 28.0 and self.elapsed > sp.speech_until:
+                        if dist_to_local < 28.0 and not quiet and self.elapsed > sp.speech_until:
                             p_line = self.rng.choice(_PAIR_CROSSING_LINES).format(
                                 other=other.profile.handle,
                                 biome=b_pretty,
@@ -1630,7 +1655,9 @@ class MMOSimulator:
             # Organic ambient chatter for nearby explorers + occasional world-chat remarks from distant zones!
             if sp.chat_cooldown <= 0.0 and self.elapsed > sp.speech_until:
                 sp.chat_cooldown = self.rng.uniform(34.0, 68.0)
-                if dist_to_local < 28.0:
+                if dist_to_local < 28.0 and quiet:
+                    sp.chat_cooldown = max(0.0, sp.quiet_until - self.elapsed)
+                elif dist_to_local < 28.0:
                     if sp.state == "fish_wait" and self.rng.random() < 0.55:
                         line = self.rng.choice(_FISH_WAIT_LINES)
                     else:

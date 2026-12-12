@@ -1014,6 +1014,12 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         a.speech_until = 0.0
         a.greet_cooldown = 99.0
         b.greet_cooldown = 99.0
+        # Zone-in grace: newly-near explorers stay silent on arrival; only once the grace lapses may they remark.
+        sim._pair_chat_cooldown = 0.0
+        sim.update(0.05, 3.0, 3.0, "SUNSET")
+        self.assertEqual(a.speech_text, "")
+        self.assertGreater(a.quiet_until, sim.elapsed)
+        a.quiet_until = b.quiet_until = 0.0
         sim._pair_chat_cooldown = 0.0
         sim._remote_chat_cooldown = 99.0
         pairs_before = list(em.pair_tuples)
