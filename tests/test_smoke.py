@@ -34,6 +34,17 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
             self.assertEqual(game.current_zone, "overworld")
 
+            # 1b. Summoned companion buff strip shows a hover tooltip naming the active effect
+            from types import SimpleNamespace
+
+            fake_summon = SimpleNamespace(name="Wisp", alive=True, removed=False, bless_timer=30.0)
+            game.summon_buff_bars_ui.update([fake_summon], show_hud=True, anchor_x=0.0, anchor_y=0.0)
+            bar0 = game.summon_buff_bars_ui._bars[0]
+            self.assertTrue(bar0._tip_root.enabled)
+            self.assertIn("Wisp: Bless", bar0._tip_txt.text)
+            game.summon_buff_bars_ui.update([], show_hud=True, anchor_x=0.0, anchor_y=0.0)
+            self.assertFalse(bar0._tip_root.enabled)
+
             # 2. Open and close Armor, Trinket, Apothecary, Magic Weapons & Weapon Vendor shops cleanly
             #    and verify Ctrl-Compare tooltip displays equipped counterpart in MerchantShopUI & InventoryUI
             from ursina import held_keys
