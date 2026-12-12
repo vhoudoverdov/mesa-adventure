@@ -2756,7 +2756,7 @@ def _extract_items() -> list[dict[str, Any]]:
         items.append({
             "id": item_id,
             "name": it.name,
-            "category": it.category,
+            "category": it.taxonomy_category,
             "category_label": it.category_label,
             "subtype": it.subtype,
             "subtype_label": it.subtype_label,

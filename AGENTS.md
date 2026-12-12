@@ -28,6 +28,7 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
 
 ## 2. Critical Codebase Invariants (Read Before Editing)
 - **Always check target class definitions before calling methods.** Never guess method names (e.g., `Currency` has `format_short()` and module-level `format_copper(n)` in `core/currency.py` — not `.format()`).
+- **Shield taxonomy:** Shields are `Item > Armor > Shield` (off-hand armor, not weapons). `ShieldItem.taxonomy_category` is `"armor"` (used by `taxonomy_path` and the Wiki `category` filter), while the runtime `category` stays `"shield"` so inventory/equip/sheath logic is unchanged.
 - **`Monster.alive` is a read-only property (`self.hp > 0`).** To kill/despawn a monster, set `m.hp = 0` (and `m.removed = True`), never `m.alive = False`.
 - **`Inventory` (`core/inventory.py`):** Slots live in `inv.active_bag.slots` (`inv.get_slot(idx)`, `inv.remove_slot(idx)`). Equipped items remain in their bag slot with `item.equipped = True`; toggle via `inv.equip_slot(idx)` and query via `inv.get_equipped(category, subtype)`.
 - **Player Allies (`is_player_ally = True`):** Hired mercenaries and friendly summons share the zone monster list. They must be excluded from:

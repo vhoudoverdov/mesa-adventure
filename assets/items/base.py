@@ -131,7 +131,12 @@ class Item(ABC):
 
     @property
     def category_label(self) -> str:
-        return self.category.replace("_", " ").title()
+        return self.taxonomy_category.replace("_", " ").title()
+
+    @property
+    def taxonomy_category(self) -> str:
+        """Category used for taxonomy/Wiki filtering (defaults to the runtime `category`)."""
+        return self.category
 
     @property
     def taxonomy_path(self) -> str:
@@ -426,10 +431,14 @@ class LegArmorItem(ArmorItem, ABC):
 
 
 class ShieldItem(Item, ABC):
-    """Item > Shield — one-handed defensive off-hand shield incompatible with two-handed weapons."""
+    """Item > Armor > Shield — one-handed defensive off-hand armor incompatible with two-handed weapons."""
 
     category: str = "shield"
     subtype: str = "shield"
+
+    @property
+    def taxonomy_category(self) -> str:
+        return "armor"
     visual_shape: str = "heater"
     emblem: str = "boss"
     primary_rgb: tuple[int, int, int] = (128, 84, 48)

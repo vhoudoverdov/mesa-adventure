@@ -395,7 +395,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
         self.assertEqual(len(wiki_data["items"]), 182)
-        armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor"]
+        armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
@@ -1524,8 +1524,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
-        shield_wiki = [it for it in wiki_data["items"] if it["category"] == "shield"]
+        shield_wiki = [it for it in wiki_data["items"] if it["subtype"] == "shield"]
         self.assertEqual(len(shield_wiki), 20)
+        self.assertTrue(all(it["category"] == "armor" and it["taxonomy_path"] == "Item > Armor > Shield" for it in shield_wiki))
         fm_monster_wiki = next(m for m in wiki_data["monsters"] if m["id"] == "forestman")
         self.assertEqual(fm_monster_wiki["equipment"]["shield"]["name"], "Forestman's Shield")
 
