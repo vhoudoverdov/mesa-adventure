@@ -260,6 +260,8 @@ class MercenaryHireUI:
         spec = MERCENARY_CATALOG.get(merc_id)
         if spec is None:
             return
+        if cur is not None and cur.alive and cur.species_id == spec["species_id"]:
+            return  # Same mercenary is already hired.
         if not self.currency.can_afford(int(spec["cost_copper"])):
             self._status_msg = f"Not enough coin! Need {format_copper(int(spec['cost_copper']))}."
             self._status_color = color.rgb32(246, 118, 108)
@@ -386,6 +388,21 @@ class MercenaryHireUI:
                 ),
                 76,
             )
+
+            if is_current:
+                # Already hired: no option to hire the same mercenary again.
+                _ui_layer(
+                    Text(
+                        parent=card,
+                        text="Currently Hired",
+                        position=(0.0, -0.128),
+                        origin=(0, 0),
+                        scale=0.8,
+                        color=color.rgb32(132, 236, 158),
+                    ),
+                    77,
+                )
+                continue
 
             can_pay = self.currency.can_afford(cost_c)
             btn_c = color.rgb32(52, 118, 68) if can_pay else color.rgb32(82, 56, 56)
