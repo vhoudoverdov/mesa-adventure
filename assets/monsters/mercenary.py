@@ -701,20 +701,25 @@ class Mercenary(Humanoid, ABC):
         from_z: float = 0.0,
         knockback: float = 0.0,
     ) -> tuple[int, bool]:
-        """Soften frontal blows when this mercenary has an equipped one-handed shield."""
+        """While its shield is raised, a mercenary may block a frontal blow (Dexterity roll) and soften it."""
         effective_dmg = max(1, int(amount))
         block_red = int(getattr(self._gear_stats, "shield_block_reduction", 0))
         kb = knockback
-        if block_red > 0:
-            dx = from_x - self.x
-            dz = from_z - self.z
-            if math.hypot(dx, dz) > 1e-4:
-                attacker_deg = math.degrees(math.atan2(dx, dz))
-                diff_deg = ((attacker_deg - self.facing_deg + 180.0) % 360.0) - 180.0
-                if abs(diff_deg) <= 75.0:
-                    effective_dmg = max(1, effective_dmg - block_red)
-                    kb = knockback * 0.75
+        self.guard_hold_timer = max(self.guard_hold_timer, 1.5)
+        self.last_blocked = False
+        if block_red > 0 and self.try_block(from_x, from_z):
+            effective_dmg = max(1, effective_dmg - block_red)
+            kb = knockback * 0.75
+            self.last_blocked = True
         return super().take_damage(effective_dmg, from_x, from_z, kb)
+
+    @property
+    def has_shield_equipped(self) -> bool:
+        return int(getattr(self._gear_stats, "shield_block_reduction", 0)) > 0
+
+    @property
+    def block_dexterity(self) -> int:
+        return int(getattr(self._gear_stats, "dexterity", 10))
 
     def extract_all_items(self) -> list[InventoryItem]:
         """Remove and return every equipped and bagged item (dropped to ground on permadeath)."""

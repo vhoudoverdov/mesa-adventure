@@ -83,6 +83,10 @@ class ExplorerController:
         self.speed_ratio: float = 0.0
         self.two_handed_grip: bool = False
         self.dual_wield_grip: bool = False
+        # Active shield blocking: `has_shield` set by equipment sync, `guarding` by input, `shield_raise` eased 0..1.
+        self.has_shield: bool = False
+        self.guarding: bool = False
+        self.shield_raise: float = 0.0
         self.holding_one_handed_weapon: bool = False
         self.active_emote: str | None = None
         self.emote_timer: float = 0.0
@@ -289,6 +293,7 @@ class ExplorerController:
                 overlay((0.0, -0.22, 0.12), (0.22, 0.14, 0.06), l_acc, parent=self.leg_r_piv)
 
         # 4. Off-Hand Shield (held on left arm when equipped)
+        self.has_shield = offhand_item is not None
         if offhand_item is not None:
             for sh_ent, _, _ in build_held_shield_parts(self.shield_l_piv, getattr(offhand_item, "item_id", None)):
                 self._armor_overlay_parts.append(sh_ent)
@@ -627,6 +632,11 @@ class ExplorerController:
         else:
             self.arm_l_piv.rotation = (-swing * 0.85, 0.0, 0.0)
             self.arm_r_piv.rotation = (swing * 0.85, 0.0, 0.0)
+
+        # Gentle raise of the off-hand shield in front of the body while guarding (right mouse held).
+        from core.blocking import apply_raised_arm_pose
+
+        apply_raised_arm_pose(self.arm_l_piv, self.shield_raise)
 
         jump_h = max(0.0, self.y - self.ground_y)
         sc = max(0.40, 1.0 - jump_h * 0.20)

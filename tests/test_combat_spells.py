@@ -868,7 +868,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         merc_companion = BarbarianMercenary("unwind_merc", 1.0, 1.0, 0.0)
         summon_sp = SPELL_CATALOG["apprentice_summon_skeleton"]
         friendly_summon, _ = summon_sp.spawn_summon(-1.0, 1.0, 0.0, rng=random.Random(5))
-        # Also inject a temporary hostile clone/summon that was NOT part of initial spawns — must disappear on reset!
+        # Also inject a temporary hostile clone/summon that was NOT part of initial spawns â€” must disappear on reset!
         rogue_clone = Skeleton("temp_clone_999", 2.0, 2.0, seed=55)
         cur_room.monsters.extend([merc_companion, friendly_summon, rogue_clone])
 
@@ -1140,7 +1140,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertEqual(ranged_orc.hp, hp_after_two)
         self.assertTrue(any("Out of Bolts" in ev.message for ev in evs_shot3))
 
-        # 3. Mercenary equipped with Crossbow: player having Bolts is NOT enough — Bolts must be in the merc's own inventory!
+        # 3. Mercenary equipped with Crossbow: player having Bolts is NOT enough â€” Bolts must be in the merc's own inventory!
         p_inv.add_item(make_inventory_item("bolts", quantity=50))
         for merc in (
             BarbarianMercenary("merc_b_xbow", 0.0, 0.5, y=0.0, seed=3),
@@ -1362,3 +1362,62 @@ class TestLockSpells(MesaWorldTestCase):
         )
         self.assertEqual(charges, [])
         self.assertTrue(any(e.kind == "alert" for e in evs))
+
+
+class TestShieldBlocking(unittest.TestCase):
+    """Right-click shield raise: Dexterity-scaled block chance and raised-only mitigation."""
+
+    def test_block_chance_scales_with_dexterity_and_clamps(self) -> None:
+        from core.blocking import block_chance
+
+        self.assertAlmostEqual(block_chance(10), 0.25)
+        self.assertGreater(block_chance(20), block_chance(10))
+        self.assertLess(block_chance(5), block_chance(10))
+        self.assertEqual(block_chance(1000), 0.85)
+        self.assertEqual(block_chance(-1000), 0.10)
+
+    def test_step_raise_is_gradual(self) -> None:
+        from core.blocking import step_raise
+
+        a = step_raise(0.0, True, 0.05)
+        self.assertTrue(0.0 < a < 1.0)
+        self.assertEqual(step_raise(a, True, 1.0), 1.0)
+        self.assertEqual(step_raise(1.0, False, 1.0), 0.0)
+
+    def test_player_block_requires_raised_shield(self) -> None:
+        from core.stats import CharacterStats
+        import core.blocking as blk
+
+        orig = blk.roll_block
+        import assets.combat.controller as ctl
+
+        ctl_orig = ctl.roll_block
+        ctl.roll_block = lambda *_a, **_k: True
+        try:
+            results = {}
+            for raised in (False, True):
+                c = CombatController()
+                c.player_stats = CharacterStats(shield_block_reduction=1)
+                c.shield_raised = raised
+                hp0 = c.hp
+                c._apply_player_damage(4, "Wolf", 0.0, 0.0, 0.0, [], [])
+                results[raised] = hp0 - c.hp
+            self.assertEqual(results[False], 4)
+            self.assertEqual(results[True], 3)
+        finally:
+            ctl.roll_block = ctl_orig
+            blk.roll_block = orig
+
+    def test_monster_guard_raises_when_engaged(self) -> None:
+        from assets.monsters.forestman import Forestman
+        fm = Forestman("fm_guard", 0.0, 0.0, seed=3)
+        self.assertEqual(fm.shield_raise, 0.0)
+        fm.engaged = True
+        for _ in range(20):
+            fm.tick_shield_guard(0.05)
+        self.assertTrue(fm.shield_is_raised)
+        fm.engaged = False
+        for _ in range(20):
+            fm.tick_shield_guard(0.05)
+        self.assertFalse(fm.shield_is_raised)
+

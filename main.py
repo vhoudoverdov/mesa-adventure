@@ -1442,6 +1442,26 @@ class MesaUrsinaApp:
         self._sync_player_weapon_grip()
         return False
 
+    def _update_player_guard(self, dt: float, *, typing_chat: bool = False, player_stopped: bool = False) -> None:
+        """Raise the off-hand shield while right mouse is held (camera orbit still works); lower it otherwise."""
+        from core.blocking import step_raise
+
+        p = self.player
+        want = bool(
+            p.has_shield
+            and held_keys["right mouse"]
+            and not typing_chat
+            and not player_stopped
+            and not self.inventory_ui.is_open
+            and not self.is_profession_busy
+            and p.active_emote is None
+            and p.sit_progress <= 1e-3
+            and not self.combat.is_ko
+        )
+        p.guarding = want
+        p.shield_raise = step_raise(p.shield_raise, want, dt)
+        self.combat.shield_raised = p.shield_raise >= 0.6
+
     def _sync_player_weapon_grip(self) -> None:
         """Keep ExplorerController grip flags synchronized with drawn weapon handedness."""
         if getattr(self, "player", None) is None:
@@ -3482,6 +3502,7 @@ class MesaUrsinaApp:
 
             busy = self.is_profession_busy
             self._sync_player_weapon_grip()
+            self._update_player_guard(dt, typing_chat=typing_chat, player_stopped=player_stopped)
             self.player.update_physics(
                 dt=dt,
                 move_fwd=0.0 if (busy or player_stopped) else move_f,
