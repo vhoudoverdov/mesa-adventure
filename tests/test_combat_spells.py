@@ -1421,3 +1421,25 @@ class TestShieldBlocking(unittest.TestCase):
             fm.tick_shield_guard(0.05)
         self.assertFalse(fm.shield_is_raised)
 
+
+    def test_shield_bearers_raise_about_75_percent_and_crownwatch_guard_has_shield(self) -> None:
+        from assets.monsters.crownwatch_guard import CrownwatchGuard
+        from assets.monsters.forestman import Forestman
+
+        g = CrownwatchGuard("cg_guard", 0.0, 0.0, seed=5)
+        self.assertTrue(g.has_shield_equipped)
+        for mon_cls in (Forestman, CrownwatchGuard):
+            raised_fights = 0
+            trials = 400
+            for s in range(trials):
+                m = mon_cls(f"t{s}", 0.0, 0.0, seed=s)
+                m.engaged = True
+                for _ in range(10):
+                    m.tick_shield_guard(0.05)
+                raised_fights += 1 if m.shield_is_raised else 0
+            self.assertTrue(0.62 < raised_fights / trials < 0.88, raised_fights / trials)
+        # Out of combat the decision timer resets and the shield stays lowered.
+        g.engaged = False
+        for _ in range(20):
+            g.tick_shield_guard(0.05)
+        self.assertFalse(g.shield_is_raised)

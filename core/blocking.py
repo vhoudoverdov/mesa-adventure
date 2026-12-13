@@ -23,6 +23,10 @@ SHIELD_GUARD_X: float = -0.12
 SHIELD_GUARD_FORWARD: float = 0.20
 SHIELD_GUARD_LIFT: float = 0.18
 
+# Shield-bearing monsters/mercenaries raise their shield this often while fighting (re-rolled every few seconds).
+SHIELD_RAISE_CHANCE: float = 0.75
+SHIELD_DECISION_INTERVAL: tuple[float, float] = (1.5, 3.0)
+
 BLOCK_CHANCE_BASE: float = 0.25
 BLOCK_CHANCE_PER_DEX: float = 0.03
 BLOCK_CHANCE_MIN: float = 0.10
