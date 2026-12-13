@@ -394,7 +394,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 182)
+        self.assertEqual(len(wiki_data["items"]), 207)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -711,13 +711,13 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from ui.merchant_shop_ui import get_merchant_stock
 
         # 1. All 42 Magic/Renowned items exist (32 Magic + 10 Renowned)
-        self.assertEqual(len(MAGIC_ITEM_CATALOG), 44)
+        self.assertEqual(len(MAGIC_ITEM_CATALOG), 69)
         magic_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.MAGIC)
         renowned_n = sum(1 for it in MAGIC_ITEM_CATALOG.values() if it.rarity == ItemRarity.RENOWNED)
-        self.assertEqual(magic_n, 33)
-        self.assertEqual(renowned_n, 11)
+        self.assertEqual(magic_n, 50)
+        self.assertEqual(renowned_n, 19)
         self.assertEqual(len(MAGIC_ARMOR_CATALOG), 25)
-        self.assertEqual(len(MAGIC_STAFF_CATALOG), 9)
+        self.assertEqual(len(MAGIC_STAFF_CATALOG), 34)
         self.assertEqual(len(MAGIC_TRINKET_CATALOG), 7)
         self.assertEqual(len(MAGIC_SWORD_CATALOG), 3)
 
@@ -766,6 +766,20 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             blob = f"{it.name} {it.description}"
             self.assertIsNone(banned.search(blob), f"Real-world location reference found in {it.id}: {blob}")
 
+    def test_arcane_focus_items_cover_full_spell_library(self):
+        """25 wands/distaves/divining rods/blasting rods can roll any spell in the library."""
+        from assets.items.magic_catalog import ARCANE_FOCUS_SPECS, FULL_SPELL_LIBRARY, MAGIC_STAFF_CATALOG
+        from assets.magic import SPELL_CATALOG
+        from ui.merchant_shop_ui import get_merchant_stock
+
+        self.assertEqual(set(FULL_SPELL_LIBRARY), set(SPELL_CATALOG))
+        self.assertEqual(len(ARCANE_FOCUS_SPECS), 25)
+        self.assertEqual({s.base_weapon for s in ARCANE_FOCUS_SPECS}, {"Wand", "Distaff", "Divining Rod", "Blasting Rod"})
+        stock = {x.item_id for x in get_merchant_stock("faire_magic_weapons")}
+        for sp in ARCANE_FOCUS_SPECS:
+            self.assertIn(sp.id, MAGIC_STAFF_CATALOG)
+            self.assertIn(sp.id, stock)
+            self.assertEqual({e.spell_id for e in sp.spell_pool}, set(SPELL_CATALOG))
     def test_tomb_loot_chest_item_drops_and_pickup(self):
         """Breaking a tomb LootChest keeps simulated visual loot AND drops 0-5 real pickable items with bounce physics."""
         import random as _rnd

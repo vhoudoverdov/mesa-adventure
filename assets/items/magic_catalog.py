@@ -154,6 +154,7 @@ class MagicStaffSpec:
     accent_rgb: tuple[int, int, int]
     crystal_rgb: tuple[int, int, int]
     bonus_rolls: tuple[StatRollSpec, ...] = ()
+    base_weapon: str = "Staff"
 
 
 class MagicStaffItem(StaffItem):
@@ -217,9 +218,10 @@ class MagicStaffItem(StaffItem):
             spell_summary += " (+Rare)"
         out: dict[str, str] = {
             "Hands": "One-Handed",
+            "Base Weapon": self._spec.base_weapon,
             "Spell Pool": spell_summary,
             "Charges": f"{lo}-{hi}",
-            "Melee Fallback": "2-5 Bludgeoning",
+            "Melee Fallback": {"Wand": "1-3", "Divining Rod": "3-6", "Blasting Rod": "4-8"}.get(self._spec.base_weapon, "2-5") + " Bludgeoning",
         }
         for sp in self._spec.bonus_rolls:
             out[sp.label] = f"{sp.fmt.format(v=sp.min_val)} to {sp.fmt.format(v=sp.max_val)}"
@@ -798,6 +800,168 @@ MAGIC_STAFF_SPECS: tuple[MagicStaffSpec, ...] = (
     ),
 )
 
+
+# ---------------------------------------------------------------------------
+# 3b: Wands, Distaves, Divining Rods & Blasting Rods (25 items: 18 Magic + 7 Renowned)
+# Re-use the staff icon / 3D model (recolored via RGB). Every spell in the library can roll.
+# ---------------------------------------------------------------------------
+
+FULL_SPELL_LIBRARY: tuple[str, ...] = (
+    "apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void",
+    "archmage_chain_lightning", "archmage_nova", "archmage_entropic_decay",
+    "adept_enrage", "archmage_enrage", "adept_slow", "apprentice_haste", "archmage_haste",
+    "archmage_stop", "wizard_unwind", "wizard_disengage", "adept_fiddle", "adept_fervor",
+    "apprentice_heal", "apprentice_bless", "apprentice_regen",
+    "apprentice_ward_fire", "adept_ward_fire", "archmage_ward_fire",
+    "apprentice_ward_water", "adept_ward_water", "archmage_ward_water",
+    "apprentice_ward_shadow", "adept_ward_shadow", "archmage_ward_shadow",
+    "apprentice_summon_skeleton", "apprentice_summon_zombie", "adept_summon_werebear",
+    "adept_summon_gargoyle", "archmage_summon_fiend", "archmage_summon_stone_golem",
+    "wizard_summon_undead_cleric",
+)
+_TIER_VALUE_BONUS = {"apprentice": 0, "adept": 30, "archmage": 110, "wizard": 150}
+
+
+def _full_library_pool(*favored: tuple[str, float]) -> tuple[SpellPoolEntry, ...]:
+    """Favored spells at heavy weights plus the *entire* spell library at a small base weight."""
+    fav = dict(favored)
+    entries = [SpellPoolEntry(sid, w, _TIER_VALUE_BONUS[sid.split("_", 1)[0]]) for sid, w in fav.items()]
+    entries += [
+        SpellPoolEntry(sid, 0.5, _TIER_VALUE_BONUS[sid.split("_", 1)[0]])
+        for sid in FULL_SPELL_LIBRARY
+        if sid not in fav
+    ]
+    return tuple(entries)
+
+
+def _focus(base, sid, name, rarity, copper, charges, favored, regen, desc, rgbs, bonus):
+    return MagicStaffSpec(
+        sid, name, rarity, copper, charges, _full_library_pool(*favored), regen, desc,
+        rgbs[0], rgbs[1], rgbs[2], bonus, base_weapon=base,
+    )
+
+
+_M, _R = ItemRarity.MAGIC, ItemRarity.RENOWNED
+
+ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
+    # --- Wands (7) ---
+    _focus("Wand", "willow_spark_wand", "Willow Spark Wand", _M, 120, (10, 18),
+           (("apprentice_magic_bolt", 8.0), ("adept_bolt", 5.0)), 40.0,
+           "Slim peeled willow wand wound with copper thread that crackles with stray sparks.",
+           ((198, 176, 118), (196, 120, 62), (255, 214, 96)), (StatRollSpec("Quick-Cast", 3, 9, "+{v}%", 6),)),
+    _focus("Wand", "hazel_dowsing_wand", "Hazel Flicker Wand", _M, 125, (10, 18),
+           (("apprentice_haste", 7.0), ("adept_slow", 5.0), ("adept_fiddle", 3.0)), 40.0,
+           "Forked hazel wand tipped with a flickering amber bead, quick to bend the tempo of a fight.",
+           ((148, 112, 64), (232, 176, 66), (255, 196, 84)), (StatRollSpec("Stride", 3, 8, "+{v}%", 6),)),
+    _focus("Wand", "bone_whisper_wand", "Bone-Whisper Wand", _M, 150, (8, 16),
+           (("apprentice_summon_skeleton", 8.0), ("apprentice_summon_zombie", 6.0), ("adept_void", 3.0)), 48.0,
+           "Knucklebone wand etched with hushed names, murmuring to the restless dead.",
+           ((228, 222, 204), (92, 82, 70), (160, 236, 168)), (StatRollSpec("Shadow Ward", 1, 3, "+{v}", 10),)),
+    _focus("Wand", "glassblown_tidal_wand", "Glassblown Tidal Wand", _M, 140, (10, 18),
+           (("apprentice_tidal_bolt", 8.0), ("apprentice_ward_water", 5.0), ("adept_ward_water", 2.0)), 42.0,
+           "Spun-glass wand holding a captive swirl of seawater that sloshes with every flick.",
+           ((150, 214, 226), (60, 120, 168), (92, 232, 255)), (StatRollSpec("Bolt Velocity", 4, 10, "+{v}%", 5),)),
+    _focus("Wand", "emberthorn_wand", "Emberthorn Wand", _M, 155, (8, 16),
+           (("apprentice_ward_fire", 7.0), ("adept_ward_fire", 3.0), ("adept_magic_bolt", 4.0)), 44.0,
+           "Blackthorn wand with a smouldering ember lodged in its barbed tip.",
+           ((58, 40, 34), (222, 92, 38), (255, 126, 44)), (StatRollSpec("Fire Ward", 1, 3, "+{v}", 10),)),
+    _focus("Wand", "starlit_ivory_wand", "Starlit Ivory Wand", _R, 380, (8, 14),
+           (("archmage_haste", 4.0), ("wizard_unwind", 3.0), ("archmage_stop", 3.0), ("adept_magic_bolt", 5.0)), 52.0,
+           "Slender ivory wand speckled with inlaid starlight; rare specimens bend time itself.",
+           ((238, 234, 222), (104, 92, 168), (204, 184, 255)),
+           (StatRollSpec("Spell Focus", 10, 20, "+{v}%", 8), StatRollSpec("Quick-Cast", 6, 12, "+{v}%", 8))),
+    _focus("Wand", "sunwarden_gilded_wand", "Sunwarden's Gilded Wand", _R, 400, (8, 14),
+           (("apprentice_heal", 5.0), ("apprentice_bless", 5.0), ("adept_fervor", 3.0), ("archmage_ward_fire", 2.0)), 50.0,
+           "Gilded wand capped with a sunburst of citrine, kept by wardens of the dawn vigil.",
+           ((246, 214, 96), (255, 244, 188), (255, 226, 104)),
+           (StatRollSpec("Sanctuary Grace", 8, 16, "+{v}%", 8), StatRollSpec("Max HP", 3, 6, "+{v}", 12))),
+    # --- Distaves (6) ---
+    _focus("Distaff", "spinners_flax_distaff", "Spinner's Flax Distaff", _M, 135, (10, 18),
+           (("apprentice_regen", 7.0), ("apprentice_heal", 6.0), ("apprentice_bless", 4.0)), 44.0,
+           "Cleft-topped distaff still wrapped in pale flax that unspools into mending light.",
+           ((172, 134, 86), (238, 226, 176), (176, 244, 150)), (StatRollSpec("Sanctuary Grace", 4, 10, "+{v}%", 6),)),
+    _focus("Distaff", "fate_thread_distaff", "Fate-Thread Distaff", _M, 175, (8, 14),
+           (("wizard_unwind", 3.0), ("apprentice_haste", 5.0), ("adept_slow", 5.0), ("adept_fiddle", 3.0)), 48.0,
+           "Dark distaff wound with silvery thread that tugs at the hours of the day.",
+           ((72, 60, 88), (206, 208, 232), (186, 164, 255)), (StatRollSpec("Quick-Cast", 4, 10, "+{v}%", 6),)),
+    _focus("Distaff", "weavers_ward_distaff", "Weaver's Ward-Distaff", _M, 160, (10, 18),
+           (("apprentice_ward_fire", 5.0), ("apprentice_ward_water", 5.0), ("apprentice_ward_shadow", 5.0),
+            ("adept_ward_shadow", 2.0)), 44.0,
+           "Triple-banded distaff woven with red, blue and violet cord to turn aside the elements.",
+           ((150, 108, 70), (176, 84, 130), (122, 164, 238)), (StatRollSpec("All Wards", 1, 3, "+{v}", 12),)),
+    _focus("Distaff", "wool_witch_distaff", "Wool-Witch's Distaff", _M, 170, (8, 14),
+           (("adept_summon_werebear", 6.0), ("adept_summon_gargoyle", 4.0), ("apprentice_summon_zombie", 4.0)), 56.0,
+           "Rough-hewn distaff bundled in coarse grey fleece that bristles when beasts are near.",
+           ((118, 100, 82), (196, 190, 178), (230, 178, 98)), (StatRollSpec("Spell Focus", 4, 10, "+{v}%", 6),)),
+    _focus("Distaff", "moonspun_silver_distaff", "Moonspun Silver Distaff", _R, 420, (8, 12),
+           (("archmage_ward_water", 4.0), ("archmage_ward_shadow", 4.0), ("archmage_ward_fire", 3.0),
+            ("adept_void", 4.0)), 58.0,
+           "Silver-limbed distaff wrapped in moonlit thread spun from nothing at all.",
+           ((214, 222, 238), (118, 128, 196), (196, 216, 255)),
+           (StatRollSpec("All Wards", 2, 4, "+{v}", 14), StatRollSpec("Spell Focus", 8, 16, "+{v}%", 8))),
+    _focus("Distaff", "norns_gilded_distaff", "Gilded Distaff of the Three Sisters", _R, 450, (6, 10),
+           (("wizard_unwind", 3.0), ("wizard_disengage", 3.0), ("archmage_stop", 3.0), ("archmage_entropic_decay", 3.0)), 66.0,
+           "Gold-banded distaff said to measure, draw and sever every thread of fate.",
+           ((236, 196, 78), (60, 44, 92), (222, 140, 255)),
+           (StatRollSpec("Spell Focus", 12, 24, "+{v}%", 8), StatRollSpec("Shadow Ward", 2, 5, "+{v}", 14))),
+    # --- Divining Rods (6) ---
+    _focus("Divining Rod", "alder_dowsing_rod", "Alder Dowsing Rod", _M, 130, (10, 18),
+           (("apprentice_tidal_bolt", 6.0), ("apprentice_ward_water", 6.0), ("apprentice_regen", 4.0)), 42.0,
+           "Forked alder rod that trembles toward water, and sometimes hurls it.",
+           ((140, 120, 82), (70, 150, 168), (96, 226, 244)), (StatRollSpec("Bolt Velocity", 3, 9, "+{v}%", 5),)),
+    _focus("Divining Rod", "copper_lodestone_rod", "Copper Lodestone Rod", _M, 165, (10, 16),
+           (("adept_bolt", 6.0), ("adept_magic_bolt", 5.0), ("archmage_chain_lightning", 0.8)), 46.0,
+           "Copper-shod divining rod topped with a humming lodestone that draws sparks from the air.",
+           ((196, 112, 66), (96, 104, 124), (255, 226, 112)), (StatRollSpec("Spell Focus", 4, 10, "+{v}%", 6),)),
+    _focus("Divining Rod", "witch_hazel_seeker_rod", "Witch-Hazel Seeker Rod", _M, 150, (10, 18),
+           (("apprentice_bless", 6.0), ("apprentice_heal", 5.0), ("adept_fervor", 3.0)), 44.0,
+           "Hazel seeker rod that bows toward wounds and mends them.",
+           ((176, 148, 92), (240, 210, 96), (210, 255, 140)), (StatRollSpec("Max HP", 2, 5, "+{v}", 12),)),
+    _focus("Divining Rod", "gravesight_iron_rod", "Gravesight Iron Rod", _M, 185, (8, 14),
+           (("adept_void", 5.0), ("apprentice_summon_skeleton", 5.0), ("adept_ward_shadow", 4.0)), 50.0,
+           "Cold iron rod that points unerringly toward barrows and the things sleeping in them.",
+           ((78, 82, 92), (150, 90, 196), (172, 96, 255)), (StatRollSpec("Shadow Ward", 2, 4, "+{v}", 10),)),
+    _focus("Divining Rod", "aurum_seeker_rod", "Aurum Seeker Rod", _R, 390, (8, 14),
+           (("adept_magic_bolt", 6.0), ("archmage_haste", 3.0), ("adept_fervor", 3.0), ("archmage_enrage", 2.0)), 52.0,
+           "Gold-chased divining rod, bowing hungrily toward riches, power and trouble alike.",
+           ((244, 204, 82), (150, 98, 40), (255, 238, 140)),
+           (StatRollSpec("Coin Find", 8, 18, "+{v}%", 6), StatRollSpec("Spell Focus", 8, 16, "+{v}%", 8))),
+    _focus("Divining Rod", "leyline_oracle_rod", "Leyline Oracle Rod", _R, 430, (6, 12),
+           (("archmage_nova", 3.0), ("archmage_chain_lightning", 3.0), ("archmage_entropic_decay", 3.0), ("wizard_summon_undead_cleric", 2.0)), 62.0,
+           "Crystal-veined rod that sings along the hidden leylines beneath the world.",
+           ((120, 200, 188), (60, 88, 150), (126, 255, 230)),
+           (StatRollSpec("Spell Focus", 12, 22, "+{v}%", 8), StatRollSpec("Charge Refresh", 8, 18, "+{v}%", 6))),
+    # --- Blasting Rods (6) ---
+    _focus("Blasting Rod", "powder_keg_blasting_rod", "Powder-Keg Blasting Rod", _M, 170, (8, 14),
+           (("adept_bolt", 6.0), ("adept_magic_bolt", 5.0), ("archmage_nova", 0.6)), 46.0,
+           "Soot-black blasting rod packed with volatile salts; every swing smells of brimstone.",
+           ((52, 48, 46), (210, 86, 40), (255, 118, 40)), (StatRollSpec("Spell Focus", 5, 12, "+{v}%", 6),)),
+    _focus("Blasting Rod", "stormfork_blasting_rod", "Stormfork Blasting Rod", _M, 180, (8, 14),
+           (("adept_bolt", 6.0), ("archmage_chain_lightning", 1.5), ("adept_slow", 3.0)), 46.0,
+           "Twin-pronged iron rod that drinks static and discharges it in shrieking arcs.",
+           ((86, 94, 118), (230, 226, 120), (206, 232, 255)), (StatRollSpec("Bolt Velocity", 4, 12, "+{v}%", 5),)),
+    _focus("Blasting Rod", "hollowed_void_blasting_rod", "Hollowed Void Blasting Rod", _M, 190, (8, 14),
+           (("adept_void", 7.0), ("apprentice_ward_shadow", 4.0), ("adept_ward_shadow", 2.5)), 50.0,
+           "Hollow obsidian rod whose bore opens upon a patch of absolute darkness.",
+           ((38, 34, 52), (122, 70, 176), (180, 90, 255)), (StatRollSpec("Spell Focus", 5, 12, "+{v}%", 6),)),
+    _focus("Blasting Rod", "frostburst_blasting_rod", "Frostburst Blasting Rod", _M, 165, (10, 16),
+           (("apprentice_tidal_bolt", 6.0), ("adept_ward_water", 4.0), ("adept_slow", 4.0)), 44.0,
+           "Rime-crusted rod that bursts into a spray of freezing shards.",
+           ((176, 214, 232), (230, 244, 255), (150, 232, 255)), (StatRollSpec("Quick-Cast", 3, 9, "+{v}%", 6),)),
+    _focus("Blasting Rod", "dragonbreath_blasting_rod", "Dragonbreath Blasting Rod", _R, 440, (6, 12),
+           (("archmage_nova", 3.5), ("archmage_ward_fire", 3.0), ("adept_ward_fire", 3.0), ("adept_bolt", 5.0)), 56.0,
+           "Scale-wrapped red-bronze rod that still holds the final breath of a drake.",
+           ((156, 52, 40), (244, 170, 52), (255, 100, 40)),
+           (StatRollSpec("Spell Focus", 12, 24, "+{v}%", 8), StatRollSpec("Fire Ward", 2, 5, "+{v}", 14))),
+    _focus("Blasting Rod", "worldsplitter_blasting_rod", "Worldsplitter Blasting Rod", _R, 480, (6, 10),
+           (("archmage_nova", 4.0), ("archmage_entropic_decay", 3.0), ("archmage_chain_lightning", 3.0),
+            ("archmage_summon_stone_golem", 2.0), ("archmage_summon_fiend", 2.0)), 64.0,
+           "Cracked meteor-iron rod bound in gold, whose every blast sounds like distant thunder.",
+           ((92, 84, 100), (250, 214, 90), (255, 150, 232)),
+           (StatRollSpec("Spell Focus", 14, 26, "+{v}%", 8), StatRollSpec("Max HP", 3, 7, "+{v}", 14))),
+)
+
+MAGIC_STAFF_SPECS = MAGIC_STAFF_SPECS + ARCANE_FOCUS_SPECS
 
 # ===========================================================================
 # 4: MAGIC & RENOWNED TRINKETS (7 items: 5 Magic + 2 Renowned)
