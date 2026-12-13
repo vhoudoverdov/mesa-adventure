@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from ui.world_plate import PlateGroup
 from ursina import Color, Entity, Mesh, Texture, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -244,7 +245,7 @@ class WorldScene:
         self._herb_visuals: list[HerbNodeVisual] = [
             HerbNodeVisual(hn, parent=self.root) for hn in self.data.herb_nodes
         ]
-        self._npc_ui_root = Entity(parent=camera.ui)
+        self._npc_ui_root = PlateGroup(parent=camera.ui)
         self._overworld_npc_visuals: list[TownsfolkVisual] = [
             TownsfolkVisual(npc, self.root, self._npc_ui_root)
             for npc in getattr(self.data, "overworld_npcs", ())
