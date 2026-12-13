@@ -122,7 +122,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
-  V                      Cycle camera (3rd-Person / 1st-Person / Isometric)
+  V                      Re-frame camera (indoors: clear view of the whole room)
   U                      Open Fast-Travel destination picker (click or Up/Down + Enter)
   N / T                  Cycle sky preset / Toggle day-night clock speed
   P                      Save PNG screenshot
@@ -1247,7 +1247,7 @@ class MesaUrsinaApp:
             rx, rz, rf = TOMB_RETURN_SPAWN
             dest_label = "Red-Rock Mesa"
         self.player.teleport(rx, rz, rf)
-        cam_yaw = rf if (self.cam_rig.mode == "first_person" or self.active_dungeon_theme != "forsaken_chapel") else -35.0
+        cam_yaw = rf if self.active_dungeon_theme != "forsaken_chapel" else -35.0
         self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
         self._sync_mercenary_to_active_zone()
         self.set_toast(f"Emerged into {dest_label}", 2.6)
@@ -1355,7 +1355,7 @@ class MesaUrsinaApp:
         if spec is not None and spec.exit_pos_fn is not None:
             rx, rz, rf = spec.exit_pos_fn()
             self.player.teleport(rx, rz, rf)
-            cam_yaw = rf if (self.cam_rig.mode == "first_person" or spec.exit_cam_yaw is None) else spec.exit_cam_yaw
+            cam_yaw = rf if spec.exit_cam_yaw is None else spec.exit_cam_yaw
             self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
         self._sync_mercenary_to_active_zone()
         if spec is not None and spec.exit_toast:
@@ -1961,8 +1961,8 @@ class MesaUrsinaApp:
         self.tavern_dice.stop()
         self.tavern_dice_vis.set_active(False)
         self.tavern_data.restore_npc_from_dice_table()
-        self.player.set_visible(self.cam_rig.mode != "first_person")
-        self.cam_rig.snap_to(self.player, yaw_deg=self.cam_rig.yaw_deg)
+        self.player.set_visible(True)
+        self.cam_rig.snap_to(self.player, yaw_deg=self.cam_rig.yaw_deg, frame_room=False)
         self.set_toast("Stood up from the Dice Table.", 1.8)
 
     def start_tavern_darts(self) -> None:
@@ -1986,8 +1986,8 @@ class MesaUrsinaApp:
         self.tavern_darts_vis.set_active(False)
         # Always step cleanly back to the oche line beside the fireplace so the player is never boxed in
         self.player.teleport(-4.20, 7.80, -90.0)
-        self.player.set_visible(self.cam_rig.mode != "first_person")
-        self.cam_rig.snap_to(self.player, yaw_deg=-90.0)
+        self.player.set_visible(True)
+        self.cam_rig.snap_to(self.player, yaw_deg=-90.0, frame_room=False)
         self.set_toast("Stepped away from the Darts Corridor.", 1.8)
 
     def _on_stash_changed(self) -> None:
@@ -2310,10 +2310,6 @@ class MesaUrsinaApp:
             self.fishing.cancel()
         if self.mining.is_active:
             self.mining.cancel()
-
-        if self.cam_rig.mode == "first_person":
-            # In first person the crosshair is the aim: strike where the camera is looking
-            self.player.facing_deg = self.cam_rig.yaw_deg
 
         self.player.clear_emote()
         cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
@@ -3300,8 +3296,8 @@ class MesaUrsinaApp:
             elif not self.is_profession_busy:
                 self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
         elif key == "v":
-            lbl = self.cam_rig.cycle_mode()
-            self.set_toast(f"Camera: {lbl}")
+            self.cam_rig.reframe(self.player)
+            self.set_toast("Camera re-framed", 1.2)
         elif key == "n":
             next_idx = 0
             for idx, (hr, _) in enumerate(TIME_PRESETS):
@@ -3641,7 +3637,7 @@ class MesaUrsinaApp:
                 self.player.z,
                 self.player.facing_deg,
                 show_sword=(self.combat.is_weapon_visibly_drawn and not self.is_profession_busy),
-                first_person=(self.cam_rig.mode == "first_person"),
+                first_person=False,
                 show_ui=(self.show_hud and not self.show_help and not self.catch_book.is_open),
                 show_health_bars=self.profile.show_enemy_health_bars,
                 player_is_stopped=self.player_effects.is_stopped,
@@ -3829,6 +3825,7 @@ class MesaUrsinaApp:
                 mining_session=self.mining,
                 player_pos=ppos,
                 show_npc_ui=(not self.merchant_dialog_ui.is_open and not self.merchant_shop_ui.is_open and not self.inventory_ui.is_open),
+                view_scale=1.0 / min(1.0, max(0.65, self.cam_rig.zoom)),
             )
             self.mmo.update(
                 dt,
@@ -4019,7 +4016,7 @@ class MesaUrsinaApp:
                 self.elapsed,
                 self._active_thought_kind,
                 (self.player.x, self.player.y, self.player.z),
-                first_person=(self.cam_rig.mode == "first_person"),
+                first_person=False,
             )
             had_inv_sel = bool(
                 self.inventory_ui.selected_slot is not None
@@ -4046,7 +4043,7 @@ def build_parser() -> argparse.ArgumentParser:
         default="valley",
     )
     p.add_argument("--time", type=float, default=17.5, help="Starting 24h clock time (default: 17.5 = Mesa Sunset)")
-    p.add_argument("--camera", choices=("third_person", "first_person", "isometric"), default="third_person")
+    p.add_argument("--camera", choices=("isometric",), default="isometric", help="Camera is isometric-only (kept for CLI compatibility)")
     p.add_argument("--tomb", action="store_true", help="Launch directly inside the 25-room Sunken Sun Tomb")
     p.add_argument("--caverns", action="store_true", help="Launch directly inside the 25-room Echoing Caverns")
     p.add_argument("--ossuary", action="store_true", help="Launch directly inside the 25-room The Ossuary")

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 CASTLE_HALF_X: float = 16.0
 CASTLE_HALF_Z: float = 18.0
-CASTLE_CEIL_Y: float = 9.2
+CASTLE_CEIL_Y: float = 19.2  # raised +10.0 for the isometric-only camera
 
 CASTLE_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -14.2, 0.0)
 CASTLE_EXIT_POS: tuple[float, float] = (0.0, -17.1)

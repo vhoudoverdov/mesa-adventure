@@ -25,8 +25,8 @@ def _wrap_deg(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
 
 
-INDOOR_ISO_DIST = 9.0
-INDOOR_ISO_MAX_PITCH_DEG = 30.0
+INDOOR_ISO_DIST = 17.0
+INDOOR_ISO_MAX_PITCH_DEG = 48.0
 
 
 def indoor_isometric_pose(
@@ -60,6 +60,28 @@ def indoor_isometric_pose(
     look_yaw = math.degrees(math.atan2(fx - px, fz - pz)) if h > 0.05 else yaw_deg
     look_pitch = math.degrees(math.atan2(py - aim_y, max(h, 0.1)))
     return (px, py, pz), look_pitch, look_yaw
+
+
+ROOM_FRAME_YAW_OFFSET_DEG = 28.0   # diagonal offset so the room reads as an isometric diorama, not head-on
+ROOM_FRAME_PITCH_DEG = 44.0
+ROOM_FRAME_SWEEP_DEG = 38.0        # entry ease-in: camera starts this far around and swings into place
+REFRAME_EASE_SECONDS = 1.1          # V re-frame: how long the gentle easing rate stays active
+REFRAME_ANG_RATE = 4.0               # V re-frame damping rate (default camera uses 12.0)
+ROOM_FRAME_FIT_EXTENT = 22.0       # rooms wider than this zoom out (down to the indoor zoom clamp)
+
+
+def room_entry_framing(
+    facing_deg: float, bounds: tuple[float, float, float, float, float]
+) -> tuple[float, float, float]:
+    """Pure helper: `(yaw_deg, pitch_deg, zoom)` giving a clear diagonal view of a room on entry.
+
+    The camera looks the way the explorer faces (into the room from the doorway), rotated by a diagonal
+    offset. Larger rooms zoom out (never below the 0.85 indoor clamp); pitch is high enough to see the floor.
+    """
+    min_x, max_x, min_z, max_z, _max_y = bounds
+    extent = max(max_x - min_x, max_z - min_z)
+    zoom = max(0.85, min(1.0, ROOM_FRAME_FIT_EXTENT / max(extent, 1e-3)))
+    return facing_deg + ROOM_FRAME_YAW_OFFSET_DEG, ROOM_FRAME_PITCH_DEG, zoom
 
 
 class ExplorerController:
@@ -117,7 +139,7 @@ class ExplorerController:
         self.leg_r_piv = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
         self._leg_r_mesh = part((0.0, -0.24, 0.0), (0.20, 0.50, 0.22), (52, 60, 86), parent=self.leg_r_piv)
 
-        # Cross-legged ("Indian style") sitting rig — enabled only during `/sit` emote
+        # Cross-legged ("Indian style") sitting rig â€” enabled only during `/sit` emote
         self._sit_legs_root = Entity(parent=self.body_pivot, enabled=False)
         self._sit_leg_parts: list[Entity] = []
         for l_pos, l_sc, l_ry in (
@@ -151,7 +173,7 @@ class ExplorerController:
         # Teal cloak / torso (stored so equipped Armor can re-tint & layer overlays cleanly)
         self._torso_mesh = part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), _DEFAULT_EXPLORER_TORSO_RGB)
 
-        # Swinging arms (cleanly spaced outside torso ±0.28 to avoid shoulder Z-fighting)
+        # Swinging arms (cleanly spaced outside torso Â±0.28 to avoid shoulder Z-fighting)
         self.arm_l_piv = Entity(parent=self.body_pivot, position=(-0.385, 0.96, 0.0))
         self._arm_l_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_l_piv)
         self.shield_l_piv = Entity(parent=self.arm_l_piv, position=(-0.02, -0.34, 0.04))
@@ -159,7 +181,7 @@ class ExplorerController:
         self.arm_r_piv = Entity(parent=self.body_pivot, position=(0.385, 0.96, 0.0))
         self._arm_r_mesh = part((0.0, -0.20, 0.0), (0.15, 0.44, 0.18), _DEFAULT_EXPLORER_SLEEVE_RGB, parent=self.arm_r_piv)
 
-        # Dynamic Armor overlay container (robes, pauldrons, cuirass trim) — empty when unarmored
+        # Dynamic Armor overlay container (robes, pauldrons, cuirass trim) â€” empty when unarmored
         self._armor_overlay_parts: list[Entity] = []
         self._equipped_armor_key: str | None = None
 
@@ -646,48 +668,40 @@ class ExplorerController:
 
 
 class CameraRig:
-    """Smooth exponential-damped camera supporting 3rd-Person, 1st-Person, and Isometric modes."""
+    """Smooth exponential-damped isometric-only camera (the sole supported view)."""
 
-    MODES = ("third_person", "first_person", "isometric")
-    MODE_LABELS = {
-        "third_person": "3RD-PERSON",
-        "first_person": "1ST-PERSON",
-        "isometric": "ISOMETRIC",
-    }
+    MODES = ("isometric",)
+    MODE_LABELS = {"isometric": "ISOMETRIC"}
+    ISO_FOV = 48.0
+    ISO_DIST = 20.5
+    DEFAULT_PITCH = 34.0
+    PITCH_BOUNDS = (22.0, 56.0)
 
-    def __init__(self, yaw_deg: float = -14.0, mode: str = "third_person") -> None:
-        self.mode_idx: int = self.MODES.index(mode) if mode in self.MODES else 0
+    def __init__(self, yaw_deg: float = -14.0, mode: str = "isometric") -> None:
+        self.mode_idx: int = 0
         self.yaw_deg: float = yaw_deg
         self.target_yaw_deg: float = yaw_deg
-        self.pitch_deg: float = self._default_pitch()
+        self.pitch_deg: float = self.DEFAULT_PITCH
         self.target_pitch_deg: float = self.pitch_deg
         self.zoom: float = 1.0
         self.target_zoom: float = 1.0
 
         self.focus = Vec3(0, 0, 0)
         self._initialized = False
+        self._reframe_timer: float = 0.0  # >0 while a smooth V re-frame is easing (slower angular rate)
 
     @property
     def mode(self) -> str:
-        return self.MODES[self.mode_idx]
+        return "isometric"
 
     @property
     def mode_label(self) -> str:
-        return self.MODE_LABELS[self.mode]
+        return self.MODE_LABELS["isometric"]
 
     def _default_pitch(self) -> float:
-        if self.mode == "first_person":
-            return 4.0
-        if self.mode == "isometric":
-            return 34.0
-        return 14.5
+        return self.DEFAULT_PITCH
 
-    def cycle_mode(self) -> str:
-        self.mode_idx = (self.mode_idx + 1) % len(self.MODES)
-        self.target_pitch_deg = self._default_pitch()
-        return self.mode_label
-
-    def snap_to(self, player: ExplorerController, yaw_deg: float | None = None) -> None:
+    def snap_to(self, player: ExplorerController, yaw_deg: float | None = None, frame_room: bool = True) -> None:
         if yaw_deg is not None:
             self.yaw_deg = self.target_yaw_deg = yaw_deg
         self.pitch_deg = self.target_pitch_deg = self._default_pitch()
@@ -695,13 +709,46 @@ class CameraRig:
         self.focus = Vec3(player.x, player.y, player.z)
         self._initialized = True
 
+        bounds = self._bounds_for(getattr(player, "world", None), player.x, player.y, player.z) if frame_room else None
+        if bounds is not None:
+            # Indoors: frame the whole room diagonally, then ease in (the damped update() does the sweep).
+            yaw, pitch, zoom = room_entry_framing(player.facing_deg if yaw_deg is None else yaw_deg, bounds)
+            self.target_yaw_deg = yaw
+            self.yaw_deg = yaw - ROOM_FRAME_SWEEP_DEG
+            self.target_pitch_deg = pitch
+            self.pitch_deg = min(self._pitch_bounds()[1], pitch + 8.0)
+            self.target_zoom = zoom
+            self.zoom = zoom
+
+    def reframe(self, player: ExplorerController, yaw_deg: float | None = None) -> None:
+        """Smoothly re-center behind the explorer (the `V` key): shortest-arc yaw, eased pitch/zoom.
+
+        Unlike `snap_to`, nothing jumps: only the *targets* change and the damped `update()` eases toward
+        them at a gentler rate for ~1.1s, so even a 180 degree turn sweeps instead of cutting.
+        """
+        face = player.facing_deg if yaw_deg is None else yaw_deg
+        bounds = self._bounds_for(getattr(player, "world", None), player.x, player.y, player.z)
+        if bounds is not None:
+            goal_yaw, goal_pitch, goal_zoom = room_entry_framing(face, bounds)
+        else:
+            goal_yaw, goal_pitch, goal_zoom = face, self._default_pitch(), self.target_zoom
+        # Shortest arc: never spin the long way round.
+        self.target_yaw_deg = self.yaw_deg + _wrap_deg(goal_yaw - self.yaw_deg)
+        self.target_pitch_deg = goal_pitch
+        self.target_zoom = goal_zoom
+        self._reframe_timer = REFRAME_EASE_SECONDS
+    @staticmethod
+    def _bounds_for(world, x: float, y: float, z: float):
+        if world is None:
+            return None
+        if hasattr(world, "camera_bounds_for_pos"):
+            return world.camera_bounds_for_pos(x, y, z)
+        if hasattr(world, "camera_bounds_for_y"):
+            return world.camera_bounds_for_y(y)
+        return getattr(world, "camera_bounds", None)
+
     def _pitch_bounds(self) -> tuple[float, float]:
-        if self.mode == "first_person":
-            return (-28.0, 38.0)
-        if self.mode == "isometric":
-            return (22.0, 56.0)
-        # Tight, grounded 3rd-person arc: never clips ground, never flips overhead!
-        return (8.0, 42.0)
+        return self.PITCH_BOUNDS
 
     def orbit(self, dyaw_deg: float, dpitch_deg: float = 0.0) -> None:
         self.target_yaw_deg += dyaw_deg
@@ -722,16 +769,19 @@ class CameraRig:
             )
             pitch_in = (1.0 if held_keys["up arrow"] else 0.0) - (1.0 if held_keys["down arrow"] else 0.0)
             if yaw_in != 0.0 or pitch_in != 0.0:
+                self._reframe_timer = 0.0
                 self.orbit(yaw_in * 88.0 * dt, pitch_in * 44.0 * dt)
 
-            # Smooth right-mouse-button drag orbit (clamped to same strict horizon-locked bounds)
             if mouse.right:
+                self._reframe_timer = 0.0
                 self.orbit(mouse.velocity[0] * 200.0, -mouse.velocity[1] * 140.0)
 
         min_p, max_p = self._pitch_bounds()
         self.target_pitch_deg = max(min_p, min(max_p, self.target_pitch_deg))
 
-        k_ang = 1.0 - math.exp(-12.0 * dt)
+        ang_rate = REFRAME_ANG_RATE if self._reframe_timer > 0.0 else 12.0
+        self._reframe_timer = max(0.0, self._reframe_timer - dt)
+        k_ang = 1.0 - math.exp(-ang_rate * dt)
         k_pos = 1.0 - math.exp(-10.0 * dt)
         self.yaw_deg += (self.target_yaw_deg - self.yaw_deg) * k_ang
         self.pitch_deg = max(min_p, min(max_p, self.pitch_deg + (self.target_pitch_deg - self.pitch_deg) * k_ang))
@@ -743,64 +793,8 @@ class CameraRig:
         yaw_r = math.radians(self.yaw_deg)
         pitch_r = math.radians(self.pitch_deg)
 
-        if self.mode == "first_person":
-            camera.fov = 72
-            eye_h = 0.98 if getattr(player, "active_emote", None) == "sit" else 1.48
-            camera.position = Vec3(self.focus.x, self.focus.y + eye_h, self.focus.z)
-            # Explicit (pitch, yaw, 0) guarantees zero camera roll and zero inversion!
-            camera.rotation = (self.pitch_deg, self.yaw_deg, 0.0)
-            player.set_visible(False)
-            return
-
         player.set_visible(True)
-        if self.mode == "isometric":
-            camera.fov = 48
-            bounds = (
-                world.camera_bounds_for_pos(self.focus.x, self.focus.y, self.focus.z)
-                if hasattr(world, "camera_bounds_for_pos")
-                else (
-                    world.camera_bounds_for_y(self.focus.y)
-                    if hasattr(world, "camera_bounds_for_y")
-                    else getattr(world, "camera_bounds", None)
-                )
-            )
-            if bounds is not None:
-                # Indoor zones: keep the camera inside the room (below the ceiling, within the walls) and
-                # always aim at the explorer so they are never hidden by the roof slab.
-                pos, look_p, look_yaw = indoor_isometric_pose(
-                    (self.focus.x, self.focus.y, self.focus.z), self.yaw_deg, self.pitch_deg, self.zoom, bounds
-                )
-                camera.position = Vec3(*pos)
-                camera.rotation = (look_p, look_yaw, 0.0)
-                return
-
-            dist = 20.5 / self.zoom
-            horiz = dist * math.cos(pitch_r)
-            pos = Vec3(
-                self.focus.x - horiz * math.sin(yaw_r),
-                self.focus.y + 0.8 + dist * math.sin(pitch_r),
-                self.focus.z - horiz * math.cos(yaw_r),
-            )
-            camera.position = pos
-            look_p = math.degrees(math.atan2(pos.y - (self.focus.y + 0.55), max(0.1, horiz)))
-            camera.rotation = (look_p, self.yaw_deg, 0.0)
-            return
-
-        # Grounded, horizon-locked third-person follow-cam (strictly roll = 0.0, never banks or inverts!)
-        camera.fov = 64
-        dist = 5.9 / self.zoom
-        horiz = dist * math.cos(pitch_r)
-        pos_x = self.focus.x - horiz * math.sin(yaw_r)
-        pos_z = self.focus.z - horiz * math.cos(yaw_r)
-        pos_y = self.focus.y + 1.55 + dist * math.sin(pitch_r)
-
-        if hasattr(world, "sample_ground_3d"):
-            cam_gy, _ = world.sample_ground_3d(pos_x, pos_z, self.focus.y)
-        else:
-            cam_gy, _ = world.sample_ground(pos_x, pos_z)
-        pos_y = max(pos_y, cam_gy + 0.95)
-
-        # Keep camera cleanly inside interior walls & ceiling when indoors!
+        camera.fov = self.ISO_FOV
         bounds = (
             world.camera_bounds_for_pos(self.focus.x, self.focus.y, self.focus.z)
             if hasattr(world, "camera_bounds_for_pos")
@@ -811,15 +805,21 @@ class CameraRig:
             )
         )
         if bounds is not None:
-            min_x, max_x, min_z, max_z, max_y = bounds
-            pos_x = max(min_x, min(max_x, pos_x))
-            pos_z = max(min_z, min(max_z, pos_z))
-            pos_y = min(max_y, pos_y)
+            # Indoor zones: keep the camera inside the (raised) room and always aim at the explorer.
+            pos, look_p, look_yaw = indoor_isometric_pose(
+                (self.focus.x, self.focus.y, self.focus.z), self.yaw_deg, self.pitch_deg, self.zoom, bounds
+            )
+            camera.position = Vec3(*pos)
+            camera.rotation = (look_p, look_yaw, 0.0)
+            return
 
-        camera.position = Vec3(pos_x, pos_y, pos_z)
-        # Aim cleanly at a point slightly ahead of the explorer using explicit pitch/yaw with roll locked to 0.0!
-        aim_y = self.focus.y + 1.05
-        aim_horiz = horiz + 3.2
-        look_pitch = math.degrees(math.atan2(pos_y - aim_y, max(0.5, aim_horiz)))
-        look_pitch = max(-12.0, min(48.0, look_pitch))
-        camera.rotation = (look_pitch, self.yaw_deg, 0.0)
+        dist = self.ISO_DIST / self.zoom
+        horiz = dist * math.cos(pitch_r)
+        pos = Vec3(
+            self.focus.x - horiz * math.sin(yaw_r),
+            self.focus.y + 0.8 + dist * math.sin(pitch_r),
+            self.focus.z - horiz * math.cos(yaw_r),
+        )
+        camera.position = pos
+        look_p = math.degrees(math.atan2(pos.y - (self.focus.y + 0.55), max(0.1, horiz)))
+        camera.rotation = (look_p, self.yaw_deg, 0.0)

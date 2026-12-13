@@ -7,7 +7,7 @@ from assets.npcs.townsfolk import TownsfolkNPC, make_crownwatch_temple_cleric
 
 TEMPLE_HALF_X: float = 8.5
 TEMPLE_HALF_Z: float = 12.0
-TEMPLE_CEIL_Y: float = 6.2
+TEMPLE_CEIL_Y: float = 16.2  # raised +10.0 for the isometric-only camera
 
 TEMPLE_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -8.8, 0.0)
 TEMPLE_RESPAWN_SPAWN: tuple[float, float, float] = (0.0, 2.2, 0.0)

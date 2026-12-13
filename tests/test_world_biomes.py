@@ -192,6 +192,63 @@ class TestWorldAndBiomes(MesaWorldTestCase):
                 self.assertGreater(look_p, 5.0)
                 self.assertLess(look_p, 70.0)
 
+    def test_room_entry_framing_clear_view_for_every_tomb_room(self) -> None:
+        from core.player import CameraRig, room_entry_framing
+
+        for theme in ("sunken_sun_tomb", "echoing_caverns", "the_ossuary"):
+            dungeon = TombDungeon.generate(num_rooms=25, seed=7, theme=theme) if "theme" in TombDungeon.generate.__code__.co_varnames else TombDungeon.generate(num_rooms=25, seed=7)
+            for rid in range(len(dungeon.rooms)):
+                spec = dungeon.get_room(rid)
+                rw = TombRoomWorldData(spec)
+                for entry in ("N", "S", "E", "W"):
+                    _sx, _sz, sf = spec.spawn_for_entry(entry)
+                    yaw, pitch, zoom = room_entry_framing(sf, rw.camera_bounds)
+                    self.assertAlmostEqual(yaw - sf, 28.0)
+                    self.assertGreaterEqual(pitch, 22.0)
+                    self.assertLessEqual(pitch, 56.0)
+                    self.assertGreaterEqual(zoom, 0.85)
+                    self.assertLessEqual(zoom, 1.0)
+                    # Framed camera pose stays inside the room
+                    (cx, cy, cz), _lp, _ly = indoor_isometric_pose((0.0, 0.0, 0.0), yaw, pitch, zoom, rw.camera_bounds)
+                    min_x, max_x, min_z, max_z, max_y = rw.camera_bounds
+                    self.assertTrue(min_x <= cx <= max_x and min_z <= cz <= max_z and cy <= max_y)
+
+        # snap_to on an indoor world frames + eases in; outdoors it leaves the default view alone
+        class _P:
+            x = z = y = 0.0
+            facing_deg = 0.0
+
+        p = _P()
+        p.world = TombRoomWorldData(TombDungeon.generate(num_rooms=25, seed=7).get_room(0))
+        rig = CameraRig()
+        rig.snap_to(p, yaw_deg=90.0)
+        self.assertAlmostEqual(rig.target_yaw_deg, 118.0)
+        self.assertLess(rig.yaw_deg, rig.target_yaw_deg)  # sweeping in
+        rig.snap_to(p, yaw_deg=90.0, frame_room=False)
+        self.assertAlmostEqual(rig.target_yaw_deg, 90.0)
+    def test_camera_reframe_is_smooth_shortest_arc(self) -> None:
+        from core.player import CameraRig
+
+        class _P:
+            x = z = y = 0.0
+            facing_deg = 0.0
+            world = None
+
+        p = _P()
+        rig = CameraRig()
+        rig.snap_to(p, yaw_deg=170.0)
+        p.facing_deg = -170.0  # 20 degrees away via the short arc (wrap), 340 the long way
+        rig.reframe(p)
+        self.assertAlmostEqual(rig.yaw_deg, 170.0)  # no sudden jump
+        self.assertAlmostEqual(rig.target_yaw_deg, 190.0)  # shortest arc
+        self.assertGreater(rig._reframe_timer, 0.0)
+
+        # A 180 degree turn eases over many frames instead of cutting
+        p.facing_deg = 350.0
+        rig.snap_to(p, yaw_deg=170.0)
+        rig.reframe(p)
+        self.assertAlmostEqual(abs(rig.target_yaw_deg - rig.yaw_deg), 180.0)
+        self.assertAlmostEqual(rig.yaw_deg, 170.0)
     def test_minimap_compass_heading_and_arrow_rotation(self) -> None:
         self.assertEqual(compass_dir(0.0), "N")
         self.assertEqual(compass_dir(90.0), "E")

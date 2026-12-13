@@ -23,6 +23,9 @@ from world.overworld_data import CircleCollider
 OVERWORLD_EXIT_ID = -1
 LOCKED_CHEST_ROOM_CHANCE: float = 0.08
 CARDINAL_DIRS: tuple[str, ...] = ("N", "S", "E", "W")
+# Extra headroom added to every generated dungeon room's ceiling so the isometric-only camera can orbit inside.
+INDOOR_CEIL_RAISE: float = 10.0
+
 DIR_OPPOSITE: dict[str, str] = {"N": "S", "S": "N", "E": "W", "W": "E"}
 DIR_LABELS: dict[str, str] = {"N": "North", "S": "South", "E": "East", "W": "West"}
 DIR_OFFSETS: dict[str, tuple[int, int]] = {
@@ -1457,7 +1460,7 @@ class TombDungeon:
                     depth=depth,
                     half_x=hx,
                     half_z=hz,
-                    ceil_y=cy,
+                    ceil_y=cy + INDOOR_CEIL_RAISE,
                     doors=rm_doors,
                     palette=palette,
                     pillar_coords=tuple(pillars),

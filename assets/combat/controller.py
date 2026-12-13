@@ -2699,7 +2699,7 @@ class CombatController:
         engaged_rules = tuple(r for r in self.reaction_rules if r.trigger == "engaged_in_combat")
         alerted_messages: set[str] = set()
         any_engaged = False
-        active_r2 = 68.0 * 68.0
+        active_r2 = 56.0 * 56.0  # isometric-only camera
         newly_spawned_monsters: list[Monster] = []
         living_allies = [
             am for am in monsters

@@ -77,6 +77,9 @@ from world.overworld_data import (
 CHUNK_SIZE = 34.0
 CHUNK_VIEW_RADIUS = 58.0
 TERRAIN_VIEW_RADIUS = 96.0
+# Isometric-only camera: tighter active radii (scaled by 1/zoom when zoomed out; never exceed the legacy radii).
+ISO_CHUNK_VIEW_RADIUS = 50.0
+ISO_TERRAIN_VIEW_RADIUS = 72.0
 
 
 def _set_enabled(ent: Entity, vis: bool) -> None:
@@ -6499,10 +6502,13 @@ class WorldScene:
         mining_session: MiningSession | None = None,
         player_pos: tuple[float, float] = (0.0, 0.0),
         show_npc_ui: bool = True,
+        view_scale: float = 1.0,
     ) -> None:
         px, pz = player_pos
-        prop_r2 = CHUNK_VIEW_RADIUS * CHUNK_VIEW_RADIUS
-        terr_r2 = TERRAIN_VIEW_RADIUS * TERRAIN_VIEW_RADIUS
+        prop_r = min(CHUNK_VIEW_RADIUS, ISO_CHUNK_VIEW_RADIUS * view_scale)
+        terr_r = min(TERRAIN_VIEW_RADIUS, ISO_TERRAIN_VIEW_RADIUS * view_scale)
+        prop_r2 = prop_r * prop_r
+        terr_r2 = terr_r * terr_r
 
         # 1. Stream active biome/region chunks at ~10Hz or when player moves >1 unit (saves CPU!)
         self._cull_accum += dt

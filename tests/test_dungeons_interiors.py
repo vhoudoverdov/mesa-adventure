@@ -798,10 +798,10 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         # 3. Floor-aware stair climbing and second-floor height + camera bounds
         stair_x = (STAIR_X_MIN + STAIR_X_MAX) * 0.5
         y_bot, _ = tav.sample_ground_3d(stair_x, -2.2, FLOOR1_Y)
-        y_mid, _ = tav.sample_ground_3d(stair_x, 2.0, 1.8)
-        y_top, _ = tav.sample_ground_3d(stair_x, 6.2, 3.8)
+        y_mid, _ = tav.sample_ground_3d(stair_x, 2.0, FLOOR2_Y * 0.43)
+        y_top, _ = tav.sample_ground_3d(stair_x, 6.2, FLOOR2_Y - 0.4)
         self.assertAlmostEqual(y_bot, FLOOR1_Y, places=2)
-        self.assertTrue(1.5 < y_mid < 2.7)
+        self.assertTrue(FLOOR2_Y * 0.35 < y_mid < FLOOR2_Y * 0.65)
         self.assertAlmostEqual(y_top, FLOOR2_Y, places=2)
 
         y_hall2, _ = tav.sample_ground_3d(0.0, 0.0, FLOOR2_Y)
