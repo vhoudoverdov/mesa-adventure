@@ -10,6 +10,16 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.combat.controller import CombatController, CombatEvent
 from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import Monster
+from ui.spell_fx_shapes import (
+    build_arrow_glyph,
+    build_fervor_cross,
+    build_frozen_analog_clock,
+    make_rising_ring_mesh,
+    pose_fervor_cross,
+    pose_orbit_bar,
+    pose_rising_ring,
+    style_orbit_bar,
+)
 from ui.world_plate import make_plate, set_active_plate
 from assets.monsters.visuals import (
     MONSTER_VISUAL_BUILDERS,
@@ -572,11 +582,10 @@ class _CosmicNovaVisual:
         self.duration = 0.72
         self.max_radius = max_radius
         self.root = Entity(parent=world_root, position=(x, y + 0.14, z))
-        from ui.buff_bar_ui import _make_rising_ring_mesh
 
         self.ring_outer = Entity(
             parent=self.root,
-            model=_make_rising_ring_mesh(),
+            model=make_rising_ring_mesh(),
             scale=(0.5, 1.5, 0.5),
             color=color.rgba32(176, 86, 255, 224),
             shader=unlit_shader,
@@ -585,7 +594,7 @@ class _CosmicNovaVisual:
         )
         self.ring_inner = Entity(
             parent=self.root,
-            model=_make_rising_ring_mesh(),
+            model=make_rising_ring_mesh(),
             position=(0.0, 0.10, 0.0),
             scale=(0.35, 1.15, 0.35),
             color=color.rgba32(255, 168, 244, 232),
@@ -2154,42 +2163,13 @@ class CombatVisualManager:
             else:  # bless (lighter shade of blue)
                 c1, c2 = color.rgba32(136, 212, 255, 214), color.rgba32(226, 246, 255, 232)
             for i, bar in enumerate(bars):
-                bar.model = "sphere" if mode == "enrage" else "cube"
+                style_orbit_bar(bar, mode, i)
                 bar.color = c1 if i % 2 == 0 else c2
-                if mode == "enrage":
-                    # Orbiting glowing crimson spheres matching Adept's Enrage spell FX
-                    s = 0.22 if i % 2 == 0 else 0.16
-                    bar.scale = (s, s, s)
-                    bar.rotation = (0.0, 0.0, 0.0)
-                elif mode == "heal":
-                    # Tall radiant bars paired with bright tumbling square sparks
-                    bar.scale = (0.09, 0.38, 0.09) if i % 2 == 0 else (0.16, 0.16, 0.16)
-                    bar.rotation = (0.0, 0.0, 0.0)
-                elif mode == "regen":
-                    # Floating flat emerald squares paired with slender rising shards
-                    bar.scale = (0.17, 0.17, 0.06) if i % 2 == 0 else (0.08, 0.26, 0.08)
-                    bar.rotation = (0.0, 0.0, 45.0 if i % 2 == 0 else 0.0)
-                else:  # bless: vertical celestial bars & diamond-rotated squares
-                    bar.scale = (0.09, 0.35, 0.09) if i % 2 == 0 else (0.15, 0.15, 0.15)
-                    bar.rotation = (0.0, 0.0, 0.0 if i % 2 == 0 else 45.0)
 
         rad = max(0.76, float(getattr(m, "collision_radius", 0.42)) + 0.36)
-        spin = time_s * (3.2 if mode == "heal" else (1.55 if mode == "regen" else 1.85))
         for i, bar in enumerate(bars):
             _set_enabled(bar, True)
-            ang = spin + i * (2.0 * math.pi / len(bars))
-            by = 0.42 + ((time_s * (1.15 if mode == "heal" else 0.85) + i * 0.31) % 1.25)
-            bar.position = (
-                m.x + math.cos(ang) * rad,
-                m.y + by,
-                m.z + math.sin(ang) * rad,
-            )
-            bar.rotation_y = math.degrees(ang)
-            if mode == "regen" and i % 2 == 0:
-                bar.rotation_z = 45.0 + time_s * 55.0
-            elif i % 2 == 1:
-                bar.rotation_x = 30.0 + time_s * 75.0
-                bar.rotation_z = 45.0 + time_s * 50.0
+            pose_orbit_bar(bar, mode, i, len(bars), m.x, m.y, m.z, time_s, rad)
 
     def _sync_ward_aura(self, m: Monster, time_s: float) -> None:
         """Render rising ward rings on monsters protected by Shadow Ward (violet) or Water Ward (azure)."""
@@ -2204,12 +2184,10 @@ class CombatVisualManager:
             return
 
         if rings is None:
-            from ui.buff_bar_ui import _make_rising_ring_mesh
-
             rings = [
                 Entity(
                     parent=self.world_root,
-                    model=_make_rising_ring_mesh(),
+                    model=make_rising_ring_mesh(),
                     color=color.rgba32(98, 28, 168, 210),
                     shader=unlit_shader,
                     unlit=True,
@@ -2229,22 +2207,7 @@ class CombatVisualManager:
                 continue
             _set_enabled(ring, True)
             p = (time_s * 0.56 + i * 0.5) % 1.0
-            ry = m.y + 0.08 + p * 1.72
-            rad_sc = 0.88 + 0.30 * p
-            if p < 0.14:
-                fade = p / 0.14
-            elif p > 0.66:
-                fade = max(0.0, (1.0 - p) / 0.34)
-            else:
-                fade = 1.0
-            alpha = int(round(218 * fade))
-            cr = int(c_base[0] + (c_hi[0] - c_base[0]) * (0.45 * p))
-            cg = int(c_base[1] + (c_hi[1] - c_base[1]) * (0.45 * p))
-            cb = int(c_base[2] + (c_hi[2] - c_base[2]) * (0.45 * p))
-            ring.position = (m.x, ry, m.z)
-            ring.scale = (rad_sc, 1.0 - 0.35 * p, rad_sc)
-            ring.rotation_y = time_s * 48.0 + i * 90.0
-            ring.color = color.rgba32(cr, cg, cb, alpha)
+            pose_rising_ring(ring, i, p, m.x, m.y, m.z, time_s, c_base, c_hi)
 
     def _sync_fervor_aura(self, m: Monster, time_s: float) -> None:
         """Render a glowing crimson-red cross hovering above the head of a monster inspired by Adept's Fervor."""
@@ -2256,33 +2219,11 @@ class CombatVisualManager:
             return
 
         if cross is None:
-            cross = Entity(parent=self.world_root, enabled=False)
-            Entity(
-                parent=cross,
-                model="cube",
-                position=(0.0, 0.0, 0.0),
-                scale=(0.11, 0.52, 0.11),
-                color=color.rgb32(232, 38, 44),
-                shader=unlit_shader,
-                unlit=True,
-            )
-            Entity(
-                parent=cross,
-                model="cube",
-                position=(0.0, 0.08, 0.0),
-                scale=(0.38, 0.11, 0.11),
-                color=color.rgb32(232, 38, 44),
-                shader=unlit_shader,
-                unlit=True,
-            )
+            cross = build_fervor_cross(self.world_root)
             self._fervor_cross_auras[m.id] = cross
 
         _set_enabled(cross, True)
-        bob = math.sin(time_s * 3.4) * 0.08
-        pulse = 0.96 + 0.08 * math.sin(time_s * 6.0)
-        cross.position = (m.x, m.y + 2.38 + bob, m.z)
-        cross.rotation_y = time_s * 72.0
-        cross.scale = (pulse, pulse, pulse)
+        pose_fervor_cross(cross, m.x, m.y, m.z, time_s)
 
     def _sync_haste_aura(self, m: Monster, time_s: float) -> None:
         """Render 4 crisp geometric upward-pointing cyan arrows rising briskly on hasted monsters."""
@@ -2298,11 +2239,11 @@ class CombatVisualManager:
             rad = max(0.76, float(getattr(m, "collision_radius", 0.44)) + 0.34)
             for ax, az, rot_y in ((rad, 0.0, 90), (-rad, 0.0, -90), (0.0, rad, 0), (0.0, -rad, 180)):
                 ar = Entity(parent=hroot, position=(ax, 0.0, az), rotation=(0, rot_y, 0))
-                # 4-piece geometric upward-pointed arrow (mirror of Slow's downward arrow)
-                Entity(parent=ar, model="cube", position=(0.0, -0.22, 0.0), scale=(0.08, 0.28, 0.08), color=color.rgba32(64, 232, 255, 240), shader=unlit_shader, unlit=True)
-                Entity(parent=ar, model="cube", position=(0.0, -0.04, 0.0), scale=(0.26, 0.075, 0.08), color=color.rgba32(64, 232, 255, 240), shader=unlit_shader, unlit=True)
-                Entity(parent=ar, model="cube", position=(0.0, 0.035, 0.0), scale=(0.17, 0.075, 0.08), color=color.rgba32(142, 244, 255, 244), shader=unlit_shader, unlit=True)
-                Entity(parent=ar, model="cube", position=(0.0, 0.11, 0.0), scale=(0.085, 0.075, 0.08), color=color.rgba32(214, 252, 255, 248), shader=unlit_shader, unlit=True)
+                build_arrow_glyph(
+                    ar,
+                    pointing_up=True,
+                    colors=((64, 232, 255, 240), (64, 232, 255, 240), (142, 244, 255, 244), (214, 252, 255, 248)),
+                )
             self._haste_arrow_auras[m.id] = hroot
 
         _set_enabled(hroot, True)
@@ -2321,8 +2262,6 @@ class CombatVisualManager:
             return
 
         if clk is None:
-            from ui.buff_bar_ui import build_frozen_analog_clock
-
             clk = build_frozen_analog_clock(self.world_root)
             self._stop_clock_auras[m.id] = clk
 
