@@ -44,6 +44,7 @@ from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
 from core.interactions import resolve_contextual_interaction
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
+from core.quests import QuestLog
 from core.stats import CharacterStats, compute_character_stats
 from core.zone_manager import ZoneRegistry, ZoneSpec
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
@@ -269,6 +270,9 @@ class MesaUrsinaApp:
         self.notice_board_ui = TavernNoticeBoardUI()
         self.history_book_ui = HistoryBookUI()
         self.player_effects = PlayerEffectManager()
+        self.quest_log = QuestLog()
+        self.inventory_ui.player_effects = self.player_effects
+        self.inventory_ui.quest_log = self.quest_log
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
         self._sync_character_stats()
@@ -665,6 +669,7 @@ class MesaUrsinaApp:
         """Close button on the Mercenary Inventory: same effect as pressing [O] while it is open."""
         merc = self.active_mercenary
         if merc is None or not merc.alive or merc.removed:
+            self.inventory_ui.set_tabs_locked(False)
             self.mercenary_inv_ui.hide()
         else:
             self.toggle_mercenary_inventory()
@@ -683,6 +688,7 @@ class MesaUrsinaApp:
             if self.pending_split is not None and self.pending_split.source_inv is merc.inventory:
                 self._cancel_pending_split()
             self.mercenary_inv_ui.hide()
+            self.inventory_ui.set_tabs_locked(False)
             if self._merc_inv_pre_state is not None:
                 was_open, old_x, old_y = self._merc_inv_pre_state
                 self._merc_inv_pre_state = None
@@ -698,6 +704,7 @@ class MesaUrsinaApp:
             )
             self.inventory_ui.root.x = 0.34
             self.inventory_ui.root.y = 0.02
+            self.inventory_ui.set_tabs_locked(True)
             if not self.inventory_ui.is_open:
                 self.inventory_ui.open()
             else:
@@ -1733,6 +1740,7 @@ class MesaUrsinaApp:
         )
         self.inventory_ui.root.x = 0.34
         self.inventory_ui.root.y = 0.02
+        self.inventory_ui.set_tabs_locked(True)
         if not self.inventory_ui.is_open:
             self.inventory_ui.open()
         else:
@@ -1740,6 +1748,7 @@ class MesaUrsinaApp:
         self.merchant_shop_ui.open(merchant_name=name, merchant_purse=purse, shop_id=shop_id)
 
     def _on_merchant_shop_closed(self) -> None:
+        self.inventory_ui.set_tabs_locked(False)
         if self._inv_pre_shop_state is not None:
             was_open, old_x, old_y = self._inv_pre_shop_state
             self._inv_pre_shop_state = None

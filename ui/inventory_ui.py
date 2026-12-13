@@ -7,7 +7,8 @@ from typing import Callable
 from ursina import Entity, Text, camera, color, destroy, held_keys, mouse, window
 
 from core.currency import Currency
-from core.inventory import Inventory, InventoryItem, PendingSplit
+from core.inventory import Inventory, InventoryItem, PendingSplit, is_paper_doll_item
+from ui.character_screens import CharacterTabStrip, EquipmentPage, QuestLogPage, StatsPage
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 
@@ -373,6 +374,8 @@ class InventoryUI:
         on_double_click_override: Callable[[int], bool] | None = None,
     ) -> None:
         self.inventory: Inventory = inventory
+        # Gear shown on the Equipment page leaves the grid (the E-badge / green-outline code remains for other equipped items).
+        self.inventory.set_paper_doll(True)
         self.currency: Currency = currency if currency is not None else Currency()
         self._on_changed = on_changed
         self._on_equip = on_equip
@@ -385,6 +388,7 @@ class InventoryUI:
         self._on_drop_outside = on_drop_outside
         self._on_double_click_override = on_double_click_override
         self.is_open: bool = False
+        self._tabs_locked: bool = False
         self.selected_slot: int | None = None
         self._drag_src: int | None = None
         self._drag_started: bool = False
@@ -450,6 +454,21 @@ class InventoryUI:
             locked=True,
         )
 
+        # Character-management pages (tabs): Inventory (this grid), Equipment, Character Stats, Quest Log
+        self._tab: str = "inventory"
+        self._inv_page = Entity(parent=self.root)
+        self.equipment_page = EquipmentPage(self.root)
+        self.stats_page = StatsPage(self.root)
+        self.quest_page = QuestLogPage(self.root)
+        self.quest_log = None  # core.quests.QuestLog (assigned by the game)
+        self.tab_strip = CharacterTabStrip(self.root, self._PANEL_W, self._PANEL_H)
+        self._pages: dict[str, Entity] = {
+            "inventory": self._inv_page,
+            "equipment": self.equipment_page.root,
+            "stats": self.stats_page.root,
+            "quests": self.quest_page.root,
+        }
+
         # 5x5 slot grid
         self._slot_centers: list[tuple[float, float]] = []
         self._slot_borders: list[Entity] = []
@@ -470,7 +489,7 @@ class InventoryUI:
 
             border = _ui_layer(
                 Entity(
-                    parent=self.root,
+                    parent=self._inv_page,
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
@@ -480,7 +499,7 @@ class InventoryUI:
             )
             eq_frame = _ui_layer(
                 Entity(
-                    parent=self.root,
+                    parent=self._inv_page,
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.011, self._SLOT_SZ + 0.011),
@@ -491,7 +510,7 @@ class InventoryUI:
             )
             bg = _ui_layer(
                 Entity(
-                    parent=self.root,
+                    parent=self._inv_page,
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ, self._SLOT_SZ),
@@ -501,7 +520,7 @@ class InventoryUI:
             )
             qty = _ui_layer(
                 Text(
-                    parent=self.root,
+                    parent=self._inv_page,
                     text="",
                     origin=(1, -1),
                     position=(sx + self._SLOT_SZ * 0.44, sy - self._SLOT_SZ * 0.44),
@@ -513,7 +532,7 @@ class InventoryUI:
             )
             eq_badge = _ui_layer(
                 Text(
-                    parent=self.root,
+                    parent=self._inv_page,
                     text="E",
                     origin=(-0.5, 0.5),
                     position=(sx - self._SLOT_SZ * 0.42, sy + self._SLOT_SZ * 0.42),
@@ -531,10 +550,10 @@ class InventoryUI:
             self._slot_equip_badges.append(eq_badge)
 
         # Item Inspector footer box
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, -0.236), scale=(self._PANEL_W - 0.044, 0.072), color=color.rgba32(12, 14, 22, 236)), 51)
+        _ui_layer(Entity(parent=self._inv_page, model="quad", position=(0.0, -0.236), scale=(self._PANEL_W - 0.044, 0.072), color=color.rgba32(12, 14, 22, 236)), 51)
         self._info_title = _ui_layer(
             Text(
-                parent=self.root,
+                parent=self._inv_page,
                 text="",
                 position=(-self._PANEL_W * 0.5 + 0.036, -0.212),
                 scale=0.64,
@@ -545,7 +564,7 @@ class InventoryUI:
         )
         self._info_desc = _ui_layer(
             Text(
-                parent=self.root,
+                parent=self._inv_page,
                 text="Click/drag to move  |  Double-click equip  |  Right-click charges",
                 position=(-self._PANEL_W * 0.5 + 0.036, -0.240),
                 scale=0.52,
@@ -555,32 +574,9 @@ class InventoryUI:
             56,
         )
 
-        # Compact 4-Stat Character Bar (STR / DEX / MAG / VIT)
-        stat_y = -0.292
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, stat_y), scale=(self._PANEL_W - 0.044, 0.036), color=color.rgba32(16, 20, 32, 242)), 51)
-        self._stat_texts: dict[str, Text] = {}
-        for skey, sx_s, slbl in (
-            ("strength",  -0.195, "STR 10"),
-            ("dexterity", -0.065, "DEX 10"),
-            ("magic",      0.065, "MAG 10"),
-            ("vitality",   0.195, "VIT 10"),
-        ):
-            self._stat_texts[skey] = _ui_layer(
-                Text(
-                    parent=self.root,
-                    text=slbl,
-                    origin=(0.0, 0.0),
-                    position=(sx_s, stat_y),
-                    scale=0.58,
-                    color=color.rgb32(214, 224, 240),
-                    use_tags=False,
-                ),
-                56,
-            )
-
         # Currency Pouch Bar (Platinum / Gold / Silver / Copper — takes 0 inventory slots!)
         bar_y = -0.334
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, bar_y), scale=(self._PANEL_W - 0.044, 0.048), color=color.rgba32(12, 15, 24, 242)), 51)
+        _ui_layer(Entity(parent=self._inv_page, model="quad", position=(0.0, bar_y), scale=(self._PANEL_W - 0.044, 0.048), color=color.rgba32(12, 15, 24, 242)), 51)
         self._currency_texts: dict[str, Text] = {}
         coin_specs = (
             ("platinum", -0.205, (186, 240, 255), "p"),
@@ -590,11 +586,11 @@ class InventoryUI:
         )
         for key, cx, rgb, suffix in coin_specs:
             # Shiny coin dot + bright inner glint
-            _ui_layer(Entity(parent=self.root, model="quad", position=(cx - 0.022, bar_y), scale=(0.017, 0.017), color=color.rgb32(*rgb)), 54)
-            _ui_layer(Entity(parent=self.root, model="quad", position=(cx - 0.024, bar_y + 0.002), scale=(0.006, 0.006), color=color.rgb32(255, 255, 255)), 55)
+            _ui_layer(Entity(parent=self._inv_page, model="quad", position=(cx - 0.022, bar_y), scale=(0.017, 0.017), color=color.rgb32(*rgb)), 54)
+            _ui_layer(Entity(parent=self._inv_page, model="quad", position=(cx - 0.024, bar_y + 0.002), scale=(0.006, 0.006), color=color.rgb32(255, 255, 255)), 55)
             self._currency_texts[key] = _ui_layer(
                 Text(
-                    parent=self.root,
+                    parent=self._inv_page,
                     text=f"0{suffix}",
                     origin=(-0.5, 0.0),
                     position=(cx - 0.006, bar_y),
@@ -685,6 +681,7 @@ class InventoryUI:
         self._drag_started = False
         self._was_mouse_left = bool(mouse.left)
         self._clear_ghost()
+        self._apply_tab()
         self.refresh()
 
     def close(self) -> None:
@@ -712,9 +709,83 @@ class InventoryUI:
         if not self.is_open:
             return False
         mx, my = float(mouse.x) - float(self.root.x), float(mouse.y) - float(self.root.y)
+        if self.tab_strip.contains(mx, my):
+            return True
         return abs(mx) <= self._PANEL_W * 0.5 + 0.01 and abs(my) <= self._PANEL_H * 0.5 + 0.01
 
+    # -- character-management tabs ----------------------------------------------------------
+    @property
+    def current_tab(self) -> str:
+        return self._tab
+
+    def set_tab(self, name: str) -> bool:
+        """Switch to `inventory` | `equipment` | `stats` | `quests`. Returns False if unknown or tabs are locked."""
+        if name not in self._pages:
+            return False
+        if self._tabs_locked and name != "inventory":
+            return False
+        if name == self._tab:
+            return True
+        self._tab = name
+        self.selected_slot = None
+        self._drag_src = None
+        self._drag_started = False
+        self._hovered_slot = None
+        if self.pending_split is not None and self.on_split_cancel is not None:
+            self.on_split_cancel()
+        else:
+            self._clear_ghost()
+        self._apply_tab()
+        self.refresh()
+        return True
+
+    def set_tabs_locked(self, locked: bool) -> None:
+        """Hide the tab strip and force the Inventory page (used for side-by-side shop / mercenary trading)."""
+        self._tabs_locked = bool(locked)
+        self.tab_strip.set_visible(not self._tabs_locked)
+        if self._tabs_locked and self._tab != "inventory":
+            self.set_tab("inventory")
+
+    def _apply_tab(self) -> None:
+        for key, page in self._pages.items():
+            page.enabled = key == self._tab
+        self.tab_strip.set_active(self._tab)
+        self._tip_root.enabled = False
+        self._cmp_root.enabled = False
+
+    def _handle_tab_input(self, key: str) -> bool:
+        """Process clicks on the tab strip and non-inventory pages. Returns True if consumed."""
+        mx, my = float(mouse.x) - float(self.root.x), float(mouse.y) - float(self.root.y)
+        if key == "left mouse down":
+            tab = self.tab_strip.tab_at(mx, my)
+            if tab is not None:
+                self.set_tab(tab)
+                return True
+            return self.is_pointer_over()
+        if key == "left mouse up":
+            return self.is_pointer_over()
+        if key == "double click" and self._tab == "equipment":
+            item = self.equipment_page.hovered_item()
+            if item is not None:
+                for idx, it in enumerate(self.inventory.active_bag.slots):
+                    if it is item:
+                        self._handle_slot_double_click(idx, from_equipment_page=True)
+                        break
+                return True
+        return False
+
+    def _visible_item(self, idx: int | None) -> InventoryItem | None:
+        """Item shown in grid slot `idx` (None for empty slots and for gear living on the Equipment page)."""
+        if idx is None:
+            return None
+        it = self.inventory.get_slot(idx)
+        if it is not None and idx < self.inventory.visible_capacity and not is_paper_doll_item(it):
+            return it
+        return None
+
     def _slot_at_cursor(self) -> int | None:
+        if self._tab != "inventory":
+            return None
         mx = float(mouse.x) - float(self.root.x)
         my = float(mouse.y) - float(self.root.y)
         half = self._SLOT_SZ * 0.5 + 0.004
@@ -753,15 +824,21 @@ class InventoryUI:
 
     def refresh(self) -> None:
         """Rebuild slot icons, quantities, and header count from `self.inventory`."""
-        self._title.text = f"INVENTORY  ({self.inventory.used_slots}/{self.inventory.capacity})"
+        self.inventory.normalize_equipment()
+        if self._tab == "inventory":
+            self._title.text = f"INVENTORY  ({self.inventory.used_slots}/{self.inventory.visible_capacity})"
+        else:
+            self._title.text = {"equipment": "EQUIPMENT", "stats": "CHARACTER", "quests": "QUEST LOG"}[self._tab]
+        self.equipment_page.refresh(self.inventory)
+        self.quest_page.refresh(self.quest_log)
         for idx in range(self._COLS * self._ROWS):
             if self._slot_icons[idx] is not None:
                 destroy(self._slot_icons[idx])
                 self._slot_icons[idx] = None
-            item = self.inventory.get_slot(idx)
+            item = self._visible_item(idx)
             if item is not None:
                 sx, sy = self._slot_centers[idx]
-                icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=58)
+                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58)
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
@@ -783,27 +860,28 @@ class InventoryUI:
         self._currency_texts["copper"].text = f"{self.currency.copper}c"
 
     def refresh_stats(self, char_stats) -> None:
-        """Update the 4-stat readout bar (green if boosted, coral if debuffed, silver if baseline)."""
-        from core.stats import BASE_STAT_VALUE, STAT_SHORT
+        """Update the Character page attribute / combat readouts."""
+        self.stats_page.refresh_stats(char_stats)
 
-        vals = char_stats.as_dict()
-        for skey, txt in self._stat_texts.items():
-            v = int(vals.get(skey, BASE_STAT_VALUE))
-            new_s = f"{STAT_SHORT[skey]} {v}"
-            if txt.text != new_s:
-                txt.text = new_s
-            if v > BASE_STAT_VALUE:
-                txt.color = color.rgb32(124, 242, 166)
-            elif v < BASE_STAT_VALUE:
-                txt.color = color.rgb32(255, 132, 122)
-            else:
-                txt.color = color.rgb32(214, 224, 240)
+    @property
+    def player_effects(self):
+        return self.stats_page.effects
+
+    @player_effects.setter
+    def player_effects(self, effects) -> None:
+        self.stats_page.effects = effects
 
     def _update_hover_tooltip(self, dt: float = 0.0, cursor_pos: tuple[float, float] | None = None) -> None:
         """Show an ephemeral RPG tooltip pane ~1s after hovering an occupied slot."""
         show_item: InventoryItem | None = None
-        if self.is_open and self.panel_locked and not self._drag_started and self.pending_split is None and self._hovered_slot is not None:
-            show_item = self.inventory.get_slot(self._hovered_slot)
+        focus_key: object = None
+        if self.is_open and self.panel_locked and not self._drag_started and self.pending_split is None:
+            if self._tab == "inventory" and self._hovered_slot is not None:
+                focus_key = self._hovered_slot
+                show_item = self._visible_item(self._hovered_slot)
+            elif self._tab == "equipment" and self.equipment_page.hovered_key is not None:
+                focus_key = ("eq", self.equipment_page.hovered_key)
+                show_item = self.equipment_page.hovered_item()
 
         if show_item is None:
             self._hover_timer_slot = None
@@ -814,8 +892,8 @@ class InventoryUI:
                 self._cmp_root.enabled = False
             return
 
-        if self._hover_timer_slot != self._hovered_slot:
-            self._hover_timer_slot = self._hovered_slot
+        if self._hover_timer_slot != focus_key:
+            self._hover_timer_slot = focus_key
             self._hover_timer = 0.0
         else:
             self._hover_timer += max(0.0, dt)
@@ -919,7 +997,7 @@ class InventoryUI:
             )
             is_sel = idx == self.selected_slot or is_split_src or (self._drag_started and idx == self._drag_src)
             is_hov = idx == self._hovered_slot
-            slot_item = self.inventory.get_slot(idx)
+            slot_item = self._visible_item(idx)
             has_item = slot_item is not None
             rar = parse_item_rarity(getattr(slot_item, "rarity", "common")) if has_item else ItemRarity.COMMON
             has_rar_outline = has_item and rar > ItemRarity.COMMON
@@ -944,13 +1022,13 @@ class InventoryUI:
                 self._slot_bgs[idx].color = color.rgba32(24, 28, 38, 236)
 
         # Update footer inspector text (dirty-checked)
-        focus_idx = self._hovered_slot if (self._hovered_slot is not None and self.inventory.get_slot(self._hovered_slot) is not None) else self.selected_slot
-        item: InventoryItem | None = self.inventory.get_slot(focus_idx) if focus_idx is not None else None
+        focus_idx = self._hovered_slot if (self._hovered_slot is not None and self._visible_item(self._hovered_slot) is not None) else self.selected_slot
+        item: InventoryItem | None = self._visible_item(focus_idx) if focus_idx is not None else None
         if self.pending_split is not None:
             title_s = f"Splitting: {self.pending_split.amount}x {self.pending_split.item_name}"
             desc_s = "Left-click available slot (Player/Merc) | Right-click cancel"
-        elif self.selected_slot is not None and self.inventory.get_slot(self.selected_slot) is not None:
-            sel_item = self.inventory.get_slot(self.selected_slot)
+        elif self.selected_slot is not None and self._visible_item(self.selected_slot) is not None:
+            sel_item = self._visible_item(self.selected_slot)
             title_s = f"Moving: {sel_item.name}  [{sel_item.category.title()}]"
             desc_s = "Click any slot to move or swap  |  Right-click to cancel"
         elif item is not None:
@@ -989,7 +1067,7 @@ class InventoryUI:
                 self.selected_slot = None
                 self.refresh()
                 return
-            item = self.inventory.get_slot(hov)
+            item = self._visible_item(hov)
             if item is not None and (
                 getattr(item, "has_usable_spell_charges", False)
                 or (getattr(item, "max_charges", 0) > 0 and bool(getattr(item, "spell_id", "")))
@@ -1037,8 +1115,9 @@ class InventoryUI:
         half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
         half_w = self._PANEL_W * 0.5
         half_h = self._PANEL_H * 0.5
+        bottom_pad = 0.0 if self._tabs_locked else CharacterTabStrip.HEIGHT + 0.03
         cx = max(-half_screen_w + half_w + 0.015, min(half_screen_w - half_w - 0.015, x))
-        cy = max(-0.5 + 0.010 + half_h, min(0.5 - 0.010 - half_h, y))
+        cy = max(-0.5 + 0.010 + half_h + bottom_pad, min(0.5 - 0.010 - half_h, y))
         return (cx, cy)
 
     def _on_left_press(self, hov: int | None, now_t: float) -> None:
@@ -1049,7 +1128,7 @@ class InventoryUI:
                 and _is_shift_held()
                 and self.on_shift_click_slot is not None
             ):
-                slot_item = self.inventory.get_slot(hov)
+                slot_item = self._visible_item(hov)
                 if slot_item is not None and slot_item.quantity > 1:
                     if self.on_shift_click_slot(hov):
                         self._drag_src = None
@@ -1057,7 +1136,7 @@ class InventoryUI:
                         self._last_click_slot = None
                         return
             is_dbl = self._last_click_slot == hov and (now_t - self._last_click_time) <= 0.50
-            if is_dbl and self.inventory.get_slot(hov) is not None:
+            if is_dbl and self._visible_item(hov) is not None:
                 self.selected_slot = None
                 self._last_click_slot = None
                 self._drag_src = None
@@ -1078,7 +1157,7 @@ class InventoryUI:
                     self._last_click_slot = None
                 self._drag_src = None
                 self._drag_started = False
-            elif self.inventory.get_slot(hov) is not None:
+            elif self._visible_item(hov) is not None:
                 self._drag_src = hov
                 self._drag_started = False
                 self._last_click_slot = hov
@@ -1119,12 +1198,16 @@ class InventoryUI:
             return False
         if self._pointer_over_lock_btn():
             return False
+        if self._tab != "inventory" or (
+            key == "left mouse down" and self.tab_strip.tab_at(float(mouse.x) - float(self.root.x), float(mouse.y) - float(self.root.y)) is not None
+        ):
+            return self._handle_tab_input(key)
         self._input_driven = True
         hov = self._slot_at_cursor()
         self._hovered_slot = hov
         now_t = time.monotonic()
         if key == "double click":
-            if hov is not None and self.inventory.get_slot(hov) is not None:
+            if hov is not None and self._visible_item(hov) is not None:
                 self.selected_slot = None
                 self._last_click_slot = None
                 self._drag_src = None
@@ -1181,7 +1264,20 @@ class InventoryUI:
                 self._dragging_panel = False
             self._was_mouse_left = left_now
             self._hovered_slot = None
+            self.tab_strip.update(-9.0, -9.0)
             self._refresh_highlights()
+            self._update_hover_tooltip(dt)
+            return
+
+        rel_x, rel_y = float(mouse.x) - float(self.root.x), float(mouse.y) - float(self.root.y)
+        self.tab_strip.update(rel_x, rel_y)
+        if self._tab != "inventory":
+            self._hovered_slot = None
+            self._was_mouse_left = left_now
+            if self._tab == "equipment":
+                self.equipment_page.update(rel_x, rel_y)
+            elif self._tab == "stats":
+                self.stats_page.update(rel_x, rel_y)
             self._update_hover_tooltip(dt)
             return
 
@@ -1197,7 +1293,7 @@ class InventoryUI:
         if left_now and self._drag_src is not None:
             # Held down: if cursor moved off source slot, activate visual drag ghost
             if hov != self._drag_src and not self._drag_started:
-                src_item = self.inventory.get_slot(self._drag_src)
+                src_item = self._visible_item(self._drag_src)
                 if src_item is not None:
                     self._drag_started = True
                     self._set_ghost(src_item.icon_key)
@@ -1208,12 +1304,16 @@ class InventoryUI:
         self._refresh_highlights()
         self._update_hover_tooltip(dt)
 
-    def _handle_slot_double_click(self, slot_idx: int) -> None:
+    def _handle_slot_double_click(self, slot_idx: int, from_equipment_page: bool = False) -> None:
         """Handle double-click on an inventory slot: sell if shop open, consume if consumable, else equip/unequip."""
-        item = self.inventory.get_slot(slot_idx)
+        item = self.inventory.get_slot(slot_idx) if from_equipment_page else self._visible_item(slot_idx)
         if item is None:
             return
-        if self._on_double_click_override is not None and self._on_double_click_override(slot_idx):
+        if (
+            not from_equipment_page
+            and self._on_double_click_override is not None
+            and self._on_double_click_override(slot_idx)
+        ):
             return
         if (item.category or "").strip().lower() == "consumable":
             if self._on_consume is not None:
@@ -1225,7 +1325,7 @@ class InventoryUI:
                     self._on_changed()
             return
         ok, msg = self.inventory.equip_slot(slot_idx)
-        self.refresh()
+        self.refresh()  # normalises: unequipped gear returns to the grid (equip_slot only flips the flag)
         if ok and self._on_changed is not None:
             self._on_changed()
         if self._on_equip is not None:
