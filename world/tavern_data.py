@@ -642,7 +642,7 @@ class TavernWorldData:
 
         # --- Floor 2 Colliders ---
         # Stairwell east guardrail (separates upper west gallery from stair chute)
-        self._floor2_boxes.append(BoxCollider(STAIR_X_MAX - 0.08, STAIR_X_MAX + 0.20, STAIR_Z_BOTTOM, STAIR_Z_TOP))
+        self._floor2_boxes.append(BoxCollider(STAIR_X_MAX, STAIR_X_MAX + 0.20, STAIR_Z_BOTTOM, STAIR_Z_TOP))
         # South overlook guardrail along z = -2.0 from west wall to Room 104 (prevents walking into stair void)
         self._floor2_boxes.append(BoxCollider(-12.0, -6.6, -2.25, -1.85))
         # Partition walls between guest rooms (x = -6.6, -0.5, +5.7)
@@ -1021,8 +1021,16 @@ class TavernWorldData:
         x = max(-self.half_x + player_radius + 0.15, min(self.half_x - player_radius - 0.15, x))
         z = max(-self.half_z + player_radius + 0.15, min(self.half_z - player_radius - 0.15, z))
 
-        if current_y < 2.4:
-            # Ground floor & lower half of stairs
+        # Anywhere on the stair chute below the top landing keeps using the ground-floor rule set so the
+        # collider set never flips mid-staircase (flipping at y=2.4 pushed the player sideways off the
+        # 2F guardrail box -> visible snap/rubberband at the same stair step every time).
+        on_chute = (
+            (STAIR_X_MIN - 0.25) <= x <= (STAIR_X_MAX + 0.05)
+            and STAIR_Z_BOTTOM <= z <= STAIR_Z_TOP
+            and current_y < FLOOR2_Y - 0.05
+        )
+        if current_y < 2.4 or on_chute:
+            # Ground floor & stairs
             for box in self._floor1_boxes:
                 # Only clamp inside the stair chute itself (z <= STAIR_Z_TOP), NEVER inside the under-stairs Darts Alcove (z > 6.2)!
                 if x <= STAIR_X_MAX and STAIR_Z_BOTTOM <= z <= STAIR_Z_TOP and box.min_x >= STAIR_X_MAX - 0.15:
