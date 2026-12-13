@@ -756,11 +756,18 @@ class TavernScene:
         """Rebuild 3D NPC visuals whenever room occupancy changes (e.g. No Vacancy triggers or clears)."""
         if self._synced_occupancy_version == self.data.occupancy_version:
             return
+        # Incremental: keep visuals (and their Text-heavy plates) for NPCs that are still present,
+        # only tear down departed NPCs and build newly arrived ones (avoids a hitch on every change).
+        current = {id(npc) for npc in self.data.npcs}
+        kept: dict[int, TavernNPCVisual] = {}
         for nv in self._npc_visuals:
-            nv.destroy_all()
-        self._npc_visuals.clear()
-        for npc in self.data.npcs:
-            self._npc_visuals.append(TavernNPCVisual(npc, self.root, self.ui_root))
+            if id(nv.npc) in current:
+                kept[id(nv.npc)] = nv
+            else:
+                nv.destroy_all()
+        self._npc_visuals = [
+            kept.get(id(npc)) or TavernNPCVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
+        ]
         self._synced_occupancy_version = self.data.occupancy_version
 
     def _box(

@@ -70,14 +70,25 @@ class PlateGroup(Entity):
         super().__init__(**kwargs)
 
     def add_plate(self, plate: Entity) -> None:
+        self._prune()
         self._plates.append(plate)
         plate.enabled = bool(self.enabled)
+
+    def remove_plate(self, plate: Entity) -> None:
+        """Forget a plate (call before/after destroying it)."""
+        self._plates = [p for p in self._plates if p is not plate]
+
+    def _prune(self) -> None:
+        """Drop plates whose NodePath was destroyed (toggling those raises an AssertionError)."""
+        self._plates = [p for p in self._plates if not p.is_empty()]
 
     def _get_enabled(self) -> bool:
         return Entity.enabled.fget(self)
 
     def _set_enabled(self, value: bool) -> None:
         Entity.enabled.fset(self, value)
+        if hasattr(self, "_plates"):
+            self._prune()
         for p in getattr(self, "_plates", ()):
             p.enabled = bool(value)
 
