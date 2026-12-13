@@ -1558,5 +1558,47 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(fm_monster_wiki["equipment"]["shield"]["name"], "Forestman's Shield")
 
 
+    def test_paper_doll_gear_leaves_grid_slots(self) -> None:
+        """Gear shown on the Equipment page does not consume a grid slot; profession tools still do."""
+        from assets.items import make_inventory_item
+        from core.inventory import default_starter_inventory, is_paper_doll_item
+
+        inv = default_starter_inventory()
+        inv.set_paper_doll(True)
+        self.assertEqual(inv.used_slots, 2)  # equipped sword hidden; pickaxe + rod remain on the grid
+        self.assertEqual(inv.visible_capacity, 25)
+        while inv.add_item(make_inventory_item("longsword")) is not None:
+            pass
+        self.assertEqual(inv.used_slots, 25)
+        self.assertEqual(inv.capacity, 26)  # hidden sword moved off-grid to make room
+        self.assertTrue(any(is_paper_doll_item(s) for s in inv.active_bag.slots[25:]))
+        # Equip a grid weapon: the previously equipped sword must return to a grid slot.
+        idx = next(i for i in range(25) if (it := inv.get_slot(i)) is not None and it.item_id == "longsword")
+        ok, _msg = inv.equip_slot(idx)
+        self.assertTrue(ok)
+        inv.normalize_equipment()
+        self.assertEqual(inv.capacity, 26)
+        self.assertEqual(inv.used_slots, 25)
+        self.assertTrue(all(not is_paper_doll_item(s) for s in inv.active_bag.slots[:25] if s is not None))
+        self.assertEqual(sum(1 for s in inv.active_bag.slots[25:] if s is not None), 1)
+        # Unequipping with a completely full pack is refused (the item has nowhere to go).
+        ext_idx = next(i for i in range(25, inv.capacity) if inv.get_slot(i) is not None)
+        self.assertFalse(inv.equip_slot(ext_idx)[0])
+        self.assertTrue(inv.get_slot(ext_idx).equipped)
+        inv.remove_slot(next(i for i in range(25) if inv.get_slot(i) is not None and inv.get_slot(i).item_id == "longsword"))
+        # Unequip again: item returns to the grid and capacity shrinks back.
+        inv.equip_slot(ext_idx)
+        inv.normalize_equipment()
+        self.assertEqual(inv.capacity, 25)
+        self.assertEqual(inv.used_slots, 25)
+        # Save round-trip keeps the visible grid size.
+        from core.inventory import Inventory
+
+        inv.equip_slot(next(i for i in range(25) if inv.get_slot(i).item_id == "longsword"))
+        rt = Inventory.from_dict(inv.to_dict())
+        rt.set_paper_doll(True)
+        self.assertEqual(rt.visible_capacity, 25)
+
+
 if __name__ == "__main__":
     unittest.main()

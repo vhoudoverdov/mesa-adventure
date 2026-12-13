@@ -115,6 +115,18 @@ def equip_slot_key(item: InventoryItem) -> str | None:
     return cat
 
 
+PAPER_DOLL_SLOT_KEYS: frozenset[str] = frozenset({
+    "armor:head", "armor:chest", "armor:legs", "weapon", "offhand", "trinket:necklace", "trinket:charm",
+})
+
+
+def is_paper_doll_item(item: InventoryItem | None) -> bool:
+    """True if `item` is currently equipped in a slot shown on the Equipment page (so the grid hides it)."""
+    if item is None or not getattr(item, "equipped", False):
+        return False
+    return equip_slot_key(item) in PAPER_DOLL_SLOT_KEYS
+
+
 @dataclass
 class InventoryItem:
     """Single item occupying one inventory grid slot."""
@@ -284,11 +296,61 @@ class InventoryBag:
     def __init__(self, name: str = "Backpack", capacity: int = DEFAULT_BAG_SLOTS) -> None:
         self.name: str = name
         self.capacity: int = max(1, int(capacity))
+        self.base_capacity: int = self.capacity  # visible grid size; hidden equipped gear may extend `slots` beyond it
+        self.paper_doll: bool = False  # True for the player: gear on the Equipment page does not occupy a grid slot
         self.slots: list[InventoryItem | None] = [None] * self.capacity
 
     @property
     def used_slots(self) -> int:
+        if self.paper_doll:
+            return sum(1 for s in self.slots[: self.base_capacity] if s is not None and not is_paper_doll_item(s))
         return sum(1 for s in self.slots if s is not None)
+
+    def _find_empty(self) -> int | None:
+        """First empty grid slot; for paper-doll bags, a slot held by hidden equipped gear is freed by moving that gear off-grid."""
+        for idx in range(self.base_capacity):
+            if self.slots[idx] is None:
+                return idx
+        if self.paper_doll:
+            for idx in range(self.base_capacity):
+                if is_paper_doll_item(self.slots[idx]):
+                    self.slots.append(self.slots[idx])
+                    self.slots[idx] = None
+                    self.capacity = len(self.slots)
+                    return idx
+        return None
+
+    def has_grid_room_for(self, item: InventoryItem) -> bool:
+        """True if `item` (currently equipped) can occupy a grid slot once unequipped."""
+        for k in range(self.base_capacity):
+            if self.slots[k] is None or self.slots[k] is item:
+                return True
+        return False
+
+    def normalize_equipment(self) -> None:
+        """Keep off-grid slots holding only equipped paper-doll gear; return unequipped gear to the grid."""
+        if not self.paper_doll:
+            return
+        base = self.base_capacity
+        i = base
+        while i < len(self.slots):
+            it = self.slots[i]
+            if it is None:
+                del self.slots[i]
+                continue
+            if is_paper_doll_item(it):
+                i += 1
+                continue
+            dest = next((k for k in range(base) if self.slots[k] is None), None)
+            if dest is not None:
+                self.slots[dest] = it
+                del self.slots[i]
+                continue
+            hidden = next((k for k in range(base) if is_paper_doll_item(self.slots[k])), None)
+            if hidden is not None:
+                self.slots[i], self.slots[hidden] = self.slots[hidden], it
+            i += 1
+        self.capacity = len(self.slots)
 
     def get(self, idx: int) -> InventoryItem | None:
         if 0 <= idx < self.capacity:
@@ -318,22 +380,22 @@ class InventoryBag:
                     if remaining <= 0:
                         return first_slot
             # 2. Spill any remaining quantity into empty slots (up to 99 per slot)
-            for idx, existing in enumerate(self.slots):
-                if existing is None:
-                    chunk = min(MAX_STACK_SIZE, remaining)
-                    placed = InventoryItem.from_dict(item.to_dict())
-                    placed.quantity = chunk
-                    self.slots[idx] = placed
-                    remaining -= chunk
-                    if first_slot is None:
-                        first_slot = idx
-                    if remaining <= 0:
-                        return first_slot
+            while remaining > 0:
+                idx = self._find_empty()
+                if idx is None:
+                    break
+                chunk = min(MAX_STACK_SIZE, remaining)
+                placed = InventoryItem.from_dict(item.to_dict())
+                placed.quantity = chunk
+                self.slots[idx] = placed
+                remaining -= chunk
+                if first_slot is None:
+                    first_slot = idx
             return first_slot
-        for idx, existing in enumerate(self.slots):
-            if existing is None:
-                self.slots[idx] = item
-                return idx
+        idx = self._find_empty()
+        if idx is not None:
+            self.slots[idx] = item
+            return idx
         return None
 
     def move_or_swap(self, src_idx: int, dst_idx: int) -> bool:
@@ -369,6 +431,7 @@ class InventoryBag:
         return {
             "name": self.name,
             "capacity": self.capacity,
+            "base_capacity": self.base_capacity,
             "slots": {str(i): item.to_dict() for i, item in enumerate(self.slots) if item is not None},
         }
 
@@ -376,6 +439,7 @@ class InventoryBag:
     def from_dict(cls, data: dict[str, Any]) -> InventoryBag:
         cap = max(1, int(data.get("capacity", DEFAULT_BAG_SLOTS)))
         bag = cls(name=str(data.get("name", "Backpack")), capacity=cap)
+        bag.base_capacity = max(1, min(cap, int(data.get("base_capacity", cap))))
         raw_slots = data.get("slots", {})
         if isinstance(raw_slots, dict):
             for k, v in raw_slots.items():
@@ -409,6 +473,21 @@ class Inventory:
     @property
     def used_slots(self) -> int:
         return self.active_bag.used_slots
+
+    @property
+    def visible_capacity(self) -> int:
+        """Number of grid slots shown in the UI (excludes off-grid hidden equipped gear)."""
+        return self.active_bag.base_capacity
+
+    def set_paper_doll(self, enabled: bool = True) -> None:
+        """Hide gear shown on the Equipment page from the grid (player inventory only)."""
+        for bag in self.bags:
+            bag.paper_doll = bool(enabled)
+            bag.normalize_equipment()
+
+    def normalize_equipment(self) -> None:
+        for bag in self.bags:
+            bag.normalize_equipment()
 
     def get_slot(self, idx: int) -> InventoryItem | None:
         return self.active_bag.get(idx)
@@ -501,27 +580,39 @@ class Inventory:
         key = equip_slot_key(item)
         if key is None:
             return False, f"{item.name} cannot be equipped."
+        bag_of_item = next((b for b in self.bags if any(x is item for x in b.slots)), self.active_bag)
         if item.equipped:
+            if bag_of_item.paper_doll and not bag_of_item.has_grid_room_for(item):
+                return False, f"No room in your pack to unequip {item.name}."
             item.equipped = False
             return True, f"Unequipped {item.name}."
 
-        replaced_names: list[str] = []
+        to_unequip: list[tuple[InventoryItem, str]] = []
         for bag in self.bags:
             for other in bag.slots:
                 if other is None or other is item or not other.equipped:
                     continue
                 other_key = equip_slot_key(other)
                 if other_key == key:
-                    other.equipped = False
-                    replaced_names.append(other.name)
+                    to_unequip.append((other, other.name))
                 elif key == "weapon" and is_two_handed_item(item) and other_key == "offhand":
                     # Two-handed weapons cannot be used together with a shield/off-hand!
-                    other.equipped = False
-                    replaced_names.append(f"{other.name} (two-handed)")
+                    to_unequip.append((other, f"{other.name} (two-handed)"))
                 elif key == "offhand" and other_key == "weapon" and is_two_handed_item(other):
                     # Equipping a shield unequips any two-handed weapon!
-                    other.equipped = False
-                    replaced_names.append(f"{other.name} (two-handed)")
+                    to_unequip.append((other, f"{other.name} (two-handed)"))
+        if bag_of_item.paper_doll and to_unequip:
+            # Gear returning to the grid needs free slots; the newly equipped item frees its own slot.
+            returning = [o for o, _n in to_unequip if is_paper_doll_item(o)]
+            free = sum(1 for k in range(bag_of_item.base_capacity) if bag_of_item.slots[k] is None)
+            free += sum(1 for o in returning if any(bag_of_item.slots[k] is o for k in range(bag_of_item.base_capacity)))
+            free += 1 if any(bag_of_item.slots[k] is item for k in range(bag_of_item.base_capacity)) else 0
+            if len(returning) > free:
+                return False, f"No room in your pack to swap out your current gear for {item.name}."
+        replaced_names: list[str] = []
+        for other, label in to_unequip:
+            other.equipped = False
+            replaced_names.append(label)
         item.equipped = True
         if replaced_names:
             return True, f"Equipped {item.name} (unequipped {', '.join(replaced_names)})."
