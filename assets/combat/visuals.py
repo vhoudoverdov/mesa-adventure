@@ -1873,7 +1873,7 @@ class CombatVisualManager:
         for m in monsters:
             if m.removed:
                 continue
-            cull_r = 38.0 if m.species_id in _TINY_CRITTERS else 56.0
+            cull_r = 34.0 if m.species_id in _TINY_CRITTERS else 46.0  # isometric-only camera
             dx_m = m.x - px
             dz_m = m.z - pz
             in_vis_range = (dx_m * dx_m + dz_m * dz_m) <= (cull_r * cull_r)

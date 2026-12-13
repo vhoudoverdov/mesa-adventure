@@ -8,7 +8,7 @@ from world.elevator import ElevatorPlatformSpec
 # Intentionally oversized inside relative to the modest vine-draped exterior ruin!
 BELL_SHRINE_HALF_X: float = 9.5
 BELL_SHRINE_HALF_Z: float = 9.5
-BELL_SHRINE_CEIL_Y: float = 12.5
+BELL_SHRINE_CEIL_Y: float = 22.5  # raised +10.0 for the isometric-only camera
 BELL_SHRINE_ELEVATOR_DURATION: float = 20.0
 
 BELL_SHRINE_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -7.2, 0.0)

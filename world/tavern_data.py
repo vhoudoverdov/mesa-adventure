@@ -33,8 +33,8 @@ NO_VACANCY_MAX_HOURS: float = 18.0
 TAVERN_HALF_X = 12.0
 TAVERN_HALF_Z = 9.5
 FLOOR1_Y = 0.0
-FLOOR2_Y = 4.2
-CEIL_Y = 8.4
+FLOOR2_Y = 8.0  # raised from 4.2 for the isometric-only camera
+CEIL_Y = 16.0  # raised from 8.4 (both storeys) for the isometric-only camera
 
 # Staircase along West wall connecting Floor 1 (y=0.0) to Floor 2 (y=4.2)
 STAIR_X_MIN = -11.75

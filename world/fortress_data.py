@@ -5,7 +5,7 @@ import math
 
 FORTRESS_HALF_X: float = 7.4
 FORTRESS_HALF_Z: float = 9.0
-FORTRESS_CEIL_Y: float = 5.4
+FORTRESS_CEIL_Y: float = 15.4  # raised +10.0 for the isometric-only camera
 
 FORTRESS_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -6.4, 0.0)
 FORTRESS_EXIT_POS: tuple[float, float] = (0.0, -8.3)

@@ -247,7 +247,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.combat_vis.set_equipped_weapon("short_sword")
             game._sync_player_weapon_grip()
 
-            game.cam_rig.mode_idx = 0  # third_person
+            game.cam_rig.mode_idx = 0  # isometric (only mode)
             game.combat.weapon_drawn = True
             game.player.grounded = True
             game.player.in_water = False

@@ -7,7 +7,7 @@ from assets.npcs.townsfolk import TownsfolkNPC, make_crownwatch_librarians
 
 LIBRARY_HALF_X: float = 10.0
 LIBRARY_HALF_Z: float = 16.0
-LIBRARY_CEIL_Y: float = 6.4
+LIBRARY_CEIL_Y: float = 16.4  # raised +10.0 for the isometric-only camera
 
 LIBRARY_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -12.2, 0.0)
 LIBRARY_EXIT_POS: tuple[float, float] = (0.0, -15.2)
