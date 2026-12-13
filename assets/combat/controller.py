@@ -14,6 +14,7 @@ from assets.monsters.base import (
     pick_companion_spawn_pos,
 )
 from assets.weapons import InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
+from core.blocking import roll_block
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core.stats import CharacterStats
 from core.emergence import (
@@ -125,6 +126,8 @@ class CombatController:
         self.swing_timer: float = 0.0
         self.cooldown_timer: float = 0.0
         self.hurt_grace_timer: float = 0.0
+        # True while the player's off-hand shield is fully raised (set by the app from right-mouse input).
+        self.shield_raised: bool = False
         self.room_entry_grace_timer: float = 0.0
         self.out_of_combat_timer: float = 0.0
         self.total_defeated: int = 0
@@ -1827,8 +1830,24 @@ class CombatController:
             return
         dt_l = (damage_type or "physical").lower().strip()
         if dt_l in ("", "physical", "slashing", "piercing", "bludgeoning"):
-            if self.player_stats.shield_block_reduction > 0:
+            if (
+                self.shield_raised
+                and self.player_stats.shield_block_reduction > 0
+                and roll_block(self.player_stats.dexterity)
+            ):
                 dmg_in = max(1, dmg_in - self.player_stats.shield_block_reduction)
+                events.append(
+                    CombatEvent(
+                        kind="buff",
+                        damage=0,
+                        damage_type=damage_type,
+                        x=px,
+                        y=py + 1.5,
+                        z=pz,
+                        target_name=attacker_name,
+                        message=f"Shield blocked {attacker_name}'s blow!",
+                    )
+                )
             if self.player_stats.glancing_dodge_chance > 0.0 and random.random() < self.player_stats.glancing_dodge_chance:
                 dmg_in = max(1, dmg_in - 1)
         elif self.player_stats.magic_resist_flat > 0:
@@ -2717,6 +2736,7 @@ class CombatController:
         for m in list(monsters):
             if m.removed:
                 continue
+            m.tick_shield_guard(dt)
             if getattr(m, "summon_materialize_timer", 0.0) > 0.0 and not getattr(m, "is_player_ally", False):
                 m.tick_summon_materialize(dt)
             if getattr(m, "is_player_ally", False):

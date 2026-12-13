@@ -5,6 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
+from core.blocking import apply_raised_arm_pose
 from assets.monsters.visuals._common import _CompactHumanoidVisual, _set_enabled, _plate_layer, _world_to_plate
 
 
@@ -1170,6 +1171,7 @@ class _DarkForestHumanoidVisual:
             self.arm_r.rotation_x = -82.0 + math.sin(p * math.pi) * 110.0
         else:
             self.arm_r.rotation_x = stride * 18.0 - (24.0 if m.engaged else 0.0)
+        apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
         self.head_pivot.rotation_y = math.sin(time_s * 1.4 + self._phase) * 7.0
 
         flashing = m.hit_flash_timer > 0.0

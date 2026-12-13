@@ -73,6 +73,10 @@ class Monster(ABC):
         self.hit_flash_timer: float = 0.0
         self.attack_cooldown_timer: float = 0.0
         self.attack_swing_timer: float = 0.0
+        # Active shield blocking (only meaningful for subclasses that carry a shield).
+        self.shield_raise: float = 0.0  # 0 = lowered, 1 = fully raised (animation + block eligibility)
+        self.guard_hold_timer: float = 0.0  # keeps the guard up briefly after fighting/being hit
+        self.last_blocked: bool = False
         self.flee_timer: float = 0.0
         self.is_fleeing_combat: bool = False
         self._flee_from_x: float = 0.0
@@ -634,6 +638,50 @@ class Monster(ABC):
             return 1.0
         _, in_w = world.sample_ground(x, z)
         return self.WATER_WADE_SPEED_MULTIPLIER if in_w else 1.0
+
+    @property
+    def has_shield_equipped(self) -> bool:
+        """Whether this monster carries a shield it can raise to block (override in shield bearers)."""
+        return False
+
+    @property
+    def block_dexterity(self) -> int:
+        """Dexterity used for this monster's shield block chance."""
+        from core.stats import BASE_STAT_VALUE
+
+        return BASE_STAT_VALUE
+
+    @property
+    def shield_is_raised(self) -> bool:
+        return self.shield_raise >= 0.6
+
+    def tick_shield_guard(self, dt: float) -> None:
+        """Raise the shield while engaged (lowering it mid-swing); lower it otherwise."""
+        from core.blocking import step_raise
+
+        if self.guard_hold_timer > 0.0:
+            self.guard_hold_timer = max(0.0, self.guard_hold_timer - dt)
+        want = (
+            self.alive
+            and self.has_shield_equipped
+            and (
+                self.engaged
+                or self.guard_hold_timer > 0.0
+                or (getattr(self, "is_player_ally", False) and self.attack_cooldown_timer > 0.0)
+            )
+            and self.attack_swing_timer <= 0.0
+        )
+        self.shield_raise = step_raise(self.shield_raise, want, dt)
+
+    def try_block(self, from_x: float, from_z: float, rng=None) -> bool:
+        """True when a raised shield intercepts a blow from (from_x, from_z) (frontal arc + Dexterity roll)."""
+        from core.blocking import is_in_block_arc, roll_block
+
+        if not self.shield_is_raised or not self.has_shield_equipped:
+            return False
+        if not is_in_block_arc(self.x, self.z, self.facing_deg, from_x, from_z):
+            return False
+        return roll_block(self.block_dexterity, rng if rng is not None else getattr(self, "_rng", None))
 
     def update_ai(
         self,

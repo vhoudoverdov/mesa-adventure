@@ -43,6 +43,14 @@ class Forestman(Humanoid):
         )
 
     @property
+    def has_shield_equipped(self) -> bool:
+        return self.shield is not None and self.shield.block_reduction > 0
+
+    @property
+    def block_dexterity(self) -> int:
+        return 12
+
+    @property
     def species_id(self) -> str:
         return "forestman"
 
@@ -93,13 +101,11 @@ class Forestman(Humanoid):
         from_z: float,
         knockback: float = 3.0,
     ) -> tuple[int, bool]:
-        """Use the Forestman's Shield to soften frontal blows (minimum 1 damage)."""
+        """While the shield is raised, it may block a frontal blow (Dexterity roll) and soften it (min 1 damage)."""
         effective_dmg = max(1, int(amount))
-        if self.shield.block_reduction > 0:
-            dx = from_x - self.x
-            dz = from_z - self.z
-            if math.hypot(dx, dz) > 1e-4:
-                attacker_deg = math.degrees(math.atan2(dx, dz))
-                if abs(_wrap_deg(attacker_deg - self.facing_deg)) <= 75.0:
-                    effective_dmg = max(1, effective_dmg - self.shield.block_reduction)
+        if self.shield.block_reduction > 0 and self.try_block(from_x, from_z):
+            effective_dmg = max(1, effective_dmg - self.shield.block_reduction)
+            self.last_blocked = True
+        else:
+            self.last_blocked = False
         return super().take_damage(effective_dmg, from_x, from_z, knockback=knockback * 0.80)

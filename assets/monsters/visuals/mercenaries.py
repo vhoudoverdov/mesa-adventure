@@ -6,6 +6,7 @@ import textwrap
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
+from core.blocking import apply_raised_arm_pose
 from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 from assets.monsters.visuals.equipment import (
     _classify_merc_weapon_mode,
@@ -340,6 +341,8 @@ class BarbarianMercenaryVisual:
                 self.arm_l.rotation = (-stride * 24.0, 0.0, 0.0)
                 swing = -72.0 * math.sin(m.attack_swing_timer * 10.0) if m.attack_swing_timer > 0.0 else (stride * 24.0)
                 self.arm_r.rotation = (swing, 0.0, 0.0)
+
+        apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
 
         flashing = m.hit_flash_timer > 0.0
         if flashing != self._was_flashing:
@@ -686,6 +689,7 @@ class RogueMercenaryVisual:
             self.arm_l.rotation = (-stride * 24.0, 0.0, 0.0)
             swing = -72.0 * math.sin(m.attack_swing_timer * 11.0) if m.attack_swing_timer > 0.0 else (stride * 24.0)
             self.arm_r.rotation = (swing, 0.0, 0.0)
+        apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
 
         # Solid opaque dark leather normally; translucent shadow-stealth ONLY when stealth_active triggers!
         in_stealth = bool(getattr(m, "stealth_active", False))

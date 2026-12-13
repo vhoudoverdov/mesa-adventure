@@ -1470,12 +1470,25 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         fm = Forestman("fm_shield_check", 0.0, 0.0, seed=12)
         self.assertEqual(fm.shield.id, "forestmans_shield")
         self.assertEqual(fm.shield.name, "Forestman's Shield")
-        # Frontal blow vs rear blow on Forestman
+        # Frontal blow vs rear blow on Forestman (shield must be raised AND the Dexterity roll must succeed)
         fm_front = Forestman("fm_front", 0.0, 0.0, facing_deg=0.0, seed=1)
         fm_back = Forestman("fm_back", 0.0, 0.0, facing_deg=0.0, seed=1)
-        d_front, _ = fm_front.take_damage(4, 0.0, 3.0)
-        d_back, _ = fm_back.take_damage(4, 0.0, -3.0)
+        fm_front.shield_raise = 1.0
+        fm_back.shield_raise = 1.0
+        import core.blocking as _blk
+
+        _orig_roll = _blk.roll_block
+        _blk.roll_block = lambda *_a, **_k: True
+        try:
+            d_front, _ = fm_front.take_damage(4, 0.0, 3.0)
+            d_back, _ = fm_back.take_damage(4, 0.0, -3.0)
+        finally:
+            _blk.roll_block = _orig_roll
         self.assertLess(d_front, d_back)
+        # Lowered shield never blocks
+        fm_low = Forestman("fm_low", 0.0, 0.0, facing_deg=0.0, seed=1)
+        d_low, _ = fm_low.take_damage(4, 0.0, 3.0)
+        self.assertEqual(d_low, d_back)
 
         ctrl = CombatController()
         dropped_ids = set()
