@@ -5,7 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
-from assets.monsters.visuals._common import _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 
 
 class BrimstoneImpVisual:
@@ -104,9 +104,9 @@ class BrimstoneImpVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(255, 198, 186), use_tags=False, enabled=False),
             10,
         )
@@ -165,7 +165,7 @@ class BrimstoneImpVisual:
             for ent, rgb in self._parts:
                 ent.color = color.rgb32(255, 200, 140) if flashing else color.rgb32(*rgb)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 1.42, m.z)) if show_ui else None
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 1.42, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -280,9 +280,9 @@ class SootImpVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(204, 236, 255), use_tags=False, enabled=False),
             10,
         )
@@ -342,7 +342,7 @@ class SootImpVisual:
             for ent, rgb in self._parts:
                 ent.color = color.rgb32(180, 232, 255) if flashing else color.rgb32(*rgb)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 1.42, m.z)) if show_ui else None
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 1.42, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -444,9 +444,9 @@ class SeerVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.142, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.142, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(255, 238, 178), use_tags=False, enabled=False),
             10,
         )
@@ -497,7 +497,7 @@ class SeerVisual:
             for ent, rgb in self._parts:
                 ent.color = color.rgb32(255, 168, 160) if flashing else color.rgb32(*rgb)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.35, m.z)) if show_ui else None
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 2.35, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -591,9 +591,9 @@ class OverseerVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.011), color=color.rgb32(214, 58, 52), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.011), color=color.rgb32(214, 58, 52), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(198, 242, 255), use_tags=False, enabled=False),
             10,
         )
@@ -676,7 +676,7 @@ class OverseerVisual:
                     iris_o.color = color.rgb32(88, 224, 255)
                     iris_i.color = color.rgb32(196, 248, 255)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.25, m.z)) if show_ui else None
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 2.25, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -832,9 +832,9 @@ class TesseractVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(198, 232, 255), use_tags=False, enabled=False),
             10,
         )
@@ -886,7 +886,7 @@ class TesseractVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.45 + bob, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 2.45 + bob, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -984,9 +984,9 @@ class EchoShadeVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.009), color=color.rgb32(188, 126, 255), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.132, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.009), color=color.rgb32(188, 126, 255), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(224, 216, 255), use_tags=False, enabled=False),
             10,
         )
@@ -1047,7 +1047,7 @@ class EchoShadeVisual:
                 ent.color = color.rgba32(255, 255, 255, min(255, alpha + 70)) if flashing else color.rgba32(*rgb, alpha)
 
         if show_ui and dist2 <= 28.0 * 28.0:
-            proj = _world_to_ui(Vec3(m.x, m.y + 2.15, m.z))
+            proj = _world_to_plate(Vec3(m.x, m.y + 2.15, m.z))
             if proj is not None:
                 ux, uy = proj
                 frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -1171,9 +1171,9 @@ class ArchTesseractVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.168, 0.016), color=color.rgba32(14, 16, 24, 225), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.162, 0.011), color=color.rgb32(248, 198, 66), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.168, 0.016), color=color.rgba32(14, 16, 24, 225), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.162, 0.011), color=color.rgb32(248, 198, 66), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.60, color=color.rgb32(255, 232, 138), use_tags=False, enabled=False),
             10,
         )
@@ -1219,7 +1219,7 @@ class ArchTesseractVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 <= 32.0 * 32.0:
-            proj = _world_to_ui(Vec3(m.x, m.y + 3.15, m.z))
+            proj = _world_to_plate(Vec3(m.x, m.y + 3.15, m.z))
             if proj is not None:
                 ux, uy = proj
                 frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -1335,9 +1335,9 @@ class SconceCrawlerVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.02, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.009), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.009), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.66, color=color.rgb32(255, 206, 118), enabled=False),
             10,
         )
@@ -1415,7 +1415,7 @@ class SconceCrawlerVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and not disguised and dist2 < 28.0 * 28.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 1.15 + 0.34 * unfold, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 1.15 + 0.34 * unfold, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -1561,9 +1561,9 @@ class MachineElfVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.025, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.116, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.110, 0.008), color=color.rgb32(236, 72, 188), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.116, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.110, 0.008), color=color.rgb32(236, 72, 188), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.54, color=color.rgb32(226, 246, 255), use_tags=False, enabled=False),
             10,
         )
@@ -1623,7 +1623,7 @@ class MachineElfVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 <= (24.0 * 24.0):
-            p2d = _world_to_ui(Vec3(m.x, m.y + 0.88, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 0.88, m.z))
             if p2d is not None:
                 ux, uy = p2d
                 ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))

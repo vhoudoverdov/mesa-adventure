@@ -82,3 +82,19 @@ class PlateGroup(Entity):
             p.enabled = bool(value)
 
     enabled = property(_get_enabled, _set_enabled)
+
+
+_active_plate: Entity | None = None
+
+
+def set_active_plate(plate: Entity | None) -> None:
+    """Select the plate that :func:`anchor_active` positions (set per-visual before its update)."""
+    global _active_plate
+    _active_plate = plate
+
+
+def anchor_active(world_pos: Vec3) -> tuple[float, float] | None:
+    """Anchor the currently active plate; None when no plate is active or the point is off-screen."""
+    if _active_plate is None:
+        return None
+    return anchor_plate(_active_plate, world_pos)

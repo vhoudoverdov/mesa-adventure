@@ -5,7 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
-from assets.monsters.visuals._common import _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 
 
 class OzoneVisual:
@@ -80,9 +80,9 @@ class OzoneVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(255, 232, 148), use_tags=False, enabled=False),
             10,
         )
@@ -146,7 +146,7 @@ class OzoneVisual:
                 else:
                     ent.color = color.rgb32(*rgb)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 1.15, m.z)) if show_ui else None
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 1.15, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -234,9 +234,9 @@ class InkBlotVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(228, 232, 244), use_tags=False, enabled=False),
             10,
         )
@@ -296,7 +296,7 @@ class InkBlotVisual:
                 else:
                     ent.color = color.rgb32(*rgb)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 1.15, m.z)) if show_ui else None
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 1.15, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -379,9 +379,9 @@ class QuicksilverVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(228, 244, 255), use_tags=False, enabled=False),
             10,
         )
@@ -440,7 +440,7 @@ class QuicksilverVisual:
                     ent.color = color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 1.18 * b_sc, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 1.18 * b_sc, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -586,9 +586,9 @@ class CosmicTearVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(232, 206, 255), use_tags=False, enabled=False),
             10,
         )
@@ -654,7 +654,7 @@ class CosmicTearVisual:
                     ent.color = color.rgba32(*rgba)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 1.42, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 1.42, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -781,9 +781,9 @@ class SeaweedVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(188, 250, 216), use_tags=False, enabled=False),
             10,
         )
@@ -849,7 +849,7 @@ class SeaweedVisual:
                     ent.color = color.rgba32(*rgba)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 1.24, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 1.24, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)

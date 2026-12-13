@@ -5,7 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Mage, Monster
-from assets.monsters.visuals._common import _CompactHumanoidVisual, _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _CompactHumanoidVisual, _set_enabled, _plate_layer, _world_to_plate
 
 
 class SkeletonVisual:
@@ -107,15 +107,15 @@ class SkeletonVisual:
         ]
 
         # Overhead crisp HP bar + label in camera.ui (strict fixed draw bins!)
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 78, 66), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -231,7 +231,7 @@ class SkeletonVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 2.02, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 2.02, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -374,15 +374,15 @@ class ZombieVisual:
             for i in range(6)
         ]
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 78, 66), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -495,7 +495,7 @@ class ZombieVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 2.04, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 2.04, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -657,15 +657,15 @@ class MageVisual:
             for i in range(6)
         ]
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(214, 86, 246), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -790,7 +790,7 @@ class MageVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 2.22, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 2.22, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -933,15 +933,15 @@ class UndeadClericVisual:
             unlit=True,
         )
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 78, 66), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -1023,7 +1023,7 @@ class UndeadClericVisual:
             for e, base_rgb in self._parts:
                 e.color = color.rgb32(255, 118, 102) if flashing else color.rgb32(*base_rgb)
 
-        ui_pos = _world_to_ui(Vec3(m.x, m.y + 2.15, m.z)) if show_ui else None
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 2.15, m.z)) if show_ui else None
         if ui_pos is not None and dist2 <= (30.0 * 30.0):
             ux, uy = ui_pos
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -1129,9 +1129,9 @@ class MummyVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(240, 226, 196), use_tags=False, enabled=False),
             10,
         )
@@ -1196,7 +1196,7 @@ class MummyVisual:
                     ent.color = color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.15, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 2.15, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -1290,9 +1290,9 @@ class GhostVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(198, 246, 255), use_tags=False, enabled=False),
             10,
         )
@@ -1350,7 +1350,7 @@ class GhostVisual:
                     ent.color = color.rgba32(*rgba)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.25 + bob, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 2.25 + bob, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -1567,9 +1567,9 @@ class DreadSkullVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text=monster.name,
@@ -1647,7 +1647,7 @@ class DreadSkullVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.38 + bob, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 2.38 + bob, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -1778,9 +1778,9 @@ class CandelabraWraithVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.68, color=color.rgb32(162, 242, 232), enabled=False),
             10,
         )
@@ -1856,7 +1856,7 @@ class CandelabraWraithVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.42 + bob, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 2.42 + bob, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -2092,7 +2092,7 @@ class ZombieDwarfVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.85, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 1.85, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
