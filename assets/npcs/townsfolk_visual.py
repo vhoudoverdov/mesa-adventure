@@ -5,6 +5,7 @@ import math
 import textwrap
 
 from panda3d.core import Point2, Point3
+from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # noqa: F401
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -184,13 +185,16 @@ class TownsfolkVisual:
         )
 
         # Crisp screen-space nameplate + wrapped speech bubble
-        self.name_bg = _ui_layer(
-            Entity(parent=ui_root, model="quad", scale=(0.18, 0.024), color=color.rgba32(16, 20, 32, 185), enabled=False),
+        self.plate = make_plate()
+        if hasattr(ui_root, "add_plate"):
+            ui_root.add_plate(self.plate)
+        self.name_bg = plate_layer(
+            Entity(parent=self.plate, model="quad", scale=(0.18, 0.024), color=color.rgba32(16, 20, 32, 185), enabled=False),
             6,
         )
-        self.name_text = _ui_layer(
+        self.name_text = plate_layer(
             Text(
-                parent=ui_root,
+                parent=self.plate,
                 text=npc.name,
                 origin=(0, 0),
                 scale=0.58,
@@ -204,13 +208,13 @@ class TownsfolkVisual:
         th_n = float(getattr(self.name_text, "height", 0.0)) * float(self.name_text.scale_y)
         self.name_bg.scale = (max(0.11, tw_n + 0.022), max(0.022, th_n + 0.010))
 
-        self.bubble_bg = _ui_layer(
-            Entity(parent=ui_root, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 235), enabled=False),
+        self.bubble_bg = plate_layer(
+            Entity(parent=self.plate, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 235), enabled=False),
             8,
         )
-        self.bubble_text = _ui_layer(
+        self.bubble_text = plate_layer(
             Text(
-                parent=ui_root,
+                parent=self.plate,
                 text="",
                 origin=(0, 0),
                 scale=0.56,
@@ -335,6 +339,7 @@ class TownsfolkVisual:
     def destroy_all(self) -> None:
         destroy(self.root)
         destroy(self.shadow)
+        destroy(self.plate)
         destroy(self.name_bg)
         destroy(self.name_text)
         destroy(self.bubble_bg)
@@ -350,7 +355,7 @@ class TownsfolkVisual:
             self.set_ui_enabled(False)
             return
 
-        ui_pos = _world_to_ui(Vec3(npc.x, npc.y + 1.98, npc.z))
+        ui_pos = anchor_plate(self.plate, Vec3(npc.x, npc.y + 1.98, npc.z))
         if ui_pos is None:
             self.set_ui_enabled(False)
             return

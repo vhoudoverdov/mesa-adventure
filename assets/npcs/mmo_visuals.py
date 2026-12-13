@@ -7,6 +7,7 @@ import math
 import textwrap
 
 from panda3d.core import Point2, Point3
+from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # noqa: F401
 from ursina import Entity, Text, Vec3, camera, color, destroy, held_keys, mouse, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -295,9 +296,12 @@ class WandererVisual:
         self._caught_fish_id: int = -1
 
         # Crisp screen-space nameplate + speech bubble in camera.ui with strict fixed draw bins!
-        self.name_bg = _ui_layer(
+        self.plate = make_plate()
+        if hasattr(ui_root, "add_plate"):
+            ui_root.add_plate(self.plate)
+        self.name_bg = plate_layer(
             Entity(
-                parent=ui_root,
+                parent=self.plate,
                 model="quad",
                 scale=(0.16, 0.028),
                 color=color.rgba32(14, 18, 28, 195),
@@ -305,9 +309,9 @@ class WandererVisual:
             ),
             4,
         )
-        self.name_text = _ui_layer(
+        self.name_text = plate_layer(
             Text(
-                parent=ui_root,
+                parent=self.plate,
                 text=f"{prof.handle} [Lv.{prof.fishing_level}]",
                 origin=(0, 0),
                 scale=0.64,
@@ -318,9 +322,9 @@ class WandererVisual:
             6,
         )
 
-        self.bubble_bg = _ui_layer(
+        self.bubble_bg = plate_layer(
             Entity(
-                parent=ui_root,
+                parent=self.plate,
                 model="quad",
                 scale=(0.24, 0.036),
                 color=color.rgba32(248, 246, 238, 242),
@@ -328,9 +332,9 @@ class WandererVisual:
             ),
             8,
         )
-        self.bubble_text = _ui_layer(
+        self.bubble_text = plate_layer(
             Text(
-                parent=ui_root,
+                parent=self.plate,
                 text="",
                 origin=(0, 0),
                 scale=0.68,
@@ -518,7 +522,7 @@ class WandererVisual:
             self.bubble_text.enabled = False
             return
 
-        proj = _world_to_ui(Vec3(sp.x, sp.y + 2.08, sp.z))
+        proj = anchor_plate(self.plate, Vec3(sp.x, sp.y + 2.08, sp.z))
         if proj is None:
             self.name_bg.enabled = False
             self.name_text.enabled = False
@@ -530,8 +534,8 @@ class WandererVisual:
         # Nameplate (strictly bg.z > text.z -> zero Z-fighting; generous width so text never overruns!)
         self.name_bg.enabled = True
         self.name_text.enabled = True
-        self.name_bg.position = (ux, uy, 0.14)
-        self.name_text.position = (ux, uy, 0.06)
+        self.name_bg.position = (ux, uy, 0.0)
+        self.name_text.position = (ux, uy, 0.0)
         self.name_bg.scale_x = max(0.10, float(getattr(self.name_text, "width", 0.0)) * float(self.name_text.scale_x) + 0.024)
 
         # Speech bubble floating cleanly right above nameplate (snug word-wrapped RPG bubble!)
@@ -551,8 +555,8 @@ class WandererVisual:
                 self.bubble_bg.scale = (bw, bh)
             bh_cur = float(self.bubble_bg.scale_y)
             by = uy + 0.026 + bh_cur * 0.5
-            self.bubble_bg.position = (ux, by, 0.04)
-            self.bubble_text.position = (ux, by, -0.04)
+            self.bubble_bg.position = (ux, by, 0.0)
+            self.bubble_text.position = (ux, by, 0.0)
 
 
 class MMOVisuals:
@@ -577,7 +581,7 @@ class MMOVisuals:
     def __init__(self, sim: MMOSimulator) -> None:
         self.sim = sim
         self.world_root = Entity()
-        self.ui_root = Entity(parent=camera.ui)
+        self.ui_root = PlateGroup(parent=camera.ui)
         self.chat_mode: str = "compact"  # "compact" | "expanded" | "off"
         self.show_chat_box: bool = True
         self.active_tab: str = "all"  # "all" | "dialogue" | "combat"

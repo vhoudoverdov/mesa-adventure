@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 
+from ui.world_plate import PlateGroup
 from ursina import Entity, camera, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -37,7 +38,7 @@ class LibraryScene:
     def __init__(self, data: LibraryWorldData) -> None:
         self.data = data
         self.root = Entity(enabled=False)
-        self.ui_root = Entity(parent=camera.ui, enabled=False)
+        self.ui_root = PlateGroup(parent=camera.ui, enabled=False)
         self._candle_flame_specs: list[FlameSpec] = []
 
         lit_b = Entity(parent=self.root)

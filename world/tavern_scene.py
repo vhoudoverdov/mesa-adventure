@@ -12,6 +12,7 @@ import textwrap
 
 import numpy as np
 from panda3d.core import Point2, Point3
+from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # noqa: F401
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -174,9 +175,12 @@ class TavernNPCVisual:
         # Screen-space nameplate + speech bubble (generous sizing so long titles never overrun!)
         label_str = f"{npc.name} ({npc.title})"
         name_col = (255, 224, 134) if npc.role == "innkeeper" else (238, 232, 218)
-        self.name_text = _ui_layer(
+        self.plate = make_plate()
+        if hasattr(ui_root, "add_plate"):
+            ui_root.add_plate(self.plate)
+        self.name_text = plate_layer(
             Text(
-                parent=ui_root,
+                parent=self.plate,
                 text=label_str,
                 origin=(0, 0),
                 scale=0.60,
@@ -187,9 +191,9 @@ class TavernNPCVisual:
             6,
         )
         w_bg = max(0.10, float(getattr(self.name_text, "width", 0.0)) * float(self.name_text.scale_x) + 0.024)
-        self.name_bg = _ui_layer(
+        self.name_bg = plate_layer(
             Entity(
-                parent=ui_root,
+                parent=self.plate,
                 model="quad",
                 scale=(w_bg, 0.028),
                 color=color.rgba32(28, 20, 14, 212),
@@ -198,9 +202,9 @@ class TavernNPCVisual:
             4,
         )
 
-        self.bubble_bg = _ui_layer(
+        self.bubble_bg = plate_layer(
             Entity(
-                parent=ui_root,
+                parent=self.plate,
                 model="quad",
                 scale=(0.28, 0.036),
                 color=color.rgba32(252, 246, 234, 244),
@@ -208,9 +212,9 @@ class TavernNPCVisual:
             ),
             8,
         )
-        self.bubble_text = _ui_layer(
+        self.bubble_text = plate_layer(
             Text(
-                parent=ui_root,
+                parent=self.plate,
                 text="",
                 origin=(0, 0),
                 scale=0.64,
@@ -232,6 +236,7 @@ class TavernNPCVisual:
     def destroy_all(self) -> None:
         destroy(self.root)
         destroy(self.shadow)
+        destroy(self.plate)
         destroy(self.name_bg)
         destroy(self.name_text)
         destroy(self.bubble_bg)
@@ -257,7 +262,7 @@ class TavernNPCVisual:
             self.set_ui_enabled(False)
             return
 
-        proj = _world_to_ui(Vec3(npc.x, npc.y + 2.04, npc.z))
+        proj = anchor_plate(self.plate, Vec3(npc.x, npc.y + 2.04, npc.z))
         if proj is None:
             self.set_ui_enabled(False)
             return
@@ -722,7 +727,7 @@ class TavernScene:
     def __init__(self, data: TavernWorldData) -> None:
         self.data = data
         self.root = Entity(enabled=False)
-        self.ui_root = Entity(parent=camera.ui, enabled=False)
+        self.ui_root = PlateGroup(parent=camera.ui, enabled=False)
 
         self._door_pivots: list[tuple[TavernDoor, Entity]] = []
         self._window_visuals: list[TavernWindowVisual] = []
