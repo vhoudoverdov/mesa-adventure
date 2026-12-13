@@ -77,6 +77,8 @@ class Monster(ABC):
         self.shield_raise: float = 0.0  # 0 = lowered, 1 = fully raised (animation + block eligibility)
         self.guard_hold_timer: float = 0.0  # keeps the guard up briefly after fighting/being hit
         self.last_blocked: bool = False
+        self.guard_wants_up: bool = True  # periodic raise/skip decision (see tick_shield_guard)
+        self.guard_decide_timer: float = 0.0
         self.flee_timer: float = 0.0
         self.is_fleeing_combat: bool = False
         self._flee_from_x: float = 0.0
@@ -656,21 +658,33 @@ class Monster(ABC):
         return self.shield_raise >= 0.6
 
     def tick_shield_guard(self, dt: float) -> None:
-        """Raise the shield while engaged (lowering it mid-swing); lower it otherwise."""
-        from core.blocking import step_raise
+        """Decide (cheaply, every few seconds) whether to guard, then raise/lower the shield accordingly.
 
+        Shield bearers only raise their shield `SHIELD_RAISE_CHANCE` of the time while fighting; the decision is
+        re-rolled on a slow timer so it is a near-free tick operation. The shield lowers mid-swing.
+        """
+        from core.blocking import SHIELD_RAISE_CHANCE, SHIELD_DECISION_INTERVAL, step_raise
+
+        if not self.has_shield_equipped:
+            if self.shield_raise > 0.0:
+                self.shield_raise = step_raise(self.shield_raise, False, dt)
+            return
         if self.guard_hold_timer > 0.0:
             self.guard_hold_timer = max(0.0, self.guard_hold_timer - dt)
-        want = (
-            self.alive
-            and self.has_shield_equipped
-            and (
-                self.engaged
-                or self.guard_hold_timer > 0.0
-                or (getattr(self, "is_player_ally", False) and self.attack_cooldown_timer > 0.0)
-            )
-            and self.attack_swing_timer <= 0.0
+        fighting = self.alive and (
+            self.engaged
+            or self.guard_hold_timer > 0.0
+            or (getattr(self, "is_player_ally", False) and self.attack_cooldown_timer > 0.0)
         )
+        if fighting:
+            self.guard_decide_timer -= dt
+            if self.guard_decide_timer <= 0.0:
+                rng = getattr(self, "_rng", None) or random
+                self.guard_wants_up = rng.random() < SHIELD_RAISE_CHANCE
+                self.guard_decide_timer = rng.uniform(*SHIELD_DECISION_INTERVAL)
+        else:
+            self.guard_decide_timer = 0.0  # re-decide immediately when the next fight starts
+        want = fighting and self.guard_wants_up and self.attack_swing_timer <= 0.0
         self.shield_raise = step_raise(self.shield_raise, want, dt)
 
     def try_block(self, from_x: float, from_z: float, rng=None) -> bool:

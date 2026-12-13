@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-13T03:32:23Z",
+  "generated_at": "2026-12-13T03:43:51Z",
   "summary": {
     "total_monsters": 65,
     "total_biomes": 13,
@@ -49214,6 +49214,10 @@
           "min_damage": 1,
           "max_damage": 5,
           "reach": 2.75
+        },
+        "shield": {
+          "name": "Crownwatch Kite Shield",
+          "block_reduction": 1
         }
       },
       "palette": [
