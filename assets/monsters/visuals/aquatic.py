@@ -5,7 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
-from assets.monsters.visuals._common import _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 
 
 class BarnacledHulkVisual:
@@ -104,9 +104,9 @@ class BarnacledHulkVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.156, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.15, 0.011), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.156, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.15, 0.011), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(255, 198, 174), use_tags=False, enabled=False),
             10,
         )
@@ -175,7 +175,7 @@ class BarnacledHulkVisual:
                     ent.color = color.rgb32(*rgb)
 
         if show_ui and dist2 < 34.0 * 34.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 1.85, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 1.85, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)

@@ -5,7 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
-from assets.monsters.visuals._common import _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 
 
 class PenguinVisual:
@@ -980,9 +980,9 @@ class LanternTurtleVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.025, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.12, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.114, 0.008), color=color.rgb32(118, 224, 146), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.12, 0.013), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.114, 0.008), color=color.rgb32(118, 224, 146), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.60, color=color.rgb32(252, 232, 152), enabled=False),
             10,
         )
@@ -1028,7 +1028,7 @@ class LanternTurtleVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 < 24.0 * 24.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 1.15, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 1.15, m.z))
             if p2d is not None:
                 ux, uy = p2d
                 _set_enabled(self.hp_bg, True)

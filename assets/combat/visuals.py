@@ -10,6 +10,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.combat.controller import CombatController, CombatEvent
 from assets.magic import ChanneledBeam, GroundHazard, MagicProjectile
 from assets.monsters import Monster
+from ui.world_plate import make_plate, set_active_plate
 from assets.monsters.visuals import (
     MONSTER_VISUAL_BUILDERS,
     SkeletonVisual,
@@ -1329,6 +1330,17 @@ class CombatVisualManager:
 
     def set_ui_visible(self, vis: bool) -> None:
         _set_enabled(self.ui_root, vis)
+        for mv in self._monster_visuals.values():
+            plate = getattr(mv, "_name_plate", None)
+            if plate is not None:
+                _set_enabled(plate, vis)
+
+    @staticmethod
+    def _destroy_monster_visual(vis: object) -> None:
+        vis.destroy_all()
+        plate = getattr(vis, "_name_plate", None)
+        if plate is not None:
+            destroy(plate)
 
     def set_sword_visible(self, vis: bool) -> None:
         _set_enabled(self.sword_pivot, vis)
@@ -1346,7 +1358,7 @@ class CombatVisualManager:
 
     def clear_monsters(self) -> None:
         for vis in self._monster_visuals.values():
-            vis.destroy_all()
+            self._destroy_monster_visual(vis)
         self._monster_visuals.clear()
         for bars in self._restorative_auras.values():
             for bar in bars:
@@ -1828,7 +1840,7 @@ class CombatVisualManager:
             if len(active_ids) != len(self._monster_visuals) or any(mid not in active_ids for mid in self._monster_visuals):
                 stale = [mid for mid in self._monster_visuals if mid not in active_ids]
                 for mid in stale:
-                    self._monster_visuals.pop(mid).destroy_all()
+                    self._destroy_monster_visual(self._monster_visuals.pop(mid))
                     aura_bars = self._restorative_auras.pop(mid, None)
                     if aura_bars is not None:
                         for bar in aura_bars:
@@ -1885,9 +1897,13 @@ class CombatVisualManager:
             existing_vis = self._monster_visuals.get(m.id)
             if existing_vis is None or getattr(existing_vis, "monster", None) is not m:
                 if existing_vis is not None:
-                    existing_vis.destroy_all()
+                    self._destroy_monster_visual(existing_vis)
                 builder = MONSTER_VISUAL_BUILDERS.get(m.species_id, SkeletonVisual)
-                self._monster_visuals[m.id] = builder(m, self.world_root, self.ui_root)
+                mon_plate = make_plate()
+                mon_plate.enabled = bool(self.ui_root.enabled)
+                new_vis = builder(m, self.world_root, mon_plate)
+                new_vis._name_plate = mon_plate
+                self._monster_visuals[m.id] = new_vis
             if m.alive and getattr(m, "is_stopped", False):
                 vis_time_s = self._frozen_monster_times.setdefault(m.id, time_s)
             else:
@@ -1896,6 +1912,7 @@ class CombatVisualManager:
             m_vis = self._monster_visuals[m.id]
             if hasattr(m_vis, "_allow_speech_ui"):
                 m_vis._allow_speech_ui = bool(show_ui)
+            set_active_plate(getattr(m_vis, "_name_plate", None))
             m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
             if getattr(m, "is_dissipating", False):
                 for ui_attr in ("hp_bg", "hp_fill", "label_text"):

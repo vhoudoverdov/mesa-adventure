@@ -6,7 +6,7 @@ import textwrap
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
-from assets.monsters.visuals._common import _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 from assets.monsters.visuals.equipment import (
     _classify_merc_weapon_mode,
     _merc_equip_snapshot,
@@ -129,17 +129,17 @@ class BarbarianMercenaryVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.156, 0.015), color=color.rgba32(12, 20, 16, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.15, 0.010), color=color.rgb32(76, 232, 134), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.156, 0.015), color=color.rgba32(12, 20, 16, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.15, 0.010), color=color.rgb32(76, 232, 134), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.66, color=color.rgb32(158, 250, 186), enabled=False),
             10,
         )
-        self.bubble_bg = _ui_layer(
+        self.bubble_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 238), enabled=False),
             11,
         )
-        self.bubble_text = _ui_layer(
+        self.bubble_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(28, 24, 22), use_tags=False, enabled=False),
             12,
         )
@@ -351,7 +351,7 @@ class BarbarianMercenaryVisual:
                     ent.color = color.rgb32(255, 138, 128) if flashing else color.rgb32(*rgb)
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        p2d = _world_to_ui(Vec3(m.x, m.y + 2.25, m.z)) if dist2 < 34.0 * 34.0 else None
+        p2d = _world_to_plate(Vec3(m.x, m.y + 2.25, m.z)) if dist2 < 34.0 * 34.0 else None
         if show_ui and p2d is not None:
             ux, uy = p2d
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -498,17 +498,17 @@ class RogueMercenaryVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(12, 20, 16, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(76, 232, 134), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(12, 20, 16, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(76, 232, 134), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.66, color=color.rgb32(158, 250, 186), enabled=False),
             10,
         )
-        self.bubble_bg = _ui_layer(
+        self.bubble_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 238), enabled=False),
             11,
         )
-        self.bubble_text = _ui_layer(
+        self.bubble_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(28, 24, 22), use_tags=False, enabled=False),
             12,
         )
@@ -717,7 +717,7 @@ class RogueMercenaryVisual:
                     ent.color = color.rgb32(*rgb)
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
-        p2d = _world_to_ui(Vec3(m.x, m.y + 2.08, m.z)) if dist2 < 34.0 * 34.0 else None
+        p2d = _world_to_plate(Vec3(m.x, m.y + 2.08, m.z)) if dist2 < 34.0 * 34.0 else None
         if show_ui and p2d is not None:
             ux, uy = p2d
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))

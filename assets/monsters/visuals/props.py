@@ -5,7 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import LootChest, LootDropItem
-from assets.monsters.visuals._common import _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 
 
 def _create_loot_item_entity(item: LootDropItem, parent: Entity) -> Entity:
@@ -144,7 +144,7 @@ class LootChestVisual:
         else:
             lbl_txt = "Metal Loot Chest  [Attack to Break]"
             lbl_col = color.rgb32(255, 226, 118)
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text=lbl_txt,
@@ -207,7 +207,7 @@ class LootChestVisual:
         if not show_ui or dist2 > (18.0 * 18.0):
             _set_enabled(self.label_text, False)
             return
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.38, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 1.38, m.z))
         if pos_ui is None:
             _set_enabled(self.label_text, False)
         else:

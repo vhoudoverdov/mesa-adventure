@@ -5,7 +5,7 @@ import math
 from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
-from assets.monsters.visuals._common import _set_enabled, _ui_layer, _world_to_ui
+from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 
 
 class BadgerVisual:
@@ -138,15 +138,15 @@ class BadgerVisual:
             for i in range(6)
         ]
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 178, 66), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -265,7 +265,7 @@ class BadgerVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.88, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 1.88, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -385,15 +385,15 @@ class BearVisual:
             for i in range(6)
         ]
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.16, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.15, 0.010), color=color.rgb32(236, 198, 78), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -503,7 +503,7 @@ class BearVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.86, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 1.86, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -728,7 +728,7 @@ class MushroomVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 1.32, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 1.32, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -828,15 +828,15 @@ class RedSalamanderVisual:
         )
 
         # Overhead HP bar & status label
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_parent, model="quad", scale=(0.156, 0.015), color=color.rgba32(14, 16, 22, 220), enabled=False),
             12,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_parent, model="quad", scale=(0.15, 0.010), color=color.rgb32(236, 72, 64), enabled=False),
             13,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(parent=ui_parent, text="", origin=(0, 0), scale=0.60, color=color.rgb32(255, 196, 178), use_tags=False, enabled=False),
             14,
         )
@@ -909,7 +909,7 @@ class RedSalamanderVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_ui(Vec3(m.x, m.y + 0.96, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + 0.96, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -1034,15 +1034,15 @@ class GoblinVisual:
             unlit=True,
         )
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.14, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 78, 66), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -1118,7 +1118,7 @@ class GoblinVisual:
                 ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
 
         ui_near = show_ui and d2 <= (24.0 * 24.0)
-        proj = _world_to_ui(Vec3(m.x, m.y + 1.45, m.z)) if ui_near else None
+        proj = _world_to_plate(Vec3(m.x, m.y + 1.45, m.z)) if ui_near else None
         if proj is not None:
             ux, uy = proj
             _set_enabled(self.hp_bg, True)
@@ -1248,15 +1248,15 @@ class OrcVisual:
             unlit=True,
         )
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.17, 0.016), color=color.rgba32(14, 16, 24, 210), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.16, 0.011), color=color.rgb32(236, 78, 66), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -1332,7 +1332,7 @@ class OrcVisual:
                 ent.color = color.rgb32(255, 118, 108) if flashing else color.rgb32(*rgb)
 
         ui_near = show_ui and d2 <= (26.0 * 26.0)
-        proj = _world_to_ui(Vec3(m.x, m.y + 2.28, m.z)) if ui_near else None
+        proj = _world_to_plate(Vec3(m.x, m.y + 2.28, m.z)) if ui_near else None
         if proj is not None:
             ux, uy = proj
             _set_enabled(self.hp_bg, True)
@@ -1481,15 +1481,15 @@ class HorseVisual:
             for i in range(6)
         ]
 
-        self.hp_bg = _ui_layer(
+        self.hp_bg = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.14, 0.016), color=color.rgba32(14, 16, 22, 215), enabled=False),
             6,
         )
-        self.hp_fill = _ui_layer(
+        self.hp_fill = _plate_layer(
             Entity(parent=ui_root, model="quad", scale=(0.132, 0.010), color=color.rgb32(220, 68, 56), enabled=False),
             7,
         )
-        self.label_text = _ui_layer(
+        self.label_text = _plate_layer(
             Text(
                 parent=ui_root,
                 text="",
@@ -1586,7 +1586,7 @@ class HorseVisual:
             _set_enabled(self.label_text, False)
             return
 
-        proj = _world_to_ui(Vec3(m.x, m.y + 2.38, m.z))
+        proj = _world_to_plate(Vec3(m.x, m.y + 2.38, m.z))
         if proj is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -1727,9 +1727,9 @@ class ChapelGuardianVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(226, 230, 238), use_tags=False, enabled=False),
             10,
         )
@@ -1792,7 +1792,7 @@ class ChapelGuardianVisual:
                     ent.color = color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + 2.52, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + 2.52, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -1903,9 +1903,9 @@ class YetiVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.152, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.152, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(218, 240, 255), use_tags=False, enabled=False),
             10,
         )
@@ -1957,7 +1957,7 @@ class YetiVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 <= 28.0 * 28.0:
-            proj = _world_to_ui(Vec3(m.x, m.y + 2.55, m.z))
+            proj = _world_to_plate(Vec3(m.x, m.y + 2.55, m.z))
             if proj is not None:
                 ux, uy = proj
                 frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
@@ -2060,9 +2060,9 @@ class SnowWolfVisual:
             shader=unlit_shader,
             unlit=True,
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.013), color=color.rgba32(14, 16, 24, 210), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.120, 0.009), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.126, 0.013), color=color.rgba32(14, 16, 24, 210), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.120, 0.009), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.54, color=color.rgb32(236, 242, 250), use_tags=False, enabled=False),
             10,
         )
@@ -2114,7 +2114,7 @@ class SnowWolfVisual:
                 ent.color = color.rgb32(255, 255, 255) if flashing else color.rgb32(*rgb)
 
         if show_ui and dist2 <= 24.0 * 24.0:
-            proj = _world_to_ui(Vec3(m.x, m.y + 1.38, m.z))
+            proj = _world_to_plate(Vec3(m.x, m.y + 1.38, m.z))
             if proj is not None:
                 ux, uy = proj
                 frac = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))

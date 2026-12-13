@@ -6,6 +6,7 @@ from panda3d.core import Point2, Point3
 from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
+from ui.world_plate import anchor_active, plate_layer
 
 
 def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
@@ -25,6 +26,16 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     ent.setDepthTest(False)
     ent.setDepthWrite(False)
     return ent
+
+
+def _plate_layer(ent: Entity, order: int) -> Entity:
+    """Depth-tested world-space plate layer (see ui/world_plate.py)."""
+    return plate_layer(ent, order)
+
+
+def _world_to_plate(world_pos: Vec3) -> tuple[float, float] | None:
+    """Anchor the active monster plate at ``world_pos``; returns local (0, 0) or None if off-screen."""
+    return anchor_active(world_pos)
 
 
 def _set_enabled(ent: Entity, vis: bool) -> None:
@@ -62,9 +73,9 @@ class _CompactHumanoidVisual:
             unlit=True,
             position=(monster.x, monster.y + 0.03, monster.z),
         )
-        self.hp_bg = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
-        self.hp_fill = _ui_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
-        self.label_text = _ui_layer(
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.136, 0.015), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.13, 0.010), color=color.rgb32(236, 56, 48), enabled=False), 9)
+        self.label_text = _plate_layer(
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(*label_rgb), use_tags=False, enabled=False),
             10,
         )
@@ -148,7 +159,7 @@ class _CompactHumanoidVisual:
                     ent.color = color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_ui(Vec3(m.x, m.y + self._HP_Y, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + self._HP_Y, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)

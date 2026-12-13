@@ -1222,8 +1222,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             Text=_ShimEntity,
             color=_ShimColor,
             destroy=_shim_destroy,
-            _world_to_ui=lambda _v: (0.1, 0.2),
-        ):
+        ), patch("assets.monsters.visuals.mercenaries._world_to_plate", lambda _v: (0.1, 0.2)):
             w_root = _ShimEntity()
             u_root = _ShimEntity()
             b_vis = m_vis.BarbarianMercenaryVisual(torvald, w_root, u_root)
