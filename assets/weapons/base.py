@@ -756,6 +756,22 @@ _STAFF_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float]] = {
     "cantors_apprentice_stave": (2, 5, 2.70, 0.56, 3.0),
 }
 
+_FOCUS_COMBAT_BY_SUFFIX: tuple[tuple[str, tuple[int, int, float, float, float]], ...] = (
+    ("_wand", (1, 3, 2.10, 0.34, 2.0)),            # short, fast, light
+    ("_distaff", (2, 5, 2.70, 0.50, 3.0)),
+    ("_blasting_rod", (4, 8, 2.80, 0.66, 4.0)),    # heaviest hitter
+    ("_rod", (3, 6, 2.60, 0.58, 3.4)),             # divining rod
+)
+
+
+def _focus_combat_spec(item_id: str) -> tuple[int, int, float, float, float]:
+    """Melee fallback stats for wands / distaves / divining & blasting rods (default staff stats otherwise)."""
+    for suffix, spec in _FOCUS_COMBAT_BY_SUFFIX:
+        if item_id.endswith(suffix):
+            return spec
+    return (2, 5, 2.70, 0.50, 3.0)
+
+
 # (min_dmg, max_dmg, reach, cooldown, knockback, projectile_speed, two_handed, ammo_type)
 _RANGED_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, float, bool, str]] = {
     "crossbow": (4, 8, 13.5, 0.58, 2.4, 17.0, False, "bolts"),
@@ -948,7 +964,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             source_item=item,
         )
     if item_id in _STAFF_COMBAT_SPECS or sub == "staff":
-        mn, mx, rch, cd, kb = _STAFF_COMBAT_SPECS.get(item_id, (2, 5, 2.70, 0.50, 3.0))
+        mn, mx, rch, cd, kb = _STAFF_COMBAT_SPECS.get(item_id) or _focus_combat_spec(item_id)
         spell_id = str(getattr(item, "spell_id", "") or "") or None
         passive_spell_id = None
         max_charges = int(getattr(item, "max_charges", 0))

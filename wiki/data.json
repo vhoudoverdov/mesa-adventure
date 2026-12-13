@@ -1,12 +1,12 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-12T21:23:13Z",
+  "generated_at": "2026-12-13T00:24:38Z",
   "summary": {
     "total_monsters": 65,
     "total_biomes": 13,
     "total_professions": 74,
     "total_spells": 37,
-    "total_items": 182,
+    "total_items": 207,
     "families": {
       "undead": 10,
       "humanoid": 15,
@@ -203064,6 +203064,7 @@
       "description": "Rowan-wood warding staff bound in pale silver wire. Casts a rolled elemental Ward from its charges before swinging physically.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Apprentice's Ward: Fire / Apprentice's Ward: Water (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -203319,6 +203320,7 @@
       "description": "Pale ashwood sanctuary stave engraved with choir verses, imbued with restorative or blessing charges.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Apprentice's Heal / Apprentice's Bless (+Rare)",
         "Charges": "10-16",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -203574,6 +203576,7 @@
       "description": "Salt-bleached coastal driftwood staff cradling a sea-glass prism that hurls surging tidal or arcane bolts.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Apprentice's Tidal Bolt / Apprentice's Magic Bolt (+Rare)",
         "Charges": "12-20",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -203829,6 +203832,7 @@
       "description": "Gnarled dark yew stave scored with spiral hexes. Usually carries Adept offensive spells, with an exceedingly rare chance of Archmage's Nova.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Adept's Bolt / Adept's Magic Bolt (+Rare)",
         "Charges": "8-16",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -204084,6 +204088,7 @@
       "description": "Slender ebony stave tipped with a mirror-bright quicksilver sphere that bends pace and tempo in combat.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Apprentice's Haste / Adept's Slow (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -204339,6 +204344,7 @@
       "description": "Gilded storm-iron sceptre crowned with a crackling fulgurite prong. Favored by war-cantors; rare examples channel Archmage's Chain Lightning.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Adept's Magic Bolt / Adept's Bolt (+Rare)",
         "Charges": "8-14",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -204595,6 +204601,7 @@
       "description": "Pale bone-ivory stave inlaid with black obsidian rings and a captive comet ember. Exceedingly rare specimens unleash Archmage's Nova.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Adept's Void / Adept's Magic Bolt (+Rare)",
         "Charges": "6-12",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -204851,6 +204858,7 @@
       "description": "Bone-ferruled ashwood stave inscribed with binding sigils to call skeletal, shambling, or feral allies into the fray.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Apprentice's Summon Skeleton / Apprentice's Summon Zombie (+Rare)",
         "Charges": "6-12",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -205097,6 +205105,7 @@
       "description": "Obsidian-and-gold summoning sceptre sealed with high pacts. Calls forth mighty guardians \u2014 though summoned Fiends may turn on their master.",
       "stats": {
         "Hands": "One-Handed",
+        "Base Weapon": "Staff",
         "Spell Pool": "Adept's Summon Werebear / Adept's Summon Gargoyle (+Rare)",
         "Charges": "6-10",
         "Melee Fallback": "2-5 Bludgeoning",
@@ -205324,6 +205333,6369 @@
               0.9647,
               0.5255,
               0.2667,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "willow_spark_wand",
+      "name": "Willow Spark Wand",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 120,
+      "value_label": "1s 20c",
+      "icon_key": "willow_spark_wand_stave",
+      "description": "Slim peeled willow wand wound with copper thread that crackles with stray sparks.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Wand",
+        "Spell Pool": "Apprentice's Magic Bolt / Adept's Bolt (+Rare)",
+        "Charges": "10-18",
+        "Melee Fallback": "1-3 Bludgeoning",
+        "Quick-Cast": "+3% to +9%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Driftwood Tan",
+          "enum": "DRIFTWOOD_TAN",
+          "rgb": [
+            198,
+            176,
+            118
+          ]
+        },
+        {
+          "name": "Copper Ochre",
+          "enum": "COPPER_OCHRE",
+          "rgb": [
+            196,
+            120,
+            62
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            255,
+            214,
+            96
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.7765,
+              0.6902,
+              0.4627,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.4706,
+              0.2431,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.8392,
+              0.3765,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "hazel_dowsing_wand",
+      "name": "Hazel Flicker Wand",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 125,
+      "value_label": "1s 25c",
+      "icon_key": "hazel_dowsing_wand_stave",
+      "description": "Forked hazel wand tipped with a flickering amber bead, quick to bend the tempo of a fight.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Wand",
+        "Spell Pool": "Apprentice's Haste / Adept's Slow (+Rare)",
+        "Charges": "10-18",
+        "Melee Fallback": "1-3 Bludgeoning",
+        "Stride": "+3% to +8%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            148,
+            112,
+            64
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            255,
+            196,
+            84
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.5804,
+              0.4392,
+              0.251,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.6902,
+              0.2588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.7686,
+              0.3294,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "bone_whisper_wand",
+      "name": "Bone-Whisper Wand",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 150,
+      "value_label": "1s 50c",
+      "icon_key": "bone_whisper_wand_stave",
+      "description": "Knucklebone wand etched with hushed names, murmuring to the restless dead.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Wand",
+        "Spell Pool": "Apprentice's Summon Skeleton / Apprentice's Summon Zombie (+Rare)",
+        "Charges": "8-16",
+        "Melee Fallback": "1-3 Bludgeoning",
+        "Shadow Ward": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Bone Ivory",
+          "enum": "BONE_IVORY",
+          "rgb": [
+            228,
+            222,
+            204
+          ]
+        },
+        {
+          "name": "Bog Olive",
+          "enum": "BOG_OLIVE",
+          "rgb": [
+            92,
+            82,
+            70
+          ]
+        },
+        {
+          "name": "Lime Moss",
+          "enum": "LIME_MOSS",
+          "rgb": [
+            160,
+            236,
+            168
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.8941,
+              0.8706,
+              0.8,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.3608,
+              0.3216,
+              0.2745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.6275,
+              0.9255,
+              0.6588,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "glassblown_tidal_wand",
+      "name": "Glassblown Tidal Wand",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 140,
+      "value_label": "1s 40c",
+      "icon_key": "glassblown_tidal_wand_stave",
+      "description": "Spun-glass wand holding a captive swirl of seawater that sloshes with every flick.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Wand",
+        "Spell Pool": "Apprentice's Tidal Bolt / Apprentice's Ward: Water (+Rare)",
+        "Charges": "10-18",
+        "Melee Fallback": "1-3 Bludgeoning",
+        "Bolt Velocity": "+4% to +10%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            150,
+            214,
+            226
+          ]
+        },
+        {
+          "name": "Cadet Slate",
+          "enum": "CADET_SLATE",
+          "rgb": [
+            60,
+            120,
+            168
+          ]
+        },
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            92,
+            232,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.8392,
+              0.8863,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.2353,
+              0.4706,
+              0.6588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.3608,
+              0.9098,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "emberthorn_wand",
+      "name": "Emberthorn Wand",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 155,
+      "value_label": "1s 55c",
+      "icon_key": "emberthorn_wand_stave",
+      "description": "Blackthorn wand with a smouldering ember lodged in its barbed tip.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Wand",
+        "Spell Pool": "Apprentice's Ward: Fire / Adept's Ward: Fire (+Rare)",
+        "Charges": "8-16",
+        "Melee Fallback": "1-3 Bludgeoning",
+        "Fire Ward": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Raw Walnut",
+          "enum": "RAW_WALNUT",
+          "rgb": [
+            58,
+            40,
+            34
+          ]
+        },
+        {
+          "name": "Scarlet Vermilion",
+          "enum": "SCARLET_VERMILION",
+          "rgb": [
+            222,
+            92,
+            38
+          ]
+        },
+        {
+          "name": "Amber Flame",
+          "enum": "AMBER_FLAME",
+          "rgb": [
+            255,
+            126,
+            44
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.2275,
+              0.1569,
+              0.1333,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.8706,
+              0.3608,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.4941,
+              0.1725,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "starlit_ivory_wand",
+      "name": "Starlit Ivory Wand",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 380,
+      "value_label": "3s 80c",
+      "icon_key": "starlit_ivory_wand_stave",
+      "description": "Slender ivory wand speckled with inlaid starlight; rare specimens bend time itself.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Wand",
+        "Spell Pool": "Archmage's Haste / Wizard's Unwind (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "1-3 Bludgeoning",
+        "Spell Focus": "+10% to +20%",
+        "Quick-Cast": "+6% to +12%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Bone Ivory",
+          "enum": "BONE_IVORY",
+          "rgb": [
+            238,
+            234,
+            222
+          ]
+        },
+        {
+          "name": "Twilight Plum",
+          "enum": "TWILIGHT_PLUM",
+          "rgb": [
+            104,
+            92,
+            168
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            204,
+            184,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.9333,
+              0.9176,
+              0.8706,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.4078,
+              0.3608,
+              0.6588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.8,
+              0.7216,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sunwarden_gilded_wand",
+      "name": "Sunwarden's Gilded Wand",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 400,
+      "value_label": "4s 0c",
+      "icon_key": "sunwarden_gilded_wand_stave",
+      "description": "Gilded wand capped with a sunburst of citrine, kept by wardens of the dawn vigil.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Wand",
+        "Spell Pool": "Apprentice's Heal / Apprentice's Bless (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "1-3 Bludgeoning",
+        "Sanctuary Grace": "+8% to +16%",
+        "Max HP": "+3 to +6"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            246,
+            214,
+            96
+          ]
+        },
+        {
+          "name": "Pale Sulfur",
+          "enum": "PALE_SULFUR",
+          "rgb": [
+            255,
+            244,
+            188
+          ]
+        },
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            255,
+            226,
+            104
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.8392,
+              0.3765,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9569,
+              0.7373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.8863,
+              0.4078,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "spinners_flax_distaff",
+      "name": "Spinner's Flax Distaff",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 135,
+      "value_label": "1s 35c",
+      "icon_key": "spinners_flax_distaff_stave",
+      "description": "Cleft-topped distaff still wrapped in pale flax that unspools into mending light.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Distaff",
+        "Spell Pool": "Apprentice's Regen / Apprentice's Heal (+Rare)",
+        "Charges": "10-18",
+        "Melee Fallback": "2-5 Bludgeoning",
+        "Sanctuary Grace": "+4% to +10%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
+          "rgb": [
+            172,
+            134,
+            86
+          ]
+        },
+        {
+          "name": "Sandstone Buff",
+          "enum": "SANDSTONE_BUFF",
+          "rgb": [
+            238,
+            226,
+            176
+          ]
+        },
+        {
+          "name": "Lime Moss",
+          "enum": "LIME_MOSS",
+          "rgb": [
+            176,
+            244,
+            150
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.6745,
+              0.5255,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.9333,
+              0.8863,
+              0.6902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.6902,
+              0.9569,
+              0.5882,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "fate_thread_distaff",
+      "name": "Fate-Thread Distaff",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 175,
+      "value_label": "1s 75c",
+      "icon_key": "fate_thread_distaff_stave",
+      "description": "Dark distaff wound with silvery thread that tugs at the hours of the day.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Distaff",
+        "Spell Pool": "Wizard's Unwind / Apprentice's Haste (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "2-5 Bludgeoning",
+        "Quick-Cast": "+4% to +10%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            72,
+            60,
+            88
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            206,
+            208,
+            232
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            186,
+            164,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.2824,
+              0.2353,
+              0.3451,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.8078,
+              0.8157,
+              0.9098,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.7294,
+              0.6431,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "weavers_ward_distaff",
+      "name": "Weaver's Ward-Distaff",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 160,
+      "value_label": "1s 60c",
+      "icon_key": "weavers_ward_distaff_stave",
+      "description": "Triple-banded distaff woven with red, blue and violet cord to turn aside the elements.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Distaff",
+        "Spell Pool": "Apprentice's Ward: Fire / Apprentice's Ward: Water (+Rare)",
+        "Charges": "10-18",
+        "Melee Fallback": "2-5 Bludgeoning",
+        "All Wards": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            150,
+            108,
+            70
+          ]
+        },
+        {
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
+          "rgb": [
+            176,
+            84,
+            130
+          ]
+        },
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            122,
+            164,
+            238
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.4235,
+              0.2745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.3294,
+              0.5098,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.4784,
+              0.6431,
+              0.9333,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "wool_witch_distaff",
+      "name": "Wool-Witch's Distaff",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 170,
+      "value_label": "1s 70c",
+      "icon_key": "wool_witch_distaff_stave",
+      "description": "Rough-hewn distaff bundled in coarse grey fleece that bristles when beasts are near.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Distaff",
+        "Spell Pool": "Adept's Summon Werebear / Adept's Summon Gargoyle (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "2-5 Bludgeoning",
+        "Spell Focus": "+4% to +10%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            118,
+            100,
+            82
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            196,
+            190,
+            178
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.4627,
+              0.3922,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.7451,
+              0.698,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.902,
+              0.698,
+              0.3843,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "moonspun_silver_distaff",
+      "name": "Moonspun Silver Distaff",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 420,
+      "value_label": "4s 20c",
+      "icon_key": "moonspun_silver_distaff_stave",
+      "description": "Silver-limbed distaff wrapped in moonlit thread spun from nothing at all.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Distaff",
+        "Spell Pool": "Archmage's Ward: Water / Archmage's Ward: Shadow (+Rare)",
+        "Charges": "8-12",
+        "Melee Fallback": "2-5 Bludgeoning",
+        "All Wards": "+2 to +4",
+        "Spell Focus": "+8% to +16%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            214,
+            222,
+            238
+          ]
+        },
+        {
+          "name": "Cadet Slate",
+          "enum": "CADET_SLATE",
+          "rgb": [
+            118,
+            128,
+            196
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.8392,
+              0.8706,
+              0.9333,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.4627,
+              0.502,
+              0.7686,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.7686,
+              0.8471,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "norns_gilded_distaff",
+      "name": "Gilded Distaff of the Three Sisters",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 450,
+      "value_label": "4s 50c",
+      "icon_key": "norns_gilded_distaff_stave",
+      "description": "Gold-banded distaff said to measure, draw and sever every thread of fate.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Distaff",
+        "Spell Pool": "Wizard's Unwind / Wizard's Disengage (+Rare)",
+        "Charges": "6-10",
+        "Melee Fallback": "2-5 Bludgeoning",
+        "Spell Focus": "+12% to +24%",
+        "Shadow Ward": "+2 to +5"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            60,
+            44,
+            92
+          ]
+        },
+        {
+          "name": "Arcane Violet",
+          "enum": "ARCANE_VIOLET",
+          "rgb": [
+            222,
+            140,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.9255,
+              0.7686,
+              0.3059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.2353,
+              0.1725,
+              0.3608,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.8706,
+              0.549,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "alder_dowsing_rod",
+      "name": "Alder Dowsing Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 130,
+      "value_label": "1s 30c",
+      "icon_key": "alder_dowsing_rod_stave",
+      "description": "Forked alder rod that trembles toward water, and sometimes hurls it.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Divining Rod",
+        "Spell Pool": "Apprentice's Tidal Bolt / Apprentice's Ward: Water (+Rare)",
+        "Charges": "10-18",
+        "Melee Fallback": "3-6 Bludgeoning",
+        "Bolt Velocity": "+3% to +9%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            140,
+            120,
+            82
+          ]
+        },
+        {
+          "name": "Cadet Slate",
+          "enum": "CADET_SLATE",
+          "rgb": [
+            70,
+            150,
+            168
+          ]
+        },
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            96,
+            226,
+            244
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.549,
+              0.4706,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.2745,
+              0.5882,
+              0.6588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.3765,
+              0.8863,
+              0.9569,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "copper_lodestone_rod",
+      "name": "Copper Lodestone Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 165,
+      "value_label": "1s 65c",
+      "icon_key": "copper_lodestone_rod_stave",
+      "description": "Copper-shod divining rod topped with a humming lodestone that draws sparks from the air.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Divining Rod",
+        "Spell Pool": "Adept's Bolt / Adept's Magic Bolt (+Rare)",
+        "Charges": "10-16",
+        "Melee Fallback": "3-6 Bludgeoning",
+        "Spell Focus": "+4% to +10%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Copper Ochre",
+          "enum": "COPPER_OCHRE",
+          "rgb": [
+            196,
+            112,
+            66
+          ]
+        },
+        {
+          "name": "Granite Grey",
+          "enum": "GRANITE_GREY",
+          "rgb": [
+            96,
+            104,
+            124
+          ]
+        },
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            255,
+            226,
+            112
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.4392,
+              0.2588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.3765,
+              0.4078,
+              0.4863,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.8863,
+              0.4392,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "witch_hazel_seeker_rod",
+      "name": "Witch-Hazel Seeker Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 150,
+      "value_label": "1s 50c",
+      "icon_key": "witch_hazel_seeker_rod_stave",
+      "description": "Hazel seeker rod that bows toward wounds and mends them.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Divining Rod",
+        "Spell Pool": "Apprentice's Bless / Apprentice's Heal (+Rare)",
+        "Charges": "10-18",
+        "Melee Fallback": "3-6 Bludgeoning",
+        "Max HP": "+2 to +5"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
+          "rgb": [
+            176,
+            148,
+            92
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            240,
+            210,
+            96
+          ]
+        },
+        {
+          "name": "Lime Moss",
+          "enum": "LIME_MOSS",
+          "rgb": [
+            210,
+            255,
+            140
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.5804,
+              0.3608,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.9412,
+              0.8235,
+              0.3765,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.8235,
+              1.0,
+              0.549,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "gravesight_iron_rod",
+      "name": "Gravesight Iron Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 185,
+      "value_label": "1s 85c",
+      "icon_key": "gravesight_iron_rod_stave",
+      "description": "Cold iron rod that points unerringly toward barrows and the things sleeping in them.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Divining Rod",
+        "Spell Pool": "Adept's Void / Apprentice's Summon Skeleton (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "3-6 Bludgeoning",
+        "Shadow Ward": "+2 to +4"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            78,
+            82,
+            92
+          ]
+        },
+        {
+          "name": "Amethyst Dusk",
+          "enum": "AMETHYST_DUSK",
+          "rgb": [
+            150,
+            90,
+            196
+          ]
+        },
+        {
+          "name": "Arcane Violet",
+          "enum": "ARCANE_VIOLET",
+          "rgb": [
+            172,
+            96,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.3216,
+              0.3608,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.3529,
+              0.7686,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.6745,
+              0.3765,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "aurum_seeker_rod",
+      "name": "Aurum Seeker Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 390,
+      "value_label": "3s 90c",
+      "icon_key": "aurum_seeker_rod_stave",
+      "description": "Gold-chased divining rod, bowing hungrily toward riches, power and trouble alike.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Divining Rod",
+        "Spell Pool": "Adept's Magic Bolt / Archmage's Haste (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "3-6 Bludgeoning",
+        "Coin Find": "+8% to +18%",
+        "Spell Focus": "+8% to +16%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            244,
+            204,
+            82
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            150,
+            98,
+            40
+          ]
+        },
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            255,
+            238,
+            140
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.9569,
+              0.8,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.3843,
+              0.1569,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.9333,
+              0.549,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "leyline_oracle_rod",
+      "name": "Leyline Oracle Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 430,
+      "value_label": "4s 30c",
+      "icon_key": "leyline_oracle_rod_stave",
+      "description": "Crystal-veined rod that sings along the hidden leylines beneath the world.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Divining Rod",
+        "Spell Pool": "Archmage's Nova / Archmage's Chain Lightning (+Rare)",
+        "Charges": "6-12",
+        "Melee Fallback": "3-6 Bludgeoning",
+        "Spell Focus": "+12% to +22%",
+        "Charge Refresh": "+8% to +18%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            120,
+            200,
+            188
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            60,
+            88,
+            150
+          ]
+        },
+        {
+          "name": "Aether Cyan",
+          "enum": "AETHER_CYAN",
+          "rgb": [
+            126,
+            255,
+            230
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.4706,
+              0.7843,
+              0.7373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.2353,
+              0.3451,
+              0.5882,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.4941,
+              1.0,
+              0.902,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "powder_keg_blasting_rod",
+      "name": "Powder-Keg Blasting Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 170,
+      "value_label": "1s 70c",
+      "icon_key": "powder_keg_blasting_rod_stave",
+      "description": "Soot-black blasting rod packed with volatile salts; every swing smells of brimstone.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Blasting Rod",
+        "Spell Pool": "Adept's Bolt / Adept's Magic Bolt (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "4-8 Bludgeoning",
+        "Spell Focus": "+5% to +12%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
+          "rgb": [
+            52,
+            48,
+            46
+          ]
+        },
+        {
+          "name": "Scarlet Vermilion",
+          "enum": "SCARLET_VERMILION",
+          "rgb": [
+            210,
+            86,
+            40
+          ]
+        },
+        {
+          "name": "Magma Orange",
+          "enum": "MAGMA_ORANGE",
+          "rgb": [
+            255,
+            118,
+            40
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.2039,
+              0.1882,
+              0.1804,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.8235,
+              0.3373,
+              0.1569,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.4627,
+              0.1569,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "stormfork_blasting_rod",
+      "name": "Stormfork Blasting Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 180,
+      "value_label": "1s 80c",
+      "icon_key": "stormfork_blasting_rod_stave",
+      "description": "Twin-pronged iron rod that drinks static and discharges it in shrieking arcs.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Blasting Rod",
+        "Spell Pool": "Adept's Bolt / Archmage's Chain Lightning (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "4-8 Bludgeoning",
+        "Bolt Velocity": "+4% to +12%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Granite Grey",
+          "enum": "GRANITE_GREY",
+          "rgb": [
+            86,
+            94,
+            118
+          ]
+        },
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            230,
+            226,
+            120
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            206,
+            232,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.3373,
+              0.3686,
+              0.4627,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.902,
+              0.8863,
+              0.4706,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.8078,
+              0.9098,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "hollowed_void_blasting_rod",
+      "name": "Hollowed Void Blasting Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 190,
+      "value_label": "1s 90c",
+      "icon_key": "hollowed_void_blasting_rod_stave",
+      "description": "Hollow obsidian rod whose bore opens upon a patch of absolute darkness.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Blasting Rod",
+        "Spell Pool": "Adept's Void / Apprentice's Ward: Shadow (+Rare)",
+        "Charges": "8-14",
+        "Melee Fallback": "4-8 Bludgeoning",
+        "Spell Focus": "+5% to +12%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
+          "rgb": [
+            38,
+            34,
+            52
+          ]
+        },
+        {
+          "name": "Amethyst Dusk",
+          "enum": "AMETHYST_DUSK",
+          "rgb": [
+            122,
+            70,
+            176
+          ]
+        },
+        {
+          "name": "Arcane Violet",
+          "enum": "ARCANE_VIOLET",
+          "rgb": [
+            180,
+            90,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.149,
+              0.1333,
+              0.2039,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.2745,
+              0.6902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.7059,
+              0.3529,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "frostburst_blasting_rod",
+      "name": "Frostburst Blasting Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 165,
+      "value_label": "1s 65c",
+      "icon_key": "frostburst_blasting_rod_stave",
+      "description": "Rime-crusted rod that bursts into a spray of freezing shards.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Blasting Rod",
+        "Spell Pool": "Apprentice's Tidal Bolt / Adept's Ward: Water (+Rare)",
+        "Charges": "10-16",
+        "Melee Fallback": "4-8 Bludgeoning",
+        "Quick-Cast": "+3% to +9%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            176,
+            214,
+            232
+          ]
+        },
+        {
+          "name": "Frost White",
+          "enum": "FROST_WHITE",
+          "rgb": [
+            230,
+            244,
+            255
+          ]
+        },
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            150,
+            232,
+            255
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.8392,
+              0.9098,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.902,
+              0.9569,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              0.5882,
+              0.9098,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dragonbreath_blasting_rod",
+      "name": "Dragonbreath Blasting Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 440,
+      "value_label": "4s 40c",
+      "icon_key": "dragonbreath_blasting_rod_stave",
+      "description": "Scale-wrapped red-bronze rod that still holds the final breath of a drake.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Blasting Rod",
+        "Spell Pool": "Archmage's Nova / Archmage's Ward: Fire (+Rare)",
+        "Charges": "6-12",
+        "Melee Fallback": "4-8 Bludgeoning",
+        "Spell Focus": "+12% to +24%",
+        "Fire Ward": "+2 to +5"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Bloodstone Maroon",
+          "enum": "BLOODSTONE_MAROON",
+          "rgb": [
+            156,
+            52,
+            40
+          ]
+        },
+        {
+          "name": "Magma Orange",
+          "enum": "MAGMA_ORANGE",
+          "rgb": [
+            255,
+            100,
+            40
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.6118,
+              0.2039,
+              0.1569,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.9569,
+              0.6667,
+              0.2039,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.3922,
+              0.1569,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "worldsplitter_blasting_rod",
+      "name": "Worldsplitter Blasting Rod",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "staff",
+      "subtype_label": "Staff",
+      "taxonomy_path": "Item > Weapon > Staff",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 480,
+      "value_label": "4s 80c",
+      "icon_key": "worldsplitter_blasting_rod_stave",
+      "description": "Cracked meteor-iron rod bound in gold, whose every blast sounds like distant thunder.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Base Weapon": "Blasting Rod",
+        "Spell Pool": "Archmage's Nova / Archmage's Entropic Decay (+Rare)",
+        "Charges": "6-10",
+        "Melee Fallback": "4-8 Bludgeoning",
+        "Spell Focus": "+14% to +26%",
+        "Max HP": "+3 to +7"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            218,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            92,
+            84,
+            100
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            250,
+            214,
+            90
+          ]
+        },
+        {
+          "name": "Arcane Violet",
+          "enum": "ARCANE_VIOLET",
+          "rgb": [
+            255,
+            150,
+            232
+          ]
+        }
+      ],
+      "part_count": 7,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.14,
+              0.15
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.26,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.125,
+              2.3,
+              0.125
+            ],
+            "m": "cube",
+            "c": [
+              0.3608,
+              0.3294,
+              0.3922,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.148,
+              0.5,
+              0.148
+            ],
+            "m": "cube",
+            "c": [
+              0.9804,
+              0.8392,
+              0.3529,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.42,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.16,
+              0.24
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.11,
+              2.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.065,
+              0.3,
+              0.065
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.7529,
+              0.3216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.68,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.28,
+              0.3,
+              0.28
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.5882,
+              0.9098,
               1.0
             ],
             "u": true

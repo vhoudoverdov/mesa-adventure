@@ -432,7 +432,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         stock_ids = {it.item_id for it in get_merchant_stock("faire_magic_weapons")}
         self.assertIn("simple_wooden_staff", stock_ids)
         self.assertIn("cantors_apprentice_stave", stock_ids)
-        self.assertEqual(len(stock_ids), 11)
+        self.assertEqual(len(stock_ids), 36)
 
         cur = Currency(total_copper=200)
         orin_purse = Currency(total_copper=orin.purse.total_copper)
