@@ -370,7 +370,7 @@ class BarbarianMercenaryVisual:
                 _set_enabled(e, False)
 
         speech_txt = str(getattr(m, "speech_text", "") or "")
-        if self._allow_speech_ui and p2d is not None and speech_txt and time_s < float(getattr(m, "speech_until", 0.0)):
+        if False and self._allow_speech_ui and p2d is not None and speech_txt and time_s < float(getattr(m, "speech_until", 0.0)):
             ux, uy = p2d
             if self._last_bubble != speech_txt:
                 self._last_bubble = speech_txt
@@ -737,7 +737,7 @@ class RogueMercenaryVisual:
                 _set_enabled(e, False)
 
         speech_txt = str(getattr(m, "speech_text", "") or "")
-        if self._allow_speech_ui and p2d is not None and speech_txt and time_s < float(getattr(m, "speech_until", 0.0)):
+        if False and self._allow_speech_ui and p2d is not None and speech_txt and time_s < float(getattr(m, "speech_until", 0.0)):
             ux, uy = p2d
             if self._last_bubble != speech_txt:
                 self._last_bubble = speech_txt

@@ -539,7 +539,7 @@ class WandererVisual:
         self.name_bg.scale_x = max(0.10, float(getattr(self.name_text, "width", 0.0)) * float(self.name_text.scale_x) + 0.024)
 
         # Speech bubble floating cleanly right above nameplate (snug word-wrapped RPG bubble!)
-        has_speech = bool(sp.speech_text) and sim_elapsed < sp.speech_until
+        has_speech = False  # spoken dialog now lives in the chat window only
         self.bubble_bg.enabled = has_speech
         self.bubble_text.enabled = has_speech
         if has_speech:

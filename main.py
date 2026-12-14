@@ -1818,7 +1818,7 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.inventory_ui.refresh_currency()
         self.persist()
-        self.set_toast(msg, 3.2)
+        self.mmo.push_system(msg)
         if self._active_merchant is not None:
             thanks = f"A fine choice! May that {item.name} serve you well on the road."
             self._active_merchant.chat_text = thanks
@@ -1833,7 +1833,7 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.inventory_ui.refresh_currency()
         self.persist()
-        self.set_toast(msg, 3.2)
+        self.mmo.push_system(msg)
         if self._active_merchant is not None:
             thanks = f"Pleasure doing business! I'll take that {item.name} off your hands."
             self._active_merchant.chat_text = thanks

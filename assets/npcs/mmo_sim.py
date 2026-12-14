@@ -1045,6 +1045,10 @@ class MMOSimulator:
             )
         )
 
+    def push_system(self, text: str, rgb: tuple[int, int, int] = (255, 224, 118)) -> None:
+        """Append a system notice (trade, etc.) visible only in the 'All' chat tab."""
+        self.push_chat(ChatMessage(sender="System", biome="", text=text, rgb=rgb, is_system=True, channel="general"))
+
     def push_combat(self, text: str, rgb: tuple[int, int, int] = (255, 198, 126)) -> None:
         """Append a combat log entry (visible in both 'All' and 'Combat' chat tabs)."""
         self.push_chat(
