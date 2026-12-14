@@ -1631,3 +1631,17 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestIconVariants(unittest.TestCase):
+    def test_shared_families_get_stable_variant_and_unique_icons_do_not(self) -> None:
+        from core.icon_variants import ICON_VARIANT_COUNT, split_icon_variant, with_icon_variant
+
+        k = with_icon_variant("armor_caster_head", "some_helm")
+        self.assertEqual(k, with_icon_variant("armor_caster_head", "some_helm"))
+        base, v = split_icon_variant(k)
+        self.assertEqual(base, "armor_caster_head")
+        self.assertTrue(0 <= v < ICON_VARIANT_COUNT)
+        for unique in ("healing_potion", "bolts", "short_sword", "simple_wooden_staff", "shield_kite"):
+            self.assertEqual(with_icon_variant(unique, "x"), unique)
+        self.assertEqual(len({split_icon_variant(with_icon_variant("trinket_charm", f"c{i}"))[1] for i in range(200)}), ICON_VARIANT_COUNT)

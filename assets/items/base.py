@@ -16,6 +16,8 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from core.icon_variants import with_icon_variant
+
 if TYPE_CHECKING:
     from core.inventory import InventoryItem
 
@@ -154,7 +156,7 @@ class Item(ABC):
             subtype=self.subtype,
             rarity=self.rarity.id,
             value_copper=int(self.value_copper),
-            icon_key=self.icon_key,
+            icon_key=with_icon_variant(self.icon_key, self.id),
             description=self.description,
             quantity=max(1, int(quantity)) if self.stackable else 1,
             stackable=self.stackable,
