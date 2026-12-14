@@ -90,6 +90,23 @@ class ActiveBuffBarUI:
                 Entity(parent=clock_root, model="quad", position=(0.0, 0.0, -0.048), scale=(0.0045, 0.0045), color=clk_blk),
                 47,
             )
+            # Thief/bandit mask icon: black hat, skin face, purple eye-mask with eye holes
+            mask_root = Entity(parent=slot_root, enabled=False)
+            hat_blk = color.rgb32(14, 14, 20)
+            for mx_, my_, mz_, msx, msy, mcol, mlay in (
+                (0.0, 0.0, -0.040, 0.048, 0.048, color.rgb32(52, 44, 78), 46),  # dusky backdrop
+                (0.0, 0.0150, -0.044, 0.020, 0.014, hat_blk, 46),  # hat crown
+                (0.0, 0.0078, -0.046, 0.040, 0.006, hat_blk, 47),  # hat brim
+                (0.0, 0.0010, -0.044, 0.026, 0.015, color.rgb32(236, 200, 160), 46),  # face
+                (0.0, 0.0010, -0.046, 0.030, 0.008, color.rgb32(132, 58, 206), 47),  # purple eye-mask
+                (-0.0070, 0.0010, -0.048, 0.0065, 0.0035, color.rgb32(250, 246, 255), 48),  # left eye hole
+                (0.0070, 0.0010, -0.048, 0.0065, 0.0035, color.rgb32(250, 246, 255), 48),  # right eye hole
+                (0.0, -0.0090, -0.046, 0.010, 0.0025, color.rgb32(120, 50, 50), 47),  # smirk
+            ):
+                _ui_layer(
+                    Entity(parent=mask_root, model="quad", position=(mx_, my_, mz_), scale=(msx, msy), color=mcol),
+                    mlay,
+                )
             timer_bg = _ui_layer(
                 Entity(parent=slot_root, model="quad", position=(0.0, -0.040, -0.03), scale=(0.058, 0.020), color=color.rgba32(14, 18, 30, 210)),
                 45,
@@ -113,6 +130,7 @@ class ActiveBuffBarUI:
                 "cross_v": cross_v,
                 "cross_h": cross_h,
                 "clock_root": clock_root,
+                "mask_root": mask_root,
                 "timer_bg": timer_bg,
                 "timer_txt": timer_txt,
             })
@@ -212,10 +230,15 @@ class ActiveBuffBarUI:
                 if is_hov:
                     hovered_idx = i
                 is_clock = eff.icon_style == "analog_clock"
+                is_mask = eff.icon_style == "bandit_mask"
                 slot["clock_root"].enabled = is_clock
-                slot["cross_v"].enabled = not is_clock
-                slot["cross_h"].enabled = not is_clock
-                if is_clock:
+                slot["mask_root"].enabled = is_mask
+                slot["cross_v"].enabled = not (is_clock or is_mask)
+                slot["cross_h"].enabled = not (is_clock or is_mask)
+                if is_mask:
+                    slot["bg"].color = color.rgb32(52, 44, 78)
+                    slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(112, 56, 176)
+                elif is_clock:
                     slot["bg"].color = color.rgb32(250, 252, 255)
                     slot["border"].color = color.rgb32(246, 206, 92) if is_hov else color.rgb32(18, 20, 26)
                 elif eff.is_debuff:
@@ -488,7 +511,7 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             is_debuff=False,
             color_rgb=(132, 168, 246),
             core_rgb=(214, 232, 255),
-            icon_style="blue_cross",
+            icon_style="bandit_mask",
         )
     if float(getattr(merc, "stop_timer", 0.0)) > 0.0:
         t = float(merc.stop_timer)
