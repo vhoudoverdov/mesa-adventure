@@ -5,6 +5,7 @@ from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.castle_data import CASTLE_CEIL_Y, CASTLE_HALF_X, CASTLE_HALF_Z, CastleWorldData
+from world.door_props import emit_planked_door
 
 
 class CastleScene:
@@ -66,11 +67,12 @@ class CastleScene:
 
         # Framed South exit double-doors (stepped cleanly proud of the South wall at z = -hz)
         self._box((0.0, 1.80, -hz + 0.10), (2.90, 3.60, 0.20), trim_stone)
-        self._box((0.0, 1.66, -hz + 0.25), (2.20, 3.20, 0.10), oak_door)
-        for hy in (0.96, 2.32):
-            self._box((0.0, hy, -hz + 0.33), (2.06, 0.10, 0.05), iron)
-        for hx_r in (-0.22, 0.22):
-            self._box((hx_r, 1.54, -hz + 0.34), (0.12, 0.12, 0.06), gold)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb),
+            axis="z", u_c=0.0, y_c=1.62, n_ref=-hz + 0.20, out_s=1.0,
+            door_w=2.20, door_h=3.18, wood_rgb=oak_door, batten_rgb=(58, 36, 20),
+            iron_rgb=iron, hardware_rgb=gold, double_door=True, seed_tag=71,
+        )
         for lx in (-1.92, 1.92):
             self._box((lx, 2.36, -hz + 0.14), (0.10, 0.10, 0.28), iron)
             self._box((lx, 2.54, -hz + 0.26), (0.24, 0.30, 0.24), torch_glow, emissive=True)

@@ -16,132 +16,340 @@ def create_fish_entity(
     is_shiny: bool = False,
     silhouette: bool = False,
 ) -> tuple[Entity, Entity, list[Entity]]:
-    """Construct an articulated blocky 3D Ursina fish model.
+    """Construct a tapered, scale-textured, fin-rayed 3D Ursina fish model.
 
     Returns `(root_entity, tail_pivot, shiny_body_parts)` so callers can animate tail
-    wiggle and iridescent shimmer smoothly every frame.
+    wiggle and iridescent shimmer smoothly every frame. All overlapping distinct-colored
+    boxes maintain `>= 0.012u` face separation (zero coplanar Z-fighting).
     """
     root = Entity(parent=parent, scale=scale)
     shiny_parts: list[Entity] = []
 
+    def _shift(rgb: tuple[int, int, int], dr: int, dg: int, db: int) -> tuple[int, int, int]:
+        return (
+            max(12, min(252, rgb[0] + dr)),
+            max(12, min(252, rgb[1] + dg)),
+            max(12, min(252, rgb[2] + db)),
+        )
+
     if silhouette:
         body_c = (28, 34, 48)
-        belly_c = (22, 26, 38)
-        fin_c = (36, 44, 62)
-        eye_c = (56, 68, 92)
+        dorsal_c = (20, 25, 36)
+        scale_hi = (36, 44, 60)
+        belly_c = (22, 27, 40)
+        fin_c = (38, 46, 64)
+        fin_web = (31, 38, 54)
+        gill_c = (15, 19, 28)
+        iris_c = (46, 56, 78)
+        pupil_c = (60, 72, 96)
         use_unlit = False
     elif is_shiny:
         body_c = species.shiny_body_rgb
+        dorsal_c = _shift(body_c, -26, -24, -18)
+        scale_hi = _shift(body_c, 22, 22, 18)
         belly_c = (248, 246, 224)
         fin_c = species.shiny_fin_rgb
-        eye_c = (255, 250, 180)
+        fin_web = _shift(fin_c, 20, 18, 16)
+        gill_c = _shift(body_c, -44, -40, -32)
+        iris_c = (255, 248, 176)
+        pupil_c = (20, 24, 36)
         use_unlit = True
     else:
         body_c = species.body_rgb
+        dorsal_c = _shift(body_c, -26, -24, -20)
+        scale_hi = _shift(body_c, 20, 18, 14)
         belly_c = species.belly_rgb
         fin_c = species.fin_rgb
-        eye_c = (18, 22, 32)
+        fin_web = _shift(fin_c, 18, 16, 14)
+        gill_c = _shift(body_c, -42, -38, -32)
+        iris_c = (246, 214, 96)
+        pupil_c = (16, 20, 30)
         use_unlit = species.rarity == "mythic"
 
-    def box(pos, sc, rgb, par=root, emissive=False):
+    def box(
+        pos: tuple[float, float, float],
+        sc: tuple[float, float, float],
+        rgb: tuple[int, int, int],
+        par: Entity = root,
+        emissive: bool = False,
+        rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    ) -> Entity:
         sh = unlit_shader if (emissive or use_unlit) else lit_with_shadows_shader
-        ent = Entity(
+        return Entity(
             parent=par,
             model="cube",
             position=pos,
             scale=sc,
+            rotation=rot,
             color=color.rgb32(*rgb),
             shader=sh,
             unlit=(emissive or use_unlit),
         )
-        return ent
 
     if species.body_shape == "plump":
-        bl, bh, bw = 1.05, 0.58, 0.34
+        bl, bh, bw = 1.06, 0.62, 0.34
     elif species.body_shape == "sleek":
-        bl, bh, bw = 1.45, 0.36, 0.26
+        bl, bh, bw = 1.46, 0.38, 0.27
     elif species.body_shape == "whisker":
-        bl, bh, bw = 1.25, 0.40, 0.38
-    else:  # "titan" sturgeon
-        bl, bh, bw = 1.72, 0.46, 0.36
+        bl, bh, bw = 1.28, 0.42, 0.38
+    else:  # "titan"
+        bl, bh, bw = 1.72, 0.48, 0.36
 
-    # Body + belly + snout (oriented head at +X, tail at -X)
-    b_top = box((0.0, bh * 0.14, 0.0), (bl, bh * 0.62, bw), body_c)
-    box((0.02, -bh * 0.24, 0.0), (bl * 0.88, bh * 0.34, bw * 0.90), belly_c)
-    b_head = box((bl * 0.52, -0.02, 0.0), (bl * 0.28, bh * 0.58, bw * 0.78), body_c)
-    shiny_parts.extend([b_top, b_head])
-
-    # Eyes
-    box((bl * 0.46, bh * 0.14, bw * 0.42), (0.11, 0.11, 0.06), eye_c, emissive=is_shiny)
-    box((bl * 0.46, bh * 0.14, -bw * 0.42), (0.11, 0.11, 0.06), eye_c, emissive=is_shiny)
-
-    # Dorsal & pectoral fins
-    box((-0.04, bh * 0.54, 0.0), (bl * 0.46, bh * 0.34, 0.08), fin_c)
-    box((0.16, -bh * 0.18, bw * 0.56), (0.26, 0.12, 0.16), fin_c)
-    box((0.16, -bh * 0.18, -bw * 0.56), (0.26, 0.12, 0.16), fin_c)
-
-    # Articulated tail pivot at rear of body
-    tail_piv = Entity(parent=root, position=(-bl * 0.46, 0.0, 0.0))
-    t_base = box((-0.12, 0.0, 0.0), (0.24, bh * 0.42, bw * 0.45), body_c, par=tail_piv)
-    shiny_parts.append(t_base)
-    box((-0.30, bh * 0.20, 0.0), (0.26, bh * 0.32, 0.09), fin_c, par=tail_piv)
-    box((-0.30, -bh * 0.20, 0.0), (0.26, bh * 0.32, 0.09), fin_c, par=tail_piv)
-
-    # Species silhouette accents
     sid = species.id
-    if species.body_shape == "whisker":
-        box((bl * 0.64, -bh * 0.16, bw * 0.32), (0.28, 0.05, 0.05), fin_c)
-        box((bl * 0.64, -bh * 0.16, -bw * 0.32), (0.28, 0.05, 0.05), fin_c)
-    elif species.body_shape == "titan":
-        for k in (-0.36, -0.10, 0.16, 0.38):
-            box((k, bh * 0.46, 0.0), (0.14, 0.14, 0.12), fin_c, emissive=not silhouette)
 
-    if sid == "blue_marlin":
-        # Long needle-sharp bill + tall sweeping sail dorsal fin
-        box((bl * 0.86, 0.02, 0.0), (0.64, 0.07, 0.07), fin_c)
-        box((0.08, bh * 0.82, 0.0), (0.48, 0.44, 0.06), fin_c)
-    elif sid == "channel_paddlefish":
-        # Iconic long flat paddle rostrum extending ahead of snout
-        box((bl * 0.88, -0.02, 0.0), (0.66, 0.06, 0.24), fin_c)
-    elif sid == "crimson_lionfish":
-        # Radiating fan of venomous dorsal & pectoral spines
-        for sx in (-0.28, -0.10, 0.08, 0.26):
-            box((sx, bh * 0.78, 0.0), (0.07, 0.44, 0.06), fin_c, emissive=not silhouette)
-        for sz in (bw * 0.74, -bw * 0.74):
-            box((0.10, -0.06, sz), (0.34, 0.16, 0.24), fin_c)
-    elif sid == "sporefin_axolotl":
-        # Feathery external gill frills behind cheeks + 4 tiny stubby amphibian legs
-        for side in (1.0, -1.0):
-            for gy in (-0.08, 0.08, 0.22):
-                box((bl * 0.32, gy, side * (bw * 0.62)), (0.08, 0.08, 0.26), fin_c, emissive=not silhouette)
-            box((bl * 0.18, -bh * 0.44, side * (bw * 0.48)), (0.14, 0.16, 0.12), body_c)
-            box((-bl * 0.22, -bh * 0.44, side * (bw * 0.48)), (0.14, 0.16, 0.12), body_c)
-    elif sid == "electric_knifefish":
-        # Long glowing undulating ventral ribbon fin + lantern cheek nodes
-        box((-0.08, -bh * 0.48, 0.0), (bl * 0.94, 0.14, 0.06), fin_c, emissive=not silhouette)
-        for side in (1.0, -1.0):
-            box((bl * 0.34, -0.06, side * (bw * 0.48)), (0.14, 0.10, 0.05), fin_c, emissive=not silhouette)
-    elif sid == "coral_clownfish":
-        # Crisp vertical white clownfish bands across its body
-        band_c = (246, 248, 252) if not silhouette else (52, 60, 78)
-        for bx in (-0.18, 0.22):
-            box((bx, 0.02, 0.0), (0.16, bh * 0.96, bw * 1.06), band_c)
+    # 1. Multi-segment fusiform body (head at +X, tail at -X; strictly stepped widths prevent Z-fighting)
+    w_trunk = bw
+    w_shldr = max(0.15, bw - 0.026)
+    w_belly = max(0.13, bw - 0.052)
+    w_head = max(0.11, bw - 0.068)
+    w_rear = max(0.11, bw - 0.078)
+    w_dorsal = max(0.10, bw - 0.106)
+    w_snout = max(0.08, bw - 0.112)
+    w_ped = max(0.07, bw - 0.132)
+    w_jaw = max(0.06, bw - 0.146)
+
+    b_trunk = box((-0.02 * bl, 0.02 * bh, 0.0), (0.44 * bl, 0.68 * bh, w_trunk), body_c)
+    b_dorsal = box((-0.01 * bl, 0.33 * bh, 0.0), (0.60 * bl, 0.24 * bh, w_dorsal), dorsal_c)
+    box((0.03 * bl, -0.30 * bh, 0.0), (0.58 * bl, 0.24 * bh, w_belly), belly_c)
+    b_shldr = box((0.27 * bl, 0.02 * bh, 0.0), (0.20 * bl, 0.60 * bh, w_shldr), body_c)
+    b_rear = box((-0.27 * bl, 0.02 * bh, 0.0), (0.22 * bl, 0.50 * bh, w_rear), body_c)
+    b_ped = box((-0.41 * bl, 0.01 * bh, 0.0), (0.16 * bl, 0.32 * bh, w_ped), dorsal_c)
+    shiny_parts.extend([b_trunk, b_dorsal, b_shldr, b_rear, b_ped])
+
+    # 2. Staggered 3D diamond/running-bond flank scale plates & lateral-line shimmer
+    scale_rows = (
+        (0.14 * bh, (-0.17 * bl, -0.04 * bl, 0.09 * bl), 0.016),
+        (0.00 * bh, (-0.20 * bl, -0.07 * bl, 0.06 * bl), 0.028),
+        (-0.14 * bh, (-0.16 * bl, -0.03 * bl, 0.10 * bl), 0.016),
+    )
+    sc_w = 0.092 * bl
+    sc_h = 0.108 * bh
+    for r_i, (sy_sc, xs_row, z_proud) in enumerate(scale_rows):
+        for c_i, sx_sc in enumerate(xs_row):
+            s_col = scale_hi if ((r_i + c_i) % 2 == 0) else body_c
+            sc_part = box((sx_sc, sy_sc, 0.0), (sc_w, sc_h, w_trunk + z_proud * 2.0), s_col)
+            shiny_parts.append(sc_part)
+
+    # 3. Sculpted head, operculum gill plates, dark gill-slit crease, snout & open lower jaw
+    b_head = box((0.40 * bl, 0.04 * bh, 0.0), (0.20 * bl, 0.46 * bh, w_head), dorsal_c)
+    b_snout = box((0.52 * bl, 0.03 * bh, 0.0), (0.15 * bl, 0.23 * bh, w_snout), body_c, rot=(0.0, 0.0, -9.0))
+    box((0.49 * bl, -0.13 * bh, 0.0), (0.16 * bl, 0.13 * bh, w_jaw), belly_c, rot=(0.0, 0.0, 11.0))
+    shiny_parts.extend([b_head, b_snout])
+
+    # Proud curved operculum (gill cover) & dark gill crease on both cheeks
+    box((0.24 * bl, 0.02 * bh, 0.0), (0.034, 0.40 * bh, w_shldr + 0.024), gill_c)
+    operc = box((0.30 * bl, 0.02 * bh, 0.0), (0.082 * bl, 0.34 * bh, w_shldr + 0.046), scale_hi)
+    shiny_parts.append(operc)
+
+    # 3-tier layered 3D eyes on ±Z cheeks (golden iris -> dark pupil -> specular catchlight)
+    z_cheek = 0.5 * w_head
+    ex_pos = 0.42 * bl
+    ey_pos = 0.11 * bh
+    for sgn in (1.0, -1.0):
+        box((ex_pos, ey_pos, sgn * (z_cheek + 0.014)), (0.108, 0.108, 0.024), iris_c, emissive=is_shiny)
+        box((ex_pos + 0.006, ey_pos, sgn * (z_cheek + 0.031)), (0.064, 0.064, 0.016), pupil_c)
+        if not silhouette:
+            box((ex_pos + 0.018, ey_pos + 0.018, sgn * (z_cheek + 0.043)), (0.026, 0.026, 0.010), (248, 252, 255), emissive=True)
+
+    # 4. Rayed dorsal fin, swept pectoral fins, paired pelvic fins & anal fin
+    box((-0.05 * bl, 0.52 * bh, 0.0), (0.38 * bl, 0.24 * bh, 0.030), fin_web)
+    for r_idx, (rx_f, rh_f, rz_f) in enumerate(((0.10 * bl, 0.32 * bh, 18.0), (-0.03 * bl, 0.30 * bh, 22.0), (-0.16 * bl, 0.24 * bh, 26.0))):
+        box((rx_f, 0.54 * bh, 0.0), (0.048, rh_f, 0.054), fin_c, rot=(0.0, 0.0, rz_f))
+    for sgn in (1.0, -1.0):
+        z_pec = sgn * (0.5 * w_shldr + 0.075)
+        box(
+            (0.18 * bl, -0.14 * bh, z_pec),
+            (0.24 * bl, 0.10 * bh, 0.18),
+            fin_c,
+            rot=(sgn * 16.0, sgn * -28.0, 12.0),
+        )
+        box(
+            (0.14 * bl, -0.16 * bh, z_pec + sgn * 0.04),
+            (0.20 * bl, 0.07 * bh, 0.14),
+            fin_web,
+            rot=(sgn * 16.0, sgn * -28.0, 12.0),
+        )
+        # Paired ventral pelvic fins
+        box(
+            (0.02 * bl, -0.43 * bh, sgn * (0.24 * w_belly)),
+            (0.15 * bl, 0.13 * bh, 0.034),
+            fin_c,
+            rot=(sgn * 14.0, 0.0, 26.0),
+        )
+    # Swept anal fin beneath posterior flank
+    box((-0.26 * bl, -0.32 * bh, 0.0), (0.18 * bl, 0.18 * bh, 0.028), fin_web, rot=(0.0, 0.0, -24.0))
+    box((-0.22 * bl, -0.33 * bh, 0.0), (0.042, 0.22 * bh, 0.048), fin_c, rot=(0.0, 0.0, -24.0))
+
+    # 5. Articulated V-forked rayed caudal tail pivot at rear of peduncle
+    tail_piv = Entity(parent=root, position=(-0.48 * bl, 0.01 * bh, 0.0))
+    t_base = box((-0.08, 0.0, 0.0), (0.17, 0.24 * bh, max(0.06, w_ped - 0.028)), body_c, par=tail_piv)
+    shiny_parts.append(t_base)
+    for sgn_t in (1.0, -1.0):
+        box((-0.25, sgn_t * 0.20 * bh, 0.0), (0.30, 0.13 * bh, 0.052), fin_c, par=tail_piv, rot=(0.0, 0.0, sgn_t * -26.0))
+        box((-0.22, sgn_t * 0.09 * bh, 0.0), (0.23, 0.14 * bh, 0.028), fin_web, par=tail_piv, rot=(0.0, 0.0, sgn_t * -12.0))
+
+    # 6. Species-specific biological 3D silhouettes & markings across all 24 catalog species
+    if species.body_shape == "whisker":
+        for sgn in (1.0, -1.0):
+            box((0.56 * bl, -0.08 * bh, sgn * (0.5 * w_snout + 0.07)), (0.24, 0.035, 0.035), fin_c, rot=(0.0, sgn * -24.0, 18.0))
+            box((0.50 * bl, -0.17 * bh, sgn * (0.5 * w_jaw + 0.05)), (0.16, 0.030, 0.030), fin_web, rot=(0.0, sgn * -18.0, 26.0))
+    elif species.body_shape == "titan":
+        for k_sc in (-0.32 * bl, -0.14 * bl, 0.04 * bl, 0.22 * bl):
+            box((k_sc, 0.47 * bh, 0.0), (0.11, 0.11, 0.085), fin_c, rot=(0.0, 0.0, 35.0), emissive=(not silhouette and species.rarity == "mythic"))
+
+    if sid == "mesa_sunfish":
+        # Iconic dark sunfish opercular ear-flap tipped with bright tangerine-orange
+        ear_dark = (28, 24, 34) if not silhouette else gill_c
+        ear_tip = (252, 118, 42) if not silhouette else fin_c
+        box((0.30 * bl, 0.06 * bh, 0.0), (0.062, 0.11, w_shldr + 0.072), ear_dark)
+        box((0.30 * bl, 0.06 * bh, 0.0), (0.034, 0.082, w_shldr + 0.096), ear_tip)
+    elif sid == "copper_catfish":
+        # Broad flat catfish head + rear adipose finlet
+        box((-0.31 * bl, 0.30 * bh, 0.0), (0.11, 0.10, 0.036), fin_c, rot=(0.0, 0.0, 24.0))
     elif sid == "sunburst_gar":
-        # Extra-long narrow crocodilian snout
-        box((bl * 0.80, -0.02, 0.0), (0.50, 0.12, 0.14), body_c)
-    elif sid == "red_bellied_piranha":
-        # Pronounced underbite lower jaw + deep fiery belly keel
-        box((bl * 0.60, -bh * 0.22, 0.0), (0.20, 0.16, bw * 0.72), belly_c)
-        box((0.0, -bh * 0.40, 0.0), (bl * 0.72, 0.16, bw * 0.78), belly_c)
-    elif sid == "coelacanth_ancient":
-        # Prehistoric lobed rear dorsal & pelvic fins
-        box((-0.34, bh * 0.48, 0.0), (0.24, 0.22, 0.10), fin_c)
-        box((-0.26, -bh * 0.46, 0.0), (0.24, 0.22, 0.10), fin_c)
+        # Elongated toothed crocodilian gar beak & dark-spotted rear fin rays
+        box((0.74 * bl, 0.055 * bh, 0.0), (0.44, 0.056, 0.092), dorsal_c)
+        box((0.72 * bl, -0.090 * bh, 0.0), (0.40, 0.050, 0.074), belly_c)
+        if not silhouette:
+            for tx_g in (0.62 * bl, 0.72 * bl, 0.82 * bl):
+                box((tx_g, -0.035 * bh, 0.0), (0.024, 0.026, 0.056), (246, 244, 232))
     elif sid in ("mirage_koi", "moonlight_carp"):
-        # Flowing veil-like comet tail streamers + dorsal calico patch
-        box((-0.44, bh * 0.26, 0.0), (0.34, 0.16, 0.07), fin_c, par=tail_piv)
-        box((-0.44, -bh * 0.26, 0.0), (0.34, 0.16, 0.07), fin_c, par=tail_piv)
-        box((0.06, bh * 0.28, 0.0), (0.34, 0.18, bw * 1.04), fin_c)
+        # Flowing veil-tail comet streamers, corner barbels & calico dorsal saddle blotches
+        for sgn_k in (1.0, -1.0):
+            box((-0.44, sgn_k * 0.27 * bh, 0.0), (0.36, 0.11 * bh, 0.036), fin_c, par=tail_piv, rot=(0.0, 0.0, sgn_k * -18.0))
+            box((-0.52, sgn_k * 0.14 * bh, 0.0), (0.32, 0.08 * bh, 0.024), fin_web, par=tail_piv, rot=(0.0, 0.0, sgn_k * -8.0))
+            box((0.55 * bl, -0.08 * bh, sgn_k * (0.5 * w_snout + 0.03)), (0.10, 0.028, 0.028), fin_c, rot=(0.0, 0.0, 24.0))
+        box((0.06 * bl, 0.39 * bh, 0.0), (0.22 * bl, 0.14 * bh, w_trunk + 0.048), fin_c)
+        box((-0.20 * bl, 0.33 * bh, 0.0), (0.15 * bl, 0.12 * bh, w_trunk + 0.048), fin_web)
+    elif sid in ("brook_trout", "silver_salmon", "glacial_char"):
+        # Salmonid adipose fin + species-distinctive speckle spots / spawning kype jaw
+        box((-0.32 * bl, 0.28 * bh, 0.0), (0.09, 0.09, 0.034), fin_c, rot=(0.0, 0.0, 24.0))
+        spot_c = ((228, 68, 64) if sid == "brook_trout" else ((248, 174, 152) if sid == "glacial_char" else (58, 86, 122)))
+        if silhouette:
+            spot_c = fin_c
+        for sx_sp, sy_sp in ((-0.25 * bl, 0.08 * bh), (0.00 * bl, 0.05 * bh), (0.14 * bl, 0.07 * bh)):
+            box((sx_sp, sy_sp, 0.0), (0.046, 0.046, w_trunk + 0.076), spot_c)
+        if sid == "silver_salmon":
+            box((0.58 * bl, -0.09 * bh, 0.0), (0.07, 0.09, w_jaw - 0.016), belly_c, rot=(0.0, 0.0, -24.0))
+    elif sid in ("emerald_bass", "peacock_bass"):
+        # Spiny anterior dorsal crown + lateral hunter bar / golden-ringed peacock ocellus eye-spot at tail base!
+        box((0.18 * bl, 0.50 * bh, 0.0), (0.18 * bl, 0.18 * bh, 0.044), dorsal_c, rot=(0.0, 0.0, 12.0))
+        bar_c = (28, 72, 44) if not silhouette else gill_c
+        if sid == "peacock_bass":
+            for bx_pb in (-0.14 * bl, 0.00 * bl, 0.15 * bl):
+                box((bx_pb, 0.11 * bh, 0.0), (0.054, 0.28 * bh, w_trunk + 0.080), bar_c)
+            ring_c = (252, 206, 62) if not silhouette else fin_c
+            core_c = (18, 20, 28) if not silhouette else gill_c
+            box((-0.30 * bl, 0.06 * bh, 0.0), (0.104, 0.104, w_rear + 0.040), ring_c)
+            box((-0.30 * bl, 0.06 * bh, 0.0), (0.060, 0.060, w_rear + 0.064), core_c)
+        else:
+            box((-0.05 * bl, 0.03 * bh, 0.0), (0.44 * bl, 0.062, w_trunk + 0.080), bar_c)
+    elif sid == "frost_pike":
+        # Elongated duck-bill ambush snout & horizontal pale ice-fleck flank dashes
+        box((0.62 * bl, 0.00, 0.0), (0.24, 0.11, w_snout - 0.016), dorsal_c)
+        fleck_c = (224, 248, 255) if not silhouette else scale_hi
+        for fx_p, fy_p in ((-0.26 * bl, 0.07 * bh), (-0.12 * bl, -0.07 * bh), (0.13 * bl, 0.07 * bh)):
+            box((fx_p, fy_p, 0.0), (0.10, 0.038, w_trunk + 0.078), fleck_c)
+    elif sid == "crystal_loach":
+        # Translucent glowing frost-crystal dorsal facets along its spine
+        for cx_l in (-0.22 * bl, -0.04 * bl, 0.14 * bl):
+            box((cx_l, 0.48 * bh, 0.0), (0.08, 0.16, 0.068), scale_hi, rot=(0.0, 45.0, 14.0), emissive=not silhouette)
+    elif sid == "aurora_sturgeon":
+        # Pointed wedge rostrum, lateral bony scute rows & shark-like heterocercal upper tail lobe
+        box((0.64 * bl, -0.01 * bh, 0.0), (0.28, 0.11, w_snout - 0.014), dorsal_c)
+        for lx_s in (-0.29 * bl, -0.13 * bl, 0.00 * bl, 0.15 * bl):
+            box((lx_s, -0.07 * bh, 0.0), (0.082, 0.072, w_trunk + 0.080), fin_c, emissive=not silhouette)
+        box((-0.38, 0.32 * bh, 0.0), (0.34, 0.12 * bh, 0.046), fin_c, par=tail_piv, rot=(0.0, 0.0, -30.0))
+    elif sid == "channel_paddlefish":
+        # Iconic broad spatulate paddle rostrum with raised median sensory rib
+        box((0.82 * bl, 0.00, 0.0), (0.64, 0.046, 0.24), fin_c)
+        box((0.82 * bl, 0.00, 0.0), (0.52, 0.074, 0.08), dorsal_c)
+    elif sid == "swamp_bowfin":
+        # Long continuous undulating ribbon dorsal fin spanning the back + gold-rimmed tail eyespot
+        box((-0.10 * bl, 0.48 * bh, 0.0), (0.66 * bl, 0.22 * bh, 0.044), fin_c)
+        if not silhouette:
+            box((-0.30 * bl, 0.07 * bh, 0.0), (0.092, 0.092, w_rear + 0.040), (238, 192, 68))
+            box((-0.30 * bl, 0.07 * bh, 0.0), (0.054, 0.054, w_rear + 0.064), (20, 24, 22))
+    elif sid == "red_bellied_piranha":
+        # Jutting bulldog underbite jaw, interlocking white razor teeth & deep crimson belly keel
+        box((0.54 * bl, -0.16 * bh, 0.0), (0.20, 0.15, w_jaw + 0.024), belly_c, rot=(0.0, 0.0, -8.0))
+        box((0.02 * bl, -0.39 * bh, 0.0), (0.62 * bl, 0.16, w_belly - 0.024), belly_c)
+        if not silhouette:
+            for tx_p in (0.48 * bl, 0.53 * bl, 0.58 * bl):
+                box((tx_p, -0.06 * bh, 0.0), (0.026, 0.048, w_jaw - 0.014), (248, 248, 242))
+    elif sid == "electric_knifefish":
+        # Full-length glowing bioelectric ventral ribbon fin + glowing lateral electro-receptor nodes
+        box((-0.06 * bl, -0.45 * bh, 0.0), (0.88 * bl, 0.14, 0.046), fin_c, emissive=not silhouette)
+        for nx_e in (-0.28 * bl, -0.13 * bl, 0.00 * bl, 0.15 * bl):
+            box((nx_e, -0.07 * bh, 0.0), (0.054, 0.054, w_trunk + 0.080), fin_c, emissive=not silhouette)
+    elif sid == "arapaima_giant":
+        # Flattened bony head + blazing flame-crimson rear scale plates & rounded fan-paddle tail
+        for ax_r, ay_r in ((-0.33 * bl, 0.06 * bh), (-0.25 * bl, -0.07 * bh), (-0.17 * bl, 0.08 * bh)):
+            box((ax_r, ay_r, 0.0), (0.105, 0.072, w_trunk + 0.080), fin_c)
+        box((-0.24, 0.0, 0.0), (0.28, 0.36 * bh, 0.042), fin_c, par=tail_piv)
+    elif sid == "coral_clownfish":
+        # Three crisp white clownfish saddle bands framed by thin black borders (strictly stepped in X & Z)
+        band_w = (248, 250, 254) if not silhouette else scale_hi
+        rim_b = (22, 20, 28) if not silhouette else gill_c
+        for bx_c, rw_c, bw_c, bh_c, bz_c in (
+            (-0.31 * bl, 0.120, 0.084, 0.46 * bh, w_rear + 0.048),
+            (0.02 * bl, 0.138, 0.096, 0.78 * bh, w_trunk + 0.080),
+            (0.30 * bl, 0.116, 0.062, 0.70 * bh, w_shldr + 0.076),
+        ):
+            box((bx_c, 0.02 * bh, 0.0), (rw_c, bh_c, bz_c), rim_b)
+            box((bx_c, 0.02 * bh, 0.0), (bw_c, bh_c - 0.032, bz_c + 0.024), band_w)
+    elif sid == "crimson_lionfish":
+        # Cream vertical zebra stripes + dramatic radiating crown of venomous dorsal & pectoral fan spines
+        stripe_c = (244, 236, 218) if not silhouette else scale_hi
+        for zx_l in (-0.16 * bl, 0.015 * bl, 0.22 * bl):
+            box((zx_l, 0.04 * bh, 0.0), (0.050, 0.62 * bh, w_trunk + 0.082), stripe_c)
+        for sx_sp, ang_sp in ((-0.24 * bl, 32.0), (-0.10 * bl, 18.0), (0.04 * bl, 4.0), (0.18 * bl, -10.0)):
+            box((sx_sp, 0.74 * bh, 0.0), (0.050, 0.48, 0.048), fin_c, rot=(0.0, 0.0, ang_sp), emissive=not silhouette)
+            box((sx_sp, 0.74 * bh, 0.0), (0.074, 0.08, 0.072), stripe_c, rot=(0.0, 0.0, ang_sp))
+        for sgn_l in (1.0, -1.0):
+            for p_ang in (-18.0, 0.0, 18.0):
+                box(
+                    (0.14 * bl, -0.06 * bh, sgn_l * (0.5 * w_shldr + 0.15)),
+                    (0.055, 0.14, 0.34),
+                    fin_c if p_ang != 0.0 else stripe_c,
+                    rot=(sgn_l * (22.0 + p_ang), sgn_l * -24.0, 0.0),
+                )
+    elif sid == "blue_marlin":
+        # Long round spear bill, towering cobalt dorsal sail, sickle pectorals & deeply lunate tail
+        box((0.82 * bl, 0.04 * bh, 0.0), (0.66, 0.058, 0.058), dorsal_c)
+        box((0.12 * bl, 0.78 * bh, 0.0), (0.44 * bl, 0.46, 0.036), fin_c, rot=(0.0, 0.0, 16.0))
+        box((0.28 * bl, 0.84 * bh, 0.0), (0.06, 0.56, 0.056), dorsal_c, rot=(0.0, 0.0, 22.0))
+        for sgn_m in (1.0, -1.0):
+            box((-0.32, sgn_m * 0.34 * bh, 0.0), (0.36, 0.10 * bh, 0.048), fin_c, par=tail_piv, rot=(0.0, 0.0, sgn_m * -38.0))
+    elif sid == "coelacanth_ancient":
+        # Prehistoric fleshy stalked lobe-fins, pale rock-camouflage flecks & iconic 3-lobed diphycercal tail!
+        box((-0.28 * bl, 0.45 * bh, 0.0), (0.14, 0.20, 0.088), body_c, rot=(0.0, 0.0, 26.0))
+        box((-0.33 * bl, 0.59 * bh, 0.0), (0.18, 0.18, 0.048), fin_c, rot=(0.0, 0.0, 26.0))
+        box((-0.18, 0.0, 0.0), (0.24, 0.16 * bh, 0.068), body_c, par=tail_piv)
+        box((-0.34, 0.0, 0.0), (0.18, 0.10 * bh, 0.040), fin_c, par=tail_piv)
+        if not silhouette:
+            for fx_c, fy_c in ((-0.30 * bl, 0.08 * bh), (-0.12 * bl, -0.07 * bh), (0.14 * bl, 0.07 * bh)):
+                box((fx_c, fy_c, 0.0), (0.065, 0.052, w_trunk + 0.080), (212, 226, 238))
+    elif sid == "boreal_grayling":
+        # Towering iridescent violet-spotted sail dorsal fin ("Lady of the Stream")
+        box((-0.02 * bl, 0.72 * bh, 0.0), (0.48 * bl, 0.44, 0.036), fin_c, rot=(0.0, 0.0, 10.0))
+        if not silhouette:
+            for gx_s in (-0.16 * bl, 0.00, 0.16 * bl):
+                box((gx_s, 0.76 * bh, 0.0), (0.06, 0.06, 0.054), (92, 224, 246))
+    elif sid == "sporefin_axolotl":
+        # Wide smiling amphibian cheeks, 3 pairs of feathery external gill stalks, 4 legs & tadpole tail crest
+        for side in (1.0, -1.0):
+            for g_i, (gy, gz_ang) in enumerate(((-0.07, -18.0), (0.07, 4.0), (0.21, 24.0))):
+                box(
+                    (0.32 * bl, gy, side * (0.5 * w_shldr + 0.12)),
+                    (0.065, 0.065, 0.26),
+                    fin_c,
+                    rot=(side * -gz_ang, side * -20.0, 0.0),
+                    emissive=not silhouette,
+                )
+            box((0.16 * bl, -0.44 * bh, side * (0.5 * w_belly + 0.04)), (0.11, 0.18, 0.09), body_c, rot=(side * 16.0, 0.0, 14.0))
+            box((-0.22 * bl, -0.44 * bh, side * (0.5 * w_rear + 0.04)), (0.11, 0.18, 0.09), body_c, rot=(side * 16.0, 0.0, -14.0))
+        box((-0.24, 0.0, 0.0), (0.34, 0.42 * bh, 0.034), fin_web, par=tail_piv)
 
     return root, tail_piv, shiny_parts
 

@@ -829,14 +829,17 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         self.assertGreaterEqual(len(inn_boxes), 800)
         _assert_zero_coplanar_boxes(inn_boxes)
 
-        chapel_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
-        emit_forsaken_chapel_exterior(
-            lambda pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k: chapel_boxes.append(
-                (pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z)))
+        from world.tomb_exteriors import TOMB_EXTERIOR_BUILDERS
+
+        for tomb_id, tomb_fn in TOMB_EXTERIOR_BUILDERS.items():
+            tomb_boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+            tomb_fn(
+                lambda pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **k: tomb_boxes.append(
+                    (pos, scale, rgb, (float(rot_x), float(rot_y), float(rot_z)))
+                )
             )
-        )
-        self.assertGreaterEqual(len(chapel_boxes), 320)
-        _assert_zero_coplanar_boxes(chapel_boxes)
+            self.assertGreaterEqual(len(tomb_boxes), 120, tomb_id)
+            _assert_zero_coplanar_boxes(tomb_boxes)
 
         # 1c. Lantern Fen (boardwalk, Old Wick's Stilt-House, Sunken Bell-Shrine) & Crownwatch gray stone walkways:
         from world.overworld_data import (
@@ -884,6 +887,18 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             ows.WorldScene._add_crownwatch_stone_walkways(cw_wk, *CROWNWATCH_CENTER, *CASTLE_EXTERIOR_CENTER)
             self.assertGreaterEqual(len(cw_wk.boxes), 540)
             _assert_zero_coplanar_boxes(cw_wk.boxes)
+
+            for snow_flag in (False, True):
+                cab = _SurfRec()
+                ows.WorldScene._add_cabin(cab, 0.0, 0.0, 0.0, snow_roof=snow_flag)
+                self.assertGreaterEqual(len(cab.boxes), 180)
+                _assert_zero_coplanar_boxes(cab.boxes)
+
+            for upended_flag in (False, True):
+                skf = _SurfRec()
+                ows.WorldScene._add_coastal_skiff(skf, 0.0, 0.0, 0.0, upended=upended_flag, has_sail=(not upended_flag))
+                self.assertGreaterEqual(len(skf.boxes), 28)
+                _assert_zero_coplanar_boxes(skf.boxes)
 
         # 2. _build_medieval_faire (Toren's Armor Vendor Pavilion pitched marquee roof):
         faire_pitched: list[tuple[int, float]] = []
