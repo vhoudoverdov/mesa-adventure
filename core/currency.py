@@ -42,6 +42,21 @@ def format_copper(total_copper: int) -> str:
     return " ".join(parts)
 
 
+def format_copper_long(total_copper: int) -> str:
+    """Format a copper amount in readable words (e.g., '9 copper', '1 silver 25 copper', '2 gold 5 copper')."""
+    plat, gold, silver, copper = split_copper(total_copper)
+    parts: list[str] = []
+    if plat:
+        parts.append(f"{plat} platinum")
+    if gold:
+        parts.append(f"{gold} gold")
+    if silver:
+        parts.append(f"{silver} silver")
+    if copper or not parts:
+        parts.append(f"{copper} copper")
+    return " ".join(parts)
+
+
 @dataclass
 class Currency:
     """Abstract player currency pouch (takes 0 inventory grid slots)."""

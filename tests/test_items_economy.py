@@ -57,7 +57,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         import random
         from assets.combat import CombatController
         from assets.monsters import spawn_monster
-        from core.currency import Currency, format_copper, roll_monster_currency_drop
+        from core.currency import Currency, format_copper, format_copper_long, roll_monster_currency_drop
 
         # 1. WoW-style 100c = 1s, 100s = 1g, 100g = 1p conversion
         c = Currency()
@@ -65,6 +65,12 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual((c.platinum, c.gold, c.silver, c.copper), (1, 2, 3, 4))
         self.assertEqual(c.format_short(), "1p 2g 3s 4c")
         self.assertEqual(format_copper(215), "2s 15c")
+        self.assertEqual(format_copper_long(0), "0 copper")
+        self.assertEqual(format_copper_long(9), "9 copper")
+        self.assertEqual(format_copper_long(100), "1 silver")
+        self.assertEqual(format_copper_long(215), "2 silver 15 copper")
+        self.assertEqual(format_copper_long(10_005), "1 gold 5 copper")
+        self.assertEqual(format_copper_long(1_020_304), "1 platinum 2 gold 3 silver 4 copper")
         self.assertTrue(c.spend(304))
         self.assertEqual((c.platinum, c.gold, c.silver, c.copper), (1, 2, 0, 0))
         self.assertFalse(c.spend(9_999_999))
@@ -90,7 +96,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(roll_monster_currency_drop(passive_b, rng=rng, drop_chance=1.0), 0)
         self.assertEqual(roll_monster_currency_drop(crab, rng=rng, drop_chance=1.0), 0)
 
-        # 3. Defeating an aggressive monster spawns bouncing coins that auto-pickup into PlayerProfile.currency
+        # 3. Defeating an aggressive monster spawns ONE unified bouncing coin representing the full drop
         prof = PlayerProfile()
         used_before = prof.inventory.used_slots
         combat = CombatController()
@@ -98,8 +104,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         target.hp = 1
         combat.try_attack(0.0, 0.0, 0.0, 0.0, [target], rng=random.Random(1))
         self.assertFalse(target.alive)
-        self.assertGreater(len(combat.coin_drops), 0)
-        expected_total = sum(cd.amount_copper for cd in combat.coin_drops)
+        self.assertEqual(len(combat.coin_drops), 1)
+        expected_total = combat.coin_drops[0].amount_copper
         self.assertTrue(1 <= expected_total <= 15)
 
         pickup_events = []
@@ -108,13 +114,27 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             pickup_events.extend(ev for ev in evs if ev.kind == "coin_pickup")
         self.assertEqual(prof.currency.total_copper, expected_total)
         self.assertEqual(len(combat.coin_drops), 0)
-        self.assertGreater(len(pickup_events), 0)
+        self.assertEqual(len(pickup_events), 1)
+        self.assertEqual(pickup_events[0].damage, expected_total)
         # Currency takes ZERO inventory grid slots!
         self.assertEqual(prof.inventory.used_slots, used_before)
 
+        # Larger drops (e.g., 9c or 20c) also unify into a single CoinDrop and single combat log pickup event
+        for amt, expected_log in ((9, "Looted 9 copper"), (20, "Looted 20 copper"), (125, "Looted 1 silver 25 copper")):
+            combat._spawn_coin_burst(0.0, 0.0, 1.0, amt, rng=random.Random(42))
+            self.assertEqual(len(combat.coin_drops), 1)
+            self.assertEqual(combat.coin_drops[0].amount_copper, amt)
+            single_evs = []
+            for _ in range(60):
+                evs = combat.update(0.05, 0.0, 0.0, 0.0, [], self.world, currency=prof.currency)
+                single_evs.extend(ev for ev in evs if ev.kind == "coin_pickup")
+            self.assertEqual(len(single_evs), 1)
+            self.assertEqual(single_evs[0].damage, amt)
+            self.assertEqual(f"Looted {format_copper_long(single_evs[0].damage)}", expected_log)
+
         # 4. Persists cleanly in PlayerProfile save/load roundtrip
         restored = PlayerProfile.from_dict(prof.to_dict())
-        self.assertEqual(restored.currency.total_copper, expected_total)
+        self.assertEqual(restored.currency.total_copper, prof.currency.total_copper)
 
     def test_grand_merchant_faire_and_weapon_shop(self) -> None:
         from core.currency import Currency
