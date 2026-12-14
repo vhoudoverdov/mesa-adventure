@@ -301,7 +301,8 @@ def sell_item_to_merchant(
             return False, "Could not remove item from backpack.", None
     merchant_purse.spend(sell_price)
     player_currency.add(sell_price)
-    return True, f"Sold {sold.name} to {merchant_name} for {format_copper(sell_price)}!", sold
+    sold_lbl = f"{quantity}x {sold.name}" if quantity > 1 else sold.name
+    return True, f"Sold {sold_lbl} to {merchant_name} for {format_copper(sell_price)}!", sold
 
 
 def _ui_layer(ent, order: int):
@@ -1114,12 +1115,15 @@ class MerchantShopUI:
 
     def sell_player_slot(self, slot_idx: int) -> bool:
         """Sell the player's inventory item at `slot_idx` to the active merchant."""
+        held = self.player_inventory.get_slot(slot_idx)
+        whole_stack = max(1, int(held.quantity)) if held is not None and held.stackable else 1
         ok, msg, sold = sell_item_to_merchant(
             slot_idx,
             self.player_inventory,
             self.currency,
             self.merchant_purse,
             merchant_name=self.merchant_name,
+            quantity=whole_stack,
         )
         self.refresh()
         if ok and sold is not None:

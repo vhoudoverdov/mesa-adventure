@@ -1231,10 +1231,10 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             vex.maybe_speak("town_lay_low", 50.0, force=True)
             b_vis.update(51.0, 0.0, 0.0, show_ui=False)
             r_vis.update(51.0, 2.0, 2.0, show_ui=False)
-            self.assertTrue(b_vis.bubble_bg.enabled)
-            self.assertTrue(b_vis.bubble_text.enabled)
-            self.assertTrue(r_vis.bubble_bg.enabled)
-            self.assertTrue(r_vis.bubble_text.enabled)
+            self.assertFalse(b_vis.bubble_bg.enabled)  # bubbles removed; dialog is chat-only
+            self.assertFalse(b_vis.bubble_text.enabled)
+            self.assertFalse(r_vis.bubble_bg.enabled)
+            self.assertFalse(r_vis.bubble_text.enabled)
             # Once speech_until elapses, speech bubbles hide cleanly
             b_vis.update(60.0, 0.0, 0.0, show_ui=False)
             r_vis.update(60.0, 2.0, 2.0, show_ui=False)

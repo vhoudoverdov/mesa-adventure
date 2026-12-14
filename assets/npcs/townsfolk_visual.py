@@ -366,7 +366,7 @@ class TownsfolkVisual:
         self.name_bg.enabled = True
         self.name_text.enabled = True
 
-        if npc.chat_text and time_s < npc.chat_until:
+        if False and npc.chat_text and time_s < npc.chat_until:  # bubbles removed; chat window only
             if self._last_bubble != npc.chat_text:
                 self._last_bubble = npc.chat_text
                 wrapped = textwrap.fill(npc.chat_text, width=34)
