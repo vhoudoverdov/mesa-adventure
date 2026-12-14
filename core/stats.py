@@ -39,6 +39,7 @@ class CharacterStats:
     dexterity: int = BASE_STAT_VALUE
     magic: int = BASE_STAT_VALUE
     vitality: int = BASE_STAT_VALUE
+    allocated_bonuses: dict[str, int] = field(default_factory=lambda: {k: 0 for k in STAT_KEYS})
     gear_bonuses: dict[str, int] = field(default_factory=lambda: {k: 0 for k in STAT_KEYS})
     effect_bonuses: dict[str, int] = field(default_factory=lambda: {k: 0 for k in STAT_KEYS})
     bonus_max_hp: int = 0
@@ -206,8 +207,14 @@ def _effect_stat_deltas(effect) -> dict[str, int]:
     return deltas
 
 
-def compute_character_stats(inventory=None, player_effects=None) -> CharacterStats:
-    """Compute live 4-stat snapshot from equipped item innate perks + tattooed `affixes` + active `PlayerEffectManager` spells."""
+def compute_character_stats(inventory=None, player_effects=None, allocated_stats=None) -> CharacterStats:
+    """Compute live 4-stat snapshot from baseline + spent level-up points + equipped gear + active spells."""
+    alloc = {k: 0 for k in STAT_KEYS}
+    if isinstance(allocated_stats, dict):
+        for k in STAT_KEYS:
+            val = allocated_stats.get(k, 0)
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                alloc[k] = max(0, int(val))
     gear = {k: 0 for k in STAT_KEYS}
     eff = {k: 0 for k in STAT_KEYS}
     extras: dict[str, float] = {
@@ -250,10 +257,11 @@ def compute_character_stats(inventory=None, player_effects=None) -> CharacterSta
     total_ward_flat = int(extras["bonus_ward_flat"]) + (max(1, elem_sum // 2) if elem_sum > 0 else 0)
 
     return CharacterStats(
-        strength=max(1, BASE_STAT_VALUE + gear["strength"] + eff["strength"]),
-        dexterity=max(1, BASE_STAT_VALUE + gear["dexterity"] + eff["dexterity"]),
-        magic=max(1, BASE_STAT_VALUE + gear["magic"] + eff["magic"]),
-        vitality=max(1, BASE_STAT_VALUE + gear["vitality"] + eff["vitality"]),
+        strength=max(1, BASE_STAT_VALUE + alloc["strength"] + gear["strength"] + eff["strength"]),
+        dexterity=max(1, BASE_STAT_VALUE + alloc["dexterity"] + gear["dexterity"] + eff["dexterity"]),
+        magic=max(1, BASE_STAT_VALUE + alloc["magic"] + gear["magic"] + eff["magic"]),
+        vitality=max(1, BASE_STAT_VALUE + alloc["vitality"] + gear["vitality"] + eff["vitality"]),
+        allocated_bonuses=alloc,
         gear_bonuses=gear,
         effect_bonuses=eff,
         bonus_max_hp=int(extras["bonus_max_hp"]),

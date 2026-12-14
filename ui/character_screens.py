@@ -353,6 +353,11 @@ class EquipmentPage:
 class StatsPage:
     ICON_SLOTS: int = 12
     ICONS_PER_ROW: int = 6
+    _XP_BAR_W: float = 0.504
+    _XP_BAR_H: float = 0.020
+    _XP_BAR_Y: float = 0.256
+    _PLUS_X: float = 0.228
+    _PLUS_SZ: float = 0.032
 
     def __init__(self, parent: Entity) -> None:
         from core.stats import STAT_KEYS, STAT_LABELS
@@ -362,29 +367,59 @@ class StatsPage:
         self._stat_labels = STAT_LABELS
         gold = (252, 220, 128)
 
-        _txt(self.root, "ATTRIBUTES", (-0.25, 0.290), 0.66, gold, 56)
-        self._rows: dict[str, dict[str, Text]] = {}
-        for i, skey in enumerate(STAT_KEYS):
-            y = 0.236 - i * 0.056
-            _quad(self.root, (0.0, y), (0.51, 0.047), (22, 26, 38, 240), 51)
-            _txt(self.root, STAT_LABELS[skey], (-0.235, y), 0.64, (200, 212, 232), 56)
-            val = _txt(self.root, "10", (-0.045, y), 0.86, (214, 224, 240), 56, origin=(0, 0))
-            brk = _txt(self.root, "", (0.0, y), 0.50, (140, 154, 180), 56)
-            self._rows[skey] = {"val": val, "brk": brk}
+        # Level & Experience bar
+        self._level_txt = _txt(self.root, "Level 1", (-0.250, 0.292), 0.78, gold, 56)
+        self._xp_txt = _txt(self.root, "(0 / 500)", (0.250, 0.292), 0.60, (200, 224, 248), 56, origin=(0.5, 0.0))
+        _quad(self.root, (0.0, self._XP_BAR_Y), (self._XP_BAR_W + 0.008, self._XP_BAR_H + 0.008), (120, 102, 68, 240), 51)
+        _quad(self.root, (0.0, self._XP_BAR_Y), (self._XP_BAR_W, self._XP_BAR_H), (16, 20, 32, 245), 52)
+        self._xp_bar_fill = _quad(
+            self.root,
+            (-self._XP_BAR_W * 0.5, self._XP_BAR_Y),
+            (0.001, self._XP_BAR_H),
+            (242, 188, 64, 255),
+            53,
+            enabled=False,
+        )
 
-        _txt(self.root, "COMBAT", (-0.25, 0.000), 0.66, gold, 56)
+        # Attributes + spendable red "+" buttons
+        _txt(self.root, "ATTRIBUTES", (-0.250, 0.212), 0.64, gold, 56)
+        self._unspent_txt = _txt(self.root, "", (0.250, 0.212), 0.56, (255, 118, 108), 56, origin=(0.5, 0.0))
+        self._unspent_txt.enabled = False
+        self._unspent_points: int = 0
+        self._hovered_plus: str | None = None
+        self._rows: dict[str, dict] = {}
+        for i, skey in enumerate(STAT_KEYS):
+            y = 0.168 - i * 0.050
+            _quad(self.root, (0.0, y), (0.51, 0.042), (22, 26, 38, 240), 51)
+            _txt(self.root, STAT_LABELS[skey], (-0.235, y), 0.62, (200, 212, 232), 56)
+            val = _txt(self.root, "10", (-0.060, y), 0.82, (214, 224, 240), 56, origin=(0, 0))
+            brk = _txt(self.root, "", (-0.020, y), 0.48, (140, 154, 180), 56)
+            plus_root = Entity(parent=self.root, position=(self._PLUS_X, y), enabled=False)
+            plus_border = _quad(plus_root, (0.0, 0.0), (self._PLUS_SZ + 0.005, self._PLUS_SZ + 0.005), (128, 24, 24, 255), 54)
+            plus_fill = _quad(plus_root, (0.0, 0.0), (self._PLUS_SZ, self._PLUS_SZ), (216, 48, 44, 255), 55)
+            _txt(plus_root, "+", (0.0, 0.0), 0.86, (255, 248, 246), 56, origin=(0, 0))
+            self._rows[skey] = {
+                "val": val,
+                "brk": brk,
+                "y": y,
+                "plus_root": plus_root,
+                "plus_border": plus_border,
+                "plus_fill": plus_fill,
+            }
+
+        _txt(self.root, "COMBAT", (-0.250, -0.036), 0.64, gold, 56)
         self._derived_labels = ("Max HP", "Melee Dmg", "Ranged Dmg", "Spell Dmg", "Move Speed", "Attack Speed")
         self._derived: list[Text] = []
         for i, lbl in enumerate(self._derived_labels):
             col, row = i % 2, i // 2
             x = -0.235 + col * 0.26
-            y = -0.040 - row * 0.042
-            _txt(self.root, lbl, (x, y), 0.54, (150, 164, 190), 56)
-            self._derived.append(_txt(self.root, "", (x + 0.135, y), 0.60, (226, 236, 250), 56))
+            y = -0.072 - row * 0.038
+            _txt(self.root, lbl, (x, y), 0.52, (150, 164, 190), 56)
+            self._derived.append(_txt(self.root, "", (x + 0.135, y), 0.58, (226, 236, 250), 56))
 
-        _txt(self.root, "ACTIVE EFFECTS", (-0.25, -0.168), 0.66, gold, 56)
+        _txt(self.root, "ACTIVE EFFECTS", (-0.250, -0.188), 0.64, gold, 56)
         self._empty_txt = _txt(
-            self.root, "No active buffs or debuffs", (0.0, -0.235), 0.58, (120, 134, 160), 56, origin=(0, 0)
+            self.root, "No active buffs or debuffs", (0.0, -0.252), 0.56, (120, 134, 160), 56, origin=(0, 0)
         )
 
         self._icons: list[dict] = []
@@ -392,19 +427,19 @@ class StatsPage:
         for i in range(self.ICON_SLOTS):
             r, c = i // self.ICONS_PER_ROW, i % self.ICONS_PER_ROW
             x = -0.195 + c * 0.078
-            y = -0.232 - r * 0.090
+            y = -0.244 - r * 0.082
             sr = Entity(parent=self.root, position=(x, y), enabled=False)
-            border = _quad(sr, (0.0, 0.0), (0.058, 0.058), (46, 66, 118, 255), 52)
-            bg = _quad(sr, (0.0, 0.0), (0.050, 0.050), (248, 250, 255, 255), 53)
-            cv = _quad(sr, (0.0, 0.0), (0.012, 0.034), (42, 108, 224, 255), 54)
-            ch = _quad(sr, (0.0, 0.0), (0.034, 0.012), (42, 108, 224, 255), 54)
-            orb = _layer(Entity(parent=sr, model="circle", position=(0.0, 0.0), scale=(0.032, 0.032), color=color.rgba32(218, 62, 46, 255), enabled=False), 54)
+            border = _quad(sr, (0.0, 0.0), (0.056, 0.056), (46, 66, 118, 255), 52)
+            bg = _quad(sr, (0.0, 0.0), (0.048, 0.048), (248, 250, 255, 255), 53)
+            cv = _quad(sr, (0.0, 0.0), (0.012, 0.032), (42, 108, 224, 255), 54)
+            ch = _quad(sr, (0.0, 0.0), (0.032, 0.012), (42, 108, 224, 255), 54)
+            orb = _layer(Entity(parent=sr, model="circle", position=(0.0, 0.0), scale=(0.030, 0.030), color=color.rgba32(218, 62, 46, 255), enabled=False), 54)
             clock = Entity(parent=sr, enabled=False)
             blk = (18, 20, 26, 255)
             _quad(clock, (-0.005, 0.003), (0.014, 0.004), blk, 54, rotation_z=-30.0)
             _quad(clock, (0.007, 0.004), (0.019, 0.003), blk, 54, rotation_z=30.0)
             _quad(clock, (0.0, 0.0), (0.006, 0.006), blk, 55)
-            timer = _txt(sr, "", (0.0, -0.040), 0.46, (226, 238, 255), 56, origin=(0, 0))
+            timer = _txt(sr, "", (0.0, -0.037), 0.45, (226, 238, 255), 56, origin=(0, 0))
             self._icons.append({"root": sr, "border": border, "bg": bg, "cv": cv, "ch": ch, "orb": orb, "clock": clock, "timer": timer})
 
         self._tip_root = Entity(parent=self.root, enabled=False)
@@ -415,15 +450,63 @@ class StatsPage:
         self._tip_note = _txt(self._tip_root, "", (-0.120, -0.026), 0.50, (150, 164, 190), 76)
         self.effects = None  # PlayerEffectManager | None (assigned by owner)
         self._stats = None
+        self._profile = None
 
     # -- data -------------------------------------------------------------------------------
-    def refresh_stats(self, stats) -> None:
+    def refresh_progression(self, profile) -> None:
+        """Update Level, XP progress bar, and spendable red '+' stat buttons from `PlayerProfile`."""
+        from core.leveling import MAX_LEVEL, xp_needed_for_next_level
+
+        self._profile = profile
+        if profile is None:
+            return
+        lvl = max(1, min(MAX_LEVEL, int(getattr(profile, "level", 1))))
+        cur_xp = max(0, int(getattr(profile, "xp", 0)))
+        req_xp = xp_needed_for_next_level(lvl)
+        pts = max(0, int(getattr(profile, "unspent_stat_points", 0)))
+        self._unspent_points = pts
+
+        self._level_txt.text = f"Level {lvl}"
+        if lvl >= MAX_LEVEL or req_xp <= 0:
+            self._xp_txt.text = "(MAX)"
+            ratio = 1.0
+            fill_rgba = (116, 232, 148, 255)
+        else:
+            self._xp_txt.text = f"({cur_xp} / {req_xp})"
+            ratio = max(0.0, min(1.0, cur_xp / float(req_xp)))
+            fill_rgba = (242, 188, 64, 255)
+
+        fill_w = self._XP_BAR_W * ratio
+        if fill_w > 0.001:
+            self._xp_bar_fill.enabled = True
+            self._xp_bar_fill.position = (-self._XP_BAR_W * 0.5 + fill_w * 0.5, self._XP_BAR_Y)
+            self._xp_bar_fill.scale = (fill_w, self._XP_BAR_H)
+            self._xp_bar_fill.color = color.rgba32(*fill_rgba)
+        else:
+            self._xp_bar_fill.enabled = False
+
+        if pts > 0:
+            self._unspent_txt.text = f"{pts} pt available" if pts == 1 else f"{pts} pts available"
+            self._unspent_txt.enabled = True
+        else:
+            self._unspent_txt.enabled = False
+
+        for row in self._rows.values():
+            row["plus_root"].enabled = pts > 0
+        self._apply_plus_hover()
+
+    def refresh_stats(self, stats, profile=None) -> None:
         from core.stats import BASE_STAT_VALUE
 
         self._stats = stats
+        if profile is not None:
+            self.refresh_progression(profile)
+        elif self._profile is not None:
+            self.refresh_progression(self._profile)
         if stats is None:
             return
         vals = stats.as_dict()
+        alloc_map = getattr(stats, "allocated_bonuses", None) or {}
         for skey, row in self._rows.items():
             v = int(vals.get(skey, BASE_STAT_VALUE))
             row["val"].text = str(v)
@@ -434,9 +517,10 @@ class StatsPage:
             else:
                 rgb = (214, 224, 240)
             row["val"].color = color.rgb32(*rgb)
+            a = int(alloc_map.get(skey, 0))
             g = int(stats.gear_bonuses.get(skey, 0))
             e = int(stats.effect_bonuses.get(skey, 0))
-            parts = [f"base {BASE_STAT_VALUE}"]
+            parts = [f"base {BASE_STAT_VALUE + a}" if a else f"base {BASE_STAT_VALUE}"]
             if g:
                 parts.append(f"gear {g:+d}")
             if e:
@@ -455,8 +539,28 @@ class StatsPage:
         for t, s in zip(self._derived, texts):
             t.text = s
 
-    # -- per-frame effect icons -----------------------------------------------------------
+    def plus_button_at(self, mx: float, my: float) -> str | None:
+        """Return the stat key whose red '+' button contains `(mx, my)`, or None."""
+        if self._unspent_points <= 0:
+            return None
+        half = self._PLUS_SZ * 0.5 + 0.005
+        for skey, row in self._rows.items():
+            if abs(mx - self._PLUS_X) <= half and abs(my - row["y"]) <= half:
+                return skey
+        return None
+
+    def _apply_plus_hover(self) -> None:
+        for skey, row in self._rows.items():
+            hov = skey == self._hovered_plus and self._unspent_points > 0
+            row["plus_fill"].color = color.rgba32(248, 76, 68, 255) if hov else color.rgba32(216, 48, 44, 255)
+            row["plus_border"].color = color.rgba32(255, 224, 128, 255) if hov else color.rgba32(128, 24, 24, 255)
+
+    # -- per-frame effect icons & "+" button hover ----------------------------------------
     def update(self, mx: float, my: float) -> None:
+        hov_plus = self.plus_button_at(mx, my)
+        if hov_plus != self._hovered_plus:
+            self._hovered_plus = hov_plus
+            self._apply_plus_hover()
         active = []
         if self.effects is not None:
             try:

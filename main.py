@@ -45,6 +45,7 @@ from core.history import WorldHistory
 from core.interactions import resolve_contextual_interaction
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core.quests import QuestLog
+from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
 from core.zone_manager import ZoneRegistry, ZoneSpec
 from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearby_deposit, tick_deposits
@@ -260,6 +261,7 @@ class MesaUrsinaApp:
             on_use_charge=self._on_inventory_use_charge,
             on_drop_outside=self._on_inventory_drop_outside,
             on_double_click_override=self._on_inventory_double_click_override,
+            on_spend_stat_point=self._on_spend_stat_point,
         )
         self.inn_lodging_ui = InnLodgingUI()
         self.stash_ui = PersonalStashUI(
@@ -1494,12 +1496,61 @@ class MesaUrsinaApp:
             m_vis._sync_equipped_gear()
 
     def _sync_character_stats(self) -> None:
-        """Recompute live 4-stat character state (STR/DEX/MAG/VIT) from equipped gear + active buffs/debuffs."""
+        """Recompute live 4-stat character state (STR/DEX/MAG/VIT) from allocated points + equipped gear + active buffs/debuffs."""
         effects = getattr(self, "player_effects", None)
-        self.player_stats = compute_character_stats(self.profile.inventory, effects)
+        self.player_stats = compute_character_stats(
+            self.profile.inventory,
+            effects,
+            allocated_stats=self.profile.allocated_stats,
+        )
         self.combat.apply_character_stats(self.player_stats)
         if getattr(self, "inventory_ui", None) is not None:
-            self.inventory_ui.refresh_stats(self.player_stats)
+            self.inventory_ui.refresh_stats(self.player_stats, self.profile)
+
+    def _award_experience(self, amount: int, *, persist: bool = True) -> LevelUpResult:
+        """Grant experience points (including 0), log combat XP if >0, and announce level-ups in chat."""
+        res = self.profile.add_xp(amount)
+        if res.xp_gained > 0:
+            self.mmo.push_combat(f"+{res.xp_gained} XP", rgb=(172, 224, 255))
+        if res.levels_gained > 0:
+            from assets.npcs.mmo_sim import ChatMessage
+
+            pts = self.profile.unspent_stat_points
+            pts_word = "point" if pts == 1 else "points"
+            self.mmo.push_chat(
+                ChatMessage(
+                    sender="",
+                    biome="Level Up",
+                    text=(
+                        f"You reached Level {res.new_level}! "
+                        f"You have {pts} stat {pts_word} to spend in the Character tab."
+                    ),
+                    rgb=(255, 224, 118),
+                    is_system=True,
+                    channel="general",
+                )
+            )
+            self.set_toast(f"Level Up! Reached Level {res.new_level} (+{res.levels_gained} stat pt)", 3.8)
+        self._sync_character_stats()
+        if persist and (res.xp_gained > 0 or res.levels_gained > 0):
+            self.persist()
+        return res
+
+    def _award_monster_kill_xp(self, ev) -> LevelUpResult:
+        """Compute level-scaled XP for a defeated monster and award it (even if 0)."""
+        amt = scaled_monster_xp(
+            getattr(ev, "monster_xp_reward", 0),
+            getattr(ev, "monster_level", 1),
+            self.profile.level,
+        )
+        return self._award_experience(amt)
+
+    def _on_spend_stat_point(self, stat_key: str) -> None:
+        """Spend 1 accumulated level-up point on a permanent core attribute increase."""
+        if not self.profile.spend_stat_point(stat_key):
+            return
+        self._sync_character_stats()
+        self.persist()
 
     def _on_inventory_use_charge(self, slot_idx: int) -> None:
         """Invoke 1 spell charge on a right-clicked charged item (non-weapon armor/trinket, or beneficial-spell staff)."""
@@ -2376,6 +2427,7 @@ class MesaUrsinaApp:
                 bonus_c = 0
                 done_notices = []
                 if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
+                    self._award_monster_kill_xp(ev)
                     bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
                     if bonus_c > 0:
                         self.profile.currency.add(bonus_c)
@@ -3115,6 +3167,7 @@ class MesaUrsinaApp:
             elif key in ("1", "2", "3"):
                 ok, msg = self.profile.emergence.claim_notice(int(key) - 1, self.profile.currency)
                 if ok:
+                    self._award_experience(self.profile.emergence.last_claimed_xp, persist=False)
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     self.notice_board_ui.refresh(self.profile.emergence)
@@ -3589,6 +3642,7 @@ class MesaUrsinaApp:
                     self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                     cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
                     if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
+                        self._award_monster_kill_xp(ev)
                         bonus_c = self.profile.emergence.bonus_copper_for_biome(cur_b)
                         if bonus_c > 0:
                             self.profile.currency.add(bonus_c)

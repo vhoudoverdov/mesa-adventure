@@ -180,6 +180,30 @@ class Monster(ABC):
         return self.hp > 0
 
     @property
+    def level(self) -> int:
+        from core.leveling import monster_level_and_xp
+
+        lvl, _ = monster_level_and_xp(
+            self.species_id,
+            max_hp=self.max_hp,
+            attack_damage=self.attack_damage,
+            never_engages=self.never_engages,
+        )
+        return lvl
+
+    @property
+    def xp_reward(self) -> int:
+        from core.leveling import monster_level_and_xp
+
+        _, xp = monster_level_and_xp(
+            self.species_id,
+            max_hp=self.max_hp,
+            attack_damage=self.attack_damage,
+            never_engages=self.never_engages,
+        )
+        return xp
+
+    @property
     def is_heal_flashing(self) -> bool:
         return self.heal_fx_timer > 0.0
 
