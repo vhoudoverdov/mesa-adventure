@@ -249,6 +249,22 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         rig.reframe(p)
         self.assertAlmostEqual(abs(rig.target_yaw_deg - rig.yaw_deg), 180.0)
         self.assertAlmostEqual(rig.yaw_deg, 170.0)
+
+    def test_front_facing_cam_yaw_places_camera_in_front_of_player(self) -> None:
+        import math
+
+        from core.player import front_facing_cam_yaw
+
+        # CameraRig places camera at focus - horiz * (sin(cam_yaw), cos(cam_yaw)).
+        # Front-facing exit camera must therefore sit along +forward = (sin(facing), cos(facing)).
+        for facing in (0.0, 36.0, 90.0, 180.0, -90.0, -135.0):
+            cam_yaw = front_facing_cam_yaw(facing)
+            self.assertGreaterEqual(cam_yaw, -180.0)
+            self.assertLess(cam_yaw, 180.0)
+            fwd_x, fwd_z = math.sin(math.radians(facing)), math.cos(math.radians(facing))
+            cam_dir_x, cam_dir_z = -math.sin(math.radians(cam_yaw)), -math.cos(math.radians(cam_yaw))
+            dot = fwd_x * cam_dir_x + fwd_z * cam_dir_z
+            self.assertAlmostEqual(dot, 1.0, places=6)
     def test_minimap_compass_heading_and_arrow_rotation(self) -> None:
         self.assertEqual(compass_dir(0.0), "N")
         self.assertEqual(compass_dir(90.0), "E")

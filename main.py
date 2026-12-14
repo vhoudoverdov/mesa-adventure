@@ -52,7 +52,7 @@ from assets.professions.mining import MINERAL_CATALOG, MiningSession, find_nearb
 from assets.professions.mining_visuals import MiningVisuals
 from assets.npcs.mmo_sim import MMOSimulator
 from assets.npcs.mmo_visuals import MMOVisuals
-from core.player import CameraRig, ExplorerController
+from core.player import CameraRig, ExplorerController, front_facing_cam_yaw
 from core.save_data import DEFAULT_SAVE_PATH, load_profile, save_profile
 from core.updater import ManualUpdater, spawn_restarted_game
 from world.tomb_dungeon import DIR_LABELS, DIR_OPPOSITE, OVERWORLD_EXIT_ID, TombDungeon
@@ -347,7 +347,6 @@ class MesaUrsinaApp:
                 is_safe_zone=True,
                 entry_spawn=TEMPLE_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.temple_exit_pos,
-                exit_cam_yaw=-35.0,
                 landmark_id="crownwatch_temple",
                 enter_toast="Welcome to Crownwatch Temple — Speak with Brother Aldric for a Blessing!",
                 exit_toast="Stepped back outside into Crownwatch Village",
@@ -362,7 +361,6 @@ class MesaUrsinaApp:
                 is_safe_zone=True,
                 entry_spawn=FORTRESS_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.fortress_exit_pos,
-                exit_cam_yaw=145.0,
                 landmark_id="dark_forest_fortress",
                 enter_toast="Inside Hollow Tree Fortress — Inspect the Explorer Notes or Forestmen Chest!",
                 exit_toast="Stepped back outside into the Dark Forest",
@@ -377,7 +375,6 @@ class MesaUrsinaApp:
                 is_safe_zone=True,
                 entry_spawn=BELL_SHRINE_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.bell_shrine_exit_pos,
-                exit_cam_yaw=180.0,
                 landmark_id="fen_bell_shrine",
                 enter_toast="Inside the Sunken Bell-Shrine",
                 exit_toast="Stepped back outside into Lantern Fen",
@@ -392,7 +389,6 @@ class MesaUrsinaApp:
                 is_safe_zone=True,
                 entry_spawn=CASTLE_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.castle_exit_pos,
-                exit_cam_yaw=-125.0,
                 landmark_id="crownwatch_castle",
                 enter_toast="Inside Crownwatch Castle",
                 exit_toast="Stepped back outside into Crownwatch Village",
@@ -1250,8 +1246,7 @@ class MesaUrsinaApp:
             rx, rz, rf = TOMB_RETURN_SPAWN
             dest_label = "Red-Rock Mesa"
         self.player.teleport(rx, rz, rf)
-        cam_yaw = rf if self.active_dungeon_theme != "forsaken_chapel" else -35.0
-        self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
+        self.cam_rig.snap_to(self.player, yaw_deg=front_facing_cam_yaw(rf))
         self._sync_mercenary_to_active_zone()
         self.set_toast(f"Emerged into {dest_label}", 2.6)
 
@@ -1358,7 +1353,7 @@ class MesaUrsinaApp:
         if spec is not None and spec.exit_pos_fn is not None:
             rx, rz, rf = spec.exit_pos_fn()
             self.player.teleport(rx, rz, rf)
-            cam_yaw = rf if spec.exit_cam_yaw is None else spec.exit_cam_yaw
+            cam_yaw = front_facing_cam_yaw(rf) if spec.exit_cam_yaw is None else spec.exit_cam_yaw
             self.cam_rig.snap_to(self.player, yaw_deg=cam_yaw)
         self._sync_mercenary_to_active_zone()
         if spec is not None and spec.exit_toast:

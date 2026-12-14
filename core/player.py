@@ -25,6 +25,17 @@ def _wrap_deg(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
 
 
+def front_facing_cam_yaw(facing_deg: float) -> float:
+    """Return the outdoor camera yaw that faces the player from the front.
+
+    `CameraRig` places the camera behind `yaw_deg` (at `focus - horiz * dir(yaw_deg)`),
+    so rotating 180° from the player's outward facing puts the camera in front of the
+    explorer looking back toward them and the building facade behind them instead of
+    inside/behind the building.
+    """
+    return _wrap_deg(facing_deg + 180.0)
+
+
 INDOOR_ISO_DIST = 17.0
 INDOOR_ISO_MAX_PITCH_DEG = 48.0
 
