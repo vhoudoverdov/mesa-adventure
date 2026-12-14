@@ -803,9 +803,17 @@ class InventoryUI:
                     if self._on_spend_stat_point is not None:
                         self._on_spend_stat_point(stat_key)
                     return True
+            if self._tab == "quests" and self.quest_page.handle_input(key, mx, my):
+                return True
             return self.is_pointer_over()
         if key == "left mouse up":
+            if self._tab == "quests" and self.quest_page.handle_input(key, mx, my):
+                return True
             return self.is_pointer_over()
+        if key in ("scroll up", "scroll down") and self._tab == "quests":
+            if self.is_pointer_over():
+                return self.quest_page.handle_input(key, mx, my)
+            return False
         if key == "double click" and self._tab == "equipment":
             item = self.equipment_page.hovered_item()
             if item is not None:
@@ -1237,7 +1245,9 @@ class InventoryUI:
         """Synchronously handle mouse click/double-click events so rapid double-clicks are never dropped between frames."""
         if not self.is_open or not self.panel_locked:
             return False
-        if key not in ("left mouse down", "left mouse up", "double click"):
+        if key not in ("left mouse down", "left mouse up", "double click", "scroll up", "scroll down"):
+            return False
+        if key in ("scroll up", "scroll down") and self._tab != "quests":
             return False
         if self._pointer_over_lock_btn():
             return False
@@ -1321,6 +1331,8 @@ class InventoryUI:
                 self.equipment_page.update(rel_x, rel_y)
             elif self._tab == "stats":
                 self.stats_page.update(rel_x, rel_y)
+            elif self._tab == "quests":
+                self.quest_page.update(rel_x, rel_y)
             self._update_hover_tooltip(dt)
             return
 

@@ -269,10 +269,11 @@ class MesaUrsinaApp:
             self.profile.inn_stash,
             on_changed=self._on_stash_changed,
         )
-        self.notice_board_ui = TavernNoticeBoardUI()
+        self.notice_board_ui = TavernNoticeBoardUI(on_select_slot=self._handle_notice_board_slot)
         self.history_book_ui = HistoryBookUI()
         self.player_effects = PlayerEffectManager()
-        self.quest_log = QuestLog()
+        self.quest_log = self.profile.quest_log
+        self.profile.emergence.ensure_notices(self.quest_log)
         self.inventory_ui.player_effects = self.player_effects
         self.inventory_ui.quest_log = self.quest_log
         self.buff_bar_ui = ActiveBuffBarUI()
@@ -1926,13 +1927,43 @@ class MesaUrsinaApp:
         self.set_toast(f"Opened the Forestmen Treasure Chest! Found +{format_copper(loot_c)}{sh_note}!", 3.8)
         self._maybe_mercenary_remark("loot_chest", chance=0.55, cooldown_s=9.0)
 
+    def _refresh_quest_log_ui(self) -> None:
+        if self.inventory_ui.is_open:
+            self.inventory_ui.quest_page.refresh(self.quest_log)
+
+    def _handle_notice_board_slot(self, idx: int) -> None:
+        act = self.notice_board_ui.slot_action(idx)
+        if act is None:
+            return
+        kind, payload = act
+        if kind == "turn_in":
+            ok, msg, _q = self.profile.emergence.turn_in_notice(str(payload), self.quest_log, self.profile.currency)
+            if ok:
+                self._award_experience(self.profile.emergence.last_claimed_xp, persist=False)
+                self.persist()
+                self.inventory_ui.refresh_currency()
+                self._refresh_quest_log_ui()
+                self.notice_board_ui.refresh(self.profile.emergence, quest_log=self.quest_log)
+                self._maybe_mercenary_remark("notice_claimed", chance=0.60, cooldown_s=8.0)
+            self.set_toast(msg, 3.6)
+        elif kind == "accept":
+            ok, msg, _q = self.profile.emergence.accept_notice(int(payload), self.quest_log)
+            if ok:
+                self.persist()
+                self._refresh_quest_log_ui()
+                self.notice_board_ui.refresh(self.profile.emergence, quest_log=self.quest_log)
+            self.set_toast(msg, 3.6)
+
     def _read_fortress_notes(self) -> None:
         notes = self.profile.emergence.generate_fortress_explorer_notes()
         self.fortress_notes_ui.open(notes)
-        done_msgs = self.profile.emergence.record_message_delivery("fortress_notes", "Hollow Tree Fortress")
-        if done_msgs:
+        prog_q, done_msgs = self.quest_log.record_delivery("fortress_notes", "Hollow Tree Fortress")
+        if prog_q:
+            self._refresh_quest_log_ui()
             self.persist()
-            self.set_toast(f"Notice Ready: {done_msgs[0].title}! Claim reward at The Pinecrest Inn.", 4.0)
+        if done_msgs:
+            q = done_msgs[0]
+            self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 4.0)
 
     def _pay_forestman_toll(self) -> None:
         cost = ForestmanTollUI.TOLL_COPPER
@@ -2292,9 +2323,17 @@ class MesaUrsinaApp:
             msg, res = self.fishing.attempt_reel(self.profile)
             if res is not None:
                 beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
-                done_notices = self.profile.emergence.record_notice_progress("fish", res.species.biome, 1)
+                prog_q, done_notices = self.quest_log.record_gather(
+                    "fish",
+                    item_id=getattr(res.species, "species_id", None),
+                    item_name=res.species.name,
+                    biome_id=res.species.biome,
+                    amount=1,
+                )
+                if prog_q:
+                    self._refresh_quest_log_ui()
                 self.persist()
-                notice_tag = f"  [Notice Ready: {done_notices[0].title}!]" if done_notices else ""
+                notice_tag = f"  [Quest Complete: {done_notices[0].title}!]" if done_notices else ""
                 pb_tag = "  [NEW PERSONAL BEST!]" if beat_pb else ""
                 self.set_toast(msg + pb_tag + notice_tag, 4.2)
                 self.mmo.notify_local_player_catch(
@@ -2332,9 +2371,17 @@ class MesaUrsinaApp:
         else:
             msg, res = self.mining.attempt_strike(self.profile)
             if res is not None:
-                done_notices = self.profile.emergence.record_notice_progress("mine", res.mineral.biome, 1)
+                prog_q, done_notices = self.quest_log.record_gather(
+                    "mine",
+                    item_id=getattr(res.mineral, "species_id", None),
+                    item_name=res.mineral.name,
+                    biome_id=res.mineral.biome,
+                    amount=1,
+                )
+                if prog_q:
+                    self._refresh_quest_log_ui()
                 self.persist()
-                notice_tag = f"  [Notice Ready: {done_notices[0].title}!]" if done_notices else ""
+                notice_tag = f"  [Quest Complete: {done_notices[0].title}!]" if done_notices else ""
                 self.set_toast(msg + notice_tag, 4.2)
                 self.mmo.notify_local_player_mine(
                     self.player.x,
@@ -2354,12 +2401,20 @@ class MesaUrsinaApp:
             return False
         shiny_bonus = self.profile.emergence.herb_shiny_bonus(node.biome)
         res = gather_herb_node(node, self.profile, shiny_bonus=shiny_bonus)
-        done_notices = self.profile.emergence.record_notice_progress("herb", node.biome, 1)
+        prog_q, done_notices = self.quest_log.record_gather(
+            "herb",
+            item_id=getattr(res.spec, "species_id", None),
+            item_name=res.spec.name,
+            biome_id=node.biome,
+            amount=1,
+        )
+        if prog_q:
+            self._refresh_quest_log_ui()
         self.persist()
         shiny_tag = " *SHINY*" if res.is_shiny else ""
         new_tag = " [NEW!]" if res.is_new_species else (" [RECORD!]" if res.is_new_record else "")
         lv_tag = f"  LEVEL UP! Herbalism Lv.{res.new_level}" if res.leveled_up else ""
-        notice_tag = f"  [Notice Ready: {done_notices[0].title}!]" if done_notices else ""
+        notice_tag = f"  [Quest Complete: {done_notices[0].title}!]" if done_notices else ""
         self.set_toast(
             f"Gathered {res.spec.name}{shiny_tag} ({res.weight_g:.1f}g) +{res.xp_gained} XP{new_tag}{lv_tag}{notice_tag}",
             3.8,
@@ -2425,6 +2480,7 @@ class MesaUrsinaApp:
                 self.mmo.push_combat(ev.message, rgb=(142, 242, 168))
                 cur_b = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
                 bonus_c = 0
+                prog_q = []
                 done_notices = []
                 if ev.target_name not in ("Metal Loot Chest", "Locked Loot Chest"):
                     self._award_monster_kill_xp(ev)
@@ -2433,9 +2489,17 @@ class MesaUrsinaApp:
                         self.profile.currency.add(bonus_c)
                         self.inventory_ui.refresh_currency()
                         self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
-                    done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
+                    prog_q, done_notices = self.quest_log.record_monster_defeat(
+                        getattr(ev, "monster_species_id", None),
+                        species_name=ev.target_name,
+                        biome_id=cur_b,
+                        amount=1,
+                    )
+                    if prog_q:
+                        self._refresh_quest_log_ui()
                     if done_notices:
-                        self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
+                        q = done_notices[0]
+                        self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
                 else:
                     self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
                 if ev.target_name == "Yeti Stalker":
@@ -2487,7 +2551,7 @@ class MesaUrsinaApp:
                     )
                 ):
                     self.profile.emergence.record_event(f"You {ev.message.lower()}")
-                if bonus_c > 0 or done_notices:
+                if bonus_c > 0 or prog_q or done_notices:
                     self.persist()
 
     def _resolve_interaction(self, *, include_professions: bool = True):
@@ -2650,7 +2714,7 @@ class MesaUrsinaApp:
             self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
             self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
         elif k == "tavern_notice_board":
-            self.notice_board_ui.open(self.profile.emergence)
+            self.notice_board_ui.open(self.profile.emergence, quest_log=self.quest_log)
             self._maybe_mercenary_remark("notice_board", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
         elif k == "tavern_dice":
             self.start_tavern_dice()
@@ -2662,12 +2726,14 @@ class MesaUrsinaApp:
             self.history_book_ui.open(self.world_history)
         elif k == "library_npc":
             near_lib_npc = ix.target
-            done_msgs = self.profile.emergence.record_message_delivery(near_lib_npc.npc_id, near_lib_npc.name)
+            prog_q, done_msgs = self.quest_log.record_delivery(near_lib_npc.npc_id, near_lib_npc.name)
+            if prog_q:
+                self._refresh_quest_log_ui()
             if done_msgs:
                 notice = done_msgs[0]
-                line = f"Ah, thank you for bringing {notice.author}'s '{notice.title}'! I'll tend to it right away."
+                line = f"Ah, thank you for bringing {notice.giver}'s '{notice.title}'! I'll tend to it right away."
                 self.persist()
-                self.set_toast(f"Delivered '{notice.title}' to {near_lib_npc.name}! Claim reward at The Pinecrest Inn.", 4.2)
+                self.set_toast(f"Delivered '{notice.title}' to {near_lib_npc.name}! Return to {notice.turn_in_label} to turn in.", 4.2)
             else:
                 line = near_lib_npc.next_dialogue_line()
             near_lib_npc.chat_text = line
@@ -2677,15 +2743,17 @@ class MesaUrsinaApp:
             self.exit_temple()
         elif k == "temple_cleric":
             near_cleric = ix.target
-            done_msgs = self.profile.emergence.record_message_delivery(near_cleric.npc_id, near_cleric.name)
+            prog_q, done_msgs = self.quest_log.record_delivery(near_cleric.npc_id, near_cleric.name)
+            if prog_q:
+                self._refresh_quest_log_ui()
             if done_msgs:
                 notice = done_msgs[0]
-                line = f"Blessings upon you for delivering {notice.author}'s '{notice.title}'!"
+                line = f"Blessings upon you for delivering {notice.giver}'s '{notice.title}'!"
                 near_cleric.chat_text = line
                 near_cleric.chat_until = self.elapsed + 5.5
                 self.mmo.push_dialogue(near_cleric.name, "Crownwatch Temple", line, rgb=(214, 234, 255))
                 self.persist()
-                self.set_toast(f"Delivered '{notice.title}' to {near_cleric.name}! Claim reward at The Pinecrest Inn.", 4.2)
+                self.set_toast(f"Delivered '{notice.title}' to {near_cleric.name}! Return to {notice.turn_in_label} to turn in.", 4.2)
             self.cleric_dialog_ui.open()
         elif k == "fortress_exit":
             self.exit_fortress()
@@ -3074,7 +3142,7 @@ class MesaUrsinaApp:
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.confirm_slot is not None:
             self.merchant_shop_ui.handle_input(key)
             return
-        if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click"):
+        if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click", "scroll up", "scroll down"):
             if self.inventory_ui.handle_input(key):
                 return
         if self.merchant_shop_ui.is_open:
@@ -3164,15 +3232,8 @@ class MesaUrsinaApp:
         if self.notice_board_ui.is_open:
             if key in ("escape", "f"):
                 self.notice_board_ui.close()
-            elif key in ("1", "2", "3"):
-                ok, msg = self.profile.emergence.claim_notice(int(key) - 1, self.profile.currency)
-                if ok:
-                    self._award_experience(self.profile.emergence.last_claimed_xp, persist=False)
-                    self.persist()
-                    self.inventory_ui.refresh_currency()
-                    self.notice_board_ui.refresh(self.profile.emergence)
-                    self._maybe_mercenary_remark("notice_claimed", chance=0.60, cooldown_s=8.0)
-                self.set_toast(msg, 3.6)
+            elif key in ("1", "2", "3", "4", "5"):
+                self._handle_notice_board_slot(int(key) - 1)
             return
 
         if key == "escape":
@@ -3648,9 +3709,18 @@ class MesaUrsinaApp:
                             self.profile.currency.add(bonus_c)
                             self.inventory_ui.refresh_currency()
                             self.mmo.push_combat(f"World Pulse Bounty: +{bonus_c}c!", rgb=(255, 224, 134))
-                        done_notices = self.profile.emergence.record_notice_progress("hunt", cur_b, 1)
+                        prog_q, done_notices = self.quest_log.record_monster_defeat(
+                            getattr(ev, "monster_species_id", None),
+                            species_name=ev.target_name,
+                            biome_id=cur_b,
+                            amount=1,
+                        )
+                        if prog_q:
+                            self._refresh_quest_log_ui()
+                            self.persist()
                         if done_notices:
-                            self.set_toast(f"Notice Ready: {done_notices[0].title}! Claim at The Pinecrest Inn.", 3.6)
+                            q = done_notices[0]
+                            self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
                     else:
                         self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
                 elif ev.kind == "alert" and ev.message:

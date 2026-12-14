@@ -439,29 +439,68 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         others_in_tavern = [p for p in mmo.players if p.profile.handle != VISITING_EXPLORER_POOL[0] and p.in_tavern]
         self.assertEqual(len(others_in_tavern), 0)
 
-        # 5. Dynamic Tavern Notice Board (progress, claim payout, rotation, proximity, persistence)
+        # 5. Dynamic Tavern Notice Board (Quest instances: accept -> track -> turn in -> rotate, persistence)
+        from core.quests import Quest, QuestLog
+
         self.assertTrue(tav.is_near_notice_board(4.6, 0.0, 8.6))
         self.assertFalse(tav.is_near_notice_board(0.0, 0.0, 0.0))
         self.assertEqual(len(em.notices), 3)
+        self.assertTrue(all(isinstance(q, Quest) for q in em.notices))
+        ql = QuestLog()
         n0 = em.notices[0]
         cur = Currency(0)
-        ok_early, _ = em.claim_notice(0, cur)
+
+        # Cannot turn in before accepting
+        ok_before, _, _ = em.turn_in_notice(n0.quest_id, ql, cur)
+        self.assertFalse(ok_before)
+
+        # Accept first notice quest -> enters QuestLog and disappears from available board
+        ok_acc, msg_acc, accepted = em.accept_notice(0, ql)
+        self.assertTrue(ok_acc, msg_acc)
+        self.assertIsNotNone(accepted)
+        self.assertEqual(accepted.quest_id, n0.quest_id)
+        self.assertEqual(len(ql.active()), 1)
+        # Same template cannot appear as available while active
+        self.assertFalse(any(q.template_id == accepted.template_id for q in em.available_notices(ql)))
+
+        # Cannot turn in before completion condition is satisfied
+        ok_early, _, _ = em.turn_in_notice(accepted.quest_id, ql, cur)
         self.assertFalse(ok_early)
-        completed = em.record_notice_progress(n0.kind, n0.target_biome, amount=n0.goal)
-        self.assertTrue(any(c.notice_id == n0.notice_id for c in completed))
-        expected_reward = n0.reward_copper
-        ok_claim, msg_claim = em.claim_notice(0, cur)
+
+        # Progress the accepted quest via QuestLog until complete
+        obj = accepted.primary_objective
+        self.assertIsNotNone(obj)
+        prog, completed = ql.record_progress(
+            obj.kind,
+            target_id=obj.target_id,
+            target_name=obj.target_name,
+            biome_id=obj.target_biome,
+            amount=obj.target,
+        )
+        self.assertTrue(any(q.quest_id == accepted.quest_id for q in prog))
+        self.assertTrue(any(q.quest_id == accepted.quest_id for q in completed))
+        self.assertTrue(accepted.check_completed())
+
+        # Turn in -> awards copper, removes from active QuestLog, rotates board
+        expected_reward = accepted.reward_copper
+        ok_claim, msg_claim, turned = em.turn_in_notice(accepted.quest_id, ql, cur)
         self.assertTrue(ok_claim, msg_claim)
+        self.assertIsNotNone(turned)
         self.assertEqual(cur.total_copper, expected_reward)
+        self.assertEqual(len(ql.active()), 0)
         self.assertEqual(len(em.notices), 3)
 
-        # 6. Persistence roundtrip preserves pulses, visitor, arcs, and notices
+        # 6. Persistence roundtrip preserves pulses, visitor, arcs, notices, and quest_log
+        em.accept_notice(0, ql)
         prof = PlayerProfile()
         prof.emergence = em
+        prof.quest_log = ql
         restored = PlayerProfile.from_dict(prof.to_dict())
         self.assertEqual(len(restored.emergence.active_pulses), 2)
         self.assertEqual(restored.emergence.visiting_explorer_handle, em.visiting_explorer_handle)
         self.assertEqual(len(restored.emergence.notices), 3)
+        self.assertEqual(len(restored.quest_log.active()), 1)
+        self.assertEqual(restored.quest_log.active()[0].quest_id, ql.active()[0].quest_id)
         self.assertEqual(restored.emergence.mini_arcs["tavern_patron_lyra"].stage_idx, em.mini_arcs["tavern_patron_lyra"].stage_idx)
 
     def test_chat_word_wrap_and_mode_cycling(self) -> None:
@@ -1172,6 +1211,148 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         cc.set_equipped_weapon(None)
         self.assertFalse(cc.unsheath_weapon())
         self.assertFalse(cc.is_weapon_visibly_drawn)
+
+    def test_rpg_quest_system_lifecycle_categories_and_repeatability(self) -> None:
+        from core.currency import Currency
+        from core.emergence import EmergenceManager
+        from core.quests import Quest, QuestLog, QuestObjective
+
+        ql = QuestLog()
+        cur = Currency(0)
+
+        # 1. Gathering quest: incremental progress (0/2 -> 1/2 -> 2/2) + turn-in removal
+        gather_q = Quest(
+            quest_id="q_herbs_1",
+            template_id="tpl_herbs",
+            title="Fresh Wild Herbs",
+            description="Bring two fresh herbs to Bramwell.",
+            category="gathering",
+            term="short",
+            source_type="npc",
+            source_id="npc_bramwell",
+            giver="Bramwell",
+            turn_in_label="Innkeeper Bramwell",
+            repeatable=True,
+            reward_copper=45,
+            xp_reward=55,
+            objectives=[QuestObjective(text="Gather wild herbs", target=2, kind="gather_herb")],
+        )
+        self.assertTrue(ql.accept(gather_q))
+        self.assertFalse(ql.can_accept(gather_q))
+        # Second instance of same repeatable template is blocked while first is active
+        gather_q_dup = Quest(
+            quest_id="q_herbs_2",
+            template_id="tpl_herbs",
+            title="Fresh Wild Herbs",
+            category="gathering",
+            repeatable=True,
+            objectives=[QuestObjective(text="Gather wild herbs", target=2, kind="gather_herb")],
+        )
+        self.assertFalse(ql.accept(gather_q_dup))
+
+        prog, done = ql.record_gather("herb", amount=1)
+        self.assertEqual([q.quest_id for q in prog], ["q_herbs_1"])
+        self.assertEqual(done, [])
+        self.assertEqual(gather_q.objectives[0].progress_label(), "1/2")
+        self.assertFalse(gather_q.check_completed())
+
+        prog, done = ql.record_gather("herb", amount=1)
+        self.assertEqual([q.quest_id for q in done], ["q_herbs_1"])
+        self.assertTrue(gather_q.check_completed())
+
+        ok, _, turned = ql.turn_in("q_herbs_1", currency=cur)
+        self.assertTrue(ok)
+        self.assertEqual(turned.quest_id, "q_herbs_1")
+        self.assertEqual(cur.total_copper, 45)
+        self.assertEqual(ql.active(), [])
+        # Repeatable quest can now be accepted again after turning in!
+        self.assertTrue(ql.accept(gather_q_dup))
+
+        # 2. Non-repeatable long-term dungeon quest + custom condition callback
+        dungeon_q = Quest(
+            quest_id="q_sun_tomb",
+            template_id="tpl_sun_tomb",
+            title="Cleanse the Sunken Sun Tomb",
+            description="Clear the ancient tomb beneath Red-Rock Mesa.",
+            category="dungeon",
+            term="long",
+            source_type="npc",
+            source_id="cleric_aldric",
+            giver="Brother Aldric",
+            turn_in_label="Brother Aldric",
+            repeatable=False,
+            xp_reward=250,
+            objectives=[QuestObjective(text="Complete Sunken Sun Tomb", target=1, kind="complete_dungeon", target_id="sun_tomb")],
+        )
+        self.assertTrue(ql.accept(dungeon_q))
+        _, done_d = ql.record_dungeon_complete("sun_tomb")
+        self.assertEqual([q.quest_id for q in done_d], ["q_sun_tomb"])
+        ok_d, _, _ = ql.turn_in("q_sun_tomb")
+        self.assertTrue(ok_d)
+        # Non-repeatable quest cannot be accepted again after turn-in
+        self.assertFalse(ql.can_accept(dungeon_q))
+
+        custom_flag = {"ready": False}
+        cond_q = Quest(
+            quest_id="q_custom_cond",
+            title="Secret Condition",
+            category="exploration",
+            condition=lambda _q, _ctx: custom_flag["ready"],
+        )
+        self.assertTrue(ql.accept(cond_q))
+        self.assertFalse(cond_q.check_completed())
+        custom_flag["ready"] = True
+        self.assertTrue(cond_q.check_completed())
+
+        # 3. Notice Board: accepting hides that quest template from available board until turned in,
+        #    and unaccepted postings do NOT progress when gameplay events occur.
+        em = EmergenceManager(seed=77)
+        ql2 = QuestLog()
+        em.ensure_notices(ql2)
+        initial_ids = [q.quest_id for q in em.notices]
+        # Events before accepting must NOT advance unaccepted board postings
+        ql2.record_gather("herb", amount=10)
+        ql2.record_gather("fish", amount=10)
+        ql2.record_gather("mine", amount=10)
+        ql2.record_monster_defeat(amount=10)
+        self.assertTrue(all(q.progress == 0 for q in em.notices))
+        self.assertEqual([q.quest_id for q in em.notices], initial_ids)
+
+        # Accept 6 distinct notice quests (exceeding 4-row Quest Log viewport) without any duplicate templates
+        accepted_templates: set[str] = set()
+        for _ in range(6):
+            avail = em.available_notices(ql2)
+            self.assertTrue(avail)
+            for q in avail:
+                self.assertNotIn(q.template_id, accepted_templates)
+            ok_a, _, qa = em.accept_notice(0, ql2)
+            self.assertTrue(ok_a)
+            self.assertIsNotNone(qa)
+            accepted_templates.add(qa.template_id)
+        self.assertEqual(len(ql2.active()), 6)
+        # None of the 6 active templates may appear on the available board
+        self.assertTrue(all(q.template_id not in accepted_templates for q in em.available_notices(ql2)))
+
+        # 4. Legacy TavernNotice dict migrates cleanly into Quest
+        legacy_dict = {
+            "notice_id": "notice_hunt_3_5",
+            "author": "Maren",
+            "title": "Trail Safety Bounty",
+            "description": "Defeat 5 aggressive monsters.",
+            "kind": "hunt",
+            "target_biome": None,
+            "goal": 5,
+            "progress": 2,
+            "reward_copper": 112,
+            "claimed": False,
+        }
+        migrated = Quest.from_dict(legacy_dict)
+        self.assertEqual(migrated.quest_id, "notice_hunt_3_5")
+        self.assertEqual(migrated.category, "hunting")
+        self.assertEqual(migrated.template_id, "notice_hunt")
+        self.assertEqual(migrated.progress, 2)
+        self.assertEqual(migrated.goal, 5)
+        self.assertEqual(migrated.objectives[0].kind, "defeat_monster")
 
 
 if __name__ == "__main__":

@@ -1765,12 +1765,17 @@ class TestLevelingSystem(unittest.TestCase):
     def test_notice_board_turn_in_grants_xp(self) -> None:
         from core.currency import Currency
         from core.emergence import EmergenceManager
+        from core.quests import QuestLog
 
         em = EmergenceManager()
-        em.ensure_notices()
-        n = em.notices[0]
-        n.progress = n.goal
-        ok, _ = em.claim_notice(0, Currency())
+        ql = QuestLog()
+        em.ensure_notices(ql)
+        ok_acc, _, q = em.accept_notice(0, ql)
+        self.assertTrue(ok_acc)
+        self.assertIsNotNone(q)
+        q.progress = q.goal
+        ok, _, _ = em.turn_in_notice(q.quest_id, ql, Currency())
         self.assertTrue(ok)
         self.assertGreater(em.last_claimed_xp, 0)
+        self.assertEqual(len(ql.active()), 0)
 

@@ -7,6 +7,7 @@ from typing import Callable
 from ursina import Entity, Text, camera, color
 
 from core.currency import Currency, format_copper
+from core.emergence import NOTICE_BOARD_SOURCE_ID
 from core.inventory import Inventory
 from world.tavern_data import (
     ROOM_BUY_PERMANENT_COPPER,
@@ -290,58 +291,91 @@ class PersonalStashUI:
 
 
 class TavernNoticeBoardUI:
-    """Interactive modal showing 3 live organic tavern notices + active Regional World Pulses."""
+    """Interactive modal showing ready-to-turn-in & available Notice Board Quests + Regional World Pulses."""
 
-    def __init__(self) -> None:
+    MAX_CARDS: int = 5
+
+    def __init__(self, on_select_slot: Callable[[int], None] | None = None) -> None:
         self.is_open: bool = False
+        self._on_select_slot = on_select_slot
+        self._slot_actions: list[tuple[str, object]] = []
         self.root = Entity(parent=camera.ui, enabled=False)
 
         _ui_layer(Entity(parent=self.root, model="quad", scale=(2.2, 1.4), color=color.rgba32(8, 10, 14, 155)), 40)
-        _ui_layer(Entity(parent=self.root, model="quad", scale=(1.04, 0.72), color=color.rgba32(28, 20, 14, 248)), 42)
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.32), scale=(1.04, 0.068), color=color.rgba32(58, 38, 22, 250)), 44)
+        _ui_layer(Entity(parent=self.root, model="quad", scale=(1.08, 0.82), color=color.rgba32(28, 20, 14, 248)), 42)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.372), scale=(1.08, 0.068), color=color.rgba32(58, 38, 22, 250)), 44)
 
         _ui_layer(
-            Text(parent=self.root, text="THE PINECREST INN  —  TAVERN NOTICE BOARD", origin=(0, 0), position=(0, 0.32), scale=0.82, color=color.rgb32(255, 226, 144), use_tags=False),
+            Text(parent=self.root, text="THE PINECREST INN  —  TAVERN NOTICE BOARD", origin=(0, 0), position=(0, 0.372), scale=0.82, color=color.rgb32(255, 226, 144), use_tags=False),
             46,
         )
         self.pulse_text = _ui_layer(
-            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.235), scale=0.62, color=color.rgb32(158, 232, 248), use_tags=False),
+            Text(parent=self.root, text="", origin=(0, 0), position=(0, 0.300), scale=0.58, color=color.rgb32(158, 232, 248), use_tags=False),
             46,
         )
 
         self._cards: list[tuple[Entity, Text, Text, Text]] = []
-        ys = (0.10, -0.045, -0.19)
-        for i, cy in enumerate(ys):
-            bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, cy), scale=(0.94, 0.118), color=color.rgba32(42, 32, 24, 240)), 44)
+        start_y = 0.205
+        step_y = 0.118
+        for i in range(self.MAX_CARDS):
+            cy = start_y - i * step_y
+            bg = _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(0, cy),
+                    scale=(0.98, 0.104),
+                    color=color.rgba32(42, 32, 24, 240),
+                    collider="box",
+                ),
+                44,
+            )
+            bg.on_click = (lambda idx=i: self._handle_card_click(idx))
             t_title = _ui_layer(
-                Text(parent=self.root, text="", origin=(-0.5, 0), position=(-0.44, cy + 0.026), scale=0.70, color=color.rgb32(252, 232, 168), use_tags=False),
+                Text(parent=self.root, text="", origin=(-0.5, 0), position=(-0.46, cy + 0.022), scale=0.66, color=color.rgb32(252, 232, 168), use_tags=False),
                 46,
             )
             t_desc = _ui_layer(
-                Text(parent=self.root, text="", origin=(-0.5, 0), position=(-0.44, cy - 0.022), scale=0.56, color=color.rgb32(214, 206, 192), use_tags=False),
+                Text(parent=self.root, text="", origin=(-0.5, 0), position=(-0.46, cy - 0.020), scale=0.53, color=color.rgb32(214, 206, 192), use_tags=False),
                 46,
             )
             t_stat = _ui_layer(
-                Text(parent=self.root, text="", origin=(0.5, 0), position=(0.44, cy + 0.026), scale=0.66, color=color.rgb32(142, 246, 168), use_tags=False),
+                Text(parent=self.root, text="", origin=(0.5, 0), position=(0.46, cy + 0.022), scale=0.62, color=color.rgb32(142, 246, 168), use_tags=False),
                 46,
             )
             self._cards.append((bg, t_title, t_desc, t_stat))
 
+        self.journal_hint = _ui_layer(
+            Text(parent=self.root, text="", origin=(0, 0), position=(0, -0.332), scale=0.56, color=color.rgb32(214, 206, 174), use_tags=False),
+            46,
+        )
         _ui_layer(
-            Text(parent=self.root, text="[1 / 2 / 3] Claim Completed Notice Reward   |   [Esc] Close", origin=(0, 0), position=(0, -0.31), scale=0.66, color=color.rgb32(186, 198, 212), use_tags=False),
+            Text(parent=self.root, text="[1-5] or Click: Accept / Turn In Quest   |   [Esc] Close", origin=(0, 0), position=(0, -0.376), scale=0.62, color=color.rgb32(186, 198, 212), use_tags=False),
             46,
         )
 
-    def open(self, emergence) -> None:
+    def _handle_card_click(self, idx: int) -> None:
+        if not self.is_open or self._on_select_slot is None:
+            return
+        if 0 <= idx < len(self._slot_actions):
+            self._on_select_slot(idx)
+
+    def slot_action(self, idx: int) -> tuple[str, object] | None:
+        """Return `("turn_in", quest_id)` or `("accept", avail_idx)` for displayed slot `idx`."""
+        if 0 <= idx < len(self._slot_actions):
+            return self._slot_actions[idx]
+        return None
+
+    def open(self, emergence, quest_log=None) -> None:
         self.is_open = True
         self.root.enabled = True
-        self.refresh(emergence)
+        self.refresh(emergence, quest_log=quest_log)
 
     def close(self) -> None:
         self.is_open = False
         self.root.enabled = False
 
-    def refresh(self, emergence) -> None:
+    def refresh(self, emergence, quest_log=None) -> None:
         pulses = getattr(emergence, "active_pulses", [])
         if pulses:
             p_str = "  |  ".join(f"{p.biome_name}: {p.title}" for p in pulses)
@@ -349,22 +383,72 @@ class TavernNoticeBoardUI:
         else:
             self.pulse_text.text = "Regional Conditions: Calm skies across all biomes"
 
-        notices = getattr(emergence, "notices", [])
+        ready_quests = (
+            quest_log.ready_to_turn_in(source_id=NOTICE_BOARD_SOURCE_ID)
+            if quest_log is not None
+            else []
+        )
+        avail_quests = (
+            emergence.available_notices(quest_log)
+            if hasattr(emergence, "available_notices")
+            else list(getattr(emergence, "notices", []))
+        )
+        active_board = (
+            quest_log.active_for_source(NOTICE_BOARD_SOURCE_ID)
+            if quest_log is not None
+            else []
+        )
+
+        # Build unified clickable list: completed quests ready to turn in first, then available postings
+        entries: list[tuple[str, object, object]] = []
+        for q in ready_quests:
+            entries.append(("turn_in", q.quest_id, q))
+        for avail_idx, q in enumerate(avail_quests):
+            entries.append(("accept", avail_idx, q))
+        entries = entries[: self.MAX_CARDS]
+        self._slot_actions = [(kind, payload) for kind, payload, _ in entries]
+
         for i, (bg, t_title, t_desc, t_stat) in enumerate(self._cards):
-            if i >= len(notices):
-                t_title.text = f"[{i + 1}]  (No posting)"
-                t_desc.text = ""
-                t_stat.text = ""
-                bg.color = color.rgba32(28, 24, 20, 200)
+            if i >= len(entries):
+                bg.enabled = False
+                t_title.enabled = False
+                t_desc.enabled = False
+                t_stat.enabled = False
                 continue
-            n = notices[i]
-            t_title.text = f"[{i + 1}]  {n.title}  (by {n.author})  —  Reward: {format_copper(n.reward_copper)}"
-            t_desc.text = n.description
-            if n.is_complete:
-                t_stat.text = f"READY! [{i + 1}] CLAIM"
+            bg.enabled = True
+            t_title.enabled = True
+            t_desc.enabled = True
+            t_stat.enabled = True
+            kind, _payload, q = entries[i]
+            cat_tag = f"[{q.category_label}]"
+            xp_tag = f" +{q.xp_reward} XP" if q.xp_reward > 0 else ""
+            reward_str = f"{format_copper(q.reward_copper)}{xp_tag}"
+            t_title.text = f"[{i + 1}]  {cat_tag} {q.title}  (by {q.giver})  —  {reward_str}"
+            t_desc.text = q.description
+            if kind == "turn_in":
+                t_stat.text = f"READY! [{i + 1}] TURN IN"
                 t_stat.color = color.rgb32(138, 248, 162)
-                bg.color = color.rgba32(34, 54, 36, 244)
+                bg.color = color.rgba32(32, 56, 36, 246)
             else:
-                t_stat.text = f"{n.progress}/{n.goal}"
-                t_stat.color = color.rgb32(236, 212, 146)
-                bg.color = color.rgba32(42, 32, 24, 240)
+                t_stat.text = f"[{i + 1}] ACCEPT"
+                t_stat.color = color.rgb32(252, 224, 134)
+                bg.color = color.rgba32(44, 34, 24, 240)
+
+        if not entries:
+            bg, t_title, t_desc, t_stat = self._cards[0]
+            bg.enabled = True
+            t_title.enabled = True
+            t_desc.enabled = True
+            t_stat.enabled = False
+            bg.color = color.rgba32(30, 24, 20, 220)
+            t_title.text = "No new postings right now."
+            t_desc.text = "Complete and turn in your active Notice Board quests to receive fresh postings."
+
+        in_prog = len(active_board) - len(ready_quests)
+        if active_board:
+            self.journal_hint.text = (
+                f"Active Notice Board Quests in Journal: {len(active_board)} "
+                f"({len(ready_quests)} ready to turn in, {in_prog} in progress)  —  Track in Quest Log [I]"
+            )
+        else:
+            self.journal_hint.text = "Accept a notice to add it to your Quest Log [I], then return here once completed."

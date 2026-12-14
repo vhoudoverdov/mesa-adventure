@@ -10,6 +10,7 @@ from typing import Any
 
 from core.currency import Currency
 from core.emergence import EmergenceManager
+from core.quests import QuestLog
 from core.inventory import Inventory, default_starter_inventory
 from core.leveling import (
     LEGACY_SAVE_START_LEVEL,
@@ -164,6 +165,7 @@ class PlayerProfile:
     inn_stash: Inventory = field(default_factory=Inventory)
     no_vacancy_hours_remaining: float = 0.0
     emergence: EmergenceManager = field(default_factory=EmergenceManager)
+    quest_log: QuestLog = field(default_factory=QuestLog)
     npc_purses: dict[str, int] = field(default_factory=dict)
     mercenary_data: dict[str, Any] | None = None
     level: int = MIN_LEVEL
@@ -285,6 +287,7 @@ class PlayerProfile:
             "inn_stash": self.inn_stash.to_dict(),
             "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
             "emergence": self.emergence.to_dict(),
+            "quest_log": self.quest_log.to_dict(),
             "npc_purses": {str(k): max(0, int(v)) for k, v in self.npc_purses.items()},
             "mercenary_data": self.mercenary_data,
             "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
@@ -341,6 +344,8 @@ class PlayerProfile:
         prof.inn_stash = Inventory.from_dict(raw_stash, ensure_starters=False) if isinstance(raw_stash, dict) else Inventory()
         prof.no_vacancy_hours_remaining = max(0.0, float(data.get("no_vacancy_hours_remaining", 0.0)))
         prof.emergence.load_dict(data.get("emergence"))
+        prof.quest_log.load_dict(data.get("quest_log"))
+        prof.emergence.ensure_notices(prof.quest_log)
         raw_purses = data.get("npc_purses", {})
         if isinstance(raw_purses, dict):
             for nk, nv in raw_purses.items():
