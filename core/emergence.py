@@ -16,6 +16,10 @@ from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 from core.currency import Currency, format_copper
+from core.quests import Quest, QuestLog, QuestObjective
+
+NOTICE_BOARD_SOURCE_ID = "pinecrest_notice_board"
+NOTICE_BOARD_TURN_IN_LABEL = "The Pinecrest Inn Notice Board"
 
 
 MAX_WORLD_EVENTS = 25
@@ -698,66 +702,8 @@ VISITING_EXPLORER_POOL: tuple[str, ...] = (
 )
 
 
-@dataclass
-class TavernNotice:
-    """Dynamic organic posting on The Pinecrest Inn's Notice Board."""
-
-    notice_id: str
-    author: str
-    title: str
-    description: str
-    kind: str  # "hunt" | "fish" | "herb" | "mine" | "message"
-    target_biome: str | None
-    goal: int
-    progress: int = 0
-    reward_copper: int = 35
-    claimed: bool = False
-    target_npc_id: str | None = None
-    target_npc_name: str | None = None
-
-    @property
-    def is_complete(self) -> bool:
-        return self.progress >= self.goal
-
-    @property
-    def reward_xp(self) -> int:
-        return max(0, 25 + int(self.goal) * 15)
-
-    def to_dict(self) -> dict[str, Any]:
-        d: dict[str, Any] = {
-            "notice_id": self.notice_id,
-            "author": self.author,
-            "title": self.title,
-            "description": self.description,
-            "kind": self.kind,
-            "target_biome": self.target_biome,
-            "goal": int(self.goal),
-            "progress": int(self.progress),
-            "reward_copper": int(self.reward_copper),
-            "claimed": bool(self.claimed),
-        }
-        if self.target_npc_id:
-            d["target_npc_id"] = self.target_npc_id
-        if self.target_npc_name:
-            d["target_npc_name"] = self.target_npc_name
-        return d
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> TavernNotice:
-        return cls(
-            notice_id=str(data.get("notice_id", "notice")),
-            author=str(data.get("author", "Bramwell")),
-            title=str(data.get("title", "Tavern Request")),
-            description=str(data.get("description", "")),
-            kind=str(data.get("kind", "fish")),
-            target_biome=str(data["target_biome"]) if data.get("target_biome") else None,
-            goal=max(1, int(data.get("goal", 1))),
-            progress=max(0, int(data.get("progress", 0))),
-            reward_copper=max(5, int(data.get("reward_copper", 35))),
-            claimed=bool(data.get("claimed", False)),
-            target_npc_id=str(data["target_npc_id"]) if data.get("target_npc_id") else None,
-            target_npc_name=str(data["target_npc_name"]) if data.get("target_npc_name") else None,
-        )
+# Backwards-compatible alias: Tavern Notice Board postings are first-class `Quest` instances.
+TavernNotice = Quest
 
 
 _OFFSCREEN_EVENT_TEMPLATES: tuple[str, ...] = (
@@ -822,7 +768,8 @@ class EmergenceManager:
         self.biome_conditions: dict[str, tuple[str, str]] = {}
         self.visiting_explorer_handle: str | None = None
         self.visitor_version: int = 0
-        self.notices: list[TavernNotice] = []
+        self.notices: list[Quest] = []
+        self._notice_seq: int = 0
         self.last_claimed_xp: int = 0
 
         self._offscreen_hours_accum: float = 0.0
@@ -899,16 +846,17 @@ class EmergenceManager:
         return f"over in {b_pretty}, {phrase}"
 
     def sample_notice_rumor(self, rng: random.Random | None = None) -> str | None:
-        """Summarize an active unclaimed Tavern Notice Board errand for passing explorer chatter."""
-        active = [n for n in self.notices if not n.claimed and not n.is_complete]
+        """Summarize an available Tavern Notice Board quest for passing explorer chatter."""
+        active = [n for n in self.notices if not n.completed and n.status == "available"]
         if not active:
             return None
         r = rng or self.rng
         n = r.choice(active)
         reward_txt = format_copper(n.reward_copper)
-        if n.kind == "message" and n.target_npc_name:
-            return f"{n.author} posted {reward_txt} on the Notice Board to deliver '{n.title}' to {n.target_npc_name}"
-        return f"{n.author} is offering {reward_txt} on the Notice Board for '{n.title}'"
+        obj = n.primary_objective
+        if n.category == "delivery" and obj is not None and obj.target_name:
+            return f"{n.giver} posted {reward_txt} on the Notice Board to deliver '{n.title}' to {obj.target_name}"
+        return f"{n.giver} is offering {reward_txt} on the Notice Board for '{n.title}'"
 
     def sample_fish_record_rumor(self, rng: random.Random | None = None) -> str | None:
         """Sample a notable personal-best catch recorded by any angler in the realm."""
@@ -1002,9 +950,17 @@ class EmergenceManager:
         r = rng or self.rng
         return r.choice(self.active_pulses).rumor
 
-    def _make_notice(self, kind: str, seq: int) -> TavernNotice:
-        """Build a varied notice with randomized quantity (1-10) or an NPC courier delivery."""
+    def _make_notice(
+        self,
+        kind: str,
+        seq: int,
+        excluded_templates: set[str] | None = None,
+    ) -> Quest | None:
+        """Build a varied Notice Board `Quest` (gathering, hunting, or NPC courier delivery)."""
+        blocked = excluded_templates or set()
         if kind == "herb":
+            if "notice_herb" in blocked:
+                return None
             qty = self.rng.randint(1, 10)
             noun = "wild herb" if qty == 1 else "wild herbs"
             title, author, desc = self.rng.choice([
@@ -1012,35 +968,66 @@ class EmergenceManager:
                 ("Apothecary Bundle", "Maren", f"Collect {qty} {noun} from the wilds for tonight's hearth tonics."),
                 ("Hearth Seasoning Run", "Tomas", f"Bring back {qty} {noun} for Tomas's spiced tavern broth."),
             ])
-            return TavernNotice(
-                notice_id=f"notice_herb_{seq}_{qty}",
-                author=author,
+            return Quest(
+                quest_id=f"notice_herb_{seq}_{qty}",
+                template_id="notice_herb",
                 title=title,
                 description=desc,
-                kind="herb",
-                target_biome=None,
-                goal=qty,
+                category="gathering",
+                term="short",
+                source_type="notice_board",
+                source_id=NOTICE_BOARD_SOURCE_ID,
+                giver=author,
+                turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
+                repeatable=True,
+                status="available",
                 reward_copper=15 + qty * 12,
+                xp_reward=25 + qty * 15,
+                objectives=[
+                    QuestObjective(
+                        text=f"Gather {noun}",
+                        current=0,
+                        target=qty,
+                        kind="gather_herb",
+                    )
+                ],
             )
         if kind == "fish":
+            if "notice_fish" in blocked:
+                return None
             qty = self.rng.randint(1, 10)
-            noun = "fresh fish" if qty == 1 else "fresh fish"
             title, author, desc = self.rng.choice([
-                ("Fresh Catch for the Hearth", "Tomas", f"Catch {qty} {noun} from any river or bay for tonight's stew pot."),
-                ("Smokehouse Order", "Bramwell", f"Reel in {qty} {noun} to keep the inn's smokehouse stocked."),
-                ("Angler's Tally", "Doran", f"Land {qty} {noun} anywhere across the realm for the supper table."),
+                ("Fresh Catch for the Hearth", "Tomas", f"Catch {qty} fresh fish from any river or bay for tonight's stew pot."),
+                ("Smokehouse Order", "Bramwell", f"Reel in {qty} fresh fish to keep the inn's smokehouse stocked."),
+                ("Angler's Tally", "Doran", f"Land {qty} fresh fish anywhere across the realm for the supper table."),
             ])
-            return TavernNotice(
-                notice_id=f"notice_fish_{seq}_{qty}",
-                author=author,
+            return Quest(
+                quest_id=f"notice_fish_{seq}_{qty}",
+                template_id="notice_fish",
                 title=title,
                 description=desc,
-                kind="fish",
-                target_biome=None,
-                goal=qty,
+                category="gathering",
+                term="short",
+                source_type="notice_board",
+                source_id=NOTICE_BOARD_SOURCE_ID,
+                giver=author,
+                turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
+                repeatable=True,
+                status="available",
                 reward_copper=18 + qty * 14,
+                xp_reward=25 + qty * 15,
+                objectives=[
+                    QuestObjective(
+                        text="Catch fresh fish",
+                        current=0,
+                        target=qty,
+                        kind="gather_fish",
+                    )
+                ],
             )
         if kind == "hunt":
+            if "notice_hunt" in blocked:
+                return None
             qty = self.rng.randint(1, 10)
             noun = "aggressive monster" if qty == 1 else "aggressive monsters"
             title, author, desc = self.rng.choice([
@@ -1048,17 +1035,33 @@ class EmergenceManager:
                 ("Roadwatch Contract", "Doran", f"Clear {qty} {noun} threatening the trade roads."),
                 ("Frontier Watch", "Bramwell", f"Subdue {qty} {noun} so travelers can reach Crownwatch safely."),
             ])
-            return TavernNotice(
-                notice_id=f"notice_hunt_{seq}_{qty}",
-                author=author,
+            return Quest(
+                quest_id=f"notice_hunt_{seq}_{qty}",
+                template_id="notice_hunt",
                 title=title,
                 description=desc,
-                kind="hunt",
-                target_biome=None,
-                goal=qty,
+                category="hunting",
+                term="short",
+                source_type="notice_board",
+                source_id=NOTICE_BOARD_SOURCE_ID,
+                giver=author,
+                turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
+                repeatable=True,
+                status="available",
                 reward_copper=22 + qty * 18,
+                xp_reward=25 + qty * 15,
+                objectives=[
+                    QuestObjective(
+                        text=f"Defeat {noun}",
+                        current=0,
+                        target=qty,
+                        kind="defeat_monster",
+                    )
+                ],
             )
         if kind == "mine":
+            if "notice_mine" in blocked:
+                return None
             qty = self.rng.randint(1, 10)
             noun = "ore vein" if qty == 1 else "ore veins"
             title, author, desc = self.rng.choice([
@@ -1066,18 +1069,32 @@ class EmergenceManager:
                 ("Hearth Forge Supply", "Tomas", f"Extract {qty} {noun} from rocky ridges for new tavern hinges."),
                 ("Mineral Survey", "Bramwell", f"Mine {qty} {noun} anywhere in the realm for Crownwatch smiths."),
             ])
-            return TavernNotice(
-                notice_id=f"notice_mine_{seq}_{qty}",
-                author=author,
+            return Quest(
+                quest_id=f"notice_mine_{seq}_{qty}",
+                template_id="notice_mine",
                 title=title,
                 description=desc,
-                kind="mine",
-                target_biome=None,
-                goal=qty,
+                category="gathering",
+                term="short",
+                source_type="notice_board",
+                source_id=NOTICE_BOARD_SOURCE_ID,
+                giver=author,
+                turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
+                repeatable=True,
+                status="available",
                 reward_copper=18 + qty * 15,
+                xp_reward=25 + qty * 15,
+                objectives=[
+                    QuestObjective(
+                        text=f"Mine {noun}",
+                        current=0,
+                        target=qty,
+                        kind="gather_mine",
+                    )
+                ],
             )
-        # kind == "message": deliver a note/dispatch to a real Townsfolk NPC!
-        npc_id, npc_name, author, title, desc = self.rng.choice([
+        # kind == "message": deliver a note/dispatch to a real Townsfolk NPC or dead-drop!
+        deliveries = [
             (
                 "lib_aldous",
                 "Archivist Aldous",
@@ -1120,24 +1137,65 @@ class EmergenceManager:
                 "Hollow Tree Dead-Drop",
                 "Check the pinned explorer notes inside the Hollow Tree Fortress in Dark Forest.",
             ),
-        ])
-        return TavernNotice(
-            notice_id=f"notice_msg_{seq}_{npc_id}",
-            author=author,
+        ]
+        eligible = [d for d in deliveries if f"notice_msg_{d[0]}" not in blocked]
+        if not eligible:
+            return None
+        npc_id, npc_name, author, title, desc = self.rng.choice(eligible)
+        obj_text = (
+            "Inspect notes in Hollow Tree Fortress"
+            if npc_id == "fortress_notes"
+            else f"Deliver to {npc_name}"
+        )
+        return Quest(
+            quest_id=f"notice_msg_{seq}_{npc_id}",
+            template_id=f"notice_msg_{npc_id}",
             title=title,
             description=desc,
-            kind="message",
-            target_biome="crownwatch",
-            goal=1,
+            category="delivery",
+            term="short",
+            source_type="notice_board",
+            source_id=NOTICE_BOARD_SOURCE_ID,
+            giver=author,
+            turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
+            repeatable=True,
+            status="available",
             reward_copper=self.rng.randint(40, 65),
-            target_npc_id=npc_id,
-            target_npc_name=npc_name,
+            xp_reward=40,
+            objectives=[
+                QuestObjective(
+                    text=obj_text,
+                    current=0,
+                    target=1,
+                    kind="deliver_message",
+                    target_id=npc_id,
+                    target_name=npc_name,
+                )
+            ],
         )
 
-    def ensure_notices(self) -> None:
-        """Keep 3 live, varied notices posted on the Tavern Notice Board (1-10 item orders & NPC courier messages)."""
-        active = [n for n in self.notices if not n.claimed]
-        existing_kinds = {n.kind for n in active}
+    def ensure_notices(self, quest_log: QuestLog | None = None) -> None:
+        """Keep up to 3 available, varied `Quest` postings on the Tavern Notice Board.
+
+        Any quest whose `template_id` is already active in `quest_log` is hidden and
+        will not be re-offered until after the player completes and turns it in.
+        """
+        active_templates: set[str] = set()
+        if quest_log is not None:
+            active_templates = {q.template_id for q in quest_log.active()}
+
+        kept: list[Quest] = []
+        seen_templates: set[str] = set(active_templates)
+        for q in self.notices:
+            if q.completed or q.status != "available":
+                continue
+            if q.template_id in seen_templates:
+                continue
+            if quest_log is not None and not quest_log.can_accept(q):
+                continue
+            kept.append(q)
+            seen_templates.add(q.template_id)
+
         pool = ["herb", "fish", "hunt", "mine", "message"]
         self.rng.shuffle(pool)
         # Gently prioritize herb restocking if pantry herbs lag behind fish
@@ -1145,43 +1203,60 @@ class EmergenceManager:
             pool.remove("herb")
             pool.insert(0, "herb")
 
-        seq = len(self.world_events)
+        # Pass 1: try distinct kinds first for board variety
         for kind in pool:
-            if len(active) >= 3:
+            if len(kept) >= 3:
                 break
-            if kind in existing_kinds:
-                continue
-            seq += 1
-            active.append(self._make_notice(kind, seq))
-            existing_kinds.add(kind)
-        self.notices = active[:3]
+            self._notice_seq += 1
+            q = self._make_notice(kind, self._notice_seq, excluded_templates=seen_templates)
+            if q is not None:
+                kept.append(q)
+                seen_templates.add(q.template_id)
 
-    def record_notice_progress(self, kind: str, biome_id: str | None = None, amount: int = 1) -> list[TavernNotice]:
-        """Advance matching active notices; returns any notices that just became ready to claim."""
-        newly_ready: list[TavernNotice] = []
-        for n in self.notices:
-            if n.claimed or n.is_complete or n.kind != kind:
-                continue
-            if n.target_biome and biome_id and n.target_biome != biome_id:
-                continue
-            n.progress = min(n.goal, n.progress + amount)
-            if n.is_complete:
-                newly_ready.append(n)
-        return newly_ready
+        # Pass 2: if gather/hunt slots are all active in journal, top up with remaining distinct deliveries
+        while len(kept) < 3:
+            self._notice_seq += 1
+            q = self._make_notice("message", self._notice_seq, excluded_templates=seen_templates)
+            if q is None:
+                break
+            kept.append(q)
+            seen_templates.add(q.template_id)
 
-    def record_message_delivery(self, npc_id: str, npc_name: str = "") -> list[TavernNotice]:
-        """Complete any active courier/message notices addressed to this NPC."""
-        newly_ready: list[TavernNotice] = []
-        target_lo = npc_name.strip().lower()
-        for n in self.notices:
-            if n.claimed or n.is_complete or n.kind != "message":
-                continue
-            id_match = bool(n.target_npc_id and n.target_npc_id == npc_id)
-            name_match = bool(target_lo and n.target_npc_name and n.target_npc_name.strip().lower() == target_lo)
-            if id_match or name_match:
-                n.progress = n.goal
-                newly_ready.append(n)
-        return newly_ready
+        self.notices = kept[:3]
+
+    def available_notices(self, quest_log: QuestLog | None = None) -> list[Quest]:
+        """Return currently available Notice Board quests (excluding any active in `quest_log`)."""
+        self.ensure_notices(quest_log)
+        if quest_log is None:
+            return list(self.notices)
+        return [q for q in self.notices if quest_log.can_accept(q)]
+
+    def accept_notice(self, idx: int, quest_log: QuestLog) -> tuple[bool, str, Quest | None]:
+        """Accept available Notice Board quest at `idx` into `quest_log`."""
+        self.ensure_notices(quest_log)
+        if idx < 0 or idx >= len(self.notices):
+            return False, "No notice in that slot.", None
+        q = self.notices[idx]
+        if not quest_log.accept(q):
+            return False, f"You already have '{q.title}' in your Quest Log!", None
+        self.notices.pop(idx)
+        self.ensure_notices(quest_log)
+        return True, f"Accepted Quest: '{q.title}' (check Quest Log [I])", q
+
+    def turn_in_notice(
+        self,
+        quest_id: str,
+        quest_log: QuestLog,
+        currency: Currency,
+    ) -> tuple[bool, str, Quest | None]:
+        """Turn in a completed Notice Board quest from `quest_log` for copper & XP."""
+        ok, msg, q = quest_log.turn_in(quest_id, currency=currency)
+        if not ok or q is None:
+            return False, msg, q
+        self.last_claimed_xp = q.xp_reward
+        self.record_event(f"You completed {q.giver}'s quest '{q.title}' for {format_copper(q.reward_copper)}")
+        self.ensure_notices(quest_log)
+        return True, msg, q
 
     def generate_fortress_explorer_notes(self) -> list[tuple[str, str, str]]:
         """Generate 3 dynamic pinned explorer notes inside the Hollow Tree Fortress.
@@ -1239,22 +1314,6 @@ class EmergenceManager:
             f"Three lantern flashes from the west Hideout mean the road is clear after dusk. Nobody in Crownwatch knows about the chest tucked behind the roots.{pair_hint}",
         ))
         return notes
-
-    def claim_notice(self, idx: int, currency: Currency) -> tuple[bool, str]:
-        """Claim a completed Notice Board bounty for copper and rotate in a fresh posting."""
-        if idx < 0 or idx >= len(self.notices):
-            return False, "No notice in that slot."
-        n = self.notices[idx]
-        if n.claimed:
-            return False, "Already claimed!"
-        if not n.is_complete:
-            return False, f"{n.title}: {n.progress}/{n.goal} complete — keep at it!"
-        n.claimed = True
-        currency.add(n.reward_copper)
-        self.last_claimed_xp = n.reward_xp
-        self.record_event(f"You completed {n.author}'s notice '{n.title}' for {format_copper(n.reward_copper)}")
-        self.ensure_notices()
-        return True, f"Claimed +{format_copper(n.reward_copper)} for '{n.title}'!"
 
     def get_npc_state(self, npc_id: str, default_purse: int = 45) -> NPCMentalState:
         st = self.npc_states.get(npc_id)
@@ -1678,5 +1737,5 @@ class EmergenceManager:
 
         raw_notices = data.get("notices")
         if isinstance(raw_notices, list) and raw_notices:
-            self.notices = [TavernNotice.from_dict(n) for n in raw_notices if isinstance(n, dict)]
+            self.notices = [Quest.from_dict(n) for n in raw_notices if isinstance(n, dict)]
         self.ensure_notices()

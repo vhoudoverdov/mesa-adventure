@@ -5,7 +5,7 @@ Every page exposes `root` (an Entity toggled by `InventoryUI`), `refresh(...)` a
 """
 from __future__ import annotations
 
-from ursina import Entity, Text, color
+from ursina import Entity, Text, color, mouse
 
 from core.inventory import equip_slot_key, is_two_handed_item
 
@@ -640,48 +640,222 @@ class StatsPage:
 # ---------------------------------------------------------------------------------------------
 class QuestLogPage:
     MAX_ROWS: int = 4
-    ROW_H: float = 0.150
+    ROW_H: float = 0.146
+    _SB_X: float = 0.248
+    _SB_W: float = 0.024
+    _SB_BTN_H: float = 0.026
+    _SB_UP_Y: float = 0.255
+    _SB_DN_Y: float = -0.282
 
     def __init__(self, parent: Entity) -> None:
         self.root = Entity(parent=parent, enabled=False)
-        _txt(self.root, "ACTIVE QUESTS", (-0.25, 0.290), 0.66, (252, 220, 128), 56)
+        self._header = _txt(self.root, "ACTIVE QUESTS", (-0.25, 0.292), 0.66, (252, 220, 128), 56)
+        self._quest_log = None
+        self._quests: list = []
+        self._scroll_offset: int = 0
+        self._max_scroll: int = 0
+        self._dragging_scroll: bool = False
+        self._scroll_drag_offset_y: float = 0.0
+
+        track_top = self._SB_UP_Y - self._SB_BTN_H * 0.5 - 0.005
+        track_bot = self._SB_DN_Y + self._SB_BTN_H * 0.5 + 0.005
+        self._sb_track_h: float = max(0.05, track_top - track_bot)
+        self._sb_track_y: float = (track_top + track_bot) * 0.5
+        self._sb_thumb_h: float = self._sb_track_h
+        self._sb_thumb_y: float = self._sb_track_y
+
         self._rows: list[dict] = []
         for i in range(self.MAX_ROWS):
             yc = 0.205 - i * self.ROW_H
             r = Entity(parent=self.root, enabled=False)
-            _quad(r, (0.0, yc), (0.51, self.ROW_H - 0.014), (22, 26, 38, 242), 51)
-            _quad(r, (-0.247, yc), (0.006, self.ROW_H - 0.014), (252, 206, 76, 255), 52)
-            title = _txt(r, "", (-0.230, yc + 0.045), 0.68, (255, 224, 128), 56)
-            giver = _txt(r, "", (0.245, yc + 0.045), 0.50, (138, 186, 224), 56, origin=(0.5, 0.0))
-            desc = _txt(r, "", (-0.230, yc + 0.014), 0.50, (186, 198, 218), 56)
-            objs = _txt(r, "", (-0.230, yc - 0.014), 0.52, (214, 232, 212), 56, origin=(-0.5, 0.5))
-            self._rows.append({"root": r, "title": title, "giver": giver, "desc": desc, "objs": objs})
+            bg = _quad(r, (-0.018, yc), (0.474, self.ROW_H - 0.012), (22, 26, 38, 242), 51)
+            accent = _quad(r, (-0.252, yc), (0.006, self.ROW_H - 0.012), (252, 206, 76, 255), 52)
+            title = _txt(r, "", (-0.238, yc + 0.044), 0.62, (255, 224, 128), 56)
+            status = _txt(r, "", (0.212, yc + 0.044), 0.48, (138, 186, 224), 56, origin=(0.5, 0.0))
+            desc = _txt(r, "", (-0.238, yc + 0.014), 0.48, (186, 198, 218), 56)
+            objs = _txt(r, "", (-0.238, yc - 0.012), 0.50, (214, 232, 212), 56, origin=(-0.5, 0.5))
+            self._rows.append(
+                {
+                    "root": r,
+                    "bg": bg,
+                    "accent": accent,
+                    "title": title,
+                    "status": status,
+                    "desc": desc,
+                    "objs": objs,
+                }
+            )
+
+        # Vertical Scrollbar + Directional Up/Down Arrows (shown when more quests exist than MAX_ROWS)
+        self._sb_root = Entity(parent=self.root, enabled=False)
+        self.scroll_up_bg = _quad(self._sb_root, (self._SB_X, self._SB_UP_Y), (self._SB_W, self._SB_BTN_H), (42, 54, 76, 238), 54)
+        self.scroll_up_txt = _txt(self._sb_root, "^", (self._SB_X, self._SB_UP_Y - 0.001), 0.56, (226, 238, 255), 56, origin=(0, 0))
+        self.scroll_track = _quad(self._sb_root, (self._SB_X, self._sb_track_y), (self._SB_W * 0.84, self._sb_track_h), (24, 32, 48, 226), 52)
+        self.scroll_thumb = _quad(self._sb_root, (self._SB_X, self._sb_track_y), (self._SB_W * 0.76, self._sb_track_h), (118, 152, 206, 242), 55)
+        self.scroll_down_bg = _quad(self._sb_root, (self._SB_X, self._SB_DN_Y), (self._SB_W, self._SB_BTN_H), (42, 54, 76, 238), 54)
+        self.scroll_down_txt = _txt(self._sb_root, "v", (self._SB_X, self._SB_DN_Y + 0.001), 0.52, (226, 238, 255), 56, origin=(0, 0))
+
         self._empty_title = _txt(self.root, "No active quests", (0.0, 0.10), 0.86, (150, 164, 190), 56, origin=(0, 0))
         self._empty_hint = _txt(
             self.root,
             "Speak with townsfolk and check notice boards for work.",
             (0.0, 0.055), 0.54, (112, 126, 152), 56, origin=(0, 0),
         )
-        self._more = _txt(self.root, "", (0.0, -0.350), 0.52, (150, 164, 190), 56, origin=(0, 0))
+        self._more = _txt(self.root, "", (0.0, -0.342), 0.50, (150, 164, 190), 56, origin=(0, 0))
+
+    @property
+    def scroll_offset(self) -> int:
+        return self._scroll_offset
+
+    @property
+    def max_scroll(self) -> int:
+        return self._max_scroll
+
+    def scroll_by(self, delta: int) -> bool:
+        """Scroll quest list by `delta` rows (+down / -up). Returns True if offset changed."""
+        if self._max_scroll <= 0:
+            return False
+        new_off = max(0, min(self._max_scroll, self._scroll_offset + int(delta)))
+        if new_off == self._scroll_offset:
+            return False
+        self._scroll_offset = new_off
+        self._paint()
+        return True
+
+    def scroll_to_ratio(self, ratio_from_top: float) -> None:
+        if self._max_scroll <= 0:
+            self._scroll_offset = 0
+        else:
+            r = max(0.0, min(1.0, float(ratio_from_top)))
+            self._scroll_offset = int(round(r * self._max_scroll))
+        self._paint()
+
+    def _ratio_from_center_y(self, target_center_y: float) -> float:
+        travel = max(0.0, self._sb_track_h - self._sb_thumb_h)
+        if travel <= 1e-5:
+            return 0.0
+        top_center = self._sb_track_y + travel * 0.5
+        return max(0.0, min(1.0, (top_center - target_center_y) / travel))
+
+    def _hit_up_arrow(self, mx: float, my: float) -> bool:
+        return abs(mx - self._SB_X) <= self._SB_W * 0.70 and abs(my - self._SB_UP_Y) <= self._SB_BTN_H * 0.65
+
+    def _hit_down_arrow(self, mx: float, my: float) -> bool:
+        return abs(mx - self._SB_X) <= self._SB_W * 0.70 and abs(my - self._SB_DN_Y) <= self._SB_BTN_H * 0.65
+
+    def _hit_track(self, mx: float, my: float) -> bool:
+        track_top = self._sb_track_y + self._sb_track_h * 0.5
+        track_bot = self._sb_track_y - self._sb_track_h * 0.5
+        return abs(mx - self._SB_X) <= self._SB_W * 0.85 and track_bot <= my <= track_top
+
+    def handle_input(self, key: str, mx: float, my: float) -> bool:
+        """Handle mouse clicks on scrollbar/arrows and scroll-wheel events."""
+        if key == "scroll up":
+            self.scroll_by(-1)
+            return True
+        if key == "scroll down":
+            self.scroll_by(1)
+            return True
+        if key == "left mouse down" and self._max_scroll > 0:
+            if self._hit_up_arrow(mx, my):
+                self.scroll_by(-1)
+                return True
+            if self._hit_down_arrow(mx, my):
+                self.scroll_by(1)
+                return True
+            if self._hit_track(mx, my):
+                self._dragging_scroll = True
+                if abs(my - self._sb_thumb_y) <= self._sb_thumb_h * 0.5 + 0.004:
+                    self._scroll_drag_offset_y = self._sb_thumb_y - my
+                else:
+                    self._scroll_drag_offset_y = 0.0
+                    self.scroll_to_ratio(self._ratio_from_center_y(my))
+                return True
+        if key == "left mouse up" and self._dragging_scroll:
+            self._dragging_scroll = False
+            self._sync_scrollbar()
+            return True
+        return False
 
     def refresh(self, quest_log) -> None:
-        quests = quest_log.active() if quest_log is not None else []
-        shown = quests[: self.MAX_ROWS]
-        self._empty_title.enabled = not shown
-        self._empty_hint.enabled = not shown
+        self._quest_log = quest_log
+        self._quests = quest_log.active() if quest_log is not None else []
+        self._max_scroll = max(0, len(self._quests) - self.MAX_ROWS)
+        self._scroll_offset = max(0, min(self._scroll_offset, self._max_scroll))
+        if self._max_scroll <= 0:
+            self._dragging_scroll = False
+        self._header.text = f"ACTIVE QUESTS ({len(self._quests)})" if self._quests else "ACTIVE QUESTS"
+        self._paint()
+
+    def _sync_scrollbar(self) -> None:
+        total = len(self._quests)
+        show_sb = self._max_scroll > 0
+        self._sb_root.enabled = show_sb
+        if not show_sb:
+            return
+        frac = min(1.0, self.MAX_ROWS / float(max(1, total)))
+        min_thumb = min(self._sb_track_h, 0.042)
+        thumb_h = max(min_thumb, self._sb_track_h * frac)
+        ratio = self._scroll_offset / float(self._max_scroll) if self._max_scroll > 0 else 0.0
+        travel = max(0.0, self._sb_track_h - thumb_h)
+        top_center = self._sb_track_y + travel * 0.5
+        thumb_y = top_center - ratio * travel
+        self._sb_thumb_h = thumb_h
+        self._sb_thumb_y = thumb_y
+        self.scroll_thumb.scale = (self._SB_W * 0.76, thumb_h)
+        self.scroll_thumb.position = (self._SB_X, thumb_y)
+
+        can_up = self._scroll_offset > 0
+        can_dn = self._scroll_offset < self._max_scroll
+        self.scroll_up_bg.color = color.rgba32(48, 64, 92, 238) if can_up else color.rgba32(26, 32, 46, 195)
+        self.scroll_up_txt.color = color.rgb32(236, 246, 255) if can_up else color.rgb32(104, 114, 132)
+        self.scroll_down_bg.color = color.rgba32(48, 64, 92, 238) if can_dn else color.rgba32(26, 32, 46, 195)
+        self.scroll_down_txt.color = color.rgb32(236, 246, 255) if can_dn else color.rgb32(104, 114, 132)
+        self.scroll_thumb.color = (
+            color.rgba32(168, 206, 255, 252) if self._dragging_scroll else color.rgba32(124, 166, 224, 244)
+        )
+
+    def _paint(self) -> None:
+        shown = self._quests[self._scroll_offset : self._scroll_offset + self.MAX_ROWS]
+        self._empty_title.enabled = not self._quests
+        self._empty_hint.enabled = not self._quests
         for i, row in enumerate(self._rows):
             if i < len(shown):
                 q = shown[i]
+                is_ready = bool(getattr(q, "is_complete", False))
+                cat_lbl = getattr(q, "category_label", "")
+                cat_prefix = f"[{cat_lbl}] " if cat_lbl else ""
                 row["root"].enabled = True
-                row["title"].text = q.title
-                row["giver"].text = f"from {q.giver}" if q.giver else ""
-                row["desc"].text = (q.description or "")[:62]
-                lines = [f"{o.progress_label():>5}  {o.text}"[:60] for o in q.objectives[:3]]
+                row["bg"].color = color.rgba32(24, 42, 32, 244) if is_ready else color.rgba32(22, 26, 38, 242)
+                row["accent"].color = color.rgba32(114, 236, 152, 255) if is_ready else color.rgba32(252, 206, 76, 255)
+                row["title"].text = f"{cat_prefix}{q.title}"[:34]
+                if is_ready:
+                    row["status"].text = "READY TO TURN IN"
+                    row["status"].color = color.rgb32(138, 248, 162)
+                else:
+                    row["status"].text = f"from {q.giver}" if q.giver else ""
+                    row["status"].color = color.rgb32(138, 186, 224)
+                row["desc"].text = (q.description or "")[:54]
+                lines = [f"{o.progress_label():>5}  {o.text}"[:52] for o in q.objectives[:2]]
+                if is_ready and getattr(q, "turn_in_label", ""):
+                    lines.append(f"-> Return to: {q.turn_in_label}"[:52])
                 row["objs"].text = "\n".join(lines)
+                row["objs"].color = color.rgb32(178, 244, 196) if is_ready else color.rgb32(214, 232, 212)
             else:
                 row["root"].enabled = False
-        extra = len(quests) - len(shown)
-        self._more.text = f"+{extra} more quest(s)" if extra > 0 else ""
+        self._sync_scrollbar()
+        if self._max_scroll > 0:
+            first = self._scroll_offset + 1
+            last = min(len(self._quests), self._scroll_offset + self.MAX_ROWS)
+            self._more.text = f"Showing {first}-{last} of {len(self._quests)} quests  (Scroll or use ^ / v)"
+        else:
+            self._more.text = ""
 
     def update(self, mx: float, my: float) -> None:
-        return
+        if not self._dragging_scroll:
+            return
+        if not bool(mouse.left):
+            self._dragging_scroll = False
+            self._sync_scrollbar()
+            return
+        self.scroll_to_ratio(self._ratio_from_center_y(my + self._scroll_drag_offset_y))
