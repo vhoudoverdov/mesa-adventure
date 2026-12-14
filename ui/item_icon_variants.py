@@ -84,7 +84,7 @@ def _lt(rgb):
 _RECTS: list[tuple[float, float, float, float]] = []  # (cx, cy, half_w, half_h) extents in root space
 
 
-def _record_extent(x, y, w, h, rot, base_rot) -> None:
+def _record_extent(x, y, w, h, rot, base_rot, ox=0.0) -> None:
     """Record the axis-aligned extent (in icon root space) of a possibly rotated quad."""
     import math
 
@@ -104,13 +104,14 @@ def _record_extent(x, y, w, h, rot, base_rot) -> None:
 class _Pen:
     """Tiny helper to draw colored quads/circles on a fixed-bin UI layer."""
 
-    def __init__(self, root: Entity, bin_base: int, base_rot: float = 0.0) -> None:
+    def __init__(self, root: Entity, bin_base: int, base_rot: float = 0.0, ox: float = 0.0) -> None:
+        self.ox = ox
         self.root = root
         self.bin_base = bin_base
         self.base_rot = base_rot
 
     def _put(self, model, x, y, w, h, rgb, layer, rot):
-        _record_extent(x, y, w, h, rot, self.base_rot)
+        _record_extent(x, y, w, h, rot, self.base_rot, self.ox)
         ent = Entity(parent=self.root, model=model, position=(x, y), scale=(w, h), rotation_z=rot, color=color.rgb32(*rgb))
         ent.setBin("fixed", self.bin_base + layer)
         ent.setDepthTest(False)
@@ -377,21 +378,33 @@ def _legs(p: _Pen, cls: str, sil: int, deco: int, m, a) -> None:
 # ---------------------------------------------------------------------------
 # Staves (drawn along local +x then rotated -45 degrees like the legacy art)
 # ---------------------------------------------------------------------------
-def _staff(root: Entity, bin_base: int, v: int) -> None:
+_STAFF_LEN = 0.066   # shaft length of staves, distaffs, divining rods and blasting rods
+_WAND_LEN = 0.036    # wands are distinctly shorter
+
+
+def _staff(root: Entity, bin_base: int, v: int, shaft_len: float = _STAFF_LEN) -> None:
     wood, metal, gem = _STAFF_PAL[v % 20]
     sil, deco = v % 5, v // 5
     holder = Entity(parent=root, rotation_z=-45)
+    # Shaft spans x in [-0.035, -0.035 + shaft_len]; the head sits at the far end (staff: tip at x ~ 0.031).
+    x_end = -0.035 + shaft_len
+    k = shaft_len / _STAFF_LEN
+    tip_dx = x_end - 0.031
     p = _Pen(holder, bin_base, base_rot=-45)
-    p.r(-0.002, 0, 0.066, 0.0085, wood, 0)
-    p.r(0.0, 0.0022, 0.060, 0.0025, _lt(wood), 1)
+    p.r(-0.035 + shaft_len / 2, 0, shaft_len, 0.0085, wood, 0)
+    p.r(-0.035 + shaft_len / 2 + 0.002, 0.0022, shaft_len - 0.006, 0.0025, _lt(wood), 1)
     p.r(-0.032, 0, 0.006, 0.0095, metal, 2)
     if deco == 1:
         for x in (-0.012, -0.006, 0.0):
-            p.r(x, 0, 0.0035, 0.0105, _dk(wood), 2)
+            p.r(x * k - (0.0 if k == 1 else 0.004), 0, 0.0035, 0.0105, _dk(wood), 2)
     elif deco == 2:
-        p.r(0.022, 0, 0.007, 0.0105, metal, 2); p.r(-0.014, 0, 0.012, 0.0105, metal, 2)
+        p.r(x_end - 0.009, 0, 0.007, 0.0105, metal, 2)
+        if k == 1:
+            p.r(-0.014, 0, 0.012, 0.0105, metal, 2)
     elif deco == 3:
-        p.c(-0.012, 0, 0.007, 0.007, gem, 2); p.c(0.008, 0, 0.007, 0.007, gem, 2)
+        p.c(-0.012 * k - (0.0 if k == 1 else 0.008), 0, 0.007, 0.007, gem, 2); p.c(x_end - 0.023, 0, 0.007, 0.007, gem, 2)
+    tip = Entity(parent=holder, x=tip_dx)
+    p = _Pen(tip, bin_base, base_rot=-45, ox=tip_dx)
     if sil == 0:  # claw-held orb
         p.r(0.030, 0, 0.008, 0.007, metal, 2)
         p.r(0.036, 0.008, 0.010, 0.003, metal, 2); p.r(0.036, -0.008, 0.010, 0.003, metal, 2)
@@ -410,7 +423,6 @@ def _staff(root: Entity, bin_base: int, v: int) -> None:
         p.r(0.040, 0, 0.016, 0.016, gem, 3, 45); p.r(0.040, 0, 0.008, 0.008, _lt(gem), 4, 45)
     else:  # round head with dark core
         p.c(0.038, 0, 0.022, 0.022, metal, 2); p.c(0.038, 0, 0.014, 0.014, gem, 3); p.c(0.038, 0, 0.006, 0.006, _dk(gem), 4)
-
 
 # ---------------------------------------------------------------------------
 # Trinkets
@@ -475,26 +487,30 @@ _BOX_Y_MIN = -0.028
 _BOX_Y_MAX = 0.030
 
 
-def _fit_to_box(inner: Entity) -> None:
+_STAFF_BOX = (0.039, -0.038, 0.032)  # (half-width, y_min, y_max)
+
+
+def _fit_to_box(inner: Entity, box=None, allow_shrink: bool = True) -> None:
     """Scale down (if needed) and nudge the drawn icon so every part stays inside the safe box."""
     if not _RECTS:
         return
+    bx, ymin, ymax = box or (_BOX_X, _BOX_Y_MIN, _BOX_Y_MAX)
     x0 = min(x - hw for x, y, hw, hh in _RECTS); x1 = max(x + hw for x, y, hw, hh in _RECTS)
     y0 = min(y - hh for x, y, hw, hh in _RECTS); y1 = max(y + hh for x, y, hw, hh in _RECTS)
-    s = min(1.0, 2 * _BOX_X / max(x1 - x0, 1e-6), (_BOX_Y_MAX - _BOX_Y_MIN) / max(y1 - y0, 1e-6))
+    s = min(1.0, 2 * bx / max(x1 - x0, 1e-6), (ymax - ymin) / max(y1 - y0, 1e-6))
     x0, x1, y0, y1 = x0 * s, x1 * s, y0 * s, y1 * s
     dx = dy = 0.0
-    if x1 > _BOX_X: dx = _BOX_X - x1
-    elif x0 < -_BOX_X: dx = -_BOX_X - x0
-    if y1 > _BOX_Y_MAX: dy = _BOX_Y_MAX - y1
-    elif y0 < _BOX_Y_MIN: dy = _BOX_Y_MIN - y0
+    if x1 > bx: dx = bx - x1
+    elif x0 < -bx: dx = -bx - x0
+    if y1 > ymax: dy = ymax - y1
+    elif y0 < ymin: dy = ymin - y0
     inner.scale = (s, s)
     inner.position = (dx, dy)
 
 def build_variant_icon(root: Entity, base_key: str, variant: int, bin_base: int) -> bool:
     """Draw variant `variant` (1..19) of a shared-family icon onto `root`. Returns False if not applicable."""
     v = int(variant) % 20
-    if v == 0:
+    if v == 0 and not base_key.endswith(("_staff", "_stave")):
         return False
     drawn = _draw_variant(Entity(parent=root), base_key, v, bin_base)
     return drawn
@@ -504,7 +520,8 @@ def _draw_variant(root: Entity, base_key: str, v: int, bin_base: int) -> bool:
     _RECTS.clear()
     ok = _draw_variant_inner(root, base_key, v, bin_base)
     if ok:
-        _fit_to_box(root)
+        # Diagonal staves keep full length: slide them down/sideways into a wider box (shrink only as a last resort).
+        _fit_to_box(root, _STAFF_BOX if base_key.endswith(("_staff", "_stave")) else None)
     return ok
 
 
@@ -518,7 +535,7 @@ def _draw_variant_inner(root: Entity, base_key: str, v: int, bin_base: int) -> b
         fn(p, cls, v % 5, v // 5, m, a)
         return True
     if base_key.endswith(("_staff", "_stave")):
-        _staff(root, bin_base, v)
+        _staff(root, bin_base, v, _WAND_LEN if "_wand" in base_key else _STAFF_LEN)
         return True
     if base_key == "trinket_necklace":
         _necklace(root, bin_base, v)
