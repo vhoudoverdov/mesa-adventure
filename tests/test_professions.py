@@ -156,6 +156,8 @@ class TestProfessions(MesaWorldTestCase):
             self.assertTrue(p["has_shiny"])
             self.assertIsNotNone(p["model"])
             self.assertIsNotNone(p["shiny_model"])
+            if p["profession"] == "fishing":
+                self.assertGreaterEqual(p["part_count"], 40, f"Fish {p['id']} should have detailed 3D geometry")
             self.assertGreater(len(p["palette"]), 0)
             self.assertGreater(len(p["shiny_palette"]), 0)
             for sw in p["palette"] + p["shiny_palette"]:

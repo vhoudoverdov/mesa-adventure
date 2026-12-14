@@ -19,6 +19,7 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters.visuals import SaraVisual
 from world.atmosphere import sample_sky_state
 from world.bottle_props import add_bottle
+from world.door_props import emit_planked_door
 from world.candle_props import (
     FlameSpec,
     add_votive_candle_cluster,
@@ -835,9 +836,13 @@ class TavernScene:
         self._box(lit_b, (-hx + 0.02, 0.65, 0.0), (0.14, 1.3, hz * 2.0), timber_dark)
 
         # Heavy Front Exit Door on South Wall (z = -hz)
-        self._box(lit_b, (0.0, 1.55, -hz + 0.08), (2.4, 3.1, 0.24), timber_dark)
-        self._box(lit_b, (0.0, 1.48, -hz + 0.16), (1.92, 2.86, 0.16), (94, 58, 34))
-        self._box(lit_b, (0.62, 1.35, -hz + 0.26), (0.14, 0.18, 0.10), (222, 182, 74))
+        self._box(lit_b, (0.0, 1.55, -hz + 0.10), (2.4, 3.1, 0.20), timber_dark)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(lit_b, pos, sc, rgb),
+            axis="z", u_c=0.0, y_c=1.45, n_ref=-hz + 0.20, out_s=1.0,
+            door_w=1.92, door_h=2.86, wood_rgb=(94, 58, 34), batten_rgb=(60, 38, 22),
+            iron_rgb=(44, 46, 54), hardware_rgb=(222, 182, 74), seed_tag=75,
+        )
         # Warm glowing lantern above exit door
         self._box(unlit_b, (0.0, 3.25, -hz + 0.35), (0.52, 0.32, 0.22), win_glow, emissive=True)
 
@@ -1458,38 +1463,71 @@ class TavernScene:
         timber_frame = (78, 48, 28)
         brass = (224, 184, 72)
 
-        for door in self.data.doors:
+        for d_idx, door in enumerate(self.data.doors):
             # Place hinge pivot on the left jamb (x - width/2) so door swings cleanly inward!
             hinge = Entity(
                 parent=self.root,
                 position=(door.x - door.width * 0.5 + 0.04, FLOOR2_Y, door.z),
             )
             w = door.width - 0.08
-            # Main door slab offset +w/2 from hinge
+            # Recessed dark shadow core + vertical oak planks on both sides of the swinging room door
             Entity(
                 parent=hinge,
                 model="cube",
                 position=(w * 0.5, door_h * 0.5, 0.0),
-                scale=(w, door_h, 0.12),
-                color=color.rgb32(*timber_panel),
+                scale=(w, door_h, 0.072),
+                color=color.rgb32(52, 32, 18),
                 shader=lit_with_shadows_shader,
             )
-            # Decorative recessed cross-rails
+            stave_shades = (timber_panel, (124, 80, 48), (98, 62, 36), (118, 76, 44))
+            n_st = 5
+            st_span = w - 0.04
+            st_pitch = st_span / float(n_st)
+            for s_i in range(n_st):
+                sx_c = 0.02 + (s_i + 0.5) * st_pitch
+                sh_c = stave_shades[(d_idx * 3 + s_i * 5) % 4]
+                st_dz = 0.118 if ((d_idx + s_i) % 3 == 1) else 0.104
+                Entity(
+                    parent=hinge,
+                    model="cube",
+                    position=(sx_c, door_h * 0.5, 0.0),
+                    scale=(st_pitch - 0.018, door_h - 0.04, st_dz),
+                    color=color.rgb32(*sh_c),
+                    shader=lit_with_shadows_shader,
+                )
+            # Decorative proud horizontal cross-battens & iron strap hinges
             for ry in (0.45, 1.32, 2.20):
                 Entity(
                     parent=hinge,
                     model="cube",
                     position=(w * 0.5, ry, 0.0),
-                    scale=(w - 0.14, 0.14, 0.16),
+                    scale=(w - 0.14, 0.13, 0.148),
                     color=color.rgb32(*timber_frame),
                     shader=lit_with_shadows_shader,
                 )
-            # Brass doorknob on both sides of the door
+            for hy_s in (0.45, 2.20):
+                Entity(
+                    parent=hinge,
+                    model="cube",
+                    position=(0.24, hy_s, 0.0),
+                    scale=(0.40, 0.06, 0.172),
+                    color=color.rgb32(44, 46, 54),
+                    shader=lit_with_shadows_shader,
+                )
+            # Brass escutcheon & doorknob on both sides of the door
             Entity(
                 parent=hinge,
                 model="cube",
-                position=(w - 0.24, 1.18, 0.0),
-                scale=(0.12, 0.12, 0.26),
+                position=(w - 0.24, 1.14, 0.0),
+                scale=(0.14, 0.20, 0.156),
+                color=color.rgb32(168, 134, 52),
+                shader=lit_with_shadows_shader,
+            )
+            Entity(
+                parent=hinge,
+                model="cube",
+                position=(w - 0.24, 1.12, 0.0),
+                scale=(0.09, 0.09, 0.26),
                 color=color.rgb32(*brass),
                 shader=lit_with_shadows_shader,
             )

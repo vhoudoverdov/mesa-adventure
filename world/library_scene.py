@@ -15,6 +15,7 @@ from world.candle_props import (
     animate_candle_flames,
     spawn_candle_flames,
 )
+from world.door_props import emit_planked_door
 from world.library_data import (
     LIBRARY_CEIL_Y,
     LIBRARY_HALF_X,
@@ -81,17 +82,24 @@ class LibraryScene:
         facing: str,
         seed_idx: int,
     ) -> None:
-        """Build a tall oak bookshelf packed with colorful blocky book spines."""
+        """Build a tall oak bookshelf packed with slender, realistic leather-bound volumes & leaning/stacked tomes."""
         oak_dark = (72, 46, 28)
         oak_mid = (104, 68, 40)
+        oak_trim = (126, 84, 50)
+        page_cream = (238, 228, 202)
+        page_aged = (222, 208, 178)
+        gilt_band = (214, 174, 72)
         book_palette = (
-            (156, 44, 42),
-            (46, 84, 152),
-            (54, 118, 72),
-            (182, 134, 52),
-            (118, 62, 132),
-            (168, 86, 46),
-            (196, 182, 146),
+            (152, 40, 38),
+            (42, 78, 146),
+            (48, 112, 68),
+            (168, 122, 46),
+            (112, 56, 126),
+            (158, 78, 42),
+            (86, 54, 34),
+            (36, 54, 92),
+            (128, 36, 54),
+            (58, 108, 114),
         )
         # Orientation: u along width, n outward into room
         if facing == "E":
@@ -101,32 +109,116 @@ class LibraryScene:
         else:  # "S"
             ux, uz, nx, nz = 1.0, 0.0, 0.0, -1.0
 
-        def _sbox(u: float, y: float, d: float, su: float, sy: float, sd: float, rgb: tuple[int, int, int]) -> None:
+        def _sbox(
+            u: float,
+            y: float,
+            d: float,
+            su: float,
+            sy: float,
+            sd: float,
+            rgb: tuple[int, int, int],
+            tilt_u_deg: float = 0.0,
+        ) -> None:
             wx = cx + u * ux + d * nx
             wz = cz + u * uz + d * nz
             sx = su if abs(ux) > 0.5 else sd
             sz = su if abs(uz) > 0.5 else sd
-            self._box(lit_b, (wx, y, wz), (sx, sy, sz), rgb)
+            if tilt_u_deg != 0.0:
+                if abs(ux) > 0.5:
+                    rot = (0.0, 0.0, tilt_u_deg * ux)
+                else:
+                    rot = (-tilt_u_deg * uz, 0.0, 0.0)
+            else:
+                rot = (0.0, 0.0, 0.0)
+            self._box(lit_b, (wx, y, wz), (sx, sy, sz), rgb, rot=rot)
 
         h = 3.85
-        # Back panel, side uprights, top cornice
-        _sbox(0.0, h * 0.5, -0.22, width, h, 0.14, oak_dark)
+        # Recessed dark oak back panel, molded side uprights, vertical mid-stile (on wide units) & stepped cornice
+        _sbox(0.0, h * 0.5, -0.26, width - 0.32, h - 0.04, 0.04, (48, 30, 18))
         _sbox(-width * 0.5 + 0.08, h * 0.5, 0.0, 0.16, h, 0.58, oak_dark)
         _sbox(width * 0.5 - 0.08, h * 0.5, 0.0, 0.16, h, 0.58, oak_dark)
-        _sbox(0.0, h + 0.08, 0.04, width + 0.12, 0.16, 0.68, oak_dark)
+        _sbox(0.0, h + 0.07, 0.03, width + 0.10, 0.14, 0.64, oak_dark)
+        _sbox(0.0, h + 0.175, 0.05, width + 0.20, 0.07, 0.72, oak_trim)
 
-        # 5 shelves + colorful book rows
+        # 5 shelves packed with thin upright volumes (~0.056-0.102u thick), cream page blocks, spine bands & leaning/flat tomes
         shelf_ys = (0.12, 0.86, 1.60, 2.34, 3.08)
+        thick_choices = (0.058, 0.068, 0.078, 0.064, 0.088, 0.072, 0.098, 0.062)
+        height_choices = (0.43, 0.49, 0.54, 0.46, 0.57, 0.41, 0.52, 0.48)
+        depth_choices = (0.33, 0.36, 0.31, 0.38, 0.34)
+
         for s_i, sy in enumerate(shelf_ys):
-            _sbox(0.0, sy, 0.0, width - 0.12, 0.09, 0.54, oak_mid)
-            # Pack 5-6 book clusters along each shelf
-            n_books = max(4, int((width - 0.34) / 0.42))
-            step = (width - 0.38) / n_books
-            for b_i in range(n_books):
-                u_pos = -((width - 0.38) * 0.5) + (b_i + 0.5) * step
-                bh = 0.42 + ((seed_idx * 7 + s_i * 5 + b_i * 3) % 4) * 0.055
-                bcol = book_palette[(seed_idx + s_i * 3 + b_i * 2) % len(book_palette)]
-                _sbox(u_pos, sy + 0.045 + bh * 0.5, 0.04, step * 0.86, bh, 0.36, bcol)
+            _sbox(0.0, sy, 0.02, width - 0.32, 0.085, 0.50, oak_mid)
+            _sbox(0.0, sy, 0.282, width - 0.32, 0.065, 0.024, oak_trim)
+            y_top_shelf = sy + 0.043
+            u_left = -(width * 0.5) + 0.19
+            u_right = (width * 0.5) - 0.19
+            u_cur = u_left
+            b_idx = 0
+            prev_c = -1
+
+            # Reserve an occasional end bay for a flat horizontal stack of 3 thin tomes or a leaning volume
+            mode = (seed_idx * 5 + s_i * 3) % 4
+            reserve_right = 0.52 if mode in (1, 2) else 0.10
+            pack_limit = u_right - reserve_right
+
+            while u_cur < pack_limit - 0.075:
+                h_hash = seed_idx * 17 + s_i * 11 + b_idx * 7
+                bw = thick_choices[h_hash % len(thick_choices)]
+                if u_cur + bw > pack_limit:
+                    break
+                bh = height_choices[(h_hash + 3) % len(height_choices)]
+                bd = depth_choices[(h_hash + 5) % len(depth_choices)]
+                c_i = (seed_idx * 3 + s_i * 5 + b_idx * 3) % len(book_palette)
+                if c_i == prev_c:
+                    c_i = (c_i + 1) % len(book_palette)
+                prev_c = c_i
+                bcol = book_palette[c_i]
+
+                uc = u_cur + 0.5 * bw
+                d_front = 0.21 + ((h_hash % 3) - 1) * 0.014
+                # Outward bound spine + recessed cream parchment page block behind spine
+                spine_d = 0.044
+                page_d = max(0.14, bd - spine_d)
+                _sbox(uc, y_top_shelf + 0.5 * bh, d_front - 0.5 * spine_d, bw, bh, spine_d, bcol)
+                _sbox(
+                    uc,
+                    y_top_shelf + 0.5 * (bh - 0.018),
+                    d_front - spine_d - 0.5 * page_d,
+                    max(0.032, bw - 0.018),
+                    bh - 0.018,
+                    page_d,
+                    page_cream if (b_idx % 2 == 0) else page_aged,
+                )
+                # Raised gilded or blind-tooled horizontal spine ribs on ~1 in 3 volumes
+                if (h_hash % 3 == 0) and bw >= 0.066:
+                    rib_w = bw - 0.014
+                    for ry_f in (0.24, 0.76):
+                        _sbox(uc, y_top_shelf + bh * ry_f, d_front + 0.008, rib_w, 0.020, 0.012, gilt_band)
+
+                gap = 0.010 + (0.006 if (b_idx % 4 == 2) else 0.0)
+                u_cur += bw + gap
+                b_idx += 1
+
+            if mode == 1 and (u_right - u_cur) >= 0.34:
+                # Tilted thin tome leaning naturally against the upright row!
+                lw = 0.072
+                lh = 0.48
+                tilt = 15.0
+                lu = u_cur + 0.14
+                _sbox(lu, y_top_shelf + 0.5 * lh - 0.01, 0.185, lw, lh, 0.044, book_palette[(prev_c + 2) % len(book_palette)], tilt_u_deg=tilt)
+                _sbox(lu, y_top_shelf + 0.5 * (lh - 0.02) - 0.01, 0.02, lw - 0.018, lh - 0.02, 0.28, page_cream, tilt_u_deg=tilt)
+            elif mode == 2 and (u_right - u_cur) >= 0.44:
+                # Neat horizontal stack of 3 thin flat books resting beside the upright row
+                st_u = 0.5 * (u_cur + u_right)
+                cur_y = y_top_shelf
+                for st_i, (st_w, st_t, st_d) in enumerate(((0.40, 0.068, 0.32), (0.36, 0.058, 0.29), (0.31, 0.052, 0.26))):
+                    scol = book_palette[(seed_idx + s_i + st_i * 3 + 1) % len(book_palette)]
+                    # Bottom cover, inset cream page block, top cover, and outward spine strip
+                    _sbox(st_u, cur_y + 0.007, 0.04, st_w, 0.014, st_d, scol)
+                    _sbox(st_u, cur_y + 0.5 * st_t, 0.034, st_w - 0.028, st_t - 0.028, st_d - 0.044, page_cream)
+                    _sbox(st_u, cur_y + st_t - 0.007, 0.04, st_w, 0.014, st_d, scol)
+                    _sbox(st_u, cur_y + 0.5 * st_t, 0.04 + 0.5 * st_d - 0.012, st_w, st_t, 0.024, scol)
+                    cur_y += st_t + 0.004
 
     def _build_architecture(self, lit_b: Entity, unlit_b: Entity) -> None:
         hx, hz, cy = LIBRARY_HALF_X, LIBRARY_HALF_Z, LIBRARY_CEIL_Y
@@ -143,15 +235,34 @@ class LibraryScene:
         win_blue = (118, 178, 232)
         win_gold = (248, 206, 106)
 
-        # 1. Floor slab & warm stone tile strips
-        self._box(lit_b, (0.0, -0.25, 0.0), (hx * 2.0 + 1.0, 0.50, hz * 2.0 + 1.0), oak_dark)
-        for ix in range(-5, 6):
-            self._box(lit_b, (ix * 1.95, 0.01, 0.0), (1.90, 0.03, hz * 2.0 - 0.2), stone_a if ix % 2 == 0 else stone_b)
+        # 1. Recessed dark grout slab & staggered warm dressed-stone floor flagstones
+        self._box(lit_b, (0.0, -0.25, 0.0), (hx * 2.0 + 1.0, 0.50, hz * 2.0 + 1.0), (62, 58, 54))
+        floor_shades = (stone_a, stone_b, (124, 120, 114), (96, 94, 90))
+        n_fz, n_fx = 16, 10
+        fz0, fz1 = -hz + 0.12, hz - 0.12
+        fx0, fx1 = -hx + 0.12, hx - 0.12
+        pz_f = (fz1 - fz0) / float(n_fz)
+        for rz_f in range(n_fz):
+            zc_f = fz0 + (rz_f + 0.5) * pz_f
+            odd_f = (rz_f % 2 == 1)
+            wts_f = ([0.5] + [1.0] * (n_fx - 1) + [0.5]) if odd_f else ([1.0] * n_fx)
+            px_f = (fx1 - fx0) / float(n_fx)
+            x_cur_f = fx0
+            prev_fsh = -1
+            for cx_f, wf in enumerate(wts_f):
+                sw_f = wf * px_f
+                xc_f = x_cur_f + 0.5 * sw_f
+                x_cur_f += sw_f
+                f_sh = (19 + rz_f * 7 + cx_f * 11) % 4
+                if cx_f > 0 and f_sh == prev_fsh:
+                    f_sh = (f_sh + 1 + ((rz_f + cx_f) % 2)) % 4
+                prev_fsh = f_sh
+                self._box(lit_b, (xc_f, 0.002, zc_f), (max(0.14, sw_f - 0.036), 0.044, pz_f - 0.036), floor_shades[f_sh])
 
         # Grand central carpet runner from South entrance down the full hall to the Chronicle Lectern
-        self._box(lit_b, (0.0, 0.035, -2.4), (2.8, 0.025, 25.0), rug_red)
-        self._box(lit_b, (0.0, 0.042, -2.4), (2.2, 0.02, 24.2), rug_gold)
-        self._box(lit_b, (0.0, 0.048, -2.4), (1.80, 0.02, 23.6), (118, 36, 42))
+        self._box(lit_b, (0.0, 0.036, -2.4), (2.8, 0.020, 25.0), rug_red)
+        self._box(lit_b, (0.0, 0.048, -2.4), (2.2, 0.018, 24.2), rug_gold)
+        self._box(lit_b, (0.0, 0.058, -2.4), (1.80, 0.018, 23.6), (118, 36, 42))
 
         # 2. Perimeter walls, wainscoting & ceiling trusses
         self._box(lit_b, (0.0, cy * 0.5, hz + 0.3), (hx * 2.0 + 1.2, cy + 0.4, 0.6), plaster)
@@ -159,14 +270,18 @@ class LibraryScene:
         self._box(lit_b, (hx + 0.3, cy * 0.5, 0.0), (0.6, cy + 0.4, hz * 2.0 + 1.2), plaster)
         self._box(lit_b, (-hx - 0.3, cy * 0.5, 0.0), (0.6, cy + 0.4, hz * 2.0 + 1.2), plaster)
         # Ceiling & timber roof beams
-        self._box(lit_b, (0.0, cy + 0.25, 0.0), (hx * 2.0 + 1.2, 0.5, hz * 2.0 + 1.2), oak_dark)
+        self._box(lit_b, (0.0, cy + 0.25, 0.0), (hx * 2.0 + 1.4, 0.5, hz * 2.0 + 1.4), oak_dark)
         for bz in (-12.5, -8.5, -4.5, -0.5, 3.5, 7.5, 11.5):
             self._box(lit_b, (0.0, cy - 0.22, bz), (hx * 2.0, 0.38, 0.34), oak_mid)
 
         # Heavy Oak South Exit Door (z = -hz)
-        self._box(lit_b, (0.0, 1.55, -hz + 0.08), (2.4, 3.1, 0.24), oak_dark)
-        self._box(lit_b, (0.0, 1.48, -hz + 0.16), (1.92, 2.86, 0.16), (96, 60, 36))
-        self._box(lit_b, (0.58, 1.35, -hz + 0.26), (0.14, 0.18, 0.10), (222, 182, 74))
+        self._box(lit_b, (0.0, 1.55, -hz + 0.09), (2.4, 3.1, 0.18), oak_dark)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(lit_b, pos, sc, rgb),
+            axis="z", u_c=0.0, y_c=1.46, n_ref=-hz + 0.18, out_s=1.0,
+            door_w=1.92, door_h=2.86, wood_rgb=(96, 60, 36), batten_rgb=(62, 38, 22),
+            iron_rgb=iron, hardware_rgb=(222, 182, 74), double_door=True, seed_tag=77,
+        )
         self._box(unlit_b, (0.0, 3.30, -hz + 0.30), (0.52, 0.28, 0.20), candle_glow, emissive=True)
 
         # Tall Gothic-style Window Frame & Mullions on North Wall behind the Chronicle Lectern
@@ -190,9 +305,41 @@ class LibraryScene:
                     self._box(lit_b, (tx + lx, 0.40, tz + lz), (0.14, 0.80, 0.14), oak_dark)
             # Study bench on South side
             self._box(lit_b, (tx, 0.44, tz - hd - 0.38), (hw * 1.65, 0.09, 0.34), oak_mid)
-            # Book stack & votive reading candle cluster
-            self._box(lit_b, (tx - 0.48, 0.96, tz + 0.10), (0.44, 0.12, 0.34), (156, 48, 44))
-            self._box(lit_b, (tx - 0.46, 1.07, tz + 0.08), (0.38, 0.10, 0.28), (48, 88, 154))
+            # Slender leather-bound book stack (distinct cover boards, inset cream pages & bound spine) + open tome
+            t_books = (
+                (-0.52, 0.12, 0.36, 0.064, 0.26, (148, 38, 38), 6.0),
+                (-0.50, 0.10, 0.32, 0.056, 0.23, (42, 78, 146), -14.0),
+                (-0.51, 0.11, 0.28, 0.048, 0.20, (48, 108, 66), 8.0),
+            )
+            by_cur = 0.90
+            for bx_o, bz_o, bw_t, bt_t, bd_t, b_rgb, b_yaw in t_books:
+                self._box(lit_b, (tx + bx_o, by_cur + 0.006, tz + bz_o), (bw_t, 0.012, bd_t), b_rgb, rot=(0.0, b_yaw, 0.0))
+                self._box(
+                    lit_b,
+                    (tx + bx_o, by_cur + 0.5 * bt_t, tz + bz_o + 0.008),
+                    (bw_t - 0.022, bt_t - 0.024, bd_t - 0.018),
+                    (240, 230, 204),
+                    rot=(0.0, b_yaw, 0.0),
+                )
+                self._box(lit_b, (tx + bx_o, by_cur + bt_t - 0.006, tz + bz_o), (bw_t, 0.012, bd_t), b_rgb, rot=(0.0, b_yaw, 0.0))
+                rad_y = math.radians(b_yaw)
+                sp_dx = -math.sin(rad_y) * (0.5 * bd_t - 0.011)
+                sp_dz = -math.cos(rad_y) * (0.5 * bd_t - 0.011)
+                self._box(
+                    lit_b,
+                    (tx + bx_o + sp_dx, by_cur + 0.5 * bt_t, tz + bz_o + sp_dz),
+                    (bw_t, bt_t, 0.022),
+                    b_rgb,
+                    rot=(0.0, b_yaw, 0.0),
+                )
+                by_cur += bt_t + 0.003
+            if t_idx % 2 == 0:
+                # Open study book lying flat on the reading desk with twin cream page leaves & ribbon bookmark
+                ox_t, oz_t = tx + 0.04, tz - 0.18
+                self._box(lit_b, (ox_t, 0.908, oz_t), (0.44, 0.014, 0.30), (96, 54, 34))
+                self._box(lit_b, (ox_t - 0.105, 0.926, oz_t), (0.19, 0.022, 0.27), (244, 234, 208))
+                self._box(lit_b, (ox_t + 0.105, 0.926, oz_t), (0.19, 0.022, 0.27), (244, 234, 208))
+                self._box(lit_b, (ox_t + 0.01, 0.940, oz_t - 0.06), (0.022, 0.008, 0.20), (176, 42, 44))
             add_votive_candle_cluster(
                 lit_b,
                 unlit_b,

@@ -18,6 +18,7 @@ from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world.atmosphere import SkyState
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
+from world.door_props import emit_planked_door
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.tomb_exteriors import (
     emit_astral_realm_exterior,
@@ -884,19 +885,164 @@ class WorldScene:
                 return fx, fz
         return None
 
-    def _add_cabin(self, cx: float, cz: float, rot_deg: float = 0.0) -> None:
+    def _add_cabin(self, cx: float, cz: float, rot_deg: float = 0.0, *, snow_roof: bool = False) -> None:
+        """Build a rustic woodland/alpine shack with staggered stone sill, planked walls, shingle roof & planked door."""
         cy = float(sample_terrain_height(cx, cz))
         piv = Entity(parent=self._static_parent(cx, cz, emissive=False), position=(cx, cy, cz), rotation_y=rot_deg)
         piv_u = Entity(parent=self._static_parent(cx, cz, emissive=True), position=(cx, cy, cz), rotation_y=rot_deg)
-        self._box((0, 0.05, 0), (2.55, 0.10, 2.25), (74, 80, 92), parent=piv)
-        self._box((0, 0.74, 0), (2.15, 1.32, 1.80), (144, 94, 58), parent=piv)
-        self._box((0, 1.50, 0), (2.50, 0.24, 2.15), (98, 66, 48), parent=piv)
-        self._box((0, 1.74, 0), (2.10, 0.24, 1.60), (112, 76, 56), parent=piv)
-        self._box((0, 1.96, 0), (1.68, 0.22, 0.96), (124, 86, 62), parent=piv)
-        self._box((0.65, 1.98, 0.35), (0.36, 0.86, 0.36), (108, 114, 126), parent=piv)
-        self._box((-0.38, 0.52, -0.92), (0.46, 0.84, 0.08), (86, 52, 34), parent=piv)
-        self._box((0.44, 0.80, -0.92), (0.44, 0.42, 0.08), (255, 206, 86), parent=piv_u, emissive=True)
-        self._box((1.09, 0.80, 0.0), (0.08, 0.44, 0.48), (255, 206, 86), parent=piv_u, emissive=True)
+
+        stone_mortar = (52, 56, 66)
+        stone_base = (92, 98, 110)
+        stone_cap = (126, 132, 144)
+        plank_shadow = (58, 38, 24)
+        plank_base = (138, 90, 54)
+        timber_dark = (72, 46, 28)
+        timber_trim = (112, 74, 46)
+        roof_shingle = (88, 56, 40)
+        shutter_col = (58, 86, 62) if not snow_roof else (62, 78, 98)
+        iron_col = (44, 46, 54)
+        brass_col = (212, 174, 72)
+        snow_c = (236, 244, 252)
+
+        # 1. Staggered Cut-Stone Sill Plinth (y in [-0.28, 0.28]) & Front Threshold Stoop
+        hx_f, hz_f = 1.24, 1.06
+        self._box((0.0, 0.0, 0.0), (hx_f * 2.0, 0.56, hz_f * 2.0), stone_mortar, parent=piv)
+        fq_long, fq_short, fq_gap = 0.22, 0.14, 0.022
+        for q_i, (sx_s, sz_s) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                piv, cx_q=sx_s * hx_f, cz_q=sz_s * hz_f, sx_s=sx_s, sz_s=sz_s,
+                y0=-0.10, y1=0.25, n_rows=2, shades=((104, 110, 122), (80, 86, 98)), seed_tag=80 + q_i,
+                arm_long=fq_long, arm_short=fq_short, proud=0.032, gap_y=fq_gap,
+            )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_f, out_s=1.0, u0=-hx_f, u1=hx_f, y0=-0.10, y1=0.25,
+            n_rows=2, n_cols=4, base_rgb=stone_base, seed_tag=84,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.016, d_out_boss=0.024,
+            inset_l_even=fq_long + fq_gap, inset_l_odd=fq_short + fq_gap,
+            inset_r_even=fq_long + fq_gap, inset_r_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_s * hx_f, out_s=sx_s, u0=-hz_f, u1=hz_f, y0=-0.10, y1=0.25,
+                n_rows=2, n_cols=3, base_rgb=stone_base, seed_tag=85 + s_idx,
+                gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.016, d_out_boss=0.024,
+                inset_l_even=fq_short + fq_gap, inset_l_odd=fq_long + fq_gap,
+                inset_r_even=fq_short + fq_gap, inset_r_odd=fq_long + fq_gap, tone_spread=10,
+            )
+        # Front (-Z) foundation split around stone doorstep (x in [-0.88, -0.02])
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_f, out_s=-1.0, u0=-0.01, u1=hx_f, y0=-0.10, y1=0.25,
+            n_rows=2, n_cols=2, base_rgb=stone_base, seed_tag=87,
+            gap_u=fq_gap, gap_y=fq_gap, d_out_std=0.016, d_out_boss=0.024,
+            inset_r_even=fq_long + fq_gap, inset_r_odd=fq_short + fq_gap, tone_spread=10,
+        )
+        self._box((-0.44, 0.08, -hz_f - 0.24), (0.86, 0.24, 0.42), stone_base, parent=piv)
+        for st_i, st_dx in enumerate((-0.26, 0.0, 0.26)):
+            self._box((-0.44 + st_dx, 0.214, -hz_f - 0.24), (0.24, 0.024, 0.38), stone_cap if st_i != 1 else stone_base, parent=piv)
+
+        # 2. Recessed Shadow Core, Corner Log Posts & Staggered Horizontal Timber Plank Walls (y in [0.28, 1.62])
+        hx_w, hz_w = 1.16, 0.98
+        self._box((0.0, 0.95, 0.0), (hx_w * 2.0, 1.34, hz_w * 2.0), plank_shadow, parent=piv)
+        for sx_s in (-1.0, 1.0):
+            for sz_s in (-1.0, 1.0):
+                self._box((sx_s * (hx_w - 0.02), 0.95, sz_s * (hz_w - 0.02)), (0.15, 1.32, 0.15), timber_dark, parent=piv)
+        self._box((0.0, 1.67, 0.0), (hx_w * 2.0 + 0.14, 0.10, hz_w * 2.0 + 0.14), timber_dark, parent=piv)
+
+        # Rear (+Z) and Left/Right (±X) staggered horizontal plank panels
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=hz_w, out_s=1.0, u0=-hx_w + 0.12, u1=hx_w - 0.12, y0=0.31, y1=1.59,
+            n_rows=5, n_cols=3, base_rgb=plank_base, seed_tag=88,
+            gap_u=0.018, gap_y=0.020, d_out_std=0.018, d_out_boss=0.028, tone_spread=12,
+        )
+        for s_idx, sx_s in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_s * hx_w, out_s=sx_s, u0=-hz_w + 0.12, u1=hz_w - 0.12, y0=0.31, y1=1.59,
+                n_rows=5, n_cols=2, base_rgb=plank_base, seed_tag=89 + s_idx,
+                gap_u=0.018, gap_y=0.020, d_out_std=0.018, d_out_boss=0.028, tone_spread=12,
+            )
+        # Front (-Z) plank wall flanking & topping the cabin doorway (door x in [-0.78, -0.10], top y = 1.36)
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_w, out_s=-1.0, u0=-hx_w + 0.12, u1=-0.81, y0=0.31, y1=1.59,
+            n_rows=5, n_cols=1, base_rgb=plank_base, seed_tag=91,
+            gap_u=0.018, gap_y=0.020, d_out_std=0.018, d_out_boss=0.028, tone_spread=12,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_w, out_s=-1.0, u0=-0.07, u1=hx_w - 0.12, y0=0.31, y1=1.59,
+            n_rows=5, n_cols=2, base_rgb=plank_base, seed_tag=92,
+            gap_u=0.018, gap_y=0.020, d_out_std=0.018, d_out_boss=0.028, tone_spread=12,
+        )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-hz_w, out_s=-1.0, u0=-0.78, u1=-0.10, y0=1.39, y1=1.59,
+            n_rows=1, n_cols=2, base_rgb=plank_base, seed_tag=93,
+            gap_u=0.018, gap_y=0.016, d_out_std=0.018, d_out_boss=0.026, tone_spread=12,
+        )
+
+        # 3. Framed Planked Door & Leaded Multi-Pane Cabin Windows (stepped cleanly proud of wall relief)
+        z_d_frame = -hz_w - 0.042
+        self._box((-0.44, 0.81, z_d_frame - 0.036), (0.72, 1.12, 0.072), timber_dark, parent=piv)
+        self._box((-0.44, 1.405, z_d_frame - 0.060), (0.82, 0.07, 0.120), timber_trim, parent=piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=piv),
+            axis="z", u_c=-0.44, y_c=0.79, n_ref=z_d_frame - 0.072, out_s=-1.0,
+            door_w=0.58, door_h=1.02, wood_rgb=(88, 54, 32), batten_rgb=(58, 36, 22),
+            iron_rgb=iron_col, hardware_rgb=brass_col, seed_tag=17,
+        )
+        self._add_leaded_window(
+            piv, piv_u, axis="z", u_pos=0.48, wy_pos=0.96,
+            wall_plane=-hz_w - 0.038, dir_n=-1.0, w_w=0.46, w_h=0.44, shutters=True,
+            casing_rgb=timber_dark, trim_rgb=timber_trim, shutter_rgb=shutter_col,
+        )
+        self._add_leaded_window(
+            piv, piv_u, axis="x", u_pos=0.0, wy_pos=0.96,
+            wall_plane=hx_w + 0.038, dir_n=1.0, w_w=0.50, w_h=0.46, shutters=True,
+            casing_rgb=timber_dark, trim_rgb=timber_trim, shutter_rgb=shutter_col,
+        )
+
+        # 4. Pitched Staggered Shingle Gable Roof (X-axis ridge), Stepped Plank Gables & Cobblestone Chimney
+        d_roof = hz_w * 2.0 + 0.24
+        pitch = 32.0
+        tan_p = math.tan(math.radians(pitch))
+        ridge_y = self._add_staggered_gable_roof(
+            piv,
+            cx=0.0, cz=0.0, y_plate=1.72, ridge_axis="x",
+            span=hx_w * 2.0 + 0.36, wall_perp=d_roof, pitch_deg=pitch,
+            roof_rgb=roof_shingle, timber_rgb=timber_dark,
+            stone_base_rgb=stone_base, stone_cap_rgb=snow_c if snow_roof else stone_cap,
+            num_courses=4, num_cols=5, seed_tag=94,
+        )
+        for g_idx, dir_gx in enumerate((-1.0, 1.0)):
+            gx_c = dir_gx * (hx_w - 0.05)
+            for t_i, (zf, c0, c1, g_cols) in enumerate((
+                (0.34, 0.00, 0.15, 2),
+                (0.18, 0.16, 0.30, 1),
+            )):
+                ty0 = 1.72 + c0 * d_roof * tan_p
+                ty1 = 1.72 + c1 * d_roof * tan_p
+                t_w = d_roof * zf * 2.0
+                self._box((gx_c, 0.5 * (ty0 + ty1), 0.0), (0.10, ty1 - ty0, t_w), plank_shadow, parent=piv)
+                self._add_staggered_wall_panel(
+                    piv, axis="x", wall_plane=dir_gx * hx_w, out_s=dir_gx,
+                    u0=-0.5 * t_w + 0.03, u1=0.5 * t_w - 0.03, y0=ty0 + 0.012, y1=ty1 - 0.012,
+                    n_rows=1, n_cols=g_cols, base_rgb=plank_base, seed_tag=96 + g_idx * 2 + t_i,
+                    gap_u=0.016, gap_y=0.014, d_out_std=0.014, d_out_boss=0.022, tone_spread=10,
+                )
+        self._add_stepped_roof_chimney(
+            piv,
+            ch_x=0.62, ch_z=0.38, y_bot=1.74, y_base_top=2.22, shaft_h=0.46, base_w=0.56,
+            stone_base_rgb=stone_base, stone_shaft_rgb=(76, 82, 94), stone_cap_rgb=snow_c if snow_roof else stone_cap,
+            pot_rgb=(156, 78, 52), twin_pots=False,
+        )
+        if snow_roof:
+            # Layered alpine snow-drift mantle perched cleanly atop the ridge beam & sloped eaves
+            self._box((0.0, ridge_y + 0.155, 0.0), (hx_w * 2.0 - 0.16, 0.07, 0.30), snow_c, parent=piv)
+            for s_side in (-1.0, 1.0):
+                self._box(
+                    (-0.22 if s_side > 0 else 0.12, 1.98, s_side * 0.68),
+                    (1.36, 0.06, 0.56),
+                    snow_c,
+                    rot_x=s_side * pitch,
+                    parent=piv,
+                )
 
     def _add_leaded_window(
         self,
@@ -1097,15 +1243,22 @@ class WorldScene:
                     gap_u=0.020, gap_y=0.020, d_out_std=0.018, d_out_boss=0.028, tone_spread=11,
                 )
 
-        # Heavy arched oak Front Door (South face) + sturdy North back service door stepped cleanly proud of wall relief
-        self._box((0.0, 1.44, -2.76), (1.42, 2.02, 0.08), timber_dark, parent=piv)
-        self._box((0.0, 1.41, -2.82), (1.16, 1.86, 0.03), (96, 58, 34), parent=piv)
-        self._box((0.0, 2.22, -2.85), (1.12, 0.12, 0.02), iron_col, parent=piv)
-        self._box((0.36, 1.32, -2.86), (0.12, 0.16, 0.04), (218, 178, 72), parent=piv)
+        # Heavy arched oak Front Door (South face) + sturdy North back service door stepped cleanly proud of belt rail (±2.82)
+        self._box((0.0, 1.44, -2.80), (1.42, 2.02, 0.08), timber_dark, parent=piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=piv),
+            axis="z", u_c=0.0, y_c=1.41, n_ref=-2.84, out_s=-1.0,
+            door_w=1.16, door_h=1.86, wood_rgb=(96, 58, 34), batten_rgb=(64, 40, 24),
+            iron_rgb=iron_col, hardware_rgb=(218, 178, 72), seed_tag=21,
+        )
 
-        self._box((0.0, 1.38, 2.76), (1.24, 1.88, 0.08), timber_dark, parent=piv)
-        self._box((0.0, 1.35, 2.82), (1.02, 1.72, 0.03), (96, 58, 34), parent=piv)
-        self._box((0.0, 1.98, 2.85), (0.98, 0.10, 0.02), iron_col, parent=piv)
+        self._box((0.0, 1.38, 2.80), (1.24, 1.88, 0.08), timber_dark, parent=piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=piv),
+            axis="z", u_c=0.0, y_c=1.35, n_ref=2.84, out_s=1.0,
+            door_w=1.02, door_h=1.72, wood_rgb=(92, 56, 32), batten_rgb=(60, 38, 22),
+            iron_rgb=iron_col, hardware_rgb=(206, 168, 68), seed_tag=22,
+        )
         self._box((0.0, 0.24, 3.46), (1.56, 0.32, 0.60), stone_dark, parent=piv)
 
         # Covered Front Porch Roof + Support Posts + Hanging Lanterns
@@ -1337,30 +1490,155 @@ class WorldScene:
             (26.0, 4.0, 7.0, 5.0, 5.4, (178, 84, 60)),
             (0.0, -28.0, 9.5, 6.8, 6.5, (166, 76, 56)),
         ]
-        for bx, bz, sx, sy, sz, col in buttes:
+        for b_idx, (bx, bz, sx, sy, sz, col) in enumerate(buttes):
             by = float(sample_terrain_height(bx, bz)) - 0.8
-            self._box((bx, by + sy * 0.5, bz), (sx, sy, sz), col, rot_y=12)
-            self._box((bx, by + sy + 0.35, bz), (sx * 0.72, 0.80, sz * 0.72), (206, 102, 68), rot_y=12)
+            b_piv = Entity(
+                parent=self._static_parent(bx, bz, emissive=False),
+                position=(bx, by, bz),
+                rotation_y=12.0 + (b_idx % 3) * 6.0,
+            )
+            shale_dark = (max(28, col[0] - 54), max(20, col[1] - 32), max(18, col[2] - 24))
+            terracotta = col
+            ochre_band = (min(238, col[0] + 34), min(210, col[1] + 36), min(180, col[2] + 22))
+            buff_cap = (min(244, col[0] + 52), min(220, col[1] + 58), min(192, col[2] + 40))
+            # Flared talus base aprons & recessed dark canyon-shale core
+            self._box((0.0, 0.52, 0.0), (sx * 1.08, 1.08, sz * 1.08), shale_dark, parent=b_piv)
+            self._box((0.0, 0.44, 0.0), (sx * 1.02, 0.88, sz * 1.02), terracotta, rot_y=28.0, parent=b_piv)
+            self._box((0.0, sy * 0.52, 0.0), (sx * 0.94, sy, sz * 0.94), shale_dark, parent=b_piv)
+            # Stratified horizontal Southwest sandstone beds + staggered fractured cliff-block relief on all 4 cliff faces
+            n_strata = 5
+            y_s0 = 0.88
+            y_s1 = sy - 0.14
+            h_band = (y_s1 - y_s0) / float(n_strata)
+            strata_cols = (terracotta, ochre_band, (col[0] - 16, col[1] - 8, col[2] - 4), terracotta, ochre_band)
+            for st_i in range(n_strata):
+                t_f = st_i / float(n_strata)
+                taper = 1.0 - 0.14 * t_f
+                yb0 = y_s0 + st_i * h_band + 0.02
+                yb1 = y_s0 + (st_i + 1) * h_band - 0.02
+                wx_h = sx * 0.47 * taper
+                wz_h = sz * 0.47 * taper
+                b_rgb = strata_cols[st_i % len(strata_cols)]
+                self._box((0.0, 0.5 * (yb0 + yb1), 0.0), (wx_h * 2.0, yb1 - yb0, wz_h * 2.0), shale_dark, parent=b_piv)
+                for z_s in (-1.0, 1.0):
+                    self._add_staggered_wall_panel(
+                        b_piv, axis="z", wall_plane=z_s * wz_h, out_s=z_s,
+                        u0=-wx_h + 0.12, u1=wx_h - 0.12, y0=yb0 + 0.02, y1=yb1 - 0.02,
+                        n_rows=1, n_cols=4, base_rgb=b_rgb, seed_tag=140 + b_idx * 11 + st_i * 2 + (0 if z_s < 0 else 1),
+                        gap_u=0.045, gap_y=0.024, d_out_std=0.045, d_out_boss=0.095, tone_spread=13,
+                    )
+                for x_s in (-1.0, 1.0):
+                    self._add_staggered_wall_panel(
+                        b_piv, axis="x", wall_plane=x_s * wx_h, out_s=x_s,
+                        u0=-wz_h + 0.12, u1=wz_h - 0.12, y0=yb0 + 0.02, y1=yb1 - 0.02,
+                        n_rows=1, n_cols=4, base_rgb=b_rgb, seed_tag=145 + b_idx * 11 + st_i * 2 + (0 if x_s < 0 else 1),
+                        gap_u=0.045, gap_y=0.024, d_out_std=0.045, d_out_boss=0.095, tone_spread=13,
+                    )
+            # Weathered overhanging caprock shelf & stepped sun-baked mesa plateau crown
+            self._box((0.0, sy + 0.10, 0.0), (sx * 0.84, 0.34, sz * 0.84), ochre_band, parent=b_piv)
+            self._box((0.0, sy + 0.42, 0.0), (sx * 0.70, 0.30, sz * 0.70), buff_cap, parent=b_piv)
+            self._box((0.14 * sx * 0.2, sy + 0.66, -0.10 * sz * 0.2), (sx * 0.42, 0.18, sz * 0.40), ochre_band, rot_y=18.0, parent=b_piv)
             self.data.add_collider(bx, bz, max(sx, sz) * 0.46)
 
-        # Towering Sandstone Arch (z = 12.0)
+        # Towering Stratified Sandstone Archway outside Sunken Sun Tomb (z = 12.0)
         ax, az = 0.6, 12.0
         ay = float(sample_terrain_height(ax, az)) - 0.45
         arch_piv = Entity(parent=self._static_parent(ax, az, emissive=False), position=(ax, ay, az), rotation_y=6)
-        self._box((-2.2, 1.80, 0), (1.08, 3.9, 1.18), (192, 92, 60), parent=arch_piv)
-        self._box((2.2, 1.80, 0), (1.08, 3.9, 1.18), (192, 92, 60), parent=arch_piv)
-        self._box((0, 3.82, 0), (5.8, 0.92, 1.24), (224, 118, 74), parent=arch_piv)
+        arch_mortar = (104, 48, 34)
+        arch_red = (184, 86, 56)
+        arch_ochre = (214, 114, 70)
+        arch_buff = (232, 146, 88)
+        for p_idx, px_a in enumerate((-2.25, 2.25)):
+            sgn_a = -1.0 if px_a < 0 else 1.0
+            # Stepped desert-sandstone pier base plinth
+            self._box((px_a, 0.32, 0.0), (1.58, 0.64, 1.66), arch_mortar, parent=arch_piv)
+            self._box((px_a, 0.68, 0.0), (1.42, 0.10, 1.50), arch_ochre, parent=arch_piv)
+            # Stratified sandstone pier core + staggered masonry/rock relief & corner quoins
+            self._box((px_a, 2.18, 0.0), (1.16, 2.90, 1.24), arch_mortar, parent=arch_piv)
+            for sx_q in (-1.0, 1.0):
+                for sz_q in (-1.0, 1.0):
+                    self._add_interlocking_quoins(
+                        arch_piv, cx_q=px_a + sx_q * 0.58, cz_q=sz_q * 0.62, sx_s=sx_q, sz_s=sz_q,
+                        y0=0.76, y1=3.58, n_rows=6, shades=(arch_ochre, arch_red), seed_tag=160 + p_idx * 4 + (0 if sx_q < 0 else 2) + (0 if sz_q < 0 else 1),
+                        arm_long=0.24, arm_short=0.16, proud=0.038, gap_y=0.026,
+                    )
+            for z_s in (-1.0, 1.0):
+                self._add_staggered_wall_panel(
+                    arch_piv, axis="z", wall_plane=z_s * 0.62, out_s=z_s,
+                    u0=px_a - 0.58, u1=px_a + 0.58, y0=0.76, y1=3.58,
+                    n_rows=6, n_cols=2, base_rgb=arch_red, seed_tag=170 + p_idx * 2 + (0 if z_s < 0 else 1),
+                    gap_u=0.024, gap_y=0.026, d_out_std=0.020, d_out_boss=0.032,
+                    inset_l_even=0.264, inset_l_odd=0.184, inset_r_even=0.264, inset_r_odd=0.184, tone_spread=14,
+                )
+            for x_s in (-1.0, 1.0):
+                self._add_staggered_wall_panel(
+                    arch_piv, axis="x", wall_plane=px_a + x_s * 0.58, out_s=x_s,
+                    u0=-0.62, u1=0.62, y0=0.76, y1=3.58,
+                    n_rows=6, n_cols=2, base_rgb=arch_red, seed_tag=174 + p_idx * 2 + (0 if x_s < 0 else 1),
+                    gap_u=0.024, gap_y=0.026, d_out_std=0.020, d_out_boss=0.032,
+                    inset_l_even=0.184, inset_l_odd=0.264, inset_r_even=0.184, inset_r_odd=0.264, tone_spread=14,
+                )
+            # Pier impost capital & corbelled inner arch haunch voussoirs
+            self._box((px_a, 3.69, 0.0), (1.38, 0.16, 1.44), arch_ochre, parent=arch_piv)
+            self._box((px_a - sgn_a * 0.62, 3.44, 0.0), (0.64, 0.34, 1.16), arch_ochre, rot_z=sgn_a * 24.0, parent=arch_piv)
+            self._box((px_a - sgn_a * 1.12, 3.68, 0.0), (0.68, 0.32, 1.12), arch_buff, rot_z=sgn_a * 14.0, parent=arch_piv)
+        # Stratified sandstone arch span, staggered voussoir relief & carved central keystone
+        self._box((0.0, 4.06, 0.0), (5.92, 0.58, 1.30), arch_mortar, parent=arch_piv)
+        for z_s in (-1.0, 1.0):
+            self._add_staggered_wall_panel(
+                arch_piv, axis="z", wall_plane=z_s * 0.65, out_s=z_s,
+                u0=-2.90, u1=2.90, y0=3.80, y1=4.32,
+                n_rows=2, n_cols=7, base_rgb=arch_ochre, seed_tag=180 + (0 if z_s < 0 else 1),
+                gap_u=0.026, gap_y=0.022, d_out_std=0.020, d_out_boss=0.034, tone_spread=14,
+            )
+        self._box((0.0, 4.04, 0.0), (0.68, 0.74, 1.44), arch_buff, parent=arch_piv)
+        self._box((0.0, 4.46, 0.0), (6.16, 0.18, 1.48), arch_buff, parent=arch_piv)
+        self._box((0.0, 4.66, 0.0), (4.60, 0.22, 1.18), arch_red, parent=arch_piv)
+        self._box((-0.45, 4.84, 0.0), (2.40, 0.14, 0.88), arch_ochre, parent=arch_piv)
 
-        # Wooden Canyon Crossing Bridge
+        # Wooden Canyon Crossing Bridge (recessed stringers, pilings, staggered multi-tone canyon planks & rope rails)
         bz = 3.6
         bx = -1.2 - 2.3 * math.sin(bz * 0.19) - 0.06 * bz
         bridge_y = WATER_LEVEL_MESA + 0.54
-        for k in range(-4, 5):
-            sag = -0.16 * (1.0 - (k / 4.2) ** 2)
-            self._box((bx + k * 0.45, bridge_y + sag, bz), (0.39, 0.10, 1.24), (158, 104, 62))
-        for side in (-0.56, 0.56):
-            for end in (-1.75, 1.75):
-                self._box((bx + end, bridge_y + 0.32, bz + side), (0.12, 0.66, 0.12), (124, 78, 48))
+        mesa_planks = ((158, 104, 62), (172, 116, 70), (142, 92, 54), (164, 110, 66))
+        for end_s in (-2.05, 2.05):
+            self._box((bx + end_s, bridge_y - 0.16, bz), (0.48, 0.42, 1.56), (138, 68, 48))
+        for k_p in (-1.35, 0.0, 1.35):
+            for side_p in (-0.48, 0.48):
+                self._box((bx + k_p, bridge_y - 0.54, bz + side_p), (0.16, 0.86, 0.16), (92, 58, 36))
+        for k in range(-5, 6):
+            sag = -0.16 * (1.0 - (k / 5.2) ** 2)
+            xc = bx + k * 0.38
+            yc = bridge_y + sag
+            for z_j in (-0.44, 0.44):
+                self._box((xc, yc - 0.076, bz + z_j), (0.40, 0.072, 0.12), (84, 52, 32))
+            is_odd = (k % 2 != 0)
+            wts = ([0.5, 1.0, 1.0, 0.5] if is_odd else [1.0, 1.0, 1.0])
+            z_cur = bz - 0.66
+            w_pitch = 1.32 / 3.0
+            prev_sh = -1
+            for c_i, wt in enumerate(wts):
+                seg_w = wt * w_pitch
+                zc = z_cur + 0.5 * seg_w
+                z_cur += seg_w
+                sh_i = (17 + (k + 6) * 7 + c_i * 11) % 4
+                if c_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((k + c_i) % 2)) % 4
+                prev_sh = sh_i
+                proud = (((k + 6) * 3 + c_i * 5) % 4 == 1)
+                yb = yc - 0.032 if proud else yc - 0.026
+                yt = yc + 0.062 if proud else yc + 0.050
+                self._box((xc, 0.5 * (yb + yt), zc), (0.348, yt - yb, max(0.09, seg_w - 0.022)), mesa_planks[sh_i])
+        for side in (-0.62, 0.62):
+            self._box((bx, bridge_y - 0.02, bz + side), (4.16, 0.08, 0.10), (108, 68, 42))
+            for px_o, post_h in ((-1.92, 0.72), (0.0, 0.58), (1.92, 0.72)):
+                sag_p = -0.16 * (1.0 - (px_o / 1.98) ** 2)
+                self._box((bx + px_o, bridge_y + sag_p + post_h * 0.5, bz + side), (0.13, post_h, 0.13), (112, 70, 44))
+                self._box((bx + px_o, bridge_y + sag_p + post_h + 0.03, bz + side), (0.17, 0.05, 0.17), (86, 54, 34))
+            for r_seg in (-0.96, 0.96):
+                tilt_r = -4.5 if r_seg < 0 else 4.5
+                self._box((bx + r_seg, bridge_y + 0.50, bz + side), (1.82, 0.065, 0.075), (186, 156, 104), rot_z=tilt_r)
+                self._box((bx + r_seg, bridge_y + 0.28, bz + side), (1.80, 0.050, 0.060), (168, 138, 90), rot_z=tilt_r)
 
         cy_camp = float(sample_terrain_height(8.1, 2.8))
         self._box((8.1, cy_camp + 0.32, 2.8), (0.72, 0.64, 0.72), (152, 98, 56), rot_y=20)
@@ -1396,13 +1674,23 @@ class WorldScene:
                 continue
             self._add_desert_shrub(sx, sz, sc=float(rng.uniform(0.65, 1.55)), variant=k)
 
-        for rx, rz in [
+        for r_idx, (rx, rz) in enumerate([
             (4.2, 3.4), (-4.2, 5.2), (1.4, 1.2), (-6.0, -5.2), (10.5, 2.6),
             (-9.5, 22.0), (8.5, 25.0), (19.5, 14.5), (28.0, 18.0), (-12.0, 34.0),
-        ]:
+        ]):
             ry = float(sample_terrain_height(rx, rz))
             if ry > WATER_LEVEL_MESA + 0.2:
-                self._box((rx, ry + 0.28, rz), (1.05, 0.60, 0.88), (176, 94, 64), rot_y=24)
+                rpiv = Entity(
+                    parent=self._static_parent(rx, rz, emissive=False),
+                    position=(rx, ry, rz),
+                    rotation_y=24.0 + r_idx * 31.0,
+                )
+                # Stratified multi-slab desert red-sandstone outcrop with ochre cap & scree facets
+                self._box((0.0, 0.16, 0.0), (1.22, 0.34, 1.02), (136, 64, 46), parent=rpiv)
+                self._box((-0.04, 0.36, 0.02), (1.02, 0.22, 0.84), (176, 88, 58), rot_y=14.0, parent=rpiv)
+                self._box((0.06, 0.52, -0.03), (0.74, 0.16, 0.60), (208, 114, 72), rot_y=-12.0, parent=rpiv)
+                self._box((0.46, 0.18, 0.28), (0.44, 0.30, 0.38), (156, 76, 52), rot_y=36.0, rot_z=-14.0, parent=rpiv)
+                self._box((-0.44, 0.14, -0.26), (0.38, 0.24, 0.34), (192, 102, 66), rot_y=-28.0, parent=rpiv)
                 self.data.add_collider(rx, rz, 0.56)
 
         # =====================================================================
@@ -1438,12 +1726,42 @@ class WorldScene:
         vbz = vz - 1.5
         vbx = vx - 1.0 - 2.4 * math.sin(((vbz - vz) + 2.0) * 0.20)
         vby = WATER_LEVEL_VALLEY + 0.36
-        for k in range(-3, 4):
-            arch = 0.24 * (1.0 - (k / 3.4) ** 2)
-            self._box((vbx + k * 0.46, vby + arch, vbz), (0.40, 0.10, 1.20), (164, 112, 68))
-        for side in (-0.54, 0.54):
-            for end in (-1.35, 1.35):
-                self._box((vbx + end, vby + 0.30, vbz + side), (0.12, 0.62, 0.12), (132, 86, 52))
+        val_planks = ((164, 112, 68), (178, 124, 78), (148, 98, 58), (156, 108, 64))
+        for end_s in (-1.72, 1.72):
+            self._box((vbx + end_s, vby - 0.08, vbz), (0.52, 0.46, 1.54), (96, 104, 112))
+            self._box((vbx + end_s, vby + 0.18, vbz), (0.58, 0.08, 1.60), (122, 130, 138))
+        for k in range(-4, 5):
+            arch = 0.24 * max(0.0, 1.0 - (k / 4.2) ** 2)
+            xc = vbx + k * 0.38
+            yc = vby + arch
+            for z_j in (-0.44, 0.44):
+                self._box((xc, yc - 0.076, vbz + z_j), (0.40, 0.072, 0.12), (92, 58, 36))
+            is_odd = (k % 2 != 0)
+            wts = ([0.5, 1.0, 1.0, 0.5] if is_odd else [1.0, 1.0, 1.0])
+            z_cur = vbz - 0.64
+            w_pitch = 1.28 / 3.0
+            prev_sh = -1
+            for c_i, wt in enumerate(wts):
+                seg_w = wt * w_pitch
+                zc = z_cur + 0.5 * seg_w
+                z_cur += seg_w
+                sh_i = (29 + (k + 5) * 7 + c_i * 11) % 4
+                if c_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((k + c_i) % 2)) % 4
+                prev_sh = sh_i
+                proud = (((k + 5) * 3 + c_i * 5) % 4 == 2)
+                yb = yc - 0.030 if proud else yc - 0.024
+                yt = yc + 0.062 if proud else yc + 0.050
+                self._box((xc, 0.5 * (yb + yt), zc), (0.346, yt - yb, max(0.09, seg_w - 0.022)), val_planks[sh_i])
+        for side in (-0.58, 0.58):
+            for px_o in (-1.52, 0.0, 1.52):
+                arch_p = 0.24 * max(0.0, 1.0 - (px_o / 1.60) ** 2)
+                self._box((vbx + px_o, vby + arch_p + 0.34, vbz + side), (0.13, 0.64, 0.13), (116, 74, 46))
+                self._box((vbx + px_o, vby + arch_p + 0.68, vbz + side), (0.17, 0.05, 0.17), (144, 96, 58))
+            for r_seg in (-0.76, 0.76):
+                tilt_v = 7.5 if r_seg < 0 else -7.5
+                self._box((vbx + r_seg, vby + 0.72, vbz + side), (1.46, 0.075, 0.085), (132, 86, 52), rot_z=tilt_v)
+                self._box((vbx + r_seg, vby + 0.46, vbz + side), (1.44, 0.055, 0.065), (118, 76, 46), rot_z=tilt_v)
 
         self._add_cabin(vx - 5.4, vz - 0.5, rot_deg=-20)
         self._add_tavern_exterior(*TAVERN_EXTERIOR_CENTER)
@@ -1487,11 +1805,36 @@ class WorldScene:
         # =====================================================================
         ax, az = ALPINE_CENTER
         dock_y = WATER_LEVEL_ALPINE + 0.16
-        for k in range(5):
-            self._box((ax - 5.4 + k * 0.48, dock_y, az - 1.5), (0.42, 0.10, 1.14), (132, 88, 56))
-        for end in (ax - 5.3, ax - 3.6):
-            for side in (-0.48, 0.48):
-                self._box((end, dock_y + 0.18, az - 1.5 + side), (0.12, 0.48, 0.12), (108, 70, 44))
+        alp_planks = ((132, 88, 56), (146, 98, 64), (118, 78, 48), (126, 86, 58))
+        for z_j in (-0.42, 0.42):
+            self._box((ax - 4.44, dock_y - 0.072, az - 1.5 + z_j), (2.56, 0.072, 0.12), (76, 50, 32))
+        for k in range(7):
+            xc = ax - 5.58 + k * 0.38
+            is_odd = (k % 2 == 1)
+            wts = ([0.5, 1.0, 1.0, 0.5] if is_odd else [1.0, 1.0, 1.0])
+            z_cur = az - 1.5 - 0.60
+            w_pitch = 1.20 / 3.0
+            prev_sh = -1
+            for c_i, wt in enumerate(wts):
+                seg_w = wt * w_pitch
+                zc = z_cur + 0.5 * seg_w
+                z_cur += seg_w
+                sh_i = (37 + k * 7 + c_i * 11) % 4
+                if c_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((k + c_i) % 2)) % 4
+                prev_sh = sh_i
+                proud = ((k * 3 + c_i * 5) % 4 == 1)
+                yb = dock_y - 0.028 if proud else dock_y - 0.022
+                yt = dock_y + 0.058 if proud else dock_y + 0.046
+                self._box((xc, 0.5 * (yb + yt), zc), (0.346, yt - yb, max(0.09, seg_w - 0.020)), alp_planks[sh_i])
+        for end in (ax - 5.52, ax - 4.44, ax - 3.36):
+            for side in (-0.54, 0.54):
+                self._box((end, dock_y - 0.22, az - 1.5 + side), (0.15, 0.68, 0.15), (92, 60, 38))
+                if end != ax - 4.44:
+                    self._box((end, dock_y + 0.24, az - 1.5 + side), (0.14, 0.34, 0.14), (108, 70, 44))
+                    self._box((end, dock_y + 0.43, az - 1.5 + side), (0.17, 0.04, 0.17), (236, 244, 252))
+        for side in (-0.54, 0.54):
+            self._box((ax - 4.44, dock_y + 0.09, az - 1.5 + side), (2.48, 0.06, 0.09), (98, 64, 40))
 
         shx, shz = ax + 3.2, az + 4.5
         shy = float(sample_terrain_height(shx, shz))
@@ -1502,9 +1845,7 @@ class WorldScene:
         # Hermit Ice-Fisher's Cabin (Old Halvar) + Snow-Dusted Roof + Fish-Drying Rack
         hcx, hcz = HERMIT_CABIN_CENTER
         hcy = float(sample_terrain_height(hcx, hcz))
-        self._add_cabin(hcx, hcz, rot_deg=65.0)
-        # Heavy snow drift cap crowning Halvar's cabin roof
-        self._box((hcx, hcy + 2.08, hcz), (2.35, 0.22, 1.85), (236, 244, 252), rot_y=65.0)
+        self._add_cabin(hcx, hcz, rot_deg=65.0, snow_roof=True)
         # Wooden fish-drying rack beside the cabin with hanging frosted silver fish
         rkx, rkz = hcx + 1.9, hcz - 2.3
         rky = float(sample_terrain_height(rkx, rkz))
@@ -1519,84 +1860,259 @@ class WorldScene:
         self._box((hcx - 1.55, hcy + 0.26, hcz + 1.15), (0.72, 0.50, 0.54), (118, 78, 48), rot_y=20.0)
         self._box((hcx - 1.55, hcy + 0.54, hcz + 1.15), (0.74, 0.10, 0.56), (236, 244, 252), rot_y=20.0)
 
-        # THE STAR SANCTUM: High-Ridge Alpine Stone Observatory with Brass Telescope & Celestial Dome
+        # THE STAR SANCTUM: High-Ridge Alpine Stone Observatory with Burnished-Brass Telescope & Celestial Dome
         ssx, ssz = STAR_SANCTUM_CENTER
         ssy = float(sample_terrain_height(ssx, ssz)) - 0.12
         ss_piv = Entity(parent=self._static_parent(ssx, ssz, emissive=False), position=(ssx, ssy, ssz), rotation_y=-35.0)
         ss_piv_u = Entity(parent=self._static_parent(ssx, ssz, emissive=True), position=(ssx, ssy, ssz), rotation_y=-35.0)
+        obs_mortar = (44, 52, 68)
         obs_dark = (68, 78, 98)
         obs_mid = (106, 118, 140)
         obs_light = (154, 166, 188)
-        dome_navy = (32, 42, 96)
+        obs_pale = (186, 198, 218)
+        dome_navy = (28, 40, 92)
+        dome_mid = (40, 56, 118)
+        dome_shadow = (18, 24, 58)
+        brass_dark = (156, 120, 44)
         brass = (212, 172, 74)
         brass_hi = (244, 210, 108)
         snow_c = (238, 244, 252)
-        # Deep stone mountain foundation skirt + stepped octagonal terrace (zero floating corners on the slope)
-        self._box((0.0, -1.15, 0.0), (6.0, 2.50, 6.0), obs_dark, parent=ss_piv)
-        self._box((0.0, -1.15, 0.0), (6.0, 2.48, 6.0), obs_dark, rot_y=45.0, parent=ss_piv)
-        self._box((0.0, 0.22, 0.0), (5.8, 0.44, 5.8), obs_dark, parent=ss_piv)
-        self._box((0.0, 0.22, 0.0), (5.8, 0.42, 5.8), obs_dark, rot_y=45.0, parent=ss_piv)
-        self._box((0.0, 0.56, 0.0), (4.6, 0.30, 4.6), obs_mid, parent=ss_piv)
-        # Main octagonal-feel stone tower shaft
-        self._box((0.0, 2.55, 0.0), (3.4, 3.80, 3.4), obs_mid, parent=ss_piv)
-        self._box((0.0, 2.55, 0.0), (3.4, 3.76, 3.4), obs_light, rot_y=45.0, parent=ss_piv)
-        # Tall glowing celestial windows around the tower
+
+        # 1. Deep mountain ashlar foundation skirt + staggered granite terrace pavers (zero floating corners on slope)
+        self._box((0.0, -1.15, 0.0), (5.92, 2.50, 5.92), obs_mortar, parent=ss_piv)
+        self._box((0.0, -1.16, 0.0), (5.84, 2.46, 5.84), obs_dark, rot_y=45.0, parent=ss_piv)
+        for s_idx, sx_f in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                ss_piv, axis="x", wall_plane=sx_f * 2.96, out_s=sx_f,
+                u0=-2.54, u1=2.54, y0=-0.62, y1=0.06,
+                n_rows=2, n_cols=6, base_rgb=obs_dark, seed_tag=190 + s_idx,
+                gap_u=0.030, gap_y=0.026, d_out_std=0.022, d_out_boss=0.036, tone_spread=11,
+            )
+            self._add_staggered_wall_panel(
+                ss_piv, axis="z", wall_plane=sx_f * 2.96, out_s=sx_f,
+                u0=-2.54, u1=2.54, y0=-0.62, y1=0.06,
+                n_rows=2, n_cols=6, base_rgb=obs_dark, seed_tag=192 + s_idx,
+                gap_u=0.030, gap_y=0.026, d_out_std=0.022, d_out_boss=0.036, tone_spread=11,
+            )
+        self._box((0.0, 0.22, 0.0), (5.82, 0.34, 5.82), obs_dark, parent=ss_piv)
+        self._box((0.0, 0.21, 0.0), (5.74, 0.30, 5.74), obs_mid, rot_y=45.0, parent=ss_piv)
+        # Upper octagonal-framed terrace plinth + staggered frost-granite terrace pavers
+        self._box((0.0, 0.54, 0.0), (4.64, 0.30, 4.64), obs_mortar, parent=ss_piv)
+        self._box((0.0, 0.53, 0.0), (4.56, 0.28, 4.56), obs_mid, rot_y=45.0, parent=ss_piv)
+        paver_cols = (obs_mid, obs_light, (94, 106, 128), (128, 140, 162))
+        n_tp = 6
+        tp_span = 4.36
+        tp_pitch = tp_span / float(n_tp)
+        for rz_t in range(n_tp):
+            zc_t = -0.5 * tp_span + (rz_t + 0.5) * tp_pitch
+            odd_t = (rz_t % 2 == 1)
+            wts_t = ([0.5] + [1.0] * (n_tp - 1) + [0.5]) if odd_t else ([1.0] * n_tp)
+            x_cur_t = -0.5 * tp_span
+            prev_tsh = -1
+            for cx_t, wt_t in enumerate(wts_t):
+                sw_t = wt_t * tp_pitch
+                xc_t = x_cur_t + 0.5 * sw_t
+                x_cur_t += sw_t
+                t_sh = (31 + rz_t * 7 + cx_t * 11) % 4
+                if cx_t > 0 and t_sh == prev_tsh:
+                    t_sh = (t_sh + 1 + ((rz_t + cx_t) % 2)) % 4
+                prev_tsh = t_sh
+                self._box(
+                    (xc_t, 0.706, zc_t),
+                    (max(0.12, sw_t - 0.030), 0.032, tp_pitch - 0.030),
+                    paver_cols[t_sh],
+                    parent=ss_piv,
+                )
+        # Front (-Z) stepped granite observatory approach stairs
+        self._box((0.0, 0.50, -2.54), (1.84, 0.20, 0.48), obs_light, parent=ss_piv)
+        self._box((0.0, 0.34, -2.88), (2.04, 0.18, 0.48), obs_mid, parent=ss_piv)
+
+        # 2. Main Observatory Stone Tower Shaft (y in [0.72, 4.34]) with Staggered Ashlar, Quoins & Chamfer Pilasters
+        hx_tw = 1.66
+        self._box((0.0, 2.53, 0.0), (hx_tw * 2.0, 3.62, hx_tw * 2.0), obs_mortar, parent=ss_piv)
+        # Angled 45-degree corner chamfer buttress pilasters (sized strictly inside cardinal faces at center & proud at corners)
+        self._box((0.0, 2.53, 0.0), (3.14, 3.58, 3.14), obs_dark, rot_y=45.0, parent=ss_piv)
+        tq_long, tq_short, tq_gap = 0.30, 0.18, 0.026
+        for q_i, (sx_t, sz_t) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                ss_piv, cx_q=sx_t * hx_tw, cz_q=sz_t * hx_tw, sx_s=sx_t, sz_s=sz_t,
+                y0=0.76, y1=4.28, n_rows=7, shades=(obs_pale, obs_light), seed_tag=195 + q_i,
+                arm_long=tq_long, arm_short=tq_short, proud=0.044, gap_y=tq_gap,
+            )
+        for f_idx, (ax_tw, sgn_tw) in enumerate((("z", -1.0), ("z", 1.0), ("x", -1.0), ("x", 1.0))):
+            in_ev = (tq_long if ax_tw == "z" else tq_short) + tq_gap
+            in_od = (tq_short if ax_tw == "z" else tq_long) + tq_gap
+            self._add_staggered_wall_panel(
+                ss_piv, axis=ax_tw, wall_plane=sgn_tw * hx_tw, out_s=sgn_tw,
+                u0=-hx_tw, u1=hx_tw, y0=0.76, y1=4.28,
+                n_rows=7, n_cols=4, base_rgb=obs_mid, seed_tag=200 + f_idx,
+                gap_u=tq_gap, gap_y=tq_gap, d_out_std=0.022, d_out_boss=0.036,
+                inset_l_even=in_ev, inset_l_odd=in_od, inset_r_even=in_ev, inset_r_odd=in_od, tone_spread=12,
+            )
+        # Framed planked Sanctum Heavy Brass-Bound Oak Door on Front (-Z) face + 3 Tall Celestial Windows on E/N/W faces
+        self._box((0.0, 1.56, -hx_tw - 0.060), (1.14, 1.68, 0.08), obs_pale, parent=ss_piv)
+        self._box((0.0, 2.46, -hx_tw - 0.085), (1.28, 0.12, 0.13), brass, parent=ss_piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=ss_piv),
+            axis="z", u_c=0.0, y_c=1.52, n_ref=-hx_tw - 0.100, out_s=-1.0,
+            door_w=0.92, door_h=1.56, wood_rgb=(54, 42, 34), batten_rgb=obs_dark,
+            iron_rgb=brass_dark, hardware_rgb=brass_hi, seed_tag=83,
+        )
         for wy_ang in (0.0, 90.0, 180.0, 270.0):
+            win_y = 3.30 if wy_ang == 180.0 else 2.74
+            win_h = 0.88 if wy_ang == 180.0 else 1.34
             wrad = math.radians(wy_ang)
-            wx, wz = math.sin(wrad) * 1.74, math.cos(wrad) * 1.74
-            self._box((wx, 2.75, wz), (0.54, 1.35, 0.14), (255, 224, 128), rot_y=wy_ang, parent=ss_piv_u, emissive=True)
-            self._box((wx, 3.48, wz), (0.68, 0.14, 0.20), brass, rot_y=wy_ang, parent=ss_piv)
-        # Stone balcony ring & brass railing at observatory deck (y = 4.50)
-        self._box((0.0, 4.50, 0.0), (4.2, 0.34, 4.2), obs_light, parent=ss_piv)
-        self._box((0.0, 4.50, 0.0), (4.2, 0.32, 4.2), obs_light, rot_y=45.0, parent=ss_piv)
-        self._box((0.0, 4.70, 0.0), (4.28, 0.10, 4.28), brass, parent=ss_piv)
-        # Midnight-navy split observatory dome with wide open celestial shutter slot & brass ribs
+            s_a, c_a = math.sin(wrad), math.cos(wrad)
+            r_frame = hx_tw + 0.075
+            r_glass = hx_tw + 0.118
+            r_mull = hx_tw + 0.140
+            self._box((s_a * r_frame, win_y, c_a * r_frame), (0.72, win_h + 0.18, 0.07), obs_pale, rot_y=wy_ang, parent=ss_piv)
+            self._box((s_a * (r_frame + 0.03), win_y + win_h * 0.5 + 0.14, c_a * (r_frame + 0.03)), (0.84, 0.10, 0.14), brass, rot_y=wy_ang, parent=ss_piv)
+            self._box((s_a * (r_frame + 0.03), win_y - win_h * 0.5 - 0.13, c_a * (r_frame + 0.03)), (0.86, 0.09, 0.15), obs_light, rot_y=wy_ang, parent=ss_piv)
+            self._box((s_a * r_glass, win_y, c_a * r_glass), (0.52, win_h, 0.024), (242, 184, 78), rot_y=wy_ang, parent=ss_piv_u, emissive=True)
+            for py_g in (-win_h * 0.24, win_h * 0.24):
+                for px_g in (-0.13, 0.13):
+                    gx_w = s_a * (r_glass + 0.016) + c_a * px_g
+                    gz_w = c_a * (r_glass + 0.016) - s_a * px_g
+                    self._box((gx_w, win_y + py_g, gz_w), (0.19, win_h * 0.36, 0.016), (255, 238, 152), rot_y=wy_ang, parent=ss_piv_u, emissive=True)
+            self._box((s_a * r_mull, win_y, c_a * r_mull), (0.05, win_h + 0.02, 0.022), brass_dark, rot_y=wy_ang, parent=ss_piv)
+            self._box((s_a * (r_mull + 0.014), win_y, c_a * (r_mull + 0.014)), (0.54, 0.05, 0.022), brass_dark, rot_y=wy_ang, parent=ss_piv)
+
+        # 3. Corbelled Stone Observatory Gallery Deck (y = 4.50) & Wrought-Brass Balustrade Railing
+        for cb_o in (-1.20, 0.0, 1.20):
+            for sgn_c in (-1.0, 1.0):
+                self._box((cb_o, 4.24, sgn_c * 1.84), (0.24, 0.22, 0.36), obs_pale, parent=ss_piv)
+                self._box((sgn_c * 1.84, 4.24, cb_o), (0.36, 0.22, 0.24), obs_pale, parent=ss_piv)
+        self._box((0.0, 4.48, 0.0), (4.24, 0.28, 4.24), obs_light, parent=ss_piv)
+        self._box((0.0, 4.47, 0.0), (4.16, 0.24, 4.16), obs_pale, rot_y=45.0, parent=ss_piv)
+        self._box((0.0, 4.64, 0.0), (3.86, 0.04, 3.86), brass_dark, parent=ss_piv)  # Brass dome rotation track ring!
+        # Open-work wrought-brass gallery posts & double rails
+        for sgn_r in (-1.0, 1.0):
+            for p_off in (-1.96, -0.98, 0.0, 0.98, 1.96):
+                self._box((p_off, 4.86, sgn_r * 2.02), (0.08, 0.48, 0.08), brass_dark, parent=ss_piv)
+                if abs(p_off) < 1.90:
+                    self._box((sgn_r * 2.02, 4.86, p_off), (0.08, 0.48, 0.08), brass_dark, parent=ss_piv)
+            self._box((0.0, 5.12, sgn_r * 2.02), (4.14, 0.06, 0.09), brass_hi, parent=ss_piv)
+            self._box((0.0, 4.88, sgn_r * 2.02), (4.06, 0.04, 0.06), brass, parent=ss_piv)
+            self._box((sgn_r * 2.02, 5.12, 0.0), (0.09, 0.06, 4.02), brass_hi, parent=ss_piv)
+            self._box((sgn_r * 2.02, 4.88, 0.0), (0.06, 0.04, 3.94), brass, parent=ss_piv)
+
+        # 4. Ribbed Midnight-Navy Split Celestial Dome with Stepped Curvature, Brass Meridian Ribs & Shutter Rails
         for d_side in (-1.0, 1.0):
-            self._box((d_side * 1.04, 5.52, 0.0), (1.22, 1.68, 3.24), dome_navy, parent=ss_piv)
-            self._box((d_side * 0.86, 6.52, 0.0), (0.92, 0.76, 2.34), dome_navy, parent=ss_piv)
-            self._box((d_side * 1.66, 5.58, 0.0), (0.14, 0.16, 3.36), brass, parent=ss_piv)
-            self._box((d_side * 0.52, 6.94, -0.15), (0.48, 0.18, 1.15), snow_c, parent=ss_piv)
-        self._box((0.0, 5.56, -1.32), (1.18, 1.62, 0.76), dome_navy, parent=ss_piv)
-        # Monumental Grand Celestial Refractor Telescope towering above the Alpine ridge (visible from afar!)
-        # Heavy equatorial fork/yoke cradle & counterweight balance shaft rising through the dome slot
-        self._box((0.0, 5.45, 0.15), (1.05, 1.65, 1.05), obs_dark, parent=ss_piv)
+            # Stepped curved dome shell halves flanking the open zenith observing slot (x in [-0.52, +0.52])
+            self._box((d_side * 1.16, 5.12, 0.0), (1.28, 0.88, 3.44), dome_navy, parent=ss_piv)
+            self._box((d_side * 1.14, 5.13, 0.0), (1.22, 0.84, 3.36), dome_shadow, rot_y=d_side * 22.0, parent=ss_piv)
+            self._box((d_side * 1.04, 5.84, 0.0), (1.06, 0.62, 3.02), dome_mid, parent=ss_piv)
+            self._box((d_side * 0.90, 6.38, 0.0), (0.86, 0.48, 2.48), dome_navy, parent=ss_piv)
+            self._box((d_side * 0.78, 6.76, 0.0), (0.64, 0.30, 1.82), dome_mid, parent=ss_piv)
+            # Burnished-brass shutter track arch rails & transverse meridian ribs
+            self._box((d_side * 0.54, 5.62, 0.0), (0.09, 1.82, 3.52), brass, parent=ss_piv)
+            self._box((d_side * 0.54, 6.72, 0.0), (0.11, 0.42, 2.54), brass_hi, parent=ss_piv)
+            self._box((d_side * 1.82, 4.92, 0.0), (0.08, 0.14, 3.50), brass, parent=ss_piv)
+            for rib_z, rib_h in ((-1.18, 1.36), (0.0, 1.58), (1.18, 1.36)):
+                self._box((d_side * 1.34, 4.72 + rib_h * 0.5, rib_z), (0.98, rib_h, 0.09), brass, parent=ss_piv)
+            # Frost & snow drift settled cleanly on upper dome crown
+            self._box((d_side * 0.82, 6.94, -0.14), (0.46, 0.07, 1.24), snow_c, parent=ss_piv)
+        # Rear (-Z) recessed dome shutter pocket & dark starry interior cavity
+        self._box((0.0, 5.48, -1.44), (0.96, 1.56, 0.68), dome_shadow, parent=ss_piv)
+        self._box((0.0, 5.36, 0.08), (0.94, 1.34, 2.36), (14, 18, 38), parent=ss_piv)
+
+        # 5. Monumental Burnished-Brass ("Yellow") Grand Celestial Refractor Telescope
+        # Dressed granite central pier + brass degree azimuth circle + sculpted equatorial fork yoke
+        self._box((0.0, 5.38, 0.16), (1.02, 1.52, 1.02), obs_dark, parent=ss_piv)
+        self._box((0.0, 6.18, 0.16), (1.18, 0.14, 1.18), brass_dark, parent=ss_piv)
+        self._box((0.0, 6.30, 0.24), (1.68, 0.18, 0.56), brass, parent=ss_piv)
         for yk_x in (-0.74, 0.74):
-            self._box((yk_x, 6.62, 0.32), (0.28, 1.75, 0.44), brass, parent=ss_piv)
-        self._box((0.0, 7.22, 0.36), (1.86, 0.34, 0.34), brass_hi, parent=ss_piv)
-        # Counterweight arm + brass balance discs on rear side
-        self._box((0.0, 6.72, -0.86), (0.22, 0.22, 2.25), obs_light, rot_x=56.0, parent=ss_piv)
-        self._box((0.0, 6.08, -1.28), (0.78, 0.78, 0.28), brass, rot_x=56.0, parent=ss_piv)
-        # Pivoted 7.4u-long 3-stage stepped brass & midnight-enamel telescope barrel aimed skyward (-34 deg)
+            sgn_y = -1.0 if yk_x < 0 else 1.0
+            self._box((yk_x, 6.82, 0.34), (0.22, 1.24, 0.38), brass, parent=ss_piv)
+            self._box((yk_x + sgn_y * 0.13, 6.82, 0.34), (0.06, 1.08, 0.24), brass_dark, parent=ss_piv)
+            # Engraved brass declination setting-circle dial & trunnion cap on each fork arm
+            self._box((yk_x + sgn_y * 0.16, 7.25, 0.36), (0.08, 0.48, 0.48), brass_hi, parent=ss_piv)
+            self._box((yk_x + sgn_y * 0.22, 7.25, 0.36), (0.06, 0.22, 0.22), brass_dark, rot_x=45.0, parent=ss_piv)
+        self._box((0.0, 7.25, 0.36), (1.42, 0.24, 0.24), brass_dark, parent=ss_piv)
+        # Declined steel counterweight shaft + dual stepped burnished-brass balance weights & locking collars
+        self._box((0.0, 6.68, -0.88), (0.16, 0.16, 2.28), obs_pale, rot_x=56.0, parent=ss_piv)
+        for cw_y, cw_z, cw_w in ((6.24, -1.17, 0.72), (5.92, -1.39, 0.82)):
+            self._box((0.0, cw_y, cw_z), (cw_w, cw_w, 0.20), brass, rot_x=56.0, parent=ss_piv)
+            self._box((0.0, cw_y, cw_z), (cw_w * 0.94, cw_w * 0.94, 0.16), brass_dark, rot_x=56.0, rot_z=45.0, parent=ss_piv)
+            self._box((0.0, cw_y, cw_z), (0.26, 0.26, 0.26), brass_hi, rot_x=56.0, parent=ss_piv)
+
+        # Pivoted 7.6u-long multi-ringed octagonal burnished-brass & midnight-enamel optical tube aimed skyward (-34 deg)
         tele_piv = Entity(parent=ss_piv, position=(0.0, 7.25, 0.36), rotation_x=-34.0)
         tele_piv_u = Entity(parent=ss_piv_u, position=(0.0, 7.25, 0.36), rotation_x=-34.0)
-        # Rear focuser drawtube & brass eyepiece cradle
-        self._box((0.0, 0.0, -2.05), (0.58, 0.58, 1.35), brass_hi, parent=tele_piv)
-        self._box((0.0, 0.0, -2.86), (0.34, 0.34, 0.56), obs_dark, parent=tele_piv)
-        self._box((0.0, 0.0, -3.16), (0.44, 0.44, 0.12), brass, parent=tele_piv)
-        # Stage 1: Heavy primary cradle barrel (midnight-navy enamel + octagonal bevel + twin brass rings)
-        self._box((0.0, 0.0, -0.45), (1.16, 1.16, 2.20), (38, 52, 112), parent=tele_piv)
-        self._box((0.0, 0.0, -0.45), (1.12, 1.12, 2.16), (48, 64, 128), rot_z=45.0, parent=tele_piv)
-        self._box((0.0, 0.0, -1.32), (1.28, 1.28, 0.24), brass, parent=tele_piv)
-        self._box((0.0, 0.0, 0.52), (1.28, 1.28, 0.26), brass, parent=tele_piv)
-        # Stage 2: Gleaming burnished-brass mid-barrel
-        self._box((0.0, 0.0, 1.85), (1.02, 1.02, 2.50), brass, parent=tele_piv)
-        self._box((0.0, 0.0, 1.85), (0.98, 0.98, 2.46), brass_hi, rot_z=45.0, parent=tele_piv)
-        self._box((0.0, 0.0, 2.98), (1.18, 1.18, 0.24), brass_hi, parent=tele_piv)
-        # Stage 3: Flared grand dew-shield hood & blazing starlight-cyan objective lens high over the cliff!
-        self._box((0.0, 0.0, 3.72), (1.36, 1.36, 1.30), brass_hi, parent=tele_piv)
-        self._box((0.0, 0.0, 3.72), (1.32, 1.32, 1.26), brass, rot_z=45.0, parent=tele_piv)
-        self._box((0.0, 0.0, 4.30), (1.46, 1.46, 0.18), brass, parent=tele_piv)
-        self._box((0.0, 0.0, 4.38), (1.14, 1.14, 0.08), (96, 218, 255), parent=tele_piv_u, emissive=True)
-        self._box((0.0, 0.0, 4.43), (0.72, 0.72, 0.05), (224, 250, 255), rot_z=45.0, parent=tele_piv_u, emissive=True)
-        # Parallel top-mounted brass Finder Scope on twin ring brackets
-        for fz_b in (0.15, 1.95):
-            self._box((0.0, 0.72, fz_b), (0.16, 0.36, 0.16), obs_dark, parent=tele_piv)
-        self._box((0.0, 0.92, 1.05), (0.30, 0.30, 2.55), brass_hi, parent=tele_piv)
-        self._box((0.0, 0.92, 2.35), (0.22, 0.22, 0.06), (156, 238, 255), parent=tele_piv_u, emissive=True)
-        # Front star-chart lectern & glowing golden astrolabe beside Astrid's terrace spot
-        self._box((0.0, 0.85, -2.45), (0.68, 0.78, 0.58), obs_dark, parent=ss_piv)
-        self._box((0.0, 1.48, -2.45), (0.56, 0.56, 0.08), brass_hi, rot_z=45.0, parent=ss_piv)
-        self._box((0.0, 1.48, -2.45), (0.22, 0.22, 0.22), (255, 224, 118), parent=ss_piv_u, emissive=True)
+
+        def _emit_tube_seg(z_c: float, r_w: float, z_len: float, col_card: tuple[int, int, int], col_diag: tuple[int, int, int]) -> None:
+            # True non-coplanar octagonal cross-section: cardinal prism + slightly shorter/wider-distinct 45-deg prism
+            self._box((0.0, 0.0, z_c), (r_w, r_w * 0.44, z_len), col_card, parent=tele_piv)
+            self._box((0.0, 0.0, z_c), (r_w * 0.44, r_w, z_len - 0.016), col_card, parent=tele_piv)
+            self._box((0.0, 0.0, z_c), (r_w * 0.98, r_w * 0.42, z_len - 0.032), col_diag, rot_z=45.0, parent=tele_piv)
+            self._box((0.0, 0.0, z_c), (r_w * 0.42, r_w * 0.98, z_len - 0.048), col_diag, rot_z=45.0, parent=tele_piv)
+
+        def _emit_brass_band(z_c: float, r_w: float, z_len: float, col_b: tuple[int, int, int]) -> None:
+            self._box((0.0, 0.0, z_c), (r_w, r_w * 0.46, z_len), col_b, parent=tele_piv)
+            self._box((0.0, 0.0, z_c), (r_w * 0.46, r_w, z_len - 0.012), col_b, parent=tele_piv)
+            self._box((0.0, 0.0, z_c), (r_w * 0.98, r_w * 0.44, z_len - 0.024), brass_dark, rot_z=45.0, parent=tele_piv)
+            self._box((0.0, 0.0, z_c), (r_w * 0.44, r_w * 0.98, z_len - 0.036), brass_dark, rot_z=45.0, parent=tele_piv)
+
+        # Breech cell, rack-and-pinion brass focuser drawtube, dual focusing handwheels & 90-deg star-diagonal eyepiece!
+        _emit_brass_band(-1.52, 1.12, 0.22, brass_dark)
+        _emit_tube_seg(-2.12, 0.62, 1.04, brass, brass_dark)
+        _emit_brass_band(-2.66, 0.72, 0.14, brass_hi)
+        self._box((0.0, 0.0, -2.96), (0.32, 0.32, 0.52), obs_dark, parent=tele_piv)
+        # Dual brass focusing handwheels flanking the focuser
+        self._box((0.0, -0.22, -2.52), (0.76, 0.07, 0.07), brass_dark, parent=tele_piv)
+        for fw_x in (-0.40, 0.40):
+            self._box((fw_x, -0.22, -2.52), (0.06, 0.28, 0.28), brass_hi, parent=tele_piv)
+            self._box((fw_x, -0.22, -2.52), (0.04, 0.24, 0.24), brass_dark, rot_x=45.0, parent=tele_piv)
+        # Angled star-diagonal prism housing & glowing ocular eyepiece at the breech
+        self._box((0.0, 0.18, -3.22), (0.28, 0.36, 0.28), brass_dark, parent=tele_piv)
+        self._box((0.0, 0.44, -3.22), (0.24, 0.20, 0.24), brass_hi, parent=tele_piv)
+        self._box((0.0, 0.56, -3.22), (0.16, 0.05, 0.16), (146, 232, 255), parent=tele_piv_u, emissive=True)
+
+        # Stage 1: Heavy primary cradle saddle barrel (midnight-navy enamel framed by 3 riveted burnished-brass rings + ribs)
+        _emit_tube_seg(-0.46, 1.18, 1.94, (36, 50, 110), (26, 38, 88))
+        for bz_r in (-1.34, -0.46, 0.44):
+            _emit_brass_band(bz_r, 1.30, 0.20, brass)
+        for sx_rib, sy_rib in ((-0.61, 0.0), (0.61, 0.0), (0.0, -0.61)):
+            self._box((sx_rib, sy_rib, -0.46), (0.07, 0.07, 1.88), brass_dark, parent=tele_piv)
+
+        # Stage 2: Gleaming fluted burnished-brass main optical tube (3 stepped brass bays + antique-bronze stiffening bands)
+        _emit_tube_seg(1.16, 1.06, 1.24, brass, brass_dark)
+        _emit_brass_band(1.80, 1.16, 0.16, brass_hi)
+        _emit_tube_seg(2.44, 1.02, 1.16, brass_hi, brass)
+        _emit_brass_band(3.04, 1.20, 0.20, brass_dark)
+        for ang_fl in (0.0, 90.0, 180.0, 270.0):
+            rf = math.radians(ang_fl)
+            self._box((math.cos(rf) * 0.54, math.sin(rf) * 0.54, 1.80), (0.055, 0.055, 2.38), brass_hi, parent=tele_piv)
+
+        # Stage 3: Flared burnished-brass objective dew-shield hood, dark optical baffle & multi-tier cyan doublet lens!
+        _emit_tube_seg(3.74, 1.34, 1.24, brass, brass_hi)
+        _emit_brass_band(4.32, 1.46, 0.18, brass_hi)
+        self._box((0.0, 0.0, 4.24), (1.16, 1.16, 0.14), (16, 20, 34), parent=tele_piv)
+        self._box((0.0, 0.0, 4.34), (1.06, 0.46, 0.06), (64, 186, 242), parent=tele_piv_u, emissive=True)
+        self._box((0.0, 0.0, 4.35), (0.46, 1.06, 0.06), (64, 186, 242), parent=tele_piv_u, emissive=True)
+        self._box((0.0, 0.0, 4.36), (0.98, 0.44, 0.06), (108, 224, 255), rot_z=45.0, parent=tele_piv_u, emissive=True)
+        self._box((0.0, 0.0, 4.37), (0.44, 0.98, 0.06), (108, 224, 255), rot_z=45.0, parent=tele_piv_u, emissive=True)
+        self._box((0.18, 0.18, 4.41), (0.28, 0.28, 0.04), (234, 252, 255), rot_z=45.0, parent=tele_piv_u, emissive=True)
+
+        # Parallel top-mounted brass Finder Scope on twin ring-clamp stalks + slow-motion tangent rod below
+        for fz_b in (0.12, 2.02):
+            self._box((0.0, 0.72, fz_b), (0.12, 0.34, 0.12), obs_dark, parent=tele_piv)
+            self._box((0.0, 0.92, fz_b), (0.38, 0.38, 0.10), brass_dark, parent=tele_piv)
+        self._box((0.0, 0.92, 1.08), (0.28, 0.28, 2.64), brass_hi, parent=tele_piv)
+        self._box((0.0, 0.92, 1.08), (0.26, 0.26, 2.58), brass, rot_z=45.0, parent=tele_piv)
+        self._box((0.0, 0.92, 2.42), (0.34, 0.34, 0.12), brass_dark, parent=tele_piv)
+        self._box((0.0, 0.92, 2.49), (0.22, 0.22, 0.05), (156, 238, 255), parent=tele_piv_u, emissive=True)
+        self._box((0.46, -0.52, -0.82), (0.05, 0.05, 1.96), brass, parent=tele_piv)
+
+        # Front star-chart lectern & multi-ring brass armillary astrolabe beside Astrid's terrace spot
+        self._box((0.0, 0.78, -2.14), (0.72, 0.12, 0.62), obs_light, parent=ss_piv)
+        self._box((0.0, 1.12, -2.14), (0.48, 0.58, 0.42), obs_dark, parent=ss_piv)
+        self._box((0.0, 1.44, -2.14), (0.74, 0.08, 0.56), brass_dark, rot_x=18.0, parent=ss_piv)
+        self._box((0.0, 1.50, -2.13), (0.58, 0.03, 0.42), (242, 232, 204), rot_x=18.0, parent=ss_piv)
+        self._box((0.0, 1.82, -2.14), (0.52, 0.52, 0.06), brass_hi, rot_z=45.0, parent=ss_piv)
+        self._box((0.0, 1.82, -2.14), (0.06, 0.48, 0.48), brass, rot_x=32.0, parent=ss_piv)
+        self._box((0.0, 1.82, -2.14), (0.18, 0.18, 0.18), (255, 226, 122), parent=ss_piv_u, emissive=True)
 
         alpine_pines = [
             (-7.5, -4.5, 1.45, 0), (-6.8, 3.2, 1.85, 1), (-0.5, 5.0, 1.25, 2),
@@ -1645,19 +2161,46 @@ class WorldScene:
         tx, tz = TAIGA_CENTER
         t_creek_x = tx + 1.8 + 2.6 * math.sin(-1.5 * 0.16)
         t_bridge_y = WATER_LEVEL_TAIGA + 0.44
-        for k in range(7):
-            u = (k / 6.0) * 2.0 - 1.0
+        taiga_planks = ((118, 80, 50), (130, 90, 58), (104, 70, 44), (112, 78, 52))
+        for end_s in (-2.28, 2.28):
+            self._box((t_creek_x + end_s, t_bridge_y - 0.10, tz), (0.52, 0.44, 1.62), (88, 96, 108))
+            self._box((t_creek_x + end_s, t_bridge_y + 0.15, tz), (0.56, 0.06, 1.66), (232, 242, 252))
+        for k in range(11):
+            u = (k / 10.0) * 2.0 - 1.0
             by_p = t_bridge_y + 0.14 * max(0.0, 1.0 - u * u)
-            self._box((t_creek_x - 2.1 + k * 0.70, by_p, tz), (0.60, 0.10, 1.36), (118, 80, 50))
+            xc = t_creek_x - 2.10 + k * 0.42
+            for z_j in (-0.48, 0.48):
+                self._box((xc, by_p - 0.076, tz + z_j), (0.44, 0.072, 0.12), (72, 48, 30))
+            is_odd = (k % 2 == 1)
+            wts = ([0.5, 1.0, 1.0, 0.5] if is_odd else [1.0, 1.0, 1.0])
+            z_cur = tz - 0.68
+            w_pitch = 1.36 / 3.0
+            prev_sh = -1
+            for c_i, wt in enumerate(wts):
+                seg_w = wt * w_pitch
+                zc = z_cur + 0.5 * seg_w
+                z_cur += seg_w
+                sh_i = (43 + k * 7 + c_i * 11) % 4
+                if c_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((k + c_i) % 2)) % 4
+                prev_sh = sh_i
+                proud = ((k * 3 + c_i * 5) % 4 == 2)
+                yb = by_p - 0.030 if proud else by_p - 0.024
+                yt = by_p + 0.060 if proud else by_p + 0.048
+                self._box((xc, 0.5 * (yb + yt), zc), (0.382, yt - yb, max(0.09, seg_w - 0.022)), taiga_planks[sh_i])
         for side in (-0.64, 0.64):
-            self._box((t_creek_x - 2.0, t_bridge_y + 0.28, tz + side), (0.12, 0.56, 0.12), (96, 64, 40))
-            self._box((t_creek_x + 2.0, t_bridge_y + 0.28, tz + side), (0.12, 0.56, 0.12), (96, 64, 40))
+            for px_o in (-2.05, 0.0, 2.05):
+                arch_t = 0.14 * max(0.0, 1.0 - (px_o / 2.10) ** 2)
+                self._box((t_creek_x + px_o, t_bridge_y + arch_t + 0.32, tz + side), (0.14, 0.60, 0.14), (88, 58, 36))
+                self._box((t_creek_x + px_o, t_bridge_y + arch_t + 0.64, tz + side), (0.18, 0.045, 0.18), (232, 242, 252))
+            for r_seg in (-1.02, 1.02):
+                tilt_t = 3.6 if r_seg < 0 else -3.6
+                self._box((t_creek_x + r_seg, t_bridge_y + 0.56, tz + side), (1.96, 0.075, 0.085), (96, 64, 40), rot_z=tilt_t)
+                self._box((t_creek_x + r_seg, t_bridge_y + 0.34, tz + side), (1.94, 0.055, 0.065), (84, 54, 34), rot_z=tilt_t)
 
         # Boreal Trapper's Cabin (snow-dusted roof!)
         tlx, tlz = tx - 7.5, tz - 5.5
-        self._add_cabin(tlx, tlz, rot_deg=24.0)
-        tl_y = float(sample_terrain_height(tlx, tlz))
-        self._box((tlx, tl_y + 2.12, tlz), (1.92, 0.14, 1.24), (232, 242, 252), rot_y=24.0)
+        self._add_cabin(tlx, tlz, rot_deg=24.0, snow_roof=True)
 
         # Gradual Alpine -> Taiga snow-spruce corridor spanning dynamically between ALPINE_CENTER and TAIGA_CENTER
         for k in range(34):
@@ -1745,20 +2288,94 @@ class WorldScene:
         wx_w, wz_w = prx + 2.5, prz + 2.0
         wy_w = float(sample_terrain_height(wx_w, wz_w))
         wagon_piv = Entity(parent=self._static_parent(wx_w, wz_w, emissive=False), position=(wx_w, wy_w, wz_w), rotation_y=28.0)
-        # Wooden wagon bed, 4 spoked wheels & arched canvas Oregon-Trail hoop-top!
-        self._box((0.0, 0.72, 0.0), (1.75, 0.42, 3.05), (128, 82, 48), parent=wagon_piv)
-        self._box((0.0, 1.05, 0.0), (1.62, 0.28, 2.86), (108, 68, 40), parent=wagon_piv)
-        for wx_o in (-0.94, 0.94):
-            for wz_o in (-0.98, 0.98):
-                self._box((wx_o, 0.48, wz_o), (0.14, 0.92, 0.92), (96, 62, 38), parent=wagon_piv)
-                self._box((wx_o, 0.48, wz_o), (0.18, 0.28, 0.28), (156, 134, 96), parent=wagon_piv)
-        # Canvas covered hoop-top (tiered blocks for classic rounded Conestoga silhouette)
-        self._box((0.0, 1.62, 0.0), (1.72, 0.88, 2.84), (242, 232, 206), parent=wagon_piv)
-        self._box((0.0, 2.12, 0.0), (1.42, 0.36, 2.80), (232, 220, 192), parent=wagon_piv)
-        self._box((0.0, 2.34, 0.0), (0.96, 0.20, 2.74), (222, 208, 178), parent=wagon_piv)
-        # Wooden wagon tongue & supply barrel beside it
-        self._box((0.0, 0.56, 2.15), (0.14, 0.14, 1.45), (112, 72, 44), parent=wagon_piv)
-        self._box((-1.35, 0.34, 0.45), (0.52, 0.68, 0.52), (138, 88, 52), rot_y=15, parent=wagon_piv)
+        # Oregon-Trail Conestoga Wagon: iron-rimmed spoked wheels, staggered planked wagon box & ribbed canvas hoop-top!
+        w_shadow = (62, 38, 22)
+        w_oak = (128, 82, 48)
+        w_trim = (94, 58, 34)
+        w_iron = (48, 50, 58)
+        w_brass = (186, 152, 78)
+        # Undercarriage axle bolsters & central reach beam
+        for wz_ax in (-1.02, 1.02):
+            self._box((0.0, 0.48, wz_ax), (1.88, 0.12, 0.14), w_trim, parent=wagon_piv)
+        self._box((0.0, 0.50, 0.0), (0.14, 0.10, 2.34), w_shadow, parent=wagon_piv)
+        # 4 sculpted spoked wooden wheels with iron tire rims (crossed spokes on distinct X planes — zero Z-fighting)
+        for wx_o in (-0.98, 0.98):
+            out_wx = -1.0 if wx_o < 0 else 1.0
+            for wz_o, wh_r in ((-1.02, 0.50), (1.02, 0.44)):
+                d_wh = wh_r * 2.0
+                # Outer iron tire ring & inner oak felloe blocks (4 rim segments + 4 bevel segments)
+                for ang_r in (0.0, 45.0):
+                    self._box((wx_o, wh_r, wz_o), (0.10, d_wh, d_wh * 0.42), w_iron, rot_x=ang_r, parent=wagon_piv)
+                    self._box((wx_o, wh_r, wz_o), (0.10, d_wh * 0.42, d_wh), w_iron, rot_x=ang_r, parent=wagon_piv)
+                    self._box((wx_o + out_wx * 0.012, wh_r, wz_o), (0.09, d_wh * 0.88, d_wh * 0.36), w_trim, rot_x=ang_r, parent=wagon_piv)
+                    self._box((wx_o + out_wx * 0.012, wh_r, wz_o), (0.09, d_wh * 0.36, d_wh * 0.88), w_trim, rot_x=ang_r, parent=wagon_piv)
+                # Stepped wooden spokes + iron-banded wheel hub
+                self._box((wx_o - out_wx * 0.010, wh_r, wz_o), (0.045, d_wh * 0.82, 0.065), w_oak, parent=wagon_piv)
+                self._box((wx_o + out_wx * 0.008, wh_r, wz_o), (0.045, 0.065, d_wh * 0.82), w_oak, parent=wagon_piv)
+                self._box((wx_o - out_wx * 0.002, wh_r, wz_o), (0.040, d_wh * 0.80, 0.058), w_oak, rot_x=45.0, parent=wagon_piv)
+                self._box((wx_o + out_wx * 0.016, wh_r, wz_o), (0.040, 0.058, d_wh * 0.80), w_oak, rot_x=45.0, parent=wagon_piv)
+                self._box((wx_o + out_wx * 0.018, wh_r, wz_o), (0.18, 0.24, 0.24), w_trim, parent=wagon_piv)
+                self._box((wx_o + out_wx * 0.095, wh_r, wz_o), (0.06, 0.14, 0.14), w_brass, parent=wagon_piv)
+
+        # Recessed dark planked wagon box core + staggered horizontal oak sideboards & vertical exterior ribs
+        self._box((0.0, 0.88, 0.0), (1.68, 0.62, 3.04), w_shadow, parent=wagon_piv)
+        for s_idx, sx_w in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                wagon_piv, axis="x", wall_plane=sx_w * 0.84, out_s=sx_w,
+                u0=-1.48, u1=1.48, y0=0.60, y1=1.16,
+                n_rows=3, n_cols=3, base_rgb=w_oak, seed_tag=110 + s_idx,
+                gap_u=0.020, gap_y=0.018, d_out_std=0.018, d_out_boss=0.028, tone_spread=12,
+            )
+            for rz_rib in (-1.36, -0.46, 0.46, 1.36):
+                self._box((sx_w * 0.888, 0.89, rz_rib), (0.044, 0.64, 0.085), w_trim, parent=wagon_piv)
+            self._box((sx_w * 0.885, 1.20, 0.0), (0.065, 0.065, 3.12), w_trim, parent=wagon_piv)
+            # Side-mounted tool box (left) & iron-hooped water keg (right)
+            if sx_w < 0:
+                self._box((sx_w * 0.99, 0.84, 0.0), (0.18, 0.24, 0.68), w_trim, parent=wagon_piv)
+                self._box((sx_w * 1.09, 0.88, 0.0), (0.03, 0.06, 0.14), w_iron, parent=wagon_piv)
+            else:
+                self._box((sx_w * 1.02, 0.86, -0.15), (0.28, 0.34, 0.28), (138, 88, 52), parent=wagon_piv)
+                self._box((sx_w * 1.02, 0.76, -0.15), (0.30, 0.04, 0.30), w_iron, parent=wagon_piv)
+                self._box((sx_w * 1.02, 0.96, -0.15), (0.30, 0.04, 0.30), w_iron, parent=wagon_piv)
+        # Planked front driver's seat/footboard (+Z) and chained rear tailgate (-Z)
+        for z_idx, sz_w in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                wagon_piv, axis="z", wall_plane=sz_w * 1.52, out_s=sz_w,
+                u0=-0.80, u1=0.80, y0=0.60, y1=1.16,
+                n_rows=3, n_cols=2, base_rgb=w_oak, seed_tag=112 + z_idx,
+                gap_u=0.020, gap_y=0.018, d_out_std=0.018, d_out_boss=0.028, tone_spread=12,
+            )
+        self._box((0.0, 1.18, 1.58), (1.56, 0.08, 0.34), w_trim, parent=wagon_piv)
+        self._box((0.0, 0.88, 1.76), (1.36, 0.07, 0.26), w_oak, rot_x=18.0, parent=wagon_piv)
+        for ch_x in (-0.64, 0.64):
+            self._box((ch_x, 1.04, -1.565), (0.05, 0.26, 0.04), w_iron, parent=wagon_piv)
+
+        # Ribbed Canvas Conestoga Hoop-Top (5 canvas bays separated by recessed seam folds & wooden hoop ribs)
+        canvas_shades = ((242, 232, 206), (234, 222, 194), (246, 238, 214), (226, 214, 186))
+        self._box((0.0, 1.66, 0.0), (1.60, 0.86, 2.86), (178, 164, 138), parent=wagon_piv)
+        n_bays = 5
+        bay_z0 = -1.42
+        bay_pitch = 2.84 / float(n_bays)
+        for b_i in range(n_bays):
+            zc_b = bay_z0 + (b_i + 0.5) * bay_pitch
+            blen = bay_pitch - 0.036
+            c_main = canvas_shades[b_i % 4]
+            c_mid = canvas_shades[(b_i + 1) % 4]
+            c_top = canvas_shades[(b_i + 2) % 4]
+            self._box((0.0, 1.62, zc_b), (1.74, 0.82, blen), c_main, parent=wagon_piv)
+            self._box((0.0, 2.11, zc_b), (1.44, 0.32, blen - 0.012), c_mid, parent=wagon_piv)
+            self._box((0.0, 2.33, zc_b), (0.96, 0.18, blen - 0.024), c_top, parent=wagon_piv)
+        for h_i in range(n_bays + 1):
+            hz_r = bay_z0 + h_i * bay_pitch
+            self._box((0.0, 1.63, hz_r), (1.78, 0.80, 0.030), (198, 182, 152), parent=wagon_piv)
+            self._box((0.0, 2.12, hz_r), (1.48, 0.30, 0.030), (192, 176, 146), parent=wagon_piv)
+            self._box((0.0, 2.34, hz_r), (1.00, 0.16, 0.030), (186, 170, 140), parent=wagon_piv)
+        # Wooden wagon draft tongue, doubletree crossbar & hooped supply barrel beside the camp
+        self._box((0.0, 0.52, 2.22), (0.12, 0.12, 1.56), (112, 72, 44), parent=wagon_piv)
+        self._box((0.0, 0.54, 1.82), (1.28, 0.08, 0.10), w_trim, parent=wagon_piv)
+        self._box((-1.42, 0.34, 0.45), (0.52, 0.68, 0.52), (138, 88, 52), rot_y=15, parent=wagon_piv)
+        self._box((-1.42, 0.18, 0.45), (0.55, 0.06, 0.55), w_iron, rot_y=15, parent=wagon_piv)
+        self._box((-1.42, 0.50, 0.45), (0.55, 0.06, 0.55), w_iron, rot_y=15, parent=wagon_piv)
 
         # Weathered wooden split-rail trail fence posts framing Pioneer's Rest
         for f_i in range(4):
@@ -2083,33 +2700,202 @@ class WorldScene:
         # 10. CORAL COVE (South: Lighthouse, Fishing Pier, Shipwreck & Coral)
         # =====================================================================
         coa_x, coa_z = COAST_CENTER
-        # Red-and-white striped Coastal Lighthouse with glowing beacon!
+        # Red-and-white striped Coastal Lighthouse with staggered ashlar/brick masonry, gallery rail & Fresnel beacon!
         lhx, lhz = coa_x + 4.0, coa_z + 2.5
         lhy = float(sample_terrain_height(lhx, lhz))
-        self._box((lhx, lhy + 0.45, lhz), (3.0, 0.90, 3.0), (132, 136, 146))
-        for tier, (trgb, tw) in enumerate((((238, 240, 244), 2.2), ((216, 68, 58), 1.95), ((238, 240, 244), 1.7), ((216, 68, 58), 1.5))):
-            self._box((lhx, lhy + 1.55 + tier * 1.45, lhz), (tw, 1.45, tw), trgb)
-        self._box((lhx, lhy + 7.25, lhz), (1.9, 0.24, 1.9), (68, 76, 92))
-        self._box((lhx, lhy + 7.95, lhz), (1.15, 1.15, 1.15), (255, 236, 132), emissive=True)
-        self._box((lhx, lhy + 8.75, lhz), (1.45, 0.46, 1.45), (196, 56, 48))
+        lh_piv = Entity(parent=self._static_parent(lhx, lhz, emissive=False), position=(lhx, lhy, lhz))
+        lh_piv_u = Entity(parent=self._static_parent(lhx, lhz, emissive=True), position=(lhx, lhy, lhz))
+        lh_mortar = (78, 82, 92)
+        lh_granite = (128, 134, 146)
+        lh_iron = (44, 50, 62)
+        lh_brass = (218, 178, 76)
+        # Wave-washed coastal limestone base ledges + quoined granite foundation plinth & keeper's planked door
+        for ang_r, rx_o, rz_o, rw, rh in ((16.0, -1.45, -1.15, 1.42, 0.48), (-22.0, 1.48, -1.05, 1.34, 0.44), (34.0, 1.35, 1.38, 1.28, 0.40)):
+            self._box((rx_o, rh * 0.45, rz_o), (rw, rh, rw * 0.86), (178, 162, 132), rot_y=ang_r, parent=lh_piv)
+            self._box((rx_o, 0.08, rz_o), (rw * 1.06, 0.18, rw * 0.92), (76, 86, 88), rot_y=ang_r, parent=lh_piv)
+        hx_lf = 1.48
+        self._box((0.0, 0.44, 0.0), (hx_lf * 2.0, 0.92, hx_lf * 2.0), lh_mortar, parent=lh_piv)
+        lq_long, lq_short, lq_gap = 0.28, 0.18, 0.026
+        for q_i, (sx_l, sz_l) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                lh_piv, cx_q=sx_l * hx_lf, cz_q=sz_l * hx_lf, sx_s=sx_l, sz_s=sz_l,
+                y0=0.02, y1=0.86, n_rows=2, shades=((146, 152, 164), (112, 118, 130)), seed_tag=210 + q_i,
+                arm_long=lq_long, arm_short=lq_short, proud=0.040, gap_y=lq_gap,
+            )
+        for f_i, (ax_l, sgn_l) in enumerate((("z", 1.0), ("x", -1.0), ("x", 1.0))):
+            in_ev = (lq_long if ax_l == "z" else lq_short) + lq_gap
+            in_od = (lq_short if ax_l == "z" else lq_long) + lq_gap
+            self._add_staggered_wall_panel(
+                lh_piv, axis=ax_l, wall_plane=sgn_l * hx_lf, out_s=sgn_l,
+                u0=-hx_lf, u1=hx_lf, y0=0.02, y1=0.86,
+                n_rows=2, n_cols=4, base_rgb=lh_granite, seed_tag=214 + f_i,
+                gap_u=lq_gap, gap_y=lq_gap, d_out_std=0.020, d_out_boss=0.032,
+                inset_l_even=in_ev, inset_l_odd=in_od, inset_r_even=in_ev, inset_r_odd=in_od, tone_spread=11,
+            )
+        # South (-Z) foundation split around keeper's doorway (x in [-0.52, +0.52]) + stone step
+        for u_i, (u0_s, u1_s) in enumerate(((-hx_lf, -0.54), (0.54, hx_lf))):
+            self._add_staggered_wall_panel(
+                lh_piv, axis="z", wall_plane=-hx_lf, out_s=-1.0,
+                u0=u0_s, u1=u1_s, y0=0.02, y1=0.86,
+                n_rows=2, n_cols=2, base_rgb=lh_granite, seed_tag=218 + u_i,
+                gap_u=lq_gap, gap_y=lq_gap, d_out_std=0.020, d_out_boss=0.032,
+                inset_l_even=(lq_long + lq_gap if u_i == 0 else 0.0),
+                inset_l_odd=(lq_short + lq_gap if u_i == 0 else 0.0),
+                inset_r_even=(lq_long + lq_gap if u_i == 1 else 0.0),
+                inset_r_odd=(lq_short + lq_gap if u_i == 1 else 0.0),
+                tone_spread=11,
+            )
+        self._box((0.0, 0.94, 0.0), (2.78, 0.12, 2.78), (156, 162, 174), parent=lh_piv)
+        self._box((0.0, 0.12, -hx_lf - 0.26), (1.24, 0.24, 0.44), lh_granite, parent=lh_piv)
+        # Tapered 4-tier red-and-white striped masonry shaft with staggered painted stone/brick courses & spiral slit windows
+        tier_specs = (
+            ((234, 236, 242), (168, 172, 182), 2.22),
+            ((208, 62, 52), (124, 34, 28), 1.98),
+            ((234, 236, 242), (168, 172, 182), 1.74),
+            ((208, 62, 52), (124, 34, 28), 1.52),
+        )
+        for tier, (trgb, t_mortar, tw) in enumerate(tier_specs):
+            ty0 = 1.00 + tier * 1.44
+            ty1 = ty0 + 1.42
+            htw = tw * 0.5
+            self._box((0.0, 0.5 * (ty0 + ty1), 0.0), (tw, ty1 - ty0, tw), t_mortar, parent=lh_piv)
+            # 45-degree octagonal chamfer corners inset slightly so cardinal masonry courses stay cleanly proud
+            self._box((0.0, 0.5 * (ty0 + ty1), 0.0), (tw * 0.94, ty1 - ty0 - 0.02, tw * 0.94), trgb, rot_y=45.0, parent=lh_piv)
+            for f_i, (ax_t, sgn_t) in enumerate((("z", -1.0), ("z", 1.0), ("x", -1.0), ("x", 1.0))):
+                if tier == 0 and ax_t == "z" and sgn_t < 0:
+                    # Frame around lower keeper's entrance door extending into Tier 0
+                    for s_u in (-1.0, 1.0):
+                        u_a = -htw + 0.08 if s_u < 0 else 0.52
+                        u_b = -0.52 if s_u < 0 else htw - 0.08
+                        self._add_staggered_wall_panel(
+                            lh_piv, axis="z", wall_plane=-htw, out_s=-1.0,
+                            u0=u_a, u1=u_b, y0=ty0 + 0.03, y1=ty1 - 0.03,
+                            n_rows=4, n_cols=1, base_rgb=trgb, seed_tag=222 + (0 if s_u < 0 else 1),
+                            gap_u=0.022, gap_y=0.022, d_out_std=0.020, d_out_boss=0.032, tone_spread=10,
+                        )
+                    self._add_staggered_wall_panel(
+                        lh_piv, axis="z", wall_plane=-htw, out_s=-1.0,
+                        u0=-0.48, u1=0.48, y0=1.84, y1=ty1 - 0.03,
+                        n_rows=2, n_cols=2, base_rgb=trgb, seed_tag=224,
+                        gap_u=0.022, gap_y=0.022, d_out_std=0.020, d_out_boss=0.032, tone_spread=10,
+                    )
+                else:
+                    self._add_staggered_wall_panel(
+                        lh_piv, axis=ax_t, wall_plane=sgn_t * htw, out_s=sgn_t,
+                        u0=-htw + 0.08, u1=htw - 0.08, y0=ty0 + 0.03, y1=ty1 - 0.03,
+                        n_rows=4, n_cols=3, base_rgb=trgb, seed_tag=230 + tier * 4 + f_i,
+                        gap_u=0.024, gap_y=0.022, d_out_std=0.020, d_out_boss=0.032, tone_spread=11,
+                    )
+            self._box((0.0, ty1 + 0.01, 0.0), (tw + 0.12, 0.06, tw + 0.12), (162, 168, 178), parent=lh_piv)
+            # Spiraling iron-framed stair slit window on each tier
+            w_ax, w_sgn = (("x", 1.0), ("z", -1.0), ("x", -1.0), ("z", 1.0))[tier]
+            wy_s = 0.5 * (ty0 + ty1)
+            if w_ax == "z":
+                self._box((0.0, wy_s, w_sgn * (htw + 0.052)), (0.34, 0.58, 0.04), lh_iron, parent=lh_piv)
+                self._box((0.0, wy_s, w_sgn * (htw + 0.080)), (0.20, 0.44, 0.02), (255, 218, 112), parent=lh_piv_u, emissive=True)
+            else:
+                self._box((w_sgn * (htw + 0.052), wy_s, 0.0), (0.04, 0.58, 0.34), lh_iron, parent=lh_piv)
+                self._box((w_sgn * (htw + 0.080), wy_s, 0.0), (0.02, 0.44, 0.20), (255, 218, 112), parent=lh_piv_u, emissive=True)
+        # Planked oak keeper's entrance door at South base of lighthouse
+        self._box((0.0, 1.02, -1.16), (0.98, 1.62, 0.10), lh_iron, parent=lh_piv)
+        self._box((0.0, 1.88, -1.19), (1.10, 0.10, 0.16), (178, 184, 194), parent=lh_piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=lh_piv),
+            axis="z", u_c=0.0, y_c=0.98, n_ref=-1.21, out_s=-1.0,
+            door_w=0.80, door_h=1.50, wood_rgb=(92, 58, 34), batten_rgb=(58, 36, 22),
+            iron_rgb=lh_iron, hardware_rgb=lh_brass, seed_tag=85,
+        )
+        # Corbelled stone gallery deck, wrought-iron railing, mullioned glass lantern room & faceted Fresnel lens!
+        for cb_l in (-0.54, 0.0, 0.54):
+            for sgn_c in (-1.0, 1.0):
+                self._box((cb_l, 6.72, sgn_c * 0.84), (0.16, 0.22, 0.28), lh_iron, parent=lh_piv)
+                self._box((sgn_c * 0.84, 6.72, cb_l), (0.28, 0.22, 0.16), lh_iron, parent=lh_piv)
+        self._box((0.0, 6.94, 0.0), (2.06, 0.22, 2.06), (68, 76, 92), parent=lh_piv)
+        for sgn_g in (-1.0, 1.0):
+            for gp_o in (-0.94, -0.32, 0.32, 0.94):
+                self._box((gp_o, 7.26, sgn_g * 0.96), (0.06, 0.44, 0.06), lh_iron, parent=lh_piv)
+                if abs(gp_o) < 0.90:
+                    self._box((sgn_g * 0.96, 7.26, gp_o), (0.06, 0.44, 0.06), lh_iron, parent=lh_piv)
+            self._box((0.0, 7.48, sgn_g * 0.96), (2.02, 0.05, 0.07), lh_iron, parent=lh_piv)
+            self._box((sgn_g * 0.96, 7.48, 0.0), (0.07, 0.05, 1.90), lh_iron, parent=lh_piv)
+        # Lantern room iron corner mullions + concentric Fresnel beacon lens + stepped crimson cupola & brass weathervane
+        self._box((0.0, 7.16, 0.0), (1.36, 0.24, 1.36), lh_iron, parent=lh_piv)
+        for sx_m in (-0.60, 0.60):
+            for sz_m in (-0.60, 0.60):
+                self._box((sx_m, 7.86, sz_m), (0.09, 1.18, 0.09), lh_iron, parent=lh_piv)
+        self._box((0.0, 7.86, 0.0), (1.06, 1.04, 1.06), (255, 224, 108), parent=lh_piv_u, emissive=True)
+        self._box((0.0, 7.86, 0.0), (0.98, 0.92, 0.98), (255, 246, 176), rot_y=45.0, parent=lh_piv_u, emissive=True)
+        for fy_r in (7.54, 7.86, 8.18):
+            self._box((0.0, fy_r, 0.0), (1.14, 0.05, 1.14), lh_brass, parent=lh_piv)
+        self._box((0.0, 8.52, 0.0), (1.62, 0.16, 1.62), lh_iron, parent=lh_piv)
+        self._box((0.0, 8.74, 0.0), (1.42, 0.30, 1.42), (196, 56, 48), parent=lh_piv)
+        self._box((0.0, 9.02, 0.0), (0.96, 0.28, 0.96), (174, 46, 40), parent=lh_piv)
+        self._box((0.0, 9.26, 0.0), (0.46, 0.22, 0.46), (196, 56, 48), parent=lh_piv)
+        self._box((0.0, 9.60, 0.0), (0.07, 0.52, 0.07), lh_brass, parent=lh_piv)
+        self._box((0.12, 9.76, 0.0), (0.42, 0.07, 0.05), lh_brass, parent=lh_piv)
 
-        # Wooden Fishing Pier jutting South into Coral Cove Bay
+        # Wooden Fishing Pier jutting South into Coral Cove Bay (recessed stringers, barnacled pilings & staggered planks)
         pier_y = WATER_LEVEL_COAST + 0.50
-        for k in range(15):
-            pz_p = coa_z - 0.4 - k * 0.75
-            self._box((coa_x + 4.0, pier_y, pz_p), (2.25, 0.12, 0.64), (148, 108, 68))
-            if k % 3 == 0:
+        pier_planks = ((148, 108, 68), (162, 120, 78), (132, 94, 58), (140, 104, 66))
+        for x_j in (-0.82, 0.0, 0.82):
+            self._box((coa_x + 4.0 + x_j, pier_y - 0.085, coa_z - 5.65), (0.14, 0.09, 11.20), (86, 58, 36))
+        for k in range(22):
+            pz_p = coa_z - 0.25 - k * 0.51
+            is_odd = (k % 2 == 1)
+            wts = ([0.5, 1.0, 1.0, 1.0, 0.5] if is_odd else [1.0, 1.0, 1.0, 1.0])
+            x_cur = coa_x + 4.0 - 1.12
+            w_pitch = 2.24 / 4.0
+            prev_sh = -1
+            for c_i, wt in enumerate(wts):
+                seg_w = wt * w_pitch
+                xc = x_cur + 0.5 * seg_w
+                x_cur += seg_w
+                sh_i = (53 + k * 7 + c_i * 11) % 4
+                if c_i > 0 and sh_i == prev_sh:
+                    sh_i = (sh_i + 1 + ((k + c_i) % 2)) % 4
+                prev_sh = sh_i
+                proud = ((k * 3 + c_i * 5) % 4 == 2)
+                yb = pier_y - 0.032 if proud else pier_y - 0.024
+                yt = pier_y + 0.064 if proud else pier_y + 0.052
+                self._box((xc, 0.5 * (yb + yt), pz_p), (max(0.10, seg_w - 0.022), yt - yb, 0.468), pier_planks[sh_i])
+            if k % 4 == 1:
                 for side in (-1.04, 1.04):
-                    self._box((coa_x + 4.0 + side, pier_y - 0.45, pz_p), (0.18, 1.15, 0.18), (112, 78, 48))
+                    self._box((coa_x + 4.0 + side, pier_y - 0.48, pz_p), (0.20, 1.24, 0.20), (96, 66, 40))
+                    self._box((coa_x + 4.0 + side, WATER_LEVEL_COAST + 0.04, pz_p), (0.24, 0.22, 0.24), (66, 86, 72))
+                    if k == 21:
+                        self._box((coa_x + 4.0 + side, pier_y + 0.26, pz_p), (0.22, 0.42, 0.22), (112, 78, 48))
+                        self._box((coa_x + 4.0 + side, pier_y + 0.49, pz_p), (0.26, 0.05, 0.26), (52, 56, 64))
+                self._box((coa_x + 4.0, pier_y - 0.34, pz_p), (2.02, 0.09, 0.10), (78, 52, 32), rot_z=12.0 if (k // 4) % 2 == 0 else -12.0)
+        for side_c in (-1.06, 1.06):
+            self._box((coa_x + 4.0 + side_c, pier_y + 0.095, coa_z - 5.65), (0.11, 0.065, 11.16), (104, 72, 44))
 
-        # Half-buried tilted wooden Shipwreck hull, snapped mast & tattered heraldic Coat-of-Arms banner (looted by pirates!)
+        # Half-buried tilted wooden Shipwreck hull with clinker strakes, exposed ribs, snapped mast & tattered banner!
         swx, swz = coa_x - 10.5, coa_z - 3.5
         swy = float(sample_terrain_height(swx, swz))
         sw_p = Entity(parent=self._static_parent(swx, swz, emissive=False), position=(swx, swy + 0.25, swz), rotation=(8, 28, -14))
-        self._box((0.0, 0.65, 0.0), (2.6, 1.35, 5.4), (108, 74, 46), parent=sw_p)
-        self._box((0.0, 1.38, 0.0), (2.2, 0.16, 4.8), (132, 92, 58), parent=sw_p)
+        # Dark tarred hull core + stepped clinker lapstrake planking bands + exposed hull rib frames
+        self._box((0.0, 0.64, 0.0), (2.46, 1.28, 5.26), (62, 40, 24), parent=sw_p)
+        self._box((0.0, 0.08, 0.0), (0.26, 0.24, 5.76), (54, 34, 20), parent=sw_p)
+        for sx_h in (-1.0, 1.0):
+            self._add_staggered_wall_panel(
+                sw_p, axis="x", wall_plane=sx_h * 1.23, out_s=sx_h,
+                u0=-2.54, u1=2.54, y0=0.10, y1=1.24,
+                n_rows=5, n_cols=4, base_rgb=(108, 74, 46), seed_tag=240 + (0 if sx_h < 0 else 1),
+                gap_u=0.026, gap_y=0.022, d_out_std=0.024, d_out_boss=0.040, tone_spread=13,
+            )
+            for rz_rib in (-2.0, -1.0, 0.0, 1.0, 2.0):
+                self._box((sx_h * 1.18, 0.84, rz_rib), (0.16, 1.38, 0.14), (78, 50, 30), parent=sw_p)
+        # tapered prow & shattered stern transom + staggered planked weather deck with breached cargo hatch
+        self._box((0.0, 0.78, 2.92), (1.36, 1.14, 0.86), (96, 64, 38), parent=sw_p)
+        self._box((0.0, 0.84, -2.72), (2.28, 1.10, 0.22), (88, 58, 34), parent=sw_p)
+        for dp_i, dx_p in enumerate((-0.82, -0.28, 0.28, 0.82)):
+            self._box((dx_p, 1.34, -0.65), (0.48, 0.08, 3.45), (134, 94, 58) if dp_i % 2 == 0 else (118, 82, 50), parent=sw_p)
+        self._box((0.42, 1.44, 1.52), (0.86, 0.08, 1.32), (126, 88, 54), rot_z=16.0, parent=sw_p)
         self._box((0.0, 2.85, -0.4), (0.28, 3.2, 0.28), (94, 64, 40), rot_z=12, parent=sw_p)
         self._box((0.0, 3.45, -0.4), (2.2, 0.18, 0.18), (94, 64, 40), rot_y=18, parent=sw_p)
+        # Barnacle & sea-kelp clumps clinging to the wave-washed lower hull
+        for bx_k, by_k, bz_k in ((-1.30, 0.34, -1.2), (1.30, 0.28, 0.6), (-1.28, 0.26, 1.5)):
+            self._box((bx_k, by_k, bz_k), (0.14, 0.28, 0.36), (206, 200, 178), parent=sw_p)
         # Tattered royal merchant Coat-of-Arms banner hanging from the snapped yardarm
         self._add_heraldic_ship_banner(
             sw_p,
@@ -2405,7 +3191,8 @@ class WorldScene:
         for rx_o, rz_o, rh in ((-2.8, -1.8, 1.3), (2.9, -1.5, 1.6), (-2.4, 2.2, 1.1), (2.5, 2.1, 1.4)):
             self._box((mx_p + rx_o, my_p + rh * 0.5, mz_p + rz_o), (1.15, rh, 1.05), (44, 38, 54), rot_y=rx_o * 19)
 
-        # Jagged volcanic obsidian crystal spires & dark basalt boulders
+        # Columnar volcanic purple-obsidian crystal spires & faceted basalt clusters
+        col_pal = ((36, 26, 52), (54, 38, 78), (72, 50, 102), (92, 64, 128))
         for k in range(28):
             ox_c = cal_x + float(rng.uniform(-38.0, 36.0))
             oz_c = cal_z + float(rng.uniform(-38.0, 36.0))
@@ -2418,8 +3205,48 @@ class WorldScene:
                 continue
             oy_c = float(sample_terrain_height(ox_c, oz_c))
             sc = float(rng.uniform(0.9, 2.2))
-            self._box((ox_c, oy_c + 1.35 * sc, oz_c), (0.85 * sc, 2.75 * sc, 0.85 * sc), (34, 28, 46), rot_y=float(rng.uniform(0, 180)))
-            self._box((ox_c + 0.35 * sc, oy_c + 0.75 * sc, oz_c - 0.25 * sc), (0.56 * sc, 1.55 * sc, 0.56 * sc), (54, 40, 74))
+            yaw_c = float(rng.uniform(0, 180))
+            cpiv = Entity(parent=self._static_parent(ox_c, oz_c, emissive=False), position=(ox_c, oy_c, oz_c), rotation_y=yaw_c)
+            cpiv_u = Entity(parent=self._static_parent(ox_c, oz_c, emissive=True), position=(ox_c, oy_c, oz_c), rotation_y=yaw_c)
+            # Primary octagonal-fluted columnar purple-obsidian spire with horizontal jointing cleavage tiers & beveled crystal apex
+            h_main = 2.85 * sc
+            self._box((0.0, 0.24 * sc, 0.0), (1.16 * sc, 0.52 * sc, 1.16 * sc), (32, 24, 44), rot_y=22.0, parent=cpiv)
+            for tier_c, (yf0, yf1, wf) in enumerate(((0.08, 0.46, 0.86), (0.44, 0.78, 0.74), (0.76, 1.00, 0.60))):
+                yc_t = 0.5 * (yf0 + yf1) * h_main
+                ht_t = (yf1 - yf0) * h_main
+                w_t = wf * sc
+                self._box((0.0, yc_t, 0.0), (w_t, ht_t, w_t * 0.46), col_pal[(k + tier_c) % 4], parent=cpiv)
+                self._box((0.0, yc_t, 0.0), (w_t * 0.46, ht_t - 0.02 * sc, w_t), col_pal[(k + tier_c + 1) % 4], parent=cpiv)
+                self._box((0.0, yc_t, 0.0), (w_t * 0.96, ht_t - 0.04 * sc, w_t * 0.44), col_pal[(k + tier_c + 2) % 4], rot_y=45.0, parent=cpiv)
+                self._box((0.0, yc_t, 0.0), (w_t * 0.44, ht_t - 0.06 * sc, w_t * 0.96), col_pal[(k + tier_c + 3) % 4], rot_y=45.0, parent=cpiv)
+            # Sheared crystalline facet tip + glowing amethyst/ember fracture vein
+            self._box((0.0, h_main + 0.14 * sc, 0.0), (0.36 * sc, 0.42 * sc, 0.36 * sc), (108, 76, 148), rot_x=18.0, rot_z=-16.0, parent=cpiv)
+            if k % 2 == 0:
+                vein_col = (182, 96, 248) if k % 4 == 0 else (252, 122, 42)
+                self._box((0.0, h_main * 0.45, 0.0), (0.78 * sc, 0.055 * sc, 0.36 * sc), vein_col, rot_z=14.0, parent=cpiv_u, emissive=True)
+            # Flanking secondary & tertiary angled columnar basalt-crystal prisms clustering around the base
+            for sx_o, sz_o, sh_f, sw_f, lean_x, lean_z, c_off in (
+                (0.46, -0.28, 1.68, 0.54, 8.0, -11.0, 1),
+                (-0.42, 0.34, 1.24, 0.46, -9.0, 10.0, 2),
+                (0.18, 0.48, 0.86, 0.38, -12.0, -6.0, 3),
+            ):
+                self._box(
+                    (sx_o * sc, sh_f * 0.48 * sc, sz_o * sc),
+                    (sw_f * sc, sh_f * sc, sw_f * 0.92 * sc),
+                    col_pal[(k + c_off) % 4],
+                    rot_x=lean_x,
+                    rot_z=lean_z,
+                    parent=cpiv,
+                )
+                self._box(
+                    (sx_o * sc, sh_f * 0.48 * sc, sz_o * sc),
+                    (sw_f * 0.86 * sc, (sh_f - 0.04) * sc, sw_f * 0.84 * sc),
+                    col_pal[(k + c_off + 1) % 4],
+                    rot_x=lean_x,
+                    rot_y=45.0,
+                    rot_z=lean_z,
+                    parent=cpiv,
+                )
 
         # Glowing molten magma cracks / fissures embedded in the basalt floor!
         for k in range(22):
@@ -2635,22 +3462,55 @@ class WorldScene:
         sail_col = (212, 206, 188) if half_submerged else (244, 238, 222)
         s = scale
 
-        # Stepped hull, painted gunwale stripe, bowsprit, figurehead, stern cabin & railings
-        self._box((0.0, 0.55 * s, 0.0), (2.7 * s, 1.25 * s, 6.4 * s), hull_dark, parent=piv)
-        self._box((0.0, 1.02 * s, 0.0), (2.82 * s, 0.22 * s, 6.5 * s), stripe_col, parent=piv)
-        self._box((0.0, 1.28 * s, 0.0), (2.94 * s, 0.24 * s, 6.6 * s), hull_mid, parent=piv)
+        # Stepped clinker-planked hull, painted gunwale stripe, hull ribs, planked deck, bowsprit & stern cabin
+        self._box((0.0, 0.55 * s, 0.0), (2.62 * s, 1.22 * s, 6.32 * s), (58, 38, 22), parent=piv)
+        self._box((0.0, 0.04 * s, 0.0), (0.26 * s, 0.24 * s, 6.68 * s), (48, 30, 18), parent=piv)
+        for sx_h in (-1.0, 1.0):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_h * 1.31 * s, out_s=sx_h,
+                u0=-3.06 * s, u1=3.06 * s, y0=0.06 * s, y1=0.92 * s,
+                n_rows=4, n_cols=5, base_rgb=hull_dark, seed_tag=244 + (0 if sx_h < 0 else 1),
+                gap_u=0.024 * s, gap_y=0.020 * s, d_out_std=0.024 * s, d_out_boss=0.038 * s, tone_spread=12,
+            )
+            for gp_z in (-1.6 * s, -0.4 * s, 0.8 * s, 2.0 * s):
+                self._box((sx_h * 1.42 * s, 1.02 * s, gp_z), (0.05 * s, 0.16 * s, 0.22 * s), (36, 38, 46), parent=piv)
+        self._box((0.0, 1.02 * s, 0.0), (2.82 * s, 0.20 * s, 6.50 * s), stripe_col, parent=piv)
+        self._box((0.0, 1.26 * s, 0.0), (2.94 * s, 0.22 * s, 6.60 * s), hull_mid, parent=piv)
+        for dp_i, dx_d in enumerate((-0.96, -0.32, 0.32, 0.96)):
+            self._box((dx_d * s, 1.39 * s, 0.35 * s), (0.58 * s, 0.05 * s, 5.40 * s), trim_col if dp_i % 2 == 0 else hull_mid, parent=piv)
         # Side railing posts & bowsprit with carved golden figurehead
         for rx in (-1.34 * s, 1.34 * s):
             self._box((rx, 1.56 * s, 0.5 * s), (0.12 * s, 0.34 * s, 4.2 * s), trim_col, parent=piv)
+            for rz_p in (-1.2 * s, 0.2 * s, 1.6 * s):
+                self._box((rx, 1.48 * s, rz_p), (0.15 * s, 0.42 * s, 0.14 * s), hull_dark, parent=piv)
         self._box((0.0, 0.95 * s, 3.6 * s), (1.3 * s, 0.72 * s, 1.5 * s), hull_dark, parent=piv)
         self._box((0.0, 1.18 * s, 4.35 * s), (0.34 * s, 0.48 * s, 0.36 * s), trim_col, parent=piv)
         self._box((0.0, 1.48 * s, 4.7 * s), (0.20 * s, 0.20 * s, 2.2 * s), trim_col, rot_x=-14, parent=piv)
-        # Raised stern quarterdeck cabin with warm glowing cabin windows
-        self._box((0.0, 1.85 * s, -2.15 * s), (2.5 * s, 1.05 * s, 2.1 * s), hull_mid, parent=piv)
+        # Raised stern quarterdeck cabin with staggered planking & warm glowing cabin windows
+        self._box((0.0, 1.85 * s, -2.15 * s), (2.42 * s, 1.02 * s, 2.04 * s), (66, 44, 26), parent=piv)
+        for sx_c in (-1.0, 1.0):
+            self._add_staggered_wall_panel(
+                piv, axis="x", wall_plane=sx_c * 1.21 * s, out_s=sx_c,
+                u0=-3.10 * s, u1=-1.20 * s, y0=1.40 * s, y1=2.30 * s,
+                n_rows=4, n_cols=2, base_rgb=hull_mid, seed_tag=246 + (0 if sx_c < 0 else 1),
+                gap_u=0.020 * s, gap_y=0.018 * s, d_out_std=0.018 * s, d_out_boss=0.028 * s, tone_spread=11,
+            )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=-3.17 * s, out_s=-1.0,
+            u0=-1.15 * s, u1=1.15 * s, y0=1.40 * s, y1=2.30 * s,
+            n_rows=4, n_cols=3, base_rgb=hull_mid, seed_tag=248,
+            gap_u=0.020 * s, gap_y=0.018 * s, d_out_std=0.018 * s, d_out_boss=0.028 * s, tone_spread=11,
+        )
         self._box((0.0, 2.42 * s, -2.15 * s), (2.65 * s, 0.20 * s, 2.25 * s), trim_col, parent=piv)
-        if not half_submerged:
+        if half_submerged:
+            # Barnacle & kelp patches along the listing capsized hull + shattered hull breach timbers!
+            for bz_m in (-1.8 * s, 0.2 * s, 1.8 * s):
+                self._box((1.41 * s, 0.72 * s, bz_m), (0.09 * s, 0.34 * s, 0.64 * s), (54, 108, 68), parent=piv)
+                self._box((-1.41 * s, 0.44 * s, bz_m), (0.09 * s, 0.26 * s, 0.42 * s), (204, 198, 176), parent=piv)
+        else:
             for wx in (-0.65 * s, 0.0, 0.65 * s):
-                self._box((wx, 1.92 * s, -3.22 * s), (0.34 * s, 0.36 * s, 0.08 * s), (255, 214, 112), parent=piv_u, emissive=True)
+                self._box((wx, 1.92 * s, -3.23 * s), (0.38 * s, 0.40 * s, 0.04 * s), trim_col, parent=piv)
+                self._box((wx, 1.92 * s, -3.26 * s), (0.28 * s, 0.30 * s, 0.04 * s), (255, 214, 112), parent=piv_u, emissive=True)
         # Main mast, mizzen mast, yardarms & billowing sails (snapped & tattered if half-submerged)
         mast_h = 3.8 * s if half_submerged else 5.4 * s
         self._box((0.0, 1.3 * s + mast_h * 0.5, 0.55 * s), (0.26 * s, mast_h, 0.26 * s), (92, 62, 38), parent=piv)
@@ -2729,27 +3589,49 @@ class WorldScene:
         bench = (156, 114, 72)
         rope = (196, 174, 128)
 
-        # Hollowed skiff hull: keel floor, side gunwales, painted trim stripe & tapered bow/stern
-        self._box((0.0, 0.08, 0.0), (1.12, 0.14, 2.35), hull_dk, parent=piv)
-        self._box((-0.54, 0.28, 0.0), (0.12, 0.40, 2.40), hull, parent=piv)
-        self._box((0.54, 0.28, 0.0), (0.12, 0.40, 2.40), hull, parent=piv)
-        self._box((-0.58, 0.36, 0.0), (0.06, 0.12, 2.36), trim_rgb, parent=piv)
-        self._box((0.58, 0.36, 0.0), (0.06, 0.12, 2.36), trim_rgb, parent=piv)
-        self._box((0.0, 0.28, -1.16), (1.16, 0.40, 0.14), hull, parent=piv)
-        self._box((0.0, 0.30, 1.32), (0.72, 0.42, 0.46), hull, parent=piv)
-        # Wooden thwarts (benches), crossed oars & coiled bow rope
-        self._box((0.0, 0.34, -0.45), (1.02, 0.09, 0.28), bench, parent=piv)
-        self._box((0.0, 0.34, 0.38), (1.02, 0.09, 0.28), bench, parent=piv)
-        if not upended:
-            self._box((-0.18, 0.44, 0.05), (0.08, 0.06, 2.15), (176, 138, 86), rot_y=12.0, parent=piv)
-            self._box((0.18, 0.44, -0.05), (0.08, 0.06, 2.15), (176, 138, 86), rot_y=-14.0, parent=piv)
-            self._box((0.0, 0.42, 1.18), (0.34, 0.14, 0.34), rope, parent=piv)
+        # Clinker-built lapstrake skiff hull: keel spine, planked bottom strakes, stepped side strakes, ribs & bow/stern
+        hull_hi = (140, 96, 58)
+        hull_shadow = (58, 36, 22)
+        self._box((0.0, 0.015, 0.0), (0.14, 0.11, 2.58), hull_shadow, parent=piv)
+        self._box((0.0, 0.055, 0.0), (1.02, 0.05, 2.34), hull_shadow, parent=piv)
+        for bp_i, bx_p in enumerate((-0.36, -0.12, 0.12, 0.36)):
+            self._box((bx_p, 0.088, 0.0), (0.21, 0.076, 2.28), hull_dk if bp_i % 2 == 0 else hull, parent=piv)
+        for sx_s in (-1.0, 1.0):
+            # 3 overlapping clinker hull strakes per flank + painted upper gunwale trim + interior framing ribs
+            self._box((sx_s * 0.50, 0.165, 0.0), (0.09, 0.13, 2.34), hull_dk, parent=piv)
+            self._box((sx_s * 0.53, 0.275, 0.0), (0.09, 0.13, 2.38), hull, parent=piv)
+            self._box((sx_s * 0.56, 0.385, 0.0), (0.09, 0.13, 2.44), hull_hi, parent=piv)
+            self._box((sx_s * 0.615, 0.400, 0.0), (0.036, 0.076, 2.36), trim_rgb, parent=piv)
+            for rz_f in (-0.82, -0.10, 0.76):
+                self._box((sx_s * 0.415, 0.235, rz_f), (0.06, 0.24, 0.07), hull_shadow, parent=piv)
+        # Planked stern transom & stepped tapered prow stempost
+        self._box((0.0, 0.255, -1.18), (1.06, 0.35, 0.10), hull_dk, parent=piv)
+        self._box((0.0, 0.32, -1.24), (1.00, 0.13, 0.04), hull_hi, parent=piv)
+        self._box((0.0, 0.28, 1.28), (0.74, 0.38, 0.36), hull, parent=piv)
+        self._box((0.0, 0.32, 1.50), (0.38, 0.42, 0.26), hull_dk, parent=piv)
+        self._box((0.0, 0.34, 1.66), (0.14, 0.48, 0.16), hull_shadow, parent=piv)
+        # Wooden thwarts (benches)
+        self._box((0.0, 0.350, -0.45), (0.98, 0.06, 0.26), bench, parent=piv)
+        self._box((0.0, 0.350, 0.38), (0.98, 0.06, 0.26), bench, parent=piv)
+        if upended:
+            # Capsized hull weathering: barnacle clusters, draped sea-kelp & snapped oar lying on the sand beside it!
+            self._box((-0.26, -0.04, -0.35), (0.28, 0.08, 0.32), (206, 200, 180), parent=piv)
+            self._box((0.22, -0.04, 0.48), (0.24, 0.07, 0.26), (206, 200, 180), parent=piv)
+            self._box((0.44, 0.06, -0.10), (0.26, 0.24, 0.78), (44, 114, 72), parent=piv)
+            self._box((0.92, 0.48, 0.15), (0.07, 0.06, 1.85), (168, 132, 82), rot_y=24.0, parent=piv)
+            self._box((1.24, 0.48, 0.88), (0.20, 0.04, 0.48), (156, 118, 70), rot_y=24.0, parent=piv)
+        else:
+            self._box((-0.18, 0.44, 0.05), (0.07, 0.05, 2.05), (176, 138, 86), rot_y=12.0, parent=piv)
+            self._box((-0.36, 0.44, -0.82), (0.18, 0.04, 0.44), (162, 124, 74), rot_y=12.0, parent=piv)
+            self._box((0.18, 0.44, -0.05), (0.07, 0.05, 2.05), (176, 138, 86), rot_y=-14.0, parent=piv)
+            self._box((0.40, 0.44, -0.90), (0.18, 0.04, 0.44), (162, 124, 74), rot_y=-14.0, parent=piv)
+            self._box((0.0, 0.42, 1.14), (0.32, 0.12, 0.32), rope, parent=piv)
             if has_sail:
                 self._box((0.0, 1.48, 0.25), (0.12, 2.45, 0.12), hull_dk, parent=piv)
                 self._box((0.0, 1.56, 0.12), (0.10, 1.75, 1.45), (242, 234, 214), rot_y=18.0, parent=piv)
             if has_lantern:
-                self._box((0.0, 0.56, -1.14), (0.08, 0.34, 0.08), (58, 62, 70), parent=piv)
-                self._box((0.0, 0.78, -1.14), (0.20, 0.24, 0.20), (255, 218, 102), parent=piv_u, emissive=True)
+                self._box((0.0, 0.56, -1.18), (0.08, 0.34, 0.08), (58, 62, 70), parent=piv)
+                self._box((0.0, 0.78, -1.18), (0.20, 0.24, 0.20), (255, 218, 102), parent=piv_u, emissive=True)
 
     def _add_coastal_palm(self, x: float, z: float, *, sc: float = 1.0, lean_deg: float = 12.0, yaw_deg: float = 0.0) -> None:
         """Build a wind-bent coastal palm tree crowning the sandy hills of Coral Cove."""
@@ -2950,6 +3832,31 @@ class WorldScene:
         self._box((bfx, bfy + 0.16, bfz), (0.85, 0.18, 0.20), (104, 70, 42), rot_y=-34.0)
         self._box((bfx, bfy + 0.44, bfz), (0.36, 0.56, 0.36), (255, 146, 42), emissive=True)
         self._box((bfx, bfy + 0.50, bfz), (0.20, 0.36, 0.20), (255, 232, 126), emissive=True)
+
+        # Stratified warm coastal limestone outcrops & tide-washed sea stacks along Coral Cove bluffs & shoreline
+        for cr_idx, (cr_dx, cr_dz, cr_sc, cr_yaw) in enumerate((
+            (9.2, 4.2, 1.25, 24.0),
+            (16.8, -1.8, 1.40, -32.0),
+            (-6.2, 5.8, 1.15, 48.0),
+            (-24.5, -1.5, 1.45, 18.0),
+            (27.5, -4.5, 1.35, -46.0),
+            (-15.5, -11.5, 1.55, 62.0),
+            (14.5, -11.0, 1.50, -18.0),
+        )):
+            rx_c, rz_c = coa_x + cr_dx, coa_z + cr_dz
+            ry_c = max(WATER_LEVEL_COAST - 0.25, float(sample_terrain_height(rx_c, rz_c)) - 0.12)
+            rp_c = Entity(parent=self._static_parent(rx_c, rz_c, emissive=False), position=(rx_c, ry_c, rz_c), rotation_y=cr_yaw)
+            lime_wet = (72, 84, 86)
+            lime_base = (156, 142, 116)
+            lime_mid = (184, 168, 138)
+            lime_hi = (210, 196, 166)
+            self._box((0.0, 0.18 * cr_sc, 0.0), (1.76 * cr_sc, 0.38 * cr_sc, 1.44 * cr_sc), lime_wet, parent=rp_c)
+            self._box((-0.06 * cr_sc, 0.48 * cr_sc, 0.04 * cr_sc), (1.48 * cr_sc, 0.32 * cr_sc, 1.20 * cr_sc), lime_base, rot_y=14.0, parent=rp_c)
+            self._box((0.08 * cr_sc, 0.76 * cr_sc, -0.04 * cr_sc), (1.14 * cr_sc, 0.28 * cr_sc, 0.92 * cr_sc), lime_mid, rot_y=-12.0, parent=rp_c)
+            self._box((-0.04 * cr_sc, 0.98 * cr_sc, 0.02 * cr_sc), (0.76 * cr_sc, 0.20 * cr_sc, 0.64 * cr_sc), lime_hi, rot_y=22.0, parent=rp_c)
+            self._box((0.68 * cr_sc, 0.32 * cr_sc, 0.36 * cr_sc), (0.66 * cr_sc, 0.44 * cr_sc, 0.56 * cr_sc), lime_base, rot_y=34.0, rot_z=-12.0, parent=rp_c)
+            if cr_idx % 2 == 0:
+                self._box((-0.56 * cr_sc, 0.36 * cr_sc, -0.34 * cr_sc), (0.26 * cr_sc, 0.18 * cr_sc, 0.26 * cr_sc), (212, 206, 184), parent=rp_c)
 
         # Coastal dune-grass tufts, limestone hill boulders, driftwood, ship-ribs, starfish & conch shells
         for k in range(58):
@@ -3184,51 +4091,218 @@ class WorldScene:
         fy = float(sample_terrain_height(df_x, df_z))
         piv = Entity(parent=self._static_parent(df_x, df_z), position=(df_x, fy, df_z))
         piv_u = Entity(parent=self._static_parent(df_x, df_z, emissive=True), position=(df_x, fy, df_z))
+        bark_crev = (48, 26, 14)
+        stone_mortar = (58, 62, 68)
+        stone_pale = (188, 194, 202)
+        blue_shades = (roof_blue, (48, 112, 214), (26, 78, 172), (40, 104, 204))
 
-        # Mossy stone knoll foundation
-        self._box((0.0, 0.45, 1.5), (10.8, 1.10, 4.2), (34, 118, 48), parent=piv)
-        self._box((-2.2, 0.55, 0.4), (3.8, 1.05, 1.4), stone_d, parent=piv)
-        self._box((2.4, 0.55, 0.4), (3.4, 1.05, 1.4), stone_d, parent=piv)
+        # 1. Layered mossy woodland knoll & staggered cut-stone retaining walls flanking the gateway
+        self._box((0.0, 0.42, 1.55), (10.8, 1.04, 4.24), (28, 102, 42), parent=piv)
+        self._box((-2.8, 0.96, 1.75), (4.6, 0.10, 3.6), (42, 134, 54), rot_y=6.0, parent=piv)
+        self._box((3.1, 0.96, 1.70), (4.2, 0.10, 3.5), (36, 124, 48), rot_y=-5.0, parent=piv)
+        for rw_i, (rw_cx, rw_w) in enumerate(((-2.55, 2.80), (2.75, 2.60))):
+            self._box((rw_cx, 0.54, 0.36), (rw_w, 1.06, 1.32), stone_mortar, parent=piv)
+            self._box((rw_cx, 1.11, 0.36), (rw_w + 0.12, 0.09, 1.42), stone, parent=piv)
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=-0.30, out_s=-1.0,
+                u0=rw_cx - 0.5 * rw_w + 0.08, u1=rw_cx + 0.5 * rw_w - 0.08, y0=0.06, y1=1.03,
+                n_rows=3, n_cols=3, base_rgb=stone_d, seed_tag=250 + rw_i,
+                gap_u=0.026, gap_y=0.024, d_out_std=0.022, d_out_boss=0.036, tone_spread=12,
+            )
 
-        # Left Great Hollow Tree Keep (brown trunk + grey crenellations + royal-blue sloped roof + red flag)
-        self._box((-3.6, 3.0, 1.5), (2.7, 5.2, 2.7), bark, parent=piv)
-        self._box((-3.6, 5.85, 1.5), (3.1, 1.25, 3.1), stone, parent=piv)
+        # 2. Left Great Hollow Tree Keep (furrowed staggered bark trunk + quoined ashlar battlements + blue shingle roofs)
+        self._box((-3.6, 0.46, 1.5), (3.36, 0.88, 3.36), bark_d, parent=piv)
+        self._box((-3.6, 0.38, 1.5), (3.56, 0.68, 1.90), (58, 34, 18), rot_y=45.0, parent=piv)
+        self._box((-3.6, 3.02, 1.5), (2.64, 5.16, 2.64), bark_crev, parent=piv)
+        for f_i, (ax_k, sgn_k) in enumerate((("z", -1.0), ("z", 1.0), ("x", -1.0), ("x", 1.0))):
+            wp_k = (1.5 if ax_k == "z" else -3.6) + sgn_k * 1.32
+            u_c_k = -3.6 if ax_k == "z" else 1.5
+            self._add_staggered_wall_panel(
+                piv, axis=ax_k, wall_plane=wp_k, out_s=sgn_k,
+                u0=u_c_k - 1.24, u1=u_c_k + 1.24, y0=0.94, y1=5.20,
+                n_rows=7, n_cols=4, base_rgb=bark, seed_tag=254 + f_i,
+                gap_u=0.030, gap_y=0.024, d_out_std=0.026, d_out_boss=0.044, tone_spread=13,
+            )
+        # Keep stone crown turret: recessed mortar core + interlocking quoins + staggered grey ashlar + coped merlons
+        self._box((-3.6, 5.26, 1.5), (3.24, 0.14, 3.24), stone_d, parent=piv)
+        self._box((-3.6, 5.90, 1.5), (3.06, 1.14, 3.06), stone_mortar, parent=piv)
+        kq_l, kq_s, kq_g = 0.28, 0.18, 0.026
+        for q_i, (sx_k, sz_k) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                piv, cx_q=-3.6 + sx_k * 1.53, cz_q=1.5 + sz_k * 1.53, sx_s=sx_k, sz_s=sz_k,
+                y0=5.36, y1=6.44, n_rows=3, shades=(stone_pale, stone), seed_tag=258 + q_i,
+                arm_long=kq_l, arm_short=kq_s, proud=0.042, gap_y=kq_g,
+            )
+        for f_i, (ax_k, sgn_k) in enumerate((("z", -1.0), ("z", 1.0), ("x", -1.0), ("x", 1.0))):
+            wp_s = (1.5 if ax_k == "z" else -3.6) + sgn_k * 1.53
+            uc_s = -3.6 if ax_k == "z" else 1.5
+            in_ev = (kq_l if ax_k == "z" else kq_s) + kq_g
+            in_od = (kq_s if ax_k == "z" else kq_l) + kq_g
+            self._add_staggered_wall_panel(
+                piv, axis=ax_k, wall_plane=wp_s, out_s=sgn_k,
+                u0=uc_s - 1.53, u1=uc_s + 1.53, y0=5.36, y1=6.44,
+                n_rows=3, n_cols=3, base_rgb=stone, seed_tag=262 + f_i,
+                gap_u=kq_g, gap_y=kq_g, d_out_std=0.020, d_out_boss=0.032,
+                inset_l_even=in_ev, inset_l_odd=in_od, inset_r_even=in_ev, inset_r_odd=in_od, tone_spread=12,
+            )
+        self._box((-3.6, 6.51, 1.5), (3.28, 0.10, 3.28), stone_pale, parent=piv)
         for mx in (-4.8, -3.6, -2.4):
-            self._box((mx, 6.72, 0.12), (0.65, 0.52, 0.35), black_iron, parent=piv)
-            self._box((mx, 6.72, 2.88), (0.65, 0.52, 0.35), black_iron, parent=piv)
-        # Royal-blue shingled side roof + green foliage boughs
-        self._box((-5.4, 4.35, 1.5), (1.85, 0.36, 2.4), roof_blue, rot_z=32, parent=piv)
-        self._box((-1.8, 4.35, 1.5), (1.75, 0.36, 2.2), roof_blue, rot_z=-32, parent=piv)
-        self._box((-5.2, 5.25, 1.5), (2.1, 0.48, 2.2), leaf_g, parent=piv)
-        self._box((-2.2, 5.45, 2.4), (1.9, 0.46, 1.8), leaf_b, parent=piv)
+            for mz_m in (0.12, 2.88):
+                self._box((mx, 6.76, mz_m), (0.64, 0.40, 0.34), black_iron, parent=piv)
+                self._box((mx, 6.99, mz_m), (0.70, 0.06, 0.40), stone_d, parent=piv)
+        # Staggered royal-blue shingled side roofs + layered green woodland boughs
+        sin32, cos32 = math.sin(math.radians(32.0)), math.cos(math.radians(32.0))
+        for s_rf, rx_rf, rz_deg in ((-1.0, -5.36, -32.0), (1.0, -1.84, 32.0)):
+            self._box((rx_rf, 4.30, 1.5), (1.76, 0.12, 2.34), bark_d, rot_z=rz_deg, parent=piv)
+            for rc_i in range(3):
+                t_b = 2 - rc_i
+                s_c = -0.50 + rc_i * 0.50
+                n_c = 0.08 + t_b * 0.022
+                xc_rf = rx_rf + s_rf * (s_c * cos32 + n_c * sin32)
+                yc_c = 4.30 - s_c * sin32 + n_c * cos32
+                is_odd_rf = (rc_i % 2 == 1)
+                wts_rf = ([0.5, 1.0, 1.0, 0.5] if is_odd_rf else [1.0, 1.0, 1.0])
+                z_span_rf = 2.26 - (0.044 if is_odd_rf else 0.0)
+                z_cur_rf = 1.5 - 0.5 * z_span_rf
+                p_rf = z_span_rf / 3.0
+                for cz_i, wt_rf in enumerate(wts_rf):
+                    sw_rf = wt_rf * p_rf
+                    zc_rf = z_cur_rf + 0.5 * sw_rf
+                    z_cur_rf += sw_rf
+                    self._box(
+                        (xc_rf, yc_c, zc_rf),
+                        (0.58, 0.08 + t_b * 0.014, max(0.12, sw_rf - 0.028)),
+                        blue_shades[(rc_i * 3 + cz_i + (0 if s_rf < 0 else 1)) % 4],
+                        rot_z=rz_deg,
+                        parent=piv,
+                    )
+        self._box((-5.25, 5.26, 1.5), (2.16, 0.48, 2.24), leaf_g, parent=piv)
+        self._box((-5.15, 5.56, 1.45), (1.56, 0.34, 1.62), leaf_b, rot_y=28.0, parent=piv)
+        self._box((-2.15, 5.46, 2.45), (1.92, 0.46, 1.84), leaf_b, parent=piv)
         # Crimson medieval flag atop left keep
         self._box((-4.6, 7.65, 0.3), (0.12, 1.65, 0.12), bark_d, parent=piv)
         self._box((-4.05, 8.22, 0.3), (1.15, 0.40, 0.10), flag_red, parent=piv)
 
-        # Right Hollow Lookout Tower (tall brown trunk + black-barred crow's nest + green branches)
-        self._box((4.0, 3.2, 1.5), (2.3, 5.6, 2.3), bark_d, parent=piv)
-        self._box((4.0, 6.3, 1.5), (2.6, 1.55, 2.6), stone, parent=piv)
-        self._box((4.0, 7.25, 1.5), (2.8, 0.42, 2.8), black_iron, parent=piv)
-        self._box((5.4, 5.6, 1.5), (1.9, 0.42, 1.9), leaf_g, parent=piv)
-        self._box((2.6, 5.8, 1.5), (1.8, 0.42, 1.8), leaf_b, parent=piv)
+        # 3. Right Hollow Lookout Tower (furrowed bark trunk + quoined stone bastion + slatted crow's nest)
+        self._box((4.0, 0.46, 1.5), (2.94, 0.88, 2.94), bark_d, parent=piv)
+        self._box((4.0, 0.38, 1.5), (3.12, 0.66, 1.66), (54, 30, 16), rot_y=45.0, parent=piv)
+        self._box((4.0, 3.22, 1.5), (2.24, 5.56, 2.24), bark_crev, parent=piv)
+        for f_i, (ax_r, sgn_r) in enumerate((("z", -1.0), ("z", 1.0), ("x", -1.0), ("x", 1.0))):
+            wp_r = (1.5 if ax_r == "z" else 4.0) + sgn_r * 1.12
+            uc_r = 4.0 if ax_r == "z" else 1.5
+            self._add_staggered_wall_panel(
+                piv, axis=ax_r, wall_plane=wp_r, out_s=sgn_r,
+                u0=uc_r - 1.04, u1=uc_r + 1.04, y0=0.94, y1=5.52,
+                n_rows=8, n_cols=3, base_rgb=bark_d, seed_tag=266 + f_i,
+                gap_u=0.028, gap_y=0.024, d_out_std=0.024, d_out_boss=0.042, tone_spread=13,
+            )
+        self._box((4.0, 5.56, 1.5), (2.76, 0.14, 2.76), stone_d, parent=piv)
+        self._box((4.0, 6.32, 1.5), (2.56, 1.38, 2.56), stone_mortar, parent=piv)
+        for q_i, (sx_r, sz_r) in enumerate(((-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0))):
+            self._add_interlocking_quoins(
+                piv, cx_q=4.0 + sx_r * 1.28, cz_q=1.5 + sz_r * 1.28, sx_s=sx_r, sz_s=sz_r,
+                y0=5.66, y1=6.98, n_rows=3, shades=(stone_pale, stone), seed_tag=270 + q_i,
+                arm_long=0.26, arm_short=0.16, proud=0.040, gap_y=0.026,
+            )
+        for f_i, (ax_r, sgn_r) in enumerate((("z", -1.0), ("z", 1.0), ("x", -1.0), ("x", 1.0))):
+            wp_rs = (1.5 if ax_r == "z" else 4.0) + sgn_r * 1.28
+            uc_rs = 4.0 if ax_r == "z" else 1.5
+            in_ev = (0.26 if ax_r == "z" else 0.16) + 0.026
+            in_od = (0.16 if ax_r == "z" else 0.26) + 0.026
+            self._add_staggered_wall_panel(
+                piv, axis=ax_r, wall_plane=wp_rs, out_s=sgn_r,
+                u0=uc_rs - 1.28, u1=uc_rs + 1.28, y0=5.66, y1=6.98,
+                n_rows=3, n_cols=3, base_rgb=stone, seed_tag=274 + f_i,
+                gap_u=0.026, gap_y=0.026, d_out_std=0.020, d_out_boss=0.032,
+                inset_l_even=in_ev, inset_l_odd=in_od, inset_r_even=in_ev, inset_r_odd=in_od, tone_spread=12,
+            )
+        # Black-iron & timber slatted Crow's Nest parapet deck
+        self._box((4.0, 7.08, 1.5), (2.86, 0.14, 2.86), black_iron, parent=piv)
+        for sgn_cn in (-1.0, 1.0):
+            for cn_o in (-1.32, -0.44, 0.44, 1.32):
+                self._box((4.0 + cn_o, 7.36, 1.5 + sgn_cn * 1.34), (0.12, 0.44, 0.12), black_iron, parent=piv)
+                if abs(cn_o) < 1.28:
+                    self._box((4.0 + sgn_cn * 1.34, 7.36, 1.5 + cn_o), (0.12, 0.44, 0.12), black_iron, parent=piv)
+            self._box((4.0, 7.56, 1.5 + sgn_cn * 1.34), (2.82, 0.09, 0.14), black_iron, parent=piv)
+            self._box((4.0 + sgn_cn * 1.34, 7.56, 1.5), (0.14, 0.09, 2.54), black_iron, parent=piv)
+        self._box((5.45, 5.60, 1.5), (1.94, 0.44, 1.94), leaf_g, parent=piv)
+        self._box((5.35, 5.88, 1.5), (1.36, 0.30, 1.36), leaf_b, rot_y=32.0, parent=piv)
+        self._box((2.58, 5.82, 1.5), (1.82, 0.42, 1.82), leaf_b, parent=piv)
         self._box((4.8, 8.15, 0.5), (0.12, 1.45, 0.12), bark_d, parent=piv)
         self._box((5.32, 8.65, 0.5), (1.05, 0.36, 0.10), flag_red, parent=piv)
 
-        # Timber walkway bridge connecting the two hollow tree towers + wooden ladder
-        self._box((0.2, 3.85, 1.5), (5.4, 0.28, 1.35), timber, parent=piv)
-        self._box((0.2, 4.55, 0.88), (5.4, 0.16, 0.12), bark_d, parent=piv)
-        self._box((0.2, 4.55, 2.12), (5.4, 0.16, 0.12), bark_d, parent=piv)
+        # 4. Planked Timber Walkway Bridge connecting the two hollow tree towers + baluster railings & climbing ladder
+        for z_jb in (0.98, 2.02):
+            self._box((0.2, 3.74, z_jb), (4.36, 0.14, 0.16), bark_d, parent=piv)
+        bridge_shades = (timber, (132, 84, 48), (102, 62, 34), (124, 78, 44))
+        for bp_i in range(13):
+            bx_p = -2.20 + bp_i * 0.40
+            self._box((bx_p, 3.86, 1.50), (0.35, 0.09, 1.38), bridge_shades[bp_i % 4], parent=piv)
+        for z_rl in (0.88, 2.12):
+            for rp_x in (-1.95, -1.23, -0.51, 0.20, 0.91, 1.63, 2.35):
+                self._box((rp_x, 4.22, z_rl), (0.10, 0.64, 0.10), bark_d, parent=piv)
+            self._box((0.2, 4.56, z_rl), (4.56, 0.11, 0.13), bark_d, parent=piv)
+            self._box((0.2, 4.24, z_rl), (4.44, 0.07, 0.07), timber, parent=piv)
+        # Runged wooden watchman's ladder leaning beside the right tower
+        for lx_f in (2.34, 2.82):
+            self._box((lx_f, 2.02, 0.34), (0.09, 3.88, 0.10), timber, rot_x=-11.0, parent=piv)
+        for rg_f in range(8):
+            self._box((2.58, 0.42 + rg_f * 0.46, -0.02 + rg_f * 0.089), (0.40, 0.06, 0.07), bark, rot_x=-11.0, parent=piv)
 
-        # Bolstered Enterable Hollow-Tree Fortress Gateway centered beneath the bridge (clean Z separation, zero z-fighting)
-        self._box((0.1, 1.85, 1.50), (3.4, 3.1, 2.10), bark_d, parent=piv)
-        self._box((0.1, 1.72, 0.42), (2.45, 2.75, 0.36), stone, parent=piv)
-        self._box((0.1, 3.18, 0.34), (2.85, 0.36, 0.62), roof_blue, rot_x=18, parent=piv)
-        # Solid opaque dark-oak entrance door proud of the stone surround (front face z = 0.10 vs stone front z = 0.24)
-        self._box((0.1, 1.48, 0.18), (1.56, 2.16, 0.16), (48, 28, 16), parent=piv)
-        # Iron hinges & brass ring handle cleanly in front of the oak door
-        for hy in (1.02, 1.98):
-            self._box((0.1, hy, 0.07), (1.42, 0.10, 0.06), black_iron, parent=piv)
-        self._box((0.52, 1.46, 0.05), (0.14, 0.14, 0.06), (224, 186, 68), parent=piv)
+        # 5. Bolstered Enterable Hollow-Tree Fortress Gateway centered beneath the bridge (zero Z-fighting!)
+        self._box((0.1, 1.85, 1.50), (3.42, 3.12, 2.10), bark_crev, parent=piv)
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=2.55, out_s=1.0,
+            u0=-1.52, u1=1.72, y0=0.35, y1=3.32,
+            n_rows=5, n_cols=5, base_rgb=bark_d, seed_tag=278,
+            gap_u=0.028, gap_y=0.024, d_out_std=0.022, d_out_boss=0.038, tone_spread=12,
+        )
+        # Dressed ashlar stone gateway surround (split cleanly around the recessed planked oak door!)
+        self._box((0.1, 1.72, 0.44), (2.52, 2.76, 0.36), stone_mortar, parent=piv)
+        for s_g, gx_u0, gx_u1 in ((-1.0, -1.12, -0.70), (1.0, 0.90, 1.32)):
+            self._add_staggered_wall_panel(
+                piv, axis="z", wall_plane=0.26, out_s=-1.0,
+                u0=gx_u0, u1=gx_u1, y0=0.38, y1=3.02,
+                n_rows=6, n_cols=1, base_rgb=stone, seed_tag=280 + (0 if s_g < 0 else 1),
+                gap_u=0.024, gap_y=0.024, d_out_std=0.020, d_out_boss=0.032, tone_spread=12,
+            )
+        self._add_staggered_wall_panel(
+            piv, axis="z", wall_plane=0.26, out_s=-1.0,
+            u0=-0.68, u1=0.88, y0=2.58, y1=3.02,
+            n_rows=1, n_cols=3, base_rgb=stone, seed_tag=282,
+            gap_u=0.024, gap_y=0.020, d_out_std=0.020, d_out_boss=0.032, tone_spread=12,
+        )
+        self._box((0.1, 2.79, 0.20), (0.44, 0.46, 0.10), stone_pale, parent=piv)
+        # Staggered royal-blue shingle gateway canopy hood
+        self._box((0.1, 3.16, 0.28), (2.88, 0.10, 0.62), bark_d, rot_x=18.0, parent=piv)
+        for gc_i in range(2):
+            tb_g = 1 - gc_i
+            gz_c = 0.42 - gc_i * 0.28
+            gy_c = 3.22 + (0.28 - gz_c) * math.sin(math.radians(18.0)) + tb_g * 0.022
+            is_odd_g = (gc_i % 2 == 1)
+            wts_g = ([0.5, 1.0, 1.0, 1.0, 0.5] if is_odd_g else [1.0, 1.0, 1.0, 1.0])
+            x_span_g = 2.82 - (0.044 if is_odd_g else 0.0)
+            x_cur_g = 0.1 - 0.5 * x_span_g
+            p_g = x_span_g / 4.0
+            for gx_i, wt_g in enumerate(wts_g):
+                sw_g = wt_g * p_g
+                xc_g = x_cur_g + 0.5 * sw_g
+                x_cur_g += sw_g
+                self._box(
+                    (xc_g, gy_c, gz_c),
+                    (max(0.10, sw_g - 0.026), 0.085 + tb_g * 0.012, 0.34),
+                    blue_shades[(gc_i * 3 + gx_i * 5) % 4],
+                    rot_x=18.0,
+                    parent=piv,
+                )
+        # Richly planked dark-oak entrance door stepped cleanly proud of the gateway backing
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=piv),
+            axis="z", u_c=0.1, y_c=1.46, n_ref=0.24, out_s=-1.0,
+            door_w=1.52, door_h=2.14, wood_rgb=(64, 38, 22), batten_rgb=(40, 24, 14),
+            backing_rgb=(28, 16, 10), iron_rgb=black_iron, hardware_rgb=(224, 186, 68),
+            include_backing=True, backing_depth=0.08, seed_tag=89,
+        )
         # Forestmen Archery Target Butt (straw bale + red/white/gold bullseye) & stacked barrels
         self._box((6.2, 0.95, -0.4), (0.18, 1.35, 0.18), bark_d, rot_x=-14, parent=piv)
         self._box((6.2, 1.32, -0.62), (1.08, 1.08, 0.28), (212, 182, 108), parent=piv)
@@ -3266,18 +4340,111 @@ class WorldScene:
         dhy = float(sample_terrain_height(dh_x, dh_z))
         hpiv = Entity(parent=self._static_parent(dh_x, dh_z), position=(dh_x, dhy, dh_z))
         hpiv_u = Entity(parent=self._static_parent(dh_x, dh_z, emissive=True), position=(dh_x, dhy, dh_z))
-        self._box((0.0, 2.4, 1.2), (2.4, 4.8, 2.4), bark, parent=hpiv)
-        self._box((0.8, 1.55, 0.4), (2.6, 2.6, 2.1), stone_d, parent=hpiv)
-        self._box((0.8, 3.05, 0.4), (2.9, 0.35, 2.4), roof_blue, rot_x=-14, parent=hpiv)
-        self._box((-1.2, 4.6, 1.2), (2.8, 0.62, 2.6), leaf_g, parent=hpiv)
-        self._box((0.4, 5.4, 1.2), (2.4, 0.62, 2.4), leaf_b, parent=hpiv)
-        # Leaning wooden ladder + red pennant + archery target + dusk signal lantern
-        self._box((1.65, 1.45, -0.78), (0.68, 2.75, 0.14), timber, rot_x=-16, parent=hpiv)
+        # Furrowed ancient hollow tree trunk (recessed dark bark core + vertical staggered bark ridges & roots)
+        self._box((-0.35, 2.47, 1.35), (2.26, 4.86, 2.26), (48, 26, 14), parent=hpiv)
+        self._box((-0.35, 0.35, 1.35), (2.86, 0.74, 2.86), bark_d, parent=hpiv)
+        self._box((-0.35, 0.30, 1.35), (3.02, 0.54, 1.65), (58, 34, 18), rot_y=45.0, parent=hpiv)
+        for bk_s in (-1.0, 1.0):
+            self._add_staggered_wall_panel(
+                hpiv, axis="z", wall_plane=1.35 + bk_s * 1.13, out_s=bk_s,
+                u0=-1.42, u1=0.72, y0=0.76, y1=4.76,
+                n_rows=6, n_cols=4, base_rgb=bark, seed_tag=120 + (0 if bk_s < 0 else 1),
+                gap_u=0.028, gap_y=0.024, d_out_std=0.024, d_out_boss=0.040, tone_spread=13,
+            )
+            self._add_staggered_wall_panel(
+                hpiv, axis="x", wall_plane=-0.35 + bk_s * 1.13, out_s=bk_s,
+                u0=0.28, u1=2.42, y0=0.76, y1=4.76,
+                n_rows=6, n_cols=4, base_rgb=bark, seed_tag=122 + (0 if bk_s < 0 else 1),
+                gap_u=0.028, gap_y=0.024, d_out_std=0.024, d_out_boss=0.040, tone_spread=13,
+            )
+        # Attached mossy-stone & timber Forestman's shack wing (x in [-0.25, 2.35], z in [-0.70, 1.40])
+        self._box((1.05, 1.43, 0.35), (2.60, 2.82, 2.10), (58, 62, 68), parent=hpiv)
+        hq_long, hq_short, hq_gap = 0.26, 0.16, 0.026
+        for q_i, (sx_h, sz_h) in enumerate(((1.0, -1.0), (1.0, 1.0), (-1.0, -1.0))):
+            self._add_interlocking_quoins(
+                hpiv, cx_q=1.05 + sx_h * 1.30, cz_q=0.35 + sz_h * 1.05, sx_s=sx_h, sz_s=sz_h,
+                y0=0.06, y1=2.76, n_rows=6, shades=(stone, stone_d), seed_tag=125 + q_i,
+                arm_long=hq_long, arm_short=hq_short, proud=0.042, gap_y=hq_gap,
+            )
+        # Front (-Z) stone shack wall split around planked hideout door (x in [0.24, 1.16], top y = 2.04)
+        self._add_staggered_wall_panel(
+            hpiv, axis="z", wall_plane=-0.70, out_s=-1.0, u0=1.20, u1=2.35, y0=0.06, y1=2.76,
+            n_rows=6, n_cols=2, base_rgb=stone_d, seed_tag=128,
+            gap_u=hq_gap, gap_y=hq_gap, d_out_std=0.020, d_out_boss=0.032,
+            inset_r_even=hq_long + hq_gap, inset_r_odd=hq_short + hq_gap, tone_spread=12,
+        )
+        self._add_staggered_wall_panel(
+            hpiv, axis="z", wall_plane=-0.70, out_s=-1.0, u0=0.22, u1=1.18, y0=2.14, y1=2.76,
+            n_rows=2, n_cols=2, base_rgb=stone_d, seed_tag=129,
+            gap_u=hq_gap, gap_y=hq_gap, d_out_std=0.020, d_out_boss=0.032, tone_spread=12,
+        )
+        self._add_staggered_wall_panel(
+            hpiv, axis="x", wall_plane=2.35, out_s=1.0, u0=-0.70, u1=1.40, y0=0.06, y1=2.76,
+            n_rows=6, n_cols=4, base_rgb=stone_d, seed_tag=130,
+            gap_u=hq_gap, gap_y=hq_gap, d_out_std=0.020, d_out_boss=0.032,
+            inset_l_even=hq_short + hq_gap, inset_l_odd=hq_long + hq_gap,
+            inset_r_even=hq_short + hq_gap, inset_r_odd=hq_long + hq_gap, tone_spread=12,
+        )
+        self._add_staggered_wall_panel(
+            hpiv, axis="z", wall_plane=1.40, out_s=1.0, u0=0.85, u1=2.35, y0=0.06, y1=2.76,
+            n_rows=6, n_cols=3, base_rgb=stone_d, seed_tag=131,
+            gap_u=hq_gap, gap_y=hq_gap, d_out_std=0.020, d_out_boss=0.032,
+            inset_r_even=hq_long + hq_gap, inset_r_odd=hq_short + hq_gap, tone_spread=12,
+        )
+        # Framed planked hideout door & shuttered window
+        self._box((0.70, 1.04, -0.78), (1.04, 2.02, 0.08), bark_d, parent=hpiv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=hpiv),
+            axis="z", u_c=0.70, y_c=1.01, n_ref=-0.82, out_s=-1.0,
+            door_w=0.84, door_h=1.88, wood_rgb=(82, 50, 28), batten_rgb=(54, 32, 18),
+            iron_rgb=black_iron, hardware_rgb=(218, 178, 68), seed_tag=31,
+        )
+        self._add_leaded_window(
+            hpiv, hpiv_u, axis="x", u_pos=0.35, wy_pos=1.62,
+            wall_plane=2.392, dir_n=1.0, w_w=0.68, w_h=0.64, shutters=True,
+            casing_rgb=bark_d, trim_rgb=timber, shutter_rgb=(44, 84, 52),
+        )
+        # Pitched staggered royal-blue shingle lean-to roof over the stone hideout wing
+        self._box((1.05, 2.98, 0.35), (2.86, 0.14, 2.44), bark_d, rot_x=-14.0, parent=hpiv)
+        blue_shades = (roof_blue, (48, 112, 214), (26, 78, 172), (40, 104, 204))
+        for r_c in range(4):
+            tier_b = 3 - r_c
+            zc_r = 1.18 - r_c * 0.56
+            yc_r = 3.04 + (zc_r - 0.35) * math.sin(math.radians(14.0)) + tier_b * 0.024
+            is_odd_r = (r_c % 2 == 1)
+            wts_r = ([0.5, 1.0, 1.0, 1.0, 0.5] if is_odd_r else [1.0, 1.0, 1.0, 1.0])
+            r_span = 2.96 - (0.032 if is_odd_r else 0.0)
+            x_cur_r = 1.05 - 0.5 * r_span
+            p_r = r_span / 4.0
+            for c_i, wt_r in enumerate(wts_r):
+                sw_r = wt_r * p_r
+                xc_r = x_cur_r + 0.5 * sw_r
+                x_cur_r += sw_r
+                self._box(
+                    (xc_r, yc_r, zc_r),
+                    (max(0.10, sw_r - 0.024), 0.10 + tier_b * 0.014, 0.62),
+                    blue_shades[(r_c * 3 + c_i * 5) % 4],
+                    rot_x=-14.0,
+                    parent=hpiv,
+                )
+        # Layered woodland canopy boughs crowning the hollow hideout trunk
+        self._box((-1.2, 4.86, 1.35), (2.86, 0.64, 2.66), leaf_g, parent=hpiv)
+        self._box((-1.2, 4.90, 1.35), (2.60, 0.56, 2.42), (28, 118, 44), rot_y=36.0, parent=hpiv)
+        self._box((0.25, 5.56, 1.35), (2.42, 0.62, 2.42), leaf_b, parent=hpiv)
+        # Runged wooden ladder + red pennant + archery target + dusk signal lanterns
+        for lx_r in (1.42, 1.94):
+            self._box((lx_r, 1.45, -1.04), (0.09, 2.82, 0.11), timber, rot_x=-16.0, parent=hpiv)
+        for rg_i in range(6):
+            ry_l = 0.36 + rg_i * 0.44
+            rz_l = -1.35 + rg_i * 0.126
+            self._box((1.68, ry_l, rz_l), (0.44, 0.065, 0.075), bark, rot_x=-16.0, parent=hpiv)
         self._box((-2.2, 0.92, -0.5), (0.96, 0.96, 0.24), (212, 182, 108), parent=hpiv)
-        self._box((-2.2, 0.92, -0.64), (0.52, 0.52, 0.06), flag_red, parent=hpiv)
-        self._box((-0.6, 6.25, 1.2), (0.10, 1.35, 0.10), bark_d, parent=hpiv)
-        self._box((-0.12, 6.72, 1.2), (0.95, 0.32, 0.08), flag_red, parent=hpiv)
-        self._box((2.1, 2.3, -0.55), (0.24, 0.28, 0.24), torch_glow, parent=hpiv_u, emissive=True)
+        self._box((-2.2, 0.92, -0.64), (0.64, 0.64, 0.05), (238, 234, 224), parent=hpiv)
+        self._box((-2.2, 0.92, -0.68), (0.38, 0.38, 0.05), flag_red, parent=hpiv)
+        self._box((-2.2, 0.92, -0.72), (0.16, 0.16, 0.05), (242, 196, 54), parent=hpiv)
+        self._box((-0.6, 6.25, 1.35), (0.10, 1.35, 0.10), bark_d, parent=hpiv)
+        self._box((-0.12, 6.72, 1.35), (0.95, 0.32, 0.08), flag_red, parent=hpiv)
+        self._box((2.1, 2.3, -0.82), (0.24, 0.28, 0.24), torch_glow, parent=hpiv_u, emissive=True)
         for hlx, hly, hlz in ((-0.8, 3.35, -0.45), (2.0, 3.15, -0.35)):
             hlan = Entity(
                 parent=self.root,
@@ -3296,18 +4463,92 @@ class WorldScene:
         dwy = float(sample_terrain_height(dw_x, dw_z))
         wpiv = Entity(parent=self._static_parent(dw_x, dw_z), position=(dw_x, dwy, dw_z), rotation_y=-24.0)
         wpiv_u = Entity(parent=self._static_parent(dw_x, dw_z, emissive=True), position=(dw_x, dwy, dw_z), rotation_y=-24.0)
-        # Royal-blue lower chassis + crimson & black medieval wagon cabin + 4 brown wheels + gilded tax strongbox
-        self._box((0.0, 0.92, 0.0), (2.1, 0.65, 3.4), roof_blue, parent=wpiv)
-        self._box((0.0, 1.85, -0.35), (1.95, 1.35, 2.35), flag_red, parent=wpiv)
-        self._box((0.0, 2.62, -0.35), (2.12, 0.28, 2.55), black_iron, parent=wpiv)
-        self._box((0.0, 1.56, 1.15), (1.05, 0.62, 0.68), (82, 50, 28), parent=wpiv)
-        self._box((0.0, 1.56, 1.50), (1.08, 0.14, 0.06), (232, 192, 68), parent=wpiv)
-        for wx_w in (-1.12, 1.12):
-            for wz_w in (-1.05, 1.05):
-                self._box((wx_w, 0.56, wz_w), (0.22, 1.12, 1.12), bark_d, parent=wpiv)
-        self._box((0.0, 3.35, -1.42), (0.10, 1.25, 0.10), bark_d, parent=wpiv)
-        self._box((0.46, 3.78, -1.42), (0.92, 0.30, 0.08), flag_red, parent=wpiv)
-        self._box((0.0, 1.95, 1.75), (0.26, 0.30, 0.26), torch_glow, parent=wpiv_u, emissive=True)
+        # Royal-blue planked lower chassis + crimson & black medieval treasury wagon cabin + 4 spoked wheels + gilded tax strongbox
+        for wz_ax in (-1.05, 1.05):
+            self._box((0.0, 0.56, wz_ax), (2.22, 0.14, 0.16), bark_d, parent=wpiv)
+        self._box((0.0, 0.58, 0.0), (0.16, 0.12, 2.50), black_iron, parent=wpiv)
+        for wx_w in (-1.14, 1.14):
+            out_mw = -1.0 if wx_w < 0 else 1.0
+            for wz_w, wh_r in ((-1.05, 0.56), (1.05, 0.50)):
+                d_mw = wh_r * 2.0
+                for ang_m in (0.0, 45.0):
+                    self._box((wx_w, wh_r, wz_w), (0.13, d_mw, d_mw * 0.42), black_iron, rot_x=ang_m, parent=wpiv)
+                    self._box((wx_w, wh_r, wz_w), (0.13, d_mw * 0.42, d_mw), black_iron, rot_x=ang_m, parent=wpiv)
+                    self._box((wx_w, wh_r, wz_w), (0.096, d_mw * 0.86, d_mw * 0.36), bark_d, rot_x=ang_m, parent=wpiv)
+                    self._box((wx_w, wh_r, wz_w), (0.096, d_mw * 0.36, d_mw * 0.86), bark_d, rot_x=ang_m, parent=wpiv)
+                self._box((wx_w, wh_r, wz_w), (0.062, d_mw * 0.80, 0.07), timber, parent=wpiv)
+                self._box((wx_w + out_mw * 0.008, wh_r, wz_w), (0.044, 0.07, d_mw * 0.80), timber, parent=wpiv)
+                self._box((wx_w, wh_r, wz_w), (0.062, d_mw * 0.78, 0.06), timber, rot_x=45.0, parent=wpiv)
+                self._box((wx_w + out_mw * 0.008, wh_r, wz_w), (0.044, 0.06, d_mw * 0.78), timber, rot_x=45.0, parent=wpiv)
+                self._box((wx_w + out_mw * 0.020, wh_r, wz_w), (0.20, 0.26, 0.26), bark_d, parent=wpiv)
+                self._box((wx_w + out_mw * 0.110, wh_r, wz_w), (0.06, 0.14, 0.14), (232, 192, 68), parent=wpiv)
+        # Staggered royal-blue planked lower chassis box + black-iron corner & side ribs
+        self._box((0.0, 0.94, 0.0), (2.02, 0.62, 3.36), (18, 48, 108), parent=wpiv)
+        for s_idx, sx_c in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                wpiv, axis="x", wall_plane=sx_c * 1.01, out_s=sx_c,
+                u0=-1.62, u1=1.62, y0=0.66, y1=1.22,
+                n_rows=3, n_cols=3, base_rgb=roof_blue, seed_tag=132 + s_idx,
+                gap_u=0.020, gap_y=0.018, d_out_std=0.018, d_out_boss=0.028, tone_spread=14,
+            )
+            for rz_st in (-1.54, -0.52, 0.52, 1.54):
+                self._box((sx_c * 1.06, 0.94, rz_st), (0.046, 0.64, 0.09), black_iron, parent=wpiv)
+        for z_idx, sz_c in enumerate((-1.0, 1.0)):
+            self._add_staggered_wall_panel(
+                wpiv, axis="z", wall_plane=sz_c * 1.68, out_s=sz_c,
+                u0=-0.95, u1=0.95, y0=0.66, y1=1.22,
+                n_rows=3, n_cols=2, base_rgb=roof_blue, seed_tag=134 + z_idx,
+                gap_u=0.020, gap_y=0.018, d_out_std=0.018, d_out_boss=0.028, tone_spread=14,
+            )
+        self._box((0.0, 1.26, 0.0), (2.16, 0.07, 3.48), black_iron, parent=wpiv)
+        # Staggered crimson planked treasury cabin (z in [-1.52, 0.82], y in [1.30, 2.54]) + barred side windows & rear door
+        self._box((0.0, 1.92, -0.35), (1.88, 1.24, 2.34), (96, 18, 22), parent=wpiv)
+        for sx_k in (-1.0, 1.0):
+            for sz_k in (-1.0, 1.0):
+                self._box((sx_k * 0.92, 1.92, -0.35 + sz_k * 1.15), (0.14, 1.21, 0.14), black_iron, parent=wpiv)
+            self._add_staggered_wall_panel(
+                wpiv, axis="x", wall_plane=sx_k * 0.94, out_s=sx_k,
+                u0=-1.38, u1=0.68, y0=1.33, y1=2.50,
+                n_rows=4, n_cols=3, base_rgb=flag_red, seed_tag=136 + (0 if sx_k < 0 else 1),
+                gap_u=0.020, gap_y=0.018, d_out_std=0.018, d_out_boss=0.028, tone_spread=14,
+            )
+            # Iron-barred treasury guard window on each cabin side
+            self._box((sx_k * 1.01, 2.02, -0.35), (0.05, 0.44, 0.56), black_iron, parent=wpiv)
+            self._box((sx_k * 1.042, 2.02, -0.35), (0.024, 0.32, 0.42), (18, 16, 22), parent=wpiv)
+            for bz_g in (-0.48, -0.35, -0.22):
+                self._box((sx_k * 1.064, 2.02, bz_g), (0.022, 0.34, 0.036), (118, 124, 136), parent=wpiv)
+        self._add_staggered_wall_panel(
+            wpiv, axis="z", wall_plane=0.82, out_s=1.0,
+            u0=-0.82, u1=0.82, y0=1.33, y1=2.50,
+            n_rows=4, n_cols=2, base_rgb=flag_red, seed_tag=138,
+            gap_u=0.020, gap_y=0.018, d_out_std=0.018, d_out_boss=0.028, tone_spread=14,
+        )
+        # Rear (-Z) iron-bound oak treasury cabin door
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=wpiv),
+            axis="z", u_c=0.0, y_c=1.90, n_ref=-1.52, out_s=-1.0,
+            door_w=0.92, door_h=1.12, wood_rgb=(76, 46, 26), batten_rgb=black_iron,
+            iron_rgb=black_iron, hardware_rgb=(232, 192, 68), seed_tag=33,
+        )
+        # Pitched staggered black-slate wagon roof hood + gold ridge crest
+        self._add_staggered_gable_roof(
+            wpiv,
+            cx=0.0, cz=-0.35, y_plate=2.54, ridge_axis="z",
+            span=2.58, wall_perp=1.98, pitch_deg=22.0,
+            roof_rgb=(44, 48, 58), timber_rgb=black_iron,
+            stone_base_rgb=black_iron, stone_cap_rgb=(232, 192, 68),
+            num_courses=3, num_cols=4, seed_tag=139,
+        )
+        # Iron-strapped gilded royal tax strongbox on the front driver's deck + draft tongue + pennant
+        self._box((0.0, 1.56, 1.24), (1.02, 0.56, 0.64), (82, 50, 28), parent=wpiv)
+        for sx_sb in (-0.36, 0.36):
+            self._box((sx_sb, 1.56, 1.24), (0.08, 0.58, 0.68), black_iron, parent=wpiv)
+        self._box((0.0, 1.60, 1.575), (1.06, 0.10, 0.04), (232, 192, 68), parent=wpiv)
+        self._box((0.0, 1.54, 1.605), (0.16, 0.18, 0.04), (248, 214, 92), parent=wpiv)
+        self._box((0.0, 0.56, 2.42), (0.14, 0.14, 1.62), bark_d, parent=wpiv)
+        self._box((0.0, 3.42, -1.48), (0.10, 1.25, 0.10), bark_d, parent=wpiv)
+        self._box((0.46, 3.85, -1.48), (0.92, 0.30, 0.08), flag_red, parent=wpiv)
+        self._box((0.0, 1.98, 1.75), (0.26, 0.30, 0.26), torch_glow, parent=wpiv_u, emissive=True)
 
         # --- Landmark 4: Forsaken Chapel (far West Dark Forest — desecrated Crownwatch-style church-tomb) ---
         ch_x, ch_z = CHAPEL_EXTERIOR_CENTER
@@ -3536,8 +4777,13 @@ class WorldScene:
         # Arched Oak Sanctuary Double Doors on East face (x = 1.80) stepped cleanly proud of ashlar blocks
         self._box((1.885, 1.56, 0.0), (0.09, 2.04, 1.56), stone_trim, parent=piv)
         self._box((1.885, 2.67, 0.0), (0.09, 0.18, 1.12), stone_trim, parent=piv)
-        self._box((1.928, 1.52, 0.0), (0.07, 1.92, 1.32), oak_door, parent=piv)
-        self._box((1.972, 1.52, 0.0), (0.03, 1.88, 0.06), gold, parent=piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=piv),
+            axis="x", u_c=0.0, y_c=1.52, n_ref=1.930, out_s=1.0,
+            door_w=1.32, door_h=1.92, wood_rgb=oak_door, batten_rgb=(60, 38, 22),
+            iron_rgb=(44, 46, 54), hardware_rgb=gold, double_door=True,
+            center_astragal_rgb=gold, seed_tag=41,
+        )
         for lz in (-1.18, 1.18):
             self._box((2.06, 2.18, lz), (0.20, 0.30, 0.20), lantern_glow, parent=piv_u, emissive=True)
 
@@ -4009,12 +5255,17 @@ class WorldScene:
         # Gatehouse stone portal surround & keystone cap (front wall at z = 4.42)
         self._box((0.0, 1.94, 4.48), (1.98, 2.84, 0.12), stone_light, parent=piv)
         self._box((0.0, 3.46, 4.50), (1.46, 0.20, 0.16), stone_light, parent=piv)
-        # Heavy oak double doors & raised iron portcullis grille
-        self._box((0.0, 1.78, 4.565), (1.62, 2.48, 0.05), oak_door, parent=piv)
+        # Heavy oak double doors & raised iron portcullis grille (portcullis stepped proud of door hardware)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=piv),
+            axis="z", u_c=0.0, y_c=1.78, n_ref=4.540, out_s=1.0,
+            door_w=1.62, door_h=2.48, wood_rgb=oak_door, batten_rgb=(58, 36, 20),
+            iron_rgb=iron, hardware_rgb=gold, double_door=True, seed_tag=45,
+        )
         for px_bar in (-0.54, -0.18, 0.18, 0.54):
-            self._box((px_bar, 2.46, 4.615), (0.07, 0.96, 0.04), iron, parent=piv)
+            self._box((px_bar, 2.46, 4.652), (0.07, 0.96, 0.04), iron, parent=piv)
         for py_bar in (2.18, 2.62):
-            self._box((0.0, py_bar, 4.625), (1.50, 0.07, 0.06), iron, parent=piv)
+            self._box((0.0, py_bar, 4.662), (1.50, 0.07, 0.06), iron, parent=piv)
         # Twin Crownwatch royal-blue & crimson-red heraldic shields side-by-side over the gate (proud of ashlar courses)
         for sh_x, sh_col in ((-0.44, flag_blue), (0.44, flag_red)):
             self._box((sh_x, 4.08, 4.488), (0.50, 0.58, 0.06), gold, parent=piv)
@@ -4571,10 +5822,12 @@ class WorldScene:
         # Framed timber door, multi-pane leaded windows & Old Wick's hanging brass porch lantern
         x_d = -hx_s - 0.082
         self._box((x_d, 1.08, 0.65), (0.072, 1.98, 1.12), timber_dark, parent=shack_piv)
-        self._box((x_d - 0.056, 1.06, 0.65), (0.028, 1.84, 0.94), (72, 48, 32), parent=shack_piv)
-        for hy_d in (0.62, 1.50):
-            self._box((x_d - 0.082, hy_d, 0.84), (0.018, 0.055, 0.38), iron_col, parent=shack_piv)
-        self._box((x_d - 0.084, 1.04, 0.30), (0.024, 0.12, 0.08), brass_col, parent=shack_piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=shack_piv),
+            axis="x", u_c=0.65, y_c=1.06, n_ref=x_d - 0.036, out_s=-1.0,
+            door_w=0.94, door_h=1.84, wood_rgb=(74, 52, 36), batten_rgb=(48, 34, 22),
+            iron_rgb=iron_col, hardware_rgb=brass_col, hinge_side=1.0, seed_tag=51,
+        )
         self._box((-hx_s - 0.24, 2.28, 0.65), (0.34, 0.07, 0.07), iron_col, parent=shack_piv)
         self._box((-hx_s - 0.38, 2.02, 0.65), (0.28, 0.36, 0.28), lan_glow, parent=shack_piv_u, emissive=True)
 
@@ -5369,10 +6622,13 @@ class WorldScene:
         z_door_base = hz1 + 0.080
         self._box((0.0, 1.33, z_door_base + 0.050), (door_w + 0.22, 1.82, 0.100), timber, parent=piv)
         self._box((0.0, 2.31, z_door_base + 0.085), (door_w + 0.34, 0.11, 0.170), stone_warm if v_idx in (1, 3, 5) else timber_mid, parent=piv)
-        self._box((0.0, 1.31, z_door_base + 0.120), (door_w, 1.72, 0.028), (94, 58, 34), parent=piv)
-        for hy_d in (0.82, 1.72):
-            self._box((-door_w * 0.24, hy_d, z_door_base + 0.146), (door_w * 0.42, 0.06, 0.020), iron_col, parent=piv)
-        self._box((door_w * 0.32, 1.24, z_door_base + 0.152), (0.10, 0.14, 0.032), brass_col, parent=piv)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(pos, sc, rgb, parent=piv),
+            axis="z", u_c=0.0, y_c=1.31, n_ref=z_door_base + 0.100, out_s=1.0,
+            door_w=door_w, door_h=1.72, wood_rgb=(94, 58, 34), batten_rgb=(62, 38, 22),
+            iron_rgb=iron_col, hardware_rgb=brass_col, double_door=is_library,
+            seed_tag=60 + v_idx,
+        )
         # Wrought-iron bracket lantern beside doorway (skip duplicate on Library which has center crest lantern above)
         if not is_library:
             lan_x = (door_w * 0.5 + 0.26) * (-1.0 if v_idx % 2 == 1 else 1.0)

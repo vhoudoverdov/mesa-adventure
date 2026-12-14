@@ -61,37 +61,111 @@ class CatchBookUI:
         # Studio lighting is driven cleanly by AtmosphereController.apply_studio_lighting()
         # so no stray PointLight competes for lit_with_shadows_shader's p3d_LightSource[0].
 
-        # Rotating collector's display board pivot
+        # Rotating collector's display board pivot (beveled molded border, staggered plank relief & brass cradles)
         self.board_pivot = Entity(parent=self.stage, position=(0.72, 0.52, 0.0))
         self.board_trim = Entity(
             parent=self.board_pivot,
             model="cube",
             position=(0.0, 0.0, 0.30),
-            scale=(2.80, 1.58, 0.14),
-            color=color.rgb32(96, 58, 36),
+            scale=(2.82, 1.60, 0.10),
+            color=color.rgb32(62, 38, 24),
             shader=lit_with_shadows_shader,
         )
+        self._board_border_rails: list[Entity] = [
+            Entity(
+                parent=self.board_pivot,
+                model="cube",
+                position=(0.0, sy_r * 0.72, 0.21),
+                scale=(2.78, 0.14, 0.12),
+                color=color.rgb32(96, 58, 36),
+                shader=lit_with_shadows_shader,
+            )
+            for sy_r in (-1.0, 1.0)
+        ] + [
+            Entity(
+                parent=self.board_pivot,
+                model="cube",
+                position=(sx_r * 1.32, 0.0, 0.21),
+                scale=(0.14, 1.28, 0.12),
+                color=color.rgb32(96, 58, 36),
+                shader=lit_with_shadows_shader,
+            )
+            for sx_r in (-1.0, 1.0)
+        ]
+        for sx_c in (-1.31, 1.31):
+            for sy_c in (-0.71, 0.71):
+                Entity(
+                    parent=self.board_pivot,
+                    model="cube",
+                    position=(sx_c, sy_c, 0.135),
+                    scale=(0.075, 0.075, 0.04),
+                    color=color.rgb32(222, 182, 76),
+                    shader=lit_with_shadows_shader,
+                )
+        # Recessed shadow backing (`self.board_face`) + 4 running-bond staggered plank/tile courses
         self.board_face = Entity(
             parent=self.board_pivot,
             model="cube",
-            position=(0.0, 0.0, 0.20),
-            scale=(2.48, 1.32, 0.14),
-            color=color.rgb32(146, 94, 54),
+            position=(0.0, 0.0, 0.235),
+            scale=(2.48, 1.28, 0.06),
+            color=color.rgb32(84, 52, 30),
             shader=lit_with_shadows_shader,
         )
-        Entity(
+        self._board_planks: list[tuple[Entity, int]] = []
+        p_ys = (-0.45, -0.15, 0.15, 0.45)
+        for r_i, py_b in enumerate(p_ys):
+            is_odd_b = (r_i % 2 == 1)
+            wts_b = (0.5, 1.0, 1.0, 0.5) if is_odd_b else (1.0, 1.0, 1.0)
+            x_cur_b = -1.22
+            pitch_b = 2.44 / 3.0
+            for c_i, wb in enumerate(wts_b):
+                sw_b = wb * pitch_b
+                xc_b = x_cur_b + 0.5 * sw_b
+                x_cur_b += sw_b
+                sh_off = (-10, 10, -4, 6)[(r_i * 3 + c_i * 5) % 4]
+                dz_b = 0.185 if ((r_i + c_i) % 3 == 1) else 0.193
+                pl = Entity(
+                    parent=self.board_pivot,
+                    model="cube",
+                    position=(xc_b, py_b, dz_b),
+                    scale=(sw_b - 0.024, 0.276, 0.036),
+                    color=color.rgb32(146, 94, 54),
+                    shader=lit_with_shadows_shader,
+                )
+                self._board_planks.append((pl, sh_off))
+        # Twin sculpted brass trophy-mounting pegs projecting cleanly forward to cradle the specimen
+        self._fish_brackets: list[Entity] = []
+        for bx_m in (-0.42, 0.42):
+            br_base = Entity(
+                parent=self.board_pivot,
+                model="cube",
+                position=(bx_m, 0.04, 0.145),
+                scale=(0.14, 0.18, 0.05),
+                color=color.rgb32(154, 122, 54),
+                shader=lit_with_shadows_shader,
+            )
+            br_arm = Entity(
+                parent=self.board_pivot,
+                model="cube",
+                position=(bx_m, 0.04, 0.01),
+                scale=(0.08, 0.10, 0.24),
+                color=color.rgb32(204, 166, 74),
+                shader=lit_with_shadows_shader,
+            )
+            self._fish_brackets.extend([br_base, br_arm])
+        self._nameplate_frame = Entity(
             parent=self.board_pivot,
             model="cube",
-            position=(0.0, 0.0, 0.06),
-            scale=(0.24, 0.20, 0.26),
-            color=color.rgb32(186, 154, 72),
+            position=(0.0, -0.49, 0.145),
+            scale=(1.26, 0.22, 0.04),
+            color=color.rgb32(96, 74, 34),
             shader=lit_with_shadows_shader,
         )
         self.nameplate = Entity(
             parent=self.board_pivot,
             model="cube",
-            position=(0.0, -0.48, 0.12),
-            scale=(1.18, 0.18, 0.06),
+            position=(0.0, -0.49, 0.115),
+            scale=(1.16, 0.16, 0.03),
             color=color.rgb32(242, 206, 92),
             shader=lit_with_shadows_shader,
         )
@@ -274,12 +348,37 @@ class CatchBookUI:
         discovered = rec.discovered
         display_shiny = discovered and rec.has_shiny and self.show_shiny_variant
 
+        def _paint_plaque(
+            trim_rgb: tuple[int, int, int],
+            face_rgb: tuple[int, int, int],
+            seam_rgb: tuple[int, int, int],
+        ) -> None:
+            t_col = color.rgb32(*trim_rgb)
+            t_sh = unlit_shader if display_shiny else lit_with_shadows_shader
+            self.board_trim.color = color.rgb32(max(12, trim_rgb[0] - 28), max(12, trim_rgb[1] - 22), max(12, trim_rgb[2] - 16))
+            self.board_trim.shader = t_sh
+            for rl in self._board_border_rails:
+                rl.color = t_col
+                rl.shader = t_sh
+            self.board_face.color = color.rgb32(*seam_rgb)
+            for pl, sh_off in self._board_planks:
+                pl.color = color.rgb32(
+                    max(14, min(248, face_rgb[0] + sh_off)),
+                    max(14, min(248, face_rgb[1] + int(round(sh_off * 0.85)))),
+                    max(14, min(248, face_rgb[2] + int(round(sh_off * 0.75)))),
+                )
+            self.nameplate.color = color.rgb32(246, 212, 96) if discovered else color.rgb32(88, 96, 114)
+            self._nameplate_frame.color = color.rgb32(118, 92, 40) if discovered else color.rgb32(48, 54, 68)
+
         if self.active_tab == "fishing":
             assert isinstance(entry, FishSpecies)
-            self.board_trim.color = color.rgb32(224, 178, 66) if display_shiny else color.rgb32(96, 58, 36)
-            self.board_trim.shader = unlit_shader if display_shiny else lit_with_shadows_shader
-            self.board_face.color = color.rgb32(146, 94, 54) if discovered else color.rgb32(54, 58, 72)
-            self.nameplate.color = color.rgb32(246, 212, 96) if discovered else color.rgb32(88, 96, 114)
+            _paint_plaque(
+                (224, 178, 66) if display_shiny else (96, 58, 36),
+                (146, 94, 54) if discovered else (54, 58, 72),
+                (68, 42, 24) if discovered else (30, 34, 46),
+            )
+            for br in self._fish_brackets:
+                br.enabled = True
 
             sc = 1.05 if entry.body_shape != "titan" else 0.90
             self._specimen_root, self._fish_tail, self._shiny_parts = create_fish_entity(
@@ -293,10 +392,13 @@ class CatchBookUI:
         elif self.active_tab == "mining":
             assert isinstance(entry, MineralSpec)
             # Obsidian-slate velvet display frame for Mining specimens!
-            self.board_trim.color = color.rgb32(246, 198, 72) if display_shiny else color.rgb32(118, 92, 64)
-            self.board_trim.shader = unlit_shader if display_shiny else lit_with_shadows_shader
-            self.board_face.color = color.rgb32(42, 46, 64) if discovered else color.rgb32(34, 38, 52)
-            self.nameplate.color = color.rgb32(246, 212, 96) if discovered else color.rgb32(88, 96, 114)
+            _paint_plaque(
+                (246, 198, 72) if display_shiny else (118, 92, 64),
+                (44, 48, 68) if discovered else (34, 38, 52),
+                (22, 26, 38),
+            )
+            for br in self._fish_brackets:
+                br.enabled = False
 
             self._specimen_root, self._shiny_parts = create_mineral_entity(
                 entry,
@@ -309,10 +411,13 @@ class CatchBookUI:
         else:
             assert isinstance(entry, HerbSpec)
             # Botanical sage-green pressed-specimen frame for Herbalism!
-            self.board_trim.color = color.rgb32(246, 206, 78) if display_shiny else color.rgb32(86, 118, 76)
-            self.board_trim.shader = unlit_shader if display_shiny else lit_with_shadows_shader
-            self.board_face.color = color.rgb32(44, 64, 48) if discovered else color.rgb32(36, 46, 42)
-            self.nameplate.color = color.rgb32(246, 212, 96) if discovered else color.rgb32(88, 96, 114)
+            _paint_plaque(
+                (246, 206, 78) if display_shiny else (86, 118, 76),
+                (46, 68, 50) if discovered else (36, 46, 42),
+                (24, 36, 28),
+            )
+            for br in self._fish_brackets:
+                br.enabled = False
 
             self._specimen_root, self._shiny_parts = create_herb_entity(
                 entry,

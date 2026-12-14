@@ -13,6 +13,7 @@ from world.candle_props import (
     animate_candle_flames,
     spawn_candle_flames,
 )
+from world.door_props import emit_planked_door
 from world.statue_props import add_orthodox_statue
 from world.temple_data import (
     TEMPLE_ALTAR_POS,
@@ -200,10 +201,15 @@ class TempleScene:
                     self._box(lit_b, (s_dir * (hx - 0.512), 3.72, bz), (0.03, 0.12, 0.30), sanctuary_white)
 
         # Heavy Oak South Exit Door (proud of staggered interior limestone blocks)
-        self._box(lit_b, (0.0, 1.55, -hz + 0.16), (2.4, 3.1, 0.22), oak_dark)
-        self._box(lit_b, (0.0, 1.48, -hz + 0.22), (1.92, 2.86, 0.14), (96, 60, 36))
-        self._box(lit_b, (0.58, 1.35, -hz + 0.30), (0.14, 0.18, 0.10), gold)
-        self._box(unlit_b, (0.0, 3.30, -hz + 0.34), (0.52, 0.28, 0.20), candle_glow, emissive=True)
+        self._box(lit_b, (0.0, 1.55, -hz + 0.14), (2.4, 3.1, 0.22), oak_dark)
+        emit_planked_door(
+            lambda pos, sc, rgb: self._box(lit_b, pos, sc, rgb),
+            axis="z", u_c=0.0, y_c=1.45, n_ref=-hz + 0.25, out_s=1.0,
+            door_w=1.92, door_h=2.86, wood_rgb=(96, 60, 36), batten_rgb=(62, 38, 22),
+            iron_rgb=(44, 46, 54), hardware_rgb=gold, double_door=True,
+            center_astragal_rgb=gold, seed_tag=73,
+        )
+        self._box(unlit_b, (0.0, 3.30, -hz + 0.36), (0.52, 0.28, 0.20), candle_glow, emissive=True)
 
         # Tall Arched Grand Stained-Glass Window on North Wall behind the Altar (stepped cleanly proud of ashlar blocks)
         self._add_stained_glass_window(
