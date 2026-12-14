@@ -1069,6 +1069,35 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         )
         self.assertIsNone(inv.get_equipped_for_item(potion))
 
+    def test_split_onto_hidden_equipped_slot_and_sell_substack(self) -> None:
+        """Hidden paper-doll gear cells look empty in the grid and accept a split; substacks can be sold."""
+        from assets.items import make_inventory_item
+        from core.currency import Currency
+        from core.inventory import Inventory, split_stack_to_slot
+        from ui.merchant_shop_ui import sell_item_to_merchant
+
+        inv = Inventory()
+        inv.set_paper_doll(True)
+        sword = make_inventory_item("short_sword")
+        sword.equipped = True
+        inv.active_bag.set(3, sword)
+        potions = make_inventory_item("healing_potion")
+        potions.quantity = 6
+        inv.active_bag.set(0, potions)
+        ok, _ = split_stack_to_slot(inv, 0, inv, 3, 2)
+        self.assertTrue(ok)
+        self.assertEqual(inv.get_slot(3).item_id, "healing_potion")
+        self.assertEqual(inv.get_slot(3).quantity, 2)
+        self.assertTrue(sword.equipped and any(s is sword for s in inv.active_bag.slots))
+
+        player, purse = Currency(), Currency()
+        purse.add(100000)
+        ok, _, sold = sell_item_to_merchant(0, inv, player, purse, quantity=3)
+        self.assertTrue(ok)
+        self.assertEqual(sold.quantity, 3)
+        self.assertEqual(inv.get_slot(0).quantity, 1)
+        self.assertEqual(player.total_copper, 3 * potions.value_copper)
+
     def test_stack_split_input_and_cross_inventory_placement(self) -> None:
         """Stack splitting validates 0..amount via typing or Up/Down arrows and places into player or merc slots."""
         from assets.items import make_inventory_item

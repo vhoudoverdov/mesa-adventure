@@ -938,6 +938,16 @@ def split_stack_to_slot(
         return True, f"Returned {src_item.name} to original slot."
 
     dst_item = dst_inv.get_slot(dst_slot)
+    dst_bag = dst_inv.active_bag
+    if dst_bag.paper_doll and dst_slot >= dst_bag.base_capacity:
+        return False, "Invalid inventory slot."
+    if dst_item is not None and dst_bag.paper_doll and is_paper_doll_item(dst_item):
+        # Gear shown on the Equipment page still occupies a hidden grid cell; the grid shows it as empty,
+        # so move that gear off-grid and treat the cell as free.
+        dst_bag.slots.append(dst_item)
+        dst_bag.slots[dst_slot] = None
+        dst_bag.capacity = len(dst_bag.slots)
+        dst_item = None
     if dst_item is None:
         new_item = InventoryItem.from_dict(src_item.to_dict())
         new_item.quantity = amount
