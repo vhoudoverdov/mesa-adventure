@@ -111,6 +111,9 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
             game.exit_tomb()
             self.assertEqual(game.current_zone, "overworld")
+            from core.player import front_facing_cam_yaw
+
+            self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
             game.update()
 
             # 4. Enter Smuggler's Grotto, Shattered Keep, The Ossuary, and Forsaken Chapel
@@ -206,6 +209,9 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
             game.exit_tomb()
             self.assertEqual(game.current_zone, "overworld")
+            from core.player import front_facing_cam_yaw
+
+            self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
             game.update()
 
             # 6. Escape opens Exit Confirmation modal instead of quitting immediately; N/Escape cancels cleanly
@@ -351,11 +357,14 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
 
             # Pinecrest Inn, Crownwatch Temple & Crownwatch Castle interiors build & tick cleanly
+            from core.player import front_facing_cam_yaw
+
             for int_zone in ("tavern", "temple", "castle"):
                 game.enter_interior(int_zone)
                 self.assertEqual(game.current_zone, int_zone)
                 game.update()
                 game.exit_interior()
+                self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
                 game.update()
 
 
