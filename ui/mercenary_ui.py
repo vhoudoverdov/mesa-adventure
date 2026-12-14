@@ -815,6 +815,9 @@ class MercenaryInventoryUI:
             self.refresh()
 
     def _update_tooltip(self, dt: float) -> None:
+        from ui.inventory_ui import raise_tooltip_layers_once
+
+        raise_tooltip_layers_once(self)
         if not self.visible or self.merc is None or not self.merc.alive or self._dragging_panel:
             self._hovered_slot = None
             self._hover_timer_slot = None

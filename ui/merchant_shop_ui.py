@@ -1462,6 +1462,9 @@ class MerchantShopUI:
     def _update_hover_tooltip(self, dt: float) -> None:
         from ursina import color, mouse, window
         from assets.items import parse_item_rarity
+        from ui.inventory_ui import raise_tooltip_layers_once
+
+        raise_tooltip_layers_once(self)
         from ui.inventory_ui import _is_ctrl_held, format_item_tooltip_lines
 
         show_item = self._item_at(self._hovered_slot) if (self.is_open and self.confirm_slot is None) else None
