@@ -90,6 +90,9 @@ class CombatEvent:
     z: float = 0.0
     target_name: str = ""
     message: str = ""
+    monster_species_id: str = ""
+    monster_level: int = 1
+    monster_xp_reward: int = 0
 
 
 @dataclass
@@ -702,6 +705,9 @@ class CombatController:
                                     z=m.z,
                                     target_name=m.name,
                                     message=f"{caster_label}'s {spell.name} defeated {m.name} (-{actual} dmg)!",
+                                    monster_species_id=m.species_id,
+                                    monster_level=m.level,
+                                    monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
                                 )
                             )
                     else:
@@ -1567,6 +1573,9 @@ class CombatController:
                                         z=m.z,
                                         target_name=m.name,
                                         message=f"Defeated {m.name} with {spell.name} (-{actual} dmg)!",
+                                        monster_species_id=m.species_id,
+                                        monster_level=m.level,
+                                        monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
                                     )
                                 )
                             else:
@@ -1758,6 +1767,9 @@ class CombatController:
                             z=m.z,
                             target_name=m.name,
                             message=msg_k,
+                            monster_species_id=m.species_id,
+                            monster_level=m.level,
+                            monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
                         )
                     )
                 else:
@@ -1944,6 +1956,9 @@ class CombatController:
                 z=victim.z,
                 target_name=victim.name,
                 message=f"{ally.name} {verb} {victim.name} (-{actual_dmg} dmg)!",
+                monster_species_id=victim.species_id,
+                monster_level=victim.level,
+                monster_xp_reward=0 if getattr(victim, "is_player_ally", False) else victim.xp_reward,
             )
         )
 
@@ -3384,6 +3399,9 @@ class CombatController:
                                 z=hit_monster.z,
                                 target_name=hit_monster.name,
                                 message=msg_k,
+                                monster_species_id=hit_monster.species_id,
+                                monster_level=hit_monster.level,
+                                monster_xp_reward=0 if getattr(hit_monster, "is_player_ally", False) else hit_monster.xp_reward,
                             )
                         )
                     else:
@@ -3568,6 +3586,9 @@ class CombatController:
                                         z=m.z,
                                         target_name=m.name,
                                         message=f"Defeated {m.name} with Adept's Void (-{actual} shadow dmg)!",
+                                        monster_species_id=m.species_id,
+                                        monster_level=m.level,
+                                        monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
                                     )
                                 )
                             else:
@@ -3611,6 +3632,9 @@ class CombatController:
                                             z=m.z,
                                             target_name=m.name,
                                             message=f"{hz.owner_name} defeated {m.name} (-{actual} dmg)!",
+                                            monster_species_id=m.species_id,
+                                            monster_level=m.level,
+                                            monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
                                         )
                                     )
                             elif actual > 0:

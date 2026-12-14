@@ -1645,3 +1645,132 @@ class TestIconVariants(unittest.TestCase):
         for unique in ("healing_potion", "bolts", "short_sword", "simple_wooden_staff", "shield_kite"):
             self.assertEqual(with_icon_variant(unique, "x"), unique)
         self.assertEqual(len({split_icon_variant(with_icon_variant("trinket_charm", f"c{i}"))[1] for i in range(200)}), ICON_VARIANT_COUNT)
+
+
+class TestLevelingSystem(unittest.TestCase):
+    def test_xp_curve_monotonic_with_high_level_jumps_and_max_99(self) -> None:
+        from core.leveling import MAX_LEVEL, XP_TO_NEXT_LEVEL, xp_needed_for_next_level
+
+        self.assertEqual(MAX_LEVEL, 99)
+        self.assertEqual(xp_needed_for_next_level(1), 500)
+        self.assertEqual(xp_needed_for_next_level(4), 875)
+        self.assertEqual(xp_needed_for_next_level(99), 0)
+        for lvl in range(1, MAX_LEVEL - 1):
+            self.assertGreater(XP_TO_NEXT_LEVEL[lvl + 1], XP_TO_NEXT_LEVEL[lvl])
+        # Higher levels require dramatically more XP than early levels
+        self.assertGreater(xp_needed_for_next_level(50), xp_needed_for_next_level(10) * 20)
+        self.assertGreater(xp_needed_for_next_level(90), xp_needed_for_next_level(50) * 50)
+
+    def test_new_profile_vs_legacy_save_migration_and_stat_spending(self) -> None:
+        from core.stats import BASE_MAX_HP, BASE_STAT_VALUE, compute_character_stats
+
+        # New player starts at level 1
+        fresh = PlayerProfile()
+        self.assertEqual(fresh.level, 1)
+        self.assertEqual(fresh.xp, 0)
+        self.assertEqual(fresh.unspent_stat_points, 0)
+        rt_fresh = PlayerProfile.from_dict(fresh.to_dict())
+        self.assertEqual(rt_fresh.level, 1)
+
+        # Existing pre-leveling save file starts at level 10
+        legacy = PlayerProfile.from_dict({"version": 1})
+        self.assertEqual(legacy.level, 10)
+        self.assertEqual(legacy.xp, 0)
+        self.assertEqual(legacy.unspent_stat_points, 9)
+
+        # Adding 0 XP works cleanly without leveling
+        res0 = fresh.add_xp(0)
+        self.assertEqual(res0.xp_gained, 0)
+        self.assertEqual(res0.levels_gained, 0)
+        self.assertEqual(fresh.level, 1)
+
+        # Multi-level gain accumulates unspent stat points
+        res_multi = fresh.add_xp(500 + 625 + 100)
+        self.assertEqual(res_multi.levels_gained, 2)
+        self.assertEqual(fresh.level, 3)
+        self.assertEqual(fresh.xp, 100)
+        self.assertEqual(fresh.unspent_stat_points, 2)
+
+        # Spending stat points permanently raises stats & persists across save/load
+        self.assertTrue(fresh.spend_stat_point("vitality"))
+        self.assertTrue(fresh.spend_stat_point("strength"))
+        self.assertFalse(fresh.spend_stat_point("magic"))  # 0 points remaining
+        self.assertEqual(fresh.unspent_stat_points, 0)
+        self.assertEqual(fresh.allocated_stats["vitality"], 1)
+        self.assertEqual(fresh.allocated_stats["strength"], 1)
+
+        st = compute_character_stats(None, None, allocated_stats=fresh.allocated_stats)
+        self.assertEqual(st.vitality, BASE_STAT_VALUE + 1)
+        self.assertEqual(st.strength, BASE_STAT_VALUE + 1)
+        self.assertEqual(st.max_hp, BASE_MAX_HP + 1)
+
+        restored = PlayerProfile.from_dict(fresh.to_dict())
+        self.assertEqual(restored.level, 3)
+        self.assertEqual(restored.xp, 100)
+        self.assertEqual(restored.allocated_stats["vitality"], 1)
+        self.assertEqual(restored.allocated_stats["strength"], 1)
+
+        # Max level 99 cap
+        fresh.level = 98
+        fresh.xp = 0
+        cap_res = fresh.add_xp(999_999_999)
+        self.assertEqual(cap_res.new_level, 99)
+        self.assertEqual(fresh.level, 99)
+        self.assertEqual(fresh.xp, 0)
+        over_res = fresh.add_xp(500)
+        self.assertEqual(over_res.levels_gained, 0)
+        self.assertEqual(fresh.level, 99)
+
+    def test_monster_levels_xp_scaling_and_combat_kill_metadata(self) -> None:
+        from assets.combat.controller import CombatController
+        from assets.monsters import MONSTER_TYPES, Ogre, Skeleton
+        from assets.weapons import ShortSword
+        from core.leveling import MONSTER_LEVEL_XP, scaled_monster_xp
+
+        # Every registered monster species has an explicit level & XP entry
+        for sid, cls in MONSTER_TYPES.items():
+            self.assertIn(sid, MONSTER_LEVEL_XP)
+            m = cls("t", 0.0, 0.0)
+            self.assertGreaterEqual(m.level, 1)
+            self.assertGreaterEqual(m.xp_reward, 0)
+
+        # Skeleton: level 2, 10 XP under level 10, scaled down to 0 above
+        skel = Skeleton("sk1", 0.0, 1.0)
+        self.assertEqual(skel.level, 2)
+        self.assertEqual(skel.xp_reward, 10)
+        self.assertEqual(scaled_monster_xp(skel.xp_reward, skel.level, 1), 10)
+        self.assertEqual(scaled_monster_xp(skel.xp_reward, skel.level, 9), 10)
+        self.assertLess(scaled_monster_xp(skel.xp_reward, skel.level, 10), 10)
+        self.assertEqual(scaled_monster_xp(skel.xp_reward, skel.level, 25), 0)
+
+        # Ogre: level 10, 20 XP under level 20, scaled down to 0 above
+        ogre = Ogre("og1", 0.0, 1.0)
+        self.assertEqual(ogre.level, 10)
+        self.assertEqual(ogre.xp_reward, 20)
+        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, 10), 20)
+        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, 19), 20)
+        self.assertLess(scaled_monster_xp(ogre.xp_reward, ogre.level, 20), 20)
+        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, 35), 0)
+
+        # Melee kill event carries monster_species_id, monster_level, monster_xp_reward
+        skel.hp = 1
+        cc = CombatController(weapon=ShortSword())
+        events = cc.try_attack(0.0, 0.0, 0.0, 0.0, [skel])
+        kills = [e for e in events if e.kind == "kill"]
+        self.assertEqual(len(kills), 1)
+        self.assertEqual(kills[0].monster_species_id, "skeleton")
+        self.assertEqual(kills[0].monster_level, 2)
+        self.assertEqual(kills[0].monster_xp_reward, 10)
+
+    def test_notice_board_turn_in_grants_xp(self) -> None:
+        from core.currency import Currency
+        from core.emergence import EmergenceManager
+
+        em = EmergenceManager()
+        em.ensure_notices()
+        n = em.notices[0]
+        n.progress = n.goal
+        ok, _ = em.claim_notice(0, Currency())
+        self.assertTrue(ok)
+        self.assertGreater(em.last_claimed_xp, 0)
+

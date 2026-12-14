@@ -404,6 +404,7 @@ class InventoryUI:
         on_use_charge: Callable[[int], None] | None = None,
         on_drop_outside: Callable[[int, tuple[float, float]], bool] | None = None,
         on_double_click_override: Callable[[int], bool] | None = None,
+        on_spend_stat_point: Callable[[str], None] | None = None,
     ) -> None:
         self.inventory: Inventory = inventory
         # Gear shown on the Equipment page leaves the grid (the E-badge / green-outline code remains for other equipped items).
@@ -419,6 +420,7 @@ class InventoryUI:
         self.pending_split: PendingSplit | None = None
         self._on_drop_outside = on_drop_outside
         self._on_double_click_override = on_double_click_override
+        self._on_spend_stat_point = on_spend_stat_point
         self.is_open: bool = False
         self._tabs_locked: bool = False
         self.selected_slot: int | None = None
@@ -795,6 +797,12 @@ class InventoryUI:
             if tab is not None:
                 self.set_tab(tab)
                 return True
+            if self._tab == "stats":
+                stat_key = self.stats_page.plus_button_at(mx, my)
+                if stat_key is not None:
+                    if self._on_spend_stat_point is not None:
+                        self._on_spend_stat_point(stat_key)
+                    return True
             return self.is_pointer_over()
         if key == "left mouse up":
             return self.is_pointer_over()
@@ -893,9 +901,9 @@ class InventoryUI:
         self._currency_texts["silver"].text = f"{self.currency.silver}s"
         self._currency_texts["copper"].text = f"{self.currency.copper}c"
 
-    def refresh_stats(self, char_stats) -> None:
-        """Update the Character page attribute / combat readouts."""
-        self.stats_page.refresh_stats(char_stats)
+    def refresh_stats(self, char_stats, profile=None) -> None:
+        """Update the Character page level/XP bar, attribute / combat readouts, and stat buttons."""
+        self.stats_page.refresh_stats(char_stats, profile)
 
     @property
     def player_effects(self):

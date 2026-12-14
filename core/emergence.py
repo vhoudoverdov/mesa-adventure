@@ -719,6 +719,10 @@ class TavernNotice:
     def is_complete(self) -> bool:
         return self.progress >= self.goal
 
+    @property
+    def reward_xp(self) -> int:
+        return max(0, 25 + int(self.goal) * 15)
+
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
             "notice_id": self.notice_id,
@@ -819,6 +823,7 @@ class EmergenceManager:
         self.visiting_explorer_handle: str | None = None
         self.visitor_version: int = 0
         self.notices: list[TavernNotice] = []
+        self.last_claimed_xp: int = 0
 
         self._offscreen_hours_accum: float = 0.0
         self._record_hours_accum: float = 0.0
@@ -1246,6 +1251,7 @@ class EmergenceManager:
             return False, f"{n.title}: {n.progress}/{n.goal} complete — keep at it!"
         n.claimed = True
         currency.add(n.reward_copper)
+        self.last_claimed_xp = n.reward_xp
         self.record_event(f"You completed {n.author}'s notice '{n.title}' for {format_copper(n.reward_copper)}")
         self.ensure_notices()
         return True, f"Claimed +{format_copper(n.reward_copper)} for '{n.title}'!"

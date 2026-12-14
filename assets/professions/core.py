@@ -11,6 +11,14 @@ from typing import Any
 from core.currency import Currency
 from core.emergence import EmergenceManager
 from core.inventory import Inventory, default_starter_inventory
+from core.leveling import (
+    LEGACY_SAVE_START_LEVEL,
+    MAX_LEVEL,
+    MIN_LEVEL,
+    LevelUpResult,
+    xp_needed_for_next_level,
+)
+from core.stats import STAT_KEYS
 
 CAMP_EXPIRE_GAME_HOURS: float = 6.0
 CAMP_ATTEND_RADIUS: float = 18.0
@@ -158,6 +166,62 @@ class PlayerProfile:
     emergence: EmergenceManager = field(default_factory=EmergenceManager)
     npc_purses: dict[str, int] = field(default_factory=dict)
     mercenary_data: dict[str, Any] | None = None
+    level: int = MIN_LEVEL
+    xp: int = 0
+    unspent_stat_points: int = 0
+    allocated_stats: dict[str, int] = field(default_factory=lambda: {k: 0 for k in STAT_KEYS})
+
+    def xp_to_next_level(self) -> int:
+        return xp_needed_for_next_level(self.level)
+
+    def add_xp(self, amount: int) -> LevelUpResult:
+        """Grant `amount` experience points (including 0) and apply any resulting level-ups."""
+        gained = max(0, int(amount))
+        old_level = self.level
+        if self.level >= MAX_LEVEL:
+            self.level = MAX_LEVEL
+            self.xp = 0
+            return LevelUpResult(
+                xp_gained=0,
+                levels_gained=0,
+                old_level=old_level,
+                new_level=self.level,
+                current_xp=0,
+                next_level_xp=0,
+            )
+
+        self.xp = max(0, int(self.xp)) + gained
+        levels_gained = 0
+        while self.level < MAX_LEVEL:
+            req = xp_needed_for_next_level(self.level)
+            if req <= 0 or self.xp < req:
+                break
+            self.xp -= req
+            self.level += 1
+            self.unspent_stat_points += 1
+            levels_gained += 1
+
+        if self.level >= MAX_LEVEL:
+            self.level = MAX_LEVEL
+            self.xp = 0
+
+        return LevelUpResult(
+            xp_gained=gained,
+            levels_gained=levels_gained,
+            old_level=old_level,
+            new_level=self.level,
+            current_xp=self.xp,
+            next_level_xp=xp_needed_for_next_level(self.level),
+        )
+
+    def spend_stat_point(self, stat_key: str) -> bool:
+        """Permanently spend 1 unspent stat point on `stat_key` (`strength`|`dexterity`|`magic`|`vitality`)."""
+        key = str(stat_key or "").strip().lower()
+        if key not in STAT_KEYS or self.unspent_stat_points <= 0:
+            return False
+        self.unspent_stat_points -= 1
+        self.allocated_stats[key] = max(0, int(self.allocated_stats.get(key, 0))) + 1
+        return True
 
     def get_profession(self, key: str) -> ProfessionProgress:
         if key not in self.professions:
@@ -223,6 +287,10 @@ class PlayerProfile:
             "emergence": self.emergence.to_dict(),
             "npc_purses": {str(k): max(0, int(v)) for k, v in self.npc_purses.items()},
             "mercenary_data": self.mercenary_data,
+            "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
+            "xp": max(0, int(self.xp)),
+            "unspent_stat_points": max(0, int(self.unspent_stat_points)),
+            "allocated_stats": {k: max(0, int(self.allocated_stats.get(k, 0))) for k in STAT_KEYS},
         }
 
     @classmethod
@@ -280,4 +348,40 @@ class PlayerProfile:
                     prof.npc_purses[str(nk)] = max(0, int(nv))
         raw_merc = data.get("mercenary_data")
         prof.mercenary_data = dict(raw_merc) if isinstance(raw_merc, dict) else None
+        if "level" not in data:
+            # Existing pre-leveling save file: start at level 10 with accumulated stat points.
+            prof.level = LEGACY_SAVE_START_LEVEL
+            prof.xp = 0
+            prof.unspent_stat_points = max(0, LEGACY_SAVE_START_LEVEL - MIN_LEVEL)
+            prof.allocated_stats = {k: 0 for k in STAT_KEYS}
+        else:
+            raw_lvl = data.get("level", MIN_LEVEL)
+            prof.level = (
+                max(MIN_LEVEL, min(MAX_LEVEL, int(raw_lvl)))
+                if isinstance(raw_lvl, (int, float)) and not isinstance(raw_lvl, bool)
+                else MIN_LEVEL
+            )
+            raw_xp = data.get("xp", 0)
+            prof.xp = (
+                0
+                if prof.level >= MAX_LEVEL
+                else (
+                    max(0, int(raw_xp))
+                    if isinstance(raw_xp, (int, float)) and not isinstance(raw_xp, bool)
+                    else 0
+                )
+            )
+            raw_pts = data.get("unspent_stat_points", 0)
+            prof.unspent_stat_points = (
+                max(0, int(raw_pts))
+                if isinstance(raw_pts, (int, float)) and not isinstance(raw_pts, bool)
+                else 0
+            )
+            raw_alloc = data.get("allocated_stats")
+            prof.allocated_stats = {k: 0 for k in STAT_KEYS}
+            if isinstance(raw_alloc, dict):
+                for sk in STAT_KEYS:
+                    sv = raw_alloc.get(sk, 0)
+                    if isinstance(sv, (int, float)) and not isinstance(sv, bool):
+                        prof.allocated_stats[sk] = max(0, int(sv))
         return prof

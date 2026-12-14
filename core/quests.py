@@ -32,6 +32,7 @@ class Quest:
     giver: str = ""
     objectives: list[QuestObjective] = field(default_factory=list)
     completed: bool = False
+    xp_reward: int = 0
 
 
 class QuestLog:
