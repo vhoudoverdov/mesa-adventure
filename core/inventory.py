@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from core.icon_variants import split_icon_variant, variant_family, with_icon_variant
+
 DEFAULT_BAG_SLOTS: int = 25  # 5x5 grid
 MAX_STACK_SIZE: int = 99     # max quantity per stackable inventory slot
 
@@ -125,6 +127,14 @@ def is_paper_doll_item(item: InventoryItem | None) -> bool:
     if item is None or not getattr(item, "equipped", False):
         return False
     return equip_slot_key(item) in PAPER_DOLL_SLOT_KEYS
+
+
+def _upgrade_icon_key(icon_key: str, item_id: str) -> str:
+    """Give legacy saved icon keys of shared families a stable per-item variant suffix."""
+    base, _ = split_icon_variant(icon_key)
+    if "@" in icon_key or variant_family(base) is None:
+        return icon_key
+    return with_icon_variant(icon_key, item_id)
 
 
 @dataclass
@@ -252,7 +262,7 @@ class InventoryItem:
             subtype=str(data.get("subtype", "")),
             rarity=str(data.get("rarity", "common")),
             value_copper=max(0, int(data.get("value_copper", 0))),
-            icon_key=str(data.get("icon_key", "generic")),
+            icon_key=_upgrade_icon_key(str(data.get("icon_key", "generic")), str(data.get("item_id", ""))),
             description=str(data.get("description", "")),
             quantity=max(1, int(data.get("quantity", 1))),
             stackable=bool(data.get("stackable", False)),

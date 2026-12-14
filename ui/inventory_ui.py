@@ -112,6 +112,12 @@ MODAL_LAYER_DELTA = 100  # split-stack modal (~180-186) sits above all windows
 def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entity:
     """Build a crisp blocky 2D icon inside an inventory slot (scaled for ~0.088 slot square)."""
     root = Entity(parent=parent)
+    from core.icon_variants import split_icon_variant
+    from ui.item_icon_variants import build_variant_icon
+
+    icon_key, _icon_variant = split_icon_variant(icon_key)
+    if _icon_variant and build_variant_icon(root, icon_key, _icon_variant, bin_base):
+        return root
     if icon_key == "short_sword":
         # Angled steel blade + bright edge + gold crossguard + brown leather hilt
         _ui_layer(Entity(parent=root, model="quad", position=(0.008, 0.008), scale=(0.052, 0.011), rotation_z=-45, color=color.rgb32(188, 202, 222)), bin_base)
