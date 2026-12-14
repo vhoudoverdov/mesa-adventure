@@ -267,8 +267,9 @@ def sell_item_to_merchant(
     player_currency: Currency,
     merchant_purse: Currency,
     merchant_name: str = "Merchant",
+    quantity: int = 1,
 ) -> tuple[bool, str, InventoryItem | None]:
-    """Attempt to sell the item at `slot_idx` from `inventory` to a merchant.
+    """Attempt to sell `quantity` units (default 1) of the item at `slot_idx` from `inventory` to a merchant.
 
     Succeeds only if the item has value > 0 and `merchant_purse` can afford it.
     Engine-agnostic and unit-testable. Returns `(ok, message, sold_item)`.
@@ -276,19 +277,24 @@ def sell_item_to_merchant(
     item = inventory.get_slot(slot_idx)
     if item is None:
         return False, "No item in that slot to sell.", None
-    sell_price = max(0, int(item.value_copper))
-    if sell_price <= 0:
+    unit_price = max(0, int(item.value_copper))
+    if unit_price <= 0:
         return False, f"{item.name} has no coin value.", None
+    quantity = max(1, int(quantity))
+    if not item.stackable:
+        quantity = 1
+    quantity = min(quantity, max(1, int(item.quantity)))
+    sell_price = unit_price * quantity
     if not merchant_purse.can_afford(sell_price):
         return (
             False,
             f"{merchant_name} doesn't have enough coin! (Needs {format_copper(sell_price)}, has {merchant_purse.format_short()})",
             None,
         )
-    if item.stackable and item.quantity > 1:
-        item.quantity -= 1
+    if item.stackable and item.quantity > quantity:
+        item.quantity -= quantity
         sold = InventoryItem.from_dict(item.to_dict())
-        sold.quantity = 1
+        sold.quantity = quantity
     else:
         sold = inventory.remove_slot(slot_idx)
         if sold is None:
@@ -1114,6 +1120,24 @@ class MerchantShopUI:
             self.currency,
             self.merchant_purse,
             merchant_name=self.merchant_name,
+        )
+        self.refresh()
+        if ok and sold is not None:
+            if self._on_sold is not None:
+                self._on_sold(sold, msg)
+        elif self._on_error is not None:
+            self._on_error(msg)
+        return ok
+
+    def sell_inventory_slot(self, inventory: Inventory, slot_idx: int, quantity: int) -> bool:
+        """Sell `quantity` units from any inventory (player or mercenary) to the active merchant."""
+        ok, msg, sold = sell_item_to_merchant(
+            slot_idx,
+            inventory,
+            self.currency,
+            self.merchant_purse,
+            merchant_name=self.merchant_name,
+            quantity=quantity,
         )
         self.refresh()
         if ok and sold is not None:

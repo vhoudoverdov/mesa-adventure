@@ -1708,6 +1708,20 @@ class MesaUrsinaApp:
             self.set_toast(msg, 2.2)
         return True
 
+    def _sell_pending_split(self) -> None:
+        """Sell the split substack held on the cursor to the open vendor."""
+        p = self.pending_split
+        if p is None:
+            return
+        self._split_click_suppress_until = time.monotonic() + 0.08
+        self.mercenary_inv_ui._suppress_click_until = self._split_click_suppress_until
+        self.merchant_shop_ui.sell_inventory_slot(p.source_inv, p.source_slot, p.amount)
+        self._set_pending_split(None)
+        self.inventory_ui.refresh()
+        if self.mercenary_inv_ui.visible:
+            self.mercenary_inv_ui.refresh()
+        self.persist()
+
     def _place_split_in_player_slot(self, slot_idx: int) -> bool:
         return self._place_split_in_inventory(self.profile.inventory, slot_idx)
 
@@ -2982,6 +2996,9 @@ class MesaUrsinaApp:
                     if mslot is not None:
                         self._place_split_in_merc_slot(mslot)
                         return
+                if self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over():
+                    self._sell_pending_split()
+                    return
                 if not self.inventory_ui.is_pointer_over() and not self.mercenary_inv_ui.is_pointer_over():
                     self._cancel_pending_split()
                     self._split_click_suppress_until = time.monotonic() + 0.08
