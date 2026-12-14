@@ -1052,33 +1052,28 @@ class CombatController:
         return True, f"Picked up {drop.item.name}!"
 
     def _spawn_coin_burst(self, x: float, y: float, z: float, total_copper: int, rng: random.Random | None = None) -> None:
-        """Spawn 1-3 playful shiny coins popping out of a defeated monster (like chest loot)."""
+        """Spawn a single shiny coin drop representing the total currency looted from a monster or chest."""
+        amt = int(total_copper)
+        if amt <= 0:
+            return
         r = rng or random
-        n_coins = 3 if total_copper >= 12 else (2 if total_copper >= 5 else 1)
-        base_share = total_copper // n_coins
-        rem = total_copper % n_coins
-        base_ang = r.uniform(0.0, math.tau)
-        for i in range(n_coins):
-            amt = base_share + (1 if i < rem else 0)
-            if amt <= 0:
-                continue
-            self._coin_seq += 1
-            ang = base_ang + i * (math.tau / n_coins) + r.uniform(-0.35, 0.35)
-            spd = r.uniform(1.6, 2.9)
-            self.coin_drops.append(
-                CoinDrop(
-                    drop_id=f"coin_{self._coin_seq}",
-                    amount_copper=amt,
-                    x=x,
-                    y=y + 0.85,
-                    z=z,
-                    vx=math.cos(ang) * spd,
-                    vy=r.uniform(3.8, 5.2),
-                    vz=math.sin(ang) * spd,
-                    ground_y=y,
-                    pickup_delay=0.48 + i * 0.08,
-                )
+        self._coin_seq += 1
+        ang = r.uniform(0.0, math.tau)
+        spd = r.uniform(1.6, 2.9)
+        self.coin_drops.append(
+            CoinDrop(
+                drop_id=f"coin_{self._coin_seq}",
+                amount_copper=amt,
+                x=x,
+                y=y + 0.85,
+                z=z,
+                vx=math.cos(ang) * spd,
+                vy=r.uniform(3.8, 5.2),
+                vz=math.sin(ang) * spd,
+                ground_y=y,
+                pickup_delay=0.48,
             )
+        )
 
     @property
     def is_swinging(self) -> bool:

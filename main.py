@@ -38,7 +38,7 @@ from ui.fortress_ui import ExplorerNotesModalUI, ForestmanTollUI
 from ui.history_book_ui import HistoryBookUI
 from ui.modal_manager import ModalManager
 from ui.thought_bubble import ProfessionThoughtBubble
-from core.currency import format_copper
+from core.currency import format_copper, format_copper_long
 from core.inventory import Inventory, PendingSplit, split_stack_to_slot
 from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
@@ -1918,6 +1918,7 @@ class MesaUrsinaApp:
         sh_note = f" and {fm_sh.name}" if added_sh else ""
         self.profile.emergence.record_event(f"Someone raided the hidden Forestmen chest inside Hollow Tree Fortress (+{loot_c}c{sh_note})")
         self.world_history.record(f"Looted {format_copper(loot_c)}{sh_note} from the Hollow Tree Fortress treasure chest.", category="discovery")
+        self.mmo.push_combat(f"Looted {format_copper_long(loot_c)}{sh_note}", rgb=(255, 224, 118))
         self.persist()
         self.set_toast(f"Opened the Forestmen Treasure Chest! Found +{format_copper(loot_c)}{sh_note}!", 3.8)
         self._maybe_mercenary_remark("loot_chest", chance=0.55, cooldown_s=9.0)
@@ -3752,7 +3753,8 @@ class MesaUrsinaApp:
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()
-                    self.mmo.push_combat(f"Looted {ev.message}", rgb=(255, 224, 118))
+                    loot_label = format_copper_long(ev.damage) if ev.damage > 0 else ev.message
+                    self.mmo.push_combat(f"Looted {loot_label}", rgb=(255, 224, 118))
                 elif ev.kind == "summon" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(162, 232, 255))
                     self.set_toast(ev.message, 3.2)
