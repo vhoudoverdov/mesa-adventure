@@ -83,6 +83,32 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
     return ent
 
 
+def raise_ui_layers(root: Entity, delta: int) -> None:
+    """Shift every fixed-bin descendant of `root` up by `delta` so the subtree draws above other windows."""
+    stack = [root]
+    while stack:
+        ent = stack.pop()
+        try:
+            if ent.getBinName() == "fixed":
+                ent.setBin("fixed", int(ent.getBinDrawOrder()) + delta)
+        except Exception:
+            pass
+        stack.extend(getattr(ent, "children", []) or [])
+
+
+def raise_tooltip_layers_once(owner) -> None:
+    """Lift an owner's hover/compare tooltip panes above every inventory, shop and merc window (once)."""
+    if getattr(owner, "_tip_layers_raised", False):
+        return
+    owner._tip_layers_raised = True
+    raise_ui_layers(owner._tip_root, TOOLTIP_LAYER_DELTA)
+    raise_ui_layers(owner._cmp_root, TOOLTIP_LAYER_DELTA)
+
+
+TOOLTIP_LAYER_DELTA = 120  # tooltips (~194-196) sit above shop confirm (132) and below the cursor ghost (200+)
+MODAL_LAYER_DELTA = 100  # split-stack modal (~180-186) sits above all windows
+
+
 def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entity:
     """Build a crisp blocky 2D icon inside an inventory slot (scaled for ~0.088 slot square)."""
     root = Entity(parent=parent)
@@ -876,6 +902,7 @@ class InventoryUI:
     def _update_hover_tooltip(self, dt: float = 0.0, cursor_pos: tuple[float, float] | None = None) -> None:
         """Show an ephemeral RPG tooltip pane ~1s after hovering an occupied slot."""
         show_item: InventoryItem | None = None
+        raise_tooltip_layers_once(self)
         focus_key: object = None
         if self.is_open and self.panel_locked and not self._drag_started and self.pending_split is None:
             if self._tab == "inventory" and self._hovered_slot is not None:

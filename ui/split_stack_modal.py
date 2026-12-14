@@ -6,7 +6,7 @@ from typing import Callable
 from ursina import Entity, Text, camera, color, destroy, mouse
 
 from core.inventory import Inventory, InventoryItem, SplitStackInput
-from ui.inventory_ui import _build_item_icon, _ui_layer
+from ui.inventory_ui import MODAL_LAYER_DELTA, _build_item_icon, _ui_layer, raise_ui_layers
 
 
 class StackSplitModal:
@@ -323,6 +323,8 @@ class StackSplitModal:
             ),
             85,
         )
+        # Draw the whole dialog above the inventory, shop and mercenary windows.
+        raise_ui_layers(self.root, MODAL_LAYER_DELTA)
 
     def _clear_icon(self) -> None:
         if self._icon_ent is not None:
@@ -341,7 +343,7 @@ class StackSplitModal:
         self.root.enabled = True
 
         self._clear_icon()
-        self._icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=85)
+        self._icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=85 + MODAL_LAYER_DELTA)
         self._icon_ent.position = self._icon_slot_pos
         self._icon_ent.scale = (0.76, 0.76, 1.0)
 
