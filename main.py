@@ -1631,6 +1631,9 @@ class MesaUrsinaApp:
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over(pos):
             self.merchant_shop_ui.sell_player_slot(slot_idx)
             return True
+        if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.is_pointer_over():
+            # Dragging a pack item onto the mercenary window transfers it like a right-click.
+            return bool(self.mercenary_inv_ui.receive_from_player_slot(slot_idx))
         return False
 
     def _set_pending_split(self, pending: PendingSplit | None) -> None:

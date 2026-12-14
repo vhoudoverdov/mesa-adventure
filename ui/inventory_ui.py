@@ -614,8 +614,10 @@ class InventoryUI:
                 color=color.rgb32(255, 232, 148),
                 use_tags=False,
             ),
-            75,
+            215,
         )
+        # Keep the whole cursor ghost above every window (shop, merc, tooltips).
+        self._ghost_root.setBin("fixed", 200)
 
         # Ephemeral floating RPG item tooltip pane (appears next to cursor on hover!)
         self._tip_w: float = 0.36
@@ -803,7 +805,7 @@ class InventoryUI:
 
     def _set_ghost(self, icon_key: str, qty: int = 0) -> None:
         self._clear_ghost()
-        self._ghost_icon = _build_item_icon(self._ghost_root, icon_key, bin_base=70)
+        self._ghost_icon = _build_item_icon(self._ghost_root, icon_key, bin_base=205)
         self._ghost_qty_txt.text = str(qty) if qty > 0 else ""
         self._ghost_root.enabled = True
 
