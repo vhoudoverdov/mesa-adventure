@@ -248,6 +248,9 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("healing_potion")))
             self.assertEqual(game.cooking_ui.contents(), {"moonlight_carp": 1, "desert_rosemary": 2})
             game.update()
+            self.assertNotIn("combination", game.cooking_ui._recipe_line.text)
+            self.assertFalse(game.cooking_ui.toggle_lock())  # unlocked -> draggable (False == not locked)
+            game.cooking_ui.toggle_lock()
             game.handle_input("escape")  # cancel returns every placed ingredient
             self.assertFalse(game.cooking_ui.is_open)
             self.assertEqual(game.cooking_ui.contents(), {})
