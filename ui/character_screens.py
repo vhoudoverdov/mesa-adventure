@@ -94,14 +94,22 @@ def _build_tab_icon(root: Entity, kind: str) -> None:
         _shape(root, "quad", (0.007, -0.0125), (0.0035, 0.018), _GOLD, o + 10)              # shield cross
         _shape(root, "quad", (0.007, -0.0085), (0.014, 0.0035), _GOLD, o + 10)
     elif kind == "stats":  # gold head-and-shoulders silhouette beside three rising stat bars
-        px = -0.010
-        _inked(root, "circle", (px, -0.010), (0.024, 0.022), _GOLD, o, ink=0.0025)            # shoulders
-        _shape(root, "quad", (px, -0.0185), (0.024, 0.007), _GOLD, o + 2)                      # flat base
-        _shape(root, "quad", (px, -0.0222), (0.0285, 0.0025), _INK, o + 1)                     # base outline
-        _inked(root, "circle", (px, 0.009), (0.017, 0.017), _GOLD, o + 3, ink=0.0025)          # head
-        for i, h in enumerate((0.012, 0.020, 0.030)):
-            bx = 0.008 + i * 0.0078
-            _inked(root, "quad", (bx, -0.0205 + h * 0.5), (0.0052, h), _GOLD, o + 1, ink=0.0022)  # bars
+        # Multi-color hero (blue tunic, skin-tone head) beside red/green/blue stat bars. Every dark outline is
+        # drawn first, then all fills, so the figure and bars share one clean merged silhouette.
+        px = -0.011
+        skin, tunic = (244, 200, 156, 255), (70, 120, 200, 255)
+        parts = (
+            ("circle", (px, -0.012), (0.026, 0.022), tunic),                     # shoulders
+            ("quad", (px, -0.0175), (0.026, 0.011), tunic),                      # flat base
+            ("circle", (px, 0.008), (0.016, 0.016), skin),                       # head
+            ("quad", (0.0075, -0.0155), (0.0052, 0.012), (224, 84, 76, 255)),    # bars (rising)
+            ("quad", (0.0153, -0.0125), (0.0052, 0.018), (104, 196, 104, 255)),
+            ("quad", (0.0231, -0.0085), (0.0052, 0.026), (96, 168, 236, 255)),
+        )
+        for model, pos, size, _rgba in parts:
+            _shape(root, model, pos, (size[0] + 0.0048, size[1] + 0.0048), _INK, o)
+        for i, (model, pos, size, rgba) in enumerate(parts):
+            _shape(root, model, pos, size, rgba, o + 2 + i)
     else:  # quests: closed book with spine, page edge, gold clasp and bookmark ribbon
         _inked(root, "quad", (0.0, 0.0), (0.034, 0.040), (132, 72, 64, 255), o)             # cover
         _shape(root, "quad", (-0.0135, 0.0), (0.007, 0.040), (96, 50, 46, 255), o + 3)      # spine

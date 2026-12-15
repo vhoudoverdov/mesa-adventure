@@ -131,6 +131,8 @@ def is_paper_doll_item(item: InventoryItem | None) -> bool:
 
 def _upgrade_icon_key(icon_key: str, item_id: str) -> str:
     """Give legacy saved icon keys of shared families a stable per-item variant suffix."""
+    if icon_key in ("ingredient_fish", "ingredient_herb") and item_id.startswith("ing_"):
+        return f"{icon_key}:{item_id[4:]}"  # legacy generic ingredient icon -> per-species icon
     base, _ = split_icon_variant(icon_key)
     if "@" in icon_key or variant_family(base) is None:
         return icon_key

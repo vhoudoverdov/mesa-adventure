@@ -1,0 +1,126 @@
+"""Per-species 2D icons for cooking ingredients (fish + herbs).
+
+Icon keys look like `ingredient_fish:<species_id>` / `ingredient_herb:<species_id>`. Colors and silhouette
+class come straight from the species catalogs (`body_rgb`/`belly_rgb`/`fin_rgb`/`body_shape` and
+`stem_rgb`/`petal_rgb`/`accent_rgb`/`shape`) so the flat icon matches the 3D model's palette.
+"""
+from __future__ import annotations
+
+from ursina import Entity, color
+
+
+def ingredient_icon_key(kind: str, species_id: str) -> str:
+    return f"ingredient_{kind}:{species_id}"
+
+
+def split_ingredient_key(icon_key: str) -> tuple[str, str] | None:
+    base, sep, sid = str(icon_key).partition(":")
+    if sep and base in ("ingredient_fish", "ingredient_herb") and sid:
+        return base, sid
+    return None
+
+
+def _c(rgb, k: float = 1.0):
+    return color.rgb32(*(max(0, min(255, int(v * k))) for v in rgb))
+
+
+def _q(root, layer, x, y, w, h, rgb, rz=0.0, model="quad"):
+    from ui.inventory_ui import _ui_layer
+
+    _ui_layer(Entity(parent=root, model=model, position=(x, y), scale=(w, h), rotation_z=rz, color=_c(rgb)), layer)
+
+
+def build_ingredient_icon(root: Entity, icon_key: str, bin_base: int) -> bool:
+    parts = split_ingredient_key(icon_key)
+    if parts is None:
+        return False
+    base, sid = parts
+    if base == "ingredient_fish":
+        from assets.professions.fishing import FISH_BY_ID
+
+        spec = FISH_BY_ID.get(sid)
+        if spec is None:
+            return False
+        _fish(root, spec, bin_base)
+    else:
+        from assets.professions.herbalism import HERB_BY_ID
+
+        spec = HERB_BY_ID.get(sid)
+        if spec is None:
+            return False
+        _herb(root, spec, bin_base)
+    return True
+
+
+def _fish(root, f, b):
+    body, belly, fin = f.body_rgb, f.belly_rgb, f.fin_rgb
+    shape = f.body_shape
+    dark = tuple(int(v * 0.35) for v in body)
+    if shape == "sleek":
+        bw, bh, bx, tail = 0.056, 0.020, -0.004, 0.030
+    elif shape == "whisker":
+        bw, bh, bx, tail = 0.050, 0.022, -0.002, 0.030
+    elif shape == "titan":
+        bw, bh, bx, tail = 0.052, 0.036, -0.006, 0.032
+    else:  # plump
+        bw, bh, bx, tail = 0.040, 0.034, -0.002, 0.028
+    # tail + dorsal/pelvic fins in the fin colour
+    _q(root, b, bx + bw / 2 + 0.004, 0.0, 0.016 if shape != "titan" else 0.022, 0.016 if shape != "titan" else 0.024, fin, 45)
+    _q(root, b, bx + 0.002, bh / 2 + 0.002, bw * 0.42, 0.010 if shape != "titan" else 0.016, fin, 0)
+    _q(root, b, bx + 0.006, -bh / 2 - 0.001, bw * 0.24, 0.008, fin, 0)
+    # body, belly stripe, eye
+    _q(root, b + 1, bx, 0.0, bw, bh, body, model="circle")
+    _q(root, b + 2, bx, -bh * 0.22, bw * 0.78, bh * 0.34, belly)
+    _q(root, b + 2, bx - bw * 0.15, bh * 0.12, 0.006, bh * 0.45, tuple(int(v * 0.8) for v in body))  # gill mark
+    _q(root, b + 3, bx - bw * 0.34, bh * 0.14, 0.006, 0.006, (20, 24, 34))
+    if shape == "whisker":
+        _q(root, b + 3, bx - bw / 2 - 0.004, -0.004, 0.012, 0.0022, dark, 15)
+        _q(root, b + 3, bx - bw / 2 - 0.004, 0.003, 0.012, 0.0022, dark, -15)
+    if shape == "titan":
+        _q(root, b + 3, bx + bw * 0.1, bh * 0.1, 0.020, 0.0035, dark)
+        _q(root, b + 3, bx + bw * 0.22, -bh * 0.05, 0.016, 0.0035, dark)
+    if f.rarity in ("rare", "mythic"):
+        _q(root, b + 4, 0.022, 0.022, 0.006, 0.006, f.shiny_fin_rgb, 45)
+    if f.rarity == "mythic":
+        _q(root, b + 4, -0.024, 0.020, 0.005, 0.005, f.shiny_body_rgb, 45)
+
+
+def _herb(root, h, b):
+    stem, petal, accent = h.stem_rgb, h.petal_rgb, h.accent_rgb
+    shape = h.shape
+    if shape == "bloom":
+        _q(root, b, 0.0, -0.010, 0.005, 0.036, stem)
+        _q(root, b, -0.010, -0.014, 0.016, 0.008, stem, 35, "circle")
+        for dx, dy in ((0, 0.016), (0.014, 0.004), (-0.014, 0.004), (0.009, -0.002), (-0.009, -0.002)):
+            _q(root, b + 1, dx, dy + 0.010, 0.016, 0.016, petal, model="circle")
+        _q(root, b + 2, 0.0, 0.012, 0.010, 0.010, accent, model="circle")
+    elif shape == "fern":
+        _q(root, b, 0.0, -0.002, 0.004, 0.048, stem, 8)
+        for i, y in enumerate((-0.016, -0.007, 0.002, 0.011, 0.020)):
+            w = 0.020 - i * 0.002
+            _q(root, b + 1, -w / 2 - 0.001, y, w, 0.006, petal, 25, "circle")
+            _q(root, b + 1, w / 2 + 0.001, y, w, 0.006, petal, -25, "circle")
+        _q(root, b + 2, 0.0, 0.026, 0.006, 0.008, accent, model="circle")
+    elif shape == "berry":
+        _q(root, b, 0.0, -0.004, 0.004, 0.040, stem)
+        _q(root, b, -0.010, 0.010, 0.004, 0.026, stem, 40)
+        _q(root, b, 0.010, 0.010, 0.004, 0.026, stem, -40)
+        _q(root, b + 1, -0.015, -0.002, 0.020, 0.010, stem, 30, "circle")
+        for bx, by in ((-0.014, 0.018), (0.014, 0.018), (0.0, 0.010), (-0.008, 0.026), (0.010, 0.027)):
+            _q(root, b + 2, bx, by, 0.014, 0.014, petal, model="circle")
+            _q(root, b + 3, bx - 0.003, by + 0.003, 0.004, 0.004, accent, model="circle")
+    elif shape == "lotus":
+        _q(root, b, 0.0, -0.014, 0.050, 0.014, stem, model="circle")  # lily pad
+        _q(root, b + 1, -0.012, 0.0, 0.016, 0.026, petal, 25, "circle")
+        _q(root, b + 1, 0.012, 0.0, 0.016, 0.026, petal, -25, "circle")
+        _q(root, b + 2, 0.0, 0.004, 0.018, 0.030, petal, model="circle")
+        _q(root, b + 3, 0.0, 0.002, 0.008, 0.012, accent, model="circle")
+    else:  # "herb": leafy sprig topped with small blossoms
+        _q(root, b, 0.0, -0.004, 0.005, 0.048, stem)
+        for ly, lx, rz in ((0.008, -0.013, 40), (0.008, 0.013, -40), (-0.010, -0.013, 40), (-0.010, 0.013, -40)):
+            _q(root, b + 1, lx, ly, 0.020, 0.010, stem, rz, "circle")
+        for bx, by in ((0.0, 0.026), (-0.007, 0.020), (0.007, 0.020)):
+            _q(root, b + 2, bx, by, 0.010, 0.010, petal, model="circle")
+        _q(root, b + 3, 0.0, 0.026, 0.004, 0.004, accent, model="circle")
+    if h.rarity == "mythic":
+        _q(root, b + 4, 0.022, 0.022, 0.006, 0.006, h.shiny_accent_rgb, 45)

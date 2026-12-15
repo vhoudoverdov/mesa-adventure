@@ -115,6 +115,12 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
     from core.icon_variants import split_icon_variant, variant_family
     from ui.item_icon_variants import build_variant_icon
 
+    if ":" in icon_key:
+        from ui.ingredient_icons import build_ingredient_icon
+
+        if build_ingredient_icon(root, icon_key, bin_base):
+            return root
+        icon_key = icon_key.partition(":")[0]
     icon_key, _icon_variant = split_icon_variant(icon_key)
     if (_icon_variant or variant_family(icon_key) in ("staff", "mace")) and build_variant_icon(root, icon_key, _icon_variant, bin_base):
         return root
