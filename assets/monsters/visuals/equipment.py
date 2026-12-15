@@ -25,6 +25,22 @@ def is_staff_weapon_id(weapon_id: str | None) -> bool:
     return False
 
 
+def is_mace_weapon_id(weapon_id: str | None) -> bool:
+    """True if `weapon_id` belongs to any mace/war hammer/morning star in `ITEM_CATALOG`."""
+    wid = (weapon_id or "").lower().strip()
+    if not wid:
+        return False
+    try:
+        from assets.items import get_item
+
+        cat_it = get_item(wid)
+        if cat_it is not None and (getattr(cat_it, "subtype", "") or "").lower() == "mace":
+            return True
+    except Exception:
+        pass
+    return "mace" in wid
+
+
 def is_dual_wield_weapon_id(weapon_id: str | None) -> bool:
     """True if `weapon_id` is a paired dual-wield weapon (one held in each hand, e.g. Twin Daggers)."""
     wid = (weapon_id or "").lower().strip()
@@ -255,6 +271,66 @@ def build_held_weapon_parts(
         else:
             part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), crys_c, unlit=True)
         slash_z, slash_len, slash_w = 0.98, 1.26, 0.58
+    elif is_mace_weapon_id(weapon_id):
+        # Derived from the Undead Cleric's flanged mace: shaft + pommel + collar + 5 head silhouettes + finial
+        from assets.items import ItemRarity, get_item
+
+        cat_m = get_item(weapon_id)
+        style = str(getattr(cat_m, "visual_style", "flanged") or "flanged")
+        head_c = tuple(getattr(cat_m, "primary_rgb", steel)) if cat_m is not None else steel
+        haft_c = tuple(getattr(cat_m, "accent_rgb", leather_dark)) if cat_m is not None else leather_dark
+        gem_c = tuple(getattr(cat_m, "gem_rgb", gold)) if cat_m is not None else gold
+        head_hi = tuple(min(255, int(c * 1.18 + 14)) for c in head_c)
+        head_dk = tuple(max(0, int(c * 0.68)) for c in head_c)
+        is_2h = bool(getattr(cat_m, "is_two_handed", False)) if cat_m is not None else False
+        is_magic = cat_m is not None and getattr(cat_m, "rarity", ItemRarity.COMMON) >= ItemRarity.MAGIC
+
+        haft_len = 1.48 if is_2h else 0.94
+        haft_z = 0.50 if is_2h else 0.34
+        hz = haft_z + haft_len * 0.5 + 0.08
+        hs = 1.20 if is_2h else 1.0
+        # Haft, grip wrap, pommel cap, and neck collar (staggered scales for zero Z-fighting)
+        part((0.0, 0.0, haft_z), (0.075 * hs, 0.075 * hs, haft_len), haft_c)
+        part((0.0, 0.0, 0.06), (0.092 * hs, 0.092 * hs, 0.34 if is_2h else 0.24), leather_dark)
+        part((0.0, 0.0, haft_z - haft_len * 0.5 - 0.04), (0.108 * hs, 0.108 * hs, 0.10), gem_c)
+        part((0.0, 0.0, hz - 0.14 * hs), (0.135 * hs, 0.135 * hs, 0.09 * hs), gem_c)
+
+        if style == "flanged":
+            # Classic Undead Cleric flanged mace head (central core + 4-way perpendicular flanges + finial)
+            part((0.0, 0.0, hz), (0.22 * hs, 0.22 * hs, 0.22 * hs), head_hi)
+            part((0.0, 0.0, hz), (0.32 * hs, 0.068 * hs, 0.18 * hs), head_c)
+            part((0.0, 0.0, hz), (0.068 * hs, 0.32 * hs, 0.192 * hs), head_c)
+            part((0.0, 0.0, hz + 0.16 * hs), (0.11 * hs, 0.11 * hs, 0.12 * hs), gem_c, unlit=is_magic)
+        elif style == "knobbed":
+            # Heavy knobbed / morning star orb with protruding lugs on all sides + top spike
+            part((0.0, 0.0, hz), (0.25 * hs, 0.25 * hs, 0.25 * hs), head_c)
+            part((0.0, 0.0, hz), (0.34 * hs, 0.09 * hs, 0.09 * hs), head_hi)
+            part((0.0, 0.0, hz), (0.09 * hs, 0.34 * hs, 0.102 * hs), head_hi)
+            part((0.0, 0.0, hz), (0.28 * hs, 0.28 * hs, 0.076 * hs), head_dk, rot=(0.0, 0.0, 45.0))
+            part((0.0, 0.0, hz + 0.17 * hs), (0.095 * hs, 0.095 * hs, 0.14 * hs), gem_c, unlit=is_magic)
+        elif style == "hammer":
+            # War hammer: heavy rectangular striking poll (+X) + tapered armor-pick beak (-X) + top spike
+            part((0.0, 0.0, hz), (0.20 * hs, 0.19 * hs, 0.20 * hs), head_dk)
+            part((0.17 * hs, 0.0, hz), (0.22 * hs, 0.22 * hs, 0.24 * hs), head_c)
+            part((0.29 * hs, 0.0, hz), (0.05 * hs, 0.24 * hs, 0.26 * hs), head_hi)
+            part((-0.18 * hs, 0.0, hz), (0.24 * hs, 0.085 * hs, 0.11 * hs), head_hi)
+            part((0.0, 0.0, hz + 0.16 * hs), (0.09 * hs, 0.09 * hs, 0.15 * hs), gem_c, unlit=is_magic)
+        elif style == "ceremonial":
+            # Crowned ceremonial / parliamentary / ecclesiastical scepter-mace
+            part((0.0, 0.0, hz - 0.03 * hs), (0.20 * hs, 0.20 * hs, 0.18 * hs), head_c)
+            part((0.0, 0.0, hz + 0.07 * hs), (0.28 * hs, 0.28 * hs, 0.14 * hs), head_hi)
+            part((0.0, 0.0, hz + 0.07 * hs), (0.31 * hs, 0.07 * hs, 0.11 * hs), gem_c)
+            part((0.0, 0.0, hz + 0.07 * hs), (0.07 * hs, 0.31 * hs, 0.122 * hs), gem_c)
+            part((0.0, 0.0, hz + 0.20 * hs), (0.14 * hs, 0.14 * hs, 0.14 * hs), gem_c, unlit=is_magic)
+        else:
+            # Chained / bardoukion / meteor hammer: iron link bar + banded heavy striking orb
+            part((0.0, 0.0, hz - 0.06 * hs), (0.10 * hs, 0.10 * hs, 0.16 * hs), head_dk)
+            part((0.0, 0.0, hz + 0.08 * hs), (0.26 * hs, 0.26 * hs, 0.26 * hs), head_c)
+            part((0.0, 0.0, hz + 0.08 * hs), (0.29 * hs, 0.075 * hs, 0.28 * hs), gem_c, unlit=is_magic)
+            part((0.0, 0.0, hz + 0.08 * hs), (0.075 * hs, 0.29 * hs, 0.292 * hs), gem_c, unlit=is_magic)
+        slash_z = hz
+        slash_len = 1.38 if is_2h else 0.96
+        slash_w = 0.78 if is_2h else 0.56
     elif weapon_id in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
         from assets.items import get_item
 

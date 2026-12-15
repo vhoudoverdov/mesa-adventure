@@ -1262,6 +1262,9 @@ class CombatVisualManager:
         self._offhand_in_hand: bool = False
         self._fp_swing_t: float | None = None
         self._was_swinging: bool = False
+        self._tp_was_swinging: bool = False
+        self._mace_swing_seq: int = 0
+        self._mace_swing_horizontal: bool = False
         self._sparks = [
             Entity(
                 parent=self.world_root,
@@ -1697,16 +1700,42 @@ class CombatVisualManager:
                 )
                 self.sword_pivot.rotation = (12.0, facing_deg + (0.0 if is_two_handed else 4.0), 0.0)
             return
+        is_mace = bool(getattr(combat.weapon, "is_mace", False))
+        if combat.is_swinging and not self._tp_was_swinging:
+            self._mace_swing_seq += 1
+            self._mace_swing_horizontal = (self._mace_swing_seq % 4 == 0)
+        self._tp_was_swinging = combat.is_swinging
         if combat.is_swinging:
             prog = combat.swing_progress
-            # Crisp 160-degree horizontal-diagonal slash across the explorer's front!
-            sweep_yaw = -78.0 + 162.0 * (1.0 - (1.0 - prog) ** 2)
-            self.sword_pivot.position = Vec3(
-                px + right_x * (0.04 if is_two_handed else 0.28) + fwd_x * 0.42,
-                py + (0.94 if is_two_handed else 0.92),
-                pz + right_z * (0.04 if is_two_handed else 0.28) + fwd_z * 0.42,
-            )
-            self.sword_pivot.rotation = (8.0 - 18.0 * prog, facing_deg + sweep_yaw, 18.0)
+            ease = 1.0 - (1.0 - prog) ** 2
+            if is_mace:
+                if self._mace_swing_horizontal:
+                    # Occasional heavy horizontal bludgeon sweep across the front
+                    sweep_yaw = -84.0 + 168.0 * ease
+                    self.sword_pivot.position = Vec3(
+                        px + right_x * (0.06 if is_two_handed else 0.28) + fwd_x * 0.44,
+                        py + (0.94 if is_two_handed else 0.90),
+                        pz + right_z * (0.06 if is_two_handed else 0.28) + fwd_z * 0.44,
+                    )
+                    self.sword_pivot.rotation = (16.0 - 8.0 * prog, facing_deg + sweep_yaw, 68.0)
+                else:
+                    # Signature downward overhead "smite" like a priest smiting undead
+                    smite_pitch = -102.0 + 140.0 * ease
+                    self.sword_pivot.position = Vec3(
+                        px + right_x * (0.05 if is_two_handed else 0.26) + fwd_x * (0.22 + 0.34 * ease),
+                        py + (1.42 if is_two_handed else 1.36) - 0.56 * ease,
+                        pz + right_z * (0.05 if is_two_handed else 0.26) + fwd_z * (0.22 + 0.34 * ease),
+                    )
+                    self.sword_pivot.rotation = (smite_pitch, facing_deg + 6.0 - 10.0 * ease, 4.0)
+            else:
+                # Crisp 160-degree horizontal-diagonal slash across the explorer's front!
+                sweep_yaw = -78.0 + 162.0 * ease
+                self.sword_pivot.position = Vec3(
+                    px + right_x * (0.04 if is_two_handed else 0.28) + fwd_x * 0.42,
+                    py + (0.94 if is_two_handed else 0.92),
+                    pz + right_z * (0.04 if is_two_handed else 0.28) + fwd_z * 0.42,
+                )
+                self.sword_pivot.rotation = (8.0 - 18.0 * prog, facing_deg + sweep_yaw, 18.0)
             _set_enabled(self.slash_arc, True)
         elif is_two_handed:
             bob = math.sin(time_s * 3.0) * 0.025
@@ -1755,6 +1784,8 @@ class CombatVisualManager:
 
         if combat.is_swinging and not self._was_swinging:
             self._fp_swing_t = 0.0
+            self._mace_swing_seq += 1
+            self._mace_swing_horizontal = (self._mace_swing_seq % 4 == 0)
         self._was_swinging = combat.is_swinging
 
         swing_w = 0.0
@@ -1837,15 +1868,38 @@ class CombatVisualManager:
                 -12.0,
                 12.0 - wave_osc * 0.85 * wave_env,
             )
-        # Slash pose: wind up high on the right, chop diagonally down across to the left
-        sw = (
-            0.55 - 0.85 * q,
-            -0.38 - 0.16 * q,
-            0.86 + 0.07 * math.sin(math.pi * q),
-            -58.0 + 46.0 * q,
-            52.0 - 108.0 * q,
-            30.0 - 54.0 * q,
-        )
+        is_mace = bool(getattr(weapon, "is_mace", False))
+        if is_mace:
+            if self._mace_swing_horizontal:
+                # Occasional heavy horizontal bludgeon sweep across the view
+                sw = (
+                    0.60 - 1.06 * q,
+                    -0.34 - 0.08 * math.sin(math.pi * q),
+                    0.84 + 0.10 * math.sin(math.pi * q),
+                    -18.0 + 16.0 * q,
+                    62.0 - 126.0 * q,
+                    72.0 - 24.0 * q,
+                )
+            else:
+                # Downward overhead priest-smite: raise high then slam straight down
+                sw = (
+                    0.28 - 0.14 * q,
+                    -0.10 - 0.58 * q,
+                    0.86 + 0.14 * math.sin(math.pi * q),
+                    -104.0 + 128.0 * q,
+                    10.0 - 16.0 * q,
+                    8.0 - 12.0 * q,
+                )
+        else:
+            # Slash pose: wind up high on the right, chop diagonally down across to the left
+            sw = (
+                0.55 - 0.85 * q,
+                -0.38 - 0.16 * q,
+                0.86 + 0.07 * math.sin(math.pi * q),
+                -58.0 + 46.0 * q,
+                52.0 - 108.0 * q,
+                30.0 - 54.0 * q,
+            )
         pose = [i + (s - i) * swing_w for i, s in zip(idle, sw)]
         self.sword_pivot.position = Vec3(pose[0], pose[1], pose[2])
         self.sword_pivot.rotation = (pose[3], pose[4], pose[5])

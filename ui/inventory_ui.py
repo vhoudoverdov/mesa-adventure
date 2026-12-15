@@ -116,7 +116,7 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
     from ui.item_icon_variants import build_variant_icon
 
     icon_key, _icon_variant = split_icon_variant(icon_key)
-    if (_icon_variant or variant_family(icon_key) == "staff") and build_variant_icon(root, icon_key, _icon_variant, bin_base):
+    if (_icon_variant or variant_family(icon_key) in ("staff", "mace")) and build_variant_icon(root, icon_key, _icon_variant, bin_base):
         return root
     if icon_key == "short_sword":
         # Angled steel blade + bright edge + gold crossguard + brown leather hilt

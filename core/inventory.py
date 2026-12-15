@@ -165,8 +165,10 @@ class InventoryItem:
 
     @property
     def has_usable_spell_charges(self) -> bool:
-        """True if this non-weapon item (armor/trinket) carries castable spell charges invoked via right-click."""
-        return (self.category or "").strip().lower() != "weapon" and bool(self.spell_id) and self.max_charges > 0
+        """True if this item (armor/trinket or beneficial-charge mace) carries spell charges invoked via right-click."""
+        cat = (self.category or "").strip().lower()
+        sub = (self.subtype or "").strip().lower()
+        return (cat != "weapon" or sub == "mace") and bool(self.spell_id) and self.max_charges > 0
 
     def sync_charge_stat(self) -> None:
         """Keep the human-readable `Charges` tooltip stat synchronized with live charge counts."""
