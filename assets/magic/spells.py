@@ -2357,6 +2357,8 @@ class SummonSpell(MagicAttack, ABC):
     effect_type: str = "summon"
     target_type: str = "self"
     summon_species: str = "skeleton"
+    # Optional rarer variants as `(species_id, chance)`; each is rolled in order, otherwise `summon_species` is used.
+    alt_summon_species: tuple[tuple[str, float], ...] = ()
     hostile_chance: float = 0.0
     summon_duration_s: float = 90.0
     damage_type: str = "magic"
@@ -2409,9 +2411,14 @@ class SummonSpell(MagicAttack, ABC):
 
         r = rng or random
         is_hostile = (not for_player) or (self.hostile_chance > 0.0 and r.random() < self.hostile_chance)
+        species_id = self.summon_species
+        for alt_id, alt_chance in self.alt_summon_species:
+            if r.random() < alt_chance:
+                species_id = alt_id
+                break
         m = spawn_monster(
-            species_id=self.summon_species,
-            monster_id=f"summon_{self.summon_species}_{seq}_{r.randint(1000, 9999)}",
+            species_id=species_id,
+            monster_id=f"summon_{species_id}_{seq}_{r.randint(1000, 9999)}",
             x=float(x),
             z=float(z),
             y=float(y),
@@ -2522,6 +2529,7 @@ class AdeptSummonGargoyle(SummonSpell):
 class ArchmageSummonFiend(SummonSpell):
     rank: SpellRank = SpellRank.ARCHMAGE
     summon_species: str = "brimstone_imp"
+    alt_summon_species: tuple[tuple[str, float], ...] = (("cobalt_demon", 0.35),)
     hostile_chance: float = 0.50
     summon_duration_s: float = 90.0
     color_rgb: tuple[int, int, int] = (238, 66, 46)
@@ -2538,8 +2546,8 @@ class ArchmageSummonFiend(SummonSpell):
     @property
     def description(self) -> str:
         return (
-            "Tears open a fiery rift to summon a spellcasting Fiend — dangerous magic: "
-            "50% chance the summoned fiend breaks free and attacks YOU instead!"
+            "Tears open a fiery rift to summon a Fiend — a spellcasting Brimstone Imp, or (35%) a hulking Cobalt Demon "
+            "that reflects magic back at its caster. Dangerous magic: 50% chance the fiend breaks free and attacks YOU instead!"
         )
 
 

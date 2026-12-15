@@ -1292,6 +1292,29 @@ class TombDungeon:
                                     seed=seed + rid * 53 + m_i,
                                 )
                             )
+                        # Cobalt Demons: pudgy magic-reflecting fiends lurk in the remaining free spots
+                        # (never in the entry narthex; the Sanctum is always guarded by one).
+                        demon_slots = clear_slots[n_elves:]
+                        if rid > 0 and demon_slots:
+                            if archetype == "sun_sanctum":
+                                n_demons = 1
+                            elif rng.random() < 0.42:
+                                n_demons = 2 if (len(demon_slots) >= 2 and depth >= 4 and rng.random() < 0.30) else 1
+                            else:
+                                n_demons = 0
+                            for d_i, (mx, mz) in enumerate(demon_slots[:n_demons]):
+                                rm_monsters.append(
+                                    spawn_monster(
+                                        species_id="cobalt_demon",
+                                        monster_id=f"{theme}_r{rid:02d}_cobalt_demon_{d_i}",
+                                        x=round(mx, 2),
+                                        z=round(mz, 2),
+                                        y=0.0,
+                                        temperament="aggressive",
+                                        facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                        seed=seed + rid * 59 + d_i,
+                                    )
+                                )
                 else:
                     is_sunken = theme != "echoing_caverns"
                     if archetype == "sun_sanctum":

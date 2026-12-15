@@ -107,6 +107,7 @@ MONSTER_LEVEL_XP: dict[str, tuple[int, int]] = {
     "skeleton": (2, 10),
     "soot_imp": (2, 10),
     "brimstone_imp": (3, 12),
+    "cobalt_demon": (5, 16),
     "goblin": (3, 12),
     "mage": (3, 12),
     "machine_elf": (3, 12),

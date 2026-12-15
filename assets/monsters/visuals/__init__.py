@@ -86,6 +86,7 @@ from assets.monsters.visuals.humanoids import (
 from assets.monsters.visuals import fiends as _mod_fiends
 from assets.monsters.visuals.fiends import (
     BrimstoneImpVisual,
+    CobaltDemonVisual,
     SootImpVisual,
     SeerVisual,
     OverseerVisual,
@@ -131,6 +132,7 @@ MONSTER_VISUAL_BUILDERS = {
     "hierophant": HierophantVisual,
     "censer_bearer": CenserBearerVisual,
     "brimstone_imp": BrimstoneImpVisual,
+    "cobalt_demon": CobaltDemonVisual,
     "soot_imp": SootImpVisual,
     "seer": SeerVisual,
     "overseer": OverseerVisual,

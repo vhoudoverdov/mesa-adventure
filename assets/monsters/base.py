@@ -25,6 +25,8 @@ class Monster(ABC):
     floats: bool = False
     WATER_WADE_SPEED_MULTIPLIER: float = 0.65
     can_cast_magic: bool = False
+    # Magic (non-physical) damage that would hit this monster is reflected onto its caster instead (see Cobalt Demon).
+    reflects_magic: bool = False
     has_melee_fallback_weapon: bool = False
     melee_fallback_range: float = 2.25
     melee_fallback_damage: int = 2

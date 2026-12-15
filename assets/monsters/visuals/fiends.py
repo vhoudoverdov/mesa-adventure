@@ -186,6 +186,205 @@ class BrimstoneImpVisual:
             _set_enabled(self.label_text, False)
 
 
+class CobaltDemonVisual:
+    """Pudgy, slightly taller cobalt-and-black Fiend: round belly, tiny black wings, heavy horns, yellow eyes."""
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.9 + monster.home_z * 2.3) % 6.28
+        self._was_flashing: bool = False
+        self._last_eye_count: int = 2
+        self._iris_ents: list[tuple[Entity, Entity]] = []
+        self._last_label: str = ""
+
+        def part(pos, scale, rgb, par=None, rot=(0, 0, 0), emissive: bool = False):
+            ent = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=scale,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._parts.append((ent, rgb))
+            return ent
+
+        skin_cobalt = (30, 82, 212)
+        skin_deep = (16, 44, 138)
+        skin_bright = (72, 134, 242)
+        black = (16, 16, 24)
+        wing_black = (20, 20, 30)
+        wing_bone = (44, 46, 68)
+        eye_yellow = (255, 226, 60)
+        rune_blue = (120, 200, 255)
+        fang_bone = (236, 230, 206)
+
+        # Short, stout legs with black hooves
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.34, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.16, 0.34, 0.0))
+        for leg in (self.leg_l, self.leg_r):
+            part((0.0, -0.14, 0.0), (0.17, 0.26, 0.18), skin_deep, par=leg)
+            part((0.0, -0.29, 0.04), (0.20, 0.09, 0.25), black, par=leg)
+
+        # Big round belly torso with a paler belly plate and a glowing reflective sigil
+        part((0.0, 0.64, 0.0), (0.52, 0.50, 0.42), skin_cobalt, rot=(6, 0, 0))
+        part((0.0, 0.58, 0.24), (0.34, 0.34, 0.06), skin_bright, rot=(6, 0, 0))
+        self.sigil = part((0.0, 0.58, 0.292), (0.10, 0.10, 0.03), rune_blue, rot=(6, 0, 45), emissive=True)
+        # Heavy shoulder hump behind the head
+        part((0.0, 0.90, -0.04), (0.40, 0.16, 0.30), skin_deep)
+
+        # Broad, flat, snoutless head: heavy black brow, deep-set slanted yellow eyes, a wide fanged maw,
+        # finned cheek frills and ram-like horns that sweep out and down (nothing like the imp's pointed face)
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.92, 0.04))
+        part((0.0, 0.12, 0.0), (0.46, 0.26, 0.30), skin_cobalt, par=self.head_pivot)
+        part((0.0, 0.23, 0.165), (0.50, 0.06, 0.10), black, par=self.head_pivot)
+        part((-0.09, 0.15, 0.165), (0.10, 0.04, 0.03), eye_yellow, par=self.head_pivot, rot=(0, 0, -16), emissive=True)
+        part((0.09, 0.15, 0.165), (0.10, 0.04, 0.03), eye_yellow, par=self.head_pivot, rot=(0, 0, 16), emissive=True)
+        self.maw = part((0.0, 0.035, 0.16), (0.38, 0.075, 0.04), black, par=self.head_pivot)
+        for fx in (-0.12, -0.04, 0.04, 0.12):
+            part((fx, 0.045, 0.195), (0.035, 0.06, 0.03), fang_bone, par=self.head_pivot)
+        part((-0.17, 0.085, 0.195), (0.04, 0.10, 0.03), fang_bone, par=self.head_pivot, rot=(0, 0, -8))
+        part((0.17, 0.085, 0.195), (0.04, 0.10, 0.03), fang_bone, par=self.head_pivot, rot=(0, 0, 8))
+        part((-0.27, 0.12, 0.0), (0.06, 0.20, 0.22), skin_bright, par=self.head_pivot, rot=(0, 0, 10))
+        part((0.27, 0.12, 0.0), (0.06, 0.20, 0.22), skin_bright, par=self.head_pivot, rot=(0, 0, -10))
+        part((-0.20, 0.25, -0.02), (0.13, 0.10, 0.12), black, par=self.head_pivot, rot=(0, 0, 35))
+        part((-0.31, 0.21, 0.0), (0.14, 0.08, 0.09), black, par=self.head_pivot, rot=(0, 0, 70))
+        part((-0.37, 0.12, 0.02), (0.10, 0.06, 0.07), black, par=self.head_pivot, rot=(0, 0, 105))
+        part((0.20, 0.25, -0.02), (0.13, 0.10, 0.12), black, par=self.head_pivot, rot=(0, 0, -35))
+        part((0.31, 0.21, 0.0), (0.14, 0.08, 0.09), black, par=self.head_pivot, rot=(0, 0, -70))
+        part((0.37, 0.12, 0.02), (0.10, 0.06, 0.07), black, par=self.head_pivot, rot=(0, 0, -105))
+
+        # Thick stubby arms ending in black knuckle-claws (pivots clear of the 0.26 torso half-width)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.36, 0.80, 0.04))
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.36, 0.80, 0.04))
+        for arm in (self.arm_l, self.arm_r):
+            part((0.0, -0.15, 0.04), (0.15, 0.28, 0.15), skin_cobalt, par=arm)
+            part((0.0, -0.32, 0.06), (0.13, 0.10, 0.14), black, par=arm)
+
+        # Small black wings: undersized for his bulk, barely able to lift him
+        self.wing_l = Entity(parent=self.body_pivot, position=(-0.12, 0.76, -0.22))
+        self.wing_r = Entity(parent=self.body_pivot, position=(0.12, 0.76, -0.22))
+        part((-0.14, 0.04, -0.08), (0.24, 0.16, 0.04), wing_black, par=self.wing_l, rot=(0, 24, 18))
+        part((-0.15, 0.13, -0.08), (0.24, 0.04, 0.06), wing_bone, par=self.wing_l, rot=(0, 24, 24))
+        part((0.14, 0.04, -0.08), (0.24, 0.16, 0.04), wing_black, par=self.wing_r, rot=(0, -24, -18))
+        part((0.15, 0.13, -0.08), (0.24, 0.04, 0.06), wing_bone, par=self.wing_r, rot=(0, -24, -24))
+
+        # Short thick tail with a black spade tip
+        self.tail_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.46, -0.20))
+        part((0.0, -0.02, -0.12), (0.10, 0.10, 0.24), skin_deep, par=self.tail_pivot, rot=(-14, 0, 0))
+        part((0.0, 0.04, -0.28), (0.14, 0.04, 0.14), black, par=self.tail_pivot, rot=(22, 45, 0))
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.82, 0.03, 0.82),
+            color=color.rgba32(8, 10, 22, 130),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.150, 0.014), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.144, 0.010), color=color.rgb32(70, 130, 240), enabled=False), 9)
+        self.label_text = _plate_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(176, 208, 255), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.45)
+            self.body_pivot.rotation_x = -90.0 * fall
+            self.body_pivot.y = -0.08 * fall
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+            return
+
+        speed = math.hypot(m.vx, m.vz)
+        effort = 1.0 + 0.35 * min(1.0, speed / 1.6)  # wings labour harder while pushing forward
+
+        # Strained, low hover: each heavy wing beat (fast down-stroke, slow recovery) heaves the body up,
+        # then it sags back toward the floor before the next beat.
+        p = time_s * 4.2 * effort + self._phase
+        stroke = math.sin(p) + 0.38 * math.sin(2.0 * p)
+        lift = max(0.0, math.sin(p - 0.55))
+        self.body_pivot.y = 0.62 + 0.20 * lift - 0.04 * (1.0 - lift)
+        self.body_pivot.rotation_x = -5.0 - 5.0 * lift  # nose tips up on the downbeat
+        self.body_pivot.rotation_z = math.sin(p * 0.5) * 3.0
+        self.wing_l.rotation_z = stroke * 38.0
+        self.wing_r.rotation_z = -stroke * 38.0
+        self.wing_l.rotation_y = math.sin(p - 0.8) * 10.0
+        self.wing_r.rotation_y = -math.sin(p - 0.8) * 10.0
+
+        # Legs dangle limply and swing with the heave; tail drags and sways
+        self.leg_l.rotation_x = 14.0 + lift * 12.0
+        self.leg_r.rotation_x = 14.0 + lift * 9.0
+        self.tail_pivot.rotation_y = math.sin(time_s * 2.6 + self._phase) * 14.0
+        self.tail_pivot.rotation_x = 12.0 - lift * 10.0
+        # Head bobs with exertion and the maw gapes on each downbeat
+        self.head_pivot.rotation_y = math.sin(time_s * 1.7 + self._phase) * 7.0
+        self.head_pivot.rotation_x = 6.0 + lift * 8.0
+        self.maw.scale_y = 0.075 + 0.045 * lift
+        pulse = 1.0 + 0.18 * math.sin(time_s * 3.0 + self._phase)
+        self.sigil.scale = (0.10 * pulse, 0.10 * pulse, 0.03)
+
+        if m.attack_swing_timer > 0.0:
+            self.arm_l.rotation_x = -80.0
+            self.arm_r.rotation_x = -80.0
+        else:
+            self.arm_l.rotation_x = -10.0 + lift * 14.0
+            self.arm_r.rotation_x = -10.0 + lift * 14.0
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(210, 232, 255) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 2.05, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.144 * ratio
+            self.hp_fill.position = (ux - 0.072 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.020, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            _set_enabled(self.hp_bg, True)
+            _set_enabled(self.hp_fill, True)
+            _set_enabled(self.label_text, True)
+        else:
+            _set_enabled(self.hp_bg, False)
+            _set_enabled(self.hp_fill, False)
+            _set_enabled(self.label_text, False)
+
+
 class SootImpVisual:
     """Tiny jet-black Fiend with glowing cyan eyes, bat wings, curled horns, and a twitching forked tail."""
 
