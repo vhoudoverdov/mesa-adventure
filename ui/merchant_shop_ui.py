@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import random
 from typing import Callable
 
 from core.currency import Currency, format_copper
@@ -36,17 +37,39 @@ def vendor_offer_price_copper(item: InventoryItem | None) -> int:
     return max(0, int(item.value_copper)) * vendor_bundle_size(item)
 
 
-def get_weapon_merchant_stock() -> list[InventoryItem]:
-    """Return the Weapons Merchant's stock: all physical Weapons (Melee & Ranged) plus 50-round Ammo bundles."""
-    from assets.items import ITEM_CATALOG
+def get_weapon_merchant_stock(rng: random.Random | None = None) -> list[InventoryItem]:
+    """Return the Weapons Merchant's stock: physical blades/ranged/ammo plus 5 lower-rarity maces at a time."""
+    from assets.items import ITEM_CATALOG, VENDOR_MACE_STOCK_COUNT, ItemRarity
 
+    r = rng or random
     stock: list[InventoryItem] = []
+    mace_pool = []
     for item in ITEM_CATALOG.values():
-        if item.category == "weapon" and item.subtype in ("sword", "dagger", "axe", "mace", "crossbow", "bow", "slingshot"):
-            stock.append(item.to_inventory_item())
+        if item.category == "weapon" and item.subtype in ("sword", "dagger", "axe", "crossbow", "bow", "slingshot"):
+            stock.append(item.to_inventory_item(rng=r))
+        elif item.category == "weapon" and item.subtype == "mace" and bool(getattr(item, "vendor_sold", False)):
+            mace_pool.append(item)
         elif item.category == "ammo":
             bundle_sz = max(1, int(getattr(item, "vendor_bundle_size", 50)))
-            stock.append(item.to_inventory_item(quantity=bundle_sz))
+            stock.append(item.to_inventory_item(quantity=bundle_sz, rng=r))
+
+    # Weighted sample without replacement of up to 5 lower-rarity maces (heavily favoring Common over Magic)
+    remaining = list(mace_pool)
+    picked_maces = []
+    for _ in range(min(VENDOR_MACE_STOCK_COUNT, len(remaining))):
+        weights = [3.5 if it.rarity == ItemRarity.COMMON else 1.0 for it in remaining]
+        tot = sum(weights)
+        pick = r.uniform(0.0, tot)
+        acc = 0.0
+        idx = len(remaining) - 1
+        for i, w in enumerate(weights):
+            acc += w
+            if pick <= acc:
+                idx = i
+                break
+        picked_maces.append(remaining.pop(idx))
+    for m_it in picked_maces:
+        stock.append(m_it.to_inventory_item(rng=r))
     return stock
 
 
@@ -94,7 +117,7 @@ def get_magic_weapon_merchant_stock() -> list[InventoryItem]:
     ]
 
 
-def get_merchant_stock(shop_id: str) -> list[InventoryItem]:
+def get_merchant_stock(shop_id: str, rng: random.Random | None = None) -> list[InventoryItem]:
     """Resolve a merchant's full stock list by `shop_id`."""
     if shop_id == "faire_armor":
         return get_armor_merchant_stock()
@@ -104,7 +127,7 @@ def get_merchant_stock(shop_id: str) -> list[InventoryItem]:
         return get_apothecary_merchant_stock()
     if shop_id == "faire_magic_weapons":
         return get_magic_weapon_merchant_stock()
-    return get_weapon_merchant_stock()
+    return get_weapon_merchant_stock(rng=rng)
 
 
 def recharge_player_staves(

@@ -169,20 +169,41 @@ NON_WEAPON_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
     SpellPoolEntry("wizard_unwind", 0.6, 135),
 )
 
+# Strictly beneficial clerical spells (heal, regen, bless, wards, haste, fervor) that Magic+ maces can roll
+MACE_BENEFICIAL_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
+    SpellPoolEntry("apprentice_heal", 11.0, 24),
+    SpellPoolEntry("apprentice_bless", 10.0, 26),
+    SpellPoolEntry("apprentice_regen", 9.0, 28),
+    SpellPoolEntry("apprentice_haste", 6.0, 30),
+    SpellPoolEntry("apprentice_ward_fire", 6.0, 26),
+    SpellPoolEntry("apprentice_ward_water", 6.0, 26),
+    SpellPoolEntry("apprentice_ward_shadow", 7.0, 28),
+    SpellPoolEntry("adept_ward_fire", 4.5, 42),
+    SpellPoolEntry("adept_ward_water", 4.5, 42),
+    SpellPoolEntry("adept_ward_shadow", 5.5, 46),
+    SpellPoolEntry("adept_fervor", 4.0, 48),
+    SpellPoolEntry("archmage_ward_fire", 1.2, 88),
+    SpellPoolEntry("archmage_ward_water", 1.2, 88),
+    SpellPoolEntry("archmage_ward_shadow", 1.4, 95),
+    SpellPoolEntry("archmage_haste", 1.0, 92),
+)
+
 
 def roll_rarity_affixes(
     rarity: ItemRarity,
     category: str = "",
     rng: random.Random | None = None,
     *,
+    subtype: str = "",
     allow_non_weapon_charges: bool = True,
 ) -> tuple[list[dict[str, object]], float, int, tuple[str, int, int] | None]:
     """Roll Diablo II-style doubly-random tattooed affixes based on `rarity`.
 
     - COMMON: 0 affixes.
-    - MAGIC: exactly 1 random core stat affix (`Strength`/`Dexterity`/`Magic`/`Vitality`, +1..+4).
-    - RENOWNED: 3-5 distinct random affixes (+2..+6 core stats & wards), plus rare chance of non-weapon spell charges.
-    - SACRED: 4-7 distinct random affixes (+3..+8 core stats & wards), plus high chance of non-weapon spell charges.
+    - MAGIC: exactly 1 random core stat affix (`Strength`/`Dexterity`/`Magic`/`Vitality`, +1..+4),
+      plus a chance for maces to roll beneficial clerical spell charges (heal, regen, bless, wards).
+    - RENOWNED: 3-5 distinct random affixes (+2..+6 core stats & wards), plus rare chance of non-weapon or mace beneficial spell charges.
+    - SACRED: 4-7 distinct random affixes (+3..+8 core stats & wards), plus high chance of non-weapon or mace beneficial spell charges.
 
     Returns `(affixes, avg_quality_01, extra_copper, optional_charge_tuple)` where
     `optional_charge_tuple` is `(spell_id, max_charges, value_bonus)` or `None`.
@@ -194,6 +215,8 @@ def roll_rarity_affixes(
     affixes: list[dict[str, object]] = []
     q_terms: list[float] = []
     extra_c = 0
+    cat_l = (category or "").strip().lower()
+    sub_l = (subtype or "").strip().lower()
 
     if rarity == ItemRarity.MAGIC:
         stat_k, stat_lbl = r.choice(_CORE_STAT_POOL)
@@ -202,18 +225,25 @@ def roll_rarity_affixes(
         affixes.append({"stat": stat_k, "value": val, "label": f"+{val} {stat_lbl}"})
         q_terms.append((val - lo) / float(hi - lo))
         extra_c += val * 10
-        return affixes, q_terms[0], extra_c, None
+        mace_charge: tuple[str, int, int] | None = None
+        if allow_non_weapon_charges and cat_l == "weapon" and sub_l == "mace" and r.random() < 0.25:
+            picked = pick_weighted_spell(MACE_BENEFICIAL_CHARGE_SPELL_POOL, rng=r)
+            max_c = r.randint(3, 6)
+            mace_charge = (picked.spell_id, max_c, int(picked.value_bonus_copper) + max_c * 4)
+        return affixes, q_terms[0], extra_c, mace_charge
 
     if rarity == ItemRarity.RENOWNED:
         target_n = r.randint(3, 5)
         core_lo, core_hi = 2, 6
         charge_prob = 0.35
+        mace_charge_prob = 0.45
         chg_lo, chg_hi = 4, 8
     else:
         # SACRED
         target_n = r.randint(4, 7)
         core_lo, core_hi = 3, 8
         charge_prob = 0.65
+        mace_charge_prob = 0.70
         chg_lo, chg_hi = 6, 12
 
     # Build combined candidate pool (4 core stats + 5 secondary affixes = 9 distinct candidates)
@@ -234,9 +264,12 @@ def roll_rarity_affixes(
         extra_c += (val - lo) * unit_c
 
     charge_grant: tuple[str, int, int] | None = None
-    cat_l = (category or "").strip().lower()
     if allow_non_weapon_charges and cat_l in ("armor", "trinket") and r.random() < charge_prob:
         picked = pick_weighted_spell(NON_WEAPON_CHARGE_SPELL_POOL, rng=r)
+        max_c = r.randint(chg_lo, chg_hi)
+        charge_grant = (picked.spell_id, max_c, int(picked.value_bonus_copper) + max_c * 4)
+    elif allow_non_weapon_charges and cat_l == "weapon" and sub_l == "mace" and r.random() < mace_charge_prob:
+        picked = pick_weighted_spell(MACE_BENEFICIAL_CHARGE_SPELL_POOL, rng=r)
         max_c = r.randint(chg_lo, chg_hi)
         charge_grant = (picked.spell_id, max_c, int(picked.value_bonus_copper) + max_c * 4)
 
@@ -251,12 +284,13 @@ def apply_tattooed_affixes(
     *,
     allow_non_weapon_charges: bool = True,
 ) -> None:
-    """Roll and permanently tattoo Diablo-style affixes (and optional non-weapon spell charges) onto `inv_item`."""
+    """Roll and permanently tattoo Diablo-style affixes (and optional non-weapon / mace spell charges) onto `inv_item`."""
     if rarity == ItemRarity.COMMON:
         return
     affixes, afx_q, afx_extra, chg_grant = roll_rarity_affixes(
         rarity,
         category=getattr(inv_item, "category", ""),
+        subtype=getattr(inv_item, "subtype", ""),
         rng=rng,
         allow_non_weapon_charges=allow_non_weapon_charges,
     )

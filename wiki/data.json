@@ -1,12 +1,12 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-14T17:40:43Z",
+  "generated_at": "2026-12-15T05:50:01Z",
   "summary": {
     "total_monsters": 65,
     "total_biomes": 13,
     "total_professions": 74,
     "total_spells": 37,
-    "total_items": 207,
+    "total_items": 237,
     "families": {
       "undead": 10,
       "humanoid": 15,
@@ -232670,6 +232670,8735 @@
               1.0,
               1.0
             ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "knobbed_mace",
+      "name": "Knobbed Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 22,
+      "value_label": "22c",
+      "icon_key": "mace_knobbed",
+      "description": "Stout ash-hafted bludgeon capped with a cast-iron head ringed in blunt striking knobs.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "2-6 Bludgeoning",
+        "Reach": "2.45m",
+        "Speed": "0.48s",
+        "Weight": "Medium",
+        "Trait": "Heavy Lugs"
+      },
+      "palette": [
+        {
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
+          "rgb": [
+            176,
+            144,
+            72
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            174,
+            183,
+            200
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            112,
+            74,
+            44
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.5647,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4392,
+              0.2902,
+              0.1725,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.5647,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.42,
+              0.42,
+              0.42
+            ],
+            "m": "sphere",
+            "c": [
+              0.5333,
+              0.5647,
+              0.6196,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.56,
+              0.14,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.6824,
+              0.7176,
+              0.7843,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.155,
+              0.56
+            ],
+            "m": "cube",
+            "c": [
+              0.6824,
+              0.7176,
+              0.7843,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.22,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.5647,
+              0.2824,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "flanged_mace",
+      "name": "Flanged Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 34,
+      "value_label": "34c",
+      "icon_key": "mace_flanged",
+      "description": "Temple-forged steel mace with four sharp radial flanges built to dent plate and shatter bone.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "3-7 Bludgeoning",
+        "Reach": "2.55m",
+        "Speed": "0.50s",
+        "Weight": "Medium",
+        "Trait": "Armor-Crushing Flanges"
+      },
+      "palette": [
+        {
+          "name": "Prairie Gold",
+          "enum": "PRAIRIE_GOLD",
+          "rgb": [
+            214,
+            178,
+            72
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            182,
+            192,
+            208
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            52,
+            36
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            228,
+            240,
+            255
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.8392,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.2039,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.8392,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              0.8941,
+              0.9412,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.52,
+              0.28,
+              0.1
+            ],
+            "m": "cube",
+            "c": [
+              0.7137,
+              0.7529,
+              0.8157,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1,
+              0.295,
+              0.52
+            ],
+            "m": "cube",
+            "c": [
+              0.7137,
+              0.7529,
+              0.8157,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.18,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.8392,
+              0.698,
+              0.2824,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bardoukion",
+      "name": "Bardoukion",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 28,
+      "value_label": "28c",
+      "icon_key": "mace_chained",
+      "description": "Compact iron-bound sidearm mace favored by outriders for swift downward strikes.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "3-6 Bludgeoning",
+        "Reach": "2.45m",
+        "Speed": "0.46s",
+        "Weight": "Light",
+        "Trait": "Rider's Smite"
+      },
+      "palette": [
+        {
+          "name": "Copper Ochre",
+          "enum": "COPPER_OCHRE",
+          "rgb": [
+            196,
+            152,
+            68
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            126,
+            80,
+            46
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Granite Grey",
+          "enum": "GRANITE_GREY",
+          "rgb": [
+            102,
+            107,
+            116
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5961,
+              0.2667,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4941,
+              0.3137,
+              0.1804,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5961,
+              0.2667,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.7,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.24,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.4,
+              0.4196,
+              0.4549,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.92,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.44,
+              0.44
+            ],
+            "m": "sphere",
+            "c": [
+              0.5882,
+              0.6196,
+              0.6745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.92,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.47,
+              0.12,
+              0.45
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5961,
+              0.2667,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.92,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.12,
+              0.45,
+              0.47
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5961,
+              0.2667,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "pernach",
+      "name": "Pernach",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 38,
+      "value_label": "38c",
+      "icon_key": "mace_flanged",
+      "description": "Feathered steel war-mace whose six flared fins bite cleanly into heavy shields.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "3-8 Bludgeoning",
+        "Reach": "2.60m",
+        "Speed": "0.52s",
+        "Weight": "Medium",
+        "Trait": "Multi-Blade Crown"
+      },
+      "palette": [
+        {
+          "name": "Prairie Gold",
+          "enum": "PRAIRIE_GOLD",
+          "rgb": [
+            204,
+            162,
+            66
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            168,
+            178,
+            196
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            92,
+            56,
+            36
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            212,
+            224,
+            245
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.8,
+              0.6353,
+              0.2588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.3608,
+              0.2196,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.8,
+              0.6353,
+              0.2588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              0.8314,
+              0.8784,
+              0.9608,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.52,
+              0.28,
+              0.1
+            ],
+            "m": "cube",
+            "c": [
+              0.6588,
+              0.698,
+              0.7686,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1,
+              0.295,
+              0.52
+            ],
+            "m": "cube",
+            "c": [
+              0.6588,
+              0.698,
+              0.7686,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.18,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.8,
+              0.6353,
+              0.2588,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shestopyor",
+      "name": "Shestopyor",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 42,
+      "value_label": "42c",
+      "icon_key": "mace_flanged",
+      "description": "Six-flanged bronze-collared mace balanced for disciplined overhead blows.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "4-8 Bludgeoning",
+        "Reach": "2.60m",
+        "Speed": "0.52s",
+        "Weight": "Medium",
+        "Trait": "Six-Winged Head"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            220,
+            176,
+            68
+          ]
+        },
+        {
+          "name": "Warm Ash",
+          "enum": "WARM_ASH",
+          "rgb": [
+            190,
+            184,
+            170
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            84,
+            52,
+            34
+          ]
+        },
+        {
+          "name": "Bone Ivory",
+          "enum": "BONE_IVORY",
+          "rgb": [
+            238,
+            231,
+            214
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.8627,
+              0.6902,
+              0.2667,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.3294,
+              0.2039,
+              0.1333,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.8627,
+              0.6902,
+              0.2667,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              0.9333,
+              0.9059,
+              0.8392,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.52,
+              0.28,
+              0.1
+            ],
+            "m": "cube",
+            "c": [
+              0.7451,
+              0.7216,
+              0.6667,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1,
+              0.295,
+              0.52
+            ],
+            "m": "cube",
+            "c": [
+              0.7451,
+              0.7216,
+              0.6667,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.18,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.8627,
+              0.6902,
+              0.2667,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bulawa",
+      "name": "Bulawa",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 36,
+      "value_label": "36c",
+      "icon_key": "mace_knobbed",
+      "description": "Spherical brass-studded war club carried as both a mark of command and a skull-cracker.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "3-7 Bludgeoning",
+        "Reach": "2.50m",
+        "Speed": "0.49s",
+        "Weight": "Medium",
+        "Trait": "Marshal's Orb"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            230,
+            194,
+            84
+          ]
+        },
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            245,
+            207,
+            122
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            110,
+            62,
+            38
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.902,
+              0.7608,
+              0.3294,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4314,
+              0.2431,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.902,
+              0.7608,
+              0.3294,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.42,
+              0.42,
+              0.42
+            ],
+            "m": "sphere",
+            "c": [
+              0.7686,
+              0.6431,
+              0.3608,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.56,
+              0.14,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.9608,
+              0.8118,
+              0.4784,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.155,
+              0.56
+            ],
+            "m": "cube",
+            "c": [
+              0.9608,
+              0.8118,
+              0.4784,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.22,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.902,
+              0.7608,
+              0.3294,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "quauhololli",
+      "name": "Quauhol\u014dlli",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 26,
+      "value_label": "26c",
+      "icon_key": "mace_knobbed",
+      "description": "Dense ironwood staff topped with a heavy stone-weighted sphere bound in rawhide.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "2-7 Bludgeoning",
+        "Reach": "2.50m",
+        "Speed": "0.47s",
+        "Weight": "Light",
+        "Trait": "Hardwood Sphere"
+      },
+      "palette": [
+        {
+          "name": "Copper Ochre",
+          "enum": "COPPER_OCHRE",
+          "rgb": [
+            188,
+            134,
+            62
+          ]
+        },
+        {
+          "name": "Iron Slate",
+          "enum": "IRON_SLATE",
+          "rgb": [
+            150,
+            141,
+            129
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            134,
+            86,
+            48
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.7373,
+              0.5255,
+              0.2431,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.5255,
+              0.3373,
+              0.1882,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.7373,
+              0.5255,
+              0.2431,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.42,
+              0.42,
+              0.42
+            ],
+            "m": "sphere",
+            "c": [
+              0.4549,
+              0.4235,
+              0.3843,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.56,
+              0.14,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.5529,
+              0.5059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.155,
+              0.56
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.5529,
+              0.5059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.22,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.7373,
+              0.5255,
+              0.2431,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "tokotoko",
+      "name": "Tokotoko",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 30,
+      "value_label": "30c",
+      "icon_key": "mace_ceremonial",
+      "description": "Carved darkwood ceremonial baton weighted at the crown for brisk, authoritative strikes.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "3-6 Bludgeoning",
+        "Reach": "2.65m",
+        "Speed": "0.46s",
+        "Weight": "Light",
+        "Trait": "Orator's Staff-Club"
+      },
+      "palette": [
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            176,
+            206,
+            172
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            88,
+            54,
+            34
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            132,
+            84,
+            48
+          ]
+        },
+        {
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
+          "rgb": [
+            169,
+            113,
+            70
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.8078,
+              0.6745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.3451,
+              0.2118,
+              0.1333,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.8078,
+              0.6745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.74,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3,
+              0.26,
+              0.3
+            ],
+            "m": "cube",
+            "c": [
+              0.5176,
+              0.3294,
+              0.1882,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.22,
+              0.44
+            ],
+            "m": "cube",
+            "c": [
+              0.6627,
+              0.4431,
+              0.2745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.49,
+              0.16,
+              0.11
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.8078,
+              0.6745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.175,
+              0.49
+            ],
+            "m": "cube",
+            "c": [
+              0.6902,
+              0.8078,
+              0.6745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.22,
+              0.22,
+              0.22
+            ],
+            "m": "sphere",
+            "c": [
+              0.6902,
+              0.8078,
+              0.6745,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "morning_star",
+      "name": "Morning Star",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 46,
+      "value_label": "46c",
+      "icon_key": "mace_knobbed",
+      "description": "Iron-banded wooden haft crowned with a bristling spiked orb that punishes armor and flesh alike.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "4-9 Bludgeoning",
+        "Reach": "2.65m",
+        "Speed": "0.55s",
+        "Weight": "Heavy",
+        "Trait": "Spiked Crown"
+      },
+      "palette": [
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            204,
+            212,
+            224
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            181,
+            191,
+            209
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            98,
+            60,
+            38
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.8,
+              0.8314,
+              0.8784,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.3843,
+              0.2353,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.8,
+              0.8314,
+              0.8784,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.42,
+              0.42,
+              0.42
+            ],
+            "m": "sphere",
+            "c": [
+              0.5569,
+              0.5882,
+              0.651,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.56,
+              0.14,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.7098,
+              0.749,
+              0.8196,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.155,
+              0.56
+            ],
+            "m": "cube",
+            "c": [
+              0.7098,
+              0.749,
+              0.8196,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.22,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.8,
+              0.8314,
+              0.8784,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "war_hammer",
+      "name": "War Hammer",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 48,
+      "value_label": "48c",
+      "icon_key": "mace_hammer",
+      "description": "Steel-headed battlefield hammer pairing a flat crushing poll with a wicked rear armor-pick.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "4-9 Bludgeoning",
+        "Reach": "2.65m",
+        "Speed": "0.56s",
+        "Weight": "Heavy",
+        "Trait": "Beaked Poll"
+      },
+      "palette": [
+        {
+          "name": "Prairie Gold",
+          "enum": "PRAIRIE_GOLD",
+          "rgb": [
+            196,
+            162,
+            74
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            205,
+            216,
+            235
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            104,
+            66,
+            38
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.6353,
+              0.2902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4078,
+              0.2588,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.6353,
+              0.2902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.32,
+              0.3,
+              0.3
+            ],
+            "m": "cube",
+            "c": [
+              0.4314,
+              0.4549,
+              0.498,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.26,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.36,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              0.6353,
+              0.6745,
+              0.7373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.44,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.08,
+              0.4,
+              0.38
+            ],
+            "m": "cube",
+            "c": [
+              0.8039,
+              0.8471,
+              0.9216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.28,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.36,
+              0.16,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.8039,
+              0.8471,
+              0.9216,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.13,
+              0.22,
+              0.13
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.6353,
+              0.2902,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shishpar",
+      "name": "Shishpar",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 88,
+      "value_label": "88c",
+      "icon_key": "mace_flanged",
+      "description": "Eight-flanged tempered steel mace inlaid with silver script that hums softly when raised to smite.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "4-6 to 9-12 Bludgeoning",
+        "Reach": "2.65m",
+        "Speed": "0.51s",
+        "Weight": "Medium",
+        "Trait": "Eight-Flanged Sunsteel",
+        "Undead Smite": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            112,
+            212,
+            255
+          ]
+        },
+        {
+          "name": "Aged Parchment",
+          "enum": "AGED_PARCHMENT",
+          "rgb": [
+            198,
+            208,
+            224
+          ]
+        },
+        {
+          "name": "Raw Walnut",
+          "enum": "RAW_WALNUT",
+          "rgb": [
+            74,
+            52,
+            42
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.4392,
+              0.8314,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.2902,
+              0.2039,
+              0.1647,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.4392,
+              0.8314,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              0.9686,
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.52,
+              0.28,
+              0.1
+            ],
+            "m": "cube",
+            "c": [
+              0.7765,
+              0.8157,
+              0.8784,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1,
+              0.295,
+              0.52
+            ],
+            "m": "cube",
+            "c": [
+              0.7765,
+              0.8157,
+              0.8784,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.18,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.4392,
+              0.8314,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ceremonial_mace",
+      "name": "Ceremonial Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 94,
+      "value_label": "94c",
+      "icon_key": "mace_ceremonial",
+      "description": "Polished brass-and-silver processional mace whose hollow crown rings like a chapel bell on impact.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "4-6 to 9-11 Bludgeoning",
+        "Reach": "2.65m",
+        "Speed": "0.50s",
+        "Weight": "Medium",
+        "Trait": "Gilded Processional",
+        "Charge Refresh": "+6% to +14%"
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            122,
+            224,
+            255
+          ]
+        },
+        {
+          "name": "Bloodstone Maroon",
+          "enum": "BLOODSTONE_MAROON",
+          "rgb": [
+            124,
+            38,
+            46
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            226,
+            190,
+            78
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4863,
+              0.149,
+              0.1804,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.74,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3,
+              0.26,
+              0.3
+            ],
+            "m": "cube",
+            "c": [
+              0.8863,
+              0.7451,
+              0.3059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.22,
+              0.44
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9333,
+              0.4157,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.49,
+              0.16,
+              0.11
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.175,
+              0.49
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.22,
+              0.22,
+              0.22
+            ],
+            "m": "sphere",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "two_handed_mace",
+      "name": "Two-Handed Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 124,
+      "value_label": "1s 24c",
+      "icon_key": "mace_hammer",
+      "description": "Long-hafted two-handed iron maul built for devastating overhead smites that send foes reeling.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "7-9 to 13-17 Bludgeoning",
+        "Reach": "3.20m",
+        "Speed": "0.66s",
+        "Weight": "Massive",
+        "Trait": "Crushing Overhead",
+        "Knockback Force": "+8% to +18%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            234,
+            184,
+            72
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            169,
+            181,
+            202
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            82,
+            50,
+            32
+          ]
+        },
+        {
+          "name": "Granite Grey",
+          "enum": "GRANITE_GREY",
+          "rgb": [
+            89,
+            96,
+            108
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.9176,
+              0.7216,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.3216,
+              0.1961,
+              0.1255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              0.9176,
+              0.7216,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3776,
+              0.354,
+              0.354
+            ],
+            "m": "cube",
+            "c": [
+              0.349,
+              0.3765,
+              0.4235,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.3068,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4012,
+              0.4248,
+              0.4012
+            ],
+            "m": "cube",
+            "c": [
+              0.5176,
+              0.5569,
+              0.6275,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.5192,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.0944,
+              0.472,
+              0.4484
+            ],
+            "m": "cube",
+            "c": [
+              0.6627,
+              0.7098,
+              0.7922,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.3304,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4248,
+              0.1888,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.6627,
+              0.7098,
+              0.7922,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.7084,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1534,
+              0.2596,
+              0.1534
+            ],
+            "m": "cube",
+            "c": [
+              0.9176,
+              0.7216,
+              0.2824,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "parliamentary_mace",
+      "name": "Parliamentary Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 112,
+      "value_label": "1s 12c",
+      "icon_key": "mace_ceremonial",
+      "description": "Crowned gilded council mace bearing an arched orb finial; heavy enough to settle any floor debate.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "5-7 to 10-13 Bludgeoning",
+        "Reach": "2.70m",
+        "Speed": "0.52s",
+        "Weight": "Medium",
+        "Trait": "Civic Authority",
+        "Max HP": "+2 to +5"
+      },
+      "palette": [
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            246,
+            232,
+            132
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            44,
+            68,
+            128
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            236,
+            198,
+            80
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.9098,
+              0.5176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.1725,
+              0.2667,
+              0.502,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.9098,
+              0.5176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.74,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3,
+              0.26,
+              0.3
+            ],
+            "m": "cube",
+            "c": [
+              0.9255,
+              0.7765,
+              0.3137,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.22,
+              0.44
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9686,
+              0.4235,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.49,
+              0.16,
+              0.11
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.9098,
+              0.5176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.175,
+              0.49
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.9098,
+              0.5176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.22,
+              0.22,
+              0.22
+            ],
+            "m": "sphere",
+            "c": [
+              0.9647,
+              0.9098,
+              0.5176,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ecclesiastical_mace",
+      "name": "Ecclesiastical Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 118,
+      "value_label": "1s 18c",
+      "icon_key": "mace_ceremonial",
+      "description": "Silvered temple scepter-mace etched with protective litanies favored by battle-priests.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "5-7 to 10-14 Bludgeoning",
+        "Reach": "2.70m",
+        "Speed": "0.51s",
+        "Weight": "Medium",
+        "Trait": "Sanctuary Rite",
+        "Shadow Ward": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            96,
+            214,
+            255
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            54,
+            82,
+            148
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            218,
+            224,
+            236
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.3765,
+              0.8392,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.2118,
+              0.3216,
+              0.5804,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.3765,
+              0.8392,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.74,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3,
+              0.26,
+              0.3
+            ],
+            "m": "cube",
+            "c": [
+              0.8549,
+              0.8784,
+              0.9255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.22,
+              0.44
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.49,
+              0.16,
+              0.11
+            ],
+            "m": "cube",
+            "c": [
+              0.3765,
+              0.8392,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.175,
+              0.49
+            ],
+            "m": "cube",
+            "c": [
+              0.3765,
+              0.8392,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.22,
+              0.22,
+              0.22
+            ],
+            "m": "sphere",
+            "c": [
+              0.3765,
+              0.8392,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "meteor_hammer",
+      "name": "Meteor Hammer",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 132,
+      "value_label": "1s 32c",
+      "icon_key": "mace_chained",
+      "description": "Two-handed iron-linked meteor bludgeon with twin counterweighted bronze globes that smash with momentum.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "7-9 to 14-18 Bludgeoning",
+        "Reach": "3.35m",
+        "Speed": "0.64s",
+        "Weight": "Heavy",
+        "Trait": "Linked Meteor Weight",
+        "Swing Momentum": "+6% to +14%"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            255,
+            168,
+            76
+          ]
+        },
+        {
+          "name": "Bog Olive",
+          "enum": "BOG_OLIVE",
+          "rgb": [
+            70,
+            74,
+            86
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            119,
+            89,
+            50
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.6588,
+              0.298,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.2745,
+              0.2902,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.6588,
+              0.298,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.3308,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.2832,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.4667,
+              0.349,
+              0.1961,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.5904,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.5192,
+              0.5192,
+              0.5192
+            ],
+            "m": "sphere",
+            "c": [
+              0.6902,
+              0.5176,
+              0.2902,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.5904,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.5546,
+              0.1416,
+              0.531
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.6588,
+              0.298,
+              1.0
+            ],
+            "u": true
+          },
+          {
+            "p": [
+              0.0,
+              2.5904,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1416,
+              0.531,
+              0.5546
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.6588,
+              0.298,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "ironbound_knobbed_mace",
+      "name": "Ironbound Knobbed Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 98,
+      "value_label": "98c",
+      "icon_key": "mace_knobbed",
+      "description": "Reinforced oak haft sheathed in riveted iron bands and tipped with a rune-chiseled knobbed head.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "5-7 to 10-13 Bludgeoning",
+        "Reach": "2.55m",
+        "Speed": "0.50s",
+        "Weight": "Medium",
+        "Trait": "Riveted Knuckles",
+        "Armor": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            150,
+            226,
+            246
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            157,
+            169,
+            188
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            88,
+            56,
+            36
+          ]
+        },
+        {
+          "name": "Iron Slate",
+          "enum": "IRON_SLATE",
+          "rgb": [
+            122,
+            132,
+            148
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.8863,
+              0.9647,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.3451,
+              0.2196,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.8863,
+              0.9647,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.42,
+              0.42,
+              0.42
+            ],
+            "m": "sphere",
+            "c": [
+              0.4784,
+              0.5176,
+              0.5804,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.56,
+              0.14,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.6157,
+              0.6627,
+              0.7373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.155,
+              0.56
+            ],
+            "m": "cube",
+            "c": [
+              0.6157,
+              0.6627,
+              0.7373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.22,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.8863,
+              0.9647,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sanctified_flanged_mace",
+      "name": "Sanctified Flanged Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 116,
+      "value_label": "1s 16c",
+      "icon_key": "mace_flanged",
+      "description": "Radiant flanged steel mace blessed at the mesa chapel to scatter restless crypt guardians.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "5-7 to 11-14 Bludgeoning",
+        "Reach": "2.65m",
+        "Speed": "0.51s",
+        "Weight": "Medium",
+        "Trait": "Consecrated Flanges",
+        "Shadow Ward": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            246,
+            214,
+            96
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            210,
+            220,
+            238
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            48,
+            74,
+            136
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.8392,
+              0.3765,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.1882,
+              0.2902,
+              0.5333,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.8392,
+              0.3765,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.52,
+              0.28,
+              0.1
+            ],
+            "m": "cube",
+            "c": [
+              0.8235,
+              0.8627,
+              0.9333,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1,
+              0.295,
+              0.52
+            ],
+            "m": "cube",
+            "c": [
+              0.8235,
+              0.8627,
+              0.9333,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.18,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.8392,
+              0.3765,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "gilded_pernach",
+      "name": "Gilded Pernach",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 108,
+      "value_label": "1s 8c",
+      "icon_key": "mace_flanged",
+      "description": "Fine six-bladed pernach trimmed in sun-gold filigree that flashes brightly on every downward smite.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "5-7 to 10-13 Bludgeoning",
+        "Reach": "2.65m",
+        "Speed": "0.51s",
+        "Weight": "Medium",
+        "Trait": "Gold-Inlaid Fins",
+        "Coin Find": "+6% to +14%"
+      },
+      "palette": [
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            250,
+            232,
+            140
+          ]
+        },
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            224,
+            188,
+            76
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            108,
+            44,
+            46
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.9804,
+              0.9098,
+              0.549,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4235,
+              0.1725,
+              0.1804,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.9804,
+              0.9098,
+              0.549,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9216,
+              0.4039,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.52,
+              0.28,
+              0.1
+            ],
+            "m": "cube",
+            "c": [
+              0.8784,
+              0.7373,
+              0.298,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1,
+              0.295,
+              0.52
+            ],
+            "m": "cube",
+            "c": [
+              0.8784,
+              0.7373,
+              0.298,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.18,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.9804,
+              0.9098,
+              0.549,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "suncrest_bulawa",
+      "name": "Suncrest Bulawa",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 110,
+      "value_label": "1s 10c",
+      "icon_key": "mace_knobbed",
+      "description": "Burnished bronze bulawa set with warm amber studs that radiate steadfast vigor to its bearer.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "5-7 to 10-13 Bludgeoning",
+        "Reach": "2.55m",
+        "Speed": "0.49s",
+        "Weight": "Medium",
+        "Trait": "Solar Bosses",
+        "Fire Ward": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            255,
+            198,
+            78
+          ]
+        },
+        {
+          "name": "Citrine Yellow",
+          "enum": "CITRINE_YELLOW",
+          "rgb": [
+            255,
+            209,
+            98
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            122,
+            68,
+            38
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.7765,
+              0.3059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.2667,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.7765,
+              0.3059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.42,
+              0.42,
+              0.42
+            ],
+            "m": "sphere",
+            "c": [
+              0.8549,
+              0.651,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.56,
+              0.14,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.8196,
+              0.3843,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.155,
+              0.56
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.8196,
+              0.3843,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.22,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.7765,
+              0.3059,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "obsidian_quauhololli",
+      "name": "Obsidian Quauhol\u014dlli",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 136,
+      "value_label": "1s 36c",
+      "icon_key": "mace_knobbed",
+      "description": "Two-handed dark timber pole topped with a banded volcanic-glass globe that cleaves bone with weight alone.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "7-9 to 14-18 Bludgeoning",
+        "Reach": "3.15m",
+        "Speed": "0.65s",
+        "Weight": "Heavy",
+        "Trait": "Volcanic Sphere",
+        "Fire Ward": "+1 to +3"
+      },
+      "palette": [
+        {
+          "name": "Mesa Terracotta",
+          "enum": "MESA_TERRACOTTA",
+          "rgb": [
+            232,
+            114,
+            72
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            77,
+            80,
+            98
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            116,
+            74,
+            42
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.4471,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.4549,
+              0.2902,
+              0.1647,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.4471,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4956,
+              0.4956,
+              0.4956
+            ],
+            "m": "sphere",
+            "c": [
+              0.2118,
+              0.2196,
+              0.2824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.6608,
+              0.1652,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.302,
+              0.3137,
+              0.3843,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.1829,
+              0.6608
+            ],
+            "m": "cube",
+            "c": [
+              0.302,
+              0.3137,
+              0.3843,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.732,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.2596,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.9098,
+              0.4471,
+              0.2824,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "cragbreaker_war_hammer",
+      "name": "Cragbreaker War Hammer",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "magic",
+      "rarity_label": "Magic",
+      "rarity_tier": 2,
+      "rarity_rgb": [
+        96,
+        178,
+        255
+      ],
+      "value_copper": 142,
+      "value_label": "1s 42c",
+      "icon_key": "mace_hammer",
+      "description": "Long two-handed mountain-forged war hammer capable of cracking stone golems and fortress gates.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "8-10 to 14-19 Bludgeoning",
+        "Reach": "3.25m",
+        "Speed": "0.68s",
+        "Weight": "Massive",
+        "Trait": "Stone-Shatter Poll",
+        "Max HP": "+3 to +6"
+      },
+      "palette": [
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            124,
+            214,
+            186
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            88,
+            58,
+            38
+          ]
+        },
+        {
+          "name": "Granite Grey",
+          "enum": "GRANITE_GREY",
+          "rgb": [
+            99,
+            106,
+            118
+          ]
+        },
+        {
+          "name": "Warm Ash",
+          "enum": "WARM_ASH",
+          "rgb": [
+            146,
+            156,
+            174
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.4863,
+              0.8392,
+              0.7294,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.3451,
+              0.2275,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              0.4863,
+              0.8392,
+              0.7294,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3776,
+              0.354,
+              0.354
+            ],
+            "m": "cube",
+            "c": [
+              0.3882,
+              0.4157,
+              0.4627,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.3068,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4012,
+              0.4248,
+              0.4012
+            ],
+            "m": "cube",
+            "c": [
+              0.5725,
+              0.6118,
+              0.6824,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.5192,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.0944,
+              0.472,
+              0.4484
+            ],
+            "m": "cube",
+            "c": [
+              0.7294,
+              0.7765,
+              0.8588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.3304,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4248,
+              0.1888,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.7294,
+              0.7765,
+              0.8588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.7084,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1534,
+              0.2596,
+              0.1534
+            ],
+            "m": "cube",
+            "c": [
+              0.4863,
+              0.8392,
+              0.7294,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sharur",
+      "name": "Sharur",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 290,
+      "value_label": "2s 90c",
+      "icon_key": "mace_ceremonial",
+      "description": "Mythic gilded temple mace whispered to counsel its wielder in battle and strike with thunderous grace.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "8-11 to 15-20 Bludgeoning",
+        "Reach": "2.85m",
+        "Speed": "0.48s",
+        "Weight": "Balanced",
+        "Trait": "Smasher of Thousands",
+        "Charge Refresh": "+10% to +22%",
+        "Max HP": "+4 to +8"
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            126,
+            234,
+            255
+          ]
+        },
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            56,
+            44,
+            96
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            246,
+            208,
+            86
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.4941,
+              0.9176,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.2196,
+              0.1725,
+              0.3765,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.4941,
+              0.9176,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.74,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3,
+              0.26,
+              0.3
+            ],
+            "m": "cube",
+            "c": [
+              0.9647,
+              0.8157,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.22,
+              0.44
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              1.0,
+              0.451,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.49,
+              0.16,
+              0.11
+            ],
+            "m": "cube",
+            "c": [
+              0.4941,
+              0.9176,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.175,
+              0.49
+            ],
+            "m": "cube",
+            "c": [
+              0.4941,
+              0.9176,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.22,
+              0.22,
+              0.22
+            ],
+            "m": "sphere",
+            "c": [
+              0.4941,
+              0.9176,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "cathedral_ecclesiastical_mace",
+      "name": "Cathedral Ecclesiastical Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 310,
+      "value_label": "3s 10c",
+      "icon_key": "mace_ceremonial",
+      "description": "Towering two-handed silver-and-cobalt ecclesiastical mace crowned with a radiant sanctuary finial.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "10-13 to 18-24 Bludgeoning",
+        "Reach": "3.35m",
+        "Speed": "0.64s",
+        "Weight": "Heavy",
+        "Trait": "High Prelate's Smite",
+        "Shadow Ward": "+2 to +4",
+        "Max HP": "+4 to +8"
+      },
+      "palette": [
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            255,
+            226,
+            110
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            42,
+            68,
+            138
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Glacial Snow",
+          "enum": "GLACIAL_SNOW",
+          "rgb": [
+            228,
+            234,
+            246
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.8863,
+              0.4314,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.1647,
+              0.2667,
+              0.5412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.8863,
+              0.4314,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.378,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.354,
+              0.3068,
+              0.354
+            ],
+            "m": "cube",
+            "c": [
+              0.8941,
+              0.9176,
+              0.9647,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.5668,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.5192,
+              0.2596,
+              0.5192
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.5668,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.5782,
+              0.1888,
+              0.1298
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.8863,
+              0.4314,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.5668,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1298,
+              0.2065,
+              0.5782
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.8863,
+              0.4314,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.7792,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2596,
+              0.2596,
+              0.2596
+            ],
+            "m": "sphere",
+            "c": [
+              1.0,
+              0.8863,
+              0.4314,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "sovereign_parliamentary_mace",
+      "name": "Sovereign Parliamentary Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 275,
+      "value_label": "2s 75c",
+      "icon_key": "mace_ceremonial",
+      "description": "Jeweled sovereign parliamentary mace cast in solid electrum; its every blow carries royal weight.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "8-10 to 15-19 Bludgeoning",
+        "Reach": "2.80m",
+        "Speed": "0.50s",
+        "Weight": "Medium",
+        "Trait": "Crown's Decree",
+        "Coin Find": "+10% to +20%",
+        "Armor": "+2 to +4"
+      },
+      "palette": [
+        {
+          "name": "Coral Rose",
+          "enum": "CORAL_ROSE",
+          "rgb": [
+            248,
+            132,
+            168
+          ]
+        },
+        {
+          "name": "Bloodstone Maroon",
+          "enum": "BLOODSTONE_MAROON",
+          "rgb": [
+            142,
+            34,
+            48
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            244,
+            204,
+            84
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.9725,
+              0.5176,
+              0.6588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.5569,
+              0.1333,
+              0.1882,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.9725,
+              0.5176,
+              0.6588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.74,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3,
+              0.26,
+              0.3
+            ],
+            "m": "cube",
+            "c": [
+              0.9569,
+              0.8,
+              0.3294,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.44,
+              0.22,
+              0.44
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9961,
+              0.4431,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.49,
+              0.16,
+              0.11
+            ],
+            "m": "cube",
+            "c": [
+              0.9725,
+              0.5176,
+              0.6588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.175,
+              0.49
+            ],
+            "m": "cube",
+            "c": [
+              0.9725,
+              0.5176,
+              0.6588,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.08,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.22,
+              0.22,
+              0.22
+            ],
+            "m": "sphere",
+            "c": [
+              0.9725,
+              0.5176,
+              0.6588,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "dawnbringer_morning_star",
+      "name": "Dawnbringer Morning Star",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 285,
+      "value_label": "2s 85c",
+      "icon_key": "mace_knobbed",
+      "description": "Sun-tempered morning star whose golden spikes flare with pale dawnlight against tomb-born horrors.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "8-11 to 16-21 Bludgeoning",
+        "Reach": "2.80m",
+        "Speed": "0.52s",
+        "Weight": "Heavy",
+        "Trait": "Radiant Spikes",
+        "Fire Ward": "+2 to +4",
+        "Shadow Ward": "+2 to +4"
+      },
+      "palette": [
+        {
+          "name": "Lantern Glow",
+          "enum": "LANTERN_GLOW",
+          "rgb": [
+            255,
+            236,
+            138
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            112,
+            66,
+            38
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            236,
+            196,
+            86
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9255,
+              0.5412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.4392,
+              0.2588,
+              0.149,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9255,
+              0.5412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.42,
+              0.42,
+              0.42
+            ],
+            "m": "sphere",
+            "c": [
+              0.9255,
+              0.7686,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.56,
+              0.14,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9608,
+              0.451,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.155,
+              0.56
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9608,
+              0.451,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.04,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.22,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              1.0,
+              0.9255,
+              0.5412,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "tempest_shestopyor",
+      "name": "Tempest Shestopyor",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 280,
+      "value_label": "2s 80c",
+      "icon_key": "mace_flanged",
+      "description": "Six-winged sky-iron shestopyor that cracks with ozone whenever brought crashing down.",
+      "stats": {
+        "Slot": "Main Hand",
+        "Hands": "One-Handed",
+        "Damage": "8-11 to 15-20 Bludgeoning",
+        "Reach": "2.75m",
+        "Speed": "0.49s",
+        "Weight": "Medium",
+        "Trait": "Storm-Flanged",
+        "Water Ward": "+2 to +4",
+        "Charge Refresh": "+10% to +20%"
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            118,
+            232,
+            255
+          ]
+        },
+        {
+          "name": "Silver Pewter",
+          "enum": "SILVER_PEWTER",
+          "rgb": [
+            156,
+            196,
+            236
+          ]
+        },
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            54,
+            62,
+            88
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.14,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.4627,
+              0.9098,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.9,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.115,
+              1.48,
+              0.115
+            ],
+            "m": "cube",
+            "c": [
+              0.2118,
+              0.2431,
+              0.3451,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.14,
+              0.34,
+              0.14
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.56,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.14,
+              0.21
+            ],
+            "m": "cube",
+            "c": [
+              0.4627,
+              0.9098,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "cube",
+            "c": [
+              0.7765,
+              0.9608,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.52,
+              0.28,
+              0.1
+            ],
+            "m": "cube",
+            "c": [
+              0.6118,
+              0.7686,
+              0.9255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1,
+              0.295,
+              0.52
+            ],
+            "m": "cube",
+            "c": [
+              0.6118,
+              0.7686,
+              0.9255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.02,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.16,
+              0.18,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.4627,
+              0.9098,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "astral_meteor_hammer",
+      "name": "Astral Meteor Hammer",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 325,
+      "value_label": "3s 25c",
+      "icon_key": "mace_chained",
+      "description": "Two-handed star-iron meteor hammer forged from fallen sky-ore, bound by luminous violet-steel links.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "10-13 to 19-25 Bludgeoning",
+        "Reach": "3.45m",
+        "Speed": "0.63s",
+        "Weight": "Heavy",
+        "Trait": "Starfall Momentum",
+        "Shadow Ward": "+2 to +4",
+        "Charge Refresh": "+10% to +22%"
+      },
+      "palette": [
+        {
+          "name": "Arcane Violet",
+          "enum": "ARCANE_VIOLET",
+          "rgb": [
+            196,
+            136,
+            255
+          ]
+        },
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            54,
+            48,
+            76
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            66,
+            58,
+            100
+          ]
+        }
+      ],
+      "part_count": 8,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5333,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.2118,
+              0.1882,
+              0.298,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5333,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.3308,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.2832,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.2588,
+              0.2275,
+              0.3922,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.5904,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.5192,
+              0.5192,
+              0.5192
+            ],
+            "m": "sphere",
+            "c": [
+              0.3843,
+              0.3373,
+              0.5804,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.5904,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.5546,
+              0.1416,
+              0.531
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5333,
+              1.0,
+              1.0
+            ],
+            "u": true
+          },
+          {
+            "p": [
+              0.0,
+              2.5904,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1416,
+              0.531,
+              0.5546
+            ],
+            "m": "cube",
+            "c": [
+              0.7686,
+              0.5333,
+              1.0,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "warden_two_handed_mace",
+      "name": "Warden's Two-Handed Mace",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 315,
+      "value_label": "3s 15c",
+      "icon_key": "mace_hammer",
+      "description": "Colossal two-handed bastion maul of darksteel and brass that breaks shields and bones in one arc.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "10-13 to 19-25 Bludgeoning",
+        "Reach": "3.35m",
+        "Speed": "0.66s",
+        "Weight": "Massive",
+        "Trait": "Bastion Crusher",
+        "Armor": "+2 to +5",
+        "Max HP": "+5 to +10"
+      },
+      "palette": [
+        {
+          "name": "Harvest Ochre",
+          "enum": "HARVEST_OCHRE",
+          "rgb": [
+            236,
+            192,
+            78
+          ]
+        },
+        {
+          "name": "Cadet Slate",
+          "enum": "CADET_SLATE",
+          "rgb": [
+            136,
+            148,
+            172
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            76,
+            48,
+            32
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            70,
+            77,
+            91
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.9255,
+              0.7529,
+              0.3059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.298,
+              0.1882,
+              0.1255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              0.9255,
+              0.7529,
+              0.3059,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3776,
+              0.354,
+              0.354
+            ],
+            "m": "cube",
+            "c": [
+              0.2745,
+              0.302,
+              0.3569,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.3068,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4012,
+              0.4248,
+              0.4012
+            ],
+            "m": "cube",
+            "c": [
+              0.4078,
+              0.4471,
+              0.5255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.5192,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.0944,
+              0.472,
+              0.4484
+            ],
+            "m": "cube",
+            "c": [
+              0.5333,
+              0.5804,
+              0.6745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.3304,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4248,
+              0.1888,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.5333,
+              0.5804,
+              0.6745,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.7084,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1534,
+              0.2596,
+              0.1534
+            ],
+            "m": "cube",
+            "c": [
+              0.9255,
+              0.7529,
+              0.3059,
+              1.0
+            ],
+            "u": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "starforged_war_hammer",
+      "name": "Starforged War Hammer",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "mace",
+      "subtype_label": "Mace",
+      "taxonomy_path": "Item > Weapon > Mace",
+      "rarity": "renowned",
+      "rarity_label": "Renowned",
+      "rarity_tier": 3,
+      "rarity_rgb": [
+        186,
+        112,
+        255
+      ],
+      "value_copper": 335,
+      "value_label": "3s 35c",
+      "icon_key": "mace_hammer",
+      "description": "Masterwork two-handed star-steel war hammer inlaid with luminous celestial seams and a wicked rear beak.",
+      "stats": {
+        "Slot": "Two-Handed",
+        "Hands": "Two-Handed",
+        "Damage": "11-14 to 20-26 Bludgeoning",
+        "Reach": "3.40m",
+        "Speed": "0.65s",
+        "Weight": "Massive",
+        "Trait": "Celestial Anvil",
+        "Fire Ward": "+2 to +4",
+        "Max HP": "+5 to +10"
+      },
+      "palette": [
+        {
+          "name": "Glacier Blue",
+          "enum": "GLACIER_BLUE",
+          "rgb": [
+            122,
+            224,
+            255
+          ]
+        },
+        {
+          "name": "Frost White",
+          "enum": "FROST_WHITE",
+          "rgb": [
+            235,
+            255,
+            255
+          ]
+        },
+        {
+          "name": "Charcoal Basalt",
+          "enum": "CHARCOAL_BASALT",
+          "rgb": [
+            54,
+            46,
+            86
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            78,
+            48,
+            30
+          ]
+        }
+      ],
+      "part_count": 9,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.1,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1888,
+              0.14,
+              0.1888
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.21,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1357,
+              2.1,
+              0.1357
+            ],
+            "m": "cube",
+            "c": [
+              0.2118,
+              0.1804,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1652,
+              0.48,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.3059,
+              0.1882,
+              0.1176,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.1656,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2478,
+              0.1652,
+              0.2478
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.3776,
+              0.354,
+              0.354
+            ],
+            "m": "cube",
+            "c": [
+              0.498,
+              0.5647,
+              0.6549,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.3068,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4012,
+              0.4248,
+              0.4012
+            ],
+            "m": "cube",
+            "c": [
+              0.7373,
+              0.8314,
+              0.9647,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.5192,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.0944,
+              0.472,
+              0.4484
+            ],
+            "m": "cube",
+            "c": [
+              0.9216,
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.3304,
+              2.4252,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.4248,
+              0.1888,
+              0.1652
+            ],
+            "m": "cube",
+            "c": [
+              0.9216,
+              1.0,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              2.7084,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.1534,
+              0.2596,
+              0.1534
+            ],
+            "m": "cube",
+            "c": [
+              0.4784,
+              0.8784,
+              1.0,
+              1.0
+            ],
+            "u": true
           }
         ]
       }

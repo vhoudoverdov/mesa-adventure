@@ -174,10 +174,12 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(ix.kind, "overworld_npc")
         self.assertIs(ix.target, garrick)
 
-        # 4. Weapons Merchant stocks ONLY defined swords (no pickaxe, no fishing rod)
+        # 4. Weapons Merchant stocks defined blades/ranged/ammo + 5 lower-rarity maces at a time (no tools)
+        from assets.items import VENDOR_MACE_IDS, VENDOR_MACE_STOCK_COUNT
+
         stock = get_weapon_merchant_stock()
         stock_ids = {it.item_id for it in stock}
-        expected_swords = {
+        expected_non_mace = {
             "short_sword",
             "estoc",
             "falchion",
@@ -194,7 +196,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             "rune_etched_longsword",
             "starforged_claymore",
         }
-        self.assertEqual(stock_ids, expected_swords)
+        stocked_maces = [it for it in stock if it.subtype == "mace"]
+        self.assertEqual(len(stocked_maces), VENDOR_MACE_STOCK_COUNT)
+        self.assertTrue({it.item_id for it in stocked_maces}.issubset(set(VENDOR_MACE_IDS)))
+        self.assertEqual(stock_ids - {it.item_id for it in stocked_maces}, expected_non_mace)
         self.assertNotIn("pickaxe", stock_ids)
         self.assertNotIn("fishing_rod", stock_ids)
 
@@ -329,7 +334,22 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         two_handed_ids = {
             iid for iid, it in ITEM_CATALOG.items() if it.category == "weapon" and getattr(it, "is_two_handed", False)
         }
-        self.assertEqual(two_handed_ids, {"zweihander", "tundra_gothic_axe", "twin_daggers"})
+        self.assertEqual(
+            two_handed_ids,
+            {
+                "zweihander",
+                "tundra_gothic_axe",
+                "twin_daggers",
+                "two_handed_mace",
+                "meteor_hammer",
+                "obsidian_quauhololli",
+                "cragbreaker_war_hammer",
+                "cathedral_ecclesiastical_mace",
+                "astral_meteor_hammer",
+                "warden_two_handed_mace",
+                "starforged_war_hammer",
+            },
+        )
         self.assertTrue(zwei.two_handed)
         self.assertFalse(weapon_from_inventory_item(longsword).two_handed)
         self.assertFalse(weapon_from_inventory_item(estoc).two_handed)
@@ -414,7 +434,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 207)
+        self.assertEqual(len(wiki_data["items"]), 237)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -450,7 +470,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         armor_stock = get_merchant_stock("faire_armor")
         self.assertEqual(len(armor_stock), 110)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 15)
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 20)
 
         # Pagination slices 110 items into 5 pages: 25, 25, 25, 25, 10 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
@@ -1798,4 +1818,119 @@ class TestLevelingSystem(unittest.TestCase):
         self.assertTrue(ok)
         self.assertGreater(em.last_claimed_xp, 0)
         self.assertEqual(len(ql.active()), 0)
+
+    def test_mace_catalog_vendor_charges_and_combat(self) -> None:
+        """30 maces span rarities & 1H/2H, stock 5 lower-rarity at vendor, roll beneficial-only charges, and smite."""
+        import random as _rnd
+
+        from assets.items import (
+            ITEM_CATALOG,
+            MACE_BENEFICIAL_CHARGE_SPELL_POOL,
+            MACE_CATALOG,
+            VENDOR_MACE_IDS,
+            VENDOR_MACE_STOCK_COUNT,
+            ItemRarity,
+            make_inventory_item,
+        )
+        from assets.magic import SPELL_CATALOG
+        from assets.weapons import InventoryMaceWeapon, weapon_from_inventory_item
+        from core.icon_variants import split_icon_variant, variant_family
+        from core.inventory import Inventory
+        from ui.merchant_shop_ui import get_weapon_merchant_stock
+
+        # 1. Exactly 30 maces in catalog covering all 17 requested base names
+        self.assertEqual(len(MACE_CATALOG), 30)
+        for mid in MACE_CATALOG:
+            self.assertIn(mid, ITEM_CATALOG)
+            self.assertEqual(ITEM_CATALOG[mid].category, "weapon")
+            self.assertEqual(ITEM_CATALOG[mid].subtype, "mace")
+
+        required_names = (
+            "knobbed mace",
+            "flanged mace",
+            "bardoukion",
+            "pernach",
+            "shestopyor",
+            "bulawa",
+            "quauholōlli",
+            "shishpar",
+            "sharur",
+            "two-handed mace",
+            "ceremonial mace",
+            "parliamentary mace",
+            "ecclesiastical mace",
+            "morning star",
+            "tokotoko",
+            "war hammer",
+            "meteor hammer",
+        )
+        all_names_lower = [it.name.lower() for it in MACE_CATALOG.values()]
+        for req in required_names:
+            self.assertTrue(
+                any(req in nm for nm in all_names_lower),
+                f"Expected mace name {req!r} to appear among the 30 maces",
+            )
+
+        # 2. Mix of rarities (Common, Magic, Renowned) and both 1H and 2H maces
+        rarities = {it.rarity for it in MACE_CATALOG.values()}
+        self.assertEqual(rarities, {ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED})
+        two_h = [it for it in MACE_CATALOG.values() if it.is_two_handed]
+        one_h = [it for it in MACE_CATALOG.values() if not it.is_two_handed]
+        self.assertGreaterEqual(len(two_h), 6)
+        self.assertGreaterEqual(len(one_h), 15)
+
+        # 2H mace enforces mutual exclusion with shields
+        inv = Inventory()
+        inv.add_item(make_inventory_item("forestmans_shield"))
+        inv.add_item(make_inventory_item("two_handed_mace", rng=_rnd.Random(7)))
+        inv.equip_slot(0)
+        self.assertIsNotNone(inv.get_equipped("shield"))
+        inv.equip_slot(1)
+        self.assertIsNone(inv.get_equipped("shield"))
+
+        # 3. Vendor stocks only 5 maces at a time from lower-rarity vendor pool; Renowned maces are drop-only
+        self.assertEqual(VENDOR_MACE_STOCK_COUNT, 5)
+        for vid in VENDOR_MACE_IDS:
+            self.assertIn(MACE_CATALOG[vid].rarity, (ItemRarity.COMMON, ItemRarity.MAGIC))
+        for it in MACE_CATALOG.values():
+            if it.rarity == ItemRarity.RENOWNED:
+                self.assertFalse(it.vendor_sold)
+
+        for seed in range(10):
+            stock = get_weapon_merchant_stock(rng=_rnd.Random(seed))
+            maces_in_stock = [it for it in stock if it.subtype == "mace"]
+            self.assertEqual(len(maces_in_stock), 5)
+            self.assertEqual(len({it.item_id for it in maces_in_stock}), 5)
+            self.assertTrue({it.item_id for it in maces_in_stock}.issubset(set(VENDOR_MACE_IDS)))
+
+        # 4. Every spell in MACE_BENEFICIAL_CHARGE_SPELL_POOL and every rolled mace charge is strictly beneficial
+        for entry in MACE_BENEFICIAL_CHARGE_SPELL_POOL:
+            sp = SPELL_CATALOG[entry.spell_id]
+            self.assertTrue(sp.is_restorative, f"Non-beneficial spell in mace pool: {entry.spell_id}")
+            self.assertIn(sp.effect_type, ("healing", "regen", "buff"))
+
+        rolled_charged_count = 0
+        rng = _rnd.Random(2026)
+        for _ in range(80):
+            for mid in ("sharur", "sanctified_flanged_mace", "cathedral_ecclesiastical_mace", "shishpar"):
+                inst = make_inventory_item(mid, rng=rng)
+                if inst.max_charges > 0:
+                    rolled_charged_count += 1
+                    self.assertTrue(inst.has_usable_spell_charges)
+                    sp = SPELL_CATALOG[inst.spell_id]
+                    self.assertTrue(sp.is_restorative)
+                    self.assertIn(sp.effect_type, ("healing", "regen", "buff"))
+        self.assertGreater(rolled_charged_count, 10)
+
+        # 5. Combat weapon adapter & procedural 2D icon variants
+        for mid in MACE_CATALOG:
+            inst = make_inventory_item(mid, rng=_rnd.Random(42))
+            wpn = weapon_from_inventory_item(inst)
+            self.assertIsInstance(wpn, InventoryMaceWeapon)
+            self.assertEqual(wpn.damage_type, "bludgeoning")
+            self.assertTrue(wpn.is_mace)
+            self.assertEqual(wpn.two_handed, MACE_CATALOG[mid].is_two_handed)
+            base_k, _var = split_icon_variant(inst.icon_key)
+            self.assertEqual(variant_family(base_k), "mace")
+
 

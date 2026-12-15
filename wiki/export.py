@@ -2189,6 +2189,62 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.0, 0.72 + b_len * 0.48, 0.0), (0.08, b_len * 0.84, 0.092), glow_rgb, unlit=True),
             _diorama_part("cube", (0.0, 0.72 + b_len + 0.14, 0.0), (0.13, 0.28, 0.06), (242, 248, 255)),
         ])
+    elif sub == "mace":
+        # Cleric-derived 3D mace diorama model (5 silhouettes, 1H/2H proportions, single-connected)
+        style = str(getattr(item_obj, "visual_style", "flanged") or "flanged")
+        head_rgb = tuple(getattr(item_obj, "primary_rgb", (182, 192, 208)))
+        haft_rgb = tuple(getattr(item_obj, "accent_rgb", (92, 58, 36)))
+        gem_rgb = tuple(getattr(item_obj, "gem_rgb", (222, 184, 72)))
+        head_hi = tuple(min(255, int(c * 1.18 + 14)) for c in head_rgb)
+        head_dk = tuple(max(0, int(c * 0.68)) for c in head_rgb)
+        is_2h = bool(getattr(item_obj, "is_two_handed", False))
+        is_magic = getattr(item_obj, "rarity", None) is not None and getattr(item_obj.rarity, "id", "common") != "common"
+        haft_len = 2.10 if is_2h else 1.48
+        hs = 1.18 if is_2h else 1.0
+        hy = 0.16 + haft_len + 0.14 * hs
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.10, 0.0), (0.16 * hs, 0.14, 0.16 * hs), gem_rgb),
+            _diorama_part("cube", (0.0, 0.16 + haft_len * 0.5, 0.0), (0.115 * hs, haft_len, 0.115 * hs), haft_rgb),
+            _diorama_part("cube", (0.0, 0.46, 0.0), (0.14 * hs, 0.48 if is_2h else 0.34, 0.14 * hs), (78, 48, 30)),
+            _diorama_part("cube", (0.0, hy - 0.22 * hs, 0.0), (0.21 * hs, 0.14 * hs, 0.21 * hs), gem_rgb),
+        ])
+        if style == "flanged":
+            parts.extend([
+                _diorama_part("cube", (0.0, hy, 0.0), (0.34 * hs, 0.34 * hs, 0.34 * hs), head_hi),
+                _diorama_part("cube", (0.0, hy, 0.0), (0.52 * hs, 0.28 * hs, 0.10 * hs), head_rgb),
+                _diorama_part("cube", (0.0, hy, 0.0), (0.10 * hs, 0.295 * hs, 0.52 * hs), head_rgb),
+                _diorama_part("cube", (0.0, hy + 0.24 * hs, 0.0), (0.16 * hs, 0.18 * hs, 0.16 * hs), gem_rgb, unlit=is_magic),
+            ])
+        elif style == "knobbed":
+            parts.extend([
+                _diorama_part("sphere", (0.0, hy, 0.0), (0.42 * hs, 0.42 * hs, 0.42 * hs), head_rgb),
+                _diorama_part("cube", (0.0, hy, 0.0), (0.56 * hs, 0.14 * hs, 0.14 * hs), head_hi),
+                _diorama_part("cube", (0.0, hy, 0.0), (0.14 * hs, 0.155 * hs, 0.56 * hs), head_hi),
+                _diorama_part("cube", (0.0, hy + 0.26 * hs, 0.0), (0.14 * hs, 0.22 * hs, 0.14 * hs), gem_rgb, unlit=is_magic),
+            ])
+        elif style == "hammer":
+            parts.extend([
+                _diorama_part("cube", (0.0, hy, 0.0), (0.32 * hs, 0.30 * hs, 0.30 * hs), head_dk),
+                _diorama_part("cube", (0.26 * hs, hy, 0.0), (0.34 * hs, 0.36 * hs, 0.34 * hs), head_rgb),
+                _diorama_part("cube", (0.44 * hs, hy, 0.0), (0.08 * hs, 0.40 * hs, 0.38 * hs), head_hi),
+                _diorama_part("cube", (-0.28 * hs, hy, 0.0), (0.36 * hs, 0.16 * hs, 0.14 * hs), head_hi),
+                _diorama_part("cube", (0.0, hy + 0.24 * hs, 0.0), (0.13 * hs, 0.22 * hs, 0.13 * hs), gem_rgb, unlit=is_magic),
+            ])
+        elif style == "ceremonial":
+            parts.extend([
+                _diorama_part("cube", (0.0, hy - 0.04 * hs, 0.0), (0.30 * hs, 0.26 * hs, 0.30 * hs), head_rgb),
+                _diorama_part("cube", (0.0, hy + 0.12 * hs, 0.0), (0.44 * hs, 0.22 * hs, 0.44 * hs), head_hi),
+                _diorama_part("cube", (0.0, hy + 0.12 * hs, 0.0), (0.49 * hs, 0.16 * hs, 0.11 * hs), gem_rgb),
+                _diorama_part("cube", (0.0, hy + 0.12 * hs, 0.0), (0.11 * hs, 0.175 * hs, 0.49 * hs), gem_rgb),
+                _diorama_part("sphere", (0.0, hy + 0.30 * hs, 0.0), (0.22 * hs, 0.22 * hs, 0.22 * hs), gem_rgb, unlit=is_magic),
+            ])
+        else:
+            parts.extend([
+                _diorama_part("cube", (0.0, hy - 0.08 * hs, 0.0), (0.16 * hs, 0.24 * hs, 0.16 * hs), head_dk),
+                _diorama_part("sphere", (0.0, hy + 0.14 * hs, 0.0), (0.44 * hs, 0.44 * hs, 0.44 * hs), head_rgb),
+                _diorama_part("cube", (0.0, hy + 0.14 * hs, 0.0), (0.47 * hs, 0.12 * hs, 0.45 * hs), gem_rgb, unlit=is_magic),
+                _diorama_part("cube", (0.0, hy + 0.14 * hs, 0.0), (0.12 * hs, 0.45 * hs, 0.47 * hs), gem_rgb, unlit=is_magic),
+            ])
     elif sub == "sword":
         parts.extend([
             _diorama_part("cube", (0.0, 0.24, 0.0), (0.12, 0.42, 0.12), (118, 72, 42)),

@@ -42,7 +42,16 @@ from assets.items.magic_catalog import (
     MagicSwordItem,
     MagicTrinketItem,
 )
-from assets.items.rolls import SpellPoolEntry, StatRollSpec, compute_rolled_value_copper
+from assets.items.mace_catalog import (
+    MACE_CATALOG,
+    MACE_SPECS,
+    MAGIC_MACE_CATALOG,
+    VENDOR_MACE_IDS,
+    VENDOR_MACE_STOCK_COUNT,
+    CatalogMaceItem,
+    MaceSpec,
+)
+from assets.items.rolls import MACE_BENEFICIAL_CHARGE_SPELL_POOL, SpellPoolEntry, StatRollSpec, compute_rolled_value_copper
 from assets.items.shield_catalog import (
     MAGIC_SHIELD_CATALOG,
     SHIELD_CATALOG,
@@ -107,6 +116,14 @@ __all__ = [
     "SHIELD_CATALOG",
     "MAGIC_SHIELD_CATALOG",
     "VENDOR_SHIELD_IDS",
+    "MaceSpec",
+    "CatalogMaceItem",
+    "MACE_SPECS",
+    "MACE_CATALOG",
+    "MAGIC_MACE_CATALOG",
+    "VENDOR_MACE_IDS",
+    "VENDOR_MACE_STOCK_COUNT",
+    "MACE_BENEFICIAL_CHARGE_SPELL_POOL",
     "MagicArmorItem",
     "MagicStaffItem",
     "MagicTrinketItem",

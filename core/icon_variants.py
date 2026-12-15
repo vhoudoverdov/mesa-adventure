@@ -30,6 +30,8 @@ def variant_family(base_key: str) -> str | None:
         return base_key
     if base_key.endswith(("_staff", "_stave")) and base_key not in _UNIQUE_STAFF_KEYS:
         return "staff"
+    if base_key == "mace" or base_key.startswith("mace_"):
+        return "mace"
     return None
 
 

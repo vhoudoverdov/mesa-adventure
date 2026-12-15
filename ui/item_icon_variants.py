@@ -69,6 +69,21 @@ _TRINKET_PAL = [
 ]
 
 
+# mace: (haft, head, accent)
+_MACE_PAL = [
+    ((108, 70, 42), (176, 186, 202), (222, 184, 72)), ((78, 52, 36), (146, 156, 174), (210, 170, 68)),
+    ((124, 78, 44), (196, 166, 92), (236, 204, 86)), ((88, 56, 36), (166, 176, 194), (110, 212, 255)),
+    ((60, 46, 42), (214, 222, 236), (242, 206, 86)), ((116, 40, 46), (228, 192, 80), (124, 224, 255)),
+    ((50, 74, 134), (218, 224, 238), (246, 216, 96)), ((96, 62, 38), (132, 140, 156), (234, 184, 72)),
+    ((74, 52, 42), (198, 208, 224), (150, 226, 246)), ((54, 46, 86), (188, 212, 246), (122, 224, 255)),
+    ((128, 82, 46), (118, 110, 100), (196, 140, 68)), ((86, 54, 34), (138, 92, 54), (176, 208, 172)),
+    ((70, 74, 86), (178, 134, 76), (255, 170, 78)), ((56, 48, 76), (104, 92, 154), (196, 136, 255)),
+    ((108, 44, 46), (224, 188, 76), (250, 234, 142)), ((116, 74, 42), (58, 60, 76), (236, 116, 74)),
+    ((82, 54, 36), (150, 160, 178), (124, 216, 188)), ((44, 68, 128), (238, 200, 82), (248, 232, 134)),
+    ((54, 62, 88), (158, 198, 238), (118, 234, 255)), ((142, 34, 48), (244, 206, 86), (248, 136, 170)),
+]
+
+
 def _shade(rgb: tuple[int, int, int], f: float) -> tuple[int, int, int]:
     return tuple(max(0, min(255, int(c * f))) for c in rgb)  # type: ignore[return-value]
 
@@ -425,6 +440,68 @@ def _staff(root: Entity, bin_base: int, v: int, shaft_len: float = _STAFF_LEN) -
         p.c(0.038, 0, 0.022, 0.022, metal, 2); p.c(0.038, 0, 0.014, 0.014, gem, 3); p.c(0.038, 0, 0.006, 0.006, _dk(gem), 4)
 
 # ---------------------------------------------------------------------------
+# Maces (drawn along local +x then rotated -45 degrees; 5 silhouettes x 4 decos x 20 palettes)
+# ---------------------------------------------------------------------------
+_MACE_SIL_BY_KEY = {
+    "mace_flanged": 0,
+    "mace_knobbed": 1,
+    "mace_hammer": 2,
+    "mace_ceremonial": 3,
+    "mace_chained": 4,
+}
+
+
+def _mace(root: Entity, bin_base: int, base_key: str, v: int) -> None:
+    haft, head, accent = _MACE_PAL[v % 20]
+    sil = _MACE_SIL_BY_KEY.get(base_key, v % 5)
+    deco = (v // 5) % 4
+    holder = Entity(parent=root, rotation_z=-45)
+    p = _Pen(holder, bin_base, base_rot=-45)
+    # Sturdy bludgeon haft + pommel cap + neck collar
+    p.r(-0.008, 0, 0.052, 0.0095, haft, 0)
+    p.r(-0.008, 0.0024, 0.046, 0.0026, _lt(haft), 1)
+    p.r(-0.034, 0, 0.008, 0.0125, accent, 2)
+    p.r(0.017, 0, 0.008, 0.0135, accent, 2)
+    if deco == 1:  # banded grip wraps
+        for x in (-0.022, -0.014, -0.006):
+            p.r(x, 0, 0.0035, 0.0115, _dk(haft), 2)
+    elif deco == 2:  # studded shaft collar
+        p.r(-0.014, 0, 0.007, 0.012, accent, 2)
+        p.c(0.005, 0, 0.0065, 0.0065, _lt(accent), 3)
+    elif deco == 3:  # pommel gem & mid-ring
+        p.c(-0.036, 0, 0.0075, 0.0075, _lt(accent), 3)
+        p.r(0.004, 0, 0.005, 0.012, accent, 2)
+
+    if sil == 0:  # flanged (Undead Cleric style)
+        p.r(0.029, 0, 0.020, 0.018, head, 2)
+        p.r(0.029, 0, 0.014, 0.032, _lt(head), 3)
+        p.r(0.029, 0, 0.024, 0.006, _dk(head), 3)
+        p.r(0.041, 0, 0.009, 0.009, accent, 4, 45)
+    elif sil == 1:  # knobbed / morning star orb
+        p.c(0.030, 0, 0.026, 0.026, head, 2)
+        p.c(0.031, 0.003, 0.010, 0.010, _lt(head), 3)
+        for dx, dy in ((0.014, 0.0), (0.0, 0.014), (0.0, -0.014), (0.010, 0.010), (0.010, -0.010)):
+            p.r(0.030 + dx, dy, 0.006, 0.006, accent, 3, 45)
+    elif sil == 2:  # war hammer / two-handed maul
+        p.r(0.028, 0, 0.018, 0.016, _dk(head), 2)
+        p.r(0.028, 0.013, 0.016, 0.016, head, 3)
+        p.r(0.028, 0.020, 0.018, 0.005, _lt(head), 4)
+        p.r(0.028, -0.014, 0.008, 0.018, head, 3, 18)
+        p.r(0.040, 0, 0.008, 0.006, accent, 3)
+    elif sil == 3:  # ceremonial / ecclesiastical / parliamentary
+        p.r(0.026, 0, 0.014, 0.024, head, 2)
+        p.r(0.034, 0, 0.012, 0.028, _lt(head), 3)
+        p.r(0.034, 0, 0.005, 0.030, accent, 4)
+        p.c(0.042, 0, 0.011, 0.011, accent, 4)
+    else:  # chained / bardoukion / meteor hammer
+        p.r(0.023, 0, 0.012, 0.007, _dk(head), 2)
+        p.c(0.035, 0, 0.022, 0.022, head, 3)
+        p.r(0.035, 0, 0.024, 0.005, accent, 4)
+        p.r(0.035, 0, 0.005, 0.024, accent, 4)
+        p.c(0.036, 0.003, 0.007, 0.007, _lt(head), 5)
+
+
+# ---------------------------------------------------------------------------
 # Trinkets
 # ---------------------------------------------------------------------------
 def _necklace(root: Entity, bin_base: int, v: int) -> None:
@@ -510,7 +587,8 @@ def _fit_to_box(inner: Entity, box=None, allow_shrink: bool = True) -> None:
 def build_variant_icon(root: Entity, base_key: str, variant: int, bin_base: int) -> bool:
     """Draw variant `variant` (1..19) of a shared-family icon onto `root`. Returns False if not applicable."""
     v = int(variant) % 20
-    if v == 0 and not base_key.endswith(("_staff", "_stave")):
+    is_mace = base_key == "mace" or base_key.startswith("mace_")
+    if v == 0 and not base_key.endswith(("_staff", "_stave")) and not is_mace:
         return False
     drawn = _draw_variant(Entity(parent=root), base_key, v, bin_base)
     return drawn
@@ -520,8 +598,9 @@ def _draw_variant(root: Entity, base_key: str, v: int, bin_base: int) -> bool:
     _RECTS.clear()
     ok = _draw_variant_inner(root, base_key, v, bin_base)
     if ok:
-        # Diagonal staves keep full length: slide them down/sideways into a wider box (shrink only as a last resort).
-        _fit_to_box(root, _STAFF_BOX if base_key.endswith(("_staff", "_stave")) else None)
+        # Diagonal staves & maces keep full length: slide them into the wider box (shrink only as a last resort).
+        use_diag_box = base_key.endswith(("_staff", "_stave")) or base_key == "mace" or base_key.startswith("mace_")
+        _fit_to_box(root, _STAFF_BOX if use_diag_box else None)
     return ok
 
 
@@ -536,6 +615,9 @@ def _draw_variant_inner(root: Entity, base_key: str, v: int, bin_base: int) -> b
         return True
     if base_key.endswith(("_staff", "_stave")):
         _staff(root, bin_base, v, _WAND_LEN if "_wand" in base_key else _STAFF_LEN)
+        return True
+    if base_key == "mace" or base_key.startswith("mace_"):
+        _mace(root, bin_base, base_key, v)
         return True
     if base_key == "trinket_necklace":
         _necklace(root, bin_base, v)

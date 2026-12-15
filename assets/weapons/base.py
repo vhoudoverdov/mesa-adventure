@@ -602,6 +602,27 @@ class InventorySwordWeapon(MeleeWeapon):
         return self._dual_wield
 
 
+class InventoryMaceWeapon(InventorySwordWeapon):
+    """Runtime `MeleeWeapon` adapter for one- or two-handed bludgeoning maces (`Item > Weapon > Mace`).
+
+    Deals `"bludgeoning"` damage and signals `is_mace = True` so `CombatVisualManager`
+    plays a downward priest-smite strike (with occasional horizontal bludgeon sweeps)
+    rather than a sword slash.
+    """
+
+    @property
+    def damage_type(self) -> str:
+        return "bludgeoning"
+
+    @property
+    def is_mace(self) -> bool:
+        return True
+
+    @property
+    def swing_duration(self) -> float:
+        return round(self._swing_duration * 1.08, 3)
+
+
 class InventoryStaffWeapon(MeleeWeapon):
     """Runtime `Weapon` adapter for one-handed staves (`Item > Weapon > Staff`).
 
@@ -918,6 +939,40 @@ def weapon_from_inventory_item(item) -> Weapon:
             two_handed=two_h,
             dual_wield=is_dw,
             swing_duration=0.22 if is_dw else None,
+        )
+    if sub == "mace":
+        mn, mx = 3, 7
+        rch, cd, kb = 2.55, 0.50, 4.0
+        two_h = False
+        try:
+            from assets.items import get_item
+            from core.inventory import is_two_handed_item
+
+            cat = get_item(item_id)
+            if cat is not None:
+                mn = int(getattr(cat, "min_damage", mn))
+                mx = int(getattr(cat, "max_damage", mx))
+                rch = float(getattr(cat, "reach", rch))
+                cd = float(getattr(cat, "cooldown", cd))
+                kb = float(getattr(cat, "knockback", kb))
+                two_h = bool(getattr(cat, "is_two_handed", False))
+            elif is_two_handed_item(item):
+                two_h = True
+        except Exception:
+            pass
+        r_mn = int(getattr(item, "rolled_min_damage", 0))
+        r_mx = int(getattr(item, "rolled_max_damage", 0))
+        if r_mn > 0 and r_mx >= r_mn:
+            mn, mx = r_mn, r_mx
+        return InventoryMaceWeapon(
+            item_id,
+            str(getattr(item, "name", item_id)),
+            mn,
+            mx,
+            rch,
+            cd,
+            kb,
+            two_handed=two_h,
         )
     if item_id in _RANGED_COMBAT_SPECS or sub in ("crossbow", "bow", "slingshot", "ranged"):
         default_ammo = "arrows" if sub == "bow" else ("pebbles" if sub == "slingshot" else "bolts")
