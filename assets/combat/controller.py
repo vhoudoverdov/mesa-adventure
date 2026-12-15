@@ -1628,6 +1628,19 @@ class CombatController:
                                     )
                                 )
                                 continue
+                            if not self._is_physical_damage(dmg_type) and self._try_reflect_magic(
+                                m,
+                                caster_id="player",
+                                damage=dmg,
+                                damage_type=dmg_type,
+                                spell_label=spell.name,
+                                px=px,
+                                py=py,
+                                pz=pz,
+                                monsters=monsters,
+                                events=events,
+                            ):
+                                continue
                             actual, killed = m.take_damage(dmg, px, pz, knockback=3.2)
                             if killed:
                                 is_chest = m.species_id == "loot_chest"
@@ -2001,6 +2014,94 @@ class CombatController:
                     message=f"{attacker_name} {verb} you for -{dmg_in} HP{ward_note} ({self.hp}/{self.max_hp})",
                 )
             )
+
+    @staticmethod
+    def _is_physical_damage(damage_type: str | None, spell_id: str = "") -> bool:
+        dt = str(damage_type or "magic").lower().strip()
+        return dt in ("physical", "piercing", "slashing", "bludgeoning") or str(spell_id).startswith("ranged_")
+
+    def _try_reflect_magic(
+        self,
+        victim: Monster,
+        *,
+        caster_id: str,
+        damage: int,
+        damage_type: str,
+        spell_label: str,
+        px: float,
+        py: float,
+        pz: float,
+        monsters: list[Monster],
+        events: list[CombatEvent],
+        player_effects=None,
+    ) -> bool:
+        """If `victim` reflects magic (e.g. Cobalt Demon), bounce `damage` back onto its caster and return True.
+
+        The caster is the player (`caster_id == "player"`) or any monster looked up by id: a companion/summon when the
+        reflector is a hostile demon, or an enemy when the reflector is a player-allied (summoned) demon. Physical
+        damage is never reflected (callers filter it first). A caster that is gone or dead absorbs nothing: the
+        spell simply fizzles against the reflective hide.
+        """
+        if not getattr(victim, "reflects_magic", False) or not victim.alive:
+            return False
+        dmg = max(1, int(damage))
+        victim.hit_flash_timer = 0.24
+        victim.engaged = True
+
+        caster: Monster | None = None
+        to_player = caster_id == "player"
+        if not to_player:
+            caster = next((c for c in monsters if c.id == caster_id and c is not victim), None)
+        who = "you" if to_player else (caster.name if caster is not None else "its caster")
+        events.append(
+            CombatEvent(
+                kind="buff",
+                damage=0,
+                damage_type=damage_type,
+                x=victim.x,
+                y=victim.y + 1.6,
+                z=victim.z,
+                target_name=victim.name,
+                message=f"{victim.name} reflects {spell_label} back at {who}!",
+            )
+        )
+        if to_player:
+            if not self.is_ko:
+                self._apply_player_damage(
+                    dmg,
+                    f"{victim.name}'s reflected {spell_label}",
+                    px,
+                    py,
+                    pz,
+                    monsters,
+                    events,
+                    verb="scorched",
+                    damage_type=damage_type,
+                    player_effects=player_effects,
+                )
+            return True
+        if caster is None or not caster.alive or caster.removed:
+            return True
+        actual, killed = caster.take_damage(dmg, victim.x, victim.z, knockback=1.6)
+        if killed:
+            if getattr(caster, "is_player_ally", False):
+                self._finalize_dead_ally(caster, events)
+            elif getattr(victim, "is_player_ally", False):
+                self._handle_ally_kill(victim, caster, actual, damage_type, events, verb="reflected magic into")
+        else:
+            events.append(
+                CombatEvent(
+                    kind="hit",
+                    damage=actual,
+                    damage_type=damage_type,
+                    x=caster.x,
+                    y=caster.y + 1.5,
+                    z=caster.z,
+                    target_name=caster.name,
+                    message=f"{caster.name} is struck by reflected {spell_label} for {actual} damage ({caster.hp}/{caster.max_hp} HP)",
+                )
+            )
+        return True
 
     def _handle_ally_kill(
         self,
@@ -3446,6 +3547,20 @@ class CombatController:
                             )
                         )
                         continue
+                    if not is_phys_proj and self._try_reflect_magic(
+                        hit_monster,
+                        caster_id=bolt.owner_id,
+                        damage=bolt.damage,
+                        damage_type=bolt.damage_type,
+                        spell_label=str(bolt.spell_id).replace("_", " ").title(),
+                        px=px,
+                        py=py,
+                        pz=pz,
+                        monsters=monsters,
+                        events=events,
+                        player_effects=player_effects,
+                    ):
+                        continue
                     actual, killed = hit_monster.take_damage(bolt.damage, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
                     from_ally = bolt.owner_id != "player"
                     dmg_lbl = bolt.damage_type if is_phys_proj else "magic"
@@ -3545,6 +3660,20 @@ class CombatController:
                         break
                 if hit_ally is not None:
                     bolt.alive = False
+                    if not self._is_physical_damage(bolt.damage_type, bolt.spell_id) and self._try_reflect_magic(
+                        hit_ally,
+                        caster_id=bolt.owner_id,
+                        damage=bolt.damage,
+                        damage_type=bolt.damage_type,
+                        spell_label=str(bolt.spell_id).replace("_", " ").title(),
+                        px=px,
+                        py=py,
+                        pz=pz,
+                        monsters=monsters,
+                        events=events,
+                        player_effects=player_effects,
+                    ):
+                        continue
                     actual_a, _ = hit_ally.take_damage(bolt.damage, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=1.0)
                     if getattr(hit_ally, "last_hit_phased", False):
                         events.append(
@@ -3641,6 +3770,20 @@ class CombatController:
                             math.hypot(m.x - hz.x, m.z - hz.z) <= (hz.radius + float(getattr(m, "collision_radius", 0.45)))
                             and abs(m.y - hz.y) <= 1.8
                         ):
+                            if self._try_reflect_magic(
+                                m,
+                                caster_id="player",
+                                damage=hz.damage,
+                                damage_type=hz.damage_type,
+                                spell_label="Adept's Void",
+                                px=px,
+                                py=py,
+                                pz=pz,
+                                monsters=monsters,
+                                events=events,
+                                player_effects=player_effects,
+                            ):
+                                continue
                             actual, killed = m.take_damage(hz.damage, hz.x, hz.z, knockback=0.5)
                             if killed:
                                 is_chest = m.species_id == "loot_chest"

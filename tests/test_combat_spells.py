@@ -594,6 +594,73 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertGreater(cc.hp, hp_player_before)
         self.assertTrue(any(ev.kind == "buff" and ev.target_name == "player" for ev in events))
 
+    def test_cobalt_demon_reflects_magic_but_not_physical_damage(self) -> None:
+        from assets.magic import ArchmageSummonFiend
+        from assets.magic.spells import SPELL_CATALOG
+        from assets.monsters import CobaltDemon
+
+        def bolt(owner_id: str, x: float, from_player: bool, dmg: int = 4, dtype: str = "lightning", spell: str = "archmage_chain_lightning"):
+            return MagicProjectile(
+                projectile_id=f"t_{owner_id}", spell_id=spell, owner_id=owner_id, owner_name=owner_id,
+                x=x, y=1.0, z=0.0, vx=0.0, vy=0.0, vz=0.0, damage=dmg, damage_type=dtype,
+                max_age=5.0, from_player=from_player,
+            )
+
+        self.assertTrue(CobaltDemon("d0", 0.0, 0.0).reflects_magic)
+        self.assertFalse(Skeleton("s0", 0.0, 0.0).reflects_magic)
+
+        # 1. Hostile demon: the PLAYER's chain lightning bolt is reflected onto the player; the demon takes nothing
+        demon = CobaltDemon("hostile_demon", 3.0, 0.0)
+        demon.engaged = True
+        cc = CombatController(max_hp=40)
+        cc.projectiles.append(bolt("player", 3.0, True))
+        evs = cc.update(0.01, -20.0, 0.0, 0.0, [demon], self.world)
+        self.assertEqual(demon.hp, demon.max_hp)
+        self.assertLess(cc.hp, cc.max_hp)
+        self.assertTrue(any(e.kind == "player_hurt" for e in evs))
+        self.assertTrue(any("reflects" in e.message for e in evs))
+
+        # 2. Physical (arrow) projectile is NOT reflected
+        demon2 = CobaltDemon("hostile_demon2", 3.0, 0.0)
+        cc2 = CombatController(max_hp=40)
+        cc2.projectiles.append(bolt("player", 3.0, True, dtype="piercing", spell="ranged_arrow"))
+        cc2.update(0.01, -20.0, 0.0, 0.0, [demon2], self.world)
+        self.assertLess(demon2.hp, demon2.max_hp)
+        self.assertEqual(cc2.hp, cc2.max_hp)
+
+        # 3. Hostile demon vs. a companion's bolt: damage lands on the companion who cast it
+        merc_like, _ = SPELL_CATALOG["apprentice_summon_skeleton"].spawn_summon(-6.0, 0.0, 0.0, rng=random.Random(3))
+        demon3 = CobaltDemon("hostile_demon3", 3.0, 0.0)
+        cc3 = CombatController(max_hp=40)
+        cc3.projectiles.append(bolt(merc_like.id, 3.0, True))
+        ally_hp = merc_like.hp
+        cc3.update(0.01, -20.0, 0.0, 0.0, [merc_like, demon3], self.world)
+        self.assertEqual(demon3.hp, demon3.max_hp)
+        self.assertLess(merc_like.hp, ally_hp)
+
+        # 4. Summoned (friendly) demon: an ENEMY caster's bolt is reflected back onto that enemy
+        class _FakeSummon(ArchmageSummonFiend):
+            alt_summon_species = (("cobalt_demon", 1.0),)
+            hostile_chance = 0.0
+
+        friendly, is_h = _FakeSummon().spawn_summon(3.0, 0.0, 0.0, rng=random.Random(8))
+        self.assertFalse(is_h)
+        self.assertEqual(friendly.species_id, "cobalt_demon")
+        self.assertTrue(friendly.is_player_ally)
+        friendly.summon_materialize_timer = 0.0
+        foe = Skeleton("foe_caster", 8.0, 0.0, seed=2)
+        cc4 = CombatController(max_hp=40)
+        cc4.projectiles.append(bolt(foe.id, 3.0, False, dtype="magic", spell="apprentice_magic_bolt"))
+        foe_hp = foe.hp
+        cc4.update(0.01, -20.0, 0.0, 0.0, [friendly, foe], self.world)
+        self.assertEqual(friendly.hp, friendly.max_hp)
+        self.assertLess(foe.hp, foe_hp)
+        self.assertEqual(cc4.hp, cc4.max_hp)
+
+        # 5. Summon Fiend can roll either species (seeded) and still honours the 50% hostile backfire
+        species_seen = {ArchmageSummonFiend().spawn_summon(0.0, 0.0, 0.0, rng=random.Random(i))[0].species_id for i in range(40)}
+        self.assertEqual(species_seen, {"brimstone_imp", "cobalt_demon"})
+
     def test_time_magic_archmage_stop_wizard_unwind_and_machine_elf(self) -> None:
         import json
         import math

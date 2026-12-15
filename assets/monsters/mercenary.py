@@ -292,6 +292,7 @@ _FIEND_OR_ALIEN_SPECIES: frozenset[str] = frozenset({
     "quicksilver",
     "cosmic_tear",
     "brimstone_imp",
+    "cobalt_demon",
     "soot_imp",
     "seer",
     "candelabra_wraith",

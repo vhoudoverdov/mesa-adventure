@@ -13,6 +13,7 @@ from assets.monsters.badger import Badger
 from assets.monsters.base import Aquatic, Beast, Critter, Fiend, Humanoid, Monster, Ooze, Undead
 from assets.monsters.bear import Bear
 from assets.monsters.brimstone_imp import BrimstoneImp
+from assets.monsters.cobalt_demon import CobaltDemon
 from assets.monsters.brown_bear import BrownBear
 from assets.monsters.butterfly import Butterfly
 from assets.monsters.censer_bearer import CenserBearer
@@ -97,6 +98,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "hierophant": Hierophant,
     "censer_bearer": CenserBearer,
     "brimstone_imp": BrimstoneImp,
+    "cobalt_demon": CobaltDemon,
     "soot_imp": SootImp,
     "seer": Seer,
     "overseer": Overseer,
@@ -199,6 +201,7 @@ __all__ = [
     "Hierophant",
     "CenserBearer",
     "BrimstoneImp",
+    "CobaltDemon",
     "SootImp",
     "Seer",
     "Overseer",
