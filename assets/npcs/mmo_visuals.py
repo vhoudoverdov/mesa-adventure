@@ -948,8 +948,14 @@ class MMOVisuals:
         self.chat_input_txt.position = (-hw + 0.016, inp_y)
         self.chat_input_txt.scale = 0.66 if expanded else 0.62
 
-        self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
+        self._reset_chat_lines()
         self._refresh_chat_lines()
+
+    def _reset_chat_lines(self) -> None:
+        """Blank every visual chat line AND its cache so stale text from another tab/layout can't linger."""
+        for t in self.chat_lines:
+            t.text = ""
+        self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
 
     def set_chat_mode(self, mode: str) -> str:
         """Set chat display mode ('compact' | 'expanded' | 'off') and update layout."""
@@ -977,7 +983,7 @@ class MMOVisuals:
         self.tab_combat_bg.color = color.rgba32(96, 40, 40, 240) if is_cbt else color.rgba32(26, 32, 46, 220)
         self.tab_combat_txt.color = color.rgb32(255, 212, 134) if is_cbt else color.rgb32(168, 182, 204)
         self._scroll_from_bottom = 0
-        self._last_chat_state = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
+        self._reset_chat_lines()
         self._refresh_chat_lines()
         return self.active_tab
 
@@ -1180,9 +1186,14 @@ class MMOVisuals:
                     self._last_chat_state[idx] = state
                     txt.text = new_s
                     txt.color = color.rgb32(*rgb)
-            elif self._last_chat_state[idx][0] != "":
+            else:
                 self._last_chat_state[idx] = ("", (0, 0, 0))
-                txt.text = ""
+                if txt.text:
+                    txt.text = ""
+        for idx in range(n_lines, len(self.chat_lines)):
+            if self.chat_lines[idx].text:
+                self.chat_lines[idx].text = ""
+            self._last_chat_state[idx] = ("", (0, 0, 0))
         self._sync_scrollbar_visuals(n_lines)
 
     @property
