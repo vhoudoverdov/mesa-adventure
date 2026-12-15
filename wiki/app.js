@@ -29,7 +29,7 @@ const WORLD_MAP_PINS = [
   { id: "hollow", x: 87, y: 71, w: 19, h: 22 },
 ];
 let activeFamily = "all";
-let activeProfFilter = "all"; // "all" | "fishing" | "mining" | "herbalism"
+let activeProfFilter = "all"; // "all" | "fishing" | "mining" | "herbalism" | "cooking"
 let activeSpellRank = "all";
 let activeItemCat = "all";
 let selectedItemId = null; // "all" | "apprentice" | "adept" | "archmage" | "wizard"
@@ -835,8 +835,9 @@ function renderFamilyFilters() {
       fishing: "🎣 Fishing",
       mining: "⛏️ Mining",
       herbalism: "🌿 Herbalism",
+      cooking: "🍲 Cooking",
     };
-    const orderedProfs = [...new Set(["fishing", "mining", "herbalism", ...counts.keys()])].filter(
+    const orderedProfs = [...new Set(["fishing", "mining", "herbalism", "cooking", ...counts.keys()])].filter(
       (k) => (counts.get(k) || 0) > 0
     );
     const buttons = [
@@ -1179,7 +1180,9 @@ function renderRoster() {
           ? "Mining"
           : p.profession === "herbalism"
             ? "Herbalism"
-            : "Fishing";
+            : p.profession === "cooking"
+              ? "Cooking"
+              : "Fishing";
       const rarityLabel = p.rarity.charAt(0).toUpperCase() + p.rarity.slice(1);
       card.innerHTML = `
         <div class="card-top">
@@ -1748,7 +1751,8 @@ function selectProfession(id, { keepShiny = false } = {}) {
 
   btnShiny.classList.remove("hidden");
   btnShiny.classList.toggle("active", showShinyVariant);
-  btnShiny.textContent = showShinyVariant ? "✨ Shiny: ON" : "✨ Shiny";
+  const variantWord = p.profession === "cooking" ? "Masterwork" : "Shiny";
+  btnShiny.textContent = showShinyVariant ? `✨ ${variantWord}: ON` : `✨ ${variantWord}`;
 
   const famBadge = document.getElementById("viewer-family-badge");
   famBadge.className = `badge ${
@@ -1756,20 +1760,24 @@ function selectProfession(id, { keepShiny = false } = {}) {
       ? "fam-humanoid"
       : p.profession === "herbalism"
         ? "fam-herbalism"
-        : "fam-aquatic"
+        : p.profession === "cooking"
+          ? "fam-cooking"
+          : "fam-aquatic"
   }`;
   famBadge.textContent =
     p.profession === "mining"
       ? "⛏️ Mining"
       : p.profession === "herbalism"
         ? "🌿 Herbalism"
-        : "🎣 Fishing";
+        : p.profession === "cooking"
+          ? "🍲 Cooking"
+          : "🎣 Fishing";
 
   const partsBadgeP = document.getElementById("viewer-parts-badge");
   partsBadgeP.classList.remove("hidden");
   partsBadgeP.textContent = `${p.part_count} 3D parts`;
   const detailNameEl = document.getElementById("detail-name");
-  detailNameEl.textContent = showShinyVariant ? `✨ Shiny ${p.name}` : p.name;
+  detailNameEl.textContent = showShinyVariant ? `✨ ${variantWord} ${p.name}` : p.name;
   detailNameEl.className = `rarity-${p.rarity}`;
   document.getElementById("detail-id").textContent = p.id;
   document.querySelector(".hp-callout")?.classList.add("hidden");
@@ -1792,13 +1800,17 @@ function selectProfession(id, { keepShiny = false } = {}) {
       ? "Deposit Node"
       : p.profession === "herbalism"
         ? "Species"
-        : "Active Time";
+        : p.profession === "cooking"
+          ? "Recipe"
+          : "Active Time";
   const extraVal =
     p.profession === "mining"
       ? p.deposit_label || formatBiome(p.deposit_type || "ore")
       : p.profession === "herbalism"
         ? p.species || "Botanical"
-        : (p.active_phases || ["ANY"]).join(", ");
+        : p.profession === "cooking"
+          ? p.recipe || "Fish + herbs"
+          : (p.active_phases || ["ANY"]).join(", ");
   specsEl.innerHTML = `
     <div class="atmo-box">
       <span class="stat-label">${p.measure_label || "Size"}</span>
@@ -1814,7 +1826,7 @@ function selectProfession(id, { keepShiny = false } = {}) {
     </div>
     <div class="atmo-box">
       <span class="stat-label">Variant</span>
-      <span class="stat-val">${showShinyVariant ? "✨ Shiny" : "Standard"}</span>
+      <span class="stat-val">${showShinyVariant ? `✨ ${variantWord}` : "Standard"}</span>
     </div>
   `;
 

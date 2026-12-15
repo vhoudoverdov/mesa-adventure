@@ -368,6 +368,28 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(-0.005, 0.003), scale=(0.012, 0.0032), rotation_z=-30.0, color=clk_blk), bin_base + 3)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0065, 0.0038), scale=(0.017, 0.0024), rotation_z=30.0, color=clk_blk), bin_base + 3)
         _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.0), scale=(0.0045, 0.0045), color=clk_blk), bin_base + 4)
+    elif icon_key == "ingredient_fish":
+        # Silver fish: oval body, forked tail, dark eye, bright belly stripe
+        _ui_layer(Entity(parent=root, model="circle", position=(-0.004, 0.0), scale=(0.050, 0.030), color=color.rgb32(120, 164, 200)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.030, 0.0), scale=(0.016, 0.016), rotation_z=45, color=color.rgb32(92, 132, 172)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.004, -0.004), scale=(0.040, 0.008), color=color.rgb32(226, 238, 248)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.020, 0.005), scale=(0.006, 0.006), color=color.rgb32(24, 30, 44)), bin_base + 2)
+    elif icon_key == "ingredient_herb":
+        # Green sprig: curved stem with paired leaves
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.002), scale=(0.006, 0.050), color=color.rgb32(64, 132, 70)), bin_base)
+        for ly, lx, rz in ((0.014, -0.012, 40), (0.014, 0.012, -40), (-0.004, -0.012, 40), (-0.004, 0.012, -40)):
+            _ui_layer(Entity(parent=root, model="circle", position=(lx, ly), scale=(0.020, 0.010), rotation_z=rz, color=color.rgb32(108, 200, 104)), bin_base + 1)
+    elif icon_key in ("dish", "dish_masterwork"):
+        gold = icon_key == "dish_masterwork"
+        # Wooden stew bowl brimming with broth, fish chunk & herb garnish (gilded rim for Masterwork)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.012), scale=(0.050, 0.024), color=color.rgb32(132, 88, 52)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.028), scale=(0.030, 0.008), color=color.rgb32(100, 64, 38)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.002), scale=(0.058, 0.007), color=color.rgb32(250, 208, 84) if gold else color.rgb32(176, 124, 74)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, 0.008), scale=(0.046, 0.009), color=color.rgb32(222, 150, 70)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.010, 0.010), scale=(0.014, 0.006), color=color.rgb32(240, 214, 190)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.011), scale=(0.010, 0.005), rotation_z=20, color=color.rgb32(96, 188, 92)), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.008, 0.026), scale=(0.005, 0.016), color=color.rgb32(255, 236, 160) if gold else color.rgb32(220, 226, 236)), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.022), scale=(0.005, 0.012), color=color.rgb32(255, 236, 160) if gold else color.rgb32(220, 226, 236)), bin_base + 1)
     elif icon_key == "healing_potion" or icon_key.endswith("_potion"):
         # Round ruby-red glass potion vial with brass neck collar, flared stopper & top ring
         _ui_layer(Entity(parent=root, model="circle", position=(0.0, -0.009), scale=(0.044, 0.044), color=color.rgb32(214, 228, 240)), bin_base)

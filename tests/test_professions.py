@@ -1,4 +1,4 @@
-"""Discovery professions (Fishing, Mining, Herbalism), shiny variants, records, and Wiki parity."""
+"""Discovery professions (Fishing, Mining, Herbalism, Cooking), shiny variants, records, and Wiki parity."""
 from __future__ import annotations
 
 from tests._mesa_base import (
@@ -144,15 +144,16 @@ class TestProfessions(MesaWorldTestCase):
             self.assertIn(m.biome, BIOME_DISPLAY_NAMES)
 
         # wiki/data.json exports every fish, mineral & herb once, with normal + shiny variant models & PaintColor palettes
+        from assets.professions.cooking import DISH_CATALOG
         from assets.professions.herbalism import HERB_CATALOG
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         profs = wiki_data.get("professions", [])
-        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG))
+        self.assertEqual(len(profs), len(FISH_CATALOG) + len(MINERAL_CATALOG) + len(HERB_CATALOG) + len(DISH_CATALOG))
         self.assertEqual(len({p["id"] for p in profs}), len(profs))
         valid_enums = {p.name for p in PaintColor}
         for p in profs:
-            self.assertIn(p["profession"], ("fishing", "mining", "herbalism"))
+            self.assertIn(p["profession"], ("fishing", "mining", "herbalism", "cooking"))
             self.assertTrue(p["has_shiny"])
             self.assertIsNotNone(p["model"])
             self.assertIsNotNone(p["shiny_model"])
@@ -429,6 +430,114 @@ class TestProfessions(MesaWorldTestCase):
             "MINING {self.mining.target_deposit.label.upper()}",
         ):
             self.assertNotIn(forbidden, main_src)
+
+
+class TestCooking(unittest.TestCase):
+    def test_catalog_has_50_unique_fish_and_herb_stews(self) -> None:
+        from assets.professions.cooking import DISH_CATALOG, MAX_COOK_SLOTS, is_fish_species
+        from assets.professions.fishing import FISH_BY_ID
+        from assets.professions.herbalism import HERB_BY_ID
+        from assets.professions.core import RARITY_ORDER
+
+        self.assertEqual(len(DISH_CATALOG), 50)
+        self.assertEqual(len({d.id for d in DISH_CATALOG}), 50)
+        self.assertEqual(len({d.recipe_key for d in DISH_CATALOG}), 50)
+        all_ids = {f for f in FISH_BY_ID} | {h for h in HERB_BY_ID}
+        for d in DISH_CATALOG:
+            self.assertIn(d.rarity, RARITY_ORDER)
+            self.assertTrue(2 <= len(d.ingredients) <= MAX_COOK_SLOTS, d.id)
+            self.assertTrue(any(is_fish_species(s) for s, _ in d.ingredients), d.id)
+            self.assertTrue(any(not is_fish_species(s) for s, _ in d.ingredients), d.id)
+            for sid, q in d.ingredients:
+                self.assertIn(sid, all_ids)
+                self.assertGreaterEqual(q, 1)
+            self.assertGreater(d.masterwork_hp, d.heal_hp)
+            self.assertNotIn(d.id, all_ids)
+
+    def test_porchetta_example_and_matching(self) -> None:
+        from assets.professions.cooking import DISH_BY_ID, match_recipe
+
+        p = DISH_BY_ID["dish_porchetta"]
+        self.assertEqual((p.heal_hp, p.masterwork_hp), (50, 80))
+        d, k = match_recipe({"moonlight_carp": 1, "desert_rosemary": 2})
+        self.assertEqual((d.id, k), ("dish_porchetta", 1))
+        self.assertEqual(match_recipe({"moonlight_carp": 2, "desert_rosemary": 4})[1], 2)
+        self.assertIsNone(match_recipe({"moonlight_carp": 1, "desert_rosemary": 3}))
+        self.assertIsNone(match_recipe({"moonlight_carp": 1}))
+        self.assertIsNone(match_recipe({"moonlight_carp": 1, "wild_clover": 1}))
+
+    def test_masterwork_chance_scales_with_skill(self) -> None:
+        from assets.professions.cooking import DISH_BY_ID, cook_success_chance, masterwork_chance
+
+        d = DISH_BY_ID["dish_sunfish_chowder"]
+        self.assertEqual(masterwork_chance(d.min_level - 1, d), 0.0) if d.min_level > 1 else None
+        vals = [masterwork_chance(lv, d) for lv in range(1, 15)]
+        self.assertEqual(vals, sorted(vals))
+        self.assertGreater(vals[-1], vals[0])
+        high = DISH_BY_ID["dish_porchetta"]
+        self.assertEqual(masterwork_chance(1, high), 0.0)
+        self.assertLessEqual(cook_success_chance(1, high), cook_success_chance(20, high))
+
+    def test_cook_outcomes_and_records(self) -> None:
+        from assets.professions.cooking import cook
+
+        prof = PlayerProfile()
+        res = cook(prof, {"mesa_sunfish": 2, "wild_clover": 1}, rng=random.Random(3))
+        self.assertEqual(res.dish.id, "dish_sunfish_chowder")
+        self.assertEqual(res.succeeded + res.failed, res.portions)
+        self.assertGreater(prof.get_profession("cooking").xp + prof.get_profession("cooking").level - 1, 0)
+
+        class AlwaysLow(random.Random):
+            def random(self) -> float:
+                return 0.0
+
+        prof2 = PlayerProfile()
+        prof2.get_profession("cooking").level = 30
+        win = cook(prof2, {"mesa_sunfish": 4, "wild_clover": 2}, rng=AlwaysLow())
+        self.assertEqual((win.portions, win.masterwork, win.failed), (2, 2, 0))
+        self.assertEqual(prof2.get_record("dish_sunfish_chowder").shiny_count, 2)
+
+        class AlwaysHigh(random.Random):
+            def random(self) -> float:
+                return 0.999
+
+        bad = cook(PlayerProfile(), {"mesa_sunfish": 1, "wild_clover": 1}, rng=AlwaysHigh())
+        self.assertIsNone(bad.dish)
+        self.assertEqual(bad.failed, 1)
+
+    def test_items_stack_heal_and_persist(self) -> None:
+        from assets.items import get_item, make_inventory_item
+        from assets.items.cooking_items import add_ingredient_to_inventory
+        from core.inventory import Inventory
+
+        item = get_item("dish_porchetta")
+        mw = get_item("dish_porchetta_mw")
+        self.assertEqual((item.heal_hp, mw.heal_hp), (50, 80))
+        self.assertTrue(item.stackable and item.category == "consumable")
+        inv = Inventory()
+        for _ in range(3):
+            self.assertTrue(add_ingredient_to_inventory(inv, "moonlight_carp"))
+        carp_stacks = [s for s in inv.active_bag.slots if s is not None and s.item_id == "ing_moonlight_carp"]
+        self.assertEqual([c.quantity for c in carp_stacks], [3])
+        inv.add_item(make_inventory_item("dish_porchetta", quantity=5))
+        restored = Inventory.from_dict(inv.to_dict())
+        self.assertEqual(sum(s.quantity for s in restored.active_bag.slots if s is not None and s.item_id == "dish_porchetta"), 5)
+        ok, _msg, consumed = inv.consume_slot(next(i for i in range(inv.capacity) if (s := inv.get_slot(i)) is not None and s.item_id == "dish_porchetta"))
+        self.assertTrue(ok)
+        self.assertEqual(consumed.item_id, "dish_porchetta")
+
+    def test_campfire_interaction_and_wiki_catalog(self) -> None:
+        from core.interactions import resolve_contextual_interaction
+        from world.overworld_data import WorldData
+
+        world = WorldData(seed=7) if "seed" in WorldData.__init__.__code__.co_varnames else WorldData()
+        fx, fy, fz = world.campfires[0]
+        ix = resolve_contextual_interaction(
+            zone="overworld", px=fx + 0.8, py=fy, pz=fz, facing_deg=0.0, world_data=world, include_professions=False
+        )
+        self.assertIsNotNone(ix)
+        self.assertEqual(ix.kind, "campfire")
+        self.assertIsNone(world.find_nearby_campfire(fx + 40.0, fz + 40.0))
 
 
 if __name__ == "__main__":
