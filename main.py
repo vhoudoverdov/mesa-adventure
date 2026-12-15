@@ -2314,7 +2314,8 @@ class MesaUrsinaApp:
                 self.player.facing_deg = self.fishing.cast_deg
                 self.player.vx = 0.0
                 self.player.vz = 0.0
-            self.set_toast(msg, 2.4)
+            else:
+                self.set_toast(msg, 2.4)
         else:
             msg, res = self.fishing.attempt_reel(self.profile)
             if res is not None:
@@ -2331,9 +2332,15 @@ class MesaUrsinaApp:
                 self.persist()
                 notice_tag = f"  [Quest Complete: {done_notices[0].title}!]" if done_notices else ""
                 pb_tag = "  [NEW PERSONAL BEST!]" if beat_pb else ""
-                self.set_toast(msg + pb_tag + notice_tag, 4.2)
+                self.mmo.push_system(msg + pb_tag + notice_tag, rgb=(142, 232, 194))
                 self.mmo.notify_local_player_catch(
-                    self.player.x, self.player.z, res.species, res.size_cm, res.is_shiny, is_new_pb=beat_pb
+                    self.player.x,
+                    self.player.z,
+                    res.species,
+                    res.size_cm,
+                    res.is_shiny,
+                    is_new_pb=beat_pb,
+                    announce=False,
                 )
                 if res.is_shiny or res.species.rarity in ("rare", "mythic"):
                     self.profile.emergence.record_event(
@@ -2341,7 +2348,7 @@ class MesaUrsinaApp:
                     )
                     self.persist()
             elif msg:
-                self.set_toast(msg, 2.2)
+                self.mmo.push_system(msg, rgb=(176, 212, 236))
 
     def _handle_mine_button(self) -> None:
         if not self.mining.is_active:
@@ -2363,7 +2370,8 @@ class MesaUrsinaApp:
                 self.player.facing_deg = self.mining.mine_deg
                 self.player.vx = 0.0
                 self.player.vz = 0.0
-            self.set_toast(msg, 2.4)
+            else:
+                self.set_toast(msg, 2.4)
         else:
             msg, res = self.mining.attempt_strike(self.profile)
             if res is not None:
@@ -2378,7 +2386,7 @@ class MesaUrsinaApp:
                     self._refresh_quest_log_ui()
                 self.persist()
                 notice_tag = f"  [Quest Complete: {done_notices[0].title}!]" if done_notices else ""
-                self.set_toast(msg + notice_tag, 4.2)
+                self.mmo.push_system(msg + notice_tag, rgb=(246, 186, 102))
                 self.mmo.notify_local_player_mine(
                     self.player.x,
                     self.player.z,
@@ -2387,9 +2395,10 @@ class MesaUrsinaApp:
                     res.is_shiny,
                     res.mineral.rarity,
                     in_tomb=(self.current_zone == "tomb"),
+                    announce=False,
                 )
             elif msg:
-                self.set_toast(msg, 2.2)
+                self.mmo.push_system(msg, rgb=(228, 192, 146))
 
     def _handle_herb_button(self) -> bool:
         node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
@@ -2411,9 +2420,9 @@ class MesaUrsinaApp:
         new_tag = " [NEW!]" if res.is_new_species else (" [RECORD!]" if res.is_new_record else "")
         lv_tag = f"  LEVEL UP! Herbalism Lv.{res.new_level}" if res.leveled_up else ""
         notice_tag = f"  [Quest Complete: {done_notices[0].title}!]" if done_notices else ""
-        self.set_toast(
+        self.mmo.push_system(
             f"Gathered {res.spec.name}{shiny_tag} ({res.weight_g:.1f}g) +{res.xp_gained} XP{new_tag}{lv_tag}{notice_tag}",
-            3.8,
+            rgb=(156, 232, 152),
         )
         return True
 
@@ -3629,11 +3638,11 @@ class MesaUrsinaApp:
                 self.mining.cancel()
 
             fish_msg = self.fishing.update(dt)
-            if fish_msg:
-                self.set_toast(fish_msg, 2.8)
+            if fish_msg and self.fishing.state != FishingSession.BITE:
+                self.mmo.push_system(fish_msg, rgb=(176, 212, 236))
             mine_msg = self.mining.update(dt)
-            if mine_msg:
-                self.set_toast(mine_msg, 2.8)
+            if mine_msg and self.mining.state != MiningSession.STRIKE:
+                self.mmo.push_system(mine_msg, rgb=(228, 192, 146))
 
             busy = self.is_profession_busy
             self._sync_player_weapon_grip()
@@ -4082,52 +4091,8 @@ class MesaUrsinaApp:
                     status_line=self._status_line,
                 )
 
-            # Active Fishing / Mining prompt or toast banner
-            if self.fishing.state in (FishingSession.BITE, FishingSession.WAITING) or self.mining.state in (MiningSession.STRIKE, MiningSession.CHIPPING):
-                self.banner_bg.scale = (1.08, 0.058)
-                self.banner_bg.position = (0.0, 0.39)
-                self.banner_text.position = (0.0, 0.39)
-            if self.fishing.state == FishingSession.BITE:
-                rem = max(0.0, self.fishing.bite_window - self.fishing.timer)
-                bars = max(1, int(round((rem / max(0.1, self.fishing.bite_window)) * 10)))
-                meter = "#" * bars + "-" * (10 - bars)
-                new_b = f"!! BITE !!   PRESS [SPACE] OR [F] TO REEL!   [{meter}]"
-                if self.banner_text.text != new_b:
-                    self.banner_text.text = new_b
-                self.banner_text.color = color.rgb32(255, 232, 92)
-                self.banner_bg.color = color.rgba32(22, 34, 58, 240)
-                self.banner_bg.enabled = True
-                self.banner_text.enabled = True
-            elif self.fishing.state == FishingSession.WAITING:
-                dots = "." * (1 + int(self.fishing.timer * 2.5) % 3)
-                new_b = f"FISHING: Watching the bobber{dots:<3}   ([WASD] or [F] cancel)"
-                if self.banner_text.text != new_b:
-                    self.banner_text.text = new_b
-                self.banner_text.color = color.rgb32(176, 228, 252)
-                self.banner_bg.color = color.rgba32(18, 28, 46, 232)
-                self.banner_bg.enabled = True
-                self.banner_text.enabled = True
-            elif self.mining.state == MiningSession.STRIKE:
-                rem = max(0.0, self.mining.strike_window - self.mining.timer)
-                bars = max(1, int(round((rem / max(0.1, self.mining.strike_window)) * 10)))
-                meter = "#" * bars + "-" * (10 - bars)
-                new_b = f"!! VEIN CRACKING !!   PRESS [SPACE] OR [F] TO STRIKE!   [{meter}]"
-                if self.banner_text.text != new_b:
-                    self.banner_text.text = new_b
-                self.banner_text.color = color.rgb32(255, 218, 86)
-                self.banner_bg.color = color.rgba32(54, 32, 18, 242)
-                self.banner_bg.enabled = True
-                self.banner_text.enabled = True
-            elif self.mining.state == MiningSession.CHIPPING and self.mining.target_deposit is not None:
-                dots = "." * (1 + int(self.mining.timer * 2.5) % 3)
-                new_b = f"MINING {self.mining.target_deposit.label.upper()}{dots:<3}   ([WASD] or [F] cancel)"
-                if self.banner_text.text != new_b:
-                    self.banner_text.text = new_b
-                self.banner_text.color = color.rgb32(255, 204, 134)
-                self.banner_bg.color = color.rgba32(42, 26, 18, 234)
-                self.banner_bg.enabled = True
-                self.banner_text.enabled = True
-            elif self.elapsed < self.toast_until and self.banner_text.text:
+            # Toast banner (fishing/mining wait & bite/strike prompts stay invisible)
+            if self.elapsed < self.toast_until and self.banner_text.text:
                 self.banner_bg.enabled = True
                 self.banner_text.enabled = True
             else:

@@ -386,6 +386,50 @@ class TestProfessions(MesaWorldTestCase):
             for seg in fvis.rod_segs:
                 self.assertIn(seg.parent, (fvis.rod_pivot, fvis.rod_tip_piv))
 
+    def test_invisible_variable_gather_windows_and_chat_logging(self) -> None:
+        """Fishing/mining gather windows vary randomly in length, stay off-screen, and log results to chat."""
+        prof = PlayerProfile()
+        spot = FAST_TRAVEL_SPOTS["mesa"]
+        rng = random.Random(101)
+
+        fish_windows: list[float] = []
+        for _ in range(30):
+            fs = FishingSession()
+            ok, _ = fs.try_cast(spot.x, spot.z, spot.facing_deg, self.world, "DAY", prof, rng=rng)
+            self.assertTrue(ok)
+            self.assertGreaterEqual(fs.bite_window, 0.75)
+            fish_windows.append(fs.bite_window)
+        self.assertGreater(max(fish_windows) - min(fish_windows), 0.6)
+
+        dep = self.world.ore_deposits[0]
+        mine_windows: list[float] = []
+        for _ in range(30):
+            dep.depleted_remaining = 0.0
+            ms = MiningSession()
+            ok, _ = ms.try_start(dep.x + 1.0, dep.z, self.world.ore_deposits, prof, rng=rng)
+            self.assertTrue(ok)
+            self.assertGreaterEqual(ms.strike_window, 0.80)
+            mine_windows.append(ms.strike_window)
+        self.assertGreater(max(mine_windows) - min(mine_windows), 0.6)
+
+        # notify_local_player_catch/mine with announce=False suppresses duplicate system lines
+        mmo = MMOSimulator(self.world, seed=19)
+        before_sys = len([m for m in mmo.chat_log if m.is_system])
+        mmo.notify_local_player_catch(0.0, 0.0, FISH_CATALOG[0], 35.0, is_shiny=False, is_new_pb=True, announce=False)
+        mmo.notify_local_player_mine(0.0, 0.0, "Copper Ore", 8.0, is_shiny=False, rarity="common", announce=False)
+        after_sys = len([m for m in mmo.chat_log if m.is_system])
+        self.assertEqual(after_sys, before_sys)
+
+        # main.py no longer renders on-screen fishing/mining waiting, bite, or strike banners
+        main_src = (Path(__file__).resolve().parent.parent / "main.py").read_text(encoding="utf-8")
+        for forbidden in (
+            "FISHING: Watching the bobber",
+            "!! BITE !!",
+            "!! VEIN CRACKING !!",
+            "MINING {self.mining.target_deposit.label.upper()}",
+        ):
+            self.assertNotIn(forbidden, main_src)
+
 
 if __name__ == "__main__":
     unittest.main()
