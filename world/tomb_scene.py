@@ -24,6 +24,7 @@ from world.candle_props import (
 )
 from world.statue_props import add_orthodox_statue
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
+from world.mesh_utils import release_static_mesh_buffers
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
 
@@ -49,6 +50,7 @@ def _batch_room_bucket(bucket: Entity, emissive: bool = False, lit_shader=None) 
         bucket.shader = unlit_shader
         bucket.unlit = True
     bucket.double_sided = True
+    release_static_mesh_buffers(mesh)
 
 
 def _get_fog_gate_texture(size: int = 64) -> Texture:
@@ -67,7 +69,7 @@ def _get_fog_gate_texture(size: int = 64) -> Texture:
 class TombScene:
     """Manages the 25-room TombDungeon and dynamically builds/renders the active room at 60 FPS."""
 
-    def __init__(self, dungeon: TombDungeon) -> None:
+    def __init__(self, dungeon: TombDungeon, *, load_initial: bool = True) -> None:
         self.dungeon = dungeon
         self.root = Entity(enabled=False)
 
@@ -91,15 +93,16 @@ class TombScene:
         self._candle_flames: list[tuple[Entity, float, float]] = []
         self._last_time_s: float = 0.0
 
-        self.load_room(0)
+        if load_initial:
+            self.load_room(0)
 
     def set_dungeon(self, dungeon: TombDungeon) -> None:
         """Swap the active 25-room dungeon instance (e.g., Sunken Sun Tomb vs. Echoing Caverns)."""
         self.dungeon = dungeon
         self.load_room(0)
 
-    def load_room(self, room_id: int) -> TombRoomWorldData:
-        """Unload previous room geometry and build the batched 3D scene for `room_id`."""
+    def unload_room(self) -> None:
+        """Destroy the currently built 3D room geometry while keeping `TombDungeon` progress intact."""
         if self._room_root is not None:
             destroy(self._room_root)
             self._room_root = None
@@ -116,6 +119,17 @@ class TombScene:
         self._fane_bells.clear()
         self._candle_flame_specs.clear()
         self._candle_flames.clear()
+
+    def destroy(self) -> None:
+        """Tear down the active room and root entity."""
+        self.unload_room()
+        if self.root is not None:
+            destroy(self.root)
+            self.root = None
+
+    def load_room(self, room_id: int) -> TombRoomWorldData:
+        """Unload previous room geometry and build the batched 3D scene for `room_id`."""
+        self.unload_room()
 
         self.current_room_id = room_id
         self.active_spec = self.dungeon.get_room(room_id)

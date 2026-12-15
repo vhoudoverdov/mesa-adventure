@@ -10,6 +10,8 @@ import numpy as np
 from ursina import AmbientLight, DirectionalLight, Entity, Mesh, Vec2, Vec3, color, scene
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
+from world.mesh_utils import release_static_mesh_buffers
+
 
 _FIXED_LIT_FRAGMENT = """#version 150
 uniform struct {
@@ -480,7 +482,7 @@ class AtmosphereController:
                 scale=sz_c,
                 color=color.rgb32(226, 238, 255),
             )
-        self.star_pivot.combine(auto_destroy=True)
+        release_static_mesh_buffers(self.star_pivot.combine(auto_destroy=True))
         self.star_pivot.shader = unlit_shader
         self.star_pivot.unlit = True
         self.star_pivot.fog = False

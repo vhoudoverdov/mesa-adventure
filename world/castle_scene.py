@@ -1,10 +1,11 @@
 """3D Ursina placeholder interior scene for Crownwatch Castle (batched blank stone room & exit door)."""
 from __future__ import annotations
 
-from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color
+from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.castle_data import CASTLE_CEIL_Y, CASTLE_HALF_X, CASTLE_HALF_Z, CastleWorldData
+from world.mesh_utils import destroy_scene_light, release_static_mesh_buffers
 from world.door_props import emit_planked_door
 
 
@@ -22,8 +23,8 @@ class CastleScene:
         self._dir.look_at((0.30, -1.0, 0.25))
 
         self._build_blank_room()
-        self._lit_root.combine(auto_destroy=True)
-        self._unlit_root.combine(auto_destroy=True)
+        release_static_mesh_buffers(self._lit_root.combine(auto_destroy=True))
+        release_static_mesh_buffers(self._unlit_root.combine(auto_destroy=True))
 
     def _box(
         self,
@@ -79,3 +80,13 @@ class CastleScene:
 
     def set_active(self, active: bool) -> None:
         self.root.enabled = active
+
+    def destroy(self) -> None:
+        """Detach interior lights and destroy the castle 3D root."""
+        destroy_scene_light(self._amb)
+        destroy_scene_light(self._dir)
+        self._amb = None
+        self._dir = None
+        if self.root is not None:
+            destroy(self.root)
+            self.root = None

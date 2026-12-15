@@ -11,7 +11,10 @@ class ZoneSpec:
 
     zone_id: str
     data: Any
-    scene: Any
+    scene: Any = None
+    scene_factory: Callable[[], Any] | None = None
+    unload_on_exit: bool = False
+    on_unload: Callable[[], None] | None = None
     is_safe_zone: bool = True
     entry_spawn: tuple[float, float, float] | None = None
     exit_pos_fn: Callable[[], tuple[float, float, float]] | None = None
@@ -25,16 +28,54 @@ class ZoneSpec:
 
 
 class ZoneRegistry:
-    """Central registry of all playable zones so adding a new building doesn't duplicate enter/exit glue."""
+    """Central registry of all playable zones supporting lazy scene construction and unload-on-exit."""
 
     def __init__(self) -> None:
         self._zones: dict[str, ZoneSpec] = {}
+        self._scenes: dict[str, Any] = {}
 
     def register(self, spec: ZoneSpec) -> None:
         self._zones[spec.zone_id] = spec
+        if spec.scene is not None:
+            self._scenes[spec.zone_id] = spec.scene
+        else:
+            self._scenes.pop(spec.zone_id, None)
 
     def get(self, zone_id: str) -> ZoneSpec | None:
         return self._zones.get(zone_id)
+
+    def is_scene_loaded(self, zone_id: str) -> bool:
+        return self._scenes.get(zone_id) is not None
+
+    def get_scene(self, zone_id: str, *, create: bool = True) -> Any:
+        """Return the loaded scene for `zone_id`, lazily constructing it via `scene_factory` if needed."""
+        sc = self._scenes.get(zone_id)
+        if sc is not None or not create:
+            return sc
+        spec = self._zones.get(zone_id)
+        if spec is None:
+            return None
+        if spec.scene_factory is not None:
+            sc = spec.scene_factory()
+            self._scenes[zone_id] = sc
+            return sc
+        return spec.scene
+
+    def unload_scene(self, zone_id: str) -> bool:
+        """Destroy and release the loaded scene for `zone_id`, keeping its lightweight `*WorldData` intact."""
+        sc = self._scenes.pop(zone_id, None)
+        if sc is None:
+            return False
+        spec = self._zones.get(zone_id)
+        if spec is not None and spec.on_unload is not None:
+            spec.on_unload()
+        if hasattr(sc, "destroy"):
+            sc.destroy()
+        elif hasattr(sc, "set_active"):
+            sc.set_active(False)
+        elif hasattr(sc, "root"):
+            sc.root.enabled = False
+        return True
 
     def is_safe_zone(self, zone_id: str) -> bool:
         spec = self._zones.get(zone_id)
@@ -49,14 +90,27 @@ class ZoneRegistry:
         ow = self._zones.get("overworld")
         return ow.data if ow is not None else None
 
-    def set_only_active_scene(self, active_zone_id: str) -> None:
-        """Enable `active_zone_id`'s scene and cleanly deactivate all other registered scenes."""
+    def set_only_active_scene(self, active_zone_id: str) -> Any:
+        """Enable `active_zone_id`'s scene (lazy-building if needed) and deactivate or unload all other scenes."""
+        active_sc = self.get_scene(active_zone_id, create=True)
         for zid, spec in self._zones.items():
-            sc = spec.scene
+            if zid == active_zone_id:
+                continue
+            if not self.is_scene_loaded(zid):
+                continue
+            if spec.unload_on_exit:
+                self.unload_scene(zid)
+                continue
+            sc = self._scenes.get(zid)
             if sc is None:
                 continue
-            want = zid == active_zone_id
             if hasattr(sc, "set_active"):
-                sc.set_active(want)
+                sc.set_active(False)
             elif hasattr(sc, "root"):
-                sc.root.enabled = want
+                sc.root.enabled = False
+        if active_sc is not None:
+            if hasattr(active_sc, "set_active"):
+                active_sc.set_active(True)
+            elif hasattr(active_sc, "root"):
+                active_sc.root.enabled = True
+        return active_sc

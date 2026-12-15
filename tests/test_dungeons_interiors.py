@@ -1496,6 +1496,65 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertFalse(s_ow.active)
         self.assertTrue(s_fort.active)
 
+        # 3b. Lazy scene_factory + unload_on_exit + on_unload callback + release_static_mesh_buffers
+        from world.mesh_utils import release_static_mesh_buffers
+        from types import SimpleNamespace
+
+        built_count = [0]
+        destroyed_count = [0]
+        unload_cb_count = [0]
+
+        class _LazyDummyScene:
+            def __init__(self) -> None:
+                built_count[0] += 1
+                self.active = False
+
+            def set_active(self, flag: bool) -> None:
+                self.active = flag
+
+            def destroy(self) -> None:
+                destroyed_count[0] += 1
+
+        zr.register(
+            ZoneSpec(
+                "lazy_inn",
+                fort,
+                scene_factory=_LazyDummyScene,
+                unload_on_exit=True,
+                on_unload=lambda: unload_cb_count.__setitem__(0, unload_cb_count[0] + 1),
+                is_safe_zone=True,
+            )
+        )
+        self.assertFalse(zr.is_scene_loaded("lazy_inn"))
+        self.assertEqual(built_count[0], 0)
+        sc_inn = zr.set_only_active_scene("lazy_inn")
+        self.assertTrue(zr.is_scene_loaded("lazy_inn"))
+        self.assertEqual(built_count[0], 1)
+        self.assertTrue(sc_inn.active)
+        zr.set_only_active_scene("overworld")
+        self.assertFalse(zr.is_scene_loaded("lazy_inn"))
+        self.assertEqual(destroyed_count[0], 1)
+        self.assertEqual(unload_cb_count[0], 1)
+        self.assertTrue(s_ow.active)
+
+        fake_mesh = SimpleNamespace(
+            vertices=[1, 2, 3],
+            normals=[1, 2, 3],
+            colors=[1, 2, 3],
+            uvs=[1, 2],
+            triangles=[0, 1, 2],
+            vertex_buffer=b"abc",
+            _generated_vertices=[1],
+        )
+        release_static_mesh_buffers(fake_mesh)
+        self.assertEqual(fake_mesh.vertices, [])
+        self.assertEqual(fake_mesh.normals, [])
+        self.assertEqual(fake_mesh.colors, [])
+        self.assertEqual(fake_mesh.uvs, [])
+        self.assertEqual(fake_mesh.triangles, [])
+        self.assertIsNone(fake_mesh.vertex_buffer)
+        self.assertIsNone(fake_mesh._generated_vertices)
+
         # 4. Forsaken Chapel roguelike dungeon in Dark Forest (25 rooms, 0 combat monsters, enterable tomb landmark)
         from world.overworld_data import CHAPEL_EXTERIOR_CENTER
         from world.tomb_dungeon import TombDungeon

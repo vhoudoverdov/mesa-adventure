@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, Text, Vec3, camera, color
+from ursina import Entity, Text, Vec3, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.tavern_darts import (
@@ -188,6 +188,19 @@ class TavernDartsVisuals:
                 d.root.enabled = False
         else:
             self.crosshair_root.enabled = False
+
+    def destroy(self) -> None:
+        """Destroy darts UI on camera.ui and 3D corridor/crosshair roots."""
+        if self.ui_root is not None:
+            destroy(self.ui_root)
+            self.ui_root = None
+        if self.corridor_root is not None:
+            destroy(self.corridor_root)
+            self.corridor_root = None
+        if self.crosshair_root is not None:
+            destroy(self.crosshair_root)
+            self.crosshair_root = None
+        self.darts.clear()
 
     def apply_corridor_camera(self, dt: float) -> None:
         """Smoothly glide into the first-person oche view looking straight down the Darts Corridor."""

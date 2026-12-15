@@ -1,11 +1,12 @@
 """3D Ursina interior scene for the Hollow Tree Fortress (batched hollow-bark hideout, treasure chest & explorer notes)."""
 from __future__ import annotations
 
-from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color
+from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.candle_props import add_votive_candle_cluster
 from world.door_props import emit_planked_door
+from world.mesh_utils import destroy_scene_light, release_static_mesh_buffers
 from world.fortress_data import (
     FORTRESS_CEIL_Y,
     FORTRESS_CHEST_POS,
@@ -32,8 +33,8 @@ class FortressScene:
         self._chest_lid: Entity | None = None
         self._chest_gold_glow: Entity | None = None
         self._build_architecture()
-        self._lit_root.combine(auto_destroy=True)
-        self._unlit_root.combine(auto_destroy=True)
+        release_static_mesh_buffers(self._lit_root.combine(auto_destroy=True))
+        release_static_mesh_buffers(self._unlit_root.combine(auto_destroy=True))
         self._build_dynamic_chest()
 
     def _box(
@@ -356,3 +357,15 @@ class FortressScene:
         self.root.enabled = active
         if active:
             self.sync_chest()
+
+    def destroy(self) -> None:
+        """Detach interior lights and destroy the fortress 3D root."""
+        destroy_scene_light(self._amb)
+        destroy_scene_light(self._dir)
+        self._amb = None
+        self._dir = None
+        self._chest_lid = None
+        self._chest_gold_glow = None
+        if self.root is not None:
+            destroy(self.root)
+            self.root = None

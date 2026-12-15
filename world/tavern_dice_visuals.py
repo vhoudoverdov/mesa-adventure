@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 
 from panda3d.core import Point2, Point3
-from ursina import Entity, Text, Vec3, camera, color, scene, window
+from ursina import Entity, Text, Vec3, camera, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.tavern_dice import WAGER_OPTIONS, TavernDiceSession
@@ -240,6 +240,19 @@ class TavernDiceVisuals:
             for bg, txt in self.die_badges:
                 bg.enabled = False
                 txt.enabled = False
+
+    def destroy(self) -> None:
+        """Destroy dice UI on camera.ui and 3D tray/dice roots."""
+        if self.ui_root is not None:
+            destroy(self.ui_root)
+            self.ui_root = None
+        if self.dice_root is not None:
+            destroy(self.dice_root)
+            self.dice_root = None
+        if self.tray_root is not None:
+            destroy(self.tray_root)
+            self.tray_root = None
+        self.die_badges.clear()
 
     def apply_seated_camera(self, dt: float) -> None:
         """Smoothly glide into the seated first-person view looking across the 3D dice table."""
