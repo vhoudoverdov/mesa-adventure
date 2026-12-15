@@ -38,7 +38,7 @@ class IngredientItem(Item):
 
     @property
     def icon_key(self) -> str:
-        return f"ingredient_{self.subtype}"
+        return f"ingredient_{self.subtype}:{self._species_id}"  # per-species 2D icon (colors from the catalog)
 
     @property
     def description(self) -> str:
