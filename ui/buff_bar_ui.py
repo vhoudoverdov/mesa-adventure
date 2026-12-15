@@ -499,6 +499,62 @@ def build_mercenary_effect_manager(merc) -> PlayerEffectManager:
             core_rgb=(255, 196, 146),
             icon_style="red_orb",
         )
+    if float(getattr(merc, "fervor_timer", 0.0)) > 0.0:
+        t = float(merc.fervor_timer)
+        mgr.active["merc_fervor"] = ActiveSpellEffect(
+            spell_id="merc_fervor",
+            name="Fervor",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 60.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(228, 62, 54),
+            core_rgb=(255, 206, 186),
+            icon_style="red_cross",
+        )
+    if float(getattr(merc, "fire_ward_timer", 0.0)) > 0.0:
+        t = float(merc.fire_ward_timer)
+        mgr.active["merc_ward_fire"] = ActiveSpellEffect(
+            spell_id="merc_ward_fire",
+            name="Ward: Fire",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 300.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(255, 118, 52),
+            core_rgb=(255, 226, 174),
+            icon_style="ward_ring",
+        )
+    if float(getattr(merc, "water_ward_timer", 0.0)) > 0.0:
+        t = float(merc.water_ward_timer)
+        mgr.active["merc_ward_water"] = ActiveSpellEffect(
+            spell_id="merc_ward_water",
+            name="Ward: Water",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 300.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(66, 178, 255),
+            core_rgb=(204, 240, 255),
+            icon_style="ward_ring",
+        )
+    if float(getattr(merc, "shadow_ward_timer", 0.0)) > 0.0:
+        t = float(merc.shadow_ward_timer)
+        mgr.active["merc_ward_shadow"] = ActiveSpellEffect(
+            spell_id="merc_ward_shadow",
+            name="Ward: Shadow",
+            effect_type="buff",
+            remaining_s=t,
+            duration_s=max(t, 300.0),
+            dispellable=False,
+            is_debuff=False,
+            color_rgb=(156, 86, 232),
+            core_rgb=(228, 204, 255),
+            icon_style="ward_ring",
+        )
     if bool(getattr(merc, "stealth_active", False)) and float(getattr(merc, "stealth_timer", 0.0)) > 0.0:
         t = float(merc.stealth_timer)
         mgr.active["merc_stealth"] = ActiveSpellEffect(
@@ -554,9 +610,17 @@ class SummonBuffBarsUI:
 
     def __init__(self) -> None:
         self._bars: list[ActiveBuffBarUI] = [ActiveBuffBarUI() for _ in range(self._MAX_SUMMONS)]
+        self._live_summons: list = []
 
     def is_pointer_over(self) -> bool:
         return any(b.is_pointer_over() for b in self._bars)
+
+    def summon_at_pointer(self):
+        """Return the summoned companion whose buff strip is currently under the pointer, or None."""
+        for i, bar in enumerate(self._bars):
+            if i < len(self._live_summons) and bar.is_pointer_over():
+                return self._live_summons[i]
+        return None
 
     def update(self, summons, *, show_hud: bool, anchor_x: float, anchor_y: float, step_y: float = 0.09) -> None:
         """Show one strip per summon, stacked upward from `anchor_y`; hide unused strips."""
@@ -564,6 +628,7 @@ class SummonBuffBarsUI:
             s for s in (summons or [])
             if s is not None and getattr(s, "alive", False) and not getattr(s, "removed", False)
         ][: self._MAX_SUMMONS]
+        self._live_summons = list(live) if show_hud else []
         for i, bar in enumerate(self._bars):
             if show_hud and i < len(live):
                 eff = build_mercenary_effect_manager(live[i])

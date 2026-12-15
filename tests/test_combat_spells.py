@@ -1443,3 +1443,176 @@ class TestShieldBlocking(unittest.TestCase):
         for _ in range(20):
             g.tick_shield_guard(0.05)
         self.assertFalse(g.shield_is_raised)
+
+    def test_beneficial_spell_target_selection_classification(self) -> None:
+        from assets.magic import SPELL_CATALOG
+        from core.spell_targeting import spell_requires_target_selection
+
+        for sp_id in (
+            "apprentice_bless",
+            "apprentice_heal",
+            "apprentice_regen",
+            "apprentice_haste",
+            "adept_enrage",
+            "adept_fervor",
+            "apprentice_ward_fire",
+            "adept_ward_water",
+            "archmage_ward_shadow",
+        ):
+            self.assertTrue(
+                spell_requires_target_selection(SPELL_CATALOG[sp_id]),
+                f"{sp_id} should require target selection",
+            )
+        for sp_id in (
+            "apprentice_summon_skeleton",
+            "wizard_unwind",
+            "archmage_haste",
+            "archmage_enrage",
+            "apprentice_magic_bolt",
+            "adept_slow",
+            "archmage_stop",
+        ):
+            self.assertFalse(
+                spell_requires_target_selection(SPELL_CATALOG[sp_id]),
+                f"{sp_id} should not require single-target beneficial selection",
+            )
+
+    def test_beneficial_spell_validation_and_application_on_companions(self) -> None:
+        import random
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters.mercenary import BarbarianMercenary
+        from assets.monsters.forestman import Forestman
+        from core.spell_targeting import (
+            apply_beneficial_spell_to_monster,
+            is_valid_beneficial_target,
+            pick_screen_target,
+        )
+        from ui.buff_bar_ui import build_mercenary_effect_manager
+
+        merc = BarbarianMercenary("merc_test", 2.0, 0.0, y=0.0)
+        hostile = Forestman("fm_hostile", 3.0, 0.0, seed=11)
+        bless = SPELL_CATALOG["apprentice_bless"]
+        heal = SPELL_CATALOG["apprentice_heal"]
+        regen = SPELL_CATALOG["apprentice_regen"]
+        haste = SPELL_CATALOG["apprentice_haste"]
+        enrage = SPELL_CATALOG["adept_enrage"]
+        fervor = SPELL_CATALOG["adept_fervor"]
+        ward_fire = SPELL_CATALOG["apprentice_ward_fire"]
+        ward_water = SPELL_CATALOG["apprentice_ward_water"]
+        ward_shadow = SPELL_CATALOG["apprentice_ward_shadow"]
+
+        # Bless can target player or merc, but not a hostile monster or out-of-range merc
+        self.assertTrue(is_valid_beneficial_target(bless, "player", player_pos=(0.0, 0.0, 0.0))[0])
+        self.assertTrue(is_valid_beneficial_target(bless, merc, player_pos=(0.0, 0.0, 0.0))[0])
+        self.assertFalse(is_valid_beneficial_target(bless, hostile, player_pos=(0.0, 0.0, 0.0))[0])
+        self.assertFalse(is_valid_beneficial_target(bless, merc, player_pos=(50.0, 0.0, 0.0))[0])
+        # Ward ('any') can target player, merc, or hostile
+        self.assertTrue(is_valid_beneficial_target(ward_fire, hostile, player_pos=(0.0, 0.0, 0.0))[0])
+
+        # Apply healing and buffs to merc
+        merc.hp = max(1, merc.max_hp - 8)
+        kind, detail = apply_beneficial_spell_to_monster(heal, merc, rng=random.Random(1))
+        self.assertEqual(kind, "heal")
+        self.assertIn("HP", detail)
+        self.assertGreater(merc.hp, merc.max_hp - 8)
+
+        for sp in (bless, regen, haste, enrage, fervor, ward_fire, ward_water, ward_shadow):
+            apply_beneficial_spell_to_monster(sp, merc)
+        self.assertTrue(merc.is_blessed)
+        self.assertTrue(merc.is_regenerating)
+        self.assertTrue(merc.is_hasted)
+        self.assertTrue(merc.is_enraged)
+        self.assertTrue(merc.is_fervor_inspired)
+        self.assertTrue(merc.is_fire_warded)
+        self.assertTrue(merc.is_water_warded)
+        self.assertTrue(merc.is_shadow_warded)
+
+        # Mercenary buff bar snapshot reflects newly applied wards and fervor
+        mgr = build_mercenary_effect_manager(merc)
+        for key in ("merc_bless", "merc_regen", "merc_haste", "merc_enrage", "merc_fervor", "merc_ward_fire", "merc_ward_water", "merc_ward_shadow"):
+            self.assertIn(key, mgr.active)
+
+        # Screen-space target picker returns closest-to-camera hit and None on miss
+        hit = pick_screen_target(
+            [
+                ("far", 0.0, -0.1, 0.1, 0.05, 8.0),
+                ("near", 0.0, -0.1, 0.1, 0.05, 3.0),
+            ],
+            0.01,
+            0.0,
+        )
+        self.assertEqual(hit, "near")
+        self.assertIsNone(pick_screen_target([("near", 0.0, -0.1, 0.1, 0.05, 3.0)], 0.5, 0.5))
+
+    def test_custom_game_cursor_files_and_controller(self) -> None:
+        import struct
+        import sys
+        import tempfile
+        from pathlib import Path
+        from ui.game_cursor import (
+            GAUNTLET_HOTSPOT,
+            TARGET_HOTSPOT,
+            GameCursorController,
+            ensure_cursor_files,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            g_path, t_path = ensure_cursor_files(Path(tmp))
+            for p, expected_hs in ((g_path, GAUNTLET_HOTSPOT), (t_path, TARGET_HOTSPOT)):
+                raw = p.read_bytes()
+                reserved, kind, count = struct.unpack_from("<HHH", raw, 0)
+                self.assertEqual((reserved, kind, count), (0, 2, 1))
+                w, h, _cc, _res, hx, hy, size, offset = struct.unpack_from("<BBBBHHII", raw, 6)
+                self.assertEqual((w, h), (32, 32))
+                self.assertEqual((hx, hy), expected_hs)
+                self.assertEqual(offset + size, len(raw))
+                if sys.platform == "win32":
+                    import ctypes
+                    u32 = ctypes.windll.user32
+                    hcur = u32.LoadImageW(None, str(p), 2, 0, 0, 0x10)
+                    self.assertTrue(bool(hcur), f"Windows LoadImageW failed for {p.name}")
+                    u32.DestroyCursor(hcur)
+
+            ctrl = GameCursorController(cache_dir=Path(tmp))
+            self.assertEqual(ctrl.mode, "default")
+            ctrl.set_mode("target")
+            self.assertEqual(ctrl.mode, "target")
+            ctrl.set_mode("default")
+            self.assertEqual(ctrl.mode, "default")
+
+    def test_equipment_page_right_click_invokes_item_spell_charge(self) -> None:
+        from types import SimpleNamespace
+        from core.inventory import Inventory, InventoryItem
+        from ui.inventory_ui import InventoryUI
+
+        inv = Inventory()
+        ring = InventoryItem(
+            item_id="ring_of_bless",
+            name="Ring of Blessing",
+            category="trinket",
+            subtype="ring",
+            spell_id="apprentice_bless",
+            max_charges=5,
+            charges=5,
+        )
+        slot_idx = inv.add_item(ring)
+        self.assertIsNotNone(slot_idx)
+        ok, _ = inv.equip_slot(slot_idx)
+        self.assertTrue(ok)
+
+        invoked: list[int] = []
+        fake_ui = SimpleNamespace(
+            pending_split=None,
+            _drag_src=None,
+            _drag_started=False,
+            is_open=True,
+            _tab="equipment",
+            inventory=inv,
+            equipment_page=SimpleNamespace(hovered_item=lambda: ring),
+            _on_use_charge=lambda idx: invoked.append(idx),
+            _slot_at_cursor=lambda: None,
+            selected_slot=None,
+        )
+        InventoryUI.handle_right_click(fake_ui)
+        self.assertEqual(invoked, [slot_idx])
+

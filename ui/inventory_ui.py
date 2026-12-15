@@ -1112,6 +1112,22 @@ class InventoryUI:
             return
         if not self.is_open:
             return
+        if self._tab == "equipment":
+            eq_item = self.equipment_page.hovered_item()
+            if eq_item is None:
+                rel_x = float(mouse.x) - float(self.root.x)
+                rel_y = float(mouse.y) - float(self.root.y)
+                eq_item = self.equipment_page.item_for(self.equipment_page.slot_at(rel_x, rel_y))
+            if eq_item is not None and (
+                getattr(eq_item, "has_usable_spell_charges", False)
+                or (getattr(eq_item, "max_charges", 0) > 0 and bool(getattr(eq_item, "spell_id", "")))
+            ):
+                for idx, it in enumerate(self.inventory.active_bag.slots):
+                    if it is eq_item:
+                        if self._on_use_charge is not None:
+                            self._on_use_charge(idx)
+                        break
+            return
         hov = self._slot_at_cursor()
         if hov is not None:
             if self.on_right_click_transfer is not None and self.on_right_click_transfer(hov):

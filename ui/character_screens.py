@@ -251,7 +251,7 @@ class EquipmentPage:
 
         self._hint = _txt(
             self.root,
-            "Double-click an item to unequip it",
+            "Double-click to unequip  |  Right-click charges",
             (0.0, -0.262), 0.54, (150, 164, 190), 56, origin=(0, 0),
         )
         self._two_hand_note = _txt(
