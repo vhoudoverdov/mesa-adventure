@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from ursina import Entity, Text, camera, color, destroy, mouse
+from ursina import Entity, Text, camera, color, destroy, mouse, window
 
 from assets.professions.cooking import (
     MAX_COOK_SLOTS,
@@ -23,6 +23,7 @@ from assets.professions.cooking import (
 )
 from core.inventory import Inventory, InventoryItem
 from ui.inventory_ui import _build_item_icon, _ui_layer
+from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 
 class CookingUI:
@@ -56,13 +57,20 @@ class CookingUI:
         self._hover: int | None = None
 
         self.root = Entity(parent=camera.ui, position=self._PANEL_POS, enabled=False)
+        self.panel_locked: bool = True
+        self._dragging_panel: bool = False
+        self._panel_drag_offset: tuple[float, float] = (0.0, 0.0)
+        self._unlock_frame = _ui_layer(
+            Entity(parent=self.root, model="quad", scale=(self._PANEL_W + 0.024, self._PANEL_H + 0.024), color=color.rgba32(252, 206, 76, 235), enabled=False),
+            98,
+        )
         _ui_layer(Entity(parent=self.root, model="quad", scale=(self._PANEL_W + 0.012, self._PANEL_H + 0.012), color=color.rgba32(214, 150, 66, 235)), 100)
         _ui_layer(Entity(parent=self.root, model="quad", scale=(self._PANEL_W, self._PANEL_H), color=color.rgba32(26, 20, 18, 238)), 101)
         self._title = _ui_layer(Text(parent=self.root, text="CAMPFIRE COOKING", origin=(0, 0), position=(0.0, 0.272), scale=1.05, color=color.rgb32(255, 214, 120), use_tags=False), 140)
         self._sub = _ui_layer(
             Text(
                 parent=self.root,
-                text="Drag fish & herbs here, or right-click them in your pack (1 at a time)",
+                text="Place fish and herbs here",
                 origin=(0, 0),
                 position=(0.0, 0.232),
                 scale=0.62,
@@ -100,6 +108,21 @@ class CookingUI:
             Text(parent=self.root, text="[Esc / F] Cancel  -  unused ingredients return to your pack", origin=(0, 0), position=(0.0, -0.288), scale=0.58, color=color.rgb32(150, 140, 128), use_tags=False),
             140,
         )
+
+        self._lock_pos = (self._PANEL_W * 0.5 - 0.068, self._PANEL_H * 0.5 - 0.044)
+        self._close_btn = CloseToggleButton(
+            parent=self.root, position=(self._PANEL_W * 0.5 - 0.036, self._PANEL_H * 0.5 - 0.044), on_click=self.close, size=0.026, base_order=150
+        )
+        self._lock_btn = PadlockToggleButton(parent=self.root, position=self._lock_pos, on_click=self.toggle_lock, size=0.026, base_order=150, locked=True)
+
+    def toggle_lock(self) -> bool:
+        """Toggle whether the window is locked in place or draggable."""
+        self.panel_locked = not self.panel_locked
+        self._unlock_frame.enabled = not self.panel_locked
+        if self.panel_locked:
+            self._dragging_panel = False
+        self._lock_btn.set_locked(self.panel_locked)
+        return self.panel_locked
 
     # ------------------------------------------------------------------ helpers
     @property
@@ -235,6 +258,8 @@ class CookingUI:
         """Handle a left click; returns True when the click was consumed by this window."""
         if not self.is_open:
             return False
+        if self._close_btn.is_pointer_over() or self._lock_btn.is_pointer_over():
+            return True  # handled by the icon's own on_click
         idx = self._slot_at_cursor()
         if idx is not None:
             self._return_slot(idx, all_units=True)
@@ -313,7 +338,8 @@ class CookingUI:
             self._recipe_line.text = "Add ingredients to begin"
             self._chance_line.text = ""
         elif matched is None:
-            self._recipe_line.text = "Unknown combination - cooking it will ruin the food"
+            # One ingredient type (however many units) is not a recipe yet; only mixes can be "unknown".
+            self._recipe_line.text = "Unknown recipe - cooking it will ruin the food" if len(contents) > 1 else "Add another ingredient"
             self._chance_line.text = ""
         else:
             dish, k = matched
@@ -330,7 +356,9 @@ class CookingUI:
 
     def update(self, dt: float = 0.0) -> None:
         if not self.is_open:
+            self._dragging_panel = False
             return
+        self._update_drag()
         hov = self._slot_at_cursor()
         for i, bg in enumerate(self._slot_bgs):
             bg.color = color.rgb32(74, 58, 44) if i == hov else color.rgb32(46, 36, 30)
@@ -341,3 +369,19 @@ class CookingUI:
             self._name_line.text = ""
         self._btn_cook_bg.color = color.rgb32(206, 104, 46) if self._over_button(-self._BTN_DX) else color.rgb32(170, 84, 36)
         self._btn_cancel_bg.color = color.rgb32(98, 88, 98) if self._over_button(self._BTN_DX) else color.rgb32(70, 62, 70)
+
+    def _update_drag(self) -> None:
+        if self.panel_locked or not mouse.left:
+            self._dragging_panel = False
+            return
+        mx, my = float(mouse.position.x), float(mouse.position.y)
+        if not self._dragging_panel:
+            if self.is_pointer_over() and not (self._close_btn.is_pointer_over() or self._lock_btn.is_pointer_over()):
+                self._dragging_panel = True
+                self._panel_drag_offset = (float(self.root.x) - mx, float(self.root.y) - my)
+        if self._dragging_panel:
+            ar = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
+            max_x = max(0.25, ar * 0.5 - self._PANEL_W * 0.5 - 0.02)
+            max_y = max(0.08, 0.5 - self._PANEL_H * 0.5 - 0.02)
+            self.root.x = max(-max_x, min(max_x, mx + self._panel_drag_offset[0]))
+            self.root.y = max(-max_y, min(max_y, my + self._panel_drag_offset[1]))
