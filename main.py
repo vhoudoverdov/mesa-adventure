@@ -15,7 +15,7 @@ import random
 import time
 from pathlib import Path
 
-from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, mouse, time as utime, window
+from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, mouse, scene, time as utime, window
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
 from ui.catch_book import CatchBookUI
@@ -37,9 +37,17 @@ from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, MercenaryHealthBarUI
 from ui.fortress_ui import ExplorerNotesModalUI, ForestmanTollUI
 from ui.history_book_ui import HistoryBookUI
 from ui.modal_manager import ModalManager
+from ui.game_cursor import GameCursorController
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
 from core.inventory import Inventory, PendingSplit, split_stack_to_slot
+from core.spell_targeting import (
+    PendingSpellTarget,
+    apply_beneficial_spell_to_monster,
+    is_valid_beneficial_target,
+    pick_screen_target,
+    spell_requires_target_selection,
+)
 from core.emergence import evaluate_monster_reactions
 from core.history import WorldHistory
 from core.interactions import resolve_contextual_interaction
@@ -237,6 +245,9 @@ class MesaUrsinaApp:
         self.inventory_ui.quest_log = self.quest_log
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
+        self._pending_spell_target: PendingSpellTarget | None = None
+        self.game_cursor = GameCursorController()
+        self.game_cursor.set_mode("default", force=True)
         self._sync_character_stats()
         self.cleric_dialog_ui = ClericDialogUI(
             on_bless=self._cast_cleric_blessing,
@@ -1249,6 +1260,7 @@ class MesaUrsinaApp:
                 tomb_sc.dungeon = target_dungeon
             target_dungeon.room_history.clear()
             self.modals.close_zone_modals()
+            self._cancel_spell_targeting()
             self.zones.set_only_active_scene("tomb")
             self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
 
@@ -1425,6 +1437,7 @@ class MesaUrsinaApp:
         self.combat_vis.clear_projectiles()
         self.combat_vis.clear_popups()
         self.modals.close_zone_modals()
+        self._cancel_spell_targeting()
 
         self.current_zone = zone_id
         if not self.zones.is_scene_loaded(zone_id):
@@ -1473,6 +1486,7 @@ class MesaUrsinaApp:
         if self.tavern_darts.is_active:
             self.stop_tavern_darts()
         self.modals.close_zone_modals()
+        self._cancel_spell_targeting()
 
         self.current_zone = "overworld"
         self.zones.set_only_active_scene("overworld")
@@ -1679,13 +1693,212 @@ class MesaUrsinaApp:
         self._sync_character_stats()
         self.persist()
 
+    def _begin_spell_targeting(self, pending: PendingSpellTarget) -> None:
+        """Enter beneficial spell target-selection mode and switch to the targeting reticle cursor."""
+        self._pending_spell_target = pending
+        self.game_cursor.set_mode("target")
+        self.set_toast(
+            f"Select a target for {pending.spell_name} (Left-Click target, Right-Click/Esc to cancel)",
+            3.5,
+        )
+
+    def _cancel_spell_targeting(self, toast: str | None = None) -> None:
+        """Exit beneficial spell target-selection mode and restore the default gauntlet cursor."""
+        self._pending_spell_target = None
+        self.game_cursor.set_mode("default")
+        if toast:
+            self.set_toast(toast, 2.2)
+
+    def _pick_beneficial_spell_target(self, spell) -> object | None:
+        """Return `"player"`, a `Monster`/ally, or None under the current mouse pointer."""
+        # 1. HUD unit bars (works in both 1st-person and 3rd-person, and while Inventory is open)
+        if self.health_bar_ui.is_pointer_over():
+            return "player"
+        if (
+            self.merc_health_bar_ui.is_pointer_over()
+            and self.active_mercenary is not None
+            and self.active_mercenary.alive
+            and not self.active_mercenary.removed
+        ):
+            return self.active_mercenary
+        summon_hit = self.summon_buff_bars_ui.summon_at_pointer()
+        if summon_hit is not None:
+            return summon_hit
+
+        # 2. Do not click through open UI panels into the 3D world
+        if (
+            self.inventory_ui.is_pointer_over()
+            or self.mercenary_inv_ui.is_pointer_over()
+            or self.mmo_vis.is_pointer_over_chat()
+            or self.overworld_minimap.is_pointer_over()
+            or self.tomb_minimap.is_pointer_over()
+            or self.buff_bar_ui.is_pointer_over()
+        ):
+            return None
+
+        # 3. Project 3D world candidates (player + active zone monsters/allies) into camera.ui space
+        from panda3d.core import Point2, Point3
+
+        aspect = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
+        projected: list[tuple[object, float, float, float, float, float]] = []
+
+        def _project_actor(obj, wx: float, wy: float, wz: float, height: float, radius: float) -> None:
+            p_bot_cam = camera.get_relative_point(scene, Point3(wx, wy, wz))
+            p_top_cam = camera.get_relative_point(scene, Point3(wx, wy + height, wz))
+            depth = 0.5 * (float(p_bot_cam.z) + float(p_top_cam.z))
+            if depth <= 0.25 or float(p_bot_cam.z) <= 0.15 or float(p_top_cam.z) <= 0.15:
+                return
+            p2_bot = Point2()
+            p2_top = Point2()
+            if not camera.lens.project(p_bot_cam, p2_bot) or not camera.lens.project(p_top_cam, p2_top):
+                return
+            cx = 0.5 * (float(p2_bot.x) + float(p2_top.x)) * 0.5 * aspect
+            bot_y = float(p2_bot.y) * 0.5
+            top_y = float(p2_top.y) * 0.5
+            screen_h = abs(top_y - bot_y)
+            half_w = max(0.036, screen_h * max(0.36, radius / max(0.8, height)))
+            projected.append((obj, cx, bot_y, top_y, half_w, depth))
+
+        # Include player body (visible in 3rd-person)
+        _project_actor("player", self.player.x, self.player.y, self.player.z, 1.85, 0.52)
+
+        # Include living allies (and for 'any' wards, other spell-targetable monsters)
+        tgt_type = str(getattr(spell, "target_type", "self_or_allies") or "self_or_allies").lower()
+        for m in self.active_monsters:
+            if not m.alive or m.removed:
+                continue
+            if tgt_type != "any" and not getattr(m, "is_player_ally", False):
+                continue
+            m_h = max(1.1, float(getattr(m, "height", getattr(m, "body_height", 1.75)) or 1.75))
+            m_r = max(0.45, float(getattr(m, "radius", 0.55) or 0.55))
+            _project_actor(m, m.x, m.y, m.z, m_h, m_r)
+
+        return pick_screen_target(projected, float(mouse.x), float(mouse.y))
+
+    def _resolve_spell_target_click(self) -> None:
+        """Resolve a Left-Click while in spell-targeting mode; always resets cursor to default."""
+        pending = self._pending_spell_target
+        self._cancel_spell_targeting()
+        if pending is None:
+            return
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return
+        from assets.magic import SPELL_CATALOG
+
+        spell = SPELL_CATALOG.get(pending.spell_id)
+        if spell is None:
+            return
+        target = self._pick_beneficial_spell_target(spell)
+        if target is None:
+            self.set_toast(f"No valid target selected — cancelled {pending.spell_name}.", 2.2)
+            return
+        self._execute_beneficial_spell_on_target(pending, spell, target)
+
+    def _execute_beneficial_spell_on_target(self, pending: PendingSpellTarget, spell, target) -> None:
+        """Validate target, consume 1 charge from source item/mace, and apply beneficial spell."""
+        ok, err = is_valid_beneficial_target(
+            spell,
+            target,
+            player_pos=(self.player.x, self.player.y, self.player.z),
+            max_range=pending.cast_range,
+        )
+        if not ok:
+            self.set_toast(err, 2.4)
+            return
+
+        if pending.source_kind == "equipped_mace":
+            from assets.weapons.base import InventoryMaceWeapon
+
+            wpn = self.combat.weapon
+            if not isinstance(wpn, InventoryMaceWeapon) or not wpn.can_cast_spell:
+                self.set_toast(f"{pending.item_name} is out of charges.", 2.6)
+                return
+            if not wpn.consume_spell_charge():
+                return
+            rem, max_c = wpn.current_charges, wpn.max_charges
+            src_name = wpn.name
+        else:
+            item = self.profile.inventory.get_slot(pending.slot_idx) if pending.slot_idx is not None else None
+            if item is None or str(getattr(item, "spell_id", "") or "") != pending.spell_id:
+                return
+            if item.charges <= 0:
+                self.set_toast(
+                    f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.",
+                    3.0,
+                )
+                return
+            if not item.consume_charge():
+                return
+            rem, max_c = item.charges, item.max_charges
+            src_name = item.name
+
+        eff_type = str(getattr(spell, "effect_type", "buff") or "buff").lower()
+        if target == "player":
+            if eff_type == "healing":
+                heal_amt = (
+                    spell.roll_healing()
+                    if hasattr(spell, "roll_healing")
+                    else max(1, int(getattr(spell, "healing_max", 6)))
+                )
+                before = self.combat.hp
+                self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
+                gained = self.combat.hp - before
+                msg = f"Cast {spell.name} on yourself (+{gained} HP, {rem}/{max_c} left)!"
+                rgb = (130, 236, 174)
+            else:
+                self.player_effects.apply_spell(spell, caster_name=src_name)
+                self._sync_character_stats()
+                self.player_aura_vis.update(
+                    self.player_effects,
+                    self.player.x,
+                    self.player.y,
+                    self.player.z,
+                    self.elapsed,
+                    visible=(not self.catch_book.is_open and not self.full_map.is_open),
+                )
+                msg = f"Cast {spell.name} on yourself ({rem}/{max_c} left)!"
+                rgb = (152, 226, 255)
+        else:
+            ev_kind, detail = apply_beneficial_spell_to_monster(spell, target)
+            detail_s = f" ({detail}, {rem}/{max_c} left)" if detail else f" ({rem}/{max_c} left)"
+            msg = f"Cast {spell.name} on {target.name}{detail_s}!"
+            rgb = (130, 236, 174) if ev_kind == "heal" else (152, 226, 255)
+
+        self.inventory_ui.refresh()
+        self.persist()
+        self.mmo.push_combat(msg, rgb=rgb)
+        self.set_toast(msg, 3.0)
+
     def _handle_mace_right_click_spell(self) -> None:
-        """Cast the equipped charged mace's beneficial spell on an in-world Right-Click tap."""
+        """Invoke the equipped charged mace's beneficial spell on an in-world Right-Click tap."""
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
             return
         if not self.combat.has_weapon_equipped:
             return
+        from assets.weapons.base import InventoryMaceWeapon
+
+        wpn = self.combat.weapon
+        if isinstance(wpn, InventoryMaceWeapon) and wpn.has_active_spell:
+            if not wpn.can_cast_spell:
+                msg = f"{wpn.name} is out of charges — let it refresh or visit Cantor Orin at the Faire."
+                self.mmo.push_combat(msg, rgb=(255, 214, 120))
+                self.set_toast(msg, 2.8)
+                return
+            spell = wpn.get_active_spell()
+            if spell_requires_target_selection(spell):
+                self._begin_spell_targeting(
+                    PendingSpellTarget(
+                        source_kind="equipped_mace",
+                        slot_idx=None,
+                        spell_id=str(spell.id),
+                        spell_name=str(spell.name),
+                        item_name=str(wpn.name),
+                        cast_range=max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0)),
+                    )
+                )
+                return
         evs = self.combat.try_invoke_mace_spell(
             self.player.x,
             self.player.y,
@@ -1734,6 +1947,18 @@ class MesaUrsinaApp:
             return
         if item.charges <= 0:
             self.set_toast(f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.", 3.0)
+            return
+        if spell_requires_target_selection(spell):
+            self._begin_spell_targeting(
+                PendingSpellTarget(
+                    source_kind="inventory_slot",
+                    slot_idx=slot_idx,
+                    spell_id=str(spell.id),
+                    spell_name=str(spell.name),
+                    item_name=str(item.name),
+                    cast_range=max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0)),
+                )
+            )
             return
         if eff_type == "unwind":
             if self.current_zone != "tomb" or not self.tomb_dungeon.can_unwind(self.tomb_scene.current_room_id):
@@ -1787,6 +2012,15 @@ class MesaUrsinaApp:
             msg = f"Invoked {spell.name} from {item.name} (+{gained} HP, {item.charges}/{item.max_charges} left)!"
         else:
             self.player_effects.apply_spell(spell, caster_name=item.name)
+            allies_buffed = 0
+            if str(getattr(spell, "target_type", "") or "").lower() == "all_allies":
+                c_range = max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0))
+                for am in self.active_monsters:
+                    if not getattr(am, "is_player_ally", False) or not am.alive or am.removed:
+                        continue
+                    if math.hypot(am.x - self.player.x, am.z - self.player.z) <= c_range:
+                        apply_beneficial_spell_to_monster(spell, am)
+                        allies_buffed += 1
             self._sync_character_stats()
             self.player_aura_vis.update(
                 self.player_effects,
@@ -1796,7 +2030,8 @@ class MesaUrsinaApp:
                 self.elapsed,
                 visible=(not self.catch_book.is_open and not self.full_map.is_open),
             )
-            msg = f"Invoked {spell.name} from {item.name} ({item.charges}/{item.max_charges} left)!"
+            ally_note = f" on party (+{allies_buffed} allies)" if allies_buffed > 0 else ""
+            msg = f"Invoked {spell.name}{ally_note} from {item.name} ({item.charges}/{item.max_charges} left)!"
         self.inventory_ui.refresh()
         self.persist()
         self.mmo.push_combat(msg, rgb=(152, 226, 255))
@@ -3253,6 +3488,8 @@ class MesaUrsinaApp:
             return
 
         if self.combat.is_ko:
+            if self._pending_spell_target is not None:
+                self._cancel_spell_targeting()
             if key in ("space", "enter", "return", "r"):
                 self._acknowledge_ko_respawn()
             elif key == "p":
@@ -3269,6 +3506,15 @@ class MesaUrsinaApp:
         if self.split_modal.is_open:
             self.split_modal.handle_input(key)
             return
+
+        if self._pending_spell_target is not None:
+            if key in ("escape", "right mouse down"):
+                self._cancel_spell_targeting(toast=f"Cancelled {self._pending_spell_target.spell_name}.")
+                return
+            if key in ("left mouse down", "double click"):
+                self._resolve_spell_target_click()
+                self._split_click_suppress_until = time.monotonic() + 0.08
+                return
 
         if self.pending_split is not None:
             if key in ("escape", "right mouse down"):

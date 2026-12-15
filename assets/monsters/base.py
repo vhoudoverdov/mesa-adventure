@@ -115,6 +115,7 @@ class Monster(ABC):
         self._regen_accum: float = 0.0
         self.shadow_ward_timer: float = 0.0
         self.water_ward_timer: float = 0.0
+        self.fire_ward_timer: float = 0.0
         self.fervor_timer: float = 0.0
         self.enrage_timer: float = 0.0
         self.enrage_damage_bonus: int = 0
@@ -227,6 +228,16 @@ class Monster(ABC):
     @property
     def is_water_warded(self) -> bool:
         return self.water_ward_timer > 0.0
+
+    @property
+    def is_fire_warded(self) -> bool:
+        return self.fire_ward_timer > 0.0
+
+    def apply_fire_ward(self, duration: float = 300.0) -> None:
+        """Apply Ward: Fire (rising crimson/amber ring) to this monster."""
+        if not self.alive or not self.is_spell_targetable:
+            return
+        self.fire_ward_timer = max(self.fire_ward_timer, float(duration))
 
     def apply_water_ward(self, duration: float = 300.0) -> None:
         """Apply Apprentice's Ward: Water (rising azure ring) to this monster."""
@@ -487,6 +498,8 @@ class Monster(ABC):
             self.shadow_ward_timer = max(0.0, self.shadow_ward_timer - dt)
         if self.water_ward_timer > 0.0:
             self.water_ward_timer = max(0.0, self.water_ward_timer - dt)
+        if self.fire_ward_timer > 0.0:
+            self.fire_ward_timer = max(0.0, self.fire_ward_timer - dt)
         if self.fervor_timer > 0.0:
             self.fervor_timer = max(0.0, self.fervor_timer - dt)
         if self.enrage_timer > 0.0:
