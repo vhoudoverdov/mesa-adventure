@@ -7919,14 +7919,6 @@ class WorldScene:
                 _set_enabled(chunk_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= prop_r2)
             for camp_root, cx, cz in self._player_camp_roots:
                 _set_enabled(camp_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= (74.0 * 74.0))
-
-        # Toggle Forestmen dusk/night signal lanterns in the Dark Forest
-        if sky is not None and self._dark_forest_night_lanterns:
-            is_df_night = float(getattr(sky, "night_amount", 0.0)) >= 0.35
-            if is_df_night != self._last_df_night:
-                self._last_df_night = is_df_night
-                for lan in self._dark_forest_night_lanterns:
-                    _set_enabled(lan, is_df_night)
             # Cull ore & herb visibility at 10Hz / >1u movement instead of 60Hz
             vis_ores = []
             for ovis in self._ore_visuals:
@@ -7944,6 +7936,14 @@ class WorldScene:
             bmap = biome_weight_map(px, pz)
             self._in_snow_cached = (float(bmap["alpine"]) + float(bmap["taiga"])) > 0.35
             _set_enabled(self._snow_root, self._in_snow_cached)
+
+        # Toggle Forestmen dusk/night signal lanterns in the Dark Forest
+        if sky is not None and self._dark_forest_night_lanterns:
+            is_df_night = float(getattr(sky, "night_amount", 0.0)) >= 0.35
+            if is_df_night != self._last_df_night:
+                self._last_df_night = is_df_night
+                for lan in self._dark_forest_night_lanterns:
+                    _set_enabled(lan, is_df_night)
 
         wy_off = math.sin(time_s * 1.9) * 0.025
         for ent, _, _ in self._water_chunks.values():
