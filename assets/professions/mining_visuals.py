@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from panda3d.core import NodePath
 from ursina import Entity, Mesh, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -253,76 +254,97 @@ def create_mineral_entity(
     return root, shiny_parts
 
 
+# One combined, flat-shaded unit-scale rock mesh and vein mesh per deposit type, instanced into every deposit of that
+# type (deposit.scale is applied as an entity scale). Ursina's Entity.model setter reparents a Mesh, so templates live
+# under detached NodePaths and each deposit attaches them with Panda3D's instanceTo (shared Geom, no copy).
+_ORE_TEMPLATES: dict[str, tuple[NodePath, NodePath]] = {}
+
+
+def _template_from_group(group: Entity, emissive: bool, tag: str) -> NodePath:
+    _batch_node_parts(group, emissive=emissive)
+    tpl = group.model.copyTo(NodePath(tag))  # copyTo shares the underlying Geom (copy-on-write)
+    destroy(group)
+    return tpl
+
+
+def _shared_ore_meshes(deposit_type: str) -> tuple[NodePath, NodePath]:
+    cached = _ORE_TEMPLATES.get(deposit_type)
+    if cached is not None:
+        return cached
+    info = DEPOSIT_TYPES[deposit_type]
+
+    rock_group = Entity()
+    r0 = info.rock_rgb
+    r_dark = (max(20, r0[0] - 18), max(20, r0[1] - 18), max(20, r0[2] - 18))
+    for pos, bsc, rot, rgb in (
+        ((0.0, 0.38, 0.0), (1.28, 0.82, 1.12), (4, 12, -5), r0),
+        ((0.46, 0.24, 0.22), (0.72, 0.54, 0.68), (-8, 35, 10), r_dark),
+        ((-0.44, 0.22, -0.18), (0.68, 0.50, 0.64), (10, -24, -12), r_dark),
+    ):
+        Entity(parent=rock_group, model="cube", position=pos, scale=bsc, rotation=rot, color=color.rgb32(*rgb))
+    rock_tpl = _template_from_group(rock_group, False, f"ore_rock_{deposit_type}")
+
+    vein_group = Entity()
+    if info.crystal_style in ("spire", "geode", "relic"):
+        parts = (
+            ((0.0, 0.62, 0.0), (0.95, 1.05, 0.95), (4, 15, -6)),
+            ((0.36, 0.52, 0.18), (0.68, 0.76, 0.68), (18, 42, -26)),
+            ((-0.34, 0.48, -0.14), (0.64, 0.72, 0.64), (-16, -30, 24)),
+            ((0.08, 0.46, -0.34), (0.56, 0.62, 0.56), (-24, 12, -10)),
+            ((-0.18, 0.42, 0.34), (0.52, 0.58, 0.52), (22, -18, 16)),
+        )
+        spire = True
+    else:
+        parts = (
+            ((0.04, 0.78, 0.02), (0.46, 0.30, 0.42), (12, 24, -10)),
+            ((0.52, 0.48, 0.16), (0.36, 0.32, 0.34), (18, 40, -16)),
+            ((-0.48, 0.50, -0.12), (0.38, 0.28, 0.34), (-14, -22, 18)),
+            ((0.12, 0.44, 0.52), (0.34, 0.26, 0.28), (22, 8, -12)),
+            ((-0.16, 0.42, -0.50), (0.32, 0.26, 0.30), (-18, -15, 14)),
+        )
+        spire = False
+    for pos, psc, rot in parts:
+        # a Mesh can only have one parent, so each spire part needs its own (tiny, build-time only) mesh
+        model = _crystal_spire_mesh(sides=6, radius=0.22, body_h=0.56, tip_h=0.28) if spire else "cube"
+        Entity(parent=vein_group, model=model, position=pos, scale=psc, rotation=rot, color=color.white)
+    vein_tpl = _template_from_group(vein_group, info.emissive_vein, f"ore_vein_{deposit_type}")
+
+    _ORE_TEMPLATES[deposit_type] = (rock_tpl, vein_tpl)
+    return rock_tpl, vein_tpl
+
+
 class OreDepositNodeVisual:
-    """2-draw-call batched 3D rock outcrop + glistening ore veins/crystals representing one OreDeposit."""
+    """2-draw-call batched 3D rock outcrop + glistening ore veins/crystals representing one OreDeposit.
+
+    Geometry is shared per deposit type (``_shared_ore_meshes``); ``deposit.scale`` is a plain entity scale.
+    """
 
     def __init__(self, deposit: OreDeposit, parent: Entity) -> None:
         self.deposit = deposit
         info = DEPOSIT_TYPES[deposit.deposit_type]
-        sc = deposit.scale
+        rock_tpl, vein_tpl = _shared_ore_meshes(deposit.deposit_type)
 
         self.root = Entity(parent=parent, position=(deposit.x, deposit.y, deposit.z), rotation_y=deposit.rot_deg)
+        body = Entity(parent=self.root, scale=deposit.scale)
 
-        # 1. Batched host rock boulder cluster (1 GeomNode)
-        self.rock_group = Entity(parent=self.root)
-        r0 = info.rock_rgb
-        r_dark = (max(20, r0[0] - 18), max(20, r0[1] - 18), max(20, r0[2] - 18))
-        for pos, bsc, rot, rgb in (
-            ((0.0, 0.38 * sc, 0.0), (1.28 * sc, 0.82 * sc, 1.12 * sc), (4, 12, -5), r0),
-            ((0.46 * sc, 0.24 * sc, 0.22 * sc), (0.72 * sc, 0.54 * sc, 0.68 * sc), (-8, 35, 10), r_dark),
-            ((-0.44 * sc, 0.22 * sc, -0.18 * sc), (0.68 * sc, 0.50 * sc, 0.64 * sc), (10, -24, -12), r_dark),
-        ):
-            Entity(
-                parent=self.rock_group,
-                model="cube",
-                position=pos,
-                scale=bsc,
-                rotation=rot,
-                color=color.rgb32(*rgb),
-            )
-        _batch_node_parts(self.rock_group, emissive=False)
+        # 1. Host rock boulder cluster (shared mesh)
+        self.rock_group = Entity(parent=body)
+        rock_tpl.instanceTo(self.rock_group)
+        self.rock_group.shader = lit_with_shadows_shader
+        self.rock_group.double_sided = True
 
-        # 2. Batched protruding ore veins / crystal spires (1 GeomNode, hidden while depleted!)
-        self.vein_group = Entity(parent=self.root)
+        # 2. Protruding ore veins / crystal spires (shared mesh, hidden while depleted)
+        self.vein_group = Entity(parent=body)
+        vein_tpl.instanceTo(self.vein_group)
+        if info.emissive_vein:
+            self.vein_group.shader = unlit_shader
+            self.vein_group.unlit = True
+        else:
+            self.vein_group.shader = lit_with_shadows_shader
+        self.vein_group.double_sided = True
         self._base_vein_rgb = info.vein_rgb
         self._glow_rgb = info.glow_rgb
         self._was_striking: bool = False
-
-        if info.crystal_style in ("spire", "geode", "relic"):
-            spires = (
-                ((0.0, 0.62 * sc, 0.0), (0.95 * sc, 1.05 * sc, 0.95 * sc), (4, 15, -6)),
-                ((0.36 * sc, 0.52 * sc, 0.18 * sc), (0.68 * sc, 0.76 * sc, 0.68 * sc), (18, 42, -26)),
-                ((-0.34 * sc, 0.48 * sc, -0.14 * sc), (0.64 * sc, 0.72 * sc, 0.64 * sc), (-16, -30, 24)),
-                ((0.08 * sc, 0.46 * sc, -0.34 * sc), (0.56 * sc, 0.62 * sc, 0.56 * sc), (-24, 12, -10)),
-                ((-0.18 * sc, 0.42 * sc, 0.34 * sc), (0.52 * sc, 0.58 * sc, 0.52 * sc), (22, -18, 16)),
-            )
-            for pos, ssc, rot in spires:
-                Entity(
-                    parent=self.vein_group,
-                    model=_crystal_spire_mesh(sides=6, radius=0.22, body_h=0.56, tip_h=0.28),
-                    position=pos,
-                    scale=ssc,
-                    rotation=rot,
-                    color=color.white,
-                )
-        else:
-            nuggets = (
-                ((0.04 * sc, 0.78 * sc, 0.02 * sc), (0.46 * sc, 0.30 * sc, 0.42 * sc), (12, 24, -10)),
-                ((0.52 * sc, 0.48 * sc, 0.16 * sc), (0.36 * sc, 0.32 * sc, 0.34 * sc), (18, 40, -16)),
-                ((-0.48 * sc, 0.50 * sc, -0.12 * sc), (0.38 * sc, 0.28 * sc, 0.34 * sc), (-14, -22, 18)),
-                ((0.12 * sc, 0.44 * sc, 0.52 * sc), (0.34 * sc, 0.26 * sc, 0.28 * sc), (22, 8, -12)),
-                ((-0.16 * sc, 0.42 * sc, -0.50 * sc), (0.32 * sc, 0.26 * sc, 0.30 * sc), (-18, -15, 14)),
-            )
-            for pos, nsc, rot in nuggets:
-                Entity(
-                    parent=self.vein_group,
-                    model="cube",
-                    position=pos,
-                    scale=nsc,
-                    rotation=rot,
-                    color=color.white,
-                )
-        _batch_node_parts(self.vein_group, emissive=info.emissive_vein)
         self.vein_group.color = color.rgb32(*info.vein_rgb)
 
     def sync(self, time_s: float, is_striking_target: bool = False) -> None:

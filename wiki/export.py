@@ -324,6 +324,7 @@ def _install_ursina_shim() -> None:
     panda3d_core.Point2 = _ShimVec3  # type: ignore[attr-defined]
     panda3d_core.Point3 = _ShimVec3  # type: ignore[attr-defined]
     panda3d_core.Vec3 = _ShimVec3  # type: ignore[attr-defined]
+    panda3d_core.NodePath = _ShimEntity  # type: ignore[attr-defined]
     panda3d_mod.core = panda3d_core  # type: ignore[attr-defined]
 
     ursina_mod = types.ModuleType("ursina")

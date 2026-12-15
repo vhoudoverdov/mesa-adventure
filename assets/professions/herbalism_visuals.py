@@ -4,7 +4,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from ursina import Entity, Vec3, color
+from panda3d.core import NodePath
+from ursina import Entity, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.herbalism import HerbNode, HerbSpec
@@ -269,8 +270,30 @@ def _batch_herb_entity(bucket: Entity, emissive: bool = False) -> None:
     bucket.unlit = emissive
 
 
+# One combined, flat-shaded unit-scale mesh per herb species, instanced into every wild node of that species.
+# Ursina's Entity.model setter reparents a Mesh, so a Mesh can't be handed to two Entities; instead the template
+# lives under a detached NodePath and each node attaches it with Panda3D's instanceTo (shared Geom, no copy).
+_HERB_NODE_TEMPLATES: dict[str, NodePath] = {}
+
+
+def _shared_herb_node_mesh(spec: HerbSpec) -> NodePath:
+    tpl = _HERB_NODE_TEMPLATES.get(spec.id)
+    if tpl is not None:
+        return tpl
+    builder, _ = create_herb_entity(spec, parent=None, scale=1.0, is_shiny=False)
+    _batch_herb_entity(builder, emissive=(spec.rarity == "mythic"))
+    holder = NodePath(f"herb_tpl_{spec.id}")
+    tpl = builder.model.copyTo(holder)  # copyTo shares the underlying Geom (copy-on-write)
+    destroy(builder)
+    _HERB_NODE_TEMPLATES[spec.id] = tpl
+    return tpl
+
+
 class HerbNodeVisual:
-    """1-draw-call batched in-world sporadic herb visual that hides while depleted and regrows cleanly."""
+    """1-draw-call batched in-world sporadic herb visual that hides while depleted and regrows cleanly.
+
+    All nodes of one species share a single mesh (see ``_shared_herb_node_mesh``); only the node transform differs.
+    """
 
     def __init__(self, node: HerbNode, parent: Entity) -> None:
         self.node = node
@@ -279,8 +302,11 @@ class HerbNodeVisual:
             position=(node.x, node.y, node.z),
             rotation_y=node.rot_deg,
         )
-        self._herb_ent, _ = create_herb_entity(node.spec, parent=self.root, scale=node.scale, is_shiny=False)
-        _batch_herb_entity(self._herb_ent, emissive=(node.spec.rarity == "mythic"))
+        emissive = node.spec.rarity == "mythic"
+        self._herb_ent = Entity(parent=self.root, scale=node.scale)
+        _shared_herb_node_mesh(node.spec).instanceTo(self._herb_ent)
+        self._herb_ent.shader = unlit_shader if emissive else lit_with_shadows_shader
+        self._herb_ent.unlit = emissive
 
     def sync(self, in_range: bool) -> None:
         vis = in_range and (not self.node.depleted)
