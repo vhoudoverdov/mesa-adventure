@@ -733,9 +733,98 @@ function computeStatMaxes(monsters) {
 // ---------------------------------------------------------------------------
 // UI Rendering
 // ---------------------------------------------------------------------------
+// Secondary (progressive) item filters shown once a core item category is chosen.
+const ITEM_FACETS = {
+  armor: [
+    { key: "type", label: "Type", options: [["caster", "Caster"], ["fighter", "Fighter"], ["leather", "Leather"], ["shield", "Shield"]] },
+    { key: "slot", label: "Slot", options: [["head", "Head"], ["chest", "Chest"], ["legs", "Legs"], ["offhand", "Off-Hand"]] },
+    { key: "rarity", label: "Rarity" },
+  ],
+  weapon: [
+    { key: "hands", label: "Handedness", options: [["one_handed", "One-Handed"], ["two_handed", "Two-Handed"]] },
+    { key: "ranged", label: "Range", options: [["melee", "Melee"], ["ranged", "Ranged"]] },
+    { key: "type", label: "Type" }, // options derived from data (mace, sword, bow...)
+    { key: "rarity", label: "Rarity" },
+  ],
+  trinket: [
+    { key: "slot", label: "Slot", options: [["necklace", "Necklace"], ["pocket", "Pocket"]] },
+    { key: "rarity", label: "Rarity" },
+  ],
+  profession: [
+    { key: "profession", label: "Profession", options: [["fishing", "Fishing"], ["herbalism", "Herbalism"], ["mining", "Mining"]] },
+  ],
+};
+let activeItemFacets = {};
+
+function itemFacetValue(it, key) {
+  return key === "rarity" ? it.rarity : (it.filters || {})[key];
+}
+
+function itemFacetOptions(facet, catItems) {
+  if (facet.options) return facet.options;
+  if (facet.key === "rarity") {
+    const seen = new Map();
+    for (const it of catItems) if (!seen.has(it.rarity)) seen.set(it.rarity, [it.rarity_tier, it.rarity_label]);
+    return [...seen.entries()].sort((a, b) => a[1][0] - b[1][0]).map(([id, v]) => [id, v[1]]);
+  }
+  const vals = [...new Set(catItems.map((it) => itemFacetValue(it, facet.key)).filter(Boolean))].sort();
+  return vals.map((v) => [v, v.charAt(0).toUpperCase() + v.slice(1)]);
+}
+
+function renderItemSubFilters(container) {
+  let sub = document.getElementById("item-subfilters");
+  if (!sub) {
+    sub = document.createElement("div");
+    sub.id = "item-subfilters";
+    sub.className = "item-subfilters";
+    container.insertAdjacentElement("afterend", sub);
+  }
+  sub.innerHTML = "";
+  const facets = activeTab === "items" ? ITEM_FACETS[activeItemCat] : null;
+  sub.classList.toggle("hidden", !facets);
+  if (!facets) return;
+
+  const catItems = allItems.filter((it) => it.category === activeItemCat);
+  for (const facet of facets) {
+    // Count options against the other active facets so the choices stay progressive.
+    const others = catItems.filter((it) =>
+      Object.entries(activeItemFacets).every(([k, v]) => k === facet.key || itemFacetValue(it, k) === v)
+    );
+    const row = document.createElement("div");
+    row.className = "subfilter-row";
+    const lbl = document.createElement("span");
+    lbl.className = "subfilter-label";
+    lbl.textContent = facet.label;
+    row.appendChild(lbl);
+    const pills = document.createElement("div");
+    pills.className = "filter-pills";
+    const options = [["all", "All"], ...itemFacetOptions(facet, catItems)];
+    for (const [val, text] of options) {
+      const count = val === "all" ? others.length : others.filter((it) => itemFacetValue(it, facet.key) === val).length;
+      if (val !== "all" && count === 0 && activeItemFacets[facet.key] !== val && !facet.options) continue;
+      const el = document.createElement("button");
+      el.type = "button";
+      const isActive = (activeItemFacets[facet.key] || "all") === val;
+      el.className = `filter-pill${isActive ? " active" : ""}`;
+      el.textContent = `${text} (${count})`;
+      el.addEventListener("click", () => {
+        if (val === "all") delete activeItemFacets[facet.key];
+        else activeItemFacets[facet.key] = val;
+        rosterPage = 0;
+        renderFamilyFilters();
+        renderRoster();
+      });
+      pills.appendChild(el);
+    }
+    row.appendChild(pills);
+    sub.appendChild(row);
+  }
+}
+
 function renderFamilyFilters() {
   const container = document.getElementById("family-filters");
   container.innerHTML = "";
+  renderItemSubFilters(container);
 
   if (activeTab === "professions") {
     const counts = new Map();
@@ -798,6 +887,7 @@ function renderFamilyFilters() {
       el.className = `filter-pill${activeItemCat === b.id ? " active" : ""}`;
       el.textContent = b.label;
       el.addEventListener("click", () => {
+        if (activeItemCat !== b.id) activeItemFacets = {};
         activeItemCat = b.id;
         rosterPage = 0;
         renderFamilyFilters();
@@ -924,6 +1014,11 @@ function getFilteredItems() {
   const q = searchQuery.trim().toLowerCase();
   return allItems.filter((it) => {
     if (activeItemCat !== "all" && it.category !== activeItemCat) return false;
+    if (activeItemCat !== "all") {
+      for (const [k, v] of Object.entries(activeItemFacets)) {
+        if (itemFacetValue(it, k) !== v) return false;
+      }
+    }
     if (!q) return true;
     const haystack = [
       it.name,
@@ -1797,6 +1892,7 @@ function selectSpell(id) {
     document.getElementById("detail-callout-label").textContent = "DAMAGE";
     document.getElementById("detail-hp").textContent =
       st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
+    if (!(Number(st.damage_max) > 0) && callout) callout.classList.add("hidden");
   }
 
   document.getElementById("detail-description").textContent =
@@ -1831,8 +1927,6 @@ function selectSpell(id) {
       statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
     }
   } else if (s.effect_type === "unwind") {
-    statRows.push({ label: "Temporal Effect", val: "Room Rewind & Reset", pct: 100 });
-    statRows.push({ label: "Party Scope", val: "Player + Mercs & Summons", pct: 100 });
     if (st.max_uses > 0) {
       statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
     }
@@ -1858,13 +1952,17 @@ function selectSpell(id) {
     statRows.push({ label: "Channel Time", val: fmtDur(st.buff_duration), pct: Math.min(100, (st.buff_duration / 10) * 100) });
   } else {
     const dmgText = st.damage_min === st.damage_max ? `${st.damage_max}` : `${st.damage_min}–${st.damage_max}`;
-    statRows.push({ label: "Damage", val: dmgText, pct: Math.min(100, (st.damage_max / 8) * 100) });
-    statRows.push({ label: "Bolt Speed", val: `${st.projectile_speed} u/s`, pct: Math.min(100, (st.projectile_speed / 16) * 100) });
+    const hasDamage = Number(st.damage_max) > 0;
+    if (hasDamage) {
+      statRows.push({ label: "Damage", val: dmgText, pct: Math.min(100, (st.damage_max / 8) * 100) });
+    }
+    if (hasDamage && s.school === "projectile" && Number(st.projectile_speed) > 0) {
+      statRows.push({ label: "Bolt Speed", val: `${st.projectile_speed} u/s`, pct: Math.min(100, (st.projectile_speed / 16) * 100) });
+    }
   }
   statRows.push({ label: "Cast Range", val: `${st.cast_range} u`, pct: Math.min(100, (st.cast_range / 20) * 100) });
   statRows.push({ label: "Cooldown", val: `${st.cooldown}s`, pct: Math.min(100, (st.cooldown / 12) * 100) });
   statRows.push({ label: "Targeting", val: s.target_label || "Hostile Target", pct: s.target_type === "allies" || s.target_type === "self_or_allies" ? 100 : 60 });
-  statRows.push({ label: "Rank Tier", val: `${s.rank_tier} / 4`, pct: (s.rank_tier / 4) * 100 });
   if (st.max_uses > 0 && (s.school === "projectile" || s.school === "hazard" || s.school === "channeled")) {
     statRows.push({ label: "Charges", val: `${st.max_uses}`, pct: Math.min(100, (st.max_uses / 12) * 100) });
   }

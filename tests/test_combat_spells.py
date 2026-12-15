@@ -224,7 +224,8 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertGreater(len(adept_fx["ch"]), len(app_fx["ch"]))
         for s in spells:
             fx_tags = [ch.get("fx") for ch in s["model"].get("ch", []) if ch.get("fx")]
-            if s.get("effect_type") == "summon":
+            if s.get("effect_type") in ("summon", "unlock"):
+                # Summons show the summoned monster; lock spells show the locked chest (no FX overlay)
                 self.assertEqual(len(fx_tags), 0)
                 self.assertGreater(s.get("part_count", 0), 8)
             else:
