@@ -19,6 +19,7 @@ from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
 from ui.catch_book import CatchBookUI
+from ui.cooking_ui import CookingUI
 from assets.combat import CombatController
 from assets.combat.visuals import CombatVisualManager
 from assets.weapons import weapon_from_inventory_item
@@ -171,6 +172,7 @@ class MesaUrsinaApp:
         self.profile.get_profession("fishing")
         self.profile.get_profession("mining")
         self.profile.get_profession("herbalism")
+        self.profile.get_profession("cooking")
 
         # 1. Overworld + lazy 25-Room Roguelike Dungeons & interior scenes (built on entry, unloaded on exit)
         spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["valley"])
@@ -229,6 +231,13 @@ class MesaUrsinaApp:
             on_drop_outside=self._on_inventory_drop_outside,
             on_double_click_override=self._on_inventory_double_click_override,
             on_spend_stat_point=self._on_spend_stat_point,
+        )
+        self._cooking_pre_inv_open: bool = False
+        self.cooking_ui = CookingUI(
+            self.profile,
+            on_inventory_changed=self._on_cooking_inventory_changed,
+            on_status=lambda msg: self.set_toast(msg, 3.2),
+            on_closed=self._on_cooking_closed,
         )
         self.inn_lodging_ui = InnLodgingUI()
         self.stash_ui = PersonalStashUI(
@@ -383,6 +392,7 @@ class MesaUrsinaApp:
 
         self.modals = ModalManager()
         self.modals.register("catch_book", self.catch_book, close_on_zone_change=False)
+        self.modals.register("cooking", self.cooking_ui, close_on_zone_change=True)
         self.modals.register("full_map", self.full_map, close_on_zone_change=True)
         self.modals.register("tavern_dice", self.tavern_dice, close_on_zone_change=False)
         self.modals.register("tavern_darts", self.tavern_darts, close_on_zone_change=False)
@@ -429,9 +439,13 @@ class MesaUrsinaApp:
             on_status=lambda msg: self.set_toast(msg, 2.4),
         )
         self.inventory_ui.on_right_click_transfer = (
-            lambda slot_idx: self.mercenary_inv_ui.receive_from_player_slot(slot_idx)
-            if self.mercenary_inv_ui.visible
-            else False
+            lambda slot_idx: self.cooking_ui.receive_from_player_slot(slot_idx)
+            if self.cooking_ui.is_open
+            else (
+                self.mercenary_inv_ui.receive_from_player_slot(slot_idx)
+                if self.mercenary_inv_ui.visible
+                else False
+            )
         )
         self.pending_split: PendingSplit | None = None
         self._split_click_suppress_until: float = 0.0
@@ -1114,7 +1128,7 @@ class MesaUrsinaApp:
                 txt.color = color.rgb32(220, 228, 240)
 
     def toggle_inventory(self) -> None:
-        if self.catch_book.is_open or self.full_map.is_open:
+        if self.catch_book.is_open or self.full_map.is_open or self.cooking_ui.is_open:
             return
         if self.show_fast_travel:
             self.show_fast_travel = False
@@ -2060,10 +2074,11 @@ class MesaUrsinaApp:
             before = self.combat.hp
             self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
             gained = self.combat.hp - before
+            verb = "Ate" if getattr(cat_item, "subtype", "") == "dish" else "Drank"
             toast_msg = (
-                f"Drank {consumed.name} (+{gained} HP!)"
+                f"{verb} {consumed.name} (+{gained} HP!)"
                 if gained > 0
-                else f"Drank {consumed.name} (HP full)."
+                else f"{verb} {consumed.name} (HP full)."
             )
         else:
             toast_msg = f"Used {consumed.name}."
@@ -2072,6 +2087,8 @@ class MesaUrsinaApp:
         self.set_toast(toast_msg, 2.4)
 
     def _on_inventory_drop_outside(self, slot_idx: int, pos: tuple[float, float]) -> bool:
+        if self.cooking_ui.is_open and self.cooking_ui.is_pointer_over():
+            return self.cooking_ui.receive_from_player_slot(slot_idx)
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over(pos):
             self.merchant_shop_ui.sell_player_slot(slot_idx)
             return True
@@ -2717,6 +2734,7 @@ class MesaUrsinaApp:
         else:
             msg, res = self.fishing.attempt_reel(self.profile)
             if res is not None:
+                self._stash_ingredient(res.species.id)
                 beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
                 prog_q, done_notices = self.quest_log.record_gather(
                     "fish",
@@ -2798,12 +2816,46 @@ class MesaUrsinaApp:
             elif msg:
                 self.mmo.push_system(msg, rgb=(228, 192, 146))
 
+    def _stash_ingredient(self, species_id: str) -> None:
+        """Every gathered fish/herb also lands in the pack as a stackable Cooking ingredient."""
+        from assets.items.cooking_items import add_ingredient_to_inventory
+
+        if add_ingredient_to_inventory(self.profile.inventory, species_id, 1):
+            self.inventory_ui.refresh()
+        else:
+            self.set_toast("Your pack is full - the ingredient was left behind.", 2.6)
+
+    def open_cooking(self) -> None:
+        """Open the campfire Cooking window beside the player inventory."""
+        if self.cooking_ui.is_open:
+            return
+        self._cooking_pre_inv_open = self.inventory_ui.is_open
+        if self.inventory_ui.is_open:
+            self.inventory_ui.refresh()
+        else:
+            self.inventory_ui.open()
+        self.inventory_ui.set_tab("inventory")
+        self.inventory_ui.set_tabs_locked(True)
+        self.cooking_ui.open()
+
+    def _on_cooking_inventory_changed(self) -> None:
+        self.inventory_ui.refresh()
+        self.persist()
+
+    def _on_cooking_closed(self) -> None:
+        self.inventory_ui.set_tabs_locked(False)
+        if not self._cooking_pre_inv_open and self.inventory_ui.is_open:
+            self.inventory_ui.close()
+        self.inventory_ui.refresh()
+        self.persist()
+
     def _handle_herb_button(self) -> bool:
         node = find_nearby_herb(self.player.x, self.player.z, self.world_data.herb_nodes, include_depleted=False)
         if node is None:
             return False
         shiny_bonus = self.profile.emergence.herb_shiny_bonus(node.biome)
         res = gather_herb_node(node, self.profile, shiny_bonus=shiny_bonus)
+        self._stash_ingredient(res.spec.id)
         prog_q, done_notices = self.quest_log.record_gather(
             "herb",
             item_id=getattr(res.spec, "species_id", None),
@@ -3213,6 +3265,8 @@ class MesaUrsinaApp:
             self.enter_tomb(theme=ix.target)
         elif k == "mine":
             self._handle_mine_button()
+        elif k == "campfire":
+            self.open_cooking()
         elif k == "herb":
             self._handle_herb_button()
         elif k == "fish":
@@ -3556,6 +3610,12 @@ class MesaUrsinaApp:
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.confirm_slot is not None:
             self.merchant_shop_ui.handle_input(key)
             return
+        if self.cooking_ui.is_open:
+            if key in ("escape", "f"):
+                self.cooking_ui.close()
+                return
+            if key == "left mouse down" and self.cooking_ui.handle_click():
+                return
         if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click", "scroll up", "scroll down"):
             if self.inventory_ui.handle_input(key):
                 return
@@ -3713,6 +3773,8 @@ class MesaUrsinaApp:
                 self.catch_book.set_tab("mining")
             elif key == "3":
                 self.catch_book.set_tab("herbalism")
+            elif key == "4":
+                self.catch_book.set_tab("cooking")
             elif key == "tab":
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
@@ -3749,6 +3811,8 @@ class MesaUrsinaApp:
             return
 
         if key == "right mouse down":
+            if self.cooking_ui.is_open and self.cooking_ui.handle_right_click():
+                return
             if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.handle_right_click():
                 return
             handled_buff, cancelled_buff = self.buff_bar_ui.handle_right_click(self.player_effects)
@@ -4563,6 +4627,7 @@ class MesaUrsinaApp:
             )
             self.split_modal.update(dt)
             self.inventory_ui.update(dt)
+            self.cooking_ui.update(dt)
             self.mercenary_inv_ui.update(dt)
             self.merchant_shop_ui.update(dt, block_buy_clicks=had_inv_sel)
             if self.current_zone != "overworld":

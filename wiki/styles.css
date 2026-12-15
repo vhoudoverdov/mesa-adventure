@@ -446,6 +446,7 @@ body {
 .fam-fiend { background: rgba(232, 54, 58, 0.20); color: #ff8c8e; border: 1px solid rgba(232, 54, 58, 0.42); }
 .fam-ooze { background: rgba(234, 198, 62, 0.18); color: #f6dc74; border: 1px solid rgba(234, 198, 62, 0.40); }
 .fam-critter { background: rgba(126, 214, 152, 0.16); color: #a4ebb8; border: 1px solid rgba(126, 214, 152, 0.36); }
+.fam-cooking { background: rgba(232, 150, 70, 0.18); color: #f5b56f; border: 1px solid rgba(232, 150, 70, 0.4); }
 .fam-herbalism { background: rgba(98, 201, 133, 0.18); color: #8ae6a9; border: 1px solid rgba(98, 201, 133, 0.38); }
 .fam-destructible { background: rgba(224, 122, 61, 0.18); color: #f4a472; border: 1px solid rgba(224, 122, 61, 0.38); }
 .fam-generic { background: rgba(180, 170, 160, 0.15); color: #d4cac0; border: 1px solid rgba(180, 170, 160, 0.3); }
@@ -518,6 +519,7 @@ body {
 .dot-generic { background: #c2b8ae; box-shadow: 0 0 0 2px rgba(194, 184, 174, 0.22); }
 .dot-fishing { background: #52c7bd; box-shadow: 0 0 0 2px rgba(82, 199, 189, 0.28); }
 .dot-mining { background: #f0c264; box-shadow: 0 0 0 2px rgba(240, 194, 100, 0.28); }
+.dot-cooking { background: #f0a24e; box-shadow: 0 0 0 2px rgba(240, 162, 78, 0.28); }
 .dot-herbalism { background: #62c985; box-shadow: 0 0 0 2px rgba(98, 201, 133, 0.28); }
 
 .rarity-common { color: #f3eadc; }

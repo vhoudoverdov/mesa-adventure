@@ -222,6 +222,48 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
             game.update()
 
+            # 5c. Campfire Cooking: [F] at a campfire opens the 5-slot window, pack transfers work, cancel restores the pack
+            from assets.items.cooking_items import add_ingredient_to_inventory
+            from assets.items import make_inventory_item as _mk_item
+
+            game.current_zone = "overworld"
+            cfx, _cfy, cfz = game.world_data.campfires[0]
+            game.player.x, game.player.z = cfx + 1.0, cfz
+            ix_cf = game._resolve_interaction(include_professions=True)
+            self.assertEqual(ix_cf.kind, "campfire")
+            add_ingredient_to_inventory(game.profile.inventory, "moonlight_carp", 1)
+            add_ingredient_to_inventory(game.profile.inventory, "desert_rosemary", 2)
+            game._handle_contextual_action()
+            self.assertTrue(game.cooking_ui.is_open)
+            self.assertTrue(game.inventory_ui.is_open)
+
+            def _pack_slot(item_id: str) -> int:
+                inv = game.profile.inventory
+                return next(i for i in range(inv.capacity) if (it := inv.get_slot(i)) is not None and it.item_id == item_id)
+
+            self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("ing_moonlight_carp")))
+            self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("ing_desert_rosemary")))
+            self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("ing_desert_rosemary")))
+            game.profile.inventory.add_item(_mk_item("healing_potion"))
+            self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("healing_potion")))
+            self.assertEqual(game.cooking_ui.contents(), {"moonlight_carp": 1, "desert_rosemary": 2})
+            game.update()
+            game.handle_input("escape")  # cancel returns every placed ingredient
+            self.assertFalse(game.cooking_ui.is_open)
+            self.assertEqual(game.cooking_ui.contents(), {})
+            self.assertEqual(game.profile.inventory.get_slot(_pack_slot("ing_desert_rosemary")).quantity, 2)
+            game._handle_contextual_action()
+            for _ in range(2):
+                game.cooking_ui.receive_from_player_slot(_pack_slot("ing_desert_rosemary"))
+            game.cooking_ui.receive_from_player_slot(_pack_slot("ing_moonlight_carp"))
+            game.cooking_ui.do_cook()
+            self.assertEqual(game.cooking_ui.contents(), {})
+            self.assertTrue(game.cooking_ui.last_result_text)
+            game.catch_book.open_book("cooking")
+            self.assertEqual(len(game.catch_book._active_catalog), 50)
+            game.catch_book.close_book()
+            game.cooking_ui.close()
+
             # 6. Escape opens Exit Confirmation modal instead of quitting immediately; N/Escape cancels cleanly
             self.assertFalse(game.show_exit_confirm)
             game.handle_input("escape")

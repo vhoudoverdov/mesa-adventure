@@ -1532,6 +1532,17 @@ class WorldData:
                 return True
         return False
 
+    def find_nearby_campfire(self, x: float, z: float, radius: float = 2.6) -> tuple[float, float, float] | None:
+        """Closest outdoor campfire (world or explorer-pitched) within `radius` of `(x, z)`, else None. Used for Cooking."""
+        best = None
+        best_d2 = float(radius) * float(radius)
+        for fx, fy, fz in self.campfires:
+            d2 = (x - fx) ** 2 + (z - fz) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = (fx, fy, fz)
+        return best
+
     def find_nearby_overworld_npc(self, px: float, pz: float, radius: float = 3.8):
         """Return the closest stationary overworld Townsfolk/Merchant NPC within `radius`, or None."""
         best = None

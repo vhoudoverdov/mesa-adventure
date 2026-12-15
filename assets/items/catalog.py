@@ -879,10 +879,17 @@ ITEM_CATALOG: dict[str, Item] = {
 
 def get_item(item_id: str) -> Item | None:
     """Look up an `Item` definition by its canonical `item_id`."""
-    return ITEM_CATALOG.get(item_id)
+    found = ITEM_CATALOG.get(item_id)
+    if found is None and (item_id.startswith("ing_") or item_id.startswith("dish_")):
+        from assets.items.cooking_items import cooking_item_catalog
+
+        found = cooking_item_catalog().get(item_id)
+    return found
 
 
 def make_inventory_item(item_id: str, quantity: int = 1, rng=None) -> InventoryItem:
     """Instantiate an `InventoryItem` slot entry from `ITEM_CATALOG` (rolling stats for Magic+ items)."""
-    item = ITEM_CATALOG[item_id]
+    item = get_item(item_id)
+    if item is None:
+        raise KeyError(item_id)
     return item.to_inventory_item(quantity=quantity, rng=rng)

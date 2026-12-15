@@ -50,7 +50,7 @@ Compact, always-relevant project reference for working cleanly in fresh conversa
 | App loop, zoning, inputs | `main.py`, `core/player.py`, `core/chat_commands.py` | `01-architecture-and-loop.md` |
 | Monsters, companions, visuals | `assets/monsters/` (`base.py`, `mercenary.py`, `visuals/<family>.py`) | `02-monsters-and-critters.md` |
 | Combat, weapons, spells | `assets/combat/controller.py`, `assets/weapons/base.py`, `assets/magic/spells.py` | `03-weapons-spells-and-combat.md` |
-| Professions, inventory, currency | `assets/professions/core.py`, `core/inventory.py`, `core/currency.py` | `04-professions-inventory-and-currency.md` |
+| Professions, inventory, currency | `assets/professions/core.py`, `core/inventory.py`, `core/currency.py`; Cooking: `assets/professions/cooking.py` (50 dishes, recipes, odds), `assets/items/cooking_items.py` (ingredient/dish items, looked up lazily by `get_item`, NOT in `ITEM_CATALOG`), `ui/cooking_ui.py` (campfire window) | `04-professions-inventory-and-currency.md` |
 | Overworld, tombs, interiors, props | `world/` (`overworld_scene.py`, `tomb_dungeon.py`, `temple_scene.py`, `statue_props.py`, `candle_props.py`, `bottle_props.py`) | `05-world-biomes-and-interiors.md` |
 | Living world, NPCs, chat | `assets/npcs/` (`townsfolk.py`, `mmo_sim.py`, `mmo_visuals.py`) | `06-living-world-and-emergence.md` |
 | UI, HUD, persistence, Wiki | `ui/` (`inventory_ui.py` (hosts the Character window: Inventory/Equipment/Character/Quest tabs), `character_screens.py` (tab strip + Equipment/Stats/Quest pages),  `mercenary_ui.py`, `buff_bar_ui.py`, `spell_fx_shapes.py` (single source of truth for spell FX shared by monster & player auras), `merchant_shop_ui.py`), `wiki/export.py` | `07-ui-persistence-wiki-and-tooling.md` |

@@ -343,6 +343,12 @@ def resolve_contextual_interaction(
         if check_fn is not None and check_fn(px, pz):
             return ContextualInteraction(kind=kind, label=label, text_rgb=text_rgb, bg_rgb=bg_rgb, target=target_id)
 
+    find_cf = getattr(world_data, "find_nearby_campfire", None)
+    if find_cf is not None:
+        near_cf = find_cf(px, pz)
+        if near_cf is not None:
+            return ContextualInteraction("campfire", "[F] Cook at the Campfire", (255, 200, 118), (54, 30, 18), target=near_cf)
+
     ow_monsters = active_monsters if active_monsters is not None else getattr(world_data, "monsters", None)
     ow_lc_ix = _resolve_locked_chest_interaction(px, pz, ow_monsters, active_mercenary)
     if ow_lc_ix is not None:
