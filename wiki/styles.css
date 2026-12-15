@@ -227,6 +227,47 @@ body {
   color: #1a120d;
 }
 
+.item-subfilters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: -4px 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.item-subfilters.hidden {
+  display: none;
+}
+
+.subfilter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.subfilter-label {
+  flex: 0 0 82px;
+  padding-top: 7px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.subfilter-row .filter-pills {
+  margin-bottom: 0;
+  gap: 6px;
+}
+
+.subfilter-row .filter-pill {
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
 /* Monster Cards Grid */
 .monster-grid {
   display: grid;

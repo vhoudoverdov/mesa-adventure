@@ -1284,7 +1284,26 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         cr, cg, cb = [c / 255.0 for c in sp.color_rgb]
         kr, kg, kb = [c / 255.0 for c in sp.core_rgb]
 
-        if base_monster is not None and base_monster.get("model"):
+        is_lock = sp.target_type == "lock"
+        locked_chest_model = None
+        if is_lock:
+            from assets.monsters import MONSTER_TYPES
+            from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+
+            chest = MONSTER_TYPES["loot_chest"](
+                monster_id="wiki_locked_chest", x=0.0, z=0.0, y=0.0, temperament="passive",
+                facing_deg=0.0, seed=42, is_locked=True,
+            )
+            locked_chest_model, locked_chest_parts = _extract_monster_model(
+                "loot_chest", chest, MONSTER_VISUAL_BUILDERS
+            )
+        if locked_chest_model is not None:
+            # Lock-picking spells target locked chests/doors: showcase the padlocked chest itself.
+            model_tree = locked_chest_model
+            is_tall = False
+            cast_x, cast_y, cast_z = 0.0, 1.0, 0.5
+            part_count = int(locked_chest_parts)
+        elif base_monster is not None and base_monster.get("model"):
             model_tree = copy.deepcopy(base_monster["model"])
             is_tall = False
             cast_y = 1.48 if showcase_id in ("ogre_mage", "ogre") else 1.28
@@ -1658,8 +1677,8 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 }
                 model_tree.setdefault("ch", []).append(fx_group)
                 part_count += 1
-        elif is_summon:
-            # Show the summoned 3D monster itself cleanly (no placeholder spell FX overlay!)
+        elif is_summon or locked_chest_model is not None:
+            # Show the summoned 3D monster / locked chest itself cleanly (no placeholder spell FX overlay!)
             pass
         elif is_unwind:
             # Blue upward-tapering magical coil starting from the base of the player and spiraling to the top
@@ -1785,7 +1804,9 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             palette = list({sw["name"]: sw for sw in (paint_swatch_dict(rgb) for rgb in raw_pal)}.values())
         showcase_name = monster_by_id[showcase_id]["name"] if showcase_id in monster_by_id else None
         showcase_badge = (
-            f"Summons: {showcase_name}"
+            "Target: Locked Loot Chest"
+            if locked_chest_model is not None
+            else f"Summons: {showcase_name}"
             if (is_summon and showcase_name)
             else (
                 f"Target: Stopped {showcase_name}"
@@ -2807,10 +2828,35 @@ def _extract_items() -> list[dict[str, Any]]:
     from assets.items import ITEM_CATALOG
     from core.currency import format_copper
 
+    from assets.items.base import RangedWeaponItem
+
+    def _filter_facets(it: Any) -> dict[str, str]:
+        """Secondary wiki filter facets (beyond rarity) keyed per top-level item category."""
+        cat = it.taxonomy_category
+        if cat == "armor":
+            is_shield = it.category == "shield"
+            return {
+                "type": "shield" if is_shield else str(getattr(it, "armor_class", "")),
+                "slot": "offhand" if is_shield else str(getattr(it, "armor_slot", "")),
+            }
+        if cat == "weapon":
+            hand = str(getattr(it, "handedness", "one_handed"))
+            return {
+                "type": str(it.subtype),
+                "hands": "one_handed" if hand == "one_handed" else "two_handed",
+                "ranged": "ranged" if isinstance(it, RangedWeaponItem) else "melee",
+            }
+        if cat == "trinket":
+            return {"slot": "pocket" if getattr(it, "trinket_slot", "") == "charm" else "necklace"}
+        if cat == "profession":
+            return {"profession": str(getattr(it, "profession", "")).lower()}
+        return {}
+
     items: list[dict[str, Any]] = []
     for item_id, it in ITEM_CATALOG.items():
         model_tree, part_count = _build_item_3d_model(it)
         items.append({
+            "filters": _filter_facets(it),
             "id": item_id,
             "name": it.name,
             "category": it.taxonomy_category,
