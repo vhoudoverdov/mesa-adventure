@@ -667,7 +667,8 @@ class MiningSession:
         shiny_chip_mult = 1.25 if shiny else 1.0
         self.chip_duration = base_chip * rarity_chip_mult * shiny_chip_mult * stats["chip_mult"] * max(0.4, float(world_chip_mult))
         base_win = {"common": 1.85, "uncommon": 1.65, "rare": 1.45, "mythic": 1.25}[mineral.rarity]
-        self.strike_window = base_win + stats["window_bonus_s"]
+        window_jitter = r.uniform(0.65, 1.55)
+        self.strike_window = max(0.80, (base_win + stats["window_bonus_s"]) * window_jitter)
         self.timer = 0.0
         self.state = self.CHIPPING
         return True, f"Chipping at {dep.label}... wait for the vein to glow!"

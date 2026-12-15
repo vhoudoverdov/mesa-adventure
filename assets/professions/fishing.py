@@ -588,7 +588,8 @@ class FishingSession:
         shiny_wait_mult = 1.30 if shiny else 1.0
         self.wait_duration = base_wait * rarity_wait_mult * shiny_wait_mult * stats["wait_mult"]
         base_win = {"common": 1.65, "uncommon": 1.45, "rare": 1.25, "mythic": 1.10}[sp.rarity]
-        self.bite_window = base_win + stats["window_bonus_s"]
+        window_jitter = r.uniform(0.65, 1.55)
+        self.bite_window = max(0.75, (base_win + stats["window_bonus_s"]) * window_jitter)
         self.timer = 0.0
         self.state = self.WAITING
         return True, f"Line cast into {self.biome.title()} waters... watch the bobber!"

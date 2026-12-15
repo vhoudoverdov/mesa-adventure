@@ -1205,9 +1205,10 @@ class MMOSimulator:
         size_cm: float,
         is_shiny: bool,
         is_new_pb: bool = False,
+        announce: bool = True,
     ) -> None:
         """Record local player's catch quietly; only log/cheer for personal bests or super-rare shiny catches."""
-        if is_new_pb and not is_shiny:
+        if announce and is_new_pb and not is_shiny:
             self.push_chat(
                 ChatMessage(
                     sender="System",
@@ -1257,9 +1258,10 @@ class MMOSimulator:
         is_shiny: bool,
         rarity: str,
         in_tomb: bool = False,
+        announce: bool = True,
     ) -> None:
         """Log local player's mineral extraction (no global shiny announcements!) and let nearby explorers cheer."""
-        if not is_shiny:
+        if announce and not is_shiny:
             loc_tag = " in Sunken Sun Tomb" if in_tomb else ""
             self.push_chat(
                 ChatMessage(
