@@ -13,7 +13,7 @@ from assets.monsters.base import (
     compute_follower_follow_step,
     pick_companion_spawn_pos,
 )
-from assets.weapons import InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
+from assets.weapons import InventoryMaceWeapon, InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
 from core.blocking import roll_block
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
 from core.stats import CharacterStats
@@ -1075,6 +1075,85 @@ class CombatController:
             )
         )
 
+    def try_invoke_mace_spell(
+        self,
+        px: float,
+        py: float,
+        pz: float,
+        *,
+        player_effects=None,
+        rng: random.Random | None = None,
+    ) -> list[CombatEvent]:
+        """Explicitly invoke a charged mace's beneficial spell on Right-Click.
+
+        Unlike staves/wands (which cast their charged spell first on normal attack and fall back
+        to melee), maces always melee on normal attack and ONLY cast their beneficial spell when
+        invoked with Right-Click.
+        """
+        events: list[CombatEvent] = []
+        if not isinstance(self.weapon, InventoryMaceWeapon) or not self.weapon.has_active_spell:
+            return events
+        if not self.weapon.can_cast_spell:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=self.weapon.name,
+                    message=f"{self.weapon.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.",
+                )
+            )
+            return events
+        spell = self.weapon.get_active_spell()
+        if spell is None:
+            return events
+        eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
+        if eff_type not in ("healing", "buff", "regen") or not bool(getattr(spell, "is_restorative", False)):
+            return events
+        if not self.weapon.consume_spell_charge():
+            return events
+
+        rem = self.weapon.current_charges
+        max_c = self.weapon.max_charges
+        if eff_type == "healing":
+            heal_amt = (
+                spell.roll_healing(rng=rng)
+                if hasattr(spell, "roll_healing")
+                else max(1, int(getattr(spell, "healing_max", 6)))
+            )
+            before = self.hp
+            self.hp = min(self.max_hp, self.hp + heal_amt)
+            gained = self.hp - before
+            events.append(
+                CombatEvent(
+                    kind="heal",
+                    damage=gained,
+                    damage_type="magic",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=spell.name,
+                    message=f"Invoked {spell.name} from {self.weapon.name} (+{gained} HP) [{rem}/{max_c} charges]",
+                )
+            )
+        else:
+            if player_effects is not None:
+                player_effects.apply_spell(spell, caster_name=self.weapon.name)
+            events.append(
+                CombatEvent(
+                    kind="buff",
+                    damage=0,
+                    damage_type="magic",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=spell.name,
+                    message=f"Invoked {spell.name} from {self.weapon.name} [{rem}/{max_c} charges]",
+                )
+            )
+        return events
+
     @property
     def is_swinging(self) -> bool:
         return self.swing_timer > 0.0
@@ -1236,6 +1315,8 @@ class CombatController:
         # Magic staff active spell cast: consumes 1 charge and dispatches the spell's true behavior
         # (self-buff/heal, Adept's Void ground pool, Archmage's Nova radial wave, Adept's Bolt sky-strike, or projectile).
         # When out of charges (or for non-magic staves), falls through cleanly to physical melee swing!
+        # NOTE: Maces (`InventoryMaceWeapon`) are the opposite — normal attacks ALWAYS strike physically in melee;
+        # a charged mace's beneficial spell is ONLY invoked via explicit Right-Click (`try_invoke_mace_spell`).
         if isinstance(self.weapon, InventoryStaffWeapon) and self.weapon.can_cast_spell:
             spell = self.weapon.get_active_spell()
             if spell is not None:

@@ -608,7 +608,37 @@ class InventoryMaceWeapon(InventorySwordWeapon):
     Deals `"bludgeoning"` damage and signals `is_mace = True` so `CombatVisualManager`
     plays a downward priest-smite strike (with occasional horizontal bludgeon sweeps)
     rather than a sword slash.
+
+    Unlike `InventoryStaffWeapon` (which casts its charged spell first on normal attack and
+    falls back to melee when depleted), maces are the opposite: normal attacks (`Left-Click`/`J`)
+    ALWAYS strike physically in melee, while any rolled beneficial spell charges are ONLY
+    invoked via an explicit Right-Click (`cast_on_right_click_only = True`).
     """
+
+    def __init__(
+        self,
+        item_id: str,
+        name: str,
+        min_dmg: int,
+        max_dmg: int,
+        reach: float = 2.55,
+        cooldown: float = 0.50,
+        knockback: float = 4.0,
+        two_handed: bool = False,
+        *,
+        source_item=None,
+    ) -> None:
+        super().__init__(
+            item_id,
+            name,
+            min_dmg,
+            max_dmg,
+            reach=reach,
+            cooldown=cooldown,
+            knockback=knockback,
+            two_handed=two_handed,
+        )
+        self.source_item = source_item
 
     @property
     def damage_type(self) -> str:
@@ -619,8 +649,55 @@ class InventoryMaceWeapon(InventorySwordWeapon):
         return True
 
     @property
+    def cast_on_right_click_only(self) -> bool:
+        return True
+
+    @property
     def swing_duration(self) -> float:
         return round(self._swing_duration * 1.08, 3)
+
+    @property
+    def max_charges(self) -> int:
+        if self.source_item is not None and int(getattr(self.source_item, "max_charges", 0)) > 0:
+            return int(self.source_item.max_charges)
+        return 0
+
+    @property
+    def current_charges(self) -> int:
+        if self.source_item is not None and int(getattr(self.source_item, "max_charges", 0)) > 0:
+            return int(getattr(self.source_item, "charges", 0))
+        return 0
+
+    @property
+    def active_spell_id(self) -> str | None:
+        if self.source_item is not None:
+            sid = str(getattr(self.source_item, "spell_id", "") or "")
+            if sid:
+                return sid
+        return None
+
+    @property
+    def has_active_spell(self) -> bool:
+        return bool(self.active_spell_id and self.max_charges > 0)
+
+    @property
+    def can_cast_spell(self) -> bool:
+        return self.has_active_spell and self.current_charges > 0
+
+    def consume_spell_charge(self) -> bool:
+        if not self.can_cast_spell:
+            return False
+        if self.source_item is not None and hasattr(self.source_item, "consume_charge"):
+            return bool(self.source_item.consume_charge())
+        return False
+
+    def get_active_spell(self):
+        sid = self.active_spell_id
+        if not sid:
+            return None
+        from assets.magic import SPELL_CATALOG
+
+        return SPELL_CATALOG.get(sid)
 
 
 class InventoryStaffWeapon(MeleeWeapon):
@@ -730,6 +807,10 @@ class InventoryStaffWeapon(MeleeWeapon):
     @property
     def can_cast_spell(self) -> bool:
         return self.has_active_spell and self.current_charges > 0
+
+    @property
+    def cast_on_right_click_only(self) -> bool:
+        return False
 
     def consume_spell_charge(self) -> bool:
         if not self.can_cast_spell:
@@ -973,6 +1054,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             cd,
             kb,
             two_handed=two_h,
+            source_item=item,
         )
     if item_id in _RANGED_COMBAT_SPECS or sub in ("crossbow", "bow", "slingshot", "ranged"):
         default_ammo = "arrows" if sub == "bow" else ("pebbles" if sub == "slingshot" else "bolts")

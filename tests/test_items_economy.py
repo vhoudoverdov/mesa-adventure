@@ -1933,4 +1933,58 @@ class TestLevelingSystem(unittest.TestCase):
             base_k, _var = split_icon_variant(inst.icon_key)
             self.assertEqual(variant_family(base_k), "mace")
 
+        # 6. Mace vs Staff spell-cast distinction:
+        #    - Staff/wand casts charged spell first on normal attack, then falls back to melee when depleted.
+        #    - Mace ALWAYS strikes physically in melee on normal attack, and ONLY casts on explicit Right-Click.
+        from assets.combat.controller import CombatController
+        from core.player_effects import PlayerEffectManager
+        from assets.monsters import Skeleton
+
+        charged_mace_item = make_inventory_item("sharur", rng=_rnd.Random(42))
+        charged_mace_item.spell_id = "apprentice_heal"
+        charged_mace_item.max_charges = 2
+        charged_mace_item.charges = 2
+        mace_wpn = weapon_from_inventory_item(charged_mace_item)
+        self.assertTrue(mace_wpn.cast_on_right_click_only)
+        self.assertTrue(mace_wpn.can_cast_spell)
+
+        cc = CombatController(weapon=mace_wpn)
+        cc.hp = max(1, cc.max_hp - 5)
+        skel = Skeleton("sk_mace", 0.0, 1.2)
+        skel_hp_before = skel.hp
+        # Normal attack (Left-Click / J) MUST deal physical melee damage and NOT consume a spell charge
+        attack_evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [skel])
+        self.assertTrue(any(e.kind in ("hit", "kill") for e in attack_evs))
+        self.assertLess(skel.hp, skel_hp_before)
+        self.assertEqual(charged_mace_item.charges, 2)
+
+        # Explicit Right-Click invocation (`try_invoke_mace_spell`) casts the beneficial spell and consumes 1 charge
+        effects = PlayerEffectManager()
+        hp_before_heal = cc.hp
+        rc_evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, player_effects=effects, rng=_rnd.Random(7))
+        self.assertEqual(len(rc_evs), 1)
+        self.assertEqual(rc_evs[0].kind, "heal")
+        self.assertGreater(cc.hp, hp_before_heal)
+        self.assertEqual(charged_mace_item.charges, 1)
+
+        # Deplete final charge, then verify Right-Click reports out-of-charges while normal attack still melees
+        cc.try_invoke_mace_spell(0.0, 0.0, 0.0, player_effects=effects, rng=_rnd.Random(8))
+        self.assertEqual(charged_mace_item.charges, 0)
+        empty_evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, player_effects=effects)
+        self.assertEqual(len(empty_evs), 1)
+        self.assertEqual(empty_evs[0].kind, "alert")
+
+        # Contrast: charged staff casts its spell first on normal attack and consumes a charge
+        staff_item = make_inventory_item("cantors_apprentice_stave", rng=_rnd.Random(42))
+        staff_item.spell_id = "apprentice_bless"
+        staff_item.max_charges = 1
+        staff_item.charges = 1
+        staff_wpn = weapon_from_inventory_item(staff_item)
+        self.assertFalse(staff_wpn.cast_on_right_click_only)
+        cc_staff = CombatController(weapon=staff_wpn)
+        staff_evs = cc_staff.try_attack(0.0, 0.0, 0.0, 0.0, [], player_effects=effects)
+        self.assertTrue(any(e.kind == "cast" for e in staff_evs))
+        self.assertEqual(staff_item.charges, 0)
+
+
 

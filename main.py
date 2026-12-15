@@ -15,7 +15,7 @@ import random
 import time
 from pathlib import Path
 
-from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, time as utime, window
+from ursina import Entity, Text, Ursina, Vec3, application, camera, color, held_keys, mouse, time as utime, window
 
 from world.atmosphere import AtmosphereController, install_fixed_lit_shader
 from ui.catch_book import CatchBookUI
@@ -424,6 +424,8 @@ class MesaUrsinaApp:
         )
         self.pending_split: PendingSplit | None = None
         self._split_click_suppress_until: float = 0.0
+        self._rmb_press_pos: tuple[float, float] | None = None
+        self._rmb_press_t: float = 0.0
         self.split_modal = StackSplitModal(
             on_confirm=self._on_split_modal_confirm,
             on_cancel=self._on_split_modal_cancel,
@@ -1676,6 +1678,37 @@ class MesaUrsinaApp:
             return
         self._sync_character_stats()
         self.persist()
+
+    def _handle_mace_right_click_spell(self) -> None:
+        """Cast the equipped charged mace's beneficial spell on an in-world Right-Click tap."""
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return
+        if not self.combat.has_weapon_equipped:
+            return
+        evs = self.combat.try_invoke_mace_spell(
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            player_effects=self.player_effects,
+        )
+        if not evs:
+            return
+        self._sync_character_stats()
+        self.player_aura_vis.update(
+            self.player_effects,
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            self.elapsed,
+            visible=(not self.catch_book.is_open and not self.full_map.is_open),
+        )
+        self.inventory_ui.refresh()
+        self.persist()
+        for ev in evs:
+            rgb = (130, 236, 174) if ev.kind in ("heal", "buff") else (255, 214, 120)
+            self.mmo.push_combat(ev.message, rgb=rgb)
+            self.set_toast(ev.message, 2.8)
 
     def _on_inventory_use_charge(self, slot_idx: int) -> None:
         """Invoke 1 spell charge on a right-clicked charged item (non-weapon armor/trinket, or beneficial-spell staff)."""
@@ -3489,6 +3522,27 @@ class MesaUrsinaApp:
             if self.inventory_ui.is_open:
                 self.inventory_ui.handle_right_click()
                 return
+            if not self.show_help and not self.is_profession_busy and not self.modals.blocks_movement():
+                self._rmb_press_pos = (float(mouse.x), float(mouse.y))
+                self._rmb_press_t = time.monotonic()
+
+        if key == "right mouse up":
+            if self._rmb_press_pos is not None:
+                rx0, ry0 = self._rmb_press_pos
+                dt_rmb = time.monotonic() - self._rmb_press_t
+                self._rmb_press_pos = None
+                dist_rmb = math.hypot(float(mouse.x) - rx0, float(mouse.y) - ry0)
+                if (
+                    dt_rmb < 0.35
+                    and dist_rmb < 0.018
+                    and not self.show_help
+                    and not self.inventory_ui.is_open
+                    and not self.mercenary_inv_ui.visible
+                    and not self.is_profession_busy
+                    and not self.modals.blocks_movement()
+                ):
+                    self._handle_mace_right_click_spell()
+            return
 
         if self.show_help:
             return
