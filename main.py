@@ -164,49 +164,15 @@ class MesaUrsinaApp:
         self.profile.get_profession("mining")
         self.profile.get_profession("herbalism")
 
-        # 1. Overworld + 25-Room Roguelike Dungeons (Sunken Sun Tomb, Echoing Caverns, The Ossuary, etc.) + atmosphere
+        # 1. Overworld + lazy 25-Room Roguelike Dungeons & interior scenes (built on entry, unloaded on exit)
+        spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["valley"])
         self.world_data = WorldData()
-        self.world_scene = WorldScene(self.world_data)
-        base_seed = getattr(args, "tomb_seed", None)
-        self.sun_tomb_dungeon = TombDungeon.generate(num_rooms=25, seed=base_seed, theme="sun_tomb")
-        self.caverns_dungeon = TombDungeon.generate(
-            num_rooms=25,
-            seed=(base_seed + 1000) if base_seed is not None else None,
-            theme="echoing_caverns",
-        )
-        self.ossuary_dungeon = TombDungeon.generate(
-            num_rooms=25,
-            seed=(base_seed + 2000) if base_seed is not None else None,
-            theme="the_ossuary",
-        )
-        self.keep_dungeon = TombDungeon.generate(
-            num_rooms=25,
-            seed=(base_seed + 3000) if base_seed is not None else None,
-            theme="shattered_keep",
-        )
-        self.grotto_dungeon = TombDungeon.generate(
-            num_rooms=25,
-            seed=(base_seed + 4000) if base_seed is not None else None,
-            theme="smugglers_grotto",
-        )
-        self.astral_dungeon = TombDungeon.generate(
-            num_rooms=25,
-            seed=(base_seed + 5000) if base_seed is not None else None,
-            theme="astral_realm",
-        )
-        self.chapel_dungeon = TombDungeon.generate(
-            num_rooms=25,
-            seed=(base_seed + 6000) if base_seed is not None else None,
-            theme="forsaken_chapel",
-        )
-        self.fane_dungeon = TombDungeon.generate(
-            num_rooms=25,
-            seed=(base_seed + 7000) if base_seed is not None else None,
-            theme="desecrated_fane",
-        )
-        self.tomb_dungeon = self.sun_tomb_dungeon
+        self.world_scene = WorldScene(self.world_data, initial_pos=(spot.x, spot.z))
+        self._base_tomb_seed = getattr(args, "tomb_seed", None)
+        self._dungeons: dict[str, TombDungeon] = {}
+        self.tomb_dungeon: TombDungeon | None = None
         self.active_dungeon_theme: str = "sun_tomb"
-        self.tomb_scene = TombScene(self.tomb_dungeon)
+        self._tomb_scene: TombScene | None = None
         self.tavern_data = TavernWorldData()
         self.tavern_data.emergence = self.profile.emergence
         self.tavern_data.sync_lodging_from_profile(
@@ -214,27 +180,20 @@ class MesaUrsinaApp:
             self.profile.no_vacancy_hours_remaining,
         )
         self.tavern_data.sync_visiting_explorer()
-        self.tavern_scene = TavernScene(self.tavern_data)
         self.tavern_dice = TavernDiceSession()
-        self.tavern_dice_vis = TavernDiceVisuals(self.tavern_scene.root)
+        self.tavern_dice_vis: TavernDiceVisuals | None = None
         self.tavern_darts = TavernDartsSession()
-        self.tavern_darts_vis = TavernDartsVisuals(self.tavern_scene.root)
+        self.tavern_darts_vis: TavernDartsVisuals | None = None
         self.library_data = LibraryWorldData()
-        self.library_scene = LibraryScene(self.library_data)
         self.temple_data = TempleWorldData()
-        self.temple_scene = TempleScene(self.temple_data)
         self.fortress_data = FortressWorldData()
-        self.fortress_scene = FortressScene(self.fortress_data)
         self.bell_shrine_data = BellShrineWorldData()
-        self.bell_shrine_scene = BellShrineScene(self.bell_shrine_data)
         self.castle_data = CastleWorldData()
-        self.castle_scene = CastleScene(self.castle_data)
         self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine" | "castle"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
 
         # 2. Explorer + Multi-mode camera
-        spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["valley"])
         self.player = ExplorerController(self.world_data, start_biome=args.biome)
         self.cam_rig = CameraRig(yaw_deg=spot.cam_yaw_deg, mode=args.camera)
         self.cam_rig.snap_to(self.player, yaw_deg=spot.cam_yaw_deg)
@@ -309,15 +268,25 @@ class MesaUrsinaApp:
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
 
-        # Centralized Zone Registry & Modal Manager (eliminates duplicated scene/modal gating boilerplate)
+        # Centralized Zone Registry & Modal Manager (lazy interior scene build + unload on exit)
         self.zones = ZoneRegistry()
         self.zones.register(ZoneSpec("overworld", self.world_data, self.world_scene, is_safe_zone=False))
-        self.zones.register(ZoneSpec("tomb", self.tomb_scene.active_world, self.tomb_scene, is_safe_zone=False))
+        self.zones.register(
+            ZoneSpec(
+                "tomb",
+                None,
+                scene_factory=self._build_tomb_scene,
+                unload_on_exit=False,
+                is_safe_zone=False,
+            )
+        )
         self.zones.register(
             ZoneSpec(
                 "tavern",
                 self.tavern_data,
-                self.tavern_scene,
+                scene_factory=self._build_tavern_scene,
+                unload_on_exit=True,
+                on_unload=self._on_unload_tavern,
                 is_safe_zone=True,
                 entry_spawn=TAVERN_ENTRY_SPAWN,
                 exit_pos_fn=lambda: TAVERN_RETURN_SPAWN,
@@ -329,7 +298,8 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "library",
                 self.library_data,
-                self.library_scene,
+                scene_factory=lambda: LibraryScene(self.library_data),
+                unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=LIBRARY_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.library_exit_pos,
@@ -343,7 +313,8 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "temple",
                 self.temple_data,
-                self.temple_scene,
+                scene_factory=lambda: TempleScene(self.temple_data),
+                unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=TEMPLE_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.temple_exit_pos,
@@ -357,7 +328,8 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "fortress",
                 self.fortress_data,
-                self.fortress_scene,
+                scene_factory=lambda: FortressScene(self.fortress_data),
+                unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=FORTRESS_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.fortress_exit_pos,
@@ -371,7 +343,8 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "bell_shrine",
                 self.bell_shrine_data,
-                self.bell_shrine_scene,
+                scene_factory=lambda: BellShrineScene(self.bell_shrine_data),
+                unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=BELL_SHRINE_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.bell_shrine_exit_pos,
@@ -385,7 +358,8 @@ class MesaUrsinaApp:
             ZoneSpec(
                 "castle",
                 self.castle_data,
-                self.castle_scene,
+                scene_factory=lambda: CastleScene(self.castle_data),
+                unload_on_exit=True,
                 is_safe_zone=True,
                 entry_spawn=CASTLE_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.castle_exit_pos,
@@ -519,9 +493,146 @@ class MesaUrsinaApp:
         """True for peaceful interiors registered as safe zones in `ZoneRegistry`."""
         return self.zones.is_safe_zone(self.current_zone)
 
+    _DUNGEON_SEED_OFFSETS: dict[str, int] = {
+        "sun_tomb": 0,
+        "echoing_caverns": 1000,
+        "the_ossuary": 2000,
+        "shattered_keep": 3000,
+        "smugglers_grotto": 4000,
+        "astral_realm": 5000,
+        "forsaken_chapel": 6000,
+        "desecrated_fane": 7000,
+    }
+
+    _ZONE_LOADING_LABELS: dict[str, str] = {
+        "tavern": "Loading The Pinecrest Inn...",
+        "library": "Loading Crownwatch Library...",
+        "temple": "Loading Crownwatch Temple...",
+        "fortress": "Loading Hollow Tree Fortress...",
+        "bell_shrine": "Loading Sunken Bell-Shrine...",
+        "castle": "Loading Crownwatch Castle...",
+    }
+
+    def _get_dungeon(self, theme: str) -> TombDungeon:
+        """Lazily generate and cache a 25-room TombDungeon by theme."""
+        key = theme if theme in self._DUNGEON_SEED_OFFSETS else "sun_tomb"
+        dng = self._dungeons.get(key)
+        if dng is None:
+            offset = self._DUNGEON_SEED_OFFSETS[key]
+            seed = (self._base_tomb_seed + offset) if self._base_tomb_seed is not None else None
+            dng = TombDungeon.generate(num_rooms=25, seed=seed, theme=key)
+            self._dungeons[key] = dng
+        return dng
+
+    def _build_tomb_scene(self) -> TombScene:
+        if self.tomb_dungeon is None:
+            self.tomb_dungeon = self._get_dungeon(self.active_dungeon_theme)
+        self._tomb_scene = TombScene(self.tomb_dungeon, load_initial=False)
+        return self._tomb_scene
+
+    def _build_tavern_scene(self) -> TavernScene:
+        sc = TavernScene(self.tavern_data)
+        self.tavern_dice_vis = TavernDiceVisuals(sc.root)
+        self.tavern_darts_vis = TavernDartsVisuals(sc.root)
+        return sc
+
+    def _on_unload_tavern(self) -> None:
+        if self.tavern_dice_vis is not None:
+            self.tavern_dice_vis.destroy()
+            self.tavern_dice_vis = None
+        if self.tavern_darts_vis is not None:
+            self.tavern_darts_vis.destroy()
+            self.tavern_darts_vis = None
+
+    @property
+    def sun_tomb_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("sun_tomb")
+
+    @property
+    def caverns_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("echoing_caverns")
+
+    @property
+    def ossuary_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("the_ossuary")
+
+    @property
+    def keep_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("shattered_keep")
+
+    @property
+    def grotto_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("smugglers_grotto")
+
+    @property
+    def astral_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("astral_realm")
+
+    @property
+    def chapel_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("forsaken_chapel")
+
+    @property
+    def fane_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("desecrated_fane")
+
+    @property
+    def tomb_scene(self) -> TombScene:
+        return self.zones.get_scene("tomb", create=True)
+
+    @property
+    def tavern_scene(self) -> TavernScene | None:
+        return self.zones.get_scene("tavern", create=False)
+
+    @property
+    def library_scene(self) -> LibraryScene | None:
+        return self.zones.get_scene("library", create=False)
+
+    @property
+    def temple_scene(self) -> TempleScene | None:
+        return self.zones.get_scene("temple", create=False)
+
+    @property
+    def fortress_scene(self) -> FortressScene | None:
+        return self.zones.get_scene("fortress", create=False)
+
+    @property
+    def bell_shrine_scene(self) -> BellShrineScene | None:
+        return self.zones.get_scene("bell_shrine", create=False)
+
+    @property
+    def castle_scene(self) -> CastleScene | None:
+        return self.zones.get_scene("castle", create=False)
+
+    def _run_with_loading_indicator(self, label: str, fn):
+        """Show a compact on-screen loading indicator pill (no separate screen) while building a lazy scene."""
+        root = getattr(self, "_loading_root", None)
+        if root is None:
+            return fn()
+        self._loading_text.text = label
+        tw = float(getattr(self._loading_text, "width", 0.0)) * float(self._loading_text.scale_x)
+        bw = max(0.32, min(0.68, tw + 0.056))
+        self._loading_bg.scale_x = bw
+        self._loading_bg.x = 0.86 - bw * 0.5
+        self._loading_text.x = self._loading_bg.x
+        root.enabled = True
+        try:
+            from ursina import application
+
+            base = getattr(application, "base", None)
+            if base is not None and getattr(base, "graphicsEngine", None) is not None:
+                base.graphicsEngine.renderFrame()
+        except Exception:
+            pass
+        try:
+            return fn()
+        finally:
+            root.enabled = False
+
     @property
     def active_world(self):
-        return self.zones.active_world(self.current_zone, tomb_active_world=self.tomb_scene.active_world)
+        tomb_w = self._tomb_scene.active_world if self._tomb_scene is not None else None
+        return self.zones.active_world(self.current_zone, tomb_active_world=tomb_w)
 
     @property
     def active_deposits(self):
@@ -554,16 +665,7 @@ class MesaUrsinaApp:
         from assets.monsters.base import sync_player_allies_to_zone
 
         source_lists = [self.world_data.monsters, self._indoor_companions]
-        for dng in (
-            self.sun_tomb_dungeon,
-            self.caverns_dungeon,
-            self.ossuary_dungeon,
-            self.keep_dungeon,
-            self.grotto_dungeon,
-            self.astral_dungeon,
-            self.chapel_dungeon,
-            self.fane_dungeon,
-        ):
+        for dng in self._dungeons.values():
             for rm in getattr(dng, "rooms", ()):
                 source_lists.append(rm.monsters)
 
@@ -731,6 +833,31 @@ class MesaUrsinaApp:
         # Bottom-right contextual proximity hint pill (Fish / Mine Ore / Enter or Exit Tomb / Tomb Door)
         self.hint_bg = _ui_layer(Entity(parent=self.hud_root, model="quad", position=(0.64, -0.40), scale=(0.48, 0.048), color=color.rgba32(18, 36, 54, 232), enabled=False), 32)
         self.hint_text = _ui_layer(Text(parent=self.hud_root, text="", origin=(0, 0), position=(0.64, -0.40), scale=0.72, color=color.rgb32(148, 232, 255), use_tags=False, enabled=False), 34)
+
+        # Compact on-screen loading indicator pill (shown briefly while lazy scenes build; not a separate screen)
+        self._loading_root = Entity(parent=camera.ui, enabled=False)
+        self._loading_bg = _ui_layer(
+            Entity(
+                parent=self._loading_root,
+                model="quad",
+                position=(0.64, -0.455),
+                scale=(0.44, 0.042),
+                color=color.rgba32(22, 24, 38, 236),
+            ),
+            92,
+        )
+        self._loading_text = _ui_layer(
+            Text(
+                parent=self._loading_root,
+                text="Loading...",
+                origin=(0, 0),
+                position=(0.64, -0.455),
+                scale=0.72,
+                color=color.rgb32(255, 226, 138),
+                use_tags=False,
+            ),
+            94,
+        )
 
         # Bottom-left live fog-of-war Tomb Block Mini-Map (shown only inside the Tomb!)
         self.tomb_minimap = TombBlockMiniMap(parent=self.hud_root)
@@ -1111,35 +1238,23 @@ class MesaUrsinaApp:
         self.mining.cancel()
         self.current_zone = "tomb"
         self.active_dungeon_theme = theme
-        if theme == "echoing_caverns":
-            target_dungeon = self.caverns_dungeon
-        elif theme == "the_ossuary":
-            target_dungeon = self.ossuary_dungeon
-        elif theme == "shattered_keep":
-            target_dungeon = self.keep_dungeon
-        elif theme == "smugglers_grotto":
-            target_dungeon = self.grotto_dungeon
-        elif theme == "astral_realm":
-            target_dungeon = self.astral_dungeon
-        elif theme == "forsaken_chapel":
-            target_dungeon = self.chapel_dungeon
-        elif theme == "desecrated_fane":
-            target_dungeon = self.fane_dungeon
-        else:
-            target_dungeon = self.sun_tomb_dungeon
-        if self.tomb_dungeon is not target_dungeon:
-            self.tomb_dungeon = target_dungeon
-            self.tomb_scene.set_dungeon(target_dungeon)
-        target_dungeon.room_history.clear()
 
-        self.modals.close_zone_modals()
-        self.zones.set_only_active_scene("tomb")
+        def _prepare_tomb() -> None:
+            target_dungeon = self._get_dungeon(theme)
+            self.tomb_dungeon = target_dungeon
+            tomb_sc = self.zones.get_scene("tomb", create=True)
+            if tomb_sc.dungeon is not target_dungeon:
+                tomb_sc.dungeon = target_dungeon
+            target_dungeon.room_history.clear()
+            self.modals.close_zone_modals()
+            self.zones.set_only_active_scene("tomb")
+            self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
+
         self.overworld_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
         self.mmo_vis.set_dungeon_layout(True)
         self.atmo.set_outdoor_enabled(theme == "shattered_keep")
-
-        self._transition_tomb_room(room_id, entry_dir, announce_entry=True)
+        self._run_with_loading_indicator("Loading Dungeon...", _prepare_tomb)
 
         lm_key = {
             "echoing_caverns": "dwarven_minehead",
@@ -1195,13 +1310,19 @@ class MesaUrsinaApp:
 
         if self.active_dungeon_theme == "desecrated_fane":
             # Return directly into the subterranean Sunken Undercroft beneath the bell tower!
-            self.tomb_scene.set_active(False)
+            if self._tomb_scene is not None:
+                self._tomb_scene.unload_room()
+                self._tomb_scene.set_active(False)
             self.tomb_minimap.set_visible(False)
             self.current_zone = "bell_shrine"
             self.bell_shrine_data.level = "lower"
             self.bell_shrine_data.elevator_state = "idle"
-            self.zones.set_only_active_scene("bell_shrine")
-            self.bell_shrine_scene.sync_level_visibility()
+            self._run_with_loading_indicator(
+                self._ZONE_LOADING_LABELS.get("bell_shrine", "Loading..."),
+                lambda: self.zones.set_only_active_scene("bell_shrine"),
+            )
+            if self.bell_shrine_scene is not None:
+                self.bell_shrine_scene.sync_level_visibility()
             self.atmo.set_outdoor_enabled(False)
             self.mmo_vis.set_dungeon_layout(False)
             self.mmo_vis.set_world_visible(False)
@@ -1215,9 +1336,11 @@ class MesaUrsinaApp:
 
         self.current_zone = "overworld"
 
-        self.tomb_scene.set_active(False)
+        if self._tomb_scene is not None:
+            self._tomb_scene.unload_room()
+            self._tomb_scene.set_active(False)
         self.tomb_minimap.set_visible(False)
-        self.world_scene.root.enabled = True
+        self.zones.set_only_active_scene("overworld")
         self.atmo.set_outdoor_enabled(True)
         self.mmo_vis.set_dungeon_layout(False)
         self.mmo_vis.set_world_visible(True)
@@ -1302,7 +1425,13 @@ class MesaUrsinaApp:
         self.modals.close_zone_modals()
 
         self.current_zone = zone_id
-        self.zones.set_only_active_scene(zone_id)
+        if not self.zones.is_scene_loaded(zone_id):
+            self._run_with_loading_indicator(
+                self._ZONE_LOADING_LABELS.get(zone_id, "Loading..."),
+                lambda: self.zones.set_only_active_scene(zone_id),
+            )
+        else:
+            self.zones.set_only_active_scene(zone_id)
         self.overworld_minimap.set_visible(False)
         self.tomb_minimap.set_visible(False)
         self.mmo_vis.set_world_visible(False)
@@ -1905,7 +2034,8 @@ class MesaUrsinaApp:
             self.set_toast("The Forestmen treasure chest is empty for now.", 2.4)
             return
         self.fortress_data.chest_looted = True
-        self.fortress_scene.sync_chest()
+        if self.fortress_scene is not None:
+            self.fortress_scene.sync_chest()
         loot_c = random.randint(25, 45)
         self.profile.currency.add(loot_c)
         self.inventory_ui.refresh_currency()
@@ -2567,7 +2697,7 @@ class MesaUrsinaApp:
             pz=self.player.z,
             facing_deg=self.player.facing_deg,
             world_data=self.world_data,
-            tomb_active_world=self.tomb_scene.active_world,
+            tomb_active_world=(self._tomb_scene.active_world if self._tomb_scene is not None else None),
             tomb_dungeon=self.tomb_dungeon,
             active_dungeon_theme=self.active_dungeon_theme,
             active_deposits=self.active_deposits,
@@ -3565,9 +3695,10 @@ class MesaUrsinaApp:
                 application.quit()
                 return
 
-        # Always regenerate ore deposits & wild herbs smoothly across overworld and tomb rooms
+        # Always regenerate ore deposits & wild herbs smoothly across overworld and visited tomb rooms
         tick_deposits(self.world_data.ore_deposits, dt)
-        tick_deposits(self.tomb_dungeon.all_deposits, dt)
+        if self.tomb_dungeon is not None:
+            tick_deposits(self.tomb_dungeon.all_deposits, dt)
         tick_herbs(self.world_data.herb_nodes, dt)
 
         if self.catch_book.is_open:

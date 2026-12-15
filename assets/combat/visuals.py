@@ -1365,6 +1365,31 @@ class CombatVisualManager:
             _set_enabled(self.sword_pivot, False)
             _set_enabled(self.offhand_pivot, False)
 
+    def _evict_monster_visual(self, mid: int) -> None:
+        """Destroy a cached monster rig and any attached aura visuals for `mid`."""
+        vis = self._monster_visuals.pop(mid, None)
+        if vis is not None:
+            self._destroy_monster_visual(vis)
+        aura_bars = self._restorative_auras.pop(mid, None)
+        if aura_bars is not None:
+            for bar in aura_bars:
+                destroy(bar)
+        self._restorative_aura_mode.pop(mid, None)
+        ward_rings = self._ward_ring_auras.pop(mid, None)
+        if ward_rings is not None:
+            for ring in ward_rings:
+                destroy(ring)
+        fervor_cross = self._fervor_cross_auras.pop(mid, None)
+        if fervor_cross is not None:
+            destroy(fervor_cross)
+        haste_root = self._haste_arrow_auras.pop(mid, None)
+        if haste_root is not None:
+            destroy(haste_root)
+        clk_root = self._stop_clock_auras.pop(mid, None)
+        if clk_root is not None:
+            destroy(clk_root)
+        self._frozen_monster_times.pop(mid, None)
+
     def clear_monsters(self) -> None:
         for vis in self._monster_visuals.values():
             self._destroy_monster_visual(vis)
@@ -1849,37 +1874,23 @@ class CombatVisualManager:
             if len(active_ids) != len(self._monster_visuals) or any(mid not in active_ids for mid in self._monster_visuals):
                 stale = [mid for mid in self._monster_visuals if mid not in active_ids]
                 for mid in stale:
-                    self._destroy_monster_visual(self._monster_visuals.pop(mid))
-                    aura_bars = self._restorative_auras.pop(mid, None)
-                    if aura_bars is not None:
-                        for bar in aura_bars:
-                            destroy(bar)
-                    self._restorative_aura_mode.pop(mid, None)
-                    ward_rings = self._ward_ring_auras.pop(mid, None)
-                    if ward_rings is not None:
-                        for ring in ward_rings:
-                            destroy(ring)
-                    fervor_cross = self._fervor_cross_auras.pop(mid, None)
-                    if fervor_cross is not None:
-                        destroy(fervor_cross)
-                    haste_root = self._haste_arrow_auras.pop(mid, None)
-                    if haste_root is not None:
-                        destroy(haste_root)
-                    clk_root = self._stop_clock_auras.pop(mid, None)
-                    if clk_root is not None:
-                        destroy(clk_root)
-                    self._frozen_monster_times.pop(mid, None)
+                    self._evict_monster_visual(mid)
 
         for m in monsters:
             if m.removed:
                 continue
             cull_r = 34.0 if m.species_id in _TINY_CRITTERS else 46.0  # isometric-only camera
+            evict_r = 68.0 if m.species_id in _TINY_CRITTERS else 78.0
             dx_m = m.x - px
             dz_m = m.z - pz
-            in_vis_range = (dx_m * dx_m + dz_m * dz_m) <= (cull_r * cull_r)
+            dist2 = dx_m * dx_m + dz_m * dz_m
+            in_vis_range = dist2 <= (cull_r * cull_r)
             if not in_vis_range:
                 existing = self._monster_visuals.get(m.id)
                 if existing is not None:
+                    if dist2 > (evict_r * evict_r) and not getattr(m, "is_player_ally", False):
+                        self._evict_monster_visual(m.id)
+                        continue
                     _set_enabled(existing.root, False)
                     if hasattr(existing, "shadow"):
                         _set_enabled(existing.shadow, False)

@@ -30,7 +30,15 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             patch.object(type(mouse), "x", new_callable=PropertyMock, return_value=0.0),
             patch.object(type(mouse), "y", new_callable=PropertyMock, return_value=0.0),
         ):
-            # 1. Tick overworld frames cleanly
+            # 1. Tick overworld frames cleanly (interiors & tombs must NOT be eagerly built at startup;
+            #    overworld terrain & prop chunks must be streamed, not all loaded at once!)
+            for lazy_zone in ("tomb", "tavern", "library", "temple", "fortress", "bell_shrine", "castle"):
+                self.assertFalse(game.zones.is_scene_loaded(lazy_zone))
+            self.assertEqual(len(game._dungeons), 0)
+            self.assertGreater(len(game.world_scene._terrain_chunks), 0)
+            self.assertLess(len(game.world_scene._terrain_chunks), 36)
+            self.assertGreater(len(game.world_scene._loaded_prop_chunks), 0)
+            self.assertLess(len(game.world_scene._loaded_prop_chunks), len(game.world_scene._prop_chunk_meta))
             game.update()
             self.assertEqual(game.current_zone, "overworld")
 
@@ -360,10 +368,13 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             from core.player import front_facing_cam_yaw
 
             for int_zone in ("tavern", "temple", "castle"):
+                self.assertFalse(game.zones.is_scene_loaded(int_zone))
                 game.enter_interior(int_zone)
                 self.assertEqual(game.current_zone, int_zone)
+                self.assertTrue(game.zones.is_scene_loaded(int_zone))
                 game.update()
                 game.exit_interior()
+                self.assertFalse(game.zones.is_scene_loaded(int_zone))
                 self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
                 game.update()
 

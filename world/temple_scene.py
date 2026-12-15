@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from ursina import Entity, camera, color
+from ursina import Entity, camera, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.npcs.townsfolk_visual import TownsfolkVisual
@@ -14,6 +14,7 @@ from world.candle_props import (
     spawn_candle_flames,
 )
 from world.door_props import emit_planked_door
+from world.mesh_utils import release_static_mesh_buffers
 from world.statue_props import add_orthodox_statue
 from world.temple_data import (
     TEMPLE_ALTAR_POS,
@@ -27,9 +28,10 @@ from world.temple_data import (
 def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
     if not bucket.children:
         return
-    bucket.combine(auto_destroy=True)
+    mesh = bucket.combine(auto_destroy=True)
     bucket.shader = unlit_shader if emissive else lit_with_shadows_shader
     bucket.unlit = emissive
+    release_static_mesh_buffers(mesh)
 
 
 class TempleScene:
@@ -421,3 +423,14 @@ class TempleScene:
         if not active:
             for nv in self._npc_visuals:
                 nv.set_ui_enabled(False)
+
+    def destroy(self) -> None:
+        """Destroy the temple 3D root and NPC plates on camera.ui."""
+        self._npc_visuals.clear()
+        self._candle_flames.clear()
+        if self.ui_root is not None:
+            destroy(self.ui_root)
+            self.ui_root = None
+        if self.root is not None:
+            destroy(self.root)
+            self.root = None

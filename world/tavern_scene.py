@@ -27,6 +27,7 @@ from world.candle_props import (
     spawn_candle_flames,
 )
 from world.painted_art import mount_art_frame
+from world.mesh_utils import release_static_mesh_buffers
 from world.tavern_data import (
     CEIL_Y,
     FLOOR1_Y,
@@ -66,6 +67,7 @@ def _batch_bucket(bucket: Entity, emissive: bool = False) -> None:
         bucket.shader = unlit_shader
         bucket.unlit = True
     bucket.double_sided = True
+    release_static_mesh_buffers(mesh)
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
@@ -1630,6 +1632,20 @@ class TavernScene:
         if not active:
             for nv in self._npc_visuals:
                 nv.set_ui_enabled(False)
+
+    def destroy(self) -> None:
+        """Destroy the tavern 3D root, NPC plates on camera.ui, and all dynamic visuals."""
+        for nv in self._npc_visuals:
+            nv.destroy_all()
+        self._npc_visuals.clear()
+        self._candle_flames.clear()
+        self._hearth_embers.clear()
+        if self.ui_root is not None:
+            destroy(self.ui_root)
+            self.ui_root = None
+        if self.root is not None:
+            destroy(self.root)
+            self.root = None
 
     def update(
         self,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 
-from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color
+from ursina import AmbientLight, DirectionalLight, Entity, Vec4, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from world.bell_shrine_data import (
@@ -17,6 +17,7 @@ from world.candle_props import (
     animate_candle_flames,
     spawn_candle_flames,
 )
+from world.mesh_utils import destroy_scene_light, release_static_mesh_buffers
 
 
 class BellShrineScene:
@@ -54,8 +55,8 @@ class BellShrineScene:
         self._candle_flames: list[tuple[Entity, float, float]] = []
         self._candle_halo: Entity | None = None
         self._build_upper_belfry()
-        self._upper_lit.combine(auto_destroy=True)
-        self._upper_unlit.combine(auto_destroy=True)
+        release_static_mesh_buffers(self._upper_lit.combine(auto_destroy=True))
+        release_static_mesh_buffers(self._upper_unlit.combine(auto_destroy=True))
         self._build_dynamic_bell_and_motes()
 
         # 3. Lower Sunken Undercroft container (static batched + dynamic lichen/chain motes)
@@ -64,8 +65,8 @@ class BellShrineScene:
         self._lower_unlit = Entity(parent=self._lower_root)
         self._lower_motes: list[tuple[Entity, float, float, float, float]] = []
         self._build_lower_undercroft()
-        self._lower_lit.combine(auto_destroy=True)
-        self._lower_unlit.combine(auto_destroy=True)
+        release_static_mesh_buffers(self._lower_lit.combine(auto_destroy=True))
+        release_static_mesh_buffers(self._lower_unlit.combine(auto_destroy=True))
         self._build_lower_motes()
 
         # 4. Animated Vertical Shaft Sleeve (lightweight scrolling rings + streaking mist)
@@ -499,6 +500,19 @@ class BellShrineScene:
         self.root.enabled = active
         if active:
             self.sync_level_visibility()
+
+    def destroy(self) -> None:
+        """Detach interior lights and destroy the bell-shrine 3D root."""
+        destroy_scene_light(getattr(self, "_amb", None))
+        destroy_scene_light(getattr(self, "_dir", None))
+        self._motes.clear()
+        self._candle_flames.clear()
+        self._lower_motes.clear()
+        self._shaft_rings.clear()
+        self._shaft_streaks.clear()
+        if self.root is not None:
+            destroy(self.root)
+            self.root = None
 
     def update(self, dt: float, elapsed: float) -> None:
         if not self.root.enabled:

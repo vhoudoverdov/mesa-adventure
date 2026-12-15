@@ -6,7 +6,11 @@
 """
 from __future__ import annotations
 
+import gc
 import math
+import os
+import tempfile
+import zlib
 
 import numpy as np
 from ui.world_plate import PlateGroup
@@ -20,6 +24,12 @@ from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
 from world.door_props import emit_planked_door
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
+from world.mesh_utils import (
+    extract_bucket_packed_buffer,
+    make_packed_geom_node,
+    pack_vertex_arrays,
+    release_static_mesh_buffers,
+)
 from world.tomb_exteriors import (
     emit_astral_realm_exterior,
     emit_echoing_caverns_exterior,
@@ -81,6 +91,13 @@ TERRAIN_VIEW_RADIUS = 96.0
 # Isometric-only camera: tighter active radii (scaled by 1/zoom when zoomed out; never exceed the legacy radii).
 ISO_CHUNK_VIEW_RADIUS = 50.0
 ISO_TERRAIN_VIEW_RADIUS = 72.0
+# True streaming build/unload hysteresis radii (destroy distant chunks to cut runtime RAM & GPU VBOs).
+TERRAIN_LOAD_RADIUS = 104.0
+TERRAIN_UNLOAD_RADIUS = 144.0
+PROP_LOAD_RADIUS = 72.0
+PROP_UNLOAD_RADIUS = 108.0
+_TERRAIN_GRID_DIV = 6
+_TERRAIN_GRID_SPAN = 468.0 / _TERRAIN_GRID_DIV
 
 
 def _set_enabled(ent: Entity, vis: bool) -> None:
@@ -167,6 +184,7 @@ def _batch_static_bucket(bucket: Entity, emissive: bool = False, lit_shader=None
         bucket.shader = unlit_shader
         bucket.unlit = True
     bucket.double_sided = True
+    release_static_mesh_buffers(mesh)
 
 
 # Rich pine & spruce color palettes (lower tier, upper tier)
@@ -224,16 +242,32 @@ def _get_astral_fog_texture(size: int = 64) -> Texture:
 class WorldScene:
     """Constructs and animates the expansive Ursina 3D world backed by WorldData."""
 
-    def __init__(self, world_data: WorldData) -> None:
+    def __init__(self, world_data: WorldData, initial_pos: tuple[float, float] = (0.0, 0.0)) -> None:
         self.data = world_data
         self.root = Entity()
+        self._chunk_cache_dir = tempfile.TemporaryDirectory(prefix="mesa_prop_chunks_")
 
-        # Spatial chunks for active biome / region streaming (distant biomes cost 0 draw calls!)
-        self._terrain_chunks: list[tuple[Entity, float, float]] = self._build_terrain_chunks()
-        self._water_chunks: list[tuple[Entity, float, float]] = self._build_water_chunks()
+        # True spatial chunk streaming for terrain, water, and static props (build nearby, destroy when distant!)
+        self._terrain_grid_meta: list[tuple[int, int, float, float]] = [
+            (
+                cx_i,
+                cz_i,
+                -234.0 + (cx_i + 0.5) * _TERRAIN_GRID_SPAN,
+                -234.0 + (cz_i + 0.5) * _TERRAIN_GRID_SPAN,
+            )
+            for cz_i in range(_TERRAIN_GRID_DIV)
+            for cx_i in range(_TERRAIN_GRID_DIV)
+        ]
+        self._terrain_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
+        self._water_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
+        self._dry_water_chunks: set[tuple[int, int]] = set()
         self._prop_chunks: dict[tuple[int, int], tuple[Entity, Entity, Entity, float, float]] = {}
+        self._prop_chunk_meta: dict[tuple[int, int], tuple[float, float, str, int, int, int]] = {}
+        self._loaded_prop_chunks: dict[tuple[int, int], tuple[Entity, float, float]] = {}
         # Per-chunk buckets for ground-surface props (roads, plazas) batched with the soft-tonal ground shader
         self._ground_buckets: dict[tuple[int, int], Entity] = {}
+
+        self._stream_terrain_and_water(initial_pos[0], initial_pos[1], immediate=True)
 
         self._campfire_fx: list[tuple[Entity, Entity, Entity, list[Entity], tuple[float, float, float], float]] = []
         self._dark_forest_night_lanterns: list[Entity] = []
@@ -267,7 +301,7 @@ class WorldScene:
         self._visible_ores: list[OreNodeVisual] = []
 
         self._populate_props()
-        self._bake_static_chunks()
+        self._bake_static_chunks(initial_pos)
         self._build_ambient_effects()
 
     def _static_parent(self, x: float, z: float, emissive: bool = False, ground: bool = False) -> Entity:
@@ -289,270 +323,372 @@ class WorldScene:
             return self._ground_buckets[key]
         return unlit_b if emissive else lit_b
 
-    def _bake_static_chunks(self) -> None:
-        """Combine every spatial chunk's static props into 1-2 batched GPU meshes."""
-        for _, lit_b, unlit_b, _, _ in self._prop_chunks.values():
-            _batch_static_bucket(lit_b, emissive=False)
-            _batch_static_bucket(unlit_b, emissive=True)
-        for ground_b in self._ground_buckets.values():
-            _batch_static_bucket(ground_b, emissive=False, lit_shader=terrain_detail_shader)
+    def _bake_static_chunks(self, initial_pos: tuple[float, float] = (0.0, 0.0)) -> None:
+        """Bake every spatial chunk into packed float32 buffers, offload to session disk cache, and load nearby chunks."""
+        ix, iz = initial_pos
+        load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
+        cache_dir = self._chunk_cache_dir.name
 
-    def _build_terrain_chunks(self) -> list[tuple[Entity, float, float]]:
-        """Build 6x6 flat-shaded terrain chunks across [-234, 234]^2 so all 11 biomes cull cleanly."""
-        chunks: list[tuple[Entity, float, float]] = []
-        n_div = 6
-        span = 468.0 / n_div
+        for key, (chunk_root, lit_b, unlit_b, cx, cz) in list(self._prop_chunks.items()):
+            lit_buf = extract_bucket_packed_buffer(lit_b, compute_flat_normals=True)
+            unlit_buf = extract_bucket_packed_buffer(unlit_b, compute_flat_normals=False)
+            ground_b = self._ground_buckets.pop(key, None)
+            ground_buf = (
+                extract_bucket_packed_buffer(ground_b, compute_flat_normals=True)
+                if ground_b is not None
+                else None
+            )
+            destroy(chunk_root)
+
+            n_lit = int(lit_buf.shape[0]) if lit_buf is not None else 0
+            n_unlit = int(unlit_buf.shape[0]) if unlit_buf is not None else 0
+            n_ground = int(ground_buf.shape[0]) if ground_buf is not None else 0
+            if n_lit == 0 and n_unlit == 0 and n_ground == 0:
+                continue
+
+            parts = [b for b in (lit_buf, unlit_buf, ground_buf) if b is not None]
+            raw = b"".join(p.tobytes() for p in parts)
+            path = os.path.join(cache_dir, f"c_{key[0]}_{key[1]}.z")
+            with open(path, "wb") as fh:
+                fh.write(zlib.compress(raw, level=1))
+            self._prop_chunk_meta[key] = (cx, cz, path, n_lit, n_unlit, n_ground)
+
+            if ((cx - ix) ** 2 + (cz - iz) ** 2) <= load_r2:
+                self._load_prop_chunk(key)
+
+        self._prop_chunks.clear()
+        self._ground_buckets.clear()
+        gc.collect()
+
+    def _load_prop_chunk(self, key: tuple[int, int]) -> None:
+        """Stream a baked prop chunk from the session disk cache into a live Panda3D GeomNode."""
+        if key in self._loaded_prop_chunks:
+            return
+        meta = self._prop_chunk_meta.get(key)
+        if meta is None:
+            return
+        cx, cz, path, n_lit, n_unlit, n_ground = meta
+        with open(path, "rb") as fh:
+            raw = zlib.decompress(fh.read())
+        arr = np.frombuffer(raw, dtype=np.float32).reshape(-1, 10)
+        chunk_root = Entity(parent=self.root)
+        off = 0
+        if n_lit > 0:
+            gn = make_packed_geom_node(arr[off : off + n_lit], name=f"prop_lit_{key[0]}_{key[1]}")
+            Entity(parent=chunk_root, model=gn, shader=lit_with_shadows_shader, double_sided=True)
+            off += n_lit
+        if n_unlit > 0:
+            gn = make_packed_geom_node(arr[off : off + n_unlit], name=f"prop_unlit_{key[0]}_{key[1]}")
+            Entity(parent=chunk_root, model=gn, shader=unlit_shader, unlit=True, double_sided=True)
+            off += n_unlit
+        if n_ground > 0:
+            gn = make_packed_geom_node(arr[off : off + n_ground], name=f"prop_gnd_{key[0]}_{key[1]}")
+            Entity(parent=chunk_root, model=gn, shader=terrain_detail_shader, double_sided=True)
+        self._loaded_prop_chunks[key] = (chunk_root, cx, cz)
+
+    def _stream_prop_chunks(self, px: float, pz: float, *, immediate: bool = False) -> None:
+        """Load nearby baked prop chunks and destroy distant ones with hysteresis."""
+        load_r2 = PROP_LOAD_RADIUS * PROP_LOAD_RADIUS
+        unload_r2 = PROP_UNLOAD_RADIUS * PROP_UNLOAD_RADIUS
+        for key in list(self._loaded_prop_chunks.keys()):
+            chunk_root, cx, cz = self._loaded_prop_chunks[key]
+            if ((cx - px) ** 2 + (cz - pz) ** 2) > unload_r2:
+                destroy(chunk_root)
+                del self._loaded_prop_chunks[key]
+        missing: list[tuple[float, tuple[int, int]]] = []
+        for key, (cx, cz, _, _, _, _) in self._prop_chunk_meta.items():
+            if key in self._loaded_prop_chunks:
+                continue
+            d2 = (cx - px) ** 2 + (cz - pz) ** 2
+            if d2 <= load_r2:
+                missing.append((d2, key))
+        if missing:
+            missing.sort(key=lambda item: item[0])
+            budget = len(missing) if immediate else 2
+            for _, key in missing[:budget]:
+                self._load_prop_chunk(key)
+
+    def _stream_terrain_and_water(self, px: float, pz: float, *, immediate: bool = False) -> None:
+        """Build nearby terrain & water chunks on demand and destroy distant ones with hysteresis."""
+        load_r2 = TERRAIN_LOAD_RADIUS * TERRAIN_LOAD_RADIUS
+        unload_r2 = TERRAIN_UNLOAD_RADIUS * TERRAIN_UNLOAD_RADIUS
+
+        for key in list(self._terrain_chunks.keys()):
+            ent, cx, cz = self._terrain_chunks[key]
+            if ((cx - px) ** 2 + (cz - pz) ** 2) > unload_r2:
+                destroy(ent)
+                del self._terrain_chunks[key]
+        for key in list(self._water_chunks.keys()):
+            ent, cx, cz = self._water_chunks[key]
+            if ((cx - px) ** 2 + (cz - pz) ** 2) > unload_r2:
+                destroy(ent)
+                del self._water_chunks[key]
+
+        missing_t: list[tuple[float, int, int]] = []
+        missing_w: list[tuple[float, int, int]] = []
+        for cx_i, cz_i, cx, cz in self._terrain_grid_meta:
+            d2 = (cx - px) ** 2 + (cz - pz) ** 2
+            if d2 > load_r2:
+                continue
+            key = (cx_i, cz_i)
+            if key not in self._terrain_chunks:
+                missing_t.append((d2, cx_i, cz_i))
+            if key not in self._water_chunks and key not in self._dry_water_chunks:
+                missing_w.append((d2, cx_i, cz_i))
+
+        if missing_t:
+            missing_t.sort(key=lambda item: item[0])
+            budget_t = len(missing_t) if immediate else 1
+            for _, cx_i, cz_i in missing_t[:budget_t]:
+                self._terrain_chunks[(cx_i, cz_i)] = self._build_single_terrain_chunk(cx_i, cz_i)
+
+        if missing_w:
+            missing_w.sort(key=lambda item: item[0])
+            budget_w = len(missing_w) if immediate else 1
+            for _, cx_i, cz_i in missing_w[:budget_w]:
+                res = self._build_single_water_chunk(cx_i, cz_i)
+                if res is None:
+                    self._dry_water_chunks.add((cx_i, cz_i))
+                else:
+                    self._water_chunks[(cx_i, cz_i)] = res
+
+    def _build_single_terrain_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float]:
+        """Build one flat-shaded terrain chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
+        span = _TERRAIN_GRID_SPAN
         sub_n = 28
-        for cz_i in range(n_div):
-            for cx_i in range(n_div):
-                x0 = -234.0 + cx_i * span
-                x1 = x0 + span
-                z0 = -234.0 + cz_i * span
-                z1 = z0 + span
-                xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
-                zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
-                X, Z = np.meshgrid(xs, zs)
-                Y = sample_terrain_height(X, Z).astype(np.float32)
-                WY = sample_water_level(X, Z).astype(np.float32)
-                WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW = biome_weights(X, Z)
+        x0 = -234.0 + cx_i * span
+        x1 = x0 + span
+        z0 = -234.0 + cz_i * span
+        z1 = z0 + span
+        xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
+        zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
+        X, Z = np.meshgrid(xs, zs)
+        Y = sample_terrain_height(X, Z).astype(np.float32)
+        WY = sample_water_level(X, Z).astype(np.float32)
+        WM, WV, WA, WT, WP, WD, WFEN, WBAD, WCOA, WHOL, WCAL, WDF, WCW = biome_weights(X, Z)
 
-                p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
-                p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
-                p01 = np.stack([X[1:, :-1], Y[1:, :-1], Z[1:, :-1]], axis=-1)
-                p11 = np.stack([X[1:, 1:], Y[1:, 1:], Z[1:, 1:]], axis=-1)
+        p00 = np.stack([X[:-1, :-1], Y[:-1, :-1], Z[:-1, :-1]], axis=-1)
+        p10 = np.stack([X[:-1, 1:], Y[:-1, 1:], Z[:-1, 1:]], axis=-1)
+        p01 = np.stack([X[1:, :-1], Y[1:, :-1], Z[1:, :-1]], axis=-1)
+        p11 = np.stack([X[1:, 1:], Y[1:, 1:], Z[1:, 1:]], axis=-1)
 
-                t1 = np.stack([p00, p01, p10], axis=2).reshape(-1, 3, 3)
-                t2 = np.stack([p10, p01, p11], axis=2).reshape(-1, 3, 3)
-                tris = np.concatenate([t1, t2], axis=0)
+        t1 = np.stack([p00, p01, p10], axis=2).reshape(-1, 3, 3)
+        t2 = np.stack([p10, p01, p11], axis=2).reshape(-1, 3, 3)
+        tris = np.concatenate([t1, t2], axis=0)
 
-                e1 = tris[:, 1] - tris[:, 0]
-                e2 = tris[:, 2] - tris[:, 0]
-                n = np.cross(e1, e2)
-                n_len = np.linalg.norm(n, axis=1, keepdims=True) + 1e-6
-                n = n / n_len
-                n = np.where(n[:, 1:2] < 0, -n, n)
+        e1 = tris[:, 1] - tris[:, 0]
+        e2 = tris[:, 2] - tris[:, 0]
+        n = np.cross(e1, e2)
+        n_len = np.linalg.norm(n, axis=1, keepdims=True) + 1e-6
+        n = n / n_len
+        n = np.where(n[:, 1:2] < 0, -n, n)
 
-                cell_wm = (0.25 * (WM[:-1, :-1] + WM[:-1, 1:] + WM[1:, :-1] + WM[1:, 1:])).reshape(-1)
-                cell_wv = (0.25 * (WV[:-1, :-1] + WV[:-1, 1:] + WV[1:, :-1] + WV[1:, 1:])).reshape(-1)
-                cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
-                cell_wt = (0.25 * (WT[:-1, :-1] + WT[:-1, 1:] + WT[1:, :-1] + WT[1:, 1:])).reshape(-1)
-                cell_wp = (0.25 * (WP[:-1, :-1] + WP[:-1, 1:] + WP[1:, :-1] + WP[1:, 1:])).reshape(-1)
-                cell_wd = (0.25 * (WD[:-1, :-1] + WD[:-1, 1:] + WD[1:, :-1] + WD[1:, 1:])).reshape(-1)
-                cell_wfen = (0.25 * (WFEN[:-1, :-1] + WFEN[:-1, 1:] + WFEN[1:, :-1] + WFEN[1:, 1:])).reshape(-1)
-                cell_wbad = (0.25 * (WBAD[:-1, :-1] + WBAD[:-1, 1:] + WBAD[1:, :-1] + WBAD[1:, 1:])).reshape(-1)
-                cell_wcoa = (0.25 * (WCOA[:-1, :-1] + WCOA[:-1, 1:] + WCOA[1:, :-1] + WCOA[1:, 1:])).reshape(-1)
-                cell_whol = (0.25 * (WHOL[:-1, :-1] + WHOL[:-1, 1:] + WHOL[1:, :-1] + WHOL[1:, 1:])).reshape(-1)
-                cell_wcal = (0.25 * (WCAL[:-1, :-1] + WCAL[:-1, 1:] + WCAL[1:, :-1] + WCAL[1:, 1:])).reshape(-1)
-                cell_wdf = (0.25 * (WDF[:-1, :-1] + WDF[:-1, 1:] + WDF[1:, :-1] + WDF[1:, 1:])).reshape(-1)
-                cell_wcw = (0.25 * (WCW[:-1, :-1] + WCW[:-1, 1:] + WCW[1:, :-1] + WCW[1:, 1:])).reshape(-1)
-                cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
+        cell_wm = (0.25 * (WM[:-1, :-1] + WM[:-1, 1:] + WM[1:, :-1] + WM[1:, 1:])).reshape(-1)
+        cell_wv = (0.25 * (WV[:-1, :-1] + WV[:-1, 1:] + WV[1:, :-1] + WV[1:, 1:])).reshape(-1)
+        cell_wa = (0.25 * (WA[:-1, :-1] + WA[:-1, 1:] + WA[1:, :-1] + WA[1:, 1:])).reshape(-1)
+        cell_wt = (0.25 * (WT[:-1, :-1] + WT[:-1, 1:] + WT[1:, :-1] + WT[1:, 1:])).reshape(-1)
+        cell_wp = (0.25 * (WP[:-1, :-1] + WP[:-1, 1:] + WP[1:, :-1] + WP[1:, 1:])).reshape(-1)
+        cell_wd = (0.25 * (WD[:-1, :-1] + WD[:-1, 1:] + WD[1:, :-1] + WD[1:, 1:])).reshape(-1)
+        cell_wfen = (0.25 * (WFEN[:-1, :-1] + WFEN[:-1, 1:] + WFEN[1:, :-1] + WFEN[1:, 1:])).reshape(-1)
+        cell_wbad = (0.25 * (WBAD[:-1, :-1] + WBAD[:-1, 1:] + WBAD[1:, :-1] + WBAD[1:, 1:])).reshape(-1)
+        cell_wcoa = (0.25 * (WCOA[:-1, :-1] + WCOA[:-1, 1:] + WCOA[1:, :-1] + WCOA[1:, 1:])).reshape(-1)
+        cell_whol = (0.25 * (WHOL[:-1, :-1] + WHOL[:-1, 1:] + WHOL[1:, :-1] + WHOL[1:, 1:])).reshape(-1)
+        cell_wcal = (0.25 * (WCAL[:-1, :-1] + WCAL[:-1, 1:] + WCAL[1:, :-1] + WCAL[1:, 1:])).reshape(-1)
+        cell_wdf = (0.25 * (WDF[:-1, :-1] + WDF[:-1, 1:] + WDF[1:, :-1] + WDF[1:, 1:])).reshape(-1)
+        cell_wcw = (0.25 * (WCW[:-1, :-1] + WCW[:-1, 1:] + WCW[1:, :-1] + WCW[1:, 1:])).reshape(-1)
+        cell_wy = (0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])).reshape(-1)
 
 
-                wm = np.concatenate([cell_wm, cell_wm])
-                wv = np.concatenate([cell_wv, cell_wv])
-                wa = np.concatenate([cell_wa, cell_wa])
-                wt = np.concatenate([cell_wt, cell_wt])
-                wp = np.concatenate([cell_wp, cell_wp])
-                wd = np.concatenate([cell_wd, cell_wd])
-                wfen = np.concatenate([cell_wfen, cell_wfen])
-                wbad = np.concatenate([cell_wbad, cell_wbad])
-                wcoa = np.concatenate([cell_wcoa, cell_wcoa])
-                whol = np.concatenate([cell_whol, cell_whol])
-                wcal = np.concatenate([cell_wcal, cell_wcal])
-                wdf = np.concatenate([cell_wdf, cell_wdf])
-                wcw = np.concatenate([cell_wcw, cell_wcw])
-                wy = np.concatenate([cell_wy, cell_wy])
+        wm = np.concatenate([cell_wm, cell_wm])
+        wv = np.concatenate([cell_wv, cell_wv])
+        wa = np.concatenate([cell_wa, cell_wa])
+        wt = np.concatenate([cell_wt, cell_wt])
+        wp = np.concatenate([cell_wp, cell_wp])
+        wd = np.concatenate([cell_wd, cell_wd])
+        wfen = np.concatenate([cell_wfen, cell_wfen])
+        wbad = np.concatenate([cell_wbad, cell_wbad])
+        wcoa = np.concatenate([cell_wcoa, cell_wcoa])
+        whol = np.concatenate([cell_whol, cell_whol])
+        wcal = np.concatenate([cell_wcal, cell_wcal])
+        wdf = np.concatenate([cell_wdf, cell_wdf])
+        wcw = np.concatenate([cell_wcw, cell_wcw])
+        wy = np.concatenate([cell_wy, cell_wy])
 
-                avg_y = tris[:, :, 1].mean(axis=1)
-                steep = n[:, 1] < 0.72
-                # Organic light/dark blend (replaces the old (i + j) & 1 checkerboard): smooth
-                # world-space noise plus a small per-facet jitter keeps the low-poly facets readable.
-                cx_t = tris[:, :, 0].mean(axis=1)
-                cz_t = tris[:, :, 2].mean(axis=1)
-                par = (
-                    0.5
-                    + 0.22 * np.sin(cx_t * 0.137 + 1.3) * np.cos(cz_t * 0.151 - 0.7)
-                    + 0.16 * np.sin(cx_t * 0.311 - cz_t * 0.287 + 2.1)
-                    + 0.10 * np.sin(cx_t * 0.73 + cz_t * 0.61)
-                )
-                jitter = np.sin(cx_t * 12.9898 + cz_t * 78.233) * 43758.5453
-                par = np.clip(par + 0.18 * (jitter - np.floor(jitter) - 0.5), 0.0, 1.0)[:, None]
-                shore = avg_y < wy + 0.24
+        avg_y = tris[:, :, 1].mean(axis=1)
+        steep = n[:, 1] < 0.72
+        # Organic light/dark blend (replaces the old (i + j) & 1 checkerboard): smooth
+        # world-space noise plus a small per-facet jitter keeps the low-poly facets readable.
+        cx_t = tris[:, :, 0].mean(axis=1)
+        cz_t = tris[:, :, 2].mean(axis=1)
+        par = (
+            0.5
+            + 0.22 * np.sin(cx_t * 0.137 + 1.3) * np.cos(cz_t * 0.151 - 0.7)
+            + 0.16 * np.sin(cx_t * 0.311 - cz_t * 0.287 + 2.1)
+            + 0.10 * np.sin(cx_t * 0.73 + cz_t * 0.61)
+        )
+        jitter = np.sin(cx_t * 12.9898 + cz_t * 78.233) * 43758.5453
+        par = np.clip(par + 0.18 * (jitter - np.floor(jitter) - 0.5), 0.0, 1.0)[:, None]
+        shore = avg_y < wy + 0.24
 
-                c_mesa = (np.array([224.0, 134.0, 78.0]) * par + np.array([210.0, 120.0, 68.0]) * (1.0 - par))
-                c_mesa = np.where(shore[:, None], np.array([208.0, 160.0, 104.0]), c_mesa)
-                c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
-                c_mesa = np.where((avg_y > 2.2)[:, None], np.array([196.0, 86.0, 62.0]), c_mesa)
+        c_mesa = (np.array([224.0, 134.0, 78.0]) * par + np.array([210.0, 120.0, 68.0]) * (1.0 - par))
+        c_mesa = np.where(shore[:, None], np.array([208.0, 160.0, 104.0]), c_mesa)
+        c_mesa = np.where(steep[:, None], np.array([168.0, 76.0, 52.0]), c_mesa)
+        c_mesa = np.where((avg_y > 2.2)[:, None], np.array([196.0, 86.0, 62.0]), c_mesa)
 
-                c_val = (np.array([72.0, 184.0, 108.0]) * par + np.array([60.0, 166.0, 96.0]) * (1.0 - par))
-                c_val = np.where(shore[:, None], np.array([194.0, 178.0, 134.0]), c_val)
-                c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
-                c_val = np.where((avg_y > 2.8)[:, None], np.array([232.0, 240.0, 250.0]), c_val)
+        c_val = (np.array([72.0, 184.0, 108.0]) * par + np.array([60.0, 166.0, 96.0]) * (1.0 - par))
+        c_val = np.where(shore[:, None], np.array([194.0, 178.0, 134.0]), c_val)
+        c_val = np.where(steep[:, None], np.array([112.0, 122.0, 138.0]), c_val)
+        c_val = np.where((avg_y > 2.8)[:, None], np.array([232.0, 240.0, 250.0]), c_val)
 
-                c_alp = (np.array([234.0, 244.0, 255.0]) * par + np.array([216.0, 230.0, 248.0]) * (1.0 - par))
-                c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
+        c_alp = (np.array([234.0, 244.0, 255.0]) * par + np.array([216.0, 230.0, 248.0]) * (1.0 - par))
+        c_alp = np.where(steep[:, None], np.array([114.0, 132.0, 160.0]), c_alp)
 
-                # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
-                avg_x = tris[:, :, 0].mean(axis=1)
-                avg_z = tris[:, :, 2].mean(axis=1)
-                patch_n = (
-                    0.50
-                    + 0.30 * np.sin(avg_x * 0.21 + 0.4) * np.cos(avg_z * 0.19 - 0.3)
-                    + 0.20 * np.sin(avg_x * 0.47 - avg_z * 0.41)
-                )
-                grass_patch = patch_n > 0.50
-                c_tai_snow = (np.array([220.0, 232.0, 240.0]) * par + np.array([200.0, 216.0, 228.0]) * (1.0 - par))
-                c_tai_grass = (np.array([64.0, 124.0, 80.0]) * par + np.array([50.0, 104.0, 68.0]) * (1.0 - par))
-                c_tai = np.where(grass_patch[:, None], c_tai_grass, c_tai_snow)
-                c_tai = np.where(shore[:, None], np.array([138.0, 148.0, 142.0]), c_tai)
-                c_tai = np.where(steep[:, None], np.array([86.0, 102.0, 114.0]), c_tai)
+        # Boreal Taiga: snowy ground interwoven with rich mossy forest-green grass patches
+        avg_x = tris[:, :, 0].mean(axis=1)
+        avg_z = tris[:, :, 2].mean(axis=1)
+        patch_n = (
+            0.50
+            + 0.30 * np.sin(avg_x * 0.21 + 0.4) * np.cos(avg_z * 0.19 - 0.3)
+            + 0.20 * np.sin(avg_x * 0.47 - avg_z * 0.41)
+        )
+        grass_patch = patch_n > 0.50
+        c_tai_snow = (np.array([220.0, 232.0, 240.0]) * par + np.array([200.0, 216.0, 228.0]) * (1.0 - par))
+        c_tai_grass = (np.array([64.0, 124.0, 80.0]) * par + np.array([50.0, 104.0, 68.0]) * (1.0 - par))
+        c_tai = np.where(grass_patch[:, None], c_tai_grass, c_tai_snow)
+        c_tai = np.where(shore[:, None], np.array([138.0, 148.0, 142.0]), c_tai)
+        c_tai = np.where(steep[:, None], np.array([86.0, 102.0, 114.0]), c_tai)
 
-                # Golden Prairie: warm sun-drenched wheat-gold & sage-meadow swells (Oregon Trail!)
-                c_pra_gold = (np.array([196.0, 184.0, 86.0]) * par + np.array([182.0, 170.0, 76.0]) * (1.0 - par))
-                c_pra_sage = (np.array([154.0, 176.0, 82.0]) * par + np.array([140.0, 162.0, 74.0]) * (1.0 - par))
-                c_pra = np.where(grass_patch[:, None], c_pra_sage, c_pra_gold)
-                c_pra = np.where(shore[:, None], np.array([198.0, 178.0, 124.0]), c_pra)
+        # Golden Prairie: warm sun-drenched wheat-gold & sage-meadow swells (Oregon Trail!)
+        c_pra_gold = (np.array([196.0, 184.0, 86.0]) * par + np.array([182.0, 170.0, 76.0]) * (1.0 - par))
+        c_pra_sage = (np.array([154.0, 176.0, 82.0]) * par + np.array([140.0, 162.0, 74.0]) * (1.0 - par))
+        c_pra = np.where(grass_patch[:, None], c_pra_sage, c_pra_gold)
+        c_pra = np.where(shore[:, None], np.array([198.0, 178.0, 124.0]), c_pra)
 
-                # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
-                c_dwa_stone = (np.array([122.0, 124.0, 132.0]) * par + np.array([106.0, 110.0, 118.0]) * (1.0 - par))
-                c_dwa_gravel = (np.array([146.0, 126.0, 108.0]) * par + np.array([132.0, 112.0, 96.0]) * (1.0 - par))
-                c_dwa = np.where(grass_patch[:, None], c_dwa_gravel, c_dwa_stone)
-                c_dwa = np.where(steep[:, None], np.array([76.0, 80.0, 90.0]), c_dwa)
-                c_dwa = np.where((avg_y > 3.6)[:, None], np.array([156.0, 162.0, 172.0]), c_dwa)
+        # Dwarven Mountains: rugged granite-slate stone, ironstone gravel & craggy basalt cliffs
+        c_dwa_stone = (np.array([122.0, 124.0, 132.0]) * par + np.array([106.0, 110.0, 118.0]) * (1.0 - par))
+        c_dwa_gravel = (np.array([146.0, 126.0, 108.0]) * par + np.array([132.0, 112.0, 96.0]) * (1.0 - par))
+        c_dwa = np.where(grass_patch[:, None], c_dwa_gravel, c_dwa_stone)
+        c_dwa = np.where(steep[:, None], np.array([76.0, 80.0, 90.0]), c_dwa)
+        c_dwa = np.where((avg_y > 3.6)[:, None], np.array([156.0, 162.0, 172.0]), c_dwa)
 
-                # Lantern Fen: boggy dark peat & mossy marsh hummocks
-                c_fen_moss = (np.array([58.0, 116.0, 76.0]) * par + np.array([48.0, 98.0, 66.0]) * (1.0 - par))
-                c_fen_peat = (np.array([68.0, 76.0, 56.0]) * par + np.array([56.0, 64.0, 48.0]) * (1.0 - par))
-                c_fen = np.where(grass_patch[:, None], c_fen_moss, c_fen_peat)
-                c_fen = np.where(shore[:, None], np.array([64.0, 82.0, 58.0]), c_fen)
+        # Lantern Fen: boggy dark peat & mossy marsh hummocks
+        c_fen_moss = (np.array([58.0, 116.0, 76.0]) * par + np.array([48.0, 98.0, 66.0]) * (1.0 - par))
+        c_fen_peat = (np.array([68.0, 76.0, 56.0]) * par + np.array([56.0, 64.0, 48.0]) * (1.0 - par))
+        c_fen = np.where(grass_patch[:, None], c_fen_moss, c_fen_peat)
+        c_fen = np.where(shore[:, None], np.array([64.0, 82.0, 58.0]), c_fen)
 
-                # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
-                c_bad = (np.array([196.0, 174.0, 140.0]) * par + np.array([180.0, 158.0, 126.0]) * (1.0 - par))
-                c_bad = np.where(steep[:, None], np.array([142.0, 114.0, 92.0]), c_bad)
+        # Petrified Badlands: pale fossilized limestone, chalky dust & ochre ridges
+        c_bad = (np.array([196.0, 174.0, 140.0]) * par + np.array([180.0, 158.0, 126.0]) * (1.0 - par))
+        c_bad = np.where(steep[:, None], np.array([142.0, 114.0, 92.0]), c_bad)
 
-                # Coral Cove: warm sunlit beach sand & coastal limestone dunes
-                c_coa = (np.array([232.0, 212.0, 154.0]) * par + np.array([218.0, 198.0, 142.0]) * (1.0 - par))
-                c_coa = np.where(shore[:, None], np.array([212.0, 192.0, 134.0]), c_coa)
+        # Coral Cove: warm sunlit beach sand & coastal limestone dunes
+        c_coa = (np.array([232.0, 212.0, 154.0]) * par + np.array([218.0, 198.0, 142.0]) * (1.0 - par))
+        c_coa = np.where(shore[:, None], np.array([212.0, 192.0, 134.0]), c_coa)
 
-                # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
-                c_hol_moss = (np.array([68.0, 112.0, 118.0]) * par + np.array([56.0, 96.0, 104.0]) * (1.0 - par))
-                c_hol_viol = (np.array([96.0, 78.0, 128.0]) * par + np.array([82.0, 66.0, 112.0]) * (1.0 - par))
-                c_hol = np.where(grass_patch[:, None], c_hol_viol, c_hol_moss)
+        # Mushroom Hollow: twilight indigo-teal moss & violet fungal turf
+        c_hol_moss = (np.array([68.0, 112.0, 118.0]) * par + np.array([56.0, 96.0, 104.0]) * (1.0 - par))
+        c_hol_viol = (np.array([96.0, 78.0, 128.0]) * par + np.array([82.0, 66.0, 112.0]) * (1.0 - par))
+        c_hol = np.where(grass_patch[:, None], c_hol_viol, c_hol_moss)
 
-                # Obsidian Caldera: volcanic charcoal basalt, glowing ember cracks & dark obsidian
-                c_cal = (np.array([48.0, 44.0, 54.0]) * par + np.array([38.0, 34.0, 44.0]) * (1.0 - par))
-                c_cal = np.where(steep[:, None], np.array([66.0, 44.0, 46.0]), c_cal)
+        # Obsidian Caldera: volcanic charcoal basalt, glowing ember cracks & dark obsidian
+        c_cal = (np.array([48.0, 44.0, 54.0]) * par + np.array([38.0, 34.0, 44.0]) * (1.0 - par))
+        c_cal = np.where(steep[:, None], np.array([66.0, 44.0, 46.0]), c_cal)
 
-                # Dark Forest: rich medieval forest-green moss & chocolate-brown loam paths
-                c_df = (np.array([38.0, 102.0, 46.0]) * par + np.array([28.0, 84.0, 36.0]) * (1.0 - par))
-                c_df = np.where(steep[:, None], np.array([82.0, 56.0, 36.0]), c_df)
+        # Dark Forest: rich medieval forest-green moss & chocolate-brown loam paths
+        c_df = (np.array([38.0, 102.0, 46.0]) * par + np.array([28.0, 84.0, 36.0]) * (1.0 - par))
+        c_df = np.where(steep[:, None], np.array([82.0, 56.0, 36.0]), c_df)
 
-                # Crownwatch Village: warm mossy highland meadow & weathered ochre earth
-                c_cw = (np.array([112.0, 138.0, 72.0]) * par + np.array([98.0, 124.0, 62.0]) * (1.0 - par))
-                c_cw = np.where(steep[:, None], np.array([154.0, 134.0, 92.0]), c_cw)
+        # Crownwatch Village: warm mossy highland meadow & weathered ochre earth
+        c_cw = (np.array([112.0, 138.0, 72.0]) * par + np.array([98.0, 124.0, 62.0]) * (1.0 - par))
+        c_cw = np.where(steep[:, None], np.array([154.0, 134.0, 92.0]), c_cw)
 
-                tri_rgb = (
-                    c_mesa * wm[:, None]
-                    + c_val * wv[:, None]
-                    + c_alp * wa[:, None]
-                    + c_tai * wt[:, None]
-                    + c_pra * wp[:, None]
-                    + c_dwa * wd[:, None]
-                    + c_fen * wfen[:, None]
-                    + c_bad * wbad[:, None]
-                    + c_coa * wcoa[:, None]
-                    + c_hol * whol[:, None]
-                    + c_cal * wcal[:, None]
-                    + c_df * wdf[:, None]
-                    + c_cw * wcw[:, None]
-                ) / 255.0
+        tri_rgb = (
+            c_mesa * wm[:, None]
+            + c_val * wv[:, None]
+            + c_alp * wa[:, None]
+            + c_tai * wt[:, None]
+            + c_pra * wp[:, None]
+            + c_dwa * wd[:, None]
+            + c_fen * wfen[:, None]
+            + c_bad * wbad[:, None]
+            + c_coa * wcoa[:, None]
+            + c_hol * whol[:, None]
+            + c_cal * wcal[:, None]
+            + c_df * wdf[:, None]
+            + c_cw * wcw[:, None]
+        ) / 255.0
 
-                verts_flat = tris.reshape(-1, 3)
-                norms_flat = np.repeat(n, 3, axis=0)
-                cols_flat = np.repeat(tri_rgb, 3, axis=0)
+        verts_flat = tris.reshape(-1, 3)
+        norms_flat = np.repeat(n, 3, axis=0)
+        cols_flat = np.repeat(tri_rgb, 3, axis=0)
+        buf = pack_vertex_arrays(verts_flat, norms_flat, cols_flat)
+        gn = make_packed_geom_node(buf, name=f"terrain_{cx_i}_{cz_i}")
+        ent = Entity(parent=self.root, model=gn, shader=terrain_detail_shader, double_sided=True)
+        return (ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1))
 
-                mesh = Mesh(
-                    vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
-                    normals=[Vec3(float(nv[0]), float(nv[1]), float(nv[2])) for nv in norms_flat],
-                    colors=[Color(float(c[0]), float(c[1]), float(c[2]), 1.0) for c in cols_flat],
-                    mode="triangle",
-                    static=True,
-                )
-                ent = Entity(parent=self.root, model=mesh, shader=terrain_detail_shader, double_sided=True)
-                chunks.append((ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1)))
-        return chunks
-
-    def _build_water_chunks(self) -> list[tuple[Entity, float, float]]:
-        """Build spatially chunked translucent shimmering water meshes across [-234, 234]."""
-        chunks: list[tuple[Entity, float, float]] = []
-        n_div = 6
-        span = 468.0 / n_div
+    def _build_single_water_chunk(self, cx_i: int, cz_i: int) -> tuple[Entity, float, float] | None:
+        """Build one translucent shimmering water chunk at grid `(cx_i, cz_i)` via a zero-copy NumPy GeomNode."""
+        span = _TERRAIN_GRID_SPAN
         sub_n = 27
-        up_n = Vec3(0.0, 1.0, 0.0)
-        for cz_i in range(n_div):
-            for cx_i in range(n_div):
-                x0 = -234.0 + cx_i * span
-                x1 = x0 + span
-                z0 = -234.0 + cz_i * span
-                z1 = z0 + span
-                xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
-                zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
-                X, Z = np.meshgrid(xs, zs)
-                Y = sample_terrain_height(X, Z).astype(np.float32)
-                WY = sample_water_level(X, Z).astype(np.float32)
-                _, _, WA, WT, _, _, WFEN, _, _, _, _, _, _ = biome_weights(X, Z)
-                WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
+        x0 = -234.0 + cx_i * span
+        x1 = x0 + span
+        z0 = -234.0 + cz_i * span
+        z1 = z0 + span
+        xs = np.linspace(x0, x1, sub_n, dtype=np.float32)
+        zs = np.linspace(z0, z1, sub_n, dtype=np.float32)
+        X, Z = np.meshgrid(xs, zs)
+        Y = sample_terrain_height(X, Z).astype(np.float32)
+        WY = sample_water_level(X, Z).astype(np.float32)
+        _, _, WA, WT, _, _, WFEN, _, _, _, _, _, _ = biome_weights(X, Z)
+        WA = np.clip(WA + WT * 0.65, 0.0, 1.0)
 
-                cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
-                cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
-                wet = cell_min_y < cell_wy + 0.08
-                wj, wi = np.where(wet)
-                if len(wj) == 0:
-                    continue
+        cell_min_y = np.minimum(np.minimum(Y[:-1, :-1], Y[:-1, 1:]), np.minimum(Y[1:, :-1], Y[1:, 1:]))
+        cell_wy = 0.25 * (WY[:-1, :-1] + WY[:-1, 1:] + WY[1:, :-1] + WY[1:, 1:])
+        wet = cell_min_y < cell_wy + 0.08
+        wj, wi = np.where(wet)
+        if len(wj) == 0:
+            return None
 
-                wy_v = cell_wy[wj, wi]
-                p00 = np.stack([X[wj, wi], wy_v, Z[wj, wi]], axis=-1)
-                p10 = np.stack([X[wj, wi + 1], wy_v, Z[wj, wi + 1]], axis=-1)
-                p01 = np.stack([X[wj + 1, wi], wy_v, Z[wj + 1, wi]], axis=-1)
-                p11 = np.stack([X[wj + 1, wi + 1], wy_v, Z[wj + 1, wi + 1]], axis=-1)
+        wy_v = cell_wy[wj, wi]
+        p00 = np.stack([X[wj, wi], wy_v, Z[wj, wi]], axis=-1)
+        p10 = np.stack([X[wj, wi + 1], wy_v, Z[wj, wi + 1]], axis=-1)
+        p01 = np.stack([X[wj + 1, wi], wy_v, Z[wj + 1, wi]], axis=-1)
+        p11 = np.stack([X[wj + 1, wi + 1], wy_v, Z[wj + 1, wi + 1]], axis=-1)
 
-                t1 = np.stack([p00, p01, p10], axis=1)
-                t2 = np.stack([p10, p01, p11], axis=1)
-                tris = np.concatenate([t1, t2], axis=0)
+        t1 = np.stack([p00, p01, p10], axis=1)
+        t2 = np.stack([p10, p01, p11], axis=1)
+        tris = np.concatenate([t1, t2], axis=0)
 
-                # Smooth noise light/dark blend (replaces the old (i + j) & 1 checkerboard)
-                cx_t = tris[:, :, 0].mean(axis=1)
-                cz_t = tris[:, :, 2].mean(axis=1)
-                par_all = np.clip(
-                    0.5
-                    + 0.25 * np.sin(cx_t * 0.143 + 0.9) * np.cos(cz_t * 0.127 - 1.1)
-                    + 0.15 * np.sin(cx_t * 0.297 - cz_t * 0.331 + 0.4),
-                    0.0,
-                    1.0,
-                )[:, None]
-                wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
-                wfen_all = np.concatenate([WFEN[wj, wi], WFEN[wj, wi]])
-                w_base = (np.array([44.0, 192.0, 224.0]) * par_all + np.array([34.0, 174.0, 208.0]) * (1.0 - par_all))
-                w_ice = (np.array([134.0, 218.0, 248.0]) * par_all + np.array([114.0, 202.0, 238.0]) * (1.0 - par_all))
-                w_swamp = (np.array([34.0, 52.0, 28.0]) * par_all + np.array([44.0, 48.0, 28.0]) * (1.0 - par_all))
-                tri_rgb = w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]
-                tri_rgb = (tri_rgb * (1.0 - wfen_all[:, None]) + w_swamp * wfen_all[:, None]) / 255.0
-                tri_alpha = 0.86 * (1.0 - wfen_all) + 0.98 * wfen_all
+        # Smooth noise light/dark blend (replaces the old (i + j) & 1 checkerboard)
+        cx_t = tris[:, :, 0].mean(axis=1)
+        cz_t = tris[:, :, 2].mean(axis=1)
+        par_all = np.clip(
+            0.5
+            + 0.25 * np.sin(cx_t * 0.143 + 0.9) * np.cos(cz_t * 0.127 - 1.1)
+            + 0.15 * np.sin(cx_t * 0.297 - cz_t * 0.331 + 0.4),
+            0.0,
+            1.0,
+        )[:, None]
+        wa_all = np.concatenate([WA[wj, wi], WA[wj, wi]])
+        wfen_all = np.concatenate([WFEN[wj, wi], WFEN[wj, wi]])
+        w_base = (np.array([44.0, 192.0, 224.0]) * par_all + np.array([34.0, 174.0, 208.0]) * (1.0 - par_all))
+        w_ice = (np.array([134.0, 218.0, 248.0]) * par_all + np.array([114.0, 202.0, 238.0]) * (1.0 - par_all))
+        w_swamp = (np.array([34.0, 52.0, 28.0]) * par_all + np.array([44.0, 48.0, 28.0]) * (1.0 - par_all))
+        tri_rgb = w_base * (1.0 - wa_all[:, None]) + w_ice * wa_all[:, None]
+        tri_rgb = (tri_rgb * (1.0 - wfen_all[:, None]) + w_swamp * wfen_all[:, None]) / 255.0
+        tri_alpha = 0.86 * (1.0 - wfen_all) + 0.98 * wfen_all
 
-                verts_flat = tris.reshape(-1, 3)
-                cols_flat = np.repeat(tri_rgb, 3, axis=0)
-                alphas_flat = np.repeat(tri_alpha, 3, axis=0)
+        verts_flat = tris.reshape(-1, 3)
+        norms_flat = np.zeros_like(verts_flat, dtype=np.float32)
+        norms_flat[:, 1] = 1.0
+        cols_rgba = np.empty((len(verts_flat), 4), dtype=np.float32)
+        cols_rgba[:, 0:3] = np.repeat(tri_rgb, 3, axis=0)
+        cols_rgba[:, 3] = np.repeat(tri_alpha, 3, axis=0)
 
-                mesh = Mesh(
-                    vertices=[Vec3(float(v[0]), float(v[1]), float(v[2])) for v in verts_flat],
-                    normals=[up_n] * len(verts_flat),
-                    colors=[Color(float(c[0]), float(c[1]), float(c[2]), float(a)) for c, a in zip(cols_flat, alphas_flat)],
-                    mode="triangle",
-                    static=True,
-                )
-                ent = Entity(parent=self.root, model=mesh, shader=water_detail_shader, double_sided=True)
-                chunks.append((ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1)))
-        return chunks
+        buf = pack_vertex_arrays(verts_flat, norms_flat, cols_rgba)
+        gn = make_packed_geom_node(buf, name=f"water_{cx_i}_{cz_i}")
+        ent = Entity(parent=self.root, model=gn, shader=water_detail_shader, double_sided=True)
+        return (ent, 0.5 * (x0 + x1), 0.5 * (z0 + z1))
 
     def _box(
         self,
@@ -7766,17 +7902,20 @@ class WorldScene:
         prop_r2 = prop_r * prop_r
         terr_r2 = terr_r * terr_r
 
-        # 1. Stream active biome/region chunks at ~10Hz or when player moves >1 unit (saves CPU!)
+        # 1. Stream active biome/region chunks at ~10Hz or when player moves >1 unit (saves CPU & RAM!)
         self._cull_accum += dt
         moved2 = (px - self._last_cull_pos[0]) ** 2 + (pz - self._last_cull_pos[1]) ** 2
         if self._cull_accum >= 0.10 or moved2 >= 1.0:
             self._cull_accum = 0.0
             self._last_cull_pos = (px, pz)
-            for ent, cx, cz in self._terrain_chunks:
+            immediate_stream = moved2 >= (36.0 * 36.0)
+            self._stream_terrain_and_water(px, pz, immediate=immediate_stream)
+            self._stream_prop_chunks(px, pz, immediate=immediate_stream)
+            for ent, cx, cz in self._terrain_chunks.values():
                 _set_enabled(ent, ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2)
-            for ent, cx, cz in self._water_chunks:
+            for ent, cx, cz in self._water_chunks.values():
                 _set_enabled(ent, ((cx - px) ** 2 + (cz - pz) ** 2) <= terr_r2)
-            for chunk_root, _, _, cx, cz in self._prop_chunks.values():
+            for chunk_root, cx, cz in self._loaded_prop_chunks.values():
                 _set_enabled(chunk_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= prop_r2)
             for camp_root, cx, cz in self._player_camp_roots:
                 _set_enabled(camp_root, ((cx - px) ** 2 + (cz - pz) ** 2) <= (74.0 * 74.0))
@@ -7807,7 +7946,7 @@ class WorldScene:
             _set_enabled(self._snow_root, self._in_snow_cached)
 
         wy_off = math.sin(time_s * 1.9) * 0.025
-        for ent, _, _ in self._water_chunks:
+        for ent, _, _ in self._water_chunks.values():
             if ent.enabled:
                 ent.y = wy_off
                 ent.set_shader_input("water_time", time_s)
