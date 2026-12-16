@@ -21,7 +21,7 @@ from core.stats import BASE_STAT_VALUE, STAT_KEYS, CharacterStats, compute_chara
 
 @dataclass(frozen=True)
 class MercenaryCharacteristic:
-    """Innate class trait or field capability carried by a hired mercenary."""
+    """Innate class capability carried by a hired mercenary (mechanics only; never shown as UI text)."""
 
     id: str
     name: str

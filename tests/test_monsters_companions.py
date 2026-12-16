@@ -2652,3 +2652,26 @@ class TestTorvaldScrounge(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMercenaryStatsPage(unittest.TestCase):
+    def test_monster_effects_view_maps_timers_to_effects(self) -> None:
+        from assets.monsters.mercenary import create_mercenary
+        from core.monster_effects import MonsterEffectsView
+
+        merc = create_mercenary("merc_barbarian", 0.0, 0.0, 0.0)
+        view = MonsterEffectsView(merc)
+        self.assertEqual(view.active_list(), [])
+        merc.apply_bless()
+        merc.apply_slow(8.0)
+        effs = view.active_list()
+        self.assertEqual([e.name for e in effs], ["Bless", "Slow"])  # buffs first, debuffs last
+        self.assertTrue(effs[1].is_debuff)
+        self.assertFalse(effs[0].can_cancel_by_click)
+
+    def test_no_traits_wording_in_merc_ui(self) -> None:
+        from pathlib import Path
+
+        src = Path("ui/mercenary_ui.py").read_text(encoding="utf-8")
+        self.assertNotIn("Traits", src)
+        self.assertNotIn("trait_", src)

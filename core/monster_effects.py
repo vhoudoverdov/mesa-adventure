@@ -1,0 +1,51 @@
+"""Read-only view of a monster's timed buffs/debuffs as `ActiveSpellEffect` rows (for the mercenary stats page)."""
+from __future__ import annotations
+
+from core.player_effects import ActiveSpellEffect
+
+# (timer attribute, display name, is_debuff, icon_style)
+_TIMED_EFFECTS: tuple[tuple[str, str, bool, str], ...] = (
+    ("bless_timer", "Bless", False, "blue_cross"),
+    ("regen_timer", "Regen", False, "green_cross"),
+    ("fire_ward_timer", "Ward: Fire", False, "red_orb"),
+    ("water_ward_timer", "Ward: Water", False, "blue_cross"),
+    ("shadow_ward_timer", "Ward: Shadow", False, "red_orb"),
+    ("fervor_timer", "Fervor", False, "red_orb"),
+    ("enrage_timer", "Enrage", False, "red_orb"),
+    ("haste_timer", "Haste", False, "green_cross"),
+    ("slow_timer", "Slow", True, "analog_clock"),
+    ("stop_timer", "Stop", True, "analog_clock"),
+)
+
+
+def monster_active_effects(monster) -> list[ActiveSpellEffect]:
+    """Return every running buff/debuff timer on `monster`, longest remaining first within buffs then debuffs."""
+    out: list[ActiveSpellEffect] = []
+    for attr, name, is_debuff, style in _TIMED_EFFECTS:
+        remaining = float(getattr(monster, attr, 0.0) or 0.0)
+        if remaining <= 0.0:
+            continue
+        out.append(
+            ActiveSpellEffect(
+                spell_id=attr,
+                name=name,
+                effect_type="debuff" if is_debuff else "buff",
+                remaining_s=remaining,
+                duration_s=remaining,
+                dispellable=False,
+                is_debuff=is_debuff,
+                icon_style=style,
+            )
+        )
+    out.sort(key=lambda e: (e.is_debuff, -e.remaining_s))
+    return out
+
+
+class MonsterEffectsView:
+    """`PlayerEffectManager`-shaped adapter (`active_list()`) bound to one monster's live timers."""
+
+    def __init__(self, monster=None) -> None:
+        self.monster = monster
+
+    def active_list(self) -> list[ActiveSpellEffect]:
+        return monster_active_effects(self.monster) if self.monster is not None else []

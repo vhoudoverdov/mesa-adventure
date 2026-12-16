@@ -26,9 +26,12 @@ from assets.monsters.mercenary import (
     merc_start_stats,
 )
 from core.currency import Currency, format_copper
-from core.stats import STAT_KEYS, STAT_SHORT
+from core.monster_effects import MonsterEffectsView
+from core.stats import STAT_SHORT
 from core.inventory import Inventory, InventoryItem, PendingSplit
 from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines
+from ui.character_screens import TAB_DEFS, StatsPage, _build_tab_icon
+from ui.character_screens import _shade as _stats_shade
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 
@@ -346,8 +349,6 @@ class MercenaryHireUI:
             focus_txt = " ".join(
                 f"{STAT_SHORT[k]} {start_stats[k]}" for k in MERC_STAT_FOCUS.get(str(spec["species_id"]), ())
             )
-            chars = spec.get("characteristics", ())
-            trait_names = " · ".join(str(getattr(c, "name", "")) for c in chars[:2] if getattr(c, "name", ""))
             stats_line = f"HP: {base_hp}   Lv {MERC_START_LEVEL}   {focus_txt}"
             _ui_layer(
                 Text(
@@ -360,18 +361,6 @@ class MercenaryHireUI:
                 ),
                 76,
             )
-            if trait_names:
-                _ui_layer(
-                    Text(
-                        parent=card,
-                        text=trait_names,
-                        position=(0.0, 0.046),
-                        origin=(0, 0),
-                        scale=0.58 if len(trait_names) <= 38 else 0.5,
-                        color=color.rgb32(252, 212, 124),
-                    ),
-                    76,
-                )
             # Wrap description
             words = str(spec["summary"]).split()
             lines: list[str] = []
@@ -617,6 +606,14 @@ class MercenaryInventoryUI:
             locked=True,
         )
 
+        # Inventory page (grid + hint) and Character Stats page share the panel; the stats button toggles them.
+        self._inv_page = Entity(parent=self._root)
+        self.stats_page = StatsPage(self._root)
+        self._effects_view = MonsterEffectsView()
+        self.stats_page.effects = self._effects_view
+        self.show_stats: bool = False
+        self._build_stats_button()
+
         # 5x5 slot grid (identical geometry, colors, and emerald equipped outlines + 'E' badges as InventoryUI)
         grid_top_y = 0.254
         grid_left_x = -((self._COLS - 1) * 0.5) * self._SLOT_STEP
@@ -629,7 +626,7 @@ class MercenaryInventoryUI:
 
             border = _ui_layer(
                 Entity(
-                    parent=self._root,
+                    parent=self._inv_page,
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
@@ -639,7 +636,7 @@ class MercenaryInventoryUI:
             )
             eq_frame = _ui_layer(
                 Entity(
-                    parent=self._root,
+                    parent=self._inv_page,
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.011, self._SLOT_SZ + 0.011),
@@ -650,7 +647,7 @@ class MercenaryInventoryUI:
             )
             bg = _ui_layer(
                 Entity(
-                    parent=self._root,
+                    parent=self._inv_page,
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ, self._SLOT_SZ),
@@ -663,7 +660,7 @@ class MercenaryInventoryUI:
             bg.on_click = lambda _i=si: self._on_left_click_slot(_i)
             qtxt = _ui_layer(
                 Text(
-                    parent=self._root,
+                    parent=self._inv_page,
                     text="",
                     origin=(1, -1),
                     position=(sx + self._SLOT_SZ * 0.44, sy - self._SLOT_SZ * 0.44),
@@ -675,7 +672,7 @@ class MercenaryInventoryUI:
             )
             eq_badge = _ui_layer(
                 Text(
-                    parent=self._root,
+                    parent=self._inv_page,
                     text="E",
                     origin=(-0.5, 0.5),
                     position=(sx - self._SLOT_SZ * 0.42, sy + self._SLOT_SZ * 0.42),
@@ -692,34 +689,10 @@ class MercenaryInventoryUI:
             self._slot_qty_texts.append(qtxt)
             self._slot_equip_badges.append(eq_badge)
 
-        # Clean stats + innate characteristics footer + subtle controls hint
-        self._stats_txt = _ui_layer(
-            Text(
-                parent=self._root,
-                text="",
-                position=(0.0, -0.250),
-                origin=(0, 0),
-                scale=0.68,
-                color=color.rgb32(226, 228, 236),
-                use_tags=False,
-            ),
-            55,
-        )
-        self._traits_txt = _ui_layer(
-            Text(
-                parent=self._root,
-                text="",
-                position=(0.0, -0.288),
-                origin=(0, 0),
-                scale=0.55,
-                color=color.rgb32(252, 212, 124),
-                use_tags=False,
-            ),
-            55,
-        )
+        # Subtle controls hint (HP / level / attributes live on the stats page)
         self._hint_txt = _ui_layer(
             Text(
-                parent=self._root,
+                parent=self._inv_page,
                 text="Dbl-click: Equip  |  Shift-click: Split  |  Right-click: Transfer",
                 position=(0.0, -0.326),
                 origin=(0, 0),
@@ -784,6 +757,81 @@ class MercenaryInventoryUI:
             76,
         )
 
+    # -- character stats page (small button docked under the panel) ---------------------------
+    _STATS_BTN: float = 0.056
+
+    def _build_stats_button(self) -> None:
+        rgb = next(c for k, _lbl, c in TAB_DEFS if k == "stats")
+        self._stats_btn_rgb = rgb
+        self._stats_btn_pos = (0.0, -self._PANEL_H * 0.5 - 0.046)
+        b = self._STATS_BTN
+        root = Entity(parent=self._root, position=self._stats_btn_pos)
+        self._stats_btn_root = root
+
+        def q(pos, scale, rgba, order, **kw):
+            return _ui_layer(
+                Entity(parent=root, model="quad", position=pos, scale=scale, color=color.rgba32(*rgba), **kw), order
+            )
+
+        q((0.004, -0.005), (b + 0.004, b + 0.004), (0, 0, 0, 120), 50)
+        self._stats_btn_outline = q((0.0, 0.0), (b + 0.006, b + 0.006), (40, 26, 20, 255), 51)
+        self._stats_btn_fill = q((0.0, 0.0), (b - 0.004, b - 0.004), (*rgb, 255), 52)
+        q((0.0, b * 0.30), (b - 0.012, b * 0.22), (*_stats_shade(rgb, 1.18), 255), 53)
+        q((0.0, -b * 0.40), (b - 0.012, b * 0.10), (*_stats_shade(rgb, 0.80), 255), 53)
+        icon = Entity(parent=root)
+        _build_tab_icon(icon, "stats")
+        hit = q((0.0, 0.0), (b, b), (0, 0, 0, 0), 64, collider="box")
+        hit.on_click = self.toggle_stats_page
+        self._stats_tip_root = Entity(parent=root, position=(0.0, -0.050), enabled=False)
+        _ui_layer(
+            Entity(parent=self._stats_tip_root, model="quad", scale=(0.16, 0.034), color=color.rgba32(14, 16, 26, 240)), 57
+        )
+        self._stats_tip_txt = _ui_layer(
+            Text(parent=self._stats_tip_root, text="Character", origin=(0, 0), scale=0.62,
+                 color=color.rgb32(255, 232, 160), use_tags=False),
+            58,
+        )
+        self._apply_stats_button_style(False)
+
+    def _apply_stats_button_style(self, hover: bool) -> None:
+        self._stats_btn_outline.color = (
+            color.rgba32(255, 214, 76, 255) if self.show_stats
+            else color.rgba32(255, 255, 255, 255) if hover
+            else color.rgba32(40, 26, 20, 255)
+        )
+        f = 1.12 if (hover and not self.show_stats) else 1.0
+        self._stats_btn_fill.color = color.rgba32(*_stats_shade(self._stats_btn_rgb, f), 255)
+        self._stats_btn_root.y = self._stats_btn_pos[1] + (0.012 if self.show_stats else 0.0)
+        self._stats_tip_txt.text = "Inventory" if self.show_stats else "Character"
+
+    def _stats_button_hit(self, mx: float, my: float) -> bool:
+        """`(mx, my)` in panel-root coordinates."""
+        half = self._STATS_BTN * 0.5 + 0.006
+        return (
+            abs(mx - self._stats_btn_pos[0]) <= half
+            and abs(my - (self._stats_btn_pos[1] + (0.012 if self.show_stats else 0.0))) <= half
+        )
+
+    def set_stats_page(self, show: bool) -> None:
+        """Swap the 5x5 bag for the Character Stats page (same layout as the player's Character tab)."""
+        self.show_stats = bool(show)
+        self._inv_page.enabled = not self.show_stats
+        self.stats_page.root.enabled = self.show_stats
+        self._last_click_slot = None
+        self._hovered_slot = None
+        self._hover_timer_slot = None
+        self._tip_root.enabled = False
+        self._cmp_root.enabled = False
+        self._apply_stats_button_style(False)
+        if self.visible:
+            self.refresh()
+
+    def toggle_stats_page(self) -> bool:
+        if not self.visible or not self.panel_locked:
+            return self.show_stats
+        self.set_stats_page(not self.show_stats)
+        return self.show_stats
+
     def toggle_lock(self) -> bool:
         """Toggle whether the Mercenary Inventory panel is locked or draggable."""
         self.panel_locked = not self.panel_locked
@@ -798,6 +846,8 @@ class MercenaryInventoryUI:
             return False
         mx, my = float(mouse.position.x), float(mouse.position.y)
         px, py = float(self._root.x), float(self._root.y)
+        if self._stats_button_hit(mx - px, my - py):
+            return True
         return abs(mx - px) <= self._PANEL_W * 0.52 and abs(my - py) <= self._PANEL_H * 0.52
 
     def _slot_at_cursor(self) -> int | None:
@@ -811,7 +861,7 @@ class MercenaryInventoryUI:
 
     def slot_at_cursor(self) -> int | None:
         """Public helper returning the merc slot index under the cursor, or None."""
-        if not self.visible:
+        if not self.visible or self.show_stats:
             return None
         return self._slot_at_cursor()
 
@@ -960,6 +1010,15 @@ class MercenaryInventoryUI:
                 self._dragging_panel = False
         else:
             self._dragging_panel = False
+        rmx, rmy = float(mouse.position.x) - float(self._root.x), float(mouse.position.y) - float(self._root.y)
+        hov_btn = self._stats_button_hit(rmx, rmy)
+        self._stats_tip_root.enabled = hov_btn
+        self._apply_stats_button_style(hov_btn)
+        if self.show_stats:
+            self.stats_page.update(rmx, rmy)
+            self._tip_root.enabled = False
+            self._cmp_root.enabled = False
+            return
         self._update_tooltip(dt)
 
     def _handle_close_click(self) -> None:
@@ -975,12 +1034,14 @@ class MercenaryInventoryUI:
         self.merc = merc
         self.visible = True
         self._root.enabled = True
+        self.set_stats_page(False)
         self.refresh()
 
     def hide(self) -> None:
         self.visible = False
         self._dragging_panel = False
         self._root.enabled = False
+        self._stats_tip_root.enabled = False
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
         self._hovered_slot = None
@@ -1025,7 +1086,7 @@ class MercenaryInventoryUI:
 
     def handle_right_click(self) -> bool:
         """Handle right-click over a merc bag slot to transfer that item to the player's inventory."""
-        if not self.visible or self.merc is None or not self.merc.alive:
+        if not self.visible or self.show_stats or self.merc is None or not self.merc.alive:
             return False
         mx = float(mouse.position.x) - float(self._root.x)
         my = float(mouse.position.y) - float(self._root.y)
@@ -1073,14 +1134,8 @@ class MercenaryInventoryUI:
         used = self.merc.inventory.used_slots
         cap = self.merc.inventory.capacity
         self._title_txt.text = f"{self.merc.name.upper()}  ({used}/{cap})"
-        totals = self.merc.stat_totals
-        self._stats_txt.text = (
-            f"HP: {self.merc.hp}/{self.merc.max_hp}    Lv {self.merc.char_level}    "
-            + "  ".join(f"{STAT_SHORT[k]} {totals[k]}" for k in STAT_KEYS)
-        )
-        merc_chars = getattr(self.merc, "characteristics", ())
-        trait_summary = "  ·  ".join(c.name for c in merc_chars)
-        self._traits_txt.text = f"Traits: {trait_summary}" if trait_summary else ""
+        self._effects_view.monster = self.merc
+        self.stats_page.refresh_merc(self.merc)
 
         for idx in range(self._COLS * self._ROWS):
             if self._slot_icons[idx] is not None:
@@ -1107,7 +1162,7 @@ class MercenaryInventoryUI:
                     self._slot_bgs[idx].color = (
                         color.rgba32(34, 48, 42, 244) if is_eq else color.rgba32(32, 37, 50, 242)
                     )
-                icon_ent = _build_item_icon(self._root, item.icon_key, bin_base=58)
+                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58)
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
