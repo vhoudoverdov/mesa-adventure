@@ -358,6 +358,28 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.update()
             self.assertIs(game.combat_vis.sword_pivot.parent, game.combat_vis.world_root)
 
+            # Held weapon carry angles: staves upright (like Fennick), 1H swords & dual-wield angled upward (no ground clip)
+            game.combat.set_equipped_weapon(weapon_from_inventory_item(make_inventory_item("longsword")))
+            game.combat_vis.set_equipped_weapon("longsword")
+            game.combat.unsheath_weapon()
+            game._sync_player_weapon_grip()
+            game.update()
+            self.assertLessEqual(float(game.combat_vis.sword_pivot.rotation_x), -10.0)
+            self.assertGreaterEqual(float(game.combat_vis.sword_pivot.rotation_x), -35.0)
+
+            game.combat.set_equipped_weapon(weapon_from_inventory_item(make_inventory_item("simple_wooden_staff")))
+            game.combat_vis.set_equipped_weapon("simple_wooden_staff")
+            game._sync_player_weapon_grip()
+            game.update()
+            self.assertLessEqual(float(game.combat_vis.sword_pivot.rotation_x), -80.0)
+
+            game.combat.set_equipped_weapon(weapon_from_inventory_item(make_inventory_item("twin_daggers")))
+            game.combat_vis.set_equipped_weapon("twin_daggers")
+            game._sync_player_weapon_grip()
+            game.update()
+            self.assertLess(float(game.combat_vis.sword_pivot.rotation_x), 0.0)
+            self.assertLess(float(game.combat_vis.offhand_pivot.rotation_x), 0.0)
+
             # (#168) 2H drawn weapon sheaths first, hides during empty-handed wave, then unsheaths back to 2H grip
             game.combat.set_equipped_weapon(weapon_from_inventory_item(make_inventory_item("zweihander")))
             game.combat_vis.set_equipped_weapon("zweihander")
@@ -365,6 +387,7 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game._sync_player_weapon_grip()
             game.update()
             self.assertTrue(game.player.two_handed_grip)
+            self.assertLessEqual(float(game.combat_vis.sword_pivot.rotation_x), -85.0)
 
             game._submit_chat_input("/wave")
             self.assertFalse(game.combat.weapon_drawn)

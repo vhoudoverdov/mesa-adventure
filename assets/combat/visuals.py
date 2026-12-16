@@ -1710,6 +1710,10 @@ class CombatVisualManager:
         fwd_x, fwd_z = math.sin(rad), math.cos(rad)
         is_dual_wield = bool(getattr(combat.weapon, "dual_wield", False)) or self._is_dual_wield_visual
         is_two_handed = bool(getattr(combat.weapon, "two_handed", False)) and not is_dual_wield
+        is_staff = (not is_two_handed and not is_dual_wield) and (
+            self._is_staff_weapon_id(self._equipped_weapon_id or "")
+            or self._is_staff_weapon_id(str(getattr(combat.weapon, "id", "") or ""))
+        )
 
         # Waving while holding a 1H or dual-wield weapon: lock weapon directly to the waving right hand!
         if (
@@ -1735,7 +1739,7 @@ class CombatVisualManager:
                     (-0.20 + bob) * (1.0 - env) + (-0.36) * env,
                     0.24 * (1.0 - env) + 0.04 * env,
                 )
-                self.sword_pivot.rotation = (18.0 + 58.0 * env, 8.0 + 8.0 * env, 0.0)
+                self.sword_pivot.rotation = (-12.0 * (1.0 - env) + 76.0 * env, 8.0 + 8.0 * env, 0.0)
                 _set_enabled(self.offhand_pivot, True)
                 _set_enabled(self.offhand_slash_arc, False)
                 if hasattr(player, "arm_l_piv"):
@@ -1747,20 +1751,24 @@ class CombatVisualManager:
                         (-0.20 - bob) * (1.0 - env) + (-0.36) * env,
                         0.24 * (1.0 - env) + 0.08 * env,
                     )
-                    self.offhand_pivot.rotation = (18.0 + 26.0 * env, -8.0, 0.0)
+                    self.offhand_pivot.rotation = (-12.0 + 26.0 * env, -8.0, 0.0)
             else:
                 _set_enabled(self.offhand_pivot, False)
                 _set_enabled(self.offhand_slash_arc, False)
                 if self._offhand_in_hand:
                     self.offhand_pivot.parent = self.world_root
                     self._offhand_in_hand = False
-                bob = math.sin(time_s * 3.0) * 0.03 * (1.0 - env)
+                bob = math.sin(time_s * 3.0) * 0.025 * (1.0 - env)
+                rest_pitch = -84.0 if is_staff else -18.0
+                rest_yaw = 4.0 if is_staff else 10.0
+                rest_y = -0.22 if is_staff else -0.20
+                rest_z = 0.20 if is_staff else 0.18
                 self.sword_pivot.position = Vec3(
                     0.035 * (1.0 - env),
-                    (-0.24 + bob) * (1.0 - env) + (-0.36) * env,
-                    0.16 * (1.0 - env) + 0.04 * env,
+                    (rest_y + bob) * (1.0 - env) + (-0.36) * env,
+                    rest_z * (1.0 - env) + 0.04 * env,
                 )
-                self.sword_pivot.rotation = (34.0 + 42.0 * env, 10.0 + 6.0 * env, 0.0)
+                self.sword_pivot.rotation = (rest_pitch * (1.0 - env) + 76.0 * env, rest_yaw + 6.0 * env, 0.0)
             return
 
         self._detach_hand_pivots_to_world()
@@ -1792,13 +1800,13 @@ class CombatVisualManager:
                     py + 0.76 + bob,
                     pz + right_z * 0.40 + fwd_z * 0.24,
                 )
-                self.sword_pivot.rotation = (18.0, facing_deg + 8.0, 0.0)
+                self.sword_pivot.rotation = (-12.0, facing_deg + 8.0, 0.0)
                 self.offhand_pivot.position = Vec3(
                     px - right_x * 0.40 + fwd_x * 0.24,
                     py + 0.76 - bob,
                     pz - right_z * 0.40 + fwd_z * 0.24,
                 )
-                self.offhand_pivot.rotation = (18.0, facing_deg - 8.0, 0.0)
+                self.offhand_pivot.rotation = (-12.0, facing_deg - 8.0, 0.0)
                 _set_enabled(self.slash_arc, False)
                 _set_enabled(self.offhand_slash_arc, False)
             return
@@ -1824,7 +1832,7 @@ class CombatVisualManager:
                     py + 0.82 + bob,
                     pz + right_z * (0.14 if is_two_handed else 0.36) + fwd_z * 0.26,
                 )
-                self.sword_pivot.rotation = (12.0, facing_deg + (0.0 if is_two_handed else 4.0), 0.0)
+                self.sword_pivot.rotation = (-6.0, facing_deg + (0.0 if is_two_handed else 4.0), 0.0)
             return
         if combat.is_swinging and bool(getattr(combat.weapon, "is_thrusting", False)) and not is_two_handed:
             # Fencing thrust: lunge forward, front leg ahead, sword arm and blade straight out (`core/thrust_pose.py`).
@@ -1891,15 +1899,25 @@ class CombatVisualManager:
             )
             self.sword_pivot.rotation = (-88.0, facing_deg, 0.0)
             _set_enabled(self.slash_arc, False)
-        else:
-            # Carried casually at right hand, pointing gently forward-down
-            bob = math.sin(time_s * 3.0) * 0.03
+        elif is_staff:
+            # Held upright at right hand (matching Fennick's planted staff carry) so the shaft never clips the ground
+            bob = math.sin(time_s * 3.0) * 0.025
             self.sword_pivot.position = Vec3(
-                px + right_x * 0.42 + fwd_x * 0.16,
-                py + 0.72 + bob,
-                pz + right_z * 0.42 + fwd_z * 0.16,
+                px + right_x * 0.42 + fwd_x * 0.20,
+                py + 0.74 + bob,
+                pz + right_z * 0.42 + fwd_z * 0.20,
             )
-            self.sword_pivot.rotation = (34.0, facing_deg + 10.0, 0.0)
+            self.sword_pivot.rotation = (-84.0, facing_deg + 4.0, 0.0)
+            _set_enabled(self.slash_arc, False)
+        else:
+            # Carried forward and angled gently upward at right hand so blades never clip the ground
+            bob = math.sin(time_s * 3.0) * 0.025
+            self.sword_pivot.position = Vec3(
+                px + right_x * 0.42 + fwd_x * 0.18,
+                py + 0.76 + bob,
+                pz + right_z * 0.42 + fwd_z * 0.18,
+            )
+            self.sword_pivot.rotation = (-18.0, facing_deg + 10.0, 0.0)
             _set_enabled(self.slash_arc, False)
 
     def _update_first_person_sword(
