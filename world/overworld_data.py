@@ -345,6 +345,10 @@ TOMB_RETURN_SPAWN = (12.5, 7.6, 180.0)    # (x, z, facing_deg facing South out o
 
 # Echoing Caverns exterior minehead portal in Dwarven Mountains (Ironpeak Minehead facing NE)
 CAVERNS_EXTERIOR_CENTER = (DWARVEN_CENTER[0] - 8.5, DWARVEN_CENTER[1] - 3.5)
+CAVERNS_EXTERIOR_ROT = 36.0  # minehead pivot rotation_y (scene + collider footprints)
+# Extra solid margin around doorframes/door panels so the player's mesh stops just short of the
+# threshold (never visibly inside it); every entrance trigger reaches well past this stop point.
+DOORWAY_STANDOFF = 0.10
 CAVERNS_EXTERIOR_PORTAL = (DWARVEN_CENTER[0] - 6.8, DWARVEN_CENTER[1] - 1.5, 3.2)
 CAVERNS_RETURN_SPAWN = (DWARVEN_CENTER[0] - 5.2, DWARVEN_CENTER[1] + 0.5, 36.0)
 
@@ -360,6 +364,7 @@ KEEP_RETURN_SPAWN = (KEEP_EXTERIOR_CENTER[0], KEEP_EXTERIOR_CENTER[1] + 5.6, 0.0
 
 # Smuggler's Grotto beach-side sea-cave embedded into the coastal hillside west of Coral Cove (facing East toward beach)
 GROTTO_EXTERIOR_CENTER = (-50.5, -204.0)
+GROTTO_EXTERIOR_ROT = 90.0  # sea-cave pivot rotation_y (scene + collider footprints)
 GROTTO_EXTERIOR_PORTAL = (-47.2, -204.0, 3.2)
 GROTTO_RETURN_SPAWN = (-45.0, -204.0, 90.0)
 
@@ -764,8 +769,46 @@ class WorldData:
         self.herb_nodes: list[HerbNode] = []
         self.monsters: list[Monster] = []
         self._register_layout()
+        self._register_dungeon_exterior_footprints()
         self._rebuild_collider_grid()
         self._populate_sporadic_locked_chests()
+
+    def _register_dungeon_exterior_footprints(self) -> None:
+        """Make every shared tomb/dungeon exterior's doorframe, pillars & flanking masonry solid.
+
+        Footprints come straight from the `world.tomb_exteriors` builders (the same ones the overworld
+        scene and wiki render), placed with the scene's pivot `(x, z, rotation_y)` per exterior.
+        """
+        from world.tomb_exteriors import (
+            emit_astral_realm_exterior,
+            emit_echoing_caverns_exterior,
+            emit_forsaken_chapel_exterior,
+            emit_ossuary_exterior,
+            emit_shattered_keep_exterior,
+            emit_smugglers_grotto_exterior,
+            emit_sun_tomb_exterior,
+            exterior_solid_footprints,
+        )
+
+        for emit, kwargs, (px, pz), piv_rot in (
+            (emit_sun_tomb_exterior, {"include_flames": False}, TOMB_EXTERIOR_CENTER, 0.0),
+            (emit_echoing_caverns_exterior, {}, CAVERNS_EXTERIOR_CENTER, CAVERNS_EXTERIOR_ROT),
+            (emit_ossuary_exterior, {}, OSSUARY_EXTERIOR_CENTER, 0.0),
+            (emit_shattered_keep_exterior, {}, KEEP_EXTERIOR_CENTER, 0.0),
+            (emit_smugglers_grotto_exterior, {}, GROTTO_EXTERIOR_CENTER, GROTTO_EXTERIOR_ROT),
+            (emit_astral_realm_exterior, {"include_dynamic": False}, ASTRAL_PORTAL_CENTER, 0.0),
+            (emit_forsaken_chapel_exterior, {}, CHAPEL_EXTERIOR_CENTER, 0.0),
+        ):
+            r = math.radians(piv_rot)
+            s, c = math.sin(r), math.cos(r)
+            for lx, lz, hx, hz, rot in exterior_solid_footprints(emit, **kwargs):
+                self.add_box_collider(
+                    px + lx * c + lz * s,
+                    pz - lx * s + lz * c,
+                    hx + DOORWAY_STANDOFF,
+                    hz + DOORWAY_STANDOFF,
+                    piv_rot + rot,
+                )
 
     def _populate_sporadic_locked_chests(self) -> None:
         """Uncommonly spawn locked, trapped chests at secluded dry-land spots in the overworld."""
@@ -868,6 +911,14 @@ class WorldData:
         self.colliders.append(CircleCollider(tvx, tvz + 0.6, 2.55))
         # Full inn footprint (8.2 x 6.2 plinth) so all four corners are solid; front porch stays walkable
         self.add_box_collider(tvx, tvz, 4.15, 3.12, 0.0)
+        # Walkable front porch deck (top = tvy + 0.40) and its entry step (top = tvy + 0.17), matching
+        # `_add_tavern_exterior`, so the player climbs onto the porch instead of sinking knee-deep into it
+        # at the door. Porch listed first so it wins where the two footprints overlap.
+        self.bridges.append(BridgeDeck(tvx, tvz - 3.35, half_x=2.3, half_z=0.775, base_y=tvy + 0.40, curve_amp=0.0))
+        self.bridges.append(BridgeDeck(tvx, tvz - 4.22, half_x=1.3, half_z=0.275, base_y=tvy + 0.17, curve_amp=0.0))
+        # Covered-porch support posts framing the front door (0.18 square timbers at z - 3.96)
+        for post_x in (-2.05, -1.05, 1.05, 2.05):
+            self.colliders.append(CircleCollider(tvx + post_x, tvz - 3.96, 0.09 + DOORWAY_STANDOFF))
         self.shrine_lights.append((tvx - 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
         self.shrine_lights.append((tvx + 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
         self.landmarks.append(Landmark("valley_tavern", "The Pinecrest Inn", "valley", tvx, tvz - 2.6, 6.2, kind="building"))
@@ -964,6 +1015,9 @@ class WorldData:
         self.colliders.append(CircleCollider(bs_x - 2.4, bs_z, 1.45))
         self.colliders.append(CircleCollider(bs_x + 2.4, bs_z, 1.45))
         self.colliders.append(CircleCollider(bs_x, bs_z + 1.8, 2.2))
+        # Submerged foundation plinth (hx 1.925, heading 8deg) holding the flooded teal portal: solid, so the
+        # player halts at its face instead of wading through the portal into the plinth.
+        self.add_box_collider(bs_x, bs_z, 1.925 + DOORWAY_STANDOFF, 1.925 + DOORWAY_STANDOFF, 8.0)
         self.landmarks.append(Landmark("fen_bell_shrine", "Sunken Bell-Shrine", "fen", bs_x, bs_z, 6.8, kind="building"))
 
         # Bog-Witch's Cauldron Clearing (NE cypress alcove with bubbling emerald cauldron & toadstool ring)
@@ -1051,6 +1105,10 @@ class WorldData:
             (0.0, 15.5, 180.0, 6.8, 5.2),  # Crownwatch Library
         ):
             self.add_box_collider(cw_x + hx_off, cw_z + hz_off, bw * 0.5 + 0.12, bd * 0.5 + 0.12, rot)
+        # Library's proud planked door (front face at z - 2.805) gets a standoff so the player stops short of it
+        lib_x, lib_z = LIBRARY_EXTERIOR_CENTER
+        lib_door_front = lib_z - 2.805
+        self.add_box_collider(lib_x, lib_door_front + 0.2 - DOORWAY_STANDOFF * 0.5, 0.95, 0.2 + DOORWAY_STANDOFF * 0.5, 0.0)
         # Crownwatch Temple sanctuary plinth (East-facing portico steps stay walkable)
         self.add_box_collider(cw_x - 9.2, cw_z + 0.5, 2.95, 2.75, 0.0)
         self.colliders.append(CircleCollider(cw_x, cw_z + 1.0, 1.7))  # Central town fountain / well
@@ -1568,10 +1626,43 @@ class WorldData:
                         z += (dz / d) * push
         box_bucket = self._box_grid.get((cx, cz))
         if box_bucket:
-            # Two passes so a corner squeezed between adjacent boxes settles outside both.
-            for _ in range(2):
+            # Repeat (up to 4 passes, stopping once nothing moves) so a point squeezed between adjacent or
+            # overlapping boxes - e.g. a dungeon facade's mass, pillars and doorframe - settles outside all.
+            for _ in range(4):
+                moved = False
                 for box in box_bucket:
-                    x, z = box.push_out(x, z, player_radius)
+                    nx, nz = box.push_out(x, z, player_radius)
+                    if abs(nx - x) > 1e-6 or abs(nz - z) > 1e-6:
+                        moved = True
+                    x, z = nx, nz
+                if not moved:
+                    break
+            else:
+                # Still ping-ponging in a concave notch (e.g. pillar abutting a facade): take the nearest
+                # spot that every box accepts, searched in outward rings.
+                x, z = self._escape_box_cluster(x, z, player_radius, box_bucket)
+        return x, z
+
+    @staticmethod
+    def _escape_box_cluster(
+        x: float, z: float, player_radius: float, boxes: list[BoxCollider]
+    ) -> tuple[float, float]:
+        def _clear(px: float, pz: float) -> bool:
+            for b in boxes:
+                qx, qz = b.push_out(px, pz, player_radius)
+                if abs(qx - px) > 1e-6 or abs(qz - pz) > 1e-6:
+                    return False
+            return True
+
+        if _clear(x, z):
+            return x, z
+        for ring in range(1, 61):
+            r = ring * 0.1
+            for k in range(24):
+                a = k * (math.tau / 24.0)
+                px, pz = x + math.cos(a) * r, z + math.sin(a) * r
+                if _clear(px, pz):
+                    return px, pz
         return x, z
 
     def validate_camp_spot(

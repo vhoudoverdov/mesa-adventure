@@ -964,6 +964,102 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             y_in, y_out = _slab_edge_heights(slab["p"][1], slab["p"][2], slab["s"][2], slab["r"][0], ridge_z=-0.10)
             self.assertGreater(y_in, y_out + 0.3)
 
+    def test_entrance_prompts_fire_before_player_reaches_doorframe(self) -> None:
+        """Walking straight at any overworld entrance, [F] Enter appears well before the player is
+        stopped, and the stop point stays clear of the doorframe / glowing threshold (no 'premature entry')."""
+        import math
+
+        import world.overworld_data as od
+        from world import tomb_exteriors as te
+
+        world = self.world
+        pr = 0.35
+
+        def walk_in(portal: tuple[float, float], outside: tuple[float, float], is_near) -> tuple[float, float, float]:
+            dx, dz = portal[0] - outside[0], portal[1] - outside[1]
+            length = math.hypot(dx, dz)
+            ax, az = dx / length, dz / length
+            x, z = outside[0] - ax * 3.0, outside[1] - az * 3.0
+            trig = None
+            for _ in range(800):
+                nx, nz = world.resolve_collisions(x + ax * 0.02, z + az * 0.02, pr)
+                if trig is None and is_near(nx, nz):
+                    trig = (nx, nz)
+                if math.hypot(nx - x, nz - z) < 0.004:
+                    break
+                x, z = nx, nz
+            self.assertIsNotNone(trig)
+            return x, z, math.hypot(trig[0] - x, trig[1] - z)
+
+        lib_x, lib_z = od.LIBRARY_EXTERIOR_CENTER
+        tmp_x, tmp_z = od.TEMPLE_EXTERIOR_CENTER
+        fx, fz = od.FORTRESS_EXTERIOR_CENTER
+        ch_x, ch_z = od.CHAPEL_EXTERIOR_CENTER
+        entrances = {
+            "tavern": (od.TAVERN_EXTERIOR_PORTAL, od.TAVERN_RETURN_SPAWN, world.is_near_tavern_entrance),
+            "bell_shrine": (od.BELL_SHRINE_EXTERIOR_PORTAL, od.BELL_SHRINE_RETURN_SPAWN, world.is_near_bell_shrine_entrance),
+            "castle": (od.CASTLE_EXTERIOR_PORTAL, od.CASTLE_RETURN_SPAWN, world.is_near_castle_entrance),
+            "library": ((lib_x, lib_z - 2.9), world.library_exit_pos(), world.is_near_library_entrance),
+            "temple": ((tmp_x + 2.6, tmp_z), world.temple_exit_pos(), world.is_near_temple_entrance),
+            "fortress": ((fx, fz - 1.2), world.fortress_exit_pos(), world.is_near_fortress_entrance),
+            "tomb": (od.TOMB_EXTERIOR_PORTAL, od.TOMB_RETURN_SPAWN, world.is_near_tomb_entrance),
+            "caverns": (od.CAVERNS_EXTERIOR_PORTAL, od.CAVERNS_RETURN_SPAWN, world.is_near_caverns_entrance),
+            "ossuary": (od.OSSUARY_EXTERIOR_PORTAL, od.OSSUARY_RETURN_SPAWN, world.is_near_ossuary_entrance),
+            "keep": (od.KEEP_EXTERIOR_PORTAL, od.KEEP_RETURN_SPAWN, world.is_near_keep_entrance),
+            "grotto": (od.GROTTO_EXTERIOR_PORTAL, od.GROTTO_RETURN_SPAWN, world.is_near_grotto_entrance),
+            "chapel": ((ch_x + 2.8, ch_z), od.CHAPEL_RETURN_SPAWN, world.is_near_chapel_entrance),
+        }
+        stops: dict[str, tuple[float, float]] = {}
+        for name, (portal, outside, is_near) in entrances.items():
+            # Return spawn is walkable and already inside the prompt radius.
+            self.assertEqual(world.resolve_collisions(outside[0], outside[1], pr), (outside[0], outside[1]), name)
+            self.assertTrue(is_near(outside[0], outside[1]), name)
+            sx, sz, lead = walk_in(portal[:2], outside[:2], is_near)
+            self.assertGreaterEqual(lead, 1.0, f"{name}: prompt must appear before the doorway stop")
+            stops[name] = (sx, sz)
+
+        # Shared dungeon exteriors: the stop point keeps the player's body clear of every emitted
+        # body-height box, glowing door voids included.
+        exteriors = {
+            "tomb": (te.emit_sun_tomb_exterior, {"include_flames": False}, od.TOMB_EXTERIOR_CENTER, 0.0),
+            "caverns": (te.emit_echoing_caverns_exterior, {}, od.CAVERNS_EXTERIOR_CENTER, od.CAVERNS_EXTERIOR_ROT),
+            "ossuary": (te.emit_ossuary_exterior, {}, od.OSSUARY_EXTERIOR_CENTER, 0.0),
+            "keep": (te.emit_shattered_keep_exterior, {}, od.KEEP_EXTERIOR_CENTER, 0.0),
+            "grotto": (te.emit_smugglers_grotto_exterior, {}, od.GROTTO_EXTERIOR_CENTER, od.GROTTO_EXTERIOR_ROT),
+            "chapel": (te.emit_forsaken_chapel_exterior, {}, od.CHAPEL_EXTERIOR_CENTER, 0.0),
+        }
+        for name, (emit, kwargs, (px, pz), piv_rot) in exteriors.items():
+            emitted: list[tuple] = []
+            emit(lambda pos, scale, rgb, **kw: emitted.append((pos, scale, kw)), **kwargs)
+            sx, sz = stops[name]
+            rp = math.radians(piv_rot)
+            dx, dz = sx - px, sz - pz
+            lx = dx * math.cos(rp) - dz * math.sin(rp)
+            lz = dx * math.sin(rp) + dz * math.cos(rp)
+            for (bx, by, bz), (bsx, bsy, bsz), kw in emitted:
+                if abs(kw.get("rot_x", 0.0)) > 20.0 or abs(kw.get("rot_z", 0.0)) > 20.0:
+                    continue
+                if bsy < 0.3 or by + bsy * 0.5 < 0.5 or by - bsy * 0.5 > 1.9:
+                    continue  # steps/floor slabs underfoot, or overhead lintels
+                rb = math.radians(kw.get("rot_y", 0.0))
+                ux, uz = lx - bx, lz - bz
+                qx = abs(ux * math.cos(rb) - uz * math.sin(rb)) - bsx * 0.5
+                qz = abs(ux * math.sin(rb) + uz * math.cos(rb)) - bsz * 0.5
+                gap = math.hypot(max(qx, 0.0), max(qz, 0.0)) if max(qx, qz) > 0.0 else max(qx, qz)
+                self.assertGreater(gap, pr + 0.05, f"{name}: player stops inside box at {(bx, by, bz)}")
+
+        # Scene-built buildings: Library door slab, Bell-Shrine portal plinth, Pinecrest porch & posts.
+        self.assertLessEqual(stops["library"][1] + pr, lib_z - 2.805 - 0.05)
+        bs_x, bs_z = od.BELL_SHRINE_EXTERIOR_CENTER
+        self.assertLessEqual(stops["bell_shrine"][1] + pr, bs_z - 1.925 - 0.05)
+        tvx, tvz = od.TAVERN_EXTERIOR_CENTER
+        tvy = float(od.sample_terrain_height(tvx, tvz))
+        porch_y, _ = world.sample_ground(*stops["tavern"])
+        self.assertAlmostEqual(porch_y, tvy + 0.40, places=3)  # standing on the porch, not sunk into it
+        for post_x in (-2.05, -1.05, 1.05, 2.05):
+            rx, rz = world.resolve_collisions(tvx + post_x, tvz - 4.0, pr)
+            self.assertGreater(math.hypot(rx - (tvx + post_x), rz - (tvz - 3.96)), 0.4)
+
     def test_building_footprints_and_fences_block_walking_through_walls(self) -> None:
         import math
 

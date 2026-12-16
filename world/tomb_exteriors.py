@@ -147,6 +147,41 @@ def _tomb_paver_grid(
             add_box((xc, 0.5 * (yb + yt), zc), (max(0.10, seg_w - gap), yt - yb, max(0.10, pz - gap)), shades[sh_i])
 
 
+def exterior_solid_footprints(emit: Callable[..., None], **kwargs: Any) -> list[tuple[float, float, float, float, float]]:
+    """Walk-blocking footprints `(local_x, local_z, half_x, half_z, rot_y)` derived from an exterior builder.
+
+    Replays `emit` with a capturing emitter and keeps every untilted box that occupies the player's
+    body band (local y 0.6..1.2 overlap, >= 0.5 tall, >= 0.25 thick): carved masses, pillars, door
+    jambs/posts, braziers and the glowing door-void panels that read as the threshold itself.
+    Trim fully inside a larger kept box of the same heading is dropped. The overworld turns these
+    into box colliders so the player stops just short of a doorway instead of standing inside it;
+    entrance triggers fire well before that stop point.
+    """
+    boxes: list[tuple[float, float, float, float, float]] = []
+
+    def _capture(pos, scale, rgb, *, rot_x=0.0, rot_y=0.0, rot_z=0.0, emissive=False):
+        x, y, z = pos
+        sx, sy, sz = scale
+        if abs(rot_x) > 20.0 or abs(rot_z) > 20.0:
+            return None
+        if sy < 0.5 or y - sy * 0.5 > 1.2 or y + sy * 0.5 < 0.6 or min(sx, sz) < 0.25:
+            return None
+        boxes.append((float(x), float(z), float(sx) * 0.5, float(sz) * 0.5, float(rot_y)))
+        return None
+
+    emit(_capture, **kwargs)
+    boxes.sort(key=lambda b: -(b[2] * b[3]))
+    kept: list[tuple[float, float, float, float, float]] = []
+    for bx, bz, hx, hz, rot in boxes:
+        contained = any(
+            krot == rot and abs(bx - kx) + hx <= khx + 0.12 and abs(bz - kz) + hz <= khz + 0.12
+            for kx, kz, khx, khz, krot in kept
+        )
+        if not contained:
+            kept.append((bx, bz, hx, hz, rot))
+    return kept
+
+
 def emit_sun_tomb_exterior(add_box: BoxEmitter, *, include_flames: bool = True) -> None:
     """Sunken Sun Tomb: Petra / Indiana Jones carved sandstone temple facade with staggered ashlar, quoins & strata."""
     rock_shale = (108, 46, 34)
