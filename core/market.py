@@ -18,6 +18,9 @@ instead of jumping. Producers respond to price (dear goods get produced more) an
 goods are dear, so the loop is self-correcting. Rare shocks (rockslide, bumper harvest, garrison muster, ...) push
 a single good for 10-20 in-game hours; they are the only things worth a rumor and are never toasted.
 
+Ecology (`core.ecology`, optional `MarketSim.ecology`): gatherers' output scales with the live ore/herb/fish pools and
+is drawn back out of them; seasons and road safety scale crafters, and winter/autumn/spring scale demand.
+
 Every actor carries a purse: Faire merchants use their real `TownsfolkNPC.purse` (`bind_purse`), everyone else the
 `NPCMentalState.purse_copper` already used by tavern dice. Input costs come out of purses (a broke smith buys
 less ore, so ore backs up and gets cheaper) and revenue goes in; purses mean-revert toward a baseline so a merchant
@@ -193,6 +196,7 @@ class MarketSim:
         self._hour_accum: float = 0.0
         self._event_accum: float = 0.0
         self.player_net_units: dict[str, float] = {g: 0.0 for g in GOODS}
+        self.ecology: Any = None                   # `core.ecology.EcologySim` (season + overhunting); None = neutral
 
     # --- purses ---------------------------------------------------------------------------------------------
     def bind_purse(self, npc_id: str, currency: Any, baseline: int | None = None) -> None:
@@ -298,9 +302,14 @@ class MarketSim:
             ev.hours_left -= 1.0
         self.events = [ev for ev in self.events if ev.hours_left > 0.0]
 
-        # 1. Gatherers bring in raw goods (price-responsive) and are paid wholesale.
+        eco = self.ecology
+        # 1. Gatherers bring in raw goods (price-responsive) and are paid wholesale. Their haul comes out of the same
+        # ore/herb/fish pools the player gathers from, so an over-worked realm yields less.
         for handle, (good, rate) in GATHERERS.items():
             out = rate * self._active(good, "supply") * (g[good].index ** 0.6) * rng.uniform(0.7, 1.3)
+            if eco is not None:
+                out *= eco.supply_mult(good)
+                eco.note_npc_harvest(good, out)
             g[good].stock += out
             self._pay(handle, out * GOOD_BASE_COPPER[good] * g[good].index * 0.35 - 7.0)
             self._recover(handle)
@@ -308,6 +317,8 @@ class MarketSim:
         # 2. Crafters turn inputs into products, limited by stock on hand and by what their purse can afford.
         for cr in CRAFTERS:
             want = cr.rate * self._active(cr.output, "supply") * (g[cr.output].index ** 0.6) * rng.uniform(0.85, 1.15)
+            if eco is not None:
+                want *= eco.supply_mult(cr.output)
             cost_per_unit = 0.0
             frac = 1.0
             for in_good, per_out in cr.inputs:
@@ -332,6 +343,8 @@ class MarketSim:
         # 3. The population consumes finished goods (less when dear); perishables spoil.
         for good, base in GOOD_DEMAND.items():
             use = base * self._active(good, "demand") * (g[good].index ** -0.6) * rng.uniform(0.85, 1.15)
+            if eco is not None:
+                use *= eco.demand_mult(good)
             g[good].stock = max(0.0, g[good].stock - use)
         for good, st in g.items():
             spoil = GOOD_SPOILAGE.get(good, 0.0)

@@ -779,6 +779,15 @@ def build_emergence_context(
             if own_remark:
                 reactive.extend([own_remark, own_remark])
 
+    # Ecology: scarcity and seasons are mentioned in passing, never announced.
+    eco = getattr(emergence, "ecology", None)
+    if eco is not None:
+        e_rumor = eco.sample_rumor(rng=rng)
+        if e_rumor:
+            ctx["ecology_rumor"] = e_rumor
+            reactive.append("The foragers say #ecology_rumor#.")
+            reactive.append("Out on the trails, #ecology_rumor#.")
+
     sample_fn = getattr(emergence, "sample_rumor", None)
     if callable(sample_fn):
         rumor = sample_fn(rng=rng)

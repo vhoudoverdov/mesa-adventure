@@ -14,6 +14,19 @@ MAX_HISTORY_ENTRIES: int = 300
 
 HISTORY_CATEGORIES: tuple[str, ...] = ("all", "travel", "inn", "gathering", "world")
 
+# Four equal seasons per 100-day year (25 days each): Day 0 is the first morning of spring.
+SEASONS: tuple[str, ...] = ("spring", "summer", "autumn", "winter")
+DAYS_PER_SEASON: int = DAYS_PER_YEAR // len(SEASONS)
+
+
+def season_index_for_day(day: int) -> int:
+    """Index into `SEASONS` for a day-of-year (wraps, so any int is safe)."""
+    return (int(day) % DAYS_PER_YEAR) // DAYS_PER_SEASON
+
+
+def season_for_day(day: int) -> str:
+    return SEASONS[season_index_for_day(day)]
+
 
 def format_hour_hm(hour: float) -> str:
     """Format an hour in [0, 24) as HH:MM."""
@@ -47,6 +60,11 @@ class WorldCalendar:
     def sync_hour(self, new_hour: float) -> None:
         """Snap the current time-of-day hour without altering year/day (e.g. manual clock jump)."""
         self.hour = float(new_hour) % HOURS_PER_DAY
+
+    @property
+    def season(self) -> str:
+        """Current season name (`core.ecology` and the market key their supply off this)."""
+        return season_for_day(self.day)
 
     def format_short(self) -> str:
         return f"Y{self.year} D{self.day} {format_hour_hm(self.hour)}"

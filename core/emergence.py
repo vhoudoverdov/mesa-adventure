@@ -18,6 +18,7 @@ from typing import Any, Sequence
 
 from core.currency import Currency, format_copper
 from core.economy import scale_income
+from core.ecology import EcologySim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
 
@@ -759,6 +760,9 @@ class EmergenceManager:
         self.fish_records: dict[str, dict[str, Any]] = {}
         self.history: Any = None  # Optional session WorldHistory chronicle
         self.market: MarketSim = MarketSim(random.Random(None if seed is None else seed + 7919), self.get_npc_state)
+        # Realm ecology (shared monster/fish/herb/mineral pools + seasons); the market reads it for supply and demand.
+        self.ecology: EcologySim = EcologySim(random.Random(None if seed is None else seed + 104729))
+        self.market.ecology = self.ecology
 
         # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
         # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
@@ -784,6 +788,7 @@ class EmergenceManager:
         self._chronicle_hours_accum: float = 0.0
         self._npc_tick_accum: float = 0.0
         self._eco_tick_accum: float = 0.0
+        self._eco_sync_accum: float = 0.0
 
         self._roll_world_pulses()
         self._roll_biome_conditions()
@@ -1468,6 +1473,13 @@ class EmergenceManager:
                 ev_cat, ev_text = self._roll_emergent_chronicle_beat()
                 self.history.record(ev_text, category=ev_cat)
 
+        # 8a. Ecology first (so the market sees this tick's season and pool levels). Season comes from the WorldCalendar
+        # when the chronicle is attached. Lines go to the chronicle only: never toasted, never into the rumor ring.
+        cal = getattr(self.history, "calendar", None)
+        for line in self.ecology.tick_hours(dt_game_hours, season=getattr(cal, "season", None)):
+            if self.history is not None:
+                self.history.record(line, category="world")
+
         # 8. Background NPC market (gather -> craft -> trade). Shocks go to the chronicle only: never toasted,
         # never pushed into the 25-event rumor ring (NPCs mention prices in passing via `sample_market_rumor`).
         for cause in self.market.tick_hours(dt_game_hours):
@@ -1555,6 +1567,28 @@ class EmergenceManager:
                 st.fatigue = max(0.05, st.fatigue - step * 0.003)
             # Mood slowly drifts back toward a cozy baseline (0.20)
             st.mood += (0.20 - st.mood) * min(1.0, step * 0.015)
+
+    def tick_ecology_spawns(self, dt_real: float, monsters: list[Any], spawn_fn: Any) -> int:
+        """~1 Hz: count newly killed wild monsters, then re-spawn those whose seasonal spawn ticket came due.
+
+        `spawn_fn(ticket) -> Monster | None` builds the monster (terrain height, factory); it is appended to `monsters`
+        and the dead husk it replaces is dropped. Returns the number of monsters respawned.
+        """
+        self._eco_sync_accum += dt_real
+        if self._eco_sync_accum < 1.0:
+            return 0
+        self._eco_sync_accum = 0.0
+        eco = self.ecology
+        eco.sync_kills(monsters)
+        n = 0
+        for t in eco.pop_ready_spawns():
+            m = spawn_fn(t)
+            if m is None:
+                continue
+            monsters[:] = [x for x in monsters if not (x.removed and x.id.split("~", 1)[0] == t.mid)]
+            monsters.append(m)
+            n += 1
+        return n
 
     def tick_local_ecosystem(
         self,
@@ -1685,6 +1719,7 @@ class EmergenceManager:
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
             "market": self.market.to_dict(),
+            "ecology": self.ecology.to_dict(),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -1747,6 +1782,7 @@ class EmergenceManager:
             self.visitor_version += 1
 
         self.market.load_dict(data.get("market"))
+        self.ecology.load_dict(data.get("ecology"))
 
         raw_notices = data.get("notices")
         if isinstance(raw_notices, list) and raw_notices:

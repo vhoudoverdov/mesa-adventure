@@ -10,6 +10,7 @@ import random
 from dataclasses import dataclass
 
 from assets.professions.core import RARITY_XP, PlayerProfile
+from core.ecology import active_ecology
 from world.overworld_data import WorldData, dominant_biome, sample_terrain_height, sample_water_level
 
 
@@ -482,10 +483,13 @@ def roll_fish_catch(
         "mythic": 4.0 + (lv - 1) * 1.0,
     }
     weights: list[float] = []
+    eco = active_ecology()
     for sp in pool:
         w = base_weights[sp.rarity]
         if sp.preferred_phases and phase_name in sp.preferred_phases:
             w *= 1.55
+        if eco is not None:  # a thinned water loses its rare fish first
+            w *= eco.rarity_weight("fish", sp.biome, sp.rarity)
         weights.append(w)
 
     species = r.choices(pool, weights=weights, k=1)[0]
@@ -587,6 +591,9 @@ class FishingSession:
         rarity_wait_mult = {"common": 1.0, "uncommon": 1.15, "rare": 1.45, "mythic": 1.65}[sp.rarity]
         shiny_wait_mult = 1.30 if shiny else 1.0
         self.wait_duration = base_wait * rarity_wait_mult * shiny_wait_mult * stats["wait_mult"]
+        eco = active_ecology()
+        if eco is not None:  # fished-out waters bite slower (clamped so a bite always eventually comes)
+            self.wait_duration *= min(1.8, eco.bite_mult(sp.biome))
         base_win = {"common": 1.65, "uncommon": 1.45, "rare": 1.25, "mythic": 1.10}[sp.rarity]
         window_jitter = r.uniform(0.65, 1.55)
         self.bite_window = max(0.75, (base_win + stats["window_bonus_s"]) * window_jitter)
@@ -633,6 +640,9 @@ class FishingSession:
 
             rec = profile.get_record(sp.id)
             is_new, is_pb = rec.record_catch(sz, shiny, self.biome)
+            eco = active_ecology()
+            if eco is not None:
+                eco.note_harvest("fish", sp.biome, 1.0, sp.rarity)
 
             res = CatchResult(
                 species=sp,

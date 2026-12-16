@@ -228,6 +228,9 @@ class MesaUrsinaApp:
             if npc.purse.total_copper > 0:
                 market.bind_purse(npc.npc_id, npc.purse)
         set_price_index_provider(market.price_multiplier_for_item)
+        from core.ecology import set_active_ecology
+
+        set_active_ecology(self.profile.emergence.ecology)
         for npc in trading_npcs:
             if npc.npc_id in self.profile.npc_purses:
                 npc.purse.total_copper = max(0, int(self.profile.npc_purses[npc.npc_id]))
@@ -1423,6 +1426,25 @@ class MesaUrsinaApp:
         self.player.set_ko_pose(self.combat.ko_style, self.combat.ko_timer)
         if self.combat.ko_ready and not self.ko_root.enabled:
             self.ko_root.enabled = True
+
+    def _ecology_respawn(self, ticket):
+        """Rebuild a killed wild overworld monster once its seasonal spawn ticket is due (new id; same home)."""
+        from assets.monsters import spawn_monster
+        from world.overworld_data import sample_terrain_height
+
+        try:
+            return spawn_monster(
+                species_id=ticket.species,
+                monster_id=f"{ticket.mid}~{ticket.serial}",
+                x=ticket.x,
+                z=ticket.z,
+                y=float(sample_terrain_height(ticket.x, ticket.z)),
+                temperament=ticket.temperament,
+                facing_deg=ticket.facing,
+                seed=ticket.seed,
+            )
+        except (KeyError, ValueError):
+            return None
 
     def _acknowledge_ko_respawn(self) -> None:
         """Respawn the player at full HP once they acknowledge the KO pause screen."""
@@ -4595,6 +4617,7 @@ class MesaUrsinaApp:
                             break
 
             ppos = (self.player.x, self.player.z)
+            self.profile.emergence.tick_ecology_spawns(dt, self.world_data.monsters, self._ecology_respawn)
             self.profile.emergence.tick_local_ecosystem(
                 dt,
                 self.player.x,
