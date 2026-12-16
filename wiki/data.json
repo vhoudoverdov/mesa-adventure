@@ -1,15 +1,15 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-16T02:06:08Z",
+  "generated_at": "2026-12-16T03:00:01Z",
   "summary": {
-    "total_monsters": 66,
+    "total_monsters": 67,
     "total_biomes": 13,
     "total_professions": 124,
     "total_spells": 37,
     "total_items": 237,
     "families": {
       "undead": 10,
-      "humanoid": 15,
+      "humanoid": 16,
       "fiend": 10,
       "beast": 11,
       "aquatic": 1,
@@ -49150,6 +49150,2512 @@
       }
     },
     {
+      "id": "merc_hedge_mage",
+      "name": "Fennick the Prodigy",
+      "class_name": "HedgeMageMercenary",
+      "family": "humanoid",
+      "description": "Self-taught caster: Archmage-tier instincts, Apprentice-tier discipline.\n\nCarries an individual `SpellSlot` charge pool for every non-Wizard spell. He casts from a standoff range,\nsometimes fizzles / forgets his notes / grabs the wrong-rank spell / over-channels charges, and every\n`BRILLIANCE_EVERY`th cast (or when the party is in trouble) he locks in and lands a clean spell.\nOut of damage charges he whacks foes with his staff until a couple of charges have trickled back.",
+      "default_temperament": "passive",
+      "temperament_locked": true,
+      "traits": {
+        "indoor_allowed": true,
+        "aquatic": false,
+        "can_cast_magic": false,
+        "native_biomes": [
+          "crownwatch"
+        ]
+      },
+      "stats": {
+        "max_hp": 16,
+        "damage_min": 3,
+        "damage_max": 3,
+        "move_speed": 3.2,
+        "wander_speed": 1.25,
+        "sight_range": 11.5,
+        "leash_range": 20.0,
+        "attack_range": 8.6,
+        "attack_cooldown": 1.1,
+        "collision_radius": 0.46
+      },
+      "equipment": {
+        "spells": [
+          {
+            "id": "adept_fiddle",
+            "name": "Adept's Fiddle",
+            "school": "utility",
+            "effect_type": "unlock",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 5.0,
+            "cooldown": 1.5,
+            "max_charges": 3,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_magic_bolt",
+            "name": "Apprentice's Magic Bolt",
+            "school": "projectile",
+            "effect_type": "damage",
+            "min_damage": 1,
+            "max_damage": 1,
+            "cast_range": 12.5,
+            "cooldown": 1.95,
+            "max_charges": 6,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_tidal_bolt",
+            "name": "Apprentice's Tidal Bolt",
+            "school": "projectile",
+            "effect_type": "damage",
+            "min_damage": 2,
+            "max_damage": 3,
+            "cast_range": 12.0,
+            "cooldown": 2.1,
+            "max_charges": 6,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_magic_bolt",
+            "name": "Adept's Magic Bolt",
+            "school": "projectile",
+            "effect_type": "damage",
+            "min_damage": 2,
+            "max_damage": 3,
+            "cast_range": 14.0,
+            "cooldown": 1.85,
+            "max_charges": 8,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_bolt",
+            "name": "Adept's Bolt",
+            "school": "projectile",
+            "effect_type": "damage",
+            "min_damage": 2,
+            "max_damage": 3,
+            "cast_range": 14.5,
+            "cooldown": 2.35,
+            "max_charges": 15,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_void",
+            "name": "Adept's Void",
+            "school": "hazard",
+            "effect_type": "damage",
+            "min_damage": 2,
+            "max_damage": 2,
+            "cast_range": 11.5,
+            "cooldown": 7.5,
+            "max_charges": 5,
+            "buff_duration": 10.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_chain_lightning",
+            "name": "Archmage's Chain Lightning",
+            "school": "channeled",
+            "effect_type": "damage",
+            "min_damage": 3,
+            "max_damage": 4,
+            "cast_range": 13.5,
+            "cooldown": 9.0,
+            "max_charges": 5,
+            "buff_duration": 5.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_nova",
+            "name": "Archmage's Nova",
+            "school": "hazard",
+            "effect_type": "damage",
+            "min_damage": 3,
+            "max_damage": 5,
+            "cast_range": 4.2,
+            "cooldown": 8.5,
+            "max_charges": 4,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_entropic_decay",
+            "name": "Archmage's Entropic Decay",
+            "school": "projectile",
+            "effect_type": "damage",
+            "min_damage": 1,
+            "max_damage": 1,
+            "cast_range": 16.0,
+            "cooldown": 4.2,
+            "max_charges": 2,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_enrage",
+            "name": "Adept's Enrage",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 16.0,
+            "cooldown": 7.5,
+            "max_charges": 6,
+            "buff_duration": 9.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_enrage",
+            "name": "Archmage's Enrage",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 16.0,
+            "cooldown": 12.0,
+            "max_charges": 6,
+            "buff_duration": 12.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_slow",
+            "name": "Adept's Slow",
+            "school": "buff",
+            "effect_type": "debuff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 11.5,
+            "cooldown": 6.5,
+            "max_charges": 5,
+            "buff_duration": 5.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_haste",
+            "name": "Apprentice's Haste",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 12.0,
+            "cooldown": 6.0,
+            "max_charges": 3,
+            "buff_duration": 8.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_haste",
+            "name": "Archmage's Haste",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 16.0,
+            "cooldown": 11.0,
+            "max_charges": 6,
+            "buff_duration": 12.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_stop",
+            "name": "Archmage's Stop",
+            "school": "buff",
+            "effect_type": "debuff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 13.5,
+            "cooldown": 8.5,
+            "max_charges": 5,
+            "buff_duration": 5.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_fervor",
+            "name": "Adept's Fervor",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 16.0,
+            "cooldown": 7.0,
+            "max_charges": 10,
+            "buff_duration": 60.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_heal",
+            "name": "Apprentice's Heal",
+            "school": "restorative",
+            "effect_type": "healing",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 6.0,
+            "max_charges": 6,
+            "buff_duration": 0.0,
+            "healing_min": 4,
+            "healing_max": 6
+          },
+          {
+            "id": "apprentice_bless",
+            "name": "Apprentice's Bless",
+            "school": "restorative",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 12.0,
+            "max_charges": 6,
+            "buff_duration": 600.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_regen",
+            "name": "Apprentice's Regen",
+            "school": "restorative",
+            "effect_type": "regen",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 10.0,
+            "max_charges": 6,
+            "buff_duration": 120.0,
+            "healing_min": 1,
+            "healing_max": 1
+          },
+          {
+            "id": "apprentice_ward_fire",
+            "name": "Apprentice's Ward: Fire",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 300.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_ward_fire",
+            "name": "Adept's Ward: Fire",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 600.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_ward_fire",
+            "name": "Archmage's Ward: Fire",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 900.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_ward_water",
+            "name": "Apprentice's Ward: Water",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 300.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_ward_water",
+            "name": "Adept's Ward: Water",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 600.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_ward_water",
+            "name": "Archmage's Ward: Water",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 900.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_ward_shadow",
+            "name": "Apprentice's Ward: Shadow",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 300.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_ward_shadow",
+            "name": "Adept's Ward: Shadow",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 600.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_ward_shadow",
+            "name": "Archmage's Ward: Shadow",
+            "school": "buff",
+            "effect_type": "buff",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 14.0,
+            "cooldown": 8.0,
+            "max_charges": 6,
+            "buff_duration": 900.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_summon_skeleton",
+            "name": "Apprentice's Summon Skeleton",
+            "school": "summon",
+            "effect_type": "summon",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 4.0,
+            "cooldown": 2.0,
+            "max_charges": 3,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "apprentice_summon_zombie",
+            "name": "Apprentice's Summon Zombie",
+            "school": "summon",
+            "effect_type": "summon",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 4.0,
+            "cooldown": 2.0,
+            "max_charges": 3,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_summon_werebear",
+            "name": "Adept's Summon Werebear",
+            "school": "summon",
+            "effect_type": "summon",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 4.0,
+            "cooldown": 2.0,
+            "max_charges": 3,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "adept_summon_gargoyle",
+            "name": "Adept's Summon Gargoyle",
+            "school": "summon",
+            "effect_type": "summon",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 4.0,
+            "cooldown": 2.0,
+            "max_charges": 3,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_summon_fiend",
+            "name": "Archmage's Summon Fiend",
+            "school": "summon",
+            "effect_type": "summon",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 4.0,
+            "cooldown": 2.0,
+            "max_charges": 3,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          },
+          {
+            "id": "archmage_summon_stone_golem",
+            "name": "Archmage's Summon Stone Golem",
+            "school": "summon",
+            "effect_type": "summon",
+            "min_damage": 0,
+            "max_damage": 0,
+            "cast_range": 4.0,
+            "cooldown": 2.0,
+            "max_charges": 3,
+            "buff_duration": 0.0,
+            "healing_min": 0,
+            "healing_max": 0
+          }
+        ]
+      },
+      "palette": [
+        {
+          "name": "Sunburst Gold",
+          "enum": "SUNBURST_GOLD",
+          "rgb": [
+            244,
+            198,
+            52
+          ]
+        },
+        {
+          "name": "Bay Brown",
+          "enum": "BAY_BROWN",
+          "rgb": [
+            118,
+            64,
+            36
+          ]
+        },
+        {
+          "name": "Onyx Grey",
+          "enum": "ONYX_GREY",
+          "rgb": [
+            34,
+            34,
+            56
+          ]
+        },
+        {
+          "name": "Storm Cobalt",
+          "enum": "STORM_COBALT",
+          "rgb": [
+            36,
+            58,
+            148
+          ]
+        }
+      ],
+      "part_count": 75,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "ch": [
+              {
+                "p": [
+                  -0.15,
+                  0.56,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "ch": [
+                  {
+                    "p": [
+                      0.0,
+                      -0.24,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.19,
+                      0.46,
+                      0.21
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.102,
+                      0.1412,
+                      0.3059,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.46,
+                      0.03
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.215,
+                      0.16,
+                      0.29
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.3216,
+                      0.2118,
+                      0.149,
+                      1.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "p": [
+                  0.15,
+                  0.56,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "ch": [
+                  {
+                    "p": [
+                      0.0,
+                      -0.24,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.19,
+                      0.46,
+                      0.21
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.102,
+                      0.1412,
+                      0.3059,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.46,
+                      0.03
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.215,
+                      0.16,
+                      0.29
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.3216,
+                      0.2118,
+                      0.149,
+                      1.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.94,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.56,
+                  0.7,
+                  0.36
+                ],
+                "m": "cube",
+                "c": [
+                  0.1569,
+                  0.3451,
+                  0.6902,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.44,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.64,
+                  0.4,
+                  0.42
+                ],
+                "m": "cube",
+                "c": [
+                  0.1569,
+                  0.3451,
+                  0.6902,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.262,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.66,
+                  0.06,
+                  0.44
+                ],
+                "m": "cube",
+                "c": [
+                  0.9569,
+                  0.7765,
+                  0.2039,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.46,
+                  0.222
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.13,
+                  0.44,
+                  0.024
+                ],
+                "m": "cube",
+                "c": [
+                  0.9569,
+                  0.7765,
+                  0.2039,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.97,
+                  0.192
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.12,
+                  0.52,
+                  0.024
+                ],
+                "m": "cube",
+                "c": [
+                  0.9569,
+                  0.7765,
+                  0.2039,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.66,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.66,
+                  0.08,
+                  0.5
+                ],
+                "m": "cube",
+                "c": [
+                  0.3451,
+                  0.2118,
+                  0.1255,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  0.66,
+                  0.265
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.1,
+                  0.09,
+                  0.03
+                ],
+                "m": "cube",
+                "c": [
+                  0.5882,
+                  0.6196,
+                  0.6745,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  1.26,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.76,
+                  0.14,
+                  0.54
+                ],
+                "m": "cube",
+                "c": [
+                  0.2588,
+                  0.5098,
+                  0.8471,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  1.3,
+                  0.282
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.6,
+                  0.03,
+                  0.024
+                ],
+                "m": "cube",
+                "c": [
+                  0.9569,
+                  0.7765,
+                  0.2039,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  1.1,
+                  -0.21
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.5,
+                  0.62,
+                  0.08
+                ],
+                "m": "cube",
+                "c": [
+                  0.1098,
+                  0.2431,
+                  0.5176,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  1.0,
+                  0.205
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  -30.0
+                ],
+                "s": [
+                  0.09,
+                  0.62,
+                  0.03
+                ],
+                "m": "cube",
+                "c": [
+                  0.4941,
+                  0.3059,
+                  0.1725,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.18,
+                  0.5,
+                  0.17
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.22,
+                  0.24,
+                  0.14
+                ],
+                "m": "cube",
+                "c": [
+                  0.4941,
+                  0.3059,
+                  0.1725,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.18,
+                  0.56,
+                  0.2525
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.14,
+                  0.12,
+                  0.025
+                ],
+                "m": "cube",
+                "c": [
+                  0.3451,
+                  0.2118,
+                  0.1255,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.18,
+                  0.54,
+                  0.27
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.045,
+                  0.05,
+                  0.02
+                ],
+                "m": "cube",
+                "c": [
+                  0.5882,
+                  0.6196,
+                  0.6745,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  -0.24,
+                  0.5,
+                  0.245
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.075,
+                  0.11,
+                  0.075
+                ],
+                "m": "cube",
+                "c": [
+                  0.9098,
+                  0.5882,
+                  0.1647,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  -0.24,
+                  0.575,
+                  0.245
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.045,
+                  0.04,
+                  0.045
+                ],
+                "m": "cube",
+                "c": [
+                  0.3451,
+                  0.2118,
+                  0.1255,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  -0.13,
+                  0.5,
+                  0.265
+                ],
+                "r": [
+                  0.0,
+                  45.0,
+                  0.0
+                ],
+                "s": [
+                  0.085,
+                  0.085,
+                  0.085
+                ],
+                "m": "cube",
+                "c": [
+                  0.5882,
+                  0.2745,
+                  0.8627,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.12,
+                  1.02,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  0.22,
+                  0.44,
+                  0.17
+                ],
+                "m": "cube",
+                "c": [
+                  0.3451,
+                  0.2118,
+                  0.1255,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.04,
+                  1.34,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  8.0
+                ],
+                "s": [
+                  0.075,
+                  0.4,
+                  0.075
+                ],
+                "m": "cube",
+                "c": [
+                  0.9333,
+                  0.8784,
+                  0.7216,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.04,
+                  1.535,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  8.0
+                ],
+                "s": [
+                  0.09,
+                  0.035,
+                  0.09
+                ],
+                "m": "cube",
+                "c": [
+                  0.7843,
+                  0.6667,
+                  0.4706,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.12,
+                  1.38,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  -4.0
+                ],
+                "s": [
+                  0.075,
+                  0.42,
+                  0.075
+                ],
+                "m": "cube",
+                "c": [
+                  0.9333,
+                  0.8784,
+                  0.7216,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.12,
+                  1.585,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  -4.0
+                ],
+                "s": [
+                  0.09,
+                  0.035,
+                  0.09
+                ],
+                "m": "cube",
+                "c": [
+                  0.7843,
+                  0.6667,
+                  0.4706,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.2,
+                  1.34,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  -12.0
+                ],
+                "s": [
+                  0.075,
+                  0.38,
+                  0.075
+                ],
+                "m": "cube",
+                "c": [
+                  0.9333,
+                  0.8784,
+                  0.7216,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.2,
+                  1.525,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  -12.0
+                ],
+                "s": [
+                  0.09,
+                  0.035,
+                  0.09
+                ],
+                "m": "cube",
+                "c": [
+                  0.7843,
+                  0.6667,
+                  0.4706,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.1,
+                  1.28,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  2.0
+                ],
+                "s": [
+                  0.075,
+                  0.34,
+                  0.075
+                ],
+                "m": "cube",
+                "c": [
+                  0.9333,
+                  0.8784,
+                  0.7216,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.1,
+                  1.445,
+                  -0.32
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  2.0
+                ],
+                "s": [
+                  0.09,
+                  0.035,
+                  0.09
+                ],
+                "m": "cube",
+                "c": [
+                  0.7843,
+                  0.6667,
+                  0.4706,
+                  1.0
+                ]
+              },
+              {
+                "p": [
+                  0.0,
+                  1.32,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "ch": [
+                  {
+                    "p": [
+                      0.0,
+                      0.21,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.42,
+                      0.38,
+                      0.4
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.902,
+                      0.6902,
+                      0.549,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      -0.1,
+                      0.285,
+                      0.212
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.1,
+                      0.03,
+                      0.02
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.4627,
+                      0.251,
+                      0.1412,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.1,
+                      0.285,
+                      0.212
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.1,
+                      0.03,
+                      0.02
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.4627,
+                      0.251,
+                      0.1412,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      -0.09,
+                      0.235,
+                      0.212
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.08,
+                      0.07,
+                      0.018
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.9255,
+                      0.9333,
+                      0.9569,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      -0.09,
+                      0.235,
+                      0.226
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.04,
+                      0.05,
+                      0.014
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1333,
+                      0.1333,
+                      0.2196,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.09,
+                      0.235,
+                      0.212
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.08,
+                      0.07,
+                      0.018
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.9255,
+                      0.9333,
+                      0.9569,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.09,
+                      0.235,
+                      0.226
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.04,
+                      0.05,
+                      0.014
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1333,
+                      0.1333,
+                      0.2196,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.17,
+                      0.232
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.06,
+                      0.09,
+                      0.06
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8784,
+                      0.5882,
+                      0.4863,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.085,
+                      0.208
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.12,
+                      0.028,
+                      0.014
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.5882,
+                      0.2431,
+                      0.2431,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.04,
+                      0.325,
+                      0.216
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.3,
+                      0.06,
+                      0.032
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.4627,
+                      0.251,
+                      0.1412,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      -0.24,
+                      0.22,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.06,
+                      0.2,
+                      0.24
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.4627,
+                      0.251,
+                      0.1412,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.24,
+                      0.22,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.06,
+                      0.2,
+                      0.24
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.4627,
+                      0.251,
+                      0.1412,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.215,
+                      -0.215
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.4,
+                      0.34,
+                      0.03
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.4627,
+                      0.251,
+                      0.1412,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.075,
+                      0.95,
+                      -0.06
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      -30.0
+                    ],
+                    "s": [
+                      0.13,
+                      0.18,
+                      0.13
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1412,
+                      0.2275,
+                      0.5804,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.385,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.68,
+                      0.05,
+                      0.68
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1098,
+                      0.1725,
+                      0.4706,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.47,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.44,
+                      0.16,
+                      0.44
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1412,
+                      0.2275,
+                      0.5804,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.43,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.47,
+                      0.05,
+                      0.47
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.7843,
+                      0.5961,
+                      0.1333,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.43,
+                      0.25
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.13,
+                      0.1,
+                      0.03
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.9569,
+                      0.7765,
+                      0.2039,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.43,
+                      0.2535
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.07,
+                      0.035,
+                      0.05
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1412,
+                      0.2275,
+                      0.5804,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      0.62,
+                      -0.02
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      5.0
+                    ],
+                    "s": [
+                      0.33,
+                      0.16,
+                      0.33
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1412,
+                      0.2275,
+                      0.5804,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.03,
+                      0.77,
+                      -0.04
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      -12.0
+                    ],
+                    "s": [
+                      0.23,
+                      0.16,
+                      0.23
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1412,
+                      0.2275,
+                      0.5804,
+                      1.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "p": [
+                  -0.41,
+                  1.15,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "ch": [
+                  {
+                    "p": [
+                      0.0,
+                      -0.22,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.18,
+                      0.48,
+                      0.2
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1412,
+                      0.3137,
+                      0.6431,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.38,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.2,
+                      0.12,
+                      0.22
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.9569,
+                      0.7765,
+                      0.2039,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.47,
+                      0.04
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.15,
+                      0.13,
+                      0.17
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.902,
+                      0.6902,
+                      0.549,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.2,
+                      0.107
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.12,
+                      0.012,
+                      0.014
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1333,
+                      0.1333,
+                      0.2196,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.01,
+                      -0.235,
+                      0.107
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.1,
+                      0.012,
+                      0.014
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1333,
+                      0.1333,
+                      0.2196,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      -0.01,
+                      -0.27,
+                      0.107
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.12,
+                      0.012,
+                      0.014
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1333,
+                      0.1333,
+                      0.2196,
+                      1.0
+                    ]
+                  }
+                ]
+              },
+              {
+                "p": [
+                  0.41,
+                  1.15,
+                  0.0
+                ],
+                "r": [
+                  0.0,
+                  0.0,
+                  0.0
+                ],
+                "s": [
+                  1.0,
+                  1.0,
+                  1.0
+                ],
+                "ch": [
+                  {
+                    "p": [
+                      0.0,
+                      -0.22,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.18,
+                      0.48,
+                      0.2
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1412,
+                      0.3137,
+                      0.6431,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.38,
+                      0.0
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.2,
+                      0.12,
+                      0.22
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.9569,
+                      0.7765,
+                      0.2039,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.4,
+                      0.125
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.13,
+                      0.05,
+                      0.02
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.1804,
+                      0.1647,
+                      0.1725,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.47,
+                      0.04
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      0.15,
+                      0.13,
+                      0.17
+                    ],
+                    "m": "cube",
+                    "c": [
+                      0.8,
+                      0.5725,
+                      0.4549,
+                      1.0
+                    ]
+                  },
+                  {
+                    "p": [
+                      0.0,
+                      -0.47,
+                      0.06
+                    ],
+                    "r": [
+                      0.0,
+                      0.0,
+                      0.0
+                    ],
+                    "s": [
+                      1.0,
+                      1.0,
+                      1.0
+                    ],
+                    "ch": [
+                      {
+                        "p": [
+                          0.0,
+                          0.0,
+                          0.52
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.085,
+                          0.085,
+                          1.6
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.4784,
+                          0.3137,
+                          0.1804,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          0.0,
+                          0.0,
+                          0.1
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.102,
+                          0.102,
+                          0.3
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.2353,
+                          0.3843,
+                          0.7294,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          0.0,
+                          0.0,
+                          -0.26
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.1,
+                          0.1,
+                          0.1
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.7843,
+                          0.5961,
+                          0.1333,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          0.045,
+                          0.0,
+                          0.78
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          14.0
+                        ],
+                        "s": [
+                          0.09,
+                          0.09,
+                          0.16
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.3608,
+                          0.2275,
+                          0.1333,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          -0.11,
+                          0.0,
+                          1.42
+                        ],
+                        "r": [
+                          0.0,
+                          18.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.06,
+                          0.06,
+                          0.3
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.3608,
+                          0.2275,
+                          0.1333,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          0.11,
+                          0.0,
+                          1.42
+                        ],
+                        "r": [
+                          0.0,
+                          -18.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.06,
+                          0.06,
+                          0.3
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.3608,
+                          0.2275,
+                          0.1333,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          -0.17,
+                          0.0,
+                          1.62
+                        ],
+                        "r": [
+                          0.0,
+                          -22.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.05,
+                          0.05,
+                          0.22
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.4784,
+                          0.3137,
+                          0.1804,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          0.17,
+                          0.0,
+                          1.62
+                        ],
+                        "r": [
+                          0.0,
+                          22.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.05,
+                          0.05,
+                          0.22
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.4784,
+                          0.3137,
+                          0.1804,
+                          1.0
+                        ]
+                      },
+                      {
+                        "p": [
+                          0.0,
+                          0.0,
+                          1.62
+                        ],
+                        "r": [
+                          45.0,
+                          45.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.15,
+                          0.15,
+                          0.17
+                        ],
+                        "m": "cube",
+                        "c": [
+                          1.0,
+                          0.698,
+                          0.2039,
+                          1.0
+                        ],
+                        "u": true
+                      },
+                      {
+                        "p": [
+                          0.0,
+                          0.0,
+                          1.5
+                        ],
+                        "r": [
+                          45.0,
+                          45.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.095,
+                          0.095,
+                          0.105
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.6902,
+                          0.3216,
+                          0.9569,
+                          1.0
+                        ],
+                        "u": true
+                      },
+                      {
+                        "p": [
+                          0.18,
+                          0.0,
+                          1.86
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.03,
+                          0.03,
+                          0.03
+                        ],
+                        "m": "cube",
+                        "c": [
+                          1.0,
+                          0.6667,
+                          0.1961,
+                          1.0
+                        ],
+                        "u": true
+                      },
+                      {
+                        "p": [
+                          -0.2,
+                          0.0,
+                          1.76
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.03,
+                          0.03,
+                          0.03
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.7059,
+                          0.3529,
+                          1.0,
+                          1.0
+                        ],
+                        "u": true
+                      },
+                      {
+                        "p": [
+                          0.06,
+                          0.0,
+                          2.0
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.03,
+                          0.03,
+                          0.03
+                        ],
+                        "m": "cube",
+                        "c": [
+                          1.0,
+                          0.4706,
+                          0.1569,
+                          1.0
+                        ],
+                        "u": true
+                      },
+                      {
+                        "p": [
+                          -0.1,
+                          0.0,
+                          1.96
+                        ],
+                        "r": [
+                          0.0,
+                          0.0,
+                          0.0
+                        ],
+                        "s": [
+                          0.03,
+                          0.03,
+                          0.03
+                        ],
+                        "m": "cube",
+                        "c": [
+                          0.7451,
+                          0.4314,
+                          1.0,
+                          1.0
+                        ],
+                        "u": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "forestman",
       "name": "Forestman",
       "class_name": "Forestman",
@@ -66990,6 +69496,10 @@
         {
           "id": "merc_barbarian",
           "name": "Torvald the Barbarian"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         },
         {
           "id": "merc_rogue",
@@ -226128,9 +228638,14 @@
       "target_type": "lock",
       "target_label": "Locked Chest or Door",
       "description": "Tinkers with the tumblers of a locked chest or door in front of you for a 10% chance to open it. Targets only locked chests and doors. The chest's trap is sprung whether or not the lock gives way.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [],
-      "showcase_caster": null,
+      "showcase_caster": "Fennick the Prodigy",
       "showcase_badge": "Target: Locked Loot Chest",
       "stats": {
         "damage_min": 0,
@@ -227234,6 +229749,10 @@
         {
           "id": "brimstone_imp",
           "name": "Brimstone Imp"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -228608,6 +231127,10 @@
         {
           "id": "seaweed",
           "name": "Seaweed"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -229545,6 +232068,10 @@
         {
           "id": "tesseract",
           "name": "Tesseract"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -231225,6 +233752,10 @@
         {
           "id": "seer",
           "name": "Seer"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -232242,6 +234773,10 @@
         {
           "id": "ink_blot",
           "name": "Ink Blot"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -233226,6 +235761,10 @@
         {
           "id": "overseer",
           "name": "Overseer"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -234755,6 +237294,10 @@
         {
           "id": "cosmic_tear",
           "name": "Cosmic Tear"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -237378,6 +239921,10 @@
         {
           "id": "dread_skull",
           "name": "Dread Skull"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -238592,6 +241139,10 @@
         {
           "id": "ogre_mage",
           "name": "Ogre Mage"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -240208,6 +242759,10 @@
         {
           "id": "banner_shaman",
           "name": "Banner Shaman"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -241272,6 +243827,10 @@
         {
           "id": "ozone",
           "name": "Ozone"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -242617,6 +245176,10 @@
         {
           "id": "quicksilver",
           "name": "Quicksilver"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -243957,6 +246520,10 @@
         {
           "id": "banner_shaman",
           "name": "Banner Shaman"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -245297,6 +247864,10 @@
         {
           "id": "machine_elf",
           "name": "Machine Elf"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -250200,6 +252771,10 @@
         {
           "id": "hierophant",
           "name": "Hierophant"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -251164,6 +253739,10 @@
         {
           "id": "undead_cleric",
           "name": "Undead Cleric"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -252228,6 +254807,10 @@
         {
           "id": "undead_cleric",
           "name": "Undead Cleric"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -253296,6 +255879,10 @@
         {
           "id": "seaweed",
           "name": "Seaweed"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [],
@@ -254356,7 +256943,12 @@
       "target_type": "any",
       "target_label": "Player or Monster",
       "description": "Surrounds a player or monster with a rising crimson ring of warding energy that shields against Fire for 5 minutes.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "crownwatch_guard",
@@ -255246,7 +257838,12 @@
       "target_type": "any",
       "target_label": "Player or Monster",
       "description": "Surrounds a player or monster with two rising deep-crimson rings of warding energy that shield against Fire for 10 minutes.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "crownwatch_guard",
@@ -256182,7 +258779,12 @@
       "target_type": "any",
       "target_label": "Player or Monster",
       "description": "Surrounds a player or monster with three rising dark-crimson rings of warding energy that shield against Fire for 15 minutes.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "crownwatch_guard",
@@ -257168,6 +259770,10 @@
         {
           "id": "seaweed",
           "name": "Seaweed"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -258059,7 +260665,12 @@
       "target_type": "any",
       "target_label": "Player or Monster",
       "description": "Surrounds a player or monster with two rising deep-cobalt rings of warding energy that shield against Water for 10 minutes.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "crownwatch_guard",
@@ -258995,7 +261606,12 @@
       "target_type": "any",
       "target_label": "Player or Monster",
       "description": "Surrounds a player or monster with three rising abyssal-navy rings of warding energy that shield against Water for 15 minutes.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "crownwatch_guard",
@@ -259977,7 +262593,12 @@
       "target_type": "any",
       "target_label": "Player or Monster",
       "description": "Surrounds a player or monster with a rising violet ring of warding energy that shields against Shadow for 5 minutes.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "crownwatch_guard",
@@ -260871,6 +263492,10 @@
         {
           "id": "acolyte",
           "name": "Acolyte"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -261812,6 +264437,10 @@
         {
           "id": "tesseract",
           "name": "Tesseract"
+        },
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
         }
       ],
       "targets": [
@@ -262795,7 +265424,12 @@
       "target_type": "self",
       "target_label": "Summoned Companion",
       "description": "Conjures a loyal animated Skeleton to fight alongside you for 75 seconds.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "skeleton",
@@ -263635,7 +266269,12 @@
       "target_type": "self",
       "target_label": "Summoned Companion",
       "description": "Raises a sturdy, player-friendly Zombie companion to soak blows and brawl enemies for 75 seconds.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "zombie",
@@ -264763,7 +267402,12 @@
       "target_type": "self",
       "target_label": "Summoned Companion",
       "description": "Calls forth a ferocious allied Werebear bruiser to maul nearby foes for 90 seconds.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "brown_bear",
@@ -265459,7 +268103,12 @@
       "target_type": "self",
       "target_label": "Summoned Companion",
       "description": "Animates a winged stone Gargoyle guardian to defend you with heavy strikes and arcane blasts for 90 seconds.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "chapel_guardian",
@@ -266572,7 +269221,12 @@
       "target_type": "self",
       "target_label": "Summoned Companion",
       "description": "Tears open a fiery rift to summon a Fiend \u2014 a spellcasting Brimstone Imp, or (35%) a hulking Cobalt Demon that reflects magic back at its caster. Dangerous magic: 50% chance the fiend breaks free and attacks YOU instead!",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "brimstone_imp",
@@ -267493,7 +270147,12 @@
       "target_type": "self",
       "target_label": "Summoned Companion",
       "description": "Binds a towering Petrified Stone Golem to crush your enemies for 105 seconds.",
-      "casters": [],
+      "casters": [
+        {
+          "id": "merc_hedge_mage",
+          "name": "Fennick the Prodigy"
+        }
+      ],
       "targets": [
         {
           "id": "petrified_golem",

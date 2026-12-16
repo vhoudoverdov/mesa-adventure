@@ -1,6 +1,8 @@
 """Monsters, critters, AI ticks, flee mechanics, mounts, guards, and hired mercenaries."""
 from __future__ import annotations
 
+import math
+
 from tests._mesa_base import (
     MesaWorldTestCase,
     Aquatic,
@@ -1255,7 +1257,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "badger", "bear", "brown_bear", "brown_horse", "mushroom", "goblin", "orc", "yeti", "snow_wolf",
             "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
-            "merc_barbarian", "merc_rogue", "loot_chest",
+            "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars
@@ -1883,6 +1885,435 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 # Ensure sin(walk_phase) never jumps violently in a single 60-FPS frame during stopping
                 self.assertLess(abs(math.sin(m.walk_phase) - before[idx][2]), 0.45)
         self.assertEqual(reversals60, [0, 0, 0])
+
+
+class TestAdeptSlowOnMonsters(MesaWorldTestCase):
+    """Adept's Slow hexes any target but the caster: monsters (cast by player/allies) and allies (cast by monsters)."""
+
+    def test_monster_slow_state_speed_and_expiry(self) -> None:
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import Skeleton
+        from core.spell_targeting import apply_slow_to_monster
+
+        sp = SPELL_CATALOG["adept_slow"]
+        sk = Skeleton("sk_slow", 0.0, 0.0, seed=1)
+        self.assertFalse(sk.is_slowed)
+        self.assertEqual(sk.slow_factor, 1.0)
+        self.assertTrue(apply_slow_to_monster(sp, sk))
+        self.assertTrue(sk.is_slowed)
+        self.assertAlmostEqual(sk.slow_factor, 0.5)
+        self.assertAlmostEqual(sk.slow_timer, 5.0)
+        self.assertAlmostEqual(sk.water_speed_multiplier(self.world, 0.0, 0.0), 0.5 * (0.65 if self.world.sample_ground(0.0, 0.0)[1] else 1.0))
+        # A stronger re-cast keeps the lower multiplier and refreshes duration; weaker never undoes it
+        sk.slow_timer = 1.0
+        sk.apply_slow(5.0, 0.8)
+        self.assertAlmostEqual(sk.slow_factor, 0.5)
+        self.assertAlmostEqual(sk.slow_timer, 5.0)
+        # Real chase speed is halved
+        a = Skeleton("sk_fast", 0.0, 5.0, seed=1)
+        b = Skeleton("sk_slowed", 0.0, 5.0, seed=1)
+        for m in (a, b):
+            m.engaged = True
+            m.temperament = "aggressive"
+        b.apply_slow(5.0, 0.5)
+        for _ in range(30):
+            a.update_ai(0.05, 12.0, 5.0, self.world, True)
+            b.update_ai(0.05, 12.0, 5.0, self.world, True)
+        self.assertGreater(a.x, 2.0)
+        self.assertLess(b.x, a.x * 0.7)
+        # Expires after its duration and never touches dead monsters
+        for _ in range(110):
+            b.tick_restorative_effects(0.05)
+        self.assertFalse(b.is_slowed)
+        self.assertEqual(b.slow_factor, 1.0)
+        b.hp = 0
+        self.assertFalse(b.apply_slow(5.0, 0.5))
+
+    def test_player_staff_and_ally_cast_slow_monsters_never_allies(self) -> None:
+        from assets.combat.controller import CombatController
+        from assets.monsters import Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary
+        from assets.weapons.base import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+        from core.player_effects import PlayerEffectManager
+
+        cc = CombatController()
+        staff = InventoryItem(
+            item_id="test_slow_staff", name="Treacle Staff", category="weapon", subtype="staff",
+            rarity="renowned", icon_key="staff", spell_id="adept_slow", max_charges=5, charges=5,
+        )
+        cc.equip(weapon_from_inventory_item(staff))
+        cc.cooldown_timer = 0.0
+        foe = Skeleton("sk_treacle", 0.0, 5.0, seed=2)
+        foe.temperament = "aggressive"
+        buddy = BarbarianMercenary("merc_slow_buddy", 0.2, 2.5, 0.0)
+        evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [buddy, foe], player_effects=PlayerEffectManager())
+        self.assertTrue(foe.is_slowed)
+        self.assertFalse(buddy.is_slowed)
+        self.assertTrue(any(e.kind == "debuff" and "SLOWED" in e.message for e in evs))
+
+    def test_monster_caster_slows_nearer_player_ally(self) -> None:
+        from assets.combat.controller import CombatController
+        from assets.monsters import Ozone
+        from assets.monsters.mercenary import BarbarianMercenary
+        from core.player_effects import PlayerEffectManager
+
+        oz = Ozone("oz_hex", 8.0, 0.0, seed=4)
+        oz.engaged = True
+        merc = BarbarianMercenary("merc_hexed", 4.0, 0.0, 0.0)
+        merc.engaged = False
+        effects = PlayerEffectManager()
+        cc = CombatController()
+        evs = cc.update(0.05, 0.0, 0.0, 0.0, [oz, merc], self.world, player_effects=effects)
+        self.assertTrue(merc.is_slowed, [e.message for e in evs])
+        self.assertFalse(effects.has("adept_slow"))
+        self.assertAlmostEqual(merc.slow_factor, 0.5)
+
+
+class TestHedgeMageFennick(MesaWorldTestCase):
+    """Fennick the Prodigy (`merc_hedge_mage`): all-spells caster who fizzles, forgets, and has streaks of brilliance."""
+
+    @staticmethod
+    def _refill(mage) -> None:
+        for slot in mage.spell_slots.values():
+            slot.uses_remaining = slot.max_uses
+            slot.cooldown_timer = 0.0
+        mage.attack_cooldown_timer = 0.0
+        mage.notes_timer = 0.0
+        mage._arcane_spent = False
+
+    def test_identity_grimoire_registry_hiring_and_save_roundtrip(self) -> None:
+        import random
+        from assets.items import make_inventory_item
+        from assets.magic import SPELL_CATALOG, SpellRank
+        from assets.monsters import MONSTER_TYPES, HedgeMageMercenary
+        from assets.monsters.mercenary import (
+            HEDGE_MAGE_SPELL_IDS,
+            MERCENARY_CATALOG,
+            MERCENARY_CHARACTERISTICS,
+            Mercenary,
+            create_mercenary,
+        )
+        from core.currency import Currency
+        from core.inventory import Inventory
+        from core.leveling import MONSTER_LEVEL_XP
+        from ui.mercenary_ui import hire_mercenary
+
+        self.assertIs(MONSTER_TYPES["merc_hedge_mage"], HedgeMageMercenary)
+        self.assertIn("merc_hedge_mage", MONSTER_LEVEL_XP)
+        self.assertEqual(len(MERCENARY_CATALOG), 3)
+        spec = MERCENARY_CATALOG["merc_hedge_mage"]
+        self.assertEqual(spec["class_label"], "Hedge-Mage")
+        self.assertEqual(spec["characteristics"], MERCENARY_CHARACTERISTICS["merc_hedge_mage"])
+
+        mage = create_mercenary("merc_hedge_mage", 0.0, 0.0, 0.0)
+        self.assertIsInstance(mage, HedgeMageMercenary)
+        self.assertTrue(mage.is_player_ally and mage.is_mercenary)
+        self.assertEqual(mage.name, "Fennick the Prodigy")
+        self.assertEqual(mage.inventory.get_equipped("weapon").item_id, "simple_wooden_staff")
+
+        # Knows every spell except Wizard-rank ones, each with its own charge pool
+        non_wizard = {sid for sid, sp in SPELL_CATALOG.items() if sp.rank != SpellRank.WIZARD}
+        self.assertEqual(set(mage.spell_slots), non_wizard)
+        self.assertEqual(HEDGE_MAGE_SPELL_IDS, frozenset(non_wizard))
+        self.assertFalse(any(sid.startswith("wizard_") for sid in mage.spell_slots))
+        self.assertEqual({sp.rank for sp in (s.attack for s in mage.spell_slots.values())}, {SpellRank.APPRENTICE, SpellRank.ADEPT, SpellRank.ARCHMAGE})
+        for sid, slot in mage.spell_slots.items():
+            base = SPELL_CATALOG[sid].recharge_seconds
+            self.assertGreaterEqual(slot.recharge_seconds, (base or 10.0) * 1.59, sid)  # slow to refill his pools
+        self.assertTrue(mage.can_pick_locks)
+        self.assertAlmostEqual(mage.lockpick_chance, 0.55)
+
+        # Hiring (300c), save/load round trip restores the right class
+        purse = Currency(total_copper=500)
+        ok, _msg, hired, overflow = hire_mercenary("merc_hedge_mage", purse, Inventory(), None, 0.0, 0.0, 0.0)
+        self.assertTrue(ok)
+        self.assertEqual(purse.total_copper, 200)
+        self.assertIsInstance(hired, HedgeMageMercenary)
+        self.assertEqual(overflow, [])
+        restored = Mercenary.from_save_dict(hired.to_save_dict(), 0.0, 0.0, 0.0)
+        self.assertIsInstance(restored, HedgeMageMercenary)
+
+        # Wiki: his grimoire is listed on the bestiary entry and he is a listed caster of every non-Wizard spell
+        import json
+
+        root = Path(__file__).resolve().parent.parent
+        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        entry = next(m for m in data["monsters"] if m["id"] == "merc_hedge_mage")
+        listed = {sp["id"] for sp in entry["equipment"]["spells"]}
+        self.assertEqual(listed, non_wizard)
+        spells_by_id = {sp["id"]: sp for sp in data["spells"]}
+        for sid in non_wizard:
+            self.assertIn("merc_hedge_mage", [c["id"] for c in spells_by_id[sid]["casters"]], sid)
+        self.assertEqual(spells_by_id["apprentice_magic_bolt"]["showcase_caster"], "Mage")
+
+    def test_dialogue_covers_zones_and_every_casting_quirk(self) -> None:
+        from assets.monsters import HedgeMageMercenary
+        from assets.monsters.mercenary import MERCENARY_DIALOGUE
+
+        pools = MERCENARY_DIALOGUE["merc_hedge_mage"]
+        all_lines = {ln for lines in pools.values() for ln in lines}
+        self.assertGreaterEqual(len(all_lines), 40)
+        for key in (
+            "hired", "enter_tavern", "enter_temple", "enter_library", "enter_fortress", "enter_bell_shrine",
+            "enter_castle", "enter_tomb_general", "enter_tomb_caverns", "enter_tomb_grotto", "enter_tomb_arcane",
+            "biome_crownwatch", "biome_cold", "biome_arid", "biome_hollow_fen", "biome_coast", "biome_dwarven",
+            "biome_wilds", "notice_board", "notice_claimed", "loot_chest", "locked_chest_blocked",
+            "lockpick_success", "lockpick_fail", "enemy_flee", "enemy_mercy", "spot_fiend_alien",
+            "cast_brilliant", "cast_fizzle", "cast_fizzle_damp", "cast_forgot", "cast_wrong_rank_under",
+            "cast_wrong_rank_over", "cast_wrong_element", "cast_singe", "cast_overchannel", "staff_empty",
+            "melee_fallback", "staff_recharged", "low_hp_clutch",
+        ):
+            self.assertTrue(pools.get(key), f"Missing Fennick pool: {key}")
+        # Every remark he can queue while casting has a pool, and fizzles always come with an excuse
+        mage = HedgeMageMercenary("fen_dlg", 0.0, 0.0, seed=2)
+        self.assertTrue(any("humidity" in ln.lower() or "damp" in ln.lower() for ln in pools["cast_fizzle_damp"]))
+        self.assertTrue(any("technically" in ln.lower() for ln in pools["cast_fizzle"]))
+        self.assertTrue(any("conserving arcane momentum" in ln.lower() for ln in pools["melee_fallback"] + pools["cast_wrong_rank_under"]))
+        line = mage.maybe_speak("cast_forgot", 1.0, force=True)
+        self.assertIn(line, pools["cast_forgot"])
+
+    def test_miscast_table_brilliance_overkill_and_charge_burn(self) -> None:
+        import random
+        from assets.monsters import Orc, Skeleton
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import HedgeMageMercenary
+
+        mage = HedgeMageMercenary("quirk_mage", 0.0, 0.0, seed=11)
+        mage._rng = random.Random(1234)
+        tough = Orc("quirk_orc", 0.0, 6.0, temperament="aggressive", seed=1)
+        tough.hp = 20
+        outcomes: dict[str, int] = {}
+        wrong_under = 0
+        burned = 0
+        for i in range(1200):
+            self._refill(mage)
+            plan = mage.choose_cast(enemy=tough, hostiles=[tough], dist=6.0, damp_air=(i % 2 == 0))
+            self.assertIsNotNone(plan)
+            outcomes[plan.outcome] = outcomes.get(plan.outcome, 0) + 1
+            if plan.outcome == "wrong_rank" and plan.spell_id == "apprentice_magic_bolt":
+                wrong_under += 1
+            burned += int(plan.burn_extra > 0)
+            if plan.spell_id:
+                self.assertFalse(plan.spell_id.startswith("wizard_"))
+            mage.commit_cast(plan)
+            mage.pop_speech()
+        for needed in ("clean", "brilliant", "fizzle", "forgot", "wrong_rank", "wrong_element", "singe"):
+            self.assertGreater(outcomes.get(needed, 0), 0, f"never saw outcome {needed}: {outcomes}")
+        total = sum(outcomes.values())
+        miscast = sum(outcomes.get(k, 0) for k in ("fizzle", "forgot", "wrong_rank", "wrong_element", "singe"))
+        non_brilliant = total - outcomes["brilliant"]
+        self.assertTrue(0.22 <= miscast / non_brilliant <= 0.40, f"miscast ratio {miscast / non_brilliant:.2f}")
+        self.assertGreater(wrong_under, 0)  # big spell intended -> tiny Apprentice Magic Bolt comes out
+        self.assertGreater(burned, 0)  # impulsive: burns extra charges
+        # Streak of brilliance: the 4th committed cast always locks in (casts 1-3 are never brilliant while safe)
+        mage3 = HedgeMageMercenary("cadence3", 0.0, 0.0, seed=13)
+        self.assertEqual(mage3.BRILLIANCE_EVERY, 4)
+        mage3.cast_count = mage3.BRILLIANCE_EVERY - 1
+        self._refill(mage3)
+        p3 = mage3.choose_cast(enemy=tough, hostiles=[tough], dist=6.0)
+        self.assertEqual(p3.outcome, "brilliant")
+        self.assertGreaterEqual(SPELL_CATALOG[p3.spell_id].rank.tier, 2)  # clean Adept/Archmage-grade spell
+
+        # In trouble (party at low HP) he locks in much more often
+        mage4 = HedgeMageMercenary("trouble_mage", 0.0, 0.0, seed=14)
+        mage4._rng = random.Random(99)
+        hits = 0
+        for _ in range(200):
+            self._refill(mage4)
+            mage4.cast_count = 0
+            plan = mage4.choose_cast(enemy=tough, hostiles=[tough], dist=6.0, player_hp_ratio=0.2, dist_player=2.0)
+            hits += int(plan.outcome == "brilliant")
+            mage4.commit_cast(plan)
+            mage4.pop_speech()
+        self.assertGreater(hits, 80)
+
+        # Overkill instinct: a 1-HP mouse draws a massive Archmage blast surprisingly often
+        mage5 = HedgeMageMercenary("overkill_mage", 0.0, 0.0, seed=15)
+        mage5._rng = random.Random(5)
+        mouse = Skeleton("one_hp", 0.0, 4.0, temperament="aggressive", seed=3)
+        mouse.hp = 1
+        big = 0
+        for _ in range(300):
+            self._refill(mage5)
+            mage5.cast_count = 0
+            plan = mage5.choose_cast(enemy=mouse, hostiles=[mouse], dist=4.0)
+            if plan.spell_id and SPELL_CATALOG[plan.spell_id].rank.tier == 3 and plan.outcome == "wrong_rank":
+                big += 1
+                self.assertIn("cast_wrong_rank_over", plan.speech)
+            mage5.commit_cast(plan)
+            mage5.pop_speech()
+        self.assertGreater(big, 30)
+
+    def test_forgotten_incantation_pause_charge_accounting_and_empty_staff_quirk(self) -> None:
+        from assets.magic import SPELL_CATALOG
+        from assets.monsters import HedgeMageMercenary
+        from assets.monsters.mercenary import ArcaneCastPlan
+
+        mage = HedgeMageMercenary("acct_mage", 0.0, 0.0, seed=21)
+        self._refill(mage)
+        before = mage.spell_slots["adept_bolt"].uses_remaining
+        mage.commit_cast(ArcaneCastPlan("adept_bolt", "", "forgot", speech=("cast_forgot",)))
+        self.assertEqual(mage.spell_slots["adept_bolt"].uses_remaining, before)  # forgetting costs no charge...
+        self.assertGreater(mage.notes_timer, 1.0)  # ...but costs time while he squints at his parchment
+        self.assertEqual(mage.pop_speech(), ["cast_forgot"])
+        mage.tick_arcane(0.05)
+        self.assertIsNone(mage.choose_cast(enemy=mage, hostiles=[], dist=5.0))  # busy reading
+        mage.notes_timer = 0.0
+
+        mage.commit_cast(ArcaneCastPlan("adept_bolt", "", "fizzle"))  # fizzles still burn the charge
+        self.assertEqual(mage.spell_slots["adept_bolt"].uses_remaining, before - 1)
+        mage.commit_cast(ArcaneCastPlan("adept_bolt", "adept_bolt", "clean", burn_extra=1))
+        self.assertEqual(mage.spell_slots["adept_bolt"].uses_remaining, before - 3)
+
+        # Out of offensive charges: shakes the staff, mutters, switches to melee; resumes after a couple recharge
+        for sid in ("apprentice_magic_bolt", "apprentice_tidal_bolt", "adept_magic_bolt", "adept_bolt", "adept_void",
+                    "archmage_chain_lightning", "archmage_nova", "archmage_entropic_decay"):
+            mage.spell_slots[sid].uses_remaining = 0
+        mage.tick_arcane(0.05)
+        self.assertFalse(mage.arcane_standoff_active)
+        self.assertTrue(mage.is_magic_exhausted())
+        self.assertGreater(mage.staff_shake_timer, 1.0)
+        self.assertIn("staff_empty", mage.pop_speech())
+        self.assertLess(mage.attack_range, 3.0)  # melee range with the staff
+        mage.spell_slots["apprentice_magic_bolt"].uses_remaining = 1
+        mage.tick_arcane(0.05)
+        self.assertFalse(mage.arcane_standoff_active)  # one charge is not enough to resume yet
+        mage.spell_slots["apprentice_tidal_bolt"].uses_remaining = 1
+        mage.tick_arcane(0.05)
+        self.assertTrue(mage.arcane_standoff_active)
+        self.assertIn("staff_recharged", mage.pop_speech())
+        self.assertGreater(mage.attack_range, 8.0)
+        self.assertIn("apprentice_magic_bolt", SPELL_CATALOG)
+
+    def test_combat_standoff_casting_melee_fallback_and_support_spells(self) -> None:
+        import random
+        from assets.combat import CombatController
+        from assets.monsters import HedgeMageMercenary, Orc
+
+        mage = HedgeMageMercenary("combat_mage", 0.0, 0.0, y=0.0, seed=31)
+        mage._rng = random.Random(8)
+        foe = Orc("combat_orc", 0.0, 9.0, y=0.0, temperament="aggressive", seed=9)
+        foe.hp = 400
+        cc = CombatController()
+        evs: list = []
+        start_hp = foe.hp
+        for _ in range(240):
+            foe.attack_cooldown_timer = 99.0
+            evs.extend(cc.update(0.05, 0.0, 0.0, 0.0, [mage, foe], self.world))
+        self.assertGreater(math.hypot(foe.x - mage.x, foe.z - mage.z), 2.0)  # gives ground instead of trading blows
+        self.assertFalse(any("struck" in ev.message and mage.name in ev.message for ev in evs))  # casts, never melees, while charged
+        self.assertTrue(any(ev.kind in ("cast", "nova", "summon", "buff", "debuff") and mage.name in ev.message for ev in evs))
+        self.assertLess(foe.hp, start_hp)  # his spells hurt
+        self.assertTrue(any(ev.kind == "merc_speak" for ev in evs))
+        self.assertTrue(any(p.from_player and p.owner_id == mage.id for p in cc.projectiles) or foe.hp < start_hp)
+        self.assertTrue(all(ev.kind != "kill" or ev.target_name != "player" for ev in evs))
+
+        # Empty staff -> closes in and whacks the foe with it (melee fallback)
+        foe2 = Orc("combat_orc2", 0.0, 6.0, y=0.0, temperament="aggressive", seed=10)
+        foe2.hp = 300
+        mage2 = HedgeMageMercenary("combat_mage2", 0.0, 0.0, y=0.0, seed=32)
+        for slot in mage2.spell_slots.values():
+            slot.uses_remaining = 0
+            slot.recharge_seconds = None
+        cc2 = CombatController()
+        evs2: list = []
+        for _ in range(240):
+            foe2.attack_cooldown_timer = 99.0
+            evs2.extend(cc2.update(0.05, 0.0, 0.0, 0.0, [mage2, foe2], self.world))
+        self.assertLess(foe2.hp, 300)
+        self.assertTrue(any("struck" in ev.message and mage2.name in ev.message for ev in evs2))
+        self.assertLess(math.hypot(foe2.x - mage2.x, foe2.z - mage2.z), 3.2)
+        self.assertTrue(any(ev.kind == "merc_speak" and ev.message in ("staff_empty", "melee_fallback") for ev in evs2))
+
+    def test_every_spell_kind_executes_without_errors_and_never_hurts_allies(self) -> None:
+        import random
+        from assets.combat import CombatController
+        from assets.monsters import HedgeMageMercenary, Orc, Skeleton
+        from assets.monsters.mercenary import ArcaneCastPlan, HEDGE_MAGE_SPELL_IDS, hedge_mage_spell_kind
+        from core.player_effects import PlayerEffectManager
+
+        kinds_seen: set[str] = set()
+        for sid in sorted(HEDGE_MAGE_SPELL_IDS):
+            kind = hedge_mage_spell_kind(sid)
+            if kind == "utility":
+                continue
+            mage = HedgeMageMercenary(f"all_{sid}", 0.0, 0.0, y=0.0, seed=41)
+            mage._rng = random.Random(3)
+            foe = Orc(f"foe_{sid}", 0.0, 5.0, y=0.0, temperament="aggressive", seed=5)
+            foe.hp = 120
+            buddy = Skeleton(f"buddy_{sid}", 1.0, 1.0, y=0.0, seed=6)
+            buddy.is_player_ally = True
+            cc = CombatController()
+            cc.hp = max(1, cc.max_hp // 2)
+            effects = PlayerEffectManager()
+            events: list = []
+            plan = ArcaneCastPlan(sid, sid, "clean", target="player" if kind in ("heal", "regen", "bless", "ward", "haste") else "self")
+            monsters = [mage, foe, buddy]
+            buddy_hp = buddy.hp
+            cc._hedge_mage_execute(mage, plan, foe, [foe], monsters, self.world, events, 0.0, 0.0, 0.0, player_effects=effects)
+            kinds_seen.add(kind)
+            self.assertTrue(events, f"{sid} produced no events")
+            self.assertEqual(buddy.hp, buddy_hp, f"{sid} hurt an ally")
+            self.assertEqual(mage.spell_slots[sid].uses_remaining, mage.spell_slots[sid].max_uses - 1, sid)
+            # Flush effects over a few combat ticks to make sure projectiles/hazards/summons resolve cleanly
+            for _ in range(40):
+                foe.attack_cooldown_timer = 99.0
+                cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=effects)
+            if kind == "summon":
+                self.assertTrue(any(getattr(m, "is_summoned", False) for m in monsters), sid)
+        for expected in ("bolt", "sky", "entropic", "void", "nova", "chain", "slow", "stop", "heal", "regen", "bless",
+                         "ward", "haste", "enrage", "fervor", "summon"):
+            self.assertIn(expected, kinds_seen)
+
+    def test_fennick_3d_rig_robes_staff_quirk_poses_and_equipment_swaps(self) -> None:
+        from unittest.mock import patch
+        from assets.items import make_inventory_item
+        from assets.monsters import HedgeMageMercenary
+        import assets.monsters.visuals as m_vis
+        from wiki.export import _ShimColor, _ShimEntity
+
+        mage = HedgeMageMercenary("fen_vis", 0.0, 0.0)
+
+        def _shim_destroy(ent, *_a, **_kw) -> None:
+            if isinstance(ent, _ShimEntity):
+                ent.parent = None
+
+        with patch.multiple(m_vis, Entity=_ShimEntity, Text=_ShimEntity, color=_ShimColor, destroy=_shim_destroy):
+            vis = m_vis.HedgeMageMercenaryVisual(mage, _ShimEntity(), _ShimEntity())
+            self.assertEqual(vis._weapon_mode, "one_handed")
+            self.assertTrue(vis._custom_staff)
+            self.assertGreater(len(vis.weapon_r_piv.children), 8)
+            self.assertEqual(len(vis._crystal_ents), 2)
+            self.assertEqual(len(vis.weapon_l_piv.children), 0)
+            self.assertFalse(vis.notes_root.enabled)
+
+            # Quirk poses: parchment appears while he reads his notes; staff arm thrusts forward when casting
+            idle_arm = vis.arm_r.rotation[0]
+            mage.notes_timer = 1.0
+            mage.cast_anim_timer = 0.5
+            vis.update(1.0, 0.0, 0.0, show_ui=False)
+            self.assertTrue(vis.notes_root.enabled)
+            self.assertLess(vis.arm_l.rotation[0], -60.0)
+            self.assertLess(vis.arm_r.rotation[0], idle_arm)
+            mage.notes_timer = 0.0
+            mage.cast_anim_timer = 0.0
+            vis.update(1.1, 0.0, 0.0, show_ui=False)
+            self.assertFalse(vis.notes_root.enabled)
+
+            # Gear swaps: a longsword replaces the staff model; head & chest armor hide the default hat & robe
+            sword_idx = mage.inventory.add_item(make_inventory_item("longsword"))
+            mage.inventory.equip_slot(sword_idx)
+            vis.update(1.2, 0.0, 0.0, show_ui=False)
+            self.assertFalse(vis._custom_staff)
+            self.assertEqual(vis._crystal_ents, [])
+            helm_idx = mage.inventory.add_item(make_inventory_item("gothic_sallet"))
+            chest_idx = mage.inventory.add_item(make_inventory_item("padded_gambeson"))
+            mage.inventory.equip_slot(helm_idx)
+            mage.inventory.equip_slot(chest_idx)
+            vis.update(1.3, 0.0, 0.0, show_ui=False)
+            self.assertTrue(all(not p.enabled for p in vis._default_head_parts))
+            self.assertTrue(all(not p.enabled for p in vis._default_chest_parts))
 
 
 class TestTorvaldScrounge(unittest.TestCase):

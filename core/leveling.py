@@ -89,6 +89,7 @@ MONSTER_LEVEL_XP: dict[str, tuple[int, int]] = {
     "loot_chest": (1, 0),
     "merc_rogue": (8, 0),
     "merc_barbarian": (10, 0),
+    "merc_hedge_mage": (9, 0),
     # Passive ambient critters (level 1, 0 XP)
     "butterfly": (1, 0),
     "church_mouse": (1, 0),
