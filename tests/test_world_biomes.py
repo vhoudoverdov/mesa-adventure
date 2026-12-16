@@ -54,6 +54,20 @@ from tests._mesa_base import (
 
 
 class TestWorldAndBiomes(MesaWorldTestCase):
+    def test_fish_biomes_have_castable_water(self) -> None:
+        """Every biome with native catch-book fish must have a visible pond within casting reach."""
+        import numpy as np
+
+        from assets.professions.fishing import FISH_CATALOG
+        from world import overworld_data as od
+
+        for biome in sorted({f.biome for f in FISH_CATALOG}):
+            cx, cz = getattr(od, f"{biome.upper()}_CENTER")
+            xs, zs = np.meshgrid(np.arange(cx - 45, cx + 45.1, 1.0), np.arange(cz - 45, cz + 45.1, 1.0))
+            depth = od.sample_water_level(xs, zs) - od.sample_terrain_height(xs, zs)
+            near = np.hypot(xs - cx, zs - cz) < 32.0
+            self.assertGreaterEqual(int(((depth > 0.05) & near).sum()), 40, f"{biome} lacks a fishing pond")
+
     def test_biome_regions_and_blending(self) -> None:
         centers = {
             "mesa": MESA_CENTER,

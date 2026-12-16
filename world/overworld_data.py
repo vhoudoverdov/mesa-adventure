@@ -52,6 +52,9 @@ BADLANDS_CENTER = (-126.0, 8.0)
 COAST_CENTER = (12.0, -118.0)
 HOLLOW_CENTER = (122.0, -104.0)
 CALDERA_CENTER = (-164.0, -158.0)
+# Small fishing ponds so zones with catch-book fish always have visible, castable water.
+PRAIRIE_POND_CENTER = (PRAIRIE_CENTER[0] - 25.0, PRAIRIE_CENTER[1] + 3.0)
+HOLLOW_POND_CENTER = (HOLLOW_CENTER[0] - 16.0, HOLLOW_CENTER[1] + 12.0)
 DARK_FOREST_CENTER = (-64.0, 194.0)
 FORTRESS_EXTERIOR_CENTER = DARK_FOREST_CENTER
 CHAPEL_EXTERIOR_CENTER = (DARK_FOREST_CENTER[0] - 72.0, DARK_FOREST_CENTER[1] - 12.0)
@@ -441,7 +444,9 @@ def _prairie_height(x, z):
         0.58 * np.sin(lx * 0.09 + 0.4) * np.cos(lz * 0.08 - 0.2)
         + 0.26 * np.sin(lx * 0.20 - 0.7) * np.sin(lz * 0.18 + 0.5)
     )
-    return swells + 0.24
+    px2, pz2 = PRAIRIE_POND_CENTER
+    pond_d2 = ((x - px2) / 6.2) ** 2 + ((z - pz2) / 5.0) ** 2
+    return swells + 0.24 - 1.65 * np.exp(-pond_d2)
 
 
 def _dwarven_height(x, z):
@@ -531,7 +536,9 @@ def _hollow_height(x, z):
         0.82 * np.sin(lx * 0.12 - 0.2) * np.cos(lz * 0.12 + 0.4)
         + 0.38 * np.cos(lx * 0.24 + 0.9) * np.sin(lz * 0.22 - 0.6)
     )
-    return swells + 0.42
+    hx2, hz2 = HOLLOW_POND_CENTER
+    pond_d2 = ((x - hx2) / 6.4) ** 2 + ((z - hz2) / 5.2) ** 2
+    return swells + 0.42 - 1.95 * np.exp(-pond_d2)
 
 
 def _caldera_height(x, z):
