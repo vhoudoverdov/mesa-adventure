@@ -1994,7 +1994,7 @@ class CombatVisualManager:
                     if ui_ent is not None:
                         _set_enabled(ui_ent, False)
             mat_s = float(getattr(m, "summon_transition_scale", getattr(m, "summon_materialize_scale", 1.0)))
-            if m.alive and mat_s < 0.999:
+            if (m.alive or getattr(m, "is_dissipating", False)) and mat_s < 0.999:
                 m_vis._was_materializing = True
                 m_vis.root.scale = (mat_s, mat_s, mat_s)
                 sh_ent = getattr(m_vis, "shadow", None)

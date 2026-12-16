@@ -88,6 +88,9 @@ class Monster(ABC):
         self._wall_pin_timer: float = 0.0
         self._flee_lock_dir: tuple[float, float] | None = None
         self.death_timer: float = 0.0
+        # Fallen player-ally KO collapse (`core/ko_pose.py`): style "" means no collapse animation.
+        self.ko_style: str = ""
+        self.ko_timer: float = 0.0
         self.removed: bool = False
         self._pending_projectiles: list[MagicProjectile] = []
 

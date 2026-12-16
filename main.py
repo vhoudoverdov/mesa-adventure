@@ -1418,11 +1418,19 @@ class MesaUrsinaApp:
         self._sync_mercenary_to_active_zone()
         self._refresh_tomb_card()
 
+    def _update_ko_sequence(self, dt: float) -> None:
+        """Play the player's KO collapse, then reveal the respawn prompt once it has finished."""
+        self.combat.tick_ko(dt)
+        self.player.set_ko_pose(self.combat.ko_style, self.combat.ko_timer)
+        if self.combat.ko_ready and not self.ko_root.enabled:
+            self.ko_root.enabled = True
+
     def _acknowledge_ko_respawn(self) -> None:
         """Respawn the player at full HP once they acknowledge the KO pause screen."""
-        if not self.combat.is_ko:
+        if not self.combat.ko_ready:
             return
         self.ko_root.enabled = False
+        self.player.clear_ko_pose()
         self.combat.respawn(self.active_monsters)
         self.combat_vis.clear_projectiles()
         self.player_effects.dispel_all()
@@ -3066,7 +3074,7 @@ class MesaUrsinaApp:
                 self.mmo.push_combat(ev.message, rgb=(255, 132, 118))
             elif ev.kind == "player_ko":
                 self.ko_detail_text.text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
-                self.ko_root.enabled = True
+                self.ko_root.enabled = False  # shown by `_update_ko_sequence` once the collapse finishes
                 self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
             elif ev.kind == "merc_died":
                 if self.mercenary_inv_ui.visible:
@@ -4109,6 +4117,9 @@ class MesaUrsinaApp:
                             self.atmo.remove_campfire_light(fire_xy[0], fire_xy[1])
                     self.persist()
 
+        if self.combat.is_ko:
+            self._update_ko_sequence(dt)
+
         if (
             not self.show_help
             and not self.show_fast_travel
@@ -4228,7 +4239,7 @@ class MesaUrsinaApp:
                     self.set_toast(ev.message, 3.0)
                 if ev.kind == "player_ko":
                     self.ko_detail_text.text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
-                    self.ko_root.enabled = True
+                    self.ko_root.enabled = False  # shown by `_update_ko_sequence` once the collapse finishes
                     self.mmo.push_combat(ev.message, rgb=(255, 96, 88))
                 elif ev.kind == "player_hurt":
                     self.mmo.push_combat(ev.message, rgb=(255, 132, 118))

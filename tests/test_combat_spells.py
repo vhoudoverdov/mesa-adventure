@@ -1110,7 +1110,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertEqual({m.id for m in overworld_monsters}, {golem.id, bear.id, skel.id, merc.id})
 
         # 4. Aging-out summon dissipates via Tesseract-style shrink (1.0 -> 0.05) instead of vanishing abruptly,
-        #    while combat death (hp == 0) removes without dissipation shrink
+        #    and a summon slain in combat (hp == 0) uses the same shrink-out before it is removed
         skel.summon_materialize_timer = 0.0
         skel.summon_lifetime = 0.03
         fade_evs = cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
@@ -1134,7 +1134,10 @@ class TestCombatAndSpells(MesaWorldTestCase):
         bear.summon_materialize_timer = 0.0
         bear.hp = 0
         cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
-        self.assertFalse(bear.is_dissipating)
+        self.assertTrue(bear.is_dissipating)
+        self.assertFalse(bear.removed)
+        for _ in range(30):
+            cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
         self.assertTrue(bear.removed)
 
     def test_player_and_mercenary_crossbow_ammo_consumption_and_no_melee_fallback(self):

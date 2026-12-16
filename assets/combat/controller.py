@@ -16,6 +16,7 @@ from assets.monsters.base import (
 from assets.weapons import InventoryMaceWeapon, InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
 from core.blocking import roll_block
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
+from core.ko_pose import KO_RESPAWN_PAUSE, MERC_CORPSE_LINGER, ko_duration, pick_ko_style
 from core.stats import CharacterStats
 from core.emergence import (
     DEFAULT_MONSTER_REACTION_RULES,
@@ -147,6 +148,8 @@ class CombatController:
         self._pending_ally_spawns: list[Monster] = []
         self.weapon_drawn: bool = True
         self.is_ko: bool = False
+        self.ko_style: str = ""
+        self.ko_timer: float = 0.0
         self.ko_attacker_name: str = ""
         self.ko_summary: str = ""
         self.last_unwind_result = None
@@ -223,6 +226,8 @@ class CombatController:
     def respawn(self, monsters: list[Monster] | None = None) -> None:
         """Acknowledge a KO, restore full HP, and clear active projectiles/aggro."""
         self.is_ko = False
+        self.ko_style = ""
+        self.ko_timer = 0.0
         self.hp = self.max_hp
         self.hurt_grace_timer = 1.0
         self.room_entry_grace_timer = 0.0
@@ -239,6 +244,16 @@ class CombatController:
                 om.stop_timer = 0.0
                 if hasattr(om, "channel_timer"):
                     om.channel_timer = 0.0
+
+    def tick_ko(self, dt: float) -> None:
+        """Advance the KO collapse animation clock (no-op unless knocked out)."""
+        if self.is_ko:
+            self.ko_timer += max(0.0, float(dt))
+
+    @property
+    def ko_ready(self) -> bool:
+        """True once the KO collapse has finished and the respawn prompt may be shown / acknowledged."""
+        return bool(self.is_ko and self.ko_timer >= ko_duration(self.ko_style) + KO_RESPAWN_PAUSE)
 
     @property
     def is_weapon_visibly_drawn(self) -> bool:
@@ -837,7 +852,11 @@ class CombatController:
             if getattr(ally, "_death_dropped", False):
                 return
             ally._death_dropped = True
-            ally.removed = True
+            # Fall (kneel -> face-plant, or backward) and linger; `_tick_dead_ally` removes the body afterwards.
+            ally.ko_style = pick_ko_style()
+            ally.ko_timer = 0.0
+            ally.vx = 0.0
+            ally.vz = 0.0
             dropped_items = ally.extract_all_items() if hasattr(ally, "extract_all_items") else []
             for inv_item in dropped_items:
                 self.spawn_ground_item(inv_item, ally.x, ally.y, ally.z)
@@ -859,7 +878,23 @@ class CombatController:
                 )
             )
         elif getattr(ally, "is_summoned", False):
-            ally.removed = True
+            # Same shrink-out used when a summon expires, instead of vanishing instantly.
+            if not getattr(ally, "is_dissipating", False):
+                ally.begin_summon_dissipate()
+                for bm in self.beams:
+                    if bm.owner_id == ally.id:
+                        bm.alive = False
+
+    def _tick_dead_ally(self, ally: Monster, dt: float, events: list[CombatEvent]) -> None:
+        """Advance a fallen companion: mercenaries play their KO collapse then linger; summons shrink away."""
+        self._finalize_dead_ally(ally, events)
+        if getattr(ally, "is_mercenary", False):
+            ally.ko_timer += max(0.0, float(dt))
+            if ally.ko_timer >= ko_duration(ally.ko_style) + MERC_CORPSE_LINGER:
+                ally.removed = True
+        elif getattr(ally, "is_dissipating", False):
+            if ally.tick_summon_dissipate(dt):
+                ally.removed = True
 
     def apply_character_stats(self, stats: CharacterStats) -> None:
         """Apply live 4-stat snapshot (Strength, Dexterity, Magic, Vitality) to combat & Max HP."""
@@ -1988,6 +2023,8 @@ class CombatController:
         if self.hp <= 0:
             self.hp = 0
             self.is_ko = True
+            self.ko_style = pick_ko_style()
+            self.ko_timer = 0.0
             self.ko_attacker_name = attacker_name
             self.ko_summary = f"Knocked out by {attacker_name} (-{dmg_in} HP)"
             self.projectiles.clear()
@@ -2174,7 +2211,7 @@ class CombatController:
         - Follows the player within `follow_leash` when no enemies are spotted.
         """
         if not ally.alive:
-            self._finalize_dead_ally(ally, events)
+            self._tick_dead_ally(ally, dt, events)
             return
 
         if getattr(ally, "is_dissipating", False):
