@@ -128,6 +128,9 @@ class ExplorerController:
         self.bow_sheath_sequence: bool = False
         self.has_offhand: bool = False
         self._on_wave_unsheath = None
+        # KO collapse (`core/ko_pose.py`): `ko_style` is "" while upright; `ko_time` is seconds into the collapse.
+        self.ko_style: str = ""
+        self.ko_time: float = 0.0
 
         # Build Ursina 3D articulated explorer rig
         self.root = Entity()
@@ -385,6 +388,25 @@ class ExplorerController:
             self.emote_timer = 0.0
             self._sync_transforms()
 
+    def set_ko_pose(self, style: str, elapsed: float) -> None:
+        """Pose the rig `elapsed` seconds into a KO collapse of `style` (see `core/ko_pose.py`)."""
+        if not self.ko_style:
+            self.active_emote = None
+            self.emote_timer = 0.0
+            self.sit_progress = 0.0
+        self.ko_style = style
+        self.ko_time = max(0.0, float(elapsed))
+        self.vx = self.vz = 0.0
+        self.speed_ratio = 0.0
+        self._sync_transforms()
+
+    def clear_ko_pose(self) -> None:
+        """Stand the rig back up (called on respawn)."""
+        if self.ko_style:
+            self.ko_style = ""
+            self.ko_time = 0.0
+            self._sync_transforms()
+
     def teleport(self, x: float, z: float, facing_deg: float) -> None:
         self._finish_wave_unsheath(restore=True)
         self.active_emote = None
@@ -546,6 +568,22 @@ class ExplorerController:
 
         self.root.position = (self.x, self.y, self.z)
         self.root.rotation_y = self.facing_deg
+
+        # 0. Knocked out: smooth collapse (kneel -> face-plant, or backward fall) held until respawn
+        if self.ko_style:
+            from core.ko_pose import apply_ko_pose, compute_ko_pose
+
+            pose = compute_ko_pose(self.ko_style, self.ko_time, hip_h=0.50, prone_hip_h=0.20)
+            self.leg_l_piv.enabled = True
+            self.leg_r_piv.enabled = True
+            self._sit_legs_root.enabled = False
+            apply_ko_pose(pose, self.body_pivot, self.leg_l_piv, self.leg_r_piv, self.arm_l_piv, self.arm_r_piv)
+            self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
+            self.contact_shadow.rotation_y = self.facing_deg
+            sh_w = 0.86 + 0.30 * pose.progress
+            self.contact_shadow.scale = (sh_w, 0.03, sh_w)
+            return
+
         # Off-hand shield is tucked away for the duration of a sheath -> bow -> unsheath sequence.
         self.shield_l_piv.enabled = not (self.bow_sheath_sequence and self.active_emote == "bow")
 

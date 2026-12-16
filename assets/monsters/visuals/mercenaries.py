@@ -7,6 +7,7 @@ from ursina import Entity, Text, Vec3, color, destroy
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from core.blocking import apply_raised_arm_pose
+from core.ko_pose import apply_ko_pose, compute_ko_pose
 from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_to_plate
 from assets.monsters.visuals.equipment import (
     _classify_merc_weapon_mode,
@@ -15,6 +16,16 @@ from assets.monsters.visuals.equipment import (
     build_held_weapon_parts,
     resolve_armor_visual_palette,
 )
+
+
+def _apply_merc_ko(vis, m: Monster, hip_h: float) -> None:
+    """Pose a fallen mercenary rig: kneel-then-face-plant or backward-fall collapse, held while it lingers."""
+    style = str(getattr(m, "ko_style", "") or "")
+    if not style:
+        vis.body_pivot.rotation = (-90.0 * min(1.0, m.death_timer / 0.45), 0.0, 0.0)
+        return
+    pose = compute_ko_pose(style, float(getattr(m, "ko_timer", 0.0)), hip_h=hip_h, prone_hip_h=0.22)
+    apply_ko_pose(pose, vis.body_pivot, vis.leg_l, vis.leg_r, vis.arm_l, vis.arm_r)
 
 
 class BarbarianMercenaryVisual:
@@ -287,8 +298,7 @@ class BarbarianMercenaryVisual:
         self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
-            fall = min(1.0, m.death_timer / 0.45)
-            self.body_pivot.rotation = (-90.0 * fall, 0.0, 0.0)
+            _apply_merc_ko(self, m, hip_h=0.54)
             self.whirlwind_ring.enabled = False
             for e in (self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(e, False)
@@ -659,8 +669,7 @@ class RogueMercenaryVisual:
         self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
-            fall = min(1.0, m.death_timer / 0.42)
-            self.body_pivot.rotation = (-90.0 * fall, 0.0, 0.0)
+            _apply_merc_ko(self, m, hip_h=0.56)
             for e in (self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(e, False)
             return
@@ -1118,8 +1127,7 @@ class HedgeMageMercenaryVisual:
         self.shadow.position = (m.x, m.y + 0.03, m.z)
 
         if not m.alive:
-            fall = min(1.0, m.death_timer / 0.42)
-            self.body_pivot.rotation = (-90.0 * fall, 0.0, 0.0)
+            _apply_merc_ko(self, m, hip_h=0.56)
             for e in (self.hp_bg, self.hp_fill, self.label_text):
                 _set_enabled(e, False)
             _set_enabled(self.notes_root, False)

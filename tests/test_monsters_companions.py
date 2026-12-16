@@ -864,9 +864,80 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         cc = CombatController()
         rogue.hp = 0
         events = cc.update(0.05, 0.0, 0.0, 0.0, [rogue], self.world)
-        self.assertTrue(rogue.removed)
+        # The fallen mercenary plays its KO collapse and lingers before the body is cleared
+        self.assertFalse(rogue.removed)
+        self.assertIn(rogue.ko_style, ("kneel", "fallback"))
         self.assertEqual(len(cc.item_drops), 3)
         self.assertTrue(any(ev.kind == "merc_died" for ev in events))
+        for _ in range(140):
+            cc.update(0.05, 0.0, 0.0, 0.0, [rogue], self.world)
+        self.assertTrue(rogue.removed)
+        self.assertEqual(len(cc.item_drops), 3)
+
+    def test_ko_collapse_poses_for_player_mercenaries_and_summon_shrink(self) -> None:
+        """Both KO variations are smooth and end flat; the respawn prompt waits for them; summons shrink instead."""
+        from assets.combat import CombatController
+        from assets.monsters import Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary, HedgeMageMercenary, RogueMercenary
+        from core.ko_pose import KO_STYLES, KO_RESPAWN_PAUSE, compute_ko_pose, ko_duration
+
+        for style in KO_STYLES:
+            dur = ko_duration(style)
+            first = compute_ko_pose(style, 0.0)
+            self.assertEqual((first.body_y, first.body_z, first.body_rot_x), (0.0, 0.0, 0.0))
+            last = compute_ko_pose(style, dur + 5.0)
+            self.assertAlmostEqual(abs(last.body_rot_x), 90.0, places=3)
+            self.assertAlmostEqual(last.body_rot_x > 0.0, style == "kneel")  # face-down vs on the back
+            prev = 0.0
+            for i in range(101):
+                p = compute_ko_pose(style, dur * i / 100.0)
+                self.assertGreaterEqual(abs(p.body_rot_x), prev - 1e-9)  # monotonic, no snapping back
+                self.assertLess(abs(abs(p.body_rot_x) - prev), 8.0)  # smooth, no pops
+                prev = abs(p.body_rot_x)
+                # Hip stays above the floor and the hips never drop below the prone resting height
+                self.assertGreaterEqual(0.50 + p.body_y, 0.19)
+
+        # Player: the respawn prompt only becomes available after the collapse + pause
+        cc = CombatController(max_hp=3)
+        cc._apply_player_damage(5, "Overseer", 0.0, 0.0, 0.0, [], [])
+        self.assertTrue(cc.is_ko)
+        self.assertIn(cc.ko_style, KO_STYLES)
+        self.assertFalse(cc.ko_ready)
+        cc.tick_ko(ko_duration(cc.ko_style) - 0.1)
+        self.assertFalse(cc.ko_ready)
+        cc.tick_ko(0.1 + KO_RESPAWN_PAUSE + 0.01)
+        self.assertTrue(cc.ko_ready)
+        cc.respawn([])
+        self.assertFalse(cc.ko_ready)
+        self.assertEqual(cc.ko_style, "")
+
+        # All three mercenaries collapse (in either style) and linger before removal
+        for cls in (BarbarianMercenary, RogueMercenary, HedgeMageMercenary):
+            for style in KO_STYLES:
+                merc = cls(f"ko_{cls.__name__}_{style}", 0.0, 0.0)
+                combat = CombatController()
+                merc.hp = 0
+                combat.update(0.05, 5.0, 0.0, 0.0, [merc], self.world)
+                merc.ko_style = style
+                merc.ko_timer = 0.0
+                self.assertFalse(merc.removed)
+                combat.update(0.05, 5.0, 0.0, 0.0, [merc], self.world)
+                self.assertGreater(merc.ko_timer, 0.0)
+                self.assertFalse(merc.removed)
+
+        # A slain summon uses the existing shrink-out dissipation rather than vanishing instantly
+        summon = Skeleton("ko_summon", 1.0, 1.0, seed=3)
+        summon.is_player_ally = True
+        summon.is_summoned = True
+        summon.hp = 0
+        combat = CombatController()
+        combat.update(0.05, 0.0, 0.0, 0.0, [summon], self.world)
+        self.assertTrue(summon.is_dissipating)
+        self.assertFalse(summon.removed)
+        self.assertLess(summon.summon_transition_scale, 1.0)
+        for _ in range(60):
+            combat.update(0.05, 0.0, 0.0, 0.0, [summon], self.world)
+        self.assertTrue(summon.removed)
 
     def test_twin_daggers_dual_wield_merc_3d_equipment_and_enemy_ally_targeting(self) -> None:
         """Verify Twin Daggers dual-wield equip rules, Vex default gear, dynamic 3D merc equipment & 2H axe grip, and enemy AI ignoring player allies."""
