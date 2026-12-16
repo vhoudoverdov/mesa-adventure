@@ -1142,6 +1142,62 @@ class TestCombatAndSpells(MesaWorldTestCase):
             cc.update(0.05, 12.0, 0.0, 18.0, overworld_monsters, self.world)
         self.assertTrue(bear.removed)
 
+    def test_estoc_is_thrusting_with_roughly_one_strike_per_second(self) -> None:
+        from assets.items import make_inventory_item
+        from assets.weapons import weapon_from_inventory_item
+
+        estoc = weapon_from_inventory_item(make_inventory_item("estoc"))
+        self.assertTrue(estoc.is_thrusting)
+        self.assertTrue(0.85 <= estoc.cooldown <= 1.1)
+        self.assertLess(estoc.arc_half_deg, weapon_from_inventory_item(make_inventory_item("falchion")).arc_half_deg)
+        self.assertFalse(weapon_from_inventory_item(make_inventory_item("falchion")).is_thrusting)
+        self.assertFalse(weapon_from_inventory_item(make_inventory_item("short_sword")).is_thrusting)
+
+    def test_thrust_pose_lunges_with_front_leg_and_recovers(self) -> None:
+        from core.thrust_pose import compute_thrust_pose, thrust_hand_offset
+
+        start, mid, end = compute_thrust_pose(0.0), compute_thrust_pose(0.55), compute_thrust_pose(1.0)
+        self.assertAlmostEqual(start.body_fwd, 0.0, places=6)
+        self.assertAlmostEqual(end.body_fwd, 0.0, places=6)
+        self.assertGreater(mid.body_fwd, 0.25)                 # stepped forward
+        self.assertLess(mid.leg_front_x, -30.0)                # front foot forward
+        self.assertGreater(mid.leg_back_x, 20.0)               # rear leg extended behind
+        self.assertLess(mid.arm_sword_x, -80.0)                # sword arm straight out
+        self.assertGreater(thrust_hand_offset(mid)[2], thrust_hand_offset(start)[2] + 0.3)
+
+    def test_slingshot_fires_pellets_for_less_damage_than_crossbow(self) -> None:
+        import random as _rnd
+
+        from assets.combat import CombatController
+        from assets.items import ITEM_CATALOG, make_inventory_item
+        from assets.monsters import Orc
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import Inventory
+        from ui.merchant_shop_ui import get_magic_weapon_merchant_stock, get_weapon_merchant_stock
+
+        sling = weapon_from_inventory_item(make_inventory_item("slingshot"))
+        xbow = weapon_from_inventory_item(make_inventory_item("crossbow"))
+        self.assertEqual(sling.ammo_type, "pellets")
+        self.assertLess(sling.max_damage, xbow.max_damage)
+        self.assertEqual(ITEM_CATALOG["pellets"].ammo_type, "pellets")
+
+        inv = Inventory()
+        idx = inv.add_item(make_inventory_item("slingshot"))
+        inv.equip_slot(idx)
+        cc = CombatController(weapon=weapon_from_inventory_item(inv.get_equipped("weapon")), inventory=inv)
+        target = Orc("sling_orc", 0.0, 8.0, y=0.0, temperament="passive", seed=3)
+        cc.try_attack(0.0, 0.0, 0.0, 0.0, [target], rng=_rnd.Random(1), inventory=inv)
+        self.assertEqual(len(cc.projectiles), 0)  # no pellets: cannot fire
+        inv.add_item(make_inventory_item("pellets", quantity=3))
+        cc.try_attack(0.0, 0.0, 0.0, 0.0, [target], rng=_rnd.Random(1), inventory=inv)
+        self.assertEqual(len(cc.projectiles), 1)
+        self.assertEqual(cc.projectiles[0].spell_id, "ranged_pellets")
+        self.assertEqual(inv.count_ammo("pellets"), 2)
+
+        weapons_ids = {it.item_id for it in get_weapon_merchant_stock()}
+        self.assertTrue({"slingshot", "pellets"} <= weapons_ids)
+        self.assertFalse({"slingshot", "pellets"} & {it.item_id for it in get_magic_weapon_merchant_stock()})
+
     def test_player_and_mercenary_crossbow_ammo_consumption_and_no_melee_fallback(self):
         """Verify player & mercenary Crossbow firing consumes Bolts from the wielder's own inventory and does nothing when out of ammo."""
         import random as _rnd

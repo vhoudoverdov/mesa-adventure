@@ -152,8 +152,8 @@ class _MagicProjectileVisual:
                 unlit=True,
             )
         elif proj.spell_id.startswith("ranged_"):
-            # Physical ranged ammunition in flight (bolts, arrows, or pebbles)
-            if proj.spell_id == "ranged_pebbles":
+            # Physical ranged ammunition in flight (bolts, arrows, or pellets)
+            if proj.spell_id == "ranged_pellets":
                 self.core = Entity(
                     parent=self.root,
                     model="cube",
@@ -341,7 +341,7 @@ class _MagicProjectileVisual:
             yaw = math.degrees(math.atan2(proj.vx, proj.vz))
             horiz = max(1e-4, math.hypot(proj.vx, proj.vz))
             pitch = -math.degrees(math.atan2(proj.vy, horiz))
-            if self.spell_id == "ranged_pebbles":
+            if self.spell_id == "ranged_pellets":
                 self.root.rotation = (time_s * 360.0, yaw, time_s * 240.0)
             else:
                 self.root.rotation = (pitch, yaw, 0.0)
@@ -1822,6 +1822,24 @@ class CombatVisualManager:
                 )
                 self.sword_pivot.rotation = (12.0, facing_deg + (0.0 if is_two_handed else 4.0), 0.0)
             return
+        if combat.is_swinging and bool(getattr(combat.weapon, "is_thrusting", False)) and not is_two_handed:
+            # Fencing thrust: lunge forward, front leg ahead, sword arm and blade straight out (`core/thrust_pose.py`).
+            from core.thrust_pose import compute_thrust_pose, thrust_hand_offset
+
+            prog = combat.swing_progress
+            tp = compute_thrust_pose(prog)
+            if player is not None and hasattr(player, "thrust_t"):
+                player.thrust_t = max(prog, 1e-3)
+            h_right, h_up, h_fwd = thrust_hand_offset(tp)
+            self.sword_pivot.position = Vec3(
+                px + right_x * h_right + fwd_x * h_fwd,
+                py + h_up,
+                pz + right_z * h_right + fwd_z * h_fwd,
+            )
+            self.sword_pivot.rotation = (tp.sword_pitch, facing_deg, 0.0)
+            _set_enabled(self.slash_arc, False)
+            self._tp_was_swinging = True
+            return
         is_mace = bool(getattr(combat.weapon, "is_mace", False))
         if combat.is_swinging and not self._tp_was_swinging:
             self._mace_swing_seq += 1
@@ -2248,6 +2266,8 @@ class CombatVisualManager:
             self._frozen_player_time = None
             p_time_s = time_s
             p_dt = dt
+        if player is not None and hasattr(player, "thrust_t"):
+            player.thrust_t = 0.0  # re-armed each frame by `_update_third_person_sword` while a thrust plays
         if effective_show:
             if wave_2h_stow_t is not None:
                 self._fp_swing_t = None

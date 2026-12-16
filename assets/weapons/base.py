@@ -86,6 +86,11 @@ class Weapon(ABC):
         """True if this two-handed weapon is a paired set (one weapon held in each hand, e.g. Twin Daggers)."""
         return False
 
+    @property
+    def is_thrusting(self) -> bool:
+        """True for fencing-style weapons (Estoc): `CombatVisualManager` plays a lunging thrust (`core/thrust_pose.py`)."""
+        return False
+
     def roll_damage(self, rng: random.Random | None = None) -> int:
         r = rng or random
         return r.randint(self.min_damage, self.max_damage)
@@ -138,7 +143,7 @@ class RangedWeapon(Weapon):
 
     @property
     def ammo_type(self) -> str:
-        """Required inventory ammunition type (`'bolts'`, `'arrows'`, `'pebbles'`, ...)."""
+        """Required inventory ammunition type (`'bolts'`, `'arrows'`, `'pellets'`, ...)."""
         return "arrows"
 
     @property
@@ -516,6 +521,26 @@ WEAPON_CATALOG: dict[str, Weapon] = {
 }
 
 
+THRUST_SWING_DURATION = 0.42   # lunge-and-recover animation length (s); cadence ~1 strike/s with `THRUST_COOLDOWN`
+THRUST_COOLDOWN = 0.95
+THRUST_ARC_HALF_DEG = 38.0
+
+
+def is_thrusting_item(item_id: str, item=None) -> bool:
+    """True for weapons whose catalog `Style` is `Thrusting` (Estoc): they lunge forward instead of slashing."""
+    if item_id in _THRUSTING_WEAPON_IDS:
+        return True
+    style = ""
+    try:
+        style = str((getattr(item, "stats", None) or {}).get("Style", ""))
+    except Exception:
+        pass
+    return style.strip().lower() == "thrusting"
+
+
+_THRUSTING_WEAPON_IDS: frozenset[str] = frozenset({"estoc"})
+
+
 class InventorySwordWeapon(MeleeWeapon):
     """Runtime `MeleeWeapon` adapter constructed from an equipped sword `InventoryItem`.
 
@@ -541,12 +566,16 @@ class InventorySwordWeapon(MeleeWeapon):
         dual_wield: bool = False,
         swing_duration: float | None = None,
         heavy_two_handed_cadence: bool = True,
+        thrusting: bool = False,
     ) -> None:
         self._id = item_id
         self._name = name
         self._min_dmg = max(1, int(min_dmg))
         self._max_dmg = max(self._min_dmg, int(max_dmg))
         self._reach = float(reach)
+        self._thrusting = bool(thrusting)
+        if self._thrusting and swing_duration is None:
+            swing_duration = THRUST_SWING_DURATION
         self._dual_wield = bool(dual_wield)
         self._two_handed = bool(two_handed or dual_wield)
         apply_heavy = self._two_handed and not self._dual_wield and bool(heavy_two_handed_cadence)
@@ -600,6 +629,15 @@ class InventorySwordWeapon(MeleeWeapon):
     @property
     def dual_wield(self) -> bool:
         return self._dual_wield
+
+    @property
+    def is_thrusting(self) -> bool:
+        return self._thrusting
+
+    @property
+    def arc_half_deg(self) -> float:
+        # A thrust is a precise forward strike: much narrower than a slashing sweep.
+        return THRUST_ARC_HALF_DEG if self._thrusting else super().arc_half_deg
 
 
 class InventoryMaceWeapon(InventorySwordWeapon):
@@ -841,7 +879,7 @@ class InventoryStaffWeapon(MeleeWeapon):
 _SWORD_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, bool]] = {
     "short_sword": (1, 5, 2.40, 0.42, 3.0, False),
     "twin_daggers": (3, 6, 2.25, 0.34, 2.6, True),
-    "estoc":       (3, 6, 2.70, 0.44, 3.0, False),
+    "estoc":       (3, 6, 2.90, THRUST_COOLDOWN, 3.0, False),
     "falchion":    (3, 7, 2.50, 0.48, 3.5, False),
     "tulwar":      (4, 7, 2.60, 0.46, 3.3, False),
     "shamshir":    (4, 8, 2.65, 0.46, 3.3, False),
@@ -877,6 +915,8 @@ def _focus_combat_spec(item_id: str) -> tuple[int, int, float, float, float]:
 # (min_dmg, max_dmg, reach, cooldown, knockback, projectile_speed, two_handed, ammo_type)
 _RANGED_COMBAT_SPECS: dict[str, tuple[int, int, float, float, float, float, bool, str]] = {
     "crossbow": (4, 8, 13.5, 0.58, 2.4, 17.0, False, "bolts"),
+    # Slingshot: a caster's fallback — weaker and slower-flying than bows/crossbows, fires Pellets.
+    "slingshot": (2, 4, 11.0, 0.52, 1.4, 14.5, False, "pellets"),
 }
 
 
@@ -884,7 +924,7 @@ class InventoryRangedWeapon(RangedWeapon):
     """Runtime `RangedWeapon` adapter constructed from an equipped ranged `InventoryItem`.
 
     Supports one-handed or two-handed ranged weapons (`Crossbow`, `Bow`, `Slingshot`, etc.)
-    requiring 1+ matching `ammo_type` rounds (`'bolts'`, `'arrows'`, `'pebbles'`) per shot.
+    requiring 1+ matching `ammo_type` rounds (`'bolts'`, `'arrows'`, `'pellets'`) per shot.
     Unlike `InventoryStaffWeapon`, ranged weapons never fall back to melee swings when depleted.
     """
 
@@ -989,6 +1029,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             two_handed=two_h,
             dual_wield=is_dw,
             swing_duration=sw_dur,
+            thrusting=is_thrusting_item(item_id, item),
         )
     sub = str(getattr(item, "subtype", "") or "").lower().strip()
     if sub in ("sword", "dagger"):
@@ -1057,7 +1098,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             source_item=item,
         )
     if item_id in _RANGED_COMBAT_SPECS or sub in ("crossbow", "bow", "slingshot", "ranged"):
-        default_ammo = "arrows" if sub == "bow" else ("pebbles" if sub == "slingshot" else "bolts")
+        default_ammo = "arrows" if sub == "bow" else ("pellets" if sub == "slingshot" else "bolts")
         default_2h = sub == "bow"
         mn, mx, rch, cd, kb, pspd, two_h, ammo_t = _RANGED_COMBAT_SPECS.get(
             item_id,

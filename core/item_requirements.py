@@ -58,6 +58,7 @@ EXPLICIT_REQUIREMENTS: dict[str, tuple[int, dict[str, int]]] = {
     "tundra_gothic_axe": (4, {"strength": 12}),
     "twin_daggers": (2, {"dexterity": 12}),
     "crossbow": (2, {"dexterity": 12}),
+    "slingshot": (1, {}),  # light caster's fallback: no stat gate
     "falchion": (2, {"strength": 11}),
     "tulwar": (2, {"strength": 11}),
     "shamshir": (3, {"dexterity": 12}),

@@ -19,7 +19,7 @@ EQUIPPABLE_CATEGORIES: frozenset[str] = frozenset({"weapon", "armor", "trinket",
 
 
 def get_item_ammo_type(item: InventoryItem | None) -> str:
-    """Return the logical ammo family (`'bolts'`, `'arrows'`, `'pebbles'`, ...) if `item` is ammunition, else `''`."""
+    """Return the logical ammo family (`'bolts'`, `'arrows'`, `'pellets'`, ...) if `item` is ammunition, else `''`."""
     if item is None:
         return ""
     cat = (item.category or "").strip().lower()
@@ -678,7 +678,7 @@ class Inventory:
         )
 
     def count_ammo(self, ammo_type: str) -> int:
-        """Return total quantity of ammunition matching `ammo_type` (`'bolts'`, `'arrows'`, `'pebbles'`, ...) across all bags."""
+        """Return total quantity of ammunition matching `ammo_type` (`'bolts'`, `'arrows'`, `'pellets'`, ...) across all bags."""
         target = (ammo_type or "").strip().lower()
         if not target:
             return 0

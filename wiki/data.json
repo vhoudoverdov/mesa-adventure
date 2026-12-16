@@ -1,12 +1,12 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-16T05:41:42Z",
+  "generated_at": "2026-12-16T07:00:46Z",
   "summary": {
     "total_monsters": 67,
     "total_biomes": 13,
     "total_professions": 124,
     "total_spells": 40,
-    "total_items": 237,
+    "total_items": 239,
     "families": {
       "undead": 10,
       "humanoid": 16,
@@ -276798,8 +276798,8 @@
       "stats": {
         "Hands": "One-Handed",
         "Damage": "3-6 Piercing",
-        "Reach": "2.7u Melee",
-        "Attack Speed": "Fast (0.44s)",
+        "Reach": "2.9u Melee",
+        "Attack Speed": "Medium (0.95s)",
         "Style": "Thrusting",
         "Requires": "Level 3, 13 Dexterity"
       },
@@ -281394,6 +281394,735 @@
               0.4941,
               0.5333,
               0.5961,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "filters": {
+        "type": "slingshot",
+        "hands": "one_handed",
+        "ranged": "ranged"
+      },
+      "id": "slingshot",
+      "name": "Slingshot",
+      "category": "weapon",
+      "category_label": "Weapon",
+      "subtype": "slingshot",
+      "subtype_label": "Slingshot",
+      "taxonomy_path": "Item > Weapon > Slingshot",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 28,
+      "value_label": "28c",
+      "icon_key": "slingshot",
+      "description": "Forked ashwood slingshot strung with stretchy bands and a stitched leather pouch. Light, easy to draw and forgiving of weak hands, it is the fallback of mages who have run dry. Expends 1 Pellet per shot.",
+      "stats": {
+        "Hands": "One-Handed",
+        "Damage": "2-4 Physical",
+        "Range": "11.0u Ranged",
+        "Ammo": "Pellets (1 / shot)",
+        "Attack Speed": "Medium (0.52s)"
+      },
+      "palette": [
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            132,
+            92,
+            54
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            84,
+            54,
+            36
+          ]
+        },
+        {
+          "name": "Buckskin Tan",
+          "enum": "BUCKSKIN_TAN",
+          "rgb": [
+            186,
+            146,
+            94
+          ]
+        },
+        {
+          "name": "Copper Ochre",
+          "enum": "COPPER_OCHRE",
+          "rgb": [
+            198,
+            122,
+            86
+          ]
+        }
+      ],
+      "part_count": 11,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.66,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              1.0,
+              0.16
+            ],
+            "m": "cube",
+            "c": [
+              0.5176,
+              0.3608,
+              0.2118,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              0.3,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.19,
+              0.46,
+              0.2
+            ],
+            "m": "cube",
+            "c": [
+              0.3294,
+              0.2118,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.28,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.21,
+              0.24,
+              0.19
+            ],
+            "m": "cube",
+            "c": [
+              0.5176,
+              0.3608,
+              0.2118,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.36,
+              1.86,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2,
+              0.18,
+              0.2
+            ],
+            "m": "cube",
+            "c": [
+              0.3294,
+              0.2118,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.36,
+              1.86,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.2,
+              0.18,
+              0.2
+            ],
+            "m": "cube",
+            "c": [
+              0.3294,
+              0.2118,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.5,
+              0.11
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.24,
+              0.14,
+              0.12
+            ],
+            "m": "cube",
+            "c": [
+              0.3294,
+              0.2118,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.58,
+              0.13
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.15,
+              0.15,
+              0.15
+            ],
+            "m": "sphere",
+            "c": [
+              0.7765,
+              0.4784,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.18,
+              1.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              -36.8699
+            ],
+            "s": [
+              0.12,
+              0.65,
+              0.12
+            ],
+            "m": "cube",
+            "c": [
+              0.5176,
+              0.3608,
+              0.2118,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.18,
+              1.6,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              36.8699
+            ],
+            "s": [
+              0.12,
+              0.65,
+              0.12
+            ],
+            "m": "cube",
+            "c": [
+              0.5176,
+              0.3608,
+              0.2118,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.18,
+              1.67,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              133.3634
+            ],
+            "s": [
+              0.04,
+              0.5252,
+              0.04
+            ],
+            "m": "cube",
+            "c": [
+              0.7294,
+              0.5725,
+              0.3686,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.18,
+              1.67,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              46.6366
+            ],
+            "s": [
+              0.04,
+              0.5252,
+              0.04
+            ],
+            "m": "cube",
+            "c": [
+              0.7294,
+              0.5725,
+              0.3686,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "filters": {},
+      "id": "pellets",
+      "name": "Pellets",
+      "category": "ammo",
+      "category_label": "Ammo",
+      "subtype": "pellets",
+      "subtype_label": "Pellets",
+      "taxonomy_path": "Item > Ammo > Pellets",
+      "rarity": "common",
+      "rarity_label": "Common",
+      "rarity_tier": 1,
+      "rarity_rgb": [
+        226,
+        232,
+        240
+      ],
+      "value_copper": 1,
+      "value_label": "1c",
+      "icon_key": "pellets",
+      "description": "Smooth round pellets of kiln-fired clay, sized for a slingshot pouch. Sold in bundles of 50 and expended from the wielder's inventory when firing a Slingshot.",
+      "stats": {
+        "Ammo Type": "Pellets (Slingshot)",
+        "Damage": "Physical",
+        "Bundle": "50 Pellets",
+        "Max Stack": "99"
+      },
+      "palette": [
+        {
+          "name": "Copper Ochre",
+          "enum": "COPPER_OCHRE",
+          "rgb": [
+            198,
+            122,
+            86
+          ]
+        },
+        {
+          "name": "Peach Parchment",
+          "enum": "PEACH_PARCHMENT",
+          "rgb": [
+            232,
+            172,
+            134
+          ]
+        },
+        {
+          "name": "Dark Chestnut",
+          "enum": "DARK_CHESTNUT",
+          "rgb": [
+            96,
+            58,
+            36
+          ]
+        },
+        {
+          "name": "Timber Umber",
+          "enum": "TIMBER_UMBER",
+          "rgb": [
+            150,
+            100,
+            62
+          ]
+        }
+      ],
+      "part_count": 12,
+      "model": {
+        "p": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "r": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "s": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "ch": [
+          {
+            "p": [
+              0.0,
+              0.78,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.74,
+              0.46,
+              0.46
+            ],
+            "m": "cube",
+            "c": [
+              0.3765,
+              0.2275,
+              0.1412,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.0,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.78,
+              0.08,
+              0.5
+            ],
+            "m": "cube",
+            "c": [
+              0.5882,
+              0.3922,
+              0.2431,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.2,
+              1.2,
+              0.08
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "sphere",
+            "c": [
+              0.7765,
+              0.4784,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.26,
+              1.27,
+              0.18
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.11,
+              0.11
+            ],
+            "m": "sphere",
+            "c": [
+              0.9098,
+              0.6745,
+              0.5255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.2,
+              1.2,
+              -0.04
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "sphere",
+            "c": [
+              0.7765,
+              0.4784,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.14,
+              1.27,
+              0.06
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.11,
+              0.11
+            ],
+            "m": "sphere",
+            "c": [
+              0.9098,
+              0.6745,
+              0.5255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.0,
+              1.2,
+              -0.14
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "sphere",
+            "c": [
+              0.7765,
+              0.4784,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.06,
+              1.27,
+              -0.04
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.11,
+              0.11
+            ],
+            "m": "sphere",
+            "c": [
+              0.9098,
+              0.6745,
+              0.5255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.06,
+              1.46,
+              0.0
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "sphere",
+            "c": [
+              0.7765,
+              0.4784,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              -0.12,
+              1.53,
+              0.1
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.11,
+              0.11
+            ],
+            "m": "sphere",
+            "c": [
+              0.9098,
+              0.6745,
+              0.5255,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.14,
+              1.44,
+              0.1
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.34,
+              0.34,
+              0.34
+            ],
+            "m": "sphere",
+            "c": [
+              0.7765,
+              0.4784,
+              0.3373,
+              1.0
+            ]
+          },
+          {
+            "p": [
+              0.08,
+              1.51,
+              0.2
+            ],
+            "r": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "s": [
+              0.11,
+              0.11,
+              0.11
+            ],
+            "m": "sphere",
+            "c": [
+              0.9098,
+              0.6745,
+              0.5255,
               1.0
             ]
           }

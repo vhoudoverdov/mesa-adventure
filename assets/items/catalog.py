@@ -37,6 +37,7 @@ from assets.items.base import (
     ItemRarity,
     PickaxeItem,
     PotionItem,
+    SlingshotItem,
     StaffItem,
     SwordItem,
 )
@@ -118,8 +119,8 @@ class EstocItem(SwordItem):
         return {
             "Hands": "One-Handed",
             "Damage": "3-6 Piercing",
-            "Reach": "2.7u Melee",
-            "Attack Speed": "Fast (0.44s)",
+            "Reach": "2.9u Melee",
+            "Attack Speed": "Medium (0.95s)",
             "Style": "Thrusting",
         }
 
@@ -563,6 +564,129 @@ class CrossbowBoltsItem(AmmoItem):
         }
 
 
+class HedgerowSlingshotItem(SlingshotItem):
+    """Item > Weapon > Slingshot (Common): forked-ash slingshot with a leather pouch firing Pellets (a caster's fallback)."""
+
+    @property
+    def id(self) -> str:
+        return "slingshot"
+
+    @property
+    def name(self) -> str:
+        return "Slingshot"
+
+    @property
+    def weapon_id(self) -> str:
+        return "slingshot"
+
+    @property
+    def handedness(self) -> str:
+        return "one_handed"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 28
+
+    @property
+    def icon_key(self) -> str:
+        return "slingshot"
+
+    @property
+    def min_damage(self) -> int:
+        return 2
+
+    @property
+    def max_damage(self) -> int:
+        return 4
+
+    @property
+    def reach(self) -> float:
+        return 11.0
+
+    @property
+    def cooldown(self) -> float:
+        return 0.52
+
+    @property
+    def knockback(self) -> float:
+        return 1.4
+
+    @property
+    def projectile_speed(self) -> float:
+        return 14.5
+
+    @property
+    def description(self) -> str:
+        return (
+            "Forked ashwood slingshot strung with stretchy bands and a stitched leather pouch. Light, easy to draw and "
+            "forgiving of weak hands, it is the fallback of mages who have run dry. Expends 1 Pellet per shot."
+        )
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Hands": "One-Handed",
+            "Damage": "2-4 Physical",
+            "Range": "11.0u Ranged",
+            "Ammo": "Pellets (1 / shot)",
+            "Attack Speed": "Medium (0.52s)",
+        }
+
+
+class SlingshotPelletsItem(AmmoItem):
+    """Item > Ammo > Pellets (Common): round fired-clay slingshot pellets sold in bundles of 50."""
+
+    subtype: str = "pellets"
+
+    @property
+    def id(self) -> str:
+        return "pellets"
+
+    @property
+    def name(self) -> str:
+        return "Pellets"
+
+    @property
+    def ammo_type(self) -> str:
+        return "pellets"
+
+    @property
+    def rarity(self) -> ItemRarity:
+        return ItemRarity.COMMON
+
+    @property
+    def value_copper(self) -> int:
+        return 1
+
+    @property
+    def vendor_bundle_size(self) -> int:
+        return 50
+
+    @property
+    def icon_key(self) -> str:
+        return "pellets"
+
+    @property
+    def description(self) -> str:
+        return (
+            "Smooth round pellets of kiln-fired clay, sized for a slingshot pouch. "
+            "Sold in bundles of 50 and expended from the wielder's inventory when firing a Slingshot."
+        )
+
+    @property
+    def stats(self) -> dict[str, str]:
+        return {
+            "Ammo Type": "Pellets (Slingshot)",
+            "Damage": "Physical",
+            "Bundle": "50 Pellets",
+            "Max Stack": "99",
+        }
+
+
 class ExplorerPickaxeItem(PickaxeItem):
     """Item > Profession > Pickaxe (Common): sturdy iron pickaxe for mining veins."""
 
@@ -863,6 +987,8 @@ ITEM_CATALOG: dict[str, Item] = {
     "twin_daggers": TwinDaggersItem(),
     "crossbow": ExplorerCrossbowItem(),
     "bolts": CrossbowBoltsItem(),
+    "slingshot": HedgerowSlingshotItem(),
+    "pellets": SlingshotPelletsItem(),
     "simple_wooden_staff": SimpleWoodenStaffItem(),
     "cantors_apprentice_stave": CantorsApprenticeStaveItem(),
     "pickaxe": ExplorerPickaxeItem(),
