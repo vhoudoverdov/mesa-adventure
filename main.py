@@ -199,6 +199,7 @@ class MesaUrsinaApp:
         self.fortress_data = FortressWorldData()
         self.bell_shrine_data = BellShrineWorldData()
         self.castle_data = CastleWorldData()
+        self._castle_room_lbl: str = ""
         self.current_zone: str = "overworld"  # "overworld" | "tomb" | "tavern" | "library" | "temple" | "fortress" | "bell_shrine" | "castle"
 
         self.atmo = AtmosphereController(self.world_data.campfires, self.world_data.shrine_lights)
@@ -222,11 +223,12 @@ class MesaUrsinaApp:
         from core.economy import set_price_index_provider
 
         market = self.profile.emergence.market
-        for npc in getattr(self.world_data, "overworld_npcs", ()):
+        trading_npcs = [*getattr(self.world_data, "overworld_npcs", ()), *self.castle_data.merchants]
+        for npc in trading_npcs:
             if npc.purse.total_copper > 0:
                 market.bind_purse(npc.npc_id, npc.purse)
         set_price_index_provider(market.price_multiplier_for_item)
-        for npc in getattr(self.world_data, "overworld_npcs", ()):
+        for npc in trading_npcs:
             if npc.npc_id in self.profile.npc_purses:
                 npc.purse.total_copper = max(0, int(self.profile.npc_purses[npc.npc_id]))
         self.catch_book = CatchBookUI(self.profile)
@@ -1485,6 +1487,8 @@ class MesaUrsinaApp:
             self.world_history.record(spec.history_entry, category="travel")
         if spec.enter_toast:
             self.set_toast(spec.enter_toast, 3.6)
+        if zone_id == "castle":
+            self._castle_room_lbl = ""
         merc = self.active_mercenary
         if (
             merc is not None
@@ -2288,6 +2292,12 @@ class MesaUrsinaApp:
             if not was_open and self.inventory_ui.is_open:
                 self.inventory_ui.close()
 
+    def _merchant_venue(self) -> str:
+        """Chat/history location tag for the merchant currently being traded with."""
+        if self.current_zone == "castle":
+            return "Crownwatch Castle"
+        return "Grand Merchant Faire"
+
     def _talk_to_active_merchant(self) -> None:
         npc = self._active_merchant
         if npc is None:
@@ -2295,7 +2305,7 @@ class MesaUrsinaApp:
         line = self._npc_talk_line(npc)
         npc.chat_text = line
         npc.chat_until = self.elapsed + 5.5
-        self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", line, rgb=(252, 230, 178))
+        self.mmo.push_dialogue(npc.name, self._merchant_venue(), line, rgb=(252, 230, 178))
 
     def _recharge_active_merchant_staves(self) -> None:
         from ui.merchant_shop_ui import recharge_player_staves
@@ -2314,7 +2324,7 @@ class MesaUrsinaApp:
                 reply = f"A touch of focus crystal and a steady chant — {restored} arcane charge(s) restored!"
                 npc.chat_text = reply
                 npc.chat_until = self.elapsed + 5.2
-                self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", reply, rgb=(188, 236, 255))
+                self.mmo.push_dialogue(npc.name, self._merchant_venue(), reply, rgb=(188, 236, 255))
             self.inventory_ui.refresh()
             self.inventory_ui.refresh_currency()
             self.persist()
@@ -2323,7 +2333,7 @@ class MesaUrsinaApp:
             if npc is not None:
                 npc.chat_text = msg
                 npc.chat_until = self.elapsed + 4.5
-                self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", msg, rgb=(252, 230, 178))
+                self.mmo.push_dialogue(npc.name, self._merchant_venue(), msg, rgb=(252, 230, 178))
             self.set_toast(msg, 3.0)
 
     def _on_merchant_item_purchased(self, item, msg: str) -> None:
@@ -2338,8 +2348,8 @@ class MesaUrsinaApp:
             thanks = f"A fine choice! May that {item.name} serve you well on the road."
             self._active_merchant.chat_text = thanks
             self._active_merchant.chat_until = self.elapsed + 5.0
-            self.mmo.push_dialogue(self._active_merchant.name, "Grand Merchant Faire", thanks, rgb=(252, 230, 178))
-        self.world_history.record(f"You purchased a {item.name} at the Grand Merchant Faire.", category="trade")
+            self.mmo.push_dialogue(self._active_merchant.name, self._merchant_venue(), thanks, rgb=(252, 230, 178))
+        self.world_history.record(f"You purchased a {item.name} at the {self._merchant_venue()}.", category="trade")
 
     def _on_merchant_item_sold(self, item, msg: str) -> None:
         self.profile.emergence.market.note_player_trade(item, int(getattr(item, "quantity", 1) or 1), sold_by_player=True)
@@ -2354,8 +2364,44 @@ class MesaUrsinaApp:
             thanks = f"Pleasure doing business! I'll take that {item.name} off your hands."
             self._active_merchant.chat_text = thanks
             self._active_merchant.chat_until = self.elapsed + 5.0
-            self.mmo.push_dialogue(self._active_merchant.name, "Grand Merchant Faire", thanks, rgb=(252, 230, 178))
-        self.world_history.record(f"You sold a {item.name} at the Grand Merchant Faire.", category="trade")
+            self.mmo.push_dialogue(self._active_merchant.name, self._merchant_venue(), thanks, rgb=(252, 230, 178))
+        self.world_history.record(f"You sold a {item.name} at the {self._merchant_venue()}.", category="trade")
+
+    def _order_castle_drink(self, drink) -> None:
+        """Buy a drink at the castle's Crown & Tankard: small heal plus an optional timed buff."""
+        if not self.profile.currency.spend(drink.price_copper):
+            self.set_toast(f"Marta shakes her head: a {drink.name} is {drink.price_copper}c, and your purse is light.", 3.0)
+            return
+        self.inventory_ui.refresh_currency()
+        if drink.heal_hp > 0:
+            self.combat.hp = min(self.combat.max_hp, self.combat.hp + drink.heal_hp)
+        if drink.buff_name and drink.buff_seconds > 0.0:
+            self.player_effects.active[f"castle_{drink.drink_id}"] = ActiveSpellEffect(
+                spell_id=f"castle_{drink.drink_id}",
+                name=drink.buff_name,
+                effect_type="regen" if drink.regen_tick_hp > 0 else "buff",
+                remaining_s=drink.buff_seconds,
+                duration_s=drink.buff_seconds,
+                dispellable=True,
+                is_debuff=False,
+                damage_bonus=drink.damage_bonus,
+                speed_multiplier=drink.speed_multiplier,
+                regen_tick_hp=drink.regen_tick_hp,
+                color_rgb=(232, 170, 72),
+                core_rgb=(255, 228, 160),
+                icon_style="green_cross" if drink.regen_tick_hp > 0 else "red_orb",
+                caster_name="Marta",
+            )
+            self._sync_character_stats()
+        line = f"One {drink.name}, coming up! {drink.blurb}"
+        for npc in self.castle_data.npcs:
+            if npc.npc_id == "castle_barkeep_marta":
+                npc.chat_text = line
+                npc.chat_until = self.elapsed + 5.0
+        self.mmo.push_dialogue("Marta", "Crownwatch Castle", line, rgb=(252, 226, 170))
+        extra = f" + {drink.buff_name} ({int(drink.buff_seconds // 60)} min)" if drink.buff_name else ""
+        self.set_toast(f"Drank a {drink.name} (-{drink.price_copper}c): +{drink.heal_hp} HP{extra}", 3.4)
+        self.persist()
 
     def enter_fortress(self) -> None:
         self.enter_interior("fortress")
@@ -3276,6 +3322,26 @@ class MesaUrsinaApp:
             self.exit_interior("bell_shrine")
         elif k == "castle_exit":
             self.exit_castle()
+        elif k == "castle_npc":
+            npc = ix.target
+            if npc.shop_id:
+                self._active_merchant = npc
+                self.merchant_dialog_ui.open(npc.name, npc.title, shop_id=npc.shop_id)
+            else:
+                line = self._npc_talk_line(npc)
+                npc.chat_text = line
+                npc.chat_until = self.elapsed + 5.5
+                self.mmo.push_dialogue(npc.name, "Crownwatch Castle", line, rgb=(214, 228, 255))
+        elif k == "castle_drink":
+            self._order_castle_drink(ix.target)
+        elif k == "castle_sealed_door":
+            self.set_toast(
+                "Chains, a rusted padlock, and violet runes that pulse like a slow heartbeat. "
+                "Something old sleeps beyond this door... it will not open. Not yet.",
+                4.6,
+            )
+        elif k == "castle_throne":
+            self.set_toast("The Crownwatch Throne stands empty; the lord rides the border marches.", 3.2)
         elif k == "bell_shrine_ring":
             direction = self.bell_shrine_data.start_elevator(
                 player=self.player,
@@ -4461,9 +4527,21 @@ class MesaUrsinaApp:
             from ursina import scene as u_scene
 
             u_scene.fog_density = 0.0
-            self.atmo.sun_light.color = color.rgb32(228, 232, 242)
-            self.atmo.ambient_light.color = color.rgb32(152, 158, 172)
+            profile = self.castle_data.light_profile(self.player.x, self.player.z)
+            sun_rgb, amb_rgb = {
+                "dark": ((92, 86, 110), (46, 44, 58)),
+                "warm": ((244, 212, 168), (150, 124, 98)),
+            }.get(profile, ((216, 210, 200), (128, 126, 134)))
+            self.atmo.sun_light.color = color.rgb32(*sun_rgb)
+            self.atmo.ambient_light.color = color.rgb32(*amb_rgb)
+            room_lbl = self.castle_data.room_label(self.player.x, self.player.z)
+            if room_lbl and room_lbl != self._castle_room_lbl:
+                if self._castle_room_lbl:
+                    self.set_toast(room_lbl, 2.0)
+                self._castle_room_lbl = room_lbl
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            if self.castle_scene is not None:
+                self.castle_scene.update(self.elapsed, show_ui=ui_ok and not self.inventory_ui.is_open)
             self.mmo_vis.update_chat_only(show_chat=ui_ok)
         elif self.current_zone == "bell_shrine":
             from ursina import scene as u_scene
