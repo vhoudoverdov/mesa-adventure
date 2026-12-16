@@ -51,6 +51,8 @@ from world.overworld_data import (
     BADLANDS_CENTER,
     BELL_SHRINE_EXTERIOR_CENTER,
     CALDERA_CENTER,
+    CAVERNS_EXTERIOR_CENTER,
+    CAVERNS_EXTERIOR_ROT,
     CASTLE_EXTERIOR_CENTER,
     CHAPEL_EXTERIOR_CENTER,
     CROWNWATCH_CENTER,
@@ -63,6 +65,7 @@ from world.overworld_data import (
     FEN_STILT_HOUSE_CENTER,
     FEN_WITCH_CLEARING_CENTER,
     GROTTO_EXTERIOR_CENTER,
+    GROTTO_EXTERIOR_ROT,
     HOLLOW_CENTER,
     KEEP_EXTERIOR_CENTER,
     OSSUARY_EXTERIOR_CENTER,
@@ -2499,10 +2502,10 @@ class WorldScene:
         # =====================================================================
         dx, dz = DWARVEN_CENTER
         # 7a. Ironpeak Minehead (shared Echoing Caverns exterior builder)
-        mhx, mhz = dx - 8.5, dz - 3.5
+        mhx, mhz = CAVERNS_EXTERIOR_CENTER
         mhy = float(sample_terrain_height(mhx, mhz))
-        mh_piv = Entity(parent=self._static_parent(mhx, mhz, emissive=False), position=(mhx, mhy, mhz), rotation_y=36.0)
-        mh_u = Entity(parent=self._static_parent(mhx, mhz, emissive=True), position=(mhx, mhy, mhz), rotation_y=36.0)
+        mh_piv = Entity(parent=self._static_parent(mhx, mhz, emissive=False), position=(mhx, mhy, mhz), rotation_y=CAVERNS_EXTERIOR_ROT)
+        mh_u = Entity(parent=self._static_parent(mhx, mhz, emissive=True), position=(mhx, mhy, mhz), rotation_y=CAVERNS_EXTERIOR_ROT)
         emit_echoing_caverns_exterior(self._make_exterior_emitter(mh_piv, mh_u))
 
         # 7b. Wooden-Tie & Iron-Rail Minecart Tracks leading out from Ironpeak Minehead
@@ -2995,8 +2998,8 @@ class WorldScene:
 
         # SMUGGLER'S GROTTO: Sea-cave embedded into the coastal hillside (shared exterior builder)
         gr_y = float(sample_terrain_height(gr_x + 3.2, gr_z)) - 0.10
-        gr_piv = Entity(parent=self._static_parent(gr_x, gr_z, emissive=False), position=(gr_x, gr_y, gr_z), rotation_y=90.0)
-        gr_piv_u = Entity(parent=self._static_parent(gr_x, gr_z, emissive=True), position=(gr_x, gr_y, gr_z), rotation_y=90.0)
+        gr_piv = Entity(parent=self._static_parent(gr_x, gr_z, emissive=False), position=(gr_x, gr_y, gr_z), rotation_y=GROTTO_EXTERIOR_ROT)
+        gr_piv_u = Entity(parent=self._static_parent(gr_x, gr_z, emissive=True), position=(gr_x, gr_y, gr_z), rotation_y=GROTTO_EXTERIOR_ROT)
         emit_smugglers_grotto_exterior(self._make_exterior_emitter(gr_piv, gr_piv_u))
 
         # =====================================================================
