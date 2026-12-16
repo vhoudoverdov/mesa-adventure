@@ -653,19 +653,27 @@ class CatchBookUI:
         rec = self.profile.get_record(entry.id)
         if rec.discovered and rec.has_shiny and self.show_shiny_variant:
             pulse = 0.5 + 0.5 * math.sin(time_s * 4.5)
-            if isinstance(entry, FishSpecies):
-                b0, f0 = entry.shiny_body_rgb, entry.shiny_fin_rgb
-            elif isinstance(entry, HerbSpec):
-                b0, f0 = entry.shiny_petal_rgb, entry.shiny_accent_rgb
+            if isinstance(entry, DishSpec):
+                # Dishes keep their own per-part Masterwork palette; just breathe the brightness.
+                k = 0.88 + 0.16 * pulse
+                for part in self._shiny_parts:
+                    br = getattr(part, "base_rgb", None)
+                    if br is not None:
+                        part.color = color.rgb32(min(255, int(br[0] * k)), min(255, int(br[1] * k)), min(255, int(br[2] * k)))
             else:
-                b0, f0 = entry.shiny_rgb, entry.shiny_accent_rgb
-            shimmer = color.rgb32(
-                min(255, int(b0[0] * (0.86 + 0.18 * pulse) + f0[0] * 0.10)),
-                min(255, int(b0[1] * (0.86 + 0.18 * pulse) + f0[1] * 0.10)),
-                min(255, int(b0[2] * (0.86 + 0.18 * pulse) + f0[2] * 0.10)),
-            )
-            for part in self._shiny_parts:
-                part.color = shimmer
+                if isinstance(entry, FishSpecies):
+                    b0, f0 = entry.shiny_body_rgb, entry.shiny_fin_rgb
+                elif isinstance(entry, HerbSpec):
+                    b0, f0 = entry.shiny_petal_rgb, entry.shiny_accent_rgb
+                else:
+                    b0, f0 = entry.shiny_rgb, entry.shiny_accent_rgb
+                shimmer = color.rgb32(
+                    min(255, int(b0[0] * (0.86 + 0.18 * pulse) + f0[0] * 0.10)),
+                    min(255, int(b0[1] * (0.86 + 0.18 * pulse) + f0[1] * 0.10)),
+                    min(255, int(b0[2] * (0.86 + 0.18 * pulse) + f0[2] * 0.10)),
+                )
+                for part in self._shiny_parts:
+                    part.color = shimmer
             for i, spk in enumerate(self._sparkles):
                 ang = time_s * 2.4 + i * (math.pi / 3.0)
                 spk.position = Vec3(
