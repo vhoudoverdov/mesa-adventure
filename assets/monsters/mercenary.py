@@ -110,6 +110,10 @@ def merc_start_stats(species_id: str) -> dict[str, int]:
     return {k: BASE_STAT_VALUE + int(prog.allocated_stats.get(k, 0)) for k in STAT_KEYS}
 
 
+# Three hireables (Torvald `merc_barbarian`, Vex `merc_rogue`, Fennick `merc_hedge_mage`); one is hired at a time and
+# their `MONSTER_LEVEL_XP` entries grant 0 XP. Locked `LootChest`s are opened only by Vex/Fennick or by `LockSpell`s
+# (`adept_fiddle`, `wizard_disengage`); every attempt springs the trap. Fennick's miscast/brilliance log lines and
+# quirk speech are deliberately sparse (`take_log_flavor()` / `_take_speech_flavor()` throttle them; mechanics unchanged).
 MERCENARY_CATALOG: dict[str, dict] = {
     "merc_barbarian": {
         "species_id": "merc_barbarian",

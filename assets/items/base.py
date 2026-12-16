@@ -433,7 +433,11 @@ class LegArmorItem(ArmorItem, ABC):
 
 
 class ShieldItem(Item, ABC):
-    """Item > Armor > Shield — one-handed defensive off-hand armor incompatible with two-handed weapons."""
+    """Item > Armor > Shield — one-handed defensive off-hand armor incompatible with two-handed weapons.
+
+    Shields are armor, not weapons: `taxonomy_category` is `"armor"` (used by `taxonomy_path` and the Wiki
+    `category` filter) while the runtime `category` stays `"shield"` so inventory/equip/sheath logic is unchanged.
+    """
 
     category: str = "shield"
     subtype: str = "shield"
