@@ -526,6 +526,30 @@ class TestCooking(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(consumed.item_id, "dish_porchetta")
 
+    def test_shiny_catches_become_shiny_ingredient_items(self) -> None:
+        """Every fish and herb has a distinct Shiny inventory item that still cooks as its base species."""
+        from assets.items import get_item
+        from assets.items.cooking_items import add_ingredient_to_inventory
+        from assets.professions.cooking import species_id_from_item_id
+        from assets.professions.fishing import FISH_CATALOG
+        from assets.professions.herbalism import HERB_CATALOG
+        from core.inventory import Inventory
+        from ui.ingredient_icons import split_ingredient_key
+
+        for spec in (*FISH_CATALOG, *HERB_CATALOG):
+            normal = get_item(f"ing_{spec.id}")
+            shiny = get_item(f"ing_{spec.id}_shiny")
+            self.assertIsNotNone(shiny, spec.id)
+            self.assertEqual(shiny.name, f"Shiny {spec.name}")
+            self.assertGreater(shiny.value_copper, normal.value_copper)
+            self.assertEqual(species_id_from_item_id(shiny.id), spec.id)
+            self.assertIsNotNone(split_ingredient_key(shiny.icon_key))
+        inv = Inventory()
+        self.assertTrue(add_ingredient_to_inventory(inv, "mesa_sunfish", 1, shiny=True))
+        self.assertTrue(add_ingredient_to_inventory(inv, "mesa_sunfish", 1))
+        ids = sorted(s.item_id for s in inv.active_bag.slots if s is not None)
+        self.assertEqual(ids, ["ing_mesa_sunfish", "ing_mesa_sunfish_shiny"])
+
     def test_campfire_interaction_and_wiki_catalog(self) -> None:
         from core.interactions import resolve_contextual_interaction
         from world.overworld_data import WorldData

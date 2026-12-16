@@ -88,6 +88,27 @@ def format_item_tooltip_lines(
     return lines
 
 
+UNMET_REQ_RGB = (255, 84, 76)
+
+
+def split_unmet_lines(lines: list[str]) -> tuple[str, str]:
+    """Split tooltip lines into (normal body, red overlay body); both keep line count so rows align.
+
+    Lines flagged `(!)` by `requirement_tooltip_lines` (unmet level/stat requirements) go to the overlay.
+    """
+    normal = ["" if ln.endswith("(!)") else ln for ln in lines]
+    red = [ln if ln.endswith("(!)") else "" for ln in lines]
+    return "\n".join(normal), "\n".join(red)
+
+
+def make_unmet_overlay(body: Entity, order: int) -> Entity:
+    """Red Text (tooltip body scale 0.54) sharing `body`'s parent/position; set `.text`/`.position` alongside it."""
+    return _ui_layer(
+        Text(parent=body.parent, text="", position=body.position, scale=0.54, color=color.rgb32(*UNMET_REQ_RGB), use_tags=False),
+        order,
+    )
+
+
 def _ui_layer(ent: Entity, order: int) -> Entity:
     ent.setBin("fixed", order)
     ent.setDepthTest(False)
@@ -738,6 +759,7 @@ class InventoryUI:
             Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
             76,
         )
+        self._tip_body_red = make_unmet_overlay(self._tip_body, 76)
         self._last_tip_key: str = ""
 
         # Companion Ctrl-Compare tooltip pane (shows currently equipped item for the hovered slot)
@@ -1042,7 +1064,7 @@ class InventoryUI:
             self._tip_title.color = color.rgb32(*rar.color_rgb)
             self._tip_border.color = color.rgba32(*rar.color_rgb, 235)
             self._tip_cat.text = cat_s
-            self._tip_body.text = body_s
+            self._tip_body.text, self._tip_body_red.text = split_unmet_lines(lines)
             n_lines = max(2, len(lines))
             self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
             self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
@@ -1050,6 +1072,7 @@ class InventoryUI:
             self._tip_title.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018)
             self._tip_cat.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044)
             self._tip_body.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072)
+            self._tip_body_red.position = self._tip_body.position
 
         mx, my = cursor_pos if cursor_pos is not None else (float(mouse.x), float(mouse.y))
         half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5

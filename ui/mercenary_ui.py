@@ -29,7 +29,7 @@ from core.currency import Currency, format_copper
 from core.monster_effects import MonsterEffectsView
 from core.stats import STAT_SHORT
 from core.inventory import Inventory, InventoryItem, PendingSplit
-from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines
+from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines, make_unmet_overlay, split_unmet_lines
 from ui.character_screens import TAB_DEFS, EquipmentPage, StatsPage, _build_tab_icon
 from ui.character_screens import _shade as _stats_shade
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
@@ -736,6 +736,7 @@ class MercenaryInventoryUI:
             Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
             76,
         )
+        self._tip_body_red = make_unmet_overlay(self._tip_body, 76)
 
         # Companion Ctrl-Compare tooltip pane (shows merc's currently equipped item for the hovered slot)
         self._cmp_w: float = 0.36
@@ -984,7 +985,7 @@ class MercenaryInventoryUI:
             self._tip_title.color = color.rgb32(*rar.color_rgb)
             self._tip_border.color = color.rgba32(*rar.color_rgb, 235)
             self._tip_cat.text = cat_s
-            self._tip_body.text = body_s
+            self._tip_body.text, self._tip_body_red.text = split_unmet_lines(lines)
             n_lines = max(2, len(lines))
             self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
             self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
@@ -992,6 +993,7 @@ class MercenaryInventoryUI:
             self._tip_title.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018)
             self._tip_cat.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044)
             self._tip_body.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072)
+            self._tip_body_red.position = self._tip_body.position
 
         mx, my = float(mouse.position.x), float(mouse.position.y)
         half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5

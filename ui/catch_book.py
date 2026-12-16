@@ -556,7 +556,8 @@ class CatchBookUI:
                     if (rec.has_shiny and self.show_shiny_variant)
                     else ("  [SHINY UNLOCKED - Press Tab]" if rec.has_shiny else "")
                 )
-                self.card_title.text = f"{entry.name}{shiny_tag}"
+                shown_name = f"Shiny {entry.name}" if (rec.has_shiny and self.show_shiny_variant) else entry.name
+                self.card_title.text = f"{shown_name}{shiny_tag}"
                 self.card_meta.text = (
                     f"{RARITY_LABELS[entry.rarity]}  |  {BIOME_DISPLAY_NAMES[entry.biome]}  |  "
                     f"ACTIVE: {pref_s}  |  CAUGHT: {rec.count} (SHINY: {rec.shiny_count})  |  BEST: {rec.best_cm:.1f} cm"
@@ -614,7 +615,8 @@ class CatchBookUI:
                     if (rec.has_shiny and self.show_shiny_variant)
                     else ("  [SHINY UNLOCKED - Press Tab]" if rec.has_shiny else "")
                 )
-                self.card_title.text = f"{entry.name}{shiny_tag}"
+                shown_name = f"Shiny {entry.name}" if (rec.has_shiny and self.show_shiny_variant) else entry.name
+                self.card_title.text = f"{shown_name}{shiny_tag}"
                 self.card_meta.text = (
                     f"{RARITY_LABELS[entry.rarity]}  |  {BIOME_DISPLAY_NAMES[entry.biome]}  |  "
                     f"{entry.species}  |  GATHERED: {rec.count} (SHINY: {rec.shiny_count})  |  BEST: {rec.best_cm:.1f} g"
