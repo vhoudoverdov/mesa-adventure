@@ -7,6 +7,7 @@ hour), and add zero GPU draw calls or PointLights so frame rate stays locked at 
   3. InnPantry       - Pinecrest Inn micro-economy (fish/herbs/ale/fuel + Daily Special)
   4. TavernRecords   - living Darts & Poker Dice high-score champions
   5. Local Ecosystem - 2 Hz, <=35u pairwise critter/predator & bear-campfire reactions
+  6. MarketSim       - hourly virtual gather/craft/trade loop that drifts prices (`core/market.py`)
 """
 from __future__ import annotations
 
@@ -17,6 +18,7 @@ from typing import Any, Sequence
 
 from core.currency import Currency, format_copper
 from core.economy import scale_income
+from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
 
 NOTICE_BOARD_SOURCE_ID = "pinecrest_notice_board"
@@ -756,6 +758,7 @@ class EmergenceManager:
         self.records: TavernRecords = TavernRecords()
         self.fish_records: dict[str, dict[str, Any]] = {}
         self.history: Any = None  # Optional session WorldHistory chronicle
+        self.market: MarketSim = MarketSim(random.Random(None if seed is None else seed + 7919), self.get_npc_state)
 
         # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
         # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
@@ -1465,6 +1468,12 @@ class EmergenceManager:
                 ev_cat, ev_text = self._roll_emergent_chronicle_beat()
                 self.history.record(ev_text, category=ev_cat)
 
+        # 8. Background NPC market (gather -> craft -> trade). Shocks go to the chronicle only: never toasted,
+        # never pushed into the 25-event rumor ring (NPCs mention prices in passing via `sample_market_rumor`).
+        for cause in self.market.tick_hours(dt_game_hours):
+            if self.history is not None:
+                self.history.record(f"Trade shock: {cause}", category="trade")
+
         return new_events
 
     def _roll_emergent_chronicle_beat(self) -> tuple[str, str]:
@@ -1675,6 +1684,7 @@ class EmergenceManager:
             "biome_conditions": {k: list(v) for k, v in self.biome_conditions.items()},
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
+            "market": self.market.to_dict(),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -1735,6 +1745,8 @@ class EmergenceManager:
             vh = data.get("visiting_explorer_handle")
             self.visiting_explorer_handle = str(vh) if vh in VISITING_EXPLORER_POOL else None
             self.visitor_version += 1
+
+        self.market.load_dict(data.get("market"))
 
         raw_notices = data.get("notices")
         if isinstance(raw_notices, list) and raw_notices:

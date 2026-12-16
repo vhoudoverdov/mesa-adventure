@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import random
 import textwrap
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
@@ -629,12 +630,10 @@ WANDERER_ROSTER: tuple[WandererProfile, ...] = tuple(
 
 _IDLE_LINES = {
     "mesa": [
-        "this canyon sunset hits different",
+        "Mesa ore hauls go straight to Doran's forge—decent coin if the carts are running.",
         "anyone catch a mirage koi yet?",
         "sunburst gar supposedly loves sunset",
-        "the campfire over there is so cozy",
         "might hike north through the arch soon",
-        "loving these blocky mesas",
         "little lizards basking on the sandstone ledges are the best vibe",
         "careful down in Sunken Sun Tomb—Undead Clerics keep blessing the Mummies!",
         "dry heat here makes Alpine Peaks snow flurries sound kinda refreshing",
@@ -671,11 +670,11 @@ _IDLE_LINES = {
         "clear skies over the village square, though travelers from Lantern Fen mentioned thick bog-mist",
     ],
     "prairie": [
-        "these wildflowers go on forever!",
-        "did you see the butterflies by the wagon?",
-        "pioneer's rest is such a chill camp spot",
+        "Pioneer's Rest buyers pay the most for herbs picked at dawn, before the sun wilts them.",
+        "Mireille's pavilion pays better for a sealed bundle than a loose handful of herbs.",
+        "wagons out of Pioneer's Rest carry meadow herbs straight to the Faire—prices follow the wagons.",
+        "Prairie herb baskets sell fastest at Mireille's pavilion—she turns them into tonics by the dozen.",
         "great view of the peaks from this meadow",
-        "golden prairie at noon is unbeatable",
         "sunshine and wildflower breezes here, while Alpine Peaks is getting snow squalls up north!",
         "met a scout heading west toward Petrified Badlands—warned me about Ogres outside The Ossuary",
         "easy herb foraging around Pioneer's Rest before hiking up to Emerald Valley",
@@ -683,11 +682,11 @@ _IDLE_LINES = {
         "traded some meadow herbs earlier and grabbed two Healing Potions from Mireille at the Faire",
     ],
     "valley": [
-        "pinewood cabin vibes are immaculate",
-        "waiting for night to hunt moonlight carp",
-        "bridge fishing > everything",
+        "Bramwell's stew pot is why the valley anglers never go hungry—or broke.",
+        "a clean river catch beats a mountain one at the inn: fresher means better coin.",
+        "the Pinecrest Notice Board pays well for fish whenever the larder runs low.",
+        "river fish go to Bramwell fresh or not at all—they spoil by the next day.",
         "climbed up to the watchtower earlier",
-        "emerald bass keep nibbling my line",
         "might pop into The Pinecrest Inn for darts and spiced cider once dusk hits",
         "Sara was curled up right near the Pinecrest hearth when I checked the Notice Board",
         "love those cross-stitch country samplers hanging on the walls inside The Pinecrest Inn",
@@ -696,11 +695,10 @@ _IDLE_LINES = {
         "Bramwell's back-bar has twenty-six different stoppered bottles gleaming in the firelight",
     ],
     "alpine": [
-        "brrr worth it for aurora sturgeon tho",
-        "that glowing shrine is so cool",
-        "the penguins here are adorable!",
-        "snowflakes + fishing = peak zen",
-        "best dock in the whole game",
+        "Halvar trades smoked char for tonics—a fair swap when the passes are snowed in.",
+        "glacial fish keep well in the cold, so I can wait out a bad price up here.",
+        "every tonic Mireille sells at the Faire gets hauled up this mountain eventually.",
+        "Old Halvar pays fair for glacial fish, but he's the only buyer up here.",
         "warmed my hands at Old Halvar's cabin stove—he swears a Yeti stalks the northwest timberline!",
         "hiked up to The Star Sanctum and Astrid let me peek through the brass telescope",
         "careful on the southeast ridge—aggro one Snow Wolf and the whole pack howls and charges!",
@@ -709,10 +707,10 @@ _IDLE_LINES = {
         "crystal-clear mountain air tonight—you can see stars from horizon to horizon",
     ],
     "taiga": [
-        "spotted a brown bear near the cabin!",
-        "did a little white stoat just zip past?",
-        "frostpine creek is super peaceful",
-        "love the snowy evergreens out here",
+        "frost-kissed herbs fetch a premium at the Pinecrest Inn—Sable says the cold concentrates them.",
+        "Taiga trappers pay in pelts, but the Faire only takes copper—so I always sell first.",
+        "the creek here freezes over for days; anglers who hoard fish in autumn eat well in winter.",
+        "good herbs from the taiga stay fresh for the trek down to Crownwatch if you pack them in damp moss.",
         "pitched a campfire earlier and a curious Taiga Bear walked right over just to sniff the embers!",
         "hoarfrost on the pine needles is sparkling in the light today",
         "warmer than Alpine Peaks by a notch, and way quieter than the Faire road",
@@ -721,10 +719,10 @@ _IDLE_LINES = {
         "nothing beats hot herbal tea in a thermos while trekking Boreal Taiga",
     ],
     "dwarven": [
-        "rich gold veins all over these mountains!",
+        "dwarven ore sells better to Doran than to the Faire smiths—less haggling, same copper.",
+        "a rockslide on these tracks can choke the carts for days; smiths pay double when it does.",
+        "every ore cart out of these mountains feeds the smiths at Crownwatch and the Faire.",
         "heard zombie dwarves down in the caverns...",
-        "the dwarven miners are super chill",
-        "loaded minecarts everywhere out here",
         "the turquoise crystal cisterns inside Echoing Caverns glow bright enough to read by",
         "cool subterranean drafts blowing right out of Ironpeak Minehead",
         "friendly Dwarven Miners waved me right past their rail cart earlier",
@@ -733,10 +731,10 @@ _IDLE_LINES = {
         "bring a sturdy pick and a spare lantern if you're delving Echoing Caverns tonight",
     ],
     "coast": [
-        "the turquoise water at coral cove is unreal!",
-        "watched the little beach crabs scuttling past the pier",
+        "salted Coral Cove fish keeps for days, so I can wait out a low price.",
+        "pirates raise the price of everything when they close the harbor road.",
+        "the fish haul at Coral Cove only pays if it reaches the inn before it spoils.",
         "heard pirates holed up in a sea cave west of the beach...",
-        "best lighthouse sunset in the whole world",
         "careful inside Smuggler's Grotto—Barnacled Hulks and Sea Hags prowl the tidewater pools!",
         "saw beach crabs scatter in every direction when a Pirate patrolled down the sand",
         "once a Sea Hag burns through her spell charges in Smuggler's Grotto, she swings her staff in melee!",
@@ -745,10 +743,10 @@ _IDLE_LINES = {
         "thinking of hauling a crate of salted coastal fish up to Bramwell at The Pinecrest Inn",
     ],
     "fen": [
-        "these marsh lanterns look magical at twilight",
+        "Old Wick buys oil by the barrel; if lamp-oil gets dear, the boardwalk goes dark early.",
+        "Maren pays well for rare bog herbs—but only if they're fresh from the clearing.",
+        "fen herbs are the first to spoil; sell them the same day or lose half the price.",
         "spotted a bright red salamander near the cypress roots!",
-        "fireflies everywhere over the boardwalk tonight",
-        "mind your step off the planks—boggy out here!",
         "Old Wick was out on his stilt-house porch trimming fresh oil-lantern wicks for dusk",
         "visited Bog-Witch Maren's cauldron clearing—don't ever compare her to a Coral Cove Sea Hag!",
         "rode the twenty-second granite shaft elevator inside Sunken Bell-Shrine... goes SO deep underground",
@@ -757,10 +755,10 @@ _IDLE_LINES = {
         "twenty-eight melted votive candles flickering in that tilted upper belfry give me chills every time",
     ],
     "hollow": [
-        "the glowing mushrooms here light up the whole steppe!",
+        "Hollow herbs glow brighter than they pay—Mireille still buys every basket I bring.",
+        "spore-touched herbs fetch a premium with the apothecaries at the Faire.",
         "that swirling purple fog gate leads straight into the Astral Realm!",
         "careful poking the roaming mushroom folk—they shoot spores!",
-        "twilight glow moths are so pretty",
         "don't swing at the glowing moths—every Mushroom nearby will rush over to defend them!",
         "delvers coming back from the Astral Realm talked about starship circuitry walls and spaceport viewports",
         "bring magic for the Astral Realm—Echo Shades phase through physical blades just like Ghosts",
@@ -769,7 +767,7 @@ _IDLE_LINES = {
         "Sable at The Pinecrest Inn brews shimmering twilight tea out of herbs from this hollow",
     ],
     "badlands": [
-        "these petrified bone-sandstone arches look ancient",
+        "badlands ore is heavy to haul but the smiths at the Faire pay by the pound.",
         "dry desert wind out here carries dust all the way from the western ridges",
         "stay clear of the Ogre patrols guarding the steps of The Ossuary!",
         "heard Ogre Mages cast Adept's Enrage on nearby Ogres—makes them hit like a falling boulder",
@@ -834,19 +832,15 @@ _PAIR_CROSSING_LINES: tuple[str, ...] = (
 )
 
 _FISH_WAIT_LINES = [
-    "c'mon big bite...",
-    "patience... patience...",
-    "ooo bobber moved?!",
-    "just vibing by the water",
-    "manifesting a shiny rn",
-    "one more cast then i explore",
-    "ripples look promising out there...",
     "bet Bramwell would pay good copper if i land a big one",
     "water's calmer here than the tidepools in Smuggler's Grotto",
     "wonder if Old Halvar is having any luck off the Alpine dock right now",
-    "nothing more peaceful than watching a bobber drift at this hour",
     "Tomas swears a hand-carved cedar rod adds luck... starting to believe him",
+    "a fat catch pays for a night at the inn and then some",
+    "fish don't keep—better to sell the morning's catch before it spoils",
+    "Bramwell's stew pot eats a lot of fish; somebody has to keep him stocked",
 ]
+
 
 _GREET_LINES = [
     "hey there!",
@@ -868,22 +862,20 @@ _FISHING_GREET_LINES = [
 ]
 
 _MINE_DONE_LINES = [
-    "struck a solid vein here!",
-    "nice ore pocket!",
-    "good haul from this seam.",
-    "clean chip—straight into the mining pack!",
     "bet Toren or Doran could forge something neat from this ore.",
-    "love that sparkle when a fresh mineral seam cracks open!",
+    "Doran's forge never stops eating ore—this seam will sell itself.",
+    "a full pack of ore is a good week's rent at the inn.",
+    "smiths at the Faire pay by the weight, so every chunk counts.",
 ]
 
+
 _HERB_DONE_LINES = [
-    "fresh sprig for the satchel!",
-    "these herbs smell great.",
-    "nice wild patch right here.",
     "Mireille or Bramwell would love a bundle this fresh!",
-    "tucked neatly into the herb basket.",
     "Sable says drying these by the hearth locks in the aroma.",
+    "herbs wilt fast—better get these to a buyer today.",
+    "Mireille turns a satchel of these into a dozen tonics.",
 ]
+
 
 _CHEER_LINES = [
     "grats!!",
@@ -1111,6 +1103,21 @@ class MMOSimulator:
         if len(self._recent_idle) > 14:
             self._recent_idle.pop(0)
         return line
+
+    def _trade_remark(self, sp: SimulatedPlayer) -> str | None:
+        """A passing comment about prices in this explorer's own trade (None while the market is quiet)."""
+        market = getattr(self.emergence, "market", None)
+        if market is None:
+            return None
+        return market.remark_for(sp.profile.handle, rng=self.rng)
+
+    def _work_line(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.5) -> str:
+        """Pick a gathering/fishing aside: often a price remark when notable, otherwise curated flavor."""
+        if self.rng.random() < p_market:
+            remark = self._trade_remark(sp)
+            if remark:
+                return remark
+        return self.rng.choice(pool)
 
     def _start_fishing(self, sp: SimulatedPlayer) -> bool:
         target = find_cast_target(sp.x, sp.z, sp.facing_deg, self.world)
@@ -1530,7 +1537,7 @@ class MMOSimulator:
                                 category="gathering",
                             )
                     if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.12:
-                        self._say(sp, self.rng.choice(_MINE_DONE_LINES), duration=3.8, to_log=False)
+                        self._say(sp, self._work_line(sp, _MINE_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
                     sp.state = "roam"
                     sp.state_timer = 0.0
@@ -1551,7 +1558,7 @@ class MMOSimulator:
                                 category="gathering",
                             )
                     if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.10:
-                        self._say(sp, self.rng.choice(_HERB_DONE_LINES), duration=3.8, to_log=False)
+                        self._say(sp, self._work_line(sp, _HERB_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
                     sp.state = "roam"
                     sp.state_timer = 0.0
@@ -1665,7 +1672,7 @@ class MMOSimulator:
                     sp.chat_cooldown = max(0.0, sp.quiet_until - self.elapsed)
                 elif dist_to_local < 28.0:
                     if sp.state == "fish_wait" and self.rng.random() < 0.55:
-                        line = self.rng.choice(_FISH_WAIT_LINES)
+                        line = self._work_line(sp, _FISH_WAIT_LINES, 0.6)
                     else:
                         line = self._generate_explorer_chat_line(sp, phase_name)
                     self._say(sp, line, duration=4.5, to_log=True)
@@ -1677,7 +1684,7 @@ class MMOSimulator:
             speaker = self.rng.choice(other_zone_pool or remote_candidates)
             speaker.chat_cooldown = self.rng.uniform(36.0, 68.0)
             if speaker.state == "fish_wait" and self.rng.random() < 0.25:
-                r_line = self.rng.choice(_FISH_WAIT_LINES)
+                r_line = self._work_line(speaker, _FISH_WAIT_LINES, 0.6)
             else:
                 r_line = self._generate_explorer_chat_line(speaker, phase_name)
             self._say(speaker, r_line, duration=4.5, to_log=True)

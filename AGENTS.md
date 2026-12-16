@@ -17,6 +17,7 @@ Router for fresh conversations. Domain checklists live in the skills (`../.agent
 - **`Inventory`:** slots live in `inv.active_bag.slots`; equipped items stay in their slot with `item.equipped = True`; use `inv.equip_slot(idx)` / `inv.get_equipped(category, subtype)`.
 - **Memory & loading:** interiors/dungeons are built lazily via `ZoneSpec.scene_factory` and unloaded on exit — release buffers/lights via `world/mesh_utils.py`; share one mesh per species with `instanceTo`; throttle dense-node culling (~10 Hz). Camera is isometric-only. See docs chapter 01.
 - **Catalog swords:** 30 spec-driven swords live in `assets/items/sword_catalog.py` (`SwordSpec`/`SwordVisual`/`EdgeSpec`); art is generated from `SwordVisual` in `ui/inventory_ui.py`, `assets/monsters/visuals/equipment.py` and `wiki/export.py`. Rare elemental edges are stored as `stats["<Element> Damage"]` (see `core/elements.py`). Renowned/Sacred have `vendor_sold=False`.
+- **Living market:** `core/market.py` is a zero-GPU hourly NPC gather/craft/trade sim owned by `EmergenceManager.market`; vendor prices pick up its index only via `core.economy.set_price_index_provider` (installed in `main.py`). Price changes are never toasted: NPCs mention them in passing (`remark_for`, `npc_aside`).
 - **Lazy items:** cooking items (`assets/items/cooking_items.py`) are resolved by `get_item()` and are intentionally NOT in `ITEM_CATALOG`.
 
 ## 4. Subsystem File Map
@@ -29,4 +30,4 @@ Router for fresh conversations. Domain checklists live in the skills (`../.agent
 | Overworld, tombs, interiors, props | `world/` (`overworld_scene.py`, `tomb_dungeon.py`, `temple_scene.py`, `statue_props.py`, `candle_props.py`, `bottle_props.py`) | `05-world-biomes-and-interiors.md` |
 | Living world, NPCs, chat | `assets/npcs/` (`townsfolk.py`, `mmo_sim.py`, `mmo_visuals.py`) | `06-living-world-and-emergence.md` |
 | UI, HUD, persistence, Wiki | `ui/` (`inventory_ui.py` Character window, `character_screens.py`, `mercenary_ui.py`, `buff_bar_ui.py`, `spell_fx_shapes.py`, `merchant_shop_ui.py`), `wiki/export.py` | `07-ui-persistence-wiki-and-tooling.md` |
-| Items, rolls, requirements, economy | `assets/items/` (`catalog.py`, `magic_catalog.py`, `rolls.py`), `core/item_requirements.py` | `08-items-randomization-and-economy.md` |
+| Items, rolls, requirements, economy | `assets/items/` (`catalog.py`, `magic_catalog.py`, `rolls.py`), `core/item_requirements.py`, `core/economy.py` (fair values), `core/market.py` (background NPC trade sim / live price index) | `08-items-randomization-and-economy.md` |
