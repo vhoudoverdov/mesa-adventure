@@ -121,6 +121,8 @@ class ExplorerController:
         self.guarding: bool = False
         self.shield_raise: float = 0.0
         self.holding_one_handed_weapon: bool = False
+        # Thrusting weapons (Estoc): swing progress 0..1 while a lunge is playing, else 0 (set by `CombatVisualManager`).
+        self.thrust_t: float = 0.0
         self.active_emote: str | None = None
         self.emote_timer: float = 0.0
         self.sit_progress: float = 0.0
@@ -710,6 +712,23 @@ class ExplorerController:
         from core.blocking import apply_raised_arm_pose
 
         apply_raised_arm_pose(self.arm_l_piv, self.shield_raise)
+
+        if self.thrust_t > 1e-4 and self.grounded:
+            # Fencing lunge: front foot forward, rear leg extended, sword arm straight out, off-hand flung back.
+            from core.thrust_pose import HIP_Y, compute_thrust_pose
+
+            tp = compute_thrust_pose(self.thrust_t)
+            lean = math.radians(tp.body_pitch)
+            self.body_pivot.position = (
+                0.0,
+                -tp.body_drop + HIP_Y * (1.0 - math.cos(lean)),
+                tp.body_fwd - HIP_Y * math.sin(lean),
+            )
+            self.body_pivot.rotation_x = tp.body_pitch
+            self.leg_r_piv.rotation = (tp.leg_front_x, 0.0, 0.0)
+            self.leg_l_piv.rotation = (tp.leg_back_x, 0.0, 0.0)
+            self.arm_r_piv.rotation = (tp.arm_sword_x, 0.0, 0.0)
+            self.arm_l_piv.rotation = tp.arm_off
 
         jump_h = max(0.0, self.y - self.ground_y)
         sc = max(0.40, 1.0 - jump_h * 0.20)

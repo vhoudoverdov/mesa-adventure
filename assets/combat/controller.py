@@ -82,6 +82,9 @@ class WorldItemDrop:
 LOCKED_CHEST_HINT = "The chest is securely locked and won't budge. It looks too tough to break."
 
 
+HEDGE_MAGE_SPECIES_ID = "merc_hedge_mage"  # tags Fennick's log-only flavor events (no toast)
+
+
 @dataclass(frozen=True)
 class CombatEvent:
     kind: str                      # "hit" | "kill" | "miss" | "player_hurt" | "player_ko" | "alert"
@@ -3144,7 +3147,11 @@ class CombatController:
         from assets.monsters.mercenary import hedge_mage_spell_kind
 
         def say(kind: str, msg: str, x: float, y: float, z: float, target: str = "") -> None:
-            events.append(CombatEvent(kind=kind, x=x, y=y, z=z, target_name=target or ally.name, message=msg))
+            # Fennick's miscast/brilliance flavor is combat-log only: tagging the event lets `main.py` skip the on-screen toast.
+            tag = HEDGE_MAGE_SPECIES_ID if kind in ("alert", "buff") else ""
+            events.append(
+                CombatEvent(kind=kind, x=x, y=y, z=z, target_name=target or ally.name, message=msg, monster_species_id=tag)
+            )
 
         intended = ally.spell_slots[plan.intended_id].attack
         # Miscast / brilliance log lines are occasional flavor: throttled per mage (mechanics unaffected).

@@ -2268,6 +2268,37 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                 _diorama_part("cube", (bx, 0.26 + y_sh, bz), (0.12, 0.22, 0.026), fletch_c),
                 _diorama_part("cube", (bx, 0.14 + y_sh, bz), (0.068, 0.08, 0.068), nock_c),
             ])
+    elif icon == "slingshot":
+        # Forked ashwood slingshot: leather-wrapped grip, splayed prongs, V of bands to a pouch holding a clay pellet
+        fork_w = (132, 92, 54)
+        leather_d = (84, 54, 36)
+        band_c = (186, 146, 94)
+        clay = (198, 122, 86)
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.66, 0.0), (0.15, 1.00, 0.16), fork_w),
+            _diorama_part("cube", (0.0, 0.30, 0.0), (0.19, 0.46, 0.20), leather_d),
+            _diorama_part("cube", (0.0, 1.28, 0.0), (0.21, 0.24, 0.19), fork_w),
+            _diorama_part("cube", (-0.36, 1.86, 0.0), (0.20, 0.18, 0.20), leather_d),
+            _diorama_part("cube", (0.36, 1.86, 0.0), (0.20, 0.18, 0.20), leather_d),
+            _diorama_part("cube", (0.0, 1.50, 0.11), (0.24, 0.14, 0.12), leather_d),
+            _diorama_part("sphere", (0.0, 1.58, 0.13), (0.15, 0.15, 0.15), clay),
+        ])
+        _add_chain([(0.0, 1.36), (-0.36, 1.84)], [0.12], 0.12, [fork_w], overlap=0.05)
+        _add_chain([(0.0, 1.36), (0.36, 1.84)], [0.12], 0.12, [fork_w], overlap=0.05)
+        _add_chain([(-0.36, 1.84), (0.0, 1.50), (0.36, 1.84)], [0.04, 0.04], 0.04, [band_c, band_c], overlap=0.03)
+    elif icon == "pellets":
+        # Leather pouch heaped with round fired-clay slingshot pellets
+        clay = (198, 122, 86)
+        clay_hi = (232, 172, 134)
+        parts.extend([
+            _diorama_part("cube", (0.0, 0.78, 0.0), (0.74, 0.46, 0.46), (96, 58, 36)),
+            _diorama_part("cube", (0.0, 1.00, 0.0), (0.78, 0.08, 0.50), (150, 100, 62)),
+        ])
+        for bx, by, bz in ((-0.20, 1.20, 0.08), (0.20, 1.20, -0.04), (0.0, 1.20, -0.14), (-0.06, 1.46, 0.0), (0.14, 1.44, 0.10)):
+            parts.extend([
+                _diorama_part("sphere", (bx, by, bz), (0.34, 0.34, 0.34), clay),
+                _diorama_part("sphere", (bx - 0.06, by + 0.07, bz + 0.10), (0.11, 0.11, 0.11), clay_hi),
+            ])
     elif icon == "tundra_gothic_axe":
         # Oversized northern two-handed double-bitted gothic battle-axe
         haft_w = (112, 82, 54)

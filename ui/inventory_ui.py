@@ -187,6 +187,27 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
             _ui_layer(Entity(parent=root, model="quad", position=(off_x - 0.017, off_y - 0.017), scale=(0.011, 0.009), rotation_z=-45, color=color.rgb32(176, 52, 46)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.002, -0.002), scale=(0.012, 0.036), rotation_z=-45, color=color.rgb32(96, 58, 36)), bin_base + 3)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.002, -0.002), scale=(0.007, 0.010), rotation_z=-45, color=color.rgb32(224, 182, 72)), bin_base + 4)
+    elif icon_key == "slingshot":
+        # Forked ashwood slingshot: leather grip, splayed prongs, taut bands to a pouch holding a clay pellet
+        wood_c, band_c, pouch_c = color.rgb32(132, 92, 54), color.rgb32(188, 148, 96), color.rgb32(84, 54, 36)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.012, -0.012), scale=(0.030, 0.009), rotation_z=-45, color=wood_c), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.021), scale=(0.014, 0.0095), rotation_z=-45, color=pouch_c), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.006, 0.006), scale=(0.013, 0.011), rotation_z=-45, color=wood_c), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.011, 0.019), scale=(0.028, 0.007), rotation_z=-70, color=wood_c), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.019, 0.011), scale=(0.028, 0.007), rotation_z=-20, color=wood_c), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0158, 0.0328), scale=(0.009, 0.009), rotation_z=-45, color=pouch_c), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0328, 0.0158), scale=(0.009, 0.009), rotation_z=-45, color=pouch_c), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0158, 0.0242), scale=(0.0028, 0.0165), color=band_c), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0241, 0.0158), scale=(0.0165, 0.0028), color=band_c), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, 0.016), scale=(0.011, 0.008), rotation_z=-45, color=pouch_c), bin_base + 3)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.016, 0.016), scale=(0.006, 0.006), rotation_z=-45, color=color.rgb32(204, 126, 90)), bin_base + 4)
+    elif icon_key == "pellets":
+        # Leather pouch heaped with round fired-clay slingshot pellets
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.011), scale=(0.046, 0.016), color=color.rgb32(96, 58, 36)), bin_base)
+        _ui_layer(Entity(parent=root, model="quad", position=(0.0, -0.005), scale=(0.046, 0.004), color=color.rgb32(150, 100, 62)), bin_base + 3)
+        for px_, py_ in ((-0.011, 0.0), (0.011, 0.0), (0.0, 0.013)):
+            _ui_layer(Entity(parent=root, model="quad", position=(px_, py_), scale=(0.019, 0.019), rotation_z=-45, color=color.rgb32(196, 120, 84)), bin_base + 1)
+            _ui_layer(Entity(parent=root, model="quad", position=(px_ - 0.003, py_ + 0.003), scale=(0.007, 0.007), rotation_z=-45, color=color.rgb32(236, 176, 138)), bin_base + 2)
     elif icon_key == "estoc":
         # Long, needle-narrow thrusting blade + compact iron crossguard
         _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(0.064, 0.0065), rotation_z=-45, color=color.rgb32(204, 218, 236)), bin_base)

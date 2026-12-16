@@ -192,6 +192,8 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             "twin_daggers",
             "crossbow",
             "bolts",
+            "slingshot",
+            "pellets",
             "singing_steel_blade",
             "rune_etched_longsword",
             "starforged_claymore",
@@ -434,7 +436,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 237)
+        self.assertEqual(len(wiki_data["items"]), 239)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -470,7 +472,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         armor_stock = get_merchant_stock("faire_armor")
         self.assertEqual(len(armor_stock), 110)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 20)
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 22)
 
         # Pagination slices 110 items into 5 pages: 25, 25, 25, 25, 10 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)

@@ -145,6 +145,21 @@ def build_held_weapon_parts(
         part((0.0, 0.078, 0.48), (0.026, 0.026, 0.42), bolt_wood)
         part((0.0, 0.078, 0.72), (0.044, 0.034, 0.09), steel_hi)
         slash_z, slash_len, slash_w = 0.58, 0.52, 0.34
+    elif weapon_id == "slingshot":
+        # Forked ashwood slingshot: leather-wrapped grip, splayed prongs, stretchy bands to a pouch holding a clay pellet
+        fork_wood = (132, 92, 54)
+        band_c = (178, 138, 88)
+        clay = (198, 122, 86)
+        part((0.0, 0.0, 0.10), (0.068, 0.068, 0.34), fork_wood)
+        part((0.0, 0.0, 0.02), (0.088, 0.088, 0.16), leather_dark)
+        part((0.0, 0.0, 0.31), (0.100, 0.090, 0.12), fork_wood)
+        for side in (-1, 1):
+            part((side * 0.09, 0.0, 0.50), (0.050, 0.056, 0.28), fork_wood, rot=(0.0, side * 22.6, 0.0))
+            part((side * 0.14, 0.0, 0.63), (0.076, 0.076, 0.07), leather_dark)
+            part((side * 0.07, 0.0, 0.46), (0.016, 0.016, 0.35), band_c, rot=(0.0, side * 23.6, 0.0))
+        part((0.0, 0.0, 0.29), (0.090, 0.050, 0.075), leather_dark)
+        part((0.0, 0.034, 0.32), (0.050, 0.050, 0.050), clay)
+        slash_z, slash_len, slash_w = 0.50, 0.42, 0.30
     elif weapon_id == "estoc":
         part((0.0, 0.0, 0.08), (0.06, 0.06, 0.30), leather_dark)
         part((0.0, 0.0, -0.09), (0.09, 0.09, 0.09), steel_dark)

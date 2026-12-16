@@ -3088,7 +3088,7 @@ class MesaUrsinaApp:
                 toast_shown = True
             elif ev.kind == "alert" and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
-                if not toast_shown:
+                if not toast_shown and ev.monster_species_id != "merc_hedge_mage":
                     self.set_toast(ev.message, 3.4)
                     toast_shown = True
             elif ev.kind == "debuff" and ev.message:
@@ -4263,7 +4263,8 @@ class MesaUrsinaApp:
                         self._maybe_mercenary_remark("loot_chest", chance=0.50, cooldown_s=10.0)
                 elif ev.kind == "alert" and ev.message:
                     self.mmo.push_combat(ev.message, rgb=(255, 168, 106))
-                    self.set_toast(ev.message, 3.0)
+                    if ev.monster_species_id != "merc_hedge_mage":  # Fennick's casting flavor is combat-log only
+                        self.set_toast(ev.message, 3.0)
                 if ev.kind == "player_ko":
                     self.ko_detail_text.text = self.combat.ko_summary or f"Knocked out by {ev.target_name}!"
                     self.ko_root.enabled = False  # shown by `_update_ko_sequence` once the collapse finishes

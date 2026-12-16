@@ -274,7 +274,7 @@ class RangedWeaponItem(WeaponItem, ABC):
 
     Unlike magic staves (which cast `SPELL_CATALOG` spells from regenerating item charges and fall
     back to physical melee swings when spent), ranged weapons require 1+ matching `AmmoItem`
-    (`ammo_type`: `'bolts'`, `'arrows'`, `'pebbles'`, etc.) in the wielder's inventory per shot
+    (`ammo_type`: `'bolts'`, `'arrows'`, `'pellets'`, etc.) in the wielder's inventory per shot
     and do nothing when out of ammo.
     """
 
@@ -283,7 +283,7 @@ class RangedWeaponItem(WeaponItem, ABC):
     @property
     @abstractmethod
     def ammo_type(self) -> str:
-        """Required ammo family key (`'bolts'`, `'arrows'`, `'pebbles'`, ...)."""
+        """Required ammo family key (`'bolts'`, `'arrows'`, `'pellets'`, ...)."""
         ...
 
     @property
@@ -336,17 +336,17 @@ class BowItem(RangedWeaponItem, ABC):
 
 
 class SlingshotItem(RangedWeaponItem, ABC):
-    """Item > Weapon > Slingshot — light ranged sling/slingshot firing `'pebbles'`."""
+    """Item > Weapon > Slingshot — light ranged sling/slingshot firing `'pellets'`."""
 
     subtype: str = "slingshot"
 
     @property
     def ammo_type(self) -> str:
-        return "pebbles"
+        return "pellets"
 
 
 class AmmoItem(Item, ABC):
-    """Item > Ammo — stackable expendable ammunition (`bolts`, `arrows`, `pebbles`, etc.).
+    """Item > Ammo — stackable expendable ammunition (`bolts`, `arrows`, `pellets`, etc.).
 
     Carried in the player's or mercenary's inventory (never equipped directly) and consumed
     1 per shot when firing a matching `RangedWeaponItem`. Designed with `bonus_damage` and
@@ -363,7 +363,7 @@ class AmmoItem(Item, ABC):
     @property
     @abstractmethod
     def ammo_type(self) -> str:
-        """Logical ammo family (`'bolts'`, `'arrows'`, `'pebbles'`, ...) matched by `RangedWeaponItem`."""
+        """Logical ammo family (`'bolts'`, `'arrows'`, `'pellets'`, ...) matched by `RangedWeaponItem`."""
         ...
 
     @property
