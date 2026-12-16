@@ -205,7 +205,7 @@ class ActiveBuffBarUI:
             for i in range(self._MAX_SLOTS):
                 self._slot_effects[i] = None
             return
-        active = effects.active_list()[: self._MAX_SLOTS]
+        active = [e for e in effects.active_list() if not getattr(e, "is_cast_fx", False)][: self._MAX_SLOTS]
         self.root.enabled = bool(active)
         if not active:
             self._tip_root.enabled = False
@@ -727,6 +727,15 @@ class PlayerSpellAuraVisual:
         for _ in range(4):
             a_root = Entity(parent=self.root, enabled=False)
             self._arrows.append((a_root, build_arrow_glyph(a_root, pointing_up=False)))
+        # Reusable 4-arrow upward rising pool for Haste (matching monster _sync_haste_aura)
+        self._rising_arrows_root: Entity = Entity(parent=self.root, enabled=False)
+        for ax, az, rot_y in ((0.80, 0.0, 90), (-0.80, 0.0, -90), (0.0, 0.80, 0), (0.0, -0.80, 180)):
+            ar = Entity(parent=self._rising_arrows_root, position=(ax, 0.0, az), rotation=(0, rot_y, 0))
+            build_arrow_glyph(
+                ar,
+                pointing_up=True,
+                colors=((64, 232, 255, 240), (64, 232, 255, 240), (142, 244, 255, 244), (214, 252, 255, 248)),
+            )
         self._clock_root: Entity = build_frozen_analog_clock(self.root)
         self._clock_root.enabled = False
         # Shared Adept's Fervor cross (same builder/pose as monsters in assets/combat/visuals.py)
@@ -762,6 +771,9 @@ class PlayerSpellAuraVisual:
         for ef in active:
             if getattr(ef, "is_time_stop", False) or ef.aura_style == "overhead_clock":
                 return ef, 0.5
+        for ef in active:
+            if getattr(ef, "is_cast_fx", False) or ef.effect_type == "healing":
+                return ef, 0.5
         if len(active) <= 1 or cycle_s <= 0.0:
             return active[0], 0.5
         slot_idx = int(max(0.0, time_s) // cycle_s) % len(active)
@@ -782,18 +794,20 @@ class PlayerSpellAuraVisual:
             self._aura_kind = self._classify_aura(eff)
             use_rings = self._aura_kind == "rising_rings"
             use_arrows = self._aura_kind == "falling_arrows"
+            use_rising_arrows = self._aura_kind == "rising_arrows"
             use_clock = self._aura_kind == "overhead_clock"
             use_cross = self._aura_kind == "overhead_cross"
             self._cross_root.enabled = use_cross
+            self._rising_arrows_root.enabled = use_rising_arrows
             self._active_ring_count = max(1, min(len(self._rings), int(getattr(eff, "aura_ring_count", 1))))
             for bar in self._bars:
-                bar.enabled = not (use_rings or use_arrows or use_clock or use_cross)
+                bar.enabled = not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross)
             for idx_r, ring in enumerate(self._rings):
                 ring.enabled = use_rings and (idx_r < self._active_ring_count)
             for a_root, _ in self._arrows:
                 a_root.enabled = use_arrows
             self._clock_root.enabled = use_clock
-            if not (use_rings or use_arrows or use_clock or use_cross):
+            if not (use_rings or use_arrows or use_rising_arrows or use_clock or use_cross):
                 c1 = color.rgba32(*eff.color_rgb, 216)
                 c2 = color.rgba32(*eff.core_rgb, 234)
                 for i, bar in enumerate(self._bars):
@@ -803,6 +817,12 @@ class PlayerSpellAuraVisual:
         kind = self._aura_kind
         if kind == "overhead_cross":
             pose_fervor_cross(self._cross_root, px, py, pz, time_s)
+            return
+        if kind == "rising_arrows":
+            # 4 crisp geometric upward-pointing cyan arrows rising briskly (matching monster _sync_haste_aura)
+            p = (time_s * 0.58) % 1.0
+            self._rising_arrows_root.position = (px, py + 0.22 + p * 1.48, pz)
+            self._rising_arrows_root.rotation_y = time_s * 42.0
             return
         if kind == "overhead_clock":
             # Suspended frozen white-and-black analog clock directly over the stopped player's head (no bob/spin!)

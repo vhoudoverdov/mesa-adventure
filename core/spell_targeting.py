@@ -78,6 +78,138 @@ def is_valid_beneficial_target(
     return True, ""
 
 
+def is_valid_staff_spell_target(
+    spell,
+    target,
+    *,
+    player_pos: tuple[float, float, float],
+    facing_deg: float,
+    max_range: float | None = None,
+) -> tuple[bool, str]:
+    """Validate whether clicked `target` is legal for an equipped staff/wand's `spell`.
+
+    Enforces existing spell targeting rules (`target_type`, `is_spell_targetable`,
+    `archmage_smite.is_valid_target`, lock targets, range, and forward-facing directionality
+    for directional/hostile/lock spells). Returns `(ok, reason)`.
+    """
+    if spell is None:
+        return False, "no spell bound to weapon."
+    if target is None:
+        return False, "no valid target selected."
+
+    px, _py, pz = float(player_pos[0]), float(player_pos[1]), float(player_pos[2])
+    tgt_type = str(getattr(spell, "target_type", "enemy") or "enemy").lower()
+    sp_id = str(getattr(spell, "id", "") or "").lower()
+
+    def _check_range_and_facing(tx: float, tz: float, limit: float, *, require_facing: bool = True, label: str = "Target") -> tuple[bool, str]:
+        dx = tx - px
+        dz = tz - pz
+        dist = math.hypot(dx, dz)
+        if dist > limit:
+            return False, f"{label} is out of range for {spell.name}."
+        if require_facing and dist >= 0.25:
+            yaw = math.radians(float(facing_deg))
+            dot = (dx / dist) * math.sin(yaw) + (dz / dist) * math.cos(yaw)
+            if dot < 0.25:
+                return False, f"{label} is not in front of you for {spell.name}."
+        return True, ""
+
+    # 1. Self-only spells (Summons, Wizard's Unwind)
+    if tgt_type == "self":
+        if target == "player":
+            return True, ""
+        return False, f"{spell.name} can only be cast on yourself."
+
+    # 2. Party-wide ally buffs (Archmage's Haste, Archmage's Enrage)
+    if tgt_type == "all_allies":
+        if target == "player":
+            return True, ""
+        if not bool(getattr(target, "alive", False)) or bool(getattr(target, "removed", False)):
+            return False, f"{getattr(target, 'name', 'Target')} is no longer alive."
+        if not bool(getattr(target, "is_player_ally", False)):
+            return False, f"{spell.name} can only target yourself or an allied companion."
+        if not bool(getattr(target, "is_spell_targetable", True)):
+            return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by spells."
+        limit = float(max_range) if max_range is not None else max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0))
+        return _check_range_and_facing(
+            float(getattr(target, "x", 0.0)),
+            float(getattr(target, "z", 0.0)),
+            limit,
+            require_facing=False,
+            label=str(getattr(target, "name", "Target")),
+        )
+
+    # 3. Single-target beneficial / ward spells (Heal, Bless, Regen, Haste, Enrage, Fervor, Wards)
+    if tgt_type in ("self_or_allies", "allies", "any"):
+        if target != "player" and hasattr(target, "is_open") and hasattr(target, "is_locked"):
+            return False, f"{spell.name} cannot target a door."
+        return is_valid_beneficial_target(
+            spell,
+            target,
+            player_pos=player_pos,
+            max_range=max_range,
+        )
+
+    # 4. Lock-picking spells (Adept's Fiddle, Wizard's Disengage)
+    if tgt_type == "lock":
+        if target == "player":
+            return False, "it only works on a locked chest or door in front of you!"
+        is_locked_door = (
+            hasattr(target, "is_open")
+            and bool(getattr(target, "is_locked", False))
+            and not bool(getattr(target, "is_open", False))
+        )
+        is_locked_chest = (
+            not hasattr(target, "is_open")
+            and bool(getattr(target, "is_locked", False))
+            and bool(getattr(target, "alive", False))
+            and not bool(getattr(target, "removed", False))
+        )
+        if not is_locked_door and not is_locked_chest:
+            return False, "it only works on a locked chest or door in front of you!"
+        if is_locked_chest and bool(getattr(target, "trap_active", False)):
+            return False, f"{getattr(target, 'name', 'Chest')}'s arcane ward trap is actively discharging!"
+        limit = float(max_range) if max_range is not None else float(getattr(spell, "cast_range", 5.0) or 5.0)
+        label = str(getattr(target, "label", getattr(target, "name", "Lock")))
+        return _check_range_and_facing(
+            float(getattr(target, "x", 0.0)),
+            float(getattr(target, "z", 0.0)),
+            limit,
+            require_facing=True,
+            label=label,
+        )
+
+    # 5. Offensive / hostile spells (`target_type == "enemy"`)
+    if target == "player":
+        return False, f"{spell.name} cannot target yourself."
+    if hasattr(target, "is_open") and hasattr(target, "is_locked"):
+        return False, f"{spell.name} cannot target a door."
+    if not bool(getattr(target, "alive", False)) or bool(getattr(target, "removed", False)):
+        return False, f"{getattr(target, 'name', 'Target')} is no longer alive."
+    if bool(getattr(target, "is_player_ally", False)):
+        return False, f"{spell.name} cannot target an allied companion."
+    if not bool(getattr(target, "is_spell_targetable", True)):
+        return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by spells."
+    if sp_id in ("archmage_stop", "adept_slow") and bool(getattr(target, "never_engages", False)):
+        return False, f"{getattr(target, 'name', 'Target')} cannot be targeted by {spell.name}."
+    if sp_id == "archmage_smite" and hasattr(spell, "is_valid_target") and not spell.is_valid_target(target):
+        return False, f"{spell.name} only works on small undead targets."
+
+    if sp_id == "archmage_nova":
+        base_r = max(5.5, min(9.5, float(getattr(spell, "cast_range", 7.5) or 7.5)))
+        limit = base_r + float(getattr(target, "collision_radius", 0.45) or 0.45)
+    else:
+        limit = float(max_range) if max_range is not None else float(getattr(spell, "cast_range", 14.0) or 14.0)
+
+    return _check_range_and_facing(
+        float(getattr(target, "x", 0.0)),
+        float(getattr(target, "z", 0.0)),
+        limit,
+        require_facing=True,
+        label=str(getattr(target, "name", "Target")),
+    )
+
+
 def apply_beneficial_spell_to_monster(
     spell,
     target,

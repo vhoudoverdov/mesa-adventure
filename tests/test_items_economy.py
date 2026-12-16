@@ -1094,7 +1094,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         void_ctrl = CombatController()
         void_ctrl.set_equipped_weapon(weapon_from_inventory_item(void_staff_item))
         target_sk = Skeleton("void_target", 0.0, 4.0, seed=1)
-        void_evs = void_ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [target_sk], rng=_rnd.Random(3))
+        void_evs = void_ctrl.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [target_sk], target=target_sk, rng=_rnd.Random(3))
         self.assertTrue(any(e.kind == "cast" for e in void_evs))
         self.assertEqual(len(void_ctrl.projectiles), 0)
         self.assertEqual(len(void_ctrl.hazards), 1)
@@ -1110,7 +1110,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         haste_ctrl = CombatController()
         haste_ctrl.set_equipped_weapon(weapon_from_inventory_item(haste_staff_item))
         haste_fx = PlayerEffectManager()
-        haste_ctrl.try_attack(0.0, 0.0, 0.0, 0.0, [], rng=_rnd.Random(4), player_effects=haste_fx)
+        haste_ctrl.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [], target="player", rng=_rnd.Random(4), player_effects=haste_fx)
         self.assertEqual(len(haste_ctrl.projectiles), 0)
         self.assertIn("apprentice_haste", haste_fx.active)
         self.assertEqual(haste_staff_item.charges, 7)
@@ -2249,7 +2249,7 @@ class TestLevelingSystem(unittest.TestCase):
         self.assertEqual(len(empty_evs), 1)
         self.assertEqual(empty_evs[0].kind, "alert")
 
-        # Contrast: charged staff casts its spell first on normal attack and consumes a charge
+        # Staff/wand also swings physically on normal attack, and casts via Ctrl/Shift target-click (`try_cast_staff_spell`)
         staff_item = make_inventory_item("cantors_apprentice_stave", rng=_rnd.Random(42))
         staff_item.spell_id = "apprentice_bless"
         staff_item.max_charges = 1
@@ -2257,7 +2257,11 @@ class TestLevelingSystem(unittest.TestCase):
         staff_wpn = weapon_from_inventory_item(staff_item)
         self.assertFalse(staff_wpn.cast_on_right_click_only)
         cc_staff = CombatController(weapon=staff_wpn)
-        staff_evs = cc_staff.try_attack(0.0, 0.0, 0.0, 0.0, [], player_effects=effects)
+        melee_evs = cc_staff.try_attack(0.0, 0.0, 0.0, 0.0, [Skeleton("sk_staff_m", 0.0, 1.4)], player_effects=effects)
+        self.assertTrue(any(e.kind in ("hit", "kill") for e in melee_evs))
+        self.assertEqual(staff_item.charges, 1)
+        cc_staff.cooldown_timer = 0.0
+        staff_evs = cc_staff.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [], target="player", player_effects=effects)
         self.assertTrue(any(e.kind == "cast" for e in staff_evs))
         self.assertEqual(staff_item.charges, 0)
 

@@ -122,6 +122,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Shift                  Sprint
   Space                  Jump (or Reel In / Strike Ore during a window!)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg; auto-unsheaths)
+  Ctrl / Shift + LMB     Target & cast equipped magic staff/wand spell charge
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
@@ -1779,9 +1780,126 @@ class MesaUrsinaApp:
     def _cancel_spell_targeting(self, toast: str | None = None) -> None:
         """Exit beneficial spell target-selection mode and restore the default gauntlet cursor."""
         self._pending_spell_target = None
-        self.game_cursor.set_mode("default")
+        self.game_cursor.set_mode("target" if self._is_staff_charge_targeting_active() else "default")
         if toast:
             self.set_toast(toast, 2.2)
+
+    @staticmethod
+    def _is_staff_charge_modifier_held() -> bool:
+        """Return True while Ctrl or Shift is held to aim an equipped staff/wand spell charge."""
+        return bool(
+            held_keys["control"]
+            or held_keys["left control"]
+            or held_keys["right control"]
+            or held_keys["shift"]
+            or held_keys["left shift"]
+            or held_keys["right shift"]
+        )
+
+    def _is_staff_charge_targeting_active(self) -> bool:
+        """Return True when holding Ctrl/Shift with a charged staff/wand ready to target-cast."""
+        if self._pending_spell_target is not None:
+            return False
+        if not self._is_staff_charge_modifier_held():
+            return False
+        if (
+            self.combat.is_ko
+            or self.show_help
+            or self.show_fast_travel
+            or self.show_exit_confirm
+            or self.mmo_vis.is_chat_input_active
+            or self.modals.blocks_movement()
+            or self.inventory_ui.is_open
+            or self.mercenary_inv_ui.visible
+            or self.merchant_shop_ui.is_open
+            or self.cooking_ui.is_open
+            or self.is_profession_busy
+            or self.catch_book.is_open
+            or self.full_map.is_open
+            or self.tavern_dice.is_active
+            or self.tavern_darts.is_active
+        ):
+            return False
+        if not self.combat.has_weapon_equipped:
+            return False
+        from assets.weapons.base import InventoryStaffWeapon
+
+        wpn = self.combat.weapon
+        return isinstance(wpn, InventoryStaffWeapon) and wpn.can_cast_spell
+
+    def _sync_staff_charge_cursor(self) -> None:
+        """Keep the targeting reticle active while Ctrl/Shift is held with a charged staff/wand."""
+        if self._pending_spell_target is not None:
+            return
+        self.game_cursor.set_mode("target" if self._is_staff_charge_targeting_active() else "default")
+
+    def _pick_staff_spell_target(self) -> object | None:
+        """Return `"player"`, a `Monster`/ally/chest, a `TavernDoor`, or None under the pointer."""
+        # 1. HUD unit bars
+        if self.health_bar_ui.is_pointer_over():
+            return "player"
+        if (
+            self.merc_health_bar_ui.is_pointer_over()
+            and self.active_mercenary is not None
+            and self.active_mercenary.alive
+            and not self.active_mercenary.removed
+        ):
+            return self.active_mercenary
+        summon_hit = self.summon_buff_bars_ui.summon_at_pointer()
+        if summon_hit is not None:
+            return summon_hit
+
+        # 2. Do not click through non-unit-bar UI panels into the 3D world
+        if (
+            self.inventory_ui.is_pointer_over()
+            or self.mercenary_inv_ui.is_pointer_over()
+            or self.mmo_vis.is_pointer_over_chat()
+            or self.overworld_minimap.is_pointer_over()
+            or self.tomb_minimap.is_pointer_over()
+            or self.buff_bar_ui.is_pointer_over()
+        ):
+            return None
+
+        # 3. Project 3D world candidates (player, all living monsters/allies/chests, and closed doors)
+        from panda3d.core import Point2, Point3
+
+        aspect = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
+        projected: list[tuple[object, float, float, float, float, float]] = []
+
+        def _project_actor(obj, wx: float, wy: float, wz: float, height: float, radius: float) -> None:
+            p_bot_cam = camera.get_relative_point(scene, Point3(wx, wy, wz))
+            p_top_cam = camera.get_relative_point(scene, Point3(wx, wy + height, wz))
+            depth = 0.5 * (float(p_bot_cam.z) + float(p_top_cam.z))
+            if depth <= 0.25 or float(p_bot_cam.z) <= 0.15 or float(p_top_cam.z) <= 0.15:
+                return
+            p2_bot = Point2()
+            p2_top = Point2()
+            if not camera.lens.project(p_bot_cam, p2_bot) or not camera.lens.project(p_top_cam, p2_top):
+                return
+            cx = 0.5 * (float(p2_bot.x) + float(p2_top.x)) * 0.5 * aspect
+            bot_y = float(p2_bot.y) * 0.5
+            top_y = float(p2_top.y) * 0.5
+            screen_h = abs(top_y - bot_y)
+            half_w = max(0.036, screen_h * max(0.36, radius / max(0.8, height)))
+            projected.append((obj, cx, bot_y, top_y, half_w, depth))
+
+        _project_actor("player", self.player.x, self.player.y, self.player.z, 1.85, 0.52)
+
+        for m in self.active_monsters:
+            if not m.alive or m.removed:
+                continue
+            m_h = max(1.1, float(getattr(m, "height", getattr(m, "body_height", 1.75)) or 1.75))
+            m_r = max(0.45, float(getattr(m, "radius", getattr(m, "collision_radius", 0.55)) or 0.55))
+            _project_actor(m, m.x, m.y, m.z, m_h, m_r)
+
+        if self.current_zone == "tavern" and self.tavern_data is not None:
+            for door in getattr(self.tavern_data, "doors", ()):
+                if getattr(door, "is_open", False):
+                    continue
+                dy = float(getattr(door, "y", self.player.y))
+                _project_actor(door, float(door.x), dy, float(door.z), 2.1, 0.65)
+
+        return pick_screen_target(projected, float(mouse.x), float(mouse.y))
 
     def _pick_beneficial_spell_target(self, spell) -> object | None:
         """Return `"player"`, a `Monster`/ally, or None under the current mouse pointer."""
@@ -1918,6 +2036,15 @@ class MesaUrsinaApp:
                 before = self.combat.hp
                 self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
                 gained = self.combat.hp - before
+                self.player_effects.apply_spell(spell, caster_name=src_name)
+                self.player_aura_vis.update(
+                    self.player_effects,
+                    self.player.x,
+                    self.player.y,
+                    self.player.z,
+                    self.elapsed,
+                    visible=(not self.catch_book.is_open and not self.full_map.is_open),
+                )
                 msg = f"Cast {spell.name} on yourself (+{gained} HP, {rem}/{max_c} left)!"
                 rgb = (130, 236, 174)
             else:
@@ -2038,7 +2165,7 @@ class MesaUrsinaApp:
         is_weapon = (getattr(item, "category", "") or "").strip().lower() == "weapon"
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
         if is_weapon and eff_type not in ("healing", "buff", "regen", "summon", "unwind"):
-            self.set_toast(f"Equip {item.name} and Attack [J / Left-Click] to cast {spell.name}!", 3.0)
+            self.set_toast(f"Equip {item.name} and hold Ctrl/Shift + Left-Click a target to cast {spell.name}!", 3.2)
             return
         if item.charges <= 0:
             self.set_toast(f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.", 3.0)
@@ -2104,6 +2231,15 @@ class MesaUrsinaApp:
             before = self.combat.hp
             self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
             gained = self.combat.hp - before
+            self.player_effects.apply_spell(spell, caster_name=item.name)
+            self.player_aura_vis.update(
+                self.player_effects,
+                self.player.x,
+                self.player.y,
+                self.player.z,
+                self.elapsed,
+                visible=(not self.catch_book.is_open and not self.full_map.is_open),
+            )
             msg = f"Invoked {spell.name} from {item.name} (+{gained} HP, {item.charges}/{item.max_charges} left)!"
         else:
             self.player_effects.apply_spell(spell, caster_name=item.name)
@@ -3021,17 +3157,62 @@ class MesaUrsinaApp:
             inventory=self.profile.inventory,
             tavern_data=(self.tavern_data if self.current_zone == "tavern" else None),
         )
+        self._process_player_combat_events(events)
+
+    def _handle_staff_charge_cast(self) -> None:
+        """Cast the equipped magic staff/wand's bound spell on the clicked target (Ctrl/Shift + LMB)."""
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+            return
+        if not self.combat.has_weapon_equipped:
+            return
+        if self.fishing.is_active:
+            self.fishing.cancel()
+        if self.mining.is_active:
+            self.mining.cancel()
+
+        self.player.clear_emote()
+        target = self._pick_staff_spell_target()
+        cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
+        events = self.combat.try_cast_staff_spell(
+            self.player.x,
+            self.player.y,
+            self.player.z,
+            self.player.facing_deg,
+            self.active_monsters,
+            target=target,
+            biome_id=cur_biome,
+            player_effects=self.player_effects,
+            tomb_dungeon=(self.tomb_dungeon if self.current_zone == "tomb" else None),
+            current_room_id=(self.tomb_scene.current_room_id if self.current_zone == "tomb" else None),
+            world=self.active_world,
+            inventory=self.profile.inventory,
+            tavern_data=(self.tavern_data if self.current_zone == "tavern" else None),
+        )
+        self._process_player_combat_events(events)
+        self._sync_staff_charge_cursor()
+
+    def _process_player_combat_events(self, events) -> None:
+        """Dispatch visual effects, logs, toasts, XP, quests, and UI sync for player combat/cast events."""
         if self.combat.last_unwind_result is not None:
             uw_res = self.combat.last_unwind_result
             self.combat.last_unwind_result = None
             self._apply_unwind_result(uw_res)
         self.combat_vis.trigger_events(events)
         for ev in events:
-            if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "debuff", "summon") and ev.message:
+            if ev.kind in ("cast", "ranged_shot", "nova", "unwind", "debuff", "summon", "smite") and ev.message:
                 self.mmo.push_combat(ev.message, rgb=(226, 214, 178) if ev.kind == "ranged_shot" else (138, 224, 255))
-                if ev.kind in ("unwind", "summon") or (ev.kind == "cast" and " door " in ev.message):
+                if ev.kind in ("unwind", "summon", "smite") or (ev.kind == "cast" and " door " in ev.message):
                     self.set_toast(ev.message, 3.2)
                 self._sync_character_stats()
+                self.player_aura_vis.update(
+                    self.player_effects,
+                    self.player.x,
+                    self.player.y,
+                    self.player.z,
+                    self.elapsed,
+                    visible=(not self.catch_book.is_open and not self.full_map.is_open),
+                )
                 if self.inventory_ui.is_open:
                     self.inventory_ui.refresh()
                 if ev.kind == "ranged_shot":
@@ -4019,6 +4200,19 @@ class MesaUrsinaApp:
             elif self.tavern_data.is_near_dice_table(self.player.x, self.player.y, self.player.z):
                 self.start_tavern_dice()
         elif key in ("j", "left mouse down"):
+            if key == "left mouse down" and self._is_staff_charge_targeting_active():
+                if (
+                    self.inventory_ui.is_pointer_over()
+                    or self.mercenary_inv_ui.is_pointer_over()
+                    or self.mmo_vis.is_pointer_over_chat()
+                    or self.overworld_minimap.is_pointer_over()
+                    or self.tomb_minimap.is_pointer_over()
+                    or self.buff_bar_ui.is_pointer_over()
+                    or close_click_recent()
+                ):
+                    return
+                self._handle_staff_charge_cast()
+                return
             if key == "left mouse down" and (
                 self.inventory_ui.is_pointer_over()
                 or self.mercenary_inv_ui.is_pointer_over()
@@ -4273,6 +4467,8 @@ class MesaUrsinaApp:
 
         if self.combat.is_ko:
             self._update_ko_sequence(dt)
+
+        self._sync_staff_charge_cursor()
 
         if (
             not self.show_help
@@ -4866,6 +5062,20 @@ def main(argv: list[str] | None = None) -> int:
         development_mode=False,
         vsync=True,
     )
+    # Suppress OS key-repeat (`buttonHold`) traversals for held modifier keys (Ctrl/Shift/Alt)
+    # so holding Ctrl or Shift to aim staff/wand spells or sprint never floods `scene.entities`.
+    _orig_input_hold = app.input_hold
+    _ignored_hold_keys = frozenset(
+        {"lcontrol", "rcontrol", "control", "lshift", "rshift", "shift", "lalt", "ralt", "alt"}
+    )
+
+    def _filtered_input_hold(key, is_raw=False):
+        if key in _ignored_hold_keys:
+            return
+        _orig_input_hold(key, is_raw)
+
+    app.input_hold = _filtered_input_hold
+    app.accept("buttonHold", _filtered_input_hold)
     window.exit_button.visible = False
     window.fps_counter.enabled = False
     window.entity_counter.enabled = False

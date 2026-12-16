@@ -435,6 +435,7 @@ class CombatController:
         inventory=None,
         rng: random.Random | None = None,
         consume_charge=None,
+        target=None,
     ) -> list[CombatEvent]:
         """Cast Adept's Fiddle / Wizard's Disengage at the locked chest or door in front of the player.
 
@@ -457,21 +458,29 @@ class CombatController:
             return dist
 
         best_chest: LootChest | None = None
-        best_d = 1e9
-        for m in monsters:
-            if not isinstance(m, LootChest) or not m.alive or m.removed or not m.is_locked:
-                continue
-            d = _in_front(m.x, m.z)
-            if d is not None and d < best_d:
-                best_chest, best_d = m, d
         best_door = None
-        if tavern_data is not None:
-            for door in getattr(tavern_data, "doors", ()):
-                if not door.is_locked or door.is_open:
+        if target is not None:
+            if isinstance(target, LootChest) and target.alive and not target.removed and target.is_locked:
+                if _in_front(target.x, target.z) is not None:
+                    best_chest = target
+            elif hasattr(target, "is_open") and getattr(target, "is_locked", False) and not getattr(target, "is_open", False):
+                if _in_front(target.x, target.z) is not None:
+                    best_door = target
+        else:
+            best_d = 1e9
+            for m in monsters:
+                if not isinstance(m, LootChest) or not m.alive or m.removed or not m.is_locked:
                     continue
-                d = _in_front(door.x, door.z)
+                d = _in_front(m.x, m.z)
                 if d is not None and d < best_d:
-                    best_door, best_chest, best_d = door, None, d
+                    best_chest, best_d = m, d
+            if tavern_data is not None:
+                for door in getattr(tavern_data, "doors", ()):
+                    if not door.is_locked or door.is_open:
+                        continue
+                    d = _in_front(door.x, door.z)
+                    if d is not None and d < best_d:
+                        best_door, best_chest, best_d = door, None, d
 
         if best_chest is None and best_door is None:
             events.append(
@@ -1174,6 +1183,8 @@ class CombatController:
             before = self.hp
             self.hp = min(self.max_hp, self.hp + heal_amt)
             gained = self.hp - before
+            if player_effects is not None:
+                player_effects.apply_spell(spell, caster_name=self.weapon.name)
             events.append(
                 CombatEvent(
                     kind="heal",
@@ -1393,6 +1404,572 @@ class CombatController:
         self.swing_timer = 0.0
         self.cooldown_timer = 0.0
 
+    def try_cast_staff_spell(
+        self,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+        monsters: list[Monster],
+        target=None,
+        *,
+        biome_id: str | None = None,
+        player_effects=None,
+        tomb_dungeon=None,
+        current_room_id: int | None = None,
+        world=None,
+        inventory=None,
+        tavern_data=None,
+        rng: random.Random | None = None,
+    ) -> list[CombatEvent]:
+        """Explicitly cast the equipped magic staff/wand's bound spell on a clicked `target`.
+
+        Gated by existing spell mechanics (`target_type`, `is_spell_targetable`, range, and
+        forward-facing directionality). Clicking an invalid target fizzles cleanly via an
+        `alert` event without consuming a charge.
+        """
+        events: list[CombatEvent] = []
+        if self.is_ko or self.cooldown_timer > 0.0:
+            return events
+        if not isinstance(self.weapon, InventoryStaffWeapon) or not self.weapon.has_active_spell:
+            return events
+        if not self.weapon.can_cast_spell:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=self.weapon.name,
+                    message=f"{self.weapon.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.",
+                )
+            )
+            return events
+        spell = self.weapon.get_active_spell()
+        if spell is None:
+            return events
+
+        if not self.weapon_drawn:
+            self.weapon_drawn = True
+
+        from core.spell_targeting import (
+            apply_beneficial_spell_to_monster,
+            apply_slow_to_monster,
+            is_valid_staff_spell_target,
+        )
+
+        ok, err = is_valid_staff_spell_target(
+            spell,
+            target,
+            player_pos=(px, py, pz),
+            facing_deg=facing_deg,
+        )
+        if not ok:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=spell.name,
+                    message=f"{spell.name} fizzles — {err}",
+                )
+            )
+            return events
+
+        self.swing_timer = self.weapon.swing_duration
+        self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
+
+        # 1. Lock-picking spells (Adept's Fiddle / Wizard's Disengage)
+        if isinstance(spell, LockSpell):
+            self.out_of_combat_timer = 0.0
+            lock_evs = self.cast_lock_spell(
+                spell,
+                px=px,
+                py=py,
+                pz=pz,
+                facing_deg=facing_deg,
+                monsters=monsters,
+                world=world,
+                player_effects=player_effects,
+                tavern_data=tavern_data,
+                inventory=inventory,
+                rng=rng,
+                consume_charge=self.weapon.consume_spell_charge,
+                target=target,
+            )
+            events.extend(lock_evs)
+            return events
+
+        # 2. Wizard's Unwind (pre-validate dungeon state before consuming a charge)
+        if spell.id == "wizard_unwind":
+            if tomb_dungeon is None or current_room_id is None or not tomb_dungeon.can_unwind(current_room_id):
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        x=px,
+                        y=py + 1.25,
+                        z=pz,
+                        target_name=spell.name,
+                        message="Wizard's Unwind fizzles — there is no previous dungeon chamber to unwind to!",
+                    )
+                )
+                return events
+            if self.weapon.consume_spell_charge():
+                rem = self.weapon.current_charges
+                max_c = self.weapon.max_charges
+                depleted_note = " (Depleted)" if rem <= 0 else ""
+                allies_here = [
+                    am for am in monsters
+                    if getattr(am, "is_player_ally", False) and am.alive and not am.removed
+                ]
+                res = tomb_dungeon.unwind_room(current_room_id, extra_allies=allies_here)
+                self.last_unwind_result = res
+                self.projectiles.clear()
+                self.hazards.clear()
+                self.beams.clear()
+                self.item_drops.clear()
+                dest_name = tomb_dungeon.get_room(res.to_room_id).name if res is not None else "Previous Chamber"
+                events.append(
+                    CombatEvent(
+                        kind="unwind",
+                        damage=0,
+                        damage_type="magic",
+                        x=res.player_spawn[0] if res is not None else px,
+                        y=py + 1.25,
+                        z=res.player_spawn[1] if res is not None else pz,
+                        target_name=dest_name,
+                        message=f"Cast {spell.name}! Rewound party to {dest_name} and reset chamber [{rem}/{max_c} charges]{depleted_note}",
+                    )
+                )
+            return events
+
+        # 3. Targeted Time-Magic debuffs (Archmage's Stop / Adept's Slow)
+        if spell.id in ("archmage_stop", "adept_slow"):
+            if not self.weapon.consume_spell_charge():
+                return events
+            self.out_of_combat_timer = 0.0
+            rem = self.weapon.current_charges
+            max_c = self.weapon.max_charges
+            depleted_note = " (Depleted)" if rem <= 0 else ""
+            dur_s = float(getattr(spell, "buff_duration", 5.0))
+            if spell.id == "adept_slow":
+                apply_slow_to_monster(spell, target)
+                pct_s = int(round((1.0 - float(getattr(spell, "speed_multiplier", 0.5))) * 100))
+                stop_msg = f"Cast {spell.name} on {target.name} — SLOWED {pct_s}% for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
+            else:
+                target.apply_stop(dur_s)
+                stop_msg = f"Cast {spell.name} on {target.name} — STOPPED for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
+            events.append(
+                CombatEvent(
+                    kind="debuff",
+                    damage=0,
+                    damage_type="magic",
+                    x=target.x,
+                    y=target.y + 1.6,
+                    z=target.z,
+                    target_name=target.name,
+                    message=stop_msg,
+                )
+            )
+            for reactor, rule in evaluate_monster_reactions(
+                trigger="attacked",
+                subject=target,
+                monsters=monsters,
+                rules=self.reaction_rules,
+                biome_id=biome_id,
+                player_pos=(px, pz),
+            ):
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        x=reactor.x,
+                        y=reactor.y + 1.6,
+                        z=reactor.z,
+                        target_name=reactor.name,
+                        message=rule.message or f"Nearby {reactor.name} reacts aggressively!",
+                    )
+                )
+            return events
+
+        # 4. Archmage's Smite (50% instant KO on small undead)
+        if spell.id == "archmage_smite":
+            if not self.weapon.consume_spell_charge():
+                return events
+            self.out_of_combat_timer = 0.0
+            rem, max_c = self.weapon.current_charges, self.weapon.max_charges
+            depleted_note = " (Depleted)" if rem <= 0 else ""
+            ko = spell.roll_ko(rng=rng)
+            events.append(
+                CombatEvent(
+                    kind="smite",
+                    damage=1 if ko else 0,
+                    damage_type="holy",
+                    x=target.x,
+                    y=target.y,
+                    z=target.z,
+                    target_name=target.name,
+                    message=f"Cast {spell.name} on {target.name} [{rem}/{max_c} charges]{depleted_note}",
+                )
+            )
+            if not ko:
+                target.engaged = True
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        x=target.x,
+                        y=target.y + 1.5,
+                        z=target.z,
+                        target_name=target.name,
+                        message=f"{target.name} withstood the {spell.name}!",
+                    )
+                )
+                return events
+            actual, killed = target.take_damage(max(1, int(target.hp)), px, pz, knockback=0.0)
+            if killed:
+                self.total_defeated += 1
+                dropped_c = roll_monster_currency_drop(target, rng=rng)
+                if dropped_c > 0:
+                    self._spawn_coin_burst(target.x, target.y, target.z, dropped_c, rng=rng)
+                self.spawn_monster_item_drop(target, rng=rng)
+                events.append(
+                    CombatEvent(
+                        kind="kill",
+                        damage=actual,
+                        damage_type="holy",
+                        x=target.x,
+                        y=target.y + 1.5,
+                        z=target.z,
+                        target_name=target.name,
+                        message=f"{spell.name} struck down {target.name}!",
+                        monster_species_id=target.species_id,
+                        monster_level=target.level,
+                        monster_xp_reward=target.xp_reward,
+                    )
+                )
+                for reactor, rule in evaluate_monster_reactions(
+                    trigger="killed",
+                    subject=target,
+                    monsters=monsters,
+                    rules=self.reaction_rules,
+                    biome_id=biome_id,
+                    player_pos=(px, pz),
+                ):
+                    events.append(
+                        CombatEvent(
+                            kind="alert",
+                            x=reactor.x,
+                            y=reactor.y + 1.6,
+                            z=reactor.z,
+                            target_name=reactor.name,
+                            message=rule.message or f"Nearby {reactor.name} reacts aggressively!",
+                        )
+                    )
+            return events
+
+        if not self.weapon.consume_spell_charge():
+            return events
+
+        self.out_of_combat_timer = 0.0
+        rem = self.weapon.current_charges
+        max_c = self.weapon.max_charges
+        depleted_note = " (Depleted)" if rem <= 0 else ""
+        eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
+        tgt_type = str(getattr(spell, "target_type", "enemy") or "enemy").lower()
+
+        # 5. Beneficial spells (healing, buff, ward, regen) on player, ally, or party (`all_allies`)
+        if eff_type in ("healing", "buff", "regen"):
+            if tgt_type == "all_allies":
+                if player_effects is not None:
+                    player_effects.apply_spell(spell, caster_name=self.weapon.name)
+                allies_buffed = 0
+                c_range = max(16.0, float(getattr(spell, "cast_range", 16.0) or 16.0))
+                for am in monsters:
+                    if not getattr(am, "is_player_ally", False) or not am.alive or am.removed:
+                        continue
+                    if math.hypot(am.x - px, am.z - pz) <= c_range:
+                        apply_beneficial_spell_to_monster(spell, am, rng=rng)
+                        allies_buffed += 1
+                ally_note = f" on party (+{allies_buffed} allies)" if allies_buffed > 0 else ""
+                msg = f"Cast {spell.name}{ally_note} [{rem}/{max_c} charges]{depleted_note}"
+                ex, ey, ez = px, py + 1.25, pz
+            elif target == "player":
+                if eff_type == "healing":
+                    heal_amt = spell.roll_healing(rng=rng) if hasattr(spell, "roll_healing") else max(1, int(getattr(spell, "healing_max", 6)))
+                    before = self.hp
+                    self.hp = min(self.max_hp, self.hp + heal_amt)
+                    gained = self.hp - before
+                    if player_effects is not None:
+                        player_effects.apply_spell(spell, caster_name=self.weapon.name)
+                    msg = f"Cast {spell.name} (+{gained} HP) [{rem}/{max_c} charges]{depleted_note}"
+                else:
+                    if player_effects is not None:
+                        player_effects.apply_spell(spell, caster_name=self.weapon.name)
+                    msg = f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}"
+                ex, ey, ez = px, py + 1.25, pz
+            else:
+                _ev_kind, detail = apply_beneficial_spell_to_monster(spell, target, rng=rng)
+                detail_s = f" ({detail})" if detail else ""
+                msg = f"Cast {spell.name} on {target.name}{detail_s} [{rem}/{max_c} charges]{depleted_note}"
+                ex, ey, ez = target.x, target.y + 1.25, target.z
+            events.append(
+                CombatEvent(
+                    kind="cast",
+                    damage=0,
+                    damage_type=str(getattr(spell, "damage_type", "magic")),
+                    x=ex,
+                    y=ey,
+                    z=ez,
+                    target_name=spell.name if target == "player" else target.name,
+                    message=msg,
+                )
+            )
+            return events
+
+        # 6. Summoning spells (Apprentice's/Adept's/Archmage's/Wizard's Summon)
+        if eff_type == "summon" and hasattr(spell, "spawn_summon"):
+            sx, sz = pick_companion_spawn_pos(
+                px,
+                pz,
+                facing_deg,
+                monsters,
+                world=world,
+                base_dist=2.4,
+            )
+            sy = world.sample_ground(sx, sz)[0] if world is not None else py
+            summoned, is_hostile = spell.spawn_summon(sx, sz, sy, rng=rng)
+            monsters.append(summoned)
+            if not is_hostile:
+                msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side [{rem}/{max_c} charges]{depleted_note}"
+            else:
+                msg = f"Cast {spell.name} — BACKFIRED! {summoned.name} broke free and attacks you! [{rem}/{max_c} charges]{depleted_note}"
+            events.append(
+                CombatEvent(
+                    kind="summon",
+                    damage=0,
+                    damage_type=str(getattr(spell, "damage_type", "arcane")),
+                    x=sx,
+                    y=py + 1.2,
+                    z=sz,
+                    target_name=summoned.name,
+                    message=msg,
+                )
+            )
+            return events
+
+        base_dmg = spell.roll_damage(rng=rng) if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
+        dmg = max(1, base_dmg + self.player_stats.spell_damage_bonus)
+        dmg_type = str(getattr(spell, "damage_type", "magic"))
+        max_rng = float(getattr(spell, "cast_range", 14.0))
+
+        # 7. Adept's Void: spawns a dark swirling void pool directly under the clicked target
+        if spell.id == "adept_void":
+            vx_t, vy_t, vz_t = target.x, target.y, target.z
+            self._proj_seq += 1
+            self.hazards.append(
+                GroundHazard(
+                    hazard_id=f"pvoid_{self._proj_seq}",
+                    spell_id=spell.id,
+                    owner_id="player",
+                    owner_name=self.weapon.name,
+                    x=vx_t,
+                    y=vy_t,
+                    z=vz_t,
+                    radius=float(getattr(spell, "hazard_radius", 2.6) or 2.6),
+                    damage=max(1, dmg),
+                    damage_type="shadow",
+                    tick_interval=float(getattr(spell, "hazard_tick_interval", 0.9) or 0.9),
+                    max_age=float(getattr(spell, "hazard_duration", 7.0) or 7.0),
+                    from_player=True,
+                    color_rgb=tuple(getattr(spell, "color_rgb", (14, 10, 22))),
+                    core_rgb=tuple(getattr(spell, "core_rgb", (106, 54, 178))),
+                )
+            )
+            events.append(
+                CombatEvent(
+                    kind="cast",
+                    damage=dmg,
+                    damage_type="shadow",
+                    x=vx_t,
+                    y=vy_t + 0.5,
+                    z=vz_t,
+                    target_name=spell.name,
+                    message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+                )
+            )
+            return events
+
+        # 8. Archmage's Nova: expanding radial cosmic shockwave hitting all nearby monsters
+        if spell.id == "archmage_nova":
+            nova_r = max(5.5, min(9.5, float(getattr(spell, "cast_range", 7.5))))
+            events.append(
+                CombatEvent(
+                    kind="nova",
+                    damage=dmg,
+                    damage_type=dmg_type,
+                    x=px,
+                    y=py + 0.6,
+                    z=pz,
+                    target_name=spell.name,
+                    message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+                )
+            )
+            for m in monsters:
+                if not m.alive or m.removed or getattr(m, "is_player_ally", False):
+                    continue
+                if math.hypot(m.x - px, m.z - pz) <= nova_r + float(getattr(m, "collision_radius", 0.45)):
+                    if getattr(m, "is_locked", False):
+                        m.take_damage(dmg, px, pz, knockback=0.0)
+                        events.append(
+                            CombatEvent(
+                                kind="alert",
+                                x=m.x,
+                                y=m.y + 1.35,
+                                z=m.z,
+                                target_name=m.name,
+                                message=f"{m.name} is warded and cannot be broken open by magic!",
+                            )
+                        )
+                        continue
+                    if not self._is_physical_damage(dmg_type) and self._try_reflect_magic(
+                        m,
+                        caster_id="player",
+                        damage=dmg,
+                        damage_type=dmg_type,
+                        spell_label=spell.name,
+                        px=px,
+                        py=py,
+                        pz=pz,
+                        monsters=monsters,
+                        events=events,
+                    ):
+                        continue
+                    actual, killed = m.take_damage(
+                        self._elemental_scale(m, dmg, dmg_type, px, pz, events, rng), px, pz, knockback=3.2
+                    )
+                    if killed:
+                        is_chest = m.species_id == "loot_chest"
+                        if not is_chest:
+                            self.total_defeated += 1
+                            dropped_c = roll_monster_currency_drop(m, rng=rng)
+                            if dropped_c > 0:
+                                self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
+                            self.spawn_monster_item_drop(m, rng=rng)
+                        else:
+                            self.spawn_tomb_chest_items(m.x, m.y, m.z, rng=rng)
+                        events.append(
+                            CombatEvent(
+                                kind="kill",
+                                damage=actual,
+                                damage_type=dmg_type,
+                                x=m.x,
+                                y=m.y + 1.5,
+                                z=m.z,
+                                target_name=m.name,
+                                message=f"Defeated {m.name} with {spell.name} (-{actual} dmg)!",
+                                monster_species_id=m.species_id,
+                                monster_level=m.level,
+                                monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
+                            )
+                        )
+                    else:
+                        events.append(
+                            CombatEvent(
+                                kind="hit",
+                                damage=actual,
+                                damage_type=dmg_type,
+                                x=m.x,
+                                y=m.y + 1.5,
+                                z=m.z,
+                                target_name=m.name,
+                                message=f"{spell.name} blasted {m.name} for {actual} dmg ({m.hp}/{m.max_hp} HP)",
+                            )
+                        )
+            return events
+
+        # 9. Adept's Bolt: sky-strike lightning plunging directly onto the clicked target
+        if spell.id == "adept_bolt":
+            tx_b, ty_b, tz_b = target.x, target.y, target.z
+            self._proj_seq += 1
+            self.projectiles.append(
+                MagicProjectile(
+                    projectile_id=f"pbolt_{self._proj_seq}",
+                    spell_id=spell.id,
+                    owner_id="player",
+                    owner_name=self.weapon.name,
+                    x=tx_b,
+                    y=ty_b + 5.2,
+                    z=tz_b,
+                    vx=0.0,
+                    vy=-22.0,
+                    vz=0.0,
+                    damage=dmg,
+                    damage_type=dmg_type,
+                    radius=0.85,
+                    max_age=0.65,
+                    from_player=True,
+                )
+            )
+            events.append(
+                CombatEvent(
+                    kind="cast",
+                    damage=dmg,
+                    damage_type=dmg_type,
+                    x=tx_b,
+                    y=ty_b + 1.5,
+                    z=tz_b,
+                    target_name=spell.name,
+                    message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+                )
+            )
+            return events
+
+        # 10. Standard projectile spells aimed directly at the clicked target
+        yaw_rad = math.radians(facing_deg)
+        ox = px + math.sin(yaw_rad) * 0.65
+        oy = py + 1.28
+        oz = pz + math.cos(yaw_rad) * 0.65
+        ddx = target.x - ox
+        ddy = (target.y + 1.05) - oy
+        ddz = target.z - oz
+        dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
+        dir_x, dir_y, dir_z = ddx / dlen, ddy / dlen, ddz / dlen
+
+        spd = max(9.5, float(getattr(spell, "projectile_speed", 11.0) or 11.0))
+        self._proj_seq += 1
+        self.projectiles.append(
+            MagicProjectile(
+                projectile_id=f"pbolt_{self._proj_seq}",
+                spell_id=spell.id,
+                owner_id="player",
+                owner_name=self.weapon.name,
+                x=ox,
+                y=oy,
+                z=oz,
+                vx=dir_x * spd,
+                vy=dir_y * spd,
+                vz=dir_z * spd,
+                damage=dmg,
+                damage_type=dmg_type,
+                radius=0.36,
+                max_age=max(1.4, min(3.2, max_rng / max(1.0, spd) + 0.35)),
+                from_player=True,
+            )
+        )
+        events.append(
+            CombatEvent(
+                kind="cast",
+                damage=dmg,
+                damage_type=dmg_type,
+                x=ox,
+                y=oy,
+                z=oz,
+                target_name=spell.name,
+                message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+            )
+        )
+        return events
+
     def try_attack(
         self,
         px: float,
@@ -1536,469 +2113,11 @@ class CombatController:
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
 
-        # Magic staff active spell cast: consumes 1 charge and dispatches the spell's true behavior
-        # (self-buff/heal, Adept's Void ground pool, Archmage's Nova radial wave, Adept's Bolt sky-strike, or projectile).
-        # When out of charges (or for non-magic staves), falls through cleanly to physical melee swing!
-        # NOTE: Maces (`InventoryMaceWeapon`) are the opposite — normal attacks ALWAYS strike physically in melee;
-        # a charged mace's beneficial spell is ONLY invoked via explicit Right-Click (`try_invoke_mace_spell`).
-        if isinstance(self.weapon, InventoryStaffWeapon) and self.weapon.can_cast_spell:
-            spell = self.weapon.get_active_spell()
-            if spell is not None:
-                if isinstance(spell, LockSpell):
-                    self.out_of_combat_timer = 0.0
-                    lock_evs = self.cast_lock_spell(
-                        spell,
-                        px=px,
-                        py=py,
-                        pz=pz,
-                        facing_deg=facing_deg,
-                        monsters=monsters,
-                        world=world,
-                        player_effects=player_effects,
-                        tavern_data=tavern_data,
-                        inventory=inventory,
-                        rng=rng,
-                        consume_charge=self.weapon.consume_spell_charge,
-                    )
-                    events.extend(lock_evs)
-                    return events
-
-                # Pre-validate special time-magic spells before consuming a staff charge!
-                if spell.id == "wizard_unwind":
-                    if tomb_dungeon is None or current_room_id is None or not tomb_dungeon.can_unwind(current_room_id):
-                        events.append(
-                            CombatEvent(
-                                kind="alert",
-                                x=px,
-                                y=py + 1.25,
-                                z=pz,
-                                target_name=spell.name,
-                                message="Wizard's Unwind fizzles — there is no previous dungeon chamber to unwind to!",
-                            )
-                        )
-                        return events
-                    if self.weapon.consume_spell_charge():
-                        rem = self.weapon.current_charges
-                        max_c = self.weapon.max_charges
-                        depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
-                        allies_here = [
-                            am for am in monsters
-                            if getattr(am, "is_player_ally", False) and am.alive and not am.removed
-                        ]
-                        res = tomb_dungeon.unwind_room(current_room_id, extra_allies=allies_here)
-                        self.last_unwind_result = res
-                        self.projectiles.clear()
-                        self.hazards.clear()
-                        self.beams.clear()
-                        self.item_drops.clear()
-                        dest_name = tomb_dungeon.get_room(res.to_room_id).name if res is not None else "Previous Chamber"
-                        events.append(
-                            CombatEvent(
-                                kind="unwind",
-                                damage=0,
-                                damage_type="magic",
-                                x=res.player_spawn[0] if res is not None else px,
-                                y=py + 1.25,
-                                z=res.player_spawn[1] if res is not None else pz,
-                                target_name=dest_name,
-                                message=f"Cast {spell.name}! Rewound party to {dest_name} and reset chamber [{rem}/{max_c} charges]{depleted_note}",
-                            )
-                        )
-                        return events
-
-                if spell.id in ("archmage_stop", "adept_slow"):
-                    is_slow_spell = spell.id == "adept_slow"
-                    yaw_rad_s = math.radians(facing_deg)
-                    dir_xs = math.sin(yaw_rad_s)
-                    dir_zs = math.cos(yaw_rad_s)
-                    max_rng_s = float(getattr(spell, "cast_range", 13.5))
-                    best_stop_m: Monster | None = None
-                    best_stop_score = 1e9
-                    for m in monsters:
-                        if (
-                            not m.alive
-                            or m.removed
-                            or getattr(m, "is_player_ally", False)
-                            or not getattr(m, "is_spell_targetable", True)
-                            or getattr(m, "never_engages", False)
-                        ):
-                            continue
-                        mdx = m.x - px
-                        mdz = m.z - pz
-                        mdist = math.hypot(mdx, mdz)
-                        if mdist > max_rng_s:
-                            continue
-                        dot = 1.0 if mdist < 0.25 else ((mdx / mdist) * dir_xs + (mdz / mdist) * dir_zs)
-                        if dot < 0.25:
-                            continue
-                        already_pen = 50.0 if getattr(m, "is_slowed" if is_slow_spell else "is_stopped", False) else 0.0
-                        score = already_pen + mdist * (1.35 - dot)
-                        if score < best_stop_score:
-                            best_stop_score = score
-                            best_stop_m = m
-                    if best_stop_m is None:
-                        events.append(
-                            CombatEvent(
-                                kind="alert",
-                                x=px,
-                                y=py + 1.25,
-                                z=pz,
-                                target_name=spell.name,
-                                message=f"No enemy target in range for {spell.name}!",
-                            )
-                        )
-                        return events
-                    if self.weapon.consume_spell_charge():
-                        self.out_of_combat_timer = 0.0
-                        rem = self.weapon.current_charges
-                        max_c = self.weapon.max_charges
-                        depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
-                        dur_s = float(getattr(spell, "buff_duration", 5.0))
-                        if is_slow_spell:
-                            from core.spell_targeting import apply_slow_to_monster
-
-                            apply_slow_to_monster(spell, best_stop_m)
-                            pct_s = int(round((1.0 - float(getattr(spell, "speed_multiplier", 0.5))) * 100))
-                            stop_msg = f"Cast {spell.name} on {best_stop_m.name} — SLOWED {pct_s}% for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
-                        else:
-                            best_stop_m.apply_stop(dur_s)
-                            stop_msg = f"Cast {spell.name} on {best_stop_m.name} — STOPPED for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
-                        events.append(
-                            CombatEvent(
-                                kind="debuff",
-                                damage=0,
-                                damage_type="magic",
-                                x=best_stop_m.x,
-                                y=best_stop_m.y + 1.6,
-                                z=best_stop_m.z,
-                                target_name=best_stop_m.name,
-                                message=stop_msg,
-                            )
-                        )
-                        for reactor, rule in evaluate_monster_reactions(
-                            trigger="attacked",
-                            subject=best_stop_m,
-                            monsters=monsters,
-                            rules=self.reaction_rules,
-                            biome_id=biome_id,
-                            player_pos=(px, pz),
-                        ):
-                            events.append(
-                                CombatEvent(
-                                    kind="alert",
-                                    x=reactor.x,
-                                    y=reactor.y + 1.6,
-                                    z=reactor.z,
-                                    target_name=reactor.name,
-                                    message=rule.message or f"Nearby {reactor.name} reacts aggressively!",
-                                )
-                            )
-                        return events
-
-            if spell is not None and self.weapon.consume_spell_charge():
-                self.out_of_combat_timer = 0.0
-                rem = self.weapon.current_charges
-                max_c = self.weapon.max_charges
-                depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
-                eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
-
-                # 1. Beneficial self-cast spells (healing, buff, ward, regen) apply directly to the player!
-                if eff_type in ("healing", "buff", "regen"):
-                    if eff_type == "healing":
-                        heal_amt = spell.roll_healing(rng=rng) if hasattr(spell, "roll_healing") else max(1, int(getattr(spell, "healing_max", 6)))
-                        before = self.hp
-                        self.hp = min(self.max_hp, self.hp + heal_amt)
-                        gained = self.hp - before
-                        msg = f"Cast {spell.name} (+{gained} HP) [{rem}/{max_c} charges]{depleted_note}"
-                    else:
-                        if player_effects is not None:
-                            player_effects.apply_spell(spell, caster_name=self.weapon.name)
-                        msg = f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}"
-                    events.append(
-                        CombatEvent(
-                            kind="cast",
-                            damage=0,
-                            damage_type=str(getattr(spell, "damage_type", "magic")),
-                            x=px,
-                            y=py + 1.25,
-                            z=pz,
-                            target_name=spell.name,
-                            message=msg,
-                        )
-                    )
-                    return events
-
-                # 1b. Summoning spells (Apprentice's/Adept's/Archmage's/Wizard's Summon)
-                if eff_type == "summon" and hasattr(spell, "spawn_summon"):
-                    sx, sz = pick_companion_spawn_pos(
-                        px,
-                        pz,
-                        facing_deg,
-                        monsters,
-                        world=world,
-                        base_dist=2.4,
-                    )
-                    sy = world.sample_ground(sx, sz)[0] if world is not None else py
-                    summoned, is_hostile = spell.spawn_summon(sx, sz, sy, rng=rng)
-                    monsters.append(summoned)
-                    if not is_hostile:
-                        msg = f"Cast {spell.name}! {summoned.name} rises to fight by your side [{rem}/{max_c} charges]{depleted_note}"
-                    else:
-                        msg = f"Cast {spell.name} — BACKFIRED! {summoned.name} broke free and attacks you! [{rem}/{max_c} charges]{depleted_note}"
-                    events.append(
-                        CombatEvent(
-                            kind="summon",
-                            damage=0,
-                            damage_type=str(getattr(spell, "damage_type", "arcane")),
-                            x=sx,
-                            y=py + 1.2,
-                            z=sz,
-                            target_name=summoned.name,
-                            message=msg,
-                        )
-                    )
-                    return events
-
-                yaw_rad = math.radians(facing_deg)
-                dir_x = math.sin(yaw_rad)
-                dir_z = math.cos(yaw_rad)
-                ox = px + dir_x * 0.65
-                oy = py + 1.28
-                oz = pz + dir_z * 0.65
-                dir_y = 0.0
-
-                # Gentle forward aim assist toward the closest alive monster within a narrow forward cone
-                best_m = None
-                best_score = 1e9
-                max_rng = float(getattr(spell, "cast_range", 14.0))
-                for m in monsters:
-                    if not m.alive or m.removed or getattr(m, "is_player_ally", False):
-                        continue
-                    mdx = m.x - px
-                    mdz = m.z - pz
-                    mdist = math.hypot(mdx, mdz)
-                    if mdist < 0.4 or mdist > max_rng:
-                        continue
-                    dot = (mdx / mdist) * dir_x + (mdz / mdist) * dir_z
-                    if dot >= 0.84:  # ~33 deg cone
-                        score = mdist * (1.25 - dot)
-                        if score < best_score:
-                            best_score = score
-                            best_m = m
-
-                base_dmg = spell.roll_damage(rng=rng) if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
-                dmg = max(1, base_dmg + self.player_stats.spell_damage_bonus)
-                dmg_type = str(getattr(spell, "damage_type", "magic"))
-
-                # 2. Adept's Void: spawns a real dark swirling void pool under the target (damages monsters, never player!)
-                if spell.id == "adept_void":
-                    vx_t = best_m.x if best_m is not None else (px + dir_x * 4.5)
-                    vy_t = best_m.y if best_m is not None else py
-                    vz_t = best_m.z if best_m is not None else (pz + dir_z * 4.5)
-                    self._proj_seq += 1
-                    self.hazards.append(
-                        GroundHazard(
-                            hazard_id=f"pvoid_{self._proj_seq}",
-                            spell_id=spell.id,
-                            owner_id="player",
-                            owner_name=self.weapon.name,
-                            x=vx_t,
-                            y=vy_t,
-                            z=vz_t,
-                            radius=float(getattr(spell, "hazard_radius", 2.6) or 2.6),
-                            damage=max(1, dmg),
-                            damage_type="shadow",
-                            tick_interval=float(getattr(spell, "hazard_tick_interval", 0.9) or 0.9),
-                            max_age=float(getattr(spell, "hazard_duration", 7.0) or 7.0),
-                            from_player=True,
-                            color_rgb=tuple(getattr(spell, "color_rgb", (14, 10, 22))),
-                            core_rgb=tuple(getattr(spell, "core_rgb", (106, 54, 178))),
-                        )
-                    )
-                    events.append(
-                        CombatEvent(
-                            kind="cast",
-                            damage=dmg,
-                            damage_type="shadow",
-                            x=vx_t,
-                            y=vy_t + 0.5,
-                            z=vz_t,
-                            target_name=spell.name,
-                            message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
-                        )
-                    )
-                    return events
-
-                # 3. Archmage's Nova: expanding radial cosmic shockwave hitting all nearby monsters!
-                if spell.id == "archmage_nova":
-                    nova_r = max(5.5, min(9.5, float(getattr(spell, "cast_range", 7.5))))
-                    events.append(
-                        CombatEvent(
-                            kind="nova",
-                            damage=dmg,
-                            damage_type=dmg_type,
-                            x=px,
-                            y=py + 0.6,
-                            z=pz,
-                            target_name=spell.name,
-                            message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
-                        )
-                    )
-                    for m in monsters:
-                        if not m.alive or m.removed or getattr(m, "is_player_ally", False):
-                            continue
-                        if math.hypot(m.x - px, m.z - pz) <= nova_r + float(getattr(m, "collision_radius", 0.45)):
-                            if getattr(m, "is_locked", False):
-                                m.take_damage(dmg, px, pz, knockback=0.0)
-                                events.append(
-                                    CombatEvent(
-                                        kind="alert",
-                                        x=m.x,
-                                        y=m.y + 1.35,
-                                        z=m.z,
-                                        target_name=m.name,
-                                        message=f"{m.name} is warded and cannot be broken open by magic!",
-                                    )
-                                )
-                                continue
-                            if not self._is_physical_damage(dmg_type) and self._try_reflect_magic(
-                                m,
-                                caster_id="player",
-                                damage=dmg,
-                                damage_type=dmg_type,
-                                spell_label=spell.name,
-                                px=px,
-                                py=py,
-                                pz=pz,
-                                monsters=monsters,
-                                events=events,
-                            ):
-                                continue
-                            actual, killed = m.take_damage(
-                                self._elemental_scale(m, dmg, dmg_type, px, pz, events, rng), px, pz, knockback=3.2
-                            )
-                            if killed:
-                                is_chest = m.species_id == "loot_chest"
-                                if not is_chest:
-                                    self.total_defeated += 1
-                                    dropped_c = roll_monster_currency_drop(m, rng=rng)
-                                    if dropped_c > 0:
-                                        self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
-                                    self.spawn_monster_item_drop(m, rng=rng)
-                                else:
-                                    self.spawn_tomb_chest_items(m.x, m.y, m.z, rng=rng)
-                                events.append(
-                                    CombatEvent(
-                                        kind="kill",
-                                        damage=actual,
-                                        damage_type=dmg_type,
-                                        x=m.x,
-                                        y=m.y + 1.5,
-                                        z=m.z,
-                                        target_name=m.name,
-                                        message=f"Defeated {m.name} with {spell.name} (-{actual} dmg)!",
-                                        monster_species_id=m.species_id,
-                                        monster_level=m.level,
-                                        monster_xp_reward=0 if getattr(m, "is_player_ally", False) else m.xp_reward,
-                                    )
-                                )
-                            else:
-                                events.append(
-                                    CombatEvent(
-                                        kind="hit",
-                                        damage=actual,
-                                        damage_type=dmg_type,
-                                        x=m.x,
-                                        y=m.y + 1.5,
-                                        z=m.z,
-                                        target_name=m.name,
-                                        message=f"{spell.name} blasted {m.name} for {actual} dmg ({m.hp}/{m.max_hp} HP)",
-                                    )
-                                )
-                    return events
-
-                # 4. Adept's Bolt: sky-strike yellow lightning bolt plunging straight down onto the target!
-                if spell.id == "adept_bolt":
-                    tx_b = best_m.x if best_m is not None else (px + dir_x * 6.0)
-                    ty_b = best_m.y if best_m is not None else py
-                    tz_b = best_m.z if best_m is not None else (pz + dir_z * 6.0)
-                    self._proj_seq += 1
-                    self.projectiles.append(
-                        MagicProjectile(
-                            projectile_id=f"pbolt_{self._proj_seq}",
-                            spell_id=spell.id,
-                            owner_id="player",
-                            owner_name=self.weapon.name,
-                            x=tx_b,
-                            y=ty_b + 5.2,
-                            z=tz_b,
-                            vx=0.0,
-                            vy=-22.0,
-                            vz=0.0,
-                            damage=dmg,
-                            damage_type=dmg_type,
-                            radius=0.85,
-                            max_age=0.65,
-                            from_player=True,
-                        )
-                    )
-                    events.append(
-                        CombatEvent(
-                            kind="cast",
-                            damage=dmg,
-                            damage_type=dmg_type,
-                            x=tx_b,
-                            y=ty_b + 1.5,
-                            z=tz_b,
-                            target_name=spell.name,
-                            message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
-                        )
-                    )
-                    return events
-
-                # 5. Standard projectile spells (Magic Bolt, Tidal Bolt, Chain Lightning, Slow, etc.)
-                if best_m is not None:
-                    tx = best_m.x
-                    ty = best_m.y + 1.05
-                    tz = best_m.z
-                    ddx, ddy, ddz = tx - ox, ty - oy, tz - oz
-                    dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
-                    dir_x, dir_y, dir_z = ddx / dlen, ddy / dlen, ddz / dlen
-
-                spd = max(9.5, float(getattr(spell, "projectile_speed", 11.0) or 11.0))
-                self._proj_seq += 1
-                self.projectiles.append(
-                    MagicProjectile(
-                        projectile_id=f"pbolt_{self._proj_seq}",
-                        spell_id=spell.id,
-                        owner_id="player",
-                        owner_name=self.weapon.name,
-                        x=ox,
-                        y=oy,
-                        z=oz,
-                        vx=dir_x * spd,
-                        vy=dir_y * spd,
-                        vz=dir_z * spd,
-                        damage=dmg,
-                        damage_type=dmg_type,
-                        radius=0.36,
-                        max_age=max(1.4, min(3.2, max_rng / max(1.0, spd) + 0.35)),
-                        from_player=True,
-                    )
-                )
-                events.append(
-                    CombatEvent(
-                        kind="cast",
-                        damage=dmg,
-                        damage_type=dmg_type,
-                        x=ox,
-                        y=oy,
-                        z=oz,
-                        target_name=spell.name,
-                        message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
-                    )
-                )
-                return events
+        # NOTE: Both magic staves/wands (`InventoryStaffWeapon`) and maces (`InventoryMaceWeapon`)
+        # always perform physical melee swings on normal attacks (`try_attack`).
+        # Staff/wand spell charges are cast explicitly via `try_cast_staff_spell(...)` when the
+        # player holds Ctrl or Shift and clicks a valid target with the targeting reticle;
+        # mace spells are invoked via Right-Click (`try_invoke_mace_spell`).
 
         hit_any = False
         alerted_messages: set[str] = set()
@@ -2505,6 +2624,8 @@ class CombatController:
                 before = self.hp
                 self.hp = min(self.max_hp, self.hp + amt)
                 gained = self.hp - before
+                if player_effects is not None:
+                    player_effects.apply_spell(sp, caster_name=ally.name)
                 events.append(
                     CombatEvent(
                         kind="buff",
@@ -3337,6 +3458,7 @@ class CombatController:
             if on_player:
                 before = self.hp
                 self.hp = min(self.max_hp, self.hp + amt)
+                player_effects.apply_spell(atk, caster_name=ally.name)
                 msg = f"{ally.name} cast {atk.name} on you (+{self.hp - before} HP)!{note}"
                 tx, ty, tz = px, py + 1.8, pz
             else:
