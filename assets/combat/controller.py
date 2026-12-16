@@ -2943,13 +2943,18 @@ class CombatController:
             events.append(CombatEvent(kind=kind, x=x, y=y, z=z, target_name=target or ally.name, message=msg))
 
         intended = ally.spell_slots[plan.intended_id].attack
+        # Miscast / brilliance log lines are occasional flavor: throttled per mage (mechanics unaffected).
+        flavor = plan.outcome != "clean" or plan.burn_extra > 0
+        show_flavor = bool(flavor and ally.take_log_flavor())
         if plan.outcome == "forgot":
-            say("alert", f"{ally.name} squints at a crumpled parchment, hunting for the right incantation...", ally.x, ally.y + 1.6, ally.z)
+            if show_flavor:
+                say("alert", f"{ally.name} squints at a crumpled parchment, hunting for the right incantation...", ally.x, ally.y + 1.6, ally.z)
             ally.commit_cast(plan)
             self._flush_hedge_mage_speech(ally, events)
             return
         if plan.outcome == "fizzle" or not plan.spell_id:
-            say("alert", f"{ally.name}'s {intended.name} fizzles into harmless sparks!", ally.x, ally.y + 1.6, ally.z)
+            if show_flavor:
+                say("alert", f"{ally.name}'s {intended.name} fizzles into harmless sparks!", ally.x, ally.y + 1.6, ally.z)
             ally.commit_cast(plan)
             self._flush_hedge_mage_speech(ally, events)
             return
@@ -2966,7 +2971,9 @@ class CombatController:
             + int(getattr(ally, "enrage_damage_bonus", 0))
         )
         dmg_type = str(getattr(atk, "damage_type", "magic"))
-        if plan.outcome in ("wrong_rank", "wrong_element"):
+        if not show_flavor:
+            pass
+        elif plan.outcome in ("wrong_rank", "wrong_element"):
             say(
                 "alert",
                 f"{ally.name} meant {intended.name} but unleashed {atk.name} instead!",
@@ -2978,7 +2985,7 @@ class CombatController:
             say("alert", f"{ally.name}'s sleeve catches a stray spark from {atk.name}!", ally.x, ally.y + 1.6, ally.z)
         elif plan.outcome == "brilliant":
             say("buff", f"{ally.name} locks in: a flawless {atk.name}!", ally.x, ally.y + 1.9, ally.z)
-        if plan.burn_extra > 0:
+        if show_flavor and plan.burn_extra > 0:
             say("alert", f"{ally.name} over-channels, burning extra {atk.name} charges!", ally.x, ally.y + 1.5, ally.z)
 
         if kind in ("bolt", "sky", "entropic"):
