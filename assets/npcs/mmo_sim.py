@@ -13,7 +13,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
-from core.dialogue_grammar import build_biome_context, build_emergence_context, generate_dialogue
+from core.dialogue_grammar import (
+    build_biome_context,
+    build_emergence_context,
+    generate_dialogue,
+    is_economy_dialogue,
+)
 from world.overworld_data import (
     ALPINE_CENTER,
     BADLANDS_CENTER,
@@ -34,6 +39,9 @@ from world.overworld_data import (
 )
 
 
+ECONOMY_CHAT_RGB: tuple[int, int, int] = (56, 156, 88)
+
+
 @dataclass(frozen=True)
 class ChatMessage:
     sender: str
@@ -42,6 +50,7 @@ class ChatMessage:
     rgb: tuple[int, int, int] = (232, 238, 248)
     is_system: bool = False
     channel: str = "general"  # "general" | "dialogue" | "combat"
+    is_economy: bool = False
 
 
 CHAT_MODES: tuple[str, ...] = ("compact", "expanded", "off")
@@ -1025,17 +1034,20 @@ class MMOSimulator:
         sender: str,
         biome: str,
         text: str,
-        rgb: tuple[int, int, int] = (234, 240, 250),
+        rgb: tuple[int, int, int] | None = None,
+        is_economy: bool = False,
     ) -> None:
-        """Append spoken player or monster dialogue (visible in 'All' and 'Dialogue' tabs)."""
+        """Append spoken player or monster dialogue (visible in 'All', 'Dialogue', and if economy, 'Economy' tabs)."""
+        resolved_rgb = rgb if rgb is not None else (ECONOMY_CHAT_RGB if is_economy else (234, 240, 250))
         self.push_chat(
             ChatMessage(
                 sender=sender,
                 biome=biome,
                 text=text,
-                rgb=rgb,
+                rgb=resolved_rgb,
                 is_system=False,
                 channel="dialogue",
+                is_economy=bool(is_economy),
             )
         )
 
@@ -1057,9 +1069,14 @@ class MMOSimulator:
         )
 
     def all_messages(self, tab: str = "all") -> list[ChatMessage]:
-        """Return all stored chat entries filtered by tab ('all' | 'dialogue' | 'combat')."""
+        """Return all stored chat entries filtered by tab ('all' | 'dialogue' | 'economy' | 'combat')."""
         if tab == "combat":
             return [m for m in self.chat_log if m.channel == "combat"]
+        if tab == "economy":
+            return [
+                m for m in self.chat_log
+                if m.is_economy and (m.channel == "dialogue" or (m.channel == "general" and not m.is_system))
+            ]
         if tab == "dialogue":
             return [
                 m for m in self.chat_log
@@ -1068,18 +1085,31 @@ class MMOSimulator:
         return list(self.chat_log)
 
     def recent_messages(self, tab: str = "all", limit: int = 6) -> list[ChatMessage]:
-        """Return up to `limit` most recent chat entries filtered by tab ('all' | 'dialogue' | 'combat')."""
+        """Return up to `limit` most recent chat entries filtered by tab ('all' | 'dialogue' | 'economy' | 'combat')."""
         return self.all_messages(tab=tab)[-limit:]
 
-    def _say(self, sp: SimulatedPlayer, text: str, duration: float = 4.6, to_log: bool = True) -> None:
+    def _say(
+        self,
+        sp: SimulatedPlayer,
+        text: str,
+        duration: float = 4.6,
+        to_log: bool = True,
+        is_economy: bool = False,
+    ) -> None:
         sp.speech_text = text
         sp.speech_until = self.elapsed + duration
         if to_log:
             b_name = BIOME_DISPLAY_NAMES[dominant_biome(sp.x, sp.z)].split()[0].title()
-            self.push_dialogue(sender=sp.profile.handle, biome=b_name, text=text, rgb=(234, 240, 250))
+            self.push_dialogue(
+                sender=sp.profile.handle,
+                biome=b_name,
+                text=text,
+                rgb=ECONOMY_CHAT_RGB if is_economy else (234, 240, 250),
+                is_economy=is_economy,
+            )
 
-    def _generate_explorer_chat_line(self, sp: SimulatedPlayer, phase_name: str) -> str:
-        """Synthesize a fresh emergent line for `sp` combining local biome, personality, and world state."""
+    def _generate_explorer_chat(self, sp: SimulatedPlayer, phase_name: str) -> tuple[str, bool]:
+        """Synthesize a fresh emergent line for `sp` and flag whether it comments on economy trends/shifts."""
         b = dominant_biome(sp.x, sp.z)
         ctx = build_biome_context(b, phase_name=phase_name)
         em_ctx, em_tpls = build_emergence_context(
@@ -1104,6 +1134,11 @@ class MMOSimulator:
         self._recent_idle.append(line)
         if len(self._recent_idle) > 14:
             self._recent_idle.pop(0)
+        return line, is_economy_dialogue(line, em_ctx)
+
+    def _generate_explorer_chat_line(self, sp: SimulatedPlayer, phase_name: str) -> str:
+        """Synthesize a fresh emergent line for `sp` combining local biome, personality, and world state."""
+        line, _ = self._generate_explorer_chat(sp, phase_name)
         return line
 
     def _trade_remark(self, sp: SimulatedPlayer) -> str | None:
@@ -1113,13 +1148,18 @@ class MMOSimulator:
             return None
         return market.remark_for(sp.profile.handle, rng=self.rng)
 
-    def _work_line(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.5) -> str:
-        """Pick a gathering/fishing aside: often a price remark when notable, otherwise curated flavor."""
+    def _work_line_tagged(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.5) -> tuple[str, bool]:
+        """Pick a gathering/fishing aside and flag whether it is a live economy/price remark."""
         if self.rng.random() < p_market:
             remark = self._trade_remark(sp)
             if remark:
-                return remark
-        return self.rng.choice(pool)
+                return remark, True
+        return self.rng.choice(pool), False
+
+    def _work_line(self, sp: SimulatedPlayer, pool: Sequence[str], p_market: float = 0.5) -> str:
+        """Pick a gathering/fishing aside: often a price remark when notable, otherwise curated flavor."""
+        line, _ = self._work_line_tagged(sp, pool, p_market=p_market)
+        return line
 
     def _start_fishing(self, sp: SimulatedPlayer) -> bool:
         target = find_cast_target(sp.x, sp.z, sp.facing_deg, self.world)
@@ -1676,10 +1716,10 @@ class MMOSimulator:
                     sp.chat_cooldown = max(0.0, sp.quiet_until - self.elapsed)
                 elif dist_to_local < 28.0:
                     if sp.state == "fish_wait" and self.rng.random() < 0.55:
-                        line = self._work_line(sp, _FISH_WAIT_LINES, 0.6)
+                        line, is_econ = self._work_line_tagged(sp, _FISH_WAIT_LINES, 0.6)
                     else:
-                        line = self._generate_explorer_chat_line(sp, phase_name)
-                    self._say(sp, line, duration=4.5, to_log=True)
+                        line, is_econ = self._generate_explorer_chat(sp, phase_name)
+                    self._say(sp, line, duration=4.5, to_log=True, is_economy=is_econ)
 
         # Gentle cross-zone world chat: periodically let an explorer in another biome chime into the chat feed
         if self._remote_chat_cooldown <= 0.0 and remote_candidates:
@@ -1688,10 +1728,10 @@ class MMOSimulator:
             speaker = self.rng.choice(other_zone_pool or remote_candidates)
             speaker.chat_cooldown = self.rng.uniform(36.0, 68.0)
             if speaker.state == "fish_wait" and self.rng.random() < 0.25:
-                r_line = self._work_line(speaker, _FISH_WAIT_LINES, 0.6)
+                r_line, r_is_econ = self._work_line_tagged(speaker, _FISH_WAIT_LINES, 0.6)
             else:
-                r_line = self._generate_explorer_chat_line(speaker, phase_name)
-            self._say(speaker, r_line, duration=4.5, to_log=True)
+                r_line, r_is_econ = self._generate_explorer_chat(speaker, phase_name)
+            self._say(speaker, r_line, duration=4.5, to_log=True, is_economy=r_is_econ)
 
         # Restrained LOD 2+ virtual explorer chat (1 msg per 60-150s, muted slate tint, optional 2-beat micro-reply)
         if not suppress_virtual_chat:
@@ -1703,13 +1743,15 @@ class MMOSimulator:
                 cand = ve.pop_chat_candidate() if ve is not None else None
                 if cand is not None:
                     self._virtual_chat_cooldown = self.rng.uniform(60.0, 150.0)
+                    is_econ = cand.trigger == "market"
                     self.push_chat(
                         ChatMessage(
                             sender=cand.handle,
                             biome=cand.biome_pretty,
                             text=cand.text,
-                            rgb=(188, 206, 224),
+                            rgb=ECONOMY_CHAT_RGB if is_econ else (188, 206, 224),
                             channel="general",
+                            is_economy=is_econ,
                         )
                     )
                     if self.rng.random() < 0.15:
@@ -1730,7 +1772,8 @@ class MMOSimulator:
                                     sender=peer.handle,
                                     biome=peer_biome,
                                     text=reply_text,
-                                    rgb=(178, 198, 218),
+                                    rgb=ECONOMY_CHAT_RGB if is_econ else (178, 198, 218),
                                     channel="general",
+                                    is_economy=is_econ,
                                 ),
                             )

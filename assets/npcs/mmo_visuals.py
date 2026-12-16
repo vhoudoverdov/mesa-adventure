@@ -581,7 +581,7 @@ class MMOVisuals:
     _DEFAULT_POS: tuple[float, float] = (-0.465, -0.315)
     _DUNGEON_POS: tuple[float, float] = (-0.02, -0.315)
     _EXPANDED_POS: tuple[float, float] = (0.0, 0.01)
-    _TAB_ORDER: tuple[str, ...] = ("all", "dialogue", "combat")
+    _TAB_ORDER: tuple[str, ...] = ("all", "dialogue", "economy", "combat")
 
     def __init__(self, sim: MMOSimulator) -> None:
         self.sim = sim
@@ -589,7 +589,7 @@ class MMOVisuals:
         self.ui_root = PlateGroup(parent=camera.ui)
         self.chat_mode: str = "compact"  # "compact" | "expanded" | "off"
         self.show_chat_box: bool = True
-        self.active_tab: str = "all"  # "all" | "dialogue" | "combat"
+        self.active_tab: str = "all"  # "all" | "dialogue" | "economy" | "combat"
         self.chat_locked: bool = True
         self._dragging_chat: bool = False
         self._drag_offset: tuple[float, float] = (0.0, 0.0)
@@ -639,14 +639,14 @@ class MMOVisuals:
             ),
             12,
         )
-        # Clickable [All], [Dialogue], and [Combat] filter tabs along the top of the chat box
+        # Clickable [All], [Dialogue], [Economy], and [Combat] filter tabs along the top of the chat box
         self.tab_all_bg = _ui_layer(
             Entity(
                 parent=self.chat_root,
                 model="quad",
                 collider="box",
                 position=(0.0, 0.0),
-                scale=(0.068, 0.028),
+                scale=(0.060, 0.028),
                 color=color.rgba32(46, 72, 108, 240),
                 on_click=lambda: self.set_chat_tab("all"),
             ),
@@ -658,7 +658,7 @@ class MMOVisuals:
                 text="All",
                 origin=(0, 0),
                 position=(0.0, 0.0),
-                scale=0.60,
+                scale=0.58,
                 color=color.rgb32(255, 224, 118),
                 use_tags=False,
             ),
@@ -670,7 +670,7 @@ class MMOVisuals:
                 model="quad",
                 collider="box",
                 position=(0.0, 0.0),
-                scale=(0.114, 0.028),
+                scale=(0.104, 0.028),
                 color=color.rgba32(26, 32, 46, 220),
                 on_click=lambda: self.set_chat_tab("dialogue"),
             ),
@@ -682,7 +682,31 @@ class MMOVisuals:
                 text="Dialogue",
                 origin=(0, 0),
                 position=(0.0, 0.0),
-                scale=0.60,
+                scale=0.58,
+                color=color.rgb32(168, 182, 204),
+                use_tags=False,
+            ),
+            30,
+        )
+        self.tab_economy_bg = _ui_layer(
+            Entity(
+                parent=self.chat_root,
+                model="quad",
+                collider="box",
+                position=(0.0, 0.0),
+                scale=(0.106, 0.028),
+                color=color.rgba32(26, 32, 46, 220),
+                on_click=lambda: self.set_chat_tab("economy"),
+            ),
+            24,
+        )
+        self.tab_economy_txt = _ui_layer(
+            Text(
+                parent=self.chat_root,
+                text="Economy",
+                origin=(0, 0),
+                position=(0.0, 0.0),
+                scale=0.58,
                 color=color.rgb32(168, 182, 204),
                 use_tags=False,
             ),
@@ -694,7 +718,7 @@ class MMOVisuals:
                 model="quad",
                 collider="box",
                 position=(0.0, 0.0),
-                scale=(0.104, 0.028),
+                scale=(0.094, 0.028),
                 color=color.rgba32(26, 32, 46, 220),
                 on_click=lambda: self.set_chat_tab("combat"),
             ),
@@ -706,7 +730,7 @@ class MMOVisuals:
                 text="Combat",
                 origin=(0, 0),
                 position=(0.0, 0.0),
-                scale=0.60,
+                scale=0.58,
                 color=color.rgb32(168, 182, 204),
                 use_tags=False,
             ),
@@ -892,17 +916,21 @@ class MMOVisuals:
             else:
                 self.chat_root.position = self._DUNGEON_POS if self._in_dungeon else self._DEFAULT_POS
 
-        tab_all_x = -hw + 0.044
-        tab_dlg_x = -hw + 0.142
-        tab_cbt_x = -hw + 0.258
+        tab_all_x = -hw + 0.038
+        tab_dlg_x = -hw + 0.126
+        tab_eco_x = -hw + 0.237
+        tab_cbt_x = -hw + 0.343
         self.tab_all_bg.position = (tab_all_x, header_y)
         self.tab_all_txt.position = (tab_all_x, header_y)
         self.tab_dialogue_bg.position = (tab_dlg_x, header_y)
         self.tab_dialogue_txt.position = (tab_dlg_x, header_y)
+        self.tab_economy_bg.position = (tab_eco_x, header_y)
+        self.tab_economy_txt.position = (tab_eco_x, header_y)
         self.tab_combat_bg.position = (tab_cbt_x, header_y)
         self.tab_combat_txt.position = (tab_cbt_x, header_y)
 
-        self.chat_hint_txt.position = (-hw + 0.322, header_y + 0.008)
+        self.chat_hint_txt.position = (-hw + 0.402, header_y + 0.008)
+        self.chat_hint_txt.scale = 0.54 if expanded else 0.48
         self.chat_hint_txt.text = "([Enter] Chat | [K] Tab | [G] Hide)" if expanded else "([Enter] Chat | [K] Tab | [G] Expand)"
 
         lock_x = hw - 0.056
@@ -976,15 +1004,18 @@ class MMOVisuals:
         return self.set_chat_mode(cycle_chat_mode(self.chat_mode))
 
     def set_chat_tab(self, tab: str) -> str:
-        """Switch chat filter tab ('all' | 'dialogue' | 'combat') and immediately refresh tab styling."""
+        """Switch chat filter tab ('all' | 'dialogue' | 'economy' | 'combat') and immediately refresh tab styling."""
         self.active_tab = tab if tab in self._TAB_ORDER else "all"
         is_all = self.active_tab == "all"
         is_dlg = self.active_tab == "dialogue"
+        is_eco = self.active_tab == "economy"
         is_cbt = self.active_tab == "combat"
         self.tab_all_bg.color = color.rgba32(46, 72, 108, 240) if is_all else color.rgba32(26, 32, 46, 220)
         self.tab_all_txt.color = color.rgb32(255, 224, 118) if is_all else color.rgb32(168, 182, 204)
         self.tab_dialogue_bg.color = color.rgba32(36, 94, 78, 240) if is_dlg else color.rgba32(26, 32, 46, 220)
         self.tab_dialogue_txt.color = color.rgb32(148, 246, 204) if is_dlg else color.rgb32(168, 182, 204)
+        self.tab_economy_bg.color = color.rgba32(24, 82, 44, 240) if is_eco else color.rgba32(26, 32, 46, 220)
+        self.tab_economy_txt.color = color.rgb32(116, 224, 146) if is_eco else color.rgb32(168, 182, 204)
         self.tab_combat_bg.color = color.rgba32(96, 40, 40, 240) if is_cbt else color.rgba32(26, 32, 46, 220)
         self.tab_combat_txt.color = color.rgb32(255, 212, 134) if is_cbt else color.rgb32(168, 182, 204)
         self._scroll_from_bottom = 0

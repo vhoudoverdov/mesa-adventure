@@ -3282,7 +3282,14 @@ class MesaUrsinaApp:
                 self.elapsed,
                 player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
             )
-            self.mmo.push_dialogue(near_npc.name, "Tavern", line, rgb=(255, 228, 152))
+            is_econ = near_npc.role == "visitor" and bool(getattr(near_npc, "last_line_is_economy", False))
+            self.mmo.push_dialogue(
+                near_npc.name,
+                "Tavern",
+                line,
+                rgb=None if is_econ else (255, 228, 152),
+                is_economy=is_econ,
+            )
             self.set_toast(f'{near_npc.name}: "{line}"', 4.2)
         elif k == "tavern_notice_board":
             self.notice_board_ui.open(self.profile.emergence, quest_log=self.quest_log)
@@ -4038,7 +4045,14 @@ class MesaUrsinaApp:
                     self.player.x, self.player.y, self.player.z, self.elapsed
                 )
                 for npc, line in replies:
-                    self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(255, 228, 152))
+                    is_econ = npc.role == "visitor" and bool(getattr(npc, "last_line_is_economy", False))
+                    self.mmo.push_dialogue(
+                        npc.name,
+                        "Tavern",
+                        line,
+                        rgb=None if is_econ else (255, 228, 152),
+                        is_economy=is_econ,
+                    )
                 self.set_toast(wave_msg, 2.6)
             else:
                 wave_msg = self.mmo.notify_local_player_wave(self.player.x, self.player.z)
@@ -4503,7 +4517,14 @@ class MesaUrsinaApp:
                 player_weapon_drawn=self.combat.is_weapon_visibly_drawn,
             )
             for npc, line in spoken:
-                self.mmo.push_dialogue(npc.name, "Tavern", line, rgb=(248, 226, 168))
+                is_econ = npc.role == "visitor" and bool(getattr(npc, "last_line_is_economy", False))
+                self.mmo.push_dialogue(
+                    npc.name,
+                    "Tavern",
+                    line,
+                    rgb=None if is_econ else (248, 226, 168),
+                    is_economy=is_econ,
+                )
             ui_ok = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             self.tavern_scene.update(
                 dt,

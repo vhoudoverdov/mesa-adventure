@@ -164,6 +164,90 @@ class TestVirtualExplorers(unittest.TestCase):
         self.assertTrue(any(m.sender == "amber_reed" and m.channel == "general" for m in mmo.chat_log))
         self.assertGreaterEqual(mmo._virtual_chat_cooldown, 59.0)
 
+    def test_economy_chat_color_and_tab_filtering(self) -> None:
+        from assets.npcs.mmo_sim import ECONOMY_CHAT_RGB
+        from core.dialogue_grammar import is_economy_dialogue
+
+        em = EmergenceManager(seed=73)
+        # Push ore price well above notable threshold so both in-game & virtual remarks fire
+        em.market.goods["ore"].index = 1.32
+        world = WorldData()
+        mmo = MMOSimulator(world, seed=21)
+        mmo.emergence = em
+
+        # 1. Non-economy dialogue, system notice, and combat log
+        mmo.push_dialogue("cactus_jack", "Mesa", "nice breeze today!")
+        mmo.push_combat("You struck Skeleton for 6 DMG.")
+        mmo.push_system("System notice: Faire opens at dawn.")
+
+        # 2. In-game LOD 1 explorer trade remark (_work_line_tagged -> _say)
+        # Pick an ore gatherer handle from GATHERERS for deterministic trade remark
+        from core.market import GATHERERS
+        ore_handles = {h for h, (g, *_) in GATHERERS.items() if g == "ore"}
+        ore_sp = next(sp for sp in mmo.players if sp.profile.handle in ore_handles)
+        work_line, work_is_econ = mmo._work_line_tagged(ore_sp, ("swinging away",), p_market=1.0)
+        self.assertTrue(work_is_econ)
+        mmo._say(ore_sp, work_line, to_log=True, is_economy=work_is_econ)
+
+        # 3. Grammar-level economy detection
+        em_ctx, _ = build_emergence_context(em, ore_sp.profile.handle, rng=random.Random(3), biome_id="mesa")
+        self.assertIn("market_rumor", em_ctx)
+        self.assertTrue(is_economy_dialogue(f"Word at the stalls: {em_ctx['market_rumor']}.", em_ctx))
+        self.assertFalse(is_economy_dialogue("Just enjoying the canyon breeze.", em_ctx))
+
+        # 4. Virtual LOD 2+ explorer market chat vs non-market chat
+        em.virtual_explorers.pending_chats.clear()
+        em.virtual_explorers.pending_chats.append(
+            VirtualChatCandidate(
+                handle="flint_vale",
+                biome="mesa",
+                biome_pretty="Red-Rock Mesa",
+                text="raw ore is up ~32% at the Faire, good time to haul",
+                trigger="market",
+                reply_hint="omw to faire",
+            )
+        )
+        mmo._virtual_chat_cooldown = 0.0
+        mmo.update(0.05, 0.0, 0.0, "DAY", suppress_virtual_chat=False)
+
+        em.virtual_explorers.pending_chats.append(
+            VirtualChatCandidate(
+                handle="sage_brook",
+                biome="coast",
+                biome_pretty="Coral Cove",
+                text="woah just hooked a shiny lunker out in Coral Cove!",
+                trigger="rare",
+                reply_hint="nice catch!",
+            )
+        )
+        mmo._virtual_chat_cooldown = 0.0
+        mmo._pending_virtual_reply = None
+        mmo.update(0.05, 0.0, 0.0, "DAY", suppress_virtual_chat=False)
+
+        # Verify tab filtering and dark-green color
+        econ_msgs = mmo.all_messages(tab="economy")
+        dlg_msgs = mmo.all_messages(tab="dialogue")
+        cbt_msgs = mmo.all_messages(tab="combat")
+        all_msgs = mmo.all_messages(tab="all")
+
+        econ_texts = [m.text for m in econ_msgs]
+        dlg_texts = [m.text for m in dlg_msgs]
+
+        self.assertIn(work_line, econ_texts)
+        self.assertIn("raw ore is up ~32% at the Faire, good time to haul", econ_texts)
+        self.assertNotIn("nice breeze today!", econ_texts)
+        self.assertNotIn("woah just hooked a shiny lunker out in Coral Cove!", econ_texts)
+        self.assertNotIn("You struck Skeleton for 6 DMG.", econ_texts)
+        self.assertNotIn("System notice: Faire opens at dawn.", econ_texts)
+
+        # Economy messages are still spoken Dialogue (subset of Dialogue and All, excluded from Combat)
+        for m in econ_msgs:
+            self.assertTrue(m.is_economy)
+            self.assertEqual(m.rgb, ECONOMY_CHAT_RGB)
+            self.assertIn(m.text, dlg_texts)
+            self.assertIn(m, all_msgs)
+            self.assertNotIn(m, cbt_msgs)
+
 
 if __name__ == "__main__":
     unittest.main()
