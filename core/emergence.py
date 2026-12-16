@@ -21,6 +21,7 @@ from core.economy import scale_income
 from core.ecology import EcologySim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
+from core.virtual_explorers import STALE_NOTICE_HOURS, VirtualExplorerSim
 
 NOTICE_BOARD_SOURCE_ID = "pinecrest_notice_board"
 NOTICE_BOARD_TURN_IN_LABEL = "The Pinecrest Inn Notice Board"
@@ -763,6 +764,9 @@ class EmergenceManager:
         # Realm ecology (shared monster/fish/herb/mineral pools + seasons); the market reads it for supply and demand.
         self.ecology: EcologySim = EcologySim(random.Random(None if seed is None else seed + 104729))
         self.market.ecology = self.ecology
+        self.virtual_explorers: VirtualExplorerSim = VirtualExplorerSim(
+            seed=None if seed is None else seed + 424242
+        )
 
         # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
         # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
@@ -777,6 +781,7 @@ class EmergenceManager:
         self.visiting_explorer_handle: str | None = None
         self.visitor_version: int = 0
         self.notices: list[Quest] = []
+        self.notice_ages: dict[str, float] = {}
         self._notice_seq: int = 0
         self.last_claimed_xp: int = 0
 
@@ -1232,6 +1237,10 @@ class EmergenceManager:
             seen_templates.add(q.template_id)
 
         self.notices = kept[:3]
+        active_ids = {q.quest_id for q in self.notices}
+        self.notice_ages = {qid: age for qid, age in self.notice_ages.items() if qid in active_ids}
+        for q in self.notices:
+            self.notice_ages.setdefault(q.quest_id, 0.0)
 
     def available_notices(self, quest_log: QuestLog | None = None) -> list[Quest]:
         """Return currently available Notice Board quests (excluding any active in `quest_log`)."""
@@ -1249,8 +1258,55 @@ class EmergenceManager:
         if not quest_log.accept(q):
             return False, f"You already have '{q.title}' in your Quest Log!", None
         self.notices.pop(idx)
+        self.notice_ages.pop(q.quest_id, None)
         self.ensure_notices(quest_log)
         return True, f"Accepted Quest: '{q.title}' (check Quest Log [I])", q
+
+    def try_virtual_claim_stale_notice(self, explorer: Any) -> Quest | None:
+        """Let a matching chat-eligible virtual explorer claim an unaccepted notice aged >= 72 in-game hours.
+
+        Never touches quests already accepted into `PlayerProfile.quest_log`.
+        """
+        if not self.notices:
+            return None
+        act = getattr(explorer, "activity", "")
+        aff = getattr(explorer, "affinity_good", "")
+        act_kinds = {
+            "mine": ("gather_mine",),
+            "fish": ("gather_fish",),
+            "herb": ("gather_herb",),
+            "trade": ("deliver_message", "defeat_monster"),
+            "idle": ("deliver_message", "defeat_monster"),
+        }.get(act, ())
+        aff_kind = {"ore": "gather_mine", "fish": "gather_fish", "herbs": "gather_herb"}.get(aff, "")
+
+        for idx, q in enumerate(self.notices):
+            if q.completed or q.status != "available":
+                continue
+            age = self.notice_ages.get(q.quest_id, 0.0)
+            if age < STALE_NOTICE_HOURS:
+                continue
+            obj_kind = q.objectives[0].kind if q.objectives else ""
+            # Match by activity/affinity, or allow any regular to clear very stale notices (>= 96h)
+            matches = (
+                obj_kind in act_kinds
+                or (aff_kind and obj_kind == aff_kind)
+                or obj_kind in ("defeat_monster", "deliver_message")
+                or age >= STALE_NOTICE_HOURS + 24.0
+            )
+            if not matches:
+                continue
+            claimed = self.notices.pop(idx)
+            self.notice_ages.pop(claimed.quest_id, None)
+            if hasattr(explorer, "purse_copper"):
+                explorer.purse_copper = int(explorer.purse_copper) + int(claimed.reward_copper)
+            self.ensure_notices()
+            self.record_event(
+                f"{explorer.handle} claimed the Pinecrest notice for '{claimed.title}'",
+                category="world",
+            )
+            return claimed
+        return None
 
     def turn_in_notice(
         self,
@@ -1473,14 +1529,26 @@ class EmergenceManager:
                 ev_cat, ev_text = self._roll_emergent_chronicle_beat()
                 self.history.record(ev_text, category=ev_cat)
 
-        # 8a. Ecology first (so the market sees this tick's season and pool levels). Season comes from the WorldCalendar
-        # when the chronicle is attached. Lines go to the chronicle only: never toasted, never into the rumor ring.
+        # 8a. Ecology first (so virtual explorers & market see this tick's season and pool levels).
         cal = getattr(self.history, "calendar", None)
         for line in self.ecology.tick_hours(dt_game_hours, season=getattr(cal, "season", None)):
             if self.history is not None:
                 self.history.record(line, category="world")
 
-        # 8. Background NPC market (gather -> craft -> trade). Shocks go to the chronicle only: never toasted,
+        # 8b. Age unaccepted Pinecrest Notice Board postings & tick staggered virtual explorers (LOD 2+).
+        for q in self.notices:
+            self.notice_ages[q.quest_id] = self.notice_ages.get(q.quest_id, 0.0) + dt_game_hours
+        ve_res = self.virtual_explorers.tick_hours(
+            dt_game_hours,
+            market=self.market,
+            ecology=self.ecology,
+            emergence=self,
+        )
+        if self.history is not None and ve_res.history_lines:
+            for cat, line in ve_res.history_lines:
+                self.history.record(line, category=cat)
+
+        # 8c. Background NPC market (gather -> craft -> trade). Shocks go to the chronicle only: never toasted,
         # never pushed into the 25-event rumor ring (NPCs mention prices in passing via `sample_market_rumor`).
         for cause in self.market.tick_hours(dt_game_hours):
             if self.history is not None:
@@ -1718,8 +1786,10 @@ class EmergenceManager:
             "biome_conditions": {k: list(v) for k, v in self.biome_conditions.items()},
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
+            "notice_ages": {str(k): round(max(0.0, float(v)), 2) for k, v in self.notice_ages.items()},
             "market": self.market.to_dict(),
             "ecology": self.ecology.to_dict(),
+            "virtual_explorers": self.virtual_explorers.to_dict(),
         }
 
     def load_dict(self, data: Any) -> None:
@@ -1783,8 +1853,15 @@ class EmergenceManager:
 
         self.market.load_dict(data.get("market"))
         self.ecology.load_dict(data.get("ecology"))
+        self.virtual_explorers.load_dict(data.get("virtual_explorers"))
 
         raw_notices = data.get("notices")
         if isinstance(raw_notices, list) and raw_notices:
             self.notices = [Quest.from_dict(n) for n in raw_notices if isinstance(n, dict)]
+        raw_ages = data.get("notice_ages")
+        self.notice_ages = {}
+        if isinstance(raw_ages, dict):
+            for qid, age in raw_ages.items():
+                if isinstance(age, (int, float)) and not isinstance(age, bool):
+                    self.notice_ages[str(qid)] = max(0.0, float(age))
         self.ensure_notices()

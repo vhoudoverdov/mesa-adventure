@@ -1,0 +1,677 @@
+"""Zero-GPU unified pool of ~300 virtual explorers (LOD 2+) with staggered phase-wheel ticks.
+
+Gives mesa-adventure a persistent latent-MMO atmosphere — shifting markets, thinning fishing holes,
+clearing stale notice-board postings, and occasionally chiming into general chat — with zero
+Ursina/Panda3D entities, zero VRAM cost, and zero top-of-the-hour frame-time spikes.
+"""
+from __future__ import annotations
+
+import random
+import zlib
+from dataclasses import dataclass, field
+from typing import Any
+
+SLOTS_PER_HOUR: int = 60
+DEFAULT_POOL_SIZE: int = 300
+DEFAULT_CHAT_ELIGIBLE: int = 100
+MAX_SLOTS_PER_TICK: int = 72 * SLOTS_PER_HOUR
+MAX_PENDING_CHATS: int = 12
+
+# Share of the calibrated ~15.1 raw units/hr baseline supply routed through virtual explorers
+# when active; the remaining 20% stays on the 20 LOD 1 handles in `core.market.GATHERERS`.
+TARGET_RAW_SUPPLY_PER_HOUR: float = 15.1
+VIRTUAL_SUPPLY_SHARE: float = 0.80
+
+STALE_NOTICE_HOURS: float = 72.0
+
+BIOME_KEYS: tuple[str, ...] = (
+    "valley",
+    "mesa",
+    "coast",
+    "alpine",
+    "taiga",
+    "badlands",
+    "fen",
+    "hollow",
+    "caldera",
+    "dwarven",
+    "prairie",
+    "dark_forest",
+    "crownwatch",
+)
+_BIOME_TO_IDX: dict[str, int] = {b: i for i, b in enumerate(BIOME_KEYS)}
+
+BIOME_PRETTY: dict[str, str] = {
+    "valley": "Emerald Valley",
+    "mesa": "Red-Rock Mesa",
+    "coast": "Coral Cove",
+    "alpine": "Alpine Peaks",
+    "taiga": "Boreal Taiga",
+    "badlands": "Petrified Badlands",
+    "fen": "Lantern Fen",
+    "hollow": "Mushroom Hollow",
+    "caldera": "Obsidian Caldera",
+    "dwarven": "Dwarven Mountains",
+    "prairie": "Golden Prairie",
+    "dark_forest": "Dark Forest",
+    "crownwatch": "Crownwatch Village",
+}
+
+ACTIVITY_KEYS: tuple[str, ...] = ("mine", "fish", "herb", "trade", "idle")
+_ACTIVITY_TO_IDX: dict[str, int] = {a: i for i, a in enumerate(ACTIVITY_KEYS)}
+
+ACTIVITY_TO_GOOD: dict[str, str] = {"mine": "ore", "fish": "fish", "herb": "herbs"}
+GOOD_TO_ACTIVITY: dict[str, str] = {"ore": "mine", "fish": "fish", "herbs": "herb"}
+
+# Biomes naturally strong in each raw resource (used for initial affinity & migration targets).
+GOOD_BIOMES: dict[str, tuple[str, ...]] = {
+    "ore": ("dwarven", "mesa", "caldera", "badlands", "alpine"),
+    "herbs": ("fen", "hollow", "prairie", "dark_forest", "valley", "taiga"),
+    "fish": ("coast", "valley", "taiga", "alpine", "fen", "mesa"),
+}
+
+_BIOME_PRIMARY_GOOD: dict[str, str] = {
+    "dwarven": "ore",
+    "mesa": "ore",
+    "caldera": "ore",
+    "badlands": "ore",
+    "fen": "herbs",
+    "hollow": "herbs",
+    "prairie": "herbs",
+    "dark_forest": "herbs",
+    "coast": "fish",
+    "valley": "fish",
+    "taiga": "fish",
+    "alpine": "fish",
+    "crownwatch": "herbs",
+}
+
+PERSONALITIES: tuple[str, ...] = ("chill", "hype", "zen")
+
+# Reserved handles/names from LOD 1 `_RAW_WANDERER_ROSTER`, `GATHERERS`, and `TownsfolkNPC`
+# so virtual explorer handles never collide with rendered characters.
+RESERVED_HANDLES: frozenset[str] = frozenset({
+    "cactus_jack", "mesa_milo", "sunset_sam", "prairie_wren", "trout_wizard",
+    "shiny_hunter99", "dock_gremlin", "frost_pip", "pine_lofi", "taiga_tor",
+    "iron_bram", "coral_claire", "fen_fiona", "spore_sylvie", "forest_rowan",
+    "briar_wren", "watch_garrick", "baker_marta", "smith_toren", "scribe_elara",
+    "badlands_kade", "caldera_nora", "prairie_finn", "taiga_astrid",
+    "bramwell", "garrick", "mireille", "sybil", "toren", "vespera", "orin",
+    "vane", "halvar", "astrid", "wick", "maren", "aldous", "mirabel",
+    "corvus", "isolde", "aldric", "doran", "sable", "tomas", "sara",
+})
+
+_HANDLE_PREFIXES: tuple[str, ...] = (
+    "amber", "ash", "aspen", "birch", "bramble", "brook", "cedar", "cinder",
+    "cliff", "cloud", "clover", "cobalt", "copper", "creek", "crest", "crisp",
+    "dawn", "dew", "drift", "dune", "dusk", "ember", "fern", "flint",
+    "gale", "glade", "glen", "granite", "hazel", "heath", "hollow", "ivy",
+    "jade", "juniper", "kelp", "kestrel", "larch", "lichen", "linden", "loam",
+    "maple", "marsh", "meadow", "mist", "moss", "nettle", "oak", "ochre",
+    "pebble", "quartz", "reed", "ridge", "river", "rock", "rush", "sage",
+    "shale", "silt", "slate", "sorrel", "spruce", "stone", "stream", "thistle",
+    "timber", "vale", "willow", "yarrow",
+)
+
+_HANDLE_SUFFIXES: tuple[str, ...] = (
+    "alder", "arlo", "bren", "cairn", "callum", "cove", "dale", "darcy",
+    "eddie", "ellis", "enid", "faye", "fern", "flint", "gale", "garth",
+    "hale", "harlow", "hart", "hollis", "jules", "keir", "kit", "lark",
+    "len", "lin", "lowell", "lyra", "maren", "marlo", "milo", "mira",
+    "nell", "nico", "nolan", "orla", "owen", "pax", "perry", "quinn",
+    "rae", "remy", "ren", "rory", "row", "rue", "soren", "tate",
+    "tess", "theo", "toby", "vera", "wade", "wynn",
+)
+
+
+def hash_stable(text: str) -> int:
+    """Deterministic 32-bit unsigned hash (independent of PYTHONHASHSEED)."""
+    return zlib.crc32(text.encode("utf-8")) & 0xFFFFFFFF
+
+
+@dataclass(slots=True)
+class VirtualExplorer:
+    """Compact background explorer record (~200 bytes, zero 3D/GPU state)."""
+
+    # Immutable identity (reconstructed deterministically from seed + index)
+    handle: str
+    home_biome: str
+    personality: str
+    phase_slot: int
+    affinity_good: str
+    chat_eligible: bool
+
+    # Mutable state (persisted compactly)
+    current_biome: str
+    activity: str
+    skill: float
+    purse_copper: int
+    chat_cooldown_hours: float = 0.0
+
+
+@dataclass(slots=True)
+class VirtualChatCandidate:
+    """Event-grounded chat candidate emitted by a chat-eligible virtual explorer."""
+
+    handle: str
+    biome: str
+    biome_pretty: str
+    text: str
+    trigger: str  # "notice" | "ecology" | "market" | "rare"
+    reply_hint: str = ""
+
+
+@dataclass(slots=True)
+class VirtualTickResult:
+    """Summary returned by `VirtualExplorerSim.tick_hours`."""
+
+    slots_processed: int = 0
+    explorers_processed: int = 0
+    claimed_notices: list[tuple[str, str]] = field(default_factory=list)
+    history_lines: list[tuple[str, str]] = field(default_factory=list)
+
+
+def _generate_roster(
+    seed: int,
+    pool_size: int = DEFAULT_POOL_SIZE,
+    chat_eligible_count: int = DEFAULT_CHAT_ELIGIBLE,
+) -> list[VirtualExplorer]:
+    """Deterministically build the unified LOD 2+ virtual explorer pool."""
+    rng = random.Random(int(seed) ^ 0x5A17C3)
+    used_handles: set[str] = set(RESERVED_HANDLES)
+    explorers: list[VirtualExplorer] = []
+
+    # Target initial affinity distribution calibrated to MarketSim's raw demand ratios:
+    # ore ~28.5%, herbs ~41.0%, fish ~30.5%
+    good_weights = ("ore", "herbs", "fish")
+    good_probs = (0.285, 0.410, 0.305)
+
+    n_chat = max(0, min(pool_size, int(chat_eligible_count)))
+
+    for idx in range(pool_size):
+        # Generate a unique handle with zero collision against LOD 1 / townsfolk
+        handle = ""
+        for attempt in range(40):
+            p = _HANDLE_PREFIXES[rng.randrange(len(_HANDLE_PREFIXES))]
+            s = _HANDLE_SUFFIXES[rng.randrange(len(_HANDLE_SUFFIXES))]
+            cand = f"{p}_{s}" if attempt < 20 else f"{p}_{s}{rng.randrange(10, 99)}"
+            if cand not in used_handles and p != s:
+                handle = cand
+                break
+        if not handle:
+            handle = f"wanderer_{idx + 100}"
+        used_handles.add(handle)
+
+        affinity = rng.choices(good_weights, weights=good_probs, k=1)[0]
+        home_choices = GOOD_BIOMES[affinity]
+        home_biome = rng.choice(home_choices)
+        personality = rng.choice(PERSONALITIES)
+        phase_slot = hash_stable(handle) % SLOTS_PER_HOUR
+        chat_eligible = idx < n_chat
+
+        # ~82% active gatherers, ~10% trade, ~8% idle
+        roll = rng.random()
+        if roll < 0.82:
+            activity = GOOD_TO_ACTIVITY[affinity]
+        elif roll < 0.92:
+            activity = "trade"
+        else:
+            activity = "idle"
+
+        # Skill centered at 1.0 (0.75..1.25) so mean throughput stays calibrated
+        skill = round(rng.uniform(0.75, 1.25), 3)
+        purse = rng.randint(320, 620)
+        explorers.append(
+            VirtualExplorer(
+                handle=handle,
+                home_biome=home_biome,
+                personality=personality,
+                phase_slot=phase_slot,
+                affinity_good=affinity,
+                chat_eligible=chat_eligible,
+                current_biome=home_biome,
+                activity=activity,
+                skill=skill,
+                purse_copper=purse,
+                chat_cooldown_hours=rng.uniform(0.0, 3.0),
+            )
+        )
+    return explorers
+
+
+class VirtualExplorerSim:
+    """Unified LOD 2+ virtual explorer simulation with 60-slot staggered phase-wheel ticks."""
+
+    def __init__(
+        self,
+        seed: int | None = None,
+        pool_size: int = DEFAULT_POOL_SIZE,
+        chat_eligible_count: int = DEFAULT_CHAT_ELIGIBLE,
+    ) -> None:
+        self.seed: int = int(seed) if seed is not None else random.randint(1, 2_147_483_647)
+        self.pool_size: int = max(1, int(pool_size))
+        self.chat_eligible_count: int = max(0, min(self.pool_size, int(chat_eligible_count)))
+        self.rng: random.Random = random.Random(self.seed + 31337)
+        self.explorers: list[VirtualExplorer] = _generate_roster(
+            self.seed, self.pool_size, self.chat_eligible_count
+        )
+        self._buckets: tuple[list[int], ...] = self._build_buckets()
+        self._current_slot: int = 0
+        self._slot_accum: float = 0.0
+        self.pending_chats: list[VirtualChatCandidate] = []
+        self._last_migration_biome: str = ""
+        self._migration_history_cd_hours: float = 0.0
+
+    def _build_buckets(self) -> tuple[list[int], ...]:
+        buckets: list[list[int]] = [[] for _ in range(SLOTS_PER_HOUR)]
+        for i, ex in enumerate(self.explorers):
+            buckets[ex.phase_slot % SLOTS_PER_HOUR].append(i)
+        return tuple(buckets)
+
+    def active_gatherer_count(self) -> int:
+        return sum(1 for ex in self.explorers if ex.activity in ACTIVITY_TO_GOOD)
+
+    def biome_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for ex in self.explorers:
+            counts[ex.current_biome] = counts.get(ex.current_biome, 0) + 1
+        return counts
+
+    def crowd_summary(self) -> tuple[str, int, str] | None:
+        """Return `(most_crowded_biome, count, dominant_activity)` or None if empty."""
+        if not self.explorers:
+            return None
+        counts = self.biome_counts()
+        top_biome, top_n = max(counts.items(), key=lambda kv: kv[1])
+        act_counts: dict[str, int] = {}
+        for ex in self.explorers:
+            if ex.current_biome == top_biome and ex.activity in ACTIVITY_TO_GOOD:
+                act_counts[ex.activity] = act_counts.get(ex.activity, 0) + 1
+        dom_act = max(act_counts.items(), key=lambda kv: kv[1])[0] if act_counts else "trade"
+        return top_biome, top_n, dom_act
+
+    def sample_crowd_rumor(self, rng: random.Random | None = None) -> str | None:
+        """Short rumor summarizing where the realm's virtual explorers are gathering."""
+        summary = self.crowd_summary()
+        if summary is None:
+            return None
+        biome, count, dom_act = summary
+        if count < max(6, self.pool_size // 12):
+            return None
+        pretty = BIOME_PRETTY.get(biome, biome.replace("_", " ").title())
+        r = rng or self.rng
+        role_word = {
+            "mine": "prospectors",
+            "fish": "anglers",
+            "herb": "foragers",
+            "trade": "traders",
+        }.get(dom_act, "explorers")
+        templates = (
+            f"word is half the {role_word} in the valley are out in {pretty} right now",
+            f"travelers say {pretty} is packed with {role_word} today",
+            f"saw a steady stream of {role_word} heading toward {pretty} since dawn",
+        )
+        return r.choice(templates)
+
+    def pop_chat_candidate(self) -> VirtualChatCandidate | None:
+        if not self.pending_chats:
+            return None
+        return self.pending_chats.pop(0)
+
+    def pick_reply_peer(
+        self,
+        exclude_handle: str,
+        biome: str,
+        rng: random.Random | None = None,
+    ) -> VirtualExplorer | None:
+        """Pick a second chat-eligible virtual explorer for a brief 2-beat micro-exchange."""
+        r = rng or self.rng
+        same_biome = [
+            ex for ex in self.explorers
+            if ex.chat_eligible and ex.handle != exclude_handle and ex.current_biome == biome
+        ]
+        if same_biome:
+            return r.choice(same_biome)
+        others = [
+            ex for ex in self.explorers
+            if ex.chat_eligible and ex.handle != exclude_handle
+        ]
+        return r.choice(others) if others else None
+
+    def tick_hours(
+        self,
+        dt_game_hours: float,
+        market: Any = None,
+        ecology: Any = None,
+        emergence: Any = None,
+    ) -> VirtualTickResult:
+        """Advance the 60-slot phase wheel by `dt_game_hours`, processing only crossed slots."""
+        res = VirtualTickResult()
+        if dt_game_hours <= 0.0 or not self.explorers:
+            return res
+
+        self._slot_accum += float(dt_game_hours) * SLOTS_PER_HOUR
+        steps = min(MAX_SLOTS_PER_TICK, int(self._slot_accum))
+        if steps <= 0:
+            return res
+        self._slot_accum = 0.0 if steps >= MAX_SLOTS_PER_TICK else (self._slot_accum - steps)
+
+        if self._migration_history_cd_hours > 0.0:
+            self._migration_history_cd_hours = max(0.0, self._migration_history_cd_hours - dt_game_hours)
+
+        active_gatherers = max(1, self.active_gatherer_count())
+        base_per_gatherer = (TARGET_RAW_SUPPLY_PER_HOUR * VIRTUAL_SUPPLY_SHARE) / active_gatherers
+        rng = self.rng
+
+        for _ in range(steps):
+            slot = self._current_slot
+            self._current_slot = (self._current_slot + 1) % SLOTS_PER_HOUR
+            bucket = self._buckets[slot]
+            res.slots_processed += 1
+
+            for ex_idx in bucket:
+                ex = self.explorers[ex_idx]
+                res.explorers_processed += 1
+                if ex.chat_cooldown_hours > 0.0:
+                    ex.chat_cooldown_hours = max(0.0, ex.chat_cooldown_hours - 1.0)
+
+                self._step_explorer(ex, base_per_gatherer, market, ecology, emergence, rng, res)
+
+            # Once per full rotation (slot 59 -> 0), check for a notable migration wave to log
+            if self._current_slot == 0 and self._migration_history_cd_hours <= 0.0:
+                self._check_migration_wave(res)
+
+        return res
+
+    def _step_explorer(
+        self,
+        ex: VirtualExplorer,
+        base_per_gatherer: float,
+        market: Any,
+        ecology: Any,
+        emergence: Any,
+        rng: random.Random,
+        res: VirtualTickResult,
+    ) -> None:
+        good = ACTIVITY_TO_GOOD.get(ex.activity)
+        # 1. Gather / trade contribution
+        if good is not None and market is not None:
+            raw_units = base_per_gatherer * ex.skill * rng.uniform(0.75, 1.25)
+            out = market.receive_virtual_gather(good, raw_units, biome=ex.current_biome)
+            from core.market import GOOD_BASE_COPPER, PURSE_CAP_MULT, PURSE_RECOVERY
+
+            idx = market.index(good)
+            earned = out * GOOD_BASE_COPPER.get(good, 32) * idx * 0.35 - 1.5
+            cap = int(450 * PURSE_CAP_MULT)
+            purse = ex.purse_copper + int(round(earned))
+            purse += int(round((450 - purse) * PURSE_RECOVERY))
+            ex.purse_copper = max(0, min(cap, purse))
+        else:
+            # Gentle purse mean reversion for trading/idle explorers
+            gap = 450 - ex.purse_copper
+            if gap:
+                ex.purse_copper = max(0, ex.purse_copper + int(round(gap * 0.015)))
+
+        # 2. Stale notice-board turnover (chat-eligible regulars only)
+        claimed_title: str | None = None
+        if ex.chat_eligible and emergence is not None and hasattr(emergence, "try_virtual_claim_stale_notice"):
+            claimed = emergence.try_virtual_claim_stale_notice(ex)
+            if claimed is not None:
+                claimed_title = claimed.title
+                res.claimed_notices.append((ex.handle, claimed.title))
+
+        # 3. Probabilistic biome / activity migration (~15% per hour)
+        migrated_from: str | None = None
+        depleted_biome: bool = False
+        if rng.random() < 0.15:
+            old_biome = ex.current_biome
+            depleted_biome = self._is_biome_pool_depleted(ex.current_biome, good, ecology)
+            self._maybe_migrate(ex, market, ecology, rng)
+            if ex.current_biome != old_biome:
+                migrated_from = old_biome
+
+        # 4. Event-grounded chat candidate (chat_eligible, cooldown elapsed, bounded queue)
+        if ex.chat_eligible and ex.chat_cooldown_hours <= 0.0 and len(self.pending_chats) < MAX_PENDING_CHATS:
+            cand = self._maybe_build_chat_candidate(
+                ex, good, market, ecology, claimed_title, migrated_from, depleted_biome, rng
+            )
+            if cand is not None:
+                self.pending_chats.append(cand)
+                ex.chat_cooldown_hours = rng.uniform(4.0, 8.0)
+
+    def _biome_abundance(self, biome: str, good: str | None, ecology: Any) -> float:
+        if ecology is None or good is None:
+            return 1.0
+        kind = {"ore": "mineral", "herbs": "herb", "fish": "fish"}.get(good)
+        if kind is None:
+            return 1.0
+        key = f"{kind}:{biome}"
+        pool = getattr(ecology, "pools", {}).get(key)
+        if pool is not None and pool.spec.cap > 0.0:
+            return pool.pop / pool.spec.cap
+        return float(ecology.kind_abundance(kind))
+
+    def _is_biome_pool_depleted(self, biome: str, good: str | None, ecology: Any) -> bool:
+        if ecology is None or good is None:
+            return False
+        return self._biome_abundance(biome, good, ecology) < 0.45
+
+    def _maybe_migrate(
+        self,
+        ex: VirtualExplorer,
+        market: Any,
+        ecology: Any,
+        rng: random.Random,
+    ) -> None:
+        # Small chance to take a break trading/idling, or return from idle to gathering
+        if ex.activity in ("trade", "idle"):
+            if rng.random() < 0.45:
+                ex.activity = GOOD_TO_ACTIVITY[ex.affinity_good]
+            return
+        if rng.random() < 0.08:
+            ex.activity = "trade" if rng.random() < 0.6 else "idle"
+            return
+
+        # Evaluate 3 candidate (good, biome) options: stay/home, affinity, or market-driven
+        best_score = -1.0
+        best_choice = (ex.current_biome, ex.activity)
+
+        for good in ("ore", "herbs", "fish"):
+            price = market.index(good) if market is not None else 1.0
+            eco_mult = ecology.supply_mult(good) if ecology is not None else 1.0
+            biome = rng.choice(GOOD_BIOMES[good])
+            biome_ab = self._biome_abundance(biome, good, ecology)
+            score = price * eco_mult * (0.6 + 0.4 * biome_ab) * rng.uniform(0.85, 1.15)
+            if good == ex.affinity_good:
+                score *= 1.25
+            if biome == ex.home_biome:
+                score *= 1.35
+            if biome == ex.current_biome and GOOD_TO_ACTIVITY[good] == ex.activity:
+                score *= 1.20
+            if score > best_score:
+                best_score = score
+                best_choice = (biome, GOOD_TO_ACTIVITY[good])
+
+        ex.current_biome, ex.activity = best_choice
+
+    def _maybe_build_chat_candidate(
+        self,
+        ex: VirtualExplorer,
+        good: str | None,
+        market: Any,
+        ecology: Any,
+        claimed_title: str | None,
+        migrated_from: str | None,
+        depleted_biome: bool,
+        rng: random.Random,
+    ) -> VirtualChatCandidate | None:
+        pretty_cur = BIOME_PRETTY.get(ex.current_biome, ex.current_biome.replace("_", " ").title())
+
+        # Priority 1: Just claimed a stale Pinecrest Notice Board posting
+        if claimed_title:
+            text = rng.choice((
+                f"nobody grabbed '{claimed_title}' off the Pinecrest board so I took it",
+                f"just turned in '{claimed_title}' at the inn—easy copper!",
+                f"cleared '{claimed_title}' off the Pinecrest notice board",
+            ))
+            return VirtualChatCandidate(
+                handle=ex.handle,
+                biome=ex.current_biome,
+                biome_pretty=pretty_cur,
+                text=text,
+                trigger="notice",
+                reply_hint="nice grab!",
+            )
+
+        # Priority 2: Migrated away from a depleted ecology pool
+        if depleted_biome and migrated_from and good is not None:
+            pretty_old = BIOME_PRETTY.get(migrated_from, migrated_from.replace("_", " ").title())
+            verb_adj = {"fish": "fished out", "herbs": "picked clean", "ore": "mined dry"}.get(good, "thin")
+            text = f"{pretty_old} feels {verb_adj} today, heading up to {pretty_cur}"
+            return VirtualChatCandidate(
+                handle=ex.handle,
+                biome=ex.current_biome,
+                biome_pretty=pretty_cur,
+                text=text,
+                trigger="ecology",
+                reply_hint="same here, moving zones",
+            )
+
+        # Priority 3: Real market price drift or shock (|index - 1.0| >= 0.12)
+        if market is not None and good is not None:
+            idx = market.index(good)
+            if abs(idx - 1.0) >= 0.12 and rng.random() < 0.25:
+                from core.market import GOOD_LABEL
+
+                label = GOOD_LABEL.get(good, good)
+                pct = int(round(abs(idx - 1.0) * 100.0))
+                if idx > 1.0:
+                    text = rng.choice((
+                        f"{label} is up ~{pct}% at the Faire, good time to haul",
+                        f"vendors are paying top coin for {label} right now",
+                    ))
+                    hint = "omw to faire"
+                else:
+                    text = rng.choice((
+                        f"{label} prices dipped ~{pct}%, might switch spots soon",
+                        f"market's flooded with {label} today",
+                    ))
+                    hint = "yeah prices are wild"
+                return VirtualChatCandidate(
+                    handle=ex.handle,
+                    biome=ex.current_biome,
+                    biome_pretty=pretty_cur,
+                    text=text,
+                    trigger="market",
+                    reply_hint=hint,
+                )
+
+        # Priority 4: Rare/shiny virtual catch or rich ore seam (~1.5% chance)
+        if good is not None and rng.random() < 0.015:
+            if good == "fish":
+                text = rng.choice((
+                    f"woah just hooked a shiny lunker out in {pretty_cur}!",
+                    f"finally landed a trophy catch off the {pretty_cur} water!",
+                ))
+                hint = "nice catch!"
+            elif good == "ore":
+                text = rng.choice((
+                    f"struck a glistening vein up in {pretty_cur}!",
+                    f"rich ore seam in {pretty_cur} today, pack is full",
+                ))
+                hint = "save some ore for us"
+            else:
+                text = rng.choice((
+                    f"found a rare radiant bloom tucked away in {pretty_cur}!",
+                    f"basket's overflowing with fresh herbs in {pretty_cur}",
+                ))
+                hint = "solid haul!"
+            return VirtualChatCandidate(
+                handle=ex.handle,
+                biome=ex.current_biome,
+                biome_pretty=pretty_cur,
+                text=text,
+                trigger="rare",
+                reply_hint=hint,
+            )
+
+        return None
+
+    def _check_migration_wave(self, res: VirtualTickResult) -> None:
+        summary = self.crowd_summary()
+        if summary is None:
+            return
+        top_biome, top_n, dom_act = summary
+        if top_biome != self._last_migration_biome and top_n >= max(24, int(self.pool_size * 0.16)):
+            self._last_migration_biome = top_biome
+            self._migration_history_cd_hours = 18.0
+            pretty = BIOME_PRETTY.get(top_biome, top_biome.replace("_", " ").title())
+            role_word = {
+                "mine": "prospectors",
+                "fish": "anglers",
+                "herb": "foragers",
+            }.get(dom_act, "travelers")
+            res.history_lines.append(
+                ("world", f"A wave of {role_word} converged on {pretty} following shifting yields and Faire prices.")
+            )
+
+    # --- compact persistence --------------------------------------------------------------------------------
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "seed": self.seed,
+            "n": self.pool_size,
+            "ce": self.chat_eligible_count,
+            "slot": self._current_slot,
+            "acc": round(self._slot_accum, 4),
+            "last_mig": self._last_migration_biome,
+            "st": [
+                [
+                    _BIOME_TO_IDX.get(ex.current_biome, 0),
+                    _ACTIVITY_TO_IDX.get(ex.activity, 0),
+                    int(ex.purse_copper),
+                    round(ex.chat_cooldown_hours, 2),
+                ]
+                for ex in self.explorers
+            ],
+        }
+
+    def load_dict(self, data: Any) -> None:
+        if not isinstance(data, dict):
+            return
+        try:
+            seed = int(data.get("seed", self.seed))
+            pool_size = max(1, min(2000, int(data.get("n", self.pool_size))))
+            ce = max(0, min(pool_size, int(data.get("ce", self.chat_eligible_count))))
+        except (TypeError, ValueError):
+            return
+        self.seed = seed
+        self.pool_size = pool_size
+        self.chat_eligible_count = ce
+        self.rng = random.Random(self.seed + 31337)
+        self.explorers = _generate_roster(self.seed, self.pool_size, self.chat_eligible_count)
+        self._buckets = self._build_buckets()
+        self._current_slot = int(data.get("slot", 0)) % SLOTS_PER_HOUR
+        self._slot_accum = max(0.0, float(data.get("acc", 0.0)))
+        self._last_migration_biome = str(data.get("last_mig", "") or "")
+        self.pending_chats.clear()
+
+        raw_st = data.get("st")
+        if isinstance(raw_st, list):
+            for i, row in enumerate(raw_st):
+                if i >= len(self.explorers):
+                    break
+                if isinstance(row, (list, tuple)) and len(row) >= 4:
+                    try:
+                        b_idx = int(row[0])
+                        a_idx = int(row[1])
+                        purse = max(0, int(row[2]))
+                        cd = max(0.0, float(row[3]))
+                        ex = self.explorers[i]
+                        if 0 <= b_idx < len(BIOME_KEYS):
+                            ex.current_biome = BIOME_KEYS[b_idx]
+                        if 0 <= a_idx < len(ACTIVITY_KEYS):
+                            ex.activity = ACTIVITY_KEYS[a_idx]
+                        ex.purse_copper = purse
+                        ex.chat_cooldown_hours = cd
+                    except (TypeError, ValueError):
+                        pass

@@ -961,9 +961,30 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertTrue(ok_rent)
         self.assertIsNotNone(r_num)
         self.assertEqual(cur.total_copper, 100 - ROOM_RENT_NIGHT_COPPER)
+        self.assertAlmostEqual(tav.rented_room_hours_remaining, 24.0, places=2)
         rented_rm = next(r for r in tav.rooms if r.room_number == r_num)
         self.assertTrue(tav.can_sleep_in_room(rented_rm)[0])
         self.assertFalse(tav.can_use_stash_in_room(rented_rm)[0])
+
+        # Rented room persists across partial ticks (and multiple rests) and expires after 24 in-game hours
+        self.assertFalse(tav.tick_in_game_hours(10.0))
+        self.assertEqual(tav.rented_room_number, r_num)
+        self.assertAlmostEqual(tav.rented_room_hours_remaining, 14.0, places=2)
+        self.assertTrue(tav.can_sleep_in_room(rented_rm)[0])
+        prof_rent = PlayerProfile()
+        prof_rent.rented_tavern_room = tav.rented_room_number
+        prof_rent.rented_tavern_hours_remaining = tav.rented_room_hours_remaining
+        restored_rent = PlayerProfile.from_dict(prof_rent.to_dict())
+        self.assertEqual(restored_rent.rented_tavern_room, r_num)
+        self.assertAlmostEqual(restored_rent.rented_tavern_hours_remaining, 14.0, places=2)
+        tav.tick_in_game_hours(14.0)
+        self.assertIsNone(tav.rented_room_number)
+        self.assertAlmostEqual(tav.rented_room_hours_remaining, 0.0, places=2)
+        self.assertFalse(tav.can_sleep_in_room(rented_rm)[0])
+        # Re-rent for the permanent-purchase-failure check below
+        cur.add(ROOM_RENT_NIGHT_COPPER)
+        ok_rent2, r_num, _ = tav.rent_room_for_night(cur)
+        self.assertTrue(ok_rent2)
 
         # Permanent purchase fails when < 10g
         ok_buy_fail, _, _ = tav.buy_permanent_room(cur)

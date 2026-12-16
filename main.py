@@ -188,6 +188,8 @@ class MesaUrsinaApp:
         self.tavern_data.sync_lodging_from_profile(
             self.profile.owned_tavern_room,
             self.profile.no_vacancy_hours_remaining,
+            self.profile.rented_tavern_room,
+            self.profile.rented_tavern_hours_remaining,
         )
         self.tavern_data.sync_visiting_explorer()
         self.tavern_dice = TavernDiceSession()
@@ -2640,21 +2642,12 @@ class MesaUrsinaApp:
                     return
             self.set_toast(msg, 3.2)
             return
-        # Rest for ~8 in-game hours: full HP restore, advance day/night clock & vacancy timers, grant Well-Rested!
+        # Instant MMO-style rest: full HP restore and Well-Rested buff without skipping world time.
         self.combat.hp = self.combat.max_hp
-        sleep_hours = 8.0
-        self.time_of_day = (self.time_of_day + sleep_hours) % 24.0
-        self.profile.emergence.tick_game_hours(sleep_hours)
-        if self.tavern_data.tick_in_game_hours(sleep_hours):
-            self.profile.no_vacancy_hours_remaining = 0.0
-        else:
-            self.profile.no_vacancy_hours_remaining = self.tavern_data.no_vacancy_hours_remaining
-        if rm.room_number == self.tavern_data.rented_room_number:
-            self.tavern_data.rented_room_number = None
         self.well_rested_until = self.elapsed + 600.0  # 10 minutes of Well-Rested!
         self.persist()
         self.set_toast(
-            f"Slept soundly in Room {rm.room_number}! Full HP ({self.combat.hp}/{self.combat.max_hp}), clock -> {_format_clock(self.time_of_day)}, Well-Rested!",
+            f"Rested in Room {rm.room_number}! Full HP ({self.combat.hp}/{self.combat.max_hp}), Well-Rested!",
             4.2,
         )
 
@@ -3783,8 +3776,10 @@ class MesaUrsinaApp:
             elif key == "1":
                 ok, rm_num, msg = self.tavern_data.rent_room_for_night(self.profile.currency)
                 if ok:
+                    self.profile.rented_tavern_room = self.tavern_data.rented_room_number
+                    self.profile.rented_tavern_hours_remaining = self.tavern_data.rented_room_hours_remaining
                     if rm_num is not None:
-                        self.world_history.record(f"You rented Room {rm_num} for the night at The Pinecrest Inn.", category="inn")
+                        self.world_history.record(f"You rented Room {rm_num} for 24 hours at The Pinecrest Inn.", category="inn")
                     self.persist()
                     self.inventory_ui.refresh_currency()
                     self.inn_lodging_ui.refresh(self.tavern_data, self.profile.currency)
@@ -3798,6 +3793,8 @@ class MesaUrsinaApp:
                 ok, rm_num, msg = self.tavern_data.buy_permanent_room(self.profile.currency)
                 if ok and rm_num is not None:
                     self.profile.owned_tavern_room = rm_num
+                    self.profile.rented_tavern_room = None
+                    self.profile.rented_tavern_hours_remaining = 0.0
                     self.profile.emergence.record_event(f"You purchased the permanent deed to Room {rm_num} at The Pinecrest Inn")
                     self.persist()
                     self.inventory_ui.refresh_currency()
@@ -4224,9 +4221,17 @@ class MesaUrsinaApp:
             self.world_history.advance_hours(dt_game_hours)
             self.profile.emergence.tick_game_hours(dt_game_hours)
             self.tavern_data.sync_visiting_explorer()
-            if self.tavern_data.no_vacancy_hours_remaining > 0.0:
+            if self.tavern_data.no_vacancy_hours_remaining > 0.0 or self.tavern_data.rented_room_hours_remaining > 0.0:
+                was_rented = self.tavern_data.rented_room_number
                 cleared = self.tavern_data.tick_in_game_hours(dt_game_hours)
                 self.profile.no_vacancy_hours_remaining = self.tavern_data.no_vacancy_hours_remaining
+                self.profile.rented_tavern_room = self.tavern_data.rented_room_number
+                self.profile.rented_tavern_hours_remaining = self.tavern_data.rented_room_hours_remaining
+                if was_rented is not None and self.tavern_data.rented_room_number is None:
+                    self.persist()
+                    if self.inn_lodging_ui.is_open:
+                        self.inn_lodging_ui.refresh(self.tavern_data, self.profile.currency)
+                    self.set_toast(f"Your 24-hour rental of Room {was_rented} at The Pinecrest Inn has expired.", 3.5)
                 if cleared:
                     self.persist()
                     if self.inn_lodging_ui.is_open:
@@ -4635,12 +4640,20 @@ class MesaUrsinaApp:
                 show_npc_ui=(not self.merchant_dialog_ui.is_open and not self.merchant_shop_ui.is_open and not self.inventory_ui.is_open),
                 view_scale=1.0 / min(1.0, max(0.65, self.cam_rig.zoom)),
             )
+            suppress_vchat = (
+                self.merchant_dialog_ui.is_open
+                or self.merchant_shop_ui.is_open
+                or self.inn_lodging_ui.is_open
+                or self.forestman_toll_ui.is_open
+                or any(m.engaged and m.alive for m in self.world_data.monsters)
+            )
             self.mmo.update(
                 dt,
                 self.player.x,
                 self.player.z,
                 sky.phase_name,
                 local_is_fishing=(self.fishing.state != FishingSession.IDLE),
+                suppress_virtual_chat=suppress_vchat,
             )
             self.mmo_vis.update(
                 self.elapsed,

@@ -210,7 +210,7 @@ def resolve_contextual_interaction(
         if near_bed is not None:
             return ContextualInteraction(
                 "tavern_bed",
-                f"[F] Sleep in Bed (Room {near_bed.room_number})",
+                f"[F] Rest in Bed (Room {near_bed.room_number})",
                 (168, 228, 255),
                 (24, 38, 52),
                 target=near_bed,

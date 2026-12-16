@@ -1,7 +1,7 @@
 """Realm ecology: shared populations for monsters, fish, herbs and minerals, driven by the season.
 
-Zero GPU / entity cost. The whole realm is ~40 float populations ("pools") advanced in whole in-game hour steps by
-`EmergenceManager.tick_game_hours` (a few hundred arithmetic ops per hour; sleeping 8h costs 8 steps), plus a
+Zero GPU / entity cost. The whole realm is ~40 float populations ("pools") advanced continuously in-game by
+`EmergenceManager.tick_game_hours` (a few hundred arithmetic ops per hour), plus a
 ~1 Hz kill reconciler that never touches meshes. Nothing here is drawn.
 
 Pools (`PoolSpec`) are guilds, not single species, so a few kills never zero a whole species by accident:
@@ -311,14 +311,24 @@ class EcologySim:
         if key is not None:
             self._draw(key, amount * self.harvest_cost(rarity))
 
-    def note_npc_harvest(self, good: str, units: float) -> None:
-        """Market gatherers drew `units` of ore/herbs/fish; spread across that kind's pools by capacity."""
+    def note_npc_harvest(self, good: str, units: float, biome: str | None = None) -> None:
+        """Market/virtual gatherers drew `units` of ore/herbs/fish; draw from biome pool + realm pools."""
         kind = _GOOD_KIND.get(good)
         if kind is None or units <= 0.0:
             return
         draw = units * NPC_DRAW.get(good, 0.0)
         pools = [p for p in self.pools.values() if p.spec.kind == kind]
+        if not pools:
+            return
+        if biome:
+            b_pool = self.pools.get(f"{kind}:{biome}")
+            if b_pool is not None:
+                local_draw = draw * 0.60
+                b_pool.pop = max(0.0, b_pool.pop - local_draw)
+                draw -= local_draw
         total = sum(p.spec.cap for p in pools)
+        if total <= 0.0:
+            return
         for p in pools:
             p.pop = max(0.0, p.pop - draw * p.spec.cap / total)
 

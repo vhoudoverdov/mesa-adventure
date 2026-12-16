@@ -27,6 +27,7 @@ TAVERN_NAME = "The Pinecrest Inn"
 NO_VACANCY_CHANCE: float = 0.15            # 15% chance all rooms are booked when entering/refreshing
 NO_VACANCY_MIN_HOURS: float = 6.0          # clears in 6-18 in-game hours
 NO_VACANCY_MAX_HOURS: float = 18.0
+ROOM_RENT_DURATION_HOURS: float = 24.0     # rented rooms last 24 continuous in-game hours
 
 # Spacious interior dimensions (larger inside than the 7.8x5.8 exterior)
 TAVERN_HALF_X = 12.0
@@ -464,9 +465,10 @@ class TavernWorldData:
         self._floor2_boxes: list[BoxCollider] = []
         self._seated_dice_npc: tuple[TavernNPC, float, float, float, tuple[tuple[float, float], ...]] | None = None
 
-        # Lodging ownership, nightly rental, and dynamic No Vacancy state
+        # Lodging ownership, 24h room rental, and dynamic No Vacancy state
         self.owned_room_number: int | None = None
         self.rented_room_number: int | None = None
+        self.rented_room_hours_remaining: float = 0.0
         self.no_vacancy_hours_remaining: float = 0.0
         self.occupancy_version: int = 0
         self.emergence: object | None = None
@@ -797,14 +799,25 @@ class TavernWorldData:
     def is_no_vacancy(self) -> bool:
         return self.no_vacancy_hours_remaining > 0.0 or len(self.available_rooms) == 0
 
-    def sync_lodging_from_profile(self, owned_room: int | None, no_vacancy_hours: float) -> None:
-        """Apply persisted room ownership & No Vacancy timer from PlayerProfile."""
+    def sync_lodging_from_profile(
+        self,
+        owned_room: int | None,
+        no_vacancy_hours: float,
+        rented_room: int | None = None,
+        rented_hours: float = 0.0,
+    ) -> None:
+        """Apply persisted room ownership, 24h rental & No Vacancy timer from PlayerProfile."""
         self.owned_room_number = owned_room
         self.no_vacancy_hours_remaining = max(0.0, float(no_vacancy_hours))
-        if self.owned_room_number is not None:
-            for rm in self.rooms:
-                if rm.room_number == self.owned_room_number:
-                    rm.occupied = False
+        if owned_room is None and rented_room is not None and float(rented_hours) > 0.0:
+            self.rented_room_number = int(rented_room)
+            self.rented_room_hours_remaining = max(0.0, float(rented_hours))
+        else:
+            self.rented_room_number = None
+            self.rented_room_hours_remaining = 0.0
+        for rm in self.rooms:
+            if rm.room_number in (self.owned_room_number, self.rented_room_number):
+                rm.occupied = False
         if self.no_vacancy_hours_remaining > 0.0:
             self._apply_no_vacancy_rooms()
         else:
@@ -818,6 +831,7 @@ class TavernWorldData:
             else:
                 rm.occupied = True
         self.rented_room_number = None
+        self.rented_room_hours_remaining = 0.0
         self._rebuild_upstairs_guests()
 
     def _apply_normal_vacancy_rooms(self) -> None:
@@ -857,8 +871,17 @@ class TavernWorldData:
         return False
 
     def tick_in_game_hours(self, dt_game_hours: float) -> bool:
-        """Advance No Vacancy countdown by `dt_game_hours`. Returns True on the tick vacancies clear."""
-        if dt_game_hours <= 0.0 or self.no_vacancy_hours_remaining <= 0.0:
+        """Advance No Vacancy & 24h room rental timers by `dt_game_hours`.
+
+        Returns True on the tick No Vacancy clears.
+        """
+        if dt_game_hours <= 0.0:
+            return False
+        if self.rented_room_number is not None and self.rented_room_hours_remaining > 0.0:
+            self.rented_room_hours_remaining = max(0.0, self.rented_room_hours_remaining - dt_game_hours)
+            if self.rented_room_hours_remaining <= 0.0:
+                self.rented_room_number = None
+        if self.no_vacancy_hours_remaining <= 0.0:
             return False
         self.no_vacancy_hours_remaining = max(0.0, self.no_vacancy_hours_remaining - dt_game_hours)
         if self.no_vacancy_hours_remaining <= 0.0:
@@ -867,20 +890,22 @@ class TavernWorldData:
         return False
 
     def rent_room_for_night(self, currency) -> tuple[bool, int | None, str]:
-        """Rent a vacant room for one night (60c; allows sleeping, no persistent stash)."""
+        """Rent a vacant room for 24 continuous in-game hours (60c; allows resting, no persistent stash)."""
         if self.owned_room_number is not None:
             return False, self.owned_room_number, f"You already own Room {self.owned_room_number} permanently — rest there anytime for free!"
         if self.rented_room_number is not None:
-            return False, self.rented_room_number, f"Room {self.rented_room_number} is already yours for the night!"
+            hrs = max(1, int(math.ceil(self.rented_room_hours_remaining)))
+            return False, self.rented_room_number, f"Room {self.rented_room_number} is already yours for another ~{hrs}h!"
         if self.is_no_vacancy:
             hrs = max(1, int(math.ceil(self.no_vacancy_hours_remaining)))
             return False, None, f"Sorry friend, No Vacancy! Every room is taken—check back in about {hrs}h."
         if currency.total_copper < ROOM_RENT_NIGHT_COPPER:
-            return False, None, f"A room for the night is {ROOM_RENT_NIGHT_COPPER}c — you don't have enough copper."
+            return False, None, f"A room for 24 hours is {ROOM_RENT_NIGHT_COPPER}c — you don't have enough copper."
         rm = self.available_rooms[0]
         currency.spend(ROOM_RENT_NIGHT_COPPER)
         self.rented_room_number = rm.room_number
-        return True, rm.room_number, f"Room {rm.room_number} is all yours for the night! Head upstairs to rest."
+        self.rented_room_hours_remaining = ROOM_RENT_DURATION_HOURS
+        return True, rm.room_number, f"Room {rm.room_number} is all yours for the next 24 hours! Head upstairs to rest anytime."
 
     def buy_permanent_room(self, currency) -> tuple[bool, int | None, str]:
         """Permanently purchase a room + persistent personal stash chest for 2g 50s (25,000c)."""
@@ -898,6 +923,7 @@ class TavernWorldData:
         currency.spend(ROOM_BUY_PERMANENT_COPPER)
         self.owned_room_number = target_num
         self.rented_room_number = None
+        self.rented_room_hours_remaining = 0.0
         return True, target_num, f"Congratulations! Room {target_num} is permanently yours — bed & personal stash chest unlocked!"
 
     def find_nearby_bed(self, px: float, py: float, pz: float, radius: float = 1.95) -> GuestRoomSpec | None:

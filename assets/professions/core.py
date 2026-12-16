@@ -163,6 +163,8 @@ class PlayerProfile:
     show_enemy_health_bars: bool = False
     hud_positions: dict[str, tuple[float, float]] = field(default_factory=dict)
     owned_tavern_room: int | None = None
+    rented_tavern_room: int | None = None
+    rented_tavern_hours_remaining: float = 0.0
     inn_stash: Inventory = field(default_factory=Inventory)
     no_vacancy_hours_remaining: float = 0.0
     emergence: EmergenceManager = field(default_factory=EmergenceManager)
@@ -292,6 +294,8 @@ class PlayerProfile:
                 if isinstance(v, (list, tuple)) and len(v) == 2
             },
             "owned_tavern_room": self.owned_tavern_room,
+            "rented_tavern_room": self.rented_tavern_room,
+            "rented_tavern_hours_remaining": round(max(0.0, float(self.rented_tavern_hours_remaining)), 4),
             "inn_stash": self.inn_stash.to_dict(),
             "no_vacancy_hours_remaining": round(max(0.0, float(self.no_vacancy_hours_remaining)), 4),
             "emergence": self.emergence.to_dict(),
@@ -349,6 +353,12 @@ class PlayerProfile:
                         pass
         raw_room = data.get("owned_tavern_room")
         prof.owned_tavern_room = int(raw_room) if isinstance(raw_room, (int, float)) and not isinstance(raw_room, bool) else None
+        raw_rented = data.get("rented_tavern_room")
+        prof.rented_tavern_room = int(raw_rented) if isinstance(raw_rented, (int, float)) and not isinstance(raw_rented, bool) else None
+        prof.rented_tavern_hours_remaining = max(0.0, float(data.get("rented_tavern_hours_remaining", 0.0)))
+        if prof.owned_tavern_room is not None or prof.rented_tavern_hours_remaining <= 0.0:
+            prof.rented_tavern_room = None
+            prof.rented_tavern_hours_remaining = 0.0
         raw_stash = data.get("inn_stash")
         prof.inn_stash = Inventory.from_dict(raw_stash, ensure_starters=False) if isinstance(raw_stash, dict) else Inventory()
         prof.no_vacancy_hours_remaining = max(0.0, float(data.get("no_vacancy_hours_remaining", 0.0)))
