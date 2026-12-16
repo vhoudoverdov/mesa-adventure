@@ -459,6 +459,7 @@ class StatsPage:
         self.effects = None  # PlayerEffectManager | None (assigned by owner)
         self._stats = None
         self._profile = None
+        self._max_hp_override: int | None = None
 
     # -- data -------------------------------------------------------------------------------
     def refresh_progression(self, profile) -> None:
@@ -503,6 +504,11 @@ class StatsPage:
             row["plus_root"].enabled = pts > 0
         self._apply_plus_hover()
 
+    def refresh_merc(self, merc) -> None:
+        """Show a mercenary: level/XP from `merc.progress`, attributes from its live gear stats."""
+        self._max_hp_override = int(merc.max_hp)
+        self.refresh_stats(merc._gear_stats, merc.progress)
+
     def refresh_stats(self, stats, profile=None) -> None:
         from core.stats import BASE_STAT_VALUE
 
@@ -537,7 +543,7 @@ class StatsPage:
         atk_pct = (1.0 / max(0.01, stats.attack_cooldown_multiplier) - 1.0) * 100.0
         mv_pct = (stats.move_speed_multiplier - 1.0) * 100.0
         texts = (
-            str(stats.max_hp),
+            str(self._max_hp_override if self._max_hp_override is not None else stats.max_hp),
             f"{stats.melee_damage_bonus:+d}",
             f"{stats.ranged_damage_bonus:+d}",
             f"{stats.spell_damage_bonus:+d}",

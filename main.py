@@ -422,7 +422,6 @@ class MesaUrsinaApp:
             if self.active_mercenary is not None and self.active_mercenary.alive:
                 self.world_data.monsters.append(self.active_mercenary)
         self._last_merc_biome: str = dominant_biome(self.player.x, self.player.z)
-        self._merc_inv_pre_state: tuple[bool, float, float] | None = None
         self.mercenary_hire_ui = MercenaryHireUI(
             currency=self.profile.currency,
             get_current_merc=lambda: self.active_mercenary,
@@ -797,15 +796,15 @@ class MesaUrsinaApp:
         """Close button on the Mercenary Inventory: same effect as pressing [O] while it is open."""
         merc = self.active_mercenary
         if merc is None or not merc.alive or merc.removed:
-            self.inventory_ui.set_tabs_locked(False)
             self.mercenary_inv_ui.hide()
         else:
             self.toggle_mercenary_inventory()
 
     def toggle_mercenary_inventory(self) -> None:
-        """Toggle the Mercenary Inventory side-by-side with player inventory (`[O]` key).
+        """Toggle the standalone Mercenary Inventory (`[O]` key); the player's `[I]` inventory is independent.
 
-        Does NOTHING AT ALL when no living mercenary is currently hired.
+        The merc panel (left) and player inventory (right) never overlap, so either may be open alone or
+        together, in either order. Does NOTHING AT ALL when no living mercenary is currently hired.
         """
         merc = self.active_mercenary
         if merc is None or not merc.alive or merc.removed:
@@ -816,27 +815,7 @@ class MesaUrsinaApp:
             if self.pending_split is not None and self.pending_split.source_inv is merc.inventory:
                 self._cancel_pending_split()
             self.mercenary_inv_ui.hide()
-            self.inventory_ui.set_tabs_locked(False)
-            if self._merc_inv_pre_state is not None:
-                was_open, old_x, old_y = self._merc_inv_pre_state
-                self._merc_inv_pre_state = None
-                self.inventory_ui.root.x = old_x
-                self.inventory_ui.root.y = old_y
-                if not was_open and self.inventory_ui.is_open:
-                    self.inventory_ui.close()
         else:
-            self._merc_inv_pre_state = (
-                self.inventory_ui.is_open,
-                float(self.inventory_ui.root.x),
-                float(self.inventory_ui.root.y),
-            )
-            self.inventory_ui.root.x = 0.34
-            self.inventory_ui.root.y = 0.02
-            self.inventory_ui.set_tabs_locked(True)
-            if not self.inventory_ui.is_open:
-                self.inventory_ui.open()
-            else:
-                self.inventory_ui.refresh()
             self.mercenary_inv_ui.show(merc)
 
     @property
