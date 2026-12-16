@@ -307,10 +307,12 @@ def create_fish_entity(
             box((sx_sp, 0.74 * bh, 0.0), (0.050, 0.48, 0.048), fin_c, rot=(0.0, 0.0, ang_sp), emissive=not silhouette)
             box((sx_sp, 0.74 * bh, 0.0), (0.074, 0.08, 0.072), stripe_c, rot=(0.0, 0.0, ang_sp))
         for sgn_l in (1.0, -1.0):
-            for p_ang in (-18.0, 0.0, 18.0):
+            # Fan blades share an X-axis tilt, so their ±X faces would stay parallel; fan them out along the body
+            # axis (0.04u apart, 0.045u thick) so no two blades ever share a coplanar face.
+            for p_i, p_ang in enumerate((-18.0, 0.0, 18.0)):
                 box(
-                    (0.14 * bl, -0.06 * bh, sgn_l * (0.5 * w_shldr + 0.15)),
-                    (0.055, 0.14, 0.34),
+                    (0.14 * bl + (p_i - 1) * 0.04, -0.06 * bh, sgn_l * (0.5 * w_shldr + 0.15)),
+                    (0.045 if p_ang != 0.0 else 0.055, 0.14, 0.34),
                     fin_c if p_ang != 0.0 else stripe_c,
                     rot=(sgn_l * (22.0 + p_ang), sgn_l * -24.0, 0.0),
                 )

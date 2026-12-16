@@ -1043,10 +1043,19 @@ class TombScene:
                 rot_ang: float = 0.0,
                 parent_ent: Entity | None = None,
             ) -> Entity:
+                # Window-vista decals are paper-thin (0.006u) and every overlapping layer sits on its own depth
+                # tier (front faces >= 0.012u apart, all in front of the space-black pane at 0.12u) so stars,
+                # planets, bands, rings and nebula clouds never share a coplanar face (no Z-fighting).
                 par = unlit_b if parent_ent is None else parent_ent
                 if is_ns:
-                    return self._box(par, (wx + u, wy + v, wz + in_sign * depth_off), (su, sv, 0.03), col, rot=(0, 0, rot_ang), emissive=True)
-                return self._box(par, (wx + in_sign * depth_off, wy + v, wz + u), (0.03, sv, su), col, rot=(rot_ang, 0, 0), emissive=True)
+                    return self._box(par, (wx + u, wy + v, wz + in_sign * depth_off), (su, sv, 0.006), col, rot=(0, 0, rot_ang), emissive=True)
+                return self._box(par, (wx + in_sign * depth_off, wy + v, wz + u), (0.006, sv, su), col, rot=(rot_ang, 0, 0), emissive=True)
+
+            vista = (rid + seed_off) % 5
+            # Stars sit behind every vista object except the nebula (which is a backdrop behind the stars)
+            star_base = 0.162 if vista == 1 else 0.128
+            glint_depth = star_base + 0.034
+            vista_base = 0.176
 
             # Rich starfield with varied sizes + 4-point cross-flares on the brightest stars;
             # a lightweight subset periodically twinkles/flickers at ~4.5 Hz!
@@ -1057,22 +1066,22 @@ class TombScene:
                 v = ((((h * 7 + si * 19) % 83) / 83.0) - 0.5) * (win_h - 0.30)
                 sz = 0.085 if si % 5 == 0 else 0.045
                 scol = star_palette[(si + rid + seed_off) % len(star_palette)]
+                star_depth = star_base + (si % 3) * 0.007  # overlapping stars land on different tiers
                 if si % 6 == 0 and len(self._astral_blinkers) < 28:
-                    star_ent = _win_dot(u, v, sz, sz, scol, parent_ent=self._room_root)
+                    star_ent = _win_dot(u, v, sz, sz, scol, depth_off=star_depth, parent_ent=self._room_root)
                     lit_c = color.rgb32(*scol)
                     dim_c = color.rgb32(max(10, scol[0] // 6), max(10, scol[1] // 6), max(16, scol[2] // 5))
                     period = 1.2 + ((h % 9) * 0.22)
                     phase = (h * 0.37 + si * 0.71) % period
                     self._astral_blinkers.append([star_ent, lit_c, dim_c, period, phase, 0.72, True])
                 else:
-                    _win_dot(u, v, sz, sz, scol)
+                    _win_dot(u, v, sz, sz, scol, depth_off=star_depth)
                 if si % 7 == 0:
                     # Bright star cross-glint
-                    _win_dot(u, v, sz * 2.4, 0.025, scol, depth_off=0.135)
-                    _win_dot(u, v, 0.025, sz * 2.4, scol, depth_off=0.135)
+                    _win_dot(u, v, sz * 2.4, 0.025, scol, depth_off=glint_depth)
+                    _win_dot(u, v, 0.025, sz * 2.4, scol, depth_off=glint_depth)
 
-            # Distinct cosmic vista feature per window!
-            vista = (rid + seed_off) % 5
+            # Distinct cosmic vista feature per window (each layer on its own 0.014u depth tier)
             if vista == 0:
                 # Ringed gas giant (banded planet + tilted glowing ring!)
                 pu = (0.22 if seed_off % 2 == 0 else -0.22) * win_w
@@ -1080,35 +1089,35 @@ class TombScene:
                 p_body = (218, 166, 98) if rid % 2 == 0 else (112, 178, 246)
                 p_band = (178, 122, 68) if rid % 2 == 0 else (76, 132, 204)
                 p_ring = (242, 224, 176) if rid % 2 == 0 else (188, 232, 255)
-                _win_dot(pu, pv, 0.52, 0.52, p_body, depth_off=0.132)
-                _win_dot(pu, pv + 0.06, 0.50, 0.10, p_band, depth_off=0.136)
-                _win_dot(pu, pv, 1.08, 0.11, p_ring, depth_off=0.140, rot_ang=22.0)
+                _win_dot(pu, pv, 0.52, 0.52, p_body, depth_off=vista_base)
+                _win_dot(pu, pv + 0.06, 0.50, 0.10, p_band, depth_off=vista_base + 0.014)
+                _win_dot(pu, pv, 1.08, 0.11, p_ring, depth_off=vista_base + 0.028, rot_ang=22.0)
             elif vista == 1:
                 # Glowing deep-space nebula ribbon (layered violet/magenta or teal/blue cosmic clouds)
                 neb_a, neb_b = ((126, 48, 176), (212, 86, 198)) if rid % 2 == 0 else ((32, 118, 148), (78, 212, 224))
                 for ni, (nu, nv, nw, nh) in enumerate(((-0.24, -0.10, 1.35, 0.42), (0.04, 0.06, 1.50, 0.48), (0.26, 0.18, 1.10, 0.34))):
-                    _win_dot(nu * win_w * 0.7, nv * win_h, nw, nh, neb_a if ni % 2 == 0 else neb_b, depth_off=0.122, rot_ang=16.0)
+                    _win_dot(nu * win_w * 0.7, nv * win_h, nw, nh, neb_a if ni % 2 == 0 else neb_b, depth_off=0.126 + ni * 0.014, rot_ang=16.0)
             elif vista == 2:
                 # Binary planets (large crimson/terracotta world + small pale-silver moon)
                 pu = -0.20 * win_w
                 pv = 0.10 * win_h
-                _win_dot(pu, pv, 0.62, 0.62, (206, 92, 74), depth_off=0.132)
-                _win_dot(pu - 0.10, pv + 0.12, 0.24, 0.18, (238, 146, 112), depth_off=0.136)
-                _win_dot(pu + 0.68, pv + 0.26, 0.22, 0.22, (214, 224, 240), depth_off=0.134)
+                _win_dot(pu, pv, 0.62, 0.62, (206, 92, 74), depth_off=vista_base)
+                _win_dot(pu - 0.10, pv + 0.12, 0.24, 0.18, (238, 146, 112), depth_off=vista_base + 0.014)
+                _win_dot(pu + 0.68, pv + 0.26, 0.22, 0.22, (214, 224, 240), depth_off=vista_base + 0.007)
             elif vista == 3:
                 # Bright cyan-white comet streaking diagonally across the starfield
                 cu = 0.18 * win_w
                 cv = 0.20 * win_h
-                _win_dot(cu, cv, 0.16, 0.16, (236, 252, 255), depth_off=0.138)
-                _win_dot(cu - 0.38, cv - 0.20, 0.72, 0.09, (124, 226, 255), depth_off=0.134, rot_ang=28.0)
-                _win_dot(cu - 0.72, cv - 0.38, 0.56, 0.05, (76, 162, 232), depth_off=0.132, rot_ang=28.0)
+                _win_dot(cu, cv, 0.16, 0.16, (236, 252, 255), depth_off=vista_base + 0.028)
+                _win_dot(cu - 0.38, cv - 0.20, 0.72, 0.09, (124, 226, 255), depth_off=vista_base + 0.014, rot_ang=28.0)
+                _win_dot(cu - 0.72, cv - 0.38, 0.56, 0.05, (76, 162, 232), depth_off=vista_base, rot_ang=28.0)
             else:
                 # Distant emerald/azure ocean exoplanet with polar ice cap + tiny orbiting satellite glint
                 pu = 0.16 * win_w
                 pv = -0.06 * win_h
-                _win_dot(pu, pv, 0.58, 0.58, (54, 152, 218), depth_off=0.132)
-                _win_dot(pu + 0.06, pv - 0.04, 0.26, 0.22, (72, 192, 134), depth_off=0.135)
-                _win_dot(pu, pv + 0.24, 0.30, 0.09, (236, 248, 255), depth_off=0.136)
+                _win_dot(pu, pv, 0.58, 0.58, (54, 152, 218), depth_off=vista_base)
+                _win_dot(pu + 0.06, pv - 0.04, 0.26, 0.22, (72, 192, 134), depth_off=vista_base + 0.014)
+                _win_dot(pu, pv + 0.24, 0.30, 0.09, (236, 248, 255), depth_off=vista_base + 0.028)
 
         # 3. Dense Clustered Indicator-Light Banks (heavily covering walls in red/green/yellow/white/blue blocks!)
         def _add_led_bank(wx: float, wy: float, wz: float, is_ns: bool, in_sign: float, seed_off: int, cols: int = 8) -> None:

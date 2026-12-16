@@ -14,7 +14,7 @@ Every subsystem in `mesa-adventure` is split across two strictly separated layer
 
 1. **Pure-Python Domain & Simulation Layer** (`core/`, `world/*_data.py`, `world/tomb_dungeon.py`, `assets/*/*.py`)
    - **Zero `ursina` or `panda3d` imports.** Built with standard Python (`dataclass`, `Enum`, `math`, `random`) and `numpy`.
-   - Owns all authoritative state and rules: continuous heightfields and biome weighting, procedural dungeon graph generation, combat/spell state machines, item rarity and affix rolls, profession catalogs and progression, emergent NPC simulation, context-free dialogue grammar, inventory/currency, and atomic JSON persistence.
+   - Owns all authoritative state and rules: continuous heightfields and biome weighting, procedural dungeon graph generation, combat/spell state machines, character levels/XP and quests, item rarity and affix rolls, profession catalogs and progression (Fishing, Mining, Herbalism, Cooking), hireable mercenaries, emergent NPC simulation, context-free dialogue grammar, inventory/currency, and atomic JSON persistence.
 2. **Ursina 3D Scene & UI Presentation Layer** (`main.py`, `world/*_scene.py`, `world/*_props.py`, `assets/*/visuals*`, `ui/`)
    - Thin rendering and input adapters that read pure-Python state each frame and project it into Ursina `Entity` transforms, articulated blocky 3D rigs, atmospheric lighting, and native `camera.ui` overlays.
 
@@ -24,7 +24,7 @@ Every subsystem in `mesa-adventure` is split across two strictly separated layer
 - **Headless 3D Web Export:** `wiki/export.py` executes the same procedural 3D visual builders under a lightweight headless Ursina shim, serializing primitive geometry trees, color palettes, and stats into `wiki/data.json` for the browser-based 3D turntable viewer—keeping documentation synchronized with code.
 - **Registry-Driven Extensibility:** Content subsystems pair a data/logic module with a matching visual builder and expose central registries/factories (e.g., monsters, items, weapons, spells, professions, zones). Adding a new entity, spell, profession, or interior follows a predictable pattern with minimal coupling to `main.py`.
 - **Unified World & UI Protocols:** Zones (`overworld`, procedural dungeons, and interiors) implement a shared duck-typed world interface coordinated by `ZoneRegistry` (`core/zone_manager.py`). Inputs, contextual actions, and overlays route through `core/interactions.py` and `ModalManager` (`ui/modal_manager.py`).
-- **Rendering & Geometry Discipline:** Overworld terrain and props use spatial chunking, static mesh batching, and distance culling to keep draw calls low. `camera.ui` elements use fixed draw-bin layering (`_ui_layer`) and dirty-checked text updates, while automated tests guard procedural 3D models against coplanar Z-fighting.
+- **Rendering, Memory & Geometry Discipline:** Overworld terrain and props use spatial chunking, static mesh batching, and distance culling to keep draw calls low. Interiors and dungeons are built lazily on entry and unloaded on exit (`ZoneRegistry`), static mesh buffers are released after batching (`world/mesh_utils.py`), and herb/ore nodes share one instanced mesh per species. `camera.ui` elements use fixed draw-bin layering (`_ui_layer`) and dirty-checked text updates, while automated tests guard procedural 3D models against coplanar Z-fighting.
 
 ---
 
@@ -36,7 +36,10 @@ mesa-adventure/
 ├── AGENTS.md                    # Compact reference: invariants, subsystem file map, quiet test commands
 ├── core/                        # Engine-agnostic runtime state & infrastructure
 │   ├── player.py                # Movement physics, camera rig, equipped-gear rig
-│   ├── stats.py                 # Character stats & innate perk resolution
+│   ├── stats.py                 # Character stats, allocated stat points & innate perk resolution
+│   ├── leveling.py / quests.py  # Levels 1–99 XP curve & monster XP scaling; Quest/QuestLog (Notice Board)
+│   ├── blocking.py              # Active shield blocking (raise timing, Dexterity-scaled block chance)
+│   ├── spell_targeting.py       # Beneficial-spell ally target selection (right-click casting)
 │   ├── player_effects.py        # Timed buffs, wards, debuffs & regen manager
 │   ├── inventory.py / currency.py  # Bag/slot inventory, equipment state, multi-tier currency
 │   ├── zone_manager.py          # ZoneRegistry & exclusive zone state switching
@@ -49,19 +52,20 @@ mesa-adventure/
 ├── assets/                      # Domain content split into pure logic + 3D visual builders
 │   ├── colors.py                # Named miniature-paint palette & perceptual RGB matcher
 │   ├── items/                   # Item hierarchy, rarity tiers, doubly-random affix/spell rolls & catalogs
-│   ├── weapons/ & magic/        # Weapon/shield abstractions, spell ranks, projectiles, beams & hazards
+│   ├── weapons/ & magic/        # Weapon/shield abstractions, spell ranks (Apprentice→Wizard), summons, lock spells, projectiles, beams & hazards
 │   ├── combat/                  # CombatController (logic) + CombatVisualManager (3D feedback/drops)
-│   ├── monsters/                # Monster ABC, species AI/stats & articulated 3D rigs (`visuals/`)
-│   ├── professions/             # Shared progression core + Fishing, Mining & Herbalism logic/visuals
+│   ├── monsters/                # Monster ABC, species AI/stats, hireable mercenaries & articulated 3D rigs (`visuals/`)
+│   ├── professions/             # Shared progression core + Fishing, Mining, Herbalism & Cooking logic/visuals
 │   ├── npcs/                    # Roaming NPC simulation, townsfolk logic & 3D rigs/chat UI
 │   └── tavern_dice.py / _darts.py  # Pure-Python minigame state machines
 ├── world/                       # Spatial math, procedural generators, scenes & reusable prop libraries
 │   ├── overworld_data.py / _scene.py  # Heightfields, biome blending, spawns + chunked/batched 3D scene
 │   ├── tomb_dungeon.py / _scene.py    # Procedural 25-room dungeon graph generator + batched 3D builder
 │   ├── atmosphere.py            # Time-of-day & biome-weighted sky, fog & lighting interpolation
-│   ├── *_data.py / *_scene.py   # Decoupled interior data & scene pairs (tavern, library, temple, etc.)
+│   ├── *_data.py / *_scene.py   # Decoupled interior data & scene pairs (tavern, library, temple, castle, etc.)
+│   ├── mesh_utils.py / terrain_shader.py  # Memory helpers (packed buffers, cleanup) & soft-tonal ground/water shaders
 │   └── *_props.py / fog_gate.py # Reusable procedural 3D prop & texture libraries
-├── ui/                          # Native Ursina `camera.ui` overlays, ModalManager & draggable panes
+├── ui/                          # Native Ursina `camera.ui` overlays: Character window tabs, cooking, mercenary & shop UIs, ModalManager, draggable panes
 ├── wiki/                        # Headless 3D exporter (`python -m wiki.export`) + static web viewer
 └── tests/                       # Split headless unit test suites (`test_*.py`) + off-screen `test_smoke.py`
 ```
@@ -122,7 +126,8 @@ python main.py --no-save                        # Sandbox session (does not read
 python main.py --biome crownwatch --time 11.5   # Start in a specific biome and 24h clock time
 python main.py --tavern                         # Start directly inside an interior scene
 python main.py --tomb --tomb-seed 42            # Deterministic procedural dungeon run
-python main.py --camera isometric               # Start with third_person | first_person | isometric
+python main.py --fane                           # Also --caverns, --ossuary, --keep, --grotto, --sanctum dungeons
+python main.py --catch-book                     # Open directly in the 3D Catch Book (Fishing/Mining/Herbalism/Cooking)
 ```
 
 While running, press **`F8`** after editing Python files to immediately hot-relaunch the process.
@@ -134,16 +139,18 @@ While running, press **`F8`** after editing Python files to immediately hot-rela
 | Key | Action |
 | :--- | :--- |
 | `W` / `A` / `S` / `D` | Move relative to camera (`Shift` sprint, `Space` jump / profession action) |
-| `Left-Click` / `J` | Attack / cast with equipped weapon or staff |
-| `F` | Contextual interact (gather, talk, doors, portals, notice board, zone transitions) |
+| `Left-Click` / `J` | Attack / cast with equipped weapon or staff (charged maces always swing) |
+| `Right-Click` | Hold to raise an equipped shield (Dexterity-scaled block); tap to cast a charged mace's beneficial spell; on a charged item in your pack, use a charge |
+| `F` | Contextual interact (gather, talk, hire mercenaries, doors, portals, notice board quests, campfire cooking, zone transitions) |
 | `R` | Secondary contextual action (lodging / tavern minigames) |
 | `B` | Place camp on clear dry land |
 | `M` / `Tab` | Cycle map (`Full Map` → `Minimap` → `Off`) |
 | `U` | Fast-travel picker |
-| `I` / `C` | Inventory / 3D Catch Book |
+| `I` / `O` | Character window (Inventory · Equipment · Stats · Quest Log) / Mercenary inventory |
+| `C` | 3D Catch Book (`1`–`4` switch Fishing / Mining / Herbalism / Cooking) |
 | `G` / `K` | Cycle chat layout (`Compact` → `Expanded` → `Off`) / Cycle chat tab |
-| `Y` | Emote / wave to nearby NPCs |
-| `V` | Cycle camera (`3rd-Person` → `1st-Person` → `Isometric`) |
+| `Y` | Emote / wave to nearby NPCs (chat also accepts `/sit`, `/bow`, `/wave`) |
+| `V` | Re-frame the isometric camera (the camera is isometric-only) |
 | `N` / `T` | Cycle sky time preset / Toggle day-night clock speed |
 | `X` | Toggle entity health bars |
 | `P` / `F5` / `F8` | Save PNG screenshot / Check for Git updates / Dev hot-relaunch |

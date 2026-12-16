@@ -2670,9 +2670,11 @@ class WorldScene:
             self._box((0.55 * sc, 2.55 * sc, 0.12 * sc), (1.05 * sc, 0.22 * sc, 0.24 * sc), (72, 56, 42), rot_z=18.0, parent=c_piv)
             self._box((-0.52 * sc, 2.68 * sc, -0.14 * sc), (0.98 * sc, 0.20 * sc, 0.22 * sc), (66, 52, 38), rot_z=-20.0, parent=c_piv)
             # Multi-tier beveled mossy swamp canopy + hanging Spanish moss curtains
+            # Tier tops/sides are staggered >=0.11*sc apart (flat tops 3.40 / 3.51 / 3.63 / 3.86; +X faces 1.375 / 1.225)
+            # so no two canopy slabs share a coplanar face and the treetops never shimmer/Z-fight.
             self._box((0.0, 3.02 * sc, 0.0), (2.75 * sc, 0.76 * sc, 2.75 * sc), (50, 102, 64), parent=c_piv)
-            self._box((0.0, 3.04 * sc, 0.0), (2.52 * sc, 0.68 * sc, 2.52 * sc), (58, 114, 72), rot_y=45.0, parent=c_piv)
-            self._box((0.55 * sc, 3.36 * sc, 0.35 * sc), (1.65 * sc, 0.54 * sc, 1.65 * sc), (68, 128, 78), parent=c_piv)
+            self._box((0.0, 3.12 * sc, 0.0), (2.52 * sc, 0.78 * sc, 2.52 * sc), (58, 114, 72), rot_y=45.0, parent=c_piv)
+            self._box((0.40 * sc, 3.36 * sc, 0.35 * sc), (1.65 * sc, 0.54 * sc, 1.65 * sc), (68, 128, 78), parent=c_piv)
             self._box((-0.42 * sc, 3.58 * sc, -0.25 * sc), (1.75 * sc, 0.56 * sc, 1.75 * sc), (76, 138, 84), rot_y=28.0, parent=c_piv)
             for mx_o, mz_o, mh_o in ((-0.98, 0.78, 1.42), (0.88, -0.88, 1.28), (-0.78, -0.86, 1.50), (0.95, 0.64, 1.34), (0.12, 1.12, 1.18)):
                 self._box((mx_o * sc, 2.04 * sc, mz_o * sc), (0.15 * sc, mh_o * sc, 0.15 * sc), (96, 152, 88), parent=c_piv)

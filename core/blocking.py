@@ -20,8 +20,8 @@ BLOCK_ARC_DEG: float = 75.0
 SHIELD_RAISED_ARM_POSE: tuple[float, float, float] = (0.0, 90.0, 0.0)
 # Guard position of the shield arm pivot: lateral x (toward the chest centerline), forward and up offsets.
 SHIELD_GUARD_X: float = -0.12
-SHIELD_GUARD_FORWARD: float = 0.20
-SHIELD_GUARD_LIFT: float = 0.18
+SHIELD_GUARD_FORWARD: float = 0.31
+SHIELD_GUARD_LIFT: float = 0.10
 
 # Shield-bearing monsters/mercenaries raise their shield this often while fighting (re-rolled every few seconds).
 SHIELD_RAISE_CHANCE: float = 0.75
