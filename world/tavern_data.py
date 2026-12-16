@@ -17,7 +17,7 @@ import random
 from dataclasses import dataclass, field
 
 from assets.monsters import Sara
-from core.dialogue_grammar import build_emergence_context, generate_dialogue
+from core.dialogue_grammar import build_emergence_context, generate_dialogue, is_economy_dialogue
 from core.economy import ROOM_BUY_PERMANENT_COPPER, ROOM_RENT_NIGHT_COPPER  # noqa: F401  (re-exported)
 
 
@@ -138,6 +138,7 @@ class TavernNPC:
     speed_ratio: float = 0.0
     chat_text: str = ""
     chat_until: float = 0.0
+    last_line_is_economy: bool = False
     next_chatter_at: float = 4.0
     _line_idx: int = 0
     _recent_lines: list[str] = field(default_factory=list)
@@ -1228,6 +1229,7 @@ class TavernWorldData:
                     reaction = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
                     npc.chat_text = reaction
                     npc.chat_until = sim_time + 5.5
+                    npc.last_line_is_economy = is_economy_dialogue(reaction, em_ctx)
                     break
         return door.is_open, reaction
 
@@ -1265,6 +1267,7 @@ class TavernWorldData:
         if dx * dx + dz * dz > 1e-4:
             npc.facing_deg = math.degrees(math.atan2(dx, dz))
         weapon_out = self._someone_has_weapon_drawn(player_weapon_drawn, npc.floor)
+        is_econ = False
         if weapon_out and self.rng.random() < 0.38:
             line = self.rng.choice(_DRAWN_WEAPON_REACTIONS)
         elif npc.role == "innkeeper" and self.is_no_vacancy and self.owned_room_number is None:
@@ -1275,8 +1278,10 @@ class TavernWorldData:
             if npc.role == "visitor":
                 em_ctx["home_biome"] = npc.title.replace("Visiting from ", "")
             line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
+            is_econ = is_economy_dialogue(line, em_ctx)
         npc.chat_text = line
         npc.chat_until = sim_time + 5.8
+        npc.last_line_is_economy = is_econ
         npc.next_chatter_at = sim_time + self.rng.uniform(24.0, 40.0)
         return line
 
@@ -1381,10 +1386,13 @@ class TavernWorldData:
                         em_ctx["home_biome"] = npc.title.replace("Visiting from ", "")
                     if self._someone_has_weapon_drawn(player_weapon_drawn, player_floor) and self.rng.random() < 0.32:
                         line = self.rng.choice(_DRAWN_WEAPON_REACTIONS)
+                        is_econ = False
                     else:
                         line = npc.next_line(rng=self.rng, context=em_ctx, reactive_templates=em_tpls)
+                        is_econ = is_economy_dialogue(line, em_ctx)
                     npc.chat_text = line
                     npc.chat_until = sim_time + 4.8
+                    npc.last_line_is_economy = is_econ
                     spoken.append((npc, line))
 
         return spoken

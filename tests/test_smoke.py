@@ -424,19 +424,27 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             # Chat tabs must never bleed text from another tab (stale lines after a tab switch)
             vis = game.mmo_vis
             vis.sim.push_dialogue(sender="Zed", biome="Mesa", text="bleedcheck dialogue line", rgb=(230, 230, 230))
+            vis.sim.push_dialogue(sender="Bryn", biome="Mesa", text="bleedcheck economy line", is_economy=True)
             vis.sim.push_combat("bleedcheck combat line")
-            for tab in ("all", "dialogue", "combat", "all", "combat", "dialogue"):
+            for tab in ("all", "dialogue", "economy", "combat", "all", "economy", "combat", "dialogue"):
                 vis.set_chat_tab(tab)
                 shown = [t.text for t in vis.chat_lines if t.text]
                 if tab == "combat":
                     self.assertFalse(any("bleedcheck dialogue" in x for x in shown))
+                    self.assertFalse(any("bleedcheck economy" in x for x in shown))
                     self.assertTrue(any("bleedcheck combat" in x for x in shown))
+                elif tab == "economy":
+                    self.assertFalse(any("bleedcheck combat" in x for x in shown))
+                    self.assertFalse(any("bleedcheck dialogue" in x for x in shown))
+                    self.assertTrue(any("bleedcheck economy" in x for x in shown))
                 elif tab == "dialogue":
                     self.assertFalse(any("bleedcheck combat" in x for x in shown))
                     self.assertTrue(any("bleedcheck dialogue" in x for x in shown))
+                    self.assertTrue(any("bleedcheck economy" in x for x in shown))
                 else:
                     self.assertTrue(any("bleedcheck combat" in x for x in shown))
                     self.assertTrue(any("bleedcheck dialogue" in x for x in shown))
+                    self.assertTrue(any("bleedcheck economy" in x for x in shown))
                 self.assertAlmostEqual(game.cam_rig.yaw_deg, front_facing_cam_yaw(game.player.facing_deg), places=4)
                 game.update()
 

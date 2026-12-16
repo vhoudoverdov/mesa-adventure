@@ -777,6 +777,7 @@ def build_emergence_context(
         if npc_id:
             own_remark = market.remark_for(npc_id, rng=rng)
             if own_remark:
+                ctx["market_remark"] = own_remark
                 reactive.extend([own_remark, own_remark])
 
     # Ecology: scarcity and seasons are mentioned in passing, never announced.
@@ -854,6 +855,19 @@ def build_emergence_context(
                 reactive.append("My coin purse is bone dry—only Friendly (0c) dice for me tonight!")
 
     return ctx, reactive
+
+
+def is_economy_dialogue(line: str, emergence_ctx: Mapping[str, object] | None = None) -> bool:
+    """Return True if `line` was expanded from a live market rumor or trade price remark."""
+    if not line or not emergence_ctx:
+        return False
+    m_rumor = emergence_ctx.get("market_rumor")
+    if isinstance(m_rumor, str) and m_rumor and m_rumor in line:
+        return True
+    m_remark = emergence_ctx.get("market_remark")
+    if isinstance(m_remark, str) and m_remark and line == m_remark:
+        return True
+    return False
 
 
 def generate_dialogue(
