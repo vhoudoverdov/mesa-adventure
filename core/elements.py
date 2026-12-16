@@ -1,0 +1,205 @@
+"""Magic elements and monster elemental affinities (weaknesses / resistances).
+
+Every spell carries an `element` (see `MagicAttack.element`); damaging spells already put the same word in their
+`damage_type` ("water", "holy", "lightning", "shadow", "nature", ...), which is the wire value `CombatEvent`s use.
+Plain `"magic"` is the neutral **Arcane** element (never weak/resisted). Physical damage types (`"physical"`,
+`"slashing"`, ...) have no element and are never scaled.
+
+Monsters get affinities from, in order: `SPECIES_AFFINITY[species_id]` (per-species overrides, replaces the family
+entry for any element it names) layered over `FAMILY_AFFINITY[family]`. A monster may be weak to zero or more
+elements; a multiplier above 1 is a weakness, below 1 a resistance, and anything not listed is neutral (1.0).
+
+`apply_elemental_hit()` is the single combat hook: it scales the damage and applies the family's signature holy
+mechanic (Undead are **Turned** and flee; Fiends are **Banished**: their buffs are stripped and they are slowed).
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Element(str, Enum):
+    FIRE = "fire"
+    WATER = "water"
+    SHADOW = "shadow"
+    LIGHTNING = "lightning"
+    HOLY = "holy"
+    NATURE = "nature"
+    TIME = "time"
+    ARCANE = "arcane"  # neutral plain "magic": no monster is weak to or resists it
+
+
+ELEMENT_LABELS: dict[Element, str] = {e: e.value.title() for e in Element}
+
+# Wire damage_type aliases -> Element (anything else, e.g. "physical"/"slashing"/"piercing", is non-elemental).
+_DAMAGE_TYPE_ALIASES: dict[str, Element] = {"magic": Element.ARCANE, "arcane": Element.ARCANE}
+
+WEAK = 1.5
+VERY_WEAK = 2.0
+RESIST = 0.5
+IMMUNE = 0.25  # near-immunity; never 0 so a hit always does at least 1 damage and fights cannot soft-lock
+
+
+def element_of(damage_type: str | None) -> Element | None:
+    """Map a `damage_type` string to an `Element`, or `None` for physical / unknown damage."""
+    dt = str(damage_type or "").strip().lower()
+    if dt in _DAMAGE_TYPE_ALIASES:
+        return _DAMAGE_TYPE_ALIASES[dt]
+    try:
+        return Element(dt)
+    except ValueError:
+        return None
+
+
+# --- Affinity tables --------------------------------------------------------------------------------------------
+
+FAMILY_AFFINITY: dict[str, dict[Element, float]] = {
+    # Undead: holy light turns them (see `apply_elemental_hit`); shadow is their native element.
+    "undead": {Element.HOLY: WEAK, Element.SHADOW: RESIST},
+    # Fiends: holy is *very* damaging and banishes; they shrug off the dark they were summoned from.
+    "fiend": {Element.HOLY: 1.75, Element.SHADOW: RESIST},
+    # Aquatic creatures conduct lightning and are at home in water.
+    "aquatic": {Element.LIGHTNING: WEAK, Element.WATER: RESIST},
+    # Oozes are generally conductive; species below intersperse exceptions.
+    "ooze": {Element.LIGHTNING: WEAK},
+}
+
+SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
+    # --- Undead ---
+    "zombie": {Element.FIRE: WEAK},
+    "zombie_dwarf": {Element.FIRE: WEAK},
+    "mummy": {Element.FIRE: VERY_WEAK},  # dry linen wrappings
+    "skeleton": {Element.NATURE: RESIST},
+    "ghost": {Element.LIGHTNING: RESIST, Element.TIME: WEAK},
+    "dread_skull": {Element.HOLY: VERY_WEAK, Element.SHADOW: IMMUNE},
+    "candelabra_wraith": {Element.WATER: WEAK},  # douses its flames
+    "drowned_deckhand": {Element.LIGHTNING: WEAK, Element.WATER: RESIST},
+    # --- Fiends ---
+    "brimstone_imp": {Element.FIRE: IMMUNE, Element.WATER: WEAK},
+    "soot_imp": {Element.FIRE: RESIST, Element.WATER: WEAK},
+    "cobalt_demon": {Element.FIRE: RESIST, Element.LIGHTNING: WEAK},
+    "sconce_crawler": {Element.FIRE: RESIST, Element.WATER: WEAK},
+    "tesseract": {Element.TIME: WEAK},
+    "arch_tesseract": {Element.TIME: WEAK, Element.ARCANE: RESIST},
+    "machine_elf": {Element.LIGHTNING: VERY_WEAK},
+    "echo_shade": {Element.TIME: WEAK},
+    # --- Oozes (variety on top of the family's lightning weakness) ---
+    "ozone": {Element.LIGHTNING: RESIST, Element.WATER: WEAK},  # already charged gas
+    "ink_blot": {Element.FIRE: WEAK, Element.SHADOW: RESIST},
+    "quicksilver": {Element.LIGHTNING: VERY_WEAK},  # liquid metal conducts superbly
+    "cosmic_tear": {Element.LIGHTNING: 1.0, Element.TIME: WEAK, Element.ARCANE: RESIST},
+    "seaweed": {Element.FIRE: VERY_WEAK, Element.NATURE: RESIST, Element.WATER: RESIST},
+    # --- Aquatic ---
+    "barnacled_hulk": {Element.FIRE: WEAK},
+    # --- Beasts / critters ---
+    "mushroom": {Element.FIRE: WEAK, Element.NATURE: RESIST},
+    "red_salamander": {Element.FIRE: IMMUNE, Element.WATER: VERY_WEAK},
+    "yeti": {Element.FIRE: WEAK},
+    "snow_wolf": {Element.FIRE: WEAK},
+    "penguin": {Element.FIRE: WEAK},
+    "frog": {Element.LIGHTNING: WEAK},
+    "lantern_turtle": {Element.LIGHTNING: WEAK},
+    "crab": {Element.LIGHTNING: WEAK},
+    "glow_moth": {Element.FIRE: WEAK},
+    "firefly": {Element.FIRE: WEAK},
+    "chapel_guardian": {Element.HOLY: RESIST, Element.SHADOW: WEAK},
+    # --- Humanoids ---
+    "petrified_golem": {Element.LIGHTNING: RESIST, Element.TIME: WEAK},
+    "sea_hag": {Element.LIGHTNING: WEAK, Element.WATER: RESIST},
+    "forestman": {Element.FIRE: WEAK, Element.NATURE: RESIST},
+    "hierophant": {Element.HOLY: RESIST, Element.SHADOW: WEAK},
+    "acolyte": {Element.SHADOW: WEAK},
+    "censer_bearer": {Element.HOLY: RESIST, Element.WATER: WEAK},
+}
+
+
+def affinity_for(species_id: str, family: str = "") -> dict[Element, float]:
+    """Merged `{element: multiplier}` for a species (species entries override its family's)."""
+    out = dict(FAMILY_AFFINITY.get(str(family or "").lower(), {}))
+    out.update(SPECIES_AFFINITY.get(str(species_id or ""), {}))
+    return {el: mult for el, mult in out.items() if abs(mult - 1.0) > 1e-9}
+
+
+def weaknesses_for(species_id: str, family: str = "") -> dict[Element, float]:
+    return {el: m for el, m in affinity_for(species_id, family).items() if m > 1.0}
+
+
+def resistances_for(species_id: str, family: str = "") -> dict[Element, float]:
+    return {el: m for el, m in affinity_for(species_id, family).items() if m < 1.0}
+
+
+def monster_affinity(monster) -> dict[Element, float]:
+    return affinity_for(getattr(monster, "species_id", ""), getattr(monster, "family", ""))
+
+
+def elemental_multiplier(monster, damage_type: str | None) -> float:
+    """Damage multiplier for `damage_type` against `monster` (1.0 for physical / neutral)."""
+    el = element_of(damage_type)
+    if el is None or monster is None:
+        return 1.0
+    return float(monster_affinity(monster).get(el, 1.0))
+
+
+# --- Combat hook -------------------------------------------------------------------------------------------------
+
+TURN_UNDEAD_CHANCE = 0.6
+TURN_UNDEAD_SECONDS = 3.5
+BANISH_SLOW_SECONDS = 4.0
+BANISH_SLOW_MULT = 0.55
+
+
+@dataclass(frozen=True)
+class ElementalHit:
+    damage: int
+    multiplier: float = 1.0
+    note: str = ""  # short combat-log line, empty when the hit was neutral and had no side effect
+
+
+def apply_elemental_hit(
+    monster,
+    damage_type: str | None,
+    damage: int,
+    *,
+    from_x: float = 0.0,
+    from_z: float = 0.0,
+    rng: random.Random | None = None,
+) -> ElementalHit:
+    """Scale `damage` by the monster's affinity for `damage_type` and apply signature side effects.
+
+    Call this immediately before `monster.take_damage(...)` for player/ally spell hits. Never raises for
+    non-elemental damage: it just returns the unchanged damage.
+    """
+    dmg = int(damage)
+    el = element_of(damage_type)
+    if el is None or monster is None or not getattr(monster, "alive", True):
+        return ElementalHit(dmg)
+    mult = float(monster_affinity(monster).get(el, 1.0))
+    scaled = max(1, int(round(dmg * mult))) if mult != 1.0 else dmg
+    name = str(getattr(monster, "name", "the foe"))
+    notes: list[str] = []
+    if mult > 1.0:
+        notes.append(f"{name} is weak to {ELEMENT_LABELS[el]}! (x{mult:g})")
+    elif mult < 1.0:
+        notes.append(f"{name} resists {ELEMENT_LABELS[el]} (x{mult:g})")
+    if el is Element.HOLY:
+        fam = str(getattr(monster, "family", "")).lower()
+        if fam == "undead" and mult > 1.0:
+            r = rng or random
+            if r.random() < TURN_UNDEAD_CHANCE and not getattr(monster, "is_player_ally", False):
+                monster.trigger_flee(from_x, from_z, duration=TURN_UNDEAD_SECONDS)
+                notes.append(f"{name} is Turned and flees the holy light!")
+        elif fam == "fiend" and mult > 1.0 and not getattr(monster, "is_player_ally", False):
+            _banish(monster)
+            notes.append(f"{name} is Banished: its enchantments are stripped and it staggers!")
+    return ElementalHit(scaled, mult, " ".join(notes))
+
+
+def _banish(monster) -> None:
+    """Holy banishing: strip a fiend's beneficial timers and slow it."""
+    for attr in ("enrage_timer", "haste_timer", "bless_timer", "fervor_timer", "shadow_ward_timer", "water_ward_timer", "fire_ward_timer"):
+        if hasattr(monster, attr):
+            setattr(monster, attr, 0.0)
+    if hasattr(monster, "slow_timer"):
+        monster.slow_timer = max(float(monster.slow_timer), BANISH_SLOW_SECONDS)
+        monster.slow_speed_multiplier = min(float(getattr(monster, "slow_speed_multiplier", 1.0)), BANISH_SLOW_MULT)

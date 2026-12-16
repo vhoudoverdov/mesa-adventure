@@ -1853,3 +1853,122 @@ class TestHolyMaceSpells(MesaWorldTestCase):
         self.assertNotIn("projectile", fx_names(by_id["adept_holy_bolt"]))
         self.assertTrue({"smite_cross", "smite_glow"}.issubset(fx_names(by_id["archmage_smite"])))
         self.assertEqual(by_id["archmage_smite"]["stats"]["ko_chance"], 50)
+
+
+class TestElements(MesaWorldTestCase):
+    """Spell elements and monster elemental weaknesses/resistances (`core/elements.py`)."""
+
+    def _hit(self, monster, dtype: str, dmg: int = 10, spell: str = "apprentice_magic_bolt"):
+        bolt = MagicProjectile(
+            projectile_id="elem_t", spell_id=spell, owner_id="player", owner_name="player",
+            x=monster.x, y=monster.y + 1.0, z=monster.z, vx=0.0, vy=0.0, vz=0.0, damage=dmg,
+            damage_type=dtype, max_age=5.0, from_player=True,
+        )
+        monster.hp = 200
+        cc = CombatController(max_hp=40)
+        cc.projectiles.append(bolt)
+        hp0 = monster.hp
+        evs = cc.update(0.01, -20.0, 0.0, 0.0, [monster], self.world)
+        return hp0 - monster.hp, evs
+
+    def test_spell_elements(self) -> None:
+        el = {sid: sp.element for sid, sp in MAGIC_CATALOG.items()}
+        for sid in ("apprentice_tidal_bolt",):
+            self.assertEqual(el[sid], "water")
+        for sid in ("apprentice_holy_bolt", "adept_holy_bolt", "archmage_smite"):
+            self.assertEqual(el[sid], "holy")
+        for sid in ("archmage_chain_lightning", "archmage_nova", "adept_bolt"):
+            self.assertEqual(el[sid], "lightning")
+            self.assertEqual(MAGIC_CATALOG[sid].damage_type, "lightning")
+        for sid in ("archmage_entropic_decay", "adept_void"):
+            self.assertEqual(el[sid], "shadow")
+        self.assertEqual(el["apprentice_magic_bolt"], "arcane")
+        self.assertEqual(el["archmage_stop"], "time")
+        self.assertEqual(el["adept_ward_fire"], "fire")
+        self.assertEqual(el["apprentice_regen"], "nature")
+        valid = {e.value for e in __import__("core.elements", fromlist=["Element"]).Element}
+        self.assertTrue(set(el.values()) <= valid)
+
+    def test_family_weaknesses(self) -> None:
+        from core.elements import Element, elemental_multiplier
+        from assets.monsters import BarnacledHulk, BrimstoneImp, Ozone, Quicksilver, CosmicTear, Skeleton
+
+        self.assertGreater(elemental_multiplier(Skeleton("s", 0, 0), "holy"), 1.0)
+        self.assertGreater(elemental_multiplier(BrimstoneImp("i", 0, 0), "holy"), elemental_multiplier(Skeleton("s", 0, 0), "holy"))
+        self.assertGreater(elemental_multiplier(BarnacledHulk("h", 0, 0), "lightning"), 1.0)
+        self.assertGreater(elemental_multiplier(Quicksilver("q", 0, 0), "lightning"), 1.0)
+        # Ooze variety: not every ooze is weak to lightning
+        self.assertLess(elemental_multiplier(Ozone("o", 0, 0), "lightning"), 1.0)
+        self.assertEqual(elemental_multiplier(CosmicTear("c", 0, 0), "lightning"), 1.0)
+        # Physical and arcane damage are never scaled
+        self.assertEqual(elemental_multiplier(Skeleton("s", 0, 0), "physical"), 1.0)
+        self.assertEqual(elemental_multiplier(Skeleton("s", 0, 0), "magic"), 1.0)
+        self.assertIs(Element("holy"), Element.HOLY)
+
+    def test_every_species_affinity_is_valid(self) -> None:
+        from core.elements import SPECIES_AFFINITY, Element
+
+        for sid, table in SPECIES_AFFINITY.items():
+            self.assertIn(sid, MONSTER_TYPES, sid)
+            for el, mult in table.items():
+                self.assertIsInstance(el, Element)
+                self.assertGreater(mult, 0.0)
+
+    def test_bolt_damage_scaled_by_weakness(self) -> None:
+        mage_neutral = Skeleton("elem_neutral", 3.0, 0.0)
+        d_neutral, _ = self._hit(mage_neutral, "magic")
+        zombie_holy = Zombie("elem_holy", 3.0, 0.0)
+        d_holy, evs = self._hit(zombie_holy, "holy", spell="apprentice_holy_bolt")
+        self.assertEqual(d_neutral, 10)
+        self.assertEqual(d_holy, 15)
+        self.assertTrue(any("weak to Holy" in e.message for e in evs))
+
+    def test_holy_turns_undead_and_banishes_fiends(self) -> None:
+        import random as _rnd
+        from assets.monsters import BrimstoneImp
+        from core.elements import apply_elemental_hit
+
+        class _Always(_rnd.Random):
+            def random(self) -> float:  # type: ignore[override]
+                return 0.0
+
+        sk = Skeleton("turn_sk", 0.0, 0.0)
+        hit = apply_elemental_hit(sk, "holy", 10, rng=_Always())
+        self.assertEqual(hit.damage, 15)
+        self.assertGreater(sk.flee_timer, 0.0)
+        self.assertIn("Turned", hit.note)
+
+        imp = BrimstoneImp("ban_imp", 0.0, 0.0)
+        imp.apply_enrage(duration=9.0)
+        hit = apply_elemental_hit(imp, "holy", 10, rng=_Always())
+        self.assertGreater(hit.damage, 15)
+        self.assertFalse(imp.is_enraged)
+        self.assertGreater(imp.slow_timer, 0.0)
+        self.assertEqual(imp.flee_timer, 0.0)  # fiends are staggered, not frightened
+        self.assertIn("Banished", hit.note)
+
+    def test_time_weakness_scales_stop_and_slow(self) -> None:
+        from assets.monsters import CosmicTear
+
+        sk = Skeleton("t_neutral", 0.0, 0.0)
+        tear = CosmicTear("t_weak", 0.0, 0.0)
+        self.assertEqual(sk.time_affinity, 1.0)
+        self.assertGreater(tear.time_affinity, 1.0)
+        sk.apply_stop(4.0)
+        tear.apply_stop(4.0)
+        self.assertAlmostEqual(sk.stop_timer, 4.0)
+        self.assertAlmostEqual(tear.stop_timer, 4.0 * tear.time_affinity)
+        sk.apply_slow(4.0, 0.5)
+        tear.apply_slow(4.0, 0.5)
+        self.assertAlmostEqual(sk.slow_timer, 4.0)
+        self.assertAlmostEqual(sk.slow_speed_multiplier, 0.5)
+        self.assertGreater(tear.slow_timer, 4.0)
+        self.assertLess(tear.slow_speed_multiplier, 0.5)
+
+    def test_wiki_exports_elements(self) -> None:
+        import json
+        data = json.loads((Path(__file__).resolve().parent.parent / "wiki" / "data.json").read_text(encoding="utf-8"))
+        spells = {s["id"]: s for s in data["spells"]}
+        self.assertEqual(spells["apprentice_tidal_bolt"]["element"], "water")
+        monsters = {m["id"]: m for m in data["monsters"]}
+        self.assertIn("holy", {w["element"] for w in monsters["skeleton"]["weaknesses"]})

@@ -280,6 +280,13 @@ class Monster(ABC):
         """Movement-speed factor from Adept's Slow (1.0 when not slowed; 0.5 = half speed)."""
         return self.slow_speed_multiplier if self.is_slowed else 1.0
 
+    @property
+    def time_affinity(self) -> float:
+        """Elemental multiplier for Time magic (>1 = weak: Stop/Slow last longer and Slow bites harder; <1 = resists)."""
+        from core.elements import elemental_multiplier
+
+        return elemental_multiplier(self, "time")
+
     def apply_slow(self, duration: float = 5.0, speed_multiplier: float = 0.5) -> bool:
         """Apply Adept's Slow: scale movement speed by `speed_multiplier` for `duration` seconds.
 
@@ -288,7 +295,9 @@ class Monster(ABC):
         """
         if not self.alive or not self.is_spell_targetable:
             return False
-        mult = max(0.05, min(1.0, float(speed_multiplier)))
+        t_aff = self.time_affinity
+        duration = float(duration) * t_aff
+        mult = max(0.05, min(1.0, 1.0 - (1.0 - float(speed_multiplier)) * t_aff))
         if self.is_slowed:
             mult = min(mult, self.slow_speed_multiplier)
         self.slow_timer = max(self.slow_timer, float(duration))
@@ -304,7 +313,7 @@ class Monster(ABC):
         """Freeze this monster/companion in place in its current state for `duration` seconds."""
         if not self.alive or not self.is_spell_targetable:
             return False
-        self.stop_timer = max(self.stop_timer, float(duration))
+        self.stop_timer = max(self.stop_timer, float(duration) * self.time_affinity)
         self.vx = 0.0
         self.vz = 0.0
         if hasattr(self, "channel_timer"):

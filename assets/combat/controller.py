@@ -16,6 +16,7 @@ from assets.monsters.base import (
 from assets.weapons import InventoryMaceWeapon, InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
 from core.blocking import roll_block
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
+from core.elements import apply_elemental_hit
 from core.ko_pose import KO_RESPAWN_PAUSE, MERC_CORPSE_LINGER, ko_duration, pick_ko_style
 from core.stats import CharacterStats
 from core.emergence import (
@@ -1870,7 +1871,9 @@ class CombatController:
                                 events=events,
                             ):
                                 continue
-                            actual, killed = m.take_damage(dmg, px, pz, knockback=3.2)
+                            actual, killed = m.take_damage(
+                                self._elemental_scale(m, dmg, dmg_type, px, pz, events, rng), px, pz, knockback=3.2
+                            )
                             if killed:
                                 is_chest = m.species_id == "loot_chest"
                                 if not is_chest:
@@ -2142,6 +2145,24 @@ class CombatController:
         if not hit_any:
             events.append(CombatEvent(kind="miss", x=px, y=py + 1.0, z=pz))
         return events
+
+    @staticmethod
+    def _elemental_scale(monster, dmg: int, damage_type: str | None, from_x: float, from_z: float, events: list, rng=None) -> int:
+        """Apply elemental weakness/resistance (and Undead Turn / Fiend Banish) to a spell hit; logs a note event."""
+        hit = apply_elemental_hit(monster, damage_type, dmg, from_x=from_x, from_z=from_z, rng=rng)
+        if hit.note:
+            events.append(
+                CombatEvent(
+                    kind="debuff",
+                    damage_type=str(damage_type or "magic"),
+                    x=monster.x,
+                    y=monster.y + 1.8,
+                    z=monster.z,
+                    target_name=monster.name,
+                    message=hit.note,
+                )
+            )
+        return hit.damage
 
     def _apply_player_damage(
         self,
@@ -3211,7 +3232,9 @@ class CombatController:
                     continue
                 if math.hypot(victim.x - ally.x, victim.z - ally.z) > blast_r + float(getattr(victim, "collision_radius", 0.45)):
                     continue
-                actual, killed = victim.take_damage(dmg, ally.x, ally.z, knockback=3.2)
+                actual, killed = victim.take_damage(
+                    self._elemental_scale(victim, dmg, dmg_type, ally.x, ally.z, events), ally.x, ally.z, knockback=3.2
+                )
                 if killed:
                     self._handle_ally_kill(ally, victim, actual, dmg_type, events, verb="blasted")
                 else:
@@ -4240,7 +4263,8 @@ class CombatController:
                         player_effects=player_effects,
                     ):
                         continue
-                    actual, killed = hit_monster.take_damage(bolt.damage, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
+                    bolt_hit_dmg = self._elemental_scale(hit_monster, bolt.damage, bolt.damage_type, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, events)
+                    actual, killed = hit_monster.take_damage(bolt_hit_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
                     from_ally = bolt.owner_id != "player"
                     dmg_lbl = bolt.damage_type if is_phys_proj else "magic"
                     if killed:
@@ -4463,7 +4487,9 @@ class CombatController:
                                 player_effects=player_effects,
                             ):
                                 continue
-                            actual, killed = m.take_damage(hz.damage, hz.x, hz.z, knockback=0.5)
+                            actual, killed = m.take_damage(
+                                self._elemental_scale(m, hz.damage, hz.damage_type, hz.x, hz.z, events), hz.x, hz.z, knockback=0.5
+                            )
                             if killed:
                                 is_chest = m.species_id == "loot_chest"
                                 if not is_chest:
