@@ -153,6 +153,18 @@ def apply_beneficial_spell_to_monster(
     return "buff", ""
 
 
+def apply_slow_to_monster(spell, target) -> bool:
+    """Apply a slowing hex (Adept's Slow) to a Monster/Companion; returns False if it can't be slowed."""
+    if target is None or not hasattr(target, "apply_slow"):
+        return False
+    return bool(
+        target.apply_slow(
+            duration=float(getattr(spell, "buff_duration", 5.0) or 5.0),
+            speed_multiplier=float(getattr(spell, "speed_multiplier", 0.5) or 0.5),
+        )
+    )
+
+
 def pick_screen_target(
     candidates: list[tuple[object, float, float, float, float, float]],
     mx: float,

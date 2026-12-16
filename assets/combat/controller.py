@@ -143,6 +143,8 @@ class CombatController:
         self.item_drops: list[WorldItemDrop] = []
         self._item_drop_seq: int = 0
         self._proj_seq: int = 0
+        # Monsters conjured mid-tick by allied casters (flushed into the monster list at the end of `update`).
+        self._pending_ally_spawns: list[Monster] = []
         self.weapon_drawn: bool = True
         self.is_ko: bool = False
         self.ko_attacker_name: str = ""
@@ -1382,7 +1384,8 @@ class CombatController:
                         )
                         return events
 
-                if spell.id == "archmage_stop":
+                if spell.id in ("archmage_stop", "adept_slow"):
+                    is_slow_spell = spell.id == "adept_slow"
                     yaw_rad_s = math.radians(facing_deg)
                     dir_xs = math.sin(yaw_rad_s)
                     dir_zs = math.cos(yaw_rad_s)
@@ -1406,7 +1409,7 @@ class CombatController:
                         dot = 1.0 if mdist < 0.25 else ((mdx / mdist) * dir_xs + (mdz / mdist) * dir_zs)
                         if dot < 0.25:
                             continue
-                        already_pen = 50.0 if getattr(m, "is_stopped", False) else 0.0
+                        already_pen = 50.0 if getattr(m, "is_slowed" if is_slow_spell else "is_stopped", False) else 0.0
                         score = already_pen + mdist * (1.35 - dot)
                         if score < best_stop_score:
                             best_stop_score = score
@@ -1429,7 +1432,15 @@ class CombatController:
                         max_c = self.weapon.max_charges
                         depleted_note = " (Depleted — swings physically until recharged!)" if rem <= 0 else ""
                         dur_s = float(getattr(spell, "buff_duration", 5.0))
-                        best_stop_m.apply_stop(dur_s)
+                        if is_slow_spell:
+                            from core.spell_targeting import apply_slow_to_monster
+
+                            apply_slow_to_monster(spell, best_stop_m)
+                            pct_s = int(round((1.0 - float(getattr(spell, "speed_multiplier", 0.5))) * 100))
+                            stop_msg = f"Cast {spell.name} on {best_stop_m.name} — SLOWED {pct_s}% for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
+                        else:
+                            best_stop_m.apply_stop(dur_s)
+                            stop_msg = f"Cast {spell.name} on {best_stop_m.name} — STOPPED for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
                         events.append(
                             CombatEvent(
                                 kind="debuff",
@@ -1439,7 +1450,7 @@ class CombatController:
                                 y=best_stop_m.y + 1.6,
                                 z=best_stop_m.z,
                                 target_name=best_stop_m.name,
-                                message=f"Cast {spell.name} on {best_stop_m.name} — STOPPED for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}",
+                                message=stop_msg,
                             )
                         )
                         for reactor, rule in evaluate_monster_reactions(
@@ -2218,6 +2229,9 @@ class CombatController:
         ally.attack_cooldown_timer = max(0.0, ally.attack_cooldown_timer - dt)
         if hasattr(ally, "stealth_flash_timer") and ally.stealth_flash_timer > 0.0:
             ally.stealth_flash_timer = max(0.0, ally.stealth_flash_timer - dt)
+        if hasattr(ally, "tick_arcane"):
+            ally.tick_arcane(dt)
+            self._flush_hedge_mage_speech(ally, events)
 
         if abs(ally.vx) > 0.02 or abs(ally.vz) > 0.02:
             nx = ally.x + ally.vx * dt
@@ -2461,7 +2475,7 @@ class CombatController:
                 self.projectiles.append(p)
 
             reach = float(ally.attack_range) + float(best_enemy.collision_radius)
-            base_spd = float(getattr(ally, "move_speed", 3.0))
+            base_spd = float(getattr(ally, "move_speed", 3.0)) * float(getattr(ally, "slow_factor", 1.0))
             peers = living_allies if living_allies is not None else [ally]
             merc_ranged = (
                 ally.get_equipped_ranged_weapon()
@@ -2473,7 +2487,27 @@ class CombatController:
                 if (merc_ranged is None and getattr(ally, "is_mercenary", False) and hasattr(ally, "get_equipped_staff_caster"))
                 else None
             )
-            if merc_ranged is not None or merc_staff is not None:
+            if getattr(ally, "arcane_standoff_active", False) and hasattr(ally, "choose_cast"):
+                if self._hedge_mage_engage(
+                    ally,
+                    best_enemy,
+                    hostiles,
+                    dist,
+                    dx,
+                    dz,
+                    px,
+                    py,
+                    pz,
+                    monsters,
+                    world,
+                    events,
+                    peers,
+                    dt,
+                    player_effects=player_effects,
+                    biome_id=biome_id,
+                ):
+                    moved = True
+            elif merc_ranged is not None or merc_staff is not None:
                 ammo_t = merc_ranged.ammo_type if merc_ranged is not None else ""
                 if merc_ranged is not None and not ally.inventory.has_ammo(ammo_t, 1):
                     # Out of ammo: sheathe the ranged weapon and draw a carried melee weapon if there is one.
@@ -2672,6 +2706,9 @@ class CombatController:
                 if dist <= reach + 0.15 and ally.attack_cooldown_timer <= 0.0:
                     ally.attack_cooldown_timer = ally.attack_cooldown
                     ally.attack_swing_timer = 0.30
+                    if hasattr(ally, "tick_arcane") and ally._rng.random() < 0.25:
+                        ally._queue_speech("melee_fallback")
+                        self._flush_hedge_mage_speech(ally, events)
                     dmg = max(1, int(getattr(ally, "attack_damage", 2)))
                     actual, killed = best_enemy.take_damage(dmg, ally.x, ally.z, knockback=1.8)
                     if killed:
@@ -2750,6 +2787,343 @@ class CombatController:
             wrapped_ph = ((ally.walk_phase + math.pi) % math.tau) - math.pi
             ally.walk_phase = wrapped_ph * math.exp(-6.5 * dt)
 
+    # ------------------------------------------------------------------
+    # Hedge-Mage mercenary (Fennick the Prodigy): standoff casting, miscasts & brilliance
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _flush_hedge_mage_speech(ally, events: list) -> None:
+        """Turn the dialogue keys queued by the Hedge-Mage's casting quirks into `merc_speak` events."""
+        for key in ally.pop_speech():
+            events.append(
+                CombatEvent(
+                    kind="merc_speak",
+                    x=ally.x,
+                    y=ally.y + 1.9,
+                    z=ally.z,
+                    target_name=ally.name,
+                    message=key,
+                )
+            )
+
+    def _hedge_mage_engage(
+        self,
+        ally,
+        enemy: Monster,
+        hostiles: list[Monster],
+        dist: float,
+        dx: float,
+        dz: float,
+        px: float,
+        py: float,
+        pz: float,
+        monsters: list[Monster],
+        world,
+        events: list[CombatEvent],
+        peers: list[Monster],
+        dt: float,
+        *,
+        player_effects=None,
+        biome_id: str | None = None,
+    ) -> bool:
+        """Hold a casting standoff against `enemy`, back away from melee-range foes, and cast when ready.
+
+        Returns True when the mage moved this tick (drives the walk animation).
+        """
+        moved = False
+        reach = float(ally.attack_range) + float(enemy.collision_radius)
+        spd = max(0.5, float(ally.move_speed))
+        los_ok = has_line_of_sight(world, ally.x, ally.z, enemy.x, enemy.z)
+        if dist > reach * 0.9 or not los_ok:
+            desired_stop = reach * 0.7 if los_ok else 1.5
+            step = min(spd * dt, max(0.0, dist - desired_stop))
+            if step > 0.0:
+                nx = ally.x + (dx / dist) * step
+                nz = ally.z + (dz / dist) * step
+                nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+                moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
+                ally.x, ally.z = nx, nz
+        elif dist < 3.0:
+            # Squishy caster: give ground to anything that has closed in.
+            step = spd * dt * 0.9
+            nx = ally.x - (dx / dist) * step
+            nz = ally.z - (dz / dist) * step
+            nx, nz = world.resolve_collisions(nx, nz, player_radius=ally.collision_radius)
+            moved = math.hypot(nx - ally.x, nz - ally.z) > 0.002
+            ally.x, ally.z = nx, nz
+        if len(peers) > 1:
+            nudge_x, nudge_z = compute_combat_peer_nudge(ally, enemy.x, enemy.z, min(dist, reach * 0.85), peers, dt)
+            if abs(nudge_x) > 1e-5 or abs(nudge_z) > 1e-5:
+                nx, nz = world.resolve_collisions(ally.x + nudge_x, ally.z + nudge_z, player_radius=ally.collision_radius)
+                if math.hypot(nx - ally.x, nz - ally.z) > 0.002:
+                    moved = True
+                ally.x, ally.z = nx, nz
+        dx = enemy.x - ally.x
+        dz = enemy.z - ally.z
+        dist = max(1e-4, math.hypot(dx, dz))
+        los_ok = has_line_of_sight(world, ally.x, ally.z, enemy.x, enemy.z)
+
+        if los_ok and ally.attack_cooldown_timer <= 0.0:
+            effect_ids = (
+                {str(getattr(e, "spell_id", "")) for e in player_effects.active_list()}
+                if player_effects is not None and hasattr(player_effects, "active_list")
+                else set()
+            )
+            plan = ally.choose_cast(
+                enemy=enemy,
+                hostiles=hostiles,
+                dist=dist,
+                player_hp_ratio=self.hp / max(1, self.max_hp),
+                dist_player=math.hypot(px - ally.x, pz - ally.z),
+                player_effect_ids=effect_ids,
+                damp_air=biome_id in ("hollow", "fen", "coast", "smugglers_grotto"),
+            )
+            if plan is not None:
+                self._hedge_mage_execute(
+                    ally, plan, enemy, hostiles, monsters, world, events, px, py, pz, player_effects=player_effects
+                )
+        self._flush_hedge_mage_speech(ally, events)
+        return moved
+
+    def _hedge_mage_execute(
+        self,
+        ally,
+        plan,
+        enemy: Monster,
+        hostiles: list[Monster],
+        monsters: list[Monster],
+        world,
+        events: list[CombatEvent],
+        px: float,
+        py: float,
+        pz: float,
+        *,
+        player_effects=None,
+    ) -> None:
+        """Resolve one `ArcaneCastPlan` of the Hedge-Mage: miscast flavor first, then the released spell's real effect."""
+        from assets.monsters.mercenary import hedge_mage_spell_kind
+
+        def say(kind: str, msg: str, x: float, y: float, z: float, target: str = "") -> None:
+            events.append(CombatEvent(kind=kind, x=x, y=y, z=z, target_name=target or ally.name, message=msg))
+
+        intended = ally.spell_slots[plan.intended_id].attack
+        if plan.outcome == "forgot":
+            say("alert", f"{ally.name} squints at a crumpled parchment, hunting for the right incantation...", ally.x, ally.y + 1.6, ally.z)
+            ally.commit_cast(plan)
+            self._flush_hedge_mage_speech(ally, events)
+            return
+        if plan.outcome == "fizzle" or not plan.spell_id:
+            say("alert", f"{ally.name}'s {intended.name} fizzles into harmless sparks!", ally.x, ally.y + 1.6, ally.z)
+            ally.commit_cast(plan)
+            self._flush_hedge_mage_speech(ally, events)
+            return
+
+        slot = ally.spell_slots[plan.spell_id]
+        atk = slot.attack
+        kind = hedge_mage_spell_kind(plan.spell_id)
+        left = max(0, slot.uses_remaining - 1 - max(0, plan.burn_extra))
+        note = f" [{left}/{slot.max_uses} charges]" + (" (Depleted)" if left <= 0 else "")
+        gear_st = getattr(ally, "_gear_stats", None)
+        bonus = (
+            (int(getattr(gear_st, "spell_damage_bonus", 0)) if gear_st is not None else 0)
+            + int(getattr(ally, "bless_damage_bonus", 0))
+            + int(getattr(ally, "enrage_damage_bonus", 0))
+        )
+        dmg_type = str(getattr(atk, "damage_type", "magic"))
+        if plan.outcome in ("wrong_rank", "wrong_element"):
+            say(
+                "alert",
+                f"{ally.name} meant {intended.name} but unleashed {atk.name} instead!",
+                ally.x,
+                ally.y + 1.6,
+                ally.z,
+            )
+        elif plan.outcome == "singe":
+            say("alert", f"{ally.name}'s sleeve catches a stray spark from {atk.name}!", ally.x, ally.y + 1.6, ally.z)
+        elif plan.outcome == "brilliant":
+            say("buff", f"{ally.name} locks in: a flawless {atk.name}!", ally.x, ally.y + 1.9, ally.z)
+        if plan.burn_extra > 0:
+            say("alert", f"{ally.name} over-channels, burning extra {atk.name} charges!", ally.x, ally.y + 1.5, ally.z)
+
+        if kind in ("bolt", "sky", "entropic"):
+            self._merc_emit_bolt(ally, atk, enemy, events, note=note)
+            if plan.outcome == "brilliant" and kind != "entropic":
+                # A streak of brilliance hits harder than a regular cast of the same spell.
+                for proj in reversed(self.projectiles):
+                    if proj.owner_id == ally.id and proj.spell_id == atk.id:
+                        proj.damage = max(proj.damage + 1, int(proj.damage * 1.5))
+                        break
+        elif kind == "void":
+            self._proj_seq += 1
+            dmg = max(1, atk.roll_damage() + bonus)
+            self.hazards.append(
+                GroundHazard(
+                    hazard_id=f"mvoid_{self._proj_seq}",
+                    spell_id=atk.id,
+                    owner_id=ally.id,
+                    owner_name=ally.name,
+                    x=enemy.x,
+                    y=enemy.y,
+                    z=enemy.z,
+                    radius=float(getattr(atk, "hazard_radius", 2.6) or 2.6),
+                    damage=dmg,
+                    damage_type="shadow",
+                    tick_interval=float(getattr(atk, "hazard_tick_interval", 0.9) or 0.9),
+                    max_age=float(getattr(atk, "hazard_duration", 7.0) or 7.0),
+                    from_player=True,
+                    color_rgb=tuple(getattr(atk, "color_rgb", (14, 10, 22))),
+                    core_rgb=tuple(getattr(atk, "core_rgb", (106, 54, 178))),
+                )
+            )
+            say("cast", f"{ally.name} cast {atk.name} under {enemy.name}{note}", enemy.x, enemy.y + 0.5, enemy.z, atk.name)
+        elif kind == "nova":
+            dmg = max(1, atk.roll_damage() + bonus)
+            blast_r = 6.5
+            say("nova", f"{ally.name} cast {atk.name}{note}", ally.x, ally.y + 0.6, ally.z, atk.name)
+            for victim in hostiles:
+                if not victim.alive or victim.removed:
+                    continue
+                if math.hypot(victim.x - ally.x, victim.z - ally.z) > blast_r + float(getattr(victim, "collision_radius", 0.45)):
+                    continue
+                actual, killed = victim.take_damage(dmg, ally.x, ally.z, knockback=3.2)
+                if killed:
+                    self._handle_ally_kill(ally, victim, actual, dmg_type, events, verb="blasted")
+                else:
+                    say(
+                        "hit",
+                        f"{atk.name} blasted {victim.name} for {actual} dmg ({victim.hp}/{victim.max_hp} HP)",
+                        victim.x,
+                        victim.y + 1.5,
+                        victim.z,
+                        victim.name,
+                    )
+        elif kind == "chain":
+            targets = sorted(
+                (h for h in hostiles if h.alive and not h.removed and math.hypot(h.x - ally.x, h.z - ally.z) <= float(atk.cast_range)),
+                key=lambda h: math.hypot(h.x - ally.x, h.z - ally.z),
+            )[:3] or [enemy]
+            for tgt in targets:
+                self._proj_seq += 1
+                self.projectiles.append(
+                    MagicProjectile(
+                        projectile_id=f"mchain_{self._proj_seq}",
+                        spell_id="adept_bolt",
+                        owner_id=ally.id,
+                        owner_name=ally.name,
+                        x=tgt.x,
+                        y=tgt.y + 5.2,
+                        z=tgt.z,
+                        vx=0.0,
+                        vy=-22.0,
+                        vz=0.0,
+                        damage=max(1, atk.roll_damage() + 1 + bonus),
+                        damage_type="lightning",
+                        radius=0.85,
+                        max_age=0.65,
+                        from_player=True,
+                    )
+                )
+            say("cast", f"{ally.name}'s {atk.name} arcs through {len(targets)} foe(s){note}", enemy.x, enemy.y + 1.5, enemy.z, atk.name)
+        elif kind == "slow":
+            from core.spell_targeting import apply_slow_to_monster
+
+            if apply_slow_to_monster(atk, enemy):
+                pct_sl = int(round((1.0 - float(getattr(atk, "speed_multiplier", 0.5))) * 100))
+                say("debuff", f"{ally.name} cast {atk.name} on {enemy.name} — SLOWED {pct_sl}% for {int(round(float(atk.buff_duration)))}s!{note}", enemy.x, enemy.y + 1.6, enemy.z, enemy.name)
+            else:
+                say("alert", f"{enemy.name} shrugs off {atk.name}!", enemy.x, enemy.y + 1.6, enemy.z, enemy.name)
+        elif kind == "stop":
+            dur_st = float(getattr(atk, "buff_duration", 5.0))
+            if getattr(enemy, "is_spell_targetable", True) and enemy.apply_stop(dur_st):
+                say("debuff", f"{ally.name} cast {atk.name} on {enemy.name} — STOPPED for {int(round(dur_st))}s!{note}", enemy.x, enemy.y + 1.6, enemy.z, enemy.name)
+            else:
+                say("alert", f"{enemy.name} shrugs off {atk.name}!", enemy.x, enemy.y + 1.6, enemy.z, enemy.name)
+        elif kind in ("heal", "regen", "bless", "ward", "haste", "enrage", "fervor"):
+            self._hedge_mage_cast_support(ally, atk, kind, plan.target, monsters, px, py, pz, events, note, player_effects)
+        elif kind == "summon":
+            sx, sz = pick_companion_spawn_pos(ally.x, ally.z, ally.facing_deg, monsters, world=world, base_dist=2.2)
+            sy = world.sample_ground(sx, sz)[0] if world is not None else ally.y
+            summoned, is_hostile = atk.spawn_summon(sx, sz, sy, rng=ally._rng)
+            self._pending_ally_spawns.append(summoned)
+            if is_hostile:
+                msg = f"{ally.name} cast {atk.name} — BACKFIRED! {summoned.name} broke free and attacks!{note}"
+            else:
+                ally.summoned_minions.append(summoned)
+                msg = f"{ally.name} cast {atk.name}! {summoned.name} rises to fight by your side{note}"
+            say("summon", msg, sx, ally.y + 1.2, sz, summoned.name)
+
+        ally.commit_cast(plan)
+        self._flush_hedge_mage_speech(ally, events)
+
+    def _hedge_mage_cast_support(
+        self,
+        ally,
+        atk,
+        kind: str,
+        target: str,
+        monsters: list[Monster],
+        px: float,
+        py: float,
+        pz: float,
+        events: list[CombatEvent],
+        note: str,
+        player_effects,
+    ) -> None:
+        """Healing / blessing / regen / ward / haste / enrage / fervor from the Hedge-Mage on the player or himself."""
+        on_player = target == "player" and player_effects is not None
+        if kind == "heal":
+            amt = atk.roll_healing() if hasattr(atk, "roll_healing") else 4
+            if on_player:
+                before = self.hp
+                self.hp = min(self.max_hp, self.hp + amt)
+                msg = f"{ally.name} cast {atk.name} on you (+{self.hp - before} HP)!{note}"
+                tx, ty, tz = px, py + 1.8, pz
+            else:
+                gained = ally.apply_heal(amt, fx_duration=float(getattr(atk, "cast_fx_duration", 1.6)))
+                msg = f"{ally.name} cast {atk.name} on himself (+{gained} HP)!{note}"
+                tx, ty, tz = ally.x, ally.y + 1.8, ally.z
+            events.append(CombatEvent(kind="buff", x=tx, y=ty, z=tz, target_name="player" if on_player else ally.name, message=msg))
+            return
+        dur = float(getattr(atk, "buff_duration", 0.0) or 0.0)
+        allies_near = [
+            m
+            for m in monsters
+            if m is not ally and getattr(m, "is_player_ally", False) and m.alive and not m.removed
+            and math.hypot(m.x - ally.x, m.z - ally.z) <= 8.0
+        ]
+        if on_player and kind in ("regen", "bless", "ward", "haste"):
+            player_effects.apply_spell(atk, caster_name=ally.name)
+            who, tx, ty, tz = "you", px, py + 1.8, pz
+        else:
+            who, tx, ty, tz = "himself", ally.x, ally.y + 1.8, ally.z
+            if kind == "regen":
+                ally.apply_regen(duration=dur or 120.0, tick_hp=int(atk.regen_tick_hp) or 1, tick_interval=float(atk.regen_tick_interval) or 4.0)
+            elif kind == "bless":
+                ally.apply_bless(duration=dur or 600.0, damage_bonus=int(atk.damage_bonus) or 1, speed_multiplier=float(atk.speed_multiplier))
+            elif kind == "ward":
+                el = str(getattr(atk, "ward_element", "")).lower()
+                if el == "fire":
+                    ally.apply_fire_ward(dur or 300.0)
+                elif el == "water":
+                    ally.apply_water_ward(dur or 300.0)
+                else:
+                    ally.apply_shadow_ward(dur or 600.0)
+            elif kind == "haste":
+                ally.apply_haste(duration=dur or 8.0, speed_multiplier=float(atk.speed_multiplier))
+                if atk.id == "archmage_haste":
+                    for m in allies_near:
+                        m.apply_haste(duration=dur or 8.0, speed_multiplier=float(atk.speed_multiplier))
+            elif kind == "enrage":
+                ally.apply_enrage(duration=dur or 7.0, damage_bonus=int(atk.damage_bonus) or 3, speed_multiplier=float(atk.speed_multiplier))
+                for m in (allies_near if atk.id == "archmage_enrage" else allies_near[:1]):
+                    m.apply_enrage(duration=dur or 7.0, damage_bonus=int(atk.damage_bonus) or 3, speed_multiplier=float(atk.speed_multiplier))
+            elif kind == "fervor":
+                ally.apply_fervor(duration=dur or 60.0)
+                for m in allies_near:
+                    m.apply_fervor(duration=dur or 60.0)
+        events.append(
+            CombatEvent(kind="buff", x=tx, y=ty, z=tz, target_name=ally.name, message=f"{ally.name} cast {atk.name} on {who}!{note}")
+        )
+
     def _merc_cast_staff_spell(self, ally, staff, enemy, events: list) -> bool:
         """Mercenary fires one charge of its staff's ranged spell (Magic Bolt family or Adept's Bolt) at `enemy`."""
         spell = staff.get_active_spell()
@@ -2757,6 +3131,40 @@ class CombatController:
             return False
         rem, max_c = staff.current_charges, staff.max_charges
         depleted_note = " (Depleted)" if rem <= 0 else ""
+        if spell.id == "adept_slow":
+            from core.spell_targeting import apply_slow_to_monster
+
+            ally.attack_cooldown_timer = max(0.9, float(getattr(spell, "cooldown", 1.6)))
+            ally.attack_swing_timer = 0.30
+            if hasattr(ally, "cast_anim_timer"):
+                ally.cast_anim_timer = 0.50
+            if apply_slow_to_monster(spell, enemy):
+                events.append(
+                    CombatEvent(
+                        kind="debuff",
+                        x=enemy.x,
+                        y=enemy.y + 1.6,
+                        z=enemy.z,
+                        target_name=enemy.name,
+                        message=f"{ally.name} cast {spell.name} on {enemy.name} — SLOWED for {int(round(float(spell.buff_duration)))}s! [{rem}/{max_c} charges]{depleted_note}",
+                    )
+                )
+            return True
+        self._merc_emit_bolt(ally, spell, enemy, events, note=f" [{rem}/{max_c} charges]{depleted_note}")
+        return True
+
+    def _merc_emit_bolt(
+        self,
+        ally,
+        spell,
+        enemy,
+        events: list,
+        *,
+        note: str = "",
+        damage_override: int | None = None,
+        verb: str = "cast",
+    ) -> None:
+        """Release one ranged bolt-type spell (Magic Bolt family, Adept's Bolt sky-strike, Entropic Decay orb) from `ally`."""
         gear_st = getattr(ally, "_gear_stats", None)
         spell_b = int(getattr(gear_st, "spell_damage_bonus", 0)) if gear_st is not None else 0
         base_dmg = spell.roll_damage() if hasattr(spell, "roll_damage") else int(getattr(spell, "max_damage", 2))
@@ -2764,6 +3172,8 @@ class CombatController:
             1,
             base_dmg + spell_b + int(getattr(ally, "bless_damage_bonus", 0)) + int(getattr(ally, "enrage_damage_bonus", 0)),
         )
+        if damage_override is not None:
+            dmg = max(1, int(damage_override))
         dmg_type = str(getattr(spell, "damage_type", "magic"))
         ally.attack_cooldown_timer = max(
             0.9, min(1.6, float(getattr(spell, "cooldown", 1.6))) * float(getattr(gear_st, "attack_cooldown_multiplier", 1.0))
@@ -2772,7 +3182,21 @@ class CombatController:
         if hasattr(ally, "cast_anim_timer"):
             ally.cast_anim_timer = 0.50
         self._proj_seq += 1
-        if spell.id == "adept_bolt":
+        if spell.id == "archmage_entropic_decay":
+            # Slow pulsing void orb: severs half the target's current HP on impact.
+            f_rad = math.radians(ally.facing_deg)
+            ox = ally.x + math.sin(f_rad) * 0.55
+            oy = ally.y + 1.28
+            oz = ally.z + math.cos(f_rad) * 0.55
+            ddx, ddy, ddz = enemy.x - ox, enemy.y + 1.05 - oy, enemy.z - oz
+            dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
+            spd = 4.4
+            vx, vy, vz = ddx / dlen * spd, ddy / dlen * spd, ddz / dlen * spd
+            radius = 0.42
+            max_age = max(2.0, min(6.0, dlen / spd + 1.2))
+            ex, ey, ez = ox, oy, oz
+            dmg = max(1, int(enemy.hp) // 2)
+        elif spell.id == "adept_bolt":
             ox, oy, oz = enemy.x, enemy.y + 5.2, enemy.z
             vx, vy, vz, radius, max_age = 0.0, -22.0, 0.0, 0.85, 0.65
             ex, ey, ez = enemy.x, enemy.y + 1.5, enemy.z
@@ -2805,6 +3229,7 @@ class CombatController:
                 radius=radius,
                 max_age=max_age,
                 from_player=True,
+                dissipate_fx=(spell.id == "archmage_entropic_decay"),
             )
         )
         events.append(
@@ -2816,10 +3241,9 @@ class CombatController:
                 y=ey,
                 z=ez,
                 target_name=enemy.name,
-                message=f"{ally.name} cast {spell.name} at {enemy.name} [{rem}/{max_c} charges]{depleted_note}",
+                message=f"{ally.name} {verb} {spell.name} at {enemy.name}{note}",
             )
         )
-        return True
 
     def update(
         self,
@@ -3257,6 +3681,31 @@ class CombatController:
             if hasattr(m, "try_cast_debuff") and m.alive:
                 debuff_casts = m.try_cast_debuff(dt, px, pz, player_alive=(self.hp > 0))
                 for sp in debuff_casts:
+                    # Adept's Slow hits anyone but the caster: a player ally standing nearer than the player is hexed instead.
+                    slow_victim = None
+                    if getattr(sp, "id", "") == "adept_slow":
+                        d_player = math.hypot(px - m.x, pz - m.z)
+                        for al in living_allies or ():
+                            if al is m or not al.alive or al.removed or not getattr(al, "is_spell_targetable", True):
+                                continue
+                            d_al = math.hypot(al.x - m.x, al.z - m.z)
+                            if d_al < d_player and d_al <= float(sp.cast_range):
+                                slow_victim, d_player = al, d_al
+                    if slow_victim is not None:
+                        from core.spell_targeting import apply_slow_to_monster
+
+                        apply_slow_to_monster(sp, slow_victim)
+                        events.append(
+                            CombatEvent(
+                                kind="debuff",
+                                x=slow_victim.x,
+                                y=slow_victim.y + 1.6,
+                                z=slow_victim.z,
+                                target_name=slow_victim.name,
+                                message=f"{m.name} cast {sp.name} on {slow_victim.name} (-50% move speed for {int(round(sp.buff_duration))}s)!",
+                            )
+                        )
+                        continue
                     if player_effects is not None:
                         player_effects.apply_spell(sp, caster_name=m.name, is_debuff=True)
                     events.append(
@@ -3395,6 +3844,9 @@ class CombatController:
 
         if newly_spawned_monsters:
             monsters.extend(newly_spawned_monsters)
+        if self._pending_ally_spawns:
+            monsters.extend(self._pending_ally_spawns)
+            self._pending_ally_spawns.clear()
 
         alive_bolts: list[MagicProjectile] = []
         for bolt in self.projectiles:

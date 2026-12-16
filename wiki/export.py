@@ -562,6 +562,15 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
                 monster_spells.append(packed)
                 seen_spell_ids.add(packed["id"])
 
+    # Auto-discover grimoires: dict attributes of per-spell `SpellSlot`s (e.g. the Hedge-Mage mercenary's `spell_slots`)
+    for val in vars(inst).values():
+        if isinstance(val, dict) and val and all(isinstance(v, SpellSlot) for v in val.values()):
+            for slot_val in val.values():
+                packed = _pack_monster_spell(slot_val.attack, slot_obj=slot_val)
+                if packed["id"] not in seen_spell_ids:
+                    monster_spells.append(packed)
+                    seen_spell_ids.add(packed["id"])
+
     # Auto-discover any standalone MagicAttack attributes (e.g. heal_spell, bless_spell, regen_spell)
     for val in vars(inst).values():
         if isinstance(val, MagicAttack):
@@ -1254,10 +1263,14 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
     monster_by_id = {m["id"]: m for m in monsters}
     spells: list[dict[str, Any]] = []
 
+    from assets.monsters.mercenary import HEDGE_MAGE_SPELL_IDS
+
     for spell_id, sp in SPELL_CATALOG.items():
+        # Fennick the Prodigy (hireable Hedge-Mage) knows every non-Wizard spell; list him after the native casters.
+        all_caster_ids = tuple(sp.casters) + (("merc_hedge_mage",) if spell_id in HEDGE_MAGE_SPELL_IDS else ())
         caster_refs = [
             {"id": cid, "name": monster_by_id[cid]["name"]}
-            for cid in sp.casters
+            for cid in all_caster_ids
             if cid in monster_by_id
         ]
         target_refs = [
@@ -1311,7 +1324,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             explicit_target = next((tid for tid in sp.target_monsters if tid in monster_by_id), None)
             showcase_id = explicit_target or (default_target_id if default_target_id in monster_by_id else None)
         else:
-            showcase_id = next((cid for cid in sp.casters if cid in monster_by_id), None)
+            showcase_id = next((cid for cid in all_caster_ids if cid in monster_by_id), None)
         base_monster = monster_by_id.get(showcase_id) if showcase_id else None
 
         cr, cg, cb = [c / 255.0 for c in sp.color_rgb]

@@ -125,6 +125,8 @@ class Monster(ABC):
         self.haste_timer: float = 0.0
         self.haste_speed_multiplier: float = 1.0
         self.stop_timer: float = 0.0
+        self.slow_timer: float = 0.0
+        self.slow_speed_multiplier: float = 1.0
 
         self._rng = random.Random(seed ^ hash(monster_id))
         self._wander_x: float = x
@@ -264,6 +266,31 @@ class Monster(ABC):
     @property
     def is_hasted(self) -> bool:
         return self.alive and self.haste_timer > 0.0
+
+    @property
+    def is_slowed(self) -> bool:
+        """True while Adept's Slow weighs this monster down."""
+        return self.alive and self.slow_timer > 0.0
+
+    @property
+    def slow_factor(self) -> float:
+        """Movement-speed factor from Adept's Slow (1.0 when not slowed; 0.5 = half speed)."""
+        return self.slow_speed_multiplier if self.is_slowed else 1.0
+
+    def apply_slow(self, duration: float = 5.0, speed_multiplier: float = 0.5) -> bool:
+        """Apply Adept's Slow: scale movement speed by `speed_multiplier` for `duration` seconds.
+
+        Re-casting refreshes the duration and keeps the stronger (lower) multiplier. Returns False
+        for dead or non-targetable monsters.
+        """
+        if not self.alive or not self.is_spell_targetable:
+            return False
+        mult = max(0.05, min(1.0, float(speed_multiplier)))
+        if self.is_slowed:
+            mult = min(mult, self.slow_speed_multiplier)
+        self.slow_timer = max(self.slow_timer, float(duration))
+        self.slow_speed_multiplier = mult
+        return True
 
     @property
     def is_stopped(self) -> bool:
@@ -513,6 +540,10 @@ class Monster(ABC):
             self.haste_timer = max(0.0, self.haste_timer - dt)
             if self.haste_timer <= 0.0:
                 self.haste_speed_multiplier = 1.0
+        if self.slow_timer > 0.0:
+            self.slow_timer = max(0.0, self.slow_timer - dt)
+            if self.slow_timer <= 0.0:
+                self.slow_speed_multiplier = 1.0
         if self.bless_timer <= 0.0:
             self.bless_damage_bonus = 0
             self.bless_speed_multiplier = 1.0
@@ -674,11 +705,17 @@ class Monster(ABC):
         return True, self.x, self.z, dir_x, dir_z
 
     def water_speed_multiplier(self, world, x: float, z: float) -> float:
-        """Return 0.65 when wading in water (matching player physics); 1.0 for floating or aquatic monsters."""
+        """Ground-speed factor applied to every monster movement step.
+
+        Wading in water gives 0.65 (matching player physics; floating/aquatic monsters ignore it).
+        Adept's Slow (`slow_factor`) is folded in here too, so it throttles every movement path
+        (chase, flee, wander, caster kiting, follower follow) without per-species edits.
+        """
+        slow = self.slow_factor
         if self.floats or self.aquatic:
-            return 1.0
+            return slow
         _, in_w = world.sample_ground(x, z)
-        return self.WATER_WADE_SPEED_MULTIPLIER if in_w else 1.0
+        return (self.WATER_WADE_SPEED_MULTIPLIER if in_w else 1.0) * slow
 
     @property
     def has_shield_equipped(self) -> bool:

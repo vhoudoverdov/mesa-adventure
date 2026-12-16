@@ -1,4 +1,4 @@
-"""Hired companion 3D rigs (Barbarian Torvald & Rogue Vex) with dynamic equipment."""
+"""Hired companion 3D rigs (Barbarian Torvald, Rogue Vex & Hedge-Mage Fennick) with dynamic equipment."""
 from __future__ import annotations
 
 import math
@@ -722,6 +722,486 @@ class RogueMercenaryVisual:
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         p2d = _world_to_plate(Vec3(m.x, m.y + 2.08, m.z)) if dist2 < 34.0 * 34.0 else None
+        if show_ui and p2d is not None:
+            ux, uy = p2d
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy)
+            fw = 0.14 * ratio
+            self.hp_fill.scale = (max(0.001, fw), 0.010)
+            self.hp_fill.position = (ux - (0.14 - fw) * 0.5, uy)
+            self.label_text.position = (ux, uy + 0.014)
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, True)
+        else:
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+
+        speech_txt = str(getattr(m, "speech_text", "") or "")
+        if False and self._allow_speech_ui and p2d is not None and speech_txt and time_s < float(getattr(m, "speech_until", 0.0)):
+            ux, uy = p2d
+            if self._last_bubble != speech_txt:
+                self._last_bubble = speech_txt
+                self.bubble_text.text = textwrap.fill(speech_txt, width=34)
+                raw_w = getattr(self.bubble_text, "width", 0.0)
+                raw_h = getattr(self.bubble_text, "height", 0.0)
+                tw = (float(raw_w) if isinstance(raw_w, (int, float)) else 0.24) * float(self.bubble_text.scale_x)
+                th = (float(raw_h) if isinstance(raw_h, (int, float)) else 0.04) * float(self.bubble_text.scale_y)
+                self.bubble_bg.scale = (max(0.15, tw + 0.030), max(0.034, th + 0.018))
+            y_off = 0.052 if show_ui else 0.018
+            by = uy + y_off + float(self.bubble_bg.scale_y) * 0.5
+            self.bubble_bg.position = (ux, by)
+            self.bubble_text.position = (ux, by)
+            _set_enabled(self.bubble_bg, True)
+            _set_enabled(self.bubble_text, True)
+        else:
+            _set_enabled(self.bubble_bg, False)
+            _set_enabled(self.bubble_text, False)
+
+    def destroy_all(self) -> None:
+        for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text, self.bubble_bg, self.bubble_text):
+            destroy(e)
+
+
+class HedgeMageMercenaryVisual:
+    """Fennick the Prodigy: blue-and-yellow robed hedge-mage in a bent pointed hat, with a back-quiver of scrolls,
+    a leather satchel, belt potions, ink-scribbled sleeves and a crystal-topped salvage staff.
+
+    Animations expose his quirks: he raises a parchment when he forgets an incantation, shakes the staff when it
+    runs dry, flares the crystal when he casts, and sparks gray when a spell misfires. Equipped weapons, head,
+    chest and leg armor still render dynamically like the other mercenaries."""
+
+    _DEFAULT_TORSO_RGB = (40, 88, 176)
+    _DEFAULT_SLEEVE_RGB = (36, 80, 164)
+    _DEFAULT_LEG_RGB = (26, 36, 78)
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self._phase = (abs(hash(monster.id)) % 100) * 0.19
+        self._parts: list[list] = []
+        self._equip_parts: list[tuple[Entity, tuple[int, int, int], bool]] = []
+        self._equipped_key: tuple[str, str, str, str, str] | None = None
+        self._weapon_mode: str = "one_handed"
+        self._custom_staff: bool = False
+        self._crystal_ents: list[Entity] = []
+        self._spark_ents: list[Entity] = []
+        self._was_flashing = False
+        self._last_visual_mode: tuple[bool, bool] | None = (False, False)
+
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root)
+
+        robe = self._DEFAULT_TORSO_RGB
+        robe_dk = (28, 62, 132)
+        robe_lt = (66, 130, 216)
+        pants = self._DEFAULT_LEG_RGB
+        gold = (244, 198, 52)
+        gold_dk = (200, 152, 34)
+        hat_blue = (36, 58, 148)
+        hat_dk = (28, 44, 120)
+        leather = (126, 78, 44)
+        leather_dk = (88, 54, 32)
+        boot = (82, 54, 38)
+        skin = (230, 176, 140)
+        skin_dk = (204, 146, 116)
+        hair = (118, 64, 36)
+        steel = (150, 158, 172)
+        parchment = (238, 224, 184)
+        ink = (34, 34, 56)
+        soot = (46, 42, 44)
+        orange_glass = (232, 150, 42)
+        violet_glass = (150, 70, 220)
+
+        def part(pos, scl, rgb, *, par=None, rot=(0, 0, 0), emissive: bool = False) -> Entity:
+            e = Entity(
+                parent=self.body_pivot if par is None else par,
+                model="cube",
+                position=pos,
+                scale=scl,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                **({"unlit": True} if emissive else {}),
+            )
+            if not emissive:
+                self._parts.append([e, rgb])
+            return e
+
+        # Legs: dark navy trousers under the robe hem with sturdy brown boots
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.15, 0.56, 0.0))
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.15, 0.56, 0.0))
+        self._leg_meshes: list[Entity] = []
+        for leg in (self.leg_l, self.leg_r):
+            self._leg_meshes.append(part((0.0, -0.24, 0.0), (0.19, 0.46, 0.21), pants, par=leg))
+            part((0.0, -0.46, 0.03), (0.215, 0.16, 0.29), boot, par=leg)
+
+        # Torso + long robe skirt, yellow hem/front panels, belt, collar
+        self._torso_mesh = part((0.0, 0.94, 0.0), (0.56, 0.70, 0.36), robe)
+        self._default_chest_parts: list[Entity] = [
+            part((0.0, 0.44, 0.0), (0.64, 0.40, 0.42), robe),
+            part((0.0, 0.262, 0.0), (0.66, 0.06, 0.44), gold),
+            part((0.0, 0.46, 0.222), (0.13, 0.44, 0.024), gold),
+            part((0.0, 0.97, 0.192), (0.12, 0.52, 0.024), gold),
+            part((0.0, 0.66, 0.0), (0.66, 0.08, 0.50), leather_dk),
+            part((0.0, 0.66, 0.265), (0.10, 0.09, 0.03), steel),
+            part((0.0, 1.26, 0.0), (0.76, 0.14, 0.54), robe_lt),
+            part((0.0, 1.30, 0.282), (0.60, 0.03, 0.024), gold),
+            part((0.0, 1.10, -0.21), (0.50, 0.62, 0.08), robe_dk),
+            part((0.0, 1.00, 0.205), (0.09, 0.62, 0.030), leather, rot=(0, 0, -30)),
+        ]
+        # Personal effects (always visible): satchel, belt potions, back-quiver of scrolls
+        part((0.18, 0.50, 0.17), (0.22, 0.24, 0.14), leather)
+        part((0.18, 0.56, 0.2525), (0.14, 0.12, 0.025), leather_dk)
+        part((0.18, 0.54, 0.27), (0.045, 0.05, 0.02), steel)
+        part((-0.24, 0.50, 0.245), (0.075, 0.11, 0.075), orange_glass)
+        part((-0.24, 0.575, 0.245), (0.045, 0.04, 0.045), leather_dk)
+        part((-0.13, 0.50, 0.265), (0.085, 0.085, 0.085), violet_glass, rot=(0, 45, 0))
+        part((0.12, 1.02, -0.32), (0.22, 0.44, 0.17), leather_dk)
+        for sx_s, sy_s, rz_s, sh in ((0.04, 1.34, 8, 0.40), (0.12, 1.38, -4, 0.42), (0.20, 1.34, -12, 0.38), (0.10, 1.28, 2, 0.34)):
+            part((sx_s, sy_s, -0.32), (0.075, sh, 0.075), parchment, rot=(0, 0, rz_s))
+            part((sx_s, sy_s + sh * 0.5 - 0.005, -0.32), (0.09, 0.035, 0.09), (200, 170, 120), rot=(0, 0, rz_s))
+
+        # Head: face with brows, nose, fringe, and a bent pointed blue hat with a gold buckle
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.32, 0.0))
+        part((0.0, 0.21, 0.0), (0.42, 0.38, 0.40), skin, par=self.head_pivot)
+        part((-0.10, 0.285, 0.212), (0.10, 0.03, 0.02), hair, par=self.head_pivot)
+        part((0.10, 0.285, 0.212), (0.10, 0.03, 0.02), hair, par=self.head_pivot, rot=(0, 0, 0))
+        for ex_s in (-0.09, 0.09):
+            part((ex_s, 0.235, 0.212), (0.08, 0.07, 0.018), (236, 238, 244), par=self.head_pivot)
+            part((ex_s, 0.235, 0.226), (0.04, 0.05, 0.014), ink, par=self.head_pivot)
+        part((0.0, 0.17, 0.232), (0.06, 0.09, 0.06), (224, 150, 124), par=self.head_pivot)
+        part((0.0, 0.085, 0.208), (0.12, 0.028, 0.014), (150, 62, 62), par=self.head_pivot)
+        part((0.04, 0.325, 0.216), (0.30, 0.06, 0.032), hair, par=self.head_pivot)
+        part((-0.24, 0.22, 0.0), (0.06, 0.20, 0.24), hair, par=self.head_pivot)
+        part((0.24, 0.22, 0.0), (0.06, 0.20, 0.24), hair, par=self.head_pivot)
+        part((0.0, 0.215, -0.215), (0.40, 0.34, 0.03), hair, par=self.head_pivot)
+        self.hat_tip = part((0.075, 0.95, -0.06), (0.13, 0.18, 0.13), hat_blue, par=self.head_pivot, rot=(0, 0, -30))
+        self._default_head_parts: list[Entity] = [
+            part((0.0, 0.385, 0.0), (0.68, 0.05, 0.68), hat_dk, par=self.head_pivot),
+            part((0.0, 0.47, 0.0), (0.44, 0.16, 0.44), hat_blue, par=self.head_pivot),
+            part((0.0, 0.43, 0.0), (0.47, 0.05, 0.47), gold_dk, par=self.head_pivot),
+            part((0.0, 0.43, 0.250), (0.13, 0.10, 0.03), gold, par=self.head_pivot),
+            part((0.0, 0.43, 0.2535), (0.07, 0.035, 0.050), hat_blue, par=self.head_pivot),
+            part((0.0, 0.62, -0.02), (0.33, 0.16, 0.33), hat_blue, par=self.head_pivot, rot=(0, 0, 5)),
+            part((0.03, 0.77, -0.04), (0.23, 0.16, 0.23), hat_blue, par=self.head_pivot, rot=(0, 0, -12)),
+            self.hat_tip,
+        ]
+
+        # Arms: blue sleeves with gold cuffs, ink-scribbled reminders (left) and soot-scorched cuffs (right)
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.41, 1.15, 0.0))
+        self._arm_l_mesh = part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), self._DEFAULT_SLEEVE_RGB, par=self.arm_l)
+        part((0.0, -0.38, 0.0), (0.20, 0.12, 0.22), gold, par=self.arm_l)
+        part((0.0, -0.47, 0.04), (0.15, 0.13, 0.17), skin, par=self.arm_l)
+        part((0.0, -0.20, 0.107), (0.12, 0.012, 0.014), ink, par=self.arm_l)
+        part((0.01, -0.235, 0.107), (0.10, 0.012, 0.014), ink, par=self.arm_l)
+        part((-0.01, -0.27, 0.107), (0.12, 0.012, 0.014), ink, par=self.arm_l)
+
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.41, 1.15, 0.0))
+        self._arm_r_mesh = part((0.0, -0.22, 0.0), (0.18, 0.48, 0.20), self._DEFAULT_SLEEVE_RGB, par=self.arm_r)
+        part((0.0, -0.38, 0.0), (0.20, 0.12, 0.22), gold, par=self.arm_r)
+        part((0.0, -0.40, 0.125), (0.13, 0.05, 0.020), soot, par=self.arm_r)
+        part((0.0, -0.47, 0.04), (0.15, 0.13, 0.17), skin_dk, par=self.arm_r)
+
+        self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.47, 0.06))
+        self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.47, 0.06))
+        self.weapon_2h_piv = Entity(parent=self.body_pivot, position=(0.0, 0.96, 0.40), rotation=(-88.0, 0.0, 0.0))
+
+        # Crumpled parchment he squints at whenever he forgets an incantation
+        self.notes_root = Entity(parent=self.body_pivot, position=(-0.10, 1.50, 0.42), rotation=(-12.0, 0.0, 6.0), enabled=False)
+        part((0.0, 0.0, 0.0), (0.30, 0.38, 0.02), parchment, par=self.notes_root)
+        for ny_s, nw_s in ((0.13, 0.22), (0.065, 0.18), (0.0, 0.23), (-0.065, 0.15), (-0.13, 0.20)):
+            part((-0.01, ny_s, 0.0155), (nw_s, 0.018, 0.012), ink, par=self.notes_root)
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(0.86, 0.03, 0.86),
+            color=color.rgba32(12, 14, 22, 120),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.015), color=color.rgba32(12, 20, 16, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(76, 232, 134), enabled=False), 9)
+        self.label_text = _plate_layer(
+            Text(parent=ui_root, text=monster.name, origin=(0, -0.5), scale=0.66, color=color.rgb32(246, 214, 96), enabled=False),
+            10,
+        )
+        self.bubble_bg = _plate_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.30, 0.055), color=color.rgba32(250, 245, 232, 238), enabled=False),
+            11,
+        )
+        self.bubble_text = _plate_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(28, 24, 22), use_tags=False, enabled=False),
+            12,
+        )
+        self._last_bubble: str = ""
+        self._allow_speech_ui: bool = True
+        self._sync_equipped_gear()
+
+    def _set_base_part_rgb(self, target_ent: Entity, rgb: tuple[int, int, int]) -> None:
+        target_ent.color = color.rgb32(*rgb)
+        for pair in self._parts:
+            if pair[0] is target_ent:
+                pair[1] = rgb
+                break
+
+    def _build_prodigy_staff(self, parent: Entity) -> list[tuple[Entity, tuple[int, int, int], bool]]:
+        """Salvaged crooked staff topped by a floating orange/violet crystal in a wooden crescent (+Z is the shaft)."""
+        created: list[tuple[Entity, tuple[int, int, int], bool]] = []
+        self._crystal_ents = []
+        self._spark_ents = []
+
+        def piece(pos, scl, rgb, *, rot=(0, 0, 0), unlit: bool = False) -> Entity:
+            e = Entity(
+                parent=parent,
+                model="cube",
+                position=pos,
+                scale=scl,
+                rotation=rot,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if unlit else lit_with_shadows_shader,
+                **({"unlit": True} if unlit else {}),
+            )
+            created.append((e, rgb, unlit))
+            return e
+
+        wood = (122, 80, 46)
+        wood_dk = (92, 58, 34)
+        wrap = (60, 98, 186)
+        piece((0.0, 0.0, 0.52), (0.085, 0.085, 1.60), wood)
+        piece((0.0, 0.0, 0.10), (0.102, 0.102, 0.30), wrap)
+        piece((0.0, 0.0, -0.26), (0.100, 0.100, 0.10), (200, 152, 34))
+        piece((0.045, 0.0, 0.78), (0.090, 0.090, 0.16), wood_dk, rot=(0, 0, 14))
+        piece((-0.11, 0.0, 1.42), (0.060, 0.060, 0.30), wood_dk, rot=(0, 18, 0))
+        piece((0.11, 0.0, 1.42), (0.060, 0.060, 0.30), wood_dk, rot=(0, -18, 0))
+        piece((-0.17, 0.0, 1.62), (0.050, 0.050, 0.22), wood, rot=(0, -22, 0))
+        piece((0.17, 0.0, 1.62), (0.050, 0.050, 0.22), wood, rot=(0, 22, 0))
+        outer = piece((0.0, 0.0, 1.62), (0.15, 0.15, 0.17), (255, 178, 52), rot=(45, 45, 0), unlit=True)
+        inner = piece((0.0, 0.0, 1.50), (0.095, 0.095, 0.105), (176, 82, 244), rot=(45, 45, 0), unlit=True)
+        self._crystal_ents.extend((outer, inner))
+        for sx_s, sz_s, rgb_s in ((0.18, 1.86, (255, 170, 50)), (-0.20, 1.76, (180, 90, 255)), (0.06, 2.00, (255, 120, 40)), (-0.10, 1.96, (190, 110, 255))):
+            self._spark_ents.append(piece((sx_s, 0.0, sz_s), (0.03, 0.03, 0.03), rgb_s, unlit=True))
+        return created
+
+    def _sync_equipped_gear(self) -> None:
+        key = _merc_equip_snapshot(self.monster)
+        if key == self._equipped_key:
+            return
+        self._equipped_key = key
+        for ent, _, _ in self._equip_parts:
+            ent.enabled = False
+            ent.parent = None
+            destroy(ent)
+        self._equip_parts.clear()
+        self._crystal_ents = []
+        self._spark_ents = []
+
+        inv = getattr(self.monster, "inventory", None)
+        eq_wpn = inv.get_equipped("weapon") if inv is not None else None
+        eq_off = inv.get_equipped("offhand") if inv is not None else None
+        eq_head = inv.get_equipped("armor", "head") if inv is not None else None
+        eq_chest = inv.get_equipped("armor", "chest") if inv is not None else None
+        eq_legs = inv.get_equipped("armor", "legs") if inv is not None else None
+
+        def overlay(pos, sc, rgb, parent=None) -> Entity:
+            ent = Entity(
+                parent=parent or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                color=color.rgb32(*rgb),
+                shader=lit_with_shadows_shader,
+            )
+            self._equip_parts.append((ent, rgb, False))
+            return ent
+
+        # 1. Weapon & Offhand (the default salvage staff, any other staff or weapon, or bare hands)
+        self._weapon_mode = _classify_merc_weapon_mode(eq_wpn)
+        wid = str(getattr(eq_wpn, "item_id", "") or "") if eq_wpn is not None else ""
+        self._custom_staff = wid in ("", "simple_wooden_staff")
+        if self._custom_staff and eq_wpn is not None:
+            self._weapon_mode = "one_handed"
+            self._equip_parts.extend(self._build_prodigy_staff(self.weapon_r_piv))
+        elif self._weapon_mode == "two_handed" and wid:
+            pts, _ = build_held_weapon_parts(self.weapon_2h_piv, wid)
+            self._equip_parts.extend(pts)
+            self.weapon_2h_piv.position = (0.0, 0.96, 0.40)
+            self.weapon_2h_piv.rotation = (-88.0, 0.0, 0.0)
+            self.arm_l.rotation = (-74.0, 0.0, -40.0)
+            self.arm_r.rotation = (-66.0, 0.0, 40.0)
+        elif self._weapon_mode == "dual_wield" and wid:
+            pts_r, _ = build_held_weapon_parts(self.weapon_r_piv, wid)
+            pts_l, _ = build_held_weapon_parts(self.weapon_l_piv, wid)
+            self._equip_parts.extend(pts_r)
+            self._equip_parts.extend(pts_l)
+            self.weapon_r_piv.rotation = (-8.0, 0.0, 0.0)
+            self.weapon_l_piv.rotation = (-8.0, 0.0, 0.0)
+        elif self._weapon_mode == "one_handed" and wid:
+            pts_r, _ = build_held_weapon_parts(self.weapon_r_piv, wid)
+            self._equip_parts.extend(pts_r)
+            self.weapon_r_piv.rotation = (-32.0, 0.0, 0.0)
+        else:
+            self.arm_l.rotation = (0.0, 0.0, 0.0)
+            self.arm_r.rotation = (0.0, 0.0, 0.0)
+
+        if eq_off is not None and self._weapon_mode in ("one_handed", "unarmed"):
+            self._equip_parts.extend(build_held_shield_parts(self.weapon_l_piv, getattr(eq_off, "item_id", None)))
+            self.weapon_l_piv.rotation = (0.0, 0.0, 0.0)
+
+        # 2. Chest Armor
+        for dp in self._default_chest_parts:
+            dp.enabled = eq_chest is None
+        if eq_chest is None:
+            self._set_base_part_rgb(self._torso_mesh, self._DEFAULT_TORSO_RGB)
+            self._set_base_part_rgb(self._arm_l_mesh, self._DEFAULT_SLEEVE_RGB)
+            self._set_base_part_rgb(self._arm_r_mesh, self._DEFAULT_SLEEVE_RGB)
+        else:
+            torso_rgb, sleeve_rgb, trim_rgb, style = resolve_armor_visual_palette(eq_chest, "robe")
+            self._set_base_part_rgb(self._torso_mesh, torso_rgb)
+            self._set_base_part_rgb(self._arm_l_mesh, sleeve_rgb)
+            self._set_base_part_rgb(self._arm_r_mesh, sleeve_rgb)
+            if style == "robe":
+                overlay((0.0, 0.44, 0.0), (0.60, 0.40, 0.40), torso_rgb)
+                overlay((0.0, 0.262, 0.0), (0.62, 0.06, 0.42), trim_rgb)
+                overlay((0.0, 0.90, 0.192), (0.14, 0.54, 0.032), trim_rgb)
+            elif style == "plate":
+                overlay((0.0, 0.91, 0.0), (0.60, 0.52, 0.38), torso_rgb)
+                overlay((0.0, 0.94, 0.212), (0.24, 0.20, 0.032), trim_rgb)
+                overlay((0.0, 0.03, 0.0), (0.23, 0.15, 0.25), trim_rgb, parent=self.arm_l)
+                overlay((0.0, 0.03, 0.0), (0.23, 0.15, 0.25), trim_rgb, parent=self.arm_r)
+            else:
+                overlay((0.0, 0.68, 0.0), (0.60, 0.10, 0.38), trim_rgb)
+
+        # 3. Head Armor (replaces the default pointed hat)
+        for hp in self._default_head_parts:
+            hp.enabled = eq_head is None
+        if eq_head is not None:
+            h_rgb, _, h_acc, h_style = resolve_armor_visual_palette(eq_head, "robe")
+            if h_style == "plate":
+                overlay((0.0, 0.36, 0.0), (0.47, 0.22, 0.47), h_rgb, parent=self.head_pivot)
+                overlay((0.0, 0.275, 0.254), (0.38, 0.055, 0.024), (24, 28, 36), parent=self.head_pivot)
+                overlay((0.0, 0.50, 0.0), (0.10, 0.09, 0.40), h_acc, parent=self.head_pivot)
+            elif h_style == "robe":
+                overlay((0.0, 0.40, 0.0), (0.48, 0.14, 0.48), h_rgb, parent=self.head_pivot)
+                overlay((0.0, 0.23, -0.23), (0.44, 0.32, 0.08), h_rgb, parent=self.head_pivot)
+                overlay((0.0, 0.35, 0.256), (0.44, 0.06, 0.024), h_acc, parent=self.head_pivot)
+            else:
+                overlay((0.0, 0.39, 0.0), (0.47, 0.16, 0.47), h_rgb, parent=self.head_pivot)
+                overlay((0.0, 0.33, 0.0), (0.49, 0.06, 0.49), h_acc, parent=self.head_pivot)
+
+        # 4. Leg Armor
+        if eq_legs is None:
+            for lm in self._leg_meshes:
+                self._set_base_part_rgb(lm, self._DEFAULT_LEG_RGB)
+        else:
+            l_rgb, _, l_acc, l_style = resolve_armor_visual_palette(eq_legs, "tunic")
+            for lm in self._leg_meshes:
+                self._set_base_part_rgb(lm, l_rgb)
+            if l_style == "plate":
+                overlay((0.0, -0.20, 0.132), (0.22, 0.13, 0.032), l_acc, parent=self.leg_l)
+                overlay((0.0, -0.20, 0.132), (0.22, 0.13, 0.032), l_acc, parent=self.leg_r)
+
+        self._last_visual_mode = None
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        if m.removed:
+            for e in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            return
+
+        self._sync_equipped_gear()
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.42)
+            self.body_pivot.rotation = (-90.0 * fall, 0.0, 0.0)
+            for e in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(e, False)
+            _set_enabled(self.notes_root, False)
+            return
+
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        cast_t = max(0.0, min(1.0, float(getattr(m, "cast_anim_timer", 0.0)) / 0.50))
+        notes_on = float(getattr(m, "notes_timer", 0.0)) > 0.0
+        shaking = float(getattr(m, "staff_shake_timer", 0.0)) > 0.0
+        misfire = float(getattr(m, "misfire_flash_timer", 0.0)) > 0.0
+        self.body_pivot.y = abs(stride) * 0.05
+        self.body_pivot.rotation = (6.0 * m.speed_ratio, 0.0, 0.0)
+        self.leg_l.rotation_x = stride * 30.0
+        self.leg_r.rotation_x = -stride * 30.0
+        self.hat_tip.rotation_z = -30.0 + math.sin(time_s * 2.6 + self._phase) * 5.0 + stride * 4.0
+
+        if self._custom_staff and self._weapon_mode == "one_handed":
+            # Staff arm: planted upright while walking/idle, thrust forward-up when casting, shaken when it runs dry.
+            arm_pitch = -20.0 + stride * 8.0 - 58.0 * cast_t
+            target_total = -84.0 + 46.0 * cast_t
+            if shaking:
+                target_total += math.sin(time_s * 58.0) * 11.0
+                arm_pitch += math.sin(time_s * 47.0) * 6.0
+            self.arm_r.rotation = (arm_pitch, 0.0, 0.0)
+            self.weapon_r_piv.rotation = (target_total - arm_pitch, 0.0, 0.0)
+        elif self._weapon_mode == "two_handed":
+            chop = 68.0 * math.sin(min(1.0, m.attack_swing_timer / 0.30) * math.pi) if m.attack_swing_timer > 0.0 else 0.0
+            self.arm_l.rotation = (-74.0 + stride * 4.5 + chop * 0.45, 0.0, -40.0)
+            self.arm_r.rotation = (-66.0 + stride * 4.5 + chop * 0.45, 0.0, 40.0)
+            self.weapon_2h_piv.position = (0.0, 0.96 - chop * 0.002, 0.40 + chop * 0.002)
+            self.weapon_2h_piv.rotation = (-88.0 + chop, 0.0, 0.0)
+        elif self._weapon_mode == "dual_wield":
+            swing = -78.0 * math.sin(m.attack_swing_timer * 13.0) if m.attack_swing_timer > 0.0 else (-22.0 + stride * 26.0)
+            self.arm_r.rotation = (swing, 0.0, 0.0)
+            self.arm_l.rotation = (-swing * 0.65 - 18.0, 0.0, 0.0)
+        else:
+            swing = -84.0 * math.sin(m.attack_swing_timer * 11.0) if m.attack_swing_timer > 0.0 else (stride * 24.0 - 18.0)
+            self.arm_r.rotation = (swing, 0.0, 0.0)
+
+        if self._weapon_mode != "two_handed":
+            if notes_on:
+                # Holds the parchment up to squint at it
+                self.arm_l.rotation = (-104.0 + math.sin(time_s * 9.0) * 4.0, 0.0, 14.0)
+            else:
+                self.arm_l.rotation = (-stride * 24.0, 0.0, 0.0)
+                apply_raised_arm_pose(self.arm_l, getattr(m, "shield_raise", 0.0))
+        _set_enabled(self.notes_root, notes_on)
+
+        # Crystal glow: slow pulse, bright flare while casting, gray flicker when a spell misfires
+        if self._crystal_ents:
+            pulse = 1.0 + 0.08 * math.sin(time_s * 3.4 + self._phase) + 0.45 * cast_t
+            for idx, ce in enumerate(self._crystal_ents):
+                base = 0.15 if idx == 0 else 0.095
+                ce.scale = (base * pulse, base * pulse, (0.17 if idx == 0 else 0.105) * pulse)
+            if misfire:
+                self._crystal_ents[0].color = color.rgb32(150, 150, 158)
+                self._crystal_ents[1].color = color.rgb32(110, 110, 120)
+            else:
+                self._crystal_ents[0].color = color.rgb32(255, 178, 52)
+                self._crystal_ents[1].color = color.rgb32(176, 82, 244)
+            for idx, se in enumerate(self._spark_ents):
+                ang = time_s * (2.2 + idx * 0.5) + self._phase + idx * 1.7
+                rad = 0.20 + 0.06 * math.sin(time_s * 3.0 + idx) + (0.18 if (cast_t > 0.0 or misfire) else 0.0)
+                se.position = (math.cos(ang) * rad, math.sin(ang * 1.3) * 0.12, 1.62 + 0.20 + 0.10 * math.sin(ang))
+
+        # Solid colors normally; red tint on hit flashes
+        flashing = m.hit_flash_timer > 0.0
+        mode = (flashing, False)
+        if mode != self._last_visual_mode:
+            self._last_visual_mode = mode
+            for ent, rgb in self._parts:
+                ent.color = color.rgba32(255, 132, 122, 235) if flashing else color.rgb32(*rgb)
+            for ent, rgb, is_unlit in self._equip_parts:
+                if is_unlit and not flashing:
+                    ent.color = color.rgb32(*rgb)
+                elif flashing:
+                    ent.color = color.rgba32(255, 132, 122, 235)
+                else:
+                    ent.color = color.rgb32(*rgb)
+
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        p2d = _world_to_plate(Vec3(m.x, m.y + 2.28, m.z)) if dist2 < 34.0 * 34.0 else None
         if show_ui and p2d is not None:
             ux, uy = p2d
             ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))

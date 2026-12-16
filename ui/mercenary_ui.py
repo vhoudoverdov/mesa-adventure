@@ -148,7 +148,7 @@ class MercenaryHireUI:
             Entity(
                 parent=self._root,
                 model="quad",
-                scale=(0.86, 0.66),
+                scale=(1.30, 0.66),
                 color=color.rgb32(198, 162, 74),
             ),
             71,
@@ -157,7 +157,7 @@ class MercenaryHireUI:
             Entity(
                 parent=self._root,
                 model="quad",
-                scale=(0.844, 0.644),
+                scale=(1.284, 0.644),
                 color=color.rgb32(30, 26, 24),
             ),
             72,
@@ -178,7 +178,7 @@ class MercenaryHireUI:
             Text(
                 parent=self._root,
                 text="",
-                position=(-0.39, 0.235),
+                position=(-0.61, 0.235),
                 origin=(-0.5, 0),
                 scale=0.86,
                 color=color.rgb32(236, 206, 118),
@@ -189,7 +189,7 @@ class MercenaryHireUI:
             Text(
                 parent=self._root,
                 text="",
-                position=(0.39, 0.235),
+                position=(0.61, 0.235),
                 origin=(0.5, 0),
                 scale=0.84,
                 color=color.rgb32(142, 232, 166),
@@ -211,7 +211,7 @@ class MercenaryHireUI:
             Entity(
                 parent=self._root,
                 model="quad",
-                position=(0.375, 0.285),
+                position=(0.60, 0.285),
                 scale=(0.06, 0.04),
                 color=color.rgb32(146, 44, 44),
                 collider="box",
@@ -304,7 +304,7 @@ class MercenaryHireUI:
         self._status_txt.color = self._status_color
 
         specs = list(MERCENARY_CATALOG.values())
-        xs = (-0.205, 0.205) if len(specs) == 2 else [(-0.26 + i * 0.26) for i in range(len(specs))]
+        xs = [(i - (len(specs) - 1) / 2.0) * 0.41 for i in range(len(specs))]
         for idx, spec in enumerate(specs):
             cx = xs[idx]
             card = Entity(parent=self._root, position=(cx, 0.015))
@@ -337,10 +337,10 @@ class MercenaryHireUI:
                 76,
             )
             cost_c = int(spec["cost_copper"])
-            base_hp = 28 if spec["species_id"] == "merc_barbarian" else 20
-            base_atk = 4 if spec["species_id"] == "merc_barbarian" else 3
+            base_hp = int(spec.get("base_hp", 28 if spec["species_id"] == "merc_barbarian" else 20))
+            base_atk = int(spec.get("base_atk", 4 if spec["species_id"] == "merc_barbarian" else 3))
             chars = spec.get("characteristics", ())
-            trait_names = " · ".join(str(getattr(c, "name", "")) for c in chars if getattr(c, "name", ""))
+            trait_names = " · ".join(str(getattr(c, "name", "")) for c in chars[:2] if getattr(c, "name", ""))
             stats_line = f"HP: {base_hp}   ATK: {base_atk}"
             _ui_layer(
                 Text(
@@ -360,7 +360,7 @@ class MercenaryHireUI:
                         text=trait_names,
                         position=(0.0, 0.046),
                         origin=(0, 0),
-                        scale=0.58,
+                        scale=0.58 if len(trait_names) <= 38 else 0.5,
                         color=color.rgb32(252, 212, 124),
                     ),
                     76,

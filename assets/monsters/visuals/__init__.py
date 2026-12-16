@@ -33,6 +33,7 @@ from assets.monsters.visuals import mercenaries as _mod_mercenaries
 from assets.monsters.visuals.mercenaries import (
     BarbarianMercenaryVisual,
     RogueMercenaryVisual,
+    HedgeMageMercenaryVisual,
 )
 from assets.monsters.visuals import aquatic as _mod_aquatic
 from assets.monsters.visuals.aquatic import (
@@ -172,6 +173,7 @@ MONSTER_VISUAL_BUILDERS = {
     "sconce_crawler": SconceCrawlerVisual,
     "merc_barbarian": BarbarianMercenaryVisual,
     "merc_rogue": RogueMercenaryVisual,
+    "merc_hedge_mage": HedgeMageMercenaryVisual,
     "forestman": ForestmanVisual,
     "crownwatch_guard": CrownwatchGuardVisual,
     "penguin": PenguinVisual,

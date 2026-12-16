@@ -1,4 +1,4 @@
-"""Hireable permanent Mercenary companions (`BarbarianMercenary` & `RogueMercenary`).
+"""Hireable permanent Mercenary companions (`BarbarianMercenary`, `RogueMercenary` & `HedgeMageMercenary`).
 
 Mercenaries inherit from `Humanoid` (`Monster`) with `is_player_ally = True` and
 `is_mercenary = True`, carry their own full `Inventory` (25 slots + equipped gear),
@@ -57,6 +57,38 @@ MERCENARY_CHARACTERISTICS: dict[str, tuple[MercenaryCharacteristic, ...]] = {
             value=0.75,
         ),
     ),
+    "merc_hedge_mage": (
+        MercenaryCharacteristic(
+            id="self_taught_grimoire",
+            name="Self-Taught Grimoire",
+            description=(
+                "Knows every Apprentice, Adept and Archmage spell (never Wizard-rank), each with its own "
+                "charge pool that he is slow to refill."
+            ),
+            value=3.0,
+        ),
+        MercenaryCharacteristic(
+            id="streak_of_brilliance",
+            name="Streak of Brilliance",
+            description="Every 4th cast, or whenever the party is in trouble, he locks in and lands a clean Adept/Archmage spell.",
+            value=4.0,
+        ),
+        MercenaryCharacteristic(
+            id="scatterbrained",
+            name="Scatterbrained (31%)",
+            description=(
+                "Fizzles, forgets his notes, grabs the wrong-rank spell or burns extra charges "
+                "(about 31% of casts), then insists it technically worked."
+            ),
+            value=0.31,
+        ),
+        MercenaryCharacteristic(
+            id="lockpicking",
+            name="Adept's Fiddle (55%)",
+            description="Casts Fiddle on locked chests out of combat with a 55% chance to open them (failure springs any trap).",
+            value=0.55,
+        ),
+    ),
 }
 
 MERCENARY_CATALOG: dict[str, dict] = {
@@ -75,6 +107,16 @@ MERCENARY_CATALOG: dict[str, dict] = {
         "cost_copper": 250,
         "characteristics": MERCENARY_CHARACTERISTICS["merc_rogue"],
         "summary": "Agile hooded cutthroat moving in shadow-stealth. Phases through 25% of attacks and picks locked chests out of combat (75% chance).",
+    },
+    "merc_hedge_mage": {
+        "species_id": "merc_hedge_mage",
+        "name": "Fennick the Prodigy",
+        "class_label": "Hedge-Mage",
+        "cost_copper": 300,
+        "base_hp": 16,
+        "base_atk": 2,
+        "characteristics": MERCENARY_CHARACTERISTICS["merc_hedge_mage"],
+        "summary": "Self-taught caster who knows every non-Wizard spell. Brilliant when it counts, but fizzles and forgets.",
     },
 }
 
@@ -274,6 +316,169 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
         ),
         "spot_fiend_alien": (
             "No pockets to pick on that thing... aim for whatever glowing bit holds it together!",
+        ),
+    },
+    # Fennick (`merc_hedge_mage`): self-taught prodigy (skimmed restricted tomes in the Crownwatch Library, washed out of
+    # Cantor Orin's apprenticeship at the Grand Merchant Faire, pieced his staff together from dungeon salvage).
+    # Ambitious, overconfident about "theory", forgetful, and always blames the damp air, the crystal's mood,
+    # or a target that "moved out of the mathematical ideal".
+    "merc_hedge_mage": {
+        "hired": (
+            "Fennick, self-taught, Archmage-adjacent! Ignore the 'adjacent'. I've got my notes... somewhere.",
+            "Finally, a patron with ambition! Stay behind me and mind the sparks. And the eyebrows.",
+        ),
+        "enter_tavern": (
+            "Ah, a tavern! Perfect for revising my spell notes. Is this ale on my sleeve or my incantation?",
+            "Cantor Orin said I'd 'never make a real mage'. Funny, he's not here to see me conjure free soup.",
+        ),
+        "enter_temple": (
+            "Lots of glowing, very little theory. I could improve that blessing in three afternoons.",
+            "Brother Aldric's wards are tidy. Mine are... experimental. Please don't stand next to one.",
+        ),
+        "enter_library": (
+            "The Crownwatch Library! I borrowed a restricted tome from here once. Permanently. Don't tell the archivists.",
+            "Row after row of footnotes... and I wrote half the good ones on my sleeve. Now where is my sleeve?",
+        ),
+        "enter_fortress": (
+            "A hollow tree with a stash chest? Efficient. Almost as efficient as my spell notes, which are lost.",
+        ),
+        "enter_bell_shrine": (
+            "Bell plus bog water equals terrible acoustics for incantations. I'll whisper everything twice.",
+        ),
+        "enter_castle": (
+            "Royal court wizards have towers and funding. I have a staff made of dungeon salvage and enthusiasm.",
+        ),
+        "enter_tomb_general": (
+            "Tombs! Dusty, damp, and full of free practice targets. Everybody stand back, but not too far back.",
+            "Twenty-five chambers? I only remember about fourteen spells. Between us, that's plenty.",
+        ),
+        "enter_tomb_caverns": (
+            "Glowing blue rock... possibly a conductor. Possibly a very bad idea. Let's find out!",
+        ),
+        "enter_tomb_grotto": (
+            "Smuggler's Grotto. The air in here is a disaster for spellcasting. Just so we're clear in advance.",
+        ),
+        "enter_tomb_arcane": (
+            "Astral stonework! Oh, this is nothing like the apprentice exercises. Good. Those were dull.",
+            "Floating bells and blinking walls... I want to take notes. Where did I put the notes?",
+        ),
+        "biome_crownwatch": (
+            "Back at the Grand Merchant Faire. Cantor Orin's stall is that way. Let's go the other way.",
+            "Lovely cobblestones. Terrible ley-lines. I've been meaning to write a letter about that.",
+        ),
+        "biome_cold": (
+            "Cold air makes the crystal sulk. It's a known thing. I know it because I just made it up.",
+        ),
+        "biome_arid": (
+            "Dry heat is ideal for fire magic. I'd demonstrate, but the last time my eyebrows left.",
+        ),
+        "biome_hollow_fen": (
+            "Lantern Fen! Air thick enough to chew. Any fizzle from here on is entirely the humidity's fault.",
+            "Spore-mist is basically free mana. Nobody has proven otherwise. Nobody has tried.",
+        ),
+        "biome_coast": (
+            "Salt air. Terrible for parchment, great for dramatic robes.",
+        ),
+        "biome_dwarven": (
+            "Mountain folk and their rails! Not one footnote in sight. I respect the confidence.",
+        ),
+        "biome_wilds": (
+            "Open skies, clear lines of fire, excellent ambient mana. This is where theory becomes practice!",
+            "I'd normally consult my notes now. Let's call it 'improvisation' instead.",
+        ),
+        "notice_board": (
+            "A bounty board! Fine print is not my strength, but I excel at overreading.",
+            "Don't accept the one that needs 'precise spell work'. Pick the one with a lot of large targets.",
+        ),
+        "notice_claimed": (
+            "Payment! Excellent, I can finally buy the second half of this staff's crystal.",
+        ),
+        "loot_chest": (
+            "A chest! Probably trapped. Which I'd have known if I hadn't lost my notes on trap runes.",
+            "Stand aside, I'll open it with a small, controlled, Adept-grade... never mind, the lid is open.",
+        ),
+        "locked_chest_blocked": (
+            "Locked. Out of combat I can Fiddle it open, usually. Ask me when nothing is chasing us.",
+        ),
+        "lockpick_success": (
+            "Fiddle, as written! You see? Flawless. I knew it by heart. Mostly.",
+            "Click! Theory and practice agree for once. Frame this moment.",
+        ),
+        "lockpick_fail": (
+            "Wrong inflection! That wasn't a trap, that was a feature I hadn't read about yet!",
+            "The lock was clearly mis-rated. Brace yourselves!",
+        ),
+        "enemy_flee": (
+            "Running away? That's the intended result of a very carefully chosen spell. Yes.",
+            "See that? Strategic intimidation. I'm told that's an Archmage thing.",
+        ),
+        "enemy_mercy": (
+            "Mercy? I think my notes covered that. I think they said 'accept it'.",
+        ),
+        "spot_fiend_alien": (
+            "A genuine arcane entity! I've read about that. I think I read about that. Let me find the page...",
+            "Don't panic, nobody panic. I have a spell for this. I have eleven. One of them is for this.",
+        ),
+        # --- Combat quirks (emitted by the hedge-mage's casting AI) ---
+        "cast_brilliant": (
+            "AH! There it is! Look at the clean casting on that! Archmage-tier, I told you!",
+            "Everything just clicked into place! This is what the Library tomes were all about!",
+            "Perfect cadence, perfect rhythm! Somebody write this down, since I can't find my notes.",
+        ),
+        "cast_fizzle": (
+            "That technically worked! The target simply moved out of the mathematical ideal.",
+            "It fizzled as intended. I wanted to see how it fizzles. For research.",
+            "The crystal's in a mood. Don't look at it, it gets worse.",
+        ),
+        "cast_fizzle_damp": (
+            "It's the damp air! Anyone can see the damp air. A proper dry room and that would have gone off.",
+            "Too much humidity in this place, the incantation went limp. Completely the humidity's fault.",
+            "In a dry chamber that would have been devastating. Truly. Look at the air in here!",
+        ),
+        "cast_forgot": (
+            "Hold on, hold on... I wrote this one on my sleeve... it says... 'buy lamp oil'?",
+            "Give me a moment, it's on this parchment. Somewhere. In this very pocket. No, the other pocket.",
+            "Hmm... was it three syllables or four? Don't move anybody, I'll check my notes.",
+        ),
+        "cast_wrong_rank_under": (
+            "That was the introductory version! I was warming up. Obviously.",
+            "A tiny bolt? Deliberate. Conserving arcane momentum. It's a method.",
+            "Wrong spell! Right spell? Nobody check the notes, let's just say that was a scalpel.",
+        ),
+        "cast_wrong_rank_over": (
+            "Yes, it was a full Archmage blast on one little thing. It's called thoroughness!",
+            "Was that too big for it? No such thing. A mouse needs to learn respect.",
+            "I only meant to use the small one! The crystal got ideas of its own!",
+        ),
+        "cast_wrong_element": (
+            "Different element than planned. But have you tested the planned one? Exactly.",
+            "Water instead of fire? Bold, creative, entirely intended. No refunds.",
+        ),
+        "cast_singe": (
+            "My sleeve! That's my notes sleeve! Well, was.",
+            "Ow-ow-ow, smoke on the cuff. Totally within tolerances.",
+        ),
+        "cast_overchannel": (
+            "I may have poured in a bit extra. You cannot over-prepare a spell! Only under-store it.",
+            "Went through the charges a little quick. I'm saving the momentum for later. Somewhere.",
+        ),
+        "staff_empty": (
+            "Come on, you temperamental thing! Don't give me the silent treatment now!",
+            "Empty already? Shaking it usually helps. Please don't ask me how often that actually works.",
+            "The crystal's sulking. Not out of charges. Sulking. There's a difference. Mostly.",
+        ),
+        "melee_fallback": (
+            "Conserving arcane momentum! The staff also works as a staff!",
+            "Whack! Pure theory in motion! Applied wooden theory!",
+            "Charges are resting. The staff itself is still perfectly cast-iron. Well, wooden.",
+        ),
+        "staff_recharged": (
+            "Recharged! Right on schedule, exactly as I planned and forgot to say!",
+            "She's back! The crystal's mood has improved. Positive reinforcement, you see.",
+        ),
+        "low_hp_clutch": (
+            "Okay, this is the part where I stop messing around! Focus, Fennick, focus!",
+            "Right, enough, everyone's in danger, and I remember the incantation! For once!",
         ),
     },
 }
@@ -748,7 +953,7 @@ class Mercenary(Humanoid, ABC):
             return None
         sp_id = str(data.get("species_id", "") or "")
         inv = Inventory.from_dict(data.get("inventory") or {}, ensure_starters=False)
-        m_cls = BarbarianMercenary if sp_id == "merc_barbarian" else (RogueMercenary if sp_id == "merc_rogue" else None)
+        m_cls = MERCENARY_CLASSES.get(sp_id)
         if m_cls is None:
             return None
         merc = m_cls(f"hired_{sp_id}", x=x, z=z, y=y, inventory=inv, seed=42)
@@ -1015,10 +1220,543 @@ class RogueMercenary(Mercenary):
         return super().take_damage(amount, from_x, from_z, knockback)
 
 
+# ---------------------------------------------------------------------------
+# Fennick the Prodigy (`merc_hedge_mage`) — ambitious, forgetful, all-spells caster
+# ---------------------------------------------------------------------------
+
+_HM_DAMAGE: tuple[str, ...] = (
+    "apprentice_magic_bolt",
+    "apprentice_tidal_bolt",
+    "adept_magic_bolt",
+    "adept_bolt",
+    "adept_void",
+    "archmage_chain_lightning",
+    "archmage_nova",
+    "archmage_entropic_decay",
+)
+_HM_CONTROL: tuple[str, ...] = ("adept_slow", "archmage_stop")
+_HM_HEALS: tuple[str, ...] = ("apprentice_heal", "apprentice_regen", "apprentice_bless")
+_HM_ELEMENTS: tuple[str, ...] = ("fire", "water", "shadow")
+_HM_WARDS: tuple[str, ...] = tuple(f"{rk}_ward_{el}" for rk in ("apprentice", "adept", "archmage") for el in _HM_ELEMENTS)
+_HM_BUFFS: tuple[str, ...] = ("apprentice_haste", "archmage_haste", "adept_enrage", "archmage_enrage", "adept_fervor")
+_HM_SUMMONS: tuple[str, ...] = (
+    "apprentice_summon_skeleton",
+    "apprentice_summon_zombie",
+    "adept_summon_werebear",
+    "adept_summon_gargoyle",
+    "archmage_summon_fiend",
+    "archmage_summon_stone_golem",
+)
+_HM_UTILITY: tuple[str, ...] = ("adept_fiddle",)
+
+_HM_KIND_BY_ID: dict[str, str] = {
+    "apprentice_magic_bolt": "bolt",
+    "apprentice_tidal_bolt": "bolt",
+    "adept_magic_bolt": "bolt",
+    "adept_bolt": "sky",
+    "adept_void": "void",
+    "archmage_chain_lightning": "chain",
+    "archmage_nova": "nova",
+    "archmage_entropic_decay": "entropic",
+    "adept_slow": "slow",
+    "archmage_stop": "stop",
+    "apprentice_heal": "heal",
+    "apprentice_regen": "regen",
+    "apprentice_bless": "bless",
+    "apprentice_haste": "haste",
+    "archmage_haste": "haste",
+    "adept_enrage": "enrage",
+    "archmage_enrage": "enrage",
+    "adept_fervor": "fervor",
+    "adept_fiddle": "utility",
+    **{sid: "ward" for sid in _HM_WARDS},
+    **{sid: "summon" for sid in _HM_SUMMONS},
+}
+
+
+# Every spell Fennick knows: all ranked spells except Wizard rank (Fiddle included for locked chests).
+HEDGE_MAGE_SPELL_IDS: frozenset[str] = frozenset(_HM_KIND_BY_ID)
+
+
+def hedge_mage_spell_kind(spell_id: str) -> str:
+    """Execution category of a spell in Fennick's grimoire (`bolt`, `sky`, `nova`, `ward`, `summon`, ...)."""
+    return _HM_KIND_BY_ID.get(spell_id, "")
+
+
+@dataclass
+class ArcaneCastPlan:
+    """One decided cast of the Hedge-Mage: what he meant, what actually happens, and what he mutters about it."""
+
+    intended_id: str
+    spell_id: str  # spell actually released ("" when nothing comes out: fizzles & forgotten incantations)
+    outcome: str  # clean | brilliant | fizzle | forgot | wrong_rank | wrong_element | singe
+    target: str = "enemy"  # enemy | player | self
+    speech: tuple[str, ...] = ()
+    burn_extra: int = 0
+
+    @property
+    def kind(self) -> str:
+        return hedge_mage_spell_kind(self.spell_id)
+
+
+class HedgeMageMercenary(Mercenary):
+    """Self-taught caster: Archmage-tier instincts, Apprentice-tier discipline.
+
+    Carries an individual `SpellSlot` charge pool for every non-Wizard spell. He casts from a standoff range,
+    sometimes fizzles / forgets his notes / grabs the wrong-rank spell / over-channels charges, and every
+    `BRILLIANCE_EVERY`th cast (or when the party is in trouble) he locks in and lands a clean spell.
+    Out of damage charges he whacks foes with his staff until a couple of charges have trickled back.
+    """
+
+    follow_leash: float = 5.0
+    spot_range: float = 15.0
+    STANDOFF_RANGE: float = 8.6
+    RESUME_CHARGES: int = 2
+    BRILLIANCE_EVERY: int = 4
+    EXTRA_BURN_CHANCE: float = 0.30
+    NOTE_PAUSE_S: float = 1.6
+    MAX_SUMMONS: int = 2
+    # Cumulative probability bands of the miscast table (31% of un-inspired casts go wrong).
+    MISCAST_BANDS: tuple[tuple[str, float], ...] = (
+        ("fizzle", 0.09),
+        ("forgot", 0.16),
+        ("wrong_rank", 0.26),
+        ("wrong_element", 0.29),
+        ("singe", 0.31),
+    )
+    _arcane_spent: bool = False
+    _support_cd: float = 0.0
+    _summon_cd: float = 0.0
+    cast_count: int = 0
+
+    def __init__(
+        self,
+        monster_id: str,
+        x: float,
+        z: float,
+        y: float = 0.0,
+        temperament: str = "passive",
+        facing_deg: float = 0.0,
+        seed: int = 0,
+        inventory: Inventory | None = None,
+    ) -> None:
+        if inventory is None:
+            from assets.items import make_inventory_item
+
+            inventory = Inventory()
+            staff_item = make_inventory_item("simple_wooden_staff")
+            slot_idx = inventory.add_item(staff_item)
+            if slot_idx is not None:
+                inventory.equip_slot(slot_idx)
+        super().__init__(
+            monster_id=monster_id,
+            x=x,
+            z=z,
+            y=y,
+            temperament=temperament,
+            facing_deg=facing_deg,
+            seed=seed,
+            inventory=inventory,
+        )
+        from assets.magic.spells import SPELL_CATALOG, SpellRank, SpellSlot
+
+        self.spell_slots: dict[str, SpellSlot] = {}
+        for sid, atk in SPELL_CATALOG.items():
+            if atk.rank == SpellRank.WIZARD:
+                continue
+            base_recharge = atk.recharge_seconds
+            # He is slow to refill his pools: 60% longer than a regular caster.
+            recharge = float(base_recharge) * 1.6 if base_recharge else 16.0
+            self.spell_slots[sid] = SpellSlot(atk, recharge_seconds=recharge)
+        self.cast_anim_timer: float = 0.0
+        self.notes_timer: float = 0.0
+        self.staff_shake_timer: float = 0.0
+        self.misfire_flash_timer: float = 0.0
+        self.pending_speech: list[str] = []
+        self.summoned_minions: list[Monster] = []
+        self.last_cast_outcome: str = ""
+        self.last_cast_spell_id: str = ""
+        self.cast_count = 0
+        self._arcane_spent = False
+        self._support_cd = 0.0
+        self._summon_cd = 0.0
+
+    # --- identity & stats -------------------------------------------------
+    @property
+    def species_id(self) -> str:
+        return "merc_hedge_mage"
+
+    @property
+    def name(self) -> str:
+        return "Fennick the Prodigy"
+
+    @property
+    def base_max_hp(self) -> int:
+        return 16
+
+    @property
+    def base_attack_damage(self) -> int:
+        return 2
+
+    @property
+    def move_speed(self) -> float:
+        base = 3.20 * self._gear_stats.move_speed_multiplier
+        if self.is_hasted:
+            base *= self.haste_speed_multiplier
+        if self.is_enraged:
+            base *= self.enrage_speed_multiplier
+        return base
+
+    @property
+    def attack_range(self) -> float:
+        if self.arcane_standoff_active:
+            return self.STANDOFF_RANGE
+        standoff = self.ranged_standoff_range()
+        if standoff is not None:
+            return standoff
+        return 1.95
+
+    @property
+    def attack_cooldown(self) -> float:
+        return max(0.55, 1.10 * self._gear_stats.attack_cooldown_multiplier)
+
+    @property
+    def collision_radius(self) -> float:
+        return 0.46
+
+    # --- grimoire ----------------------------------------------------------
+    @property
+    def known_spell_ids(self) -> tuple[str, ...]:
+        return tuple(self.spell_slots.keys())
+
+    def damage_charges(self) -> int:
+        """Total remaining uses across his offensive spell pools."""
+        return sum(self.spell_slots[sid].uses_remaining for sid in _HM_DAMAGE if sid in self.spell_slots)
+
+    @property
+    def arcane_standoff_active(self) -> bool:
+        """True while he still has offensive charges and keeps casting from range instead of meleeing."""
+        return bool(self.alive and not self._arcane_spent)
+
+    def is_magic_exhausted(self) -> bool:
+        return bool(self._arcane_spent)
+
+    def _queue_speech(self, key: str) -> None:
+        if not key:
+            return
+        self.pending_speech.append(key)
+        if len(self.pending_speech) > 3:
+            self.pending_speech.pop(0)
+
+    def pop_speech(self) -> list[str]:
+        """Drain the dialogue keys queued by casting quirks (the controller turns them into remarks)."""
+        out = list(self.pending_speech)
+        self.pending_speech.clear()
+        return out
+
+    def tick_arcane(self, dt: float) -> None:
+        """Advance every spell pool, quirk timer and the spent/resumed staff state."""
+        dt = max(0.0, min(float(dt), 0.05))
+        if not self.alive:
+            return
+        for slot in self.spell_slots.values():
+            slot.tick(dt)
+        self.notes_timer = max(0.0, self.notes_timer - dt)
+        self.staff_shake_timer = max(0.0, self.staff_shake_timer - dt)
+        self.cast_anim_timer = max(0.0, self.cast_anim_timer - dt)
+        self.misfire_flash_timer = max(0.0, self.misfire_flash_timer - dt)
+        self._support_cd = max(0.0, self._support_cd - dt)
+        self._summon_cd = max(0.0, self._summon_cd - dt)
+        if self.summoned_minions:
+            self.summoned_minions = [m for m in self.summoned_minions if m.alive and not m.removed]
+        charges = self.damage_charges()
+        if charges <= 0 and not self._arcane_spent:
+            self._arcane_spent = True
+            self.staff_shake_timer = 1.4
+            self._queue_speech("staff_empty")
+        elif self._arcane_spent and charges >= self.RESUME_CHARGES:
+            self._arcane_spent = False
+            self._queue_speech("staff_recharged")
+
+    def _ready(self, sid: str) -> bool:
+        slot = self.spell_slots.get(sid)
+        return slot is not None and slot.can_cast
+
+    def _tier(self, sid: str) -> int:
+        slot = self.spell_slots.get(sid)
+        return int(slot.attack.rank.tier) if slot is not None else 0
+
+    def _cast_reach(self, sid: str) -> float:
+        slot = self.spell_slots.get(sid)
+        if slot is None:
+            return 0.0
+        reach = float(getattr(slot.attack, "cast_range", 12.5))
+        if hedge_mage_spell_kind(sid) == "nova":
+            reach = min(reach, 7.0)
+        return reach
+
+    def _pick_weighted(self, ids: list[str], weights: dict[str, float]) -> str:
+        w = [max(0.05, float(weights.get(sid, 1.0))) for sid in ids]
+        return self._rng.choices(ids, weights=w, k=1)[0]
+
+    def _pick_damage_spell(self, enemy: Monster, hostiles: list[Monster], dist: float) -> str | None:
+        cands = [
+            sid
+            for sid in _HM_DAMAGE
+            if self._ready(sid) and (hedge_mage_spell_kind(sid) == "nova" or dist <= self._cast_reach(sid))
+        ]
+        if not cands:
+            return None
+        nearby = sum(1 for h in hostiles if h.alive and math.hypot(h.x - self.x, h.z - self.z) <= 7.0)
+        if "archmage_nova" in cands:
+            if nearby >= 3:
+                return "archmage_nova"
+            # A nova only makes sense with something inside its blast.
+            if nearby < 1 or dist > 7.0:
+                cands.remove("archmage_nova")
+        if not cands:
+            return None
+        if enemy.hp <= 4:
+            weak = [sid for sid in cands if self._tier(sid) == 1] or cands
+            return self._rng.choice(weak)
+        if enemy.hp >= 30:
+            return self._pick_weighted(
+                cands,
+                {
+                    "archmage_entropic_decay": 3.0,
+                    "archmage_chain_lightning": 3.0,
+                    "adept_bolt": 2.0,
+                    "adept_void": 2.0,
+                    "adept_magic_bolt": 2.0,
+                    "apprentice_magic_bolt": 0.4,
+                    "apprentice_tidal_bolt": 0.4,
+                },
+            )
+        return self._pick_weighted(
+            cands,
+            {
+                "adept_bolt": 3.0,
+                "adept_magic_bolt": 3.0,
+                "adept_void": 1.0,
+                "apprentice_magic_bolt": 2.0,
+                "apprentice_tidal_bolt": 1.0,
+                "archmage_chain_lightning": 1.0 if nearby >= 2 else 0.25,
+                "archmage_entropic_decay": 0.6,
+            },
+        )
+
+    def _pick_brilliant_spell(self, enemy: Monster, hostiles: list[Monster], dist: float) -> str | None:
+        """The clean, overpowered pick of a streak of brilliance: Archmage/Adept damage that fits the fight."""
+        nearby = sum(1 for h in hostiles if h.alive and math.hypot(h.x - self.x, h.z - self.z) <= 7.0)
+
+        def ok(sid: str) -> bool:
+            return self._ready(sid) and (hedge_mage_spell_kind(sid) == "nova" or dist <= self._cast_reach(sid))
+
+        order: list[str] = []
+        if nearby >= 2:
+            order.append("archmage_nova")
+        order.append("archmage_chain_lightning")
+        if enemy.hp >= 10:
+            order.append("archmage_entropic_decay")
+        order.extend(("adept_bolt", "adept_void", "adept_magic_bolt"))
+        for sid in order:
+            if ok(sid):
+                return sid
+        return None
+
+    def choose_cast(
+        self,
+        *,
+        enemy: Monster,
+        hostiles: list[Monster],
+        dist: float,
+        player_hp_ratio: float = 1.0,
+        dist_player: float = 0.0,
+        player_effect_ids: frozenset[str] | set[str] = frozenset(),
+        damp_air: bool = False,
+    ) -> ArcaneCastPlan | None:
+        """Decide what Fennick tries to cast now (and what really comes out). Returns `None` when idle/not ready."""
+        if not self.alive or self.is_stopped or self.notes_timer > 0.0 or self.attack_cooldown_timer > 0.0:
+            return None
+        if not self.arcane_standoff_active and not any(self._ready(s) for s in _HM_HEALS):
+            return None
+        r = self._rng
+        own_ratio = self.hp / max(1, self.max_hp)
+        in_trouble = own_ratio <= 0.40 or player_hp_ratio <= 0.40
+        intended: str | None = None
+        target = "enemy"
+
+        # 1. Healing when someone is hurt (player first if in reach).
+        heal_target = ""
+        if player_hp_ratio <= 0.55 and dist_player <= 10.0:
+            heal_target = "player"
+        elif own_ratio <= 0.55:
+            heal_target = "self"
+        if heal_target and r.random() < 0.85:
+            if self._ready("apprentice_heal"):
+                intended, target = "apprentice_heal", heal_target
+            elif self._ready("apprentice_regen") and "apprentice_regen" not in player_effect_ids:
+                intended, target = "apprentice_regen", heal_target
+
+        # 2. Opening wards/buffs, then summons for crowds & heavies, then control for tough foes.
+        if intended is None and self._support_cd <= 0.0 and r.random() < 0.45:
+            ward_ids = [s for s in _HM_WARDS if self._ready(s) and s not in player_effect_ids]
+            buff_ids = [s for s in _HM_BUFFS + ("apprentice_bless",) if self._ready(s) and s not in player_effect_ids]
+            pool = ward_ids + buff_ids
+            if pool:
+                intended = self._pick_weighted(pool, {s: float(self._tier(s)) for s in pool})
+                target = "player" if (hedge_mage_spell_kind(intended) in ("ward", "haste", "bless") and r.random() < 0.65) else "self"
+        if intended is None and self._summon_cd <= 0.0 and len(self.summoned_minions) < self.MAX_SUMMONS:
+            if (len(hostiles) >= 2 or enemy.hp >= 18) and r.random() < 0.35:
+                s_ids = [s for s in _HM_SUMMONS if self._ready(s)]
+                if s_ids:
+                    intended = self._pick_weighted(s_ids, {s: 4.0 - float(self._tier(s)) for s in s_ids})
+                    target = "self"
+        if intended is None and enemy.hp >= 24 and r.random() < 0.30:
+            c_ids = [s for s in _HM_CONTROL if self._ready(s) and dist <= self._cast_reach(s)]
+            if c_ids:
+                intended = r.choice(c_ids)
+
+        # 3. Damage (the bread and butter).
+        if intended is None:
+            if not self.arcane_standoff_active:
+                return None
+            intended = self._pick_damage_spell(enemy, hostiles, dist)
+            if intended is None:
+                return None
+        kind = hedge_mage_spell_kind(intended)
+        is_damage = intended in _HM_DAMAGE
+
+        # Streak of brilliance: every Nth cast, or when the party is in real trouble.
+        brilliant = ((self.cast_count + 1) % self.BRILLIANCE_EVERY == 0) or (in_trouble and r.random() < 0.6)
+        if brilliant:
+            # Locked in: any Apprentice-grade or offensive intent is upgraded to a clean Adept/Archmage strike.
+            if is_damage or (kind != "heal" and self._tier(intended) <= 1):
+                better = self._pick_brilliant_spell(enemy, hostiles, dist)
+                if better is not None:
+                    intended = better
+                    target = "enemy"
+            speech = ("low_hp_clutch",) if in_trouble else ("cast_brilliant",)
+            return ArcaneCastPlan(intended, intended, "brilliant", target, speech)
+
+        # Miscast table.
+        roll = r.random()
+        outcome = "clean"
+        # Overkill instinct: he can never resist a massive blast against a 1-HP mouse.
+        overkill_forced = is_damage and enemy.hp <= 4 and r.random() < 0.30
+        if overkill_forced:
+            outcome = "wrong_rank"
+        else:
+            for name, limit in self.MISCAST_BANDS:
+                if roll < limit:
+                    outcome = name
+                    break
+        spell_id = intended
+        speech: tuple[str, ...] = ()
+        if outcome == "fizzle":
+            spell_id = ""
+            speech = ("cast_fizzle_damp" if damp_air else "cast_fizzle",)
+        elif outcome == "forgot":
+            spell_id = ""
+            speech = ("cast_forgot",)
+        elif outcome == "wrong_rank":
+            if not is_damage:
+                outcome = "fizzle"
+                spell_id = ""
+                speech = ("cast_fizzle_damp" if damp_air else "cast_fizzle",)
+            elif self._tier(intended) >= 2 and not overkill_forced:
+                if self._ready("apprentice_magic_bolt") and dist <= self._cast_reach("apprentice_magic_bolt"):
+                    spell_id = "apprentice_magic_bolt"
+                    speech = ("cast_wrong_rank_under",)
+                else:
+                    outcome = "clean"
+            else:
+                big = [
+                    s
+                    for s in ("archmage_nova", "archmage_chain_lightning", "archmage_entropic_decay")
+                    if self._ready(s) and (hedge_mage_spell_kind(s) == "nova" or dist <= self._cast_reach(s))
+                ]
+                if big:
+                    spell_id = r.choice(big)
+                    speech = ("cast_wrong_rank_over",)
+                else:
+                    outcome = "clean"
+        elif outcome == "wrong_element":
+            swapped = self._swap_element(intended, dist)
+            if swapped is not None:
+                spell_id = swapped
+                speech = ("cast_wrong_element",)
+            else:
+                outcome = "clean"
+        elif outcome == "singe":
+            speech = ("cast_singe",)
+
+        burn_extra = 0
+        if spell_id in _HM_DAMAGE and outcome in ("clean", "wrong_rank") and r.random() < self.EXTRA_BURN_CHANCE:
+            if self.spell_slots[spell_id].uses_remaining > 1:
+                burn_extra = 1
+                if not speech:
+                    speech = ("cast_overchannel",)
+        return ArcaneCastPlan(intended, spell_id, outcome, target, speech, burn_extra)
+
+    def _swap_element(self, spell_id: str, dist: float) -> str | None:
+        """Same-rank spell of a different element (Magic<->Tidal bolts, ward elements)."""
+        if spell_id == "apprentice_magic_bolt":
+            alt = "apprentice_tidal_bolt"
+            return alt if self._ready(alt) and dist <= self._cast_reach(alt) else None
+        if spell_id == "apprentice_tidal_bolt":
+            alt = "apprentice_magic_bolt"
+            return alt if self._ready(alt) and dist <= self._cast_reach(alt) else None
+        if hedge_mage_spell_kind(spell_id) == "ward":
+            rank_prefix, _, element = spell_id.partition("_ward_")
+            options = [f"{rank_prefix}_ward_{el}" for el in _HM_ELEMENTS if el != element]
+            options = [o for o in options if self._ready(o)]
+            return self._rng.choice(options) if options else None
+        return None
+
+    def commit_cast(self, plan: ArcaneCastPlan) -> None:
+        """Spend the charge(s), start the cooldown & quirk timers, and queue the muttered excuse."""
+        if plan.outcome == "forgot":
+            self.notes_timer = self.NOTE_PAUSE_S
+            self.attack_cooldown_timer = 0.4
+            self.attack_swing_timer = 0.0
+        else:
+            sid = plan.spell_id or plan.intended_id
+            slot = self.spell_slots.get(sid)
+            if slot is not None:
+                slot.uses_remaining = max(0, slot.uses_remaining - 1 - max(0, plan.burn_extra))
+                slot.cooldown_timer = float(slot.attack.cooldown)
+            self.attack_cooldown_timer = self._rng.uniform(1.0, 1.7)
+            self.attack_swing_timer = 0.38
+            self.cast_anim_timer = 0.50
+            if plan.outcome in ("fizzle", "wrong_rank", "wrong_element"):
+                self.misfire_flash_timer = 0.6
+            if plan.outcome == "singe" and self.hp > 4:
+                self.hp -= 1
+                self.hit_flash_timer = 0.24
+                self.misfire_flash_timer = 0.6
+            kind = hedge_mage_spell_kind(sid)
+            if kind in ("ward", "haste", "bless", "enrage", "fervor", "regen"):
+                self._support_cd = self._rng.uniform(7.0, 12.0)
+            elif kind == "summon":
+                self._summon_cd = self._rng.uniform(14.0, 24.0)
+            self.cast_count += 1
+        self.last_cast_outcome = plan.outcome
+        self.last_cast_spell_id = plan.spell_id
+        for key in plan.speech:
+            self._queue_speech(key)
+
+
+MERCENARY_CLASSES: dict[str, type[Mercenary]] = {
+    "merc_barbarian": BarbarianMercenary,
+    "merc_rogue": RogueMercenary,
+    "merc_hedge_mage": HedgeMageMercenary,
+}
+
+
 def create_mercenary(merc_id: str, x: float, y: float, z: float, *, seed: int = 42) -> Mercenary:
-    """Instantiate a new hired `Mercenary` by `merc_id` (`merc_barbarian` or `merc_rogue`)."""
-    if merc_id == "merc_barbarian":
-        return BarbarianMercenary(f"hired_{merc_id}", x=x, z=z, y=y, seed=seed)
-    if merc_id == "merc_rogue":
-        return RogueMercenary(f"hired_{merc_id}", x=x, z=z, y=y, seed=seed)
-    raise ValueError(f"Unknown mercenary id: {merc_id}")
+    """Instantiate a new hired `Mercenary` by `merc_id` (`merc_barbarian`, `merc_rogue` or `merc_hedge_mage`)."""
+    cls = MERCENARY_CLASSES.get(merc_id)
+    if cls is None:
+        raise ValueError(f"Unknown mercenary id: {merc_id}")
+    return cls(f"hired_{merc_id}", x=x, z=z, y=y, seed=seed)

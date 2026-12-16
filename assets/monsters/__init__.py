@@ -76,6 +76,7 @@ from assets.monsters.lantern_turtle import LanternTurtle
 from assets.monsters.mercenary import (
     MERCENARY_CHARACTERISTICS,
     BarbarianMercenary,
+    HedgeMageMercenary,
     Mercenary,
     MercenaryCharacteristic,
     RogueMercenary,
@@ -133,6 +134,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "sconce_crawler": SconceCrawler,
     "merc_barbarian": BarbarianMercenary,
     "merc_rogue": RogueMercenary,
+    "merc_hedge_mage": HedgeMageMercenary,
     "forestman": Forestman,
     "crownwatch_guard": CrownwatchGuard,
     "ozone": Ozone,
@@ -240,6 +242,7 @@ __all__ = [
     "MERCENARY_CHARACTERISTICS",
     "BarbarianMercenary",
     "RogueMercenary",
+    "HedgeMageMercenary",
     "Forestman",
     "CrownwatchGuard",
     "Ozone",

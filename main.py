@@ -4254,6 +4254,9 @@ class MesaUrsinaApp:
                         self._maybe_mercenary_remark("enemy_flee", chance=0.60, cooldown_s=8.0)
                 elif ev.kind == "merc_lay_low":
                     self._maybe_mercenary_remark("town_lay_low", chance=0.85, cooldown_s=14.0)
+                elif ev.kind == "merc_speak" and ev.message:
+                    # Combat-quirk remark from a caster mercenary (`message` is the dialogue event key).
+                    self._maybe_mercenary_remark(ev.message, chance=0.85, cooldown_s=5.0)
                 elif ev.kind == "coin_pickup":
                     self.persist()
                     self.inventory_ui.refresh_currency()
