@@ -1654,6 +1654,19 @@ function selectMonster(id) {
     magicChip.textContent = "✨ Spellcaster";
     traitsEl.appendChild(magicChip);
   }
+  const elemLabel = (e) => e.charAt(0).toUpperCase() + e.slice(1);
+  for (const w of m.weaknesses || []) {
+    const chip = document.createElement("span");
+    chip.className = "trait-chip magic";
+    chip.textContent = `⚠️ Weak: ${elemLabel(w.element)} ×${w.multiplier}`;
+    traitsEl.appendChild(chip);
+  }
+  for (const r of m.resistances || []) {
+    const chip = document.createElement("span");
+    chip.className = "trait-chip";
+    chip.textContent = `🛡️ Resists: ${elemLabel(r.element)} ×${r.multiplier}`;
+    traitsEl.appendChild(chip);
+  }
   if (m.traits?.aquatic) {
     const aqChip = document.createElement("span");
     aqChip.className = "trait-chip biome";
@@ -1980,6 +1993,9 @@ function selectSpell(id) {
 
   const spellStatsEl = document.getElementById("spell-stats");
   const statRows = [];
+  if (s.element) {
+    statRows.push({ label: "Element", val: s.element.charAt(0).toUpperCase() + s.element.slice(1), pct: 100 });
+  }
   if (s.effect_type === "buff") {
     statRows.push({ label: "Damage Bonus", val: `+${st.damage_bonus}`, pct: Math.min(100, (st.damage_bonus / 6) * 100) });
     statRows.push({ label: "Speed Boost", val: `${st.speed_multiplier}x`, pct: Math.min(100, ((st.speed_multiplier - 1.0) / 0.8) * 100) });

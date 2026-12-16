@@ -11,6 +11,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import Enum
 
+from core.elements import Element, element_of
+
 
 class SpellRank(Enum):
     """Canonical spell rank hierarchy: Apprentice < Adept < Archmage < Wizard."""
@@ -122,6 +124,24 @@ class ChanneledBeam:
     core_rgb: tuple[int, int, int] = (255, 254, 214)
 
 
+# Elements for spells whose `damage_type` does not already name one (buffs, wards, summons, utility, time magic).
+# Damaging spells derive theirs from `damage_type` (Tidal=water, Holy/Smite=holy, Void/Entropic Decay=shadow,
+# Chain Lightning/Nova/Adept's Bolt=lightning, Spore Bolt=nature, plain Magic Bolt=arcane).
+SPELL_ELEMENT_OVERRIDES: dict[str, str] = {
+    "apprentice_ward_fire": "fire", "adept_ward_fire": "fire", "archmage_ward_fire": "fire",
+    "apprentice_ward_water": "water", "adept_ward_water": "water", "archmage_ward_water": "water",
+    "apprentice_ward_shadow": "shadow", "adept_ward_shadow": "shadow", "archmage_ward_shadow": "shadow",
+    "apprentice_heal": "holy", "apprentice_bless": "holy", "adept_fervor": "holy",
+    "apprentice_regen": "nature",
+    "adept_enrage": "fire", "archmage_enrage": "fire",
+    "apprentice_haste": "time", "archmage_haste": "time", "adept_slow": "time",
+    "archmage_stop": "time", "wizard_unwind": "time",
+    "apprentice_summon_skeleton": "shadow", "apprentice_summon_zombie": "shadow",
+    "archmage_summon_fiend": "shadow", "adept_summon_werebear": "nature",
+    "wizard_summon_undead_cleric": "holy",
+}
+
+
 class MagicAttack(ABC):
     """Abstract base class for magical attacks (distinct from physical `Weapon`s, with usage limits)."""
 
@@ -148,6 +168,14 @@ class MagicAttack(ABC):
     @property
     def damage_type(self) -> str:
         return "magic"
+
+    @property
+    def element(self) -> str:
+        """Magic element (`core.elements.Element` value): explicit override, else derived from `damage_type`."""
+        override = SPELL_ELEMENT_OVERRIDES.get(self.id)
+        if override:
+            return override
+        return (element_of(self.damage_type) or Element.ARCANE).value
 
     @property
     def cast_range(self) -> float:
@@ -901,6 +929,10 @@ class SporeBolt(MagicBolt):
     @property
     def name(self) -> str:
         return "Spore Bolt"
+
+    @property
+    def damage_type(self) -> str:
+        return "nature"
 
     @property
     def casters(self) -> tuple[str, ...]:
@@ -1665,6 +1697,10 @@ class AdeptBolt(MagicAttack):
         return "damage"
 
     @property
+    def damage_type(self) -> str:
+        return "lightning"
+
+    @property
     def aura_style(self) -> str:
         return "sky_bolt"
 
@@ -2269,7 +2305,7 @@ class ArchmageNova(MagicAttack):
 
     @property
     def damage_type(self) -> str:
-        return "magic"
+        return "lightning"
 
     @property
     def min_damage(self) -> int:

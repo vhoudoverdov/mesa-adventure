@@ -18,6 +18,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from core.elements import affinity_for
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -631,6 +633,14 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
         "name": str(inst.name),
         "class_name": cls.__name__,
         "family": family,
+        "weaknesses": [
+            {"element": el.value, "multiplier": mult}
+            for el, mult in sorted(affinity_for(species_id, family).items(), key=lambda kv: -kv[1]) if mult > 1.0
+        ],
+        "resistances": [
+            {"element": el.value, "multiplier": mult}
+            for el, mult in sorted(affinity_for(species_id, family).items(), key=lambda kv: kv[1]) if mult < 1.0
+        ],
         "description": inspect.cleandoc(cls.__doc__ or "").strip(),
         "default_temperament": str(inst.temperament),
         "temperament_locked": temperament_locked,
@@ -1943,6 +1953,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         spells.append({
             "id": spell_id,
             "name": sp.name,
+            "element": str(sp.element),
             "rank": sp.rank.id,
             "rank_label": sp.rank.label,
             "rank_tier": sp.rank.tier,

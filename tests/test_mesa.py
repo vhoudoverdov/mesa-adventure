@@ -13,7 +13,7 @@ import unittest
 from tests.test_world_biomes import TestWorldAndBiomes
 from tests.test_dungeons_interiors import TestDungeonsAndInteriors
 from tests.test_monsters_companions import TestMonstersAndCompanions
-from tests.test_combat_spells import TestCombatAndSpells
+from tests.test_combat_spells import TestCombatAndSpells, TestElements
 from tests.test_items_economy import TestItemsAndEconomy
 from tests.test_professions import TestProfessions
 from tests.test_living_world_tooling import TestLivingWorldAndTooling
@@ -23,6 +23,7 @@ __all__ = [
     "TestDungeonsAndInteriors",
     "TestMonstersAndCompanions",
     "TestCombatAndSpells",
+    "TestElements",
     "TestItemsAndEconomy",
     "TestProfessions",
     "TestLivingWorldAndTooling",

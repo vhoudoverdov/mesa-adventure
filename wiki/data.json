@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-16T05:21:19Z",
+  "generated_at": "2026-12-16T05:41:42Z",
   "summary": {
     "total_monsters": 67,
     "total_biomes": 13,
@@ -30,6 +30,22 @@
       "name": "Skeleton",
       "class_name": "Skeleton",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        },
+        {
+          "element": "nature",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Always-aggressive rattling bony skeleton prowling ancient ruins and desert sands.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -856,6 +872,22 @@
       "name": "Zombie",
       "class_name": "Zombie",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        },
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Shambling, ghoulish undead brute\u2014always aggressive, slower than a skeleton, tougher to bring down.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -1970,6 +2002,22 @@
       "name": "Mummy",
       "class_name": "Mummy",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 2.0
+        },
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Slow, shambling linen-wrapped corpse with glowing red eyes haunting the Sunken Tomb.\nCasts no spells, relying on relentless durability and heavy crushing swings.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -2750,6 +2798,26 @@
       "name": "Ghost",
       "class_name": "Ghost",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        },
+        {
+          "element": "time",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        },
+        {
+          "element": "lightning",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Translucent, hunched incorporeal spectre haunting the Sunken Tomb.\nCasts no spells and drifts slowly, but periodically teleports to another clear spot\nin the same room. Non-bludgeoning weapons have an increased chance (50%) of passing\nharmlessly through its spectral form.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -3239,6 +3307,18 @@
       "name": "Mage",
       "class_name": "Mage",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Crowned, purple-caped skeletal spellcaster that keeps its distance and hurls arcane bolts.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -4558,6 +4638,18 @@
       "name": "Undead Cleric",
       "class_name": "UndeadCleric",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Armored skeletal cleric wearing a weathered cleric helmet and plate mail. Channels Heal, Bless, and Regen onto itself and nearby undead allies.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -5929,6 +6021,13 @@
       "name": "Acolyte",
       "class_name": "Acolyte",
       "family": "humanoid",
+      "weaknesses": [
+        {
+          "element": "shadow",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Hunched, shadow-faced Humanoid cultist in crimson-red and gold robes haunting the Forsaken Chapel.\nWields no weapon; casts Adept's Magic Bolt (12 charges) and Adept's Ward: Shadow (4 charges).",
       "default_temperament": "aggressive",
       "temperament_locked": false,
@@ -6871,6 +6970,18 @@
       "name": "Hierophant",
       "class_name": "Hierophant",
       "family": "humanoid",
+      "weaknesses": [
+        {
+          "element": "shadow",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "holy",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Upright, shadow-faced Humanoid cult leader in black and gold robes carrying a yellow book.\nHas no offensive spells or weapons; inspires other nearby monsters (never itself) with\nAdept's Fervor (10 casts, 60s courage boost).",
       "default_temperament": "aggressive",
       "temperament_locked": false,
@@ -7812,6 +7923,18 @@
       "name": "Censer-Bearer",
       "class_name": "CenserBearer",
       "family": "humanoid",
+      "weaknesses": [
+        {
+          "element": "water",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "holy",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Hooded charcoal-and-crimson Humanoid cultist swinging a smoking chained brass censer like a heavy flail.\nSturdy melee guardian of the Forsaken Chapel who pairs with Hierophants and Acolytes.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
@@ -8853,6 +8976,26 @@
       "name": "Brimstone Imp",
       "class_name": "BrimstoneImp",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        },
+        {
+          "element": "water",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "fire",
+          "multiplier": 0.25
+        },
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Tiny scampering crimson-red devil with curled dark horns, bat wings, and a forked tail.\nAlways aggressive, solitary with respect to other imps, and hurls up to 10 Apprentice's Magic Bolts.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -9823,6 +9966,26 @@
       "name": "Cobalt Demon",
       "class_name": "CobaltDemon",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        },
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        },
+        {
+          "element": "fire",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Squat, round-bellied cobalt devil with stubby black wings, a wide fanged maw, ram-like black horns and slit yellow eyes.\n\nSlower and sturdier than a Brimstone Imp, it labours along just above the ground on straining wing beats\nand bludgeons with its fists. Its mirror-hard hide\nreflects any *magic* damage (bolts, novas, hazards, mace spells...) back onto whoever cast it \u2014 the player,\na companion, or another monster, depending on which side the demon fights for. Physical damage\n(melee swings, arrows, whirlwinds) is taken normally.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
@@ -10971,6 +11134,26 @@
       "name": "Soot Imp",
       "class_name": "SootImp",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        },
+        {
+          "element": "water",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        },
+        {
+          "element": "fire",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Tiny jet-black devil with glowing cyan eyes, bat wings, and a twitching forked tail.\nCasts no spells; plays mischievous hit-and-run tag by darting in for a quick melee nip\nand immediately bolting away in a playful zig-zag loop.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -11880,6 +12063,18 @@
       "name": "Seer",
       "class_name": "Seer",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Uncommon floating, bulbous, veiny eldritch eyeball that haunts the Forsaken Chapel.\nCalls down up to 15 casts of Adept's Bolt\u2014single yellow strikes from above that briefly illuminate targets.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -12574,6 +12769,18 @@
       "name": "Overseer",
       "class_name": "Overseer",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Floating triad of three smaller eldritch eyeballs haunting the Astral Realm.\nAll three eyes share a single health pool and hover tightly together: when the Overseer\nloses 1/3 of its HP one eye dies and the remaining two grow larger, and at 2/3 HP lost\na second eye dies while the final eye swells larger still. Channels Archmage's Chain Lightning\n(5 casts, 5s channel) while rooted in place.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -13556,6 +13763,22 @@
       "name": "Tesseract",
       "class_name": "Tesseract",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        },
+        {
+          "element": "time",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Floating 4D hypercube anomaly haunting the Astral Realm with nested counter-rotating\ngeometric frames and blinking vintage LED nodes. Phase-blinks around rooms every few seconds,\nprojects Archmage's Ward: Shadow onto allies (or itself), and fires Adept's Magic Bolts.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -14945,6 +15168,26 @@
       "name": "The Arch-Tesseract",
       "class_name": "ArchTesseract",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        },
+        {
+          "element": "time",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        },
+        {
+          "element": "arcane",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Rare apex hypercube anomaly ('The Arch-Tesseract / Shattered Comet') guarding the deepest\nsanctum of the Astral Realm. Surrounded by orbiting obsidian-and-gold comet shards; defeating it\nis recorded in the Crownwatch Chronicle and yields a Fragment of a Dead Star.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -16318,6 +16561,22 @@
       "name": "Machine Elf",
       "class_name": "MachineElf",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 2.0
+        },
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Diminutive (~half Goblin size) self-transforming geometric Fiend composed of multiple\nindependently spinning polyhedral parts. Fragile and averse to direct combat: hangs back,\nevades melee pursuit, and casts Archmage's Stop up to 5 times to freeze explorers or companions.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -17314,6 +17573,22 @@
       "name": "Echo Shade",
       "class_name": "EchoShade",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        },
+        {
+          "element": "time",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Double-bodied semi-translucent void doppelganger haunting the Astral Realm.\nStalks explorers in eerie silence with an out-of-phase afterimage and has a very high\nchance (70%) to phase right through physical weapon strikes.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -17860,6 +18135,8 @@
       "name": "Badger",
       "class_name": "Badger",
       "family": "beast",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Squat, sturdy woodland badger roaming grassy meadows, armed with a sharp Trident and an Iron-Rimmed Shield.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -19076,6 +19353,8 @@
       "name": "Bear",
       "class_name": "Bear",
       "family": "beast",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Large, sturdy Boreal Taiga bear\u2014peaceful as it roams the pines, but fierce with heavy paw swipes if provoked.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -19760,6 +20039,8 @@
       "name": "Brown Bear",
       "class_name": "BrownBear",
       "family": "beast",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Deep-coated Dark Forest brown bear\u2014darker and slightly sturdier than its Taiga cousin, roaming mossy trails beneath the ancient canopy.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -20444,6 +20725,13 @@
       "name": "Yeti Stalker",
       "class_name": "Yeti",
       "family": "beast",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Rare, towering woolly white-and-slate Alpine brute roughly the size of a Chapel Guardian.\nAlways aggressive, wields no weapons and casts no spells, attacking purely with crushing melee strikes.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -21272,6 +21560,13 @@
       "name": "Snow Wolf",
       "class_name": "SnowWolf",
       "family": "beast",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Swift white-and-silver Alpine wolf that hunts in a tight-knit pack along outer snow ridges.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
@@ -21975,6 +22270,8 @@
       "name": "Brown Horse",
       "class_name": "BrownHorse",
       "family": "beast",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Warm bay-brown mare with dark black mane, tail, lower stockings, and black eyes patrolling near the Royal Forest Road wagon in Dark Forest.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -22964,6 +23261,18 @@
       "name": "Chapel Guardian",
       "class_name": "ChapelGuardian",
       "family": "beast",
+      "weaknesses": [
+        {
+          "element": "shadow",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "holy",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Towering gray-stone winged gargoyle guarding the Forsaken Chapel with a massive battle axe.\nAlways aggressive, casts no spells, and can fight alongside other Chapel denizens but never\nspawns with another gargoyle in the same room.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -24075,6 +24384,8 @@
       "name": "Dwarven Miner",
       "class_name": "DwarvenMiner",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Stout, bearded dwarven miner working the southwest mountain ridges with a trusty Pickaxe. Peaceful unless provoked.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -24981,6 +25292,22 @@
       "name": "Zombie Dwarf",
       "class_name": "ZombieDwarf",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        },
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Decayed, blue-skinned undead dwarven miner haunting the depths of the Echoing Caverns, relentlessly swinging a rusted Pickaxe.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -25959,6 +26286,18 @@
       "name": "Mushroom",
       "class_name": "Mushroom",
       "family": "beast",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "nature",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Short, slowly roaming Mushroom Hollow toadstool surrounded by drifting golden sparkles. Peaceful until provoked, when it fires glowing yellow spore bolts.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -26493,6 +26832,18 @@
       "name": "Red Salamander",
       "class_name": "RedSalamander",
       "family": "beast",
+      "weaknesses": [
+        {
+          "element": "water",
+          "multiplier": 2.0
+        }
+      ],
+      "resistances": [
+        {
+          "element": "fire",
+          "multiplier": 0.25
+        }
+      ],
       "description": "Solitary, aggressive red-and-black Lantern Fen salamander that slithers near cypress trees and marsh water.",
       "default_temperament": "aggressive",
       "temperament_locked": false,
@@ -27239,6 +27590,8 @@
       "name": "Goblin",
       "class_name": "Goblin",
       "family": "beast",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Scrappy, green-skinned Caldera raider with long pointed ears, red eyes, shabby cloth rags, and a small club.\n\nAlways aggressive and typically hunts in packs of three across the Obsidian Caldera.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -28216,6 +28569,8 @@
       "name": "Orc",
       "class_name": "Orc",
       "family": "beast",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Tall, broad-shouldered dark-green Caldera warrior clad in forged iron armor with glowing red eyes and a large sword.\n\nAlways aggressive and patrols the Obsidian Caldera alone.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -29385,6 +29740,8 @@
       "name": "Ogre",
       "class_name": "Ogre",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Towering, beige-skinned Petrified Badlands brute (~2x Orc height) with half-closed white eyes,\nforged armor, a crimson mohawk, and a Huge Club. Can be enraged by an Ogre Mage's Strength Buff.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -30792,6 +31149,8 @@
       "name": "Ogre Mage",
       "class_name": "OgreMage",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Towering, bald beige-skinned Ogre shaman draped in a crimson cape. Casts a Strength Buff\nthat enrages nearby Ogres (boosting their damage and speed) and hurls arcane bolts at intruders.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -32280,6 +32639,8 @@
       "name": "Pirate",
       "class_name": "Pirate",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Always-aggressive buccaneer haunting Smuggler's Grotto with a wooden peg leg,\na colorful shoulder parrot, a tricorn hat, and a curved Cutlass.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -33442,6 +33803,22 @@
       "name": "Barnacled Hulk",
       "class_name": "BarnacledHulk",
       "family": "aquatic",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        },
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "water",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Giant, hulking barnacle-and-coral-encrusted crab prowling Smuggler's Grotto and attacking with massive melee claw swings.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -34759,6 +35136,18 @@
       "name": "Sea Hag",
       "class_name": "SeaHag",
       "family": "humanoid",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "water",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Hunched, kelp-cloaked brine witch bearing a glowing tide-lantern stave.\nHurls Apprentice's Tidal Bolts and curses intruders with Adept's Slow.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -36981,6 +37370,26 @@
       "name": "Drowned Deckhand",
       "class_name": "DrownedDeckhand",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        },
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        },
+        {
+          "element": "water",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Waterlogged undead buccaneer in salt-bleached rags swinging a rusted boarding cutlass in Smuggler's Grotto.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -38101,6 +38510,8 @@
       "name": "Goblin Sapper",
       "class_name": "KeepSapper",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Pint-sized Goblin Sapper in brass blast-goggles with a strapped black-powder keg.\nFollows a skirmishing hit-and-run cycle: approaches into throwing range, lobs an explosive\npowder bomb (non-spell ranged physical attack), sprints away briefly, then turns to throw again.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -39367,6 +39778,8 @@
       "name": "Banner Shaman",
       "class_name": "BannerShaman",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Scarred siege-shaman bearing a towering crimson-and-bone war-banner totem staff in Shattered Keep.\nCasts single-instance multi-target `Archmage's Haste` and `Archmage's Enrage` to empower all nearby\nallied monsters at once, and fires `Adept's Magic Bolt` at intruders between chants.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -41171,6 +41584,18 @@
       "name": "Petrified Golem",
       "class_name": "PetrifiedGolem",
       "family": "humanoid",
+      "weaknesses": [
+        {
+          "element": "time",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "lightning",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Towering, slow, heavily armored colossus fused from petrified badlands sandstone,\nancient fossilized wood, and glowing golden-amber resin veins inside The Ossuary.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -42151,6 +42576,18 @@
       "name": "Dread Skull",
       "class_name": "DreadSkull",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 2.0
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.25
+        }
+      ],
       "description": "Massive disembodied floating skull (skeleton-sized) haunting The Ossuary.\nCasts Archmage's Entropic Decay up to 2 times \u2014 a slow, pulsing nebulous orb of\nshadow magic that relentlessly pursues the player for 20s and halves current HP on hit.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -43144,6 +43581,22 @@
       "name": "Candelabra Wraith",
       "class_name": "CandelabraWraith",
       "family": "undead",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.5
+        },
+        {
+          "element": "water",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Disembodied, hovering tarnished-brass candelabra topped with 5 crooked melted tapers\nburning with spectral pale-teal/violet flames. Each Adept's Magic Bolt cast visibly\nsnuffs one of its 5 candles; once all 5 are extinguished it drifts in for melee strikes.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -44829,6 +45282,26 @@
       "name": "Sconce-Crawler",
       "class_name": "SconceCrawler",
       "family": "fiend",
+      "weaknesses": [
+        {
+          "element": "holy",
+          "multiplier": 1.75
+        },
+        {
+          "element": "water",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        },
+        {
+          "element": "fire",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Ambush fiend masquerading as an ordinary 3-candle tarnished-brass votive saucer on\nchapel flagstones. Remains completely motionless until the player approaches within\nambush range or strikes it \u2014 then unfolds 6 spindly blackened-iron spider legs and\nscuttles rapidly into melee.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -46109,6 +46582,8 @@
       "name": "Torvald the Barbarian",
       "class_name": "BarbarianMercenary",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Fur-clad northern warrior wielding a huge battle-axe with a 360-degree Whirlwind attack.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -47818,6 +48293,8 @@
       "name": "Vex the Shadow-Rogue",
       "class_name": "RogueMercenary",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Agile hooded shadow-rogue in stealth mode \u2014 phases through 25% (1/4) of incoming attacks.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -49210,6 +49687,8 @@
       "name": "Fennick the Prodigy",
       "class_name": "HedgeMageMercenary",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Self-taught caster: Archmage-tier instincts, Apprentice-tier discipline.\n\nCarries an individual `SpellSlot` charge pool for every non-Wizard spell. He casts from a standoff range,\nsometimes fizzles / forgets his notes / grabs the wrong-rank spell / over-channels charges, and every\n`BRILLIANCE_EVERY`th cast (or when the party is in trouble) he locks in and lands a clean spell.\nOut of damage charges he whacks foes with his staff until a couple of charges have trickled back.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -51716,6 +52195,18 @@
       "name": "Forestman",
       "class_name": "Forestman",
       "family": "humanoid",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "nature",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Nimble green-tunicked Dark Forest outlaw wearing a feathered woodland cap and quiver.\nNeutral by default unless provoked or a dusk Toll of the Greenwood is refused.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -52892,6 +53383,8 @@
       "name": "Crownwatch Escort",
       "class_name": "CrownwatchGuard",
       "family": "humanoid",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Armored royal-blue Crownwatch Escort stationed by the Royal Forest Road wagon.\nPeaceful toward travelers unless provoked or the Royal Wagon's Brown Horses are attacked.",
       "default_temperament": "passive",
       "temperament_locked": false,
@@ -53757,6 +54250,18 @@
       "name": "Ozone",
       "class_name": "Ozone",
       "family": "ooze",
+      "weaknesses": [
+        {
+          "element": "water",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "lightning",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Small, squat yellow-and-brown flan-like Ooze with melted eyes that slowly slides along the floor\non a dark caramel base. Attacks by scooping upward with a makeshift mouth and casts Adept's Slow\n(50% speed reduction for 5s, 5 casts) on any target other than itself.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -54334,6 +54839,22 @@
       "name": "Ink Blot",
       "class_name": "InkBlot",
       "family": "ooze",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        },
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "shadow",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Jet-black gelatinous Ooze with stark white melted eyes that slides slowly across metallic decks.\nAttacks by scooping upward with a dark inky maw and tears open nebulous black-hole void zones\n(`Adept's Void`, 5 casts) beneath slowed or stationary explorers.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -54871,6 +55392,13 @@
       "name": "Quicksilver",
       "class_name": "Quicksilver",
       "family": "ooze",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 2.0
+        }
+      ],
+      "resistances": [],
       "description": "Gleaming liquid-chrome Ooze haunting the Astral Realm.\nWhen reduced to 50% HP or below, it undergoes mitosis\u2014splitting into two smaller, faster\nQuicksilver oozes\u2014and unlocks 3 charges of Apprentice's Haste, which it casts on itself\nor allied monsters.",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -55286,6 +55814,18 @@
       "name": "Cosmic Tear",
       "class_name": "CosmicTear",
       "family": "ooze",
+      "weaknesses": [
+        {
+          "element": "time",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "arcane",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Larger, translucent midnight-indigo Ooze that looks like a living tear in the fabric of space,\nfilled with drifting stars, nebula wisps, and a miniature ringed planet. Periodically erupts\nwith Archmage's Nova (radial shockwave around itself, 4 casts).",
       "default_temperament": "aggressive",
       "temperament_locked": true,
@@ -56512,6 +57052,26 @@
       "name": "Seaweed",
       "class_name": "Seaweed",
       "family": "ooze",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 2.0
+        },
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [
+        {
+          "element": "nature",
+          "multiplier": 0.5
+        },
+        {
+          "element": "water",
+          "multiplier": 0.5
+        }
+      ],
       "description": "Semi-translucent sea-green jelly Ooze with a bright starfish and colorful shells suspended inside.\nPeaceful and passive along Coral Cove's beach and inside Smuggler's Grotto; if provoked, it fires\nApprentice's Tidal Bolt at the player (never at other monsters), casts Apprentice's Ward: Water\non itself or allied monsters, and mends wounds with Apprentice's Regen.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -57386,6 +57946,13 @@
       "name": "Penguin",
       "class_name": "Penguin",
       "family": "critter",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Small, waddling Alpine Peaks penguin that toddles peacefully along icy lakeshores.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -57845,6 +58412,8 @@
       "name": "Butterfly",
       "class_name": "Butterfly",
       "family": "critter",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Colorful fluttering Golden Prairie butterfly drifting lazily over sunlit wildflowers.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -58156,6 +58725,8 @@
       "name": "Squirrel",
       "class_name": "Squirrel",
       "family": "critter",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Nimble, bushy-tailed Emerald Valley squirrel darting between towering pine trunks.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -58644,6 +59215,8 @@
       "name": "White Stoat",
       "class_name": "Stoat",
       "family": "critter",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Sleek winter-white Boreal Taiga stoat with a black-tipped tail, weaving through snowy pines.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -59108,6 +59681,13 @@
       "name": "Marsh Frog",
       "class_name": "Frog",
       "family": "critter",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Emerald-green Lantern Fen marsh frog hopping among mossy hummocks and lily pads.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -59361,6 +59941,13 @@
       "name": "Lantern Turtle",
       "class_name": "LanternTurtle",
       "family": "critter",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Rare, passive marsh turtle inhabiting Lantern Fen's lily-pad hummocks.\nIts mossy domed shell bears a warm bioluminescent lantern-fungus crest.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -59927,6 +60514,8 @@
       "name": "Badlands Lizard",
       "class_name": "Lizard",
       "family": "critter",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Zippy Petrified Badlands lizard basking on sun-baked sandstone and fossilized logs.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -60203,6 +60792,13 @@
       "name": "Beach Crab",
       "class_name": "Crab",
       "family": "critter",
+      "weaknesses": [
+        {
+          "element": "lightning",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Coral-red beach crab scuttling sideways across the warm sands of Coral Cove.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -60567,6 +61163,13 @@
       "name": "Will-o'-Wisp",
       "class_name": "GlowMoth",
       "family": "critter",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Luminous floating orb drifting softly between the giant bioluminescent toadstools of Mushroom Hollow.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -60737,6 +61340,13 @@
       "name": "Firefly",
       "class_name": "Firefly",
       "family": "critter",
+      "weaknesses": [
+        {
+          "element": "fire",
+          "multiplier": 1.5
+        }
+      ],
+      "resistances": [],
       "description": "Tiny glowing yellow Lantern Fen firefly that drifts above the marsh and blinks its light on and off.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -60848,6 +61458,8 @@
       "name": "Red Marsh Snake",
       "class_name": "Snake",
       "family": "critter",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Slender crimson-red marsh snake slithering quietly along the mossy banks of Lantern Fen.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -61174,6 +61786,8 @@
       "name": "Sara",
       "class_name": "Sara",
       "family": "critter",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Unique small black-and-brown mottled tortoiseshell cat residing inside The Pinecrest Inn\nin Emerald Valley. Often found perched along the guarded second-floor gallery overlooking the\nstairs or curled up downstairs. Cannot be knocked out.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -62069,6 +62683,8 @@
       "name": "Church Mouse",
       "class_name": "ChurchMouse",
       "family": "critter",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Tiny, skittish 1 HP mouse inhabiting the Forsaken Chapel in groups of 1\u20133.\nAppears in brown, black, white, or tan/beige coats and uses an ultra-low-tick (~2 Hz)\nactivity sensor to skitter away from nearby players, other monsters, or active combat.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -62368,6 +62984,8 @@
       "name": "Metal Loot Chest",
       "class_name": "LootChest",
       "family": "destructible",
+      "weaknesses": [],
+      "resistances": [],
       "description": "Heavy iron-bound treasure chest tucked away in forgotten chambers\u2014shatter it to spill out glittering loot.",
       "default_temperament": "passive",
       "temperament_locked": true,
@@ -228686,6 +229304,7 @@
     {
       "id": "adept_fiddle",
       "name": "Adept's Fiddle",
+      "element": "arcane",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -229241,6 +229860,7 @@
     {
       "id": "wizard_disengage",
       "name": "Wizard's Disengage",
+      "element": "arcane",
       "rank": "wizard",
       "rank_label": "Wizard",
       "rank_tier": 4,
@@ -229791,6 +230411,7 @@
     {
       "id": "apprentice_magic_bolt",
       "name": "Apprentice's Magic Bolt",
+      "element": "arcane",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -231174,6 +231795,7 @@
     {
       "id": "apprentice_tidal_bolt",
       "name": "Apprentice's Tidal Bolt",
+      "element": "water",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -232108,6 +232730,7 @@
     {
       "id": "adept_magic_bolt",
       "name": "Adept's Magic Bolt",
+      "element": "arcane",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -233801,6 +234424,7 @@
     {
       "id": "apprentice_holy_bolt",
       "name": "Apprentice's Holy Bolt",
+      "element": "holy",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -234831,6 +235455,7 @@
     {
       "id": "adept_holy_bolt",
       "name": "Adept's Holy Bolt",
+      "element": "holy",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -235861,6 +236486,7 @@
     {
       "id": "archmage_smite",
       "name": "Archwizard's Smite",
+      "element": "holy",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -237111,6 +237737,7 @@
     {
       "id": "adept_bolt",
       "name": "Adept's Bolt",
+      "element": "lightning",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -237151,7 +237778,7 @@
         "persistent_fx": false,
         "zone_radius": 0.0,
         "tick_interval": 0.0,
-        "damage_type": "magic",
+        "damage_type": "lightning",
         "cast_range": 14.5,
         "cooldown": 2.35,
         "projectile_speed": 19.0,
@@ -238133,6 +238760,7 @@
     {
       "id": "adept_void",
       "name": "Adept's Void",
+      "element": "shadow",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -239122,6 +239750,7 @@
     {
       "id": "archmage_chain_lightning",
       "name": "Archmage's Chain Lightning",
+      "element": "lightning",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -240656,6 +241285,7 @@
     {
       "id": "archmage_nova",
       "name": "Archmage's Nova",
+      "element": "lightning",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -240691,7 +241321,7 @@
         "persistent_fx": false,
         "zone_radius": 3.8,
         "tick_interval": 0.0,
-        "damage_type": "magic",
+        "damage_type": "lightning",
         "cast_range": 4.2,
         "cooldown": 8.5,
         "projectile_speed": 0.0,
@@ -243284,6 +243914,7 @@
     {
       "id": "archmage_entropic_decay",
       "name": "Archmage's Entropic Decay",
+      "element": "shadow",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -244503,6 +245134,7 @@
     {
       "id": "adept_enrage",
       "name": "Adept's Enrage",
+      "element": "fire",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -246124,6 +246756,7 @@
     {
       "id": "archmage_enrage",
       "name": "Archmage's Enrage",
+      "element": "fire",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -247193,6 +247826,7 @@
     {
       "id": "adept_slow",
       "name": "Adept's Slow",
+      "element": "time",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -248543,6 +249177,7 @@
     {
       "id": "apprentice_haste",
       "name": "Apprentice's Haste",
+      "element": "time",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -249888,6 +250523,7 @@
     {
       "id": "archmage_haste",
       "name": "Archmage's Haste",
+      "element": "time",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -251233,6 +251869,7 @@
     {
       "id": "archmage_stop",
       "name": "Archmage's Stop",
+      "element": "time",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -253882,6 +254519,7 @@
     {
       "id": "wizard_unwind",
       "name": "Wizard's Unwind",
+      "element": "time",
       "rank": "wizard",
       "rank_label": "Wizard",
       "rank_tier": 4,
@@ -256142,6 +256780,7 @@
     {
       "id": "adept_fervor",
       "name": "Adept's Fervor",
+      "element": "holy",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -257111,6 +257750,7 @@
     {
       "id": "apprentice_heal",
       "name": "Apprentice's Heal",
+      "element": "holy",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -258180,6 +258820,7 @@
     {
       "id": "apprentice_bless",
       "name": "Apprentice's Bless",
+      "element": "holy",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -259249,6 +259890,7 @@
     {
       "id": "apprentice_regen",
       "name": "Apprentice's Regen",
+      "element": "nature",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -260322,6 +260964,7 @@
     {
       "id": "apprentice_ward_fire",
       "name": "Apprentice's Ward: Fire",
+      "element": "fire",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -261218,6 +261861,7 @@
     {
       "id": "adept_ward_fire",
       "name": "Adept's Ward: Fire",
+      "element": "fire",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -262160,6 +262804,7 @@
     {
       "id": "archmage_ward_fire",
       "name": "Archmage's Ward: Fire",
+      "element": "fire",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -263148,6 +263793,7 @@
     {
       "id": "apprentice_ward_water",
       "name": "Apprentice's Ward: Water",
+      "element": "water",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -264048,6 +264694,7 @@
     {
       "id": "adept_ward_water",
       "name": "Adept's Ward: Water",
+      "element": "water",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -264990,6 +265637,7 @@
     {
       "id": "archmage_ward_water",
       "name": "Archmage's Ward: Water",
+      "element": "water",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -265978,6 +266626,7 @@
     {
       "id": "apprentice_ward_shadow",
       "name": "Apprentice's Ward: Shadow",
+      "element": "shadow",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -266874,6 +267523,7 @@
     {
       "id": "adept_ward_shadow",
       "name": "Adept's Ward: Shadow",
+      "element": "shadow",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -267820,6 +268470,7 @@
     {
       "id": "archmage_ward_shadow",
       "name": "Archmage's Ward: Shadow",
+      "element": "shadow",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -268812,6 +269463,7 @@
     {
       "id": "apprentice_summon_skeleton",
       "name": "Apprentice's Summon Skeleton",
+      "element": "shadow",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -269658,6 +270310,7 @@
     {
       "id": "apprentice_summon_zombie",
       "name": "Apprentice's Summon Zombie",
+      "element": "shadow",
       "rank": "apprentice",
       "rank_label": "Apprentice",
       "rank_tier": 1,
@@ -270792,6 +271445,7 @@
     {
       "id": "adept_summon_werebear",
       "name": "Adept's Summon Werebear",
+      "element": "nature",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -271494,6 +272148,7 @@
     {
       "id": "adept_summon_gargoyle",
       "name": "Adept's Summon Gargoyle",
+      "element": "arcane",
       "rank": "adept",
       "rank_label": "Adept",
       "rank_tier": 2,
@@ -272613,6 +273268,7 @@
     {
       "id": "archmage_summon_fiend",
       "name": "Archmage's Summon Fiend",
+      "element": "shadow",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -273540,6 +274196,7 @@
     {
       "id": "archmage_summon_stone_golem",
       "name": "Archmage's Summon Stone Golem",
+      "element": "arcane",
       "rank": "archmage",
       "rank_label": "Archmage",
       "rank_tier": 3,
@@ -274538,6 +275195,7 @@
     {
       "id": "wizard_summon_undead_cleric",
       "name": "Wizard's Summon Undead Cleric",
+      "element": "holy",
       "rank": "wizard",
       "rank_label": "Wizard",
       "rank_tier": 4,
