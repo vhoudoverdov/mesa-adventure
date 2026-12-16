@@ -22,6 +22,7 @@ from assets.npcs.townsfolk_visual import TownsfolkVisual
 from world.atmosphere import SkyState
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
+from world.castle_garden import emit_castle_garden, in_garden_footprint
 from world.door_props import emit_planked_door
 from world.fountain_props import FountainWater, animate_fountain_water, emit_fountain_stone, spawn_fountain_water
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
@@ -7069,6 +7070,11 @@ class WorldScene:
 
         # Crownwatch Castle: spired grey-stone & Tudor royal stronghold in the eastern wooded clearing behind town
         self._add_crownwatch_castle_exterior(cas_x, cas_z)
+        # Walled Royal Garden behind the castle (sealed: visible over the walls / through grilles, not enterable)
+        for gf in emit_castle_garden(self._box, cas_x, cas_z, lambda x, z: float(sample_terrain_height(x, z))):
+            emit_fountain_stone(self._box, gf.x, gf.y, gf.z, scale=gf.scale, tiers=gf.tiers)
+            gw = spawn_fountain_water(self.root, gf.x, gf.y, gf.z, scale=gf.scale, tiers=gf.tiers, phase=gf.phase)
+            self._fountains.append((gw, gf.x, gf.z))
 
         # 4. Central two-tier stone town fountain with animated flowing water (reusable world/fountain_props.py)
         f_x, f_z = cw_x, cw_z + 1.0
@@ -7105,6 +7111,8 @@ class WorldScene:
                 continue
             if cw_x <= tx_v <= cas_x and abs(tz_v - cas_z) < 4.4:
                 continue
+            if in_garden_footprint(tx_v, tz_v, cas_x, cas_z, margin=4.5):
+                continue
             self._add_dark_forest_tree(
                 tx_v,
                 tz_v,
@@ -7114,9 +7122,9 @@ class WorldScene:
         # Frame the outer rim of the eastern castle clearing with stately woodland trees
         for c_tx, c_tz, c_sc, c_rot in (
             (cas_x - 3.0, cas_z + 12.6, 1.08, 28.0),
-            (cas_x + 8.6, cas_z + 10.2, 1.16, 112.0),
-            (cas_x + 11.6, cas_z + 0.4, 1.22, 196.0),
-            (cas_x + 8.4, cas_z - 10.0, 1.14, 264.0),
+            (cas_x + 4.0, cas_z + 13.8, 1.16, 112.0),  # kept clear of the walled Royal Garden's walls & grilles
+            (cas_x + 23.0, cas_z + 12.5, 1.22, 196.0),
+            (cas_x + 4.5, cas_z - 13.6, 1.14, 264.0),
             (cas_x - 3.2, cas_z - 12.4, 1.04, 318.0),
         ):
             self._add_dark_forest_tree(c_tx, c_tz, sc=c_sc, rot_deg=c_rot)

@@ -1048,6 +1048,87 @@ class TestWorldAndBiomes(MesaWorldTestCase):
         rx, rz = world.resolve_collisions(cw_x + 3.9, cw_z - 19.5, 0.35)
         self.assertGreater(math.hypot(rx - (cw_x + 3.8), rz - (cw_z - 19.5)), 0.5)
 
+    def test_crownwatch_castle_walled_royal_garden_is_sealed_and_zfight_free(self) -> None:
+        import math
+
+        from world.castle_garden import (
+            GARDEN_HALF_V,
+            GARDEN_U0,
+            GARDEN_U1,
+            emit_castle_garden,
+            garden_axis,
+            garden_collider,
+            in_garden_footprint,
+        )
+        from world.fountain_props import emit_fountain_stone
+        from world.overworld_data import CASTLE_EXTERIOR_CENTER, dominant_biome, sample_terrain_height
+
+        cx, cz = CASTLE_EXTERIOR_CENTER
+        az = garden_axis(cx, cz)
+        # 1. Garden sits directly behind the castle's rear (+X) facade, inside Crownwatch, and is fully sealed
+        gx, gz, hx, hz = garden_collider(cx, cz)
+        self.assertAlmostEqual(gx - hx, cx + GARDEN_U0)
+        self.assertLess(gx - hx, cx + 4.3)  # tucks into the castle's rear towers: no gap to slip through
+        self.assertEqual(dominant_biome(gx, gz), "crownwatch")
+        for u, v in ((11.0, 0.0), (11.0, 6.4), (16.5, -7.5), (GARDEN_U1 - 0.6, 8.5)):
+            px, pz = self.world.resolve_collisions(cx + u, az + v)
+            self.assertFalse(in_garden_footprint(px, pz, cx, cz), (u, v, px, pz))
+        # Walking straight at the walls / grilles from every open side never gets the explorer inside
+        for sx, sz, tx, tz in (
+            (cx + 11.0, az - 13.0, cx + 11.0, az),  # south grille
+            (cx + 11.0, az + 13.0, cx + 11.0, az),  # north grille
+            (cx + 22.0, az, cx + 11.0, az),  # rear (east) wall
+            (cx + 1.5, az + 12.0, cx + 5.0, az + 4.0),  # north return wall corner by the castle towers
+            (cx + 1.5, az - 12.0, cx + 5.0, az - 4.0),  # south return wall corner
+        ):
+            px, pz = sx, sz
+            for k in range(1, 121):
+                t = k / 120.0
+                px, pz = self.world.resolve_collisions(px + (tx - sx) / 120.0, pz + (tz - sz) / 120.0)
+                self.assertFalse(in_garden_footprint(px, pz, cx, cz, margin=-0.05), (sx, sz, t, px, pz))
+        # Walking along the outside of the walls stays unobstructed by the garden
+        self.assertFalse(in_garden_footprint(cx + 11.0, az + GARDEN_HALF_V + 1.0, cx, cz))
+        self.assertFalse(in_garden_footprint(cx + GARDEN_U1 + 1.0, az, cx, cz))
+        self.assertFalse(any(in_garden_footprint(lm.x, lm.z, cx, cz) for lm in self.world.landmarks))
+
+        # 2. Hedges, three animated fountains and zero coplanar Z-fighting between distinct-colour boxes
+        boxes: list[tuple[tuple[float, float, float], tuple[float, float, float], tuple[int, int, int], tuple[float, float, float]]] = []
+
+        def _rec(pos, scale, rgb, rot_x=0.0, rot_y=0.0, rot_z=0.0, **_k):
+            boxes.append((tuple(pos), tuple(scale), tuple(rgb), (float(rot_x), float(rot_y), float(rot_z))))
+
+        fountains = emit_castle_garden(_rec, cx, cz, lambda x, z: float(sample_terrain_height(x, z)))
+        self.assertEqual(len(fountains), 3)
+        self.assertEqual(sorted(f.tiers for f in fountains), [1, 1, 2])
+        for f in fountains:
+            self.assertTrue(in_garden_footprint(f.x, f.z, cx, cz))
+            emit_fountain_stone(_rec, f.x, f.y, f.z, scale=f.scale, tiers=f.tiers)
+        self.assertGreater(len(boxes), 700)
+        rgbs = {b[2] for b in boxes}
+        for hedge_rgb in ((36, 104, 44), (28, 86, 40)):  # boxwood parterre borders & tall yew hedges
+            self.assertIn(hedge_rgb, rgbs)
+        axis_aligned = [b for b in boxes if b[3] == (0.0, 0.0, 0.0)]
+        for i in range(len(axis_aligned)):
+            p1, s1, c1, _ = axis_aligned[i]
+            a0 = [p1[k] - s1[k] * 0.5 for k in range(3)]
+            a1 = [p1[k] + s1[k] * 0.5 for k in range(3)]
+            for j in range(i + 1, len(axis_aligned)):
+                p2, s2, c2, _ = axis_aligned[j]
+                if c1 == c2:
+                    continue
+                b0 = [p2[k] - s2[k] * 0.5 for k in range(3)]
+                b1 = [p2[k] + s2[k] * 0.5 for k in range(3)]
+                for ax in range(3):
+                    o1, o2 = (ax + 1) % 3, (ax + 2) % 3
+                    if (
+                        min(a1[o1], b1[o1]) - max(a0[o1], b0[o1]) > 0.004
+                        and min(a1[o2], b1[o2]) - max(a0[o2], b0[o2]) > 0.004
+                    ):
+                        msg = (p1, s1, c1, p2, s2, c2)
+                        self.assertGreaterEqual(abs(a0[ax] - b0[ax]), 0.006, msg)
+                        self.assertGreaterEqual(abs(a1[ax] - b1[ax]), 0.006, msg)
+        self.assertTrue(all(math.isfinite(v) for b in boxes for v in (*b[0], *b[1])))
+
     def test_crownwatch_castle_exterior_clearing_and_blank_interior_zoning(self) -> None:
         import unittest.mock as mock
 
