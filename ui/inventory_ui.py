@@ -61,7 +61,9 @@ def format_item_tooltip_lines(
     if qty > 1:
         lines.append(f"Quantity: {qty}")
     if getattr(item, "value_copper", 0) > 0:
-        unit_c = int(item.value_copper)
+        from core.economy import vendor_buy_unit_price
+
+        unit_c = vendor_buy_unit_price(item) if price_label == "Price" else int(item.value_copper)
         if qty > 1 and price_label == "Price":
             lines.append(f"{price_label}: {format_copper(unit_c * qty)} (bundle of {qty})")
         elif qty > 1:

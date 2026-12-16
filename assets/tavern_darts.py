@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from core.currency import Currency, format_copper
 
 
-DARTS_WAGER_OPTIONS: tuple[int, ...] = (0, 5, 15, 50)
+DARTS_WAGER_OPTIONS: tuple[int, ...] = (0, 20, 60, 200)
 DARTS_PER_ROUND: int = 3
 BOARD_RADIUS: float = 0.54  # meters in world space (matches 3D dartboard visual)
 
@@ -100,7 +100,7 @@ class TavernDartsSession:
         self.last_hit_text = ""
         # Roll a fair, beatable tavern patron score (typically 45-85 across 3 darts)
         self.opp_score = sum(self.rng.choice((10, 15, 15, 20, 20, 25, 25, 50)) for _ in range(DARTS_PER_ROUND))
-        self.wager_idx = 1 if currency.total_copper >= 5 else 0
+        self.wager_idx = 1 if currency.total_copper >= DARTS_WAGER_OPTIONS[1] else 0
         self.wager_copper = DARTS_WAGER_OPTIONS[self.wager_idx]
 
     def stop(self) -> None:

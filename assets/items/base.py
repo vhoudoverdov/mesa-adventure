@@ -147,7 +147,13 @@ class Item(ABC):
     def to_inventory_item(self, quantity: int = 1, rng=None) -> InventoryItem:
         """Create an `InventoryItem` slot instance representing this `Item` (rolling tattooed affixes for Magic+)."""
         from assets.items.rolls import apply_tattooed_affixes
+        from core.economy import common_item_value
         from core.inventory import InventoryItem
+
+        # COMMON items are appraised here; MAGIC+ keep the raw base until `compute_rolled_value_copper` rolls them.
+        raw_value = int(self.value_copper)
+        if self.rarity == ItemRarity.COMMON and raw_value > 0:
+            raw_value = common_item_value(raw_value, stackable=self.stackable)
 
         inv_item = InventoryItem(
             item_id=self.id,
@@ -155,7 +161,7 @@ class Item(ABC):
             category=self.category,
             subtype=self.subtype,
             rarity=self.rarity.id,
-            value_copper=int(self.value_copper),
+            value_copper=raw_value,
             icon_key=with_icon_variant(self.icon_key, self.id),
             description=self.description,
             quantity=max(1, int(quantity)) if self.stackable else 1,

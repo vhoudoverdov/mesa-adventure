@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.currency import Currency
+from core.economy import ECONOMY_VERSION, NPC_PURSE_SCALE, migrate_legacy_inventory
 from core.emergence import EmergenceManager
 from core.quests import QuestLog
 from core.inventory import Inventory, default_starter_inventory
@@ -296,6 +297,7 @@ class PlayerProfile:
             "emergence": self.emergence.to_dict(),
             "quest_log": self.quest_log.to_dict(),
             "npc_purses": {str(k): max(0, int(v)) for k, v in self.npc_purses.items()},
+            "economy_version": ECONOMY_VERSION,
             "mercenary_data": self.mercenary_data,
             "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
             "xp": max(0, int(self.xp)),
@@ -358,6 +360,13 @@ class PlayerProfile:
             for nk, nv in raw_purses.items():
                 if isinstance(nv, (int, float)) and not isinstance(nv, bool):
                     prof.npc_purses[str(nk)] = max(0, int(nv))
+        if int(data.get("economy_version", 1) or 1) < ECONOMY_VERSION:
+            # Pre-overhaul save: reprice carried/stashed gear and scale remembered merchant purses once.
+            from assets.items import get_item
+
+            migrate_legacy_inventory(prof.inventory, get_item)
+            migrate_legacy_inventory(prof.inn_stash, get_item)
+            prof.npc_purses = {k: v * NPC_PURSE_SCALE for k, v in prof.npc_purses.items()}
         raw_merc = data.get("mercenary_data")
         prof.mercenary_data = dict(raw_merc) if isinstance(raw_merc, dict) else None
         if "level" not in data:

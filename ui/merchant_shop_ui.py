@@ -6,6 +6,7 @@ import random
 from typing import Callable
 
 from core.currency import Currency, format_copper
+from core.economy import staff_recharge_cost_per_charge, vendor_buy_unit_price, vendor_sell_unit_price
 from core.inventory import MAX_STACK_SIZE, Inventory, InventoryItem, SplitStackInput
 
 MERCHANT_PAGE_SIZE: int = 25
@@ -31,10 +32,10 @@ def vendor_bundle_size(item: InventoryItem | None) -> int:
 
 
 def vendor_offer_price_copper(item: InventoryItem | None) -> int:
-    """Return the copper price of a single merchant shelf offer (unit price * `vendor_bundle_size`)."""
+    """Return the copper price of a single merchant shelf offer (vendor buy price * `vendor_bundle_size`)."""
     if item is None:
         return 0
-    return max(0, int(item.value_copper)) * vendor_bundle_size(item)
+    return vendor_buy_unit_price(item) * vendor_bundle_size(item)
 
 
 def get_weapon_merchant_stock(rng: random.Random | None = None) -> list[InventoryItem]:
@@ -134,9 +135,12 @@ def recharge_player_staves(
     inventory: Inventory,
     currency: Currency,
     merchant_purse: Currency | None = None,
-    copper_per_charge: int = 1,
+    copper_per_charge: int | None = None,
 ) -> tuple[bool, str, int]:
-    """Recharge all depleted magic staves in `inventory` for `copper_per_charge` copper per missing charge.
+    """Recharge all depleted magic staves in `inventory`.
+
+    By default each stave refills at `staff_recharge_cost_per_charge` (a full refill is ~5% of its value);
+    pass `copper_per_charge` to force a flat per-charge price.
 
     Engine-agnostic and unit-testable. Returns `(ok, message, total_charges_restored)`.
     """
@@ -145,7 +149,14 @@ def recharge_player_staves(
         return False, "All of your magic staves are already fully charged!", 0
 
     missing_total = sum(max(0, int(it.max_charges) - int(it.charges)) for it in depleted)
-    cost = max(0, missing_total * max(0, int(copper_per_charge)))
+    if copper_per_charge is not None:
+        cost = max(0, missing_total * max(0, int(copper_per_charge)))
+    else:
+        cost = sum(
+            max(0, int(it.max_charges) - int(it.charges))
+            * staff_recharge_cost_per_charge(int(it.value_copper), int(it.max_charges))
+            for it in depleted
+        )
     if cost > 0 and not currency.can_afford(cost):
         return (
             False,
@@ -223,7 +234,7 @@ def max_purchasable_quantity(
     if not is_bulk_purchasable_item(item):
         can_pay = True if offer_cost <= 0 else currency.can_afford(offer_cost)
         return 1 if (cap >= bundle_sz and can_pay) else 0
-    unit_cost = max(0, int(item.value_copper))
+    unit_cost = vendor_buy_unit_price(item)
     affordable = cap if unit_cost <= 0 else (currency.total_copper // unit_cost)
     return max(0, min(MAX_STACK_SIZE, cap, affordable))
 
@@ -238,7 +249,7 @@ def purchase_merchant_item(
     """Attempt to purchase `quantity` offers of `item` from a merchant into `inventory`, deducting from `currency`.
 
     For fixed-bundle ammo wares (e.g. Bolts sold in bundles of 50), each `quantity=1` purchase adds
-    `50` units at `50 * value_copper`. If `merchant_purse` is provided, the merchant's purse receives payment.
+    `50` units at `50 * vendor_buy_unit_price`. If `merchant_purse` is provided, the merchant's purse receives payment.
     Engine-agnostic and unit-testable. Returns `(ok, message)`.
     """
     qty = int(quantity)
@@ -247,7 +258,7 @@ def purchase_merchant_item(
 
     bundle_sz = vendor_bundle_size(item)
     total_units = qty * bundle_sz
-    unit_cost = max(0, int(item.value_copper))
+    unit_cost = vendor_buy_unit_price(item)
     total_cost = unit_cost * total_units
     if not currency.can_afford(total_cost):
         qty_lbl = f"{total_units}x {item.name}" if total_units > 1 else item.name
@@ -300,7 +311,7 @@ def sell_item_to_merchant(
     item = inventory.get_slot(slot_idx)
     if item is None:
         return False, "No item in that slot to sell.", None
-    unit_price = max(0, int(item.value_copper))
+    unit_price = vendor_sell_unit_price(item)
     if unit_price <= 0:
         return False, f"{item.name} has no coin value.", None
     quantity = max(1, int(quantity))
@@ -482,7 +493,7 @@ class MerchantDialogUI:
         self.recharge_btn_text = _ui_layer(
             Text(
                 parent=self.root,
-                text="[3]  Recharge magic staves  (1c / charge)",
+                text="[3]  Recharge magic staves  (~5% of value)",
                 origin=(0, 0),
                 position=(0.0, -0.132, -0.26),
                 scale=0.60,
@@ -1265,7 +1276,7 @@ class MerchantShopUI:
         item = self._item_at(self.confirm_slot)
         if item is None:
             return
-        unit_cost = max(0, int(item.value_copper))
+        unit_cost = vendor_buy_unit_price(item)
         if self._confirm_is_bulk:
             caret = "|" if (self._qty_selector.focused and int(self._confirm_caret_timer * 2.0) % 2 == 0) else ""
             self._qty_value_txt.text = f"{self._qty_selector.display_text}{caret}"
@@ -1337,7 +1348,7 @@ class MerchantShopUI:
             sel_max = self._confirm_max_qty if self._confirm_max_qty > 0 else 1
             self._qty_selector = SplitStackInput(max_amount=sel_max, initial=1)
             self._confirm_header.text = "BUY MULTIPLE"
-            self._confirm_item_text.text = f"{item.name}  ({format_copper(int(item.value_copper))} each)"
+            self._confirm_item_text.text = f"{item.name}  ({format_copper(vendor_buy_unit_price(item))} each)"
             self._qty_prompt_text.text = f"Select amount (0 - {sel_max}):"
             self._qty_root.enabled = True
             self._confirm_price_text.y = -0.046

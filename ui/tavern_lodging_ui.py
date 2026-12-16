@@ -51,7 +51,7 @@ class InnLodgingUI:
             46,
         )
 
-        # Option 1 card: Rent for the Night (15c)
+        # Option 1 card: Rent for the Night
         self.opt1_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.045), scale=(0.88, 0.095), color=color.rgba32(38, 28, 22, 236)), 44)
         self.opt1_title = _ui_layer(
             Text(parent=self.root, text=f"[1]  Rent a Vacant Room for the Night   ({format_copper(ROOM_RENT_NIGHT_COPPER)})", origin=(-0.5, 0), position=(-0.41, 0.062), scale=0.70, color=color.rgb32(246, 238, 216), use_tags=False),
@@ -62,7 +62,7 @@ class InnLodgingUI:
             46,
         )
 
-        # Option 2 card: Buy Permanent Room + Stash Chest (10g)
+        # Option 2 card: Buy Permanent Room + Stash Chest
         self.opt2_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, -0.070), scale=(0.88, 0.095), color=color.rgba32(42, 32, 20, 236)), 44)
         self.opt2_title = _ui_layer(
             Text(parent=self.root, text=f"[2]  Buy a Permanent Room + Stash Chest   ({format_copper(ROOM_BUY_PERMANENT_COPPER)})", origin=(-0.5, 0), position=(-0.41, -0.053), scale=0.70, color=color.rgb32(255, 224, 128), use_tags=False),
@@ -89,7 +89,7 @@ class InnLodgingUI:
             46,
         )
         _ui_layer(
-            Text(parent=self.root, text="[1] Rent   |   [2] Buy Permanent (10g)   |   [3] Supply Pantry   |   [Esc] Close", origin=(0, 0), position=(0, -0.320), scale=0.64, color=color.rgb32(186, 198, 212), use_tags=False),
+            Text(parent=self.root, text="[1] Rent   |   [2] Buy Permanent (2g 50s)   |   [3] Supply Pantry   |   [Esc] Close", origin=(0, 0), position=(0, -0.320), scale=0.64, color=color.rgb32(186, 198, 212), use_tags=False),
             46,
         )
 

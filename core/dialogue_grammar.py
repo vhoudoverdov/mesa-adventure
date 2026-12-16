@@ -451,7 +451,7 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "Try #tavern_game# if you've got a few spare copper jingling in your purse.",
         "Folks trek all the way from #biome# just for #tavern_drink# and a warm bed.",
         "Heard #monster# are #rumor_action# near #dungeon#—stay sharp out there.",
-        "Need a dry bed? Ask me about rooms—or buy a permanent room with a stash chest for 10g!",
+        "Need a dry bed? Ask me about rooms—or buy a permanent room with a stash chest for 2g 50s!",
         "Just traded #price# for #a:trade_item# from a caravan passing through #biome#.",
         "Leave your boots by the fire, friend—no #monster# ever cross this threshold.",
         "Travelers coming in say #zone_weather_report#.",

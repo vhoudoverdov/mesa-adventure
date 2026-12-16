@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-16T07:00:46Z",
+  "generated_at": "2026-12-16T07:39:13Z",
   "summary": {
     "total_monsters": 67,
     "total_biomes": 13,
@@ -276557,8 +276557,8 @@
         232,
         240
       ],
-      "value_copper": 25,
-      "value_label": "25c",
+      "value_copper": 150,
+      "value_label": "1s 50c",
       "icon_key": "short_sword",
       "description": "Trusty steel blade for fending off canyon foes.",
       "stats": {
@@ -276791,8 +276791,8 @@
         232,
         240
       ],
-      "value_copper": 40,
-      "value_label": "40c",
+      "value_copper": 240,
+      "value_label": "2s 40c",
       "icon_key": "estoc",
       "description": "Long, rigid, edgeless thrusting blade forged to slip between links of mail and gaps in plate.",
       "stats": {
@@ -277003,8 +277003,8 @@
         232,
         240
       ],
-      "value_copper": 45,
-      "value_label": "45c",
+      "value_copper": 270,
+      "value_label": "2s 70c",
       "icon_key": "falchion",
       "description": "Heavy single-edged chopping sword whose wide, cleaver-like tip delivers ferocious hacking blows.",
       "stats": {
@@ -277335,8 +277335,8 @@
         232,
         240
       ],
-      "value_copper": 52,
-      "value_label": "52c",
+      "value_copper": 312,
+      "value_label": "3s 12c",
       "icon_key": "tulwar",
       "description": "Curved sabre fitted with a signature disc hilt and knuckle-bow that locks the wrist into crisp draw-cuts.",
       "stats": {
@@ -277715,8 +277715,8 @@
         232,
         240
       ],
-      "value_copper": 60,
-      "value_label": "60c",
+      "value_copper": 360,
+      "value_label": "3s 60c",
       "icon_key": "shamshir",
       "description": "Radically curved scimitar with a slender sweeping blade and bent pistol-grip pommel built for fluid slashes.",
       "stats": {
@@ -278047,8 +278047,8 @@
         232,
         240
       ],
-      "value_copper": 75,
-      "value_label": "75c",
+      "value_copper": 450,
+      "value_label": "4s 50c",
       "icon_key": "longsword",
       "description": "Versatile cruciform hand-and-a-half sword with a long straight double-edged blade for both cuts and thrusts.",
       "stats": {
@@ -278283,8 +278283,8 @@
         232,
         240
       ],
-      "value_copper": 95,
-      "value_label": "95c",
+      "value_copper": 570,
+      "value_label": "5s 70c",
       "icon_key": "claymore",
       "description": "Towering broad-hilted greatsword distinguished by its forward-sloping quillons and quatrefoil tips.",
       "stats": {
@@ -278615,8 +278615,8 @@
         232,
         240
       ],
-      "value_copper": 125,
-      "value_label": "1s 25c",
+      "value_copper": 750,
+      "value_label": "7s 50c",
       "icon_key": "zweihander",
       "description": "Colossal two-handed greatsword with a leather-wrapped ricasso and jutting parrying hooks (Parierhaken) for cleaving polearms.",
       "stats": {
@@ -278971,8 +278971,8 @@
         232,
         240
       ],
-      "value_copper": 135,
-      "value_label": "1s 35c",
+      "value_copper": 810,
+      "value_label": "8s 10c",
       "icon_key": "tundra_gothic_axe",
       "description": "Oversized northern two-handed double-bitted gothic battle-axe with flared etched crescent blades, brass collars, and a leather-bound haft.",
       "stats": {
@@ -279567,8 +279567,8 @@
         232,
         240
       ],
-      "value_copper": 55,
-      "value_label": "55c",
+      "value_copper": 330,
+      "value_label": "3s 30c",
       "icon_key": "twin_daggers",
       "description": "Matched pair of shadow-steel rogue daggers wielded one in each hand, trading off-hand defense for swift twin slashes.",
       "stats": {
@@ -280091,8 +280091,8 @@
         232,
         240
       ],
-      "value_copper": 65,
-      "value_label": "65c",
+      "value_copper": 390,
+      "value_label": "3s 90c",
       "icon_key": "crossbow",
       "description": "Compact one-handed walnut-stock crossbow fitted with tempered steel prod limbs and a brass trigger lever. Expends 1 Bolt from the wielder's inventory per shot and cannot fire when out of Bolts.",
       "stats": {
@@ -280683,8 +280683,8 @@
         232,
         240
       ],
-      "value_copper": 1,
-      "value_label": "1c",
+      "value_copper": 2,
+      "value_label": "2c",
       "icon_key": "bolts",
       "description": "Iron-tipped ashwood quarrels fletched with stiff leather vanes. Sold in bundles of 50 and expended from the wielder's inventory when firing a Crossbow.",
       "stats": {
@@ -281421,8 +281421,8 @@
         232,
         240
       ],
-      "value_copper": 28,
-      "value_label": "28c",
+      "value_copper": 168,
+      "value_label": "1s 68c",
       "icon_key": "slingshot",
       "description": "Forked ashwood slingshot strung with stretchy bands and a stitched leather pouch. Light, easy to draw and forgiving of weak hands, it is the fallback of mages who have run dry. Expends 1 Pellet per shot.",
       "stats": {
@@ -281772,8 +281772,8 @@
         232,
         240
       ],
-      "value_copper": 1,
-      "value_label": "1c",
+      "value_copper": 2,
+      "value_label": "2c",
       "icon_key": "pellets",
       "description": "Smooth round pellets of kiln-fired clay, sized for a slingshot pouch. Sold in bundles of 50 and expended from the wielder's inventory when firing a Slingshot.",
       "stats": {
@@ -282150,8 +282150,8 @@
         232,
         240
       ],
-      "value_copper": 22,
-      "value_label": "22c",
+      "value_copper": 132,
+      "value_label": "1s 32c",
       "icon_key": "simple_wooden_staff",
       "description": "A well-seasoned ashwood walking staff bound with leather and a brass ferrule. Devoid of arcane enchantment, it strikes reliably as a light one-handed bludgeon.",
       "stats": {
@@ -282352,8 +282352,8 @@
         178,
         255
       ],
-      "value_copper": 85,
-      "value_label": "85c",
+      "value_copper": 1354,
+      "value_label": "13s 54c",
       "icon_key": "cantors_apprentice_stave",
       "description": "A carved walnut stave crowned with a sapphire focus crystal. Swinging it unleashes its bound spell (typically Apprentice's Magic Bolt, 12-18 charges); when spent, it swings as a physical staff while slowly recharging or until restored by Cantor Orin at the Faire.",
       "stats": {
@@ -282611,8 +282611,8 @@
         232,
         240
       ],
-      "value_copper": 20,
-      "value_label": "20c",
+      "value_copper": 120,
+      "value_label": "1s 20c",
       "icon_key": "pickaxe",
       "description": "Sturdy iron pickaxe for cracking ore and crystal veins.",
       "stats": {
@@ -282842,8 +282842,8 @@
         232,
         240
       ],
-      "value_copper": 15,
-      "value_label": "15c",
+      "value_copper": 90,
+      "value_label": "90c",
       "icon_key": "fishing_rod",
       "description": "Flexible wooden rod with line and bobber for angling.",
       "stats": {
@@ -283120,8 +283120,8 @@
         232,
         240
       ],
-      "value_copper": 50,
-      "value_label": "50c",
+      "value_copper": 125,
+      "value_label": "1s 25c",
       "icon_key": "healing_potion",
       "description": "Round ruby-red glass vial sealed with a brass stopper. Double-click in your inventory to immediately restore 20 HP.",
       "stats": {
@@ -283424,8 +283424,8 @@
         112,
         255
       ],
-      "value_copper": 350,
-      "value_label": "3s 50c",
+      "value_copper": 11739,
+      "value_label": "1g 17s 39c",
       "icon_key": "trinket_charm",
       "description": "A jagged shard of cold obsidian veined with faint golden starlight, recovered from The Arch-Tesseract in the deepest chamber of the Astral Realm.",
       "stats": {
@@ -283626,8 +283626,8 @@
         232,
         240
       ],
-      "value_copper": 10,
-      "value_label": "10c",
+      "value_copper": 60,
+      "value_label": "60c",
       "icon_key": "armor_caster_head",
       "description": "Simple unbleached linen wrap tied neatly behind the neck, keeping dust and hair out of a traveler's eyes.",
       "stats": {
@@ -283852,8 +283852,8 @@
         232,
         240
       ],
-      "value_copper": 16,
-      "value_label": "16c",
+      "value_copper": 96,
+      "value_label": "96c",
       "icon_key": "armor_caster_head",
       "description": "Loose hooded mantle of coarse dyed wool worn by wandering initiates to ward off rain and chill.",
       "stats": {
@@ -284102,8 +284102,8 @@
         232,
         240
       ],
-      "value_copper": 22,
-      "value_label": "22c",
+      "value_copper": 132,
+      "value_label": "1s 32c",
       "icon_key": "armor_caster_head",
       "description": "Folded medieval hood-and-liripipe wrapped into a cushioned turban-like crown favored by town scholars.",
       "stats": {
@@ -284352,8 +284352,8 @@
         232,
         240
       ],
-      "value_copper": 28,
-      "value_label": "28c",
+      "value_copper": 168,
+      "value_label": "1s 68c",
       "icon_key": "armor_caster_head",
       "description": "Close-fitting white linen cap tied beneath the jaw, prized by scribes for warmth without blocking peripheral sight.",
       "stats": {
@@ -284578,8 +284578,8 @@
         232,
         240
       ],
-      "value_copper": 34,
-      "value_label": "34c",
+      "value_copper": 204,
+      "value_label": "2s 4c",
       "icon_key": "armor_caster_head",
       "description": "Layered cloth head-drape framing the cheeks and neck in crisp pleats to shield against wind and glare.",
       "stats": {
@@ -284837,8 +284837,8 @@
         232,
         240
       ],
-      "value_copper": 42,
-      "value_label": "42c",
+      "value_copper": 252,
+      "value_label": "2s 52c",
       "icon_key": "armor_caster_head",
       "description": "Slender hand-beaten brass browband that holds hair back cleanly while offering zero visual obstruction.",
       "stats": {
@@ -285063,8 +285063,8 @@
         232,
         240
       ],
-      "value_copper": 52,
-      "value_label": "52c",
+      "value_copper": 312,
+      "value_label": "3s 12c",
       "icon_key": "armor_caster_head",
       "description": "Braided silver-wire wreath set with polished river pebbles, worn by ceremonial readers and court envoys.",
       "stats": {
@@ -285361,8 +285361,8 @@
         232,
         240
       ],
-      "value_copper": 64,
-      "value_label": "64c",
+      "value_copper": 384,
+      "value_label": "3s 84c",
       "icon_key": "armor_caster_head",
       "description": "Plush burgundy velvet cap encircled by a low scalloped bronze rim for soft padding and dignified bearing.",
       "stats": {
@@ -285554,8 +285554,8 @@
         232,
         240
       ],
-      "value_copper": 78,
-      "value_label": "78c",
+      "value_copper": 468,
+      "value_label": "4s 68c",
       "icon_key": "armor_caster_head",
       "description": "Stiffened twin-peaked cloth headpiece lined with thick felt and embroidered trim, offering surprising brow padding.",
       "stats": {
@@ -285828,8 +285828,8 @@
         232,
         240
       ],
-      "value_copper": 95,
-      "value_label": "95c",
+      "value_copper": 570,
+      "value_label": "5s 70c",
       "icon_key": "armor_caster_head",
       "description": "Finely wrought gilded diadem arched across the forehead; purely mundane craftsmanship, yet prized by high scholars.",
       "stats": {
@@ -286126,8 +286126,8 @@
         232,
         240
       ],
-      "value_copper": 14,
-      "value_label": "14c",
+      "value_copper": 84,
+      "value_label": "84c",
       "icon_key": "armor_caster_chest",
       "description": "Ankle-length tunic of plain woven wool buttoned down the front, easy to mend and effortless to travel in.",
       "stats": {
@@ -286433,8 +286433,8 @@
         232,
         240
       ],
-      "value_copper": 20,
-      "value_label": "20c",
+      "value_copper": 120,
+      "value_label": "1s 20c",
       "icon_key": "armor_caster_chest",
       "description": "Billowing hooded cloth cloak pinned at the collarbone, shielding the torso from canyon dust and drizzle.",
       "stats": {
@@ -286764,8 +286764,8 @@
         232,
         240
       ],
-      "value_copper": 28,
-      "value_label": "28c",
+      "value_copper": 168,
+      "value_label": "1s 68c",
       "icon_key": "armor_caster_chest",
       "description": "Full-cut dark wool robe cinched with a braided cord, tailored with wide inner pockets for scrolls and herbs.",
       "stats": {
@@ -287071,8 +287071,8 @@
         232,
         240
       ],
-      "value_copper": 36,
-      "value_label": "36c",
+      "value_copper": 216,
+      "value_label": "2s 16c",
       "icon_key": "armor_caster_chest",
       "description": "Crisp pleated tunic with bell sleeves worn over an under-robe, allowing effortless arm motion for gestures.",
       "stats": {
@@ -287378,8 +287378,8 @@
         232,
         240
       ],
-      "value_copper": 45,
-      "value_label": "45c",
+      "value_copper": 270,
+      "value_label": "2s 70c",
       "icon_key": "armor_caster_chest",
       "description": "Heavy woolen apron-cloth draped front and back over a belted robe, doubling torso fabric against scrapes.",
       "stats": {
@@ -287685,8 +287685,8 @@
         232,
         240
       ],
-      "value_copper": 55,
-      "value_label": "55c",
+      "value_copper": 330,
+      "value_label": "3s 30c",
       "icon_key": "armor_caster_chest",
       "description": "Voluminous high-collared medieval gown of thick fulled wool that cushions the shoulders and retains warmth.",
       "stats": {
@@ -288016,8 +288016,8 @@
         232,
         240
       ],
-      "value_copper": 66,
-      "value_label": "66c",
+      "value_copper": 396,
+      "value_label": "3s 96c",
       "icon_key": "armor_caster_chest",
       "description": "Structured tunic split along the lower sides with woven vertical clavi bands for balanced coverage and agility.",
       "stats": {
@@ -288323,8 +288323,8 @@
         232,
         240
       ],
-      "value_copper": 78,
-      "value_label": "78c",
+      "value_copper": 468,
+      "value_label": "4s 68c",
       "icon_key": "armor_caster_chest",
       "description": "Multi-layered sanctuary vestment stitched with a thin quilted linen lining that softens glancing blows.",
       "stats": {
@@ -288630,8 +288630,8 @@
         232,
         240
       ],
-      "value_copper": 92,
-      "value_label": "92c",
+      "value_copper": 552,
+      "value_label": "5s 52c",
       "icon_key": "armor_caster_chest",
       "description": "Dense, bell-shaped outer garment of tightly loomed tapestry cloth stiffened along the central orphrey band.",
       "stats": {
@@ -288937,8 +288937,8 @@
         232,
         240
       ],
-      "value_copper": 110,
-      "value_label": "1s 10c",
+      "value_copper": 660,
+      "value_label": "6s 60c",
       "icon_key": "armor_caster_chest",
       "description": "Floor-length master scholar's robe backed with dense layered wool felt across the chest and shoulders.",
       "stats": {
@@ -289268,8 +289268,8 @@
         232,
         240
       ],
-      "value_copper": 15,
-      "value_label": "15c",
+      "value_copper": 90,
+      "value_label": "90c",
       "icon_key": "armor_leather_head",
       "description": "Simple dome of stitched rawhide stretched over a wooden form; light enough to forget you're wearing it.",
       "stats": {
@@ -289461,8 +289461,8 @@
         232,
         240
       ],
-      "value_copper": 22,
-      "value_label": "22c",
+      "value_copper": 132,
+      "value_label": "1s 32c",
       "icon_key": "armor_leather_head",
       "description": "Thick quilted leather-and-linen cap originally made to sit beneath helms, effective standalone against clubs.",
       "stats": {
@@ -289663,8 +289663,8 @@
         232,
         240
       ],
-      "value_copper": 30,
-      "value_label": "30c",
+      "value_copper": 180,
+      "value_label": "1s 80c",
       "icon_key": "armor_leather_head",
       "description": "Tanned deerskin coif hugging the ears and nape without creaking, favored by scouts and night watchmen.",
       "stats": {
@@ -289937,8 +289937,8 @@
         232,
         240
       ],
-      "value_copper": 38,
-      "value_label": "38c",
+      "value_copper": 228,
+      "value_label": "2s 28c",
       "icon_key": "armor_leather_head",
       "description": "Oiled-leather hood with an extended shoulder capelet that sheds rain and hides the wearer in brush.",
       "stats": {
@@ -290220,8 +290220,8 @@
         232,
         240
       ],
-      "value_copper": 48,
-      "value_label": "48c",
+      "value_copper": 288,
+      "value_label": "2s 88c",
       "icon_key": "armor_leather_head",
       "description": "Turned-brim woodland cap of waxed calfskin with reinforced crown seams for long days on the trail.",
       "stats": {
@@ -290446,8 +290446,8 @@
         232,
         240
       ],
-      "value_copper": 58,
-      "value_label": "58c",
+      "value_copper": 348,
+      "value_label": "3s 48c",
       "icon_key": "armor_leather_head",
       "description": "Pliable yet dense ox-hide hood cut wide across the collar to turn aside slashing cuts at the throat.",
       "stats": {
@@ -290729,8 +290729,8 @@
         232,
         240
       ],
-      "value_copper": 70,
-      "value_label": "70c",
+      "value_copper": 420,
+      "value_label": "4s 20c",
       "icon_key": "armor_leather_head",
       "description": "Leather boiled in wax and molded rigid over a steel block, offering near-metal crown resistance at half the weight.",
       "stats": {
@@ -290931,8 +290931,8 @@
         232,
         240
       ],
-      "value_copper": 82,
-      "value_label": "82c",
+      "value_copper": 492,
+      "value_label": "4s 92c",
       "icon_key": "armor_leather_head",
       "description": "Heavy cowhide coif reinforced across the temples and crown with domed brass rivets to deflect grazing blades.",
       "stats": {
@@ -291277,8 +291277,8 @@
         232,
         240
       ],
-      "value_copper": 96,
-      "value_label": "96c",
+      "value_copper": 576,
+      "value_label": "5s 76c",
       "icon_key": "armor_leather_head",
       "description": "Domed boiled-leather cap braced by four intersecting leather-and-iron straps riveted to a sturdy brow band.",
       "stats": {
@@ -291599,8 +291599,8 @@
         232,
         240
       ],
-      "value_copper": 112,
-      "value_label": "1s 12c",
+      "value_copper": 672,
+      "value_label": "6s 72c",
       "icon_key": "armor_leather_head",
       "description": "Supple suede outer cap concealing small overlapping iron plates riveted inside for top-tier leather head defense.",
       "stats": {
@@ -291864,8 +291864,8 @@
         232,
         240
       ],
-      "value_copper": 18,
-      "value_label": "18c",
+      "value_copper": 108,
+      "value_label": "1s 8c",
       "icon_key": "armor_leather_chest",
       "description": "Tailored soft-leather tunic with cross-laced collar and flared hem, prized by minstrels for style and ease of motion.",
       "stats": {
@@ -292114,8 +292114,8 @@
         232,
         240
       ],
-      "value_copper": 26,
-      "value_label": "26c",
+      "value_copper": 156,
+      "value_label": "1s 56c",
       "icon_key": "armor_leather_chest",
       "description": "Sleeveless brushed-suede vest laced tightly at the ribs so bowstrings and blades never snag.",
       "stats": {
@@ -292316,8 +292316,8 @@
         232,
         240
       ],
-      "value_copper": 36,
-      "value_label": "36c",
+      "value_copper": 216,
+      "value_label": "2s 16c",
       "icon_key": "armor_leather_chest",
       "description": "Vertical-channeled padded jacket stuffed with layered linen batting to absorb bruising impacts.",
       "stats": {
@@ -292638,8 +292638,8 @@
         232,
         240
       ],
-      "value_copper": 46,
-      "value_label": "46c",
+      "value_copper": 276,
+      "value_label": "2s 76c",
       "icon_key": "armor_leather_chest",
       "description": "Close-cut dark oiled-leather doublet with hidden buckle straps that never rattle in tight corridors.",
       "stats": {
@@ -292897,8 +292897,8 @@
         232,
         240
       ],
-      "value_copper": 58,
-      "value_label": "58c",
+      "value_copper": 348,
+      "value_label": "3s 48c",
       "icon_key": "armor_leather_chest",
       "description": "Thick medieval quilted war-coat stitched in tight diamond channels, capable of turning aside a hasty slash.",
       "stats": {
@@ -293210,8 +293210,8 @@
         232,
         240
       ],
-      "value_copper": 72,
-      "value_label": "72c",
+      "value_copper": 432,
+      "value_label": "4s 32c",
       "icon_key": "armor_leather_chest",
       "description": "Long-skirted coat cut from oil-tanned oxhide, flexible enough for swift swordplay yet tough against cuts.",
       "stats": {
@@ -293460,8 +293460,8 @@
         232,
         240
       ],
-      "value_copper": 86,
-      "value_label": "86c",
+      "value_copper": 516,
+      "value_label": "5s 16c",
       "icon_key": "armor_leather_chest",
       "description": "Thick boiled-hide vest reinforced across the chest and abdomen with rows of domed iron studs.",
       "stats": {
@@ -293878,8 +293878,8 @@
         232,
         240
       ],
-      "value_copper": 102,
-      "value_label": "1s 2c",
+      "value_copper": 612,
+      "value_label": "6s 12c",
       "icon_key": "armor_leather_chest",
       "description": "Sculpted torso shell of wax-boiled leather buckled at the sides, giving plate-like deflection without metal bulk.",
       "stats": {
@@ -294161,8 +294161,8 @@
         232,
         240
       ],
-      "value_copper": 120,
-      "value_label": "1s 20c",
+      "value_copper": 720,
+      "value_label": "7s 20c",
       "icon_key": "armor_leather_chest",
       "description": "Sturdy canvas-and-leather doublet sewn internally with small overlapping iron squares that flex as you bend.",
       "stats": {
@@ -294636,8 +294636,8 @@
         232,
         240
       ],
-      "value_copper": 140,
-      "value_label": "1s 40c",
+      "value_copper": 840,
+      "value_label": "8s 40c",
       "icon_key": "armor_leather_chest",
       "description": "Crimson-dyed leather doublet lined with articulated steel plates fastened by tidy rows of brass rivets.",
       "stats": {
@@ -295111,8 +295111,8 @@
         232,
         240
       ],
-      "value_copper": 14,
-      "value_label": "14c",
+      "value_copper": 84,
+      "value_label": "84c",
       "icon_key": "armor_leather_legs",
       "description": "Supple soft-tanned deerskin trousers stitched close to the calf for effortless sprinting and stealth.",
       "stats": {
@@ -295352,8 +295352,8 @@
         232,
         240
       ],
-      "value_copper": 22,
-      "value_label": "22c",
+      "value_copper": 132,
+      "value_label": "1s 32c",
       "icon_key": "armor_leather_legs",
       "description": "Full-cut leather breeches gathered neatly at the knee with decorative cord ties and reinforced pockets.",
       "stats": {
@@ -295602,8 +295602,8 @@
         232,
         240
       ],
-      "value_copper": 30,
-      "value_label": "30c",
+      "value_copper": 180,
+      "value_label": "1s 80c",
       "icon_key": "armor_leather_legs",
       "description": "Sturdy saddle-stitched leather trousers patched along the inner thigh and knees for long overworld journeys.",
       "stats": {
@@ -295852,8 +295852,8 @@
         232,
         240
       ],
-      "value_copper": 40,
-      "value_label": "40c",
+      "value_copper": 240,
+      "value_label": "2s 40c",
       "icon_key": "armor_leather_legs",
       "description": "Oiled-leather ranger trousers with wrapped shin gaiters that shrug off thorns, rocky scree, and low bites.",
       "stats": {
@@ -296102,8 +296102,8 @@
         232,
         240
       ],
-      "value_copper": 50,
-      "value_label": "50c",
+      "value_copper": 300,
+      "value_label": "3s 0c",
       "icon_key": "armor_leather_legs",
       "description": "Laced quilted leggings lined with wool batting across the thighs to soften clumsy tumbles and strikes.",
       "stats": {
@@ -296352,8 +296352,8 @@
         232,
         240
       ],
-      "value_copper": 62,
-      "value_label": "62c",
+      "value_copper": 372,
+      "value_label": "3s 72c",
       "icon_key": "armor_leather_legs",
       "description": "Dense oil-tanned buff leather breeches with double-layered knee caps built for rugged skirmishing.",
       "stats": {
@@ -296602,8 +296602,8 @@
         232,
         240
       ],
-      "value_copper": 76,
-      "value_label": "76c",
+      "value_copper": 456,
+      "value_label": "4s 56c",
       "icon_key": "armor_leather_legs",
       "description": "Boiled-leather thigh guards strapped over dark trousers, pairing rigid protection with light footwork.",
       "stats": {
@@ -296900,8 +296900,8 @@
         232,
         240
       ],
-      "value_copper": 90,
-      "value_label": "90c",
+      "value_copper": 540,
+      "value_label": "5s 40c",
       "icon_key": "armor_leather_legs",
       "description": "Heavy cowhide trousers lined down the outer thighs and shins with gleaming brass studs.",
       "stats": {
@@ -297198,8 +297198,8 @@
         232,
         240
       ],
-      "value_copper": 106,
-      "value_label": "1s 6c",
+      "value_copper": 636,
+      "value_label": "6s 36c",
       "icon_key": "armor_leather_legs",
       "description": "Tough leather leggings reinforced vertically with narrow riveted iron splints along the front of each leg.",
       "stats": {
@@ -297496,8 +297496,8 @@
         232,
         240
       ],
-      "value_copper": 124,
-      "value_label": "1s 24c",
+      "value_copper": 744,
+      "value_label": "7s 44c",
       "icon_key": "armor_leather_legs",
       "description": "Fitted dyed-leather chausses concealing overlapping iron scales at the thigh and knee without noisy plate clatter.",
       "stats": {
@@ -297794,8 +297794,8 @@
         232,
         240
       ],
-      "value_copper": 25,
-      "value_label": "25c",
+      "value_copper": 150,
+      "value_label": "1s 50c",
       "icon_key": "armor_fighter_head",
       "description": "Hemispherical iron skullcap fitted snugly over a padded liner; light, breathable, and easy to see out of.",
       "stats": {
@@ -298005,8 +298005,8 @@
         232,
         240
       ],
-      "value_copper": 36,
-      "value_label": "36c",
+      "value_copper": 216,
+      "value_label": "2s 16c",
       "icon_key": "armor_fighter_head",
       "description": "Early-medieval conical helm built from four iron plates riveted to sturdy vertical spangen strips.",
       "stats": {
@@ -298264,8 +298264,8 @@
         232,
         240
       ],
-      "value_copper": 48,
-      "value_label": "48c",
+      "value_copper": 288,
+      "value_label": "2s 88c",
       "icon_key": "armor_fighter_head",
       "description": "Conical steel helm with a forged vertical nose guard that shields the face without sacrificing breathing.",
       "stats": {
@@ -298490,8 +298490,8 @@
         232,
         240
       ],
-      "value_copper": 62,
-      "value_label": "62c",
+      "value_copper": 372,
+      "value_label": "3s 72c",
       "icon_key": "armor_fighter_head",
       "description": "Wide-brimmed steel infantry helm excelling at deflecting downward chops, arrows, and falling debris.",
       "stats": {
@@ -298716,8 +298716,8 @@
         232,
         240
       ],
-      "value_copper": 78,
-      "value_label": "78c",
+      "value_copper": 468,
+      "value_label": "4s 68c",
       "icon_key": "armor_fighter_head",
       "description": "Pointed steel helm extending low around the cheeks with a draped chainmail aventail guarding the throat.",
       "stats": {
@@ -298975,8 +298975,8 @@
         232,
         240
       ],
-      "value_copper": 96,
-      "value_label": "96c",
+      "value_copper": 576,
+      "value_label": "5s 76c",
       "icon_key": "armor_fighter_head",
       "description": "Sleek visorless barbute helm sculpted with a narrow T-shaped facial opening for strong jaw protection.",
       "stats": {
@@ -299258,8 +299258,8 @@
         232,
         240
       ],
-      "value_copper": 116,
-      "value_label": "1s 16c",
+      "value_copper": 696,
+      "value_label": "6s 96c",
       "icon_key": "armor_fighter_head",
       "description": "Gracefully elongated late-medieval steel helm with a pivoted visor slit and flared lobster-tail neck guard.",
       "stats": {
@@ -299469,8 +299469,8 @@
         232,
         240
       ],
-      "value_copper": 138,
-      "value_label": "1s 38c",
+      "value_copper": 828,
+      "value_label": "8s 28c",
       "icon_key": "armor_fighter_head",
       "description": "Flat-topped cylindrical steel war helm enclosing the entire head behind a brass-trimmed cruciform eye slit.",
       "stats": {
@@ -299680,8 +299680,8 @@
         232,
         240
       ],
-      "value_copper": 162,
-      "value_label": "1s 62c",
+      "value_copper": 972,
+      "value_label": "9s 72c",
       "icon_key": "armor_fighter_head",
       "description": "Compact rounded knightly helm whose hinged cheekpieces lock tight around the chin beneath a pointed visor.",
       "stats": {
@@ -299891,8 +299891,8 @@
         232,
         240
       ],
-      "value_copper": 190,
-      "value_label": "1s 90c",
+      "value_copper": 1140,
+      "value_label": "11s 40c",
       "icon_key": "armor_fighter_head",
       "description": "Pinnacle of common medieval armorcraft: a fully enclosed steel helm with fluted visor and gilded trim.",
       "stats": {
@@ -300102,8 +300102,8 @@
         232,
         240
       ],
-      "value_copper": 32,
-      "value_label": "32c",
+      "value_copper": 192,
+      "value_label": "1s 92c",
       "icon_key": "armor_fighter_chest",
       "description": "Hip-length shirt of interlocking iron rings offering reliable slash resistance without heavy plate weight.",
       "stats": {
@@ -300457,8 +300457,8 @@
         232,
         240
       ],
-      "value_copper": 48,
-      "value_label": "48c",
+      "value_copper": 288,
+      "value_label": "2s 88c",
       "icon_key": "armor_fighter_chest",
       "description": "Full-sleeved medieval hauberk of hand-riveted iron links cinched at the waist with a broad leather belt.",
       "stats": {
@@ -300812,8 +300812,8 @@
         232,
         240
       ],
-      "value_copper": 66,
-      "value_label": "66c",
+      "value_copper": 396,
+      "value_label": "3s 96c",
       "icon_key": "armor_fighter_chest",
       "description": "Leather-backed tunic shingled with hundreds of leaf-shaped iron scales that turn thrusts and arrows alike.",
       "stats": {
@@ -301167,8 +301167,8 @@
         232,
         240
       ],
-      "value_copper": 86,
-      "value_label": "86c",
+      "value_copper": 516,
+      "value_label": "5s 16c",
       "icon_key": "armor_fighter_chest",
       "description": "Horizontal rows of rectangular steel plates laced tightly together with rawhide cords for sturdy torso flexibility.",
       "stats": {
@@ -301522,8 +301522,8 @@
         232,
         240
       ],
-      "value_copper": 108,
-      "value_label": "1s 8c",
+      "value_copper": 648,
+      "value_label": "6s 48c",
       "icon_key": "armor_fighter_chest",
       "description": "Heavy woolen war surcoat reinforced internally with broad overlapping iron plates buckled across the back.",
       "stats": {
@@ -301853,8 +301853,8 @@
         232,
         240
       ],
-      "value_copper": 132,
-      "value_label": "1s 32c",
+      "value_copper": 792,
+      "value_label": "7s 92c",
       "icon_key": "armor_fighter_chest",
       "description": "Single forged steel breastplate worn over mail, its rounded chest curve engineered to glance spear points aside.",
       "stats": {
@@ -302184,8 +302184,8 @@
         232,
         240
       ],
-      "value_copper": 158,
-      "value_label": "1s 58c",
+      "value_copper": 948,
+      "value_label": "9s 48c",
       "icon_key": "armor_fighter_chest",
       "description": "Matched breastplate and backplate buckled cleanly at the shoulders with an articulated steel fauld skirt.",
       "stats": {
@@ -302515,8 +302515,8 @@
         232,
         240
       ],
-      "value_copper": 186,
-      "value_label": "1s 86c",
+      "value_copper": 1116,
+      "value_label": "11s 16c",
       "icon_key": "armor_fighter_chest",
       "description": "Smooth contoured steel cuirass paired with oversized asymmetrical shoulder pauldrons for battlefield durability.",
       "stats": {
@@ -302846,8 +302846,8 @@
         232,
         240
       ],
-      "value_copper": 218,
-      "value_label": "2s 18c",
+      "value_copper": 1308,
+      "value_label": "13s 8c",
       "icon_key": "armor_fighter_chest",
       "description": "Slender fluted Gothic cuirass embossed with radiating ridges that boost rigidity while trimming excess weight.",
       "stats": {
@@ -303249,8 +303249,8 @@
         232,
         240
       ],
-      "value_copper": 255,
-      "value_label": "2s 55c",
+      "value_copper": 1530,
+      "value_label": "15s 30c",
       "icon_key": "armor_fighter_chest",
       "description": "Globose steel cuirass covered in crisp parallel fluting with roped borders and gilded brass edging.",
       "stats": {
@@ -303652,8 +303652,8 @@
         232,
         240
       ],
-      "value_copper": 26,
-      "value_label": "26c",
+      "value_copper": 156,
+      "value_label": "1s 56c",
       "icon_key": "armor_fighter_legs",
       "description": "Tailored leggings of riveted iron mail laced behind the calf, providing full leg flexibility in combat.",
       "stats": {
@@ -303950,8 +303950,8 @@
         232,
         240
       ],
-      "value_copper": 40,
-      "value_label": "40c",
+      "value_copper": 240,
+      "value_label": "2s 40c",
       "icon_key": "armor_fighter_legs",
       "description": "Thick quilted gamboised thigh guards capped with forged steel plates buckled over the knees.",
       "stats": {
@@ -304248,8 +304248,8 @@
         232,
         240
       ],
-      "value_copper": 56,
-      "value_label": "56c",
+      "value_copper": 336,
+      "value_label": "3s 36c",
       "icon_key": "armor_fighter_legs",
       "description": "Parallel steel splints riveted onto heavy leather backing, buckled tightly around the calves and shins.",
       "stats": {
@@ -304546,8 +304546,8 @@
         232,
         240
       ],
-      "value_copper": 74,
-      "value_label": "74c",
+      "value_copper": 444,
+      "value_label": "4s 44c",
       "icon_key": "armor_fighter_legs",
       "description": "Reinforced war leggings shingled with overlapping steel scales from hip to ankle.",
       "stats": {
@@ -304844,8 +304844,8 @@
         232,
         240
       ],
-      "value_copper": 94,
-      "value_label": "94c",
+      "value_copper": 564,
+      "value_label": "5s 64c",
       "icon_key": "armor_fighter_legs",
       "description": "Two-piece hinged steel shin armor shaped to the calf, enclosing the lower leg against low sweeps.",
       "stats": {
@@ -305142,8 +305142,8 @@
         232,
         240
       ],
-      "value_copper": 116,
-      "value_label": "1s 16c",
+      "value_copper": 696,
+      "value_label": "6s 96c",
       "icon_key": "armor_fighter_legs",
       "description": "Mail-and-plate leg defenses fitted with flared steel poleyns that shield the knees from side strikes.",
       "stats": {
@@ -305545,8 +305545,8 @@
         232,
         240
       ],
-      "value_copper": 140,
-      "value_label": "1s 40c",
+      "value_copper": 840,
+      "value_label": "8s 40c",
       "icon_key": "armor_fighter_legs",
       "description": "Articulated steel thigh plates suspended beneath layered hip tassets for seamless waist-to-knee defense.",
       "stats": {
@@ -305939,8 +305939,8 @@
         232,
         240
       ],
-      "value_copper": 166,
-      "value_label": "1s 66c",
+      "value_copper": 996,
+      "value_label": "9s 96c",
       "icon_key": "armor_fighter_legs",
       "description": "Smooth full-leg steel plate combining curved cuisses, compact poleyns, and closed greaves.",
       "stats": {
@@ -306342,8 +306342,8 @@
         232,
         240
       ],
-      "value_copper": 196,
-      "value_label": "1s 96c",
+      "value_copper": 1176,
+      "value_label": "11s 76c",
       "icon_key": "armor_fighter_legs",
       "description": "Sharply ridged fluted Gothic leg armor with pointed poleyn wings and contoured thigh plates.",
       "stats": {
@@ -306745,8 +306745,8 @@
         232,
         240
       ],
-      "value_copper": 230,
-      "value_label": "2s 30c",
+      "value_copper": 1380,
+      "value_label": "13s 80c",
       "icon_key": "armor_fighter_legs",
       "description": "Masterfully fluted full steel leg harness with articulated lames, roped knee borders, and gilded rivets.",
       "stats": {
@@ -307148,8 +307148,8 @@
         232,
         240
       ],
-      "value_copper": 52,
-      "value_label": "52c",
+      "value_copper": 312,
+      "value_label": "3s 12c",
       "icon_key": "shield_forestman",
       "description": "Greenwood heater shield faced in emerald-dyed hide and ash planks, emblazoned with a stylized brown stag and dark oak rim.",
       "stats": {
@@ -307696,8 +307696,8 @@
         232,
         240
       ],
-      "value_copper": 28,
-      "value_label": "28c",
+      "value_copper": 168,
+      "value_label": "1s 68c",
       "icon_key": "shield_buckler",
       "description": "Compact circular dueling buckler gripped by a central transverse handle behind a domed iron boss for deflecting close-quarters thrusts.",
       "stats": {
@@ -307956,8 +307956,8 @@
         232,
         240
       ],
-      "value_copper": 36,
-      "value_label": "36c",
+      "value_copper": 216,
+      "value_label": "2s 16c",
       "icon_key": "shield_targe",
       "description": "Flat circular oak-plank targe faced in boiled bullhide and patterned with concentric rings of hammered brass studs.",
       "stats": {
@@ -308351,8 +308351,8 @@
         232,
         240
       ],
-      "value_copper": 42,
-      "value_label": "42c",
+      "value_copper": 252,
+      "value_label": "2s 52c",
       "icon_key": "shield_strapped",
       "description": "Linden-wood strapped shield fitted on the reverse with twin rawhide enarmes loops that lock snugly across the forearm.",
       "stats": {
@@ -308707,8 +308707,8 @@
         232,
         240
       ],
-      "value_copper": 48,
-      "value_label": "48c",
+      "value_copper": 288,
+      "value_label": "2s 88c",
       "icon_key": "shield_heater",
       "description": "Flat-topped knightly heater shield rigged with a buckled leather guige strap so it hangs balanced from the shoulder on long marches.",
       "stats": {
@@ -309087,8 +309087,8 @@
         232,
         240
       ],
-      "value_copper": 54,
-      "value_label": "54c",
+      "value_copper": 324,
+      "value_label": "3s 24c",
       "icon_key": "shield_boss_round",
       "description": "Broad linden-plank round shield bound in rawhide along the rim and centered on a forged conical iron umbo that turns aside heavy chops.",
       "stats": {
@@ -309419,8 +309419,8 @@
         232,
         240
       ],
-      "value_copper": 60,
-      "value_label": "60c",
+      "value_copper": 360,
+      "value_label": "3s 60c",
       "icon_key": "shield_rondache",
       "description": "Convex circular footman's rondache hammered from tempered sheet steel with a cord-rolled outer lip that catches sliding blades.",
       "stats": {
@@ -309775,8 +309775,8 @@
         232,
         240
       ],
-      "value_copper": 66,
-      "value_label": "66c",
+      "value_copper": 396,
+      "value_label": "3s 96c",
       "icon_key": "shield_winged",
       "description": "Asymmetrical horseman's shield whose upper-left corner sweeps upward into a tall oblique wing to guard the neck and temple from lances.",
       "stats": {
@@ -310107,8 +310107,8 @@
         232,
         240
       ],
-      "value_copper": 72,
-      "value_label": "72c",
+      "value_copper": 432,
+      "value_label": "4s 32c",
       "icon_key": "shield_kite",
       "description": "Elongated teardrop kite shield curving around the torso and tapering to a shod iron point that shelters the lead knee and shin.",
       "stats": {
@@ -310463,8 +310463,8 @@
         232,
         240
       ],
-      "value_copper": 82,
-      "value_label": "82c",
+      "value_copper": 492,
+      "value_label": "4s 92c",
       "icon_key": "shield_pavise",
       "description": "Broad rectangular siege pavise shaped with a raised hollow central spine from top to base to soak up quarrels and heavy maul strikes.",
       "stats": {
@@ -310795,8 +310795,8 @@
         178,
         255
       ],
-      "value_copper": 135,
-      "value_label": "1s 35c",
+      "value_copper": 2151,
+      "value_label": "21s 51c",
       "icon_key": "shield_buckler",
       "description": "Radial-fluted silver-steel buckler etched with swiftness runes that turn aside lunges and hasten the wielder's riposte.",
       "stats": {
@@ -311080,8 +311080,8 @@
         178,
         255
       ],
-      "value_copper": 150,
-      "value_label": "1s 50c",
+      "value_copper": 2390,
+      "value_label": "23s 90c",
       "icon_key": "shield_targe",
       "description": "Tooled leather targe studded with silver bosses and an inscribed central spike that steadies the bearer's footing across rough crags.",
       "stats": {
@@ -311485,8 +311485,8 @@
         178,
         255
       ],
-      "value_copper": 168,
-      "value_label": "1s 68c",
+      "value_copper": 2677,
+      "value_label": "26s 77c",
       "icon_key": "shield_heater",
       "description": "Lacquered cobalt heater shield inlaid with silver ward-filigree along its bevel to dampen both iron blades and stray hexes.",
       "stats": {
@@ -311866,8 +311866,8 @@
         178,
         255
       ],
-      "value_copper": 182,
-      "value_label": "1s 82c",
+      "value_copper": 2900,
+      "value_label": "29s 0c",
       "icon_key": "shield_rondache",
       "description": "Domed steel rondache crowned with a gilt sunburst umbo that radiates warmth against cinder and ember blasts.",
       "stats": {
@@ -312223,8 +312223,8 @@
         178,
         255
       ],
-      "value_copper": 196,
-      "value_label": "1s 96c",
+      "value_copper": 3123,
+      "value_label": "31s 23c",
       "icon_key": "shield_winged",
       "description": "High-crested asymmetric cavalry shield painted in deep carmine and traced with warding script along its swept upper wing.",
       "stats": {
@@ -312556,8 +312556,8 @@
         178,
         255
       ],
-      "value_copper": 215,
-      "value_label": "2s 15c",
+      "value_copper": 3425,
+      "value_label": "34s 25c",
       "icon_key": "shield_kite",
       "description": "Tall ash-and-iron kite shield strapped with double enarmes and blessed rivet bands that bolster its bearer's endurance in prolonged melees.",
       "stats": {
@@ -312914,8 +312914,8 @@
         112,
         255
       ],
-      "value_copper": 310,
-      "value_label": "3s 10c",
+      "value_copper": 10397,
+      "value_label": "1g 3s 97c",
       "icon_key": "shield_buckler",
       "description": "Mirror-bright meteoric buckler whose lantern-fluted boss chimes like struck crystal and feeds arcane charge back into the bearer's gear.",
       "stats": {
@@ -313200,8 +313200,8 @@
         112,
         255
       ],
-      "value_copper": 345,
-      "value_label": "3s 45c",
+      "value_copper": 11571,
+      "value_label": "1g 15s 71c",
       "icon_key": "shield_heater",
       "description": "Gilded sanctuary heater shield bearing a blazing solar boss in high relief, steadying the heart and quickening natural recovery.",
       "stats": {
@@ -313582,8 +313582,8 @@
         112,
         255
       ],
-      "value_copper": 375,
-      "value_label": "3s 75c",
+      "value_copper": 12577,
+      "value_label": "1g 25s 77c",
       "icon_key": "shield_kite",
       "description": "Deep sapphire kite shield bound in electrum ribs and inscribed down its tapered spine with tri-fold wards against fire, flood, and shadow.",
       "stats": {
@@ -313964,8 +313964,8 @@
         112,
         255
       ],
-      "value_copper": 415,
-      "value_label": "4s 15c",
+      "value_copper": 13919,
+      "value_label": "1g 39s 19c",
       "icon_key": "shield_pavise",
       "description": "Towering siege pavise plated in blackened meteoric iron and gold cross-bands, turning its bearer into an immovable wall in narrow tomb corridors.",
       "stats": {
@@ -314299,8 +314299,8 @@
         232,
         240
       ],
-      "value_copper": 22,
-      "value_label": "22c",
+      "value_copper": 132,
+      "value_label": "1s 32c",
       "icon_key": "mace_knobbed",
       "description": "Stout ash-hafted bludgeon capped with a cast-iron head ringed in blunt striking knobs.",
       "stats": {
@@ -314585,8 +314585,8 @@
         232,
         240
       ],
-      "value_copper": 34,
-      "value_label": "34c",
+      "value_copper": 204,
+      "value_label": "2s 4c",
       "icon_key": "mace_flanged",
       "description": "Temple-forged steel mace with four sharp radial flanges built to dent plate and shatter bone.",
       "stats": {
@@ -314871,8 +314871,8 @@
         232,
         240
       ],
-      "value_copper": 28,
-      "value_label": "28c",
+      "value_copper": 168,
+      "value_label": "1s 68c",
       "icon_key": "mace_chained",
       "description": "Compact iron-bound sidearm mace favored by outriders for swift downward strikes.",
       "stats": {
@@ -315157,8 +315157,8 @@
         232,
         240
       ],
-      "value_copper": 38,
-      "value_label": "38c",
+      "value_copper": 228,
+      "value_label": "2s 28c",
       "icon_key": "mace_flanged",
       "description": "Feathered steel war-mace whose six flared fins bite cleanly into heavy shields.",
       "stats": {
@@ -315443,8 +315443,8 @@
         232,
         240
       ],
-      "value_copper": 42,
-      "value_label": "42c",
+      "value_copper": 252,
+      "value_label": "2s 52c",
       "icon_key": "mace_flanged",
       "description": "Six-flanged bronze-collared mace balanced for disciplined overhead blows.",
       "stats": {
@@ -315729,8 +315729,8 @@
         232,
         240
       ],
-      "value_copper": 36,
-      "value_label": "36c",
+      "value_copper": 216,
+      "value_label": "2s 16c",
       "icon_key": "mace_knobbed",
       "description": "Spherical brass-studded war club carried as both a mark of command and a skull-cracker.",
       "stats": {
@@ -316015,8 +316015,8 @@
         232,
         240
       ],
-      "value_copper": 26,
-      "value_label": "26c",
+      "value_copper": 156,
+      "value_label": "1s 56c",
       "icon_key": "mace_knobbed",
       "description": "Dense ironwood staff topped with a heavy stone-weighted sphere bound in rawhide.",
       "stats": {
@@ -316301,8 +316301,8 @@
         232,
         240
       ],
-      "value_copper": 30,
-      "value_label": "30c",
+      "value_copper": 180,
+      "value_label": "1s 80c",
       "icon_key": "mace_ceremonial",
       "description": "Carved darkwood ceremonial baton weighted at the crown for brisk, authoritative strikes.",
       "stats": {
@@ -316611,8 +316611,8 @@
         232,
         240
       ],
-      "value_copper": 46,
-      "value_label": "46c",
+      "value_copper": 276,
+      "value_label": "2s 76c",
       "icon_key": "mace_knobbed",
       "description": "Iron-banded wooden haft crowned with a bristling spiked orb that punishes armor and flesh alike.",
       "stats": {
@@ -316897,8 +316897,8 @@
         232,
         240
       ],
-      "value_copper": 48,
-      "value_label": "48c",
+      "value_copper": 288,
+      "value_label": "2s 88c",
       "icon_key": "mace_hammer",
       "description": "Steel-headed battlefield hammer pairing a flat crushing poll with a wicked rear armor-pick.",
       "stats": {
@@ -317207,8 +317207,8 @@
         178,
         255
       ],
-      "value_copper": 88,
-      "value_label": "88c",
+      "value_copper": 1402,
+      "value_label": "14s 2c",
       "icon_key": "mace_flanged",
       "description": "Eight-flanged tempered steel mace inlaid with silver script that hums softly when raised to smite.",
       "stats": {
@@ -317495,8 +317495,8 @@
         178,
         255
       ],
-      "value_copper": 94,
-      "value_label": "94c",
+      "value_copper": 1498,
+      "value_label": "14s 98c",
       "icon_key": "mace_ceremonial",
       "description": "Polished brass-and-silver processional mace whose hollow crown rings like a chapel bell on impact.",
       "stats": {
@@ -317807,8 +317807,8 @@
         178,
         255
       ],
-      "value_copper": 124,
-      "value_label": "1s 24c",
+      "value_copper": 1976,
+      "value_label": "19s 76c",
       "icon_key": "mace_hammer",
       "description": "Long-hafted two-handed iron maul built for devastating overhead smites that send foes reeling.",
       "stats": {
@@ -318119,8 +318119,8 @@
         178,
         255
       ],
-      "value_copper": 112,
-      "value_label": "1s 12c",
+      "value_copper": 1784,
+      "value_label": "17s 84c",
       "icon_key": "mace_ceremonial",
       "description": "Crowned gilded council mace bearing an arched orb finial; heavy enough to settle any floor debate.",
       "stats": {
@@ -318431,8 +318431,8 @@
         178,
         255
       ],
-      "value_copper": 118,
-      "value_label": "1s 18c",
+      "value_copper": 1880,
+      "value_label": "18s 80c",
       "icon_key": "mace_ceremonial",
       "description": "Silvered temple scepter-mace etched with protective litanies favored by battle-priests.",
       "stats": {
@@ -318743,8 +318743,8 @@
         178,
         255
       ],
-      "value_copper": 132,
-      "value_label": "1s 32c",
+      "value_copper": 2103,
+      "value_label": "21s 3c",
       "icon_key": "mace_chained",
       "description": "Two-handed iron-linked meteor bludgeon with twin counterweighted bronze globes that smash with momentum.",
       "stats": {
@@ -319032,8 +319032,8 @@
         178,
         255
       ],
-      "value_copper": 98,
-      "value_label": "98c",
+      "value_copper": 1561,
+      "value_label": "15s 61c",
       "icon_key": "mace_knobbed",
       "description": "Reinforced oak haft sheathed in riveted iron bands and tipped with a rune-chiseled knobbed head.",
       "stats": {
@@ -319320,8 +319320,8 @@
         178,
         255
       ],
-      "value_copper": 116,
-      "value_label": "1s 16c",
+      "value_copper": 1848,
+      "value_label": "18s 48c",
       "icon_key": "mace_flanged",
       "description": "Radiant flanged steel mace blessed at the mesa chapel to scatter restless crypt guardians.",
       "stats": {
@@ -319608,8 +319608,8 @@
         178,
         255
       ],
-      "value_copper": 108,
-      "value_label": "1s 8c",
+      "value_copper": 1721,
+      "value_label": "17s 21c",
       "icon_key": "mace_flanged",
       "description": "Fine six-bladed pernach trimmed in sun-gold filigree that flashes brightly on every downward smite.",
       "stats": {
@@ -319887,8 +319887,8 @@
         178,
         255
       ],
-      "value_copper": 110,
-      "value_label": "1s 10c",
+      "value_copper": 1753,
+      "value_label": "17s 53c",
       "icon_key": "mace_knobbed",
       "description": "Burnished bronze bulawa set with warm amber studs that radiate steadfast vigor to its bearer.",
       "stats": {
@@ -320175,8 +320175,8 @@
         178,
         255
       ],
-      "value_copper": 136,
-      "value_label": "1s 36c",
+      "value_copper": 2167,
+      "value_label": "21s 67c",
       "icon_key": "mace_knobbed",
       "description": "Two-handed dark timber pole topped with a banded volcanic-glass globe that cleaves bone with weight alone.",
       "stats": {
@@ -320463,8 +320463,8 @@
         178,
         255
       ],
-      "value_copper": 142,
-      "value_label": "1s 42c",
+      "value_copper": 2262,
+      "value_label": "22s 62c",
       "icon_key": "mace_hammer",
       "description": "Long two-handed mountain-forged war hammer capable of cracking stone golems and fortress gates.",
       "stats": {
@@ -320775,8 +320775,8 @@
         112,
         255
       ],
-      "value_copper": 290,
-      "value_label": "2s 90c",
+      "value_copper": 9727,
+      "value_label": "97s 27c",
       "icon_key": "mace_ceremonial",
       "description": "Mythic gilded temple mace whispered to counsel its wielder in battle and strike with thunderous grace.",
       "stats": {
@@ -321088,8 +321088,8 @@
         112,
         255
       ],
-      "value_copper": 310,
-      "value_label": "3s 10c",
+      "value_copper": 10397,
+      "value_label": "1g 3s 97c",
       "icon_key": "mace_ceremonial",
       "description": "Towering two-handed silver-and-cobalt ecclesiastical mace crowned with a radiant sanctuary finial.",
       "stats": {
@@ -321401,8 +321401,8 @@
         112,
         255
       ],
-      "value_copper": 275,
-      "value_label": "2s 75c",
+      "value_copper": 9223,
+      "value_label": "92s 23c",
       "icon_key": "mace_ceremonial",
       "description": "Jeweled sovereign parliamentary mace cast in solid electrum; its every blow carries royal weight.",
       "stats": {
@@ -321714,8 +321714,8 @@
         112,
         255
       ],
-      "value_copper": 285,
-      "value_label": "2s 85c",
+      "value_copper": 9559,
+      "value_label": "95s 59c",
       "icon_key": "mace_knobbed",
       "description": "Sun-tempered morning star whose golden spikes flare with pale dawnlight against tomb-born horrors.",
       "stats": {
@@ -322003,8 +322003,8 @@
         112,
         255
       ],
-      "value_copper": 280,
-      "value_label": "2s 80c",
+      "value_copper": 9391,
+      "value_label": "93s 91c",
       "icon_key": "mace_flanged",
       "description": "Six-winged sky-iron shestopyor that cracks with ozone whenever brought crashing down.",
       "stats": {
@@ -322292,8 +322292,8 @@
         112,
         255
       ],
-      "value_copper": 325,
-      "value_label": "3s 25c",
+      "value_copper": 10900,
+      "value_label": "1g 9s 0c",
       "icon_key": "mace_chained",
       "description": "Two-handed star-iron meteor hammer forged from fallen sky-ore, bound by luminous violet-steel links.",
       "stats": {
@@ -322582,8 +322582,8 @@
         112,
         255
       ],
-      "value_copper": 315,
-      "value_label": "3s 15c",
+      "value_copper": 10565,
+      "value_label": "1g 5s 65c",
       "icon_key": "mace_hammer",
       "description": "Colossal two-handed bastion maul of darksteel and brass that breaks shields and bones in one arc.",
       "stats": {
@@ -322895,8 +322895,8 @@
         112,
         255
       ],
-      "value_copper": 335,
-      "value_label": "3s 35c",
+      "value_copper": 11236,
+      "value_label": "1g 12s 36c",
       "icon_key": "mace_hammer",
       "description": "Masterwork two-handed star-steel war hammer inlaid with luminous celestial seams and a wicked rear beak.",
       "stats": {
@@ -323206,8 +323206,8 @@
         232,
         240
       ],
-      "value_copper": 16,
-      "value_label": "16c",
+      "value_copper": 96,
+      "value_label": "96c",
       "icon_key": "trinket_necklace",
       "description": "Smooth river stone pierced naturally by running water and strung on braided hemp to turn away bad luck.",
       "stats": {
@@ -323548,8 +323548,8 @@
         232,
         240
       ],
-      "value_copper": 24,
-      "value_label": "24c",
+      "value_copper": 144,
+      "value_label": "1s 44c",
       "icon_key": "trinket_necklace",
       "description": "Concentric cobalt-blue and white glass eye bead hung on a silvered cord to deflect envious stares.",
       "stats": {
@@ -323899,8 +323899,8 @@
         232,
         240
       ],
-      "value_copper": 32,
-      "value_label": "32c",
+      "value_copper": 192,
+      "value_label": "1s 92c",
       "icon_key": "trinket_necklace",
       "description": "Slender red-coral horn pendant suspended from a brass bail, traditionally worn by travelers against ill fortune.",
       "stats": {
@@ -324250,8 +324250,8 @@
         232,
         240
       ],
-      "value_copper": 42,
-      "value_label": "42c",
+      "value_copper": 252,
+      "value_label": "2s 52c",
       "icon_key": "trinket_necklace",
       "description": "Rounded hinged bronze locket filled with a pinch of dried sage and rock salt for safe passage.",
       "stats": {
@@ -324601,8 +324601,8 @@
         232,
         240
       ],
-      "value_copper": 54,
-      "value_label": "54c",
+      "value_copper": 324,
+      "value_label": "3s 24c",
       "icon_key": "trinket_necklace",
       "description": "Turquoise glazed beetle pendant symbolizing renewal and endurance across arid canyons and tombs.",
       "stats": {
@@ -324943,8 +324943,8 @@
         232,
         240
       ],
-      "value_copper": 68,
-      "value_label": "68c",
+      "value_copper": 408,
+      "value_label": "4s 8c",
       "icon_key": "trinket_necklace",
       "description": "Strung honey-gold resin beads that hold warmth against the chest on chilly Alpine and Taiga roads.",
       "stats": {
@@ -325396,8 +325396,8 @@
         232,
         240
       ],
-      "value_copper": 84,
-      "value_label": "84c",
+      "value_copper": 504,
+      "value_label": "5s 4c",
       "icon_key": "trinket_necklace",
       "description": "Small horizontal silver cylinder capped at both ends, sealing a tiny rolled blessing parchment inside.",
       "stats": {
@@ -325714,8 +325714,8 @@
         232,
         240
       ],
-      "value_copper": 102,
-      "value_label": "1s 2c",
+      "value_copper": 612,
+      "value_label": "6s 12c",
       "icon_key": "trinket_necklace",
       "description": "Rust-red carnelian cabochon engraved with archaic script and clasped in a hammered brass bezel.",
       "stats": {
@@ -326056,8 +326056,8 @@
         232,
         240
       ],
-      "value_copper": 122,
-      "value_label": "1s 22c",
+      "value_copper": 732,
+      "value_label": "7s 32c",
       "icon_key": "trinket_necklace",
       "description": "Heavy cast-bronze disc stamped with the five-word Sator palindrome grid prized by medieval wayfarers.",
       "stats": {
@@ -326407,8 +326407,8 @@
         232,
         240
       ],
-      "value_copper": 148,
-      "value_label": "1s 48c",
+      "value_copper": 888,
+      "value_label": "8s 88c",
       "icon_key": "trinket_necklace",
       "description": "Finely wrought gilded medallion bearing interlaced geometric stars, treasured by scholars and explorers alike.",
       "stats": {
@@ -326758,8 +326758,8 @@
         232,
         240
       ],
-      "value_copper": 12,
-      "value_label": "12c",
+      "value_copper": 72,
+      "value_label": "72c",
       "icon_key": "trinket_charm",
       "description": "Four-leaf clover preserved between thin sheets of beeswax inside a stitched leather pocket slip.",
       "stats": {
@@ -326989,8 +326989,8 @@
         232,
         240
       ],
-      "value_copper": 20,
-      "value_label": "20c",
+      "value_copper": 120,
+      "value_label": "1s 20c",
       "icon_key": "trinket_charm",
       "description": "Soft furred folk charm capped with a tiny tarnished-brass ferrule and looped onto a belt thong.",
       "stats": {
@@ -327196,8 +327196,8 @@
         232,
         240
       ],
-      "value_copper": 28,
-      "value_label": "28c",
+      "value_copper": 168,
+      "value_label": "1s 68c",
       "icon_key": "trinket_charm",
       "description": "Miniature hand-forged iron horseshoe carried upright in a pouch to keep luck from spilling out.",
       "stats": {
@@ -327385,8 +327385,8 @@
         232,
         240
       ],
-      "value_copper": 38,
-      "value_label": "38c",
+      "value_copper": 228,
+      "value_label": "2s 28c",
       "icon_key": "trinket_charm",
       "description": "Salt-stiffened hemp cord tied with three traditional coastal knots carried for fair weather.",
       "stats": {
@@ -327592,8 +327592,8 @@
         232,
         240
       ],
-      "value_copper": 48,
-      "value_label": "48c",
+      "value_copper": 288,
+      "value_label": "2s 88c",
       "icon_key": "trinket_charm",
       "description": "Notched birch-bark pocket tally carved with a traditional woodland traveler's protective rhyme.",
       "stats": {
@@ -327799,8 +327799,8 @@
         232,
         240
       ],
-      "value_copper": 60,
-      "value_label": "60c",
+      "value_copper": 360,
+      "value_label": "3s 60c",
       "icon_key": "trinket_charm",
       "description": "Crimson flannel drawstring pouch filled with dried lavender, rosemary, and cloves.",
       "stats": {
@@ -327997,8 +327997,8 @@
         232,
         240
       ],
-      "value_copper": 74,
-      "value_label": "74c",
+      "value_copper": 444,
+      "value_label": "4s 44c",
       "icon_key": "trinket_charm",
       "description": "Naturally magnetized ironstone pebble bound in bright copper wire, said to draw coin and luck alike.",
       "stats": {
@@ -328204,8 +328204,8 @@
         232,
         240
       ],
-      "value_copper": 90,
-      "value_label": "90c",
+      "value_copper": 540,
+      "value_label": "5s 40c",
       "icon_key": "trinket_charm",
       "description": "Folded vellum triangle inscribed with the classic diminishing incantation formula against fevers.",
       "stats": {
@@ -328402,8 +328402,8 @@
         232,
         240
       ],
-      "value_copper": 110,
-      "value_label": "1s 10c",
+      "value_copper": 660,
+      "value_label": "6s 60c",
       "icon_key": "trinket_charm",
       "description": "Thin hammered lead strip etched with tight spiral verses and rolled into a compact pocket cylinder.",
       "stats": {
@@ -328600,8 +328600,8 @@
         232,
         240
       ],
-      "value_copper": 135,
-      "value_label": "1s 35c",
+      "value_copper": 810,
+      "value_label": "8s 10c",
       "icon_key": "trinket_charm",
       "description": "Glazed terracotta disc bearing concentric ink lettering modeled after ancient protective incantation bowls.",
       "stats": {
@@ -328808,8 +328808,8 @@
         178,
         255
       ],
-      "value_copper": 135,
-      "value_label": "1s 35c",
+      "value_copper": 2151,
+      "value_label": "21s 51c",
       "icon_key": "armor_caster_head",
       "description": "Indigo-dyed wool hood stitched along the brow with silvered vesper-verses that calm the mind.",
       "stats": {
@@ -329060,8 +329060,8 @@
         178,
         255
       ],
-      "value_copper": 155,
-      "value_label": "1s 55c",
+      "value_copper": 2469,
+      "value_label": "24s 69c",
       "icon_key": "armor_caster_head",
       "description": "Hammered silver browband chased with musical neumes that steady spoken incantations.",
       "stats": {
@@ -329288,8 +329288,8 @@
         178,
         255
       ],
-      "value_copper": 175,
-      "value_label": "1s 75c",
+      "value_copper": 2788,
+      "value_label": "27s 88c",
       "icon_key": "armor_caster_head",
       "description": "Twin-peaked ivory silk mitre embroidered with gilded lappets and protective sanctuary sigils.",
       "stats": {
@@ -329564,8 +329564,8 @@
         178,
         255
       ],
-      "value_copper": 165,
-      "value_label": "1s 65c",
+      "value_copper": 2629,
+      "value_label": "26s 29c",
       "icon_key": "armor_caster_head",
       "description": "Deep violet velvet chaperon threaded with tiny gold star-knots that glimmer in dim tomb corridors.",
       "stats": {
@@ -329816,8 +329816,8 @@
         112,
         255
       ],
-      "value_copper": 340,
-      "value_label": "3s 40c",
+      "value_copper": 11403,
+      "value_label": "1g 14s 3c",
       "icon_key": "armor_caster_head",
       "description": "Crystalline silver-and-gold tiara set with seven cabochon sapphire beads, each bound to a forgotten protective litany.",
       "stats": {
@@ -330117,8 +330117,8 @@
         178,
         255
       ],
-      "value_copper": 165,
-      "value_label": "1s 65c",
+      "value_copper": 2629,
+      "value_label": "26s 29c",
       "icon_key": "armor_caster_chest",
       "description": "Heavy cobalt linen robe whose hem and stole are woven with traditional protective lorica invocations.",
       "stats": {
@@ -330426,8 +330426,8 @@
         178,
         255
       ],
-      "value_copper": 185,
-      "value_label": "1s 85c",
+      "value_copper": 2947,
+      "value_label": "29s 47c",
       "icon_key": "armor_caster_chest",
       "description": "Ceremonial burgundy-and-gold brocade vestment that hums faintly whenever a stave is drawn.",
       "stats": {
@@ -330735,8 +330735,8 @@
         178,
         255
       ],
-      "value_copper": 175,
-      "value_label": "1s 75c",
+      "value_copper": 2788,
+      "value_label": "27s 88c",
       "icon_key": "armor_caster_chest",
       "description": "Tailored slate-teal cassock lined with knotted protective threads to blunt hostile bolts.",
       "stats": {
@@ -331035,8 +331035,8 @@
         178,
         255
       ],
-      "value_copper": 195,
-      "value_label": "1s 95c",
+      "value_copper": 3107,
+      "value_label": "31s 7c",
       "icon_key": "armor_caster_chest",
       "description": "Midnight-indigo shoulder mantle shot through with pale silver-cyan filaments that shimmer like constellations.",
       "stats": {
@@ -331368,8 +331368,8 @@
         112,
         255
       ],
-      "value_copper": 380,
-      "value_label": "3s 80c",
+      "value_copper": 12745,
+      "value_label": "1g 27s 45c",
       "icon_key": "armor_caster_chest",
       "description": "Luminous plum-and-ivory ritual shroud woven for the earliest archive cantors, turning aside both steel and hex.",
       "stats": {
@@ -331702,8 +331702,8 @@
         178,
         255
       ],
-      "value_copper": 180,
-      "value_label": "1s 80c",
+      "value_copper": 2868,
+      "value_label": "28s 68c",
       "icon_key": "armor_fighter_head",
       "description": "Polished visorless barbute etched along the T-opening with protective iron-smith runes.",
       "stats": {
@@ -331987,8 +331987,8 @@
         178,
         255
       ],
-      "value_copper": 195,
-      "value_label": "1s 95c",
+      "value_copper": 3107,
+      "value_label": "31s 7c",
       "icon_key": "armor_fighter_head",
       "description": "Pointed steel bascinet ringed with a brass-linked aventail blessed against tomb curses.",
       "stats": {
@@ -332248,8 +332248,8 @@
         178,
         255
       ],
-      "value_copper": 215,
-      "value_label": "2s 15c",
+      "value_copper": 3425,
+      "value_label": "34s 25c",
       "icon_key": "armor_fighter_head",
       "description": "Blue-tempered steel sallet with a sweeping neck tail inlaid with pale lightning-silver scrollwork.",
       "stats": {
@@ -332461,8 +332461,8 @@
         178,
         255
       ],
-      "value_copper": 235,
-      "value_label": "2s 35c",
+      "value_copper": 3744,
+      "value_label": "37s 44c",
       "icon_key": "armor_fighter_head",
       "description": "Barrel-crowned steel great helm pinned with bronze ward-rivets that ring softly when struck.",
       "stats": {
@@ -332674,8 +332674,8 @@
         112,
         255
       ],
-      "value_copper": 420,
-      "value_label": "4s 20c",
+      "value_copper": 14087,
+      "value_label": "1g 40s 87c",
       "icon_key": "armor_fighter_head",
       "description": "Masterwork hinged steel armet chased in royal violet enamel and gold filigree, forged to endure siege and sorcery alike.",
       "stats": {
@@ -332888,8 +332888,8 @@
         178,
         255
       ],
-      "value_copper": 210,
-      "value_label": "2s 10c",
+      "value_copper": 3346,
+      "value_label": "33s 46c",
       "icon_key": "armor_fighter_chest",
       "description": "Riveted steel hauberk whose collar links are stamped with tiny protective vows against ambush.",
       "stats": {
@@ -333245,8 +333245,8 @@
         178,
         255
       ],
-      "value_copper": 245,
-      "value_label": "2s 45c",
+      "value_copper": 3903,
+      "value_label": "39s 3c",
       "icon_key": "armor_fighter_chest",
       "description": "Darkened volcanic-quenched steel breastplate radiating faint hearth-warmth along its bronze trim.",
       "stats": {
@@ -333578,8 +333578,8 @@
         178,
         255
       ],
-      "value_copper": 280,
-      "value_label": "2s 80c",
+      "value_copper": 4461,
+      "value_label": "44s 61c",
       "icon_key": "armor_fighter_chest",
       "description": "Ribbed Gothic-profile steel cuirass whose radiating flutes channel glancing blows and stray hexes away.",
       "stats": {
@@ -333983,8 +333983,8 @@
         178,
         255
       ],
-      "value_copper": 265,
-      "value_label": "2s 65c",
+      "value_copper": 4222,
+      "value_label": "42s 22c",
       "icon_key": "armor_fighter_chest",
       "description": "Crimson wool surcoat concealing riveted steel lames fastened with gilded sunburst studs.",
       "stats": {
@@ -334316,8 +334316,8 @@
         112,
         255
       ],
-      "value_copper": 480,
-      "value_label": "4s 80c",
+      "value_copper": 16099,
+      "value_label": "1g 60s 99c",
       "icon_key": "armor_fighter_chest",
       "description": "Full-fluted ceremonial war harness inlaid with gold roping and arcane wards, built to hold a breach alone.",
       "stats": {
@@ -334722,8 +334722,8 @@
         178,
         255
       ],
-      "value_copper": 165,
-      "value_label": "1s 65c",
+      "value_copper": 2629,
+      "value_label": "26s 29c",
       "icon_key": "armor_fighter_legs",
       "description": "Supple steel mail leggings woven with silvered knee-rings that lighten a long march.",
       "stats": {
@@ -335022,8 +335022,8 @@
         178,
         255
       ],
-      "value_copper": 190,
-      "value_label": "1s 90c",
+      "value_copper": 3027,
+      "value_label": "30s 27c",
       "icon_key": "armor_fighter_legs",
       "description": "Anatomical hinged steel greaves inscribed along the calves with wind-lightening runes.",
       "stats": {
@@ -335331,8 +335331,8 @@
         178,
         255
       ],
-      "value_copper": 215,
-      "value_label": "2s 15c",
+      "value_copper": 3425,
+      "value_label": "34s 25c",
       "icon_key": "armor_fighter_legs",
       "description": "Winged steel poleyn leg armor tempered with hearth-oaths to resist knockback and sweep attacks.",
       "stats": {
@@ -335736,8 +335736,8 @@
         178,
         255
       ],
-      "value_copper": 240,
-      "value_label": "2s 40c",
+      "value_copper": 3824,
+      "value_label": "38s 24c",
       "icon_key": "armor_fighter_legs",
       "description": "Articulated thigh plates suspended from engraved hip tassets that shed frost and shadow alike.",
       "stats": {
@@ -336141,8 +336141,8 @@
         112,
         255
       ],
-      "value_copper": 410,
-      "value_label": "4s 10c",
+      "value_copper": 13751,
+      "value_label": "1g 37s 51c",
       "icon_key": "armor_fighter_legs",
       "description": "Full-fluted articulated steel leg harness gilded at every knee-wing, carrying its wearer steadily through any storm.",
       "stats": {
@@ -336548,8 +336548,8 @@
         178,
         255
       ],
-      "value_copper": 145,
-      "value_label": "1s 45c",
+      "value_copper": 2310,
+      "value_label": "23s 10c",
       "icon_key": "rowan_ward_staff",
       "description": "Rowan-wood warding staff bound in pale silver wire. Casts a rolled elemental Ward from its charges before swinging physically.",
       "stats": {
@@ -336810,8 +336810,8 @@
         178,
         255
       ],
-      "value_copper": 155,
-      "value_label": "1s 55c",
+      "value_copper": 2469,
+      "value_label": "24s 69c",
       "icon_key": "litany_ash_stave",
       "description": "Pale ashwood sanctuary stave engraved with choir verses, imbued with restorative or blessing charges.",
       "stats": {
@@ -337072,8 +337072,8 @@
         178,
         255
       ],
-      "value_copper": 150,
-      "value_label": "1s 50c",
+      "value_copper": 2390,
+      "value_label": "23s 90c",
       "icon_key": "tidecaller_driftwood_staff",
       "description": "Salt-bleached coastal driftwood staff cradling a sea-glass prism that hurls surging tidal or arcane bolts.",
       "stats": {
@@ -337334,8 +337334,8 @@
         178,
         255
       ],
-      "value_copper": 195,
-      "value_label": "1s 95c",
+      "value_copper": 3107,
+      "value_label": "31s 7c",
       "icon_key": "hex_carved_yew_stave",
       "description": "Gnarled dark yew stave scored with spiral hexes. Usually carries Adept offensive spells, with an exceedingly rare chance of Archmage's Nova.",
       "stats": {
@@ -337596,8 +337596,8 @@
         178,
         255
       ],
-      "value_copper": 165,
-      "value_label": "1s 65c",
+      "value_copper": 2629,
+      "value_label": "26s 29c",
       "icon_key": "quicksilver_ferrule_staff",
       "description": "Slender ebony stave tipped with a mirror-bright quicksilver sphere that bends pace and tempo in combat.",
       "stats": {
@@ -337858,8 +337858,8 @@
         112,
         255
       ],
-      "value_copper": 360,
-      "value_label": "3s 60c",
+      "value_copper": 12074,
+      "value_label": "1g 20s 74c",
       "icon_key": "sceptre_of_the_thunder_choir_stave",
       "description": "Gilded storm-iron sceptre crowned with a crackling fulgurite prong. Favored by war-cantors; rare examples channel Archmage's Chain Lightning.",
       "stats": {
@@ -338121,8 +338121,8 @@
         112,
         255
       ],
-      "value_copper": 410,
-      "value_label": "4s 10c",
+      "value_copper": 13751,
+      "value_label": "1g 37s 51c",
       "icon_key": "ivory_stave_of_dying_stars_stave",
       "description": "Pale bone-ivory stave inlaid with black obsidian rings and a captive comet ember. Exceedingly rare specimens unleash Archmage's Nova.",
       "stats": {
@@ -338384,8 +338384,8 @@
         178,
         255
       ],
-      "value_copper": 210,
-      "value_label": "2s 10c",
+      "value_copper": 3346,
+      "value_label": "33s 46c",
       "icon_key": "conjurer_ash_stave",
       "description": "Bone-ferruled ashwood stave inscribed with binding sigils to call skeletal, shambling, or feral allies into the fray.",
       "stats": {
@@ -338637,8 +338637,8 @@
         112,
         255
       ],
-      "value_copper": 440,
-      "value_label": "4s 40c",
+      "value_copper": 14757,
+      "value_label": "1g 47s 57c",
       "icon_key": "sceptre_of_the_pact_stave",
       "description": "Obsidian-and-gold summoning sceptre sealed with high pacts. Calls forth mighty guardians \u2014 though summoned Fiends may turn on their master.",
       "stats": {
@@ -338900,8 +338900,8 @@
         178,
         255
       ],
-      "value_copper": 120,
-      "value_label": "1s 20c",
+      "value_copper": 1912,
+      "value_label": "19s 12c",
       "icon_key": "willow_spark_wand_stave",
       "description": "Slim peeled willow wand wound with copper thread that crackles with stray sparks.",
       "stats": {
@@ -339162,8 +339162,8 @@
         178,
         255
       ],
-      "value_copper": 125,
-      "value_label": "1s 25c",
+      "value_copper": 1991,
+      "value_label": "19s 91c",
       "icon_key": "hazel_dowsing_wand_stave",
       "description": "Forked hazel wand tipped with a flickering amber bead, quick to bend the tempo of a fight.",
       "stats": {
@@ -339415,8 +339415,8 @@
         178,
         255
       ],
-      "value_copper": 150,
-      "value_label": "1s 50c",
+      "value_copper": 2390,
+      "value_label": "23s 90c",
       "icon_key": "bone_whisper_wand_stave",
       "description": "Knucklebone wand etched with hushed names, murmuring to the restless dead.",
       "stats": {
@@ -339677,8 +339677,8 @@
         178,
         255
       ],
-      "value_copper": 140,
-      "value_label": "1s 40c",
+      "value_copper": 2230,
+      "value_label": "22s 30c",
       "icon_key": "glassblown_tidal_wand_stave",
       "description": "Spun-glass wand holding a captive swirl of seawater that sloshes with every flick.",
       "stats": {
@@ -339939,8 +339939,8 @@
         178,
         255
       ],
-      "value_copper": 155,
-      "value_label": "1s 55c",
+      "value_copper": 2469,
+      "value_label": "24s 69c",
       "icon_key": "emberthorn_wand_stave",
       "description": "Blackthorn wand with a smouldering ember lodged in its barbed tip.",
       "stats": {
@@ -340201,8 +340201,8 @@
         112,
         255
       ],
-      "value_copper": 380,
-      "value_label": "3s 80c",
+      "value_copper": 12745,
+      "value_label": "1g 27s 45c",
       "icon_key": "starlit_ivory_wand_stave",
       "description": "Slender ivory wand speckled with inlaid starlight; rare specimens bend time itself.",
       "stats": {
@@ -340464,8 +340464,8 @@
         112,
         255
       ],
-      "value_copper": 400,
-      "value_label": "4s 0c",
+      "value_copper": 13416,
+      "value_label": "1g 34s 16c",
       "icon_key": "sunwarden_gilded_wand_stave",
       "description": "Gilded wand capped with a sunburst of citrine, kept by wardens of the dawn vigil.",
       "stats": {
@@ -340727,8 +340727,8 @@
         178,
         255
       ],
-      "value_copper": 135,
-      "value_label": "1s 35c",
+      "value_copper": 2151,
+      "value_label": "21s 51c",
       "icon_key": "spinners_flax_distaff_stave",
       "description": "Cleft-topped distaff still wrapped in pale flax that unspools into mending light.",
       "stats": {
@@ -340989,8 +340989,8 @@
         178,
         255
       ],
-      "value_copper": 175,
-      "value_label": "1s 75c",
+      "value_copper": 2788,
+      "value_label": "27s 88c",
       "icon_key": "fate_thread_distaff_stave",
       "description": "Dark distaff wound with silvery thread that tugs at the hours of the day.",
       "stats": {
@@ -341251,8 +341251,8 @@
         178,
         255
       ],
-      "value_copper": 160,
-      "value_label": "1s 60c",
+      "value_copper": 2549,
+      "value_label": "25s 49c",
       "icon_key": "weavers_ward_distaff_stave",
       "description": "Triple-banded distaff woven with red, blue and violet cord to turn aside the elements.",
       "stats": {
@@ -341513,8 +341513,8 @@
         178,
         255
       ],
-      "value_copper": 170,
-      "value_label": "1s 70c",
+      "value_copper": 2708,
+      "value_label": "27s 8c",
       "icon_key": "wool_witch_distaff_stave",
       "description": "Rough-hewn distaff bundled in coarse grey fleece that bristles when beasts are near.",
       "stats": {
@@ -341766,8 +341766,8 @@
         112,
         255
       ],
-      "value_copper": 420,
-      "value_label": "4s 20c",
+      "value_copper": 14087,
+      "value_label": "1g 40s 87c",
       "icon_key": "moonspun_silver_distaff_stave",
       "description": "Silver-limbed distaff wrapped in moonlit thread spun from nothing at all.",
       "stats": {
@@ -342020,8 +342020,8 @@
         112,
         255
       ],
-      "value_copper": 450,
-      "value_label": "4s 50c",
+      "value_copper": 15093,
+      "value_label": "1g 50s 93c",
       "icon_key": "norns_gilded_distaff_stave",
       "description": "Gold-banded distaff said to measure, draw and sever every thread of fate.",
       "stats": {
@@ -342274,8 +342274,8 @@
         178,
         255
       ],
-      "value_copper": 130,
-      "value_label": "1s 30c",
+      "value_copper": 2071,
+      "value_label": "20s 71c",
       "icon_key": "alder_dowsing_rod_stave",
       "description": "Forked alder rod that trembles toward water, and sometimes hurls it.",
       "stats": {
@@ -342536,8 +342536,8 @@
         178,
         255
       ],
-      "value_copper": 165,
-      "value_label": "1s 65c",
+      "value_copper": 2629,
+      "value_label": "26s 29c",
       "icon_key": "copper_lodestone_rod_stave",
       "description": "Copper-shod divining rod topped with a humming lodestone that draws sparks from the air.",
       "stats": {
@@ -342798,8 +342798,8 @@
         178,
         255
       ],
-      "value_copper": 150,
-      "value_label": "1s 50c",
+      "value_copper": 2390,
+      "value_label": "23s 90c",
       "icon_key": "witch_hazel_seeker_rod_stave",
       "description": "Hazel seeker rod that bows toward wounds and mends them.",
       "stats": {
@@ -343060,8 +343060,8 @@
         178,
         255
       ],
-      "value_copper": 185,
-      "value_label": "1s 85c",
+      "value_copper": 2947,
+      "value_label": "29s 47c",
       "icon_key": "gravesight_iron_rod_stave",
       "description": "Cold iron rod that points unerringly toward barrows and the things sleeping in them.",
       "stats": {
@@ -343322,8 +343322,8 @@
         112,
         255
       ],
-      "value_copper": 390,
-      "value_label": "3s 90c",
+      "value_copper": 13080,
+      "value_label": "1g 30s 80c",
       "icon_key": "aurum_seeker_rod_stave",
       "description": "Gold-chased divining rod, bowing hungrily toward riches, power and trouble alike.",
       "stats": {
@@ -343585,8 +343585,8 @@
         112,
         255
       ],
-      "value_copper": 430,
-      "value_label": "4s 30c",
+      "value_copper": 14422,
+      "value_label": "1g 44s 22c",
       "icon_key": "leyline_oracle_rod_stave",
       "description": "Crystal-veined rod that sings along the hidden leylines beneath the world.",
       "stats": {
@@ -343848,8 +343848,8 @@
         178,
         255
       ],
-      "value_copper": 170,
-      "value_label": "1s 70c",
+      "value_copper": 2708,
+      "value_label": "27s 8c",
       "icon_key": "powder_keg_blasting_rod_stave",
       "description": "Soot-black blasting rod packed with volatile salts; every swing smells of brimstone.",
       "stats": {
@@ -344110,8 +344110,8 @@
         178,
         255
       ],
-      "value_copper": 180,
-      "value_label": "1s 80c",
+      "value_copper": 2868,
+      "value_label": "28s 68c",
       "icon_key": "stormfork_blasting_rod_stave",
       "description": "Twin-pronged iron rod that drinks static and discharges it in shrieking arcs.",
       "stats": {
@@ -344372,8 +344372,8 @@
         178,
         255
       ],
-      "value_copper": 190,
-      "value_label": "1s 90c",
+      "value_copper": 3027,
+      "value_label": "30s 27c",
       "icon_key": "hollowed_void_blasting_rod_stave",
       "description": "Hollow obsidian rod whose bore opens upon a patch of absolute darkness.",
       "stats": {
@@ -344634,8 +344634,8 @@
         178,
         255
       ],
-      "value_copper": 165,
-      "value_label": "1s 65c",
+      "value_copper": 2629,
+      "value_label": "26s 29c",
       "icon_key": "frostburst_blasting_rod_stave",
       "description": "Rime-crusted rod that bursts into a spray of freezing shards.",
       "stats": {
@@ -344896,8 +344896,8 @@
         112,
         255
       ],
-      "value_copper": 440,
-      "value_label": "4s 40c",
+      "value_copper": 14757,
+      "value_label": "1g 47s 57c",
       "icon_key": "dragonbreath_blasting_rod_stave",
       "description": "Scale-wrapped red-bronze rod that still holds the final breath of a drake.",
       "stats": {
@@ -345150,8 +345150,8 @@
         112,
         255
       ],
-      "value_copper": 480,
-      "value_label": "4s 80c",
+      "value_copper": 16099,
+      "value_label": "1g 60s 99c",
       "icon_key": "worldsplitter_blasting_rod_stave",
       "description": "Cracked meteor-iron rod bound in gold, whose every blast sounds like distant thunder.",
       "stats": {
@@ -345411,8 +345411,8 @@
         178,
         255
       ],
-      "value_copper": 130,
-      "value_label": "1s 30c",
+      "value_copper": 2071,
+      "value_label": "20s 71c",
       "icon_key": "trinket_necklace",
       "description": "Twin hinged gold rings clasped together as a pendant, engraved inside with a binding vow of resilience.",
       "stats": {
@@ -345765,8 +345765,8 @@
         178,
         255
       ],
-      "value_copper": 145,
-      "value_label": "1s 45c",
+      "value_copper": 2310,
+      "value_label": "23s 10c",
       "icon_key": "trinket_necklace",
       "description": "Chased silver-gilt locket inscribed in fine script with a protective rhyming posie and filled with dried vervain.",
       "stats": {
@@ -346119,8 +346119,8 @@
         178,
         255
       ],
-      "value_copper": 155,
-      "value_label": "1s 55c",
+      "value_copper": 2469,
+      "value_label": "24s 69c",
       "icon_key": "trinket_necklace",
       "description": "Luminous honey-amber prayer beads spaced with gilded gauds that quicken the slow refresh of arcane staves.",
       "stats": {
@@ -346575,8 +346575,8 @@
         178,
         255
       ],
-      "value_copper": 140,
-      "value_label": "1s 40c",
+      "value_copper": 2230,
+      "value_label": "22s 30c",
       "icon_key": "trinket_charm",
       "description": "Silver-capped fang wrapped in an incised wolfssegen strip, warding travelers against wild predators and night ambush.",
       "stats": {
@@ -346785,8 +346785,8 @@
         178,
         255
       ],
-      "value_copper": 150,
-      "value_label": "1s 50c",
+      "value_copper": 2390,
+      "value_label": "23s 90c",
       "icon_key": "trinket_charm",
       "description": "Pierced brass-and-silver pomander globe packed with cloves, myrrh, and sage to stave off tomb miasma.",
       "stats": {
@@ -346995,8 +346995,8 @@
         112,
         255
       ],
-      "value_copper": 330,
-      "value_label": "3s 30c",
+      "value_copper": 11068,
+      "value_label": "1g 10s 68c",
       "icon_key": "trinket_necklace",
       "description": "Jeweled rock-crystal and gold reliquary capsule housing an ancient parchment benediction that never fades.",
       "stats": {
@@ -347317,8 +347317,8 @@
         112,
         255
       ],
-      "value_copper": 350,
-      "value_label": "3s 50c",
+      "value_copper": 11739,
+      "value_label": "1g 17s 39c",
       "icon_key": "trinket_charm",
       "description": "Carved ivory-and-onyx signet medallion worn in the pocket as a solemn ward against undead and sudden ruin.",
       "stats": {
@@ -347530,8 +347530,8 @@
         178,
         255
       ],
-      "value_copper": 195,
-      "value_label": "1s 95c",
+      "value_copper": 3107,
+      "value_label": "31s 7c",
       "icon_key": "singing_steel_blade",
       "description": "Slender silver-blue blade whose fuller hums with a clear bell-like note on every swift arc.",
       "stats": {
@@ -347768,8 +347768,8 @@
         178,
         255
       ],
-      "value_copper": 240,
-      "value_label": "2s 40c",
+      "value_copper": 3824,
+      "value_label": "38s 24c",
       "icon_key": "rune_etched_longsword",
       "description": "Balanced knightly longsword inlaid along the spine with luminous ward-runes forged to bite through spirit and steel.",
       "stats": {
@@ -348006,8 +348006,8 @@
         112,
         255
       ],
-      "value_copper": 460,
-      "value_label": "4s 60c",
+      "value_copper": 15428,
+      "value_label": "1g 54s 28c",
       "icon_key": "starforged_claymore",
       "description": "Broad-hilted greatsword hammered from dark meteoric iron with quatrefoil gold quillons and a pale starlight edge.",
       "stats": {

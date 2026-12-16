@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from core.currency import Currency, format_copper
 
 
-WAGER_OPTIONS: tuple[int, ...] = (0, 5, 15, 50)  # in copper (0 = friendly match)
+WAGER_OPTIONS: tuple[int, ...] = (0, 20, 60, 200)  # in copper (0 = friendly match)
 
 HAND_NAMES: dict[int, str] = {
     7: "Five of a Kind",
@@ -166,8 +166,8 @@ class TavernDiceSession:
         self.opponent_reaction = ""
         self.player_held = [False] * 5
         self.opp_held = [False] * 5
-        # Default to 5c if affordable, otherwise friendly 0c
-        if currency.total_copper >= 5:
+        # Default to the smallest real wager if affordable, otherwise friendly 0c
+        if currency.total_copper >= WAGER_OPTIONS[1]:
             self.wager_idx = 1
         else:
             self.wager_idx = 0
