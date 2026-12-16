@@ -1244,6 +1244,120 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
             rx, rz = lib.resolve_collisions(npc.x + 0.05, npc.z, player_radius=0.36)
             self.assertGreaterEqual(((rx - npc.x) ** 2 + (rz - npc.z) ** 2) ** 0.5, 0.70)
 
+    def test_crownwatch_castle_split_level_interior(self) -> None:
+        from core.interactions import resolve_contextual_interaction
+        from world.castle_data import (
+            BAR_TAPS,
+            CASTLE_DRINKS,
+            CASTLE_ENTRY_SPAWN,
+            GALLERY_Y,
+            LOWER_Y,
+            MAIN_Y,
+            OBSTACLES,
+            SEALED_DOOR_POS,
+            UPPER_Y,
+            CastleWorldData,
+        )
+
+        castle = CastleWorldData()
+
+        def walk(route: list[tuple[float, float]]) -> tuple[float, float, float]:
+            """Step a 0.36u-radius explorer along waypoints with the same 0.72u step-up rule as the player."""
+            x, z = route[0]
+            y = castle.sample_ground(x, z)[0]
+            for tx, tz in route[1:]:
+                for _ in range(600):
+                    dx, dz = tx - x, tz - z
+                    dist = (dx * dx + dz * dz) ** 0.5
+                    if dist < 0.05:
+                        break
+                    step = min(0.1, dist)
+                    nx, nz = castle.resolve_collisions_3d(x + dx / dist * step, z + dz / dist * step, y)
+                    ny = castle.sample_ground(nx, nz)[0]
+                    self.assertLessEqual(ny, y + 0.72, f"blocked climbing at {(nx, nz)}")
+                    x, z, y = nx, nz, ny
+            return x, z, y
+
+        sx, sz, _ = CASTLE_ENTRY_SPAWN
+        # 1. Each wing leads up and down to its own wing of the castle, all reachable on foot from the doors.
+        routes = {
+            "barracks": ([(sx, sz), (-17.5, -8.0), (-17.5, 6.0), (-17.5, 20.0), (-25.0, 24.0)], UPPER_Y),
+            "undercroft": ([(sx, sz), (-16.0, -8.0), (-16.0, 0.5), (-35.0, 0.5), (-46.0, -2.0)], LOWER_Y),
+            "tavern": ([(sx, sz), (17.5, -8.0), (17.5, 6.0), (17.5, 20.0), (17.0, 26.0)], UPPER_Y),
+            "market": ([(sx, sz), (16.0, -8.0), (16.0, 0.5), (35.0, 0.5), (39.0, 3.0)], LOWER_Y),
+            "gallery": ([(sx, sz), (0.0, -8.0), (0.0, 8.0), (0.0, 11.0)], GALLERY_Y),
+        }
+        for region, (route, floor_y) in routes.items():
+            x, z, y = walk(route)
+            self.assertEqual(castle.region_at(x, z), region)
+            self.assertAlmostEqual(y, floor_y, places=3)
+            # Camera stays inside the current room and below its ceiling
+            min_x, max_x, min_z, max_z, max_y = castle.camera_bounds_for_pos(x, y, z)
+            self.assertTrue(min_x < x < max_x and min_z < z < max_z)
+            self.assertGreater(max_y, y + 8.0)
+
+        # 2. Thick walls stop the explorer: no cutting across from the hall into the cellar or market.
+        x, _z, _y = walk([(sx, sz), (0.0, -8.0), (-40.0, -8.0)])
+        self.assertGreater(x, -22.0)
+        x, _z, _y = walk([(sx, sz), (0.0, -8.0), (40.0, -8.0)])
+        self.assertLess(x, 22.0)
+        # Terrace balustrade blocks stepping off the gallery terrace into the stair well
+        x, _z, y = walk([(sx, sz), (0.0, -8.0), (0.0, 4.0), (-6.0, 4.0), (-6.0, -3.0), (0.0, -3.0)])
+        self.assertLess(x, -4.0)
+        self.assertAlmostEqual(y, GALLERY_Y, places=3)
+
+        # 3. Furniture only collides on its own level
+        for mnx, mxx, mnz, mxz, fy in OBSTACLES:
+            cx, cz = 0.5 * (mnx + mxx), 0.5 * (mnz + mxz)
+            rx, rz = castle.resolve_collisions_3d(cx, cz, fy)
+            self.assertFalse(mnx < rx < mxx and mnz < rz < mxz, f"inside obstacle {(mnx, mxx, mnz, mxz)}")
+
+        # 4. Residents: 4 working merchants underground, a barkeep upstairs, guards in the barracks & hall
+        self.assertEqual(len(castle.merchants), 4)
+        self.assertEqual({n.shop_id for n in castle.merchants}, {"faire_armor", "faire_trinkets", "faire_apothecary", "faire_weapons"})
+        for npc in castle.npcs:
+            self.assertAlmostEqual(castle.sample_ground(npc.x, npc.z)[0], npc.y, places=3)
+            self.assertEqual(npc.zone, "castle")
+        for npc in castle.merchants:
+            self.assertEqual(castle.region_at(npc.x, npc.z), "market")
+            self.assertGreater(npc.purse.total_copper, 0)
+        # Every merchant & resident can be spoken to from a walkable spot in front of them
+        for npc in castle.npcs:
+            front_z = npc.z + (-2.36 if npc.facing_deg == 180.0 else 2.36 if npc.facing_deg == 0.0 else 0.0)
+            front_x = npc.x + (-2.0 if npc.facing_deg == -90.0 else 0.0)
+            px, pz = castle.resolve_collisions_3d(front_x, front_z, npc.y)
+            ix = resolve_contextual_interaction(
+                zone="castle", px=px, py=npc.y, pz=pz, facing_deg=0.0, world_data=self.world, castle_data=castle
+            )
+            self.assertIsNotNone(ix, npc.name)
+            self.assertIn(ix.kind, ("castle_npc", "castle_drink"))
+
+        # 5. Drinks-only tavern: three taps along the bar, each a priced drink; no beds or lodging
+        self.assertEqual(len(BAR_TAPS), 3)
+        for drink_id, tx, tz in BAR_TAPS:
+            drink = CASTLE_DRINKS[drink_id]
+            self.assertGreater(drink.price_copper, 0)
+            self.assertGreater(drink.heal_hp, 0)
+            px, pz = castle.resolve_collisions_3d(tx, tz, UPPER_Y)
+            ix = resolve_contextual_interaction(
+                zone="castle", px=px, py=UPPER_Y, pz=pz, facing_deg=0.0, world_data=self.world, castle_data=castle
+            )
+            self.assertEqual(ix.kind, "castle_drink")
+            self.assertIs(ix.target, drink)
+            self.assertIn(f"({drink.price_copper}c)", ix.label)
+
+        # 6. Dark cellar's sealed tomb door is reachable and inspectable
+        px, pz = castle.resolve_collisions_3d(*SEALED_DOOR_POS, LOWER_Y)
+        self.assertTrue(castle.is_near_sealed_door(px, pz))
+        self.assertEqual(castle.light_profile(px, pz), "dark")
+        ix = resolve_contextual_interaction(
+            zone="castle", px=px, py=LOWER_Y, pz=pz, facing_deg=270.0, world_data=self.world, castle_data=castle
+        )
+        self.assertEqual(ix.kind, "castle_sealed_door")
+        self.assertEqual(castle.light_profile(39.0, 3.0), "warm")
+        self.assertEqual(castle.light_profile(sx, sz), "stone")
+        self.assertEqual(castle.sample_ground(sx, sz)[0], MAIN_Y)
+
     def test_crownwatch_temple_cleric_bless_player_effects(self) -> None:
         from assets.magic import ApprenticeBless, ApprenticeRegen
         from core.player_effects import PlayerEffectManager

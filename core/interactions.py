@@ -307,6 +307,34 @@ def resolve_contextual_interaction(
     if zone == "castle" and castle_data is not None:
         if castle_data.is_near_exit(px, pz):
             return ContextualInteraction("castle_exit", "[F] Exit to Crownwatch Village", (255, 224, 134), (48, 32, 18))
+        tap = castle_data.find_nearby_tap(px, pz)
+        if tap is not None:
+            return ContextualInteraction(
+                "castle_drink",
+                f"[F] Order a {tap.name} ({tap.price_copper}c)",
+                (255, 226, 150),
+                (56, 34, 18),
+                target=tap,
+            )
+        near_castle_npc = castle_data.find_nearby_npc(px, pz, py)
+        if near_castle_npc is not None:
+            if near_castle_npc.shop_id:
+                lbl, tc, bc = (
+                    f"[F] Speak with {near_castle_npc.name} ({near_castle_npc.title})",
+                    (255, 224, 134),
+                    (56, 32, 24),
+                )
+            else:
+                lbl, tc, bc = (
+                    f"[F] Talk to {near_castle_npc.name} ({near_castle_npc.title})",
+                    (214, 228, 255),
+                    (34, 40, 62),
+                )
+            return ContextualInteraction("castle_npc", lbl, tc, bc, target=near_castle_npc)
+        if castle_data.is_near_sealed_door(px, pz):
+            return ContextualInteraction("castle_sealed_door", "[F] Inspect the Sealed Door", (206, 176, 255), (32, 20, 52))
+        if castle_data.is_near_throne(px, pz):
+            return ContextualInteraction("castle_throne", "[F] Admire the Crownwatch Throne", (255, 224, 134), (48, 32, 18))
         return None
 
     # Overworld stationary Townsfolk / Faire Merchants
