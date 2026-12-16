@@ -2371,6 +2371,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
 
         mage = HedgeMageMercenary("acct_mage", 0.0, 0.0, seed=21)
         self._refill(mage)
+        mage._speech_flavor_cd = 0.0  # quirk speech is throttled; open the gate for this check
         before = mage.spell_slots["adept_bolt"].uses_remaining
         mage.commit_cast(ArcaneCastPlan("adept_bolt", "", "forgot", speech=("cast_forgot",)))
         self.assertEqual(mage.spell_slots["adept_bolt"].uses_remaining, before)  # forgetting costs no charge...
@@ -2495,6 +2496,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         from wiki.export import _ShimColor, _ShimEntity
 
         mage = HedgeMageMercenary("fen_vis", 0.0, 0.0)
+        mage.inventory.requirement_provider = None  # this test is about visuals, not gear requirements
 
         def _shim_destroy(ent, *_a, **_kw) -> None:
             if isinstance(ent, _ShimEntity):
