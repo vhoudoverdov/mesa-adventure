@@ -18,8 +18,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from core.elements import affinity_for
-
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -620,6 +618,8 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
         stats["preferred_range"] = round(float(inst.preferred_range), 2)
     if hasattr(inst, "retreat_range"):
         stats["retreat_range"] = round(float(inst.retreat_range), 2)
+
+    from core.elements import affinity_for  # deferred: REPO_ROOT is only on sys.path once main() runs
 
     # Taxonomy / traits
     family = str(getattr(inst, "family", "generic")).lower()
