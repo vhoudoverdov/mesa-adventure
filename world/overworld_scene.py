@@ -70,6 +70,10 @@ from world.overworld_data import (
     TAIGA_CENTER,
     TAVERN_EXTERIOR_CENTER,
     TOMB_EXTERIOR_CENTER,
+    ARCH_CENTER,
+    ARCH_ROT_Y,
+    ARCH_PIER_OFFSET,
+    arch_pier_world_positions,
     VALLEY_CENTER,
     WATER_LEVEL_ALPINE,
     WATER_LEVEL_COAST,
@@ -1653,15 +1657,22 @@ class WorldScene:
             self.data.add_collider(bx, bz, max(sx, sz) * 0.46)
 
         # Towering Stratified Sandstone Archway outside Sunken Sun Tomb (z = 12.0)
-        ax, az = 0.6, 12.0
-        ay = float(sample_terrain_height(ax, az)) - 0.45
-        arch_piv = Entity(parent=self._static_parent(ax, az, emissive=False), position=(ax, ay, az), rotation_y=6)
+        # Centred over the river; each pier stands on its own dry bank (own ground height) so both
+        # foundations read clearly above the terrain and boats can pass between them.
+        ax, az = ARCH_CENTER
+        P = ARCH_PIER_OFFSET
+        pier_ground = [float(sample_terrain_height(wx_, wz_)) for wx_, wz_ in arch_pier_world_positions()]
+        ay = max(pier_ground) - 0.20
+        arch_piv = Entity(parent=self._static_parent(ax, az, emissive=False), position=(ax, ay, az), rotation_y=ARCH_ROT_Y)
         arch_mortar = (104, 48, 34)
         arch_red = (184, 86, 56)
         arch_ochre = (214, 114, 70)
         arch_buff = (232, 146, 88)
-        for p_idx, px_a in enumerate((-2.25, 2.25)):
+        for p_idx, px_a in enumerate((-P, P)):
             sgn_a = -1.0 if px_a < 0 else 1.0
+            # Buried footing down to the bank so the plinth never floats on a sloping shore
+            foot_h = max(0.0, 0.0 - (pier_ground[p_idx] - ay)) + 1.2
+            self._box((px_a, -foot_h * 0.5 + 0.05, 0.0), (1.48, foot_h, 1.56), arch_mortar, parent=arch_piv)
             # Stepped desert-sandstone pier base plinth
             self._box((px_a, 0.32, 0.0), (1.58, 0.64, 1.66), arch_mortar, parent=arch_piv)
             self._box((px_a, 0.68, 0.0), (1.42, 0.10, 1.50), arch_ochre, parent=arch_piv)
@@ -1694,19 +1705,21 @@ class WorldScene:
             self._box((px_a, 3.69, 0.0), (1.38, 0.16, 1.44), arch_ochre, parent=arch_piv)
             self._box((px_a - sgn_a * 0.62, 3.44, 0.0), (0.64, 0.34, 1.16), arch_ochre, rot_z=sgn_a * 24.0, parent=arch_piv)
             self._box((px_a - sgn_a * 1.12, 3.68, 0.0), (0.68, 0.32, 1.12), arch_buff, rot_z=sgn_a * 14.0, parent=arch_piv)
+            self._box((px_a - sgn_a * 1.64, 3.66, 0.0), (0.72, 0.30, 1.10), arch_ochre, rot_z=sgn_a * 8.0, parent=arch_piv)
+            self._box((px_a - sgn_a * 2.14, 3.66, 0.0), (0.72, 0.30, 1.08), arch_buff, rot_z=sgn_a * 3.0, parent=arch_piv)
         # Stratified sandstone arch span, staggered voussoir relief & carved central keystone
-        self._box((0.0, 4.06, 0.0), (5.92, 0.58, 1.30), arch_mortar, parent=arch_piv)
+        self._box((0.0, 4.06, 0.0), (2 * P + 1.42, 0.58, 1.30), arch_mortar, parent=arch_piv)
         for z_s in (-1.0, 1.0):
             self._add_staggered_wall_panel(
                 arch_piv, axis="z", wall_plane=z_s * 0.65, out_s=z_s,
-                u0=-2.90, u1=2.90, y0=3.80, y1=4.32,
-                n_rows=2, n_cols=7, base_rgb=arch_ochre, seed_tag=180 + (0 if z_s < 0 else 1),
+                u0=-(P + 0.65), u1=P + 0.65, y0=3.80, y1=4.32,
+                n_rows=2, n_cols=13, base_rgb=arch_ochre, seed_tag=180 + (0 if z_s < 0 else 1),
                 gap_u=0.026, gap_y=0.022, d_out_std=0.020, d_out_boss=0.034, tone_spread=14,
             )
         self._box((0.0, 4.04, 0.0), (0.68, 0.74, 1.44), arch_buff, parent=arch_piv)
-        self._box((0.0, 4.46, 0.0), (6.16, 0.18, 1.48), arch_buff, parent=arch_piv)
-        self._box((0.0, 4.66, 0.0), (4.60, 0.22, 1.18), arch_red, parent=arch_piv)
-        self._box((-0.45, 4.84, 0.0), (2.40, 0.14, 0.88), arch_ochre, parent=arch_piv)
+        self._box((0.0, 4.46, 0.0), (2 * P + 1.66, 0.18, 1.48), arch_buff, parent=arch_piv)
+        self._box((0.0, 4.66, 0.0), (2 * P + 0.10, 0.22, 1.18), arch_red, parent=arch_piv)
+        self._box((-0.45, 4.84, 0.0), (5.40, 0.14, 0.88), arch_ochre, parent=arch_piv)
 
         # Wooden Canyon Crossing Bridge (recessed stringers, pilings, staggered multi-tone canyon planks & rope rails)
         bz = 3.6

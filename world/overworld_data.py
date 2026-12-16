@@ -276,6 +276,21 @@ BIOME_DISPLAY_NAMES: dict[str, str] = {
 }
 
 # Sunken Sun Tomb exterior facade in Red-Rock Mesa (carved sandstone temple facing South toward Mesa trail)
+# Giant Sandstone Arch: centred on the canyon river (z = 12) with its two piers on dry banks either side,
+# so riverboats pass beneath the span. Axis is rotated to sit square across the river's flow.
+ARCH_RIVER_Z = 12.0
+ARCH_CENTER = (-1.2 - 2.3 * math.sin(ARCH_RIVER_Z * 0.19) - 0.06 * ARCH_RIVER_Z, ARCH_RIVER_Z)
+ARCH_ROT_Y = 12.0
+ARCH_PIER_OFFSET = 5.0  # local +/-x of each pier centre from the arch centre
+
+
+def arch_pier_world_positions() -> tuple[tuple[float, float], tuple[float, float]]:
+    r = math.radians(ARCH_ROT_Y)
+    ax, az = ARCH_CENTER
+    dx, dz = ARCH_PIER_OFFSET * math.cos(r), -ARCH_PIER_OFFSET * math.sin(r)
+    return (ax - dx, az - dz), (ax + dx, az + dz)
+
+
 TOMB_EXTERIOR_CENTER = (12.5, 11.8)       # center of carved temple facade
 TOMB_EXTERIOR_PORTAL = (12.5, 9.2, 2.75)  # (x, z, trigger_radius) right in front of doorway steps
 TOMB_RETURN_SPAWN = (12.5, 7.6, 180.0)    # (x, z, facing_deg facing South out of the temple)
@@ -747,8 +762,8 @@ class WorldData:
         self.bridges.append(BridgeDeck(bx, bz, half_x=2.4, half_z=0.78, base_y=bridge_y + 0.06, curve_amp=-0.16))
 
         # Giant Sandstone Arch (z = 12.0)
-        self.colliders.append(CircleCollider(0.6 - 2.2, 12.0, 0.72))
-        self.colliders.append(CircleCollider(0.6 + 2.2, 12.0, 0.72))
+        for pier_x, pier_z in arch_pier_world_positions():
+            self.colliders.append(CircleCollider(pier_x, pier_z, 0.78))
 
         # Mesa Outpost Campfire
         fy = float(sample_terrain_height(6.4, 2.0))
