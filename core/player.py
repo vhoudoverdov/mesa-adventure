@@ -704,6 +704,10 @@ class ExplorerController:
             # Agile dual-wield stance: both arms poised forward with a blade in each hand!
             self.arm_l_piv.rotation = (-26.0 - swing * 0.55, 8.0, 4.0)
             self.arm_r_piv.rotation = (-26.0 + swing * 0.55, -8.0, -4.0)
+        elif self.holding_one_handed_weapon:
+            # Poise right arm slightly forward to grip the carried 1H weapon / upright staff (matching Fennick's carry)
+            self.arm_l_piv.rotation = (-swing * 0.85, 0.0, 0.0)
+            self.arm_r_piv.rotation = (-20.0 + swing * 0.35, 0.0, 0.0)
         else:
             self.arm_l_piv.rotation = (-swing * 0.85, 0.0, 0.0)
             self.arm_r_piv.rotation = (swing * 0.85, 0.0, 0.0)
