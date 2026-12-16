@@ -964,6 +964,90 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             y_in, y_out = _slab_edge_heights(slab["p"][1], slab["p"][2], slab["s"][2], slab["r"][0], ridge_z=-0.10)
             self.assertGreater(y_in, y_out + 0.3)
 
+    def test_building_footprints_and_fences_block_walking_through_walls(self) -> None:
+        import math
+
+        from world.overworld_data import (
+            CASTLE_EXTERIOR_CENTER,
+            CROWNWATCH_CENTER,
+            LIBRARY_EXTERIOR_CENTER,
+            TAVERN_EXTERIOR_CENTER,
+            TAVERN_EXTERIOR_PORTAL,
+            TOMB_EXTERIOR_CENTER,
+            TOMB_EXTERIOR_PORTAL,
+            BoxCollider,
+        )
+
+        # Rotated-box maths: a point deep inside is ejected outside; a clear point is untouched.
+        box = BoxCollider(10.0, 10.0, 2.0, 1.0, 90.0)
+        self.assertEqual(box.push_out(20.0, 20.0, 0.35), (20.0, 20.0))
+        ox, oz = box.push_out(10.0, 10.0, 0.35)
+        self.assertGreater(math.hypot(ox - 10.0, oz - 10.0), 1.0)
+
+        # Every point inside any building footprint (corners included) resolves outside every wall box.
+        world = self.world
+        boxes = list(world.box_colliders)
+        self.assertGreaterEqual(len(boxes), 12)
+        checked = 0
+        for b in boxes:
+            if b.half_x < 1.5 or b.half_z < 1.5:
+                continue  # fences are covered separately
+            r = math.radians(b.rot_deg)
+            s, c = math.sin(r), math.cos(r)
+            for fx in (-1.0, -0.6, 0.0, 0.6, 1.0):
+                for fz in (-1.0, -0.6, 0.0, 0.6, 1.0):
+                    lx, lz = fx * b.half_x, fz * b.half_z
+                    px = b.x + lx * c + lz * s
+                    pz = b.z - lx * s + lz * c
+                    rx, rz = world.resolve_collisions(px, pz, 0.35)
+                    for other in boxes:
+                        dx, dz = rx - other.x, rz - other.z
+                        orx = math.radians(other.rot_deg)
+                        olx = dx * math.cos(orx) - dz * math.sin(orx)
+                        olz = dx * math.sin(orx) + dz * math.cos(orx)
+                        inside = abs(olx) < other.half_x - 0.01 and abs(olz) < other.half_z - 0.01
+                        self.assertFalse(inside, f"({px:.2f},{pz:.2f}) left inside box at ({other.x},{other.z})")
+                    checked += 1
+        self.assertGreater(checked, 100)
+
+        # The four corners of a Crownwatch townhouse and the library are solid, not just their middles.
+        cw_x, cw_z = CROWNWATCH_CENTER
+        for hx_o, hz_o, w, d, rot in ((-8.5, -10.0, 5.2, 4.4, 90.0), (0.0, 15.5, 6.8, 5.2, 180.0)):
+            r = math.radians(rot)
+            s, c = math.sin(r), math.cos(r)
+            for sx in (-1.0, 1.0):
+                for sz in (-1.0, 1.0):
+                    lx, lz = sx * (w * 0.5 - 0.05), sz * (d * 0.5 - 0.05)
+                    px = cw_x + hx_o + lx * c + lz * s
+                    pz = cw_z + hz_o - lx * s + lz * c
+                    rx, rz = world.resolve_collisions(px, pz, 0.35)
+                    self.assertGreater(math.hypot(rx - px, rz - pz), 0.3)
+
+        # Doors stay reachable: just outside the library / inn front, entrance triggers still fire.
+        lx, lz = LIBRARY_EXTERIOR_CENTER
+        fx_, fz_ = world.resolve_collisions(lx, lz - 5.5, 0.35)
+        self.assertEqual((fx_, fz_), (lx, lz - 5.5))
+        self.assertTrue(world.is_near_library_entrance(*world.resolve_collisions(lx, lz - 1.0, 0.35)))
+        px, pz, _ = TAVERN_EXTERIOR_PORTAL
+        self.assertTrue(world.is_near_tavern_entrance(*world.resolve_collisions(px, pz + 2.0, 0.35)))
+        tx, tz, _ = TOMB_EXTERIOR_PORTAL
+        self.assertTrue(world.is_near_tomb_entrance(*world.resolve_collisions(tx, tz + 2.0, 0.35)))
+        # Inn, tomb cliff & castle corners are solid too
+        for (cx_, cz_) in (
+            (TAVERN_EXTERIOR_CENTER[0] + 4.0, TAVERN_EXTERIOR_CENTER[1] + 3.0),
+            (TOMB_EXTERIOR_CENTER[0] - 5.2, TOMB_EXTERIOR_CENTER[1] + 4.5),
+            (CASTLE_EXTERIOR_CENTER[0] - 4.4, CASTLE_EXTERIOR_CENTER[1] - 5.4),
+        ):
+            rx, rz = world.resolve_collisions(cx_, cz_, 0.35)
+            self.assertGreater(math.hypot(rx - cx_, rz - cz_), 0.3)
+
+        # Crownwatch lane fences and pennant poles can't be walked through.
+        for side_x in (-3.2, 3.2):
+            rx, _ = world.resolve_collisions(cw_x + side_x, cw_z - 12.0, 0.35)
+            self.assertGreater(abs(rx - (cw_x + side_x)), 0.4)
+        rx, rz = world.resolve_collisions(cw_x + 3.9, cw_z - 19.5, 0.35)
+        self.assertGreater(math.hypot(rx - (cw_x + 3.8), rz - (cw_z - 19.5)), 0.5)
+
     def test_crownwatch_castle_exterior_clearing_and_blank_interior_zoning(self) -> None:
         import unittest.mock as mock
 

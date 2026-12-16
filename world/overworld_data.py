@@ -109,6 +109,51 @@ class CircleCollider:
 
 
 @dataclass(frozen=True)
+class BoxCollider:
+    """Solid rotated rectangular footprint (building walls, fences). `rot_deg` matches Ursina `rotation_y`
+    (local +Z points toward world (sin r, cos r); local +X toward (cos r, -sin r))."""
+
+    x: float
+    z: float
+    half_x: float
+    half_z: float
+    rot_deg: float = 0.0
+
+    def push_out(self, px: float, pz: float, radius: float) -> tuple[float, float]:
+        """Return (px, pz) pushed out of this box so a circle of `radius` no longer overlaps it."""
+        r = math.radians(self.rot_deg)
+        s, c = math.sin(r), math.cos(r)
+        dx, dz = px - self.x, pz - self.z
+        lx = dx * c - dz * s
+        lz = dx * s + dz * c
+        cx = max(-self.half_x, min(self.half_x, lx))
+        cz = max(-self.half_z, min(self.half_z, lz))
+        ox, oz = lx - cx, lz - cz
+        d2 = ox * ox + oz * oz
+        if d2 >= radius * radius:
+            return px, pz
+        if d2 > 1e-10:
+            d = math.sqrt(d2)
+            nlx = cx + ox / d * radius
+            nlz = cz + oz / d * radius
+        else:
+            # Centre is inside the box: exit through the nearest face.
+            gaps = (
+                (self.half_x - lx, 1.0, 0.0),
+                (lx + self.half_x, -1.0, 0.0),
+                (self.half_z - lz, 0.0, 1.0),
+                (lz + self.half_z, 0.0, -1.0),
+            )
+            gap, ax, az = min(gaps, key=lambda g: g[0])
+            nlx = lx + ax * (gap + radius)
+            nlz = lz + az * (gap + radius)
+        return (
+            self.x + nlx * c + nlz * s,
+            self.z - nlx * s + nlz * c,
+        )
+
+
+@dataclass(frozen=True)
 class Landmark:
     """Enterable tomb/dungeon or enterable building shown as a map & wiki landmark."""
 
@@ -709,6 +754,8 @@ class WorldData:
         self.bridges: list[BridgeDeck] = []
         self.colliders: list[CircleCollider] = []
         self._col_grid: dict[tuple[int, int], list[CircleCollider]] = {}
+        self.box_colliders: list[BoxCollider] = []
+        self._box_grid: dict[tuple[int, int], list[BoxCollider]] = {}
         self.landmarks: list[Landmark] = []
         self.campfires: list[tuple[float, float, float]] = []
         self.explorer_campfires: list[tuple[float, float, float]] = []
@@ -784,6 +831,8 @@ class WorldData:
         self.colliders.append(CircleCollider(tx - 2.6, tz - 1.2, 1.15))
         self.colliders.append(CircleCollider(tx + 2.6, tz - 1.2, 1.15))
         self.colliders.append(CircleCollider(tx, tz + 1.8, 3.2))
+        # Solid carved-cliff body behind the facade so the doorway frame can't be walked into/around
+        self.add_box_collider(tx, tz + 1.795, 5.5, 3.06, 0.0)
         self.shrine_lights.append((tx - 2.2, ty + 2.4, tz - 2.2, (1.0, 0.62, 0.20)))
         self.shrine_lights.append((tx + 2.2, ty + 2.4, tz - 2.2, (1.0, 0.62, 0.20)))
         self.landmarks.append(Landmark("sun_tomb", "Sunken Sun Tomb", "mesa", tx, tz - 2.2, 4.8, kind="tomb"))
@@ -817,6 +866,8 @@ class WorldData:
         self.colliders.append(CircleCollider(tvx - 2.2, tvz + 0.2, 2.35))
         self.colliders.append(CircleCollider(tvx + 2.2, tvz + 0.2, 2.35))
         self.colliders.append(CircleCollider(tvx, tvz + 0.6, 2.55))
+        # Full inn footprint (8.2 x 6.2 plinth) so all four corners are solid; front porch stays walkable
+        self.add_box_collider(tvx, tvz, 4.15, 3.12, 0.0)
         self.shrine_lights.append((tvx - 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
         self.shrine_lights.append((tvx + 1.55, tvy + 2.15, tvz - 3.35, (1.0, 0.68, 0.26)))
         self.landmarks.append(Landmark("valley_tavern", "The Pinecrest Inn", "valley", tvx, tvz - 2.6, 6.2, kind="building"))
@@ -871,6 +922,11 @@ class WorldData:
         pcf_y = float(sample_terrain_height(pcf_x, pcf_z))
         self.campfires.append((pcf_x, pcf_y, pcf_z))
         self.colliders.append(CircleCollider(pcf_x, pcf_z, 0.62))
+        # Split-rail trail fence framing Pioneer's Rest (posts + angled rail runs)
+        for f_i in range(4):
+            self.colliders.append(CircleCollider(prx - 8.5 + f_i * 2.4, prz - 9.5 + f_i * 0.6, 0.14))
+            if f_i < 3:
+                self.add_box_collider(prx - 8.5 + f_i * 2.4 + 1.2, prz - 9.5 + f_i * 0.6 + 0.3, 1.225, 0.07, -14.0)
 
         # 3d. DWARVEN MOUNTAINS (Expansive SW mountain range ~2x Mesa size, inhabited by Dwarven Miners)
         dx, dz = DWARVEN_CENTER
@@ -984,18 +1040,26 @@ class WorldData:
 
         # 3k. CROWNWATCH VILLAGE (Far NE: medieval half-timbered border town with red & blue pennants!)
         cw_x, cw_z = CROWNWATCH_CENTER
-        # Colliders for the 7 half-timbered townhouses + central stone fountain + forge + gatehouse
-        for hx_off, hz_off, hrad in (
-            (-8.5, -10.0, 2.8),
-            (8.5, -9.5, 2.8),
-            (-9.2, 0.5, 2.9),
-            (9.2, 1.5, 2.9),
-            (-8.2, 10.5, 2.8),
-            (8.4, 10.8, 2.8),
-            (0.0, 15.5, 3.1),
-            (0.0, 1.0, 1.7),    # Central town fountain / well
+        # Solid wall footprints (rotated boxes, so the four corners can no longer be walked into) for the five
+        # half-timbered townhouses + Crownwatch Library, matching `_build_crownwatch_village` house specs.
+        for hx_off, hz_off, rot, bw, bd in (
+            (-8.5, -10.0, 90.0, 5.2, 4.4),
+            (8.5, -9.5, -90.0, 5.4, 4.5),
+            (9.2, 1.5, -94.0, 5.6, 4.6),
+            (-8.2, 10.5, 92.0, 5.2, 4.4),
+            (8.4, 10.8, -88.0, 5.2, 4.4),
+            (0.0, 15.5, 180.0, 6.8, 5.2),  # Crownwatch Library
         ):
-            self.colliders.append(CircleCollider(cw_x + hx_off, cw_z + hz_off, hrad))
+            self.add_box_collider(cw_x + hx_off, cw_z + hz_off, bw * 0.5 + 0.12, bd * 0.5 + 0.12, rot)
+        # Crownwatch Temple sanctuary plinth (East-facing portico steps stay walkable)
+        self.add_box_collider(cw_x - 9.2, cw_z + 0.5, 2.95, 2.75, 0.0)
+        self.colliders.append(CircleCollider(cw_x, cw_z + 1.0, 1.7))  # Central town fountain / well
+        # Red-and-blue market stall counter + south-lane split-rail fences + heraldic pennant poles
+        self.add_box_collider(cw_x - 3.6, cw_z + 4.8, 1.40, 0.72, 0.0)
+        for side_x in (-3.2, 3.2):
+            self.add_box_collider(cw_x + side_x, cw_z - 12.8, 0.14, 5.5, 0.0)
+        for px_o, pz_o in ((-3.8, -19.5), (3.8, -19.5), (-4.6, -2.5), (4.6, -2.5)):
+            self.colliders.append(CircleCollider(cw_x + px_o, cw_z + pz_o, 0.22))
         cw_fy = float(sample_terrain_height(cw_x + 5.2, cw_z - 3.5))
         self.campfires.append((cw_x + 5.2, cw_fy, cw_z - 3.5))
         self.colliders.append(CircleCollider(cw_x + 5.2, cw_z - 3.5, 0.55))
@@ -1012,6 +1076,7 @@ class WorldData:
             (2.2, -3.1, 2.45),   # SE spired watchtower & rear flank
         ):
             self.colliders.append(CircleCollider(cas_x + cx_off, cas_z + cz_off, crad))
+        self.add_box_collider(cas_x - 0.1, cas_z, 4.6, 5.6, 0.0)  # Castle curtain walls & flanking towers
         self.landmarks.append(
             Landmark("crownwatch_castle", "Crownwatch Castle", "crownwatch", cas_x - 2.4, cas_z, 7.5, kind="building")
         )
@@ -1027,6 +1092,12 @@ class WorldData:
             (10.5, -6.4, 2.1),   # Cantor Orin's Magic Weapons Pavilion & staff rack
         ):
             self.colliders.append(CircleCollider(fx + ox, fz + oz, rad))
+        # Timber guide-rope fences lining the eastern & western faire approaches (posts + rope runs)
+        for side_z in (-2.5, 2.5):
+            for x0, x1 in ((-22.0, -15.0), (15.0, 22.0)):
+                self.add_box_collider(fx + 0.5 * (x0 + x1), fz + side_z, 0.5 * (x1 - x0) + 0.1, 0.1, 0.0)
+        for bx_o, bz_o in ((-15.5, -3.1), (-15.5, 3.1), (15.5, -3.1), (15.5, 3.1), (-4.8, 3.4), (4.8, 3.4)):
+            self.colliders.append(CircleCollider(fx + bx_o, fz + bz_o, 0.22))  # Heraldic banner poles
         faire_fy = float(sample_terrain_height(fx - 1.5, fz - 14.5))
         self.campfires.append((fx - 1.5, faire_fy, fz - 14.5))
         self.colliders.append(CircleCollider(fx - 1.5, fz - 14.5, 0.55))
@@ -1422,6 +1493,29 @@ class WorldData:
             key = (int(math.floor(col.x / 16.0)), int(math.floor(col.z / 16.0)))
             grid.setdefault(key, []).append(col)
         self._col_grid = grid
+        self._box_grid = {}
+        for box in self.box_colliders:
+            self._index_box(box)
+
+    def _index_box(self, box: BoxCollider) -> None:
+        """Register `box` in every 16u grid cell its rotated bounding circle touches."""
+        reach = math.hypot(box.half_x, box.half_z) + 1.0
+        x0 = int(math.floor((box.x - reach) / 16.0))
+        x1 = int(math.floor((box.x + reach) / 16.0))
+        z0 = int(math.floor((box.z - reach) / 16.0))
+        z1 = int(math.floor((box.z + reach) / 16.0))
+        for ix in range(x0, x1 + 1):
+            for iz in range(z0, z1 + 1):
+                self._box_grid.setdefault((ix, iz), []).append(box)
+
+    def add_box_collider(
+        self, x: float, z: float, half_x: float, half_z: float, rot_deg: float = 0.0
+    ) -> BoxCollider:
+        """Add a solid rotated rectangle (building footprint, fence run) that blocks walking through walls."""
+        box = BoxCollider(x, z, half_x, half_z, rot_deg)
+        self.box_colliders.append(box)
+        self._index_box(box)
+        return box
 
     def add_collider(self, x: float, z: float, radius: float) -> CircleCollider:
         col = CircleCollider(x, z, radius)
@@ -1473,6 +1567,12 @@ class WorldData:
                         push = min_d - d
                         x += (dx / d) * push
                         z += (dz / d) * push
+        box_bucket = self._box_grid.get((cx, cz))
+        if box_bucket:
+            # Two passes so a corner squeezed between adjacent boxes settles outside both.
+            for _ in range(2):
+                for box in box_bucket:
+                    x, z = box.push_out(x, z, player_radius)
         return x, z
 
     def validate_camp_spot(
