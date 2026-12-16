@@ -17,6 +17,7 @@ from tests.test_combat_spells import TestCombatAndSpells, TestElements
 from tests.test_items_economy import TestItemsAndEconomy
 from tests.test_professions import TestProfessions
 from tests.test_living_world_tooling import TestLivingWorldAndTooling
+from tests.test_fountain_props import TestFountainProps
 
 __all__ = [
     "TestWorldAndBiomes",
@@ -27,6 +28,7 @@ __all__ = [
     "TestItemsAndEconomy",
     "TestProfessions",
     "TestLivingWorldAndTooling",
+    "TestFountainProps",
 ]
 
 

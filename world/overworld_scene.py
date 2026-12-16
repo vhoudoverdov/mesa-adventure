@@ -23,6 +23,7 @@ from world.atmosphere import SkyState
 from world.terrain_shader import terrain_detail_shader, water_detail_shader
 from world.bottle_props import add_bottle
 from world.door_props import emit_planked_door
+from world.fountain_props import FountainWater, animate_fountain_water, emit_fountain_stone, spawn_fountain_water
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
 from world.mesh_utils import (
     extract_bucket_packed_buffer,
@@ -294,6 +295,7 @@ class WorldScene:
         ]
         self._tomb_flame_root = Entity(parent=self.root)
         self._tomb_flames: list[tuple[Entity, Entity, float]] = []
+        self._fountains: list[tuple[FountainWater, float, float]] = []  # (water rig, world x, world z)
         self._astral_portal_root = Entity(parent=self.root)
         self._astral_fog_sheets: list[Entity] = []
         self._astral_vortex_motes: list[tuple[Entity, float, float]] = []
@@ -7068,20 +7070,11 @@ class WorldScene:
         # Crownwatch Castle: spired grey-stone & Tudor royal stronghold in the eastern wooded clearing behind town
         self._add_crownwatch_castle_exterior(cas_x, cas_z)
 
-        # 4. Central Stone Town Fountain & Red/Blue Market Stall
-        f_y = float(sample_terrain_height(cw_x, cw_z + 1.0))
-        self._box((cw_x, f_y + 0.45, cw_z + 1.0), (2.8, 0.85, 2.8), stone)
-        self._box((cw_x, f_y + 0.72, cw_z + 1.0), (2.2, 0.36, 2.2), (68, 168, 224))
-        self._box((cw_x, f_y + 1.35, cw_z + 1.0), (0.68, 1.45, 0.68), stone_d)
-        # Red-and-blue striped market stall on the NW corner of the square
-        ms_x, ms_z = cw_x - 3.6, cw_z + 4.8
-        ms_y = float(sample_terrain_height(ms_x, ms_z))
-        self._box((ms_x, ms_y + 0.55, ms_z), (2.6, 1.05, 1.25), timber)
-        for sx_p in (-1.18, 1.18):
-            self._box((ms_x + sx_p, ms_y + 1.45, ms_z - 0.52), (0.14, 1.85, 0.14), timber)
-            self._box((ms_x + sx_p, ms_y + 1.45, ms_z + 0.52), (0.14, 1.85, 0.14), timber)
-        self._box((ms_x - 0.65, ms_y + 2.42, ms_z), (1.30, 0.16, 1.55), flag_red, rot_x=-14)
-        self._box((ms_x + 0.65, ms_y + 2.42, ms_z), (1.30, 0.16, 1.55), flag_blue, rot_x=-14)
+        # 4. Central two-tier stone town fountain with animated flowing water (reusable world/fountain_props.py)
+        f_x, f_z = cw_x, cw_z + 1.0
+        f_y = float(sample_terrain_height(f_x, f_z))
+        emit_fountain_stone(self._box, f_x, f_y, f_z, tiers=2)
+        self._fountains.append((spawn_fountain_water(self.root, f_x, f_y, f_z, tiers=2), f_x, f_z))
 
         # 5. Tall Red & Blue Heraldic Pennant Poles flanking the South entrance & Square
         for px_o, pz_o, pcol in (
@@ -7787,6 +7780,13 @@ class WorldScene:
                 outer_f.rotation_y = time_s * 60.0 + ph * 18.0
                 inner_f.scale_y = 0.36 * f2
                 inner_f.rotation_y = -time_s * 82.0
+
+        # 2a. Cull & animate town fountain water (cheap sin/mod motion, only while nearby)
+        for fw, f_wx, f_wz in self._fountains:
+            f_near = ((f_wx - px) ** 2 + (f_wz - pz) ** 2) <= prop_r2
+            _set_enabled(fw.root, f_near)
+            if f_near:
+                animate_fountain_water(fw, time_s)
 
         # 2b. Cull & animate Astral Realm purple-and-yellow phantom fog gate in Mushroom Hollow
         astral_near = ((ASTRAL_PORTAL_CENTER[0] - px) ** 2 + (ASTRAL_PORTAL_CENTER[1] - pz) ** 2) <= prop_r2
