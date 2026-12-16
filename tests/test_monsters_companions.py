@@ -2675,3 +2675,13 @@ class TestMercenaryStatsPage(unittest.TestCase):
         src = Path("ui/mercenary_ui.py").read_text(encoding="utf-8")
         self.assertNotIn("Traits", src)
         self.assertNotIn("trait_", src)
+
+
+class TestMercenaryStatsPageNoHudHint(__import__('unittest').TestCase):
+    def test_active_effect_tooltip_has_no_hud_right_click_hint(self):
+        src = __import__('pathlib').Path(__file__).resolve().parents[1].joinpath("ui", "character_screens.py").read_text(encoding="utf-8")
+        self.assertNotIn("Right-click HUD", src)
+
+    def test_merc_inventory_has_equipment_character_inventory_tabs(self):
+        src = __import__('pathlib').Path(__file__).resolve().parents[1].joinpath("ui", "mercenary_ui.py").read_text(encoding="utf-8")
+        self.assertIn('_TAB_ORDER: tuple[str, ...] = ("equipment", "stats", "inventory")', src)

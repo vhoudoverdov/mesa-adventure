@@ -30,7 +30,7 @@ from core.monster_effects import MonsterEffectsView
 from core.stats import STAT_SHORT
 from core.inventory import Inventory, InventoryItem, PendingSplit
 from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines
-from ui.character_screens import TAB_DEFS, StatsPage, _build_tab_icon
+from ui.character_screens import TAB_DEFS, EquipmentPage, StatsPage, _build_tab_icon
 from ui.character_screens import _shade as _stats_shade
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
@@ -608,11 +608,20 @@ class MercenaryInventoryUI:
 
         # Inventory page (grid + hint) and Character Stats page share the panel; the stats button toggles them.
         self._inv_page = Entity(parent=self._root)
+        self.equipment_page = EquipmentPage(self._root)
+        self.equipment_page._hint.text = "Double-click to unequip"
+        eq_hit = Entity(
+            parent=self.equipment_page.root, model="quad", position=(0.0, 0.05), scale=(0.56, 0.46),
+            color=color.rgba32(0, 0, 0, 0), collider="box",
+        )
+        _ui_layer(eq_hit, 64)
+        eq_hit.on_click = self._on_equipment_click
+        self._last_eq_key: str | None = None
         self.stats_page = StatsPage(self._root)
         self._effects_view = MonsterEffectsView()
         self.stats_page.effects = self._effects_view
-        self.show_stats: bool = False
-        self._build_stats_button()
+        self.tab: str = "inventory"
+        self._build_tab_strip()
 
         # 5x5 slot grid (identical geometry, colors, and emerald equipped outlines + 'E' badges as InventoryUI)
         grid_top_y = 0.254
@@ -757,80 +766,123 @@ class MercenaryInventoryUI:
             76,
         )
 
-    # -- character stats page (small button docked under the panel) ---------------------------
-    _STATS_BTN: float = 0.056
+    # -- Equipment / Character / Inventory tab strip (docked under the panel, like the player's) --
+    _TAB_ORDER: tuple[str, ...] = ("equipment", "stats", "inventory")
+    _TAB_BTN: float = 0.064
+    _TAB_STEP: float = 0.080
 
-    def _build_stats_button(self) -> None:
-        rgb = next(c for k, _lbl, c in TAB_DEFS if k == "stats")
-        self._stats_btn_rgb = rgb
-        self._stats_btn_pos = (0.0, -self._PANEL_H * 0.5 - 0.046)
-        b = self._STATS_BTN
-        root = Entity(parent=self._root, position=self._stats_btn_pos)
-        self._stats_btn_root = root
+    def _build_tab_strip(self) -> None:
+        defs = {k: (lbl, c) for k, lbl, c in TAB_DEFS}
+        n = len(self._TAB_ORDER)
+        self._tab_y = -self._PANEL_H * 0.5 - 0.050
+        x0 = -(n - 1) * self._TAB_STEP * 0.5
+        b = self._TAB_BTN
+        self._tab_btns: dict[str, dict] = {}
+        for i, key in enumerate(self._TAB_ORDER):
+            label, rgb = defs[key]
+            bx = x0 + i * self._TAB_STEP
+            root = Entity(parent=self._root, position=(bx, self._tab_y))
 
-        def q(pos, scale, rgba, order, **kw):
-            return _ui_layer(
-                Entity(parent=root, model="quad", position=pos, scale=scale, color=color.rgba32(*rgba), **kw), order
-            )
+            def q(pos, scale, rgba, order, _r=root, **kw):
+                return _ui_layer(
+                    Entity(parent=_r, model="quad", position=pos, scale=scale, color=color.rgba32(*rgba), **kw), order
+                )
 
-        q((0.004, -0.005), (b + 0.004, b + 0.004), (0, 0, 0, 120), 50)
-        self._stats_btn_outline = q((0.0, 0.0), (b + 0.006, b + 0.006), (40, 26, 20, 255), 51)
-        self._stats_btn_fill = q((0.0, 0.0), (b - 0.004, b - 0.004), (*rgb, 255), 52)
-        q((0.0, b * 0.30), (b - 0.012, b * 0.22), (*_stats_shade(rgb, 1.18), 255), 53)
-        q((0.0, -b * 0.40), (b - 0.012, b * 0.10), (*_stats_shade(rgb, 0.80), 255), 53)
-        icon = Entity(parent=root)
-        _build_tab_icon(icon, "stats")
-        hit = q((0.0, 0.0), (b, b), (0, 0, 0, 0), 64, collider="box")
-        hit.on_click = self.toggle_stats_page
-        self._stats_tip_root = Entity(parent=root, position=(0.0, -0.050), enabled=False)
-        _ui_layer(
-            Entity(parent=self._stats_tip_root, model="quad", scale=(0.16, 0.034), color=color.rgba32(14, 16, 26, 240)), 57
+            q((0.004, -0.005), (b + 0.004, b + 0.004), (0, 0, 0, 120), 50)
+            outline = q((0.0, 0.0), (b + 0.006, b + 0.006), (40, 26, 20, 255), 51)
+            fill = q((0.0, 0.0), (b - 0.004, b - 0.004), (*rgb, 255), 52)
+            q((0.0, b * 0.30), (b - 0.012, b * 0.22), (*_stats_shade(rgb, 1.18), 255), 53)
+            q((0.0, -b * 0.40), (b - 0.012, b * 0.10), (*_stats_shade(rgb, 0.80), 255), 53)
+            icon = Entity(parent=root)
+            _build_tab_icon(icon, key)
+            hit = q((0.0, 0.0), (b, b), (0, 0, 0, 0), 64, collider="box")
+            hit.on_click = lambda _k=key: self._on_tab_click(_k)
+            self._tab_btns[key] = {"root": root, "outline": outline, "fill": fill, "rgb": rgb, "label": label, "x": bx}
+        self._tab_tip_root = Entity(parent=self._root, enabled=False)
+        self._tab_tip_bg = _ui_layer(
+            Entity(parent=self._tab_tip_root, model="quad", scale=(0.16, 0.034), color=color.rgba32(14, 16, 26, 240)), 57
         )
-        self._stats_tip_txt = _ui_layer(
-            Text(parent=self._stats_tip_root, text="Character", origin=(0, 0), scale=0.62,
+        self._tab_tip_txt = _ui_layer(
+            Text(parent=self._tab_tip_root, text="", origin=(0, 0), scale=0.62,
                  color=color.rgb32(255, 232, 160), use_tags=False),
             58,
         )
-        self._apply_stats_button_style(False)
+        self._tab_hover: str | None = None
+        self._apply_tab_styles()
 
-    def _apply_stats_button_style(self, hover: bool) -> None:
-        self._stats_btn_outline.color = (
-            color.rgba32(255, 214, 76, 255) if self.show_stats
-            else color.rgba32(255, 255, 255, 255) if hover
-            else color.rgba32(40, 26, 20, 255)
-        )
-        f = 1.12 if (hover and not self.show_stats) else 1.0
-        self._stats_btn_fill.color = color.rgba32(*_stats_shade(self._stats_btn_rgb, f), 255)
-        self._stats_btn_root.y = self._stats_btn_pos[1] + (0.012 if self.show_stats else 0.0)
-        self._stats_tip_txt.text = "Inventory" if self.show_stats else "Character"
+    def _apply_tab_styles(self) -> None:
+        for key, bt in self._tab_btns.items():
+            act = key == self.tab
+            hov = key == self._tab_hover
+            bt["outline"].color = (
+                color.rgba32(255, 214, 76, 255) if act
+                else color.rgba32(255, 255, 255, 255) if hov
+                else color.rgba32(40, 26, 20, 255)
+            )
+            bt["fill"].color = color.rgba32(*_stats_shade(bt["rgb"], 1.12 if (hov and not act) else 1.0), 255)
+            bt["root"].y = self._tab_y + (0.014 if act else 0.0)
 
-    def _stats_button_hit(self, mx: float, my: float) -> bool:
+    def _tab_at(self, mx: float, my: float) -> str | None:
         """`(mx, my)` in panel-root coordinates."""
-        half = self._STATS_BTN * 0.5 + 0.006
-        return (
-            abs(mx - self._stats_btn_pos[0]) <= half
-            and abs(my - (self._stats_btn_pos[1] + (0.012 if self.show_stats else 0.0))) <= half
-        )
+        half = self._TAB_BTN * 0.5 + 0.006
+        for key, bt in self._tab_btns.items():
+            if abs(mx - bt["x"]) <= half and abs(my - self._tab_y) <= half + 0.014:
+                return key
+        return None
 
-    def set_stats_page(self, show: bool) -> None:
-        """Swap the 5x5 bag for the Character Stats page (same layout as the player's Character tab)."""
-        self.show_stats = bool(show)
-        self._inv_page.enabled = not self.show_stats
-        self.stats_page.root.enabled = self.show_stats
+    @property
+    def show_stats(self) -> bool:
+        return self.tab == "stats"
+
+    def set_tab(self, key: str) -> bool:
+        """Show the Equipment, Character (stats) or Inventory page of the mercenary panel."""
+        if key not in self._tab_btns:
+            return False
+        self.tab = key
+        self._inv_page.enabled = key == "inventory"
+        self.equipment_page.root.enabled = key == "equipment"
+        self.stats_page.root.enabled = key == "stats"
         self._last_click_slot = None
+        self._last_eq_key = None
         self._hovered_slot = None
         self._hover_timer_slot = None
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
-        self._apply_stats_button_style(False)
+        self._apply_tab_styles()
         if self.visible:
             self.refresh()
+        return True
 
-    def toggle_stats_page(self) -> bool:
-        if not self.visible or not self.panel_locked:
-            return self.show_stats
-        self.set_stats_page(not self.show_stats)
-        return self.show_stats
+    def _on_tab_click(self, key: str) -> None:
+        if self.visible and self.panel_locked:
+            self.set_tab(key)
+
+    def _on_equipment_click(self) -> None:
+        """Double-click an equipped item on the Equipment page to unequip it."""
+        if self.merc is None or not self.merc.alive or not self.panel_locked:
+            return
+        item = self.equipment_page.hovered_item()
+        if item is None:
+            return
+        now = time.monotonic()
+        key = self.equipment_page.hovered_key
+        is_double = self._last_eq_key == key and (now - self._last_click_time) <= 0.38
+        self._last_eq_key = key
+        self._last_click_time = now
+        if not is_double:
+            self._emit_status(f"[{self.merc.name}] {item.name} - double-click to unequip.")
+            return
+        self._last_eq_key = None
+        for idx, it in enumerate(self.merc.inventory.active_bag.slots):
+            if it is item:
+                ok, msg = self.merc.inventory.equip_slot(idx)
+                if ok:
+                    self.merc.sync_gear_stats()
+                    if self._on_transfer_refresh is not None:
+                        self._on_transfer_refresh()
+                self._emit_status(f"[{self.merc.name}] {msg}")
+                self.refresh()
+                break
 
     def toggle_lock(self) -> bool:
         """Toggle whether the Mercenary Inventory panel is locked or draggable."""
@@ -846,7 +898,7 @@ class MercenaryInventoryUI:
             return False
         mx, my = float(mouse.position.x), float(mouse.position.y)
         px, py = float(self._root.x), float(self._root.y)
-        if self._stats_button_hit(mx - px, my - py):
+        if self._tab_at(mx - px, my - py) is not None:
             return True
         return abs(mx - px) <= self._PANEL_W * 0.52 and abs(my - py) <= self._PANEL_H * 0.52
 
@@ -861,7 +913,7 @@ class MercenaryInventoryUI:
 
     def slot_at_cursor(self) -> int | None:
         """Public helper returning the merc slot index under the cursor, or None."""
-        if not self.visible or self.show_stats:
+        if not self.visible or self.tab != "inventory":
             return None
         return self._slot_at_cursor()
 
@@ -883,9 +935,14 @@ class MercenaryInventoryUI:
             self._cmp_root.enabled = False
             return
 
-        hov = self._slot_at_cursor()
-        self._hovered_slot = hov
-        show_item = self.merc.inventory.get_slot(hov) if hov is not None else None
+        on_eq = self.tab == "equipment"
+        if on_eq:
+            hov = self.equipment_page.hovered_key
+            show_item = self.equipment_page.hovered_item()
+        else:
+            hov = self._slot_at_cursor()
+            self._hovered_slot = hov
+            show_item = self.merc.inventory.get_slot(hov) if hov is not None else None
         if show_item is None:
             self._hover_timer_slot = None
             self._hover_timer = 0.0
@@ -907,7 +964,7 @@ class MercenaryInventoryUI:
         from assets.items import parse_item_rarity
 
         rar = parse_item_rarity(getattr(show_item, "rarity", "common"))
-        eq_item = self.merc.inventory.get_equipped_for_item(show_item)
+        eq_item = None if on_eq else self.merc.inventory.get_equipped_for_item(show_item)
         ctrl_held = _is_ctrl_held()
         lines = format_item_tooltip_lines(
             show_item,
@@ -1011,14 +1068,25 @@ class MercenaryInventoryUI:
         else:
             self._dragging_panel = False
         rmx, rmy = float(mouse.position.x) - float(self._root.x), float(mouse.position.y) - float(self._root.y)
-        hov_btn = self._stats_button_hit(rmx, rmy)
-        self._stats_tip_root.enabled = hov_btn
-        self._apply_stats_button_style(hov_btn)
-        if self.show_stats:
+        hov_tab = self._tab_at(rmx, rmy)
+        if hov_tab != self._tab_hover:
+            self._tab_hover = hov_tab
+            self._apply_tab_styles()
+        if hov_tab is None:
+            self._tab_tip_root.enabled = False
+        else:
+            bt = self._tab_btns[hov_tab]
+            self._tab_tip_txt.text = bt["label"]
+            self._tab_tip_bg.scale = (max(0.12, len(bt["label"]) * 0.0135 + 0.04), 0.034)
+            self._tab_tip_root.position = (bt["x"], self._tab_y - self._TAB_BTN * 0.5 - 0.030)
+            self._tab_tip_root.enabled = True
+        if self.tab == "stats":
             self.stats_page.update(rmx, rmy)
             self._tip_root.enabled = False
             self._cmp_root.enabled = False
             return
+        if self.tab == "equipment":
+            self.equipment_page.update(rmx, rmy)
         self._update_tooltip(dt)
 
     def _handle_close_click(self) -> None:
@@ -1034,14 +1102,14 @@ class MercenaryInventoryUI:
         self.merc = merc
         self.visible = True
         self._root.enabled = True
-        self.set_stats_page(False)
+        self.set_tab("inventory")
         self.refresh()
 
     def hide(self) -> None:
         self.visible = False
         self._dragging_panel = False
         self._root.enabled = False
-        self._stats_tip_root.enabled = False
+        self._tab_tip_root.enabled = False
         self._tip_root.enabled = False
         self._cmp_root.enabled = False
         self._hovered_slot = None
@@ -1086,7 +1154,7 @@ class MercenaryInventoryUI:
 
     def handle_right_click(self) -> bool:
         """Handle right-click over a merc bag slot to transfer that item to the player's inventory."""
-        if not self.visible or self.show_stats or self.merc is None or not self.merc.alive:
+        if not self.visible or self.tab != "inventory" or self.merc is None or not self.merc.alive:
             return False
         mx = float(mouse.position.x) - float(self._root.x)
         my = float(mouse.position.y) - float(self._root.y)
@@ -1136,6 +1204,7 @@ class MercenaryInventoryUI:
         self._title_txt.text = f"{self.merc.name.upper()}  ({used}/{cap})"
         self._effects_view.monster = self.merc
         self.stats_page.refresh_merc(self.merc)
+        self.equipment_page.refresh(self.merc.inventory)
 
         for idx in range(self._COLS * self._ROWS):
             if self._slot_icons[idx] is not None:

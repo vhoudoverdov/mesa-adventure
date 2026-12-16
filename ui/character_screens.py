@@ -608,8 +608,6 @@ class StatsPage:
         self._tip_sub.text = f"{kind}  -  {eff.format_remaining()} remaining"
         caster = getattr(eff, "caster_name", "")
         note = f"Cast by {caster}" if caster else ""
-        if not eff.is_debuff and eff.can_cancel_by_click:
-            note = (note + "  |  " if note else "") + "Right-click HUD icon to remove"
         self._tip_note.text = note
         sx, sy = float(self._icons[hovered]["root"].x), float(self._icons[hovered]["root"].y)
         self._tip_root.position = (max(-0.14, min(0.14, sx)), sy + 0.085)
