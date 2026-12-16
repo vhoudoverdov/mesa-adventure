@@ -1948,14 +1948,33 @@ class MesaUrsinaApp:
                     )
                 )
                 return
+        cur_biome = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else self.active_dungeon_theme
         evs = self.combat.try_invoke_mace_spell(
             self.player.x,
             self.player.y,
             self.player.z,
             player_effects=self.player_effects,
+            facing_deg=self.player.facing_deg,
+            monsters=self.active_monsters,
+            biome_id=cur_biome,
         )
         if not evs:
             return
+        self.combat_vis.trigger_events(evs)
+        for ev in evs:
+            if ev.kind == "kill":
+                self._award_monster_kill_xp(ev)
+                prog_q, done_notices = self.quest_log.record_monster_defeat(
+                    getattr(ev, "monster_species_id", None),
+                    species_name=ev.target_name,
+                    biome_id=cur_biome,
+                    amount=1,
+                )
+                if prog_q:
+                    self._refresh_quest_log_ui()
+                if done_notices:
+                    q = done_notices[0]
+                    self.set_toast(f"Quest Complete: {q.title}! Return to {q.turn_in_label} to turn in.", 3.6)
         self._sync_character_stats()
         self.player_aura_vis.update(
             self.player_effects,
@@ -1968,7 +1987,9 @@ class MesaUrsinaApp:
         self.inventory_ui.refresh()
         self.persist()
         for ev in evs:
-            rgb = (130, 236, 174) if ev.kind in ("heal", "buff") else (255, 214, 120)
+            rgb = (130, 236, 174) if ev.kind in ("heal", "buff", "kill") else (
+                (255, 246, 196) if ev.kind in ("cast", "smite") else (255, 214, 120)
+            )
             self.mmo.push_combat(ev.message, rgb=rgb)
             self.set_toast(ev.message, 2.8)
 

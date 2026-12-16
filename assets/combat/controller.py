@@ -1120,12 +1120,16 @@ class CombatController:
         *,
         player_effects=None,
         rng: random.Random | None = None,
+        facing_deg: float = 0.0,
+        monsters: list[Monster] | None = None,
+        biome_id: str | None = None,
     ) -> list[CombatEvent]:
-        """Explicitly invoke a charged mace's beneficial spell on Right-Click.
+        """Explicitly invoke a charged mace's spell on Right-Click.
 
         Unlike staves/wands (which cast their charged spell first on normal attack and fall back
-        to melee), maces always melee on normal attack and ONLY cast their beneficial spell when
-        invoked with Right-Click.
+        to melee), maces always melee on normal attack and ONLY cast their spell when
+        invoked with Right-Click. Beneficial spells (heal, bless, wards...) apply to the player; holy
+        offense spells (Holy Bolts, Smite) need `facing_deg` and the zone `monsters` to find a target.
         """
         events: list[CombatEvent] = []
         if not isinstance(self.weapon, InventoryMaceWeapon) or not self.weapon.has_active_spell:
@@ -1146,6 +1150,10 @@ class CombatController:
         if spell is None:
             return events
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
+        if eff_type == "damage" and str(getattr(spell, "damage_type", "")) == "holy":
+            return self._invoke_mace_holy_spell(
+                spell, px, py, pz, facing_deg, monsters or [], rng=rng, biome_id=biome_id
+            )
         if eff_type not in ("healing", "buff", "regen") or not bool(getattr(spell, "is_restorative", False)):
             return events
         if not self.weapon.consume_spell_charge():
@@ -1189,6 +1197,181 @@ class CombatController:
                     message=f"Invoked {spell.name} from {self.weapon.name} [{rem}/{max_c} charges]",
                 )
             )
+        return events
+
+    def _invoke_mace_holy_spell(
+        self,
+        spell,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+        monsters: list[Monster],
+        *,
+        rng: random.Random | None = None,
+        biome_id: str | None = None,
+    ) -> list[CombatEvent]:
+        """Right-click a charged mace's holy offense spell: Holy Bolt (straight spear) or Archmage's Smite (50% KO)."""
+        events: list[CombatEvent] = []
+        yaw = math.radians(facing_deg)
+        dir_x, dir_z = math.sin(yaw), math.cos(yaw)
+        max_rng = float(getattr(spell, "cast_range", 13.0))
+        is_smite = spell.id == "archmage_smite"
+
+        # Pick the best hostile target in front of the player (smite: only small undead, wider cone)
+        min_dot = 0.25 if is_smite else 0.84
+        best_m: Monster | None = None
+        best_score = 1e9
+        for m in monsters:
+            if not m.alive or m.removed or getattr(m, "is_player_ally", False):
+                continue
+            if is_smite and not spell.is_valid_target(m):
+                continue
+            if not is_smite and not getattr(m, "is_spell_targetable", True):
+                continue
+            mdx, mdz = m.x - px, m.z - pz
+            mdist = math.hypot(mdx, mdz)
+            if mdist > max_rng or (not is_smite and mdist < 0.4):
+                continue
+            dot = 1.0 if mdist < 0.25 else (mdx / mdist) * dir_x + (mdz / mdist) * dir_z
+            if dot < min_dot:
+                continue
+            score = mdist * (1.35 - dot)
+            if score < best_score:
+                best_score = score
+                best_m = m
+
+        if is_smite and best_m is None:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=spell.name,
+                    message=f"{spell.name} needs a small undead target (Zombie, Skeleton, Mummy...) in front of you!",
+                )
+            )
+            return events
+        if not self.weapon.consume_spell_charge():
+            return events
+
+        self.out_of_combat_timer = 0.0
+        rem, max_c = self.weapon.current_charges, self.weapon.max_charges
+        depleted_note = " (Depleted)" if rem <= 0 else ""
+
+        if is_smite:
+            m = best_m
+            ko = spell.roll_ko(rng=rng)
+            events.append(
+                CombatEvent(
+                    kind="smite",
+                    damage=1 if ko else 0,
+                    damage_type="holy",
+                    x=m.x,
+                    y=m.y,
+                    z=m.z,
+                    target_name=m.name,
+                    message=f"Cast {spell.name} on {m.name} [{rem}/{max_c} charges]{depleted_note}",
+                )
+            )
+            if not ko:
+                m.engaged = True
+                events.append(
+                    CombatEvent(
+                        kind="alert",
+                        x=m.x,
+                        y=m.y + 1.5,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"{m.name} withstood the {spell.name}!",
+                    )
+                )
+                return events
+            actual, killed = m.take_damage(max(1, int(m.hp)), px, pz, knockback=0.0)
+            if killed:
+                self.total_defeated += 1
+                dropped_c = roll_monster_currency_drop(m, rng=rng)
+                if dropped_c > 0:
+                    self._spawn_coin_burst(m.x, m.y, m.z, dropped_c, rng=rng)
+                self.spawn_monster_item_drop(m, rng=rng)
+                events.append(
+                    CombatEvent(
+                        kind="kill",
+                        damage=actual,
+                        damage_type="holy",
+                        x=m.x,
+                        y=m.y + 1.5,
+                        z=m.z,
+                        target_name=m.name,
+                        message=f"{spell.name} struck down {m.name}!",
+                        monster_species_id=m.species_id,
+                        monster_level=m.level,
+                        monster_xp_reward=m.xp_reward,
+                    )
+                )
+                for reactor, rule in evaluate_monster_reactions(
+                    trigger="killed",
+                    subject=m,
+                    monsters=monsters,
+                    rules=self.reaction_rules,
+                    biome_id=biome_id,
+                    player_pos=(px, pz),
+                ):
+                    events.append(
+                        CombatEvent(
+                            kind="alert",
+                            x=reactor.x,
+                            y=reactor.y + 1.6,
+                            z=reactor.z,
+                            target_name=reactor.name,
+                            message=rule.message or f"Nearby {reactor.name} reacts aggressively!",
+                        )
+                    )
+            return events
+
+        # Holy Bolt: fast, perfectly straight spear of light (no arcing or homing)
+        ox, oy, oz = px + dir_x * 0.65, py + 1.28, pz + dir_z * 0.65
+        dir_y = 0.0
+        if best_m is not None:
+            ddx, ddy, ddz = best_m.x - ox, best_m.y + 1.05 - oy, best_m.z - oz
+            dlen = max(1e-4, math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz))
+            dir_x, dir_y, dir_z = ddx / dlen, ddy / dlen, ddz / dlen
+        spd = max(14.0, float(getattr(spell, "projectile_speed", 16.0) or 16.0))
+        base_dmg = spell.roll_damage(rng=rng)
+        dmg = max(1, base_dmg + self.player_stats.spell_damage_bonus)
+        self._proj_seq += 1
+        self.projectiles.append(
+            MagicProjectile(
+                projectile_id=f"pholy_{self._proj_seq}",
+                spell_id=spell.id,
+                owner_id="player",
+                owner_name=self.weapon.name,
+                x=ox,
+                y=oy,
+                z=oz,
+                vx=dir_x * spd,
+                vy=dir_y * spd,
+                vz=dir_z * spd,
+                damage=dmg,
+                damage_type="holy",
+                radius=0.36,
+                max_age=max(1.0, min(2.4, max_rng / max(1.0, spd) + 0.3)),
+                from_player=True,
+            )
+        )
+        events.append(
+            CombatEvent(
+                kind="cast",
+                damage=dmg,
+                damage_type="holy",
+                x=ox,
+                y=oy,
+                z=oz,
+                target_name=spell.name,
+                message=f"Cast {spell.name} [{rem}/{max_c} charges]{depleted_note}",
+            )
+        )
         return events
 
     @property

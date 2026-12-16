@@ -812,14 +812,17 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from assets.magic import SPELL_CATALOG
         from ui.merchant_shop_ui import get_merchant_stock
 
-        self.assertEqual(set(FULL_SPELL_LIBRARY), set(SPELL_CATALOG))
+        from assets.items.rolls import MACE_ONLY_SPELL_IDS
+
+        wand_spells = set(SPELL_CATALOG) - MACE_ONLY_SPELL_IDS  # holy bolts & smite are mace-only
+        self.assertEqual(set(FULL_SPELL_LIBRARY), wand_spells)
         self.assertEqual(len(ARCANE_FOCUS_SPECS), 25)
         self.assertEqual({s.base_weapon for s in ARCANE_FOCUS_SPECS}, {"Wand", "Distaff", "Divining Rod", "Blasting Rod"})
         stock = {x.item_id for x in get_merchant_stock("faire_magic_weapons")}
         for sp in ARCANE_FOCUS_SPECS:
             self.assertIn(sp.id, MAGIC_STAFF_CATALOG)
             self.assertIn(sp.id, stock)
-            self.assertEqual({e.spell_id for e in sp.spell_pool}, set(SPELL_CATALOG))
+            self.assertEqual({e.spell_id for e in sp.spell_pool}, wand_spells)
     def test_tomb_loot_chest_item_drops_and_pickup(self):
         """Breaking a tomb LootChest keeps simulated visual loot AND drops 0-5 real pickable items with bounce physics."""
         import random as _rnd
@@ -2015,9 +2018,15 @@ class TestLevelingSystem(unittest.TestCase):
             self.assertEqual(len({it.item_id for it in maces_in_stock}), 5)
             self.assertTrue({it.item_id for it in maces_in_stock}.issubset(set(VENDOR_MACE_IDS)))
 
-        # 4. Every spell in MACE_BENEFICIAL_CHARGE_SPELL_POOL and every rolled mace charge is strictly beneficial
+        # 4. Every spell in MACE_BENEFICIAL_CHARGE_SPELL_POOL and every rolled mace charge is either strictly
+        #    beneficial or one of the mace-only holy offense spells (Holy Bolts, Smite)
+        from assets.items.rolls import MACE_ONLY_SPELL_IDS
+
         for entry in MACE_BENEFICIAL_CHARGE_SPELL_POOL:
             sp = SPELL_CATALOG[entry.spell_id]
+            if entry.spell_id in MACE_ONLY_SPELL_IDS:
+                self.assertEqual(sp.damage_type, "holy")
+                continue
             self.assertTrue(sp.is_restorative, f"Non-beneficial spell in mace pool: {entry.spell_id}")
             self.assertIn(sp.effect_type, ("healing", "regen", "buff"))
 
@@ -2030,6 +2039,8 @@ class TestLevelingSystem(unittest.TestCase):
                     rolled_charged_count += 1
                     self.assertTrue(inst.has_usable_spell_charges)
                     sp = SPELL_CATALOG[inst.spell_id]
+                    if inst.spell_id in MACE_ONLY_SPELL_IDS:
+                        continue
                     self.assertTrue(sp.is_restorative)
                     self.assertIn(sp.effect_type, ("healing", "regen", "buff"))
         self.assertGreater(rolled_charged_count, 10)

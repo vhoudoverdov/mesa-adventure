@@ -198,6 +198,48 @@ class _MagicProjectileVisual:
                     color=color.rgb32(154, 44, 38),
                     shader=lit_with_shadows_shader,
                 )
+        elif proj.spell_id in ("apprentice_holy_bolt", "adept_holy_bolt"):
+            # Holy Bolt: long, slender, non-spinning spear of light — straight to the mob, tip first (+Z forward)
+            big = proj.spell_id == "adept_holy_bolt"
+            shaft_len = 1.15 if big else 0.82
+            thick = 0.085 if big else 0.060
+            self.core = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(thick, thick, shaft_len),
+                color=color.rgb32(*core_rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.aura = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(thick * 2.3, thick * 2.3, shaft_len * 0.86),
+                color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 120),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            # Diamond spear-head at the front
+            self.tail1 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.0, shaft_len * 0.5 + 0.08),
+                scale=(thick * 2.0, thick * 2.0, 0.26 if big else 0.20),
+                rotation=(0, 0, 45),
+                color=color.rgb32(*core_rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            # Fading light streak behind the shaft
+            self.tail2 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.0, -shaft_len * 0.5 - 0.32),
+                scale=(thick * 0.8, thick * 0.8, 0.62),
+                color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 105),
+                shader=unlit_shader,
+                unlit=True,
+            )
         elif proj.spell_id == "sapper_bomb":
             # Tumbling dark-iron black-powder bomb with sputtering bright fuse spark!
             self.core = Entity(
@@ -290,6 +332,11 @@ class _MagicProjectileVisual:
             self.tail2.position = (-math.cos(a1) * 0.34, -math.sin(a1 * 1.1) * 0.20, -math.sin(a1) * 0.34)
             self.tail1.rotation = (time_s * 120.0, time_s * 90.0, 0.0)
             self.tail2.rotation = (-time_s * 110.0, -time_s * 85.0, 0.0)
+        elif self.spell_id in ("apprentice_holy_bolt", "adept_holy_bolt"):
+            # Perfectly straight flight: aim down the velocity vector, no spin or wobble
+            yaw = math.degrees(math.atan2(proj.vx, proj.vz))
+            horiz = max(1e-4, math.hypot(proj.vx, proj.vz))
+            self.root.rotation = (-math.degrees(math.atan2(proj.vy, horiz)), yaw, 0.0)
         elif self.spell_id.startswith("ranged_"):
             yaw = math.degrees(math.atan2(proj.vx, proj.vz))
             horiz = max(1e-4, math.hypot(proj.vx, proj.vz))
@@ -346,6 +393,79 @@ class _BoltFlashVisual:
         sc = 0.92 + 0.35 * (1.0 - t)
         self.shell.scale = (1.05 * sc, 1.95, 1.05 * sc)
         self.halo.scale = (1.55 * sc, 0.06, 1.55 * sc)
+        return True
+
+
+class _SmiteVisual:
+    """Archwizard's Smite: a large white cross blazes over the target's head, then white light envelops its body."""
+
+    DURATION: float = 1.55
+
+    def __init__(self, x: float, y: float, z: float, world_root: Entity, *, ko: bool = True) -> None:
+        self.age: float = 0.0
+        self.ko = ko
+        self.root = Entity(parent=world_root, position=(x, y, z))
+        self.cross = Entity(parent=self.root, position=(0.0, 2.75, 0.0))
+        # Vertical bar and (thinner-in-depth) cross-arm: staggered Z thickness so the two never Z-fight
+        self.cross_v = Entity(
+            parent=self.cross,
+            model="cube",
+            scale=(0.26, 1.50, 0.20),
+            color=color.rgba32(255, 255, 255, 0),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.cross_h = Entity(
+            parent=self.cross,
+            model="cube",
+            position=(0.0, 0.26, 0.0),
+            scale=(0.92, 0.24, 0.17),
+            color=color.rgba32(255, 255, 255, 0),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.shell = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.95, 0.0),
+            scale=(1.10, 2.00, 1.10),
+            color=color.rgba32(255, 255, 255, 0),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self.halo = Entity(
+            parent=self.root,
+            model="cube",
+            position=(0.0, 0.08, 0.0),
+            scale=(1.6, 0.06, 1.6),
+            rotation=(0, 45, 0),
+            color=color.rgba32(255, 250, 220, 0),
+            shader=unlit_shader,
+            unlit=True,
+        )
+
+    def update(self, dt: float) -> bool:
+        self.age += dt
+        t = self.age / self.DURATION
+        if t >= 1.0:
+            destroy(self.root)
+            return False
+        # Phase 1 (0-0.40): cross fades in and grows; phase 2 (0.30-1.0): cross fades while body glows
+        cross_in = min(1.0, t / 0.22)
+        cross_out = 1.0 if t < 0.45 else max(0.0, 1.0 - (t - 0.45) / 0.35)
+        ca = int(235 * cross_in * cross_out)
+        sc = 0.75 + 0.25 * cross_in
+        self.cross.scale = (sc, sc, sc)
+        self.cross.rotation_y = self.age * 70.0
+        self.cross.y = 2.75 + 0.06 * math.sin(self.age * 6.0)
+        self.cross_v.color = color.rgba32(255, 255, 255, ca)
+        self.cross_h.color = color.rgba32(255, 255, 255, ca)
+        glow = 0.0 if t < 0.30 else (min(1.0, (t - 0.30) / 0.18) if t < 0.55 else max(0.0, 1.0 - (t - 0.55) / 0.45))
+        wsc = 0.94 + 0.26 * glow
+        self.shell.scale = (1.10 * wsc, 2.00, 1.10 * wsc)
+        self.shell.color = color.rgba32(255, 255, 255, int(190 * glow))
+        self.halo.scale = (1.6 * wsc, 0.06, 1.6 * wsc)
+        self.halo.color = color.rgba32(255, 250, 220, int(215 * glow))
         return True
 
 
@@ -1465,6 +1585,8 @@ class CombatVisualManager:
                 self._nova_waves.append(_CosmicNovaVisual(ev.x, ev.y, ev.z, self.world_root))
             if ev.kind == "explosion":
                 self._nova_waves.append(_BombExplosionVisual(ev.x, ev.y, ev.z, self.world_root))
+            elif ev.kind == "smite":
+                self._nova_waves.append(_SmiteVisual(ev.x, ev.y, ev.z, self.world_root, ko=ev.damage > 0))
             elif ev.kind == "entropic_dissipate":
                 self._nova_waves.append(_EntropicDissipationVisual(ev.x, ev.y, ev.z, self.world_root))
             elif ev.kind == "unwind":

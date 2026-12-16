@@ -521,6 +521,285 @@ class AdeptMagicBolt(MagicBolt):
         return "A stronger Adept-tier arcane bolt infused with searing amber force, flying faster and hitting harder than the Apprentice variant."
 
 
+#: Small undead that `ArchmageSmite` can strike down (never big undead such as Dread Skulls or wraiths).
+SMITE_TARGET_SPECIES: frozenset[str] = frozenset(
+    {"skeleton", "zombie", "zombie_dwarf", "mummy", "drowned_deckhand", "mage", "ghost"}
+)
+
+
+class HolyBolt(MagicBolt):
+    """Mace-wielded holy bolt: a faster, straighter, spear-like cousin of the Magic Bolt (`damage_type="holy"`).
+
+    Holy damage has no special rules yet — it is plain damage. Rolled only by Magic+ maces (right-click).
+    """
+
+    @property
+    def id(self) -> str:
+        return "holy_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Holy Bolt"
+
+    @property
+    def damage_type(self) -> str:
+        return "holy"
+
+    @property
+    def projectile_style(self) -> str:
+        """Visual style: 'spear' = long straight shaft with a bright tip (no spin, no circling)."""
+        return "spear"
+
+    @property
+    def aura_style(self) -> str:
+        return "holy_spear"
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def projectile_radius(self) -> float:
+        return 0.30
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 236, 158)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 255, 250)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("skeleton", "zombie", "mummy")
+
+
+class ApprenticeHolyBolt(HolyBolt):
+    """Apprentice-rank Holy Bolt: a small amount of holy damage."""
+
+    @property
+    def id(self) -> str:
+        return "apprentice_holy_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Apprentice's Holy Bolt"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.APPRENTICE
+
+    @property
+    def min_damage(self) -> int:
+        return 1
+
+    @property
+    def max_damage(self) -> int:
+        return 2
+
+    @property
+    def cast_range(self) -> float:
+        return 13.0
+
+    @property
+    def cooldown(self) -> float:
+        return 1.6
+
+    @property
+    def projectile_speed(self) -> float:
+        return 16.0
+
+    @property
+    def max_age(self) -> float:
+        return 1.4
+
+    @property
+    def max_uses(self) -> int:
+        return 8
+
+    @property
+    def description(self) -> str:
+        return (
+            "A slender lance of pale golden light that darts straight at its target, dealing a small amount of "
+            "Holy damage. Invoked from a Magic or better mace with a right-click; can strike undead such as "
+            "Zombies and Skeletons."
+        )
+
+
+class AdeptHolyBolt(HolyBolt):
+    """Adept-rank Holy Bolt: a moderate amount of holy damage."""
+
+    @property
+    def id(self) -> str:
+        return "adept_holy_bolt"
+
+    @property
+    def name(self) -> str:
+        return "Adept's Holy Bolt"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ADEPT
+
+    @property
+    def min_damage(self) -> int:
+        return 3
+
+    @property
+    def max_damage(self) -> int:
+        return 5
+
+    @property
+    def cast_range(self) -> float:
+        return 14.5
+
+    @property
+    def cooldown(self) -> float:
+        return 1.45
+
+    @property
+    def projectile_speed(self) -> float:
+        return 19.0
+
+    @property
+    def max_age(self) -> float:
+        return 1.3
+
+    @property
+    def max_uses(self) -> int:
+        return 10
+
+    @property
+    def projectile_radius(self) -> float:
+        return 0.34
+
+    @property
+    def description(self) -> str:
+        return (
+            "A longer, brighter spear of radiant light that flies swift and true, dealing a moderate amount of "
+            "Holy damage. Invoked from a Magic or better mace with a right-click; can strike undead such as "
+            "Zombies and Skeletons."
+        )
+
+
+class ArchmageSmite(MagicAttack):
+    """Archmage-rank holy judgement: 50% chance to instantly KO a single small undead target.
+
+    A large white cross appears over the victim's head, then its body is enveloped in white light. Only
+    small undead (`SMITE_TARGET_SPECIES`: Zombie, Skeleton, Mummy, ...) can be struck; big undead such as the
+    Dread Skull are immune. Resolved instantly (no projectile) by `CombatController.try_invoke_mace_spell`.
+    """
+
+    KO_CHANCE: float = 0.5
+
+    @property
+    def id(self) -> str:
+        return "archmage_smite"
+
+    @property
+    def name(self) -> str:
+        return "Archwizard's Smite"
+
+    @property
+    def rank(self) -> SpellRank:
+        return SpellRank.ARCHMAGE
+
+    @property
+    def school(self) -> str:
+        return "projectile"
+
+    @property
+    def effect_type(self) -> str:
+        return "damage"
+
+    @property
+    def damage_type(self) -> str:
+        return "holy"
+
+    @property
+    def aura_style(self) -> str:
+        return "smite"
+
+    @property
+    def target_type(self) -> str:
+        return "enemy"
+
+    @property
+    def min_damage(self) -> int:
+        return 0
+
+    @property
+    def max_damage(self) -> int:
+        return 0
+
+    @property
+    def projectile_speed(self) -> float:
+        return 0.0
+
+    @property
+    def cast_range(self) -> float:
+        return 12.0
+
+    @property
+    def cooldown(self) -> float:
+        return 2.4
+
+    @property
+    def max_uses(self) -> int:
+        return 6
+
+    @property
+    def recharge_seconds(self) -> float | None:
+        return None
+
+    @property
+    def color_rgb(self) -> tuple[int, int, int]:
+        return (255, 255, 255)
+
+    @property
+    def core_rgb(self) -> tuple[int, int, int]:
+        return (255, 252, 226)
+
+    @property
+    def target_monsters(self) -> tuple[str, ...]:
+        return ("zombie", "skeleton", "mummy")
+
+    @property
+    def description(self) -> str:
+        return (
+            "A great white cross blazes above a single small undead creature (Zombie, Skeleton, Mummy and the like), "
+            "then its whole body is enveloped in searing white light. 50% chance to instantly KO the target; "
+            "large undead such as the Dread Skull are immune. Invoked from a Magic or better mace with a right-click."
+        )
+
+    @staticmethod
+    def is_valid_target(monster) -> bool:
+        """True if `monster` is a living, hostile, small undead that Smite may strike."""
+        return (
+            monster is not None
+            and bool(getattr(monster, "alive", False))
+            and not bool(getattr(monster, "removed", False))
+            and not bool(getattr(monster, "is_player_ally", False))
+            and str(getattr(monster, "species_id", "")) in SMITE_TARGET_SPECIES
+        )
+
+    def roll_ko(self, rng: random.Random | None = None) -> bool:
+        r = rng or random
+        return r.random() < self.KO_CHANCE
+
+    def cast(
+        self,
+        owner_id: str,
+        owner_name: str,
+        origin: tuple[float, float, float],
+        target: tuple[float, float, float],
+        seq: int = 1,
+        rng: random.Random | None = None,
+    ) -> list[MagicProjectile]:
+        return []
+
+
 class AdeptEnrage(MagicAttack):
     """Adept-rank war-chant buff cast by Ogre Mages to enrage nearby allied Ogres."""
 
@@ -2938,6 +3217,9 @@ SPELL_CATALOG: dict[str, MagicAttack] = {
     "apprentice_magic_bolt": ApprenticeMagicBolt(),
     "apprentice_tidal_bolt": ApprenticeTidalBolt(),
     "adept_magic_bolt": AdeptMagicBolt(),
+    "apprentice_holy_bolt": ApprenticeHolyBolt(),
+    "adept_holy_bolt": AdeptHolyBolt(),
+    "archmage_smite": ArchmageSmite(),
     "adept_bolt": AdeptBolt(),
     "adept_void": AdeptVoid(),
     "archmage_chain_lightning": ArchmageChainLightning(),

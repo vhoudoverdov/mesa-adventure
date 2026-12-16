@@ -300,6 +300,65 @@ function animate() {
           }
         });
       }
+    } else if (fx === "holy_spear") {
+      // Holy Bolt: a fast, perfectly straight spear of light flying tip-first (-Z) into the undead target
+      const [bx, by, bz] = obj.userData.basePos || [0, 1.15, 3.2];
+      const p = (t * 0.8) % 1.0;
+      const flying = p < 0.42;
+      obj.visible = flying;
+      if (flying) {
+        const q = p / 0.42;
+        obj.position.set(bx, by, bz - q * (bz - 0.62));
+      }
+    } else if (fx === "holy_flash") {
+      // Brief white burst where the spear lands
+      const p = (t * 0.8) % 1.0;
+      const lit = p >= 0.40 && p <= 0.70;
+      obj.visible = lit;
+      if (lit) {
+        const q = (p - 0.40) / 0.30;
+        const intensity = q < 0.2 ? q / 0.2 : Math.max(0.0, 1.0 - (q - 0.2) / 0.8);
+        obj.scale.setScalar(0.7 + 0.8 * q);
+        obj.traverse((ch) => {
+          if (ch.isMesh && ch.material) {
+            ch.material.transparent = true;
+            ch.material.opacity = 0.85 * intensity;
+          }
+        });
+      }
+    } else if (fx === "smite_cross") {
+      // Smite: large white cross blazes in over the target's head, then fades as the body glow takes over
+      const [bx, by, bz] = obj.userData.basePos || [0, 2.75, 0];
+      const p = (t * 0.5) % 1.0;
+      const fadeIn = Math.min(1.0, p / 0.18);
+      const fadeOut = p < 0.42 ? 1.0 : Math.max(0.0, 1.0 - (p - 0.42) / 0.30);
+      obj.visible = p < 0.72;
+      obj.position.set(bx, by + Math.sin(t * 6.0) * 0.05, bz);
+      obj.rotation.y = t * 1.2;
+      obj.scale.setScalar(0.75 + 0.25 * fadeIn);
+      obj.traverse((ch) => {
+        if (ch.isMesh && ch.material) {
+          ch.material.transparent = true;
+          ch.material.opacity = 0.96 * fadeIn * fadeOut;
+        }
+      });
+    } else if (fx === "smite_glow") {
+      // Smite: white light envelops the whole body right after the cross appears
+      const p = (t * 0.5) % 1.0;
+      const lit = p >= 0.30 && p <= 0.92;
+      obj.visible = lit;
+      if (lit) {
+        const q = (p - 0.30) / 0.62;
+        const intensity = q < 0.3 ? q / 0.3 : Math.max(0.0, 1.0 - (q - 0.3) / 0.7);
+        const sc = 0.94 + 0.26 * intensity;
+        obj.scale.set(sc, 1.0, sc);
+        obj.traverse((ch) => {
+          if (ch.isMesh && ch.material) {
+            ch.material.transparent = true;
+            ch.material.opacity = 0.7 * intensity;
+          }
+        });
+      }
     } else if (fx === "sky_bolt_flash") {
       // Brief bright-yellow illumination enveloping the target right as Adept's Bolt strikes
       const p = (t * 0.62) % 1.0;
@@ -1967,6 +2026,9 @@ function selectSpell(id) {
     const hasDamage = Number(st.damage_max) > 0;
     if (hasDamage) {
       statRows.push({ label: "Damage", val: dmgText, pct: Math.min(100, (st.damage_max / 8) * 100) });
+    }
+    if (Number(st.ko_chance) > 0) {
+      statRows.push({ label: "KO Chance", val: `${st.ko_chance}%`, pct: Math.min(100, Number(st.ko_chance)) });
     }
     if (hasDamage && s.school === "projectile" && Number(st.projectile_speed) > 0) {
       statRows.push({ label: "Bolt Speed", val: `${st.projectile_speed} u/s`, pct: Math.min(100, (st.projectile_speed / 16) * 100) });

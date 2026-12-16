@@ -1292,6 +1292,9 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if is_summon and summon_sid in monster_by_id and not any(r["id"] == summon_sid for r in target_refs):
             target_refs.append({"id": summon_sid, "name": monster_by_id[summon_sid]["name"]})
         target_label = "Summoned Companion" if is_summon else target_labels.get(sp.target_type, "Hostile Target")
+        is_smite_spell = getattr(sp, "aura_style", "") == "smite"
+        if is_smite_spell:
+            target_label = "Single Small Undead (Zombie, Skeleton, Mummy, ...)"
 
         # Showcase the affected target monster whenever a spell targets another monster (including
         # spells that can target either the caster or others). Summon spells display the summoned
@@ -1308,8 +1311,12 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
         is_void_maw = getattr(sp, "aura_style", "") == "void_maw"
         is_chain_lightning = getattr(sp, "aura_style", "") == "chain_lightning"
         is_cosmic_nova = getattr(sp, "aura_style", "") == "cosmic_nova"
+        is_holy_spear = getattr(sp, "aura_style", "") == "holy_spear"
+        is_smite = getattr(sp, "aura_style", "") == "smite"
         is_target_showcase = (
             sp.target_type in ("allies", "all_allies", "self_or_allies", "any")
+            or is_holy_spear
+            or is_smite
             or is_rising_ring
             or is_overhead_cross
             or is_overhead_clock
@@ -1404,6 +1411,62 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
             model_tree.setdefault("ch", []).append(bolt_group)
             model_tree.setdefault("ch", []).append(flash_group)
             part_count += 6
+        elif is_holy_spear:
+            # Faster, more direct, spear-like bolt: a long slim shaft + diamond head flying straight (-Z) into the
+            # undead target's chest, with a brief white flash on impact. No circling, orbiting shards or spin.
+            big = sp.rank.tier >= 2
+            half = 0.58 if big else 0.42
+            th = 0.085 if big else 0.06
+            spear_group = {
+                "p": [0, 1.15, 3.2],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "holy_spear",
+                "ch": [
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [th, th, round(half * 2, 3)], "c": [kr, kg, kb, 1.0], "u": True},
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [round(th * 2.3, 3), round(th * 2.3, 3), round(half * 1.72, 3)], "c": [cr, cg, cb, 0.42], "u": True},
+                    {"m": "cube", "p": [0.0, 0.0, round(-half - 0.08, 3)], "r": [0, 0, 45], "s": [round(th * 2.0, 3), round(th * 2.0, 3), 0.26 if big else 0.20], "c": [kr, kg, kb, 1.0], "u": True},
+                    {"m": "cube", "p": [0.0, 0.0, round(half + 0.32, 3)], "r": [0, 0, 0], "s": [round(th * 0.8, 3), round(th * 0.8, 3), 0.62], "c": [cr, cg, cb, 0.40], "u": True},
+                ],
+            }
+            holy_flash = {
+                "p": [0, 1.05, 0.30],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "holy_flash",
+                "ch": [
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 45, 0], "s": [0.42, 0.42, 0.42], "c": [kr, kg, kb, 0.80], "u": True},
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [45, 0, 45], "s": [0.62, 0.62, 0.62], "c": [cr, cg, cb, 0.40], "u": True},
+                ],
+            }
+            model_tree.setdefault("ch", []).append(spear_group)
+            model_tree.setdefault("ch", []).append(holy_flash)
+            part_count += 6
+        elif is_smite:
+            # Large white cross floating above the target's head, followed by white light enveloping its body
+            cross_group = {
+                "p": [0, 2.75, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "smite_cross",
+                "ch": [
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [0.26, 1.50, 0.20], "c": [cr, cg, cb, 0.96], "u": True},
+                    {"m": "cube", "p": [0.0, 0.26, 0.0], "r": [0, 0, 0], "s": [0.92, 0.24, 0.17], "c": [cr, cg, cb, 0.96], "u": True},
+                ],
+            }
+            glow_group = {
+                "p": [0, 0.95, 0],
+                "r": [0, 0, 0],
+                "s": [1, 1, 1],
+                "fx": "smite_glow",
+                "ch": [
+                    {"m": "cube", "p": [0.0, 0.0, 0.0], "r": [0, 0, 0], "s": [1.10, 2.00, 1.10], "c": [cr, cg, cb, 0.60], "u": True},
+                    {"m": "cube", "p": [0.0, -0.87, 0.0], "r": [0, 45, 0], "s": [1.6, 0.06, 1.6], "c": [kr, kg, kb, 0.80], "u": True},
+                ],
+            }
+            model_tree.setdefault("ch", []).append(cross_group)
+            model_tree.setdefault("ch", []).append(glow_group)
+            part_count += 4
         elif sp.school == "projectile":
             # Scale proportionally to caster size AND spell rank tier so Adept+ visibly dwarfs Apprentice!
             caster_scale = 1.65 if is_tall else 1.0
@@ -1912,6 +1975,7 @@ def _extract_spells(monsters: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "projectile_speed": round(float(sp.projectile_speed), 1),
                 "max_uses": int(sp.max_uses),
                 "recharge_seconds": round(float(sp.recharge_seconds), 1) if sp.recharge_seconds is not None else 0.0,
+                "ko_chance": int(round(float(getattr(sp, "KO_CHANCE", 0.0)) * 100)) if is_smite_spell else 0,
             },
             "palette": palette,
             "part_count": part_count,

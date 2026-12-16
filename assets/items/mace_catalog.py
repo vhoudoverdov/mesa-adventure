@@ -11,8 +11,9 @@ Vendor availability & drops:
     form the Weapons Merchant's rotating rack, from which Garrick stocks only 5 at a time.
   - The remaining 18 higher-rarity maces (`vendor_sold=False`) are rare world drops
     from defeated monsters and dungeon loot chests.
-  - Any Magic or Renowned mace that rolls spell charges can ONLY roll beneficial spells
-    (Heal, Regen, Bless, Haste, Fervor, and Elemental Wards) invoked via right-click.
+  - Any Magic or Renowned mace that rolls spell charges can ONLY roll clerical spells
+    (Heal, Regen, Bless, Haste, Fervor, Elemental Wards, plus the mace-only Holy Bolts and Smite)
+    invoked via right-click.
 """
 from __future__ import annotations
 
