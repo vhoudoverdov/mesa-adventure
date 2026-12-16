@@ -23,6 +23,7 @@ MAX_COOK_SLOTS: int = 5
 INGREDIENT_ITEM_PREFIX: str = "ing_"
 DISH_ITEM_PREFIX: str = "dish_"
 MASTERWORK_SUFFIX: str = "_mw"
+SHINY_SUFFIX: str = "_shiny"
 
 # Heal base by the highest-rarity ingredient used; +5 per distinct ingredient beyond two; +5 per portion-unit beyond 3.
 _HEAL_BASE: dict[str, int] = {"common": 20, "uncommon": 30, "rare": 40, "mythic": 50}
@@ -30,8 +31,8 @@ _MIN_LEVEL: dict[str, int] = {"common": 1, "uncommon": 3, "rare": 5, "mythic": 8
 MASTERWORK_HEAL_MULT: float = 1.6
 
 
-def ingredient_item_id(species_id: str) -> str:
-    return f"{INGREDIENT_ITEM_PREFIX}{species_id}"
+def ingredient_item_id(species_id: str, shiny: bool = False) -> str:
+    return f"{INGREDIENT_ITEM_PREFIX}{species_id}{SHINY_SUFFIX if shiny else ''}"
 
 
 def species_id_from_item_id(item_id: str) -> str | None:
@@ -39,6 +40,8 @@ def species_id_from_item_id(item_id: str) -> str | None:
     if not item_id.startswith(INGREDIENT_ITEM_PREFIX):
         return None
     sid = item_id[len(INGREDIENT_ITEM_PREFIX):]
+    if sid.endswith(SHINY_SUFFIX):  # shiny variants cook exactly like their base species
+        sid = sid[: -len(SHINY_SUFFIX)]
     return sid if (sid in FISH_BY_ID or sid in HERB_BY_ID) else None
 
 

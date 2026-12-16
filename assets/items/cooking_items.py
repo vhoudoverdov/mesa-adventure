@@ -1,7 +1,7 @@
 """Cooking inventory items: gathered fish/herb ingredients and cooked dishes (normal + masterwork).
 
 These live in `COOKING_ITEM_CATALOG` (looked up lazily by `assets.items.catalog.get_item`) so the
-150 generated entries never inflate vendor/loot pools or the pinned `ITEM_CATALOG` counts.
+generated entries never inflate vendor/loot pools or the pinned `ITEM_CATALOG` counts.
 """
 from __future__ import annotations
 
@@ -13,16 +13,17 @@ class IngredientItem(Item):
 
     category = "ingredient"
 
-    def __init__(self, species_id: str, name: str, kind: str, rarity: str, description: str) -> None:
+    def __init__(self, species_id: str, name: str, kind: str, rarity: str, description: str, shiny: bool = False) -> None:
         self._species_id = species_id
-        self._name = name
+        self._shiny = bool(shiny)
+        self._name = f"Shiny {name}" if shiny else name
         self.subtype = kind  # "fish" | "herb"
         self._rarity_id = rarity
         self._description = description
 
     @property
     def id(self) -> str:
-        return f"ing_{self._species_id}"
+        return f"ing_{self._species_id}{'_shiny' if self._shiny else ''}"
 
     @property
     def name(self) -> str:
@@ -34,11 +35,12 @@ class IngredientItem(Item):
 
     @property
     def value_copper(self) -> int:
-        return {"common": 6, "uncommon": 14, "rare": 32, "mythic": 80}.get(self._rarity_id, 6)
+        base = {"common": 6, "uncommon": 14, "rare": 32, "mythic": 80}.get(self._rarity_id, 6)
+        return base * 4 if self._shiny else base
 
     @property
     def icon_key(self) -> str:
-        return f"ingredient_{self.subtype}:{self._species_id}"  # per-species 2D icon (colors from the catalog)
+        return f"ingredient_{self.subtype}:{self._species_id}{'_shiny' if self._shiny else ''}"  # per-species 2D icon (colors from the catalog)
 
     @property
     def description(self) -> str:
@@ -46,12 +48,19 @@ class IngredientItem(Item):
 
     @property
     def stats(self) -> dict[str, str]:
-        return {
+        out = {
             "Type": "Fish" if self.subtype == "fish" else "Herb",
-            "Quality": self._rarity_id.title(),
+            "Quality": ("Shiny " if self._shiny else "") + self._rarity_id.title(),
             "Use": "Cook at a campfire",
             "Max Stack": "99",
         }
+        return out
+
+    def to_inventory_item(self, quantity: int = 1, rng=None):
+        inv_item = super().to_inventory_item(quantity=quantity, rng=rng)
+        if self._shiny:
+            inv_item.rarity = ItemRarity.MAGIC.id  # tint shiny catches like Masterwork dishes
+        return inv_item
 
 
 class DishItem(ConsumableItem):
@@ -123,9 +132,13 @@ def _build_catalog() -> dict[str, Item]:
     for f in FISH_CATALOG:
         it = IngredientItem(f.id, f.name, "fish", f.rarity, f"Freshly caught {f.name}. Combine with herbs at a campfire to cook a stew.")
         cat[it.id] = it
+        sh = IngredientItem(f.id, f.name, "fish", f.rarity, f"A rare, gleaming {f.name}. Combine with herbs at a campfire to cook a stew.", shiny=True)
+        cat[sh.id] = sh
     for h in HERB_CATALOG:
         it = IngredientItem(h.id, h.name, "herb", h.rarity, f"Fragrant {h.name} ({h.species}). Combine with fish at a campfire to cook a stew.")
         cat[it.id] = it
+        sh = IngredientItem(h.id, h.name, "herb", h.rarity, f"A rare, luminous {h.name} ({h.species}). Combine with fish at a campfire to cook a stew.", shiny=True)
+        cat[sh.id] = sh
     for d in DISH_CATALOG:
         cat[d.id] = DishItem(d.id, d.name, d.heal_hp, False, d.heal_hp * 4, f"{d.lore} Double-click in your inventory to eat and restore {d.heal_hp} HP.")
         cat[d.masterwork_item_id] = DishItem(
@@ -149,11 +162,11 @@ def cooking_item_catalog() -> dict[str, Item]:
     return _CACHE
 
 
-def add_ingredient_to_inventory(inventory, species_id: str, quantity: int = 1) -> bool:
+def add_ingredient_to_inventory(inventory, species_id: str, quantity: int = 1, shiny: bool = False) -> bool:
     """Add `quantity` of a gathered fish/herb to `inventory`; returns False if the pack had no room."""
     from assets.professions.cooking import ingredient_item_id
 
-    item = cooking_item_catalog().get(ingredient_item_id(species_id))
+    item = cooking_item_catalog().get(ingredient_item_id(species_id, shiny))
     if item is None:
         return False
     return inventory.add_item(item.to_inventory_item(quantity=quantity)) is not None

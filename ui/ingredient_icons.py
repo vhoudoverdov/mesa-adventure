@@ -35,25 +35,28 @@ def build_ingredient_icon(root: Entity, icon_key: str, bin_base: int) -> bool:
     if parts is None:
         return False
     base, sid = parts
+    shiny = sid.endswith("_shiny")
+    if shiny:
+        sid = sid[: -len("_shiny")]
     if base == "ingredient_fish":
         from assets.professions.fishing import FISH_BY_ID
 
         spec = FISH_BY_ID.get(sid)
         if spec is None:
             return False
-        _fish(root, spec, bin_base)
+        _fish(root, spec, bin_base, shiny)
     else:
         from assets.professions.herbalism import HERB_BY_ID
 
         spec = HERB_BY_ID.get(sid)
         if spec is None:
             return False
-        _herb(root, spec, bin_base)
+        _herb(root, spec, bin_base, shiny)
     return True
 
 
-def _fish(root, f, b):
-    body, belly, fin = f.body_rgb, f.belly_rgb, f.fin_rgb
+def _fish(root, f, b, shiny=False):
+    body, belly, fin = (f.shiny_body_rgb, f.belly_rgb, f.shiny_fin_rgb) if shiny else (f.body_rgb, f.belly_rgb, f.fin_rgb)
     shape = f.body_shape
     dark = tuple(int(v * 0.35) for v in body)
     if shape == "sleek":
@@ -85,8 +88,8 @@ def _fish(root, f, b):
         _q(root, b + 4, -0.024, 0.020, 0.005, 0.005, f.shiny_body_rgb, 45)
 
 
-def _herb(root, h, b):
-    stem, petal, accent = h.stem_rgb, h.petal_rgb, h.accent_rgb
+def _herb(root, h, b, shiny=False):
+    stem, petal, accent = (h.stem_rgb, h.shiny_petal_rgb, h.shiny_accent_rgb) if shiny else (h.stem_rgb, h.petal_rgb, h.accent_rgb)
     shape = h.shape
     if shape == "bloom":
         _q(root, b, 0.0, -0.010, 0.005, 0.036, stem)
@@ -124,3 +127,6 @@ def _herb(root, h, b):
         _q(root, b + 3, 0.0, 0.026, 0.004, 0.004, accent, model="circle")
     if h.rarity == "mythic":
         _q(root, b + 4, 0.022, 0.022, 0.006, 0.006, h.shiny_accent_rgb, 45)
+    if shiny:
+        _q(root, b + 5, -0.024, 0.024, 0.007, 0.007, (255, 250, 200), 45)  # sparkle
+        _q(root, b + 5, -0.024, 0.024, 0.002, 0.014, (255, 250, 200))

@@ -2769,7 +2769,7 @@ class MesaUrsinaApp:
         else:
             msg, res = self.fishing.attempt_reel(self.profile)
             if res is not None:
-                self._stash_ingredient(res.species.id)
+                self._stash_ingredient(res.species.id, res.is_shiny)
                 beat_pb, _ = self.profile.emergence.record_fish_catch("You", res.species.name, res.size_cm)
                 prog_q, done_notices = self.quest_log.record_gather(
                     "fish",
@@ -2851,11 +2851,11 @@ class MesaUrsinaApp:
             elif msg:
                 self.mmo.push_system(msg, rgb=(228, 192, 146))
 
-    def _stash_ingredient(self, species_id: str) -> None:
+    def _stash_ingredient(self, species_id: str, shiny: bool = False) -> None:
         """Every gathered fish/herb also lands in the pack as a stackable Cooking ingredient."""
         from assets.items.cooking_items import add_ingredient_to_inventory
 
-        if add_ingredient_to_inventory(self.profile.inventory, species_id, 1):
+        if add_ingredient_to_inventory(self.profile.inventory, species_id, 1, shiny=shiny):
             self.inventory_ui.refresh()
         else:
             self.set_toast("Your pack is full - the ingredient was left behind.", 2.6)
@@ -2890,7 +2890,7 @@ class MesaUrsinaApp:
             return False
         shiny_bonus = self.profile.emergence.herb_shiny_bonus(node.biome)
         res = gather_herb_node(node, self.profile, shiny_bonus=shiny_bonus)
-        self._stash_ingredient(res.spec.id)
+        self._stash_ingredient(res.spec.id, res.is_shiny)
         prog_q, done_notices = self.quest_log.record_gather(
             "herb",
             item_id=getattr(res.spec, "species_id", None),
