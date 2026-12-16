@@ -1,4 +1,4 @@
-"""Batched 3D Ursina interior scene for Crownwatch Library (2 draw calls total, locked 60 FPS)."""
+"""Batched 3D Ursina interior scene for Crownwatch Library (3 draw calls total, locked 60 FPS; shelf books are painted quads)."""
 from __future__ import annotations
 
 import math
@@ -23,6 +23,7 @@ from world.library_data import (
     LIBRARY_LECTERN_POS,
     LibraryWorldData,
 )
+from world.book_rows import BookRowMeshBuilder, get_book_atlas, pick_row_window
 from world.mesh_utils import release_static_mesh_buffers
 
 
@@ -46,7 +47,9 @@ class LibraryScene:
 
         lit_b = Entity(parent=self.root)
         unlit_b = Entity(parent=self.root)
+        self._book_rows = BookRowMeshBuilder()
         self._build_architecture(lit_b, unlit_b)
+        self._spawn_book_rows()
         _batch_bucket(lit_b, emissive=False)
         _batch_bucket(unlit_b, emissive=True)
         self._candle_flames = spawn_candle_flames(self.root, self._candle_flame_specs)
@@ -54,6 +57,19 @@ class LibraryScene:
         self._npc_visuals: list[TownsfolkVisual] = [
             TownsfolkVisual(npc, self.root, self.ui_root) for npc in self.data.npcs
         ]
+
+    def _spawn_book_rows(self) -> None:
+        """Emit every shelf's painted upright-book quad as one static mesh (1 extra draw call)."""
+        mesh = self._book_rows.build()
+        if mesh is None:
+            return
+        Entity(
+            parent=self.root,
+            model=mesh,
+            texture=get_book_atlas(),
+            shader=lit_with_shadows_shader,
+        )
+        release_static_mesh_buffers(mesh)
 
     def _box(
         self,
@@ -89,8 +105,6 @@ class LibraryScene:
         oak_mid = (104, 68, 40)
         oak_trim = (126, 84, 50)
         page_cream = (238, 228, 202)
-        page_aged = (222, 208, 178)
-        gilt_band = (214, 174, 72)
         book_palette = (
             (152, 40, 38),
             (42, 78, 146),
@@ -144,9 +158,6 @@ class LibraryScene:
 
         # 5 shelves packed with thin upright volumes (~0.056-0.102u thick), cream page blocks, spine bands & leaning/flat tomes
         shelf_ys = (0.12, 0.86, 1.60, 2.34, 3.08)
-        thick_choices = (0.058, 0.068, 0.078, 0.064, 0.088, 0.072, 0.098, 0.062)
-        height_choices = (0.43, 0.49, 0.54, 0.46, 0.57, 0.41, 0.52, 0.48)
-        depth_choices = (0.33, 0.36, 0.31, 0.38, 0.34)
 
         for s_i, sy in enumerate(shelf_ys):
             _sbox(0.0, sy, 0.02, width - 0.32, 0.085, 0.50, oak_mid)
@@ -155,51 +166,18 @@ class LibraryScene:
             u_left = -(width * 0.5) + 0.19
             u_right = (width * 0.5) - 0.19
             u_cur = u_left
-            b_idx = 0
-            prev_c = -1
 
             # Reserve an occasional end bay for a flat horizontal stack of 3 thin tomes or a leaning volume
             mode = (seed_idx * 5 + s_i * 3) % 4
             reserve_right = 0.52 if mode in (1, 2) else 0.10
             pack_limit = u_right - reserve_right
 
-            while u_cur < pack_limit - 0.075:
-                h_hash = seed_idx * 17 + s_i * 11 + b_idx * 7
-                bw = thick_choices[h_hash % len(thick_choices)]
-                if u_cur + bw > pack_limit:
-                    break
-                bh = height_choices[(h_hash + 3) % len(height_choices)]
-                bd = depth_choices[(h_hash + 5) % len(depth_choices)]
-                c_i = (seed_idx * 3 + s_i * 5 + b_idx * 3) % len(book_palette)
-                if c_i == prev_c:
-                    c_i = (c_i + 1) % len(book_palette)
-                prev_c = c_i
-                bcol = book_palette[c_i]
-
-                uc = u_cur + 0.5 * bw
-                d_front = 0.21 + ((h_hash % 3) - 1) * 0.014
-                # Outward bound spine + recessed cream parchment page block behind spine
-                spine_d = 0.044
-                page_d = max(0.14, bd - spine_d)
-                _sbox(uc, y_top_shelf + 0.5 * bh, d_front - 0.5 * spine_d, bw, bh, spine_d, bcol)
-                _sbox(
-                    uc,
-                    y_top_shelf + 0.5 * (bh - 0.018),
-                    d_front - spine_d - 0.5 * page_d,
-                    max(0.032, bw - 0.018),
-                    bh - 0.018,
-                    page_d,
-                    page_cream if (b_idx % 2 == 0) else page_aged,
-                )
-                # Raised gilded or blind-tooled horizontal spine ribs on ~1 in 3 volumes
-                if (h_hash % 3 == 0) and bw >= 0.066:
-                    rib_w = bw - 0.014
-                    for ry_f in (0.24, 0.76):
-                        _sbox(uc, y_top_shelf + bh * ry_f, d_front + 0.008, rib_w, 0.020, 0.012, gilt_band)
-
-                gap = 0.010 + (0.006 if (b_idx % 4 == 2) else 0.0)
-                u_cur += bw + gap
-                b_idx += 1
+            # One painted quad stands in for the whole upright row (see world/book_rows.py).
+            variant, run_len = pick_row_window(seed_idx * 7 + s_i * 5 + seed_idx * s_i, pack_limit - u_left)
+            self._book_rows.add_row(
+                (cx, cz), (ux, uz), (nx, nz), u_left, run_len, y_top_shelf, variant, depth=0.21
+            )
+            u_cur = u_left + run_len + 0.012
 
             if mode == 1 and (u_right - u_cur) >= 0.34:
                 # Tilted thin tome leaning naturally against the upright row!
@@ -207,7 +185,7 @@ class LibraryScene:
                 lh = 0.48
                 tilt = 15.0
                 lu = u_cur + 0.14
-                _sbox(lu, y_top_shelf + 0.5 * lh - 0.01, 0.185, lw, lh, 0.044, book_palette[(prev_c + 2) % len(book_palette)], tilt_u_deg=tilt)
+                _sbox(lu, y_top_shelf + 0.5 * lh - 0.01, 0.185, lw, lh, 0.044, book_palette[(seed_idx + s_i * 3 + 2) % len(book_palette)], tilt_u_deg=tilt)
                 _sbox(lu, y_top_shelf + 0.5 * (lh - 0.02) - 0.01, 0.02, lw - 0.018, lh - 0.02, 0.28, page_cream, tilt_u_deg=tilt)
             elif mode == 2 and (u_right - u_cur) >= 0.44:
                 # Neat horizontal stack of 3 thin flat books resting beside the upright row
