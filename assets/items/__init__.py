@@ -60,6 +60,17 @@ from assets.items.shield_catalog import (
     CatalogShieldItem,
     ShieldSpec,
 )
+from assets.items.sword_catalog import (
+    SWORD_CATALOG,
+    SWORD_SPECS,
+    SWORD_VISUALS,
+    VENDOR_SWORD_IDS,
+    CatalogSwordItem,
+    EdgeSpec,
+    SwordSpec,
+    SwordVisual,
+    get_sword_visual,
+)
 from assets.items.trinket_catalog import TRINKET_CATALOG, TRINKET_SPECS, CatalogTrinketItem, TrinketSpec
 from assets.items.catalog import (
     ITEM_CATALOG,
@@ -126,6 +137,15 @@ __all__ = [
     "VENDOR_MACE_IDS",
     "VENDOR_MACE_STOCK_COUNT",
     "MACE_BENEFICIAL_CHARGE_SPELL_POOL",
+    "SwordSpec",
+    "SwordVisual",
+    "EdgeSpec",
+    "CatalogSwordItem",
+    "SWORD_SPECS",
+    "SWORD_CATALOG",
+    "SWORD_VISUALS",
+    "VENDOR_SWORD_IDS",
+    "get_sword_visual",
     "MagicArmorItem",
     "MagicStaffItem",
     "MagicTrinketItem",

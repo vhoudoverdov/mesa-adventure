@@ -2062,6 +2062,11 @@ class CombatController:
                     )
                     continue
                 dmg = max(1, self.weapon.roll_damage(rng=rng) + self.player_stats.melee_damage_bonus)
+                # Rare elemental edge on the sword: each edge adds bonus damage scaled by the target's affinity
+                roll_edges = getattr(self.weapon, "roll_elemental_edges", None)
+                if roll_edges is not None and not getattr(m, "is_locked", False):
+                    for edge_el, edge_dmg in roll_edges(rng=rng):
+                        dmg += self._elemental_scale(m, edge_dmg, edge_el.value, px, pz, events, rng=rng)
                 kb = self.weapon.knockback * self.player_stats.knockback_multiplier
                 actual, killed = m.take_damage(dmg, px, pz, knockback=kb)
                 if killed:

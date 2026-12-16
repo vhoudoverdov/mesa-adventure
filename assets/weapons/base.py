@@ -15,6 +15,8 @@ import random
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
+from core.elements import parse_elemental_edges
+
 
 def _wrap_deg(a: float) -> float:
     return (a + 180.0) % 360.0 - 180.0
@@ -589,6 +591,13 @@ class InventorySwordWeapon(MeleeWeapon):
             3,
         )
         self._knockback = float(knockback)
+        # Rare bonus elemental damage rolled onto the sword: ((Element, min, max), ...)
+        self.elemental_edges: tuple = ()
+
+    def roll_elemental_edges(self, rng: random.Random | None = None) -> list:
+        """Roll each elemental edge once: `[(Element, damage), ...]` (empty for plain swords)."""
+        r = rng or random
+        return [(el, r.randint(lo, hi)) for el, lo, hi in self.elemental_edges]
 
     @property
     def id(self) -> str:
@@ -1018,7 +1027,7 @@ def weapon_from_inventory_item(item) -> Weapon:
             mn, mx = r_mn, r_mx
         is_dw = item_id in _DUAL_WIELD_WEAPON_IDS
         sw_dur = 0.22 if is_dw else None
-        return InventorySwordWeapon(
+        wpn = InventorySwordWeapon(
             item_id,
             str(getattr(item, "name", item_id)),
             mn,
@@ -1031,10 +1040,12 @@ def weapon_from_inventory_item(item) -> Weapon:
             swing_duration=sw_dur,
             thrusting=is_thrusting_item(item_id, item),
         )
+        wpn.elemental_edges = parse_elemental_edges(getattr(item, "stats", None))
+        return wpn
     sub = str(getattr(item, "subtype", "") or "").lower().strip()
     if sub in ("sword", "dagger"):
-        r_mn = int(getattr(item, "rolled_min_damage", 0)) or 4
-        r_mx = max(r_mn, int(getattr(item, "rolled_max_damage", 0)) or 8)
+        r_mn = int(getattr(item, "rolled_min_damage", 0))
+        r_mx = int(getattr(item, "rolled_max_damage", 0))
         two_h = False
         is_dw = False
         rch, cd, kb = (2.25, 0.34, 2.6) if sub == "dagger" else (2.75, 0.48, 3.5)
@@ -1048,9 +1059,14 @@ def weapon_from_inventory_item(item) -> Weapon:
                 rch = float(getattr(cat, "reach", rch))
                 cd = float(getattr(cat, "cooldown", cd))
                 kb = float(getattr(cat, "knockback", kb))
+                if r_mn <= 0:  # un-rolled catalog sword (Common): use its fixed damage
+                    r_mn = int(getattr(cat, "min_damage", 0) or 0)
+                    r_mx = int(getattr(cat, "max_damage", 0) or 0)
         except Exception:
             pass
-        return InventorySwordWeapon(
+        r_mn = r_mn or 4
+        r_mx = max(r_mn, r_mx or 8)
+        wpn = InventorySwordWeapon(
             item_id,
             str(getattr(item, "name", item_id)),
             r_mn,
@@ -1061,7 +1077,10 @@ def weapon_from_inventory_item(item) -> Weapon:
             two_handed=two_h,
             dual_wield=is_dw,
             swing_duration=0.22 if is_dw else None,
+            thrusting=is_thrusting_item(item_id, item),
         )
+        wpn.elemental_edges = parse_elemental_edges(getattr(item, "stats", None))
+        return wpn
     if sub == "mace":
         mn, mx = 3, 7
         rch, cd, kb = 2.55, 0.50, 4.0

@@ -15,6 +15,7 @@ mechanic (Undead are **Turned** and flee; Fiends are **Banished**: their buffs a
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import dataclass
 from enum import Enum
 
@@ -139,6 +140,46 @@ def elemental_multiplier(monster, damage_type: str | None) -> float:
     if el is None or monster is None:
         return 1.0
     return float(monster_affinity(monster).get(el, 1.0))
+
+
+# --- Elemental edges on weapons ------------------------------------------------------------------------------------
+# A rolled sword may carry bonus elemental damage stored in its `stats` as `"<Element> Damage": "+lo-hi"`
+# (e.g. `"Fire Damage": "+2-4"`). Every melee hit adds one roll per edge, scaled by the target's affinities.
+
+_EDGE_STAT_RE = re.compile(r"^\s*([A-Za-z]+) Damage\s*$")
+_EDGE_VALUE_RE = re.compile(r"\+?(\d+)(?:\s*-\s*(\d+))?")
+
+
+def edge_stat_label(element: Element) -> str:
+    """Stat-dict key used to store an elemental edge (`Element.FIRE` -> `"Fire Damage"`)."""
+    return f"{ELEMENT_LABELS[element]} Damage"
+
+
+def format_edge_value(lo: int, hi: int) -> str:
+    return f"+{lo}-{hi}" if hi > lo else f"+{lo}"
+
+
+def parse_elemental_edges(stats) -> tuple[tuple[Element, int, int], ...]:
+    """Extract `(element, min, max)` bonus-damage edges from an item's `stats` mapping (empty if none)."""
+    if not isinstance(stats, dict):
+        return ()
+    out: list[tuple[Element, int, int]] = []
+    for key, value in stats.items():
+        m = _EDGE_STAT_RE.match(str(key))
+        if not m:
+            continue
+        try:
+            el = Element(m.group(1).lower())
+        except ValueError:
+            continue
+        v = _EDGE_VALUE_RE.search(str(value))
+        if not v:
+            continue
+        lo = int(v.group(1))
+        hi = int(v.group(2)) if v.group(2) else lo
+        if hi >= lo > 0:
+            out.append((el, lo, hi))
+    return tuple(out)
 
 
 # --- Combat hook -------------------------------------------------------------------------------------------------

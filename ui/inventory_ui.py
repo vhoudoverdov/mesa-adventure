@@ -6,6 +6,7 @@ from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, held_keys, mouse, window
 
+from assets.items.sword_catalog import get_sword_visual
 from core.currency import Currency
 from core.inventory import Inventory, InventoryItem, PendingSplit, is_paper_doll_item
 from ui.character_screens import CharacterTabStrip, EquipmentPage, QuestLogPage, StatsPage
@@ -284,6 +285,30 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
         _ui_layer(Entity(parent=root, model="quad", position=(0.003, 0.003), scale=(0.006, 0.024), rotation_z=-45, color=color.rgb32(214, 168, 62)), bin_base + 2)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.022, -0.022), scale=(0.024, 0.008), rotation_z=-45, color=color.rgb32(124, 34, 42)), bin_base + 1)
         _ui_layer(Entity(parent=root, model="quad", position=(-0.032, -0.032), scale=(0.012, 0.012), rotation_z=-45, color=color.rgb32(236, 192, 74)), bin_base + 2)
+    elif get_sword_visual(icon_key) is not None:
+        # Spec-driven catalog sword: blade length/width/curve, guard & colours come from its `SwordVisual`
+        vis = get_sword_visual(icon_key)
+        blade_c = color.rgb32(*vis.blade_rgb)
+        edge_c = color.rgb32(*tuple(min(255, int(c * 1.12 + 22)) for c in vis.blade_rgb))
+        trim_c = color.rgb32(*vis.trim_rgb)
+        grip_c = color.rgb32(*vis.grip_rgb)
+        blen = 0.040 + 0.030 * min(1.0, max(0.0, (vis.blade_len - 0.6) / 1.0))   # 0.040 .. 0.070 icon blade length
+        bwid = 0.006 + 0.016 * min(1.0, vis.blade_w / 0.25)
+        if vis.curve > 0.0 or vis.wavy:
+            # two overlapping segments fake a bend / ripple
+            _ui_layer(Entity(parent=root, model="quad", position=(0.000, 0.000), scale=(blen * 0.55, bwid), rotation_z=-48, color=blade_c), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.016 + blen * 0.18, 0.016 + blen * 0.22), scale=(blen * 0.55, bwid), rotation_z=-30 if vis.curve > 0.0 else -60, color=edge_c), bin_base + 1)
+        else:
+            _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(blen, bwid), rotation_z=-45, color=blade_c), bin_base)
+            _ui_layer(Entity(parent=root, model="quad", position=(0.012, 0.012), scale=(blen * 0.88, max(0.0026, bwid * 0.36)), rotation_z=-45, color=edge_c), bin_base + 1)
+        if vis.glow_rgb is not None:
+            _ui_layer(Entity(parent=root, model="quad", position=(0.010, 0.010), scale=(blen * 0.74, 0.0032), rotation_z=-45, color=color.rgb32(*vis.glow_rgb)), bin_base + 2)
+        guard_w = {"short": 0.020, "cross": 0.028, "wide": 0.040, "winged": 0.036, "disc": 0.026, "basket": 0.032}.get(vis.guard, 0.028)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.011, -0.011), scale=(0.0075, guard_w), rotation_z=-45, color=trim_c), bin_base + 2)
+        if vis.guard in ("basket", "winged"):
+            _ui_layer(Entity(parent=root, model="quad", position=(-0.004, -0.018), scale=(0.0050, 0.016), rotation_z=-45, color=trim_c), bin_base + 2)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.021, -0.021), scale=(0.020, 0.0075), rotation_z=-45, color=grip_c), bin_base + 1)
+        _ui_layer(Entity(parent=root, model="quad", position=(-0.030, -0.030), scale=(0.011, 0.011), rotation_z=-45, color=trim_c), bin_base + 2)
     elif icon_key in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
         # Enchanted Magic/Renowned swords with luminous arcane fuller & gilded crossguard
         blade_rgb = (168, 212, 252) if icon_key == "singing_steel_blade" else ((196, 214, 240) if icon_key == "rune_etched_longsword" else (126, 134, 174))

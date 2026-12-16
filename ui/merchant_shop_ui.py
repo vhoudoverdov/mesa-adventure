@@ -47,6 +47,8 @@ def get_weapon_merchant_stock(rng: random.Random | None = None) -> list[Inventor
     mace_pool = []
     for item in ITEM_CATALOG.values():
         if item.category == "weapon" and item.subtype in ("sword", "dagger", "axe", "crossbow", "bow", "slingshot"):
+            if not getattr(item, "vendor_sold", True):
+                continue  # Renowned / Sacred catalog swords are drop-only
             stock.append(item.to_inventory_item(rng=r))
         elif item.category == "weapon" and item.subtype == "mace" and bool(getattr(item, "vendor_sold", False)):
             mace_pool.append(item)

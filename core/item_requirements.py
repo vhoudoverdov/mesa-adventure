@@ -228,6 +228,21 @@ def _shield_requirements(item) -> ItemRequirements:
     return _reqs(level, strength=BASE_STAT_VALUE + _excess(level, 0.8))
 
 
+def _catalog_pinned_requirements(item) -> ItemRequirements | None:
+    """Requirements pinned on a spec-driven catalog item (`CatalogSwordItem.requirements`), if it declares any."""
+    try:
+        from assets.items import get_item
+
+        cat = get_item(str(item.item_id or ""))
+    except Exception:
+        return None
+    pinned = getattr(cat, "requirements", None)
+    if not pinned:
+        return None
+    level, stats = pinned
+    return _reqs(level, **stats)
+
+
 def get_item_requirements(item) -> ItemRequirements:
     """Return the level/stat requirements to equip `item` (trivial for non-gear and profession tools)."""
     if item is None:
@@ -235,6 +250,9 @@ def get_item_requirements(item) -> ItemRequirements:
     explicit = EXPLICIT_REQUIREMENTS.get(str(item.item_id or ""))
     if explicit is not None:
         return _reqs(explicit[0], **explicit[1])
+    pinned = _catalog_pinned_requirements(item)
+    if pinned is not None:
+        return pinned
     cat = (item.category or "").strip().lower()
     sub = (item.subtype or "").strip().lower()
     if cat == "weapon":
