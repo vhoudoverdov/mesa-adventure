@@ -1469,8 +1469,8 @@ class HierophantVisual:
         part((0.0, -0.50, 0.02), (0.14, 0.12, 0.14), void_face, par=self.arm_l)
         # Yellow book held upright/cradled in left hand
         part((-0.02, -0.46, 0.20), (0.24, 0.32, 0.085), book_yellow, par=self.arm_l, rot=(18, 12, 0))
-        part((-0.145, -0.46, 0.20), (0.05, 0.335, 0.105), book_spine, par=self.arm_l, rot=(18, 12, 0))
-        part((0.08, -0.46, 0.20), (0.045, 0.29, 0.065), book_pages, par=self.arm_l, rot=(18, 12, 0))
+        part((-0.145, -0.46, 0.20), (0.05, 0.35, 0.115), book_spine, par=self.arm_l, rot=(18, 12, 0))  # spine wraps the cover (>=0.015u proud)
+        part((0.09, -0.46, 0.20), (0.06, 0.29, 0.06), book_pages, par=self.arm_l, rot=(18, 12, 0))  # fore-edge pages 0.02u proud of the cover
 
         # Right arm (unarmed — raised high when channeling Adept's Fervor)
         self.arm_r = Entity(parent=self.body_pivot, position=(0.405, 1.25, 0.0))
@@ -2176,8 +2176,9 @@ class PetrifiedGolemVisual(_CompactHumanoidVisual):
         for side, lp in ((-1, self.leg_l), (1, self.leg_r)):
             self._part((0.0, -0.22, 0.0), (0.34, 0.44, 0.36), stone_dk, par=lp)
             self._part((0.0, -0.34, 0.16), (0.28, 0.18, 0.10), stone_lt, par=lp)
-            self._part((0.0, -0.54, 0.02), (0.36, 0.28, 0.42), stone_mid, par=lp)
-            self._part((side * 0.14, -0.46, 0.0), (0.08, 0.26, 0.10), bark_red, par=lp)
+            self._part((0.0, -0.54, 0.03), (0.38, 0.28, 0.46), stone_mid, par=lp)
+            # Petrified-wood side band: outer face 0.045u proud of the boot (±0.19) and 0.055u of the leg (±0.17)
+            self._part((side * 0.185, -0.46, 0.0), (0.08, 0.26, 0.10), bark_red, par=lp)
 
         # Hulking asymmetric monolithic torso with cracked glowing amber resin heart
         self._part((0.0, 1.18, 0.0), (0.98, 0.90, 0.62), stone_mid)

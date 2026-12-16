@@ -50,6 +50,46 @@ from tests._mesa_base import (
 )
 
 
+def _coplanar_violations(tag: str, node: dict, eps: float = 0.0059) -> list[str]:
+    """Same-normal coplanar face pairs between distinct-colored axis-aligned boxes of an exported model tree."""
+    boxes: list[tuple[float, ...]] = []
+
+    def walk(n: dict, px=0.0, py=0.0, pz=0.0, sx=1.0, sy=1.0, sz=1.0) -> None:
+        lp, lr, ls = n.get("p", [0.0] * 3), n.get("r", [0.0] * 3), n.get("s", [1.0] * 3)
+        wx, wy, wz = px + lp[0] * sx, py + lp[1] * sy, pz + lp[2] * sz
+        wsx, wsy, wsz = sx * ls[0], sy * ls[1], sz * ls[2]
+        if any(abs(a) > 2.0 for a in lr):
+            return
+        if "c" in n and n.get("m", "cube") == "cube":
+            boxes.append((wx, wy, wz, wsx, wsy, wsz, *n["c"][:3]))
+        for ch in n.get("ch", []):
+            walk(ch, wx, wy, wz, wsx, wsy, wsz)
+
+    walk(node)
+
+    def ov(a0: float, a1: float, b0: float, b1: float) -> bool:
+        return min(a1, b1) - max(a0, b0) > 0.004
+
+    out: list[str] = []
+    for i, a in enumerate(boxes):
+        ab = (a[0] - a[3] / 2, a[0] + a[3] / 2, a[1] - a[4] / 2, a[1] + a[4] / 2, a[2] - a[5] / 2, a[2] + a[5] / 2)
+        for j in range(i + 1, len(boxes)):
+            b = boxes[j]
+            if a[6:] == b[6:]:
+                continue
+            bb = (b[0] - b[3] / 2, b[0] + b[3] / 2, b[1] - b[4] / 2, b[1] + b[4] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2)
+            for k0, k1, (u0, u1), (v0, v1), names in (
+                (0, 1, (2, 3), (4, 5), ("-X", "+X")),
+                (2, 3, (0, 1), (4, 5), ("-Y", "+Y")),
+                (4, 5, (0, 1), (2, 3), ("-Z", "+Z")),
+            ):
+                if ov(ab[u0], ab[u1], bb[u0], bb[u1]) and ov(ab[v0], ab[v1], bb[v0], bb[v1]):
+                    for k, nm in ((k0, names[0]), (k1, names[1])):
+                        if abs(ab[k] - bb[k]) < eps:
+                            out.append(f"{tag} {nm} box#{i}({ab[k]:.3f}) vs box#{j}({bb[k]:.3f})")
+    return out
+
+
 class TestMonstersAndCompanions(MesaWorldTestCase):
     def test_weapons_monsters_passive_aggressive_and_combat_kill(self) -> None:
         # Abstract Weapon & ShortSword damage range [1, 5] + arc contact check
@@ -1258,6 +1298,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
+            "sara", "petrified_golem",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars
@@ -1887,6 +1928,103 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertEqual(reversals60, [0, 0, 0])
 
 
+    def test_explorer_npc_shield_and_set_piece_rigs_have_no_coplanar_faces(self) -> None:
+        """Explorers (wanderers), townsfolk (incl. held books), held shields and the Crimson Lionfish stay Z-fight free."""
+        import types
+        from dataclasses import replace
+        from unittest.mock import patch
+
+        import assets.npcs.mmo_sim as mmo_sim
+        import assets.npcs.mmo_visuals as mmo_vis
+        import assets.npcs.townsfolk as townsfolk
+        import assets.npcs.townsfolk_visual as town_vis
+        import assets.monsters.visuals.equipment as equip_vis
+        import assets.professions.fishing_visuals as fish_vis
+        from assets.professions.fishing import FISH_CATALOG
+        from wiki.export import _ShimColor, _ShimEntity, _ShimText, _serialize_entity
+
+        class _TextShim(_ShimText):
+            def __init__(self, *a, **kw) -> None:
+                super().__init__(*a, **kw)
+                self.__dict__.update(width=0.1, height=0.02)
+
+        violations: list[str] = []
+
+        # Explorers: every roster profile as male AND female (hair/hat/outfit/pack combinations)
+        with patch.multiple(mmo_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor):
+            for prof in mmo_sim.WANDERER_ROSTER:
+                for gender in ("male", "female"):
+                    sp = types.SimpleNamespace(profile=replace(prof, gender=gender))
+                    vis = mmo_vis.WandererVisual(sp, _ShimEntity(name="w"), _ShimEntity(name="u"))
+                    node, _ = _serialize_entity(vis.root, {id(vis.shadow)})
+                    violations += _coplanar_violations(f"explorer:{prof.handle}/{gender}", node)
+
+        # Townsfolk NPCs: robes, sashes, hair, and held books
+        npcs = townsfolk.make_crownwatch_librarians() + [townsfolk.make_crownwatch_temple_cleric()]
+        npcs += townsfolk.make_faire_merchants(0.0, 0.0, lambda x, z: 0.0)
+        npcs += townsfolk.make_alpine_residents(0.0, 0.0, lambda x, z: 0.0)
+        npcs += townsfolk.make_fen_residents(0.0, 0.0, lambda x, z: 0.0, 0.0)
+        self.assertTrue(any(n.held_item == "book" for n in npcs))
+        with patch.multiple(town_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor):
+            for npc in npcs:
+                vis = town_vis.TownsfolkVisual(npc, _ShimEntity(name="w"), _ShimEntity(name="u"))
+                node, _ = _serialize_entity(vis.root, {id(vis.shadow), id(vis.plate)})
+                node.update(p=[0.0, 0.0, 0.0], r=[0.0, 0.0, 0.0])
+                violations += _coplanar_violations(f"npc:{npc.name}", node)
+                # Held book is a rotated sub-rig: audit its children in their own local frame
+                for ch in node.get("ch", []):
+                    stack = [ch]
+                    while stack:
+                        cur = stack.pop()
+                        if any(abs(a) > 2.0 for a in cur.get("r", [0, 0, 0])) and cur.get("ch"):
+                            sub = {"p": [0, 0, 0], "r": [0, 0, 0], "s": cur.get("s", [1, 1, 1]), "ch": cur["ch"]}
+                            violations += _coplanar_violations(f"npc:{npc.name}@held", sub)
+                        stack.extend(cur.get("ch", []))
+
+        # Held shields (all silhouettes x emblems): rim/back faces never co-plane with the plate or emblem
+        from assets.items import ITEM_CATALOG
+
+        seen_shapes: set[tuple[str, str]] = set()
+        with patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
+            for iid, it in ITEM_CATALOG.items():
+                if getattr(it, "category", "") != "shield":
+                    continue
+                key = (str(getattr(it, "visual_shape", "")), str(getattr(it, "emblem", "")))
+                if key in seen_shapes:
+                    continue
+                seen_shapes.add(key)
+                holder = _ShimEntity(name="shield_root")
+                equip_vis.build_held_shield_parts(holder, iid)
+                node, _ = _serialize_entity(holder, set())
+                violations += _coplanar_violations(f"shield:{key}", node, eps=0.0119)
+        self.assertGreaterEqual(len(seen_shapes), 8)
+
+        # Crimson Lionfish (normal + shiny): the pectoral fan blades must not share parallel faces
+        lion = next(f for f in FISH_CATALOG if f.id == "crimson_lionfish")
+        for shiny in (False, True):
+            with patch.multiple(fish_vis, Entity=_ShimEntity, color=_ShimColor):
+                root, _, _ = fish_vis.create_fish_entity(lion, parent=_ShimEntity(name="fish"), scale=1.0, is_shiny=shiny)
+            node, _ = _serialize_entity(root, set())
+            # Fan blades: identical-normal faces of the six rotated pectoral blades must differ by >= 0.012u in X
+            blades = [
+                c for c in node.get("ch", [])
+                if abs(c["r"][0]) > 2.0 and abs(c["r"][1]) > 2.0 and abs(c["s"][1] - 0.14) < 1e-3 and abs(c["s"][2] - 0.34) < 1e-3
+            ]
+            self.assertEqual(len(blades), 6)
+            for side in (1.0, -1.0):
+                faces = sorted(
+                    (c["p"][0] + sgn * c["s"][0] / 2.0, sgn)
+                    for c in blades
+                    if (c["p"][2] > 0) == (side > 0)
+                    for sgn in (-1.0, 1.0)
+                )
+                for sgn in (-1.0, 1.0):
+                    xs = sorted(f for f, g in faces if g == sgn)
+                    self.assertTrue(all(b - a >= 0.012 for a, b in zip(xs, xs[1:])), f"lionfish blade faces {xs}")
+
+        self.assertEqual(violations, [], f"Coplanar Z-fighting faces detected: {violations[:10]}")
+
+
 class TestAdeptSlowOnMonsters(MesaWorldTestCase):
     """Adept's Slow hexes any target but the caster: monsters (cast by player/allies) and allies (cast by monsters)."""
 
@@ -2361,6 +2499,7 @@ class TestTorvaldScrounge(unittest.TestCase):
         cc._update_torvald_scrounge(0.1, [], [torv], False, ev, rng=self._Rng([0.5]))
         self.assertFalse(cc.coin_drops)
         self.assertFalse(ev)
+
 
 
 if __name__ == "__main__":

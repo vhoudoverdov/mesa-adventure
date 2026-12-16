@@ -70,11 +70,13 @@ class TownsfolkVisual:
             part((0.0, 0.14, 0.0), (0.60, 0.09, 0.42), accent)
             # Upper torso robe + sash/belt + draped scholarly stole
             part((0.0, 0.94, 0.0), (0.48, 0.46, 0.30), robe)
-            part((0.0, 0.72, 0.0), (0.51, 0.09, 0.33), robe_dark)
-            part((0.0, 0.72, 0.17), (0.11, 0.10, 0.04), accent)
-            # Vertical stole lapels draping down front & back
-            part((-0.14, 0.86, 0.155), (0.09, 0.64, 0.03), accent)
-            part((0.14, 0.86, 0.155), (0.09, 0.64, 0.03), accent)
+            # Sash: clearly proud (>=0.03u) of both the flared skirt (±0.19) and the upper torso (±0.15) in X/Z
+            # so the waist band never co-planes with skirt/buckle faces at the hips (front AND back).
+            part((0.0, 0.74, 0.0), (0.62, 0.09, 0.45), robe_dark)
+            part((0.0, 0.74, 0.24), (0.11, 0.066, 0.04), accent)
+            # Vertical stole lapels draping down front (>=0.015u proud of torso & neck collar)
+            part((-0.14, 0.84, 0.16), (0.09, 0.60, 0.03), accent)
+            part((0.14, 0.84, 0.16), (0.09, 0.60, 0.03), accent)
             part((0.0, 1.15, 0.0), (0.52, 0.08, 0.32), robe_dark)
 
             # Left robed arm (spaced cleanly outside torso ±0.24 to prevent shoulder Z-fighting)
@@ -101,8 +103,8 @@ class TownsfolkVisual:
                 # Thick bound tome carried in the right hand (cover + cream parchment pages + gold clasp)
                 book_piv = Entity(parent=self.arm_r, position=(-0.02, -0.52, 0.15), rotation=(24.0, -14.0, 8.0))
                 part((0.0, 0.0, 0.0), (0.28, 0.09, 0.34), npc.book_rgb, par=book_piv)
-                part((0.02, 0.0, 0.0), (0.24, 0.065, 0.30), (242, 232, 204), par=book_piv)
-                part((-0.135, 0.0, 0.0), (0.035, 0.095, 0.345), (214, 174, 72), par=book_piv)
+                part((0.04, 0.0, 0.0), (0.27, 0.066, 0.30), (242, 232, 204), par=book_piv)  # fore-edge 0.03u proud of cover
+                part((-0.135, 0.0, 0.0), (0.045, 0.115, 0.38), (214, 174, 72), par=book_piv)  # spine clasp wraps the cover
             elif npc.held_item == "scepter":
                 # Gilded Holy Scepter with glowing pale-blue sanctuary cross finial
                 scep_piv = Entity(parent=self.arm_r, position=(0.0, -0.46, 0.14), rotation=(28.0, 0.0, 0.0))
@@ -160,19 +162,19 @@ class TownsfolkVisual:
                 part((-0.195, 0.23, 0.04), (0.05, 0.24, 0.24), hair, par=self.head_pivot)
                 part((0.195, 0.23, 0.04), (0.05, 0.24, 0.24), hair, par=self.head_pivot)
             elif npc.hair_style == "shoulder":
-                part((-0.205, 0.12, -0.02), (0.07, 0.42, 0.28), hair, par=self.head_pivot)
-                part((0.205, 0.12, -0.02), (0.07, 0.42, 0.28), hair, par=self.head_pivot)
-                part((0.0, 0.04, -0.20), (0.40, 0.26, 0.08), hair_dark, par=self.head_pivot)
+                part((-0.205, 0.16, -0.02), (0.07, 0.38, 0.28), hair, par=self.head_pivot)
+                part((0.205, 0.16, -0.02), (0.07, 0.38, 0.28), hair, par=self.head_pivot)
+                part((0.0, 0.04, -0.215), (0.36, 0.26, 0.08), hair_dark, par=self.head_pivot)
             elif npc.hair_style == "braid":
                 part((-0.09, 0.33, 0.185), (0.22, 0.08, 0.06), hair, par=self.head_pivot)
                 part((-0.195, 0.22, 0.02), (0.06, 0.26, 0.24), hair, par=self.head_pivot)
                 part((0.195, 0.22, 0.02), (0.06, 0.26, 0.24), hair, par=self.head_pivot)
                 part((0.0, 0.02, -0.235), (0.12, 0.36, 0.10), hair_dark, par=self.head_pivot)
-                part((0.0, -0.14, -0.235), (0.09, 0.10, 0.09), accent, par=self.head_pivot)
+                part((0.0, -0.14, -0.235), (0.15, 0.10, 0.13), accent, par=self.head_pivot)
             else:  # "parted"
                 part((-0.195, 0.26, 0.0), (0.05, 0.18, 0.34), hair, par=self.head_pivot)
                 part((0.195, 0.26, 0.0), (0.05, 0.18, 0.34), hair, par=self.head_pivot)
-                part((0.06, 0.34, 0.185), (0.26, 0.07, 0.06), hair_dark, par=self.head_pivot)
+                part((0.04, 0.33, 0.205), (0.26, 0.07, 0.06), hair_dark, par=self.head_pivot)
 
         self.shadow = Entity(
             parent=world_root,
@@ -269,8 +271,8 @@ class TownsfolkVisual:
         part((-0.24, 1.32, 0.02), (0.16, 0.08, 0.16), toad_red)
         part((-0.20, 1.36, 0.06), (0.04, 0.03, 0.04), toad_spot)
         # Leather herb sash + glowing emerald potion vial at waist
-        part((0.0, 0.68, 0.0), (0.50, 0.12, 0.34), sash)
-        part((-0.24, 0.56, 0.15), (0.10, 0.12, 0.10), (112, 82, 52))  # Dried herb pouch
+        part((0.0, 0.665, 0.0), (0.50, 0.13, 0.34), sash)
+        part((-0.26, 0.56, 0.15), (0.12, 0.12, 0.10), (112, 82, 52))  # Dried herb pouch
         Entity(
             parent=self.body_pivot,
             model="cube",

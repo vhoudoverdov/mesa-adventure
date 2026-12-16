@@ -67,10 +67,10 @@ class WandererVisual:
         boot_rgb = (max(0, pants_rgb[0] - 18), max(0, pants_rgb[1] - 18), max(0, pants_rgb[2] - 18))
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.50, 0.0))
         part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_l)
-        part((0, -0.44, 0.02), (0.21, 0.12, 0.25), boot_rgb, par=self.leg_l)
+        part((0, -0.44, 0.02), (0.23, 0.12, 0.29), boot_rgb, par=self.leg_l)
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
         part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_r)
-        part((0, -0.44, 0.02), (0.21, 0.12, 0.25), boot_rgb, par=self.leg_r)
+        part((0, -0.44, 0.02), (0.23, 0.12, 0.29), boot_rgb, par=self.leg_r)
 
         # Cross-legged sitting rig for smooth 1.0s `/sit` animations on simulated explorers
         self._sit_legs_root = Entity(parent=self.body_pivot, enabled=False)
@@ -113,27 +113,29 @@ class WandererVisual:
         part((0.0, 0.78, 0.0), (torso_w, 0.58, 0.34), base_col)
         if outfit_style == "cloak":
             # Draped shoulder mantle + trailing back cape
-            part((0.0, 1.02, -0.02), (torso_w + 0.14, 0.14, 0.40), dark_col)
-            part((0.0, 0.64, -0.19), (torso_w + 0.06, 0.68, 0.07), dark_col)
+            part((0.0, 1.02, 0.0), (torso_w + 0.14, 0.14, 0.40), dark_col)
+            # Cape front (-0.115) is buried inside the torso and clear (>=0.015u) of every back-gear front face
+            part((0.0, 0.64, -0.185), (torso_w + 0.06, 0.68, 0.14), dark_col)
         elif outfit_style == "vest":
             # Contrasting chest vest + leather belt
-            part((0.0, 0.78, 0.03), (torso_w - 0.06, 0.50, 0.32), dark_col)
-            part((0.0, 0.55, 0.0), (torso_w + 0.04, 0.08, 0.38), (82, 54, 34))
+            # Vest front (+0.205) is proud of the torso (+0.17); belt (+/-0.23) is proud of the vest
+            part((0.0, 0.78, 0.035), (torso_w - 0.06, 0.50, 0.34), dark_col)
+            part((0.0, 0.55, 0.0), (torso_w + 0.06, 0.08, 0.50), (82, 54, 34))
         elif outfit_style == "coat":
             # Long trail coat with lower skirt/tails & bright lapel trim
-            part((0.0, 0.44, -0.02), (torso_w + 0.06, 0.32, 0.38), dark_col)
+            part((0.0, 0.44, 0.0), (torso_w + 0.06, 0.32, 0.40), dark_col)
             part((0.0, 0.86, 0.16), (0.14, 0.36, 0.05), prof.scarf_rgb)
         elif outfit_style == "poncho":
             # Wide woven poncho + contrasting horizontal hem stripe
             part((0.0, 0.80, 0.0), (torso_w + 0.18, 0.44, 0.42), base_col)
-            part((0.0, 0.62, 0.0), (torso_w + 0.20, 0.10, 0.44), prof.scarf_rgb)
+            part((0.0, 0.62, 0.0), (torso_w + (0.30 if is_female else 0.36), 0.13, 0.50), prof.scarf_rgb)
         else:  # "tunic"
             # Belted tunic with brass buckle
-            part((0.0, 0.56, 0.0), (torso_w + 0.04, 0.08, 0.38), (86, 58, 36))
-            part((0.0, 0.56, 0.19), (0.10, 0.10, 0.04), (222, 184, 76))
+            part((0.0, 0.572, 0.0), (torso_w + 0.06, 0.09, 0.40), (86, 58, 36))
+            part((0.0, 0.572, 0.225), (0.10, 0.12, 0.08), (222, 184, 76))
         if is_female and outfit_style not in ("coat", "poncho"):
             skirt_rgb = (max(0, base_col[0] - 14), max(0, base_col[1] - 14), max(0, base_col[2] - 14))
-            part((0.0, 0.48, 0.0), (0.58, 0.24, 0.40), skirt_rgb)
+            part((0.0, 0.48, 0.0), (0.62, 0.24, 0.46), skirt_rgb)
 
         arm_rgb = light_col if outfit_style == "vest" else dark_col
         arm_x = 0.32 if is_female else 0.36
@@ -142,10 +144,10 @@ class WandererVisual:
         eye_rgb = getattr(prof, "eye_rgb", (64, 44, 30))
         self.arm_l = Entity(parent=self.body_pivot, position=(-arm_x, 0.96, 0.0))
         part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)
-        part((0, -0.44, 0.01), (arm_w * 0.86, 0.09, 0.13), skin_rgb, par=self.arm_l)
+        part((0, -0.44, 0.01), (arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_l)
         self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
         part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r)
-        part((0, -0.44, 0.01), (arm_w * 0.86, 0.09, 0.13), skin_rgb, par=self.arm_r)
+        part((0, -0.44, 0.01), (arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_r)
 
         # Compact 3D Pickaxe attached to right arm (visible only while explorer is mining!)
         self.pickaxe_root = Entity(parent=self.arm_r, position=(0.0, -0.36, 0.16), rotation=(28, 0, 0), enabled=False)
@@ -156,24 +158,26 @@ class WandererVisual:
         pack_dark = (max(0, prof.pack_rgb[0] - 22), max(0, prof.pack_rgb[1] - 22), max(0, prof.pack_rgb[2] - 22))
         if pack_style == "rucksack":
             part((0.0, 0.82, -0.25), (0.40, 0.46, 0.24), prof.pack_rgb)
-            part((0.0, 1.02, -0.26), (0.42, 0.10, 0.26), pack_dark)
+            # Flap is >=0.02u proud of the pack on every side and clear of the torso top (1.07) and scarf
+            part((0.0, 1.055, -0.26), (0.54, 0.10, 0.30), pack_dark)
         elif pack_style == "bedroll_pack":
             part((0.0, 0.80, -0.25), (0.38, 0.42, 0.22), prof.pack_rgb)
-            part((0.0, 1.06, -0.25), (0.50, 0.16, 0.16), prof.scarf_rgb)
+            part((0.0, 1.06, -0.25), (torso_w + 0.06, 0.16, 0.20), prof.scarf_rgb)
         elif pack_style == "satchel":
-            part((0.18, 0.66, -0.21), (0.28, 0.30, 0.14), prof.pack_rgb)
-            part((0.0, 0.84, 0.18), (0.07, 0.56, 0.03), pack_dark)
+            part((0.18, 0.70, -0.21), (0.28, 0.30, 0.14), prof.pack_rgb)
+            # Cross-chest strap sits proud of every front layer (torso/belt/vest/poncho) and is anchored in the torso
+            part((0.0, 0.84, 0.22), (0.07, 0.56, 0.12), pack_dark)
         elif pack_style == "quiver":
-            part((0.12, 0.86, -0.23), (0.16, 0.52, 0.16), prof.pack_rgb)
-            part((0.12, 1.15, -0.23), (0.14, 0.10, 0.14), (232, 224, 198))
+            part((0.10, 0.86, -0.23), (0.16, 0.52, 0.16), prof.pack_rgb)
+            part((0.12, 1.13, -0.23), (0.10, 0.10, 0.10), (232, 224, 198))
         elif pack_style == "herb_basket":
             part((0.0, 0.78, -0.26), (0.42, 0.38, 0.26), (176, 134, 78))
-            part((0.0, 0.99, -0.26), (0.36, 0.14, 0.22), (76, 162, 74))
-            part((-0.10, 1.06, -0.24), (0.10, 0.10, 0.10), (236, 186, 78))
+            part((0.0, 0.99, -0.26), (0.36, 0.14, 0.24), (76, 162, 74))
+            part((-0.10, 1.06, -0.26), (0.10, 0.10, 0.10), (236, 186, 78))
         elif pack_style == "mining_pack":
             part((0.0, 0.82, -0.25), (0.42, 0.44, 0.24), prof.pack_rgb)
             part((0.0, 0.82, -0.38), (0.34, 0.08, 0.06), (138, 146, 158))
-            part((0.0, 0.76, -0.38), (0.06, 0.36, 0.06), (118, 76, 44))
+            part((0.0, 0.76, -0.38), (0.06, 0.36, 0.09), (118, 76, 44))
         # pack_style == "none": unburdened silhouette
 
         # Scarf cleanly proud in X/Z (±0.235/±0.21) of torso, cloak mantle, and head (±0.19) while enclosing head base Y=1.16
@@ -182,16 +186,17 @@ class WandererVisual:
         # Natural expressive eyes (white sclera + varied natural iris color, proud of head Z=+0.190)
         part((-0.092, 1.36, 0.196), (0.075, 0.055, 0.018), (242, 240, 236))
         part((0.092, 1.36, 0.196), (0.075, 0.055, 0.018), (242, 240, 236))
-        part((-0.088, 1.36, 0.208), (0.048, 0.050, 0.014), eye_rgb)
-        part((0.088, 1.36, 0.208), (0.048, 0.050, 0.014), eye_rgb)
+        part((-0.090, 1.36, 0.208), (0.044, 0.030, 0.014), eye_rgb)
+        part((0.090, 1.36, 0.208), (0.044, 0.030, 0.014), eye_rgb)
 
         hair_rgb = getattr(prof, "hair_rgb", (92, 62, 42))
         if is_female:
             # Flowing blocky hair framing sides and back of head + ribbon
-            part((0.0, 1.32, -0.165), (0.435, 0.44, 0.13), hair_rgb)
-            part((-0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
-            part((0.205, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
-            part((0.0, 1.18, -0.23), (0.26, 0.24, 0.12), hair_rgb)
+            part((0.0, 1.32, -0.165), (0.40, 0.44, 0.13), hair_rgb)
+            if hat_style != "hood":
+                part((-0.21, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
+                part((0.21, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
+            part((0.0, 1.18, -0.215), (0.26, 0.24, 0.10), hair_rgb)
         elif hat_style in ("none", "bandana"):
             # Short styled hair cap cleanly proud of forehead Z=+0.190
             part((0.0, 1.50, -0.005), (0.415, 0.13, 0.415), hair_rgb)
@@ -208,23 +213,23 @@ class WandererVisual:
             part((0.0, 1.74, -0.04), (0.14, 0.10, 0.14), prof.scarf_rgb)
         elif hat_style == "hood":
             part((0.0, 1.56, -0.02), (0.48, 0.14, 0.48), prof.hat_rgb)
-            part((0.0, 1.36, -0.23), (0.46, 0.44, 0.12), hat_top)
-            part((-0.22, 1.38, -0.01), (0.08, 0.38, 0.42), hat_top)
-            part((0.22, 1.38, -0.01), (0.08, 0.38, 0.42), hat_top)
+            part((0.0, 1.39, -0.24), (0.46, 0.38, 0.12), hat_top)
+            part((-0.22, 1.39, -0.01), (0.08, 0.38, 0.42), hat_top)
+            part((0.22, 1.39, -0.01), (0.08, 0.38, 0.42), hat_top)
         elif hat_style == "tricorn":
             part((0.0, 1.55, 0.0), (0.58, 0.11, 0.52), prof.hat_rgb)
             part((0.0, 1.66, -0.02), (0.36, 0.16, 0.36), hat_top)
-            part((0.0, 1.62, 0.24), (0.10, 0.10, 0.05), (232, 194, 78))
+            part((0.0, 1.62, 0.275), (0.10, 0.10, 0.05), (232, 194, 78))
         elif hat_style == "feather_cap":
             part((0.0, 1.54, 0.0), (0.46, 0.12, 0.48), prof.hat_rgb)
             part((0.0, 1.64, -0.06), (0.34, 0.14, 0.42), hat_top)
             part((0.24, 1.72, -0.04), (0.06, 0.24, 0.10), prof.scarf_rgb)
         elif hat_style == "bandana":
-            part((0.0, 1.46, -0.005), (0.465, 0.11, 0.465), prof.hat_rgb)
+            part((0.0, 1.47, -0.005), (0.465, 0.16, 0.465), prof.hat_rgb)
             part((0.0, 1.42, -0.27), (0.14, 0.18, 0.08), prof.hat_rgb)
         elif is_female:
             # Bareheaded female explorers keep a neat ribbon band cleanly proud of flowing hair
-            part((0.0, 1.49, -0.005), (0.465, 0.08, 0.465), prof.scarf_rgb)
+            part((0.0, 1.49, -0.005), (0.465, 0.08, 0.50), prof.scarf_rgb)
 
         self.shadow = Entity(
             parent=world_root,

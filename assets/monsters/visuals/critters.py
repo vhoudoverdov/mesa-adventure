@@ -750,41 +750,43 @@ class SaraVisual:
 
         # Sleek tortoiseshell body: deep charcoal-black base with rich dark espresso & burnt-orange brindle
         part((0.0, 0.25, 0.0), (0.24, 0.22, 0.50), coat_black)
-        part((-0.09, 0.29, 0.06), (0.12, 0.14, 0.26), coat_espresso)
-        part((0.09, 0.28, -0.06), (0.12, 0.16, 0.24), coat_russet)
-        part((0.0, 0.34, -0.08), (0.18, 0.08, 0.24), coat_espresso)
-        part((-0.06, 0.33, 0.12), (0.10, 0.09, 0.14), coat_russet)
+        # Brindle patches sit >=0.015u proud of the black base (top 0.36 / sides ±0.12) on distinct stepped tiers
+        part((-0.09, 0.30, 0.06), (0.12, 0.15, 0.26), coat_espresso)
+        part((0.09, 0.30, -0.06), (0.12, 0.15, 0.24), coat_russet)
+        part((0.0, 0.35, -0.08), (0.18, 0.09, 0.24), coat_espresso)
+        part((-0.06, 0.365, 0.125), (0.10, 0.07, 0.09), coat_russet)
         # Warm tawny-tan chest ruff just under her chin
         part((0.0, 0.23, 0.24), (0.15, 0.11, 0.08), coat_tawny)
 
         # Four sleek dark paws with subtle dark-brown mottling
-        self.leg_fl = Entity(parent=self.body_pivot, position=(-0.08, 0.16, 0.18))
-        self.leg_fr = Entity(parent=self.body_pivot, position=(0.08, 0.16, 0.18))
-        self.leg_bl = Entity(parent=self.body_pivot, position=(-0.08, 0.16, -0.18))
-        self.leg_br = Entity(parent=self.body_pivot, position=(0.08, 0.16, -0.18))
+        # Legs are inset 0.015u from the flanks (±0.12) and paws step 0.0125u wider / 0.012u deeper than the leg
+        self.leg_fl = Entity(parent=self.body_pivot, position=(-0.07, 0.16, 0.18))
+        self.leg_fr = Entity(parent=self.body_pivot, position=(0.07, 0.16, 0.18))
+        self.leg_bl = Entity(parent=self.body_pivot, position=(-0.07, 0.16, -0.18))
+        self.leg_br = Entity(parent=self.body_pivot, position=(0.07, 0.16, -0.18))
         part((0.0, -0.08, 0.0), (0.07, 0.16, 0.07), coat_black, par=self.leg_fl)
-        part((0.0, -0.15, 0.01), (0.075, 0.04, 0.085), coat_espresso, par=self.leg_fl)
+        part((0.0, -0.155, 0.01), (0.095, 0.04, 0.114), coat_espresso, par=self.leg_fl)
         part((0.0, -0.08, 0.0), (0.07, 0.16, 0.07), coat_black, par=self.leg_fr)
-        part((0.0, -0.15, 0.01), (0.075, 0.04, 0.085), coat_russet, par=self.leg_fr)
+        part((0.0, -0.155, 0.01), (0.095, 0.04, 0.114), coat_russet, par=self.leg_fr)
         part((0.0, -0.08, 0.0), (0.07, 0.16, 0.08), coat_black, par=self.leg_bl)
         part((0.0, -0.08, 0.0), (0.07, 0.16, 0.08), coat_espresso, par=self.leg_br)
 
         # Tortoiseshell head: dark black face/nose, tawny brow tufts, dark russet cheeks & pale sage-green eyes
         self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 0.35, 0.26))
-        part((0.0, 0.06, 0.04), (0.23, 0.21, 0.22), coat_black, par=self.head_pivot)
+        part((0.0, 0.06, 0.04), (0.27, 0.21, 0.22), coat_black, par=self.head_pivot)  # wider than the body (±0.12): cheeks never co-plane with flanks
         # Signature tawny brow patches above her eyes + dark russet cheek mottling
-        part((-0.06, 0.13, 0.13), (0.07, 0.05, 0.05), coat_tawny, par=self.head_pivot)
-        part((0.06, 0.13, 0.13), (0.07, 0.05, 0.05), coat_tawny, par=self.head_pivot)
-        part((0.09, 0.04, 0.08), (0.08, 0.10, 0.12), coat_russet, par=self.head_pivot)
-        part((-0.09, 0.04, 0.08), (0.08, 0.10, 0.12), coat_espresso, par=self.head_pivot)
+        part((-0.06, 0.135, 0.14), (0.07, 0.04, 0.05), coat_tawny, par=self.head_pivot)
+        part((0.06, 0.135, 0.14), (0.07, 0.04, 0.05), coat_tawny, par=self.head_pivot)
+        part((0.105, 0.04, 0.07), (0.09, 0.10, 0.12), coat_russet, par=self.head_pivot)
+        part((-0.105, 0.04, 0.07), (0.09, 0.10, 0.12), coat_espresso, par=self.head_pivot)
         # Dark charcoal muzzle & nose
         part((0.0, 0.01, 0.15), (0.11, 0.07, 0.07), coat_black, par=self.head_pivot)
-        part((0.0, 0.03, 0.19), (0.045, 0.03, 0.03), nose_dark, par=self.head_pivot)
+        part((0.0, 0.045, 0.19), (0.045, 0.025, 0.03), nose_dark, par=self.head_pivot)
         # Pale sage-green eyes with crisp vertical black slit pupils
-        part((-0.06, 0.08, 0.15), (0.06, 0.05, 0.03), eye_sage, par=self.head_pivot, emissive=True)
-        part((0.06, 0.08, 0.15), (0.06, 0.05, 0.03), eye_sage, par=self.head_pivot, emissive=True)
-        part((-0.06, 0.08, 0.17), (0.018, 0.045, 0.02), pupil_dark, par=self.head_pivot)
-        part((0.06, 0.08, 0.17), (0.018, 0.045, 0.02), pupil_dark, par=self.head_pivot)
+        part((-0.06, 0.08, 0.15), (0.06, 0.06, 0.03), eye_sage, par=self.head_pivot, emissive=True)
+        part((0.06, 0.08, 0.15), (0.06, 0.06, 0.03), eye_sage, par=self.head_pivot, emissive=True)
+        part((-0.06, 0.08, 0.17), (0.018, 0.036, 0.02), pupil_dark, par=self.head_pivot)
+        part((0.06, 0.08, 0.17), (0.018, 0.036, 0.02), pupil_dark, par=self.head_pivot)
         # Tall sleek dark charcoal-black pointed ears
         part((-0.08, 0.21, 0.02), (0.07, 0.12, 0.05), coat_black, par=self.head_pivot, rot=(0, 0, 14))
         part((0.08, 0.21, 0.02), (0.07, 0.12, 0.05), coat_black, par=self.head_pivot, rot=(0, 0, -14))
