@@ -1,7 +1,7 @@
 """GPU-accelerated Ursina 3D expansive multi-biome world builder:
 - Single-draw-call flat-shaded terrain & water
 - Sculpted multi-puff cumulus clouds tinted dynamically by time of day
-- Diverse multi-color, multi-size trees, broadleaf canopies, blooming cacti, shrubs & wildflowers
+- Diverse multi-color, multi-size trees, broadleaf canopies, blooming saguaro cacti & wildflowers
 - Interactive 3D player-pitched Explorer Camps (A-frame tent, lantern, animated campfire, sitting log)
 """
 from __future__ import annotations
@@ -759,30 +759,6 @@ class WorldScene:
             self._box((cx, by + 1.83 * sc, cz), (0.20 * sc, 0.09 * sc, 0.20 * sc), bcol, rot_y=rot_deg, parent=piv_u, emissive=True)
             self._box((cx, by + 1.89 * sc, cz), (0.10 * sc, 0.07 * sc, 0.10 * sc), (255, 236, 112), rot_y=rot_deg + 45.0, parent=piv_u, emissive=True)
         self.data.add_collider(cx, cz, 0.28 * sc)
-
-    def _add_desert_shrub(self, sx: float, sz: float, sc: float, variant: int) -> None:
-        """Non-colliding low desert sagebrush / agave / flowering scrub tuft."""
-        sy = float(sample_terrain_height(sx, sz))
-        if sy < float(sample_water_level(sx, sz)) + 0.14:
-            return
-        pal = [
-            (108, 146, 98),   # dusty sagebrush
-            (176, 152, 74),   # golden desert grass
-            (72, 134, 96),    # blue-green agave
-            (142, 114, 68),   # dry canyon scrub
-        ][variant % 4]
-        piv = Entity(parent=self._static_parent(sx, sz, emissive=False), position=(sx, sy, sz), rotation_y=(variant * 37) % 360)
-        Entity(
-            parent=piv,
-            model=_faceted_ellipsoid_mesh(0.42 * sc, 0.26 * sc, 0.38 * sc, segs=6, rings=3),
-            position=(0, 0.18 * sc, 0),
-            color=color.rgb32(*pal),
-            shader=lit_with_shadows_shader,
-            double_sided=True,
-        )
-        if variant % 3 == 0:
-            bcol = _BLOSSOM_COLORS[variant % len(_BLOSSOM_COLORS)]
-            self._box((0.10 * sc, 0.38 * sc, 0.06 * sc), (0.12 * sc, 0.10 * sc, 0.12 * sc), bcol, parent=piv)
 
     def _add_wildflowers(self, fx: float, fz: float, sc: float, variant: int) -> None:
         """Delicate clusters of meadow wildflowers or alpine frost-berries (no collision)."""
@@ -1802,14 +1778,6 @@ class WorldScene:
             bi = int(rng.integers(0, 3)) if rng.random() < 0.38 else -1
             self._add_cactus(cx, cz, sc=sc, rot_deg=float(rng.uniform(-60, 60)), palette_idx=k, bloom_idx=bi)
 
-        # Desert sagebrush & golden scrub tufts
-        for k in range(52):
-            sx = float(rng.uniform(-42.0, 44.0))
-            sz = float(rng.uniform(-32.0, 44.0))
-            if math.hypot(sx - TOMB_EXTERIOR_CENTER[0], sz - (TOMB_EXTERIOR_CENTER[1] - 1.5)) < 6.5:
-                continue
-            self._add_desert_shrub(sx, sz, sc=float(rng.uniform(0.65, 1.55)), variant=k)
-
         for r_idx, (rx, rz) in enumerate([
             (4.2, 3.4), (-4.2, 5.2), (1.4, 1.2), (-6.0, -5.2), (10.5, 2.6),
             (-9.5, 22.0), (8.5, 25.0), (19.5, 14.5), (28.0, 18.0), (-12.0, 34.0),
@@ -2364,32 +2332,6 @@ class WorldScene:
             is_snowy = (k % 9) < 5
             self._add_pine(px_t, pz_t, sc=sc, snow=is_snowy, palette_idx=k, tall_tiers=(sc > 1.24))
 
-        # Lush evergreen boreal shrubs, mossy grass tufts, and snow-dusted berry bushes across the Taiga floor
-        for k in range(72):
-            sx = tx + float(rng.uniform(-28.0, 28.0))
-            sz = tz + float(rng.uniform(-28.0, 28.0))
-            sy = float(sample_terrain_height(sx, sz))
-            if sy < float(sample_water_level(sx, sz)) + 0.14:
-                continue
-            rot_s = float(rng.uniform(0.0, 180.0))
-            bsc = float(rng.uniform(0.75, 1.35))
-            if k % 3 == 0:
-                # Low evergreen juniper/spruce shrub with a light snow dusting
-                self._box((sx, sy + 0.20 * bsc, sz), (0.76 * bsc, 0.40 * bsc, 0.72 * bsc), (36, 98, 62), rot_y=rot_s)
-                self._box((sx + 0.14 * bsc, sy + 0.34 * bsc, sz - 0.10 * bsc), (0.48 * bsc, 0.28 * bsc, 0.48 * bsc), (48, 122, 74), rot_y=rot_s + 28.0)
-                if k % 2 == 0:
-                    self._box((sx, sy + 0.42 * bsc, sz), (0.42 * bsc, 0.08 * bsc, 0.38 * bsc), (226, 238, 248), rot_y=rot_s)
-            elif k % 3 == 1:
-                # Boreal grass & fern tuft cluster peeking out of the snow
-                self._box((sx, sy + 0.14 * bsc, sz), (0.58 * bsc, 0.24 * bsc, 0.22 * bsc), (54, 134, 74), rot_y=rot_s)
-                self._box((sx, sy + 0.14 * bsc, sz), (0.22 * bsc, 0.26 * bsc, 0.56 * bsc), (42, 114, 66), rot_y=rot_s + 35.0)
-                self._box((sx + 0.18 * bsc, sy + 0.10 * bsc, sz + 0.12 * bsc), (0.32 * bsc, 0.18 * bsc, 0.32 * bsc), (72, 148, 84), rot_y=rot_s)
-            else:
-                # Winter holly / red-berry boreal bush
-                self._box((sx, sy + 0.22 * bsc, sz), (0.64 * bsc, 0.42 * bsc, 0.60 * bsc), (32, 88, 56), rot_y=rot_s)
-                self._box((sx + 0.18 * bsc, sy + 0.34 * bsc, sz + 0.16 * bsc), (0.10 * bsc, 0.10 * bsc, 0.10 * bsc), (214, 58, 64))
-                self._box((sx - 0.16 * bsc, sy + 0.30 * bsc, sz - 0.14 * bsc), (0.10 * bsc, 0.10 * bsc, 0.10 * bsc), (214, 58, 64))
-
         # Snow-dusted fallen timber logs, tree stumps & frosted granite boulders
         for k in range(22):
             lx = tx + float(rng.uniform(-24.0, 24.0))
@@ -2528,19 +2470,6 @@ class WorldScene:
             fx = prx + float(rng.uniform(-44.0, 46.0))
             fz = prz + float(rng.uniform(-38.0, 42.0))
             self._add_wildflowers(fx, fz, sc=float(rng.uniform(0.85, 1.65)), variant=k % 3)
-
-        # Golden tall-grass & sagebrush prairie tufts
-        for k in range(68):
-            gx_p = prx + float(rng.uniform(-44.0, 46.0))
-            gz_p = prz + float(rng.uniform(-38.0, 42.0))
-            gy_p = float(sample_terrain_height(gx_p, gz_p))
-            if gy_p < float(sample_water_level(gx_p, gz_p)) + 0.14:
-                continue
-            rot_g = float(rng.uniform(0.0, 180.0))
-            gsc = float(rng.uniform(0.80, 1.40))
-            g_rgb = (188, 174, 78) if k % 2 == 0 else (146, 166, 74)
-            self._box((gx_p, gy_p + 0.18 * gsc, gz_p), (0.56 * gsc, 0.34 * gsc, 0.18 * gsc), g_rgb, rot_y=rot_g)
-            self._box((gx_p, gy_p + 0.18 * gsc, gz_p), (0.18 * gsc, 0.36 * gsc, 0.54 * gsc), (168, 162, 72), rot_y=rot_g + 35.0)
 
         # Scattered wind-swept golden-oak & cottonwood trees dotting the prairie horizon
         for k in range(16):
@@ -2747,24 +2676,6 @@ class WorldScene:
         for rx_b, rz_b, ry_b in ((fen_x - 16.5, fen_z - 9.0, 34.0), (fen_x + 6.5, fen_z + 18.0, -48.0)):
             self._box((rx_b, WATER_LEVEL_FEN - 0.02, rz_b), (2.5, 0.36, 1.15), (74, 56, 40), rot_y=ry_b, rot_z=14.0)
             self._box((rx_b, WATER_LEVEL_FEN + 0.14, rz_b), (0.95, 0.12, 0.75), (56, 102, 58), rot_y=ry_b, rot_z=14.0)
-        # Soft translucent low-lying marsh mist sheets hovering above bog channels
-        for mx_m, mz_m, mw, md in (
-            (fen_x - 11.0, fen_z + 7.5, 6.2, 4.8),
-            (fen_x + 4.5, fen_z + 6.5, 5.8, 5.2),
-            (fen_x - 6.0, fen_z - 10.5, 6.4, 4.6),
-            (fen_x + 12.0, fen_z + 8.5, 5.4, 4.4),
-        ):
-            Entity(
-                parent=self._static_parent(mx_m, mz_m, emissive=True),
-                model="cube",
-                position=(mx_m, WATER_LEVEL_FEN + 0.36, mz_m),
-                scale=(mw, 0.08, md),
-                rotation=(0.0, 24.0, 0.0),
-                color=color.rgba32(168, 214, 206, 44),
-                shader=unlit_shader,
-                unlit=True,
-            )
-
         # Floating lily pads & occasional marsh blossom on shallow bog water
         for k in range(36):
             lpx = fen_x + float(rng.uniform(-24.0, 24.0))
@@ -3446,53 +3357,6 @@ class WorldScene:
         self._box((-0.98 * sc, 2.63 * sc, 0.44 * sc), (0.26 * sc, 0.08 * sc, 0.26 * sc), spot_rgb, parent=piv_u, emissive=True)
         self._box((0.96 * sc, 2.63 * sc, -0.46 * sc), (0.26 * sc, 0.08 * sc, 0.26 * sc), spot_rgb, parent=piv_u, emissive=True)
 
-    def _add_barrel_cactus(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0, bloom: bool = True) -> None:
-        """Globular multi-ribbed barrel cactus with golden spine clusters & layered desert blossom."""
-        y = float(sample_terrain_height(x, z))
-        if y < float(sample_water_level(x, z)) + 0.18:
-            return
-        piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y, z), rotation_y=rot_deg)
-        c_main = (52, 142, 74)
-        c_rib = (36, 116, 60)
-        c_hi = (72, 166, 90)
-        spine_c = (238, 224, 164)
-        self._box((0.0, 0.34 * sc, 0.0), (0.68 * sc, 0.66 * sc, 0.68 * sc), c_main, parent=piv)
-        self._box((0.0, 0.34 * sc, 0.0), (0.78 * sc, 0.56 * sc, 0.24 * sc), c_rib, parent=piv)
-        self._box((0.0, 0.355 * sc, 0.0), (0.24 * sc, 0.54 * sc, 0.78 * sc), c_rib, parent=piv)
-        self._box((0.0, 0.33 * sc, 0.0), (0.76 * sc, 0.52 * sc, 0.22 * sc), c_hi, rot_y=45.0, parent=piv)
-        self._box((0.0, 0.345 * sc, 0.0), (0.22 * sc, 0.50 * sc, 0.76 * sc), c_hi, rot_y=45.0, parent=piv)
-        for sy_s in (0.24, 0.48):
-            self._box((0.0, sy_s * sc, 0.0), (0.86 * sc, 0.03 * sc, 0.03 * sc), spine_c, parent=piv)
-            self._box((0.0, (sy_s + 0.015) * sc, 0.0), (0.03 * sc, 0.03 * sc, 0.86 * sc), spine_c, parent=piv)
-        self._box((0.0, 0.68 * sc, 0.0), (0.46 * sc, 0.12 * sc, 0.46 * sc), c_hi, rot_y=22.0, parent=piv)
-        if bloom:
-            bloom_col = (252, 212, 64) if int(abs(x + z)) % 2 == 0 else (246, 108, 148)
-            self._box((0.0, 0.77 * sc, 0.0), (0.24 * sc, 0.09 * sc, 0.24 * sc), bloom_col, parent=piv)
-            self._box((0.0, 0.83 * sc, 0.0), (0.12 * sc, 0.07 * sc, 0.12 * sc), (255, 238, 124), rot_y=45.0, parent=piv)
-
-    def _add_prickly_pear(self, x: float, z: float, sc: float = 1.0, rot_deg: float = 0.0) -> None:
-        """Tiered flat-pad prickly pear cactus with woody base, spine dots & ruby desert pears."""
-        y = float(sample_terrain_height(x, z))
-        if y < float(sample_water_level(x, z)) + 0.18:
-            return
-        piv = Entity(parent=self._static_parent(x, z, emissive=False), position=(x, y, z), rotation_y=rot_deg)
-        wood_base = (118, 92, 62)
-        pad_a = (62, 154, 82)
-        pad_b = (78, 172, 92)
-        spine = (236, 228, 186)
-        fruit = (224, 54, 76)
-        # Woody corked lower stem + sculpted flat pads + spine tufts + ruby tuna fruits
-        self._box((0.0, 0.08 * sc, 0.0), (0.34 * sc, 0.18 * sc, 0.20 * sc), wood_base, parent=piv)
-        self._box((0.0, 0.32 * sc, 0.0), (0.54 * sc, 0.52 * sc, 0.15 * sc), pad_a, parent=piv)
-        self._box((0.0, 0.34 * sc, 0.0), (0.36 * sc, 0.34 * sc, 0.18 * sc), pad_b, parent=piv)
-        self._box((0.0, 0.36 * sc, 0.0), (0.14 * sc, 0.03 * sc, 0.24 * sc), spine, parent=piv)
-        self._box((-0.34 * sc, 0.68 * sc, 0.04 * sc), (0.46 * sc, 0.48 * sc, 0.14 * sc), pad_b, rot_z=22, rot_y=14, parent=piv)
-        self._box((-0.34 * sc, 0.68 * sc, 0.04 * sc), (0.28 * sc, 0.30 * sc, 0.17 * sc), pad_a, rot_z=22, rot_y=14, parent=piv)
-        self._box((0.32 * sc, 0.64 * sc, -0.04 * sc), (0.44 * sc, 0.46 * sc, 0.14 * sc), pad_a, rot_z=-20, rot_y=-16, parent=piv)
-        self._box((0.04 * sc, 0.98 * sc, 0.06 * sc), (0.38 * sc, 0.40 * sc, 0.13 * sc), pad_b, rot_z=8, rot_y=24, parent=piv)
-        for fx_p, fy_p, fz_p in ((-0.44, 0.94, 0.04), (-0.22, 0.92, 0.05), (0.40, 0.90, -0.04), (0.04, 1.22, 0.06)):
-            self._box((fx_p * sc, fy_p * sc, fz_p * sc), (0.12 * sc, 0.15 * sc, 0.12 * sc), fruit, parent=piv)
-
     def _add_heraldic_ship_banner(
         self,
         parent: Entity,
@@ -3839,27 +3703,6 @@ class WorldScene:
 
     def _build_extra_biome_props(self, rng: np.random.Generator) -> None:
         """Populate all 11 biomes with rich, chunk-batched stationary props (0 extra draw calls)."""
-        # --- 1. RED-ROCK MESA: Globular barrel cacti, prickly pears & blue-green agave rosettes ---
-        for k in range(26):
-            cx = float(rng.uniform(-42.0, 42.0))
-            cz = float(rng.uniform(-34.0, 36.0))
-            if math.hypot(cx - 2.3, cz + 1.2) < 5.5 or math.hypot(cx - TOMB_EXTERIOR_CENTER[0], cz - (TOMB_EXTERIOR_CENTER[1] - 1.5)) < 7.5:
-                continue
-            self._add_barrel_cactus(cx, cz, sc=float(rng.uniform(0.75, 1.35)), rot_deg=float(rng.uniform(0, 90)), bloom=(k % 3 != 0))
-        for k in range(28):
-            px = float(rng.uniform(-42.0, 42.0))
-            pz = float(rng.uniform(-34.0, 36.0))
-            if math.hypot(px - 2.3, pz + 1.2) < 5.5 or math.hypot(px - TOMB_EXTERIOR_CENTER[0], pz - (TOMB_EXTERIOR_CENTER[1] - 1.5)) < 7.5:
-                continue
-            self._add_prickly_pear(px, pz, sc=float(rng.uniform(0.75, 1.30)), rot_deg=float(rng.uniform(0, 180)))
-        for k in range(18):
-            ax = float(rng.uniform(-40.0, 40.0))
-            az = float(rng.uniform(-32.0, 34.0))
-            ay = float(sample_terrain_height(ax, az))
-            if ay < float(sample_water_level(ax, az)) + 0.18:
-                continue
-            for blade in range(4):
-                self._box((ax, ay + 0.24, az), (0.78, 0.18, 0.20), (68, 138, 126), rot_y=blade * 45.0)
 
         # --- 2. GOLDEN PRAIRIE: Lush extra wildflower carpets, tall sunflowers & hay bales ---
         prx, prz = PRAIRIE_CENTER
@@ -3994,7 +3837,7 @@ class WorldScene:
             if cr_idx % 2 == 0:
                 self._box((-0.56 * cr_sc, 0.36 * cr_sc, -0.34 * cr_sc), (0.26 * cr_sc, 0.18 * cr_sc, 0.26 * cr_sc), (212, 206, 184), parent=rp_c)
 
-        # Coastal dune-grass tufts, limestone hill boulders, driftwood, ship-ribs, starfish & conch shells
+        # Coastal limestone hill boulders, driftwood, ship-ribs, starfish & conch shells
         for k in range(58):
             sx_c = coa_x + float(rng.uniform(-42.0, 38.0))
             sz_c = coa_z + float(rng.uniform(-10.0, 24.0))
@@ -4003,14 +3846,7 @@ class WorldScene:
             sy_c = float(sample_terrain_height(sx_c, sz_c))
             if sy_c < WATER_LEVEL_COAST + 0.06:
                 continue
-            if sy_c > WATER_LEVEL_COAST + 1.15 and k % 2 == 0:
-                # Coastal dune-grass / sea-oats tuft crowning the sandy hills
-                rg = float(rng.uniform(0, 180))
-                g_col = (126, 154, 88) if k % 4 == 0 else (158, 168, 96)
-                self._box((sx_c, sy_c + 0.30, sz_c), (0.14, 0.64, 0.14), g_col, rot_x=14.0, rot_y=rg)
-                self._box((sx_c + 0.16, sy_c + 0.26, sz_c - 0.10), (0.12, 0.54, 0.12), g_col, rot_x=-16.0, rot_y=rg + 40.0)
-                self._box((sx_c - 0.14, sy_c + 0.24, sz_c + 0.12), (0.12, 0.50, 0.12), (104, 138, 76), rot_z=18.0, rot_y=rg + 80.0)
-            elif k % 7 == 0:
+            if k % 7 == 0:
                 # Half-buried curved wooden shipwreck rib-timber jutting out of the sand
                 self._box((sx_c, sy_c + 0.42, sz_c), (0.18, 1.05, 0.18), (116, 84, 54), rot_x=24.0, rot_y=float(rng.uniform(0, 180)))
             elif k % 5 == 0:
@@ -4027,7 +3863,7 @@ class WorldScene:
                 self._box((sx_c, sy_c + 0.05, sz_c), (0.34, 0.08, 0.14), star_col, rot_y=float(rng.uniform(0, 180)))
                 self._box((sx_c, sy_c + 0.05, sz_c), (0.14, 0.08, 0.34), star_col, rot_y=float(rng.uniform(0, 180)))
 
-        # --- 4. EMERALD VALLEY: Forest ferns, berry bushes & mossy fallen logs ---
+        # --- 4. EMERALD VALLEY: mossy fallen logs ---
         vx, vz = VALLEY_CENTER
         for k in range(54):
             fx_v = vx + float(rng.uniform(-38.0, 38.0))
@@ -4039,18 +3875,6 @@ class WorldScene:
                 # Mossy fallen timber log
                 self._box((fx_v, fy_v + 0.22, fz_v), (0.44, 0.44, 2.2), (104, 72, 46), rot_y=float(rng.uniform(0, 180)))
                 self._box((fx_v, fy_v + 0.44, fz_v), (0.36, 0.08, 1.3), (74, 152, 78), rot_y=float(rng.uniform(0, 180)))
-            elif k % 3 == 0:
-                # Wild berry bush
-                self._box((fx_v, fy_v + 0.34, fz_v), (0.76, 0.64, 0.76), (48, 134, 72), rot_y=float(rng.uniform(0, 90)))
-                bcol = (224, 52, 68) if k % 2 == 0 else (92, 134, 238)
-                self._box((fx_v + 0.24, fy_v + 0.46, fz_v + 0.22), (0.12, 0.12, 0.12), bcol)
-                self._box((fx_v - 0.22, fy_v + 0.52, fz_v - 0.18), (0.12, 0.12, 0.12), bcol)
-            else:
-                # Lush leafy forest fern
-                r_f = float(rng.uniform(0, 180))
-                self._box((fx_v, fy_v + 0.16, fz_v), (0.68, 0.22, 0.18), (58, 156, 76), rot_y=r_f)
-                self._box((fx_v, fy_v + 0.16, fz_v), (0.18, 0.24, 0.68), (72, 174, 84), rot_y=r_f + 30.0)
-
         # --- 5. ALPINE PEAKS: Glowing frost crystals & snow-capped rock cairns ---
         alx, alz = ALPINE_CENTER
         for k in range(30):
@@ -4066,7 +3890,7 @@ class WorldScene:
                 self._box((ax_a, ay_a + 0.26, az_a), (0.92, 0.52, 0.84), (116, 130, 152), rot_y=float(rng.uniform(0, 180)))
                 self._box((ax_a, ay_a + 0.54, az_a), (0.76, 0.14, 0.68), (236, 244, 255), rot_y=float(rng.uniform(0, 180)))
 
-        # --- 6. BOREAL TAIGA: Snow-dusted fallen pine logs & winterberry shrubs ---
+        # --- 6. BOREAL TAIGA: Snow-dusted fallen pine logs ---
         tx, tz = TAIGA_CENTER
         for k in range(36):
             tx_t = tx + float(rng.uniform(-38.0, 38.0))
@@ -4078,11 +3902,6 @@ class WorldScene:
                 rot_l = float(rng.uniform(0, 180))
                 self._box((tx_t, ty_t + 0.22, tz_t), (0.44, 0.44, 2.35), (96, 66, 44), rot_y=rot_l)
                 self._box((tx_t, ty_t + 0.44, tz_t), (0.34, 0.10, 2.15), (226, 236, 244), rot_y=rot_l)
-            else:
-                self._box((tx_t, ty_t + 0.30, tz_t), (0.68, 0.56, 0.68), (38, 102, 74), rot_y=float(rng.uniform(0, 90)))
-                self._box((tx_t + 0.18, ty_t + 0.46, tz_t + 0.16), (0.12, 0.12, 0.12), (228, 56, 56))
-                self._box((tx_t - 0.16, ty_t + 0.48, tz_t - 0.14), (0.12, 0.12, 0.12), (228, 56, 56))
-
         # --- 7. DWARVEN MOUNTAINS: Stacked supply crates, timber barrels & rune stones ---
         dx, dz = DWARVEN_CENTER
         for k in range(26):
@@ -4115,7 +3934,7 @@ class WorldScene:
                     self._box((rx_f + ox, max(ry_f, WATER_LEVEL_FEN) + rh * 0.5, rz_f + oz), (0.07, rh, 0.07), (64, 128, 62))
                     self._box((rx_f + ox, max(ry_f, WATER_LEVEL_FEN) + rh - 0.12, rz_f + oz), (0.12, 0.26, 0.12), (108, 66, 38))
 
-        # --- 9. PETRIFIED BADLANDS: Fossilized ribcage arches & amber resin crystals ---
+        # --- 9. PETRIFIED BADLANDS: Fossilized ribcage arches ---
         bad_x, bad_z = BADLANDS_CENTER
         for r_idx, (rbx, rbz, rrot) in enumerate((
             (bad_x + 11.0, bad_z - 7.0, 24.0),
@@ -4128,23 +3947,14 @@ class WorldScene:
                 rz_o = (rib - 1.5) * 1.15
                 self._box((-0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=-26, parent=rpiv)
                 self._box((0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=26, parent=rpiv)
-        for k in range(20):
-            ax_b = bad_x + float(rng.uniform(-32.0, 32.0))
-            az_b = bad_z + float(rng.uniform(-32.0, 32.0))
-            ay_b = float(sample_terrain_height(ax_b, az_b))
-            self._box((ax_b, ay_b + 0.32, az_b), (0.28, 0.64, 0.28), (242, 168, 48), rot_y=float(rng.uniform(0, 180)), emissive=True)
 
-        # --- 10. MUSHROOM HOLLOW: Bioluminescent spore ferns & glowing crystal clusters ---
+        # --- 10. MUSHROOM HOLLOW: Bioluminescent glowing crystal clusters ---
         hol_x, hol_z = HOLLOW_CENTER
         for k in range(38):
             hx_m = hol_x + float(rng.uniform(-34.0, 34.0))
             hz_m = hol_z + float(rng.uniform(-32.0, 32.0))
             hy_m = float(sample_terrain_height(hx_m, hz_m))
-            if k % 2 == 0:
-                r_m = float(rng.uniform(0, 180))
-                self._box((hx_m, hy_m + 0.16, hz_m), (0.64, 0.20, 0.18), (58, 152, 158), rot_y=r_m)
-                self._box((hx_m, hy_m + 0.28, hz_m), (0.16, 0.16, 0.16), (118, 248, 242), emissive=True)
-            else:
+            if k % 2 == 1:
                 ccol = (196, 112, 255) if k % 3 == 0 else (76, 232, 228)
                 self._box((hx_m, hy_m + 0.34, hz_m), (0.24, 0.68, 0.24), ccol, rot_y=float(rng.uniform(0, 180)), emissive=True)
 

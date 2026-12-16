@@ -7,13 +7,52 @@ from __future__ import annotations
 
 import math
 import random
+import time as _time
 
 from ursina import Entity, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from assets.professions.cooking import DishSpec
+from assets.professions.cooking import DISH_CATALOG, DishSpec
 from assets.professions.fishing import FISH_BY_ID
 from assets.professions.herbalism import HERB_BY_ID
+
+
+# Masterwork trim metals / enchantments: each dish picks one so shiny dishes read as distinct.
+_MASTERWORK_METALS: tuple[tuple[int, int, int], ...] = (
+    (248, 206, 84),   # gold
+    (96, 150, 255),   # sapphire
+    (255, 112, 132),  # ruby
+    (84, 218, 156),   # emerald
+    (184, 128, 255),  # amethyst
+    (232, 150, 98),   # copper
+    (214, 228, 244),  # silver
+    (74, 218, 228),   # turquoise
+    (190, 236, 96),   # peridot
+    (255, 150, 208),  # rose quartz
+)
+
+
+def _mix(a, b, t: float) -> tuple[int, int, int]:
+    return tuple(max(0, min(255, int(a[i] * (1.0 - t) + b[i] * t))) for i in range(3))
+
+
+def _masterwork_palette(spec: DishSpec) -> dict[str, tuple[int, int, int]]:
+    """Per-dish Masterwork colours: a trim metal plus broth/food/garnish tints blended from the dish itself."""
+    try:
+        idx = next(i for i, d in enumerate(DISH_CATALOG) if d.id == spec.id)
+    except StopIteration:
+        idx = sum(ord(c) for c in spec.id)
+    metal = _MASTERWORK_METALS[(idx * 3) % len(_MASTERWORK_METALS)]
+    body = FISH_BY_ID[spec.fish_ids[0]].body_rgb
+    return {
+        "metal": metal,
+        "bowl": _mix(spec.bowl_rgb, metal, 0.22),
+        "broth": _mix(tuple(min(255, int(c * 1.15) + 10) for c in spec.broth_rgb), metal, 0.38),
+        "food": _mix(_mix(body, (255, 250, 236), 0.45), metal, 0.18),
+        "leaf": _mix(_mix(spec.garnish_rgb, (200, 255, 190), 0.4), metal, 0.30),
+        "steam": _mix(metal, (255, 255, 255), 0.55),
+        "spark": _mix(metal, (255, 255, 255), 0.35),
+    }
 
 
 def _dish_rng(spec: DishSpec) -> random.Random:
@@ -40,11 +79,12 @@ def create_dish_entity(
         leaf_c = color.rgb32(74, 84, 106)
         glow = False
     elif is_shiny:
-        bowl_c = color.rgb32(*spec.bowl_rgb)
-        rim_c = color.rgb32(248, 206, 84)
-        broth_c = color.rgb32(*(min(255, int(c * 1.18) + 12) for c in spec.broth_rgb))
-        food_c = color.rgb32(255, 236, 190)
-        leaf_c = color.rgb32(176, 255, 160)
+        pal = _masterwork_palette(spec)
+        bowl_c = color.rgb32(*pal["bowl"])
+        rim_c = color.rgb32(*pal["metal"])
+        broth_c = color.rgb32(*pal["broth"])
+        food_c = color.rgb32(*pal["food"])
+        leaf_c = color.rgb32(*pal["leaf"])
         glow = True
     else:
         bowl_c = color.rgb32(*spec.bowl_rgb)
@@ -66,6 +106,7 @@ def create_dish_entity(
             unlit=emissive,
         )
         if track:
+            e.base_rgb = (int(col[0] * 255), int(col[1] * 255), int(col[2] * 255))  # for the Catch Book pulse
             shiny_parts.append(e)
         return e
 
@@ -134,14 +175,38 @@ def create_dish_entity(
             track=glow,
         )
 
-    # Steam wisps (pale; golden for Masterwork)
+    # Steam: a few thin translucent wisps that rise, sway and fade on a loop (6 cubes, one tiny update)
     if not silhouette:
-        steam_c = color.rgb32(255, 238, 168) if is_shiny else color.rgb32(226, 232, 240)
-        for sx, sz, h in ((-0.12, 0.06, 0.20), (0.06, -0.10, 0.28), (0.14, 0.10, 0.16)):
-            box((sx, top_y + 0.20 + h * 0.4, sz), (0.05, h, 0.05), steam_c, emissive=True, track=is_shiny)
+        steam_rgb = pal["steam"] if is_shiny else (226, 232, 240)
+        wisps: list[tuple[Entity, float, float, float, float]] = []
+        for k, (sx, sz) in enumerate(((-0.13, 0.05), (0.04, -0.11), (0.14, 0.09), (-0.03, 0.12), (0.10, -0.02), (-0.10, -0.08))):
+            w = box((sx, top_y + 0.2, sz), (0.016, 0.10, 0.016), color.rgba32(*steam_rgb, 0), emissive=True)
+            wisps.append((w, sx, sz, k / 6.0, 0.16 + 0.03 * (k % 3)))
+        steam_h = 0.46
+        base_y = top_y + 0.10
+
+        def _steam_update(wisps=wisps, base_y=base_y, steam_h=steam_h, rgb=steam_rgb) -> None:
+            now = _time.time()
+            for w, sx, sz, phase, speed in wisps:
+                t = (now * speed + phase) % 1.0
+                a = math.sin(math.pi * t)
+                w.y = base_y + t * steam_h
+                w.x = sx + math.sin(t * 7.0 + phase * 9.0) * 0.045 * t
+                w.rotation_z = math.sin(t * 7.0 + phase * 9.0) * 18.0
+                w.scale_y = 0.08 + 0.10 * t
+                w.color = color.rgba32(rgb[0], rgb[1], rgb[2], int(110 * a * a))
+
+        holder = Entity(parent=root)
+        holder.update = _steam_update
+        # Static pose (Wiki export / first frame): wisps frozen mid-rise so the preview still shows steam.
+        for w, sx, sz, phase, _ in wisps:
+            t = 0.25 + phase * 0.5
+            w.y = base_y + t * steam_h
+            w.scale_y = 0.08 + 0.10 * t
+            w.color = color.rgba32(steam_rgb[0], steam_rgb[1], steam_rgb[2], int(110 * math.sin(math.pi * t) ** 2))
 
     if is_shiny and not silhouette:
         for sx, sz in ((-0.30, 0.30), (0.32, -0.28), (0.0, 0.0)):
-            box((sx, top_y + 0.46, sz), (0.06, 0.06, 0.06), color.rgb32(255, 244, 150), rot=(45, 45, 0), emissive=True, track=True)
+            box((sx, top_y + 0.46, sz), (0.06, 0.06, 0.06), color.rgb32(*pal["spark"]), rot=(45, 45, 0), emissive=True, track=True)
 
     return root, shiny_parts
