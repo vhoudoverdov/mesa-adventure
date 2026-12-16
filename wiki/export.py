@@ -2000,6 +2000,8 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
     """Build a crisp, solidly connected blocky 3D specimen model for any Item in `ITEM_CATALOG`."""
     import math as _m
 
+    from assets.items.sword_catalog import get_sword_visual
+
     parts: list[dict[str, Any]] = []
     icon = getattr(item_obj, "icon_key", "") or getattr(item_obj, "id", "")
     sub = getattr(item_obj, "subtype", "")
@@ -2350,6 +2352,71 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
             _diorama_part("cube", (0.11, 2.60, 0.0), (0.065, 0.30, 0.065), (232, 192, 82)),
             _diorama_part("sphere", (0.0, 2.68, 0.0), (0.28, 0.30, 0.28), crys_rgb, unlit=True),
         ])
+    elif get_sword_visual(icon) is not None:
+        # Spec-driven catalog sword: one connected stack pommel -> grip -> guard -> blade (+ fuller/tip)
+        vis = get_sword_visual(icon)
+        is_2h = bool(getattr(item_obj, "is_two_handed", False))
+        blade_rgb, trim_rgb, grip_rgb = vis.blade_rgb, vis.trim_rgb, vis.grip_rgb
+        blade_hi = tuple(min(255, int(c * 1.12 + 14)) for c in blade_rgb)
+        grip_h = 0.60 if is_2h else 0.44
+        guard_y = 0.12 + grip_h + 0.065
+        base_y = guard_y + 0.065
+        blen = vis.blade_len * 1.62
+        bw = max(0.12, vis.blade_w * 1.7)
+        if vis.pommel == "disc":
+            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.26, 0.10, 0.26), trim_rgb))
+        elif vis.pommel == "wheel":
+            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.20, 0.16, 0.20), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, 0.07, 0.0), (0.26, 0.10, 0.26), trim_rgb, rot=(0.0, 45.0, 0.0)))
+        elif vis.pommel == "spike":
+            parts.append(_diorama_part("cube", (0.0, 0.08, 0.0), (0.20, 0.16, 0.20), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, -0.02, 0.0), (0.09, 0.16, 0.09), trim_rgb))
+        else:
+            parts.append(_diorama_part("sphere", (0.0, 0.08, 0.0), (0.22, 0.22, 0.22), trim_rgb))
+        parts.append(_diorama_part("cube", (0.0, 0.12 + grip_h * 0.5, 0.0), (0.12, grip_h, 0.12), grip_rgb))
+        if vis.guard == "short":
+            parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.34, 0.13, 0.15), trim_rgb))
+        elif vis.guard == "wide":
+            parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.92, 0.13, 0.15), trim_rgb))
+            parts.append(_diorama_part("cube", (-0.46, guard_y + 0.05, 0.0), (0.12, 0.22, 0.17), trim_rgb))
+            parts.append(_diorama_part("cube", (0.46, guard_y + 0.05, 0.0), (0.12, 0.22, 0.17), trim_rgb))
+        elif vis.guard == "winged":
+            parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.78, 0.13, 0.15), trim_rgb))
+            parts.append(_diorama_part("cube", (-0.40, guard_y + 0.12, 0.0), (0.14, 0.30, 0.15), trim_rgb, rot=(0.0, 0.0, 14.0)))
+            parts.append(_diorama_part("cube", (0.40, guard_y + 0.12, 0.0), (0.14, 0.30, 0.15), trim_rgb, rot=(0.0, 0.0, -14.0)))
+        elif vis.guard == "disc":
+            parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.52, 0.10, 0.52), trim_rgb))
+        elif vis.guard == "basket":
+            parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.58, 0.13, 0.15), trim_rgb))
+            parts.append(_diorama_part("cube", (-0.27, guard_y + 0.18, 0.0), (0.07, 0.40, 0.09), trim_rgb))
+            parts.append(_diorama_part("cube", (0.27, guard_y + 0.18, 0.0), (0.07, 0.40, 0.09), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, guard_y + 0.34, 0.0), (0.55, 0.07, 0.09), trim_rgb))
+            parts.append(_diorama_part("cube", (0.0, guard_y + 0.05, 0.09), (0.07, 0.07, 0.20), trim_rgb))
+        else:
+            parts.append(_diorama_part("cube", (0.0, guard_y, 0.0), (0.68, 0.13, 0.15), trim_rgb))
+        if vis.curve > 0.0 or vis.wavy:
+            pts_b: list[tuple[float, float]] = [(0.0, base_y - 0.02)]
+            for i in range(1, 6):
+                t = i / 5.0
+                if vis.wavy:
+                    dx = 0.07 * (1 if i % 2 else -1) if i < 5 else 0.0
+                else:
+                    dx = vis.curve * 0.55 * blen * t * t
+                pts_b.append((dx, base_y + blen * t))
+            _add_chain(
+                pts_b,
+                [bw * (1.0 - 0.10 * i) for i in range(5)],
+                0.075,
+                [blade_rgb, blade_rgb, blade_hi, blade_hi, blade_hi],
+                overlap=0.07,
+            )
+        else:
+            parts.append(_diorama_part("cube", (0.0, base_y + blen * 0.5, 0.0), (bw, blen, 0.075), blade_rgb))
+            parts.append(_diorama_part("cube", (0.0, base_y + blen + 0.12, 0.0), (bw * 0.55, 0.26, 0.06), blade_hi))
+        if vis.glow_rgb is not None and not vis.wavy and vis.curve <= 0.0:
+            parts.append(_diorama_part("cube", (0.0, base_y + blen * 0.48, 0.0), (bw * 0.30, blen * 0.78, 0.092), vis.glow_rgb, unlit=True))
+        elif vis.glow_rgb is not None:
+            parts.append(_diorama_part("sphere", (0.0, 0.07, 0.0), (0.14, 0.14, 0.14), vis.glow_rgb, unlit=True))
     elif icon in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
         blade_rgb = tuple(getattr(item_obj, "primary_rgb", (196, 212, 236)))
         glow_rgb = tuple(getattr(item_obj, "accent_rgb", (112, 214, 255)))

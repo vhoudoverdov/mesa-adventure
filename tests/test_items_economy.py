@@ -200,6 +200,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             "rune_etched_longsword",
             "starforged_claymore",
         }
+        from assets.items import VENDOR_SWORD_IDS
+
+        expected_non_mace |= set(VENDOR_SWORD_IDS)  # catalog swords: Common + Magic are vendor-sold, Renowned/Sacred drop-only
         stocked_maces = [it for it in stock if it.subtype == "mace"]
         self.assertEqual(len(stocked_maces), VENDOR_MACE_STOCK_COUNT)
         self.assertTrue({it.item_id for it in stocked_maces}.issubset(set(VENDOR_MACE_IDS)))
@@ -355,6 +358,14 @@ class TestItemsAndEconomy(MesaWorldTestCase):
                 "astral_meteor_hammer",
                 "warden_two_handed_mace",
                 "starforged_war_hammer",
+                # Catalog greatswords (assets/items/sword_catalog.py)
+                "flamberge",
+                "embertongue_flamberge",
+                "stormcallers_flamberge",
+                "hoarfrost_greatblade",
+                "kingsblood_sword_of_state",
+                "sunfall_greatsword",
+                "voidcleaver",
             },
         )
         self.assertTrue(zwei.two_handed)
@@ -441,7 +452,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 239)
+        self.assertEqual(len(wiki_data["items"]), 269)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
         self.assertEqual(len(armor_wiki), 105)
         for it in armor_wiki:
@@ -477,7 +488,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         armor_stock = get_merchant_stock("faire_armor")
         self.assertEqual(len(armor_stock), 110)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
-        self.assertEqual(len(get_merchant_stock("faire_weapons")), 22)
+        self.assertEqual(len(get_merchant_stock("faire_weapons")), 42)
 
         # Pagination slices 110 items into 5 pages: 25, 25, 25, 25, 10 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
@@ -488,9 +499,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
         self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (5, 0, 1, 2, 3, 4, 4))
         self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 10, 10])
-        # Weapon stock (8 items) stays single-page
+        # Weapon stock (42 items) spans two pages
         _, _, w_tot = paginate_merchant_stock(get_merchant_stock("faire_weapons"), 0)
-        self.assertEqual(w_tot, 1)
+        self.assertEqual(w_tot, 2)
 
         # Buying an armor piece from Toren credits Toren's purse and adds it to player inventory
         t_purse = Currency(total_copper=toren.purse.total_copper)
@@ -670,6 +681,50 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIn("healing_potion", by_wid)
         self.assertEqual(by_wid["healing_potion"]["category"], "consumable")
         self.assertGreaterEqual(by_wid["healing_potion"]["part_count"], 5)
+
+    def test_catalog_swords_rarities_requirements_and_rare_elemental_edges(self):
+        """30 catalog swords span all rarities, pin requirements, and only a minority can roll an elemental edge."""
+        import random as _rnd
+
+        from assets.items import SWORD_CATALOG, ItemRarity, make_inventory_item
+        from assets.weapons.base import weapon_from_inventory_item
+        from core.elements import Element, parse_elemental_edges
+        from core.item_requirements import get_item_requirements
+
+        self.assertEqual(len(SWORD_CATALOG), 30)
+        by_rarity = {r: sum(1 for it in SWORD_CATALOG.values() if it.rarity == r) for r in ItemRarity}
+        self.assertEqual(by_rarity, {ItemRarity.COMMON: 10, ItemRarity.MAGIC: 10, ItemRarity.RENOWNED: 6, ItemRarity.SACRED: 4})
+        edge_capable = [it for it in SWORD_CATALOG.values() if it._spec.edge is not None]
+        self.assertLessEqual(len(edge_capable), 12)
+        self.assertTrue(all(it.rarity != ItemRarity.COMMON for it in edge_capable))
+        prev_value = {}
+        for sid, it in SWORD_CATALOG.items():
+            inv = make_inventory_item(sid, rng=_rnd.Random(3))
+            req = get_item_requirements(inv)
+            self.assertEqual(req.level, it._spec.req_level)
+            self.assertTrue(req.stat_requirements())
+            wpn = weapon_from_inventory_item(inv)
+            self.assertGreaterEqual(wpn.max_damage, wpn.min_damage)
+            self.assertEqual(wpn.id, sid)
+            prev_value.setdefault(it.rarity, []).append(inv.value_copper)
+        self.assertLess(max(prev_value[ItemRarity.COMMON]), min(prev_value[ItemRarity.MAGIC]))
+        self.assertLess(max(prev_value[ItemRarity.MAGIC]), max(prev_value[ItemRarity.RENOWNED]))
+        self.assertLess(max(prev_value[ItemRarity.RENOWNED]), max(prev_value[ItemRarity.SACRED]))
+        # Elemental edges are random in type and amount, never on commons, and a minority of drops
+        seen: set[Element] = set()
+        edged = 0
+        for seed in range(300):
+            inv = make_inventory_item("sunfall_greatsword", rng=_rnd.Random(seed))
+            edges = parse_elemental_edges(inv.stats)
+            edged += 1 if edges else 0
+            for el, lo, hi in edges:
+                seen.add(el)
+                self.assertTrue(0 < lo <= hi)
+            self.assertEqual(weapon_from_inventory_item(inv).elemental_edges, edges)
+        self.assertTrue(0 < edged < 300)
+        self.assertEqual(seen, {Element.HOLY, Element.FIRE})
+        plain = weapon_from_inventory_item(make_inventory_item("arming_sword"))
+        self.assertEqual(plain.roll_elemental_edges(), [])
 
     def test_all_item_3d_models_are_connected(self):
         """Verify every exported item 3D model (weapons, tools, armor, trinkets, consumables) forms a single connected component."""

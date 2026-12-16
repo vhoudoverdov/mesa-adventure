@@ -16,6 +16,7 @@ Router for fresh conversations. Domain checklists live in the skills (`../.agent
 - **Check target class definitions before calling methods.** Never guess names (e.g. `Currency` has `format_short()` and module-level `format_copper(n)` — not `.format()`).
 - **`Inventory`:** slots live in `inv.active_bag.slots`; equipped items stay in their slot with `item.equipped = True`; use `inv.equip_slot(idx)` / `inv.get_equipped(category, subtype)`.
 - **Memory & loading:** interiors/dungeons are built lazily via `ZoneSpec.scene_factory` and unloaded on exit — release buffers/lights via `world/mesh_utils.py`; share one mesh per species with `instanceTo`; throttle dense-node culling (~10 Hz). Camera is isometric-only. See docs chapter 01.
+- **Catalog swords:** 30 spec-driven swords live in `assets/items/sword_catalog.py` (`SwordSpec`/`SwordVisual`/`EdgeSpec`); art is generated from `SwordVisual` in `ui/inventory_ui.py`, `assets/monsters/visuals/equipment.py` and `wiki/export.py`. Rare elemental edges are stored as `stats["<Element> Damage"]` (see `core/elements.py`). Renowned/Sacred have `vendor_sold=False`.
 - **Lazy items:** cooking items (`assets/items/cooking_items.py`) are resolved by `get_item()` and are intentionally NOT in `ITEM_CATALOG`.
 
 ## 4. Subsystem File Map

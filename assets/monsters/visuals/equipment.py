@@ -5,6 +5,7 @@ import math
 from ursina import Entity, Vec3, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
+from assets.items.sword_catalog import get_sword_visual
 
 
 def is_staff_weapon_id(weapon_id: str | None) -> bool:
@@ -346,6 +347,71 @@ def build_held_weapon_parts(
         slash_z = hz
         slash_len = 1.38 if is_2h else 0.96
         slash_w = 0.78 if is_2h else 0.56
+    elif get_sword_visual(weapon_id) is not None:
+        # Spec-driven catalog sword (assets/items/sword_catalog.py): parametric grip, guard, pommel and blade
+        from assets.items import get_item
+
+        vis = get_sword_visual(weapon_id)
+        cat_cs = get_item(weapon_id)
+        is_2h = bool(getattr(cat_cs, "is_two_handed", False))
+        blade_c, trim_c, grip_c = vis.blade_rgb, vis.trim_rgb, vis.grip_rgb
+        blade_hi = tuple(min(255, int(c * 1.12 + 14)) for c in blade_c)
+        grip_len = 0.50 if is_2h else 0.36
+        gz = -0.10 + grip_len + 0.05           # guard centre z (grip spans -0.10 .. gz)
+        bz = gz + 0.045                        # blade root z
+        blen, bw = vis.blade_len, vis.blade_w
+        part((0.0, 0.0, -0.10 + grip_len * 0.5), (0.074, 0.074, grip_len), grip_c)
+        # Pommel
+        if vis.pommel == "disc":
+            part((0.0, 0.0, -0.13), (0.15, 0.15, 0.06), trim_c)
+        elif vis.pommel == "wheel":
+            part((0.0, 0.0, -0.13), (0.12, 0.12, 0.12), trim_c)
+            part((0.0, 0.0, -0.13), (0.15, 0.15, 0.06), trim_c, rot=(0.0, 0.0, 45.0))
+        elif vis.pommel == "spike":
+            part((0.0, 0.0, -0.13), (0.11, 0.11, 0.10), trim_c)
+            part((0.0, 0.0, -0.20), (0.05, 0.05, 0.10), trim_c)
+        else:
+            part((0.0, 0.0, -0.13), (0.12, 0.12, 0.12), trim_c)
+        # Guard
+        if vis.guard == "short":
+            part((0.0, 0.0, gz), (0.20, 0.085, 0.06), trim_c)
+        elif vis.guard == "wide":
+            part((0.0, 0.0, gz), (0.58, 0.085, 0.07), trim_c)
+            part((-0.29, 0.0, gz), (0.07, 0.085, 0.11), trim_c)
+            part((0.29, 0.0, gz), (0.07, 0.085, 0.11), trim_c)
+        elif vis.guard == "winged":
+            part((0.0, 0.0, gz), (0.46, 0.08, 0.07), trim_c)
+            part((-0.25, 0.0, gz + 0.07), (0.12, 0.08, 0.17), trim_c, rot=(0.0, 18.0, 0.0))
+            part((0.25, 0.0, gz + 0.07), (0.12, 0.08, 0.17), trim_c, rot=(0.0, -18.0, 0.0))
+        elif vis.guard == "disc":
+            part((0.0, 0.0, gz), (0.30, 0.30, 0.05), trim_c)
+        elif vis.guard == "basket":
+            part((0.0, 0.0, gz), (0.34, 0.08, 0.06), trim_c)
+            part((0.0, 0.14, gz + 0.08), (0.05, 0.05, 0.22), trim_c)
+            part((0.0, -0.14, gz + 0.08), (0.05, 0.05, 0.22), trim_c)
+            part((0.0, 0.0, gz + 0.17), (0.05, 0.30, 0.05), trim_c)
+        else:
+            part((0.0, 0.0, gz), (0.40, 0.08, 0.065), trim_c)
+        # Blade (straight, curved or rippling) with an optional luminous fuller and a bright tip
+        if vis.curve > 0.0 or vis.wavy:
+            pts = [(0.0, bz)]
+            for i in range(1, 6):
+                t = i / 5.0
+                if vis.wavy:
+                    dx = 0.045 * (1 if i % 2 else -1) if i < 5 else 0.0
+                else:
+                    dx = vis.curve * 0.55 * blen * t * t
+                pts.append((dx, bz + blen * t))
+            widths = [bw * (1.0 - 0.10 * i) for i in range(5)]
+            chain_xz(pts, widths=widths, thickness=0.05, colors=[blade_c, blade_c, blade_hi, blade_hi, blade_hi], overlap=0.05)
+        else:
+            part((0.0, 0.0, bz + blen * 0.5), (bw, 0.05, blen), blade_c)
+            part((0.0, 0.0, bz + blen + 0.07), (bw * 0.55, 0.04, 0.16), blade_hi)
+        if vis.glow_rgb is not None:
+            part((0.0, 0.0, bz + blen * 0.46), (bw * 0.28, 0.064, blen * 0.76), vis.glow_rgb, unlit=True)
+        slash_z = bz + blen * 0.5
+        slash_len = blen * 1.2 + 0.2
+        slash_w = 0.56 + min(0.3, (blen - 0.7) * 0.3) + (0.08 if is_2h else 0.0)
     elif weapon_id in ("singing_steel_blade", "rune_etched_longsword", "starforged_claymore"):
         from assets.items import get_item
 
