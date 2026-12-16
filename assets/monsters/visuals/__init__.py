@@ -21,11 +21,15 @@ from assets.monsters.visuals.props import (
 )
 from assets.monsters.visuals import equipment as _mod_equipment
 from assets.monsters.visuals.equipment import (
+    StaffTipFx,
+    StaffTipPalette,
+    animate_staff_tip_fx,
     is_staff_weapon_id,
     is_dual_wield_weapon_id,
     build_held_weapon_parts,
     build_held_shield_parts,
     resolve_armor_visual_palette,
+    resolve_staff_tip_palette,
     _merc_equip_snapshot,
     _classify_merc_weapon_mode,
 )

@@ -27,6 +27,7 @@ from assets.monsters.visuals import (
     _set_enabled,
     _ui_layer,
     _world_to_ui,
+    animate_staff_tip_fx,
     build_held_weapon_parts,
     is_dual_wield_weapon_id,
     is_staff_weapon_id,
@@ -1349,6 +1350,7 @@ class CombatVisualManager:
         self.offhand_pivot = Entity(parent=self.world_root, enabled=False)
         self._offhand_model_root = Entity(parent=self.offhand_pivot)
         self._offhand_parts: list[Entity] = []
+        self._weapon_tip_fx = None
         self._is_dual_wield_visual: bool = False
         self._equipped_weapon_id: str | None = "__unset__"
 
@@ -1436,6 +1438,7 @@ class CombatVisualManager:
         for p in self._offhand_parts:
             destroy(p)
         self._offhand_parts.clear()
+        self._weapon_tip_fx = None
         self._is_dual_wield_visual = False
 
         if not weapon_id:
@@ -1447,6 +1450,7 @@ class CombatVisualManager:
 
         created, (slash_z, slash_len, slash_w) = build_held_weapon_parts(self._weapon_model_root, weapon_id)
         self._weapon_parts.extend(ent for ent, _, _ in created)
+        self._weapon_tip_fx = getattr(self._weapon_model_root, "_staff_tip_fx", None)
         self.slash_arc.position = (0.0, 0.0, slash_z)
         self.slash_arc.scale = (slash_w, 0.04, slash_len)
 
@@ -2288,6 +2292,11 @@ class CombatVisualManager:
                     self.offhand_pivot.parent = self.world_root
                     self._offhand_in_camera = False
                 self._update_third_person_sword(p_time_s, combat, px, py, pz, facing_deg, player=player)
+
+            if self._weapon_tip_fx is not None:
+                swing_prog = max(0.0, min(1.0, float(getattr(combat, "swing_progress", 0.0))))
+                cast_t = math.sin(swing_prog * math.pi) if getattr(combat, "is_swinging", False) else 0.0
+                animate_staff_tip_fx(self._weapon_tip_fx, p_time_s, cast_t=cast_t)
 
         # 3. Impact spark burst
         if self._spark_timer > 0.0:

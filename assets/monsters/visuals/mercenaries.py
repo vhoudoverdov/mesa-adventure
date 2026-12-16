@@ -12,6 +12,7 @@ from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_t
 from assets.monsters.visuals.equipment import (
     _classify_merc_weapon_mode,
     _merc_equip_snapshot,
+    animate_staff_tip_fx,
     build_held_shield_parts,
     build_held_weapon_parts,
     resolve_armor_visual_palette,
@@ -43,6 +44,7 @@ class BarbarianMercenaryVisual:
         self._equip_parts: list[tuple[Entity, tuple[int, int, int], bool]] = []
         self._equipped_key: tuple[str, str, str, str, str] | None = None
         self._weapon_mode: str = "two_handed"
+        self._weapon_tip_fx = None
         self._was_flashing: bool | None = False
 
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
@@ -198,10 +200,12 @@ class BarbarianMercenaryVisual:
 
         # 1. Weapon & Offhand
         self._weapon_mode = _classify_merc_weapon_mode(eq_wpn)
+        self._weapon_tip_fx = None
         wid = str(getattr(eq_wpn, "item_id", "") or "") if eq_wpn is not None else ""
         if self._weapon_mode == "two_handed" and wid:
             pts, _ = build_held_weapon_parts(self.weapon_2h_piv, wid)
             self._equip_parts.extend(pts)
+            self._weapon_tip_fx = getattr(self.weapon_2h_piv, "_staff_tip_fx", None)
             self.weapon_2h_piv.position = (0.0, 1.02, 0.42)
             self.weapon_2h_piv.rotation = (-88.0, 0.0, 0.0)
             self.arm_l.rotation = (-74.0, 0.0, -44.0)
@@ -211,6 +215,7 @@ class BarbarianMercenaryVisual:
             pts_l, _ = build_held_weapon_parts(self.weapon_l_piv, wid)
             self._equip_parts.extend(pts_r)
             self._equip_parts.extend(pts_l)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
             self.weapon_r_piv.rotation = (-12.0, 0.0, 0.0)
             self.weapon_l_piv.rotation = (-12.0, 0.0, 0.0)
             self.arm_l.rotation = (-24.0, 8.0, 4.0)
@@ -218,6 +223,7 @@ class BarbarianMercenaryVisual:
         elif self._weapon_mode == "one_handed" and wid:
             pts_r, _ = build_held_weapon_parts(self.weapon_r_piv, wid)
             self._equip_parts.extend(pts_r)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
             self.weapon_r_piv.rotation = (-32.0, 0.0, 0.0)
             self.arm_l.rotation = (0.0, 0.0, 0.0)
             self.arm_r.rotation = (-18.0, 0.0, 0.0)
@@ -363,6 +369,10 @@ class BarbarianMercenaryVisual:
                 if not is_unlit:
                     ent.color = color.rgb32(255, 138, 128) if flashing else color.rgb32(*rgb)
 
+        if self._weapon_tip_fx is not None:
+            swing_t = max(0.0, min(1.0, float(getattr(m, "attack_swing_timer", 0.0)) / 0.30))
+            animate_staff_tip_fx(self._weapon_tip_fx, time_s, phase=self._phase, cast_t=swing_t, flashing=flashing)
+
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         p2d = _world_to_plate(Vec3(m.x, m.y + 2.25, m.z)) if dist2 < 34.0 * 34.0 else None
         if show_ui and p2d is not None:
@@ -420,6 +430,7 @@ class RogueMercenaryVisual:
         self._equip_parts: list[tuple[Entity, tuple[int, int, int], bool]] = []
         self._equipped_key: tuple[str, str, str, str, str] | None = None
         self._weapon_mode: str = "dual_wield"
+        self._weapon_tip_fx = None
         self._was_flashing = False
         self._last_visual_mode: tuple[bool, bool, bool] | None = (False, False, False)
 
@@ -568,10 +579,12 @@ class RogueMercenaryVisual:
 
         # 1. Weapon & Offhand
         self._weapon_mode = _classify_merc_weapon_mode(eq_wpn)
+        self._weapon_tip_fx = None
         wid = str(getattr(eq_wpn, "item_id", "") or "") if eq_wpn is not None else ""
         if self._weapon_mode == "two_handed" and wid:
             pts, _ = build_held_weapon_parts(self.weapon_2h_piv, wid)
             self._equip_parts.extend(pts)
+            self._weapon_tip_fx = getattr(self.weapon_2h_piv, "_staff_tip_fx", None)
             self.weapon_2h_piv.position = (0.0, 0.96, 0.40)
             self.weapon_2h_piv.rotation = (-88.0, 0.0, 0.0)
             self.arm_l.rotation = (-74.0, 0.0, -40.0)
@@ -581,6 +594,7 @@ class RogueMercenaryVisual:
             pts_l, _ = build_held_weapon_parts(self.weapon_l_piv, wid)
             self._equip_parts.extend(pts_r)
             self._equip_parts.extend(pts_l)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
             self.weapon_r_piv.rotation = (-8.0, 0.0, 0.0)
             self.weapon_l_piv.rotation = (-8.0, 0.0, 0.0)
             self.arm_l.rotation = (-20.0, 0.0, 0.0)
@@ -588,6 +602,7 @@ class RogueMercenaryVisual:
         elif self._weapon_mode == "one_handed" and wid:
             pts_r, _ = build_held_weapon_parts(self.weapon_r_piv, wid)
             self._equip_parts.extend(pts_r)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
             self.weapon_r_piv.rotation = (-32.0, 0.0, 0.0)
             self.arm_l.rotation = (0.0, 0.0, 0.0)
             self.arm_r.rotation = (-18.0, 0.0, 0.0)
@@ -729,6 +744,22 @@ class RogueMercenaryVisual:
                 else:
                     ent.color = color.rgb32(*rgb)
 
+        if self._weapon_tip_fx is not None:
+            swing_t = max(0.0, min(1.0, float(getattr(m, "attack_swing_timer", 0.0)) / 0.30))
+            tip_alpha = (
+                105
+                if phased
+                else (int(138 + 26 * math.sin(time_s * 4.2 + self._phase)) if in_stealth else None)
+            )
+            animate_staff_tip_fx(
+                self._weapon_tip_fx,
+                time_s,
+                phase=self._phase,
+                cast_t=swing_t,
+                flashing=flashing,
+                alpha_override=tip_alpha,
+            )
+
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         p2d = _world_to_plate(Vec3(m.x, m.y + 2.08, m.z)) if dist2 < 34.0 * 34.0 else None
         if show_ui and p2d is not None:
@@ -791,6 +822,7 @@ class HedgeMageMercenaryVisual:
         self._equipped_key: tuple[str, str, str, str, str] | None = None
         self._weapon_mode: str = "one_handed"
         self._custom_staff: bool = False
+        self._weapon_tip_fx = None
         self._crystal_ents: list[Entity] = []
         self._spark_ents: list[Entity] = []
         self._was_flashing = False
@@ -1026,6 +1058,7 @@ class HedgeMageMercenaryVisual:
 
         # 1. Weapon & Offhand (the default salvage staff, any other staff or weapon, or bare hands)
         self._weapon_mode = _classify_merc_weapon_mode(eq_wpn)
+        self._weapon_tip_fx = None
         wid = str(getattr(eq_wpn, "item_id", "") or "") if eq_wpn is not None else ""
         self._custom_staff = wid in ("", "simple_wooden_staff")
         if self._custom_staff and eq_wpn is not None:
@@ -1034,6 +1067,7 @@ class HedgeMageMercenaryVisual:
         elif self._weapon_mode == "two_handed" and wid:
             pts, _ = build_held_weapon_parts(self.weapon_2h_piv, wid)
             self._equip_parts.extend(pts)
+            self._weapon_tip_fx = getattr(self.weapon_2h_piv, "_staff_tip_fx", None)
             self.weapon_2h_piv.position = (0.0, 0.96, 0.40)
             self.weapon_2h_piv.rotation = (-88.0, 0.0, 0.0)
             self.arm_l.rotation = (-74.0, 0.0, -40.0)
@@ -1043,11 +1077,13 @@ class HedgeMageMercenaryVisual:
             pts_l, _ = build_held_weapon_parts(self.weapon_l_piv, wid)
             self._equip_parts.extend(pts_r)
             self._equip_parts.extend(pts_l)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
             self.weapon_r_piv.rotation = (-8.0, 0.0, 0.0)
             self.weapon_l_piv.rotation = (-8.0, 0.0, 0.0)
         elif self._weapon_mode == "one_handed" and wid:
             pts_r, _ = build_held_weapon_parts(self.weapon_r_piv, wid)
             self._equip_parts.extend(pts_r)
+            self._weapon_tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
             self.weapon_r_piv.rotation = (-32.0, 0.0, 0.0)
         else:
             self.arm_l.rotation = (0.0, 0.0, 0.0)
@@ -1207,6 +1243,16 @@ class HedgeMageMercenaryVisual:
                     ent.color = color.rgba32(255, 132, 122, 235)
                 else:
                     ent.color = color.rgb32(*rgb)
+
+        if self._weapon_tip_fx is not None:
+            animate_staff_tip_fx(
+                self._weapon_tip_fx,
+                time_s,
+                phase=self._phase,
+                cast_t=cast_t,
+                misfire=misfire,
+                flashing=flashing,
+            )
 
         dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
         p2d = _world_to_plate(Vec3(m.x, m.y + 2.28, m.z)) if dist2 < 34.0 * 34.0 else None
