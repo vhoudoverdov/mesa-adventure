@@ -18,6 +18,7 @@ from tests.test_items_economy import TestItemsAndEconomy
 from tests.test_professions import TestProfessions
 from tests.test_living_world_tooling import TestLivingWorldAndTooling
 from tests.test_fountain_props import TestFountainProps
+from tests.test_market import TestMarket
 
 __all__ = [
     "TestWorldAndBiomes",
@@ -29,6 +30,7 @@ __all__ = [
     "TestProfessions",
     "TestLivingWorldAndTooling",
     "TestFountainProps",
+    "TestMarket",
 ]
 
 

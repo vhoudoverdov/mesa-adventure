@@ -217,6 +217,15 @@ class MesaUrsinaApp:
         self.combat_vis = CombatVisualManager()
         self._sync_equipped_gear()
         # Restore persisted NPC purses (e.g., Master Garrick's 100 silver starting purse)
+        # Live NPC market: merchants' real purses join the background trade sim (baseline = their default purse),
+        # and vendor prices follow the market's per-good price index.
+        from core.economy import set_price_index_provider
+
+        market = self.profile.emergence.market
+        for npc in getattr(self.world_data, "overworld_npcs", ()):
+            if npc.purse.total_copper > 0:
+                market.bind_purse(npc.npc_id, npc.purse)
+        set_price_index_provider(market.price_multiplier_for_item)
         for npc in getattr(self.world_data, "overworld_npcs", ()):
             if npc.npc_id in self.profile.npc_purses:
                 npc.purse.total_copper = max(0, int(self.profile.npc_purses[npc.npc_id]))
@@ -1220,7 +1229,16 @@ class MesaUrsinaApp:
             self.profile.mercenary_data = self.active_mercenary.to_save_dict()
         else:
             self.profile.mercenary_data = None
+        self.profile.npc_purses.update(self.profile.emergence.market.bound_purses())
         save_profile(self.profile, self.save_path)
+
+    def _npc_talk_line(self, npc) -> str:
+        """Townsfolk dialogue: now and then a passing remark about prices, otherwise their round-robin lines."""
+        if self.profile.emergence.market is not None and random.random() < 0.35:
+            aside = self.profile.emergence.market.npc_aside(npc.npc_id)
+            if aside:
+                return aside
+        return npc.next_dialogue_line()
 
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
         import textwrap
@@ -2274,7 +2292,7 @@ class MesaUrsinaApp:
         npc = self._active_merchant
         if npc is None:
             return
-        line = npc.next_dialogue_line()
+        line = self._npc_talk_line(npc)
         npc.chat_text = line
         npc.chat_until = self.elapsed + 5.5
         self.mmo.push_dialogue(npc.name, "Grand Merchant Faire", line, rgb=(252, 230, 178))
@@ -2309,6 +2327,7 @@ class MesaUrsinaApp:
             self.set_toast(msg, 3.0)
 
     def _on_merchant_item_purchased(self, item, msg: str) -> None:
+        self.profile.emergence.market.note_player_trade(item, int(getattr(item, "quantity", 1) or 1), sold_by_player=False)
         if self._active_merchant is not None:
             self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
         self.inventory_ui.refresh()
@@ -2323,6 +2342,7 @@ class MesaUrsinaApp:
         self.world_history.record(f"You purchased a {item.name} at the Grand Merchant Faire.", category="trade")
 
     def _on_merchant_item_sold(self, item, msg: str) -> None:
+        self.profile.emergence.market.note_player_trade(item, int(getattr(item, "quantity", 1) or 1), sold_by_player=True)
         if self._active_merchant is not None:
             self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
         self._sync_equipped_gear()
@@ -3225,7 +3245,7 @@ class MesaUrsinaApp:
                 self.persist()
                 self.set_toast(f"Delivered '{notice.title}' to {near_lib_npc.name}! Return to {notice.turn_in_label} to turn in.", 4.2)
             else:
-                line = near_lib_npc.next_dialogue_line()
+                line = self._npc_talk_line(near_lib_npc)
             near_lib_npc.chat_text = line
             near_lib_npc.chat_until = self.elapsed + 5.5
             self.mmo.push_dialogue(near_lib_npc.name, "Crownwatch Library", line, rgb=(216, 232, 255))
@@ -3286,7 +3306,7 @@ class MesaUrsinaApp:
                     line = pick_astrid_dialogue(npc, hist_texts, has_dead_star=has_star)
                     loc_lbl = "The Star Sanctum"
                 else:
-                    line = npc.next_dialogue_line()
+                    line = self._npc_talk_line(npc)
                     loc_lbl = "Lantern Fen" if npc.npc_id in ("lamplighter_wick", "bog_witch_maren") else "Grand Merchant Faire"
                 npc.chat_text = line
                 npc.chat_until = self.elapsed + 5.5

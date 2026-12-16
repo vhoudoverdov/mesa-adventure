@@ -765,6 +765,20 @@ def build_emergence_context(
             ctx["fish_record_rumor"] = f_rumor
             reactive.append("Anglers along the creek are saying #fish_record_rumor#!")
 
+    # Background NPC market: prices are only ever mentioned in passing (never announced), and only when notable.
+    market = getattr(emergence, "market", None)
+    if market is not None:
+        m_rumor = market.sample_market_rumor(rng=rng)
+        if m_rumor:
+            ctx["market_rumor"] = m_rumor
+            reactive.append("Word at the stalls: #market_rumor#.")
+            reactive.append("Worth knowing before your next sale—#market_rumor#.")
+            reactive.append("Between us, #market_rumor#.")
+        if npc_id:
+            own_remark = market.remark_for(npc_id, rng=rng)
+            if own_remark:
+                reactive.extend([own_remark, own_remark])
+
     sample_fn = getattr(emergence, "sample_rumor", None)
     if callable(sample_fn):
         rumor = sample_fn(rng=rng)

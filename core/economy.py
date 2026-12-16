@@ -14,6 +14,9 @@ Reference ladder (what the player should feel):
 they sell at `vendor_buy_price` (markup) and buy at `vendor_sell_price` (a fraction), so flipping gear is a
 loss and the spread is wider for hand-crafted gear than for commodities (potions, ammo, ingredients).
 Renowned / historic pieces that are valuable without big stat rolls simply carry a high raw `base_copper`.
+
+On top of that, `core/market.py` runs a background NPC trade simulation whose per-good price index (0.6x-1.9x)
+multiplies both vendor prices via `set_price_index_provider`; with no provider installed prices are exactly as above.
 """
 from __future__ import annotations
 
@@ -102,6 +105,27 @@ def catalog_display_value(item: Any) -> int:
     return rolled_item_value(raw, item.rarity, 0.5)
 
 
+# --- Live market index (see `core/market.py`) --------------------------------------------------------------
+_PRICE_INDEX_PROVIDER: Any = None
+
+
+def set_price_index_provider(provider: Any) -> None:
+    """Install (or clear with None) `provider(item) -> float`, the background NPC market's price multiplier."""
+    global _PRICE_INDEX_PROVIDER
+    _PRICE_INDEX_PROVIDER = provider
+
+
+def market_price_multiplier(item: Any) -> float:
+    """Live market multiplier for `item` (1.0 when no market is installed). Applied to vendor buy AND sell
+    prices alike so the buy/sell spread is preserved while absolute prices drift with supply and demand."""
+    if _PRICE_INDEX_PROVIDER is None:
+        return 1.0
+    try:
+        return max(0.1, float(_PRICE_INDEX_PROVIDER(item)))
+    except Exception:
+        return 1.0
+
+
 def _is_commodity(item: Any) -> bool:
     return bool(getattr(item, "stackable", False))
 
@@ -112,7 +136,7 @@ def vendor_buy_unit_price(item: Any) -> int:
     if value <= 0:
         return 0
     markup = COMMODITY_BUY_MARKUP if _is_commodity(item) else GEAR_BUY_MARKUP
-    return max(1, int(math.ceil(value * markup)))
+    return max(1, int(math.ceil(value * markup * market_price_multiplier(item))))
 
 
 def vendor_sell_unit_price(item: Any) -> int:
@@ -121,7 +145,7 @@ def vendor_sell_unit_price(item: Any) -> int:
     if value <= 0:
         return 0
     ratio = COMMODITY_SELL_RATIO if _is_commodity(item) else GEAR_SELL_RATIO
-    return max(1, int(value * ratio))
+    return max(1, int(value * ratio * market_price_multiplier(item)))
 
 
 def staff_recharge_cost_per_charge(staff_value_copper: int, max_charges: int) -> int:
