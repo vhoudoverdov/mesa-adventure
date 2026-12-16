@@ -169,7 +169,10 @@ NON_WEAPON_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
     SpellPoolEntry("wizard_unwind", 0.6, 135),
 )
 
-# Strictly beneficial clerical spells (heal, regen, bless, wards, haste, fervor) that Magic+ maces can roll
+# Holy offense spells that ONLY Magic+ maces can roll (never staves, wands, armor or trinkets); right-click to cast
+MACE_ONLY_SPELL_IDS: frozenset[str] = frozenset({"apprentice_holy_bolt", "adept_holy_bolt", "archmage_smite"})
+
+# Clerical spells (heal, regen, bless, wards, haste, fervor + holy bolts & smite) that Magic+ maces can roll
 MACE_BENEFICIAL_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
     SpellPoolEntry("apprentice_heal", 11.0, 24),
     SpellPoolEntry("apprentice_bless", 10.0, 26),
@@ -186,6 +189,10 @@ MACE_BENEFICIAL_CHARGE_SPELL_POOL: tuple[SpellPoolEntry, ...] = (
     SpellPoolEntry("archmage_ward_water", 1.2, 88),
     SpellPoolEntry("archmage_ward_shadow", 1.4, 95),
     SpellPoolEntry("archmage_haste", 1.0, 92),
+    # Holy offense (cast with right-click): bolts fly straight at the foe; Smite KOs small undead 50% of the time
+    SpellPoolEntry("apprentice_holy_bolt", 7.0, 28),
+    SpellPoolEntry("adept_holy_bolt", 4.0, 46),
+    SpellPoolEntry("archmage_smite", 1.2, 96),
 )
 
 

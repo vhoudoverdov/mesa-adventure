@@ -2227,8 +2227,12 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         self.assertEqual(mage.name, "Fennick the Prodigy")
         self.assertEqual(mage.inventory.get_equipped("weapon").item_id, "simple_wooden_staff")
 
-        # Knows every spell except Wizard-rank ones, each with its own charge pool
-        non_wizard = {sid for sid, sp in SPELL_CATALOG.items() if sp.rank != SpellRank.WIZARD}
+        # Knows every spell except Wizard-rank ones and the mace-only holy spells, each with its own charge pool
+        from assets.items.rolls import MACE_ONLY_SPELL_IDS
+
+        non_wizard = {
+            sid for sid, sp in SPELL_CATALOG.items() if sp.rank != SpellRank.WIZARD and sid not in MACE_ONLY_SPELL_IDS
+        }
         self.assertEqual(set(mage.spell_slots), non_wizard)
         self.assertEqual(HEDGE_MAGE_SPELL_IDS, frozenset(non_wizard))
         self.assertFalse(any(sid.startswith("wizard_") for sid in mage.spell_slots))

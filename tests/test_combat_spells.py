@@ -1693,3 +1693,163 @@ class TestShieldBlocking(unittest.TestCase):
         InventoryUI.handle_right_click(fake_ui)
         self.assertEqual(invoked, [slot_idx])
 
+
+
+class TestHolyMaceSpells(MesaWorldTestCase):
+    """Apprentice's / Adept's Holy Bolt and Archwizard's Smite: mace-only holy offense spells."""
+
+    def _mace_cc(self, spell_id: str, charges: int = 3):
+        import random as _rnd
+
+        from assets.combat.controller import CombatController
+        from assets.items import make_inventory_item
+        from assets.weapons import weapon_from_inventory_item
+
+        item = make_inventory_item("sharur", rng=_rnd.Random(42))
+        item.spell_id = spell_id
+        item.max_charges = charges
+        item.charges = charges
+        return item, CombatController(weapon=weapon_from_inventory_item(item))
+
+    def test_catalog_definitions_and_mace_pool(self) -> None:
+        from assets.items.rolls import MACE_BENEFICIAL_CHARGE_SPELL_POOL, MACE_ONLY_SPELL_IDS
+        from assets.magic import SPELL_CATALOG, SpellRank
+
+        app = SPELL_CATALOG["apprentice_holy_bolt"]
+        adept = SPELL_CATALOG["adept_holy_bolt"]
+        smite = SPELL_CATALOG["archmage_smite"]
+        self.assertEqual((app.rank, adept.rank, smite.rank), (SpellRank.APPRENTICE, SpellRank.ADEPT, SpellRank.ARCHMAGE))
+        for sp in (app, adept, smite):
+            self.assertEqual(sp.damage_type, "holy")
+            self.assertEqual(sp.target_type, "enemy")
+        self.assertLess(app.max_damage, adept.max_damage)
+        self.assertGreater(adept.projectile_speed, app.projectile_speed)
+        self.assertGreater(app.projectile_speed, 12.5)  # faster than the 9.5 u/s arcane bolt
+        self.assertEqual(app.projectile_style, "spear")
+        self.assertEqual(smite.KO_CHANCE, 0.5)
+        self.assertEqual(set(MACE_ONLY_SPELL_IDS), {"apprentice_holy_bolt", "adept_holy_bolt", "archmage_smite"})
+        pool_ids = {e.spell_id for e in MACE_BENEFICIAL_CHARGE_SPELL_POOL}
+        self.assertTrue(MACE_ONLY_SPELL_IDS.issubset(pool_ids))
+
+    def test_holy_spells_are_mace_only(self) -> None:
+        from assets.items.magic_catalog import MAGIC_STAFF_CATALOG
+        from assets.items.rolls import NON_WEAPON_CHARGE_SPELL_POOL, MACE_ONLY_SPELL_IDS
+
+        self.assertFalse(MACE_ONLY_SPELL_IDS & {e.spell_id for e in NON_WEAPON_CHARGE_SPELL_POOL})
+        for staff in MAGIC_STAFF_CATALOG.values():
+            pool = getattr(getattr(staff, "_spec", None), "spell_pool", ())
+            self.assertFalse(MACE_ONLY_SPELL_IDS & {e.spell_id for e in pool}, staff.id)
+
+    def test_mace_rolls_holy_spells(self) -> None:
+        import random as _rnd
+
+        from assets.items import make_inventory_item
+        from assets.items.rolls import MACE_ONLY_SPELL_IDS
+
+        seen: set[str] = set()
+        rng = _rnd.Random(11)
+        for _ in range(900):
+            for mid in ("sharur", "sanctified_flanged_mace", "cathedral_ecclesiastical_mace", "shishpar"):
+                inst = make_inventory_item(mid, rng=rng)
+                if inst.max_charges > 0 and inst.spell_id in MACE_ONLY_SPELL_IDS:
+                    seen.add(inst.spell_id)
+        self.assertIn("apprentice_holy_bolt", seen)
+        self.assertIn("adept_holy_bolt", seen)
+
+    def test_holy_bolt_flies_straight_at_target(self) -> None:
+        import random as _rnd
+
+        from assets.monsters import Skeleton
+
+        item, cc = self._mace_cc("adept_holy_bolt", charges=2)
+        skel = Skeleton("sk_holy", 0.0, 6.0)
+        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skel], rng=_rnd.Random(3))
+        self.assertEqual([e.kind for e in evs], ["cast"])
+        self.assertEqual(item.charges, 1)
+        self.assertEqual(len(cc.projectiles), 1)
+        p = cc.projectiles[0]
+        self.assertEqual(p.damage_type, "holy")
+        self.assertTrue(p.from_player)
+        self.assertAlmostEqual(p.vx, 0.0, places=3)
+        self.assertGreater(p.vz, 15.0)
+        self.assertEqual(p.homing_speed, 0.0)
+        self.assertEqual(p.gravity, 0.0)
+        hp0 = skel.hp
+        for _ in range(60):
+            cc.update(0.05, 0.0, 0.0, 0.0, [skel], self.world)
+            if skel.hp < hp0:
+                break
+        self.assertLess(skel.hp, hp0)
+
+    def test_smite_ko_and_resist(self) -> None:
+        import random as _rnd
+
+        from assets.monsters import DreadSkull, Skeleton
+
+        class _Rng(_rnd.Random):
+            def __init__(self, v: float) -> None:
+                super().__init__(1)
+                self._v = v
+
+            def random(self) -> float:  # type: ignore[override]
+                return self._v
+
+        # 50% chance: roll below 0.5 KOs
+        item, cc = self._mace_cc("archmage_smite", charges=3)
+        skel = Skeleton("sk_smite", 0.0, 4.0)
+        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skel], rng=_Rng(0.25))
+        kinds = [e.kind for e in evs]
+        self.assertIn("smite", kinds)
+        self.assertIn("kill", kinds)
+        self.assertEqual(next(e for e in evs if e.kind == "smite").damage, 1)
+        self.assertFalse(skel.alive)
+        self.assertEqual(item.charges, 2)
+
+        # Roll >= 0.5 is resisted: target survives (and is provoked) but the charge is spent
+        skel2 = Skeleton("sk_smite2", 0.0, 4.0)
+        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skel2], rng=_Rng(0.75))
+        self.assertEqual(next(e for e in evs if e.kind == "smite").damage, 0)
+        self.assertNotIn("kill", [e.kind for e in evs])
+        self.assertTrue(skel2.alive)
+        self.assertEqual(item.charges, 1)
+
+        # Big undead (Dread Skull) is never a valid target: no charge spent, alert only
+        skull = DreadSkull("dread_smite", 0.0, 4.0)
+        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[skull], rng=_Rng(0.0))
+        self.assertEqual([e.kind for e in evs], ["alert"])
+        self.assertTrue(skull.alive)
+        self.assertEqual(item.charges, 1)
+
+    def test_smite_ignores_allied_and_out_of_range_undead(self) -> None:
+        from assets.magic import ArchmageSmite
+        from assets.monsters import Skeleton, Zombie
+
+        ally = Skeleton("sk_ally", 0.0, 3.0)
+        ally.is_player_ally = True
+        far = Zombie("z_far", 0.0, 40.0)
+        item, cc = self._mace_cc("archmage_smite", charges=2)
+        evs = cc.try_invoke_mace_spell(0.0, 0.0, 0.0, facing_deg=0.0, monsters=[ally, far])
+        self.assertEqual([e.kind for e in evs], ["alert"])
+        self.assertEqual(item.charges, 2)
+        self.assertFalse(ArchmageSmite.is_valid_target(ally))
+
+    def test_wiki_exports_holy_spells_with_undead_targets(self) -> None:
+        import json
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
+        by_id = {s["id"]: s for s in data["spells"]}
+        for sid in ("apprentice_holy_bolt", "adept_holy_bolt", "archmage_smite"):
+            self.assertIn(sid, by_id)
+            self.assertEqual(by_id[sid]["stats"]["damage_type"], "holy")
+            self.assertTrue(by_id[sid]["showcase_caster"] in ("Skeleton", "Zombie", "Mummy"), sid)
+
+        def fx_names(spell: dict) -> set[str]:
+            return {ch.get("fx") for ch in spell["model"]["ch"] if ch.get("fx")}
+
+        self.assertIn("holy_spear", fx_names(by_id["apprentice_holy_bolt"]))
+        self.assertIn("holy_spear", fx_names(by_id["adept_holy_bolt"]))
+        self.assertNotIn("projectile", fx_names(by_id["adept_holy_bolt"]))
+        self.assertTrue({"smite_cross", "smite_glow"}.issubset(fx_names(by_id["archmage_smite"])))
+        self.assertEqual(by_id["archmage_smite"]["stats"]["ko_chance"], 50)
