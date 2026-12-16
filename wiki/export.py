@@ -2997,6 +2997,7 @@ def _extract_items() -> list[dict[str, Any]]:
     """Auto-discover all registered items from `assets.items.ITEM_CATALOG`."""
     from assets.items import ITEM_CATALOG
     from core.currency import format_copper
+    from core.economy import catalog_display_value
 
     from assets.items.base import RangedWeaponItem
 
@@ -3038,8 +3039,8 @@ def _extract_items() -> list[dict[str, Any]]:
             "rarity_label": it.rarity.label,
             "rarity_tier": it.rarity.tier,
             "rarity_rgb": list(it.rarity.color_rgb),
-            "value_copper": int(it.value_copper),
-            "value_label": format_copper(int(it.value_copper)) if it.value_copper > 0 else "—",
+            "value_copper": catalog_display_value(it),
+            "value_label": format_copper(catalog_display_value(it)) if it.value_copper > 0 else "—",
             "icon_key": it.icon_key,
             "description": it.description,
             "stats": _item_stats_with_requirements(it),

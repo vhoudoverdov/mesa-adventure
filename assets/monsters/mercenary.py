@@ -14,6 +14,7 @@ from abc import ABC
 from dataclasses import dataclass
 
 from assets.monsters.base import Humanoid, Monster
+from core.economy import MERCENARY_COST_SCALE
 from core.inventory import Inventory, InventoryItem
 from core.leveling import CharacterProgression
 from core.stats import BASE_STAT_VALUE, STAT_KEYS, CharacterStats, compute_character_stats
@@ -114,12 +115,15 @@ def merc_start_stats(species_id: str) -> dict[str, int]:
 # their `MONSTER_LEVEL_XP` entries grant 0 XP. Locked `LootChest`s are opened only by Vex/Fennick or by `LockSpell`s
 # (`adept_fiddle`, `wizard_disengage`); every attempt springs the trap. Fennick's miscast/brilliance log lines and
 # quirk speech are deliberately sparse (`take_log_flavor()` / `_take_speech_flavor()` throttle them; mechanics unchanged).
+# Legacy hire prices; `core.economy.MERCENARY_COST_SCALE` lifts them to 2.5k/2.5k/3k (about one Magic item).
+MERCENARY_HIRE_BASE_COPPER: dict[str, int] = {"merc_barbarian": 250, "merc_rogue": 250, "merc_hedge_mage": 300}
+
 MERCENARY_CATALOG: dict[str, dict] = {
     "merc_barbarian": {
         "species_id": "merc_barbarian",
         "name": "Torvald the Barbarian",
         "class_label": "Barbarian",
-        "cost_copper": 250,
+        "cost_copper": MERCENARY_HIRE_BASE_COPPER["merc_barbarian"] * MERCENARY_COST_SCALE,
         "characteristics": MERCENARY_CHARACTERISTICS["merc_barbarian"],
         "summary": "Fur-clad northern bruiser wielding a massive battle-axe. Periodically unleashes a 360-degree Whirlwind cleave hitting all nearby foes.",
     },
@@ -127,7 +131,7 @@ MERCENARY_CATALOG: dict[str, dict] = {
         "species_id": "merc_rogue",
         "name": "Vex the Shadow-Rogue",
         "class_label": "Rogue",
-        "cost_copper": 250,
+        "cost_copper": MERCENARY_HIRE_BASE_COPPER["merc_rogue"] * MERCENARY_COST_SCALE,
         "characteristics": MERCENARY_CHARACTERISTICS["merc_rogue"],
         "summary": "Agile hooded cutthroat moving in shadow-stealth. Phases through 25% of attacks and picks locked chests out of combat (75% chance).",
     },
@@ -135,7 +139,7 @@ MERCENARY_CATALOG: dict[str, dict] = {
         "species_id": "merc_hedge_mage",
         "name": "Fennick the Prodigy",
         "class_label": "Hedge-Mage",
-        "cost_copper": 300,
+        "cost_copper": MERCENARY_HIRE_BASE_COPPER["merc_hedge_mage"] * MERCENARY_COST_SCALE,
         "base_hp": 16,
         "base_atk": 2,
         "characteristics": MERCENARY_CHARACTERISTICS["merc_hedge_mage"],

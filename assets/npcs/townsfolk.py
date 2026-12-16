@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from core.currency import COPPER_PER_SILVER, Currency
+from core.economy import NPC_PURSE_SCALE
 
 TOWNSFOLK_CATEGORY: str = "townsfolk"
 TOWNSFOLK_ROLES: tuple[str, ...] = (
@@ -219,7 +220,7 @@ def make_faire_merchants(
             skin_rgb=(228, 192, 162),
             held_item="none",
             shop_id="faire_weapons",
-            purse=Currency(total_copper=100 * COPPER_PER_SILVER),  # 100 silver (1g)
+            purse=Currency(total_copper=100 * COPPER_PER_SILVER * NPC_PURSE_SCALE),  # 100 silver (1g)
             dialogue_lines=(
                 "Steel from every corner of the realm — Short Swords, Estocs, Tulwars, even mighty Zweihanders!",
                 "Every blade on my rack is balanced, oiled, and ready for the Dark Forest or Sunken Sun Tomb.",
@@ -243,7 +244,7 @@ def make_faire_merchants(
             skin_rgb=(234, 200, 172),
             held_item="none",
             shop_id="faire_apothecary",
-            purse=Currency(total_copper=80 * COPPER_PER_SILVER),
+            purse=Currency(total_copper=80 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
             dialogue_lines=(
                 "Freshly stoppered Healing Potions — fifty copper a vial! Double-click one in your pack whenever you take a hit.",
                 "We pitch our pavilions here whenever the road between Crownwatch and the Dark Forest clears.",
@@ -266,7 +267,7 @@ def make_faire_merchants(
             hair_style="shoulder",
             skin_rgb=(224, 188, 162),
             held_item="none",
-            purse=Currency(total_copper=45 * COPPER_PER_SILVER),
+            purse=Currency(total_copper=45 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
             dialogue_lines=(
                 "Peer into the crystal, traveler... I see steel forged in fire and deep chambers beneath the red sands.",
                 "The stars shift above the Dark Forest tonight — carry a lucky charm in your pocket before you wander west.",
@@ -290,7 +291,7 @@ def make_faire_merchants(
             skin_rgb=(216, 178, 146),
             held_item="none",
             shop_id="faire_armor",
-            purse=Currency(total_copper=150 * COPPER_PER_SILVER),  # 150 silver
+            purse=Currency(total_copper=150 * COPPER_PER_SILVER * NPC_PURSE_SCALE),  # 150 silver
             dialogue_lines=(
                 "Cloth vestments, supple leathers, and forged steel plate — every piece fitted to travel the realm!",
                 "Page through my ledger, adventurer: helms, hoods, cuirasses, gambesons, chausses, and greaves all in stock.",
@@ -314,7 +315,7 @@ def make_faire_merchants(
             skin_rgb=(226, 188, 156),
             held_item="none",
             shop_id="faire_trinkets",
-            purse=Currency(total_copper=120 * COPPER_PER_SILVER),  # 120 silver
+            purse=Currency(total_copper=120 * COPPER_PER_SILVER * NPC_PURSE_SCALE),  # 120 silver
             dialogue_lines=(
                 "Step right up! You couldn't miss my pavilion from half a league away — amulets, scarabs, and pocket charms!",
                 "Wear one necklace round your throat and tuck one lucky charm in your pocket — tradition says never mix two of a kind!",
@@ -338,7 +339,7 @@ def make_faire_merchants(
             skin_rgb=(224, 192, 166),
             held_item="none",
             shop_id="faire_magic_weapons",
-            purse=Currency(total_copper=120 * COPPER_PER_SILVER),  # 120 silver
+            purse=Currency(total_copper=120 * COPPER_PER_SILVER * NPC_PURSE_SCALE),  # 120 silver
             dialogue_lines=(
                 "Staves of seasoned ash and crystal-crowned cantors' focuses — step inside and weigh the arcane balance!",
                 "Every enchanted stave holds finite charges; swing it when full to cast, or let it rest and bring it back to me to recharge.",
@@ -362,7 +363,7 @@ def make_faire_merchants(
             skin_rgb=(218, 178, 146),
             held_item="none",
             shop_id="faire_mercenaries",
-            purse=Currency(total_copper=200 * COPPER_PER_SILVER),
+            purse=Currency(total_copper=200 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
             dialogue_lines=(
                 "Need steel at your back in the tombs? I broker contracts for Barbarians and Shadow-Rogues alike.",
                 "One sworn companion at a time, adventurer — and keep them well-armored, for death in the deep is permanent.",
@@ -401,7 +402,7 @@ def make_alpine_residents(
             skin_rgb=(222, 184, 158),
             held_item="none",
             shop_id="alpine_hermit",
-            purse=Currency(total_copper=60 * COPPER_PER_SILVER),
+            purse=Currency(total_copper=60 * COPPER_PER_SILVER * NPC_PURSE_SCALE),
             dialogue_lines=(
                 "Pull up a spot by my fire, traveler — the glacial wind bites, and warm coals mend bruised ribs fast!",
                 "Best ice-fishing in the realm right off that wooden dock. Just don't wander too far northwest into the deep pines...",

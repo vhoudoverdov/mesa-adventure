@@ -307,14 +307,14 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
 
         # 3. Inn Pantry decay, scarcity bonus payout, and Daily Special update
         em.pantry.fish = 18.0  # scarce!
-        self.assertEqual(em.pantry.payout_copper("fish"), 28)
+        self.assertEqual(em.pantry.payout_copper("fish"), 28 * 4)
         cur = Currency(0)
         pay, special = em.pantry.deliver_supply("fish", "Brook Trout", cur)
-        self.assertEqual(pay, 28)
-        self.assertEqual(cur.total_copper, 28)
+        self.assertEqual(pay, 28 * 4)
+        self.assertEqual(cur.total_copper, 28 * 4)
         self.assertIn("Brook Trout", special)
         self.assertGreater(em.pantry.fish, 45.0)
-        self.assertLess(em.pantry.payout_copper("fish"), 28)
+        self.assertLess(em.pantry.payout_copper("fish"), 28 * 4)
 
         # 4. Tavern Records (Darts & Dice streak)
         self.assertTrue(em.records.record_darts_score(120, holder="You"))

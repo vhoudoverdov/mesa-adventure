@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from core.currency import Currency, format_copper
+from core.economy import scale_income
 
 
 QUEST_CATEGORIES: tuple[str, ...] = (
@@ -312,7 +313,7 @@ class Quest:
             repeatable=True,
             status="turned_in" if claimed else "available",
             completed=claimed,
-            reward_copper=max(5, int(data.get("reward_copper", 35))),
+            reward_copper=max(5, int(data.get("reward_copper", scale_income(35)))),
             xp_reward=max(0, 25 + goal * 15),
             objectives=[
                 QuestObjective(

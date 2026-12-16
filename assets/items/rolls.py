@@ -59,24 +59,15 @@ def compute_rolled_value_copper(
     quality_01: float,
     extra_copper: int = 0,
 ) -> int:
-    """Compute vendor trade value in copper from base value, rarity tier, and normalized roll quality (0..1).
+    """Appraise a rolled item in copper (see `core/economy.py` for the scale).
 
-    - COMMON: fixed `base_copper`.
-    - MAGIC: 0.85x .. 1.45x base + extra_copper (strongly rewards good rolls).
-    - RENOWNED: 1.15x .. 1.85x base + extra_copper (rarity floor premium even on modest rolls).
-    - SACRED: 1.40x .. 2.30x base + extra_copper.
+    `base_copper` is the item's RAW catalog base; `extra_copper` the legacy-scale worth of rolled stat points,
+    charges and damage. Rarity multiplies the whole value (Magic x2.5, Renowned x4, Sacred x7) and roll quality
+    raises it along a convex curve, so strong rolls on rarer tiers are priced far above plain gear.
     """
-    q = max(0.0, min(1.0, float(quality_01)))
-    if rarity == ItemRarity.COMMON:
-        return max(1, int(base_copper))
-    if rarity == ItemRarity.MAGIC:
-        lo, hi = 0.85, 1.45
-    elif rarity == ItemRarity.RENOWNED:
-        lo, hi = 1.15, 1.85
-    else:
-        lo, hi = 1.40, 2.30
-    mult = lo + (hi - lo) * q
-    return max(1, int(round(base_copper * mult)) + int(extra_copper))
+    from core.economy import rolled_item_value
+
+    return rolled_item_value(base_copper, rarity, quality_01, extra_copper)
 
 
 def roll_stat_specs(

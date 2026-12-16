@@ -148,9 +148,12 @@ def roll_monster_currency_drop(
 ) -> int:
     """Roll a random copper drop for a defeated monster (0 if no drop or non-aggressive).
 
-    - Ogres & Ogre Mages: 15-25 copper
-    - All other aggressive monsters: 1-15 copper
+    Rolled on the legacy scale then multiplied by `core.economy.INCOME_SCALE` (x4):
+    - Ogres & Ogre Mages: 60-100 copper
+    - All other aggressive monsters: 4-60 copper
     """
+    from core.economy import scale_income
+
     if getattr(monster, "species_id", "") == "loot_chest":
         return 0
     if getattr(monster, "never_engages", False):
@@ -164,5 +167,5 @@ def roll_monster_currency_drop(
 
     sp_id = getattr(monster, "species_id", "")
     if sp_id in ("ogre", "ogre_mage"):
-        return r.randint(15, 25)
-    return r.randint(1, 15)
+        return scale_income(r.randint(15, 25))
+    return scale_income(r.randint(1, 15))

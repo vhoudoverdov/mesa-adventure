@@ -890,18 +890,18 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(choose_ai_holds([4, 4, 1, 2, 6]), [True, True, False, False, False])
 
         # 3. Wager settlement & full state machine roundtrip (WAGER -> ROLL -> HOLD -> OPP -> SHOWDOWN)
-        cur = Currency(20)
+        cur = Currency(80)
         sess = TavernDiceSession(seed=7)
         sess.start("Maren", "tavern_patron_maren", cur)
         self.assertEqual(sess.state, TavernDiceSession.WAGER)
-        self.assertEqual(sess.wager_copper, 5)
-        ok_big, _ = sess.select_wager_index(3, cur)  # 50c > 20c -> rejected
+        self.assertEqual(sess.wager_copper, 20)
+        ok_big, _ = sess.select_wager_index(3, cur)  # 200c > 80c -> rejected
         self.assertFalse(ok_big)
-        ok_15, _ = sess.select_wager_index(2, cur)  # 15c <= 20c -> accepted
+        ok_15, _ = sess.select_wager_index(2, cur)  # 60c <= 80c -> accepted
         self.assertTrue(ok_15)
         ok_roll, _ = sess.confirm_wager_and_roll(cur)
         self.assertTrue(ok_roll)
-        self.assertEqual(cur.total_copper, 5)  # 15c staked
+        self.assertEqual(cur.total_copper, 20)  # 60c staked
 
         # Advance through player roll -> hold
         for _ in range(20):
@@ -922,11 +922,11 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertIn(sess.outcome, ("win", "lose", "draw"))
         self.assertTrue(len(sess.opponent_reaction) > 5)
         if sess.outcome == "win":
-            self.assertEqual(cur.total_copper, 35)
+            self.assertEqual(cur.total_copper, 140)
         elif sess.outcome == "draw":
-            self.assertEqual(cur.total_copper, 20)
+            self.assertEqual(cur.total_copper, 80)
         else:
-            self.assertEqual(cur.total_copper, 5)
+            self.assertEqual(cur.total_copper, 20)
 
         # 4. Seating & restoring an opponent NPC at the Tavern Dice Table
         tav = TavernWorldData(seed=5)
@@ -951,16 +951,16 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         )
 
         # 1. Permanent room costs 10 gold (100,000 copper)
-        self.assertEqual(ROOM_BUY_PERMANENT_COPPER, 100_000)
+        self.assertEqual(ROOM_BUY_PERMANENT_COPPER, 25_000)
 
         tav = TavernWorldData(seed=11)
-        cur = Currency(50)  # enough for nightly rental (15c), NOT enough for 10g permanent room
+        cur = Currency(100)  # enough for nightly rental (60c), NOT enough for the 2g 50s permanent room
 
         # Nightly rental succeeds: bed allowed, stash chest NOT allowed!
         ok_rent, r_num, _ = tav.rent_room_for_night(cur)
         self.assertTrue(ok_rent)
         self.assertIsNotNone(r_num)
-        self.assertEqual(cur.total_copper, 50 - ROOM_RENT_NIGHT_COPPER)
+        self.assertEqual(cur.total_copper, 100 - ROOM_RENT_NIGHT_COPPER)
         rented_rm = next(r for r in tav.rooms if r.room_number == r_num)
         self.assertTrue(tav.can_sleep_in_room(rented_rm)[0])
         self.assertFalse(tav.can_use_stash_in_room(rented_rm)[0])
@@ -980,7 +980,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(sum(1 for n in tav_nv.npcs if n.floor == 2), present_count)
         self.assertTrue(NO_VACANCY_MIN_HOURS <= tav_nv.no_vacancy_hours_remaining <= NO_VACANCY_MAX_HOURS)
 
-        ok_rent_nv, _, msg_nv = tav_nv.rent_room_for_night(Currency(100))
+        ok_rent_nv, _, msg_nv = tav_nv.rent_room_for_night(Currency(200))
         self.assertFalse(ok_rent_nv)
         self.assertIn("No Vacancy", msg_nv)
         inn = next(n for n in tav_nv.npcs if n.role == "innkeeper")
@@ -1053,13 +1053,13 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(score_dart_hit(1.20, 0.0).points, 0)
 
         # 3. Full 3-dart match roundtrip + copper wager settlement
-        cur = Currency(30)
+        cur = Currency(120)
         sess = TavernDartsSession(seed=9)
         sess.start("Maren", cur)
         self.assertEqual(sess.state, TavernDartsSession.WAGER)
-        self.assertTrue(sess.select_wager_index(2, cur)[0])  # 15c
+        self.assertTrue(sess.select_wager_index(2, cur)[0])  # 60c
         self.assertTrue(sess.trigger_action(cur)[0])        # confirm wager -> AIM_H
-        self.assertEqual(cur.total_copper, 15)
+        self.assertEqual(cur.total_copper, 60)
         self.assertEqual(sess.state, TavernDartsSession.AIM_H)
 
         # Throw 3 bullseyes to guarantee a win
@@ -1074,7 +1074,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(sess.state, TavernDartsSession.SHOWDOWN)
         self.assertEqual(sess.player_score, 150)
         self.assertEqual(sess.outcome, "win")
-        self.assertEqual(cur.total_copper, 45)
+        self.assertEqual(cur.total_copper, 180)
 
     def test_tavern_upstairs_windows_and_adjustable_curtains(self) -> None:
         from world.tavern_data import FLOOR2_Y, TavernWorldData

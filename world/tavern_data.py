@@ -18,13 +18,12 @@ from dataclasses import dataclass, field
 
 from assets.monsters import Sara
 from core.dialogue_grammar import build_emergence_context, generate_dialogue
+from core.economy import ROOM_BUY_PERMANENT_COPPER, ROOM_RENT_NIGHT_COPPER  # noqa: F401  (re-exported)
 
 
 TAVERN_NAME = "The Pinecrest Inn"
 
 # Lodging economy & dynamic vacancy settings
-ROOM_RENT_NIGHT_COPPER: int = 15           # 15c for a single night's rest (no stash)
-ROOM_BUY_PERMANENT_COPPER: int = 100_000   # 10g (10 * 100 * 100c) for permanent room + persistent stash chest
 NO_VACANCY_CHANCE: float = 0.15            # 15% chance all rooms are booked when entering/refreshing
 NO_VACANCY_MIN_HOURS: float = 6.0          # clears in 6-18 in-game hours
 NO_VACANCY_MAX_HOURS: float = 18.0
@@ -868,7 +867,7 @@ class TavernWorldData:
         return False
 
     def rent_room_for_night(self, currency) -> tuple[bool, int | None, str]:
-        """Rent a vacant room for one night (15c; allows sleeping, no persistent stash)."""
+        """Rent a vacant room for one night (60c; allows sleeping, no persistent stash)."""
         if self.owned_room_number is not None:
             return False, self.owned_room_number, f"You already own Room {self.owned_room_number} permanently — rest there anytime for free!"
         if self.rented_room_number is not None:
@@ -884,7 +883,7 @@ class TavernWorldData:
         return True, rm.room_number, f"Room {rm.room_number} is all yours for the night! Head upstairs to rest."
 
     def buy_permanent_room(self, currency) -> tuple[bool, int | None, str]:
-        """Permanently purchase a room + persistent personal stash chest for 10 gold (100,000c)."""
+        """Permanently purchase a room + persistent personal stash chest for 2g 50s (25,000c)."""
         if self.owned_room_number is not None:
             return False, self.owned_room_number, f"You already hold the deed to Room {self.owned_room_number}!"
         # Allow upgrading currently rented room, otherwise require a vacant room
@@ -895,7 +894,7 @@ class TavernWorldData:
                 return False, None, f"Sorry friend, No Vacancy right now! Check back in about {hrs}h once a room opens."
             target_num = self.available_rooms[0].room_number
         if currency.total_copper < ROOM_BUY_PERMANENT_COPPER:
-            return False, None, "A permanent room with a personal stash chest costs 10g (100,000c)."
+            return False, None, "A permanent room with a personal stash chest costs 2g 50s (25,000c)."
         currency.spend(ROOM_BUY_PERMANENT_COPPER)
         self.owned_room_number = target_num
         self.rented_room_number = None
@@ -945,7 +944,7 @@ class TavernWorldData:
             if rm.guest_present:
                 return False, "Hey! Hands off my travel trunk!"
             return False, "This travel trunk belongs to another guest."
-        return False, "Personal stash chests are only available in a permanently owned room (10g from Bramwell)."
+        return False, "Personal stash chests are only available in a permanently owned room (2g 50s from Bramwell)."
 
     @property
     def ground_floor_npc_count(self) -> int:

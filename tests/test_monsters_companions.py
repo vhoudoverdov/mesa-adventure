@@ -761,7 +761,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertEqual(vane.shop_id, "faire_mercenaries")
 
         # 2. Hiring Barbarian deducts currency; equipping gear boosts stats; replacing returns gear
-        purse = Currency(total_copper=600)
+        purse = Currency(total_copper=6000)
         player_inv = Inventory()
         sword = make_inventory_item("longsword", rng=random.Random(3))
         helm = make_inventory_item("rune_etched_barbute", rng=random.Random(4))
@@ -772,7 +772,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertTrue(ok)
         self.assertIsInstance(barb, BarbarianMercenary)
         self.assertEqual(ov, [])
-        self.assertEqual(purse.total_copper, 350)
+        self.assertEqual(purse.total_copper, 3500)
 
         # Torvald starts with Tundra Gothic Axe (Common, Two-Handed) equipped in his inventory by default!
         from assets.weapons.base import weapon_from_inventory_item
@@ -822,7 +822,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertTrue(ok_rep)
         self.assertIsInstance(rogue, RogueMercenary)
         self.assertEqual(ov2, [])
-        self.assertEqual(purse.total_copper, 100)
+        self.assertEqual(purse.total_copper, 6000 - 2500 - 2500)
         self.assertGreaterEqual(sum(1 for s in player_inv.active_bag.slots if s is not None), 2)
 
         # Rogue conditional stealth phase: starts solid, triggers on ambush (unengaged foe) or low HP
@@ -2243,11 +2243,11 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         self.assertTrue(mage.can_pick_locks)
         self.assertAlmostEqual(mage.lockpick_chance, 0.55)
 
-        # Hiring (300c), save/load round trip restores the right class
-        purse = Currency(total_copper=500)
+        # Hiring (3000c), save/load round trip restores the right class
+        purse = Currency(total_copper=5000)
         ok, _msg, hired, overflow = hire_mercenary("merc_hedge_mage", purse, Inventory(), None, 0.0, 0.0, 0.0)
         self.assertTrue(ok)
-        self.assertEqual(purse.total_copper, 200)
+        self.assertEqual(purse.total_copper, 2000)
         self.assertIsInstance(hired, HedgeMageMercenary)
         self.assertEqual(overflow, [])
         restored = Mercenary.from_save_dict(hired.to_save_dict(), 0.0, 0.0, 0.0)

@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any, Sequence
 
 from core.currency import Currency, format_copper
+from core.economy import scale_income
 from core.quests import Quest, QuestLog, QuestObjective
 
 NOTICE_BOARD_SOURCE_ID = "pinecrest_notice_board"
@@ -384,12 +385,12 @@ class InnPantry:
         """Pay more copper when Bramwell is running low on `kind` ('fish' or 'herbs')."""
         lvl = self.level_for(kind)
         if lvl < 25.0:
-            return 28
+            return scale_income(28)
         if lvl < 50.0:
-            return 20
+            return scale_income(20)
         if lvl < 80.0:
-            return 14
-        return 10
+            return scale_income(14)
+        return scale_income(10)
 
     def deliver_supply(self, kind: str, specimen_name: str, currency: Currency) -> tuple[int, str]:
         """Sell a fresh fish or herb to Bramwell, boosting stock & updating the Daily Special."""
@@ -981,7 +982,7 @@ class EmergenceManager:
                 turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
                 repeatable=True,
                 status="available",
-                reward_copper=15 + qty * 12,
+                reward_copper=scale_income(15 + qty * 12),
                 xp_reward=25 + qty * 15,
                 objectives=[
                     QuestObjective(
@@ -1014,7 +1015,7 @@ class EmergenceManager:
                 turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
                 repeatable=True,
                 status="available",
-                reward_copper=18 + qty * 14,
+                reward_copper=scale_income(18 + qty * 14),
                 xp_reward=25 + qty * 15,
                 objectives=[
                     QuestObjective(
@@ -1048,7 +1049,7 @@ class EmergenceManager:
                 turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
                 repeatable=True,
                 status="available",
-                reward_copper=22 + qty * 18,
+                reward_copper=scale_income(22 + qty * 18),
                 xp_reward=25 + qty * 15,
                 objectives=[
                     QuestObjective(
@@ -1082,7 +1083,7 @@ class EmergenceManager:
                 turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
                 repeatable=True,
                 status="available",
-                reward_copper=18 + qty * 15,
+                reward_copper=scale_income(18 + qty * 15),
                 xp_reward=25 + qty * 15,
                 objectives=[
                     QuestObjective(
@@ -1160,7 +1161,7 @@ class EmergenceManager:
             turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
             repeatable=True,
             status="available",
-            reward_copper=self.rng.randint(40, 65),
+            reward_copper=scale_income(self.rng.randint(40, 65)),
             xp_reward=40,
             objectives=[
                 QuestObjective(

@@ -15,6 +15,8 @@ from tests._mesa_base import (
 )
 
 
+from core.economy import NPC_PURSE_SCALE, scale_income, vendor_buy_unit_price, vendor_sell_unit_price
+
 class TestItemsAndEconomy(MesaWorldTestCase):
     def test_inventory_grid_move_swap_and_save_roundtrip(self) -> None:
         from core.inventory import DEFAULT_BAG_SLOTS, Inventory, InventoryItem, default_starter_inventory
@@ -87,12 +89,12 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIn(0, skel_drops)  # does not always drop
         nonzero_skel = [d for d in skel_drops if d > 0]
         self.assertGreater(len(nonzero_skel), 20)
-        self.assertTrue(all(1 <= d <= 15 for d in nonzero_skel))
+        self.assertTrue(all(scale_income(1) <= d <= scale_income(15) for d in nonzero_skel))
 
         ogre_drops = [roll_monster_currency_drop(ogre, rng=rng, drop_chance=1.0) for _ in range(40)]
         om_drops = [roll_monster_currency_drop(ogre_mage, rng=rng, drop_chance=1.0) for _ in range(40)]
-        self.assertTrue(all(15 <= d <= 25 for d in ogre_drops))
-        self.assertTrue(all(15 <= d <= 25 for d in om_drops))
+        self.assertTrue(all(scale_income(15) <= d <= scale_income(25) for d in ogre_drops))
+        self.assertTrue(all(scale_income(15) <= d <= scale_income(25) for d in om_drops))
         self.assertEqual(roll_monster_currency_drop(passive_b, rng=rng, drop_chance=1.0), 0)
         self.assertEqual(roll_monster_currency_drop(crab, rng=rng, drop_chance=1.0), 0)
 
@@ -106,7 +108,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertFalse(target.alive)
         self.assertEqual(len(combat.coin_drops), 1)
         expected_total = combat.coin_drops[0].amount_copper
-        self.assertTrue(1 <= expected_total <= 15)
+        self.assertTrue(scale_income(1) <= expected_total <= scale_income(15))
 
         pickup_events = []
         for _ in range(60):
@@ -207,16 +209,16 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
         # 5. Purchase validation: affordable purchase deducts coin and adds a copy to player inventory
         inv = Inventory()
-        cur = Currency(total_copper=100)
+        cur = Currency(total_copper=2000)
         longsword = next(it for it in stock if it.item_id == "longsword")
         ok, msg = purchase_merchant_item(longsword, inv, cur)
         self.assertTrue(ok, msg)
-        self.assertEqual(cur.total_copper, 100 - longsword.value_copper)
+        self.assertEqual(cur.total_copper, 2000 - vendor_buy_unit_price(longsword))
         self.assertTrue(any((s := inv.get_slot(i)) is not None and s.item_id == "longsword" for i in range(inv.capacity)))
 
         # 6. Insufficient funds rejected cleanly
         zweihander = next(it for it in stock if it.item_id == "zweihander")
-        ok_poor, msg_poor = purchase_merchant_item(zweihander, inv, cur)
+        ok_poor, msg_poor = purchase_merchant_item(zweihander, inv, Currency(total_copper=100))
         self.assertFalse(ok_poor)
         self.assertIn("Not enough coin", msg_poor)
 
@@ -224,11 +226,11 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         full_inv = Inventory()
         for i in range(full_inv.capacity):
             full_inv.add_item(InventoryItem(item_id=f"filler_{i}", name=f"Filler {i}"))
-        rich = Currency(total_copper=500)
+        rich = Currency(total_copper=5000)
         ok_full, msg_full = purchase_merchant_item(longsword, full_inv, rich)
         self.assertFalse(ok_full)
         self.assertIn("full", msg_full.lower())
-        self.assertEqual(rich.total_copper, 500)
+        self.assertEqual(rich.total_copper, 5000)
 
         # 8. NPC purses: Garrick starts with 100 silver (10,000c); buying credits his purse; selling deducts from his purse
         from assets.professions.core import PlayerProfile
@@ -237,22 +239,25 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         from core.inventory import default_starter_inventory
         from ui.merchant_shop_ui import sell_item_to_merchant
 
-        self.assertEqual(garrick.purse.total_copper, 100 * COPPER_PER_SILVER)
+        self.assertEqual(garrick.purse.total_copper, 100 * COPPER_PER_SILVER * NPC_PURSE_SCALE)
         m_purse = Currency(total_copper=100 * COPPER_PER_SILVER)
-        p_cur = Currency(total_copper=200)
+        p_cur = Currency(total_copper=2000)
         p_inv = default_starter_inventory()
         estoc = next(it for it in stock if it.item_id == "estoc")
         ok_buy, _ = purchase_merchant_item(estoc, p_inv, p_cur, merchant_purse=m_purse)
         self.assertTrue(ok_buy)
-        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER + estoc.value_copper)
+        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER + vendor_buy_unit_price(estoc))
 
         # Sell the purchased Estoc back to Garrick
         estoc_slot = next(i for i in range(p_inv.capacity) if (s := p_inv.get_slot(i)) is not None and s.item_id == "estoc")
         ok_sell, sell_msg, sold_item = sell_item_to_merchant(estoc_slot, p_inv, p_cur, m_purse, merchant_name="Master Garrick")
         self.assertTrue(ok_sell, sell_msg)
         self.assertEqual(sold_item.item_id, "estoc")
-        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER)
-        self.assertEqual(p_cur.total_copper, 200)
+        # Vendors resell at a markup and buy back at a fraction: the round trip always loses coin for the player
+        spread = vendor_buy_unit_price(estoc) - vendor_sell_unit_price(estoc)
+        self.assertGreater(spread, 0)
+        self.assertEqual(m_purse.total_copper, 100 * COPPER_PER_SILVER + spread)
+        self.assertEqual(p_cur.total_copper, 2000 - spread)
         self.assertIsNone(p_inv.get_slot(estoc_slot))
 
         # Reject sale if merchant purse lacks enough coin
@@ -455,7 +460,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         toren = by_npc_id["merchant_toren"]
         self.assertEqual(toren.title, "Armor Merchant")
         self.assertEqual(toren.shop_id, "faire_armor")
-        self.assertEqual(toren.purse.total_copper, 150 * COPPER_PER_SILVER)
+        self.assertEqual(toren.purse.total_copper, 150 * COPPER_PER_SILVER * NPC_PURSE_SCALE)
 
         ix_toren = resolve_contextual_interaction(
             zone="overworld",
@@ -489,13 +494,13 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
         # Buying an armor piece from Toren credits Toren's purse and adds it to player inventory
         t_purse = Currency(total_copper=toren.purse.total_copper)
-        buyer_cur = Currency(total_copper=300)
+        buyer_cur = Currency(total_copper=3000)
         buyer_inv = default_starter_inventory()
         sallet = next(it for it in armor_stock if it.item_id == "gothic_sallet")
         ok_b, _ = purchase_merchant_item(sallet, buyer_inv, buyer_cur, merchant_purse=t_purse)
         self.assertTrue(ok_b)
-        self.assertEqual(t_purse.total_copper, toren.purse.total_copper + sallet.value_copper)
-        self.assertEqual(buyer_cur.total_copper, 300 - sallet.value_copper)
+        self.assertEqual(t_purse.total_copper, toren.purse.total_copper + vendor_buy_unit_price(sallet))
+        self.assertEqual(buyer_cur.total_copper, 3000 - vendor_buy_unit_price(sallet))
 
         # 5. Three passive grazing horses spawn across the path from Garrick & Toren with varied coats & manes
         from assets.monsters.horse import HORSE_COAT_PALETTES
@@ -556,7 +561,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         vespera = by_id["merchant_vespera"]
         self.assertEqual(vespera.title, "Trinket Merchant")
         self.assertEqual(vespera.shop_id, "faire_trinkets")
-        self.assertEqual(vespera.purse.total_copper, 120 * COPPER_PER_SILVER)
+        self.assertEqual(vespera.purse.total_copper, 120 * COPPER_PER_SILVER * NPC_PURSE_SCALE)
         ix = resolve_contextual_interaction(
             zone="overworld",
             px=vespera.x,
@@ -577,12 +582,12 @@ class TestItemsAndEconomy(MesaWorldTestCase):
 
         # Purchase from Vespera credits her purse
         v_purse = Currency(total_copper=vespera.purse.total_copper)
-        p_cur = Currency(total_copper=200)
+        p_cur = Currency(total_copper=3000)
         p_inv = default_starter_inventory()
         scarab = next(it for it in stock if it.item_id == "faience_scarab_amulet")
         ok, _ = purchase_merchant_item(scarab, p_inv, p_cur, merchant_purse=v_purse)
         self.assertTrue(ok)
-        self.assertEqual(v_purse.total_copper, vespera.purse.total_copper + scarab.value_copper)
+        self.assertEqual(v_purse.total_copper, vespera.purse.total_copper + vendor_buy_unit_price(scarab))
 
         # 4. Wiki exports all 20 trinkets with valid 3D models
         root = Path(__file__).resolve().parent.parent
@@ -606,7 +611,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIsInstance(pot, HealingPotionItem)
         self.assertEqual(pot.taxonomy_path, "Item > Consumable > Healing Potion")
         self.assertEqual(pot.rarity, ItemRarity.COMMON)
-        self.assertEqual(pot.value_copper, 50)
+        self.assertEqual(pot.value_copper, 50)  # raw catalog base; appraised via core.economy when instantiated
         self.assertEqual(pot.heal_hp, 20)
         self.assertTrue(pot.stackable)
         self.assertEqual(MAX_STACK_SIZE, 99)
@@ -633,22 +638,22 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             self.assertTrue(ok_c)
         self.assertIsNone(inv.get_slot(s_small))
 
-        # 4. Mireille sells Healing Potions at 50c; selling 1 from a stack decrements by 1
+        # 4. Mireille sells Healing Potions at the vendor markup; selling 1 from a stack decrements by 1
         by_id = {npc.npc_id: npc for npc in self.world.overworld_npcs}
         mireille = by_id["merchant_mireille"]
         self.assertEqual(mireille.shop_id, "faire_apothecary")
-        self.assertEqual(mireille.purse.total_copper, 80 * COPPER_PER_SILVER)
+        self.assertEqual(mireille.purse.total_copper, 80 * COPPER_PER_SILVER * NPC_PURSE_SCALE)
         stock = get_merchant_stock("faire_apothecary")
         self.assertIn("healing_potion", {it.item_id for it in stock})
 
         p_inv = default_starter_inventory()
-        p_cur = Currency(total_copper=200)
+        p_cur = Currency(total_copper=600)
         m_purse = Currency(total_copper=mireille.purse.total_copper)
         hp_stock = next(it for it in stock if it.item_id == "healing_potion")
         for _ in range(3):
             ok_b, _ = purchase_merchant_item(hp_stock, p_inv, p_cur, merchant_purse=m_purse)
             self.assertTrue(ok_b)
-        self.assertEqual(p_cur.total_copper, 50)
+        self.assertEqual(p_cur.total_copper, 600 - 3 * vendor_buy_unit_price(hp_stock))
         pot_idx = next(i for i in range(p_inv.capacity) if (it := p_inv.get_slot(i)) is not None and it.item_id == "healing_potion")
         self.assertEqual(p_inv.get_slot(pot_idx).quantity, 3)
 
@@ -656,7 +661,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertTrue(ok_s)
         self.assertEqual(sold.item_id, "healing_potion")
         self.assertEqual(p_inv.get_slot(pot_idx).quantity, 2)
-        self.assertEqual(p_cur.total_copper, 100)
+        self.assertEqual(p_cur.total_copper, 600 - 3 * vendor_buy_unit_price(hp_stock) + vendor_sell_unit_price(sold))
 
         # 5. Wiki exports Healing Potion with 3D model
         root = Path(__file__).resolve().parent.parent
@@ -1141,7 +1146,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertTrue(ok)
         self.assertEqual(sold.quantity, 3)
         self.assertEqual(inv.get_slot(0).quantity, 1)
-        self.assertEqual(player.total_copper, 3 * potions.value_copper)
+        self.assertEqual(player.total_copper, 3 * vendor_sell_unit_price(potions))
 
     def test_stack_split_input_and_cross_inventory_placement(self) -> None:
         """Stack splitting validates 0..amount via typing or Up/Down arrows and places into player or merc slots."""
@@ -1290,7 +1295,7 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertFalse(is_bulk_purchasable_item(sword))
 
         inv = Inventory()
-        unit_cost = int(potion.value_copper)
+        unit_cost = vendor_buy_unit_price(potion)
         purse = Currency(unit_cost * 7 + (unit_cost // 2))
         vendor_purse = Currency(100)
 
@@ -1439,18 +1444,18 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertEqual(bolts_offer.quantity, 50)
         self.assertFalse(is_bulk_purchasable_item(bolts_offer))
         bundle_cost = vendor_offer_price_copper(bolts_offer)
-        self.assertEqual(bundle_cost, 50)
+        self.assertEqual(bundle_cost, 50 * vendor_buy_unit_price(bolts_offer))
 
         buyer_inv = Inventory()
-        buyer_cur = Currency(total_copper=130)
+        buyer_cur = Currency(total_copper=2 * bundle_cost + 30)
         garrick_purse = Currency(total_copper=500)
 
-        # Buy 1 bundle -> adds 50 bolts for 50c
+        # Buy 1 bundle -> adds 50 bolts at the vendor's per-bolt price
         ok1, msg1 = purchase_merchant_item(bolts_offer, buyer_inv, buyer_cur, merchant_purse=garrick_purse)
         self.assertTrue(ok1, msg1)
         self.assertEqual(buyer_inv.count_ammo("bolts"), 50)
-        self.assertEqual(buyer_cur.total_copper, 80)
-        self.assertEqual(garrick_purse.total_copper, 550)
+        self.assertEqual(buyer_cur.total_copper, bundle_cost + 30)
+        self.assertEqual(garrick_purse.total_copper, 500 + bundle_cost)
 
         # Buy a 2nd bundle -> 100 total bolts split cleanly across 99 + 1 slots
         ok2, _ = purchase_merchant_item(bolts_offer, buyer_inv, buyer_cur, merchant_purse=garrick_purse)
@@ -1462,27 +1467,27 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         )
         self.assertEqual(bolt_qtys, [1, MAX_STACK_SIZE])
 
-        # 3rd bundle fails cleanly on insufficient coin (30c < 50c)
+        # 3rd bundle fails cleanly on insufficient coin (30c < one bundle)
         ok3, _ = purchase_merchant_item(bolts_offer, buyer_inv, buyer_cur, merchant_purse=garrick_purse)
         self.assertFalse(ok3)
         self.assertEqual(buyer_inv.count_ammo("bolts"), 100)
 
-        # Selling 1 bolt back pays 1c (unit value) and decrements stack by 1 (no bundle-price exploit!)
+        # Selling 1 bolt back pays the vendor's per-bolt buy-back (not the bundle price) and decrements stack by 1 (no bundle-price exploit!)
         ok_sell, _, _ = sell_item_to_merchant(0, buyer_inv, buyer_cur, garrick_purse, merchant_name="Garrick")
         self.assertTrue(ok_sell)
         self.assertEqual(buyer_inv.count_ammo("bolts"), 99)
-        self.assertEqual(buyer_cur.total_copper, 31)
+        self.assertEqual(buyer_cur.total_copper, 30 + vendor_sell_unit_price(buyer_inv.get_slot(0)))
 
         # Capacity check rejects a 50-bolt bundle if a nearly full bag only has 39 space left
         tight_inv = Inventory()
         for idx in range(tight_inv.capacity - 1):
             tight_inv.active_bag.set(idx, make_inventory_item("short_sword"))
         tight_inv.active_bag.set(tight_inv.capacity - 1, make_inventory_item("bolts", quantity=60))
-        rich = Currency(total_copper=500)
+        rich = Currency(total_copper=5000)
         ok_tight, _ = purchase_merchant_item(bolts_offer, tight_inv, rich)
         self.assertFalse(ok_tight)
         self.assertEqual(tight_inv.count_ammo("bolts"), 60)
-        self.assertEqual(rich.total_copper, 500)
+        self.assertEqual(rich.total_copper, 5000)
 
     def test_medieval_shields_rarities_vendor_cap_forestman_and_hand_swapping(self) -> None:
         """Verify 20 medieval shields (Common/Magic/Renowned), 5-shield Armor Merchant stock, Forestman's Shield, and 1H/2H swapping."""
@@ -1749,8 +1754,98 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertTrue(restored.inventory.equip_slot(idx2)[0])  # level 4, STR 13 <= level 5 / STR 15
 
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_economy_value_ladder_vendor_spread_and_services(self) -> None:
+        """Value scales with rarity and rolls; vendors always profit; services sit on the same ladder."""
+        import statistics
+
+        from assets.items import ITEM_CATALOG, make_inventory_item
+        from assets.items.base import ItemRarity
+        from assets.items.rolls import compute_rolled_value_copper
+        from assets.monsters.mercenary import MERCENARY_CATALOG
+        from core import economy as eco
+        from world.tavern_data import ROOM_BUY_PERMANENT_COPPER, ROOM_RENT_NIGHT_COPPER
+
+        # Vendors sell above fair value and buy below it, for every catalog item (gear and commodities alike)
+        for item_id in ITEM_CATALOG:
+            inst = make_inventory_item(item_id, rng=random.Random(5))
+            self.assertGreater(inst.value_copper, 0, item_id)
+            self.assertGreater(vendor_buy_unit_price(inst), vendor_sell_unit_price(inst), item_id)
+
+        # Rarity ladder: median value strictly rises Common < Magic < Renowned, magic at least 5x common
+        by_rarity: dict[str, list[int]] = {"common": [], "magic": [], "renowned": []}
+        for item_id, it in ITEM_CATALOG.items():
+            if it.category in ("weapon", "armor", "shield", "trinket") and it.rarity.id in by_rarity:
+                by_rarity[it.rarity.id].append(make_inventory_item(item_id, rng=random.Random(2)).value_copper)
+        med = {k: statistics.median(v) for k, v in by_rarity.items()}
+        self.assertGreater(med["magic"], 5 * med["common"])
+        self.assertGreater(med["renowned"], 3 * med["magic"])
+
+        # Better rolls and more stat points cost more, at every rarity, and rarity multiplies the same roll
+        lo = compute_rolled_value_copper(100, ItemRarity.MAGIC, 0.0, 0)
+        hi = compute_rolled_value_copper(100, ItemRarity.MAGIC, 1.0, 0)
+        pts = compute_rolled_value_copper(100, ItemRarity.MAGIC, 0.5, 40)
+        self.assertLess(lo, hi)
+        self.assertLess(compute_rolled_value_copper(100, ItemRarity.MAGIC, 0.5, 0), pts)
+        for q in (0.0, 0.5, 1.0):
+            self.assertLess(
+                compute_rolled_value_copper(100, ItemRarity.MAGIC, q, 10),
+                compute_rolled_value_copper(100, ItemRarity.RENOWNED, q, 10),
+            )
+            self.assertLess(
+                compute_rolled_value_copper(100, ItemRarity.RENOWNED, q, 10),
+                compute_rolled_value_copper(100, ItemRarity.SACRED, q, 10),
+            )
+
+        # Commodity spread is tighter than gear spread
+        potion = make_inventory_item("healing_potion")
+        sword = make_inventory_item("longsword")
+        self.assertGreater(
+            vendor_sell_unit_price(potion) / vendor_buy_unit_price(potion),
+            vendor_sell_unit_price(sword) / vendor_buy_unit_price(sword),
+        )
+
+        # Services: rest < mercenary < permanent room, each between top common gear and top renowned gear
+        top_common = max(
+            make_inventory_item(i, rng=random.Random(1)).value_copper
+            for i, it in ITEM_CATALOG.items()
+            if it.rarity == ItemRarity.COMMON
+        )
+        merc_costs = [int(m["cost_copper"]) for m in MERCENARY_CATALOG.values()]
+        self.assertLess(ROOM_RENT_NIGHT_COPPER, top_common)
+        self.assertLess(top_common, min(merc_costs))
+        self.assertLess(max(merc_costs), ROOM_BUY_PERMANENT_COPPER)
+        self.assertLess(ROOM_BUY_PERMANENT_COPPER, med["renowned"] * 2)
+
+        # Staff recharge: a full refill is a small fraction of the stave's value, never free
+        self.assertEqual(eco.staff_recharge_cost_per_charge(0, 5), eco.STAFF_RECHARGE_MIN_PER_CHARGE)
+        self.assertEqual(eco.staff_recharge_cost_per_charge(4000, 10), 20)
+
+    def test_legacy_save_reprices_gear_and_scales_merchant_purses_once(self) -> None:
+        from assets.items import get_item, make_inventory_item
+        from assets.professions.core import PlayerProfile
+        from core.economy import ECONOMY_VERSION
+
+        prof = PlayerProfile(npc_purses={"merchant_garrick": 1000})
+        sword = make_inventory_item("longsword")
+        prof.inventory.add_item(sword)
+        fresh_value = sword.value_copper
+        data = prof.to_dict()
+        self.assertEqual(data["economy_version"], ECONOMY_VERSION)
+
+        # Current saves load unchanged
+        same = PlayerProfile.from_dict(data)
+        self.assertEqual(same.npc_purses["merchant_garrick"], 1000)
+        self.assertEqual(next(i for i in same.inventory.active_bag.slots if i is not None and i.item_id == "longsword").value_copper, fresh_value)
+
+        # A pre-overhaul save (no version) is repriced to the new scale
+        data.pop("economy_version")
+        old_sword = next(i for b in data["inventory"]["bags"] for i in b["slots"].values() if isinstance(i, dict) and i.get("item_id") == "longsword") if isinstance(data["inventory"]["bags"][0].get("slots"), dict) else None
+        if old_sword is not None:
+            old_sword["value_copper"] = int(get_item("longsword").value_copper)
+        legacy = PlayerProfile.from_dict(data)
+        self.assertEqual(legacy.npc_purses["merchant_garrick"], 1000 * NPC_PURSE_SCALE)
+        migrated = next(i for i in legacy.inventory.active_bag.slots if i is not None and i.item_id == "longsword")
+        self.assertEqual(migrated.value_copper, fresh_value)
 
 
 class TestIconVariants(unittest.TestCase):
@@ -2112,4 +2207,5 @@ class TestLevelingSystem(unittest.TestCase):
         self.assertEqual(staff_item.charges, 0)
 
 
-
+if __name__ == "__main__":
+    unittest.main()

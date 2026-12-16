@@ -5,6 +5,8 @@ import textwrap
 
 from ursina import Entity, Text, camera, color
 
+from core.economy import FOREST_TOLL_COPPER
+
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
     ent.setBin("fixed", order)
@@ -99,7 +101,7 @@ class ExplorerNotesModalUI:
 class ForestmanTollUI:
     """Dusk/Night 'Toll of the Greenwood' encounter modal triggered by Forestmen in Dark Forest."""
 
-    TOLL_COPPER: int = 15
+    TOLL_COPPER: int = FOREST_TOLL_COPPER
 
     def __init__(self, on_pay, on_refuse) -> None:
         self._on_pay = on_pay
