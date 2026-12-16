@@ -1054,8 +1054,7 @@ class WorldData:
         # Crownwatch Temple sanctuary plinth (East-facing portico steps stay walkable)
         self.add_box_collider(cw_x - 9.2, cw_z + 0.5, 2.95, 2.75, 0.0)
         self.colliders.append(CircleCollider(cw_x, cw_z + 1.0, 1.7))  # Central town fountain / well
-        # Red-and-blue market stall counter + south-lane split-rail fences + heraldic pennant poles
-        self.add_box_collider(cw_x - 3.6, cw_z + 4.8, 1.40, 0.72, 0.0)
+        # South-lane split-rail fences + heraldic pennant poles
         for side_x in (-3.2, 3.2):
             self.add_box_collider(cw_x + side_x, cw_z - 12.8, 0.14, 5.5, 0.0)
         for px_o, pz_o in ((-3.8, -19.5), (3.8, -19.5), (-4.6, -2.5), (4.6, -2.5)):
