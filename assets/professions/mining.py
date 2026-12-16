@@ -14,6 +14,7 @@ import random
 from dataclasses import dataclass
 
 from assets.professions.core import RARITY_XP, PlayerProfile
+from core.ecology import active_ecology
 
 
 @dataclass(frozen=True)
@@ -544,10 +545,11 @@ def roll_mineral_yield(
     # with a small chance for bonus discoveries from the same biome.
     candidates = exact or by_type or by_biome or list(MINERAL_CATALOG)
     seen: set[str] = set()
+    eco = active_ecology()
     for m in candidates:
         seen.add(m.id)
         pool.append(m)
-        weights.append(rarity_w[m.rarity] * 4.5)
+        weights.append(rarity_w[m.rarity] * 4.5 * (eco.rarity_weight("mineral", m.deposit_type, m.rarity) if eco else 1.0))
 
     for m in by_biome:
         if m.id not in seen:
@@ -706,7 +708,13 @@ class MiningSession:
             rec = profile.get_record(m.id)
             is_new, is_pb = rec.record_catch(ct, shiny, dep.biome)
 
-            dep.depleted_remaining = self.RESPAWN_SECONDS
+            eco = active_ecology()
+            if eco is not None:
+                # A thin (or winter-poor) vein takes longer to reform, and each extraction draws the shared pool down.
+                dep.depleted_remaining = self.RESPAWN_SECONDS * min(4.0, eco.regrowth_mult("mineral", dep.deposit_type))
+                eco.note_harvest("mineral", dep.deposit_type, 1.0, m.rarity)
+            else:
+                dep.depleted_remaining = self.RESPAWN_SECONDS
 
             res = MiningResult(
                 mineral=m,

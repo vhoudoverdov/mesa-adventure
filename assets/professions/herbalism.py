@@ -11,6 +11,7 @@ import random
 from dataclasses import dataclass
 
 from assets.professions.core import RARITY_XP, PlayerProfile
+from core.ecology import active_ecology
 
 
 @dataclass(frozen=True)
@@ -564,6 +565,11 @@ def gather_herb_node(
 
     node.depleted = True
     node.respawn_timer = node.respawn_duration
+    eco = active_ecology()
+    if eco is not None:
+        # Wild herbs depend on their biome's shared pool: picking it thin (or winter) slows every node's regrowth.
+        eco.note_harvest("herb", node.biome, 1.0, spec.rarity)
+        node.respawn_timer = node.respawn_duration * min(5.0, eco.regrowth_mult("herb", node.biome))
 
     return GatherResult(
         spec=spec,
