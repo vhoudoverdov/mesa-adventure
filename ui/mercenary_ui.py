@@ -767,7 +767,7 @@ class MercenaryInventoryUI:
         )
 
     # -- Equipment / Character / Inventory tab strip (docked under the panel, like the player's) --
-    _TAB_ORDER: tuple[str, ...] = ("equipment", "stats", "inventory")
+    _TAB_ORDER: tuple[str, ...] = ("inventory", "equipment", "stats")
     _TAB_BTN: float = 0.064
     _TAB_STEP: float = 0.080
 

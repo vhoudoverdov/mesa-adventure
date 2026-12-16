@@ -2684,4 +2684,4 @@ class TestMercenaryStatsPageNoHudHint(__import__('unittest').TestCase):
 
     def test_merc_inventory_has_equipment_character_inventory_tabs(self):
         src = __import__('pathlib').Path(__file__).resolve().parents[1].joinpath("ui", "mercenary_ui.py").read_text(encoding="utf-8")
-        self.assertIn('_TAB_ORDER: tuple[str, ...] = ("equipment", "stats", "inventory")', src)
+        self.assertIn('_TAB_ORDER: tuple[str, ...] = ("inventory", "equipment", "stats")', src)
