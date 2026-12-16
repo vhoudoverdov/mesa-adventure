@@ -1373,6 +1373,9 @@ class HedgeMageMercenary(Mercenary):
         self.staff_shake_timer: float = 0.0
         self.misfire_flash_timer: float = 0.0
         self.pending_speech: list[str] = []
+        # Flavor cadence: casting-quirk remarks / miscast log lines are occasional, not every cast.
+        self._speech_flavor_cd: float = self._rng.uniform(10.0, 25.0)
+        self._log_flavor_cd: float = 0.0
         self.summoned_minions: list[Monster] = []
         self.last_cast_outcome: str = ""
         self.last_cast_spell_id: str = ""
@@ -1448,6 +1451,22 @@ class HedgeMageMercenary(Mercenary):
         if len(self.pending_speech) > 3:
             self.pending_speech.pop(0)
 
+    FLAVOR_SPEECH_GAP_S = (45.0, 80.0)
+    FLAVOR_LOG_GAP_S = (30.0, 55.0)
+
+    def take_log_flavor(self) -> bool:
+        """True (and re-arm a long cooldown) when a miscast/brilliance log line may be shown."""
+        if self._log_flavor_cd > 0.0:
+            return False
+        self._log_flavor_cd = self._rng.uniform(*self.FLAVOR_LOG_GAP_S)
+        return True
+
+    def _take_speech_flavor(self) -> bool:
+        if self._speech_flavor_cd > 0.0:
+            return False
+        self._speech_flavor_cd = self._rng.uniform(*self.FLAVOR_SPEECH_GAP_S)
+        return True
+
     def pop_speech(self) -> list[str]:
         """Drain the dialogue keys queued by casting quirks (the controller turns them into remarks)."""
         out = list(self.pending_speech)
@@ -1462,6 +1481,8 @@ class HedgeMageMercenary(Mercenary):
         for slot in self.spell_slots.values():
             slot.tick(dt)
         self.notes_timer = max(0.0, self.notes_timer - dt)
+        self._speech_flavor_cd = max(0.0, self._speech_flavor_cd - dt)
+        self._log_flavor_cd = max(0.0, self._log_flavor_cd - dt)
         self.staff_shake_timer = max(0.0, self.staff_shake_timer - dt)
         self.cast_anim_timer = max(0.0, self.cast_anim_timer - dt)
         self.misfire_flash_timer = max(0.0, self.misfire_flash_timer - dt)
@@ -1743,8 +1764,9 @@ class HedgeMageMercenary(Mercenary):
             self.cast_count += 1
         self.last_cast_outcome = plan.outcome
         self.last_cast_spell_id = plan.spell_id
-        for key in plan.speech:
-            self._queue_speech(key)
+        if plan.speech and self._take_speech_flavor():
+            for key in plan.speech:
+                self._queue_speech(key)
 
 
 MERCENARY_CLASSES: dict[str, type[Mercenary]] = {

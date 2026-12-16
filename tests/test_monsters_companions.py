@@ -2402,6 +2402,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
 
         mage = HedgeMageMercenary("combat_mage", 0.0, 0.0, y=0.0, seed=31)
         mage._rng = random.Random(8)
+        mage._speech_flavor_cd = 0.0  # flavor remarks are deliberately sparse; let the first one through
         foe = Orc("combat_orc", 0.0, 9.0, y=0.0, temperament="aggressive", seed=9)
         foe.hp = 400
         cc = CombatController()
@@ -2415,6 +2416,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         self.assertTrue(any(ev.kind in ("cast", "nova", "summon", "buff", "debuff") and mage.name in ev.message for ev in evs))
         self.assertLess(foe.hp, start_hp)  # his spells hurt
         self.assertTrue(any(ev.kind == "merc_speak" for ev in evs))
+        self.assertLessEqual(sum(1 for ev in evs if ev.kind == "merc_speak"), 2)  # occasional, not every cast
         self.assertTrue(any(p.from_player and p.owner_id == mage.id for p in cc.projectiles) or foe.hp < start_hp)
         self.assertTrue(all(ev.kind != "kill" or ev.target_name != "player" for ev in evs))
 
