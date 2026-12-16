@@ -2028,3 +2028,64 @@ class TestElements(MesaWorldTestCase):
         self.assertEqual(spells["apprentice_tidal_bolt"]["element"], "water")
         monsters = {m["id"]: m for m in data["monsters"]}
         self.assertIn("holy", {w["element"] for w in monsters["skeleton"]["weaknesses"]})
+
+    def test_staff_and_wand_tip_palettes_and_animation(self) -> None:
+        from types import SimpleNamespace
+        from assets.items import ITEM_CATALOG
+        from assets.monsters.visuals.equipment import (
+            StaffTipFx,
+            animate_staff_tip_fx,
+            is_staff_weapon_id,
+            resolve_staff_tip_palette,
+        )
+
+        staves = [wid for wid in ITEM_CATALOG if is_staff_weapon_id(wid)]
+        self.assertGreaterEqual(len(staves), 36)
+
+        dot_palettes = set()
+        for wid in staves:
+            pal = resolve_staff_tip_palette(wid)
+            self.assertEqual(len(pal.dot_rgbs), 4)
+            for rgb in pal.dot_rgbs:
+                self.assertEqual(len(rgb), 3)
+                self.assertTrue(all(0 <= c <= 255 for c in rgb))
+            dot_palettes.add(pal.dot_rgbs)
+            if wid == "simple_wooden_staff":
+                self.assertFalse(pal.has_crystal)
+            else:
+                self.assertTrue(pal.has_crystal, f"{wid} should have a glowing crystal sphere tip")
+                cat_it = ITEM_CATALOG[wid]
+                if hasattr(cat_it, "crystal_rgb"):
+                    self.assertEqual(pal.crystal_rgb, tuple(cat_it.crystal_rgb))
+                # Glow core must be at least as bright as the base crystal
+                self.assertGreaterEqual(sum(pal.glow_core_rgb), sum(pal.crystal_rgb))
+
+        # Every staff/wand gets its own distinct orbiting dot coloration
+        self.assertEqual(len(dot_palettes), len(staves))
+
+        # Verify Fennick-style orbital dot & crystal pulse animation updates positions, scales, and colors cleanly
+        pal = resolve_staff_tip_palette("emberthorn_wand")
+        c_outer = SimpleNamespace(scale=(0.16, 0.16, 0.18), color=None)
+        c_inner = SimpleNamespace(scale=(0.095, 0.095, 0.105), color=None)
+        halo = SimpleNamespace(scale=(0.23, 0.23, 0.25), color=None)
+        sparks = [SimpleNamespace(position=(0.0, 0.0, 0.0), color=None) for _ in range(4)]
+        fx = StaffTipFx(
+            weapon_id="emberthorn_wand",
+            tip_z=1.54,
+            crystal_ents=[
+                (c_outer, (0.16, 0.16, 0.18), pal.crystal_rgb, pal.glow_core_rgb),
+                (c_inner, (0.095, 0.095, 0.105), pal.glow_core_rgb, (255, 255, 255)),
+            ],
+            halo_ent=(halo, (0.23, 0.23, 0.25), pal.glow_halo_rgb),
+            spark_ents=[(sparks[i], pal.dot_rgbs[i]) for i in range(4)],
+        )
+        animate_staff_tip_fx(fx, 0.5, phase=0.2, cast_t=0.0)
+        pos_t0 = [s.position for s in sparks]
+        sc_t0 = c_outer.scale
+        animate_staff_tip_fx(fx, 1.8, phase=0.2, cast_t=0.8)
+        pos_t1 = [s.position for s in sparks]
+        sc_t1 = c_outer.scale
+        self.assertNotEqual(pos_t0, pos_t1)
+        self.assertGreater(sc_t1[0], sc_t0[0])
+        self.assertIsNotNone(halo.color)
+        self.assertTrue(all(s.color is not None for s in sparks))

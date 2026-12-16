@@ -1,11 +1,207 @@
 """Shared 3D held weapon, dual-wield, staff, shield, and armor palette builders."""
 from __future__ import annotations
 
+import colorsys
+from dataclasses import dataclass, field
 import math
+import zlib
 from ursina import Entity, Vec3, color
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.monsters import Monster
 from assets.items.sword_catalog import get_sword_visual
+
+
+@dataclass(frozen=True)
+class StaffTipPalette:
+    """Color palette for a staff/wand's orbiting tip dots and optional glowing tip crystal."""
+
+    has_crystal: bool
+    crystal_rgb: tuple[int, int, int]
+    glow_core_rgb: tuple[int, int, int]
+    glow_halo_rgb: tuple[int, int, int]
+    dot_rgbs: tuple[tuple[int, int, int], ...]
+
+
+@dataclass
+class StaffTipFx:
+    """Live animated tip entities (glowing sphere/core, outer halo, orbiting dots) for a held staff or wand."""
+
+    weapon_id: str
+    tip_z: float
+    crystal_ents: list[tuple[Entity, tuple[float, float, float], tuple[int, int, int], tuple[int, int, int]]] = field(
+        default_factory=list
+    )
+    halo_ent: tuple[Entity, tuple[float, float, float], tuple[int, int, int]] | None = None
+    spark_ents: list[tuple[Entity, tuple[int, int, int]]] = field(default_factory=list)
+
+
+def _clamp_u8(v: float) -> int:
+    return max(0, min(255, int(round(v))))
+
+
+def _boost_glow_rgb(
+    rgb: tuple[int, int, int],
+    *,
+    sat_floor: float = 0.40,
+    val_floor: float = 0.94,
+    white_mix: float = 0.24,
+) -> tuple[int, int, int]:
+    """Intensify an RGB color into a luminous, glowing highlight while keeping its hue."""
+    h, s, v = colorsys.rgb_to_hsv(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0)
+    s_new = max(s, sat_floor) if s > 0.08 else s
+    v_new = max(v, val_floor)
+    r, g, b = colorsys.hsv_to_rgb(h, min(1.0, s_new), min(1.0, v_new))
+    r = r + (1.0 - r) * white_mix
+    g = g + (1.0 - g) * white_mix
+    b = b + (1.0 - b) * white_mix
+    return (_clamp_u8(r * 255.0), _clamp_u8(g * 255.0), _clamp_u8(b * 255.0))
+
+
+def _shift_hue_rgb(
+    rgb: tuple[int, int, int],
+    delta_h: float,
+    *,
+    sat_floor: float = 0.58,
+    val_floor: float = 0.92,
+) -> tuple[int, int, int]:
+    """Rotate `rgb`'s hue by `delta_h` (in turns) with vivid saturation/brightness for distinct spark dots."""
+    h, s, v = colorsys.rgb_to_hsv(rgb[0] / 255.0, rgb[1] / 255.0, rgb[2] / 255.0)
+    r, g, b = colorsys.hsv_to_rgb((h + delta_h) % 1.0, min(1.0, max(s, sat_floor)), min(1.0, max(v, val_floor)))
+    return (_clamp_u8(r * 255.0), _clamp_u8(g * 255.0), _clamp_u8(b * 255.0))
+
+
+def resolve_staff_tip_palette(weapon_id: str | None) -> StaffTipPalette:
+    """Resolve the glowing tip & varied orbiting dot palette for any staff, wand, distaff, or rod."""
+    wid = (weapon_id or "").lower().strip()
+    if wid == "simple_wooden_staff":
+        warm_brass = (224, 184, 96)
+        return StaffTipPalette(
+            has_crystal=False,
+            crystal_rgb=warm_brass,
+            glow_core_rgb=(248, 226, 154),
+            glow_halo_rgb=(236, 198, 108),
+            dot_rgbs=(
+                (236, 198, 108),
+                (214, 168, 86),
+                (248, 224, 152),
+                (196, 148, 76),
+            ),
+        )
+    if wid == "cantors_apprentice_stave":
+        crys = (96, 214, 255)
+        return StaffTipPalette(
+            has_crystal=True,
+            crystal_rgb=crys,
+            glow_core_rgb=_boost_glow_rgb(crys, white_mix=0.34),
+            glow_halo_rgb=_boost_glow_rgb(crys, sat_floor=0.65, val_floor=1.0, white_mix=0.14),
+            dot_rgbs=(
+                (96, 214, 255),
+                (168, 236, 255),
+                (72, 148, 255),
+                (218, 244, 255),
+            ),
+        )
+
+    from assets.items import get_item
+
+    cat_st = get_item(wid) if wid else None
+    crys_c = tuple(getattr(cat_st, "crystal_rgb", (96, 214, 255))) if cat_st is not None else (96, 214, 255)
+    acc_c = tuple(getattr(cat_st, "accent_rgb", (36, 62, 128))) if cat_st is not None else (36, 62, 128)
+    pri_c = tuple(getattr(cat_st, "primary_rgb", (84, 54, 34))) if cat_st is not None else (84, 54, 34)
+
+    # Deterministic per-staff hue variation so every staff/wand has a distinct dot coloration
+    sig = zlib.crc32(wid.encode("utf-8"))
+    sign = 1.0 if (sig & 1) else -1.0
+    hue_step = sign * (0.065 + ((sig >> 1) % 9) * 0.011)  # ±6.5%..15.3% around the color wheel
+    alt_step = -sign * (0.045 + ((sig >> 5) % 7) * 0.010)
+
+    glow_core = _boost_glow_rgb(crys_c, sat_floor=0.0, val_floor=1.0, white_mix=0.36)
+    glow_halo = _boost_glow_rgb(crys_c, sat_floor=0.62, val_floor=1.0, white_mix=0.12)
+
+    # Dot 0: vivid crystal match; Dot 1: brightened accent (or shifted primary if accent is near-gray)
+    _, acc_s, _ = colorsys.rgb_to_hsv(acc_c[0] / 255.0, acc_c[1] / 255.0, acc_c[2] / 255.0)
+    if acc_s >= 0.18:
+        dot_1 = _boost_glow_rgb(acc_c, sat_floor=0.58, val_floor=0.92, white_mix=0.10)
+    else:
+        dot_1 = _shift_hue_rgb(crys_c, alt_step, sat_floor=0.55, val_floor=0.94)
+    dot_0 = _boost_glow_rgb(crys_c, sat_floor=0.55, val_floor=0.96, white_mix=0.06)
+    dot_2 = _shift_hue_rgb(crys_c, hue_step, sat_floor=0.62, val_floor=0.94)
+    # Dot 3: luminous sparkle blending crystal + shifted primary/accent highlight
+    mix_3 = (
+        _clamp_u8(crys_c[0] * 0.55 + pri_c[0] * 0.25 + dot_2[0] * 0.20),
+        _clamp_u8(crys_c[1] * 0.55 + pri_c[1] * 0.25 + dot_2[1] * 0.20),
+        _clamp_u8(crys_c[2] * 0.55 + pri_c[2] * 0.25 + dot_2[2] * 0.20),
+    )
+    dot_3 = _boost_glow_rgb(mix_3, sat_floor=0.32, val_floor=1.0, white_mix=0.38)
+
+    return StaffTipPalette(
+        has_crystal=True,
+        crystal_rgb=crys_c,
+        glow_core_rgb=glow_core,
+        glow_halo_rgb=glow_halo,
+        dot_rgbs=(dot_0, dot_1, dot_2, dot_3),
+    )
+
+
+def animate_staff_tip_fx(
+    fx: StaffTipFx | None,
+    time_s: float,
+    *,
+    phase: float = 0.0,
+    cast_t: float = 0.0,
+    misfire: bool = False,
+    flashing: bool = False,
+    alpha_override: int | None = None,
+) -> None:
+    """Animate a staff/wand's glowing tip sphere/crystal and orbiting small dots (Fennick-style)."""
+    if fx is None:
+        return
+    wave = math.sin(time_s * 3.4 + phase)
+    pulse = 1.0 + 0.08 * wave + 0.45 * cast_t
+    glow_mix = max(0.0, min(1.0, 0.5 + 0.5 * wave + 0.55 * cast_t))
+
+    for idx, (ce, base_sc, base_rgb, intense_rgb) in enumerate(fx.crystal_ents):
+        ce.scale = (base_sc[0] * pulse, base_sc[1] * pulse, base_sc[2] * pulse)
+        if not flashing:
+            if misfire:
+                rgb = (150, 150, 158) if idx == 0 else (110, 110, 120)
+            else:
+                rgb = (
+                    _clamp_u8(base_rgb[0] + (intense_rgb[0] - base_rgb[0]) * glow_mix),
+                    _clamp_u8(base_rgb[1] + (intense_rgb[1] - base_rgb[1]) * glow_mix),
+                    _clamp_u8(base_rgb[2] + (intense_rgb[2] - base_rgb[2]) * glow_mix),
+                )
+            if alpha_override is not None:
+                ce.color = color.rgba32(rgb[0], rgb[1], rgb[2], alpha_override)
+            else:
+                ce.color = color.rgb32(*rgb)
+
+    if fx.halo_ent is not None:
+        he, h_sc, h_rgb = fx.halo_ent
+        h_pulse = 1.0 + 0.13 * wave + 0.55 * cast_t
+        he.scale = (h_sc[0] * h_pulse, h_sc[1] * h_pulse, h_sc[2] * h_pulse)
+        if not flashing:
+            rgb = (140, 140, 150) if misfire else h_rgb
+            base_alpha = int(95 + 48 * (0.5 + 0.5 * wave) + 75 * cast_t)
+            h_alpha = min(225, base_alpha)
+            if alpha_override is not None:
+                h_alpha = min(h_alpha, max(24, int(alpha_override * 0.6)))
+            he.color = color.rgba32(rgb[0], rgb[1], rgb[2], h_alpha)
+
+    for idx, (se, s_rgb) in enumerate(fx.spark_ents):
+        ang = time_s * (2.2 + idx * 0.5) + phase + idx * 1.7
+        rad = 0.20 + 0.06 * math.sin(time_s * 3.0 + idx) + (0.18 if (cast_t > 0.0 or misfire) else 0.0)
+        se.position = (
+            math.cos(ang) * rad,
+            math.sin(ang * 1.3) * 0.12,
+            fx.tip_z + 0.20 + 0.10 * math.sin(ang),
+        )
+        if not flashing:
+            rgb = (156, 156, 166) if misfire else s_rgb
+            if alpha_override is not None:
+                se.color = color.rgba32(rgb[0], rgb[1], rgb[2], alpha_override)
+            else:
+                se.color = color.rgb32(*rgb)
 
 
 def is_staff_weapon_id(weapon_id: str | None) -> bool:
@@ -69,15 +265,24 @@ def build_held_weapon_parts(
     Returns `(parts_with_rgb_and_unlit, (slash_z, slash_len, slash_w))`.
     """
     created: list[tuple[Entity, tuple[int, int, int], bool]] = []
+    setattr(parent, "_staff_tip_fx", None)
 
-    def part(pos, sc, rgb, rot=(0.0, 0.0, 0.0), unlit: bool = False) -> Entity:
+    def part(
+        pos,
+        sc,
+        rgb,
+        rot=(0.0, 0.0, 0.0),
+        unlit: bool = False,
+        model: str = "cube",
+        alpha: int | None = None,
+    ) -> Entity:
         kwargs = {
             "parent": parent,
-            "model": "cube",
+            "model": model,
             "position": pos,
             "scale": sc,
             "rotation": rot,
-            "color": color.rgb32(*rgb),
+            "color": color.rgba32(*rgb, alpha) if alpha is not None else color.rgb32(*rgb),
             "shader": unlit_shader if unlit else lit_with_shadows_shader,
         }
         if unlit:
@@ -265,6 +470,13 @@ def build_held_weapon_parts(
         part((0.0, 0.0, 0.06), (0.098, 0.098, 0.36), leather)
         part((0.0, 0.0, -0.28), (0.096, 0.096, 0.10), brass)
         part((0.0, 0.0, 1.40), (0.105, 0.105, 0.12), brass)
+        pal = resolve_staff_tip_palette(weapon_id)
+        tip_z = 1.40
+        spark_ents: list[tuple[Entity, tuple[int, int, int]]] = []
+        for idx, (sx_s, sz_off) in enumerate(((0.18, 0.24), (-0.20, 0.14), (0.06, 0.38), (-0.10, 0.34))):
+            s_rgb = pal.dot_rgbs[idx % len(pal.dot_rgbs)]
+            spark_ents.append((part((sx_s, 0.0, tip_z + sz_off), (0.03, 0.03, 0.03), s_rgb, unlit=True), s_rgb))
+        setattr(parent, "_staff_tip_fx", StaffTipFx(weapon_id=weapon_id, tip_z=tip_z, spark_ents=spark_ents))
         slash_z, slash_len, slash_w = 0.92, 1.24, 0.56
     elif is_staff_weapon_id(weapon_id):
         from assets.items import ItemRarity, get_item
@@ -272,7 +484,7 @@ def build_held_weapon_parts(
         cat_st = get_item(weapon_id)
         shaft_c = tuple(getattr(cat_st, "primary_rgb", (84, 54, 34))) if cat_st is not None else (84, 54, 34)
         wrap_c = tuple(getattr(cat_st, "accent_rgb", (36, 62, 128))) if cat_st is not None else (36, 62, 128)
-        crys_c = tuple(getattr(cat_st, "crystal_rgb", (96, 214, 255))) if cat_st is not None else (96, 214, 255)
+        pal = resolve_staff_tip_palette(weapon_id)
         is_renowned = cat_st is not None and getattr(cat_st, "rarity", ItemRarity.COMMON) >= ItemRarity.RENOWNED
         part((0.0, 0.0, 0.56), (0.085, 0.085, 1.68), shaft_c)
         part((0.0, 0.0, 0.06), (0.102, 0.102, 0.36), wrap_c)
@@ -283,9 +495,41 @@ def build_held_weapon_parts(
         if is_renowned:
             part((0.0, -0.09, 1.50), (0.045, 0.045, 0.22), gold)
             part((0.0, 0.09, 1.50), (0.045, 0.045, 0.22), gold)
-            part((0.0, 0.0, 1.58), (0.18, 0.18, 0.20), crys_c, unlit=True)
+            tip_z = 1.58
+            outer_sc = (0.18, 0.18, 0.20)
+            inner_sc = (0.105, 0.105, 0.115)
+            halo_sc = (0.26, 0.26, 0.28)
         else:
-            part((0.0, 0.0, 1.54), (0.16, 0.16, 0.18), crys_c, unlit=True)
+            tip_z = 1.54
+            outer_sc = (0.16, 0.16, 0.18)
+            inner_sc = (0.095, 0.095, 0.105)
+            halo_sc = (0.23, 0.23, 0.25)
+
+        outer_ent = part((0.0, 0.0, tip_z), outer_sc, pal.crystal_rgb, unlit=True, model="sphere")
+        inner_ent = part(
+            (0.0, 0.0, tip_z - 0.10), inner_sc, pal.glow_core_rgb, rot=(45.0, 45.0, 0.0), unlit=True
+        )
+        halo_ent = part(
+            (0.0, 0.0, tip_z), halo_sc, pal.glow_halo_rgb, unlit=True, model="sphere", alpha=115
+        )
+        spark_ents = []
+        for idx, (sx_s, sz_off) in enumerate(((0.18, 0.24), (-0.20, 0.14), (0.06, 0.38), (-0.10, 0.34))):
+            s_rgb = pal.dot_rgbs[idx % len(pal.dot_rgbs)]
+            spark_ents.append((part((sx_s, 0.0, tip_z + sz_off), (0.03, 0.03, 0.03), s_rgb, unlit=True), s_rgb))
+        setattr(
+            parent,
+            "_staff_tip_fx",
+            StaffTipFx(
+                weapon_id=weapon_id,
+                tip_z=tip_z,
+                crystal_ents=[
+                    (outer_ent, outer_sc, pal.crystal_rgb, pal.glow_core_rgb),
+                    (inner_ent, inner_sc, pal.glow_core_rgb, (255, 255, 255)),
+                ],
+                halo_ent=(halo_ent, halo_sc, pal.glow_halo_rgb),
+                spark_ents=spark_ents,
+            ),
+        )
         slash_z, slash_len, slash_w = 0.98, 1.26, 0.58
     elif is_mace_weapon_id(weapon_id):
         # Derived from the Undead Cleric's flanged mace: shaft + pommel + collar + 5 head silhouettes + finial

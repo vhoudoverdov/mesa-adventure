@@ -94,11 +94,31 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
                 game.merchant_shop_ui.close()
                 self.assertFalse(game.merchant_shop_ui.is_open)
 
-            # 2b. Equip every new staff 3D viewmodel and shield offhand visual cleanly
-            for wid in ("simple_wooden_staff", "cantors_apprentice_stave", "short_sword"):
+            # 2b. Equip staff/wand 3D viewmodels (verifying glowing tip sphere + orbiting dots) and shield offhand visual cleanly
+            from assets.items import make_inventory_item
+            from assets.weapons import weapon_from_inventory_item
+
+            for wid in (
+                "simple_wooden_staff",
+                "cantors_apprentice_stave",
+                "emberthorn_wand",
+                "ivory_stave_of_dying_stars",
+                "short_sword",
+            ):
+                game.combat.set_equipped_weapon(weapon_from_inventory_item(make_inventory_item(wid)))
                 game.combat_vis.set_equipped_weapon(wid)
                 game.update()
-            from assets.items import make_inventory_item
+                if wid == "simple_wooden_staff":
+                    self.assertIsNotNone(game.combat_vis._weapon_tip_fx)
+                    self.assertEqual(len(game.combat_vis._weapon_tip_fx.spark_ents), 4)
+                    self.assertEqual(len(game.combat_vis._weapon_tip_fx.crystal_ents), 0)
+                elif wid == "short_sword":
+                    self.assertIsNone(game.combat_vis._weapon_tip_fx)
+                else:
+                    self.assertIsNotNone(game.combat_vis._weapon_tip_fx)
+                    self.assertEqual(len(game.combat_vis._weapon_tip_fx.spark_ents), 4)
+                    self.assertEqual(len(game.combat_vis._weapon_tip_fx.crystal_ents), 2)
+                    self.assertIsNotNone(game.combat_vis._weapon_tip_fx.halo_ent)
 
             sh_idx = game.profile.inventory.add_item(make_inventory_item("forestmans_shield"))
             if sh_idx is not None:
