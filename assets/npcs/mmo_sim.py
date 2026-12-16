@@ -971,6 +971,8 @@ class MMOSimulator:
         self._recent_idle: list[str] = []
         self._remote_chat_cooldown: float = self.rng.uniform(38.0, 66.0)
         self._pair_chat_cooldown: float = self.rng.uniform(34.0, 58.0)
+        self._virtual_chat_cooldown: float = self.rng.uniform(60.0, 150.0)
+        self._pending_virtual_reply: tuple[float, ChatMessage] | None = None
         self._last_local_pos: tuple[float, float] | None = None
         self._last_local_biome: str | None = None
         self.emergence: object | None = None
@@ -1332,11 +1334,13 @@ class MMOSimulator:
         local_pz: float,
         phase_name: str,
         local_is_fishing: bool = False,
+        suppress_virtual_chat: bool = False,
     ) -> None:
         dt = min(dt, 0.05)
         self.elapsed += dt
         self._remote_chat_cooldown = max(0.0, self._remote_chat_cooldown - dt)
         self._pair_chat_cooldown = max(0.0, self._pair_chat_cooldown - dt)
+        self._virtual_chat_cooldown = max(0.0, self._virtual_chat_cooldown - dt)
         local_biome = dominant_biome(local_px, local_pz)
         remote_candidates: list[SimulatedPlayer] = []
 
@@ -1688,3 +1692,45 @@ class MMOSimulator:
             else:
                 r_line = self._generate_explorer_chat_line(speaker, phase_name)
             self._say(speaker, r_line, duration=4.5, to_log=True)
+
+        # Restrained LOD 2+ virtual explorer chat (1 msg per 60-150s, muted slate tint, optional 2-beat micro-reply)
+        if not suppress_virtual_chat:
+            if self._pending_virtual_reply is not None and self.elapsed >= self._pending_virtual_reply[0]:
+                self.push_chat(self._pending_virtual_reply[1])
+                self._pending_virtual_reply = None
+            elif self._virtual_chat_cooldown <= 0.0 and self.emergence is not None:
+                ve = getattr(self.emergence, "virtual_explorers", None)
+                cand = ve.pop_chat_candidate() if ve is not None else None
+                if cand is not None:
+                    self._virtual_chat_cooldown = self.rng.uniform(60.0, 150.0)
+                    self.push_chat(
+                        ChatMessage(
+                            sender=cand.handle,
+                            biome=cand.biome_pretty,
+                            text=cand.text,
+                            rgb=(188, 206, 224),
+                            channel="general",
+                        )
+                    )
+                    if self.rng.random() < 0.15:
+                        peer = ve.pick_reply_peer(cand.handle, cand.biome, rng=self.rng)
+                        if peer is not None:
+                            from core.virtual_explorers import BIOME_PRETTY
+
+                            reply_text = cand.reply_hint or self.rng.choice((
+                                "same here!",
+                                "omw to faire",
+                                "nice catch!",
+                                "good to know",
+                            ))
+                            peer_biome = BIOME_PRETTY.get(peer.current_biome, peer.current_biome.replace("_", " ").title())
+                            self._pending_virtual_reply = (
+                                self.elapsed + self.rng.uniform(5.0, 10.0),
+                                ChatMessage(
+                                    sender=peer.handle,
+                                    biome=peer_biome,
+                                    text=reply_text,
+                                    rgb=(178, 198, 218),
+                                    channel="general",
+                                ),
+                            )

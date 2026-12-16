@@ -1,7 +1,7 @@
 """Background NPC trade simulation: virtual gathering, crafting, trading and drifting prices.
 
-Zero GPU / entity cost. The whole market is ~9 floats of stock + 9 price indices advanced in whole in-game hour
-steps by `EmergenceManager.tick_game_hours` (a few dozen arithmetic ops per hour; sleeping 8h costs 8 steps).
+Zero GPU / entity cost. The whole market is ~9 floats of stock + 9 price indices advanced in continuous in-game
+steps by `EmergenceManager.tick_game_hours` (staggered micro-ticks with zero frame-time bursts).
 
 Supply chain (all actors are named townsfolk / explorers who already exist; none are spawned):
 
@@ -197,6 +197,7 @@ class MarketSim:
         self._event_accum: float = 0.0
         self.player_net_units: dict[str, float] = {g: 0.0 for g in GOODS}
         self.ecology: Any = None                   # `core.ecology.EcologySim` (season + overhunting); None = neutral
+        self._virtual_gather_received: dict[str, float] = {"ore": 0.0, "herbs": 0.0, "fish": 0.0}
 
     # --- purses ---------------------------------------------------------------------------------------------
     def bind_purse(self, npc_id: str, currency: Any, baseline: int | None = None) -> None:
@@ -294,6 +295,21 @@ class MarketSim:
                     started.append(ev.cause)
         return started
 
+    def receive_virtual_gather(self, good: str, raw_units: float, biome: str | None = None) -> float:
+        """Accept a staggered raw-good gather contribution from `VirtualExplorerSim`."""
+        st = self.goods.get(good)
+        if st is None or raw_units <= 0.0:
+            return 0.0
+        out = raw_units * self._active(good, "supply") * (st.index ** 0.6)
+        eco = self.ecology
+        if eco is not None:
+            out *= eco.supply_mult(good)
+            eco.note_npc_harvest(good, out, biome=biome)
+        st.stock = min(GOOD_TARGET[good] * 4.0, st.stock + out)
+        if good in self._virtual_gather_received:
+            self._virtual_gather_received[good] += out
+        return out
+
     def _step_hour(self) -> None:
         rng = self.rng
         g = self.goods
@@ -303,16 +319,22 @@ class MarketSim:
         self.events = [ev for ev in self.events if ev.hours_left > 0.0]
 
         eco = self.ecology
-        # 1. Gatherers bring in raw goods (price-responsive) and are paid wholesale. Their haul comes out of the same
-        # ore/herb/fish pools the player gathers from, so an over-worked realm yields less.
+        # 1. Gatherers bring in raw goods (price-responsive) and are paid wholesale. When the unified virtual
+        # explorer pool contributed staggered gathers during this hour, scale the 20 LOD 1 gatherers to their
+        # 20% share so total raw supply stays calibrated around equilibrium.
+        from core.virtual_explorers import VIRTUAL_SUPPLY_SHARE
+
+        v_recv = self._virtual_gather_received
         for handle, (good, rate) in GATHERERS.items():
-            out = rate * self._active(good, "supply") * (g[good].index ** 0.6) * rng.uniform(0.7, 1.3)
+            share = (1.0 - VIRTUAL_SUPPLY_SHARE) if v_recv.get(good, 0.0) > 0.0 else 1.0
+            out = rate * share * self._active(good, "supply") * (g[good].index ** 0.6) * rng.uniform(0.7, 1.3)
             if eco is not None:
                 out *= eco.supply_mult(good)
                 eco.note_npc_harvest(good, out)
             g[good].stock += out
-            self._pay(handle, out * GOOD_BASE_COPPER[good] * g[good].index * 0.35 - 7.0)
+            self._pay(handle, out * GOOD_BASE_COPPER[good] * g[good].index * 0.35 - 7.0 * share)
             self._recover(handle)
+        self._virtual_gather_received = {"ore": 0.0, "herbs": 0.0, "fish": 0.0}
 
         # 2. Crafters turn inputs into products, limited by stock on hand and by what their purse can afford.
         for cr in CRAFTERS:

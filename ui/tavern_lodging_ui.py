@@ -51,14 +51,14 @@ class InnLodgingUI:
             46,
         )
 
-        # Option 1 card: Rent for the Night
+        # Option 1 card: Rent for 24 Hours
         self.opt1_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(0, 0.045), scale=(0.88, 0.095), color=color.rgba32(38, 28, 22, 236)), 44)
         self.opt1_title = _ui_layer(
-            Text(parent=self.root, text=f"[1]  Rent a Vacant Room for the Night   ({format_copper(ROOM_RENT_NIGHT_COPPER)})", origin=(-0.5, 0), position=(-0.41, 0.062), scale=0.70, color=color.rgb32(246, 238, 216), use_tags=False),
+            Text(parent=self.root, text=f"[1]  Rent a Vacant Room for 24 Hours   ({format_copper(ROOM_RENT_NIGHT_COPPER)})", origin=(-0.5, 0), position=(-0.41, 0.062), scale=0.70, color=color.rgb32(246, 238, 216), use_tags=False),
             46,
         )
         self.opt1_desc = _ui_layer(
-            Text(parent=self.root, text="Full heal, skip to dawn/dusk & Well-Rested buff (no personal stash).", origin=(-0.5, 0), position=(-0.41, 0.024), scale=0.56, color=color.rgb32(182, 174, 158), use_tags=False),
+            Text(parent=self.root, text="Full heal & Well-Rested buff anytime for 24 in-game hours (no personal stash).", origin=(-0.5, 0), position=(-0.41, 0.024), scale=0.56, color=color.rgb32(182, 174, 158), use_tags=False),
             46,
         )
 
@@ -107,7 +107,8 @@ class InnLodgingUI:
             self.status_text.text = f"Your Permanent Room: Room {tavern.owned_room_number}  (Bed & Personal Stash Unlocked)"
             self.status_text.color = color.rgb32(142, 246, 168)
         elif tavern.rented_room_number is not None:
-            self.status_text.text = f"Tonight's Room: Room {tavern.rented_room_number}  (Head upstairs to rest!)"
+            hrs = max(1, int(math.ceil(tavern.rented_room_hours_remaining)))
+            self.status_text.text = f"Rented Room: Room {tavern.rented_room_number}  (~{hrs}h remaining — rest anytime!)"
             self.status_text.color = color.rgb32(168, 232, 255)
         elif tavern.is_no_vacancy:
             hrs = max(1, int(math.ceil(tavern.no_vacancy_hours_remaining)))

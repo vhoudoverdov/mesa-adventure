@@ -788,6 +788,15 @@ def build_emergence_context(
             reactive.append("The foragers say #ecology_rumor#.")
             reactive.append("Out on the trails, #ecology_rumor#.")
 
+    # Unified virtual explorer pool (LOD 2+): subtle crowd-movement rumor.
+    ve = getattr(emergence, "virtual_explorers", None)
+    if ve is not None:
+        c_rumor = ve.sample_crowd_rumor(rng=rng)
+        if c_rumor:
+            ctx["crowd_rumor"] = c_rumor
+            reactive.append("Heard from the trails—#crowd_rumor#.")
+            reactive.append("Must be good coin out there; #crowd_rumor#.")
+
     sample_fn = getattr(emergence, "sample_rumor", None)
     if callable(sample_fn):
         rumor = sample_fn(rng=rng)
