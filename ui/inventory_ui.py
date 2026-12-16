@@ -35,16 +35,28 @@ def format_item_tooltip_lines(
     *,
     price_label: str = "Value",
     compare_hint: bool = False,
+    owner_inventory=None,
 ) -> list[str]:
-    """Build wrapped RPG stat, affix, price, and description lines for an item tooltip card."""
+    """Build wrapped RPG stat, affix, requirement, price, and description lines for an item tooltip card.
+
+    When `owner_inventory` has a requirement provider (player or mercenary), unmet level/stat requirements
+    are flagged with `(!)`.
+    """
     from assets.items.rolls import format_affix_label
     from core.currency import format_copper
+    from core.item_requirements import requirement_tooltip_lines
 
     lines: list[str] = [f"{k}: {v}" for k, v in item.stats.items()]
     for afx in getattr(item, "affixes", ()) or ():
         lbl = format_affix_label(afx)
         if lbl:
             lines.append(lbl)
+    owner = None
+    if owner_inventory is not None and not getattr(item, "equipped", False):
+        owner = owner_inventory.owner_level_and_stats()
+    lines.extend(
+        requirement_tooltip_lines(item, owner[0], owner[1]) if owner is not None else requirement_tooltip_lines(item)
+    )
     qty = int(getattr(item, "quantity", 1))
     if qty > 1:
         lines.append(f"Quantity: {qty}")
@@ -994,6 +1006,7 @@ class InventoryUI:
             show_item,
             price_label="Value",
             compare_hint=(eq_item is not None and not ctrl_held),
+            owner_inventory=self.inventory,
         )
 
         body_s = "\n".join(lines)

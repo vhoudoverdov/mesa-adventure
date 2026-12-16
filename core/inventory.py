@@ -5,6 +5,7 @@ and tabs can be added later without changing the core slot API or save format.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -474,6 +475,40 @@ class Inventory:
     def __init__(self, bags: list[InventoryBag] | None = None) -> None:
         self.bags: list[InventoryBag] = bags if bags else [InventoryBag()]
         self.active_bag_idx: int = 0
+        # Owner hook returning `(character_level, allocated_stats)`; when set, `equip_slot` enforces item
+        # level/stat requirements (see `core/item_requirements.py`). Bare inventories enforce nothing.
+        self.requirement_provider: Callable[[], tuple[int, dict[str, int]]] | None = None
+
+    def owner_level_and_stats(self, ignoring: tuple[InventoryItem, ...] = ()) -> tuple[int, dict[str, int]] | None:
+        """Owner's `(level, stat totals)` for requirement checks: baseline + allocated points + equipped gear.
+
+        Temporary spell buffs are deliberately excluded, and any item in `ignoring` (the gear about to be swapped
+        out) is treated as unequipped so it cannot prop up the requirement of its own replacement.
+        Returns None when this inventory has no owner hook (no requirements enforced).
+        """
+        if self.requirement_provider is None:
+            return None
+        from core.stats import compute_character_stats
+
+        level, allocated = self.requirement_provider()
+        was = [(it, it.equipped) for it in ignoring]
+        for it, _ in was:
+            it.equipped = False
+        try:
+            totals = compute_character_stats(self, None, allocated_stats=allocated).as_dict()
+        finally:
+            for it, flag in was:
+                it.equipped = flag
+        return int(level), totals
+
+    def unmet_requirements(self, item: InventoryItem, ignoring: tuple[InventoryItem, ...] = ()) -> list[str]:
+        """Shortfalls preventing the owner from equipping `item` right now (empty list if allowed)."""
+        from core.item_requirements import get_item_requirements, unmet_requirements
+
+        owner = self.owner_level_and_stats(ignoring)
+        if owner is None:
+            return []
+        return unmet_requirements(get_item_requirements(item), owner[0], owner[1])
 
     @property
     def active_bag(self) -> InventoryBag:
@@ -623,6 +658,9 @@ class Inventory:
             free += 1 if any(bag_of_item.slots[k] is item for k in range(bag_of_item.base_capacity)) else 0
             if len(returning) > free:
                 return False, f"No room in your pack to swap out your current gear for {item.name}."
+        missing = self.unmet_requirements(item, ignoring=tuple(o for o, _n in to_unequip))
+        if missing:
+            return False, f"Cannot equip {item.name}: requires {', '.join(missing)}."
         replaced_names: list[str] = []
         for other, label in to_unequip:
             other.equipped = False

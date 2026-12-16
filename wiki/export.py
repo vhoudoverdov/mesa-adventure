@@ -2869,6 +2869,24 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
     return root, len(parts)
 
 
+
+def _item_stats_with_requirements(it) -> dict[str, str]:
+    """Item stats plus a `Requires` row (level / stat requirements) for gated gear."""
+    import random
+
+    from assets.items import make_inventory_item
+    from core.item_requirements import format_requirements, get_item_requirements
+
+    stats = dict(it.stats)
+    try:
+        req = get_item_requirements(make_inventory_item(it.id, rng=random.Random(0)))
+    except Exception:
+        return stats
+    if not req.is_trivial:
+        stats["Requires"] = format_requirements(req)
+    return stats
+
+
 def _extract_items() -> list[dict[str, Any]]:
     """Auto-discover all registered items from `assets.items.ITEM_CATALOG`."""
     from assets.items import ITEM_CATALOG
@@ -2918,7 +2936,7 @@ def _extract_items() -> list[dict[str, Any]]:
             "value_label": format_copper(int(it.value_copper)) if it.value_copper > 0 else "—",
             "icon_key": it.icon_key,
             "description": it.description,
-            "stats": dict(it.stats),
+            "stats": _item_stats_with_requirements(it),
             "palette": _extract_model_palette(model_tree),
             "part_count": part_count,
             "model": model_tree,

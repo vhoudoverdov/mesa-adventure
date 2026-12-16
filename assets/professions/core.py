@@ -173,6 +173,13 @@ class PlayerProfile:
     unspent_stat_points: int = 0
     allocated_stats: dict[str, int] = field(default_factory=lambda: {k: 0 for k in STAT_KEYS})
 
+    def __post_init__(self) -> None:
+        self.bind_requirements()
+
+    def bind_requirements(self) -> None:
+        """Make equipping into `self.inventory` honour item level/stat requirements for this character."""
+        self.inventory.requirement_provider = lambda: (self.level, self.allocated_stats)
+
     def xp_to_next_level(self) -> int:
         return xp_needed_for_next_level(self.level)
 
@@ -389,4 +396,5 @@ class PlayerProfile:
                     sv = raw_alloc.get(sk, 0)
                     if isinstance(sv, (int, float)) and not isinstance(sv, bool):
                         prof.allocated_stats[sk] = max(0, int(sv))
+        prof.bind_requirements()
         return prof

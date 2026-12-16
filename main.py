@@ -1706,7 +1706,34 @@ class MesaUrsinaApp:
             getattr(ev, "monster_level", 1),
             self.profile.level,
         )
+        self._award_mercenary_kill_xp(ev)
         return self._award_experience(amt)
+
+    def _award_mercenary_kill_xp(self, ev) -> None:
+        """Give the hired mercenary its own level-scaled share of a kill; it spends its own stat points."""
+        merc = getattr(self, "active_mercenary", None)
+        if merc is None or not merc.alive or merc.removed:
+            return
+        amt = scaled_monster_xp(
+            getattr(ev, "monster_xp_reward", 0),
+            getattr(ev, "monster_level", 1),
+            merc.char_level,
+        )
+        res = merc.award_xp(amt)
+        if res.levels_gained > 0:
+            from assets.npcs.mmo_sim import ChatMessage
+
+            self.mmo.push_chat(
+                ChatMessage(
+                    sender="",
+                    biome="Level Up",
+                    text=f"{merc.name} reached Level {res.new_level}!",
+                    rgb=(255, 224, 118),
+                    is_system=True,
+                    channel="general",
+                )
+            )
+            self.persist()
 
     def _on_spend_stat_point(self, stat_key: str) -> None:
         """Spend 1 accumulated level-up point on a permanent core attribute increase."""

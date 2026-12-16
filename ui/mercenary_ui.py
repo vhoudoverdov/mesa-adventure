@@ -18,11 +18,15 @@ from typing import Callable
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
 from assets.monsters.mercenary import (
+    MERC_START_LEVEL,
+    MERC_STAT_FOCUS,
     MERCENARY_CATALOG,
     Mercenary,
     create_mercenary,
+    merc_start_stats,
 )
 from core.currency import Currency, format_copper
+from core.stats import STAT_KEYS, STAT_SHORT
 from core.inventory import Inventory, InventoryItem, PendingSplit
 from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
@@ -338,10 +342,13 @@ class MercenaryHireUI:
             )
             cost_c = int(spec["cost_copper"])
             base_hp = int(spec.get("base_hp", 28 if spec["species_id"] == "merc_barbarian" else 20))
-            base_atk = int(spec.get("base_atk", 4 if spec["species_id"] == "merc_barbarian" else 3))
+            start_stats = merc_start_stats(str(spec["species_id"]))
+            focus_txt = " ".join(
+                f"{STAT_SHORT[k]} {start_stats[k]}" for k in MERC_STAT_FOCUS.get(str(spec["species_id"]), ())
+            )
             chars = spec.get("characteristics", ())
             trait_names = " · ".join(str(getattr(c, "name", "")) for c in chars[:2] if getattr(c, "name", ""))
-            stats_line = f"HP: {base_hp}   ATK: {base_atk}"
+            stats_line = f"HP: {base_hp}   Lv {MERC_START_LEVEL}   {focus_txt}"
             _ui_layer(
                 Text(
                     parent=card,
@@ -856,6 +863,7 @@ class MercenaryInventoryUI:
             show_item,
             price_label="Value",
             compare_hint=(eq_item is not None and not ctrl_held),
+            owner_inventory=self.merc.inventory,
         )
         body_s = "\n".join(lines)
         sub_raw = getattr(show_item, "subtype", "")
@@ -1065,9 +1073,10 @@ class MercenaryInventoryUI:
         used = self.merc.inventory.used_slots
         cap = self.merc.inventory.capacity
         self._title_txt.text = f"{self.merc.name.upper()}  ({used}/{cap})"
+        totals = self.merc.stat_totals
         self._stats_txt.text = (
-            f"HP: {self.merc.hp}/{self.merc.max_hp}    "
-            f"ATK: {self.merc.damage}    DEF: +{self.merc.defense}"
+            f"HP: {self.merc.hp}/{self.merc.max_hp}    Lv {self.merc.char_level}    "
+            + "  ".join(f"{STAT_SHORT[k]} {totals[k]}" for k in STAT_KEYS)
         )
         merc_chars = getattr(self.merc, "characteristics", ())
         trait_summary = "  ·  ".join(c.name for c in merc_chars)

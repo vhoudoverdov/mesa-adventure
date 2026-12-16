@@ -1524,6 +1524,7 @@ class MerchantShopUI:
             show_item,
             price_label="Price",
             compare_hint=(eq_item is not None and not ctrl_held),
+            owner_inventory=self.player_inventory,
         )
 
         body_s = "\n".join(lines)
