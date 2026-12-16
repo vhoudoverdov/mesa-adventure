@@ -1761,6 +1761,43 @@ class TestLevelingSystem(unittest.TestCase):
         self.assertEqual(over_res.levels_gained, 0)
         self.assertEqual(fresh.level, 99)
 
+    def test_allocated_stat_points_scale_gradually_and_map_to_spec(self) -> None:
+        from core.stats import STAT_KEYS, compute_character_stats
+
+        def only(key: str, n: int):
+            return compute_character_stats(None, None, allocated_stats={k: (n if k == key else 0) for k in STAT_KEYS})
+
+        base = compute_character_stats()
+        # STR -> melee only
+        st = only("strength", 98)
+        self.assertGreater(st.melee_damage_bonus, 0)
+        self.assertEqual(st.ranged_damage_bonus, 0)
+        self.assertEqual(st.move_speed_multiplier, 1.0)
+        # DEX -> ranged dmg + attack speed, not move speed
+        st = only("dexterity", 98)
+        self.assertGreater(st.ranged_damage_bonus, 0)
+        self.assertLess(st.attack_cooldown_multiplier, 1.0)
+        self.assertEqual(st.move_speed_multiplier, 1.0)
+        self.assertEqual(st.glancing_dodge_chance, 0.0)
+        # VIT -> max HP + move speed
+        st = only("vitality", 98)
+        self.assertGreater(st.max_hp, base.max_hp + 50)
+        self.assertGreater(st.move_speed_multiplier, 1.0)
+        # MAG -> spell damage + charge refresh
+        st = only("magic", 98)
+        self.assertGreater(st.spell_damage_bonus, 0)
+        self.assertGreater(st.charge_regen_multiplier, 1.0)
+        # Gradual: a handful of points is imperceptible, and the 98-point ceiling stays modest
+        early = only("dexterity", 10)
+        self.assertGreater(early.attack_cooldown_multiplier, 0.97)
+        self.assertLess(only("vitality", 98).move_speed_multiplier, 1.08)
+        self.assertGreater(only("dexterity", 98).attack_cooldown_multiplier, 0.88)
+        self.assertLess(only("magic", 98).charge_regen_multiplier, 1.20)
+        # Monotonic with diminishing returns
+        gains = [only("vitality", n).max_hp for n in range(0, 99, 7)]
+        self.assertEqual(gains, sorted(gains))
+        self.assertGreater(gains[1] - gains[0], gains[-1] - gains[-2])
+
     def test_monster_levels_xp_scaling_and_combat_kill_metadata(self) -> None:
         from assets.combat.controller import CombatController
         from assets.monsters import MONSTER_TYPES, Ogre, Skeleton

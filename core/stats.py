@@ -1,11 +1,12 @@
 """Diablo-inspired 4-stat character state (`Strength`, `Dexterity`, `Magic`, `Vitality`).
 
-No XP/leveling required: stats start at a flat baseline (10 each) and are dynamically
+Stats start at a flat baseline (10 each) and are dynamically
 shaped by equipped item affixes and active buffs/debuffs (`PlayerEffectManager`), directly
 governing melee damage, swing/movement crispness, spell/charge power, and Max HP.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -26,6 +27,25 @@ STAT_SHORT: dict[str, str] = {
 
 BASE_STAT_VALUE: int = 10
 BASE_MAX_HP: int = 20
+
+# --- Level-up point scaling -------------------------------------------------------------
+# Spent stat points (max 98 by level 99) follow concave "1 - exp(-n/k)" curves: early points
+# count for a little more, later ones for less, and every effect has a hard ceiling that
+# stays well below what gear and buffs can add. Gear/buff stat points keep their own flat
+# per-point formulas below, so items always stack on top of level-up points.
+ALLOC_MAX_HP = (120.0, 100.0)            # (ceiling, k): ~+11 @10, +31 @30, +75 @98
+ALLOC_DAMAGE = (12.0, 60.0)              # melee / ranged / spell flat damage: +2 @10, +5 @30, +10 @98
+ALLOC_MOVE_SPEED = (0.08, 55.0)          # +1.3% @10, +3.5% @30, +6.7% @98
+ALLOC_ATTACK_SPEED = (0.12, 55.0)        # cooldown -2% @10, -5% @30, -10% @98
+ALLOC_CHARGE_REFRESH = (0.20, 55.0)      # staff recharge +3% @10, +9% @30, +17% @98
+
+
+def alloc_curve(points: int, params: tuple[float, float]) -> float:
+    """Diminishing-returns value of `points` spent in one stat for a `(ceiling, k)` curve."""
+    n = max(0, int(points))
+    ceiling, k = params
+    return ceiling * (1.0 - math.exp(-n / k))
+
 
 _NAMED_STAT_RE = re.compile(r"([+-]?\d+)\s+(strength|dexterity|magic|vitality)\b", re.IGNORECASE)
 _LEADING_INT_RE = re.compile(r"([+-]?\d+)")
@@ -52,67 +72,77 @@ class CharacterStats:
     shield_block_reduction: int = 0
     shield_armor_bonus: int = 0
 
+    def _non_alloc_delta(self, key: str) -> int:
+        """Stat offset from baseline caused by gear and buffs only (spent level-up points excluded)."""
+        return getattr(self, key) - BASE_STAT_VALUE - int(self.allocated_bonuses.get(key, 0))
+
+    def _alloc(self, key: str, params: tuple[float, float]) -> float:
+        return alloc_curve(self.allocated_bonuses.get(key, 0), params)
+
     @property
     def max_hp(self) -> int:
-        """Each point of Vitality above/below 10 shifts Max HP by 1, plus any innate/affix Max HP bonuses (minimum 10)."""
-        return max(10, BASE_MAX_HP + (self.vitality - BASE_STAT_VALUE) + self.bonus_max_hp)
+        """Gear/buff Vitality shifts Max HP 1:1; spent Vitality points follow `ALLOC_MAX_HP`; plus innate/affix Max HP (minimum 10)."""
+        hp = BASE_MAX_HP + self._non_alloc_delta("vitality") + int(round(self._alloc("vitality", ALLOC_MAX_HP)))
+        return max(10, hp + self.bonus_max_hp)
 
     @property
     def melee_damage_bonus(self) -> int:
-        """+1 melee damage per +3 Strength above baseline (or -1 per -4 below)."""
-        delta = self.strength - BASE_STAT_VALUE
-        if delta >= 0:
-            return delta // 3
-        return -((-delta) // 4)
+        """Gear/buff STR: +1 per +3 (or -1 per -4 below). Spent STR points follow `ALLOC_DAMAGE`."""
+        delta = self._non_alloc_delta("strength")
+        legacy = delta // 3 if delta >= 0 else -((-delta) // 4)
+        return legacy + int(round(self._alloc("strength", ALLOC_DAMAGE)))
 
     @property
     def ranged_damage_bonus(self) -> int:
-        """+1 physical ranged damage per +3 Dexterity above baseline (or -1 per -4 below)."""
-        delta = self.dexterity - BASE_STAT_VALUE
-        if delta >= 0:
-            return delta // 3
-        return -((-delta) // 4)
+        """Gear/buff DEX: +1 per +3 (or -1 per -4 below). Spent DEX points follow `ALLOC_DAMAGE`."""
+        delta = self._non_alloc_delta("dexterity")
+        legacy = delta // 3 if delta >= 0 else -((-delta) // 4)
+        return legacy + int(round(self._alloc("dexterity", ALLOC_DAMAGE)))
 
     @property
     def knockback_multiplier(self) -> float:
-        delta = self.strength - BASE_STAT_VALUE
+        delta = self._non_alloc_delta("strength")
         return max(0.75, min(1.45, 1.0 + delta * 0.03))
 
     @property
     def move_speed_multiplier(self) -> float:
-        delta = self.dexterity - BASE_STAT_VALUE
-        return max(0.75, min(1.50, 1.0 + delta * 0.015 + self.bonus_move_speed_pct))
+        delta = self._non_alloc_delta("dexterity")  # haste buffs / DEX gear
+        vit = self._alloc("vitality", ALLOC_MOVE_SPEED)
+        return max(0.75, min(1.50, 1.0 + delta * 0.015 + vit + self.bonus_move_speed_pct))
 
     @property
     def attack_cooldown_multiplier(self) -> float:
-        delta = self.dexterity - BASE_STAT_VALUE
-        return max(0.65, min(1.25, 1.0 - delta * 0.015 - self.bonus_attack_speed_pct))
+        delta = self._non_alloc_delta("dexterity")
+        dex = self._alloc("dexterity", ALLOC_ATTACK_SPEED)
+        return max(0.65, min(1.25, 1.0 - delta * 0.015 - dex - self.bonus_attack_speed_pct))
 
     @property
     def glancing_dodge_chance(self) -> float:
-        delta = self.dexterity - BASE_STAT_VALUE
+        delta = self._non_alloc_delta("dexterity")
         return max(0.0, min(0.25, delta * 0.012))
 
     @property
     def spell_damage_bonus(self) -> int:
-        """+1 staff spell damage per +3 Magic above baseline, plus innate Spell Focus / Ward Potency."""
-        delta = self.magic - BASE_STAT_VALUE
-        return max(0, delta // 3 + int(round(self.bonus_spell_focus_pct * 10.0)))
+        """Gear/buff MAG: +1 per +3; spent MAG points follow `ALLOC_DAMAGE`; plus innate Spell Focus / Ward Potency."""
+        delta = self._non_alloc_delta("magic")
+        legacy = delta // 3 + int(round(self.bonus_spell_focus_pct * 10.0))
+        return max(0, legacy + int(round(self._alloc("magic", ALLOC_DAMAGE))))
 
     @property
     def charge_regen_multiplier(self) -> float:
         """Higher Magic and innate Charge Refresh/Efficiency speed up passive staff charge refresh."""
-        delta = self.magic - BASE_STAT_VALUE
-        return max(0.70, min(2.20, 1.0 + delta * 0.03 + self.bonus_charge_refresh_pct))
+        delta = self._non_alloc_delta("magic")
+        mag = self._alloc("magic", ALLOC_CHARGE_REFRESH)
+        return max(0.70, min(2.20, 1.0 + delta * 0.03 + mag + self.bonus_charge_refresh_pct))
 
     @property
     def magic_resist_flat(self) -> int:
-        delta = self.magic - BASE_STAT_VALUE
+        delta = self._non_alloc_delta("magic")
         return max(0, delta // 6 + self.bonus_ward_flat)
 
     @property
     def regen_speed_multiplier(self) -> float:
-        delta = self.vitality - BASE_STAT_VALUE
+        delta = self._non_alloc_delta("vitality")
         return max(0.75, min(2.00, 1.0 + delta * 0.025 + self.bonus_regen_pct))
 
     def as_dict(self) -> dict[str, int]:
