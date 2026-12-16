@@ -787,6 +787,10 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         ok_t2, _ = transfer_item_between_inventories(player_inv, barb.inventory, 1)
         self.assertTrue(ok_t1 and ok_t2)
         base_def = barb.defense
+        ok_deny, deny_msg = barb.inventory.equip_slot(2)  # Magic barbute needs level 7 (Torvald is level 5)
+        self.assertFalse(ok_deny)
+        self.assertIn("Level", deny_msg)
+        barb.set_char_level(12)
         ok_eq1, _ = barb.inventory.equip_slot(1)
         ok_eq2, _ = barb.inventory.equip_slot(2)
         self.assertTrue(ok_eq1 and ok_eq2)
@@ -1046,6 +1050,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             self.assertEqual(len(r_vis.weapon_2h_piv.children), 0)
 
             # Swapping Vex to a 1H sword updates his 3D model to one-handed (right hand only, left hand empty!)
+            rogue.progress.allocated_stats["strength"] = 2  # Longsword requires 12 STR
             r_sw_idx = rogue.inventory.add_item(make_inventory_item("longsword"))
             rogue.inventory.equip_slot(r_sw_idx)
             r_vis.update(1.0, 0.0, 0.0, show_ui=False)
@@ -1062,6 +1067,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             self.assertEqual(len(r_vis.weapon_r_piv.children), 0)
 
             # Equipping head & chest armor on Torvald hides default pelt/horned helm and builds 3D armor overlays
+            barb.progress.allocated_stats["dexterity"] = 2  # Padded Gambeson requires 12 DEX
             b_helm_idx = barb.inventory.add_item(make_inventory_item("gothic_sallet"))
             b_chest_idx = barb.inventory.add_item(make_inventory_item("padded_gambeson"))
             barb.inventory.equip_slot(b_helm_idx)
@@ -2573,6 +2579,71 @@ class TestTorvaldScrounge(unittest.TestCase):
         self.assertFalse(cc.coin_drops)
         self.assertFalse(ev)
 
+
+
+    def test_mercenary_leveling_stat_points_and_requirements(self) -> None:
+        from assets.items import make_inventory_item
+        from assets.monsters.mercenary import (
+            MERC_START_LEVEL,
+            BarbarianMercenary,
+            HedgeMageMercenary,
+            Mercenary,
+            RogueMercenary,
+        )
+
+        barb, rogue, mage = (
+            BarbarianMercenary("lv_b", 0.0, 0.0),
+            RogueMercenary("lv_r", 0.0, 0.0),
+            HedgeMageMercenary("lv_m", 0.0, 0.0),
+        )
+        for m in (barb, rogue, mage):
+            self.assertEqual(m.char_level, MERC_START_LEVEL)
+            self.assertEqual(sum(m.progress.allocated_stats.values()), MERC_START_LEVEL - 1)
+            self.assertEqual(m.progress.unspent_stat_points, 0)
+            self.assertGreater(m.stat_totals["vitality"], 10)
+        # Class-specific point assignment
+        self.assertGreater(barb.stat_totals["strength"], 10)
+        self.assertEqual(barb.stat_totals["dexterity"], 10)
+        self.assertGreater(rogue.stat_totals["dexterity"], 10)
+        self.assertEqual(rogue.stat_totals["strength"], 10)
+        self.assertGreater(mage.stat_totals["magic"], 10)
+        self.assertEqual(mage.stat_totals["strength"], 10)
+        # Allocated points really feed combat stats (identical to the player's formulas)
+        self.assertGreater(barb.max_hp, barb.base_max_hp)
+
+        # Level-ups from XP assign new points automatically, using the player's XP curve
+        from core.leveling import xp_needed_for_next_level
+
+        hp_before, lvl_before = barb.max_hp, barb.char_level
+        res = barb.award_xp(xp_needed_for_next_level(lvl_before))
+        self.assertEqual(res.levels_gained, 1)
+        self.assertEqual(barb.char_level, lvl_before + 1)
+        self.assertEqual(sum(barb.progress.allocated_stats.values()), lvl_before)
+        self.assertEqual(barb.progress.unspent_stat_points, 0)
+        self.assertGreaterEqual(barb.max_hp, hp_before)
+
+        # Equip rules match the player's: level and stats from allocation + gear
+        zw_idx = rogue.inventory.add_item(make_inventory_item("zweihander"))
+        ok, msg = rogue.inventory.equip_slot(zw_idx)
+        self.assertFalse(ok)
+        self.assertIn("Strength 15", msg)
+        est_idx = rogue.inventory.add_item(make_inventory_item("estoc"))  # L3, DEX 13: Vex (DEX 12) falls short
+        self.assertFalse(rogue.inventory.equip_slot(est_idx)[0])
+        rogue.set_char_level(8)
+        self.assertTrue(rogue.inventory.equip_slot(est_idx)[0])
+
+        # Save round trip persists level / XP / points; saves from before leveling become level 5
+        saved = barb.to_save_dict()
+        self.assertEqual(saved["level"], barb.char_level)
+        back = Mercenary.from_save_dict(saved, 0.0, 0.0, 0.0)
+        self.assertEqual(back.char_level, barb.char_level)
+        self.assertEqual(back.progress.allocated_stats, barb.progress.allocated_stats)
+        for key in ("level", "xp", "unspent_stat_points", "allocated_stats"):
+            saved.pop(key)
+        legacy = Mercenary.from_save_dict(saved, 0.0, 0.0, 0.0)
+        self.assertEqual(legacy.char_level, 5)
+        self.assertEqual(sum(legacy.progress.allocated_stats.values()), 4)
+        self.assertGreater(legacy.progress.allocated_stats["strength"], 0)
 
 
 if __name__ == "__main__":

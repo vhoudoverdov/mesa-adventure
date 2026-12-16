@@ -1,6 +1,6 @@
 {
   "project": "mesa-adventure",
-  "generated_at": "2026-12-16T04:12:19Z",
+  "generated_at": "2026-12-16T04:52:01Z",
   "summary": {
     "total_monsters": 67,
     "total_biomes": 13,
@@ -46065,10 +46065,10 @@
         ]
       },
       "stats": {
-        "max_hp": 28,
+        "max_hp": 30,
         "damage_min": 10,
         "damage_max": 10,
-        "move_speed": 3.25,
+        "move_speed": 3.26,
         "wander_speed": 1.25,
         "sight_range": 11.5,
         "leash_range": 20.0,
@@ -47774,10 +47774,10 @@
         ]
       },
       "stats": {
-        "max_hp": 20,
+        "max_hp": 22,
         "damage_min": 4,
         "damage_max": 4,
-        "move_speed": 3.9,
+        "move_speed": 3.91,
         "wander_speed": 1.25,
         "sight_range": 11.5,
         "leash_range": 20.0,
@@ -49166,10 +49166,10 @@
         ]
       },
       "stats": {
-        "max_hp": 16,
+        "max_hp": 18,
         "damage_min": 3,
         "damage_max": 3,
-        "move_speed": 3.2,
+        "move_speed": 3.21,
         "wander_speed": 1.25,
         "sight_range": 11.5,
         "leash_range": 20.0,
@@ -272739,7 +272739,8 @@
         "Damage": "3-6 Piercing",
         "Reach": "2.7u Melee",
         "Attack Speed": "Fast (0.44s)",
-        "Style": "Thrusting"
+        "Style": "Thrusting",
+        "Requires": "Level 3, 13 Dexterity"
       },
       "palette": [
         {
@@ -272950,7 +272951,8 @@
         "Damage": "3-7 Slashing",
         "Reach": "2.5u Melee",
         "Attack Speed": "Medium (0.48s)",
-        "Style": "Chopping"
+        "Style": "Chopping",
+        "Requires": "Level 2, 11 Strength"
       },
       "palette": [
         {
@@ -273281,7 +273283,8 @@
         "Damage": "4-7 Slashing",
         "Reach": "2.6u Melee",
         "Attack Speed": "Fast (0.46s)",
-        "Style": "Curved Sabre"
+        "Style": "Curved Sabre",
+        "Requires": "Level 2, 11 Strength"
       },
       "palette": [
         {
@@ -273660,7 +273663,8 @@
         "Damage": "4-8 Slashing",
         "Reach": "2.65u Melee",
         "Attack Speed": "Fast (0.46s)",
-        "Style": "Deep Curve"
+        "Style": "Deep Curve",
+        "Requires": "Level 3, 12 Dexterity"
       },
       "palette": [
         {
@@ -273991,7 +273995,8 @@
         "Damage": "5-9 Physical",
         "Reach": "2.9u Melee",
         "Attack Speed": "Medium (0.54s)",
-        "Style": "Cruciform"
+        "Style": "Cruciform",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -274226,7 +274231,8 @@
         "Damage": "6-11 Physical",
         "Reach": "3.15u Melee",
         "Attack Speed": "Heavy (0.62s)",
-        "Style": "Broadblade"
+        "Style": "Broadblade",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -274557,7 +274563,8 @@
         "Damage": "8-14 Physical",
         "Reach": "3.45u Melee",
         "Attack Speed": "Very Heavy (0.72s)",
-        "Style": "Colossal Greatsword"
+        "Style": "Colossal Greatsword",
+        "Requires": "Level 5, 15 Strength"
       },
       "palette": [
         {
@@ -274912,7 +274919,8 @@
         "Damage": "8-13 Physical",
         "Reach": "3.25u Melee",
         "Attack Speed": "Very Heavy (0.70s)",
-        "Style": "Gothic Battle-Axe"
+        "Style": "Gothic Battle-Axe",
+        "Requires": "Level 4, 12 Strength"
       },
       "palette": [
         {
@@ -275507,7 +275515,8 @@
         "Damage": "3-6 Piercing",
         "Reach": "2.25u Melee",
         "Attack Speed": "Very Fast (0.34s)",
-        "Style": "Paired Daggers"
+        "Style": "Paired Daggers",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -276030,7 +276039,8 @@
         "Damage": "4-8 Physical",
         "Range": "13.5u Ranged",
         "Ammo": "Bolts (1 / shot)",
-        "Attack Speed": "Medium (0.58s)"
+        "Attack Speed": "Medium (0.58s)",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -277561,7 +277571,8 @@
         "Spell": "Apprentice's Magic Bolt (+Rare)",
         "Charges": "12-18",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Cast Speed": "Medium (0.56s)"
+        "Cast Speed": "Medium (0.56s)",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -278630,7 +278641,8 @@
       "stats": {
         "Slot": "Charm",
         "Origin": "The Arch-Tesseract (Astral Realm)",
-        "Aura": "Shattered Comet Relic"
+        "Aura": "Shattered Comet Relic",
+        "Requires": "Level 10"
       },
       "palette": [
         {
@@ -278833,7 +278845,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+1 Physical",
         "Weight": "Featherlight",
-        "Trait": "Unencumbered Focus"
+        "Trait": "Unencumbered Focus",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -279058,7 +279071,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+1 Physical",
         "Weight": "Featherlight",
-        "Trait": "Weather-Shedding"
+        "Trait": "Weather-Shedding",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -279307,7 +279321,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+2 Physical",
         "Weight": "Light",
-        "Trait": "Padded Crown"
+        "Trait": "Padded Crown",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -279556,7 +279571,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+2 Physical",
         "Weight": "Light",
-        "Trait": "Snug Chin-Tie"
+        "Trait": "Snug Chin-Tie",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -279781,7 +279797,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+2 Physical",
         "Weight": "Light",
-        "Trait": "Draft & Sun Guard"
+        "Trait": "Draft & Sun Guard",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -280039,7 +280056,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+2 Physical",
         "Weight": "Featherlight",
-        "Trait": "Clear Vision"
+        "Trait": "Clear Vision",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -280264,7 +280282,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+3 Physical",
         "Weight": "Featherlight",
-        "Trait": "Balanced Poise"
+        "Trait": "Balanced Poise",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -280561,7 +280580,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+3 Physical",
         "Weight": "Light",
-        "Trait": "Cushioned Band"
+        "Trait": "Cushioned Band",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -280753,7 +280773,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "Tall Quilted Brow"
+        "Trait": "Tall Quilted Brow",
+        "Requires": "Level 2, 12 Magic"
       },
       "palette": [
         {
@@ -281026,7 +281047,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+4 Physical",
         "Weight": "Featherlight",
-        "Trait": "Masterwork Browband"
+        "Trait": "Masterwork Browband",
+        "Requires": "Level 2, 12 Magic"
       },
       "palette": [
         {
@@ -281323,7 +281345,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+1 Physical",
         "Weight": "Featherlight",
-        "Trait": "Unrestricted Stride"
+        "Trait": "Unrestricted Stride",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -281629,7 +281652,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+2 Physical",
         "Weight": "Featherlight",
-        "Trait": "Dust & Wind Drape"
+        "Trait": "Dust & Wind Drape",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -281959,7 +281983,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+2 Physical",
         "Weight": "Light",
-        "Trait": "Deep Utility Pockets"
+        "Trait": "Deep Utility Pockets",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -282265,7 +282290,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+3 Physical",
         "Weight": "Light",
-        "Trait": "Wide Free Sleeves"
+        "Trait": "Wide Free Sleeves",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -282571,7 +282597,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+3 Physical",
         "Weight": "Light",
-        "Trait": "Double-Layered Chest"
+        "Trait": "Double-Layered Chest",
+        "Requires": "Level 1, 11 Magic"
       },
       "palette": [
         {
@@ -282877,7 +282904,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "High Padded Collar"
+        "Trait": "High Padded Collar",
+        "Requires": "Level 2, 12 Magic"
       },
       "palette": [
         {
@@ -283207,7 +283235,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "Side-Split Mobility"
+        "Trait": "Side-Split Mobility",
+        "Requires": "Level 2, 12 Magic"
       },
       "palette": [
         {
@@ -283513,7 +283542,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+5 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Quilted Under-Lining"
+        "Trait": "Quilted Under-Lining",
+        "Requires": "Level 2, 12 Magic"
       },
       "palette": [
         {
@@ -283819,7 +283849,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+5 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Heavy Brocade Weave"
+        "Trait": "Heavy Brocade Weave",
+        "Requires": "Level 2, 12 Magic"
       },
       "palette": [
         {
@@ -284125,7 +284156,8 @@
         "Class": "Caster (Cloth)",
         "Armor": "+6 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Felt-Lined Shoulders"
+        "Trait": "Felt-Lined Shoulders",
+        "Requires": "Level 2, 12 Magic"
       },
       "palette": [
         {
@@ -284455,7 +284487,8 @@
         "Class": "Leather",
         "Armor": "+2 Physical",
         "Weight": "Featherlight",
-        "Trait": "Low Profile"
+        "Trait": "Low Profile",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -284647,7 +284680,8 @@
         "Class": "Leather",
         "Armor": "+3 Physical",
         "Weight": "Light",
-        "Trait": "Blunt Shock Absorption"
+        "Trait": "Blunt Shock Absorption",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -284848,7 +284882,8 @@
         "Class": "Leather",
         "Armor": "+3 Physical",
         "Weight": "Light",
-        "Trait": "Silent & Supple"
+        "Trait": "Silent & Supple",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -285121,7 +285156,8 @@
         "Class": "Leather",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "Rain-Proof Hood"
+        "Trait": "Rain-Proof Hood",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -285403,7 +285439,8 @@
         "Class": "Leather",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "Glare-Blocking Brim"
+        "Trait": "Glare-Blocking Brim",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -285628,7 +285665,8 @@
         "Class": "Leather",
         "Armor": "+5 Physical",
         "Weight": "Light",
-        "Trait": "Thick Neck Collar"
+        "Trait": "Thick Neck Collar",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -285910,7 +285948,8 @@
         "Class": "Leather",
         "Armor": "+6 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Wax-Hardened Shell"
+        "Trait": "Wax-Hardened Shell",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -286111,7 +286150,8 @@
         "Class": "Leather",
         "Armor": "+6 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Glancing Brass Studs"
+        "Trait": "Glancing Brass Studs",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -286456,7 +286496,8 @@
         "Class": "Leather",
         "Armor": "+7 Physical",
         "Weight": "Medium",
-        "Trait": "Cross-Strapped Ribs"
+        "Trait": "Cross-Strapped Ribs",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -286777,7 +286818,8 @@
         "Class": "Leather",
         "Armor": "+8 Physical",
         "Weight": "Medium",
-        "Trait": "Hidden Steel Scales"
+        "Trait": "Hidden Steel Scales",
+        "Requires": "Level 3, 12 Dexterity"
       },
       "palette": [
         {
@@ -287041,7 +287083,8 @@
         "Class": "Leather",
         "Armor": "+2 Physical",
         "Weight": "Featherlight",
-        "Trait": "Graceful Fit"
+        "Trait": "Graceful Fit",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -287290,7 +287333,8 @@
         "Class": "Leather",
         "Armor": "+3 Physical",
         "Weight": "Light",
-        "Trait": "Sleeveless Agility"
+        "Trait": "Sleeveless Agility",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -287491,7 +287535,8 @@
         "Class": "Leather",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "Padded Rib Cushion"
+        "Trait": "Padded Rib Cushion",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -287812,7 +287857,8 @@
         "Class": "Leather",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "Silent Dark Stitch"
+        "Trait": "Silent Dark Stitch",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -288070,7 +288116,8 @@
         "Class": "Leather",
         "Armor": "+5 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Slash-Dampening Quilt"
+        "Trait": "Slash-Dampening Quilt",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -288382,7 +288429,8 @@
         "Class": "Leather",
         "Armor": "+6 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Supple Thick Oxhide"
+        "Trait": "Supple Thick Oxhide",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -288631,7 +288679,8 @@
         "Class": "Leather",
         "Armor": "+7 Physical",
         "Weight": "Medium",
-        "Trait": "Riveted Chest Grid"
+        "Trait": "Riveted Chest Grid",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -289048,7 +289097,8 @@
         "Class": "Leather",
         "Armor": "+8 Physical",
         "Weight": "Medium",
-        "Trait": "Molded Rigid Hide"
+        "Trait": "Molded Rigid Hide",
+        "Requires": "Level 3, 12 Dexterity"
       },
       "palette": [
         {
@@ -289330,7 +289380,8 @@
         "Class": "Leather",
         "Armor": "+9 Physical",
         "Weight": "Medium",
-        "Trait": "Sewn Steel Squares"
+        "Trait": "Sewn Steel Squares",
+        "Requires": "Level 3, 12 Dexterity"
       },
       "palette": [
         {
@@ -289804,7 +289855,8 @@
         "Class": "Leather",
         "Armor": "+10 Physical",
         "Weight": "Medium",
-        "Trait": "Flexible Riveted Core"
+        "Trait": "Flexible Riveted Core",
+        "Requires": "Level 3, 12 Dexterity"
       },
       "palette": [
         {
@@ -290278,7 +290330,8 @@
         "Class": "Leather",
         "Armor": "+2 Physical",
         "Weight": "Featherlight",
-        "Trait": "Silent Footwork"
+        "Trait": "Silent Footwork",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -290518,7 +290571,8 @@
         "Class": "Leather",
         "Armor": "+2 Physical",
         "Weight": "Featherlight",
-        "Trait": "Unrestricted Leap"
+        "Trait": "Unrestricted Leap",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -290767,7 +290821,8 @@
         "Class": "Leather",
         "Armor": "+3 Physical",
         "Weight": "Light",
-        "Trait": "Double-Seat Wear"
+        "Trait": "Double-Seat Wear",
+        "Requires": "Level 1, 11 Dexterity"
       },
       "palette": [
         {
@@ -291016,7 +291071,8 @@
         "Class": "Leather",
         "Armor": "+4 Physical",
         "Weight": "Light",
-        "Trait": "Briar-Proof Shins"
+        "Trait": "Briar-Proof Shins",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -291265,7 +291321,8 @@
         "Class": "Leather",
         "Armor": "+5 Physical",
         "Weight": "Light",
-        "Trait": "Quilted Thigh Guard"
+        "Trait": "Quilted Thigh Guard",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -291514,7 +291571,8 @@
         "Class": "Leather",
         "Armor": "+5 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Thick Oxhide Knees"
+        "Trait": "Thick Oxhide Knees",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -291763,7 +291821,8 @@
         "Class": "Leather",
         "Armor": "+6 Physical",
         "Weight": "Medium-Light",
-        "Trait": "Hardened Thigh Plates"
+        "Trait": "Hardened Thigh Plates",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -292060,7 +292119,8 @@
         "Class": "Leather",
         "Armor": "+7 Physical",
         "Weight": "Medium",
-        "Trait": "Riveted Shin Guard"
+        "Trait": "Riveted Shin Guard",
+        "Requires": "Level 2, 12 Dexterity"
       },
       "palette": [
         {
@@ -292357,7 +292417,8 @@
         "Class": "Leather",
         "Armor": "+8 Physical",
         "Weight": "Medium",
-        "Trait": "Steel-Stripped Shins"
+        "Trait": "Steel-Stripped Shins",
+        "Requires": "Level 3, 12 Dexterity"
       },
       "palette": [
         {
@@ -292654,7 +292715,8 @@
         "Class": "Leather",
         "Armor": "+9 Physical",
         "Weight": "Medium",
-        "Trait": "Articulated Rivet Core"
+        "Trait": "Articulated Rivet Core",
+        "Requires": "Level 3, 12 Dexterity"
       },
       "palette": [
         {
@@ -292951,7 +293013,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+4 Physical",
         "Weight": "Medium",
-        "Trait": "Low-Profile Dome"
+        "Trait": "Low-Profile Dome",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -293161,7 +293224,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+5 Physical",
         "Weight": "Medium",
-        "Trait": "Reinforced Crown Bands"
+        "Trait": "Reinforced Crown Bands",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -293419,7 +293483,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+6 Physical",
         "Weight": "Medium",
-        "Trait": "Nasal Bar & Full Sight"
+        "Trait": "Nasal Bar & Full Sight",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -293644,7 +293709,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+7 Physical",
         "Weight": "Medium",
-        "Trait": "Wide Overhead Brim"
+        "Trait": "Wide Overhead Brim",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -293869,7 +293935,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+8 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Mail Aventail Collar"
+        "Trait": "Mail Aventail Collar",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -294127,7 +294194,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+9 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "T-Slit Cheekplates"
+        "Trait": "T-Slit Cheekplates",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -294409,7 +294477,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+10 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Swept Neck Tail"
+        "Trait": "Swept Neck Tail",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -294619,7 +294688,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+11 Physical",
         "Weight": "Heavy",
-        "Trait": "Full-Barrel Enclosure"
+        "Trait": "Full-Barrel Enclosure",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -294829,7 +294899,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+12 Physical",
         "Weight": "Heavy",
-        "Trait": "Hinged Cheekplates"
+        "Trait": "Hinged Cheekplates",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -295039,7 +295110,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+13 Physical",
         "Weight": "Heavy",
-        "Trait": "Sealed Dual-Pivot Visor"
+        "Trait": "Sealed Dual-Pivot Visor",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -295249,7 +295321,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+5 Physical",
         "Weight": "Medium",
-        "Trait": "Short-Sleeved Mail"
+        "Trait": "Short-Sleeved Mail",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -295603,7 +295676,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+7 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Knee-Length Chain"
+        "Trait": "Knee-Length Chain",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -295957,7 +296031,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+8 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Overlapping Scales"
+        "Trait": "Overlapping Scales",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -296311,7 +296386,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+9 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Articulated Lames"
+        "Trait": "Articulated Lames",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -296665,7 +296741,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+11 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Riveted Surcoat Plates"
+        "Trait": "Riveted Surcoat Plates",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -296995,7 +297072,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+12 Physical",
         "Weight": "Heavy",
-        "Trait": "Globose Chest Deflection"
+        "Trait": "Globose Chest Deflection",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -297325,7 +297403,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+13 Physical",
         "Weight": "Heavy",
-        "Trait": "Solid Front & Back"
+        "Trait": "Solid Front & Back",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -297655,7 +297734,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+14 Physical",
         "Weight": "Heavy",
-        "Trait": "Broad Rounded Pauldrons"
+        "Trait": "Broad Rounded Pauldrons",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -297985,7 +298065,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+15 Physical",
         "Weight": "Heavy",
-        "Trait": "Ribbed Weight-Saving Steel"
+        "Trait": "Ribbed Weight-Saving Steel",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -298387,7 +298468,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+16 Physical",
         "Weight": "Very Heavy",
-        "Trait": "Full-Fluted Masterwork"
+        "Trait": "Full-Fluted Masterwork",
+        "Requires": "Level 5, 14 Strength"
       },
       "palette": [
         {
@@ -298789,7 +298871,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+4 Physical",
         "Weight": "Medium",
-        "Trait": "Flexible Chain Legs"
+        "Trait": "Flexible Chain Legs",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -299086,7 +299169,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+6 Physical",
         "Weight": "Medium",
-        "Trait": "Quilted Plate Thighs"
+        "Trait": "Quilted Plate Thighs",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -299383,7 +299467,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+7 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Strapped Shin Strips"
+        "Trait": "Strapped Shin Strips",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -299680,7 +299765,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+8 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Layered Hip & Thigh"
+        "Trait": "Layered Hip & Thigh",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -299977,7 +300063,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+9 Physical",
         "Weight": "Medium-Heavy",
-        "Trait": "Anatomical Shin Shell"
+        "Trait": "Anatomical Shin Shell",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -300274,7 +300361,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+10 Physical",
         "Weight": "Heavy",
-        "Trait": "Winged Knee Cops"
+        "Trait": "Winged Knee Cops",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -300676,7 +300764,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+11 Physical",
         "Weight": "Heavy",
-        "Trait": "Overlapping Hip Lames"
+        "Trait": "Overlapping Hip Lames",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -301069,7 +301158,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+12 Physical",
         "Weight": "Heavy",
-        "Trait": "Rounded Steel Cuisses"
+        "Trait": "Rounded Steel Cuisses",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -301471,7 +301561,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+13 Physical",
         "Weight": "Heavy",
-        "Trait": "Ridged Knee & Greave"
+        "Trait": "Ridged Knee & Greave",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -301873,7 +301964,8 @@
         "Class": "Fighter (Metal)",
         "Armor": "+14 Physical",
         "Weight": "Very Heavy",
-        "Trait": "Complete Articulated Plate"
+        "Trait": "Complete Articulated Plate",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -302276,7 +302368,8 @@
         "Armor": "+3 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Light",
-        "Trait": "Greenwood Stag"
+        "Trait": "Greenwood Stag",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -302823,7 +302916,8 @@
         "Armor": "+1 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Feather",
-        "Trait": "Fist-Grip Parry"
+        "Trait": "Fist-Grip Parry",
+        "Requires": "Level 1, 11 Strength"
       },
       "palette": [
         {
@@ -303082,7 +303176,8 @@
         "Armor": "+2 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Light",
-        "Trait": "Brass-Rivet Rim"
+        "Trait": "Brass-Rivet Rim",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -303476,7 +303571,8 @@
         "Armor": "+2 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Medium",
-        "Trait": "Forearm Enarmes"
+        "Trait": "Forearm Enarmes",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -303831,7 +303927,8 @@
         "Armor": "+3 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Medium",
-        "Trait": "Shoulder Guige"
+        "Trait": "Shoulder Guige",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -304210,7 +304307,8 @@
         "Armor": "+3 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Medium",
-        "Trait": "Conical Umbo"
+        "Trait": "Conical Umbo",
+        "Requires": "Level 2, 12 Strength"
       },
       "palette": [
         {
@@ -304541,7 +304639,8 @@
         "Armor": "+4 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Medium",
-        "Trait": "Rolled Steel Rim"
+        "Trait": "Rolled Steel Rim",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -304896,7 +304995,8 @@
         "Armor": "+4 Physical",
         "Block": "-1 Frontal Damage",
         "Weight": "Medium",
-        "Trait": "Swept Neck-Wing"
+        "Trait": "Swept Neck-Wing",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -305227,7 +305327,8 @@
         "Armor": "+5 Physical",
         "Block": "-2 Frontal Damage",
         "Weight": "Heavy",
-        "Trait": "Leg-Guard Taper"
+        "Trait": "Leg-Guard Taper",
+        "Requires": "Level 3, 12 Strength"
       },
       "palette": [
         {
@@ -305582,7 +305683,8 @@
         "Armor": "+6 Physical",
         "Block": "-2 Frontal Damage",
         "Weight": "Heavy",
-        "Trait": "Center Spine Ridge"
+        "Trait": "Center Spine Ridge",
+        "Requires": "Level 4, 13 Strength"
       },
       "palette": [
         {
@@ -305914,7 +306016,8 @@
         "Block": "-1 Frontal Damage",
         "Weight": "Feather",
         "Trait": "Blade-Catching Flutes",
-        "Swiftness": "+4% to +9%"
+        "Swiftness": "+4% to +9%",
+        "Requires": "Level 6, 15 Strength"
       },
       "palette": [
         {
@@ -306198,7 +306301,8 @@
         "Block": "-1 Frontal Damage",
         "Weight": "Light",
         "Trait": "Antler-Pin Spike",
-        "Stride": "+4% to +8%"
+        "Stride": "+4% to +8%",
+        "Requires": "Level 6, 15 Strength"
       },
       "palette": [
         {
@@ -306602,7 +306706,8 @@
         "Block": "-2 Frontal Damage",
         "Weight": "Medium",
         "Trait": "Enamel Escutcheon",
-        "Max HP": "+2 to +5"
+        "Max HP": "+2 to +5",
+        "Requires": "Level 6, 15 Strength"
       },
       "palette": [
         {
@@ -306982,7 +307087,8 @@
         "Block": "-2 Frontal Damage",
         "Weight": "Medium",
         "Trait": "Sunburst Boss",
-        "Fire Ward": "+2 to +4"
+        "Fire Ward": "+2 to +4",
+        "Requires": "Level 7, 16 Strength"
       },
       "palette": [
         {
@@ -307338,7 +307444,8 @@
         "Block": "-2 Frontal Damage",
         "Weight": "Medium",
         "Trait": "Lancet Crest",
-        "Shadow Ward": "+2 to +4"
+        "Shadow Ward": "+2 to +4",
+        "Requires": "Level 7, 16 Strength"
       },
       "palette": [
         {
@@ -307671,7 +307778,8 @@
         "Weight": "Heavy",
         "Trait": "Riveted Guige & Boss",
         "Max HP": "+3 to +6",
-        "Water Ward": "+1 to +3"
+        "Water Ward": "+1 to +3",
+        "Requires": "Level 7, 16 Strength"
       },
       "palette": [
         {
@@ -308028,7 +308136,8 @@
         "Weight": "Feather",
         "Trait": "Astral Riposte",
         "Swiftness": "+6% to +12%",
-        "Charge Refresh": "+10% to +20%"
+        "Charge Refresh": "+10% to +20%",
+        "Requires": "Level 12, 20 Strength"
       },
       "palette": [
         {
@@ -308313,7 +308422,8 @@
         "Weight": "Medium",
         "Trait": "Radiant Escutcheon",
         "Max HP": "+4 to +8",
-        "Sanctuary Grace": "+10% to +22%"
+        "Sanctuary Grace": "+10% to +22%",
+        "Requires": "Level 12, 20 Strength"
       },
       "palette": [
         {
@@ -308694,7 +308804,8 @@
         "Weight": "Heavy",
         "Trait": "Storm-Bound Umbo",
         "All Wards": "+2 to +4",
-        "Spell Focus": "+6% to +14%"
+        "Spell Focus": "+6% to +14%",
+        "Requires": "Level 12, 20 Strength"
       },
       "palette": [
         {
@@ -309075,7 +309186,8 @@
         "Weight": "Heavy",
         "Trait": "Unmoving Bulwark",
         "Max HP": "+5 to +10",
-        "All Wards": "+1 to +3"
+        "All Wards": "+1 to +3",
+        "Requires": "Level 13, 20 Strength"
       },
       "palette": [
         {
@@ -309408,7 +309520,8 @@
         "Reach": "2.45m",
         "Speed": "0.48s",
         "Weight": "Medium",
-        "Trait": "Heavy Lugs"
+        "Trait": "Heavy Lugs",
+        "Requires": "Level 2, 11 Strength, 11 Magic"
       },
       "palette": [
         {
@@ -309693,7 +309806,8 @@
         "Reach": "2.55m",
         "Speed": "0.50s",
         "Weight": "Medium",
-        "Trait": "Armor-Crushing Flanges"
+        "Trait": "Armor-Crushing Flanges",
+        "Requires": "Level 3, 12 Strength, 11 Magic"
       },
       "palette": [
         {
@@ -309978,7 +310092,8 @@
         "Reach": "2.45m",
         "Speed": "0.46s",
         "Weight": "Light",
-        "Trait": "Rider's Smite"
+        "Trait": "Rider's Smite",
+        "Requires": "Level 2, 11 Strength, 11 Magic"
       },
       "palette": [
         {
@@ -310263,7 +310378,8 @@
         "Reach": "2.60m",
         "Speed": "0.52s",
         "Weight": "Medium",
-        "Trait": "Multi-Blade Crown"
+        "Trait": "Multi-Blade Crown",
+        "Requires": "Level 3, 12 Strength, 11 Magic"
       },
       "palette": [
         {
@@ -310548,7 +310664,8 @@
         "Reach": "2.60m",
         "Speed": "0.52s",
         "Weight": "Medium",
-        "Trait": "Six-Winged Head"
+        "Trait": "Six-Winged Head",
+        "Requires": "Level 4, 12 Strength, 12 Magic"
       },
       "palette": [
         {
@@ -310833,7 +310950,8 @@
         "Reach": "2.50m",
         "Speed": "0.49s",
         "Weight": "Medium",
-        "Trait": "Marshal's Orb"
+        "Trait": "Marshal's Orb",
+        "Requires": "Level 3, 12 Strength, 11 Magic"
       },
       "palette": [
         {
@@ -311118,7 +311236,8 @@
         "Reach": "2.50m",
         "Speed": "0.47s",
         "Weight": "Light",
-        "Trait": "Hardwood Sphere"
+        "Trait": "Hardwood Sphere",
+        "Requires": "Level 2, 11 Strength, 11 Magic"
       },
       "palette": [
         {
@@ -311403,7 +311522,8 @@
         "Reach": "2.65m",
         "Speed": "0.46s",
         "Weight": "Light",
-        "Trait": "Orator's Staff-Club"
+        "Trait": "Orator's Staff-Club",
+        "Requires": "Level 2, 11 Strength, 11 Magic"
       },
       "palette": [
         {
@@ -311712,7 +311832,8 @@
         "Reach": "2.65m",
         "Speed": "0.55s",
         "Weight": "Heavy",
-        "Trait": "Spiked Crown"
+        "Trait": "Spiked Crown",
+        "Requires": "Level 4, 12 Strength, 12 Magic"
       },
       "palette": [
         {
@@ -311997,7 +312118,8 @@
         "Reach": "2.65m",
         "Speed": "0.56s",
         "Weight": "Heavy",
-        "Trait": "Beaked Poll"
+        "Trait": "Beaked Poll",
+        "Requires": "Level 4, 12 Strength, 12 Magic"
       },
       "palette": [
         {
@@ -312307,7 +312429,8 @@
         "Speed": "0.51s",
         "Weight": "Medium",
         "Trait": "Eight-Flanged Sunsteel",
-        "Undead Smite": "+1 to +3"
+        "Undead Smite": "+1 to +3",
+        "Requires": "Level 8, 14 Strength, 13 Magic"
       },
       "palette": [
         {
@@ -312594,7 +312717,8 @@
         "Speed": "0.50s",
         "Weight": "Medium",
         "Trait": "Gilded Processional",
-        "Charge Refresh": "+6% to +14%"
+        "Charge Refresh": "+6% to +14%",
+        "Requires": "Level 7, 14 Strength, 13 Magic"
       },
       "palette": [
         {
@@ -312905,7 +313029,8 @@
         "Speed": "0.66s",
         "Weight": "Massive",
         "Trait": "Crushing Overhead",
-        "Knockback Force": "+8% to +18%"
+        "Knockback Force": "+8% to +18%",
+        "Requires": "Level 10, 17 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -313216,7 +313341,8 @@
         "Speed": "0.52s",
         "Weight": "Medium",
         "Trait": "Civic Authority",
-        "Max HP": "+2 to +5"
+        "Max HP": "+2 to +5",
+        "Requires": "Level 8, 14 Strength, 13 Magic"
       },
       "palette": [
         {
@@ -313527,7 +313653,8 @@
         "Speed": "0.51s",
         "Weight": "Medium",
         "Trait": "Sanctuary Rite",
-        "Shadow Ward": "+1 to +3"
+        "Shadow Ward": "+1 to +3",
+        "Requires": "Level 9, 15 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -313838,7 +313965,8 @@
         "Speed": "0.64s",
         "Weight": "Heavy",
         "Trait": "Linked Meteor Weight",
-        "Swing Momentum": "+6% to +14%"
+        "Swing Momentum": "+6% to +14%",
+        "Requires": "Level 11, 17 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -314126,7 +314254,8 @@
         "Speed": "0.50s",
         "Weight": "Medium",
         "Trait": "Riveted Knuckles",
-        "Armor": "+1 to +3"
+        "Armor": "+1 to +3",
+        "Requires": "Level 8, 14 Strength, 13 Magic"
       },
       "palette": [
         {
@@ -314413,7 +314542,8 @@
         "Speed": "0.51s",
         "Weight": "Medium",
         "Trait": "Consecrated Flanges",
-        "Shadow Ward": "+1 to +3"
+        "Shadow Ward": "+1 to +3",
+        "Requires": "Level 9, 15 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -314700,7 +314830,8 @@
         "Speed": "0.51s",
         "Weight": "Medium",
         "Trait": "Gold-Inlaid Fins",
-        "Coin Find": "+6% to +14%"
+        "Coin Find": "+6% to +14%",
+        "Requires": "Level 8, 14 Strength, 13 Magic"
       },
       "palette": [
         {
@@ -314978,7 +315109,8 @@
         "Speed": "0.49s",
         "Weight": "Medium",
         "Trait": "Solar Bosses",
-        "Fire Ward": "+1 to +3"
+        "Fire Ward": "+1 to +3",
+        "Requires": "Level 8, 14 Strength, 13 Magic"
       },
       "palette": [
         {
@@ -315265,7 +315397,8 @@
         "Speed": "0.65s",
         "Weight": "Heavy",
         "Trait": "Volcanic Sphere",
-        "Fire Ward": "+1 to +3"
+        "Fire Ward": "+1 to +3",
+        "Requires": "Level 11, 17 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -315552,7 +315685,8 @@
         "Speed": "0.68s",
         "Weight": "Massive",
         "Trait": "Stone-Shatter Poll",
-        "Max HP": "+3 to +6"
+        "Max HP": "+3 to +6",
+        "Requires": "Level 11, 17 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -315864,7 +315998,8 @@
         "Weight": "Balanced",
         "Trait": "Smasher of Thousands",
         "Charge Refresh": "+10% to +22%",
-        "Max HP": "+4 to +8"
+        "Max HP": "+4 to +8",
+        "Requires": "Level 11, 16 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -316176,7 +316311,8 @@
         "Weight": "Heavy",
         "Trait": "High Prelate's Smite",
         "Shadow Ward": "+2 to +4",
-        "Max HP": "+4 to +8"
+        "Max HP": "+4 to +8",
+        "Requires": "Level 13, 18 Strength, 15 Magic"
       },
       "palette": [
         {
@@ -316488,7 +316624,8 @@
         "Weight": "Medium",
         "Trait": "Crown's Decree",
         "Coin Find": "+10% to +20%",
-        "Armor": "+2 to +4"
+        "Armor": "+2 to +4",
+        "Requires": "Level 11, 16 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -316800,7 +316937,8 @@
         "Weight": "Heavy",
         "Trait": "Radiant Spikes",
         "Fire Ward": "+2 to +4",
-        "Shadow Ward": "+2 to +4"
+        "Shadow Ward": "+2 to +4",
+        "Requires": "Level 12, 17 Strength, 15 Magic"
       },
       "palette": [
         {
@@ -317088,7 +317226,8 @@
         "Weight": "Medium",
         "Trait": "Storm-Flanged",
         "Water Ward": "+2 to +4",
-        "Charge Refresh": "+10% to +20%"
+        "Charge Refresh": "+10% to +20%",
+        "Requires": "Level 11, 16 Strength, 14 Magic"
       },
       "palette": [
         {
@@ -317376,7 +317515,8 @@
         "Weight": "Heavy",
         "Trait": "Starfall Momentum",
         "Shadow Ward": "+2 to +4",
-        "Charge Refresh": "+10% to +22%"
+        "Charge Refresh": "+10% to +22%",
+        "Requires": "Level 14, 19 Strength, 16 Magic"
       },
       "palette": [
         {
@@ -317665,7 +317805,8 @@
         "Weight": "Massive",
         "Trait": "Bastion Crusher",
         "Armor": "+2 to +5",
-        "Max HP": "+5 to +10"
+        "Max HP": "+5 to +10",
+        "Requires": "Level 14, 19 Strength, 16 Magic"
       },
       "palette": [
         {
@@ -317977,7 +318118,8 @@
         "Weight": "Massive",
         "Trait": "Celestial Anvil",
         "Fire Ward": "+2 to +4",
-        "Max HP": "+5 to +10"
+        "Max HP": "+5 to +10",
+        "Requires": "Level 14, 19 Strength, 16 Magic"
       },
       "palette": [
         {
@@ -323887,7 +324029,8 @@
         "Weight": "Featherlight",
         "Trait": "Dusk Invocation",
         "Spell Focus": "+4% to +10%",
-        "Shadow Ward": "+1 to +3"
+        "Shadow Ward": "+1 to +3",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -324138,7 +324281,8 @@
         "Weight": "Featherlight",
         "Trait": "Resonant Browband",
         "Charge Efficiency": "+5% to +12%",
-        "Max HP": "+1 to +3"
+        "Max HP": "+1 to +3",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -324365,7 +324509,8 @@
         "Weight": "Light",
         "Trait": "Sanctuary Crown",
         "Restorative Grace": "+6% to +14%",
-        "Fire Ward": "+1 to +3"
+        "Fire Ward": "+1 to +3",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -324640,7 +324785,8 @@
         "Weight": "Light",
         "Trait": "Celestial Liripipe",
         "Arcane Sight": "+2u to +5u",
-        "Water Ward": "+1 to +3"
+        "Water Ward": "+1 to +3",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -324892,7 +325038,8 @@
         "Trait": "Sevenfold Incantation",
         "Spell Focus": "+10% to +20%",
         "Max HP": "+3 to +6",
-        "All Wards": "+2 to +4"
+        "All Wards": "+2 to +4",
+        "Requires": "Level 11, 19 Magic"
       },
       "palette": [
         {
@@ -325191,7 +325338,8 @@
         "Weight": "Light",
         "Trait": "Breastplate Prayer",
         "Max HP": "+2 to +4",
-        "Shadow Ward": "+1 to +3"
+        "Shadow Ward": "+1 to +3",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -325499,7 +325647,8 @@
         "Weight": "Light",
         "Trait": "Choir Brocade",
         "Charge Efficiency": "+6% to +14%",
-        "Fire Ward": "+1 to +3"
+        "Fire Ward": "+1 to +3",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -325807,7 +325956,8 @@
         "Weight": "Light",
         "Trait": "Apotropaic Hem",
         "Water Ward": "+2 to +4",
-        "Spell Focus": "+5% to +12%"
+        "Spell Focus": "+5% to +12%",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -326106,7 +326256,8 @@
         "Weight": "Light",
         "Trait": "Starlight Weave",
         "Spell Focus": "+6% to +14%",
-        "Max HP": "+2 to +5"
+        "Max HP": "+2 to +5",
+        "Requires": "Level 6, 15 Magic"
       },
       "palette": [
         {
@@ -326439,7 +326590,8 @@
         "Trait": "Primordial Choir",
         "Max HP": "+4 to +8",
         "Spell Focus": "+12% to +22%",
-        "All Wards": "+2 to +5"
+        "All Wards": "+2 to +5",
+        "Requires": "Level 11, 19 Magic"
       },
       "palette": [
         {
@@ -326771,7 +326923,8 @@
         "Weight": "Medium-Heavy",
         "Trait": "Inscribed Cheekplates",
         "Max HP": "+2 to +4",
-        "Fire Ward": "+1 to +3"
+        "Fire Ward": "+1 to +3",
+        "Requires": "Level 7, 16 Strength"
       },
       "palette": [
         {
@@ -327055,7 +327208,8 @@
         "Weight": "Medium-Heavy",
         "Trait": "Sanctified Aventail",
         "Shadow Ward": "+2 to +4",
-        "Poise": "+5% to +12%"
+        "Poise": "+5% to +12%",
+        "Requires": "Level 7, 16 Strength"
       },
       "palette": [
         {
@@ -327315,7 +327469,8 @@
         "Weight": "Medium-Heavy",
         "Trait": "Swept Gale Visor",
         "Water Ward": "+2 to +4",
-        "Max HP": "+2 to +5"
+        "Max HP": "+2 to +5",
+        "Requires": "Level 8, 16 Strength"
       },
       "palette": [
         {
@@ -327527,7 +327682,8 @@
         "Weight": "Heavy",
         "Trait": "Gilded Cross-Face",
         "Max HP": "+3 to +6",
-        "Block Stability": "+6% to +14%"
+        "Block Stability": "+6% to +14%",
+        "Requires": "Level 8, 16 Strength"
       },
       "palette": [
         {
@@ -327740,7 +327896,8 @@
         "Trait": "Sovereign Visor",
         "Max HP": "+5 to +9",
         "All Wards": "+2 to +4",
-        "Poise": "+10% to +18%"
+        "Poise": "+10% to +18%",
+        "Requires": "Level 12, 20 Strength"
       },
       "palette": [
         {
@@ -327952,7 +328109,8 @@
         "Weight": "Medium-Heavy",
         "Trait": "Blessed Ring-Weave",
         "Max HP": "+3 to +5",
-        "Shadow Ward": "+1 to +3"
+        "Shadow Ward": "+1 to +3",
+        "Requires": "Level 8, 16 Strength"
       },
       "palette": [
         {
@@ -328308,7 +328466,8 @@
         "Weight": "Heavy",
         "Trait": "Forge-Quenched Steel",
         "Fire Ward": "+2 to +5",
-        "Max HP": "+3 to +6"
+        "Max HP": "+3 to +6",
+        "Requires": "Level 8, 16 Strength"
       },
       "palette": [
         {
@@ -328640,7 +328799,8 @@
         "Weight": "Heavy",
         "Trait": "Channeled Fluting",
         "Water Ward": "+2 to +4",
-        "Poise": "+8% to +15%"
+        "Poise": "+8% to +15%",
+        "Requires": "Level 9, 17 Strength"
       },
       "palette": [
         {
@@ -329044,7 +329204,8 @@
         "Weight": "Heavy",
         "Trait": "Radiant Surcoat",
         "Max HP": "+3 to +7",
-        "Fire Ward": "+2 to +4"
+        "Fire Ward": "+2 to +4",
+        "Requires": "Level 8, 16 Strength"
       },
       "palette": [
         {
@@ -329377,7 +329538,8 @@
         "Trait": "Bastion Bulwark",
         "Max HP": "+6 to +11",
         "All Wards": "+2 to +5",
-        "Block Stability": "+10% to +20%"
+        "Block Stability": "+10% to +20%",
+        "Requires": "Level 13, 20 Strength"
       },
       "palette": [
         {
@@ -329781,7 +329943,8 @@
         "Weight": "Medium",
         "Trait": "Nimble Mail",
         "Stride": "+4% to +10%",
-        "Max HP": "+2 to +4"
+        "Max HP": "+2 to +4",
+        "Requires": "Level 7, 16 Strength"
       },
       "palette": [
         {
@@ -330080,7 +330243,8 @@
         "Weight": "Medium-Heavy",
         "Trait": "Feather-Hinged Shins",
         "Stride": "+5% to +12%",
-        "Water Ward": "+1 to +3"
+        "Water Ward": "+1 to +3",
+        "Requires": "Level 7, 16 Strength"
       },
       "palette": [
         {
@@ -330388,7 +330552,8 @@
         "Weight": "Heavy",
         "Trait": "Steadfast Knees",
         "Poise": "+6% to +14%",
-        "Max HP": "+2 to +5"
+        "Max HP": "+2 to +5",
+        "Requires": "Level 8, 16 Strength"
       },
       "palette": [
         {
@@ -330792,7 +330957,8 @@
         "Weight": "Heavy",
         "Trait": "Layered Ward-Lames",
         "Shadow Ward": "+2 to +4",
-        "Max HP": "+3 to +5"
+        "Max HP": "+3 to +5",
+        "Requires": "Level 8, 16 Strength"
       },
       "palette": [
         {
@@ -331197,7 +331363,8 @@
         "Trait": "Relentless March",
         "Max HP": "+4 to +8",
         "Stride": "+8% to +16%",
-        "All Wards": "+2 to +4"
+        "All Wards": "+2 to +4",
+        "Requires": "Level 12, 20 Strength"
       },
       "palette": [
         {
@@ -331601,7 +331768,8 @@
         "Spell Pool": "Apprentice's Ward: Fire / Apprentice's Ward: Water (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Ward Potency": "+4% to +10%"
+        "Ward Potency": "+4% to +10%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -331862,7 +332030,8 @@
         "Spell Pool": "Apprentice's Heal / Apprentice's Bless (+Rare)",
         "Charges": "10-16",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Sanctuary Grace": "+5% to +12%"
+        "Sanctuary Grace": "+5% to +12%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -332123,7 +332292,8 @@
         "Spell Pool": "Apprentice's Tidal Bolt / Apprentice's Magic Bolt (+Rare)",
         "Charges": "12-20",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Bolt Velocity": "+4% to +12%"
+        "Bolt Velocity": "+4% to +12%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -332384,7 +332554,8 @@
         "Spell Pool": "Adept's Bolt / Adept's Magic Bolt (+Rare)",
         "Charges": "8-16",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Spell Focus": "+5% to +14%"
+        "Spell Focus": "+5% to +14%",
+        "Requires": "Level 7, 16 Magic"
       },
       "palette": [
         {
@@ -332645,7 +332816,8 @@
         "Spell Pool": "Apprentice's Haste / Adept's Slow (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Quick-Cast": "+4% to +10%"
+        "Quick-Cast": "+4% to +10%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -332907,7 +333079,8 @@
         "Charges": "8-14",
         "Melee Fallback": "2-5 Bludgeoning",
         "Spell Focus": "+10% to +20%",
-        "Max HP": "+2 to +5"
+        "Max HP": "+2 to +5",
+        "Requires": "Level 12, 20 Magic"
       },
       "palette": [
         {
@@ -333169,7 +333342,8 @@
         "Charges": "6-12",
         "Melee Fallback": "2-5 Bludgeoning",
         "Spell Focus": "+12% to +24%",
-        "Shadow Ward": "+2 to +5"
+        "Shadow Ward": "+2 to +5",
+        "Requires": "Level 12, 20 Magic"
       },
       "palette": [
         {
@@ -333430,7 +333604,8 @@
         "Spell Pool": "Apprentice's Summon Skeleton / Apprentice's Summon Zombie (+Rare)",
         "Charges": "6-12",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Spell Focus": "+5% to +12%"
+        "Spell Focus": "+5% to +12%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -333683,7 +333858,8 @@
         "Charges": "6-10",
         "Melee Fallback": "2-5 Bludgeoning",
         "Spell Focus": "+10% to +20%",
-        "Max HP": "+3 to +6"
+        "Max HP": "+3 to +6",
+        "Requires": "Level 12, 20 Magic"
       },
       "palette": [
         {
@@ -333944,7 +334120,8 @@
         "Spell Pool": "Apprentice's Magic Bolt / Adept's Bolt (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "1-3 Bludgeoning",
-        "Quick-Cast": "+3% to +9%"
+        "Quick-Cast": "+3% to +9%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -334205,7 +334382,8 @@
         "Spell Pool": "Apprentice's Haste / Adept's Slow (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "1-3 Bludgeoning",
-        "Stride": "+3% to +8%"
+        "Stride": "+3% to +8%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -334457,7 +334635,8 @@
         "Spell Pool": "Apprentice's Summon Skeleton / Apprentice's Summon Zombie (+Rare)",
         "Charges": "8-16",
         "Melee Fallback": "1-3 Bludgeoning",
-        "Shadow Ward": "+1 to +3"
+        "Shadow Ward": "+1 to +3",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -334718,7 +334897,8 @@
         "Spell Pool": "Apprentice's Tidal Bolt / Apprentice's Ward: Water (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "1-3 Bludgeoning",
-        "Bolt Velocity": "+4% to +10%"
+        "Bolt Velocity": "+4% to +10%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -334979,7 +335159,8 @@
         "Spell Pool": "Apprentice's Ward: Fire / Adept's Ward: Fire (+Rare)",
         "Charges": "8-16",
         "Melee Fallback": "1-3 Bludgeoning",
-        "Fire Ward": "+1 to +3"
+        "Fire Ward": "+1 to +3",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -335241,7 +335422,8 @@
         "Charges": "8-14",
         "Melee Fallback": "1-3 Bludgeoning",
         "Spell Focus": "+10% to +20%",
-        "Quick-Cast": "+6% to +12%"
+        "Quick-Cast": "+6% to +12%",
+        "Requires": "Level 16, 24 Magic"
       },
       "palette": [
         {
@@ -335503,7 +335685,8 @@
         "Charges": "8-14",
         "Melee Fallback": "1-3 Bludgeoning",
         "Sanctuary Grace": "+8% to +16%",
-        "Max HP": "+3 to +6"
+        "Max HP": "+3 to +6",
+        "Requires": "Level 10, 19 Magic"
       },
       "palette": [
         {
@@ -335764,7 +335947,8 @@
         "Spell Pool": "Apprentice's Regen / Apprentice's Heal (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Sanctuary Grace": "+4% to +10%"
+        "Sanctuary Grace": "+4% to +10%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -336025,7 +336209,8 @@
         "Spell Pool": "Wizard's Unwind / Apprentice's Haste (+Rare)",
         "Charges": "8-14",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Quick-Cast": "+4% to +10%"
+        "Quick-Cast": "+4% to +10%",
+        "Requires": "Level 11, 19 Magic"
       },
       "palette": [
         {
@@ -336286,7 +336471,8 @@
         "Spell Pool": "Apprentice's Ward: Fire / Apprentice's Ward: Water (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "2-5 Bludgeoning",
-        "All Wards": "+1 to +3"
+        "All Wards": "+1 to +3",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -336547,7 +336733,8 @@
         "Spell Pool": "Adept's Summon Werebear / Adept's Summon Gargoyle (+Rare)",
         "Charges": "8-14",
         "Melee Fallback": "2-5 Bludgeoning",
-        "Spell Focus": "+4% to +10%"
+        "Spell Focus": "+4% to +10%",
+        "Requires": "Level 7, 16 Magic"
       },
       "palette": [
         {
@@ -336800,7 +336987,8 @@
         "Charges": "8-12",
         "Melee Fallback": "2-5 Bludgeoning",
         "All Wards": "+2 to +4",
-        "Spell Focus": "+8% to +16%"
+        "Spell Focus": "+8% to +16%",
+        "Requires": "Level 14, 22 Magic"
       },
       "palette": [
         {
@@ -337053,7 +337241,8 @@
         "Charges": "6-10",
         "Melee Fallback": "2-5 Bludgeoning",
         "Spell Focus": "+12% to +24%",
-        "Shadow Ward": "+2 to +5"
+        "Shadow Ward": "+2 to +5",
+        "Requires": "Level 16, 24 Magic"
       },
       "palette": [
         {
@@ -337305,7 +337494,8 @@
         "Spell Pool": "Apprentice's Tidal Bolt / Apprentice's Ward: Water (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "3-6 Bludgeoning",
-        "Bolt Velocity": "+3% to +9%"
+        "Bolt Velocity": "+3% to +9%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -337566,7 +337756,8 @@
         "Spell Pool": "Adept's Bolt / Adept's Magic Bolt (+Rare)",
         "Charges": "10-16",
         "Melee Fallback": "3-6 Bludgeoning",
-        "Spell Focus": "+4% to +10%"
+        "Spell Focus": "+4% to +10%",
+        "Requires": "Level 7, 16 Magic"
       },
       "palette": [
         {
@@ -337827,7 +338018,8 @@
         "Spell Pool": "Apprentice's Bless / Apprentice's Heal (+Rare)",
         "Charges": "10-18",
         "Melee Fallback": "3-6 Bludgeoning",
-        "Max HP": "+2 to +5"
+        "Max HP": "+2 to +5",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -338088,7 +338280,8 @@
         "Spell Pool": "Adept's Void / Apprentice's Summon Skeleton (+Rare)",
         "Charges": "8-14",
         "Melee Fallback": "3-6 Bludgeoning",
-        "Shadow Ward": "+2 to +4"
+        "Shadow Ward": "+2 to +4",
+        "Requires": "Level 7, 16 Magic"
       },
       "palette": [
         {
@@ -338350,7 +338543,8 @@
         "Charges": "8-14",
         "Melee Fallback": "3-6 Bludgeoning",
         "Coin Find": "+8% to +18%",
-        "Spell Focus": "+8% to +16%"
+        "Spell Focus": "+8% to +16%",
+        "Requires": "Level 12, 20 Magic"
       },
       "palette": [
         {
@@ -338612,7 +338806,8 @@
         "Charges": "6-12",
         "Melee Fallback": "3-6 Bludgeoning",
         "Spell Focus": "+12% to +22%",
-        "Charge Refresh": "+8% to +18%"
+        "Charge Refresh": "+8% to +18%",
+        "Requires": "Level 14, 22 Magic"
       },
       "palette": [
         {
@@ -338873,7 +339068,8 @@
         "Spell Pool": "Adept's Bolt / Adept's Magic Bolt (+Rare)",
         "Charges": "8-14",
         "Melee Fallback": "4-8 Bludgeoning",
-        "Spell Focus": "+5% to +12%"
+        "Spell Focus": "+5% to +12%",
+        "Requires": "Level 7, 16 Magic"
       },
       "palette": [
         {
@@ -339134,7 +339330,8 @@
         "Spell Pool": "Adept's Bolt / Archmage's Chain Lightning (+Rare)",
         "Charges": "8-14",
         "Melee Fallback": "4-8 Bludgeoning",
-        "Bolt Velocity": "+4% to +12%"
+        "Bolt Velocity": "+4% to +12%",
+        "Requires": "Level 7, 16 Magic"
       },
       "palette": [
         {
@@ -339395,7 +339592,8 @@
         "Spell Pool": "Adept's Void / Apprentice's Ward: Shadow (+Rare)",
         "Charges": "8-14",
         "Melee Fallback": "4-8 Bludgeoning",
-        "Spell Focus": "+5% to +12%"
+        "Spell Focus": "+5% to +12%",
+        "Requires": "Level 7, 16 Magic"
       },
       "palette": [
         {
@@ -339656,7 +339854,8 @@
         "Spell Pool": "Apprentice's Tidal Bolt / Adept's Ward: Water (+Rare)",
         "Charges": "10-16",
         "Melee Fallback": "4-8 Bludgeoning",
-        "Quick-Cast": "+3% to +9%"
+        "Quick-Cast": "+3% to +9%",
+        "Requires": "Level 5, 14 Magic"
       },
       "palette": [
         {
@@ -339918,7 +340117,8 @@
         "Charges": "6-12",
         "Melee Fallback": "4-8 Bludgeoning",
         "Spell Focus": "+12% to +24%",
-        "Fire Ward": "+2 to +5"
+        "Fire Ward": "+2 to +5",
+        "Requires": "Level 14, 22 Magic"
       },
       "palette": [
         {
@@ -340171,7 +340371,8 @@
         "Charges": "6-10",
         "Melee Fallback": "4-8 Bludgeoning",
         "Spell Focus": "+14% to +26%",
-        "Max HP": "+3 to +7"
+        "Max HP": "+3 to +7",
+        "Requires": "Level 14, 22 Magic"
       },
       "palette": [
         {
@@ -340429,7 +340630,8 @@
         "Trait": "Interlocked Twin Bands",
         "Tradition": "Medieval Jewelry",
         "Max HP": "+2 to +5",
-        "Coin Find": "+4% to +12%"
+        "Coin Find": "+4% to +12%",
+        "Requires": "Level 5"
       },
       "palette": [
         {
@@ -340782,7 +340984,8 @@
         "Trait": "Verse-Sealed Amulet",
         "Tradition": "Posie Craft",
         "All Wards": "+1 to +3",
-        "Spell Focus": "+4% to +10%"
+        "Spell Focus": "+4% to +10%",
+        "Requires": "Level 5"
       },
       "palette": [
         {
@@ -341135,7 +341338,8 @@
         "Trait": "Counted Devotion",
         "Tradition": "Choir Beads",
         "Charge Refresh": "+8% to +20%",
-        "Fire Ward": "+1 to +3"
+        "Fire Ward": "+1 to +3",
+        "Requires": "Level 5"
       },
       "palette": [
         {
@@ -341590,7 +341794,8 @@
         "Trait": "Beast-Bane Incantation",
         "Tradition": "Wolfssegen",
         "Beast Ward": "+5% to +14%",
-        "Stride": "+3% to +9%"
+        "Stride": "+3% to +9%",
+        "Requires": "Level 5"
       },
       "palette": [
         {
@@ -341799,7 +342004,8 @@
         "Trait": "Aromatic Ward-Globe",
         "Tradition": "Apothecary Jewelry",
         "Max HP": "+2 to +4",
-        "Shadow Ward": "+2 to +4"
+        "Shadow Ward": "+2 to +4",
+        "Requires": "Level 5"
       },
       "palette": [
         {
@@ -342009,7 +342215,8 @@
         "Tradition": "High Reliquary",
         "Max HP": "+4 to +8",
         "All Wards": "+2 to +4",
-        "Charge Refresh": "+12% to +24%"
+        "Charge Refresh": "+12% to +24%",
+        "Requires": "Level 10"
       },
       "palette": [
         {
@@ -342330,7 +342537,8 @@
         "Tradition": "Memento Mori",
         "Undead Ward": "+8% to +18%",
         "Coin Find": "+10% to +22%",
-        "Spell Focus": "+8% to +16%"
+        "Spell Focus": "+8% to +16%",
+        "Requires": "Level 10"
       },
       "palette": [
         {
@@ -342541,7 +342749,8 @@
         "Damage": "4..6 - 8..11 Arcane Edge",
         "Reach": "2.8u Melee",
         "Style": "Resonant Edge",
-        "Swiftness": "+4% to +10%"
+        "Swiftness": "+4% to +10%",
+        "Requires": "Level 5, 13 Strength, 12 Magic"
       },
       "palette": [
         {
@@ -342778,7 +342987,8 @@
         "Damage": "6..8 - 10..13 Arcane Edge",
         "Reach": "3.0u Melee",
         "Style": "Inscribed Cruciform",
-        "Arcane Edge": "+1 Magic to +3 Magic"
+        "Arcane Edge": "+1 Magic to +3 Magic",
+        "Requires": "Level 6, 14 Strength, 12 Magic"
       },
       "palette": [
         {
@@ -343016,7 +343226,8 @@
         "Reach": "3.2u Melee",
         "Style": "Meteorite Greatsword",
         "Starlight Edge": "+2 Magic to +5 Magic",
-        "Max HP": "+3 to +6"
+        "Max HP": "+3 to +6",
+        "Requires": "Level 10, 16 Strength, 13 Magic"
       },
       "palette": [
         {

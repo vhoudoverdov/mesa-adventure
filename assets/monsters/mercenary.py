@@ -15,7 +15,8 @@ from dataclasses import dataclass
 
 from assets.monsters.base import Humanoid, Monster
 from core.inventory import Inventory, InventoryItem
-from core.stats import CharacterStats, compute_character_stats
+from core.leveling import CharacterProgression
+from core.stats import BASE_STAT_VALUE, STAT_KEYS, CharacterStats, compute_character_stats
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,24 @@ MERCENARY_CHARACTERISTICS: dict[str, tuple[MercenaryCharacteristic, ...]] = {
         ),
     ),
 }
+
+# Mercenaries level like the player (1 stat point per level, same XP curve) but spend their own points.
+# Hires and pre-leveling saves both start at `MERC_START_LEVEL`; points go to the class's favoured stats.
+MERC_START_LEVEL: int = 5
+MERC_STAT_FOCUS: dict[str, tuple[str, ...]] = {
+    "merc_barbarian": ("strength", "vitality"),
+    "merc_rogue": ("dexterity", "vitality"),
+    "merc_hedge_mage": ("magic", "vitality"),
+}
+
+
+def merc_start_stats(species_id: str) -> dict[str, int]:
+    """Core stat totals (STR/DEX/MAG/VIT) of a freshly hired `species_id` mercenary before any gear."""
+    prog = CharacterProgression(focus=MERC_STAT_FOCUS.get(species_id, ()))
+    prog.set_level(MERC_START_LEVEL)
+    prog.auto_spend()
+    return {k: BASE_STAT_VALUE + int(prog.allocated_stats.get(k, 0)) for k in STAT_KEYS}
+
 
 MERCENARY_CATALOG: dict[str, dict] = {
     "merc_barbarian": {
@@ -578,7 +597,14 @@ class Mercenary(Humanoid, ABC):
         inventory: Inventory | None = None,
     ) -> None:
         self.inventory: Inventory = inventory if inventory is not None else Inventory()
-        self._gear_stats: CharacterStats = compute_character_stats(self.inventory)
+        # Own level/XP/stat points, spent automatically on the class's favoured stats.
+        self.progress: CharacterProgression = CharacterProgression(focus=MERC_STAT_FOCUS.get(self.species_id, ()))
+        self.progress.set_level(MERC_START_LEVEL)
+        self.progress.auto_spend()
+        self.inventory.requirement_provider = lambda: (self.progress.level, self.progress.allocated_stats)
+        self._gear_stats: CharacterStats = compute_character_stats(
+            self.inventory, None, allocated_stats=self.progress.allocated_stats
+        )
         super().__init__(
             monster_id=monster_id,
             x=x,
@@ -645,6 +671,30 @@ class Mercenary(Humanoid, ABC):
         if len(self._recent_speech) > 6:
             self._recent_speech.pop(0)
         return line
+
+    @property
+    def char_level(self) -> int:
+        """Character level (distinct from `Monster.level`, the difficulty tier used for XP scaling)."""
+        return self.progress.level
+
+    @property
+    def stat_totals(self) -> dict[str, int]:
+        """Live STR/DEX/MAG/VIT totals (baseline + spent points + equipped gear)."""
+        return self._gear_stats.as_dict()
+
+    def set_char_level(self, level: int) -> None:
+        """Reset to `level` (1 stat point per level beyond 1), re-spending every point on the class focus stats."""
+        self.progress.set_level(level)
+        self.progress.auto_spend()
+        self.sync_gear_stats()
+
+    def award_xp(self, amount: int):
+        """Grant XP, auto-assign any new stat points, and refresh derived stats. Returns the `LevelUpResult`."""
+        res = self.progress.add_xp(amount)
+        if res.levels_gained > 0:
+            self.progress.auto_spend()
+            self.sync_gear_stats()
+        return res
 
     @property
     def base_max_hp(self) -> int:
@@ -797,6 +847,8 @@ class Mercenary(Humanoid, ABC):
         for idx, it in enumerate(self.inventory.active_bag.slots):
             if it is None or it.equipped or equip_slot_key(it) != "weapon":
                 continue
+            if self.inventory.unmet_requirements(it):
+                continue  # too heavy / too advanced for this mercenary right now
             try:
                 w = weapon_from_inventory_item(it)
             except Exception:
@@ -892,7 +944,9 @@ class Mercenary(Humanoid, ABC):
         """Recompute live CharacterStats whenever the player equips/unequips gear on this mercenary."""
         old_max = max(1, self.max_hp)
         old_hp = getattr(self, "hp", old_max)
-        self._gear_stats = compute_character_stats(self.inventory)
+        self._gear_stats = compute_character_stats(
+            self.inventory, None, allocated_stats=self.progress.allocated_stats
+        )
         new_max = self.max_hp
         if preserve_hp_ratio and old_hp > 0:
             diff = new_max - old_max
@@ -945,6 +999,7 @@ class Mercenary(Humanoid, ABC):
             "name": self.name,
             "hp": int(self.hp),
             "inventory": self.inventory.to_dict(),
+            **self.progress.to_dict(),
         }
 
     @classmethod
@@ -957,6 +1012,10 @@ class Mercenary(Humanoid, ABC):
         if m_cls is None:
             return None
         merc = m_cls(f"hired_{sp_id}", x=x, z=z, y=y, inventory=inv, seed=42)
+        if "level" in data:
+            merc.progress.load_dict(data)
+        # else: pre-leveling save -> keeps the level-`MERC_START_LEVEL` defaults from construction.
+        merc.sync_gear_stats(preserve_hp_ratio=False)
         saved_hp = int(data.get("hp", merc.max_hp))
         merc.hp = max(1, min(merc.max_hp, saved_hp))
         return merc

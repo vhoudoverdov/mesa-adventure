@@ -1,7 +1,9 @@
 """RPG character leveling, experience curve (levels 1–99), and monster level/XP scaling."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from core.stats import STAT_KEYS
 
 MAX_LEVEL: int = 99
 MIN_LEVEL: int = 1
@@ -78,6 +80,94 @@ class LevelUpResult:
     new_level: int
     current_xp: int
     next_level_xp: int
+
+
+@dataclass
+class CharacterProgression:
+    """Level / XP / stat-point state for a non-player character (mercenaries), mirroring `PlayerProfile`.
+
+    `focus` lists the stats this character favours; `auto_spend()` converts every unspent point into the
+    focus stat that is furthest behind (round-robin in `focus` order), so a mercenary assigns its own points.
+    """
+
+    level: int = MIN_LEVEL
+    xp: int = 0
+    unspent_stat_points: int = 0
+    allocated_stats: dict[str, int] = field(default_factory=lambda: {k: 0 for k in STAT_KEYS})
+    focus: tuple[str, ...] = ()
+
+    def xp_to_next_level(self) -> int:
+        return xp_needed_for_next_level(self.level)
+
+    def add_xp(self, amount: int) -> LevelUpResult:
+        """Grant XP (>= 0), applying level-ups exactly like `PlayerProfile.add_xp` (1 stat point per level)."""
+        gained = max(0, int(amount))
+        old_level = self.level
+        if self.level >= MAX_LEVEL:
+            self.level, self.xp = MAX_LEVEL, 0
+            return LevelUpResult(0, 0, old_level, self.level, 0, 0)
+        self.xp = max(0, int(self.xp)) + gained
+        while self.level < MAX_LEVEL:
+            req = xp_needed_for_next_level(self.level)
+            if req <= 0 or self.xp < req:
+                break
+            self.xp -= req
+            self.level += 1
+            self.unspent_stat_points += 1
+        if self.level >= MAX_LEVEL:
+            self.level, self.xp = MAX_LEVEL, 0
+        return LevelUpResult(
+            gained, self.level - old_level, old_level, self.level, self.xp, xp_needed_for_next_level(self.level)
+        )
+
+    def spend_stat_point(self, stat_key: str) -> bool:
+        key = str(stat_key or "").strip().lower()
+        if key not in STAT_KEYS or self.unspent_stat_points <= 0:
+            return False
+        self.unspent_stat_points -= 1
+        self.allocated_stats[key] = max(0, int(self.allocated_stats.get(key, 0))) + 1
+        return True
+
+    def auto_spend(self) -> int:
+        """Spend all unspent points on the `focus` stats (least-allocated first, ties by focus order)."""
+        spent = 0
+        focus = [k for k in self.focus if k in STAT_KEYS]
+        if not focus:
+            return 0
+        while self.unspent_stat_points > 0:
+            pick = min(focus, key=lambda k: (int(self.allocated_stats.get(k, 0)), focus.index(k)))
+            if not self.spend_stat_point(pick):
+                break
+            spent += 1
+        return spent
+
+    def set_level(self, level: int) -> None:
+        """Jump to `level` with `level - 1` total stat points (all unspent), clearing XP and allocations."""
+        self.level = max(MIN_LEVEL, min(MAX_LEVEL, int(level)))
+        self.xp = 0
+        self.allocated_stats = {k: 0 for k in STAT_KEYS}
+        self.unspent_stat_points = self.level - MIN_LEVEL
+
+    def to_dict(self) -> dict:
+        return {
+            "level": int(self.level),
+            "xp": int(self.xp),
+            "unspent_stat_points": max(0, int(self.unspent_stat_points)),
+            "allocated_stats": {k: max(0, int(self.allocated_stats.get(k, 0))) for k in STAT_KEYS},
+        }
+
+    def load_dict(self, data: dict) -> None:
+        def _int(v, default=0) -> int:
+            return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+        self.level = max(MIN_LEVEL, min(MAX_LEVEL, _int(data.get("level"), MIN_LEVEL)))
+        self.xp = 0 if self.level >= MAX_LEVEL else max(0, _int(data.get("xp")))
+        self.unspent_stat_points = max(0, _int(data.get("unspent_stat_points")))
+        raw = data.get("allocated_stats")
+        self.allocated_stats = {k: 0 for k in STAT_KEYS}
+        if isinstance(raw, dict):
+            for k in STAT_KEYS:
+                self.allocated_stats[k] = max(0, _int(raw.get(k)))
 
 
 # Authoritative `(monster_level, base_xp)` table for every monster species in `MONSTER_TYPES`.

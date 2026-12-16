@@ -1567,7 +1567,10 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIn("forestmans_shield", dropped_ids)
 
         # 3. One-handed / Two-handed equip swap rules on both Player and Mercenaries
-        for inv in (Inventory(), BarbarianMercenary("b_sh", 0.0, 0.0).inventory, RogueMercenary("r_sh", 0.0, 0.0).inventory):
+        swap_mercs = (BarbarianMercenary("b_sh", 0.0, 0.0), RogueMercenary("r_sh", 0.0, 0.0))
+        for _m in swap_mercs:
+            _m.progress.allocated_stats["strength"] = 6  # Zweihander requires 15 STR
+        for inv in (Inventory(), swap_mercs[0].inventory, swap_mercs[1].inventory):
             # Clear starter equipped items first to test clean sequence, or verify direct swap from starter 2H/dual-wield!
             s_2h = inv.add_item(make_inventory_item("zweihander"))
             s_1h = inv.add_item(make_inventory_item("short_sword"))
@@ -1667,6 +1670,78 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         rt = Inventory.from_dict(inv.to_dict())
         rt.set_paper_doll(True)
         self.assertEqual(rt.visible_capacity, 25)
+
+
+    def test_item_level_and_stat_requirements_gate_equipping(self) -> None:
+        from assets.items import ITEM_CATALOG, make_inventory_item
+        from assets.professions.core import PlayerProfile
+        from core.item_requirements import RARITY_LEVEL_FLOOR, get_item_requirements
+
+        # Signature values from the design brief.
+        zw = get_item_requirements(make_inventory_item("zweihander"))
+        self.assertEqual((zw.level, zw.strength), (5, 15))
+        es = get_item_requirements(make_inventory_item("estoc"))
+        self.assertEqual((es.level, es.dexterity), (3, 13))
+        mace = get_item_requirements(make_inventory_item("war_hammer"))
+        self.assertGreater(mace.strength, 10)
+        self.assertGreater(mace.magic, 10)  # Maces need both Strength and Magic
+
+        # Rarity floors and class-appropriate stats across the whole catalog.
+        for iid, it in ITEM_CATALOG.items():
+            inv_it = make_inventory_item(iid)
+            req = get_item_requirements(inv_it)
+            if it.category in ("weapon", "armor", "shield", "trinket"):
+                self.assertGreaterEqual(req.level, RARITY_LEVEL_FLOOR[it.rarity.id], iid)
+            if it.category in ("profession", "consumable", "ammo"):
+                self.assertTrue(req.is_trivial, iid)
+            if it.rarity.id == "common":
+                self.assertLessEqual(req.level, 5, iid)
+            if it.subtype == "staff" and it.rarity.id != "common":
+                self.assertGreater(req.magic, 10, iid)
+        weak = get_item_requirements(make_inventory_item("cantors_apprentice_stave"))
+        strong = get_item_requirements(make_inventory_item("dragonbreath_blasting_rod"))
+        self.assertGreater(strong.magic, weak.magic)  # stronger spell -> higher Magic and level
+        self.assertGreater(strong.level, weak.level)
+
+        # Starter gear is always equippable; heavy gear is gated by level AND stats, and the
+        # message names every shortfall.
+        prof = PlayerProfile()
+        self.assertEqual(prof.inventory.get_equipped("weapon").item_id, "short_sword")
+        idx = prof.inventory.add_item(make_inventory_item("zweihander"))
+        ok, msg = prof.inventory.equip_slot(idx)
+        self.assertFalse(ok)
+        self.assertIn("Level 5", msg)
+        self.assertIn("Strength 15", msg)
+        self.assertEqual(prof.inventory.get_equipped("weapon").item_id, "short_sword")
+        prof.level = 5
+        ok, msg = prof.inventory.equip_slot(idx)
+        self.assertFalse(ok)
+        self.assertNotIn("Level", msg)
+        prof.allocated_stats["strength"] = 5
+        ok, _msg = prof.inventory.equip_slot(idx)
+        self.assertTrue(ok)
+        self.assertEqual(prof.inventory.get_equipped("weapon").item_id, "zweihander")
+
+        # Gear Strength counts toward a *different* item's requirement, but a swapped-out item cannot
+        # prop up its own replacement.
+        prof2 = PlayerProfile()
+        prof2.level = 5
+        prof2.allocated_stats["strength"] = 4
+        belt = make_inventory_item("short_sword")
+        belt.affixes = [{"stat": "strength", "value": 1}]
+        b_idx = prof2.inventory.add_item(belt)
+        prof2.inventory.equip_slot(b_idx)  # swaps out the starter sword (equipped, +1 STR)
+        z_idx = prof2.inventory.add_item(make_inventory_item("zweihander"))
+        ok, _msg = prof2.inventory.equip_slot(z_idx)
+        self.assertFalse(ok)  # the short sword's +1 STR is removed when it is swapped for the Zweihander
+        prof2.allocated_stats["strength"] = 5
+        self.assertTrue(prof2.inventory.equip_slot(z_idx)[0])
+
+        # Requirements survive a save/load round trip with no migration (derived, not stored).
+        restored = PlayerProfile.from_dict(prof.to_dict())
+        self.assertEqual(restored.inventory.get_equipped("weapon").item_id, "zweihander")
+        idx2 = restored.inventory.add_item(make_inventory_item("claymore"))
+        self.assertTrue(restored.inventory.equip_slot(idx2)[0])  # level 4, STR 13 <= level 5 / STR 15
 
 
 if __name__ == "__main__":

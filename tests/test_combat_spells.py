@@ -868,6 +868,8 @@ class TestCombatAndSpells(MesaWorldTestCase):
             charges=3,
         )
         idx_ms = ally_near.inventory.add_item(merc_stop_staff)
+        ally_near.set_char_level(30)  # Renowned Archmage staves demand high level + Magic
+        ally_near.progress.allocated_stats["magic"] = 20
         ally_near.inventory.equip_slot(idx_ms)
         ally_near.sync_gear_stats()
         ally_near.attack_cooldown_timer = 0.0
@@ -1218,6 +1220,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
             RogueMercenary("merc_r_xbow", 0.0, 0.5, y=0.0, seed=4),
         ):
             p_bolts_before = p_inv.count_ammo("bolts")
+            merc.progress.allocated_stats["dexterity"] = 4  # Crossbow requires 12 DEX
             m_xbow_slot = merc.inventory.add_item(make_inventory_item("crossbow"))
             ok_meq, _ = merc.inventory.equip_slot(m_xbow_slot)
             self.assertTrue(ok_meq)
@@ -1302,6 +1305,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
         # 1. Crossbow + bolts: stays back (does not close to melee), shoots; when bolts run out swaps to sword.
         merc = BarbarianMercenary("merc_standoff", 0.0, 0.0, y=0.0, seed=3)
+        merc.progress.allocated_stats["dexterity"] = 4  # Crossbow requires 12 DEX
         merc.inventory.equip_slot(merc.inventory.add_item(make_inventory_item("crossbow")))
         strip_weapons(merc)
         merc.inventory.add_item(make_inventory_item("bolts", quantity=1))
@@ -1335,6 +1339,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertTrue(any("resupplied" in ev.message for ev in resume_evs))
         # 2. Magic staff with Apprentice's Magic Bolt charges: casts from range, then swaps to melee when spent.
         rogue = RogueMercenary("rogue_staff", 0.0, 0.0, y=0.0, seed=4)
+        rogue.progress.allocated_stats["magic"] = 8  # Magic staves require Magic
         staff = make_inventory_item("cantors_apprentice_stave")
         staff.spell_id = "apprentice_magic_bolt"
         staff.max_charges = 2
@@ -1366,6 +1371,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertFalse(rogue.inventory.get_slot(dagger_slot).equipped)
         # 3. Spent ranged gear and no melee weapon carried: stays equipped (no swap target).
         lone = BarbarianMercenary("lone_archer", 0.0, 0.0, y=0.0, seed=5)
+        lone.progress.allocated_stats["dexterity"] = 4  # Crossbow requires 12 DEX
         lone.inventory.equip_slot(lone.inventory.add_item(make_inventory_item("crossbow")))
         strip_weapons(lone)
         self.assertIsNone(lone.swap_to_melee_weapon())
