@@ -20,6 +20,7 @@ import numpy as np
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, Monster, spawn_monster
 from assets.professions.herbalism import HerbNode
 from assets.professions.mining import OreDeposit
+from world.castle_garden import garden_collider, garden_core_collider
 
 
 WORLD_BOUND = 230.0
@@ -1133,7 +1134,10 @@ class WorldData:
             (2.2, -3.1, 2.45),   # SE spired watchtower & rear flank
         ):
             self.colliders.append(CircleCollider(cas_x + cx_off, cas_z + cz_off, crad))
-        self.add_box_collider(cas_x - 0.1, cas_z, 4.6, 5.6, 0.0)  # Castle curtain walls & flanking towers
+        cas_box = self.add_box_collider(cas_x - 0.1, cas_z, 4.6, 5.6, 0.0)  # Castle curtain walls & flanking towers
+        # Sealed walled Royal Garden behind the keep (core box first so castle & garden never bounce a point)
+        self.add_box_collider(*garden_core_collider(cas_x, cas_z, (cas_box.x, cas_box.z, cas_box.half_x, cas_box.half_z)))
+        self.add_box_collider(*garden_collider(cas_x, cas_z))
         self.landmarks.append(
             Landmark("crownwatch_castle", "Crownwatch Castle", "crownwatch", cas_x - 2.4, cas_z, 7.5, kind="building")
         )
