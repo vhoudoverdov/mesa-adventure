@@ -385,9 +385,18 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertTrue(cantor_w.can_cast_spell)
 
         ctrl_c = CombatController(weapon=cantor_w)
+        # Normal attack always swings physically and preserves staff charges
+        skel_melee = Skeleton("sk_staff_melee", 0.0, 1.8, seed=1)
+        evs_melee = ctrl_c.try_attack(0.0, 0.0, 0.0, 0.0, [skel_melee])
+        self.assertTrue(any(ev.kind in ("hit", "kill") for ev in evs_melee))
+        self.assertFalse(any(ev.kind == "cast" for ev in evs_melee))
+        self.assertEqual(cantor_inv.charges, init_max_c)
+
+        # Explicit target-cast (Ctrl/Shift + LMB) fires the spell at the clicked target
+        ctrl_c.cooldown_timer = 0.0
         skel_far = Skeleton("sk_staff_cast", 0.0, 7.0, seed=2)
         hp0 = skel_far.hp
-        evs_cast = ctrl_c.try_attack(0.0, 0.0, 0.0, 0.0, [skel_far])
+        evs_cast = ctrl_c.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [skel_far], target=skel_far)
         self.assertTrue(any(ev.kind == "cast" for ev in evs_cast))
         self.assertEqual(cantor_inv.charges, init_max_c - 1)
         self.assertEqual(len(ctrl_c.projectiles), 1)
@@ -844,7 +853,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         target_enemy = Skeleton("sk_freeze_target", 0.0, 5.0, seed=11)
         target_enemy.temperament = "aggressive"
         ally_near = BarbarianMercenary("merc_barb_ally", 0.2, 2.5, 0.0)
-        cast_evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [ally_near, target_enemy], player_effects=pe)
+        cast_evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [ally_near, target_enemy], target=target_enemy, player_effects=pe)
         self.assertTrue(target_enemy.is_stopped)
         self.assertAlmostEqual(target_enemy.stop_timer, 5.0, places=2)
         self.assertFalse(ally_near.is_stopped)
@@ -897,8 +906,8 @@ class TestCombatAndSpells(MesaWorldTestCase):
         cc.cooldown_timer = 0.0
 
         # Fizzles without consuming a charge when room_history is empty
-        fizzle_evs = cc.try_attack(
-            0.0, 0.0, 0.0, 0.0, tomb.rooms[0].monsters, player_effects=pe, tomb_dungeon=tomb, current_room_id=0
+        fizzle_evs = cc.try_cast_staff_spell(
+            0.0, 0.0, 0.0, 0.0, tomb.rooms[0].monsters, target="player", player_effects=pe, tomb_dungeon=tomb, current_room_id=0
         )
         self.assertEqual(unwind_staff_item.charges, 3)
         self.assertTrue(any(e.kind == "alert" for e in fizzle_evs))
@@ -944,12 +953,13 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
         cc.cooldown_timer = 0.0
         cc.last_unwind_result = None
-        unwind_evs = cc.try_attack(
+        unwind_evs = cc.try_cast_staff_spell(
             0.0,
             0.0,
             0.0,
             0.0,
             cur_room.monsters,
+            target="player",
             player_effects=pe,
             tomb_dungeon=tomb,
             current_room_id=cur_rid,
@@ -1036,7 +1046,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         cc = CombatController()
         cc.equip(weapon_from_inventory_item(staff_item))
         overworld_monsters = []
-        evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, overworld_monsters, rng=random.Random(7))
+        evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, overworld_monsters, target="player", rng=random.Random(7))
         self.assertEqual(staff_item.charges, 3)
         self.assertEqual(len(evs), 1)
         self.assertEqual(evs[0].kind, "summon")
@@ -2089,3 +2099,184 @@ class TestElements(MesaWorldTestCase):
         self.assertGreater(sc_t1[0], sc_t0[0])
         self.assertIsNotNone(halo.color)
         self.assertTrue(all(s.color is not None for s in sparks))
+
+    def test_staff_wand_ctrl_shift_target_cast_and_fizzle(self) -> None:
+        """Magic staves/wands always melee on normal attack; Ctrl/Shift target-click casts or fizzles by spell rules."""
+        from assets.combat import CombatController
+        from assets.items import make_inventory_item
+        from assets.monsters import LootChest, Orc, Skeleton
+        from assets.monsters.mercenary import BarbarianMercenary
+        from assets.weapons import weapon_from_inventory_item
+        from core.inventory import InventoryItem
+        from core.player_effects import PlayerEffectManager
+
+        # 1. Offensive bolt staff: melee on try_attack; target-gated + directionality-gated on try_cast_staff_spell
+        bolt_item = make_inventory_item("emberthorn_wand", rng=random.Random(11))
+        bolt_item.spell_id = "apprentice_magic_bolt"
+        bolt_item.max_charges = 5
+        bolt_item.charges = 5
+        cc = CombatController(weapon=weapon_from_inventory_item(bolt_item))
+
+        enemy_front = Skeleton("sk_front", 0.0, 5.0, seed=1)
+        enemy_behind = Skeleton("sk_behind", 0.0, -5.0, seed=2)
+        enemy_far = Skeleton("sk_far", 0.0, 30.0, seed=3)
+        enemy_close = Skeleton("sk_close", 0.0, 1.5, seed=4)
+        ally = BarbarianMercenary("merc_t", 0.0, 3.0, 0.0)
+
+        # Normal attack deals physical melee damage and does NOT consume a charge
+        melee_evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [enemy_close])
+        self.assertTrue(any(e.kind in ("hit", "kill") for e in melee_evs))
+        self.assertEqual(bolt_item.charges, 5)
+        self.assertEqual(len(cc.projectiles), 0)
+
+        # Invalid targets for enemy spell -> fizzle without consuming a charge
+        for bad_target in (None, "player", ally, enemy_behind, enemy_far):
+            cc.cooldown_timer = 0.0
+            f_evs = cc.try_cast_staff_spell(
+                0.0, 0.0, 0.0, 0.0, [enemy_front, enemy_behind, enemy_far, ally], target=bad_target
+            )
+            self.assertEqual(len(f_evs), 1)
+            self.assertEqual(f_evs[0].kind, "alert")
+            self.assertIn("fizzles", f_evs[0].message.lower())
+            self.assertEqual(bolt_item.charges, 5)
+            self.assertEqual(len(cc.projectiles), 0)
+
+        # Valid enemy in front & in range -> casts and consumes 1 charge
+        cc.cooldown_timer = 0.0
+        ok_evs = cc.try_cast_staff_spell(
+            0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=enemy_front
+        )
+        self.assertTrue(any(e.kind == "cast" for e in ok_evs))
+        self.assertEqual(bolt_item.charges, 4)
+        self.assertEqual(len(cc.projectiles), 1)
+
+        # 2. Beneficial Heal staff: valid on player or ally, fizzles on enemy
+        heal_item = InventoryItem(
+            item_id="test_heal_staff",
+            name="Mending Staff",
+            category="weapon",
+            subtype="staff",
+            spell_id="apprentice_heal",
+            charges=4,
+            max_charges=4,
+            stats={"Damage": "2-4"},
+        )
+        cc.equip(weapon_from_inventory_item(heal_item))
+        pe = PlayerEffectManager()
+        cc.cooldown_timer = 0.0
+        bad_heal = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=enemy_front, player_effects=pe)
+        self.assertEqual(bad_heal[0].kind, "alert")
+        self.assertIn("fizzles", bad_heal[0].message.lower())
+        self.assertEqual(heal_item.charges, 4)
+
+        ally.hp = max(1, ally.max_hp - 5)
+        ally_hp0 = ally.hp
+        cc.cooldown_timer = 0.0
+        good_heal = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=ally, player_effects=pe, rng=random.Random(3))
+        self.assertTrue(any(e.kind == "cast" for e in good_heal))
+        self.assertGreater(ally.hp, ally_hp0)
+        self.assertTrue(ally.is_heal_flashing)
+        self.assertEqual(heal_item.charges, 3)
+
+        # Self-heal must also trigger the transient cast-FX aura on the player (matching ally heal FX),
+        # take visual priority over existing buffs, and expire silently without a "worn off" toast.
+        from assets.magic.spells import SPELL_CATALOG
+        from ui.buff_bar_ui import PlayerSpellAuraVisual
+        pe.apply_spell(SPELL_CATALOG["apprentice_bless"], caster_name="Test")
+        cc.hp = max(1, cc.max_hp - 5)
+        cc_hp0 = cc.hp
+        cc.cooldown_timer = 0.0
+        self_heal = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target="player", player_effects=pe, rng=random.Random(4))
+        self.assertTrue(any(e.kind == "cast" for e in self_heal))
+        self.assertGreater(cc.hp, cc_hp0)
+        self.assertEqual(heal_item.charges, 2)
+        heal_eff = pe.get("apprentice_heal")
+        self.assertIsNotNone(heal_eff)
+        self.assertTrue(heal_eff.is_cast_fx)
+        self.assertFalse(heal_eff.dispellable)
+        self.assertEqual(PlayerSpellAuraVisual._classify_aura(heal_eff), "heal")
+        chosen_eff, _ = PlayerSpellAuraVisual.select_active_buff(pe.active_list(), 0.0)
+        self.assertEqual(chosen_eff.spell_id, "apprentice_heal")
+        expired_all: list[str] = []
+        for _ in range(10):
+            _, exp = pe.tick(0.25)
+            expired_all.extend(exp)
+        self.assertNotIn("apprentice_heal", pe.active)
+        self.assertNotIn("Apprentice's Heal", expired_all)
+        self.assertIn("apprentice_bless", pe.active)
+
+        # 3. Party buff (all_allies): valid on player/ally, fizzles on enemy
+        party_item = InventoryItem(
+            item_id="test_party_haste_staff",
+            name="Tempest Staff",
+            category="weapon",
+            subtype="staff",
+            spell_id="archmage_haste",
+            charges=3,
+            max_charges=3,
+            stats={"Damage": "2-4"},
+        )
+        cc.equip(weapon_from_inventory_item(party_item))
+        cc.cooldown_timer = 0.0
+        bad_party = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=enemy_front, player_effects=pe)
+        self.assertEqual(bad_party[0].kind, "alert")
+        self.assertEqual(party_item.charges, 3)
+        cc.cooldown_timer = 0.0
+        good_party = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target="player", player_effects=pe)
+        self.assertTrue(any(e.kind == "cast" for e in good_party))
+        self.assertIn("archmage_haste", pe.active)
+        self.assertGreater(ally.haste_timer, 0.0)
+        self.assertEqual(party_item.charges, 2)
+
+        # 4. Lock spell staff (adept_fiddle): valid on locked chest in front, fizzles on behind/unlocked/enemy
+        lock_item = InventoryItem(
+            item_id="test_lock_staff",
+            name="Keysmith Wand",
+            category="weapon",
+            subtype="staff",
+            spell_id="adept_fiddle",
+            charges=3,
+            max_charges=3,
+            stats={"Damage": "1-3"},
+        )
+        cc.equip(weapon_from_inventory_item(lock_item))
+        locked_front = LootChest("ch_front", 0.0, 3.0, is_locked=True)
+        locked_behind = LootChest("ch_behind", 0.0, -3.0, is_locked=True)
+        unlocked_front = LootChest("ch_open", 0.5, 3.0, is_locked=False)
+        for bad_lock in (locked_behind, unlocked_front, enemy_front, "player"):
+            cc.cooldown_timer = 0.0
+            lf = cc.try_cast_staff_spell(
+                0.0, 0.0, 0.0, 0.0, [locked_front, locked_behind, unlocked_front, enemy_front], target=bad_lock
+            )
+            self.assertEqual(lf[0].kind, "alert")
+            self.assertIn("fizzles", lf[0].message.lower())
+            self.assertEqual(lock_item.charges, 3)
+        cc.cooldown_timer = 0.0
+        good_lock = cc.try_cast_staff_spell(
+            0.0, 0.0, 0.0, 0.0, [locked_front], target=locked_front, rng=random.Random(2)
+        )
+        self.assertEqual(lock_item.charges, 2)
+        self.assertTrue(len(good_lock) >= 1)
+
+        # 5. Archmage's Smite staff: valid on small undead, fizzles on non-undead Orc
+        smite_item = InventoryItem(
+            item_id="test_smite_staff",
+            name="Sunburst Staff",
+            category="weapon",
+            subtype="staff",
+            spell_id="archmage_smite",
+            charges=3,
+            max_charges=3,
+            stats={"Damage": "2-5"},
+        )
+        cc.equip(weapon_from_inventory_item(smite_item))
+        orc_front = Orc("orc_smite", 0.0, 4.0, seed=9)
+        cc.cooldown_timer = 0.0
+        bad_smite = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [orc_front, enemy_front], target=orc_front)
+        self.assertEqual(bad_smite[0].kind, "alert")
+        self.assertIn("fizzles", bad_smite[0].message.lower())
+        self.assertEqual(smite_item.charges, 3)
+        cc.cooldown_timer = 0.0
+        good_smite = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front], target=enemy_front, rng=random.Random(1))
+        self.assertTrue(any(e.kind == "smite" for e in good_smite))
+        self.assertEqual(smite_item.charges, 2)

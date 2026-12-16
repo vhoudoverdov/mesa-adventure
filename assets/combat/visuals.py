@@ -1411,6 +1411,7 @@ class CombatVisualManager:
         self._ward_ring_auras: dict[str, list[Entity]] = {}
         self._fervor_cross_auras: dict[str, Entity] = {}
         self._haste_arrow_auras: dict[str, Entity] = {}
+        self._slow_arrow_auras: dict[str, tuple[Entity, list[list[Entity]]]] = {}
         self._stop_clock_auras: dict[str, Entity] = {}
         self._frozen_monster_times: dict[str, float] = {}
         self._frozen_player_time: float | None = None
@@ -1512,6 +1513,9 @@ class CombatVisualManager:
         haste_root = self._haste_arrow_auras.pop(mid, None)
         if haste_root is not None:
             destroy(haste_root)
+        slow_entry = self._slow_arrow_auras.pop(mid, None)
+        if slow_entry is not None:
+            destroy(slow_entry[0])
         clk_root = self._stop_clock_auras.pop(mid, None)
         if clk_root is not None:
             destroy(clk_root)
@@ -1536,6 +1540,9 @@ class CombatVisualManager:
         for haste_root in self._haste_arrow_auras.values():
             destroy(haste_root)
         self._haste_arrow_auras.clear()
+        for slow_root, _ in self._slow_arrow_auras.values():
+            destroy(slow_root)
+        self._slow_arrow_auras.clear()
         for clk_root in self._stop_clock_auras.values():
             destroy(clk_root)
         self._stop_clock_auras.clear()
@@ -2180,6 +2187,7 @@ class CombatVisualManager:
             self._sync_ward_aura(m, vis_time_s)
             self._sync_fervor_aura(m, vis_time_s)
             self._sync_haste_aura(m, vis_time_s)
+            self._sync_slow_aura(m, vis_time_s)
             self._sync_stop_clock_aura(m)
 
         # 1b. Sync active magical projectiles
@@ -2406,10 +2414,11 @@ class CombatVisualManager:
             pose_orbit_bar(bar, mode, i, len(bars), m.x, m.y, m.z, time_s, rad)
 
     def _sync_ward_aura(self, m: Monster, time_s: float) -> None:
-        """Render rising ward rings on monsters protected by Shadow Ward (violet) or Water Ward (azure)."""
+        """Render rising ward rings on monsters protected by Shadow Ward (violet), Water Ward (azure), or Fire Ward (crimson)."""
         is_shadow = bool(m.alive and getattr(m, "is_shadow_warded", False))
         is_water = bool(m.alive and getattr(m, "is_water_warded", False))
-        active = is_shadow or is_water
+        is_fire = bool(m.alive and getattr(m, "is_fire_warded", False))
+        active = is_shadow or is_water or is_fire
         rings = self._ward_ring_auras.get(m.id)
         if not active:
             if rings is not None:
@@ -2433,8 +2442,12 @@ class CombatVisualManager:
             self._ward_ring_auras[m.id] = rings
 
         n_show = 2 if is_shadow else 1
-        c_base = (98, 28, 168) if is_shadow else (56, 148, 244)
-        c_hi = (168, 96, 224) if is_shadow else (186, 232, 255)
+        if is_shadow:
+            c_base, c_hi = (98, 28, 168), (168, 96, 224)
+        elif is_water:
+            c_base, c_hi = (56, 148, 244), (186, 232, 255)
+        else:  # fire ward
+            c_base, c_hi = (236, 68, 52), (255, 192, 148)
         for i, ring in enumerate(rings):
             if i >= n_show:
                 _set_enabled(ring, False)
@@ -2485,6 +2498,41 @@ class CombatVisualManager:
         p = (time_s * 0.58) % 1.0
         hroot.position = (m.x, m.y + 0.22 + p * 1.48, m.z)
         hroot.rotation_y = time_s * 42.0
+
+    def _sync_slow_aura(self, m: Monster, time_s: float) -> None:
+        """Render 4 crisp geometric downward-pointing orange arrows descending on slowed monsters (matching player Slow)."""
+        active = bool(m.alive and getattr(m, "is_slowed", False))
+        entry = self._slow_arrow_auras.get(m.id)
+        if not active:
+            if entry is not None:
+                _set_enabled(entry[0], False)
+            return
+
+        if entry is None:
+            sroot = Entity(parent=self.world_root, enabled=False)
+            rad = max(0.76, float(getattr(m, "collision_radius", 0.44)) + 0.34)
+            parts_groups: list[list[Entity]] = []
+            for ax, az, rot_y in ((rad, 0.0, 90), (-rad, 0.0, -90), (0.0, rad, 0), (0.0, -rad, 180)):
+                ar = Entity(parent=sroot, position=(ax, 0.0, az), rotation=(0, rot_y, 0))
+                parts_groups.append(build_arrow_glyph(ar, pointing_up=False))
+            entry = (sroot, parts_groups)
+            self._slow_arrow_auras[m.id] = entry
+
+        sroot, parts_groups = entry
+        _set_enabled(sroot, True)
+        p = (time_s * 0.22) % 1.0
+        ay = m.y + 1.92 - p * 1.72
+        if p < 0.16:
+            fade = p / 0.16
+        elif p > 0.64:
+            fade = max(0.0, (1.0 - p) / 0.36)
+        else:
+            fade = 1.0
+        c_arrow = color.rgba32(255, 148, 48, int(round(228 * fade)))
+        sroot.position = (m.x, ay, m.z)
+        for pts in parts_groups:
+            for pt in pts:
+                pt.color = c_arrow
 
     def _sync_stop_clock_aura(self, m: Monster) -> None:
         """Suspend a completely frozen white-and-black analog clock above a stopped target's head."""

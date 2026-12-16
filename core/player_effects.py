@@ -30,6 +30,7 @@ class ActiveSpellEffect:
     ward_element: str = ""          # Lowercase elemental damage type shielded (e.g. "fire", "water", "shadow")
     ward_tier: int = 0              # SpellRank.tier of active ward (1=25%, 2=50%, 3=75% reduction)
     is_time_stop: bool = False      # True when target is completely frozen in time (Archmage's Stop)
+    is_cast_fx: bool = False        # True for instantaneous cast-FX animations (e.g. Heal burst; hidden from BuffBar, no expiry toast)
     caster_name: str = ""
 
     @property
@@ -69,6 +70,7 @@ class PlayerEffectManager:
     ) -> ActiveSpellEffect:
         """Apply or refresh an active spell effect on the player."""
         dur = float(spell.buff_duration if spell.buff_duration > 0.0 else spell.cast_fx_duration)
+        is_cast_fx = (spell.buff_duration <= 0.0) and (spell.cast_fx_duration > 0.0)
         if is_debuff is None:
             inferred_debuff = (spell.effect_type == "debuff") or (not getattr(spell, "is_beneficial", True))
         else:
@@ -81,7 +83,7 @@ class PlayerEffectManager:
             effect_type=spell.effect_type,
             remaining_s=dur,
             duration_s=dur,
-            dispellable=True,
+            dispellable=not is_cast_fx,
             is_debuff=inferred_debuff,
             damage_bonus=int(spell.damage_bonus),
             speed_multiplier=float(spell.speed_multiplier),
@@ -95,6 +97,7 @@ class PlayerEffectManager:
             ward_element=ward_el,
             ward_tier=ward_tier,
             is_time_stop=bool(getattr(spell, "is_time_stop", False)),
+            is_cast_fx=is_cast_fx,
             caster_name=caster_name,
         )
         self.active[spell.id] = eff
@@ -204,6 +207,7 @@ class PlayerEffectManager:
                     eff._regen_accum -= eff.regen_tick_interval
                     regen_hp += eff.regen_tick_hp
             if eff.remaining_s <= 0.0:
-                expired.append(eff.name)
+                if not eff.is_cast_fx:
+                    expired.append(eff.name)
                 del self.active[sid]
         return regen_hp, expired

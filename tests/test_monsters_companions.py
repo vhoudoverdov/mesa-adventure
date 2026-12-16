@@ -1887,7 +1887,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         cast_monsters = []
         for c_idx in range(3):
             cc_cast.cooldown_timer = 0.0
-            cc_cast.try_attack(0.0, 0.0, 0.0, 0.0, cast_monsters, rng=random.Random(30 + c_idx), world=flat_world)
+            cc_cast.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, cast_monsters, target="player", rng=random.Random(30 + c_idx), world=flat_world)
         self.assertEqual(len(cast_monsters), 3)
         for i in range(3):
             for j in range(i + 1, 3):
@@ -2162,7 +2162,7 @@ class TestAdeptSlowOnMonsters(MesaWorldTestCase):
         foe = Skeleton("sk_treacle", 0.0, 5.0, seed=2)
         foe.temperament = "aggressive"
         buddy = BarbarianMercenary("merc_slow_buddy", 0.2, 2.5, 0.0)
-        evs = cc.try_attack(0.0, 0.0, 0.0, 0.0, [buddy, foe], player_effects=PlayerEffectManager())
+        evs = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [buddy, foe], target=foe, player_effects=PlayerEffectManager())
         self.assertTrue(foe.is_slowed)
         self.assertFalse(buddy.is_slowed)
         self.assertTrue(any(e.kind == "debuff" and "SLOWED" in e.message for e in evs))
