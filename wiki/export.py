@@ -1135,7 +1135,7 @@ def _extract_biomes(monsters_payload: list[dict[str, Any]]) -> list[dict[str, An
 
 
 def _extract_professions() -> list[dict[str, Any]]:
-    """Auto-discover Fishing, Mining, Herbalism & Cooking catalogs and build both Normal and Shiny 3D specimen models."""
+    """Auto-discover Fishing, Mining, Herbalism, Cooking & Alchemy catalogs and build both Normal and Shiny 3D specimen models."""
     from assets.professions.core import RARITY_XP
     from assets.professions.fishing import FISH_CATALOG
     from assets.professions.fishing_visuals import create_fish_entity
@@ -1253,6 +1253,40 @@ def _extract_professions() -> list[dict[str, Any]]:
             "recipe": " + ".join(f"{q}x {ingredient_name(sid)}" for sid, q in dish.ingredients),
             "ingredients": [{"id": sid, "name": ingredient_name(sid), "count": q} for sid, q in dish.ingredients],
             "min_level": dish.min_level,
+            "has_shiny": True,
+            "palette": _extract_model_palette(n_tree),
+            "shiny_palette": _extract_model_palette(s_tree),
+            "part_count": n_parts,
+            "model": n_tree,
+            "shiny_model": s_tree,
+        })
+
+    from assets.professions.alchemy import POTION_CATALOG, potion_duration, potion_heal
+    from assets.professions.alchemy_visuals import create_potion_entity
+
+    for pot in POTION_CATALOG:
+        n_root, _ = create_potion_entity(pot, parent=_ShimEntity(name="p_n"), scale=1.0, is_shiny=False)
+        s_root, _ = create_potion_entity(pot, parent=_ShimEntity(name="p_s"), scale=1.0, is_shiny=True)
+        n_tree, n_parts = _serialize_entity(n_root, set())
+        s_tree, _ = _serialize_entity(s_root, set())
+        dur = potion_duration(pot, 1, False)
+        elixir = potion_duration(pot, 3, False)
+        items.append({
+            "id": pot.id,
+            "name": pot.name,
+            "profession": "alchemy",
+            "rarity": pot.rarity,
+            "xp": int(RARITY_XP.get(pot.rarity, 10)),
+            "biome": pot.family,
+            "description": f"{pot.lore} Quintessence version is 1.5x as potent and long-lasting (needs Alchemy Lv.{pot.min_level}).",
+            "measure_label": "Restores (Draught / Elixir)" if pot.is_instant else "Lasts (Draught / Elixir)",
+            "measure_unit": "HP" if pot.is_instant else "sec",
+            "min_measure": int(potion_heal(pot, 1, False)) if pot.is_instant else int(dur),
+            "max_measure": int(potion_heal(pot, 3, False)) if pot.is_instant else int(elixir),
+            "shape": "potion",
+            "recipe": pot.recipe_hint() + " (aspects)",
+            "ingredients": [{"id": a, "name": a.title(), "count": n} for a, n in pot.reqs],
+            "min_level": pot.min_level,
             "has_shiny": True,
             "palette": _extract_model_palette(n_tree),
             "shiny_palette": _extract_model_palette(s_tree),

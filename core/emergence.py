@@ -609,10 +609,18 @@ class WorldPulseCondition:
     biome_name: str
     title: str
     rumor: str
-    effect_kind: str  # "fish_fast" | "herb_shiny" | "bonus_copper" | "mine_fast"
+    effect_kind: str  # "fish_fast" | "herb_shiny" | "bonus_copper" | "mine_fast" | "brew_quint"
 
 
 WORLD_PULSE_CATALOG: tuple[WorldPulseCondition, ...] = (
+    WorldPulseCondition(
+        "fen_witchlight", "fen", "Lantern Fen", "Witchlight Steam",
+        "witchlight is hanging low over Lantern Fen—brews at the campfires there are coming out gleaming", "brew_quint",
+    ),
+    WorldPulseCondition(
+        "alpine_clear_melt", "alpine", "Alpine Peaks", "Clear Spring Melt",
+        "meltwater is running crystal clear on Alpine Peaks—alchemists swear their potions come out potent there", "brew_quint",
+    ),
     WorldPulseCondition(
         "glassy_cove", "coast", "Coral Cove", "Glassy Waters",
         "the water at Coral Cove is glassy calm—fish are biting fast today", "fish_fast",
@@ -715,6 +723,12 @@ _OFFSCREEN_EVENT_TEMPLATES: tuple[str, ...] = (
     "coral_claire landed a 72 cm catch off the Coral Cove pier",
     "trout_wizard spotted a shimmering carp beneath Emerald Valley bridge",
     "iron_bram struck a bright vein of silver near Ironpeak Minehead",
+    "Bog-Witch Maren bottled a batch of Hush Draughts in her Lantern Fen clearing",
+    "caldera_nora drank an Emberward Draught before wading past the Caldera vents",
+    "prairie_wren traded a basket of Black-eyed Susans to Mireille for a Healing Draught",
+    "taiga_astrid sipped a Quickcast Tonic and recharged her stave twice as fast outside Boreal Taiga",
+    "Old Halvar brewed a Tincture of Tideward for a frost-bitten traveler on Alpine Peaks",
+    "forest_rowan slipped past a Forestmen toll line under a Hush Draught",
     "fen_fiona counted a dozen fireflies dancing over Lantern Fen boardwalk",
     "spore_sylvie sketched the purple Astral Realm fog gate shimmering in Mushroom Hollow",
     "Maren spotted two towering Ogres patrolling outside Shattered Keep",
@@ -938,6 +952,13 @@ class EmergenceManager:
         for p in self.active_pulses:
             if p.biome_id == biome_id and p.effect_kind == "herb_shiny":
                 return 0.12
+        return 0.0
+
+    def brew_quintessence_bonus(self, biome_id: str) -> float:
+        """Extra Quintessence chance for campfire Alchemy brewed in a biome with a `brew_quint` world pulse."""
+        for p in self.active_pulses:
+            if p.biome_id == biome_id and p.effect_kind == "brew_quint":
+                return 0.15
         return 0.0
 
     def mining_chip_multiplier(self, biome_id: str) -> float:

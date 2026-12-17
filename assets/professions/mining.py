@@ -13,7 +13,7 @@ import math
 import random
 from dataclasses import dataclass
 
-from assets.professions.core import RARITY_XP, PlayerProfile
+from assets.professions.core import RARITY_XP, PlayerProfile, shiny_bonus_now
 from core.ecology import active_ecology
 
 
@@ -559,7 +559,7 @@ def roll_mineral_yield(
 
     mineral = r.choices(pool, weights=weights, k=1)[0]
     stats = mining_stats_for_level(lv)
-    is_shiny = r.random() < stats["shiny_chance"]
+    is_shiny = r.random() < min(0.65, stats["shiny_chance"] + shiny_bonus_now())
 
     t_roll = min(1.0, max(0.0, r.triangular(0.0, 1.0, 0.36 + stats["size_bias"] + (0.14 if is_shiny else 0.0))))
     carats = round(mineral.min_ct + (mineral.max_ct - mineral.min_ct) * t_roll, 1)

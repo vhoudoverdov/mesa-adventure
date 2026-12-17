@@ -5,6 +5,7 @@ Supports tabbed browsing across modular professions:
   [2] MINING  (12 zone & dungeon minerals, ores, and relic crystals)
   [3] HERBALISM (wild herbs)
   [4] COOKING (50 campfire seafood-stew dishes, each with a Masterwork version)
+  [5] ALCHEMY (43 brewed potions, each with a Quintessence version)
 """
 from __future__ import annotations
 
@@ -15,6 +16,8 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.cooking import DISH_CATALOG, DishSpec, ingredient_name, masterwork_chance
 from assets.professions.cooking_visuals import create_dish_entity
+from assets.professions.alchemy import POTION_CATALOG, PotionSpec, quintessence_chance
+from assets.professions.alchemy_visuals import create_potion_entity
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, fishing_stats_for_level
 from assets.professions.fishing_visuals import create_fish_entity
 from assets.professions.herbalism import HERB_CATALOG, HerbSpec, herbalism_stats_for_level
@@ -41,7 +44,7 @@ class CatchBookUI:
     def __init__(self, profile: PlayerProfile) -> None:
         self.profile = profile
         self.is_open: bool = False
-        self.active_tab: str = "fishing"  # "fishing" | "mining" | "herbalism" | "cooking"
+        self.active_tab: str = "fishing"  # "fishing" | "mining" | "herbalism" | "cooking" | "alchemy"
         self.selected_idx: int = 0
         self._scroll_offset: int = 0
         self.show_shiny_variant: bool = True
@@ -223,10 +226,11 @@ class CatchBookUI:
         # Profession Tab Buttons: [1] Fish | [2] Mine | [3] Herb
         self._tab_buttons: dict[str, Button] = {}
         for tab_key, tab_lbl, tx in (
-            ("fishing", "[1] Fish", -0.822),
-            ("mining", "[2] Mine", -0.710),
-            ("herbalism", "[3] Herb", -0.598),
-            ("cooking", "[4] Cook", -0.486),
+            ("fishing", "[1] Fish", -0.826),
+            ("mining", "[2] Mine", -0.734),
+            ("herbalism", "[3] Herb", -0.642),
+            ("cooking", "[4] Cook", -0.550),
+            ("alchemy", "[5] Brew", -0.458),
         ):
             tbtn = ui_layer(
                 Button(
@@ -283,7 +287,7 @@ class CatchBookUI:
         ui_layer(
             Text(
                 parent=self.ui_root,
-                text="[1/2/3/4] Fish/Mine/Herb/Cook  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny/Masterwork  |  [C / Esc] Back",
+                text="[1-5] Fish/Mine/Herb/Cook/Brew  |  [Up/Down or Click] Browse  |  [Left/Right or RMB] Spin 3D  |  [Tab] Shiny/Masterwork/Quintessence  |  [C / Esc] Back",
                 position=(-0.86, -0.455),
                 scale=0.72,
                 color=color.rgb32(176, 188, 206),
@@ -293,22 +297,24 @@ class CatchBookUI:
         )
 
     @property
-    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...] | tuple[DishSpec, ...]:
+    def _active_catalog(self) -> tuple[FishSpecies, ...] | tuple[MineralSpec, ...] | tuple[HerbSpec, ...] | tuple[DishSpec, ...] | tuple[PotionSpec, ...]:
         if self.active_tab == "fishing":
             return FISH_CATALOG
         if self.active_tab == "mining":
             return MINERAL_CATALOG
         if self.active_tab == "cooking":
             return DISH_CATALOG
+        if self.active_tab == "alchemy":
+            return POTION_CATALOG
         return HERB_CATALOG
 
     @property
-    def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec | DishSpec:
+    def selected_entry(self) -> FishSpecies | MineralSpec | HerbSpec | DishSpec | PotionSpec:
         cat = self._active_catalog
         return cat[self.selected_idx % len(cat)]
 
     def set_tab(self, tab_key: str) -> None:
-        if tab_key not in ("fishing", "mining", "herbalism", "cooking"):
+        if tab_key not in ("fishing", "mining", "herbalism", "cooking", "alchemy"):
             return
         if self.active_tab != tab_key:
             self.active_tab = tab_key
@@ -318,7 +324,7 @@ class CatchBookUI:
         self.refresh()
 
     def open_book(self, tab: str | None = None) -> None:
-        if tab in ("fishing", "mining", "herbalism", "cooking"):
+        if tab in ("fishing", "mining", "herbalism", "cooking", "alchemy"):
             self.active_tab = tab
             self.selected_idx = 0
             self._scroll_offset = 0
@@ -447,6 +453,25 @@ class CatchBookUI:
             )
             # Rest the pot cleanly on top of the flat hearth bricks, behind the brass nameplate.
             self._specimen_root.position = Vec3(0.0, -0.215, 0.14)
+        elif self.active_tab == "alchemy":
+            assert isinstance(entry, PotionSpec)
+            # Violet-oak apothecary shelf with brass trim; Quintessence gilds the frame
+            _paint_plaque(
+                (246, 206, 92) if display_shiny else (132, 96, 58),
+                (62, 44, 76) if discovered else (40, 36, 52),
+                (28, 20, 38),
+            )
+            for br in self._fish_brackets:
+                br.enabled = False
+
+            self._specimen_root, self._shiny_parts = create_potion_entity(
+                entry,
+                parent=self.board_pivot,
+                scale=0.8,
+                is_shiny=display_shiny,
+                silhouette=not discovered,
+            )
+            self._specimen_root.position = Vec3(0.0, -0.47, -0.44)
         else:
             assert isinstance(entry, HerbSpec)
             # Botanical sage-green pressed-specimen frame for Herbalism!
@@ -476,11 +501,13 @@ class CatchBookUI:
         mine_lv = self.profile.get_profession("mining").level
         herb_lv = self.profile.get_profession("herbalism").level
         cook_lv = self.profile.get_profession("cooking").level
+        alch_lv = self.profile.get_profession("alchemy").level
         tab_labels = {
-            "fishing": f"[1] Fish Lv.{fish_lv}",
-            "mining": f"[2] Mine Lv.{mine_lv}",
-            "herbalism": f"[3] Herb Lv.{herb_lv}",
-            "cooking": f"[4] Cook Lv.{cook_lv}",
+            "fishing": f"[1] Fish L{fish_lv}",
+            "mining": f"[2] Mine L{mine_lv}",
+            "herbalism": f"[3] Herb L{herb_lv}",
+            "cooking": f"[4] Cook L{cook_lv}",
+            "alchemy": f"[5] Brew L{alch_lv}",
         }
         for k, tbtn in self._tab_buttons.items():
             if k in tab_labels:
@@ -505,6 +532,12 @@ class CatchBookUI:
             prof_lbl = "COOKING"
             var_lbl = "MASTERWORKS"
             odds_lbl = "MASTERWORK ODDS"
+        elif self.active_tab == "alchemy":
+            prof = self.profile.get_profession("alchemy")
+            stats = {"shiny_chance": quintessence_chance(prof.level, self.selected_entry)}
+            prof_lbl = "ALCHEMY"
+            var_lbl = "QUINTESSENCES"
+            odds_lbl = "QUINTESSENCE ODDS"
         elif self.active_tab == "mining":
             prof = self.profile.get_profession("mining")
             stats = mining_stats_for_level(prof.level)
@@ -620,6 +653,25 @@ class CatchBookUI:
                 self.card_title.text = "???  (Undiscovered Dish)"
                 self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  MADE WITH: {hint} + herbs"
                 self.card_lore.text = "Place fish and herbs in the cooking slots at a campfire [F] and cook them to log this dish."
+        elif self.active_tab == "alchemy":
+            assert isinstance(entry, PotionSpec)
+            if rec.discovered:
+                q_tag = (
+                    "  [*QUINTESSENCE*]"
+                    if (rec.has_shiny and self.show_shiny_variant)
+                    else ("  [QUINTESSENCE UNLOCKED - Press Tab]" if rec.has_shiny else "")
+                )
+                shown = entry.display_name(1, rec.has_shiny and self.show_shiny_variant)
+                self.card_title.text = f"{shown}{q_tag}"
+                self.card_meta.text = (
+                    f"{RARITY_LABELS[entry.rarity]}  |  {entry.family.upper()}  |  RECIPE: {entry.recipe_hint()}  |  "
+                    f"BREWED: {rec.count} (QUINTESSENCE: {rec.shiny_count})  |  Lv.{entry.min_level}+"
+                )
+                self.card_lore.text = f'"{entry.lore}"  Brew with Spring Water for a Tincture, Distilled Spirit for an Elixir.'
+            else:
+                self.card_title.text = "???  (Undiscovered Potion)"
+                self.card_meta.text = f"{RARITY_LABELS[entry.rarity]}  |  {entry.family.upper()}  |  NEEDS: {len(entry.reqs)} aspect(s)  |  Lv.{entry.min_level}+"
+                self.card_lore.text = "Combine herbs and reagents at a campfire [F] (Alchemy tab) so their aspects match a recipe to log this potion."
         else:
             assert isinstance(entry, HerbSpec)
             if rec.discovered:
@@ -674,8 +726,8 @@ class CatchBookUI:
         rec = self.profile.get_record(entry.id)
         if rec.discovered and rec.has_shiny and self.show_shiny_variant:
             pulse = 0.5 + 0.5 * math.sin(time_s * 4.5)
-            if isinstance(entry, DishSpec):
-                # Dishes keep their own per-part Masterwork palette; just breathe the brightness.
+            if isinstance(entry, (DishSpec, PotionSpec)):
+                # Dishes and potions keep their own per-part palette; just breathe the brightness.
                 k = 0.88 + 0.16 * pulse
                 for part in self._shiny_parts:
                     br = getattr(part, "base_rgb", None)
@@ -697,7 +749,7 @@ class CatchBookUI:
                     part.color = shimmer
             for i, spk in enumerate(self._sparkles):
                 ang = time_s * 2.4 + i * (math.pi / 3.0)
-                if isinstance(entry, DishSpec):
+                if isinstance(entry, (DishSpec, PotionSpec)):
                     spk.position = Vec3(
                         math.cos(ang) * 0.92,
                         0.36 + math.sin(ang * 1.5) * 0.24,

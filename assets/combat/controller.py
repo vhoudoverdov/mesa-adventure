@@ -142,6 +142,7 @@ class CombatController:
         # True while the player's off-hand shield is fully raised (set by the app from right-mouse input).
         self.shield_raised: bool = False
         self.room_entry_grace_timer: float = 0.0
+        self.player_acted: bool = False  # set by attacks/casts; consumed by `update` to break Alchemy invisibility
         self.out_of_combat_timer: float = 0.0
         self.total_defeated: int = 0
         self.projectiles: list[MagicProjectile] = []
@@ -177,7 +178,7 @@ class CombatController:
         events: list[CombatEvent],
         rng: random.Random | None = None,
     ) -> None:
-        """Torvald's innate (non-spell) Scrounge: after combat ends, 5% to trigger, then 10% to find loot."""
+        """Torvald's innate (non-spell) Scrounge: after combat ends, a single 10% roll to scrounge loot."""
         r = rng or random
         self._scrounge_clock += dt
         for m in monsters:
@@ -197,13 +198,13 @@ class CombatController:
         if not ended or not self._scrounge_kills:
             return
         for ally in living_allies:
-            if not hasattr(ally, "roll_scrounge_trigger") or not ally.roll_scrounge_trigger(r):
+            if not hasattr(ally, "roll_scrounge_trigger"):
                 continue
             near = [
                 k for k in self._scrounge_kills
                 if math.hypot(k[1] - ally.x, k[3] - ally.z) <= float(getattr(ally, "SCROUNGE_RANGE", 16.0))
             ]
-            if not near or r.random() >= float(getattr(ally, "SCROUNGE_FIND_CHANCE", 0.10)):
+            if not near or not ally.roll_scrounge_trigger(r):
                 continue
             _, kx, ky, kz = r.choice(near)
             self._spawn_coin_burst(kx, ky, kz, r.randint(2, 10), rng=r)
@@ -947,6 +948,13 @@ class CombatController:
         from assets.items import ITEM_CATALOG, ItemRarity, make_inventory_item
 
         r = rng or random
+        reagent_drops: list[WorldItemDrop] = []
+        from assets.professions.alchemy import MONSTER_REAGENT_DROPS
+
+        rg = MONSTER_REAGENT_DROPS.get(sp_id)
+        if rg is not None and (force_drop or r.random() < rg[1]):
+            # Alchemy reagent (spider venom, ectoplasm, Dweller ichor): a separate drop on top of the normal loot roll.
+            reagent_drops.append(self.spawn_ground_item(make_inventory_item(rg[0], rng=r), monster.x, monster.y, monster.z, rng=r))
         apex_ids = {"arch_tesseract", "yeti"}
         elite_ids = {"ogre", "ogre_mage", "tesseract", "chapel_guardian", "overseer", "cosmic_tear", "hierophant", "mummy"}
 
@@ -961,7 +969,7 @@ class CombatController:
             rarity_weights = ((ItemRarity.COMMON, 72.0), (ItemRarity.MAGIC, 25.0), (ItemRarity.RENOWNED, 3.0))
 
         if not force_drop and r.random() >= chance:
-            return []
+            return reagent_drops
 
         # Pick target rarity tier by weight
         tot_w = sum(w for _, w in rarity_weights)
@@ -983,7 +991,7 @@ class CombatController:
         if not pool:
             pool = [it.id for it in ITEM_CATALOG.values() if it.id not in excluded_ids]
         if not pool:
-            return []
+            return reagent_drops
 
         if sp_id == "forestman" and r.random() < 0.35:
             item_id = "forestmans_shield"
@@ -1007,7 +1015,7 @@ class CombatController:
             spin_speed=r.uniform(95.0, 200.0),
         )
         self.item_drops.append(drop)
-        return [drop]
+        return reagent_drops + [drop]
 
     def spawn_tomb_chest_items(
         self,
@@ -1500,9 +1508,11 @@ class CombatController:
         self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
         self.spell_cd_timer = round(
             min(PLAYER_SPELL_CD_CAP, max(0.0, float(getattr(spell, "cooldown", 0.0))))
-            * self.player_stats.attack_cooldown_multiplier,
+            * self.player_stats.attack_cooldown_multiplier
+            * float(getattr(self.player_stats, "spell_cooldown_mult", 1.0)),
             3,
         )
+        self.player_acted = True  # casting breaks Alchemy invisibility
 
         # 1. Lock-picking spells (Adept's Fiddle / Wizard's Disengage)
         if isinstance(spell, LockSpell):
@@ -2042,6 +2052,7 @@ class CombatController:
                 return events
 
             self.room_entry_grace_timer = 0.0
+            self.player_acted = True
             self.swing_timer = self.weapon.swing_duration
             self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
 
@@ -2133,6 +2144,7 @@ class CombatController:
 
         # Swinging ends any remaining room-entry grace immediately
         self.room_entry_grace_timer = 0.0
+        self.player_acted = True
 
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
@@ -3672,6 +3684,12 @@ class CombatController:
             return []
         dt = min(dt, 0.05)
         events: list[CombatEvent] = []
+        hidden = False
+        if player_effects is not None and hasattr(player_effects, "is_invisible"):
+            if self.player_acted and player_effects.is_invisible:
+                player_effects.break_invisibility()
+            hidden = player_effects.is_invisible
+        self.player_acted = False
 
         if self.swing_timer > 0.0:
             self.swing_timer = max(0.0, self.swing_timer - dt)
@@ -3903,7 +3921,13 @@ class CombatController:
                 )
                 dmg_in = 0
             else:
-                dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=(self.hp > 0 or target_ally is not None))
+                ai_alive = self.hp > 0 or target_ally is not None
+                if hidden and target_ally is None:
+                    # Invisible: unengaged monsters never notice the player and engaged ones lose track beyond close range.
+                    if not m.engaged or math.hypot(tx_ai - m.x, tz_ai - m.z) > 3.2:
+                        m.engaged = False
+                        ai_alive = False
+                dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=ai_alive)
                 if (
                     enemy_leader is not None
                     and m.alive

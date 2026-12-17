@@ -780,6 +780,15 @@ def build_emergence_context(
                 ctx["market_remark"] = own_remark
                 reactive.extend([own_remark, own_remark])
 
+    # Alchemy: explorers pass along which herbs carry which aspects (recipe tips), never announced.
+    if (rng or random).random() < 0.5:
+        from assets.professions.alchemy import sample_alchemy_rumor
+
+        a_rumor = sample_alchemy_rumor(rng=rng)
+        ctx["alchemy_rumor"] = a_rumor
+        reactive.append("Trade secret from the stillroom: #alchemy_rumor#.")
+        reactive.append("Brewers will tell you #alchemy_rumor#.")
+
     # Ecology: scarcity and seasons are mentioned in passing, never announced.
     eco = getattr(emergence, "ecology", None)
     if eco is not None:

@@ -788,6 +788,11 @@ class HealingPotionItem(PotionItem):
         return 20
 
     @property
+    def potion_cooldown(self) -> tuple[str, float]:
+        """(group, seconds) shared with Alchemy restoratives; no sickness, just a short use cooldown."""
+        return "heal", 15.0
+
+    @property
     def icon_key(self) -> str:
         return "healing_potion"
 
@@ -1012,6 +1017,10 @@ def get_item(item_id: str) -> Item | None:
         from assets.items.cooking_items import cooking_item_catalog
 
         found = cooking_item_catalog().get(item_id)
+    if found is None and (item_id.startswith("pot_") or item_id.startswith("rg_")):
+        from assets.items.alchemy_items import alchemy_item_catalog
+
+        found = alchemy_item_catalog().get(item_id)
     return found
 
 

@@ -10,7 +10,7 @@ import math
 import random
 from dataclasses import dataclass
 
-from assets.professions.core import RARITY_XP, PlayerProfile
+from assets.professions.core import RARITY_XP, PlayerProfile, shiny_bonus_now
 from core.ecology import active_ecology
 
 
@@ -554,7 +554,7 @@ def gather_herb_node(
 
     t = min(1.0, max(0.0, r.random() + stats["weight_bias"] * 0.45))
     weight_g = round(spec.min_g + (spec.max_g - spec.min_g) * t, 1)
-    is_shiny = r.random() < min(0.65, stats["shiny_chance"] + max(0.0, shiny_bonus))
+    is_shiny = r.random() < min(0.65, stats["shiny_chance"] + max(0.0, shiny_bonus) + shiny_bonus_now())
 
     rec = profile.get_record(spec.id)
     is_new_species, is_new_record = rec.record_catch(weight_g, is_shiny, node.biome)

@@ -71,6 +71,7 @@ class CharacterStats:
     bonus_ward_flat: int = 0
     shield_block_reduction: int = 0
     shield_armor_bonus: int = 0
+    spell_cooldown_mult: float = 1.0   # Alchemy potions: < 1 shortens staff/wand spell cooldowns
 
     def _non_alloc_delta(self, key: str) -> int:
         """Stat offset from baseline caused by gear and buffs only (spent level-up points excluded)."""
@@ -208,6 +209,8 @@ def _effect_stat_deltas(effect) -> dict[str, int]:
     """Map an `ActiveSpellEffect` (buff or debuff) onto the 4 core character stats."""
     sid = str(getattr(effect, "spell_id", "") or "").lower()
     deltas: dict[str, int] = {}
+    if getattr(effect, "is_potion", False):  # Alchemy potions state their own offsets (never inferred from the id)
+        return {k: int(v) for k, v in (getattr(effect, "stat_deltas", None) or {}).items()}
     if "archmage_enrage" in sid:
         deltas["strength"] = 5
         deltas["dexterity"] = 2
@@ -277,11 +280,16 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
                         elif stat_k in ("fire_ward", "water_ward", "shadow_ward"):
                             extras["elemental_ward_sum"] += val
 
+    spell_cd_mult = 1.0
     if player_effects is not None:
         for active_eff in player_effects.active_list():
             for stat_k, delta in _effect_stat_deltas(active_eff).items():
                 if stat_k in eff:
                     eff[stat_k] += delta
+            if getattr(active_eff, "is_potion", False):
+                extras["bonus_spell_focus_pct"] += float(getattr(active_eff, "spell_focus_pct", 0.0))
+                extras["bonus_charge_refresh_pct"] += float(getattr(active_eff, "charge_refresh_pct", 0.0))
+                spell_cd_mult *= float(getattr(active_eff, "spell_cd_mult", 1.0))
 
     elem_sum = int(extras["elemental_ward_sum"])
     total_ward_flat = int(extras["bonus_ward_flat"]) + (max(1, elem_sum // 2) if elem_sum > 0 else 0)
@@ -303,4 +311,5 @@ def compute_character_stats(inventory=None, player_effects=None, allocated_stats
         bonus_ward_flat=total_ward_flat,
         shield_block_reduction=int(extras["shield_block_reduction"]),
         shield_armor_bonus=int(extras["shield_armor_bonus"]),
+        spell_cooldown_mult=max(0.4, min(1.6, spell_cd_mult)),
     )
