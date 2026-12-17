@@ -2435,6 +2435,33 @@ class CombatController:
         dt = str(damage_type or "magic").lower().strip()
         return dt in ("physical", "piercing", "slashing", "bludgeoning") or str(spell_id).startswith("ranged_")
 
+    def _damage_party_ally(
+        self,
+        ally: Monster,
+        damage: int,
+        damage_type: str,
+        source_name: str,
+        src_x: float,
+        src_z: float,
+        events: list,
+        verb: str = "blasted",
+    ) -> None:
+        """Apply area/tick damage (splash, nova, hazard, beam) from a hostile source to a party ally (merc/companion/summon)."""
+        if damage <= 0 or not ally.alive or ally.removed:
+            return
+        actual, _ = ally.take_damage(damage, src_x, src_z, knockback=0.6)
+        if getattr(ally, "last_hit_phased", False):
+            events.append(
+                CombatEvent(kind="miss", damage=0, damage_type=damage_type, x=ally.x, y=ally.y + 1.5, z=ally.z,
+                            target_name=ally.name, message=f"{ally.name} phased through {source_name}!")
+            )
+            return
+        events.append(
+            CombatEvent(kind="hit", damage=actual, damage_type=damage_type, x=ally.x, y=ally.y + 1.5, z=ally.z,
+                        target_name=ally.name,
+                        message=f"{source_name} {verb} {ally.name} for -{actual} HP ({ally.hp}/{ally.max_hp})")
+        )
+
     def _try_reflect_magic(
         self,
         victim: Monster,
@@ -3892,6 +3919,16 @@ class CombatController:
                         target_ally = am
                 if target_ally is not None:
                     tx_ai, tz_ai = target_ally.x, target_ally.z
+            # Party-wide targeting: ranged attacks, spells, hazards, beams and novas aim at whichever party member
+            # (player, merc, companion or summon) the monster picked, not always the player.
+            if target_ally is not None and target_ally.alive:
+                tgt_x, tgt_y, tgt_z = target_ally.x, target_ally.y, target_ally.z
+                tgt_alive = True
+                tgt_label_ai = target_ally.name
+            else:
+                tgt_x, tgt_y, tgt_z = px, py, pz
+                tgt_alive = self.hp > 0
+                tgt_label_ai = "you"
             enemy_leader = (
                 enemy_leaders_by_id.get(m.summoner_id)
                 if (enemy_followers_by_leader and getattr(m, "summoner_id", None) and m.summoner_id != m.id)
@@ -4014,7 +4051,7 @@ class CombatController:
                         )
                     )
             if hasattr(m, "try_cast_nova") and m.alive:
-                nova_casts = m.try_cast_nova(dt, px, py, pz, player_alive=(self.hp > 0))
+                nova_casts = m.try_cast_nova(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
                 for sp, nova_dmg in nova_casts:
                     events.append(
                         CombatEvent(
@@ -4029,18 +4066,23 @@ class CombatController:
                         )
                     )
                     if nova_dmg > 0:
-                        self._apply_player_damage(
-                            nova_dmg,
-                            f"{m.name}'s Nova",
-                            px,
-                            py,
-                            pz,
-                            monsters,
-                            events,
-                            verb="blasted",
-                            damage_type=sp.damage_type,
-                            player_effects=player_effects,
-                        )
+                        zone_r = float(getattr(sp, "zone_radius", 0.0))
+                        if self.hp > 0 and math.hypot(px - m.x, pz - m.z) <= zone_r:
+                            self._apply_player_damage(
+                                nova_dmg,
+                                f"{m.name}'s Nova",
+                                px,
+                                py,
+                                pz,
+                                monsters,
+                                events,
+                                verb="blasted",
+                                damage_type=sp.damage_type,
+                                player_effects=player_effects,
+                            )
+                        for am in living_allies:
+                            if math.hypot(am.x - m.x, am.z - m.z) <= zone_r:
+                                self._damage_party_ally(am, nova_dmg, sp.damage_type, f"{m.name}'s Nova", m.x, m.z, events)
             if hasattr(m, "try_cast_archmage_war_chant") and m.alive:
                 chant_casts = m.try_cast_archmage_war_chant(dt, hostile_monsters)
                 for sp, allies in chant_casts:
@@ -4196,8 +4238,8 @@ class CombatController:
                         )
                     )
             if hasattr(m, "try_cast_ground_hazard") and m.alive:
-                gy_p, _ = world.sample_ground(px, pz)
-                new_hazards = m.try_cast_ground_hazard(dt, px, gy_p, pz, player_alive=(self.hp > 0))
+                gy_p, _ = world.sample_ground(tgt_x, tgt_z)
+                new_hazards = m.try_cast_ground_hazard(dt, tgt_x, gy_p, tgt_z, player_alive=tgt_alive)
                 for hz in new_hazards:
                     self.hazards.append(hz)
                     events.append(
@@ -4208,18 +4250,19 @@ class CombatController:
                             y=hz.y + 0.1,
                             z=hz.z,
                             target_name=m.name,
-                            message=f"{m.name} tore open Adept's Void beneath you!",
+                            message=f"{m.name} tore open Adept's Void beneath {tgt_label_ai}!",
                         )
                     )
             if hasattr(m, "try_cast_channel") and m.alive:
-                if has_line_of_sight(world, m.x, m.z, px, pz):
-                    new_beams = m.try_cast_channel(dt, px, py, pz, player_alive=(self.hp > 0))
+                if has_line_of_sight(world, m.x, m.z, tgt_x, tgt_z):
+                    new_beams = m.try_cast_channel(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
                 else:
                     # Keep cooldown & channel timer ticking even when occluded
                     if hasattr(m, "channel_slot"):
                         m.channel_slot.tick(dt)
                     new_beams = []
                 for bm in new_beams:
+                    bm.target_ally_id = target_ally.id if target_ally is not None else None
                     self.beams.append(bm)
                     events.append(
                         CombatEvent(
@@ -4229,15 +4272,15 @@ class CombatController:
                             y=bm.oy,
                             z=bm.oz,
                             target_name=m.name,
-                            message=f"{m.name} began channeling Archmage's Chain Lightning on you!",
+                            message=f"{m.name} began channeling Archmage's Chain Lightning on {tgt_label_ai}!",
                         )
                     )
             if hasattr(m, "try_ranged_attack") and m.alive:
-                ranged_projs = m.try_ranged_attack(dt, px, py, pz, player_alive=(self.hp > 0))
+                ranged_projs = m.try_ranged_attack(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
                 if ranged_projs:
                     self.projectiles.extend(ranged_projs)
             if hasattr(m, "try_cast_spell") and m.alive:
-                spell_projs = m.try_cast_spell(dt, px, py, pz, player_alive=(self.hp > 0))
+                spell_projs = m.try_cast_spell(dt, tgt_x, tgt_y, tgt_z, player_alive=tgt_alive)
                 if spell_projs:
                     self.projectiles.extend(spell_projs)
             new_bolts = m.pop_projectiles()
@@ -4373,6 +4416,15 @@ class CombatController:
                             damage_type=bolt.damage_type,
                             player_effects=player_effects,
                         )
+                    if not bolt.from_player and splash_r > 0.0:
+                        for am in living_allies:
+                            if (
+                                am.alive
+                                and not am.removed
+                                and math.hypot(bolt.x - am.x, bolt.z - am.z) <= splash_r
+                                and abs(ey - (am.y + 0.6)) <= 1.8
+                            ):
+                                self._damage_party_ally(am, bolt.damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events)
                 continue
 
             if bolt.from_player:
@@ -4790,6 +4842,19 @@ class CombatController:
                     )
             else:
                 hz.player_tick_timer = 0.0
+            # Enemy hazards also sear party allies standing in them (own tick clock so the player's does not gate it)
+            ally_tick = max(0.0, float(getattr(hz, "ally_tick_timer", 0.0)) - dt)
+            if ally_tick <= 0.0:
+                hit_any = False
+                for am in living_allies:
+                    if (
+                        math.hypot(am.x - hz.x, am.z - hz.z) <= (hz.radius + float(getattr(am, "collision_radius", 0.45)))
+                        and abs(am.y - hz.y) <= 1.8
+                    ):
+                        self._damage_party_ally(am, hz.damage, hz.damage_type, f"{hz.owner_name}'s Void", hz.x, hz.z, events, verb="seared")
+                        hit_any = True
+                ally_tick = hz.tick_interval if hit_any else 0.0
+            hz.ally_tick_timer = ally_tick
             alive_hazards.append(hz)
         self.hazards = alive_hazards
 
@@ -4800,7 +4865,7 @@ class CombatController:
             if not bm.alive:
                 continue
             owner = monster_by_id.get(bm.owner_id)
-            if owner is None or not owner.alive or owner.removed or self.is_ko:
+            if owner is None or not owner.alive or owner.removed or (self.is_ko and not getattr(bm, "target_ally_id", None)):
                 bm.alive = False
                 if owner is not None and hasattr(owner, "channel_timer"):
                     owner.channel_timer = 0.0
@@ -4811,13 +4876,23 @@ class CombatController:
                 if hasattr(owner, "channel_timer"):
                     owner.channel_timer = 0.0
                 continue
-            dist_p = math.hypot(px - owner.x, pz - owner.z)
+            beam_ally = None
+            beam_ally_id = getattr(bm, "target_ally_id", None)
+            if beam_ally_id:
+                beam_ally = monster_by_id.get(beam_ally_id)
+                if beam_ally is None or not beam_ally.alive or beam_ally.removed:
+                    bm.alive = False
+                    if hasattr(owner, "channel_timer"):
+                        owner.channel_timer = 0.0
+                    continue
+            bx, by, bz = (beam_ally.x, beam_ally.y, beam_ally.z) if beam_ally is not None else (px, py, pz)
+            dist_p = math.hypot(bx - owner.x, bz - owner.z)
             if dist_p > bm.max_range:
                 bm.alive = False
                 if hasattr(owner, "channel_timer"):
                     owner.channel_timer = 0.0
                 continue
-            if bm.breaks_on_los and not has_line_of_sight(world, owner.x, owner.z, px, pz):
+            if bm.breaks_on_los and not has_line_of_sight(world, owner.x, owner.z, bx, bz):
                 bm.alive = False
                 if hasattr(owner, "channel_timer"):
                     owner.channel_timer = 0.0
@@ -4834,10 +4909,22 @@ class CombatController:
                 )
                 continue
             bm.ox, bm.oy, bm.oz = owner.x, owner.y + 1.38, owner.z
-            bm.tx, bm.ty, bm.tz = px, py + 1.05, pz
+            bm.tx, bm.ty, bm.tz = bx, by + 1.05, bz
             if bm.tick_timer > 0.0:
                 bm.tick_timer = max(0.0, bm.tick_timer - dt)
-            if bm.tick_timer <= 0.0 and self.hurt_grace_timer <= 0.0 and not self.is_ko:
+            if bm.tick_timer <= 0.0 and beam_ally is not None:
+                bm.tick_timer = bm.tick_interval
+                self._damage_party_ally(
+                    beam_ally,
+                    random.randint(bm.min_damage, bm.max_damage),
+                    bm.damage_type,
+                    f"{bm.owner_name}'s Chain Lightning",
+                    owner.x,
+                    owner.z,
+                    events,
+                    verb="electrocuted",
+                )
+            elif bm.tick_timer <= 0.0 and self.hurt_grace_timer <= 0.0 and not self.is_ko:
                 bm.tick_timer = bm.tick_interval
                 dmg_roll = random.randint(bm.min_damage, bm.max_damage)
                 self._apply_player_damage(
@@ -4852,7 +4939,7 @@ class CombatController:
                     damage_type=bm.damage_type,
                     player_effects=player_effects,
                 )
-            if not self.is_ko:
+            if beam_ally is not None or not self.is_ko:
                 alive_beams.append(bm)
         self.beams = alive_beams
 
