@@ -116,28 +116,30 @@ def _build_tab_icon(root: Entity, kind: str) -> None:
             _shape(root, model, pos, (size[0] + 0.0048, size[1] + 0.0048), _INK, o)
         for i, (model, pos, size, rgba) in enumerate(parts):
             _shape(root, model, pos, size, rgba, o + 2 + i)
-    elif kind == CHRONICLE_KEY:  # blue globe (green continents, meridians) with two jagged stock-tick price lines
+    elif kind == CHRONICLE_KEY:  # blue globe (green continents, meridians) with two level green/red stock-ticker lines
         gx, gy = -0.004, 0.005
         _inked(root, "circle", (gx, gy), (0.034, 0.034), (70, 140, 218, 255), o, ink=0.0035)       # ocean
         _shape(root, "circle", (gx - 0.006, gy + 0.007), (0.012, 0.010), (96, 184, 104, 255), o + 3)  # continents
         _shape(root, "circle", (gx + 0.004, gy - 0.002), (0.008, 0.012), (96, 184, 104, 255), o + 3)
         _shape(root, "quad", (gx, gy), (0.034, 0.0022), (190, 220, 250, 255), o + 4)               # equator
         _shape(root, "quad", (gx, gy), (0.0022, 0.034), (190, 220, 250, 255), o + 4)               # prime meridian
-        # Stock ticks: two jagged price lines (red above blue) running left-to-right across the lower globe
+        # Stock ticks: two level price lines (green above red) running left-to-right across the globe
         def _poly(pts: list[tuple[float, float]], rgba: tuple, order: int, width: float, ink: bool) -> None:
+            # Unrotated squares stepped along each segment (rotated stretched quads rendered as steep spikes)
             for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-                dx, dy = x1 - x0, y1 - y0
-                ln = math.hypot(dx, dy) + width * (1.0 if ink else 0.4)
-                _shape(root, "quad", ((x0 + x1) * 0.5, (y0 + y1) * 0.5), (ln, width), rgba, order, math.degrees(math.atan2(dy, dx)))
+                n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 0.0016))
+                for i in range(n + 1):
+                    t = i / n
+                    _shape(root, "quad", (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t), (width, width), rgba, order)
 
-        red = [(-0.020, -0.001), (-0.015, -0.007), (-0.011, -0.003), (-0.006, -0.011), (-0.002, -0.006),
-               (0.003, -0.010), (0.008, 0.000), (0.012, -0.004), (0.016, 0.006), (0.021, 0.012)]
-        blue = [(-0.020, -0.011), (-0.015, -0.017), (-0.011, -0.013), (-0.006, -0.020), (-0.002, -0.016),
-                (0.003, -0.019), (0.008, -0.010), (0.012, -0.014), (0.016, -0.005), (0.021, 0.001)]
-        _poly(red, _INK, o + 6, 0.0075, True)
-        _poly(blue, _INK, o + 6, 0.0075, True)
-        _poly(red, (240, 104, 98, 255), o + 8, 0.0034, False)
-        _poly(blue, (120, 176, 255, 255), o + 9, 0.0034, False)
+        # Gentle, flat tickers (few vertices, small swings) that stay level instead of bending with the globe:
+        # green trending up through the middle, red trending down below it.
+        green = [(-0.015, -0.001), (-0.008, 0.002), (-0.002, 0.000), (0.005, 0.005), (0.010, 0.004), (0.015, 0.011)]
+        red = [(-0.013, -0.008), (-0.006, -0.005), (0.001, -0.009), (0.007, -0.007), (0.013, -0.012)]
+        _poly(green, _INK, o + 6, 0.0052, True)
+        _poly(red, _INK, o + 6, 0.0052, True)
+        _poly(green, (110, 224, 120, 255), o + 8, 0.0030, False)
+        _poly(red, (240, 96, 92, 255), o + 9, 0.0030, False)
     else:  # quests: closed book with spine, page edge, gold clasp and bookmark ribbon
         _inked(root, "quad", (0.0, 0.0), (0.034, 0.040), (132, 72, 64, 255), o)             # cover
         _shape(root, "quad", (-0.0135, 0.0), (0.007, 0.040), (96, 50, 46, 255), o + 3)      # spine
