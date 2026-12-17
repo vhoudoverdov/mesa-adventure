@@ -1327,7 +1327,8 @@ class TombDungeon:
                                 )
                 elif theme == "crownwatch_catacombs":
                     # Crownwatch Catacombs: end-game Dwellers, acid-vial-throwing Embalmed, star-sniping Gravesteppers
-                    # and form-shifting Ectoplasm oozes are the common enemies, in mixed groups of 1-5.
+                    # and form-shifting Ectoplasm oozes are the common enemies, in mixed groups of 1-5; a stationary
+                    # Crimson Congregation (five tiny pleading acolytes buffing the room) sporadically joins, max one per room.
                     if archetype == "sun_sanctum":
                         n_dwellers = rng.randint(3, 5)
                     else:
@@ -1338,7 +1339,13 @@ class TombDungeon:
                         (hx * 0.04, hz * 0.64),
                         (-hx * 0.04, -hz * 0.64),
                     ]
+                    # Sporadic Crimson Congregation: at most ONE per room (never the entry room), on its own RNG.
+                    cong_rng = random.Random(seed * 104729 + rid * 211)
+                    want_congregation = bool(rid > 0 and cong_rng.random() < (0.5 if archetype == "sun_sanctum" else 0.20))
+                    if want_congregation:
+                        n_dwellers = min(n_dwellers, 4)  # keep the room at <= 5 monsters in total
                     placed = 0
+                    used_slots: list[tuple[float, float]] = []
                     # Separate RNG so the Dweller/Embalmed split never perturbs the dungeon layout rolls.
                     mix_rng = random.Random(seed * 7919 + rid * 131)
                     # Rooms hold one end-game species or a mix: the three mobs spawn independently.
@@ -1368,7 +1375,28 @@ class TombDungeon:
                                 seed=seed + rid * 47 + placed,
                             )
                         )
+                        used_slots.append((mx, mz))
                         placed += 1
+                    if want_congregation:
+                        free = [
+                            (mx, mz)
+                            for mx, mz in reversed(dweller_slots)
+                            if (mx, mz) not in used_slots and _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0)
+                        ]
+                        if free:
+                            cx, cz = free[0]
+                            rm_monsters.append(
+                                spawn_monster(
+                                    species_id="congregation",
+                                    monster_id=f"{theme}_r{rid:02d}_congregation_0",
+                                    x=round(cx, 2),
+                                    z=round(cz, 2),
+                                    y=0.0,
+                                    temperament="aggressive",
+                                    facing_deg=round(cong_rng.uniform(-180.0, 180.0), 1),
+                                    seed=seed + rid * 61,
+                                )
+                            )
                 elif theme == "desecrated_fane":
                     # Desecrated Fane: eerie drowned belfry haunted by elusive geometric Machine Elves
                     clear_slots = [

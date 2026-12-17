@@ -1430,7 +1430,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 if rm.room_id == 0:
                     self.assertEqual(len(mobs), 0)
                     continue
-                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed", "gravestepper", "ectoplasm"})
+                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed", "gravestepper", "ectoplasm", "congregation"})
                 self.assertLessEqual(len(mobs), 5)
                 sizes.add(len(mobs))
             self.assertTrue(sizes - {0}, "catacombs rooms should hold dwellers")
@@ -1600,6 +1600,54 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             kinds = {m.species_id for rm in cat.rooms for m in rm.monsters}
             self.assertIn("ectoplasm", kinds)
 
+    def test_congregation_is_a_stationary_buffer_with_one_per_catacombs_room(self) -> None:
+        from assets.monsters import MONSTER_TYPES, Congregation, spawn_monster
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from core.leveling import MONSTER_LEVEL_XP
+        from world.tomb_dungeon import TombDungeon
+
+        self.assertIn("congregation", MONSTER_TYPES)
+        self.assertIn("congregation", MONSTER_VISUAL_BUILDERS)
+        self.assertGreaterEqual(MONSTER_LEVEL_XP["congregation"][0], 90)
+        cg = spawn_monster(species_id="congregation", monster_id="t_cg", x=0.0, z=0.0, temperament="passive")
+        self.assertIsInstance(cg, Congregation)
+        self.assertEqual(cg.move_speed, 0.0)
+        self.assertEqual(cg.attack_damage, 0)
+        self.assertEqual(cg.ACOLYTE_COUNT, 5)
+
+        class _W:
+            def resolve_collisions(self, x, z, player_radius=0.0):
+                return x, z
+
+            def sample_ground(self, x, z):
+                return (0.0, 0.0)
+
+        for _ in range(40):
+            cg.update_ai(0.05, 3.0, 4.0, _W())
+        self.assertEqual((cg.x, cg.z), (0.0, 0.0))
+
+        ally = spawn_monster(species_id="zombie", monster_id="t_cg_z", x=3.0, z=0.0, temperament="aggressive")
+        ally.engaged = True
+        casts = cg.try_cast_archmage_war_chant(0.05, [cg, ally])
+        self.assertEqual(len(casts), 1)
+        self.assertTrue(ally.is_enraged or ally.is_hasted)
+        self.assertFalse(cg.is_enraged or cg.is_hasted)  # never buffs itself
+        cg.enrage_slot.cooldown_timer = cg.haste_slot.cooldown_timer = 99.0
+        self.assertEqual(cg.try_cast_archmage_war_chant(0.05, [cg, ally]), [])
+        lone = spawn_monster(species_id="congregation", monster_id="t_cg2", x=0.0, z=0.0)
+        self.assertEqual(lone.try_cast_archmage_war_chant(0.05, [lone]), [])
+
+        seen = 0
+        for seed in (3, 11, 42, 77, 123):
+            cat = TombDungeon.generate(num_rooms=25, seed=seed, theme="crownwatch_catacombs")
+            for rm in cat.rooms:
+                mobs = [m for m in rm.monsters if m.species_id != "loot_chest"]
+                n = sum(m.species_id == "congregation" for m in mobs)
+                self.assertLessEqual(n, 1, "only ever one congregation per room")
+                self.assertLessEqual(len(mobs), 5)
+                seen += n
+        self.assertGreater(seen, 0, "congregations show up sporadically")
+
     def test_monster_models_have_no_coplanar_z_fighting_faces(self) -> None:
         import json
         from pathlib import Path
@@ -1615,7 +1663,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
-            "sara", "petrified_golem", "dweller", "embalmed", "gravestepper",
+            "sara", "petrified_golem", "dweller", "embalmed", "gravestepper", "congregation",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars

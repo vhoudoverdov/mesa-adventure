@@ -2216,3 +2216,146 @@ class PetrifiedGolemVisual(_CompactHumanoidVisual):
     def _animate_custom(self, time_s: float, stride: float) -> None:
         pulse = 1.0 + 0.14 * math.sin(time_s * 3.4 + self._phase)
         self._amber_core.scale = (0.24 * pulse, 0.24 * pulse, 0.08)
+
+
+class CongregationVisual:
+    """Five tiny kneeling acolytes in crimson-maroon robes; hoods fully shroud the faces (no features at all).
+
+    Every acolyte holds the Hierophant's pleading pose (kneeling, trembling, arms outstretched and waving) all
+    the time; while the choir chants (``buff_cast_anim_timer``) the arms lift and the hoods tilt skyward.
+    """
+
+    ACOLYTE_SCALE = 0.88
+    # (x, z) offsets in congregation space (tight cluster, scaled figures are ~1.7u tall)
+    LAYOUT = ((0.0, 0.0), (-1.24, 0.80), (1.24, 0.80), (-1.00, -0.92), (1.00, -0.92))
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._phase: float = (monster.home_x * 1.4 + monster.home_z * 1.8) % 6.28
+        self._was_flashing: bool = False
+        self._last_label: str = ""
+        self._figures: list[dict] = []
+
+        robe = (112, 18, 30)
+        robe_deep = (74, 10, 20)
+        robe_hi = (140, 26, 40)
+        trim = (96, 14, 26)
+
+        def part(pos, scale, rgb, par):
+            ent = Entity(parent=par, model="cube", position=pos, scale=scale, color=color.rgb32(*rgb), shader=lit_with_shadows_shader)
+            self._parts.append((ent, rgb))
+            return ent
+
+        for i, (ox, oz) in enumerate(self.LAYOUT):
+            fig = Entity(parent=self.root, position=(ox, 0.0, oz), scale=self.ACOLYTE_SCALE)
+            body = Entity(parent=fig)
+            # Robe skirt flaring to the floor, torso, shoulder mantle
+            leg_l = Entity(parent=body, position=(-0.14, 0.48, 0.0))
+            leg_r = Entity(parent=body, position=(0.14, 0.48, 0.0))
+            part((0.0, -0.24, 0.0), (0.20, 0.46, 0.22), robe_deep, leg_l)
+            part((0.0, -0.24, 0.0), (0.20, 0.46, 0.22), robe_deep, leg_r)
+            part((0.0, 0.44, 0.0), (0.62, 0.62, 0.40), robe, body)
+            part((0.0, 0.14, 0.0), (0.66, 0.10, 0.44), trim, body)
+            part((0.0, 1.08, 0.0), (0.56, 0.66, 0.36), robe, body)
+            part((0.0, 1.09, 0.208), (0.16, 0.62, 0.04), robe_hi, body)
+            part((0.0, 1.36, 0.0), (0.72, 0.16, 0.40), robe_deep, body)
+            # Deep hood: the whole head is cloth (a slightly darker front panel reads as shadowed cloth, never a face)
+            head = Entity(parent=body, position=(0.0, 1.44, 0.0))
+            part((0.0, 0.20, 0.02), (0.50, 0.46, 0.46), robe_deep, head)
+            part((0.0, 0.20, 0.265), (0.34, 0.34, 0.04), (58, 6, 14), head)
+            part((0.0, 0.46, -0.02), (0.46, 0.12, 0.50), robe, head)
+            part((-0.29, 0.20, 0.0), (0.06, 0.40, 0.46), robe, head)
+            part((0.29, 0.20, 0.0), (0.06, 0.40, 0.46), robe, head)
+            # Sleeved arms ending in cloth-covered hands (no skin)
+            arm_l = Entity(parent=body, position=(-0.405, 1.25, 0.0))
+            arm_r = Entity(parent=body, position=(0.405, 1.25, 0.0))
+            for arm in (arm_l, arm_r):
+                part((0.0, -0.22, 0.0), (0.20, 0.48, 0.22), robe, arm)
+                part((0.0, -0.44, 0.02), (0.24, 0.08, 0.30), robe_hi, arm)
+                part((0.0, -0.50, 0.02), (0.14, 0.12, 0.14), robe_deep, arm)
+            self._figures.append({"fig": fig, "body": body, "head": head, "arm_l": arm_l, "arm_r": arm_r,
+                                  "leg_l": leg_l, "leg_r": leg_r, "ph": self._phase + i * 1.37})
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(4.60, 0.03, 4.60),
+            color=color.rgba32(24, 6, 10, 128),
+            shader=unlit_shader,
+            unlit=True,
+            position=(monster.x, monster.y + 0.03, monster.z),
+        )
+        self.hp_bg = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.146, 0.016), color=color.rgba32(14, 16, 24, 215), enabled=False), 8)
+        self.hp_fill = _plate_layer(Entity(parent=ui_root, model="quad", scale=(0.14, 0.011), color=color.rgb32(214, 58, 52), enabled=False), 9)
+        self.label_text = _plate_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.58, color=color.rgb32(246, 214, 200), use_tags=False, enabled=False),
+            10,
+        )
+
+    def destroy_all(self) -> None:
+        for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+            destroy(ent)
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool = True) -> None:
+        m = self.monster
+        dist2 = (m.x - px) ** 2 + (m.z - pz) ** 2
+        if m.removed:
+            for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        _set_enabled(self.root, True)
+        _set_enabled(self.shadow, m.alive)
+        self.root.position = (m.x, m.y, m.z)
+        self.root.rotation_y = m.facing_deg
+        self.shadow.position = (m.x, m.y + 0.03, m.z)
+
+        if not m.alive:
+            fall = min(1.0, m.death_timer / 0.40)
+            for f in self._figures:
+                f["body"].rotation_x = -90.0 * fall
+                f["body"].y = -0.10 * fall
+            for ent in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)
+            return
+
+        chant = min(1.0, float(getattr(m, "buff_cast_anim_timer", 0.0)) / 0.25)
+        for f in self._figures:
+            ph = f["ph"]
+            tremble = math.sin(time_s * 16.0 + ph) * 2.2
+            wave = math.sin(time_s * 4.4 + ph) * 4.5
+            # The Hierophant's kneeling plea, held constantly
+            f["body"].y = -0.36
+            f["body"].rotation = (12.0 - 10.0 * chant, 0.0, tremble * 0.65)
+            f["leg_l"].rotation_x = 84.0
+            f["leg_r"].rotation_x = 84.0
+            lift = 38.0 * chant  # arms rise higher while chanting
+            f["arm_l"].rotation = (-82.0 - lift + wave, 16.0, -14.0)
+            f["arm_r"].rotation = (-86.0 - lift - wave, -16.0, 14.0)
+            f["head"].rotation = (-12.0 - 14.0 * chant, math.sin(time_s * 5.2 + ph) * 10.0, 0.0)
+
+        flashing = m.hit_flash_timer > 0.0
+        if flashing != self._was_flashing:
+            self._was_flashing = flashing
+            for ent, rgb in self._parts:
+                ent.color = color.rgb32(255, 150, 140) if flashing else color.rgb32(*rgb)
+
+        ui_pos = _world_to_plate(Vec3(m.x, m.y + 2.50, m.z)) if show_ui else None
+        if ui_pos is not None and dist2 <= (30.0 * 30.0):
+            ux, uy = ui_pos
+            ratio = max(0.0, min(1.0, m.hp / max(1, m.max_hp)))
+            self.hp_bg.position = (ux, uy, 0.0)
+            self.hp_fill.scale_x = 0.14 * ratio
+            self.hp_fill.position = (ux - 0.07 * (1.0 - ratio), uy, 0.0)
+            self.label_text.position = (ux, uy + 0.022, 0.0)
+            lbl = f"{m.name} [{m.hp}/{m.max_hp}]"
+            if self._last_label != lbl:
+                self._last_label = lbl
+                self.label_text.text = lbl
+            for ent in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, True)
+        else:
+            for ent in (self.hp_bg, self.hp_fill, self.label_text):
+                _set_enabled(ent, False)

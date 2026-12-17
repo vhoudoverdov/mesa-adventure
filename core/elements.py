@@ -114,6 +114,7 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "forestman": {Element.FIRE: WEAK, Element.NATURE: RESIST},
     "hierophant": {Element.HOLY: RESIST, Element.SHADOW: WEAK},
     "acolyte": {Element.SHADOW: WEAK},
+    "congregation": {Element.HOLY: RESIST, Element.SHADOW: WEAK},  # crimson-robed zealots
     "censer_bearer": {Element.HOLY: RESIST, Element.WATER: WEAK},
 }
 

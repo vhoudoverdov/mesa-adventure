@@ -961,7 +961,7 @@ class CombatController:
             # Alchemy reagent (spider venom, ectoplasm, Dweller ichor): a separate drop on top of the normal loot roll.
             reagent_drops.append(self.spawn_ground_item(make_inventory_item(rg[0], rng=r), monster.x, monster.y, monster.z, rng=r))
         apex_ids = {"arch_tesseract", "yeti"}
-        elite_ids = {"ogre", "ogre_mage", "tesseract", "chapel_guardian", "overseer", "cosmic_tear", "hierophant", "mummy"}
+        elite_ids = {"ogre", "ogre_mage", "tesseract", "chapel_guardian", "overseer", "cosmic_tear", "hierophant", "congregation", "mummy"}
 
         if sp_id in apex_ids:
             chance = 1.0
