@@ -1887,6 +1887,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         cast_monsters = []
         for c_idx in range(3):
             cc_cast.cooldown_timer = 0.0
+            cc_cast.spell_cd_timer = 0.0
             cc_cast.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, cast_monsters, target="player", rng=random.Random(30 + c_idx), world=flat_world)
         self.assertEqual(len(cast_monsters), 3)
         for i in range(3):
@@ -2159,6 +2160,7 @@ class TestAdeptSlowOnMonsters(MesaWorldTestCase):
         )
         cc.equip(weapon_from_inventory_item(staff))
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         foe = Skeleton("sk_treacle", 0.0, 5.0, seed=2)
         foe.temperament = "aggressive"
         buddy = BarbarianMercenary("merc_slow_buddy", 0.2, 2.5, 0.0)

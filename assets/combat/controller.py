@@ -5,7 +5,10 @@ import math
 import random
 from dataclasses import dataclass, field
 
-from assets.magic import ChanneledBeam, GroundHazard, LockSpell, MagicProjectile
+from assets.magic import ChanneledBeam, GroundHazard, LockSpell, MagicProjectile, SpellSlot
+
+# Cap (seconds) on the player staff/wand spell cooldown so 10s+ spells never lock out the weapon.
+PLAYER_SPELL_CD_CAP: float = 3.0
 from assets.monsters import ChestTrap, LootChest, Monster, TrapSpellStep
 from assets.monsters.base import (
     COMPANION_FORMATION_OFFSETS,
@@ -133,6 +136,8 @@ class CombatController:
 
         self.swing_timer: float = 0.0
         self.cooldown_timer: float = 0.0
+        # Player staff/wand spell cooldown (separate from the melee-swing `cooldown_timer`).
+        self.spell_cd_timer: float = 0.0
         self.hurt_grace_timer: float = 0.0
         # True while the player's off-hand shield is fully raised (set by the app from right-mouse input).
         self.shield_raised: bool = False
@@ -238,6 +243,7 @@ class CombatController:
         self.out_of_combat_timer = 0.0
         self.swing_timer = 0.0
         self.cooldown_timer = 0.0
+        self.spell_cd_timer = 0.0
         self.projectiles.clear()
         self.hazards.clear()
         self.beams.clear()
@@ -1433,6 +1439,19 @@ class CombatController:
             return events
         if not isinstance(self.weapon, InventoryStaffWeapon) or not self.weapon.has_active_spell:
             return events
+        if self.spell_cd_timer > 0.0:
+            events.append(
+                CombatEvent(
+                    kind="alert",
+                    x=px,
+                    y=py + 1.25,
+                    z=pz,
+                    target_name=self.weapon.name,
+                    message=f"Spell recovering ({self.spell_cd_timer:.1f}s).",
+                )
+            )
+            self.cooldown_timer = 0.3  # avoid spamming the alert every frame
+            return events
         if not self.weapon.can_cast_spell:
             events.append(
                 CombatEvent(
@@ -1479,6 +1498,11 @@ class CombatController:
 
         self.swing_timer = self.weapon.swing_duration
         self.cooldown_timer = round(self.weapon.cooldown * self.player_stats.attack_cooldown_multiplier, 3)
+        self.spell_cd_timer = round(
+            min(PLAYER_SPELL_CD_CAP, max(0.0, float(getattr(spell, "cooldown", 0.0))))
+            * self.player_stats.attack_cooldown_multiplier,
+            3,
+        )
 
         # 1. Lock-picking spells (Adept's Fiddle / Wizard's Disengage)
         if isinstance(spell, LockSpell):
@@ -3653,6 +3677,8 @@ class CombatController:
             self.swing_timer = max(0.0, self.swing_timer - dt)
         if self.cooldown_timer > 0.0:
             self.cooldown_timer = max(0.0, self.cooldown_timer - dt)
+        if self.spell_cd_timer > 0.0:
+            self.spell_cd_timer = max(0.0, self.spell_cd_timer - dt)
         if self.hurt_grace_timer > 0.0:
             self.hurt_grace_timer = max(0.0, self.hurt_grace_timer - dt)
 
@@ -3737,6 +3763,15 @@ class CombatController:
             if m.removed:
                 continue
             m.tick_shield_guard(dt)
+            if not getattr(m, "is_player_ally", False):
+                if not getattr(m, "_gcd_bound", False):
+                    m._gcd_bound = True
+                    m.cast_gcd = 0.0
+                    for _v in vars(m).values():
+                        if isinstance(_v, SpellSlot):
+                            _v.gcd_owner = m
+                elif m.cast_gcd > 0.0:
+                    m.cast_gcd = max(0.0, m.cast_gcd - dt)
             if getattr(m, "summon_materialize_timer", 0.0) > 0.0 and not getattr(m, "is_player_ally", False):
                 m.tick_summon_materialize(dt)
             if getattr(m, "is_player_ally", False):

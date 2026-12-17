@@ -497,6 +497,7 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertTrue(any("split into two" in ev.message.lower() for ev in qs_evs))
         # Once cooldown expires, Quicksilver hastes a nearby allied monster (its split twin or Ozone)!
         qs.haste_slot.cooldown_timer = 0.0
+        qs.cast_gcd = 0.0
         qs_combat.update(0.05, 4.0, 0.0, 0.0, qs_list, entry_world)
         self.assertTrue(any(m.is_hasted for m in qs_list if m is not qs))
         self.assertEqual(qs.haste_slot.uses_remaining, 1)
@@ -521,7 +522,10 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertEqual(ts.spell_slot.attack.id, "adept_magic_bolt")
         ts.engaged = True
         ts_combat = CombatController(max_hp=30)
-        ts_combat.update(0.05, 3.0, 0.0, 0.0, [ts], entry_world)
+        for _ in range(40):  # shared monster GCD may delay the ward by ~1.2s behind its first bolt
+            ts_combat.update(0.05, 3.0, 0.0, 0.0, [ts], entry_world)
+            if ts.is_shadow_warded:
+                break
         self.assertTrue(ts.is_shadow_warded)
         self.assertEqual(ts.ward_slot.uses_remaining, 2)
 
