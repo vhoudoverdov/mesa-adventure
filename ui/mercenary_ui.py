@@ -33,6 +33,7 @@ from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui
 from ui.character_screens import TAB_DEFS, EquipmentPage, StatsPage, _build_tab_icon
 from ui.character_screens import _shade as _stats_shade
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
+from ui.theme import ThemedText
 
 
 # ---------------------------------------------------------------------------
@@ -550,7 +551,7 @@ class MercenaryInventoryUI:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._PANEL_W + 0.024, self._PANEL_H + 0.024),
-                color=color.rgba32(252, 206, 76, 235),
+                color=color.rgba32(217, 164, 65, 235),
                 enabled=False,
             ),
             47,
@@ -561,7 +562,7 @@ class MercenaryInventoryUI:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._PANEL_W + 0.014, self._PANEL_H + 0.014),
-                color=color.rgba32(168, 132, 76, 236),
+                color=color.rgba32(150, 108, 58, 245),
             ),
             48,
         )
@@ -571,19 +572,19 @@ class MercenaryInventoryUI:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._PANEL_W, self._PANEL_H),
-                color=color.rgba32(18, 20, 28, 246),
+                color=color.rgba32(107, 79, 54, 252),
             ),
             49,
         )
 
         # Header + top-right Padlock toggle (identical to InventoryUI)
         self._title_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self._root,
                 text="MERCENARY  (0/25)",
                 position=(-self._PANEL_W * 0.5 + 0.03, self._PANEL_H * 0.5 - 0.032),
                 scale=0.76,
-                color=color.rgb32(252, 220, 128),
+                color=color.rgb32(246, 206, 108),
                 use_tags=False,
             ),
             55,
@@ -639,7 +640,7 @@ class MercenaryInventoryUI:
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
-                    color=color.rgba32(64, 72, 92, 220),
+                    color=color.rgba32(42, 26, 16, 235),
                 ),
                 51,
             )
@@ -660,7 +661,7 @@ class MercenaryInventoryUI:
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ, self._SLOT_SZ),
-                    color=color.rgba32(28, 32, 44, 240),
+                    color=color.rgba32(74, 53, 36, 245),
                     collider="box",
                 ),
                 52,
@@ -668,19 +669,19 @@ class MercenaryInventoryUI:
             si = idx
             bg.on_click = lambda _i=si: self._on_left_click_slot(_i)
             qtxt = _ui_layer(
-                Text(
+                ThemedText(
                     parent=self._inv_page,
                     text="",
                     origin=(1, -1),
                     position=(sx + self._SLOT_SZ * 0.44, sy - self._SLOT_SZ * 0.44),
                     scale=0.54,
-                    color=color.rgb32(255, 232, 148),
+                    color=color.rgb32(255, 236, 170),
                     use_tags=False,
                 ),
                 62,
             )
             eq_badge = _ui_layer(
-                Text(
+                ThemedText(
                     parent=self._inv_page,
                     text="E",
                     origin=(-0.5, 0.5),
@@ -700,13 +701,13 @@ class MercenaryInventoryUI:
 
         # Subtle controls hint (HP / level / attributes live on the stats page)
         self._hint_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self._inv_page,
                 text="Dbl-click: Equip  |  Shift-click: Split  |  Right-click: Transfer",
                 position=(0.0, -0.326),
                 origin=(0, 0),
                 scale=0.52,
-                color=color.rgb32(152, 166, 190),
+                color=color.rgb32(201, 182, 140),
                 use_tags=False,
             ),
             55,
@@ -717,23 +718,23 @@ class MercenaryInventoryUI:
         self._tip_h: float = 0.20
         self._tip_root = Entity(parent=camera.ui, enabled=False)
         self._tip_border = _ui_layer(
-            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(216, 174, 86, 240)),
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(217, 164, 65, 240)),
             74,
         )
         self._tip_bg = _ui_layer(
-            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(14, 17, 26, 248)),
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(52, 36, 24, 250)),
             75,
         )
         self._tip_title = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(255, 224, 118), use_tags=False),
+            ThemedText(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(246, 206, 108), use_tags=False),
             76,
         )
         self._tip_cat = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(138, 186, 224), use_tags=False),
+            ThemedText(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(201, 182, 140), use_tags=False),
             76,
         )
         self._tip_body = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            ThemedText(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
             76,
         )
         self._tip_body_red = make_unmet_overlay(self._tip_body, 76)
@@ -743,27 +744,27 @@ class MercenaryInventoryUI:
         self._cmp_h: float = 0.22
         self._cmp_root = Entity(parent=camera.ui, enabled=False)
         self._cmp_border = _ui_layer(
-            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(138, 186, 224, 240)),
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(150, 108, 58, 240)),
             74,
         )
         self._cmp_bg = _ui_layer(
-            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=color.rgba32(12, 16, 26, 248)),
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=color.rgba32(52, 36, 24, 250)),
             75,
         )
         self._cmp_tag = _ui_layer(
-            Text(parent=self._cmp_root, text="CURRENTLY EQUIPPED", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014), scale=0.46, color=color.rgb32(142, 224, 178), use_tags=False),
+            ThemedText(parent=self._cmp_root, text="CURRENTLY EQUIPPED", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014), scale=0.46, color=color.rgb32(142, 224, 178), use_tags=False),
             76,
         )
         self._cmp_title = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(255, 224, 118), use_tags=False),
+            ThemedText(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(246, 206, 108), use_tags=False),
             76,
         )
         self._cmp_cat = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(138, 186, 224), use_tags=False),
+            ThemedText(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(201, 182, 140), use_tags=False),
             76,
         )
         self._cmp_body = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            ThemedText(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
             76,
         )
 
@@ -801,10 +802,10 @@ class MercenaryInventoryUI:
             self._tab_btns[key] = {"root": root, "outline": outline, "fill": fill, "rgb": rgb, "label": label, "x": bx}
         self._tab_tip_root = Entity(parent=self._root, enabled=False)
         self._tab_tip_bg = _ui_layer(
-            Entity(parent=self._tab_tip_root, model="quad", scale=(0.16, 0.034), color=color.rgba32(14, 16, 26, 240)), 57
+            Entity(parent=self._tab_tip_root, model="quad", scale=(0.16, 0.034), color=color.rgba32(52, 36, 24, 245)), 57
         )
         self._tab_tip_txt = _ui_layer(
-            Text(parent=self._tab_tip_root, text="", origin=(0, 0), scale=0.62,
+            ThemedText(parent=self._tab_tip_root, text="", origin=(0, 0), scale=0.62,
                  color=color.rgb32(255, 232, 160), use_tags=False),
             58,
         )
@@ -1224,14 +1225,14 @@ class MercenaryInventoryUI:
                 self._slot_equip_frames[idx].enabled = is_eq
                 self._slot_equip_badges[idx].enabled = is_eq
                 if is_split_src:
-                    self._slot_borders[idx].color = color.rgba32(252, 206, 76, 255)
-                    self._slot_bgs[idx].color = color.rgba32(52, 46, 30, 245)
+                    self._slot_borders[idx].color = color.rgba32(217, 164, 65, 255)
+                    self._slot_bgs[idx].color = color.rgba32(120, 90, 48, 250)
                 else:
                     self._slot_borders[idx].color = (
-                        color.rgba32(94, 232, 142, 245) if is_eq else color.rgba32(74, 84, 108, 225)
+                        color.rgba32(94, 232, 142, 245) if is_eq else color.rgba32(150, 108, 58, 240)
                     )
                     self._slot_bgs[idx].color = (
-                        color.rgba32(34, 48, 42, 244) if is_eq else color.rgba32(32, 37, 50, 242)
+                        color.rgba32(84, 84, 50, 248) if is_eq else color.rgba32(74, 53, 36, 248)
                     )
                 icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58)
                 icon_ent.position = (sx, sy)
@@ -1240,6 +1241,6 @@ class MercenaryInventoryUI:
             else:
                 self._slot_equip_frames[idx].enabled = False
                 self._slot_equip_badges[idx].enabled = False
-                self._slot_borders[idx].color = color.rgba32(64, 72, 92, 220)
-                self._slot_bgs[idx].color = color.rgba32(28, 32, 44, 240)
+                self._slot_borders[idx].color = color.rgba32(42, 26, 16, 235)
+                self._slot_bgs[idx].color = color.rgba32(64, 46, 31, 240)
                 self._slot_qty_texts[idx].text = ""

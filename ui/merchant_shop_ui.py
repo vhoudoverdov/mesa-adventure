@@ -365,7 +365,8 @@ class MerchantDialogUI:
         on_close: Callable[[], None] | None = None,
         on_recharge: Callable[[], None] | None = None,
     ) -> None:
-        from ursina import Entity, Text, camera, color
+        from ursina import Entity, camera, color
+        from ui.theme import ThemedText as Text
 
         self._on_browse = on_browse
         self._on_talk = on_talk
@@ -394,7 +395,7 @@ class MerchantDialogUI:
                 model="quad",
                 position=(0.0, 0.0, -0.20),
                 scale=(0.68, 0.44),
-                color=color.rgba32(168, 132, 76, 240),
+                color=color.rgba32(150, 108, 58, 245),
             ),
             122,
         )
@@ -404,7 +405,7 @@ class MerchantDialogUI:
                 model="quad",
                 position=(0.0, 0.0, -0.21),
                 scale=(0.65, 0.41),
-                color=color.rgba32(22, 20, 28, 248),
+                color=color.rgba32(107, 79, 54, 252),
             ),
             124,
         )
@@ -415,7 +416,7 @@ class MerchantDialogUI:
                 origin=(0, 0),
                 position=(0.0, 0.145, -0.25),
                 scale=0.80,
-                color=color.rgb32(252, 220, 128),
+                color=color.rgb32(246, 206, 108),
                 use_tags=False,
             ),
             130,
@@ -427,7 +428,7 @@ class MerchantDialogUI:
                 origin=(0, 0),
                 position=(0.0, 0.088, -0.25),
                 scale=0.60,
-                color=color.rgb32(218, 212, 198),
+                color=color.rgb32(241, 228, 196),
                 use_tags=False,
             ),
             130,
@@ -467,7 +468,7 @@ class MerchantDialogUI:
                 collider="box",
                 position=(0.0, -0.070, -0.24),
                 scale=(0.52, 0.056),
-                color=color.rgba32(46, 48, 66, 242),
+                color=color.rgba32(74, 53, 36, 242),
                 on_click=self._handle_talk,
             ),
             128,
@@ -479,7 +480,7 @@ class MerchantDialogUI:
                 origin=(0, 0),
                 position=(0.0, -0.070, -0.26),
                 scale=0.62,
-                color=color.rgb32(226, 232, 244),
+                color=color.rgb32(241, 228, 196),
                 use_tags=False,
             ),
             132,
@@ -493,7 +494,7 @@ class MerchantDialogUI:
                 collider="box",
                 position=(0.0, -0.132, -0.24),
                 scale=(0.52, 0.052),
-                color=color.rgba32(36, 72, 142, 244),
+                color=color.rgba32(130, 92, 50, 244),
                 on_click=self._handle_recharge,
                 enabled=False,
             ),
@@ -506,7 +507,7 @@ class MerchantDialogUI:
                 origin=(0, 0),
                 position=(0.0, -0.132, -0.26),
                 scale=0.60,
-                color=color.rgb32(198, 240, 255),
+                color=color.rgb32(241, 228, 196),
                 use_tags=False,
                 enabled=False,
             ),
@@ -521,7 +522,7 @@ class MerchantDialogUI:
                 collider="box",
                 position=(0.0, -0.144, -0.24),
                 scale=(0.30, 0.048),
-                color=color.rgba32(34, 34, 44, 235),
+                color=color.rgba32(88, 64, 44, 235),
                 on_click=self.close,
             ),
             128,
@@ -533,7 +534,7 @@ class MerchantDialogUI:
                 origin=(0, 0),
                 position=(0.0, -0.144, -0.26),
                 scale=0.58,
-                color=color.rgb32(186, 194, 208),
+                color=color.rgb32(201, 182, 140),
                 use_tags=False,
             ),
             132,
@@ -638,7 +639,8 @@ class MerchantShopUI:
         on_error: Callable[[str], None] | None = None,
         on_close: Callable[[], None] | None = None,
     ) -> None:
-        from ursina import Entity, Text, camera, color
+        from ursina import Entity, camera, color
+        from ui.theme import ThemedText as Text
 
         self.player_inventory: Inventory = player_inventory
         self.currency: Currency = currency
@@ -684,7 +686,7 @@ class MerchantShopUI:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._PANEL_W + 0.014, self._PANEL_H + 0.014),
-                color=color.rgba32(168, 132, 76, 238),
+                color=color.rgba32(150, 108, 58, 245),
             ),
             82,
         )
@@ -694,7 +696,7 @@ class MerchantShopUI:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._PANEL_W, self._PANEL_H),
-                color=color.rgba32(18, 20, 28, 248),
+                color=color.rgba32(107, 79, 54, 252),
             ),
             83,
         )
@@ -706,7 +708,7 @@ class MerchantShopUI:
                 text="MASTER GARRICK'S WARES",
                 position=(-self._PANEL_W * 0.5 + 0.03, self._PANEL_H * 0.5 - 0.030),
                 scale=0.78,
-                color=color.rgb32(252, 220, 128),
+                color=color.rgb32(246, 206, 108),
                 use_tags=False,
             ),
             88,
@@ -759,7 +761,7 @@ class MerchantShopUI:
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
-                    color=color.rgba32(64, 72, 92, 220),
+                    color=color.rgba32(42, 26, 16, 235),
                 ),
                 85,
             )
@@ -769,7 +771,7 @@ class MerchantShopUI:
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ, self._SLOT_SZ),
-                    color=color.rgba32(28, 32, 44, 240),
+                    color=color.rgba32(74, 53, 36, 245),
                 ),
                 86,
             )
@@ -792,7 +794,7 @@ class MerchantShopUI:
                     origin=(-0.5, 0.5),
                     position=(sx - self._SLOT_SZ * 0.43, sy + self._SLOT_SZ * 0.43),
                     scale=0.45,
-                    color=color.rgb32(236, 244, 255),
+                    color=color.rgb32(241, 228, 196),
                     use_tags=False,
                 ),
                 94,
@@ -809,11 +811,11 @@ class MerchantShopUI:
         self._next_btn_pos: tuple[float, float] = (0.155, page_y)
         self._page_btn_size: tuple[float, float] = (0.115, 0.034)
         self._prev_btn_bg = _ui_layer(
-            Entity(parent=self._page_root, model="quad", position=self._prev_btn_pos, scale=self._page_btn_size, color=color.rgba32(46, 54, 74, 240)),
+            Entity(parent=self._page_root, model="quad", position=self._prev_btn_pos, scale=self._page_btn_size, color=color.rgba32(98, 72, 48, 240)),
             86,
         )
         self._prev_btn_txt = _ui_layer(
-            Text(parent=self._page_root, text="< Prev", origin=(0, 0), position=self._prev_btn_pos, scale=0.54, color=color.rgb32(238, 244, 255), use_tags=False),
+            Text(parent=self._page_root, text="< Prev", origin=(0, 0), position=self._prev_btn_pos, scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
             88,
         )
         self._page_label = _ui_layer(
@@ -821,11 +823,11 @@ class MerchantShopUI:
             88,
         )
         self._next_btn_bg = _ui_layer(
-            Entity(parent=self._page_root, model="quad", position=self._next_btn_pos, scale=self._page_btn_size, color=color.rgba32(46, 54, 74, 240)),
+            Entity(parent=self._page_root, model="quad", position=self._next_btn_pos, scale=self._page_btn_size, color=color.rgba32(98, 72, 48, 240)),
             86,
         )
         self._next_btn_txt = _ui_layer(
-            Text(parent=self._page_root, text="Next >", origin=(0, 0), position=self._next_btn_pos, scale=0.54, color=color.rgb32(238, 244, 255), use_tags=False),
+            Text(parent=self._page_root, text="Next >", origin=(0, 0), position=self._next_btn_pos, scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
             88,
         )
 
@@ -836,7 +838,7 @@ class MerchantShopUI:
                 model="quad",
                 position=(0.0, -0.268),
                 scale=(self._PANEL_W - 0.044, 0.092),
-                color=color.rgba32(12, 14, 22, 238),
+                color=color.rgba32(88, 64, 44, 242),
             ),
             85,
         )
@@ -846,7 +848,7 @@ class MerchantShopUI:
                 text="",
                 position=(-self._PANEL_W * 0.5 + 0.036, -0.236),
                 scale=0.66,
-                color=color.rgb32(255, 224, 128),
+                color=color.rgb32(246, 206, 108),
                 use_tags=False,
             ),
             88,
@@ -857,7 +859,7 @@ class MerchantShopUI:
                 text="Select an item to purchase. Items cannot be moved.",
                 position=(-self._PANEL_W * 0.5 + 0.036, -0.266),
                 scale=0.54,
-                color=color.rgb32(186, 198, 218),
+                color=color.rgb32(201, 182, 140),
                 use_tags=False,
             ),
             88,
@@ -871,7 +873,7 @@ class MerchantShopUI:
                 model="quad",
                 position=(0.0, bar_y),
                 scale=(self._PANEL_W - 0.044, 0.048),
-                color=color.rgba32(12, 15, 24, 242),
+                color=color.rgba32(88, 64, 44, 245),
             ),
             85,
         )
@@ -915,23 +917,23 @@ class MerchantShopUI:
         self._tip_h: float = 0.20
         self._tip_root = Entity(parent=camera.ui, enabled=False)
         self._tip_border = _ui_layer(
-            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(216, 174, 86, 240)),
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(217, 164, 65, 240)),
             104,
         )
         self._tip_bg = _ui_layer(
-            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(14, 17, 26, 248)),
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(52, 36, 24, 250)),
             105,
         )
         self._tip_title = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(255, 224, 118), use_tags=False),
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(246, 206, 108), use_tags=False),
             106,
         )
         self._tip_cat = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(138, 186, 224), use_tags=False),
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(201, 182, 140), use_tags=False),
             106,
         )
         self._tip_body = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
             106,
         )
         from ui.inventory_ui import make_unmet_overlay
@@ -943,11 +945,11 @@ class MerchantShopUI:
         self._cmp_h: float = 0.22
         self._cmp_root = Entity(parent=camera.ui, enabled=False)
         self._cmp_border = _ui_layer(
-            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(138, 186, 224, 240)),
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(150, 108, 58, 240)),
             104,
         )
         self._cmp_bg = _ui_layer(
-            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=color.rgba32(12, 16, 26, 248)),
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=color.rgba32(52, 36, 24, 250)),
             105,
         )
         self._cmp_tag = _ui_layer(
@@ -955,15 +957,15 @@ class MerchantShopUI:
             106,
         )
         self._cmp_title = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(255, 224, 118), use_tags=False),
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(246, 206, 108), use_tags=False),
             106,
         )
         self._cmp_cat = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(138, 186, 224), use_tags=False),
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(201, 182, 140), use_tags=False),
             106,
         )
         self._cmp_body = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
             106,
         )
         self._last_cmp_key: str = ""
@@ -982,23 +984,23 @@ class MerchantShopUI:
             110,
         )
         self._confirm_outer = _ui_layer(
-            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.56, 0.42), color=color.rgba32(216, 174, 86, 246)),
+            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.56, 0.42), color=color.rgba32(217, 164, 65, 246)),
             112,
         )
         self._confirm_inner = _ui_layer(
-            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.54, 0.40), color=color.rgba32(18, 22, 32, 250)),
+            Entity(parent=self._confirm_root, model="quad", position=(0.0, 0.02), scale=(0.54, 0.40), color=color.rgba32(107, 79, 54, 252)),
             113,
         )
         self._confirm_header = _ui_layer(
-            Text(parent=self._confirm_root, text="CONFIRM PURCHASE", origin=(0, 0), position=(0.0, 0.186), scale=0.78, color=color.rgb32(252, 220, 128), use_tags=False),
+            Text(parent=self._confirm_root, text="CONFIRM PURCHASE", origin=(0, 0), position=(0.0, 0.186), scale=0.78, color=color.rgb32(246, 206, 108), use_tags=False),
             116,
         )
         self._confirm_item_text = _ui_layer(
-            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.132), scale=0.76, color=color.rgb32(232, 238, 248), use_tags=False),
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.132), scale=0.76, color=color.rgb32(241, 228, 196), use_tags=False),
             116,
         )
         self._confirm_stats_text = _ui_layer(
-            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.090), scale=0.54, color=color.rgb32(186, 210, 228), use_tags=False),
+            Text(parent=self._confirm_root, text="", origin=(0, 0), position=(0.0, 0.090), scale=0.54, color=color.rgb32(201, 182, 140), use_tags=False),
             116,
         )
 
@@ -1018,17 +1020,17 @@ class MerchantShopUI:
                 origin=(0, 0),
                 position=(0.0, 0.062),
                 scale=0.52,
-                color=color.rgb32(186, 198, 218),
+                color=color.rgb32(201, 182, 140),
                 use_tags=False,
             ),
             116,
         )
         self._qty_num_border = _ui_layer(
-            Entity(parent=self._qty_root, model="quad", position=self._qty_field_pos, scale=self._qty_field_size, color=color.rgba32(216, 174, 86, 235)),
+            Entity(parent=self._qty_root, model="quad", position=self._qty_field_pos, scale=self._qty_field_size, color=color.rgba32(217, 164, 65, 235)),
             114,
         )
         self._qty_num_bg = _ui_layer(
-            Entity(parent=self._qty_root, model="quad", position=self._qty_field_pos, scale=(0.132, 0.048), color=color.rgba32(12, 14, 22, 246)),
+            Entity(parent=self._qty_root, model="quad", position=self._qty_field_pos, scale=(0.132, 0.048), color=color.rgba32(52, 36, 24, 246)),
             115,
         )
         self._qty_value_txt = _ui_layer(
@@ -1036,27 +1038,27 @@ class MerchantShopUI:
             117,
         )
         _ui_layer(
-            Entity(parent=self._qty_root, model="quad", position=self._qty_down_pos, scale=self._qty_step_size, color=color.rgba32(96, 108, 134, 232)),
+            Entity(parent=self._qty_root, model="quad", position=self._qty_down_pos, scale=self._qty_step_size, color=color.rgba32(150, 108, 58, 240)),
             114,
         )
         self._qty_down_btn = _ui_layer(
-            Entity(parent=self._qty_root, model="quad", position=self._qty_down_pos, scale=(0.048, 0.048), color=color.rgba32(34, 40, 56, 246)),
+            Entity(parent=self._qty_root, model="quad", position=self._qty_down_pos, scale=(0.048, 0.048), color=color.rgba32(74, 53, 36, 246)),
             115,
         )
         _ui_layer(
-            Text(parent=self._qty_root, text="-", origin=(0, 0), position=(self._qty_down_pos[0], qty_y + 0.002), scale=1.08, color=color.rgb32(236, 240, 248), use_tags=False),
+            Text(parent=self._qty_root, text="-", origin=(0, 0), position=(self._qty_down_pos[0], qty_y + 0.002), scale=1.08, color=color.rgb32(241, 228, 196), use_tags=False),
             117,
         )
         _ui_layer(
-            Entity(parent=self._qty_root, model="quad", position=self._qty_up_pos, scale=self._qty_step_size, color=color.rgba32(96, 108, 134, 232)),
+            Entity(parent=self._qty_root, model="quad", position=self._qty_up_pos, scale=self._qty_step_size, color=color.rgba32(150, 108, 58, 240)),
             114,
         )
         self._qty_up_btn = _ui_layer(
-            Entity(parent=self._qty_root, model="quad", position=self._qty_up_pos, scale=(0.048, 0.048), color=color.rgba32(34, 40, 56, 246)),
+            Entity(parent=self._qty_root, model="quad", position=self._qty_up_pos, scale=(0.048, 0.048), color=color.rgba32(74, 53, 36, 246)),
             115,
         )
         _ui_layer(
-            Text(parent=self._qty_root, text="+", origin=(0, 0), position=(self._qty_up_pos[0], qty_y + 0.002), scale=1.00, color=color.rgb32(236, 240, 248), use_tags=False),
+            Text(parent=self._qty_root, text="+", origin=(0, 0), position=(self._qty_up_pos[0], qty_y + 0.002), scale=1.00, color=color.rgb32(241, 228, 196), use_tags=False),
             117,
         )
         self._qty_hint_txt = _ui_layer(
@@ -1066,7 +1068,7 @@ class MerchantShopUI:
                 origin=(0, 0),
                 position=(0.0, -0.156),
                 scale=0.45,
-                color=color.rgb32(152, 166, 190),
+                color=color.rgb32(201, 182, 140),
                 use_tags=False,
             ),
             116,
@@ -1266,10 +1268,10 @@ class MerchantShopUI:
             self._page_label.text = f"Page {self.page + 1} / {self.total_pages}"
             can_prev = self.page > 0
             can_next = self.page < (self.total_pages - 1)
-            self._prev_btn_bg.color = color.rgba32(52, 62, 86, 244) if can_prev else color.rgba32(28, 32, 42, 190)
-            self._prev_btn_txt.color = color.rgb32(238, 244, 255) if can_prev else color.rgb32(108, 114, 128)
-            self._next_btn_bg.color = color.rgba32(52, 62, 86, 244) if can_next else color.rgba32(28, 32, 42, 190)
-            self._next_btn_txt.color = color.rgb32(238, 244, 255) if can_next else color.rgb32(108, 114, 128)
+            self._prev_btn_bg.color = color.rgba32(98, 72, 48, 244) if can_prev else color.rgba32(64, 46, 31, 190)
+            self._prev_btn_txt.color = color.rgb32(241, 228, 196) if can_prev else color.rgb32(130, 112, 86)
+            self._next_btn_bg.color = color.rgba32(98, 72, 48, 244) if can_next else color.rgba32(64, 46, 31, 190)
+            self._next_btn_txt.color = color.rgb32(241, 228, 196) if can_next else color.rgb32(130, 112, 86)
         self.refresh_currency()
         self._refresh_highlights()
 
@@ -1308,15 +1310,15 @@ class MerchantShopUI:
                 self._qty_hint_txt.text = self._confirm_error_msg
                 self._qty_hint_txt.color = color.rgb32(246, 146, 132)
             elif self._qty_selector.focused:
-                self._qty_num_border.color = color.rgba32(142, 212, 248, 255)
-                self._qty_num_bg.color = color.rgba32(18, 24, 38, 250)
+                self._qty_num_border.color = color.rgba32(236, 200, 120, 255)
+                self._qty_num_bg.color = color.rgba32(52, 36, 24, 250)
                 self._qty_hint_txt.text = f"Typing amount (0-{self._qty_selector.max_amount})  |  Click Buy or Enter"
-                self._qty_hint_txt.color = color.rgb32(168, 218, 248)
+                self._qty_hint_txt.color = color.rgb32(236, 214, 150)
             else:
-                self._qty_num_border.color = color.rgba32(216, 174, 86, 235)
-                self._qty_num_bg.color = color.rgba32(12, 14, 22, 246)
+                self._qty_num_border.color = color.rgba32(217, 164, 65, 235)
+                self._qty_num_bg.color = color.rgba32(52, 36, 24, 246)
                 self._qty_hint_txt.text = "Click number to type  |  Up/Down arrows or -/+  |  Buy / Cancel"
-                self._qty_hint_txt.color = color.rgb32(152, 166, 190)
+                self._qty_hint_txt.color = color.rgb32(201, 182, 140)
             self._confirm_price_text.color = (
                 color.rgb32(252, 214, 96) if (can_buy or preview_qty == 0) else color.rgb32(246, 122, 116)
             )
@@ -1467,24 +1469,24 @@ class MerchantShopUI:
             rar = parse_item_rarity(getattr(slot_item, "rarity", "common")) if has_item else ItemRarity.COMMON
             has_rar_outline = has_item and rar > ItemRarity.COMMON
             if is_sel and has_item:
-                self._slot_borders[idx].color = color.rgba32(252, 206, 76, 255)
-                self._slot_bgs[idx].color = color.rgba32(52, 46, 30, 245)
+                self._slot_borders[idx].color = color.rgba32(217, 164, 65, 255)
+                self._slot_bgs[idx].color = color.rgba32(120, 90, 48, 250)
             elif is_hov and has_item:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 255)
-                    self._slot_bgs[idx].color = color.rgba32(42, 48, 66, 245)
+                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
                 else:
-                    self._slot_borders[idx].color = color.rgba32(142, 212, 248, 240)
-                    self._slot_bgs[idx].color = color.rgba32(38, 46, 62, 245)
+                    self._slot_borders[idx].color = color.rgba32(236, 200, 120, 245)
+                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
             elif has_item:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 238)
                 else:
-                    self._slot_borders[idx].color = color.rgba32(96, 108, 134, 232)
-                self._slot_bgs[idx].color = color.rgba32(32, 38, 52, 242)
+                    self._slot_borders[idx].color = color.rgba32(150, 108, 58, 240)
+                self._slot_bgs[idx].color = color.rgba32(74, 53, 36, 248)
             else:
-                self._slot_borders[idx].color = color.rgba32(54, 60, 76, 185)
-                self._slot_bgs[idx].color = color.rgba32(22, 26, 36, 225)
+                self._slot_borders[idx].color = color.rgba32(42, 26, 16, 215)
+                self._slot_bgs[idx].color = color.rgba32(64, 46, 31, 240)
 
         focus_idx = self._hovered_slot if (self._hovered_slot is not None and self._item_at(self._hovered_slot) is not None) else self.selected_slot
         item = self._item_at(focus_idx)
@@ -1506,7 +1508,7 @@ class MerchantShopUI:
             if self._last_info_str != key:
                 self._last_info_str = key
                 self._info_title.text = f"{self.merchant_name}'s Stock"
-                self._info_title.color = color.rgb32(252, 220, 128)
+                self._info_title.color = color.rgb32(246, 206, 108)
                 self._info_desc.text = "Click an item to buy  |  Drag/double-click pack item to sell"
 
     def _update_hover_tooltip(self, dt: float) -> None:
@@ -1681,8 +1683,8 @@ class MerchantShopUI:
 
                 hov_down = self._point_in_box(mx, my, self._qty_down_pos, self._qty_step_size)
                 hov_up = self._point_in_box(mx, my, self._qty_up_pos, self._qty_step_size)
-                self._qty_down_btn.color = color.rgba32(*(56, 68, 94, 252) if hov_down else (34, 40, 56, 246))
-                self._qty_up_btn.color = color.rgba32(*(56, 68, 94, 252) if hov_up else (34, 40, 56, 246))
+                self._qty_down_btn.color = color.rgba32(*(98, 72, 48, 252) if hov_down else (74, 53, 36, 246))
+                self._qty_up_btn.color = color.rgba32(*(98, 72, 48, 252) if hov_up else (74, 53, 36, 246))
                 if self._qty_selector.focused:
                     prev_phase = int(self._confirm_caret_timer * 2.0) % 2
                     self._confirm_caret_timer += max(0.0, dt)
