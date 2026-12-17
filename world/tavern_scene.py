@@ -877,6 +877,10 @@ class TavernScene:
             self._box(lit_b, (-hx + 0.152, 2.25, wz_w), (0.03, 1.16, 0.07), lead_bar)
             self._box(lit_b, (-hx + 0.162, 2.25, wz_w), (0.03, 0.07, 1.86), lead_bar)
 
+        # Pinecrest-Inn style square leaded casements on the rear (East) wall, flanking the bottle shelves
+        for wz_p in (-6.8, 6.8):
+            self._add_pinecrest_window(lit_b, unlit_b, wall_x=hx, wz=wz_p, wy=2.45, size=1.7)
+
         # Exposed timber vertical pilasters along walls
         for px in (-11.8, -6.0, 0.0, 6.0, 11.8):
             self._box(lit_b, (px, wall_h * 0.5, hz - 0.08), (0.34, wall_h, 0.30), timber_dark)
@@ -1189,8 +1193,6 @@ class TavernScene:
         self._add_curio_shelf(lit_b, (-3.4, y1 + 3.12, -hz + 0.14), "N", width=3.4, seed=3)
         self._add_curio_shelf(lit_b, (3.4, y1 + 3.12, -hz + 0.14), "N", width=3.4, seed=4)
         self._add_curio_shelf(lit_b, (-hx + 0.14, y1 + 3.12, -5.6), "E", width=4.2, seed=5)
-        self._add_curio_shelf(lit_b, (hx - 0.14, y1 + 3.12, -6.8), "W", width=3.6, seed=6)
-        self._add_curio_shelf(lit_b, (hx - 0.14, y1 + 3.12, 6.8), "W", width=3.6, seed=7)
 
         # Lower eye-level pub shelves (with steins, leaning books & copper mugs) + carved wooden motto plaque
         self._add_curio_shelf(lit_b, (-4.6, y1 + 2.88, hz - 0.14), "S", width=2.2, seed=11, compact=True)
@@ -1209,8 +1211,6 @@ class TavernScene:
             (2.75, y1 + 1.88, -hz + 0.07, "N", (188, 122, 68)),
             (-hx + 0.07, y1 + 2.30, -3.55, "E", (196, 158, 72)),
             (-hx + 0.07, y1 + 1.76, -3.55, "E", (160, 168, 180)),
-            (hx - 0.07, y1 + 2.22, -6.8, "W", (196, 158, 72)),
-            (hx - 0.07, y1 + 2.22, 6.8, "W", (162, 168, 180)),
         ):
             self._add_wall_plate(lit_b, (px_p, py_p, pz_p), fac, col_p)
 
@@ -1282,6 +1282,46 @@ class TavernScene:
         for sx in xs:
             for sz in zs:
                 self._box(lit_b, (sx, y + 0.028, sz), (0.34, 0.008, 0.34), dark_cross)  # top: y + 0.032
+
+    def _add_pinecrest_window(
+        self,
+        lit_b: Entity,
+        unlit_b: Entity,
+        *,
+        wall_x: float,
+        wz: float,
+        wy: float,
+        size: float,
+    ) -> None:
+        """Square multi-pane leaded casement (as on the Pinecrest Inn exterior) on the East wall, facing -X.
+
+        Mirrors `OverworldScene._add_leaded_window`: oak casing, header hood, deep sill, amber backdrop,
+        four candlelit panes, lead cross-mullions and side shutters, all on stepped planes (no Z-fighting).
+        """
+        casing, trim, shutter = (76, 48, 30), (118, 76, 46), (96, 60, 36)
+        amber, bright, lead, iron = (232, 150, 56), (255, 226, 132), (44, 34, 28), (46, 48, 54)
+        w_w = w_h = size
+
+        def wbox(du: float, dy: float, dn: float, su: float, sy: float, sn: float, rgb, emissive: bool = False) -> None:
+            self._box(unlit_b if emissive else lit_b, (wall_x - dn, wy + dy, wz + du), (sn, sy, su), rgb, emissive=emissive)
+
+        wbox(0.0, 0.0, 0.045, w_w + 0.20, w_h + 0.14, 0.090, casing)
+        wbox(0.0, w_h * 0.5 + 0.125, 0.095, w_w + 0.32, 0.10, 0.190, trim)
+        wbox(0.0, -w_h * 0.5 - 0.125, 0.110, w_w + 0.34, 0.10, 0.220, trim)
+        wbox(0.0, 0.0, 0.098, w_w, w_h, 0.024, amber, emissive=True)
+        pw, ph = w_w * 0.36, w_h * 0.34
+        for pu in (-w_w * 0.24, w_w * 0.24):
+            for py_c in (-w_h * 0.23, w_h * 0.23):
+                wbox(pu, py_c, 0.116, pw, ph, 0.020, bright, emissive=True)
+        mul_t = max(0.045, min(0.065, min(w_w, w_h) * 0.078))
+        wbox(0.0, 0.0, 0.130, mul_t, w_h + 0.02, 0.022, lead)
+        wbox(0.0, 0.0, 0.142, w_w + 0.02, mul_t, 0.022, lead)
+        sh_w = max(0.20, min(0.28, w_w * 0.28))
+        for side in (-1.0, 1.0):
+            sh_u = side * (w_w * 0.5 + 0.115 + sh_w * 0.5)
+            wbox(sh_u, 0.0, 0.070, sh_w, w_h + 0.06, 0.056, shutter)
+            for hy in (-w_h * 0.28, w_h * 0.28):
+                wbox(sh_u - side * 0.012, hy, 0.110, sh_w * 0.70, 0.046, 0.020, iron)
 
     def _add_antler_trophy(self, lit_b: Entity, pos: tuple[float, float, float]) -> None:
         """Build a mounted Alpine moose/stag trophy head with wide antlers & hanging cowbell on the North wall."""
