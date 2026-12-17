@@ -151,6 +151,11 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entit
     from core.icon_variants import split_icon_variant, variant_family
     from ui.item_icon_variants import build_variant_icon
 
+    if icon_key.startswith("alch_"):
+        from ui.alchemy_icons import build_alchemy_icon
+
+        if build_alchemy_icon(root, icon_key, bin_base):
+            return root
     if ":" in icon_key:
         from ui.ingredient_icons import build_ingredient_icon
 

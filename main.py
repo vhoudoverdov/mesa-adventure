@@ -174,6 +174,7 @@ class MesaUrsinaApp:
         self.profile.get_profession("mining")
         self.profile.get_profession("herbalism")
         self.profile.get_profession("cooking")
+        self.profile.get_profession("alchemy")
 
         # 1. Overworld + lazy 25-Room Roguelike Dungeons & interior scenes (built on entry, unloaded on exit)
         spot = FAST_TRAVEL_SPOTS.get(args.biome, FAST_TRAVEL_SPOTS["valley"])
@@ -265,6 +266,9 @@ class MesaUrsinaApp:
         self.notice_board_ui = TavernNoticeBoardUI(on_select_slot=self._handle_notice_board_slot)
         self.history_book_ui = HistoryBookUI()
         self.player_effects = PlayerEffectManager()
+        from assets.professions.core import set_shiny_bonus_provider
+
+        set_shiny_bonus_provider(self.player_effects.total_shiny_bonus)  # Alchemy luck potions
         self.quest_log = self.profile.quest_log
         self.profile.emergence.ensure_notices(self.quest_log)
         self.inventory_ui.player_effects = self.player_effects
@@ -409,6 +413,7 @@ class MesaUrsinaApp:
 
         self.modals = ModalManager()
         self.modals.register("catch_book", self.catch_book, close_on_zone_change=False)
+        self.cooking_ui.brew_bonus_getter = lambda: self.profile.emergence.brew_quintessence_bonus(dominant_biome(self.player.x, self.player.z))
         self.modals.register("cooking", self.cooking_ui, close_on_zone_change=True)
         self.modals.register("full_map", self.full_map, close_on_zone_change=True)
         self.modals.register("tavern_dice", self.tavern_dice, close_on_zone_change=False)
@@ -2308,11 +2313,33 @@ class MesaUrsinaApp:
             return
         from assets.items import get_item
 
+        peek = self.profile.inventory.get_slot(slot_idx)
+        peek_item = get_item(peek.item_id) if peek is not None else None
+        cd_info = getattr(peek_item, "potion_cooldown", None)
+        if cd_info is not None:  # potions share per-group use cooldowns (no sickness)
+            left = self.player_effects.cooldown_remaining(cd_info[0])
+            if left > 0.0:
+                self.set_toast(f"You can't drink another so soon ({left:.0f}s).", 1.8)
+                return
         ok, msg, consumed = self.profile.inventory.consume_slot(slot_idx)
         if not ok or consumed is None:
             self.set_toast(msg, 2.2)
             return
         cat_item = get_item(consumed.item_id)
+        if cd_info is not None:
+            self.player_effects.start_cooldown(cd_info[0], cd_info[1])
+        extra_msgs: list[str] = []
+        brew_fx = cat_item.build_effect() if hasattr(cat_item, "build_effect") else None
+        if brew_fx is not None:
+            self.player_effects.apply_potion(brew_fx)
+            self._sync_character_stats()
+            extra_msgs.append(brew_fx.name)
+        spec = getattr(cat_item, "spec", None)
+        if spec is not None and getattr(spec, "cleanse", False):
+            cleansed = self.player_effects.cleanse()
+            if cleansed:
+                self._sync_character_stats()
+                extra_msgs.append("cleansed " + ", ".join(cleansed))
         heal_amt = int(getattr(cat_item, "heal_hp", 0)) if cat_item is not None else 0
         if heal_amt > 0:
             before = self.combat.hp
@@ -2324,8 +2351,12 @@ class MesaUrsinaApp:
                 if gained > 0
                 else f"{verb} {consumed.name} (HP full)."
             )
+        elif extra_msgs:
+            toast_msg = f"Drank {consumed.name}."
         else:
             toast_msg = f"Used {consumed.name}."
+        if heal_amt > 0 and extra_msgs:
+            toast_msg += " (" + "; ".join(extra_msgs) + ")"
         self.inventory_ui.refresh()
         self.persist()
         self.set_toast(toast_msg, 2.4)
@@ -3105,7 +3136,7 @@ class MesaUrsinaApp:
             self.set_toast("Your pack is full - the ingredient was left behind.", 2.6)
 
     def open_cooking(self) -> None:
-        """Open the campfire Cooking window beside the player inventory."""
+        """Open the campfire Cooking / Alchemy window beside the player inventory."""
         if self.cooking_ui.is_open:
             return
         self._cooking_pre_inv_open = self.inventory_ui.is_open
@@ -3965,6 +3996,9 @@ class MesaUrsinaApp:
             if key in ("escape", "f"):
                 self.cooking_ui.close()
                 return
+            if key == "tab":
+                self.cooking_ui.toggle_mode()
+                return
             if key == "left mouse down" and self.cooking_ui.handle_click():
                 return
         if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click", "scroll up", "scroll down"):
@@ -4130,6 +4164,8 @@ class MesaUrsinaApp:
                 self.catch_book.set_tab("herbalism")
             elif key == "4":
                 self.catch_book.set_tab("cooking")
+            elif key == "5":
+                self.catch_book.set_tab("alchemy")
             elif key == "tab":
                 self.catch_book.toggle_shiny_display()
             elif key == "p":
@@ -4914,6 +4950,9 @@ class MesaUrsinaApp:
             self._sync_character_stats()
         if regen_hp > 0 and self.combat.hp > 0:
             self.combat.hp = min(self.combat.max_hp, self.combat.hp + regen_hp)
+        drain_hp = self.player_effects.last_drain_hp
+        if drain_hp > 0 and self.combat.hp > 1:  # potion poison never kills outright
+            self.combat.hp = max(1, self.combat.hp - drain_hp)
         for exp_name in expired_spells:
             self.set_toast(f"{exp_name} has worn off.", 2.6)
         show_buff_hud = (

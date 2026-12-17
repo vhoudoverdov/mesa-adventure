@@ -149,6 +149,7 @@ SPAWN_SEASON: dict[str, tuple[float, float, float, float]] = {
 SEASON_DEMAND: dict[str, tuple[float, float, float, float]] = {
     "meals": (0.95, 0.9, 1.1, 1.3),
     "tonics": (0.95, 0.9, 1.1, 1.2),
+    "elixirs": (0.95, 0.95, 1.1, 1.25),
     "arms": (1.0, 1.0, 1.15, 0.95),
     "armor": (1.0, 0.95, 1.1, 1.1),
     "charms": (1.15, 1.15, 0.95, 0.85),
@@ -278,7 +279,7 @@ class EcologySim:
         if good == "meals":
             game = (self._ab("monster", "frog") + self._ab("monster", "brown_horse")) * 0.5
             return 0.85 + 0.15 * _clamp(game, 0.0, 1.3)
-        if good in ("tonics", "steel"):
+        if good in ("tonics", "steel", "elixirs"):
             return self._roads()
         return 1.0
 

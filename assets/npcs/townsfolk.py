@@ -489,9 +489,12 @@ def make_fen_residents(
             hair_style="shoulder",
             skin_rgb=(208, 174, 138),
             held_item="staff",
+            purse=Currency(total_copper=90 * COPPER_PER_SILVER * NPC_PURSE_SCALE),  # alchemist: joins the elixir market
             dialogue_lines=(
                 "Heh-heh! Mind the steam, sprout — one pinch of spotted redcap toadstool and two drops of fen-dew keeps the marsh chill out of your bones.",
                 "People confuse me with those barnacle-crusted sea hags down in Coral Cove. Pah! Salt ruins a good toadstool broth!",
+                "Herbs have aspects, sprout: calm and ember make a fine ward, venom and shadow a fine cloak. Brew at any campfire, and bring your own vials!",
+                "A Tincture lasts four times a Draught, an Elixir twelve. Spring water and good spirit are cheap beside a wasted afternoon.",
                 "The Sunken Bell-Shrine to the west used to summon ferries through the mist. Step inside if you've a mind to pull the old rope yourself.",
             ),
         ),

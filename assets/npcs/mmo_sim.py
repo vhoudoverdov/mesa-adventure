@@ -689,6 +689,7 @@ _IDLE_LINES = {
         "easy herb foraging around Pioneer's Rest before hiking up to Emerald Valley",
         "you can almost spot the snowcaps of Alpine Peaks rising beyond the eastern ridge",
         "traded some meadow herbs earlier and grabbed two Healing Potions from Mireille at the Faire",
+        "brewed my first Healing Draught from honeycomb at a campfire—vials are cheap at the apothecary!",
     ],
     "valley": [
         "Bramwell's stew pot is why the valley anglers never go hungry—or broke.",
@@ -879,6 +880,9 @@ _MINE_DONE_LINES = [
 
 
 _HERB_DONE_LINES = [
+    "nightshade, poppy and a little luck make a decent Hush Draught—if you can brew it.",
+    "Maren says herbs have aspects; calm and ember make a fine Emberward at any campfire.",
+    "lavender and a vial of spring water: a Tincture of calm that lasts four times as long.",
     "Mireille or Bramwell would love a bundle this fresh!",
     "Sable says drying these by the hearth locks in the aroma.",
     "herbs wilt fast—better get these to a buyer today.",

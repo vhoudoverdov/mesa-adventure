@@ -1094,12 +1094,11 @@ class BarbarianMercenary(Mercenary):
     def collision_radius(self) -> float:
         return 0.52
 
-    SCROUNGE_TRIGGER_CHANCE: float = 0.05
-    SCROUNGE_FIND_CHANCE: float = 0.10
+    SCROUNGE_TRIGGER_CHANCE: float = 0.10
     SCROUNGE_RANGE: float = 16.0
 
     def roll_scrounge_trigger(self, rng: random.Random | None = None) -> bool:
-        """Innate passive (not a spell): 5% chance after combat ends to rummage a fallen foe."""
+        """Innate passive (not a spell): 10% chance after combat ends to scrounge loot from a fallen foe."""
         if not self.alive or self.removed:
             return False
         return (rng or random).random() < self.SCROUNGE_TRIGGER_CHANCE

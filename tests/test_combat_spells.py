@@ -739,18 +739,49 @@ class TestCombatAndSpells(MesaWorldTestCase):
         d1 = math.hypot(elf.x - 0.0, elf.z - 0.0)
         self.assertGreater(d1, d0 + 0.35)
 
-        # Casts Archmage's Stop up to 5 times and then depletes permanently
+        # Behavioral restraint: does not cast Stop immediately upon engaging (separate from spell cooldown)
         cast_elf = MachineElf("elf_caster", 0.0, 6.0, seed=4)
         cast_elf.engaged = True
+        self.assertEqual(cast_elf.stop_spell.cooldown, 8.5)
+        self.assertGreaterEqual(cast_elf.stop_decision_timer, MachineElf.STOP_INITIAL_DELAY_RANGE[0])
+        self.assertIsNone(cast_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False))
+
+        # Casts Archmage's Stop up to 5 times and then depletes permanently
+        class _AlwaysCastRng:
+            def random(self) -> float:
+                return 0.0
+
+            def uniform(self, a: float, b: float) -> float:
+                return a
+
         for expected_rem in (4, 3, 2, 1, 0):
             cast_elf.stop_slot.cooldown_timer = 0.0
-            res_cast = cast_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False)
+            cast_elf.stop_decision_timer = 0.0
+            res_cast = cast_elf.try_cast_stop(
+                0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False, rng=_AlwaysCastRng()
+            )
             self.assertIsNotNone(res_cast)
             self.assertEqual(res_cast[1], "player")
             self.assertEqual(cast_elf.stop_slot.uses_remaining, expected_rem)
+            self.assertGreaterEqual(cast_elf.stop_decision_timer, MachineElf.STOP_POST_CAST_RESTRAINT_RANGE[0])
         cast_elf.stop_slot.cooldown_timer = 0.0
+        cast_elf.stop_decision_timer = 0.0
         self.assertTrue(cast_elf.stop_slot.is_depleted)
-        self.assertIsNone(cast_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False))
+        self.assertIsNone(
+            cast_elf.try_cast_stop(
+                0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False, rng=_AlwaysCastRng()
+            )
+        )
+
+        # Over a 45-second engagement across multiple seeds, Stop is cast considerably more rarely than cooldown (5x)
+        total_casts = 0
+        for s in range(10):
+            rare_elf = MachineElf(f"elf_rare_{s}", 0.0, 6.0, seed=s)
+            rare_elf.engaged = True
+            for _ in range(900):  # 45s at 0.05s steps
+                if rare_elf.try_cast_stop(0.05, 0.0, 0.0, (), player_alive=True, player_is_stopped=False) is not None:
+                    total_casts += 1
+        self.assertLess(total_casts / 10.0, 2.5)
 
         # 3. Placed in two dungeons (Astral Realm & Desecrated Fane) and absent from The Ossuary and overworld
         astral_d = TombDungeon.generate(num_rooms=25, seed=108, theme="astral_realm")
@@ -770,7 +801,10 @@ class TestCombatAndSpells(MesaWorldTestCase):
         rogue.stealth_timer = 5.0
         monsters = [hostile_elf, rogue]
 
-        # Closer mercenary is stopped first; then after cooldown, player is stopped!
+        # Closer mercenary is stopped first once the Machine Elf decides to cast; then player is stopped!
+        hostile_elf.engaged = True
+        hostile_elf._rng = _AlwaysCastRng()
+        hostile_elf.stop_decision_timer = 0.0
         ev1 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
         self.assertTrue(rogue.is_stopped)
         self.assertAlmostEqual(rogue.stop_timer, 5.0, delta=0.15)
@@ -793,6 +827,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
         # Next Machine Elf cast targets the player (since Rogue is already stopped)
         hostile_elf.stop_slot.cooldown_timer = 0.0
+        hostile_elf.stop_decision_timer = 0.0
         hostile_elf.cast_gcd = 0.0  # bypass the shared monster GCD as well
         ev2 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
         self.assertTrue(pe.is_stopped)

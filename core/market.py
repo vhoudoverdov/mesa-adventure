@@ -9,8 +9,9 @@ Supply chain (all actors are named townsfolk / explorers who already exist; none
     smiths                 -> ore            => steel
     Garrick / Toren / Vespera -> steel/ore   => arms / armor / charms (what their Faire racks sell)
     apothecaries           -> herbs          => tonics
+    alchemists             -> herbs + ore    => elixirs (brewed potions, vials, catalysts; the player's Alchemy)
     cooks / innkeeper      -> fish + herbs   => meals
-    townsfolk (population) -> consume arms, armor, charms, tonics, meals every hour
+    townsfolk (population) -> consume arms, armor, charms, tonics, elixirs, meals every hour
 
 Each good has a stock level and a price index (1.0 = the fair `core.economy` price). Scarcity pushes the target
 index up, glut pushes it down, and the index chases its target slowly so prices *drift* over in-game hours/days
@@ -35,7 +36,7 @@ import random
 from dataclasses import dataclass
 from typing import Any, Callable
 
-GOODS: tuple[str, ...] = ("ore", "herbs", "fish", "steel", "tonics", "meals", "arms", "armor", "charms")
+GOODS: tuple[str, ...] = ("ore", "herbs", "fish", "steel", "tonics", "elixirs", "meals", "arms", "armor", "charms")
 
 GOOD_LABEL: dict[str, str] = {
     "ore": "ore",
@@ -43,6 +44,7 @@ GOOD_LABEL: dict[str, str] = {
     "fish": "fresh fish",
     "steel": "forged steel",
     "tonics": "potions and tonics",
+    "elixirs": "brewed elixirs and reagents",
     "meals": "hot meals",
     "arms": "weapons",
     "armor": "armor",
@@ -51,16 +53,16 @@ GOOD_LABEL: dict[str, str] = {
 
 # Fair wholesale copper per unit (scaled to the post-#295 economy) - only used for purse bookkeeping.
 GOOD_BASE_COPPER: dict[str, int] = {
-    "ore": 40, "herbs": 28, "fish": 32, "steel": 150, "tonics": 120,
+    "ore": 40, "herbs": 28, "fish": 32, "steel": 150, "tonics": 120, "elixirs": 170,
     "meals": 70, "arms": 900, "armor": 1100, "charms": 600,
 }
 # Equilibrium stock, per-hour spoilage (fraction of stock), and the population's baseline hourly demand.
 GOOD_TARGET: dict[str, float] = {
-    "ore": 60.0, "herbs": 60.0, "fish": 60.0, "steel": 40.0, "tonics": 40.0,
+    "ore": 60.0, "herbs": 60.0, "fish": 60.0, "steel": 40.0, "tonics": 40.0, "elixirs": 32.0,
     "meals": 50.0, "arms": 30.0, "armor": 30.0, "charms": 24.0,
 }
 GOOD_SPOILAGE: dict[str, float] = {"herbs": 0.025, "fish": 0.03, "meals": 0.02}
-GOOD_DEMAND: dict[str, float] = {"tonics": 1.7, "meals": 3.4, "arms": 0.95, "armor": 0.85, "charms": 0.58}
+GOOD_DEMAND: dict[str, float] = {"tonics": 1.7, "elixirs": 1.8, "meals": 3.4, "arms": 0.95, "armor": 0.85, "charms": 0.58}
 # Raw gathering verb per good, used in explorer remarks.
 _GATHER_VERB: dict[str, str] = {"ore": "swinging a pick", "herbs": "filling a basket", "fish": "working a line"}
 
@@ -102,6 +104,10 @@ CRAFTERS: tuple[Crafter, ...] = (
     Crafter("merchant_vespera", "Vespera", (("ore", 0.8),), "charms", 0.65),
     Crafter("merchant_mireille", "Mireille", (("herbs", 1.8),), "tonics", 1.5),
     Crafter("tavern_patron_sable", "Sable", (("herbs", 0.8),), "tonics", 0.5),
+    # Alchemists: herbs plus a little ground ore (catalysts) become brewed elixirs.
+    Crafter("merchant_mireille", "Mireille", (("herbs", 1.0), ("ore", 0.3)), "elixirs", 0.8),
+    Crafter("bog_witch_maren", "Maren", (("herbs", 1.2), ("ore", 0.2)), "elixirs", 0.9),
+    Crafter("hermit_halvar", "Halvar", (("herbs", 0.6),), "elixirs", 0.45),
     Crafter("baker_marta", "baker_marta", (("herbs", 0.9),), "meals", 1.3),
     Crafter("tavern_innkeeper", "Bramwell", (("fish", 1.5), ("herbs", 0.5)), "meals", 2.2),
     Crafter("tavern_patron_tomas", "Tomas", (("fish", 0.9),), "meals", 0.8),
@@ -117,6 +123,7 @@ _MERCHANT_FOCUS: dict[str, tuple[str, str | None]] = {
     "merchant_vespera": ("charms", "ore"),
     "merchant_vane": ("arms", None),
     "hermit_halvar": ("tonics", "herbs"),
+    "bog_witch_maren": ("elixirs", "herbs"),
     "tavern_innkeeper": ("meals", "fish"),
 }
 
@@ -144,6 +151,9 @@ EVENT_CATALOG: tuple[MarketEvent, ...] = (
     MarketEvent("faire_festival", "charms", "demand", 2.4, "festival crowds at the Grand Merchant Faire are snapping up charms"),
     MarketEvent("harvest_feast", "meals", "demand", 2.0, "a harvest feast has every hearth in the valley cooking double"),
     MarketEvent("plague_scare", "tonics", "demand", 2.2, "a fever scare has everyone stocking up on tonics"),
+    MarketEvent("elixir_rush", "elixirs", "demand", 2.1, "word of a cursed crypt has delvers buying wards and elixirs by the crate"),
+    MarketEvent("stillroom_fire", "elixirs", "supply", 0.4, "a stillroom fire at the apothecary row cut the elixir brewing short"),
+    MarketEvent("spirit_glut", "elixirs", "supply", 1.8, "a cask of cheap distilled spirit flooded the alchemists' stalls"),
 )
 _EVENT_BY_ID: dict[str, MarketEvent] = {e.event_id: e for e in EVENT_CATALOG}
 
@@ -171,9 +181,9 @@ def good_for_item(item: Any) -> str | None:
     if cat == "trinket":
         return "charms"
     if cat == "consumable":
-        return "meals" if sub == "dish" else "tonics"
+        return "meals" if sub == "dish" else ("elixirs" if sub == "alchemy_potion" else "tonics")
     if cat == "ingredient":
-        return "fish" if sub == "fish" else "herbs"
+        return "elixirs" if sub == "reagent" else ("fish" if sub == "fish" else "herbs")
     if sub in ("ore", "mineral", "gem"):
         return "ore"
     return None

@@ -313,6 +313,54 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.catch_book.close_book()
             game.cooking_ui.close()
 
+            # 5d. Campfire Alchemy: the same window switches to the alembic; brew, drink with cooldown, Catch Book tab [5]
+            from assets.professions import alchemy as _alch
+
+            for rid, n in (("rg_empty_vial", 3), ("rg_honeycomb", 3), ("rg_spring_water", 1)):
+                game.profile.inventory.add_item(_mk_item(rid, quantity=n))
+            game._handle_contextual_action()
+            self.assertTrue(game.cooking_ui.is_open)
+            game.handle_input("tab")
+            self.assertEqual(game.cooking_ui.mode, "alchemy")
+            self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("rg_empty_vial")))  # vials are automatic
+            self.assertFalse(game.cooking_ui.receive_from_player_slot(_pack_slot("healing_potion")))
+            for _ in range(2):
+                self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("rg_honeycomb")))
+            self.assertTrue(game.cooking_ui.receive_from_player_slot(_pack_slot("rg_spring_water")))
+            game.update()
+            self.assertIn("Vigor", game.cooking_ui._chance_line.text)
+            game.cooking_ui.do_brew()
+            self.assertEqual(game.cooking_ui.alchemy_contents()[0], {})
+            self.assertTrue(game.cooking_ui.last_result_text.startswith("Brewed"))
+            brewed = [it for it in game.profile.inventory.active_bag.slots if it is not None and it.item_id.startswith("pot_")]
+            self.assertTrue(brewed or "spoiled" in game.cooking_ui.last_result_text)
+            game.cooking_ui.close()
+            if brewed:
+                game.profile.inventory.add_item(_mk_item("pot_hush_draught_d"))
+                game._on_inventory_consume(_pack_slot("pot_hush_draught_d"))
+                self.assertTrue(game.player_effects.is_invisible)
+                self.assertGreater(game.player_effects.cooldown_remaining("brew"), 0.0)
+                game.profile.inventory.add_item(_mk_item("pot_hush_draught_d"))
+                game._on_inventory_consume(_pack_slot("pot_hush_draught_d"))  # blocked by the cooldown: potion stays in the pack
+                self.assertTrue(any(it is not None and it.item_id == "pot_hush_draught_d" for it in game.profile.inventory.active_bag.slots))
+                game.update()
+            game.catch_book.open_book("alchemy")
+            self.assertEqual(len(game.catch_book._active_catalog), len(_alch.POTION_CATALOG))
+            game.catch_book.update(0.016, 1.0)
+            game.catch_book.move_selection(1)
+            game.catch_book.close_book()
+            # The app persists to the player's real save: leave no alchemy test residue behind.
+            game.player_effects.active.clear()
+            bag = game.profile.inventory.active_bag
+            for idx, it in enumerate(list(bag.slots)):
+                if it is not None and it.item_id.startswith(("pot_", "rg_")):
+                    bag.remove(idx)
+            game.profile.professions.pop("alchemy", None)
+            for key in [k for k in game.profile.catalog if k.startswith("pot_")]:
+                del game.profile.catalog[key]
+            game.profile.get_profession("alchemy")
+            game.persist()
+
             # 6. Escape opens Exit Confirmation modal instead of quitting immediately; N/Escape cancels cleanly
             self.assertFalse(game.show_exit_confirm)
             game.handle_input("escape")

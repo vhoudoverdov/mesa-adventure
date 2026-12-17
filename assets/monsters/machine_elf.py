@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import random
 
 from assets.magic import ArchmageStop, MagicAttack, SpellSlot
 from assets.monsters.base import Fiend, Monster, _wrap_deg
@@ -18,6 +19,14 @@ class MachineElf(Fiend):
     floats: bool = True
     has_melee_fallback_weapon: bool = False
     overhead_fx_height: float = 0.96
+
+    # Behavioral pacing for Archmage's Stop (separate from the spell's own cooldown):
+    # Machine Elves hesitate after engaging, check only periodically, cast reluctantly,
+    # and wait a long behavioral interval after casting so Stop stays a rare disruption.
+    STOP_INITIAL_DELAY_RANGE: tuple[float, float] = (5.0, 9.0)
+    STOP_DECISION_INTERVAL_RANGE: tuple[float, float] = (4.0, 7.0)
+    STOP_POST_CAST_RESTRAINT_RANGE: tuple[float, float] = (12.0, 20.0)
+    STOP_CAST_CHANCE: float = 0.25
 
     def __init__(
         self,
@@ -40,6 +49,7 @@ class MachineElf(Fiend):
         )
         self.stop_spell: MagicAttack = ArchmageStop()
         self.stop_slot: SpellSlot = SpellSlot(self.stop_spell, max_uses=5, recharge_seconds=None)
+        self.stop_decision_timer: float = self._rng.uniform(*self.STOP_INITIAL_DELAY_RANGE)
         self.cast_anim_timer: float = 0.0
         self._strafe_sign: float = 1.0 if (seed % 2 == 0) else -1.0
 
@@ -143,10 +153,16 @@ class MachineElf(Fiend):
         dist_p = math.hypot(dx_p, dz_p)
         dist_home = math.hypot(self.x - self.home_x, self.z - self.home_z)
 
+        was_engaged = self.engaged
         if player_alive and self.temperament == "aggressive" and dist_p <= self.sight_range:
             self.engaged = True
         elif not player_alive or dist_p > self.leash_range or dist_home > self.leash_range * 1.4:
             self.engaged = False
+        if self.engaged and not was_engaged:
+            self.stop_decision_timer = max(
+                self.stop_decision_timer,
+                self._rng.uniform(*self.STOP_INITIAL_DELAY_RANGE),
+            )
 
         wish_x, wish_z = 0.0, 0.0
         target_speed = 0.0
@@ -242,11 +258,16 @@ class MachineElf(Fiend):
         *,
         player_alive: bool = True,
         player_is_stopped: bool = False,
+        rng: random.Random | None = None,
     ) -> tuple[MagicAttack, str, Monster | None] | None:
-        """Cast Archmage's Stop (up to 5 times) on one un-stopped enemy (player or merc/summon) within range."""
+        """Reluctantly cast Archmage's Stop (up to 5 times) on one un-stopped enemy within range."""
         dt = min(dt, 0.05)
         self.stop_slot.tick(dt)
-        if not self.alive or self.is_stopped or not self.engaged or not self.stop_slot.can_cast:
+        if not self.alive or self.is_stopped or not self.engaged:
+            return None
+        if self.stop_decision_timer > 0.0:
+            self.stop_decision_timer = max(0.0, self.stop_decision_timer - dt)
+        if not self.stop_slot.can_cast or self.stop_decision_timer > 0.0:
             return None
 
         cast_r = float(self.stop_spell.cast_range)
@@ -267,12 +288,18 @@ class MachineElf(Fiend):
         if not candidates:
             return None
 
+        r = rng or self._rng
+        if r.random() >= self.STOP_CAST_CHANCE:
+            self.stop_decision_timer = r.uniform(*self.STOP_DECISION_INTERVAL_RANGE)
+            return None
+
         # Pick the closest un-stopped enemy target (respecting proximity aggression schema)
         candidates.sort(key=lambda item: item[0])
         _best_d, tgt_kind, tgt_ally = candidates[0]
 
         self.stop_slot.uses_remaining = max(0, self.stop_slot.uses_remaining - 1)
         self.stop_slot.cooldown_timer = float(self.stop_spell.cooldown)
+        self.stop_decision_timer = r.uniform(*self.STOP_POST_CAST_RESTRAINT_RANGE)
         self.cast_anim_timer = 0.55
         self.attack_swing_timer = 0.42
         tx = tgt_ally.x if (tgt_kind == "ally" and tgt_ally is not None) else px

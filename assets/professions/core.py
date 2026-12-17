@@ -28,6 +28,19 @@ CAMP_ATTEND_RADIUS: float = 18.0
 
 RARITY_ORDER = ("common", "uncommon", "rare", "mythic")
 
+# Alchemy luck potions add to every gathering profession's shiny chance; the app installs a provider (None = no bonus).
+_SHINY_BONUS_PROVIDER = None
+
+
+def set_shiny_bonus_provider(fn) -> None:
+    global _SHINY_BONUS_PROVIDER
+    _SHINY_BONUS_PROVIDER = fn
+
+
+def shiny_bonus_now() -> float:
+    """Extra shiny chance from active potions (0.0 when none or no provider installed)."""
+    return max(0.0, float(_SHINY_BONUS_PROVIDER())) if _SHINY_BONUS_PROVIDER is not None else 0.0
+
 RARITY_LABELS = {
     "common": "COMMON",
     "uncommon": "UNCOMMON",

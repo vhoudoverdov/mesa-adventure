@@ -1,4 +1,8 @@
-"""Campfire Cooking window: five inventory-style slots fed from the pack with fish and herbs.
+"""Campfire Cooking / Alchemy window: five inventory-style slots fed from the pack.
+
+Two modes share one window and one set of slots (switch with the header tabs or `Tab`): **Cooking** takes
+fish and herbs and makes dishes; **Alchemy** takes herbs, catalysts and at most one solvent and brews
+potions (Empty Vials are drawn automatically from the pack). See `assets/professions/alchemy.py`.
 
 Flow (opened with `[F]` at a campfire):
   * Drag a fish/herb from the Inventory onto the window (or right-click it in the pack) to add 1 unit.
@@ -13,6 +17,7 @@ from typing import Callable
 
 from ursina import Entity, Text, camera, color, destroy, mouse, window
 
+from assets.professions import alchemy as alch
 from assets.professions.cooking import (
     MAX_COOK_SLOTS,
     cook,
@@ -39,6 +44,9 @@ class CookingUI:
     _BTN_W: float = 0.22
     _BTN_H: float = 0.064
     _BTN_DX: float = 0.13
+    _TAB_Y: float = 0.196
+    _TAB_W: float = 0.16
+    _TAB_H: float = 0.034
 
     def __init__(
         self,
@@ -55,6 +63,8 @@ class CookingUI:
         self._icons: list[Entity | None] = [None] * MAX_COOK_SLOTS
         self.last_result_text: str = ""
         self._hover: int | None = None
+        self.mode: str = "cooking"  # "cooking" | "alchemy"
+        self.brew_bonus_getter: Callable[[], float] | None = None  # world-pulse Quintessence bonus at the player's biome
 
         self.root = Entity(parent=camera.ui, position=self._PANEL_POS, enabled=False)
         self.panel_locked: bool = True
@@ -101,13 +111,21 @@ class CookingUI:
         self._result_line = _ui_layer(Text(parent=self.root, text="", origin=(0, 0), position=(0.0, -0.185), scale=0.72, color=color.rgb32(255, 244, 196), use_tags=False), 140)
 
         self._btn_cook_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(-self._BTN_DX, self._BTN_Y), scale=(self._BTN_W, self._BTN_H), color=color.rgb32(170, 84, 36)), 112)
-        _ui_layer(Text(parent=self.root, text="COOK", origin=(0, 0), position=(-self._BTN_DX, self._BTN_Y), scale=0.95, color=color.rgb32(255, 244, 214), use_tags=False), 150)
+        self._cook_btn_text = _ui_layer(Text(parent=self.root, text="COOK", origin=(0, 0), position=(-self._BTN_DX, self._BTN_Y), scale=0.95, color=color.rgb32(255, 244, 214), use_tags=False), 150)
         self._btn_cancel_bg = _ui_layer(Entity(parent=self.root, model="quad", position=(self._BTN_DX, self._BTN_Y), scale=(self._BTN_W, self._BTN_H), color=color.rgb32(70, 62, 70)), 112)
         _ui_layer(Text(parent=self.root, text="CANCEL", origin=(0, 0), position=(self._BTN_DX, self._BTN_Y), scale=0.95, color=color.rgb32(230, 226, 236), use_tags=False), 150)
         _ui_layer(
             Text(parent=self.root, text="[Esc / F] Cancel  -  unused ingredients return to your pack", origin=(0, 0), position=(0.0, -0.288), scale=0.58, color=color.rgb32(150, 140, 128), use_tags=False),
             140,
         )
+
+        # Mode tabs: Cooking | Alchemy (the alembic shares the campfire)
+        self._tab_bgs: dict[str, Entity] = {}
+        self._tab_xs: dict[str, float] = {"cooking": -0.085, "alchemy": 0.085}
+        for key, lbl in (("cooking", "Cooking"), ("alchemy", "Alchemy [Tab]")):
+            tx = self._tab_xs[key]
+            self._tab_bgs[key] = _ui_layer(Entity(parent=self.root, model="quad", position=(tx, self._TAB_Y), scale=(self._TAB_W, self._TAB_H), color=color.rgb32(60, 50, 44)), 112)
+            _ui_layer(Text(parent=self.root, text=lbl, origin=(0, 0), position=(tx, self._TAB_Y), scale=0.66, color=color.rgb32(240, 228, 206), use_tags=False), 150)
 
         self._lock_pos = (self._PANEL_W * 0.5 - 0.068, self._PANEL_H * 0.5 - 0.044)
         self._close_btn = CloseToggleButton(
@@ -168,6 +186,73 @@ class CookingUI:
         my = float(mouse.y) - float(self.root.y)
         return abs(mx - bx) <= self._BTN_W * 0.5 and abs(my - self._BTN_Y) <= self._BTN_H * 0.5
 
+    # ------------------------------------------------------------------ mode (Cooking / Alchemy)
+    def _tab_at_cursor(self) -> str | None:
+        mx = float(mouse.x) - float(self.root.x)
+        my = float(mouse.y) - float(self.root.y)
+        for key, tx in self._tab_xs.items():
+            if abs(mx - tx) <= self._TAB_W * 0.5 and abs(my - self._TAB_Y) <= self._TAB_H * 0.5:
+                return key
+        return None
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in ("cooking", "alchemy") or mode == self.mode:
+            return
+        self.return_all()
+        self.mode = mode
+        self.last_result_text = ""
+        self.refresh()
+
+    def toggle_mode(self) -> None:
+        self.set_mode("alchemy" if self.mode == "cooking" else "cooking")
+
+    def _count_in_pack(self, item_id: str) -> int:
+        return sum(int(it.quantity) for it in self.inventory.active_bag.slots if it is not None and it.item_id == item_id)
+
+    def _remove_from_pack(self, item_id: str, amount: int) -> None:
+        bag = self.inventory.active_bag
+        for idx, it in enumerate(bag.slots):
+            if amount <= 0:
+                break
+            if it is None or it.item_id != item_id:
+                continue
+            take = min(amount, int(it.quantity))
+            it.quantity -= take
+            amount -= take
+            if it.quantity <= 0:
+                bag.remove(idx)
+
+    def alchemy_contents(self) -> tuple[dict[str, int], str | None, int, bool]:
+        """`(aspect ingredients, solvent id, solvent qty, shiny herb used)` from the placed slots."""
+        mix: dict[str, int] = {}
+        solvent: str | None = None
+        solvent_qty = 0
+        shiny = False
+        for it in self.slots:
+            if it is None:
+                continue
+            rg = alch.REAGENT_BY_ID.get(it.item_id)
+            if rg is not None and rg.kind == "solvent":
+                solvent, solvent_qty = rg.id, solvent_qty + int(it.quantity)
+                continue
+            key = alch.alchemy_key_from_item_id(it.item_id)
+            if key is not None:
+                mix[key] = mix.get(key, 0) + int(it.quantity)
+                shiny = shiny or alch.is_shiny_herb_item(it.item_id)
+        return mix, solvent, solvent_qty, shiny
+
+    def _alchemy_accepts(self, item_id: str) -> str:
+        """Empty string if the pack item may go in the alembic, else the reason it may not."""
+        if alch.alchemy_key_from_item_id(item_id) is not None:
+            return ""
+        rg = alch.REAGENT_BY_ID.get(item_id)
+        if rg is not None and rg.kind == "solvent":
+            other = next((s for s in self.slots if s is not None and s.item_id != item_id and alch.REAGENT_BY_ID.get(s.item_id) is not None and alch.REAGENT_BY_ID[s.item_id].kind == "solvent"), None)
+            return "Only one kind of solvent per brew." if other is not None else ""
+        if rg is not None and rg.kind == "vial":
+            return "Empty Vials are used automatically from your pack."
+        return "Alchemy takes herbs, catalysts and a solvent."
+
     # ------------------------------------------------------------------ open / close
     def open(self) -> None:
         self.is_open = True
@@ -201,7 +286,12 @@ class CookingUI:
         item = self.inventory.get_slot(inv_slot_idx)
         if item is None:
             return False
-        if species_id_from_item_id(item.item_id) is None:
+        if self.mode == "alchemy":
+            why = self._alchemy_accepts(item.item_id)
+            if why:
+                self._say(why)
+                return False
+        elif species_id_from_item_id(item.item_id) is None:
             self._say("Only fish and herbs can be cooked.")
             return False
         target = next((i for i, s in enumerate(self.slots) if s is not None and s.item_id == item.item_id), None)
@@ -260,6 +350,10 @@ class CookingUI:
             return False
         if self._close_btn.is_pointer_over() or self._lock_btn.is_pointer_over():
             return True  # handled by the icon's own on_click
+        tab = self._tab_at_cursor()
+        if tab is not None:
+            self.set_mode(tab)
+            return True
         idx = self._slot_at_cursor()
         if idx is not None:
             self._return_slot(idx, all_units=True)
@@ -282,7 +376,62 @@ class CookingUI:
         return False
 
     # ------------------------------------------------------------------ cooking
+    def do_brew(self) -> None:
+        mix, solvent, solvent_qty, shiny = self.alchemy_contents()
+        if not mix:
+            self.last_result_text = "Place herbs or catalysts in the alembic first."
+            self.refresh()
+            return
+        vials = self._count_in_pack(alch.VIAL_ID)
+        bonus = float(self.brew_bonus_getter()) if self.brew_bonus_getter is not None else 0.0
+        res = alch.brew(self.profile, mix, solvent_id=solvent, solvent_qty=solvent_qty, vials=vials, shiny_herb=shiny, quint_bonus=bonus)
+        if res.no_vials:
+            self.last_result_text = "You need at least one Empty Vial in your pack (apothecary)."
+            self.refresh()
+            return
+        used_solvent = res.portions if (res.tier > 1 and res.spec is not None) else 0
+        # Placed ingredients are consumed regardless of outcome; unused solvent is returned to the pack.
+        leftover_solvent = max(0, solvent_qty - used_solvent) if solvent else 0
+        for i, it in enumerate(self.slots):
+            if it is not None and alch.REAGENT_BY_ID.get(it.item_id) is not None and alch.REAGENT_BY_ID[it.item_id].kind == "solvent":
+                if leftover_solvent > 0:
+                    back = InventoryItem.from_dict(it.to_dict())
+                    back.quantity = leftover_solvent
+                    self.inventory.add_item(back)
+                    leftover_solvent = 0
+        self.slots = [None] * MAX_COOK_SLOTS
+        if res.spec is not None:
+            self._remove_from_pack(alch.VIAL_ID, res.portions)
+
+        from assets.items import make_inventory_item
+
+        lost = 0
+        for item_id, n in res.produced:
+            if n > 0 and self.inventory.add_item(make_inventory_item(item_id, quantity=n)) is None:
+                lost += n
+        if res.spec is None:
+            self.last_result_text = "That mix is unstable and curdles into murky sludge."
+        else:
+            parts: list[str] = []
+            if res.normal:
+                parts.append(f"{res.normal}x {res.spec.display_name(res.tier)}")
+            if res.quintessence:
+                parts.append(f"{res.quintessence}x {res.spec.display_name(res.tier, True)}!")
+            if res.failed:
+                parts.append(f"{res.failed} spoiled")
+            self.last_result_text = "Brewed: " + ", ".join(parts) + f"  (+{res.xp_gained} XP)"
+            if lost:
+                self.last_result_text += f"  [{lost} lost - pack full]"
+        if res.leveled_up:
+            self.last_result_text += f"  LEVEL UP! Alchemy Lv.{res.new_level}"
+        self._say(self.last_result_text)
+        self._changed()
+        self.refresh()
+
     def do_cook(self) -> None:
+        if self.mode == "alchemy":
+            self.do_brew()
+            return
         contents = self.contents()
         if not contents:
             self.last_result_text = "Place some fish and herbs first."
@@ -330,6 +479,14 @@ class CookingUI:
                 self._icons[i] = holder
             self._slot_qty[i].text = str(it.quantity) if it is not None and it.quantity > 1 else ""
 
+        self._title.text = "CAMPFIRE ALEMBIC" if self.mode == "alchemy" else "CAMPFIRE COOKING"
+        self._sub.text = "Place herbs, catalysts and a solvent here" if self.mode == "alchemy" else "Place fish and herbs here"
+        self._cook_btn_text.text = "BREW" if self.mode == "alchemy" else "COOK"
+        for key, bg in self._tab_bgs.items():
+            bg.color = color.rgb32(170, 84, 36) if key == self.mode else color.rgb32(60, 50, 44)
+        if self.mode == "alchemy":
+            self._refresh_alchemy()
+            return
         prof = self.profile.get_profession("cooking")
         self._level_line.text = f"Cooking Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}"
         contents = self.contents()
@@ -351,6 +508,37 @@ class CookingUI:
                 f"Success {cook_success_chance(lv, dish) * 100:.0f}%   Masterwork {masterwork_chance(lv, dish) * 100:.0f}%"
                 f"   (Masterwork needs Lv.{dish.min_level})"
             )
+        self._result_line.text = self.last_result_text
+        self._name_line.text = ""
+
+    def _refresh_alchemy(self) -> None:
+        prof = self.profile.get_profession("alchemy")
+        mix, solvent, solvent_qty, shiny = self.alchemy_contents()
+        vials = self._count_in_pack(alch.VIAL_ID)
+        self._level_line.text = f"Alchemy Lv.{prof.level}   XP {prof.xp}/{prof.next_level_xp}   Vials: {vials}"
+        pool = alch.aspect_pool(mix)
+        if not pool:
+            self._recipe_line.text = "Add herbs or catalysts to begin"
+            self._chance_line.text = "Aspects: -"
+        else:
+            self._chance_line.text = "Aspects: " + "  ".join(f"{alch.ASPECT_LABEL[a]} {n}" for a, n in sorted(pool.items(), key=lambda kv: -kv[1]))
+            matched = alch.match_potion(mix)
+            if matched is None:
+                self._recipe_line.text = "No recipe fits - brewing it makes sludge"
+            else:
+                spec, kmax, contam = matched
+                tier = alch.solvent_tier_of(solvent)
+                k = min(kmax, vials) if vials else kmax
+                if tier > 1:
+                    k = min(k, solvent_qty)
+                known = self.profile.get_record(spec.id).discovered
+                nm = spec.display_name(tier) if known else f"??? ({alch.TIER_NAMES[tier]})"
+                self._recipe_line.text = f"{nm}  x{max(1, k)}"
+                lv = prof.level
+                self._level_line.text = (
+                    f"Success {alch.brew_success_chance(lv, spec, contam / max(1, k)) * 100:.0f}%  "
+                    f"Quintessence {alch.quintessence_chance(lv, spec, shiny) * 100:.0f}% (Lv.{spec.min_level}+)  Vials: {vials}"
+                )
         self._result_line.text = self.last_result_text
         self._name_line.text = ""
 

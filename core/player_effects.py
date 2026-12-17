@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from assets.magic import MagicAttack
+from core.elements import element_of
 
 
 @dataclass
@@ -32,6 +33,18 @@ class ActiveSpellEffect:
     is_time_stop: bool = False      # True when target is completely frozen in time (Archmage's Stop)
     is_cast_fx: bool = False        # True for instantaneous cast-FX animations (e.g. Heal burst; hidden from BuffBar, no expiry toast)
     caster_name: str = ""
+    # --- Alchemy potion extras (see assets/professions/alchemy.py) ---
+    is_potion: bool = False
+    stack_group: str = ""           # a new potion replaces any active potion sharing this group
+    stat_deltas: dict | None = None  # core-stat offsets, e.g. {"magic": 3, "dexterity": -3}
+    resist_mods: dict | None = None  # element -> signed damage fraction (+ resists, - takes extra)
+    spell_cd_mult: float = 1.0       # < 1 faster staff/wand recharge, > 1 slower
+    charge_refresh_pct: float = 0.0  # extra passive staff-charge refresh
+    spell_focus_pct: float = 0.0     # extra spell damage (x10 flat, like the Spell Focus affix)
+    invisible: bool = False          # unnoticed by monsters that have not already engaged at close range
+    drain_hp: int = 0                # HP lost per `regen_tick_interval` while active
+    shiny_bonus: float = 0.0         # added to gather shiny chance
+    _drain_accum: float = 0.0
 
     @property
     def can_cancel_by_click(self) -> bool:
@@ -61,6 +74,8 @@ class PlayerEffectManager:
 
     def __init__(self) -> None:
         self.active: dict[str, ActiveSpellEffect] = {}
+        self.cooldowns: dict[str, float] = {}   # potion use cooldowns by group ("heal", "brew")
+        self.last_drain_hp: int = 0             # HP lost to potion drawbacks during the latest `tick`
 
     def apply_spell(
         self,
@@ -156,6 +171,50 @@ class PlayerEffectManager:
                 del self.active[sid]
         return removed
 
+    # ------------------------------------------------------------------ alchemy potions
+    def apply_potion(self, eff: ActiveSpellEffect) -> ActiveSpellEffect:
+        """Apply a potion buff, replacing any other active potion in the same `stack_group`."""
+        if eff.stack_group:
+            for sid in [k for k, e in self.active.items() if e.is_potion and e.stack_group == eff.stack_group and k != eff.spell_id]:
+                del self.active[sid]
+        self.active[eff.spell_id] = eff
+        return eff
+
+    def cooldown_remaining(self, group: str) -> float:
+        return max(0.0, float(self.cooldowns.get(group, 0.0)))
+
+    def start_cooldown(self, group: str, seconds: float) -> None:
+        if group and seconds > 0.0:
+            self.cooldowns[group] = float(seconds)
+
+    def cleanse(self) -> list[str]:
+        """Remove every active debuff (potion of cleansing); returns their names."""
+        removed = [e.name for e in self.active.values() if e.is_debuff and e.dispellable]
+        for sid in [k for k, e in self.active.items() if e.is_debuff and e.dispellable]:
+            del self.active[sid]
+        return removed
+
+    @property
+    def is_invisible(self) -> bool:
+        return any(e.invisible and e.remaining_s > 0.0 for e in self.active.values())
+
+    def break_invisibility(self) -> list[str]:
+        """Attacking or casting ends invisibility; returns the names of the effects removed."""
+        gone = [e.name for e in self.active.values() if e.invisible]
+        for sid in [k for k, e in self.active.items() if e.invisible]:
+            del self.active[sid]
+        return gone
+
+    def total_shiny_bonus(self) -> float:
+        return sum(e.shiny_bonus for e in self.active.values())
+
+    def spell_cooldown_multiplier(self) -> float:
+        mult = 1.0
+        for e in self.active.values():
+            if e.spell_cd_mult != 1.0:
+                mult *= e.spell_cd_mult
+        return max(0.4, min(1.6, mult))
+
     def total_damage_bonus(self) -> int:
         return sum(e.damage_bonus for e in self.active.values())
 
@@ -187,15 +246,37 @@ class PlayerEffectManager:
             if e.ward_element and e.ward_element == dt and e.ward_tier > best_tier:
                 best_tier = e.ward_tier
                 best_name = e.name
-        if best_tier <= 0:
+        mitigated = amount
+        if best_tier > 0:
+            reduction = min(0.75, 0.25 * best_tier)
+            mitigated = max(0, int(amount * (1.0 - reduction) + 1e-9))
+        # Alchemy resist potions: signed, additive per element, capped. Never reduces a hit below 1 on its own.
+        net = 0.0
+        pot_name = ""
+        el = element_of(dt)
+        if el is not None:
+            for e in self.active.values():
+                if e.resist_mods and el.value in e.resist_mods:
+                    frac = float(e.resist_mods[el.value])
+                    net += frac
+                    if frac > 0 and not pot_name:
+                        pot_name = e.name
+        if net != 0.0 and mitigated > 0:
+            net = max(-1.0, min(0.75, net))
+            mitigated = max(1, int(round(mitigated * (1.0 - net))))
+            best_name = best_name or pot_name
+        if best_tier <= 0 and net == 0.0:
             return amount, ""
-        reduction = min(0.75, 0.25 * best_tier)
-        mitigated = max(0, int(amount * (1.0 - reduction) + 1e-9))
         return mitigated, best_name
 
     def tick(self, dt: float) -> tuple[int, list[str]]:
         """Tick active durations and periodic Regen; returns `(regen_hp, expired_spell_names)`."""
         dt = max(0.0, min(dt, 0.25))
+        self.last_drain_hp = 0
+        for grp in list(self.cooldowns):
+            self.cooldowns[grp] -= dt
+            if self.cooldowns[grp] <= 0.0:
+                del self.cooldowns[grp]
         regen_hp = 0
         expired: list[str] = []
         for sid in list(self.active.keys()):
@@ -206,6 +287,11 @@ class PlayerEffectManager:
                 while eff._regen_accum >= eff.regen_tick_interval:
                     eff._regen_accum -= eff.regen_tick_interval
                     regen_hp += eff.regen_tick_hp
+            if eff.drain_hp > 0 and eff.remaining_s > 0.0:
+                eff._drain_accum += dt
+                while eff._drain_accum >= eff.regen_tick_interval:
+                    eff._drain_accum -= eff.regen_tick_interval
+                    self.last_drain_hp += eff.drain_hp
             if eff.remaining_s <= 0.0:
                 if not eff.is_cast_fx:
                     expired.append(eff.name)
