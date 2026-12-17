@@ -120,6 +120,29 @@ def compute_ko_pose(style: str, elapsed: float, hip_h: float = 0.50, prone_hip_h
     )
 
 
+def rest_on_ground(root, pivot, clearance: float = 0.015, max_lift: float = 0.6) -> float:
+    """Lift `pivot` so nothing under it sinks below `root`'s local ground plane (y = 0); returns the lift applied.
+
+    Fallen bodies are posed by rotating a rig about its origin, which often leaves the torso/head/limbs partly
+    below the terrain. Call this AFTER the frame's death/KO pose has been written (pose code assigns `pivot.y`
+    absolutely each frame, so the lift never accumulates). It only ever raises, never lowers, so bodies that
+    already sit above the ground (or float/flip) are unchanged.
+    """
+    try:
+        bounds = pivot.getTightBounds(root)
+    except Exception:
+        return 0.0
+    if not bounds:
+        return 0.0
+    low = float(bounds[0].getY())
+    lift = clearance - low
+    if lift <= 0.0:
+        return 0.0
+    lift = min(lift, max_lift)
+    pivot.y = pivot.y + lift
+    return lift
+
+
 def apply_ko_pose(pose: KoPose, body_pivot, leg_l, leg_r, arm_l, arm_r) -> None:
     """Write `pose` onto a rig's pivots."""
     body_pivot.position = (0.0, pose.body_y, pose.body_z)

@@ -883,7 +883,29 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         from assets.combat import CombatController
         from assets.monsters import Skeleton
         from assets.monsters.mercenary import BarbarianMercenary, HedgeMageMercenary, RogueMercenary
-        from core.ko_pose import KO_STYLES, KO_RESPAWN_PAUSE, compute_ko_pose, ko_duration
+        from core.ko_pose import KO_STYLES, KO_RESPAWN_PAUSE, compute_ko_pose, ko_duration, rest_on_ground
+
+        class _Pt:
+            def __init__(self, y):
+                self.y = y
+
+            def getY(self):
+                return self.y
+
+        class _Piv:
+            def __init__(self, low):
+                self.y = -0.30
+                self.low = low
+
+            def getTightBounds(self, _root):
+                return (_Pt(self.low + self.y), _Pt(self.low + self.y + 1.0))
+
+        sunk = _Piv(-0.12)  # lowest point 0.12 under the root plane once at y=-0.30 -> -0.42
+        lift = rest_on_ground(object(), sunk, clearance=0.015)
+        self.assertAlmostEqual(lift, 0.435, places=3)
+        self.assertAlmostEqual(sunk.low + sunk.y, 0.015, places=3)
+        floating = _Piv(0.5)
+        self.assertEqual(rest_on_ground(object(), floating), 0.0)  # only ever raises
 
         for style in KO_STYLES:
             dur = ko_duration(style)

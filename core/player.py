@@ -573,13 +573,14 @@ class ExplorerController:
 
         # 0. Knocked out: smooth collapse (kneel -> face-plant, or backward fall) held until respawn
         if self.ko_style:
-            from core.ko_pose import apply_ko_pose, compute_ko_pose
+            from core.ko_pose import apply_ko_pose, compute_ko_pose, rest_on_ground
 
             pose = compute_ko_pose(self.ko_style, self.ko_time, hip_h=0.50, prone_hip_h=0.20)
             self.leg_l_piv.enabled = True
             self.leg_r_piv.enabled = True
             self._sit_legs_root.enabled = False
             apply_ko_pose(pose, self.body_pivot, self.leg_l_piv, self.leg_r_piv, self.arm_l_piv, self.arm_r_piv)
+            rest_on_ground(self.root, self.body_pivot)  # body stays visible on the ground, never clips through
             self.contact_shadow.position = (self.x, self.ground_y + 0.03, self.z)
             self.contact_shadow.rotation_y = self.facing_deg
             sh_w = 0.86 + 0.30 * pose.progress

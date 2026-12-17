@@ -33,6 +33,7 @@ from assets.monsters.visuals import (
     is_staff_weapon_id,
 )
 from core.currency import CoinDrop
+from core.ko_pose import rest_on_ground
 
 
 _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
@@ -2157,6 +2158,12 @@ class CombatVisualManager:
                 m_vis._allow_speech_ui = bool(show_ui)
             set_active_plate(getattr(m_vis, "_name_plate", None))
             m_vis.update(vis_time_s, px, pz, show_ui=(show_ui and show_health_bars))
+            if not m.alive and not getattr(m, "removed", False):
+                # Fallen bodies must rest ON the terrain (never clip through) until they disappear.
+                _vis_root = getattr(m_vis, "root", None)
+                _vis_piv = getattr(m_vis, "body_pivot", None)
+                if _vis_root is not None and _vis_piv is not None:
+                    rest_on_ground(_vis_root, _vis_piv)
             if getattr(m, "is_dissipating", False):
                 for ui_attr in ("hp_bg", "hp_fill", "label_text"):
                     ui_ent = getattr(m_vis, ui_attr, None)
