@@ -29,7 +29,18 @@ from core.currency import Currency, format_copper
 from core.monster_effects import MonsterEffectsView
 from core.stats import STAT_SHORT
 from core.inventory import Inventory, InventoryItem, PendingSplit
-from ui.inventory_ui import _build_item_icon, _is_ctrl_held, _is_shift_held, _ui_layer, format_item_tooltip_lines, make_unmet_overlay, split_unmet_lines
+from ui.inventory_ui import (
+    UNMET_SLOT_BG_RGBA,
+    UNMET_SLOT_BG_SEL_RGBA,
+    _build_item_icon,
+    _is_ctrl_held,
+    _is_shift_held,
+    _ui_layer,
+    format_item_tooltip_lines,
+    item_has_unmet_requirements,
+    make_unmet_overlay,
+    split_unmet_lines,
+)
 from ui.character_screens import TAB_DEFS, EquipmentPage, StatsPage, _build_tab_icon
 from ui.character_screens import _shade as _stats_shade
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
@@ -1125,10 +1136,10 @@ class MercenaryInventoryUI:
             destroy(self._ghost_icon)
             self._ghost_icon = None
 
-    def _set_ghost(self, icon_key: str) -> None:
+    def _set_ghost(self, icon_key: str, *, unmet: bool = False) -> None:
         if self._ghost_icon is not None:
             destroy(self._ghost_icon)
-        self._ghost_icon = _build_item_icon(camera.ui, icon_key, bin_base=205)
+        self._ghost_icon = _build_item_icon(camera.ui, icon_key, bin_base=205, unmet=unmet)
         self._ghost_icon.position = (float(mouse.x), float(mouse.y))
 
     def drop_selected_outside(self) -> bool:
@@ -1156,7 +1167,7 @@ class MercenaryInventoryUI:
                 else:
                     self._drag_started = True
                     self.selected_slot = None
-                    self._set_ghost(item.icon_key)
+                    self._set_ghost(item.icon_key, unmet=item_has_unmet_requirements(item, self.merc.inventory))
         elif not left and self._was_left and self._drag_src is not None:
             src, started = self._drag_src, self._drag_started
             self._clear_pickup()
@@ -1212,7 +1223,7 @@ class MercenaryInventoryUI:
                 self._clear_pickup()
             else:
                 self.selected_slot = slot_idx
-                self._set_ghost(item.icon_key)
+                self._set_ghost(item.icon_key, unmet=item_has_unmet_requirements(item, self.merc.inventory))
         else:
             self._clear_pickup()
         if is_double:
@@ -1281,6 +1292,7 @@ class MercenaryInventoryUI:
         self.stats_page.refresh_merc(self.merc)
         self.equipment_page.refresh(self.merc.inventory)
 
+        owner_state = self.merc.inventory.owner_level_and_stats()
         for idx in range(self._COLS * self._ROWS):
             if self._slot_icons[idx] is not None:
                 destroy(self._slot_icons[idx])
@@ -1289,6 +1301,7 @@ class MercenaryInventoryUI:
             sx, sy = self._slot_centers[idx]
             if item is not None:
                 is_eq = bool(getattr(item, "equipped", False))
+                unmet = item_has_unmet_requirements(item, self.merc.inventory, owner_state=owner_state)
                 is_split_src = (
                     self.pending_split is not None
                     and self.pending_split.source_inv is self.merc.inventory
@@ -1298,15 +1311,15 @@ class MercenaryInventoryUI:
                 self._slot_equip_badges[idx].enabled = is_eq
                 if is_split_src:
                     self._slot_borders[idx].color = color.rgba32(217, 164, 65, 255)
-                    self._slot_bgs[idx].color = color.rgba32(120, 90, 48, 250)
+                    self._slot_bgs[idx].color = color.rgba32(*(UNMET_SLOT_BG_SEL_RGBA if unmet else (120, 90, 48, 250)))
                 else:
                     self._slot_borders[idx].color = (
                         color.rgba32(94, 232, 142, 245) if is_eq else color.rgba32(150, 108, 58, 240)
                     )
-                    self._slot_bgs[idx].color = (
-                        color.rgba32(84, 84, 50, 248) if is_eq else color.rgba32(74, 53, 36, 248)
+                    self._slot_bgs[idx].color = color.rgba32(
+                        *(UNMET_SLOT_BG_RGBA if unmet else ((84, 84, 50, 248) if is_eq else (74, 53, 36, 248)))
                     )
-                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58)
+                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58, unmet=unmet)
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""

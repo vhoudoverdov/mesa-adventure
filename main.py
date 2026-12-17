@@ -1746,6 +1746,15 @@ class MesaUrsinaApp:
         self.combat.apply_character_stats(self.player_stats)
         if getattr(self, "inventory_ui", None) is not None:
             self.inventory_ui.refresh_stats(self.player_stats, self.profile)
+        req_state = self.profile.inventory.owner_level_and_stats()
+        if req_state != getattr(self, "_last_req_state", None):
+            self._last_req_state = req_state
+            inv_ui = getattr(self, "inventory_ui", None)
+            if inv_ui is not None and getattr(inv_ui, "is_open", False):
+                inv_ui.refresh()
+            shop_ui = getattr(self, "merchant_shop_ui", None)
+            if shop_ui is not None and getattr(shop_ui, "is_open", False):
+                shop_ui.refresh()
 
     def _award_experience(self, amount: int, *, persist: bool = True) -> LevelUpResult:
         """Grant experience points (including 0), log combat XP if >0, and announce level-ups in chat."""
@@ -1810,6 +1819,9 @@ class MesaUrsinaApp:
                     channel="general",
                 )
             )
+            merc_ui = getattr(self, "mercenary_inv_ui", None)
+            if merc_ui is not None and getattr(merc_ui, "is_open", False):
+                merc_ui.refresh()
             self.persist()
 
     def _on_spend_stat_point(self, stat_key: str) -> None:
