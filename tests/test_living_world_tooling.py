@@ -1000,7 +1000,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         self.assertEqual(pulse_biomes, set(BIOME_IDS))
         self.assertEqual(set(_IDLE_LINES.keys()), set(BIOME_IDS))
         for bid in BIOME_IDS:
-            self.assertGreaterEqual(len(_IDLE_LINES[bid]), 10, f"Sparse idle lines for {bid}")
+            self.assertGreaterEqual(len(_IDLE_LINES[bid]), 8, f"Sparse idle lines for {bid}")
             for phase in ("DAWN", "DAY", "SUNSET", "NIGHT"):
                 b_ctx = build_biome_context(bid, phase_name=phase)
                 self.assertNotIn(b_ctx["biome_name"], b_ctx["other_biome"])

@@ -642,12 +642,10 @@ _IDLE_LINES = {
         "Mesa ore hauls go straight to Doran's forge—decent coin if the carts are running.",
         "anyone catch a mirage koi yet?",
         "sunburst gar supposedly loves sunset",
-        "might hike north through the arch soon",
         "little lizards basking on the sandstone ledges are the best vibe",
         "careful down in Sunken Sun Tomb—Undead Clerics keep blessing the Mummies!",
         "dry heat here makes Alpine Peaks snow flurries sound kinda refreshing",
         "heard Ghosts down in Sunken Sun Tomb phase right through steel unless you pack magic",
-        "warm canyon thermals rising off the red walls all afternoon",
         "might fast-travel up to Grand Merchant Faire once my ore satchel fills up",
     ],
     "dark_forest": [
@@ -683,7 +681,6 @@ _IDLE_LINES = {
         "Mireille's pavilion pays better for a sealed bundle than a loose handful of herbs.",
         "wagons out of Pioneer's Rest carry meadow herbs straight to the Faire—prices follow the wagons.",
         "Prairie herb baskets sell fastest at Mireille's pavilion—she turns them into tonics by the dozen.",
-        "great view of the peaks from this meadow",
         "sunshine and wildflower breezes here, while Alpine Peaks is getting snow squalls up north!",
         "met a scout heading west toward Petrified Badlands—warned me about Ogres outside The Ossuary",
         "easy herb foraging around Pioneer's Rest before hiking up to Emerald Valley",
@@ -696,7 +693,6 @@ _IDLE_LINES = {
         "a clean river catch beats a mountain one at the inn: fresher means better coin.",
         "the Pinecrest Notice Board pays well for fish whenever the larder runs low.",
         "river fish go to Bramwell fresh or not at all—they spoil by the next day.",
-        "climbed up to the watchtower earlier",
         "might pop into The Pinecrest Inn for darts and spiced cider once dusk hits",
         "Sara was curled up right near the Pinecrest hearth when I checked the Notice Board",
         "love those cross-stitch country samplers hanging on the walls inside The Pinecrest Inn",
@@ -722,8 +718,6 @@ _IDLE_LINES = {
         "the creek here freezes over for days; anglers who hoard fish in autumn eat well in winter.",
         "good herbs from the taiga stay fresh for the trek down to Crownwatch if you pack them in damp moss.",
         "pitched a campfire earlier and a curious Taiga Bear walked right over just to sniff the embers!",
-        "hoarfrost on the pine needles is sparkling in the light today",
-        "warmer than Alpine Peaks by a notch, and way quieter than the Faire road",
         "gathering frost-kissed herbs along the creek before heading back to The Pinecrest Inn",
         "heard rockslides over in Dwarven Mountains opened up some rich silver seams",
         "nothing beats hot herbal tea in a thermos while trekking Boreal Taiga",
@@ -803,12 +797,7 @@ _IDLE_LINES = {
 }
 
 _PERSONALITY_LINES: dict[str, tuple[str, ...]] = {
-    "chill": (
-        "no rush today—just taking the scenic route and soaking in #weather_mood#",
-        "honestly content just wandering #biome_name# with #trail_snack# in my pack",
-        "heard #zone_weather_report#—kinda glad I'm right where I am",
-        "might swing by #landmark# later if the trail stays quiet",
-    ),
+    "chill": (),
     "hype": (
         "yo have you seen how huge this world got?! #dungeon# next on my list!!",
         "let's gooo! heard #faire_chatter#—gotta check that out!",
@@ -816,8 +805,6 @@ _PERSONALITY_LINES: dict[str, tuple[str, ...]] = {
         "hyped to hike over to #other_biome# #time_phrase#—#travel_vibe#!",
     ),
     "zen": (
-        "breathe in #weather_mood#... every zone has its own quiet rhythm",
-        "even while #zone_weather_report#, the road stays balanced",
         "watched #wildlife# in stillness #time_phrase#—worth the whole journey",
         "as Brother Aldric says, steady steps carry you safely past #dungeon#",
     ),
