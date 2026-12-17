@@ -533,6 +533,14 @@ class MercenaryInventoryUI:
         self.on_split_place_slot: Callable[[int], bool] | None = None
         self.pending_split: PendingSplit | None = None
         self._suppress_click_until: float = 0.0
+        # Throw-away support: click picks an item up (`selected_slot`), dragging one out of the window drops it.
+        # `on_drop_outside(slot, (x, y))` is supplied by main.py, which asks the player to confirm the discard.
+        self.on_drop_outside: Callable[[int, tuple[float, float]], bool] | None = None
+        self.selected_slot: int | None = None
+        self._drag_src: int | None = None
+        self._drag_started: bool = False
+        self._was_left: bool = False
+        self._ghost_icon: Entity | None = None
 
         px, py = self._PANEL_POS
         self._root = Entity(parent=camera.ui, position=(px, py), enabled=False)
@@ -1070,6 +1078,7 @@ class MercenaryInventoryUI:
                 self._dragging_panel = False
         else:
             self._dragging_panel = False
+        self._poll_drag()
         rmx, rmy = float(mouse.position.x) - float(self._root.x), float(mouse.position.y) - float(self._root.y)
         hov_tab = self._tab_at(rmx, rmy)
         if hov_tab != self._tab_hover:
@@ -1108,7 +1117,58 @@ class MercenaryInventoryUI:
         self.set_tab("inventory")
         self.refresh()
 
+    def _clear_pickup(self) -> None:
+        self.selected_slot = None
+        self._drag_src = None
+        self._drag_started = False
+        if self._ghost_icon is not None:
+            destroy(self._ghost_icon)
+            self._ghost_icon = None
+
+    def _set_ghost(self, icon_key: str) -> None:
+        if self._ghost_icon is not None:
+            destroy(self._ghost_icon)
+        self._ghost_icon = _build_item_icon(camera.ui, icon_key, bin_base=205)
+        self._ghost_icon.position = (float(mouse.x), float(mouse.y))
+
+    def drop_selected_outside(self) -> bool:
+        """Drop the click-picked-up item into the world (main.py asks the player to confirm the discard)."""
+        slot = self.selected_slot
+        self._clear_pickup()
+        self._suppress_click_until = time.monotonic() + 0.08
+        if slot is None or self.on_drop_outside is None:
+            return False
+        return bool(self.on_drop_outside(slot, (float(mouse.x), float(mouse.y))))
+
+    def _poll_drag(self) -> None:
+        """Detect press-drag-release of a bag item; releasing it outside every window offers to discard it."""
+        left = bool(mouse.left)
+        hov = self._slot_at_cursor() if self.tab == "inventory" and self.panel_locked else None
+        if left and not self._was_left:
+            if hov is not None and self.merc is not None and self.merc.inventory.get_slot(hov) is not None:
+                self._drag_src = hov
+                self._drag_started = False
+        elif left and self._drag_src is not None:
+            if not self._drag_started and hov != self._drag_src:
+                item = self.merc.inventory.get_slot(self._drag_src) if self.merc is not None else None
+                if item is None:
+                    self._drag_src = None
+                else:
+                    self._drag_started = True
+                    self.selected_slot = None
+                    self._set_ghost(item.icon_key)
+        elif not left and self._was_left and self._drag_src is not None:
+            src, started = self._drag_src, self._drag_started
+            self._clear_pickup()
+            if started and not self.is_pointer_over() and self.on_drop_outside is not None:
+                self._suppress_click_until = time.monotonic() + 0.08
+                self.on_drop_outside(src, (float(mouse.x), float(mouse.y)))
+        self._was_left = left
+        if self._ghost_icon is not None:
+            self._ghost_icon.position = (float(mouse.x), float(mouse.y))
+
     def hide(self) -> None:
+        self._clear_pickup()
         self.visible = False
         self._dragging_panel = False
         self._root.enabled = False
@@ -1143,7 +1203,18 @@ class MercenaryInventoryUI:
         self._last_click_slot = slot_idx
         self._last_click_time = now
         if item is None:
+            self._clear_pickup()
+            self.refresh()
             return
+        if not is_double:
+            # Single click picks the item up on the cursor (click again to put it back, click the world to throw it away).
+            if self.selected_slot == slot_idx:
+                self._clear_pickup()
+            else:
+                self.selected_slot = slot_idx
+                self._set_ghost(item.icon_key)
+        else:
+            self._clear_pickup()
         if is_double:
             ok, msg = self.merc.inventory.equip_slot(slot_idx)
             if ok:
@@ -1153,7 +1224,8 @@ class MercenaryInventoryUI:
             self._emit_status(f"[{self.merc.name}] {msg}")
             self.refresh()
         else:
-            self._emit_status(f"[{self.merc.name}] {item.name} — double-click to equip, right-click to transfer.")
+            self._emit_status(f"[{self.merc.name}] {item.name} — double-click to equip, right-click to transfer, click outside to throw away.")
+            self.refresh()
 
     def handle_right_click(self) -> bool:
         """Handle right-click over a merc bag slot to transfer that item to the player's inventory."""
@@ -1221,7 +1293,7 @@ class MercenaryInventoryUI:
                     self.pending_split is not None
                     and self.pending_split.source_inv is self.merc.inventory
                     and idx == self.pending_split.source_slot
-                )
+                ) or idx == self.selected_slot
                 self._slot_equip_frames[idx].enabled = is_eq
                 self._slot_equip_badges[idx].enabled = is_eq
                 if is_split_src:
