@@ -50,7 +50,7 @@ from tests._mesa_base import (
 )
 
 
-def _coplanar_violations(tag: str, node: dict, eps: float = 0.0059) -> list[str]:
+def _coplanar_violations(tag: str, node: dict, eps: float = 0.0059, same_color_rgb: tuple | None = None) -> list[str]:
     """Same-normal coplanar face pairs between distinct-colored axis-aligned boxes of an exported model tree."""
     boxes: list[tuple[float, ...]] = []
 
@@ -75,7 +75,7 @@ def _coplanar_violations(tag: str, node: dict, eps: float = 0.0059) -> list[str]
         ab = (a[0] - a[3] / 2, a[0] + a[3] / 2, a[1] - a[4] / 2, a[1] + a[4] / 2, a[2] - a[5] / 2, a[2] + a[5] / 2)
         for j in range(i + 1, len(boxes)):
             b = boxes[j]
-            if a[6:] == b[6:]:
+            if a[6:] == b[6:] and (same_color_rgb is None or any(abs(x * 255.0 - y) > 0.6 for x, y in zip(a[6:9], same_color_rgb))):
                 continue
             bb = (b[0] - b[3] / 2, b[0] + b[3] / 2, b[1] - b[4] / 2, b[1] + b[4] / 2, b[2] - b[5] / 2, b[2] + b[5] / 2)
             for k0, k1, (u0, u1), (v0, v1), names in (
@@ -2129,7 +2129,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 holder = _ShimEntity(name="shield_root")
                 equip_vis.build_held_shield_parts(holder, iid)
                 node, _ = _serialize_entity(holder, set())
-                violations += _coplanar_violations(f"shield:{key}", node, eps=0.0119)
+                violations += _coplanar_violations(f"shield:{key}", node, eps=0.0119, same_color_rgb=tuple(it.primary_rgb))
         self.assertGreaterEqual(len(seen_shapes), 8)
 
         # Crimson Lionfish (normal + shiny): the pectoral fan blades must not share parallel faces
