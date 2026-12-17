@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, LootChest, Monster, spawn_monster
 from assets.professions.mining import OreDeposit
+from world.indoor_cutaway import CUTAWAY_MARGIN
 from world.overworld_data import CircleCollider
 
 
@@ -1522,6 +1523,14 @@ class TombRoomWorldData:
             -spec.half_z + 0.65,
             spec.half_z - 0.65,
             spec.ceil_y - 0.65,
+        )
+        # Cutaway camera: ceiling/near walls/occluding pillars are hidden, so the camera may sit outside the room.
+        # `camera_bounds` stays the tight room box (used for room-entry framing); the rig clamps to this wider box.
+        self.camera_cutaway: bool = True
+        m = CUTAWAY_MARGIN
+        b = self.camera_bounds
+        self.camera_cutaway_bounds: tuple[float, float, float, float, float] = (
+            b[0] - m, b[1] + m, b[2] - m, b[3] + m, b[4]
         )
         self._build_colliders()
 

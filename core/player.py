@@ -6,6 +6,7 @@ import math
 from ursina import Entity, Vec3, camera, color, destroy, held_keys, mouse
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
+from world.indoor_cutaway import CUTAWAY_DIST, CUTAWAY_FOV
 from world.overworld_data import FAST_TRAVEL_SPOTS, WorldData
 
 
@@ -46,6 +47,7 @@ def indoor_isometric_pose(
     pitch_deg: float,
     zoom: float,
     bounds: tuple[float, float, float, float, float],
+    base_dist: float = INDOOR_ISO_DIST,
 ) -> tuple[tuple[float, float, float], float, float]:
     """Isometric camera placement for enclosed rooms. Returns `(position, look_pitch_deg, look_yaw_deg)`.
 
@@ -55,7 +57,7 @@ def indoor_isometric_pose(
     """
     min_x, max_x, min_z, max_z, max_y = bounds
     fx, fy, fz = focus
-    dist = INDOOR_ISO_DIST / max(0.85, zoom)
+    dist = base_dist / max(0.85, zoom)
     pitch_r = math.radians(min(pitch_deg, INDOOR_ISO_MAX_PITCH_DEG))
     yaw_r = math.radians(yaw_deg)
     horiz = dist * math.cos(pitch_r)
@@ -869,7 +871,8 @@ class CameraRig:
         pitch_r = math.radians(self.pitch_deg)
 
         player.set_visible(True)
-        camera.fov = self.ISO_FOV
+        cutaway = bool(getattr(world, "camera_cutaway", False))
+        camera.fov = CUTAWAY_FOV if cutaway else self.ISO_FOV
         bounds = (
             world.camera_bounds_for_pos(self.focus.x, self.focus.y, self.focus.z)
             if hasattr(world, "camera_bounds_for_pos")
@@ -879,10 +882,17 @@ class CameraRig:
                 else getattr(world, "camera_bounds", None)
             )
         )
+        if bounds is not None and cutaway:
+            bounds = getattr(world, "camera_cutaway_bounds", bounds)
         if bounds is not None:
             # Indoor zones: keep the camera inside the (raised) room and always aim at the explorer.
             pos, look_p, look_yaw = indoor_isometric_pose(
-                (self.focus.x, self.focus.y, self.focus.z), self.yaw_deg, self.pitch_deg, self.zoom, bounds
+                (self.focus.x, self.focus.y, self.focus.z),
+                self.yaw_deg,
+                self.pitch_deg,
+                self.zoom,
+                bounds,
+                base_dist=CUTAWAY_DIST if cutaway else INDOOR_ISO_DIST,
             )
             camera.position = Vec3(*pos)
             camera.rotation = (look_p, look_yaw, 0.0)

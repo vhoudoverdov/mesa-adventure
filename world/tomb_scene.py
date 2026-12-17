@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from ursina import Entity, Texture, Vec3, color, destroy, scene
+from ursina import Entity, Texture, Vec3, color, destroy, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.mining import MiningSession
@@ -24,6 +24,7 @@ from world.candle_props import (
 )
 from world.statue_props import add_orthodox_statue
 from world.fog_gate import get_monolith_glyph_texture, get_swirling_fog_texture, swirling_fog_uv_offset
+from world.indoor_cutaway import WALL_KEYS, WALL_LOW_SCALE, classify_box, hidden_walls, occluding_pillars
 from world.mesh_utils import release_static_mesh_buffers
 from world.tomb_dungeon import OVERWORLD_EXIT_ID, TombDungeon, TombRoomSpec, TombRoomWorldData
 
@@ -92,6 +93,14 @@ class TombScene:
         self._candle_flame_specs: list[FlameSpec] = []
         self._candle_flames: list[tuple[Entity, float, float]] = []
         self._last_time_s: float = 0.0
+        # Cutaway shells: tag -> batched entities (ceiling "C", walls "N/S/E/W", pillars "P<i>").
+        self._shells: dict[str, list[Entity]] = {}
+        self._shell_lit: dict[str, Entity] = {}
+        self._shell_unlit: dict[str, Entity] = {}
+        self._route_roots: tuple[Entity, Entity] | None = None
+        self._cutaway_hidden: frozenset[str] = frozenset()
+        self._wall_scale: dict[str, float] = {}
+        self._saved_window_color = None
 
         if load_initial:
             self.load_room(0)
@@ -119,6 +128,12 @@ class TombScene:
         self._fane_bells.clear()
         self._candle_flame_specs.clear()
         self._candle_flames.clear()
+        self._shells.clear()
+        self._shell_lit.clear()
+        self._shell_unlit.clear()
+        self._route_roots = None
+        self._cutaway_hidden = frozenset()
+        self._wall_scale.clear()
 
     def destroy(self) -> None:
         """Tear down the active room and root entity."""
@@ -142,9 +157,22 @@ class TombScene:
         # Floor slab + flagstones batch separately with the soft-tonal ground detail shader
         self._ground_b = Entity(parent=self._room_root)
 
+        self._route_roots = (lit_b, unlit_b)
         self._build_room_geometry(self.active_spec, lit_b, unlit_b)
         _batch_room_bucket(lit_b, emissive=False)
         _batch_room_bucket(unlit_b, emissive=True)
+        for tag, bucket in self._shell_lit.items():
+            _batch_room_bucket(bucket, emissive=False)
+        for tag, bucket in self._shell_unlit.items():
+            _batch_room_bucket(bucket, emissive=True)
+        self._route_roots = None
+        self._shells = {
+            tag: [e for e in (self._shell_lit.get(tag), self._shell_unlit.get(tag)) if e is not None]
+            for tag in set(self._shell_lit) | set(self._shell_unlit)
+        }
+        self._cutaway_hidden = frozenset()
+        self._wall_scale.clear()
+        self.update_cutaway(0.0, None, None, dt=10.0)
         _batch_room_bucket(self._ground_b, emissive=False, lit_shader=terrain_detail_shader)
         if self._candle_flame_specs:
             self._candle_flames = spawn_candle_flames(self._room_root, self._candle_flame_specs)
@@ -164,6 +192,17 @@ class TombScene:
         rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
         emissive: bool = False,
     ) -> Entity:
+        if self._route_roots is not None and (parent is self._route_roots[0] or parent is self._route_roots[1]):
+            sp = self.active_spec
+            tag = classify_box(pos, scale, sp.half_x, sp.half_z, sp.ceil_y, sp.pillar_coords)
+            if tag is not None:
+                lit_parent = parent is self._route_roots[0]
+                table = self._shell_lit if lit_parent else self._shell_unlit
+                bucket = table.get(tag)
+                if bucket is None:
+                    bucket = Entity(parent=self._room_root)
+                    table[tag] = bucket
+                parent = bucket
         return Entity(
             parent=parent,
             model="cube",
@@ -1277,6 +1316,58 @@ class TombScene:
     def set_active(self, active: bool) -> None:
         if self.root.enabled != active:
             self.root.enabled = active
+        if not active and self._saved_window_color is not None:
+            window.color = self._saved_window_color
+            self._saved_window_color = None
+
+    def update_cutaway(
+        self,
+        cam_yaw_deg: float,
+        cam_xz: tuple[float, float] | None,
+        player_xz: tuple[float, float] | None,
+        dt: float = 1.0 / 60.0,
+    ) -> None:
+        """Cut the ceiling, drop camera-facing walls to a low rim, and hide pillars between camera and player.
+
+        Walls are *lowered* (eased `scale_y`) rather than hidden so the room boundary and every doorway gap stay
+        readable. The ceiling and pillars toggle `hide()/show()`. Early-outs when nothing is changing.
+        """
+        if not self._shells and not self._door_barriers:
+            return
+        hidden: set[str] = {"C"}
+        walls_down = hidden_walls(cam_yaw_deg)
+        hidden |= walls_down
+        if cam_xz is not None and player_xz is not None:
+            hidden |= {f"P{i}" for i in occluding_pillars(cam_xz, player_xz, self.active_spec.pillar_coords)}
+        new_hidden = frozenset(hidden)
+
+        if new_hidden != self._cutaway_hidden:
+            for tag, ents in self._shells.items():
+                if tag in WALL_KEYS:
+                    continue
+                for e in ents:
+                    if tag in new_hidden:
+                        e.hide()
+                    else:
+                        e.show()
+            self._cutaway_hidden = new_hidden
+
+        k = 1.0 - math.exp(-9.0 * max(0.0, dt))
+        for wall in WALL_KEYS:
+            target = WALL_LOW_SCALE if wall in walls_down else 1.0
+            cur = self._wall_scale.get(wall, 1.0)
+            if abs(cur - target) < 0.004:
+                if cur == target:
+                    continue
+                cur = target
+            else:
+                cur += (target - cur) * k
+            self._wall_scale[wall] = cur
+            for e in self._shells.get(wall, ()):
+                e.scale_y = cur
+            info = self._door_barriers.get(wall)
+            if info is not None:
+                info["root"].scale_y = cur
 
     def update(self, time_s: float, sun_light, ambient_light, mining_session: MiningSession | None = None) -> None:
         if not self.root.enabled:
@@ -1344,6 +1435,11 @@ class TombScene:
             scene.fog_color = color.rgb32(18, 12, 12)
         if self.dungeon.theme != "shattered_keep":
             scene.fog_density = (16.0, 44.0)
+        # The cutaway camera sees past the room edge: paint the void with the theme's fog color so the
+        # chamber floats in darkness instead of a flat gray backdrop (restored in `set_active(False)`).
+        if self._saved_window_color is None:
+            self._saved_window_color = window.color
+        window.color = scene.fog_color
 
         # Animate Smuggler's Grotto rising/ebbing tidewater plane & sync active_world.tide_level
         if self.dungeon.theme == "smugglers_grotto":
