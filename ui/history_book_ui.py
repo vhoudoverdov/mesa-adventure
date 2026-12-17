@@ -46,9 +46,11 @@ class HistoryBookUI:
     _TRACK_Y: float = -0.028
     _TRACK_H: float = 0.460
     _TRACK_W: float = 0.026
+    AUTO_REFRESH_SECONDS: float = 20.0
 
     def __init__(self, on_close=None) -> None:
         self._on_close = on_close
+        self._auto_timer: float = 0.0
         self.is_open: bool = False
         self._history: WorldHistory | None = None
         self._item_market = None
@@ -367,6 +369,7 @@ class HistoryBookUI:
     def open(self, history: WorldHistory, item_market=None) -> None:
         self._history = history
         self._item_market = item_market
+        self._auto_timer = 0.0
         self.is_open = True
         self.root.enabled = True
         self.refresh(scroll_to_bottom=True)
@@ -419,6 +422,25 @@ class HistoryBookUI:
             self._dragging_scroll = False
             return
         self.scroll_to_ratio(self._ratio_from_mouse_y(float(mouse.y)))
+
+    def tick(self, dt: float) -> None:
+        """Gentle live refresh while open (every `AUTO_REFRESH_SECONDS`), as if the book were re-opened.
+
+        Re-reads the active tab and redraws the price chart. A reader scrolled up keeps their place;
+        one sitting at the bottom follows new entries. Cost is negligible: one list filter, a
+        text rewrite of <=18 rows and one small line-mesh regenerate per refresh.
+        """
+        if not self.is_open:
+            self._auto_timer = 0.0
+            return
+        self._auto_timer += dt
+        if self._auto_timer < self.AUTO_REFRESH_SECONDS:
+            return
+        self._auto_timer = 0.0
+        if self._dragging_scroll:
+            return
+        at_bottom = self._scroll_offset >= max(0, len(self._wrapped_lines) - self._vis)
+        self.refresh(scroll_to_bottom=at_bottom)
 
     def handle_input(self, key: str) -> bool:
         if not self.is_open:

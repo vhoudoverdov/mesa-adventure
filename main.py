@@ -4562,6 +4562,7 @@ class MesaUrsinaApp:
         dt = max(1e-4, min(0.05, utime.dt))
         self.elapsed += dt
         self.fps_ema = self.fps_ema * 0.90 + (1.0 / dt) * 0.10
+        self.history_book_ui.tick(dt)  # 20 s live refresh of the Chronicle (inventory- or library-opened)
 
         # Poll manually-triggered updater (never runs automatically)
         upd_res = self.updater.poll_result()
