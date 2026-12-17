@@ -1962,6 +1962,51 @@ class TestHolyMaceSpells(MesaWorldTestCase):
         self.assertEqual(by_id["archmage_smite"]["stats"]["ko_chance"], 50)
 
 
+class TestMonsterPartyTargeting(MesaWorldTestCase):
+    """Hostile ranged attacks aim at any party member (merc/companion/summon), not only the player."""
+
+    def test_embalmed_vials_target_and_hurt_a_party_ally_not_the_far_player(self) -> None:
+        from assets.monsters import Embalmed, Skeleton
+
+        em = Embalmed("em_party", 0.0, 0.0, seed=5)
+        em.engaged = True
+        em.vial_cooldown_timer = 0.0
+        ally = Skeleton("sk_party", 8.0, 0.0)
+        ally.is_player_ally = True
+        ally.hp = ally.max_hp * 5  # soak up the volley; compared against the original max below
+        cc = CombatController(max_hp=40)
+        seen: list = []
+        for _ in range(140):  # ~7 s
+            cc.update(0.05, -40.0, 0.0, 0.0, [em, ally], self.world)
+            seen.extend(p for p in cc.projectiles if p.spell_id.startswith("embalmed_vial_") and p.projectile_id not in {q.projectile_id for q in seen})
+            if not ally.alive:
+                break
+        self.assertTrue(seen, "the Embalmed threw at the ally even though the player was out of range")
+        self.assertTrue(all(p.vx > 0.0 for p in seen), "vials flew toward the ally (+x), not the player (-x)")
+        self.assertLess(ally.hp, ally.max_hp * 5)
+        self.assertEqual(cc.hp, cc.max_hp)
+
+    def test_explosive_splash_hits_nearby_allies(self) -> None:
+        from assets.monsters import Skeleton
+
+        ally = Skeleton("sk_splash", 0.0, 0.0)
+        ally.is_player_ally = True
+        ally.hp = ally.max_hp * 5
+        cc = CombatController(max_hp=40)
+        cc.update(0.01, 0.5, 0.0, 0.0, [ally], self.world)  # let the ally settle on the ground next to the player
+        gy = self.world.sample_ground(ally.x + 0.5, ally.z)[0]
+        hp0 = ally.hp
+        cc.projectiles.append(
+            MagicProjectile(
+                projectile_id="splash_t", spell_id="embalmed_vial_green", owner_id="enemy", owner_name="Embalmed",
+                x=ally.x + 0.5, y=gy + 0.02, z=ally.z, vx=0.0, vy=-6.0, vz=0.0, damage=52, damage_type="nature",
+                radius=0.3, max_age=3.0, gravity=14.0, splash_radius=2.1, is_explosive=True,
+            )
+        )
+        cc.update(0.001, ally.x + 0.5, gy, ally.z, [ally], self.world)
+        self.assertLess(ally.hp, hp0)
+
+
 class TestElements(MesaWorldTestCase):
     """Spell elements and monster elemental weaknesses/resistances (`core/elements.py`)."""
 

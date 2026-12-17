@@ -91,6 +91,7 @@ class GroundHazard:
     max_age: float = 10.0
     alive: bool = True
     player_tick_timer: float = 0.0
+    ally_tick_timer: float = 0.0  # separate tick clock for party allies standing in an enemy hazard
     from_player: bool = False
     color_rgb: tuple[int, int, int] = (14, 10, 22)
     core_rgb: tuple[int, int, int] = (106, 54, 178)
@@ -120,6 +121,7 @@ class ChanneledBeam:
     breaks_on_los: bool = True
     alive: bool = True
     tick_timer: float = 0.0
+    target_ally_id: str | None = None  # set when the caster chose a party ally (merc/companion/summon) over the player
     color_rgb: tuple[int, int, int] = (255, 232, 58)
     core_rgb: tuple[int, int, int] = (255, 254, 214)
 
