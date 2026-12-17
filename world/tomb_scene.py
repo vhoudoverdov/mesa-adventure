@@ -887,6 +887,71 @@ class TombScene:
                 self._box(unlit_b, (0.0, 0.032, 0.0), (3.6, 0.014, 3.6), pool_rgb, rot=(0, 45, 0), emissive=True)
                 self._box(unlit_b, (0.0, 0.038, 0.0), (2.0, 0.012, 2.0), (218, 204, 164), emissive=True)
 
+        # 4b. Doorless-Wall Architectural Features (batched into cutaway wall tags — 0 extra draw calls)
+        if spec.wall_features:
+            wf_dark = (14, 14, 22) if is_astral else (18, 16, 18)
+            wf_iron = (56, 62, 74) if is_astral else (44, 48, 56)
+            wf_accent = (
+                (84, 242, 255)
+                if is_astral
+                else (
+                    (146, 76, 228)
+                    if (is_chapel or is_fane)
+                    else (ossuary_amber if is_ossuary else gold_inlay)
+                )
+            )
+            for wf in spec.wall_features:
+                wd = wf.wall_dir
+                is_ns = wd in ("N", "S")
+                # Place flush against the inner wall face (within WALL_BAND=0.9 so cutaway tags it cleanly!)
+                sign = 1.0 if wd in ("N", "E") else -1.0
+                wall_plane = (hz if is_ns else hx) - 0.14
+
+                def _wpos(along: float, y: float, inset: float = 0.0) -> tuple[float, float, float]:
+                    depth_c = sign * (wall_plane - inset)
+                    return (along, y, depth_c) if is_ns else (depth_c, y, along)
+
+                def _wsize(w_along: float, h: float, thick: float) -> tuple[float, float, float]:
+                    return (w_along, h, thick) if is_ns else (thick, h, w_along)
+
+                if wf.kind == "burial_niches":
+                    # 3 recessed burial alcoves framed by stone pilasters & lintel, with urn/bone silhouettes
+                    self._box(lit_b, _wpos(0.0, 2.52, 0.08), _wsize(4.2, 0.24, 0.30), sand_trim)
+                    self._box(lit_b, _wpos(0.0, 0.84, 0.08), _wsize(4.2, 0.20, 0.30), sand_trim)
+                    for ox in (-1.35, 0.0, 1.35):
+                        self._box(lit_b, _wpos(ox, 1.68, 0.02), _wsize(0.96, 1.48, 0.12), wf_dark)
+                        # Small urn or bone reliquary resting on the niche sill
+                        self._box(lit_b, _wpos(ox, 1.18, 0.08), _wsize(0.32, 0.44, 0.24), bone_ivory if is_ossuary else sand_warm)
+                    for px_div in (-2.0, -0.68, 0.68, 2.0):
+                        self._box(lit_b, _wpos(px_div, 1.68, 0.08), _wsize(0.24, 1.56, 0.28), sand_dark)
+                elif wf.kind == "wall_breach":
+                    # Cracked jagged masonry fissure + low rubble spill at wall base
+                    self._box(lit_b, _wpos(0.0, 1.55, 0.02), _wsize(2.2, 2.1, 0.12), wf_dark)
+                    self._box(lit_b, _wpos(-1.22, 1.45, 0.10), _wsize(0.46, 1.9, 0.32), sand_dark, rot=(0, 0, 8 if is_ns else 0))
+                    self._box(lit_b, _wpos(1.22, 1.35, 0.10), _wsize(0.48, 1.7, 0.32), sand_dark, rot=(0, 0, -9 if is_ns else 0))
+                    self._box(lit_b, _wpos(0.0, 2.66, 0.10), _wsize(2.5, 0.34, 0.32), sand_trim)
+                    # Low rubble spill onto the room floor (stays visible when wall lowers)
+                    self._box(lit_b, _wpos(-0.42, 0.22, 0.48), _wsize(0.86, 0.44, 0.68), sand_dark, rot=(6, 18, -8))
+                    self._box(lit_b, _wpos(0.54, 0.18, 0.56), _wsize(0.64, 0.36, 0.52), sand_warm, rot=(-8, -22, 6))
+                elif wf.kind == "crypt_grate":
+                    # Dark recessed archway with 5 vertical iron portcullis bars & stone jambs
+                    self._box(lit_b, _wpos(0.0, 1.45, 0.02), _wsize(2.5, 2.5, 0.12), wf_dark)
+                    self._box(lit_b, _wpos(-1.38, 1.45, 0.10), _wsize(0.32, 2.7, 0.32), sand_trim)
+                    self._box(lit_b, _wpos(1.38, 1.45, 0.10), _wsize(0.32, 2.7, 0.32), sand_trim)
+                    self._box(lit_b, _wpos(0.0, 2.86, 0.10), _wsize(3.1, 0.32, 0.34), sand_trim)
+                    for bx_bar in (-0.96, -0.48, 0.0, 0.48, 0.96):
+                        self._box(lit_b, _wpos(bx_bar, 1.45, 0.10), _wsize(0.10, 2.48, 0.10), wf_iron)
+                    self._box(lit_b, _wpos(0.0, 1.45, 0.12), _wsize(2.44, 0.12, 0.12), wf_iron)
+                    self._box(lit_b, _wpos(0.0, 2.25, 0.12), _wsize(2.44, 0.12, 0.12), wf_iron)
+                elif wf.kind == "blind_arcade":
+                    # 3 tall Gothic/classical arched pilasters with recessed colored relief/glass panels
+                    self._box(lit_b, _wpos(0.0, 3.22, 0.10), _wsize(4.5, 0.26, 0.32), sand_trim)
+                    for ox in (-1.40, 0.0, 1.40):
+                        self._box(lit_b, _wpos(ox, 1.72, 0.03), _wsize(0.98, 2.72, 0.10), wf_dark)
+                        self._box(unlit_b, _wpos(ox, 1.95, 0.09), _wsize(0.22, 1.65, 0.06), wf_accent, emissive=True)
+                    for px_div in (-2.12, -0.70, 0.70, 2.12):
+                        self._box(lit_b, _wpos(px_div, 1.65, 0.10), _wsize(0.24, 3.05, 0.30), sand_dark)
+
         # 5. Archetype-Specific Centerpiece Architecture + Return Portal (in final Sanctum!)
         self._build_centerpiece(spec, lit_b, unlit_b, sand_dark, sand_warm, sand_trim, gold_inlay)
         if spec.return_portal_pos is not None:
@@ -981,6 +1046,48 @@ class TombScene:
                 self._box(lit_b, (fx + rim_off, 0.12, fz), (0.60 * sc, 0.28, 4.8 * sc), sand_trim)
                 self._box(unlit_b, (fx, 0.03, fz), (4.8 * sc, 0.06, 4.8 * sc), (44, 198, 224), emissive=True)
                 self._box(unlit_b, (fx, 0.07, fz), (2.2 * sc, 0.04, 2.2 * sc), (108, 236, 248), rot=(0, 45, 0), emissive=True)
+            elif feat == "fallen_statue":
+                # Half-buried weathered stone colossus bust & broken shoulder slab
+                rot_y = float(ff.rot_deg)
+                self._box(lit_b, (fx, fy + 0.28 * sc, fz), (2.2 * sc, 0.56 * sc, 1.5 * sc), sand_dark, rot=(6, rot_y, -8))
+                self._box(lit_b, (fx + 0.35 * sc, fy + 0.72 * sc, fz + 0.12 * sc), (1.05 * sc, 0.92 * sc, 1.05 * sc), sand_warm, rot=(14, rot_y + 12, -16))
+                # Brow & crown band across the fallen head
+                self._box(lit_b, (fx + 0.35 * sc, fy + 1.18 * sc, fz + 0.12 * sc), (1.14 * sc, 0.18 * sc, 1.12 * sc), gold_inlay, rot=(14, rot_y + 12, -16))
+                self._box(lit_b, (fx - 0.85 * sc, fy + 0.22 * sc, fz - 0.35 * sc), (0.76 * sc, 0.44 * sc, 0.68 * sc), sand_trim, rot=(-10, rot_y - 24, 12))
+            elif feat == "explorer_camp":
+                # Abandoned adventurer's bedroll, leather pack, wooden crate & cold brass lantern (0 animated flames)
+                rot_y = float(ff.rot_deg)
+                self._box(lit_b, (fx, fy + 0.10 * sc, fz), (1.55 * sc, 0.16 * sc, 0.78 * sc), (124, 48, 42), rot=(0, rot_y, 0))
+                self._box(lit_b, (fx - 0.62 * sc, fy + 0.20 * sc, fz), (0.34 * sc, 0.32 * sc, 0.78 * sc), (158, 128, 86), rot=(0, rot_y, 0))
+                self._box(lit_b, (fx + 0.68 * sc, fy + 0.34 * sc, fz + 0.52 * sc), (0.64 * sc, 0.64 * sc, 0.64 * sc), (108, 76, 46), rot=(0, rot_y + 18, 0))
+                self._box(lit_b, (fx - 0.35 * sc, fy + 0.24 * sc, fz + 0.64 * sc), (0.46 * sc, 0.42 * sc, 0.34 * sc), (92, 62, 38), rot=(0, rot_y - 22, 0))
+                self._box(lit_b, (fx + 0.68 * sc, fy + 0.78 * sc, fz + 0.52 * sc), (0.20 * sc, 0.28 * sc, 0.20 * sc), (178, 146, 68))
+            elif feat == "ritual_sigil":
+                # Flat inlaid geometric ritual circle (walkable, theme-tinted glow, zero collider)
+                sig_col = (
+                    (152, 82, 232)
+                    if spec.theme in ("forsaken_chapel", "desecrated_fane")
+                    else (
+                        (246, 174, 48)
+                        if spec.theme == "the_ossuary"
+                        else ((84, 224, 255) if spec.theme in ("echoing_caverns", "astral_realm") else gold_inlay)
+                    )
+                )
+                self._box(lit_b, (fx, fy + 0.032, fz), (4.2 * sc, 0.025, 4.2 * sc), sand_dark, rot=(0, 45, 0))
+                self._box(unlit_b, (fx, fy + 0.044, fz), (3.4 * sc, 0.018, 0.14 * sc), sig_col, emissive=True)
+                self._box(unlit_b, (fx, fy + 0.044, fz), (0.14 * sc, 0.018, 3.4 * sc), sig_col, emissive=True)
+                self._box(unlit_b, (fx, fy + 0.046, fz), (2.2 * sc, 0.018, 2.2 * sc), sig_col, rot=(0, 45, 0), emissive=True)
+                self._box(lit_b, (fx, fy + 0.052, fz), (1.75 * sc, 0.018, 1.75 * sc), sand_dark, rot=(0, 45, 0))
+                self._box(unlit_b, (fx, fy + 0.058, fz), (0.58 * sc, 0.016, 0.58 * sc), sig_col, emissive=True)
+            elif feat == "floor_grate":
+                # Recessed dark iron drainage grate with crisscrossed bars (walkable, zero collider)
+                self._box(lit_b, (fx, fy + 0.020, fz), (3.2 * sc, 0.03, 3.2 * sc), (16, 18, 22))
+                for edge_o in (-1.52 * sc, 1.52 * sc):
+                    self._box(lit_b, (fx, fy + 0.042, fz + edge_o), (3.2 * sc, 0.04, 0.18 * sc), (52, 56, 64))
+                    self._box(lit_b, (fx + edge_o, fy + 0.042, fz), (0.18 * sc, 0.04, 3.2 * sc), (52, 56, 64))
+                for bar_o in (-0.90 * sc, -0.30 * sc, 0.30 * sc, 0.90 * sc):
+                    self._box(lit_b, (fx + bar_o, fy + 0.042, fz), (0.11 * sc, 0.035, 3.0 * sc), (46, 50, 58))
+                self._box(lit_b, (fx, fy + 0.044, fz), (3.0 * sc, 0.035, 0.12 * sc), (46, 50, 58))
             elif feat == "idol_altar":
                 # Grand central stepped dais + hovering artifact (Ancient Gyro-Core in Vault, Golden Sun Idol elsewhere)
                 self._box(lit_b, (fx, 0.14, fz), (6.6 * sc, 0.28, 6.6 * sc), sand_dark)

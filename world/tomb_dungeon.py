@@ -23,7 +23,9 @@ from world.tomb_layouts import (
     FloorZoneSpec,
     FocalFeatureSpec,
     PillarSpec,
+    WallFeatureSpec,
     WallSconceSpec,
+    choose_room_shape,
     collect_layout_colliders,
     generate_room_layout,
     sample_floor_zones,
@@ -601,6 +603,8 @@ class TombRoomSpec:
     wall_sconces: tuple[WallSconceSpec, ...] = ()
     focal_features: tuple[FocalFeatureSpec, ...] = ()
     floor_zones: tuple[FloorZoneSpec, ...] = ()
+    wall_features: tuple[WallFeatureSpec, ...] = ()
+    shape_profile: str = "square"
     lighting_style: str = "standard"
     light_mult: float = 1.0
     _initial_monster_spawns: list[tuple[str, str, float, float, float, str, float, int, dict]] = field(
@@ -959,6 +963,7 @@ class TombDungeon:
                     queue.append(nxt)
 
         deepest_id = max(range(1, n), key=lambda rid: (depths[rid], -len(doors_map[rid])))
+        max_depth = max(1, max(depths))
 
         # 5. Construct rich themed RoomSpecs for all 25 rooms
         rooms: list[TombRoomSpec] = []
@@ -1039,7 +1044,20 @@ class TombDungeon:
             title = base_name if name_counts[base_name] == 1 else f"{base_name} {name_counts[base_name]}"
             palette = palette_table[rid % len(palette_table)]
 
-            # Extensible per-room architectural layout (pillars, toppled barriers, focal placement, lighting)
+            # Varied room proportions across all tombs (#1: corridors, wide halls, cramped crypts)
+            hx, hz, shape_profile = choose_room_shape(
+                room_id=rid,
+                archetype=archetype,
+                theme=theme,
+                depth=depth,
+                max_depth=max_depth,
+                doors=rm_doors,
+                base_hx=hx,
+                base_hz=hz,
+                seed=seed,
+            )
+
+            # Extensible per-room architectural layout (pillars, toppled barriers, focal placement, lighting, depth pacing)
             layout = generate_room_layout(
                 room_id=rid,
                 archetype=archetype,
@@ -1049,6 +1067,9 @@ class TombDungeon:
                 doors=rm_doors,
                 default_center_feature=center_feat,
                 seed=seed,
+                depth=depth,
+                max_depth=max_depth,
+                shape_profile=shape_profile,
             )
             # Standing ("intact") pillar coords are kept in `pillar_coords` for camera cutaway & legacy callers
             pillars: list[tuple[float, float]] = [
@@ -1667,6 +1688,8 @@ class TombDungeon:
                     wall_sconces=layout.wall_sconces,
                     focal_features=layout.focal_features,
                     floor_zones=layout.floor_zones,
+                    wall_features=layout.wall_features,
+                    shape_profile=layout.shape_profile,
                     lighting_style=layout.lighting_style,
                     light_mult=layout.light_mult,
                 )
