@@ -88,6 +88,7 @@ from assets.monsters.yeti import Yeti
 from assets.monsters.dweller import Dweller
 from assets.monsters.embalmed import Embalmed
 from assets.monsters.gravestepper import Gravestepper
+from assets.monsters.ectoplasm import Ectoplasm
 from assets.monsters.zombie import Zombie
 from assets.monsters.zombie_dwarf import ZombieDwarf
 
@@ -97,6 +98,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "dweller": Dweller,
     "embalmed": Embalmed,
     "gravestepper": Gravestepper,
+    "ectoplasm": Ectoplasm,
     "mummy": Mummy,
     "ghost": Ghost,
     "mage": Mage,
@@ -204,6 +206,7 @@ __all__ = [
     "Dweller",
     "Embalmed",
     "Gravestepper",
+    "Ectoplasm",
     "Mummy",
     "Ghost",
     "Mage",

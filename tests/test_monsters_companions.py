@@ -1430,11 +1430,11 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 if rm.room_id == 0:
                     self.assertEqual(len(mobs), 0)
                     continue
-                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed", "gravestepper"})
+                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed", "gravestepper", "ectoplasm"})
                 self.assertLessEqual(len(mobs), 5)
                 sizes.add(len(mobs))
             self.assertTrue(sizes - {0}, "catacombs rooms should hold dwellers")
-            self.assertTrue(any(sum(m.species_id in ("dweller", "embalmed", "gravestepper") for m in rm.monsters) >= 2 for rm in cat.rooms), "end-game undead appear in groups")
+            self.assertTrue(any(sum(m.species_id in ("dweller", "embalmed", "gravestepper", "ectoplasm") for m in rm.monsters) >= 2 for rm in cat.rooms), "end-game undead appear in groups")
 
     def test_embalmed_throws_acid_vials_and_shares_the_catacombs_with_dwellers(self) -> None:
         from assets.magic import MagicProjectile
@@ -1533,6 +1533,72 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             cat = TombDungeon.generate(num_rooms=25, seed=seed, theme="crownwatch_catacombs")
             kinds = {m.species_id for rm in cat.rooms for m in rm.monsters}
             self.assertIn("gravestepper", kinds)
+
+    def test_ectoplasm_shifts_between_mist_and_core_with_a_three_second_cooldown(self) -> None:
+        import random as _random
+        from assets.monsters import MONSTER_TYPES, Ectoplasm
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from assets.monsters.base import Ooze
+        from core.elements import apply_elemental_hit
+        from core.leveling import MONSTER_LEVEL_XP
+
+        self.assertIn("ectoplasm", MONSTER_TYPES)
+        self.assertIn("ectoplasm", MONSTER_VISUAL_BUILDERS)
+        self.assertGreaterEqual(MONSTER_LEVEL_XP["ectoplasm"][0], 90)
+        ec = spawn_monster(species_id="ectoplasm", monster_id="t_ec", x=0.0, z=0.0, temperament="passive")
+        self.assertIsInstance(ec, Ectoplasm)
+        self.assertIsInstance(ec, Ooze)
+        self.assertEqual(ec.temperament, "aggressive")
+        self.assertEqual(ec.form, "mist")
+        # Mist: physical mostly phases through, magic lands in full
+        self.assertGreaterEqual(ec.physical_phase_chance, 0.7)
+        self.assertEqual(apply_elemental_hit(ec, "arcane", 40).damage, 40)
+        # Cooldown: a shift is impossible until 3 s have passed
+        ec.form_timer = 0.0
+        self.assertFalse(ec.can_shift_form())
+        ec.form_timer = 2.9
+        self.assertFalse(ec.can_shift_form())
+        ec.form_timer = 3.0
+        self.assertTrue(ec.can_shift_form())
+        self.assertEqual(ec.shift_form(), "core")
+        self.assertEqual(ec.pop_notice(), "Ectoplasm morphs!")
+        self.assertEqual(ec.pop_notice(), "")
+        self.assertFalse(ec.can_shift_form())
+        # Core: physical lands, magic bounces (1 chip) or heals slightly, heavy knockback staggers
+        self.assertEqual(ec.physical_phase_chance, 0.0)
+        ec.hp = ec.max_hp // 2
+        seen_heal = seen_bounce = False
+        for _ in range(60):
+            before = ec.hp
+            hit = apply_elemental_hit(ec, "arcane", 60)
+            self.assertEqual(hit.damage, 1)
+            seen_heal |= ec.hp > before
+            seen_bounce |= ec.hp == before
+        self.assertTrue(seen_heal and seen_bounce)
+        ec.hp = ec.max_hp
+        ec.take_damage(30, -2.0, 0.0, knockback=5.0)
+        self.assertTrue(ec.is_slowed)
+        # It only ever shifts after the cooldown while engaged
+        ec2 = spawn_monster(species_id="ectoplasm", monster_id="t_ec2", x=0.0, z=0.0, temperament="aggressive")
+        ec2.engaged = True
+        ec2._rng = _random.Random(1)
+        ec2.form_timer = 0.0
+        t = 0.0
+        shifts: list[float] = []
+        last = ec2.form_shift_count
+        for _ in range(2000):
+            ec2.form_timer += 0.05
+            if ec2.can_shift_form() and ec2._rng.random() < 0.2:
+                ec2.shift_form()
+            t += 0.05
+            if ec2.form_shift_count != last:
+                shifts.append(t)
+                last = ec2.form_shift_count
+        self.assertTrue(all(b - a >= 3.0 - 1e-6 for a, b in zip(shifts, shifts[1:])))
+        for seed in (3, 11, 42):
+            cat = TombDungeon.generate(num_rooms=25, seed=seed, theme="crownwatch_catacombs")
+            kinds = {m.species_id for rm in cat.rooms for m in rm.monsters}
+            self.assertIn("ectoplasm", kinds)
 
     def test_monster_models_have_no_coplanar_z_fighting_faces(self) -> None:
         import json

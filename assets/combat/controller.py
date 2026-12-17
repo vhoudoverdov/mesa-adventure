@@ -3965,6 +3965,12 @@ class CombatController:
                         m.engaged = False
                         ai_alive = False
                 dmg_in = m.update_ai(dt, tx_ai, tz_ai, world, player_alive=ai_alive)
+                pop_notice = getattr(m, "pop_notice", None)  # monster-side combat-log lines (e.g. Ectoplasm form shifts)
+                if pop_notice is not None:
+                    notice = pop_notice()
+                    if notice and math.hypot(m.x - px, m.z - pz) <= 24.0:
+                        events.append(CombatEvent(kind="debuff", damage_type="arcane", x=m.x, y=m.y + 1.8, z=m.z,
+                                                  target_name=m.name, message=notice))
                 if (
                     enemy_leader is not None
                     and m.alive
