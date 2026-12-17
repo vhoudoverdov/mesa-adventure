@@ -231,7 +231,7 @@ class MesaUrsinaApp:
         for npc in trading_npcs:
             if npc.purse.total_copper > 0:
                 market.bind_purse(npc.npc_id, npc.purse)
-        set_price_index_provider(market.price_multiplier_for_item)
+        set_price_index_provider(self.profile.emergence.item_market.price_multiplier_for_item)
         from core.ecology import set_active_ecology
 
         set_active_ecology(self.profile.emergence.ecology)
@@ -1258,6 +1258,10 @@ class MesaUrsinaApp:
             aside = self.profile.emergence.market.npc_aside(npc.npc_id)
             if aside:
                 return aside
+        if self.profile.emergence.item_market is not None and random.random() < 0.18:
+            remark = self.profile.emergence.item_market.remark(npc.npc_id)
+            if remark:
+                return remark
         return npc.next_dialogue_line()
 
     def set_toast(self, msg: str, duration: float = 2.8) -> None:
@@ -2556,6 +2560,7 @@ class MesaUrsinaApp:
 
     def _on_merchant_item_purchased(self, item, msg: str) -> None:
         self.profile.emergence.market.note_player_trade(item, int(getattr(item, "quantity", 1) or 1), sold_by_player=False)
+        self.profile.emergence.item_market.note_player_trade(item, int(getattr(item, "quantity", 1) or 1), sold_by_player=False)
         if self._active_merchant is not None:
             self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
         self.inventory_ui.refresh()
@@ -2571,6 +2576,10 @@ class MesaUrsinaApp:
 
     def _on_merchant_item_sold(self, item, msg: str) -> None:
         self.profile.emergence.market.note_player_trade(item, int(getattr(item, "quantity", 1) or 1), sold_by_player=True)
+        _holder = getattr(self._active_merchant, "npc_id", None)
+        self.profile.emergence.item_market.note_player_trade(
+            item, int(getattr(item, "quantity", 1) or 1), sold_by_player=True, holder=_holder
+        )
         if self._active_merchant is not None:
             self.profile.npc_purses[self._active_merchant.npc_id] = self._active_merchant.purse.total_copper
         self._sync_equipped_gear()
@@ -3540,7 +3549,7 @@ class MesaUrsinaApp:
         elif k == "library_exit":
             self.exit_library()
         elif k == "library_chronicle":
-            self.history_book_ui.open(self.world_history)
+            self.history_book_ui.open(self.world_history, self.profile.emergence.item_market)
         elif k == "library_npc":
             near_lib_npc = ix.target
             prog_q, done_msgs = self.quest_log.record_delivery(near_lib_npc.npc_id, near_lib_npc.name)
