@@ -55,6 +55,8 @@ _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int
     "embalmed_vial_yellow": ((255, 242, 96), (236, 206, 40), (170, 140, 20)),
     "embalmed_vial_violet": ((204, 120, 255), (150, 70, 226), (96, 40, 150)),
     "embalmed_vial_orange": ((255, 176, 70), (240, 120, 24), (170, 76, 14)),
+    # Gravestepper poison-tipped throwing star: (steel blades, toxic green tips, dripping venom trail)
+    "gravestepper_star": ((176, 186, 198), (110, 240, 80), (50, 150, 60)),
 }
 
 
@@ -286,6 +288,43 @@ class _MagicProjectileVisual:
                 shader=unlit_shader,
                 unlit=True,
             )
+        elif proj.spell_id == "gravestepper_star":
+            # Flat spinning four-point throwing star (steel blade crossed by a venom-green blade) with a venom trail
+            self.core = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.34, 0.03, 0.09),
+                color=color.rgb32(*core_rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.aura = Entity(
+                parent=self.core,
+                model="cube",
+                rotation=(0, 90, 0),
+                scale=(1.0, 1.25, 1.0),
+                color=color.rgb32(*aura_rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail1 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.0, -0.32),
+                scale=(0.08, 0.08, 0.40),
+                color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 120),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail2 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.0, -0.70),
+                scale=(0.05, 0.05, 0.34),
+                color=color.rgba32(tail_rgb[0], tail_rgb[1], tail_rgb[2], 80),
+                shader=unlit_shader,
+                unlit=True,
+            )
         elif proj.spell_id.startswith("embalmed_vial_"):
             # Tumbling glass vial of caustic liquid with a cork stopper and a dripping fume trail
             self.core = Entity(
@@ -390,6 +429,12 @@ class _MagicProjectileVisual:
                 self.root.rotation = (time_s * 360.0, yaw, time_s * 240.0)
             else:
                 self.root.rotation = (pitch, yaw, 0.0)
+        elif self.spell_id == "gravestepper_star":
+            # Straight, fast flight along the velocity vector; only the star itself spins flat
+            yaw = math.degrees(math.atan2(proj.vx, proj.vz))
+            horiz = max(1e-4, math.hypot(proj.vx, proj.vz))
+            self.root.rotation = (-math.degrees(math.atan2(proj.vy, horiz)), yaw, 0.0)
+            self.core.rotation_y = time_s * 1100.0
         elif self.spell_id.startswith("embalmed_vial_"):
             # Trail follows the flight direction; only the glass tumbles end over end
             self.root.rotation_y = math.degrees(math.atan2(proj.vx, proj.vz))

@@ -251,6 +251,7 @@ MONSTER_LEVEL_XP: dict[str, tuple[int, int]] = {
     # End-game undead brute (Crownwatch Catacombs)
     "dweller": (90, 400),
     "embalmed": (90, 380),
+    "gravestepper": (90, 370),
 }
 
 
