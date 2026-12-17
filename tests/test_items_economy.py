@@ -2249,7 +2249,7 @@ class TestLevelingSystem(unittest.TestCase):
         self.assertEqual(len(empty_evs), 1)
         self.assertEqual(empty_evs[0].kind, "alert")
 
-        # Staff/wand also swings physically on normal attack, and casts via Ctrl/Shift target-click (`try_cast_staff_spell`)
+        # Staff/wand also swings physically on normal attack, and casts via Ctrl target-click (`try_cast_staff_spell`)
         staff_item = make_inventory_item("cantors_apprentice_stave", rng=_rnd.Random(42))
         staff_item.spell_id = "apprentice_bless"
         staff_item.max_charges = 1

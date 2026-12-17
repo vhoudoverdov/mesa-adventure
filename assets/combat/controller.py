@@ -2140,7 +2140,7 @@ class CombatController:
         # NOTE: Both magic staves/wands (`InventoryStaffWeapon`) and maces (`InventoryMaceWeapon`)
         # always perform physical melee swings on normal attacks (`try_attack`).
         # Staff/wand spell charges are cast explicitly via `try_cast_staff_spell(...)` when the
-        # player holds Ctrl or Shift and clicks a valid target with the targeting reticle;
+        # player holds Ctrl and clicks a valid target with the targeting reticle;
         # mace spells are invoked via Right-Click (`try_invoke_mace_spell`).
 
         hit_any = False

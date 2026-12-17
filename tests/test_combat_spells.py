@@ -392,7 +392,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         self.assertFalse(any(ev.kind == "cast" for ev in evs_melee))
         self.assertEqual(cantor_inv.charges, init_max_c)
 
-        # Explicit target-cast (Ctrl/Shift + LMB) fires the spell at the clicked target
+        # Explicit target-cast (Ctrl + LMB) fires the spell at the clicked target
         ctrl_c.cooldown_timer = 0.0
         skel_far = Skeleton("sk_staff_cast", 0.0, 7.0, seed=2)
         hp0 = skel_far.hp
@@ -2107,7 +2107,7 @@ class TestElements(MesaWorldTestCase):
         self.assertTrue(all(s.color is not None for s in sparks))
 
     def test_staff_wand_ctrl_shift_target_cast_and_fizzle(self) -> None:
-        """Magic staves/wands always melee on normal attack; Ctrl/Shift target-click casts or fizzles by spell rules."""
+        """Magic staves/wands always melee on normal attack; Ctrl target-click casts or fizzles by spell rules."""
         from assets.combat import CombatController
         from assets.items import make_inventory_item
         from assets.monsters import LootChest, Orc, Skeleton

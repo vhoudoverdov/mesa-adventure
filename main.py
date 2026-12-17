@@ -122,7 +122,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   Shift                  Sprint
   Space                  Jump (or Reel In / Strike Ore during a window!)
   LMB / J                Attack with equipped weapon (Short Sword: 1-5 dmg; auto-unsheaths)
-  Ctrl / Shift + LMB     Target & cast equipped magic staff/wand spell charge
+  Ctrl + LMB             Target & cast equipped magic staff/wand spell charge
   Z                      Sheath / Unsheath weapon (inn patrons react if drawn indoors!)
   F                      Interact (Fish, Mine Ore, Gather Herbs, Enter/Exit Dungeons)
   B                      Pitch an Explorer Camp (or press near your own camp to pack it up)
@@ -1786,18 +1786,15 @@ class MesaUrsinaApp:
 
     @staticmethod
     def _is_staff_charge_modifier_held() -> bool:
-        """Return True while Ctrl or Shift is held to aim an equipped staff/wand spell charge."""
+        """Return True while Ctrl is held to aim (Shift is reserved for sprint) an equipped staff/wand spell charge."""
         return bool(
             held_keys["control"]
             or held_keys["left control"]
             or held_keys["right control"]
-            or held_keys["shift"]
-            or held_keys["left shift"]
-            or held_keys["right shift"]
         )
 
     def _is_staff_charge_targeting_active(self) -> bool:
-        """Return True when holding Ctrl/Shift with a charged staff/wand ready to target-cast."""
+        """Return True when holding Ctrl with a charged staff/wand ready to target-cast."""
         if self._pending_spell_target is not None:
             return False
         if not self._is_staff_charge_modifier_held():
@@ -1828,7 +1825,7 @@ class MesaUrsinaApp:
         return isinstance(wpn, InventoryStaffWeapon) and wpn.can_cast_spell
 
     def _sync_staff_charge_cursor(self) -> None:
-        """Keep the targeting reticle active while Ctrl/Shift is held with a charged staff/wand."""
+        """Keep the targeting reticle active while Ctrl is held with a charged staff/wand."""
         if self._pending_spell_target is not None:
             return
         self.game_cursor.set_mode("target" if self._is_staff_charge_targeting_active() else "default")
@@ -2165,7 +2162,7 @@ class MesaUrsinaApp:
         is_weapon = (getattr(item, "category", "") or "").strip().lower() == "weapon"
         eff_type = str(getattr(spell, "effect_type", "damage") or "damage").lower()
         if is_weapon and eff_type not in ("healing", "buff", "regen", "summon", "unwind"):
-            self.set_toast(f"Equip {item.name} and hold Ctrl/Shift + Left-Click a target to cast {spell.name}!", 3.2)
+            self.set_toast(f"Equip {item.name} and hold Ctrl + Left-Click a target to cast {spell.name}!", 3.2)
             return
         if item.charges <= 0:
             self.set_toast(f"{item.name} is out of charges — let it refresh or visit Cantor Orin at the Faire.", 3.0)
@@ -3160,7 +3157,7 @@ class MesaUrsinaApp:
         self._process_player_combat_events(events)
 
     def _handle_staff_charge_cast(self) -> None:
-        """Cast the equipped magic staff/wand's bound spell on the clicked target (Ctrl/Shift + LMB)."""
+        """Cast the equipped magic staff/wand's bound spell on the clicked target (Ctrl + LMB)."""
         if self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
             return
@@ -5063,7 +5060,7 @@ def main(argv: list[str] | None = None) -> int:
         vsync=True,
     )
     # Suppress OS key-repeat (`buttonHold`) traversals for held modifier keys (Ctrl/Shift/Alt)
-    # so holding Ctrl or Shift to aim staff/wand spells or sprint never floods `scene.entities`.
+    # so holding Ctrl to aim staff/wand spells or Shift to sprint never floods `scene.entities`.
     _orig_input_hold = app.input_hold
     _ignored_hold_keys = frozenset(
         {"lcontrol", "rcontrol", "control", "lshift", "rshift", "shift", "lalt", "ralt", "alt"}
