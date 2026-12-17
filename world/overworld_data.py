@@ -94,10 +94,22 @@ class BridgeDeck:
     base_y: float
     curve_amp: float  # positive = arch, negative = suspension sag
     axis: str = "x"
+    rot_deg: float = 0.0
 
     def height_at(self, x: float, z: float) -> float | None:
-        if abs(x - self.cx) <= self.half_x and abs(z - self.cz) <= self.half_z:
-            t = (x - self.cx) / max(1e-4, self.half_x) if self.axis == "x" else (z - self.cz) / max(1e-4, self.half_z)
+        dx = x - self.cx
+        dz = z - self.cz
+        if self.rot_deg:
+            r = math.radians(self.rot_deg)
+            s, c = math.sin(r), math.cos(r)
+            lx = dx * c - dz * s
+            lz = dx * s + dz * c
+        else:
+            lx, lz = dx, dz
+        if abs(lx) <= self.half_x and abs(lz) <= self.half_z:
+            if self.curve_amp == 0.0:
+                return self.base_y
+            t = lx / max(1e-4, self.half_x) if self.axis == "x" else lz / max(1e-4, self.half_z)
             return self.base_y + self.curve_amp * max(0.0, 1.0 - t * t)
         return None
 
@@ -775,10 +787,11 @@ class WorldData:
         self._populate_sporadic_locked_chests()
 
     def _register_dungeon_exterior_footprints(self) -> None:
-        """Make every shared tomb/dungeon exterior's doorframe, pillars & flanking masonry solid.
+        """Make every shared tomb/dungeon exterior's doorframe, pillars & flanking masonry solid,
+        and register its low approach stairs/aprons/boardwalks as walkable decks.
 
-        Footprints come straight from the `world.tomb_exteriors` builders (the same ones the overworld
-        scene and wiki render), placed with the scene's pivot `(x, z, rotation_y)` per exterior.
+        Footprints and walkable decks come straight from the `world.tomb_exteriors` builders (the
+        same ones the overworld scene and wiki render), placed with the scene's pivot `(x, y, z, rot_y)`.
         """
         from world.tomb_exteriors import (
             emit_astral_realm_exterior,
@@ -789,17 +802,20 @@ class WorldData:
             emit_smugglers_grotto_exterior,
             emit_sun_tomb_exterior,
             exterior_solid_footprints,
+            exterior_walkable_surfaces,
         )
 
-        for emit, kwargs, (px, pz), piv_rot in (
-            (emit_sun_tomb_exterior, {"include_flames": False}, TOMB_EXTERIOR_CENTER, 0.0),
-            (emit_echoing_caverns_exterior, {}, CAVERNS_EXTERIOR_CENTER, CAVERNS_EXTERIOR_ROT),
-            (emit_ossuary_exterior, {}, OSSUARY_EXTERIOR_CENTER, 0.0),
-            (emit_shattered_keep_exterior, {}, KEEP_EXTERIOR_CENTER, 0.0),
-            (emit_smugglers_grotto_exterior, {}, GROTTO_EXTERIOR_CENTER, GROTTO_EXTERIOR_ROT),
-            (emit_astral_realm_exterior, {"include_dynamic": False}, ASTRAL_PORTAL_CENTER, 0.0),
-            (emit_forsaken_chapel_exterior, {}, CHAPEL_EXTERIOR_CENTER, 0.0),
-        ):
+        # (emit, kwargs, center, rot_y, (sample_dx, sample_dz, y_offset)) matching `overworld_scene.py` pivots
+        specs = (
+            (emit_sun_tomb_exterior, {"include_flames": False}, TOMB_EXTERIOR_CENTER, 0.0, (0.0, -1.8, -0.12)),
+            (emit_echoing_caverns_exterior, {}, CAVERNS_EXTERIOR_CENTER, CAVERNS_EXTERIOR_ROT, (0.0, 0.0, 0.0)),
+            (emit_ossuary_exterior, {}, OSSUARY_EXTERIOR_CENTER, 0.0, (0.0, 2.0, -0.15)),
+            (emit_shattered_keep_exterior, {}, KEEP_EXTERIOR_CENTER, 0.0, (0.0, 2.0, -0.15)),
+            (emit_smugglers_grotto_exterior, {}, GROTTO_EXTERIOR_CENTER, GROTTO_EXTERIOR_ROT, (3.2, 0.0, -0.10)),
+            (emit_astral_realm_exterior, {"include_dynamic": False}, ASTRAL_PORTAL_CENTER, 0.0, (0.0, 0.0, -0.08)),
+            (emit_forsaken_chapel_exterior, {}, CHAPEL_EXTERIOR_CENTER, 0.0, (0.0, 0.0, 0.0)),
+        )
+        for emit, kwargs, (px, pz), piv_rot, (sdx, sdz, y_off) in specs:
             r = math.radians(piv_rot)
             s, c = math.sin(r), math.cos(r)
             for lx, lz, hx, hz, rot in exterior_solid_footprints(emit, **kwargs):
@@ -809,6 +825,19 @@ class WorldData:
                     hx + DOORWAY_STANDOFF,
                     hz + DOORWAY_STANDOFF,
                     piv_rot + rot,
+                )
+            piv_y = float(sample_terrain_height(px + sdx, pz + sdz)) + y_off
+            for lx, lz, hx, hz, y_top, rot in exterior_walkable_surfaces(emit, **kwargs):
+                self.bridges.append(
+                    BridgeDeck(
+                        px + lx * c + lz * s,
+                        pz - lx * s + lz * c,
+                        half_x=hx,
+                        half_z=hz,
+                        base_y=piv_y + y_top,
+                        curve_amp=0.0,
+                        rot_deg=piv_rot + rot,
+                    )
                 )
 
     def _populate_sporadic_locked_chests(self) -> None:
@@ -949,6 +978,10 @@ class WorldData:
         ssx, ssz = STAR_SANCTUM_CENTER
         ssy = float(sample_terrain_height(ssx, ssz))
         self.colliders.append(CircleCollider(ssx, ssz, 2.45))
+        # Walkable front (-Z) granite observatory approach stairs (pivot at ssy - 0.12)
+        ss_piv_y = ssy - 0.12
+        self.bridges.append(BridgeDeck(ssx, ssz - 2.54, half_x=0.92, half_z=0.24, base_y=ss_piv_y + 0.60, curve_amp=0.0))
+        self.bridges.append(BridgeDeck(ssx, ssz - 2.88, half_x=1.02, half_z=0.24, base_y=ss_piv_y + 0.43, curve_amp=0.0))
         self.colliders.append(CircleCollider(148.0, 131.0, 0.52))  # Astrid personal space
         self.shrine_lights.append((ssx, ssy + 5.2, ssz, (1.0, 0.86, 0.48)))
         self.landmarks.append(Landmark("star_sanctum", "The Star Sanctum", "alpine", ssx, ssz, 6.8, kind="building"))
@@ -1096,22 +1129,44 @@ class WorldData:
         # 3k. CROWNWATCH VILLAGE (Far NE: medieval half-timbered border town with red & blue pennants!)
         cw_x, cw_z = CROWNWATCH_CENTER
         # Solid wall footprints (rotated boxes, so the four corners can no longer be walked into) for the five
-        # half-timbered townhouses + Crownwatch Library, matching `_build_crownwatch_village` house specs.
-        for hx_off, hz_off, rot, bw, bd in (
+        # half-timbered townhouses + Crownwatch Library, matching `_build_crownwatch_village` house specs,
+        # plus walkable front stone stoops so players step up onto them instead of clipping through them.
+        for h_idx, (hx_off, hz_off, rot, bw, bd) in enumerate((
             (-8.5, -10.0, 90.0, 5.2, 4.4),
             (8.5, -9.5, -90.0, 5.4, 4.5),
             (9.2, 1.5, -94.0, 5.6, 4.6),
             (-8.2, 10.5, 92.0, 5.2, 4.4),
             (8.4, 10.8, -88.0, 5.2, 4.4),
             (0.0, 15.5, 180.0, 6.8, 5.2),  # Crownwatch Library
-        ):
-            self.add_box_collider(cw_x + hx_off, cw_z + hz_off, bw * 0.5 + 0.12, bd * 0.5 + 0.12, rot)
+        )):
+            hx_w, hz_w = cw_x + hx_off, cw_z + hz_off
+            self.add_box_collider(hx_w, hz_w, bw * 0.5 + 0.12, bd * 0.5 + 0.12, rot)
+            door_w = 1.32 if h_idx == 5 else 1.12
+            stoop_lz = bd * 0.5 + 0.07 + 0.044 + 0.36
+            sr = math.radians(rot)
+            hy = float(sample_terrain_height(hx_w, hz_w))
+            self.bridges.append(
+                BridgeDeck(
+                    hx_w + stoop_lz * math.sin(sr),
+                    hz_w + stoop_lz * math.cos(sr),
+                    half_x=(door_w + 0.56) * 0.5,
+                    half_z=0.36,
+                    base_y=hy + 0.416,
+                    curve_amp=0.0,
+                    rot_deg=rot,
+                )
+            )
         # Library's proud planked door (front face at z - 2.805) gets a standoff so the player stops short of it
         lib_x, lib_z = LIBRARY_EXTERIOR_CENTER
         lib_door_front = lib_z - 2.805
         self.add_box_collider(lib_x, lib_door_front + 0.2 - DOORWAY_STANDOFF * 0.5, 0.95, 0.2 + DOORWAY_STANDOFF * 0.5, 0.0)
-        # Crownwatch Temple sanctuary plinth (East-facing portico steps stay walkable)
-        self.add_box_collider(cw_x - 9.2, cw_z + 0.5, 2.95, 2.75, 0.0)
+        # Crownwatch Temple sanctuary plinth + walkable East-facing portico steps (matching `_add_crownwatch_temple_exterior`)
+        tmp_x, tmp_z = TEMPLE_EXTERIOR_CENTER
+        tmp_y = float(sample_terrain_height(tmp_x, tmp_z))
+        self.add_box_collider(tmp_x, tmp_z, 2.95, 2.75, 0.0)
+        self.bridges.append(BridgeDeck(tmp_x, tmp_z, half_x=2.70, half_z=2.50, base_y=tmp_y + 0.51, curve_amp=0.0))
+        self.bridges.append(BridgeDeck(tmp_x + 3.05, tmp_z, half_x=0.36, half_z=1.50, base_y=tmp_y + 0.38, curve_amp=0.0))
+        self.bridges.append(BridgeDeck(tmp_x + 3.52, tmp_z, half_x=0.24, half_z=1.60, base_y=tmp_y + 0.17, curve_amp=0.0))
         self.colliders.append(CircleCollider(cw_x, cw_z + 1.0, 1.7))  # Central town fountain / well
         # South-lane split-rail fences + heraldic pennant poles
         for side_x in (-3.2, 3.2):
@@ -1596,12 +1651,16 @@ class WorldData:
             bucket.remove(col)
 
     def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
-        """Return (walkable_y, is_in_water) including bridges using O(1) bilinear heightfield lookup."""
+        """Return (walkable_y, is_in_water) including bridges and walkable stairs/stoops."""
         ty, wy = sample_ground_fast(x, z)
+        best_y: float | None = None
         for br in self.bridges:
             by = br.height_at(x, z)
             if by is not None and by >= ty - 0.15:
-                return by, False
+                if best_y is None or by > best_y:
+                    best_y = by
+        if best_y is not None:
+            return best_y, False
         if ty < wy - 0.04:
             return max(ty, wy - 0.34), True
         return ty, False
