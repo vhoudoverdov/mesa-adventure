@@ -1409,11 +1409,54 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 if rm.room_id == 0:
                     self.assertEqual(len(mobs), 0)
                     continue
-                self.assertLessEqual({m.species_id for m in mobs}, {"dweller"})
+                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed"})
                 self.assertLessEqual(len(mobs), 5)
                 sizes.add(len(mobs))
             self.assertTrue(sizes - {0}, "catacombs rooms should hold dwellers")
-            self.assertTrue(any(sum(m.species_id == "dweller" for m in rm.monsters) >= 2 for rm in cat.rooms), "dwellers appear in groups")
+            self.assertTrue(any(sum(m.species_id in ("dweller", "embalmed") for m in rm.monsters) >= 2 for rm in cat.rooms), "end-game undead appear in groups")
+
+    def test_embalmed_throws_acid_vials_and_shares_the_catacombs_with_dwellers(self) -> None:
+        from assets.magic import MagicProjectile
+        from assets.monsters import MONSTER_TYPES, spawn_monster
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from core.leveling import MONSTER_LEVEL_XP
+        from world.tomb_dungeon import TombDungeon
+
+        self.assertIn("embalmed", MONSTER_TYPES)
+        self.assertIn("embalmed", MONSTER_VISUAL_BUILDERS)
+        self.assertGreaterEqual(MONSTER_LEVEL_XP["embalmed"][0], 90)
+        em = spawn_monster(species_id="embalmed", monster_id="t_em", x=0.0, z=0.0, temperament="passive")
+        mummy = spawn_monster(species_id="mummy", monster_id="t_mu", x=0.0, z=0.0)
+        self.assertIsInstance(em, Undead)
+        self.assertEqual(em.temperament, "aggressive")
+        self.assertGreater(em.max_hp, mummy.max_hp * 10)
+        self.assertGreaterEqual(em.VIAL_DAMAGE, 40)  # one vial one-shots a fresh explorer
+        self.assertEqual(em.VIAL_COOLDOWN, 3.0)
+
+        # Out of sight/engagement: no throw. Engaged at range: a ballistic nature-damage vial, then ~3 s of cooldown.
+        self.assertEqual(em.try_ranged_attack(0.05, 8.0, 0.0, 0.0), [])
+        em.engaged = True
+        em.vial_cooldown_timer = 0.0
+        self.assertEqual(em.try_ranged_attack(0.05, 1.0, 0.0, 0.0), [])  # too close: claws instead
+        shots = em.try_ranged_attack(0.05, 8.0, 0.0, 0.0)
+        self.assertEqual(len(shots), 1)
+        self.assertIsInstance(shots[0], MagicProjectile)
+        self.assertTrue(shots[0].spell_id.startswith("embalmed_vial_"))
+        self.assertEqual(shots[0].damage_type, "nature")
+        self.assertGreater(shots[0].gravity, 0.0)
+        self.assertEqual(em.try_ranged_attack(0.05, 8.0, 0.0, 0.0), [])  # cooling down
+        em.vial_cooldown_timer = 0.0
+        colours = set()
+        for _ in range(60):
+            em.vial_cooldown_timer = 0.0
+            colours.add(em.try_ranged_attack(0.05, 8.0, 0.0, 0.0)[0].spell_id)
+        self.assertGreaterEqual(len(colours), 4, "vials come in several colours")
+
+        for seed in (3, 11, 42):
+            cat = TombDungeon.generate(num_rooms=25, seed=seed, theme="crownwatch_catacombs")
+            kinds = {m.species_id for rm in cat.rooms for m in rm.monsters}
+            self.assertIn("embalmed", kinds)
+            self.assertIn("dweller", kinds)
 
     def test_monster_models_have_no_coplanar_z_fighting_faces(self) -> None:
         import json
@@ -1430,7 +1473,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
-            "sara", "petrified_golem", "dweller",
+            "sara", "petrified_golem", "dweller", "embalmed",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars

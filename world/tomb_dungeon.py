@@ -1326,7 +1326,7 @@ class TombDungeon:
                                     )
                                 )
                 elif theme == "crownwatch_catacombs":
-                    # Crownwatch Catacombs: end-game Dwellers are the common enemy, in groups of 1-5.
+                    # Crownwatch Catacombs: end-game Dwellers and acid-vial-throwing Embalmed are the common enemies, in mixed groups of 1-5.
                     if archetype == "sun_sanctum":
                         n_dwellers = rng.randint(3, 5)
                     else:
@@ -1338,15 +1338,18 @@ class TombDungeon:
                         (-hx * 0.04, -hz * 0.64),
                     ]
                     placed = 0
+                    # Separate RNG so the Dweller/Embalmed split never perturbs the dungeon layout rolls.
+                    mix_rng = random.Random(seed * 7919 + rid * 131)
                     for mx, mz in dweller_slots:
                         if placed >= n_dwellers:
                             break
                         if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
                             continue
+                        species = "embalmed" if mix_rng.random() < 0.45 else "dweller"
                         rm_monsters.append(
                             spawn_monster(
-                                species_id="dweller",
-                                monster_id=f"{theme}_r{rid:02d}_dweller_{placed}",
+                                species_id=species,
+                                monster_id=f"{theme}_r{rid:02d}_{species}_{placed}",
                                 x=round(mx, 2),
                                 z=round(mz, 2),
                                 y=0.0,

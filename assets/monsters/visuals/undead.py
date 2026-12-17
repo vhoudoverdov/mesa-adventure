@@ -1100,10 +1100,23 @@ class UndeadClericVisual:
 class MummyVisual:
     """Shambling bandaged Undead corpse with weathered linen wraps, dangling strips, and glowing red eyes."""
 
+    # Subclass hooks (see `EmbalmedVisual`): palette, overall scale, name-plate height and eye colour.
+    PALETTE: dict[str, tuple[int, int, int]] = {
+        "linen_light": (218, 204, 170),
+        "linen_mid": (192, 174, 136),
+        "linen_dark": (158, 138, 104),
+        "linen_aged": (132, 114, 84),
+        "skin_rot": (62, 46, 36),
+        "eye": (252, 42, 38),
+    }
+    BODY_SCALE: float = 1.0
+    SHADOW_SCALE: float = 1.0
+    PLATE_Y: float = 2.15
+
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
-        self.body_pivot = Entity(parent=self.root)
+        self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
         self._parts: list[tuple[Entity, tuple[int, int, int]]] = []
         self._phase: float = (monster.home_x * 1.7 + monster.home_z * 2.3) % 6.28
         self._was_flashing: bool = False
@@ -1125,12 +1138,13 @@ class MummyVisual:
                 self._parts.append((ent, rgb))
             return ent
 
-        linen_light = (218, 204, 170)
-        linen_mid = (192, 174, 136)
-        linen_dark = (158, 138, 104)
-        linen_aged = (132, 114, 84)
-        skin_rot = (62, 46, 36)
-        eye_red = (252, 42, 38)
+        pal = self.PALETTE
+        linen_light = pal["linen_light"]
+        linen_mid = pal["linen_mid"]
+        linen_dark = pal["linen_dark"]
+        linen_aged = pal["linen_aged"]
+        skin_rot = pal["skin_rot"]
+        eye_red = pal["eye"]
 
         # Bandaged legs (wraps centered & >=0.015u proud on all 4 sides)
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.16, 0.66, 0.0))
@@ -1173,10 +1187,12 @@ class MummyVisual:
         part((0.0, -0.20, 0.0), (0.22, 0.11, 0.23), linen_dark, par=self.arm_r)
         part((0.0, -0.46, 0.0), (0.215, 0.11, 0.225), linen_light, par=self.arm_r)
 
+        self._build_extras(part)
+
         self.shadow = Entity(
             parent=world_root,
             model="cube",
-            scale=(0.82, 0.03, 0.82),
+            scale=(0.82 * self.SHADOW_SCALE, 0.03, 0.82 * self.SHADOW_SCALE),
             color=color.rgba32(18, 16, 14, 130),
             shader=unlit_shader,
             unlit=True,
@@ -1188,6 +1204,12 @@ class MummyVisual:
             Text(parent=ui_root, text="", origin=(0, 0), scale=0.56, color=color.rgb32(240, 226, 196), use_tags=False, enabled=False),
             10,
         )
+
+    def _build_extras(self, part) -> None:
+        """Subclass hook: add extra parts after the base mummy rig is built."""
+
+    def _animate_extras(self, time_s: float) -> None:
+        """Subclass hook: per-frame animation of extras (runs after the base arm/torso pose is set)."""
 
     def destroy_all(self) -> None:
         for ent in (self.root, self.shadow, self.hp_bg, self.hp_fill, self.label_text):
@@ -1234,6 +1256,7 @@ class MummyVisual:
             sway = math.sin(time_s * 2.2 + self._phase) * 5.0
             self.arm_l.rotation_x = -68.0 + sway
             self.arm_r.rotation_x = -62.0 - sway
+        self._animate_extras(time_s)
 
         flashing = m.hit_flash_timer > 0.0
         enraged = m.is_enraged
@@ -1249,7 +1272,7 @@ class MummyVisual:
                     ent.color = color.rgb32(*rgb)
 
         if show_ui and dist2 < 32.0 * 32.0:
-            p2d = _world_to_plate(Vec3(m.x, m.y + 2.15, m.z))
+            p2d = _world_to_plate(Vec3(m.x, m.y + self.PLATE_Y, m.z))
             if p2d is not None:
                 _set_enabled(self.hp_bg, True)
                 _set_enabled(self.hp_fill, True)
@@ -1273,6 +1296,98 @@ class MummyVisual:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
             _set_enabled(self.label_text, False)
+
+
+class EmbalmedVisual(MummyVisual):
+    """End-game Embalmed: a larger, meaner Mummy in filthy chemical-stained wraps with ragged trailing strips,
+    dull ember eyes under a heavy brow, a belt of acid vials and one more in its throwing hand."""
+
+    PALETTE = {
+        "linen_light": (150, 138, 108),
+        "linen_mid": (114, 102, 78),
+        "linen_dark": (78, 68, 52),
+        "linen_aged": (56, 48, 38),
+        "skin_rot": (12, 10, 10),
+        "eye": (122, 16, 20),
+    }
+    BODY_SCALE = 1.18
+    SHADOW_SCALE = 1.15
+    PLATE_Y = 2.55
+    GLASS = {
+        "green": (92, 232, 84),
+        "red": (236, 52, 52),
+        "blue": (66, 128, 255),
+        "yellow": (250, 226, 56),
+        "violet": (176, 84, 240),
+        "orange": (255, 148, 36),
+    }
+
+    def _build_extras(self, part) -> None:
+        stain = ((72, 98, 38), (108, 58, 30), (44, 72, 98), (132, 118, 38))
+        leather = (38, 30, 24)
+        cork = (150, 112, 70)
+        self._sway: list[tuple[Entity, tuple[float, float, float], float]] = []
+
+        def strip(pos, scale, rgb, rot, par=None):
+            ent = part(pos, scale, rgb, par=par, rot=rot)
+            self._sway.append((ent, rot, (abs(pos[0]) * 7.0 + pos[1] * 3.0) % 6.28))
+            return ent
+
+        # Chemical stains seeped through the front and back wraps (>= 0.009u proud of the linen faces)
+        for i, (sx, sy, sw, sh) in enumerate(((-0.14, 1.12, 0.17, 0.20), (0.15, 0.93, 0.15, 0.17), (-0.05, 0.78, 0.20, 0.12), (0.12, 1.18, 0.12, 0.13))):
+            part((sx, sy, 0.206), (sw, sh, 0.012), stain[i % 4])
+        part((0.08, 1.00, -0.206), (0.24, 0.30, 0.012), stain[1])
+        part((-0.17, 0.80, -0.206), (0.14, 0.22, 0.012), stain[0])
+
+        # Messy, half-unraveled bandage strips hanging and trailing off the whole body
+        strip((-0.31, 1.18, -0.10), (0.10, 0.62, 0.04), self.PALETTE["linen_light"], (12, 0, 14))
+        strip((0.30, 1.22, -0.12), (0.09, 0.74, 0.04), self.PALETTE["linen_dark"], (18, 0, -16))
+        strip((-0.10, 0.80, -0.24), (0.11, 0.70, 0.04), self.PALETTE["linen_mid"], (22, 0, 6))
+        strip((0.05, 0.62, 0.24), (0.08, 0.46, 0.035), self.PALETTE["linen_light"], (-8, 0, -10))
+        strip((-0.22, 0.58, 0.245), (0.07, 0.38, 0.035), self.PALETTE["linen_dark"], (-6, 0, 12))
+        strip((-0.16, 0.18, 0.17), (0.07, 0.40, 0.035), self.PALETTE["linen_light"], (-10, 0, 7))
+        strip((0.17, 0.30, -0.16), (0.08, 0.44, 0.035), self.PALETTE["linen_mid"], (14, 0, -9))
+        # Forearm strips that dangle past the hands
+        strip((0.0, -0.66, 0.0), (0.06, 0.34, 0.03), self.PALETTE["linen_light"], (8, 0, 10), par=self.arm_l)
+        strip((0.05, -0.62, 0.0), (0.05, 0.30, 0.03), self.PALETTE["linen_dark"], (-8, 0, -8), par=self.arm_l)
+
+        # Head: slanted heavy brow over the eyes, ragged crown strip and a hanging jaw wrap
+        part((-0.105, 0.315, 0.238), (0.16, 0.05, 0.05), (10, 8, 8), par=self.head_pivot, rot=(0, 0, -14))
+        part((0.105, 0.315, 0.238), (0.16, 0.05, 0.05), (10, 8, 8), par=self.head_pivot, rot=(0, 0, 14))
+        strip((-0.10, 0.50, -0.06), (0.09, 0.36, 0.04), self.PALETTE["linen_light"], (20, 0, 18), par=self.head_pivot)
+        strip((0.09, 0.02, 0.262), (0.12, 0.22, 0.04), self.PALETTE["linen_mid"], (-6, 0, 6), par=self.head_pivot)
+
+        # Belt of acid vials: glass body + cork, one of each colour in a row
+        part((0.0, 0.72, 0.0), (0.64, 0.07, 0.40), leather)
+        for i, key in enumerate(("green", "red", "blue", "yellow")):
+            vx = -0.225 + 0.15 * i
+            part((vx, 0.64, 0.252), (0.09, 0.14, 0.09), self.GLASS[key], emissive=True)
+            part((vx, 0.735, 0.252), (0.045, 0.05, 0.045), cork)
+
+        # Vial held in the right (throwing) hand
+        self.hand_vial = part((0.0, -0.66, 0.05), (0.11, 0.16, 0.11), self.GLASS["green"], par=self.arm_r, emissive=True)
+        self.hand_cork = part((0.0, -0.56, 0.05), (0.05, 0.05, 0.05), cork, par=self.arm_r)
+
+    def _animate_extras(self, time_s: float) -> None:
+        m = self.monster
+        for ent, (rx, ry, rz), ph in self._sway:
+            ent.rotation_x = rx + math.sin(time_s * 2.3 + self._phase + ph) * 7.0
+            ent.rotation_z = rz + math.sin(time_s * 1.7 + ph * 1.3) * 4.0
+        t = float(getattr(m, "throw_anim_timer", 0.0))
+        throwing = t > 0.0
+        if throwing:
+            p = min(1.0, max(0.0, 1.0 - t / 0.5))
+            # Wind up overhead for the first 60%, then snap forward and release the vial
+            if p < 0.6:
+                self.arm_r.rotation_x = -62.0 - 105.0 * (p / 0.6)
+            else:
+                q = (p - 0.6) / 0.4
+                self.arm_r.rotation_x = -167.0 + 130.0 * q
+            self.body_pivot.rotation_x = 6.0 - 10.0 * math.sin(p * math.pi)
+        # The vial leaves the hand at the release point and reappears when the arm is re-armed
+        show_vial = (not throwing) or (1.0 - t / 0.5) < 0.6
+        self.hand_vial.enabled = show_vial
+        self.hand_cork.enabled = show_vial
 
 
 class GhostVisual:
