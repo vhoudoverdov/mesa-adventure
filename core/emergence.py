@@ -8,6 +8,7 @@ hour), and add zero GPU draw calls or PointLights so frame rate stays locked at 
   4. TavernRecords   - living Darts & Poker Dice high-score champions
   5. Local Ecosystem - 2 Hz, <=35u pairwise critter/predator & bear-campfire reactions
   6. MarketSim       - hourly virtual gather/craft/trade loop that drifts prices (`core/market.py`)
+  7. ItemMarket      - item-level tastes, virtual collector trades and the Treasure Ledger (`core/item_market.py`)
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from typing import Any, Sequence
 from core.currency import Currency, format_copper
 from core.economy import scale_income
 from core.ecology import EcologySim
+from core.item_market import ItemMarket
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
 from core.virtual_explorers import STALE_NOTICE_HOURS, VirtualExplorerSim
@@ -778,6 +780,8 @@ class EmergenceManager:
         # Realm ecology (shared monster/fish/herb/mineral pools + seasons); the market reads it for supply and demand.
         self.ecology: EcologySim = EcologySim(random.Random(None if seed is None else seed + 104729))
         self.market.ecology = self.ecology
+        # Item-level economy on top of the per-good market: tastes, virtual collector trades, Treasure Ledger.
+        self.item_market: ItemMarket = ItemMarket(random.Random(None if seed is None else seed + 600011), self.market)
         self.virtual_explorers: VirtualExplorerSim = VirtualExplorerSim(
             seed=None if seed is None else seed + 424242
         )
@@ -1577,6 +1581,9 @@ class EmergenceManager:
         if self.history is not None:
             self.history.sample_prices(self.market, dt_game_hours)
 
+        # 8d. Item tastes + virtual collector trades (silent; read via the Library's Treasure Ledger).
+        self.item_market.tick_hours(dt_game_hours, season=getattr(cal, "season", None))
+
         return new_events
 
     def _roll_emergent_chronicle_beat(self) -> tuple[str, str]:
@@ -1812,6 +1819,7 @@ class EmergenceManager:
             "notice_ages": {str(k): round(max(0.0, float(v)), 2) for k, v in self.notice_ages.items()},
             "market": self.market.to_dict(),
             "ecology": self.ecology.to_dict(),
+            "item_market": self.item_market.to_dict(),
             "virtual_explorers": self.virtual_explorers.to_dict(),
         }
 
@@ -1876,6 +1884,7 @@ class EmergenceManager:
 
         self.market.load_dict(data.get("market"))
         self.ecology.load_dict(data.get("ecology"))
+        self.item_market.load_dict(data.get("item_market"))
         self.virtual_explorers.load_dict(data.get("virtual_explorers"))
 
         raw_notices = data.get("notices")

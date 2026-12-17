@@ -6,7 +6,16 @@ import textwrap
 from ursina import Entity, Mesh, Text, Vec3, camera, color, mouse
 
 from core.history import HISTORY_CATEGORIES, PRICE_GROUPS, WorldHistory
+from core.currency import format_copper
 from core.market import INDEX_MAX, INDEX_MIN
+
+# The Chronicle's category tabs plus the Treasure Ledger (most valuable items; see `core/item_market.py`).
+TREASURE_TAB = "treasures"
+BOOK_TABS: tuple[str, ...] = (*HISTORY_CATEGORIES, TREASURE_TAB)
+_RARITY_RGB: dict[str, tuple[int, int, int]] = {
+    "sacred": (150, 38, 46), "renowned": (118, 62, 150), "magic": (36, 86, 150), "common": (52, 36, 24),
+}
+_TREND_MARK: dict[int, str] = {1: "(+)", 0: "(=)", -1: "(-)"}
 
 # Economy-tab price chart (lines are one cheap `Mesh` each, rebuilt only when the tab is painted).
 _CHART_RGB: dict[str, tuple[int, int, int]] = {
@@ -42,6 +51,7 @@ class HistoryBookUI:
         self._on_close = on_close
         self.is_open: bool = False
         self._history: WorldHistory | None = None
+        self._item_market = None
         self._category: str = "all"
         self._scroll_offset: int = 0
         self._dragging_scroll: bool = False
@@ -120,17 +130,18 @@ class HistoryBookUI:
             "gathering": "Gathering",
             "world": "World",
             "economy": "Economy",
+            TREASURE_TAB: "Treasures",
         }
-        start_x = -0.43
-        for i, cat in enumerate(HISTORY_CATEGORIES):
-            tx = start_x + i * 0.16
+        start_x = -0.465
+        for i, cat in enumerate(BOOK_TABS):
+            tx = start_x + i * 0.155
             bg = _ui_layer(
                 Entity(
                     parent=self.root,
                     model="quad",
                     collider="box",
                     position=(tx, 0.252, -0.24),
-                    scale=(0.148, 0.040),
+                    scale=(0.144, 0.040),
                     color=color.rgba32(186, 162, 122, 235),
                     on_click=(lambda c=cat: self.set_category(c)),
                 ),
@@ -353,8 +364,9 @@ class HistoryBookUI:
             140,
         )
 
-    def open(self, history: WorldHistory) -> None:
+    def open(self, history: WorldHistory, item_market=None) -> None:
         self._history = history
+        self._item_market = item_market
         self.is_open = True
         self.root.enabled = True
         self.refresh(scroll_to_bottom=True)
@@ -369,7 +381,7 @@ class HistoryBookUI:
             self._on_close()
 
     def set_category(self, category: str) -> None:
-        if category in HISTORY_CATEGORIES:
+        if category in BOOK_TABS:
             self._category = category
             self.refresh(scroll_to_bottom=True)
 
@@ -454,9 +466,12 @@ class HistoryBookUI:
             "gathering": (42, 98, 52),
             "world": (68, 44, 28),
         }
-        entries = self._history.filtered(self._category)
+        treasures = self._category == TREASURE_TAB
+        entries = [] if treasures else self._history.filtered(self._category)
         wrapped: list[tuple[str, tuple[int, int, int]]] = []
-        if not entries:
+        if treasures:
+            wrapped = self._treasure_lines()
+        elif not entries:
             wrapped.append(("No chronicle entries recorded in this category yet.", (112, 86, 58)))
         else:
             for e in entries:
@@ -479,6 +494,29 @@ class HistoryBookUI:
         else:
             self._scroll_offset = max(0, min(max_off, self._scroll_offset))
         self._paint_visible()
+
+    def _treasure_lines(self) -> list[tuple[str, tuple[int, int, int]]]:
+        """Text rows for the Treasure Ledger: the 20 dearest pieces in the realm, two rows each."""
+        im = self._item_market
+        if im is None:
+            return [("The treasure ledger is not available.", (112, 86, 58))]
+        out: list[tuple[str, tuple[int, int, int]]] = [
+            ("The Treasure Ledger: the twenty dearest pieces in the realm.", (68, 36, 20)),
+        ]
+        fashion = im.current_fashion()
+        out.append((f"Collectors are chasing {fashion}." if fashion else "Collectors' tastes are ordinary just now.", (114, 78, 46)))
+        out.append(("", (52, 36, 24)))
+        for rank, lot in enumerate(im.top_lots(20), 1):
+            rgb = _RARITY_RGB.get(lot.rarity, _RARITY_RGB["common"])
+            head = f"{rank:>2}. {lot.name} ({lot.rarity.title()})  {format_copper(int(lot.value))} {_TREND_MARK[lot.trend]}"
+            for i, ln in enumerate(textwrap.wrap(head, width=self._WRAP_CHARS, subsequent_indent="      ") or [head]):
+                out.append((ln, rgb))
+            mods = ", ".join(lot.tags) if lot.tags else "no enchantments"
+            sold = f"{lot.trades} sale{'s' if lot.trades != 1 else ''}"
+            tail = f"      {mods}; held by {im.holder_name(lot)}, {sold}" + (" (once yours)" if lot.player_origin else "")
+            for ln in textwrap.wrap(tail, width=self._WRAP_CHARS, subsequent_indent="      ") or [tail]:
+                out.append((ln, (96, 70, 46)))
+        return out
 
     def _update_chart(self) -> None:
         """Redraw the price-index lines (1.0 = fair value) from `WorldHistory.price_series`."""
@@ -529,5 +567,10 @@ class HistoryBookUI:
         self._scroll_thumb.scale_y = thumb_h
         self._scroll_thumb.y = thumb_y
 
-        n_entries = len(self._history.filtered(self._category)) if self._history is not None else 0
-        self.footer_text.text = f"Lines {start + 1}-{max(start + 1, end)}/{max(1, total)} ({n_entries} events)  |  Drag Bar / Wheel"
+        if self._category == TREASURE_TAB:
+            n_entries = min(20, len(self._item_market.lots)) if self._item_market is not None else 0
+            unit = "treasures"
+        else:
+            n_entries = len(self._history.filtered(self._category)) if self._history is not None else 0
+            unit = "events"
+        self.footer_text.text = f"Lines {start + 1}-{max(start + 1, end)}/{max(1, total)} ({n_entries} {unit})  |  Drag Bar / Wheel"

@@ -19,6 +19,7 @@ from tests.test_professions import TestProfessions
 from tests.test_living_world_tooling import TestLivingWorldAndTooling
 from tests.test_fountain_props import TestFountainProps
 from tests.test_market import TestMarket
+from tests.test_item_market import TestItemMarket
 from tests.test_virtual_explorers import TestVirtualExplorers
 from tests.test_alchemy import TestAlchemyCatalog, TestBrewing, TestEconomyHooks, TestPotionItemsAndEffects
 
@@ -33,6 +34,7 @@ __all__ = [
     "TestLivingWorldAndTooling",
     "TestFountainProps",
     "TestMarket",
+    "TestItemMarket",
     "TestVirtualExplorers",
     "TestAlchemyCatalog",
     "TestBrewing",
