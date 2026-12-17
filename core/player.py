@@ -223,6 +223,12 @@ class ExplorerController:
             unlit=True,
         )
 
+        # Temporary glowing golden halo shown briefly after respawning
+        self._respawn_halo_root: Entity | None = None
+        self._respawn_halo_parts: list[Entity] = []
+        self._respawn_halo_timer: float = 0.0
+        self._respawn_halo_duration: float = 3.0
+
         self.teleport(spot.x, spot.z, spot.facing_deg)
 
     def set_visible(self, vis: bool) -> None:
@@ -411,6 +417,59 @@ class ExplorerController:
             self.ko_time = 0.0
             self._sync_transforms()
 
+    def trigger_respawn_halo(self, duration: float = 3.0) -> None:
+        """Spawn a glowing golden halo above the player's head for `duration` seconds."""
+        from ui.spell_fx_shapes import make_rising_ring_mesh
+
+        if self._respawn_halo_root is not None:
+            destroy(self._respawn_halo_root)
+            self._respawn_halo_root = None
+            self._respawn_halo_parts.clear()
+        dur = max(0.2, float(duration))
+        self._respawn_halo_duration = dur
+        self._respawn_halo_timer = dur
+        root = Entity(parent=self.body_pivot, position=(0.0, 2.02, 0.0))
+        self._respawn_halo_root = root
+        ring = Entity(
+            parent=root,
+            model=make_rising_ring_mesh(),
+            scale=(0.32, 0.7, 0.32),
+            color=color.rgba32(255, 224, 96, 245),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+        self._respawn_halo_parts.append(ring)
+        # Soft outer glow ring
+        glow = Entity(
+            parent=root,
+            model=make_rising_ring_mesh(),
+            scale=(0.37, 0.45, 0.37),
+            color=color.rgba32(255, 210, 72, 75),
+            shader=unlit_shader,
+            unlit=True,
+            double_sided=True,
+        )
+        self._respawn_halo_parts.append(glow)
+
+    def _update_respawn_halo(self, dt: float) -> None:
+        if self._respawn_halo_root is None:
+            return
+        self._respawn_halo_timer -= dt
+        if self._respawn_halo_timer <= 0.0:
+            destroy(self._respawn_halo_root)
+            self._respawn_halo_root = None
+            self._respawn_halo_parts.clear()
+            self._respawn_halo_timer = 0.0
+            return
+        elapsed = self._respawn_halo_duration - self._respawn_halo_timer
+        self._respawn_halo_root.y = 2.02 + 0.05 * math.sin(elapsed * 4.5)
+        self._respawn_halo_root.rotation_y = (self._respawn_halo_root.rotation_y + 90.0 * dt) % 360.0
+        fade = min(1.0, self._respawn_halo_timer / 0.6)
+        for i, part in enumerate(self._respawn_halo_parts):
+            base_a = 75 if i == len(self._respawn_halo_parts) - 1 else 245
+            part.alpha = (base_a / 255.0) * fade
+
     def teleport(self, x: float, z: float, facing_deg: float) -> None:
         self._finish_wave_unsheath(restore=True)
         self.active_emote = None
@@ -558,6 +617,7 @@ class ExplorerController:
         else:
             self.walk_phase *= math.exp(-6.0 * dt)
 
+        self._update_respawn_halo(dt)
         self._sync_transforms()
 
     def _sync_transforms(self) -> None:
