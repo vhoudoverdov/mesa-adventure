@@ -196,40 +196,6 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "tiny Church Mice peeking out in Forsaken Chapel",
         "Sara curled up purring inside The Pinecrest Inn",
     ),
-    "weather_mood": (
-        "crisp mountain air",
-        "warm canyon updrafts",
-        "a cool pine breeze",
-        "golden afternoon light",
-        "lantern-lit dusk",
-        "clear starlight overhead",
-        "a gentle mist off the water",
-        "silver hoarfrost on the needles",
-        "salt-tanged ocean gusts",
-        "velvety twilight shadows",
-        "sun-warmed sandstone air",
-        "drifting amber marsh-fog",
-    ),
-    "zone_weather_report": (
-        "thick woodland mist is curling beneath the giant oaks in Dark Forest",
-        "ash-flecked updrafts are shimmering over the lava vents in Obsidian Caldera",
-        "warm amber bog-fog is drifting low across the boardwalk in Lantern Fen",
-        "crisp snow flurries are sweeping past Halvar's cabin up on Alpine Peaks",
-        "warm turquoise sea-breezes are rolling past the lighthouse at Coral Cove",
-        "violet bioluminescent spore-haze is glowing bright across Mushroom Hollow",
-        "dry desert gusts are whistling through the bone-sandstone arches of Petrified Badlands",
-        "sun-baked canyon thermals are rising off the red cliffs of Red-Rock Mesa",
-        "fresh hoarfrost is sparkling along Frostpine Creek out in Boreal Taiga",
-        "warm wildflower breezes are rippling across the sunny meadows of Golden Prairie",
-        "cool subterranean drafts are echoing out of the rail tunnels in Dwarven Mountains",
-        "clear blue skies have all the red-and-blue pennants snapping in Crownwatch Village",
-        "cool pine-scented mist is lifting right off the river in Emerald Valley",
-        "starlight is crystal clear above The Star Sanctum on Alpine Peaks",
-        "humid sea-mist is rolling into the tidewater mouth of Smuggler's Grotto at Coral Cove",
-        "smoky volcanic haze is hanging low around the broken walls of Shattered Keep",
-        "dappled sunbeams are finally breaking through the canopy road toward Grand Merchant Faire",
-        "chill swamp drizzle is pattering off the tilted roof of Sunken Bell-Shrine in Lantern Fen",
-    ),
     "dungeon_sighting": (
         "Candelabra Wraiths snuffing out their own floating tapers with every bolt inside Forsaken Chapel",
         "Sconce Crawlers sitting disguised as ordinary three-candle dishes on the flagstones of Forsaken Chapel",
@@ -267,7 +233,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Lantern Turtles dozing on the Fen lily pads never bother a soul—Old Wick says they bring calm water",
     ),
     "faire_chatter": (
-        "Captain Vane at the Grand Merchant Faire is brokering contracts for Barbarians and Shadow-Rogues",
+        "Captain Vane at the Grand Merchant Faire is brokering contracts for Barbarians, Shadow-Rogues, and Mages",
         "Cantor Orin can recharge a depleted magic staff right at his sapphire pavilion at the Faire",
         "Madame Sybil's crystal ball inside her indigo Faire tent practically glows in the dark",
         "Vespera's pavilion at the Grand Merchant Faire is stocked with Renowned amulets, scarabs, and pocket charms",
@@ -277,7 +243,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "travelers have been comparing Magic and Renowned gear rolls side-by-side at the Grand Merchant Faire all afternoon",
     ),
     "interior_note": (
-        "that twenty-second granite shaft elevator inside Sunken Bell-Shrine descends deep into the Sunken Undercroft",
+        "that granite shaft elevator inside Sunken Bell-Shrine descends deep into the Sunken Undercroft",
         "twenty-eight melted votive candles burn night and day in the tilted upper belfry of Sunken Bell-Shrine",
         "rangers keep pinning fresh trail dispatches to the board inside Hollow Tree Fortress",
         "Brother Aldric at Crownwatch Temple gladly grants a ten-minute Apprentice's Bless for the road",
@@ -288,16 +254,6 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "the World History Chronicle lectern in Crownwatch Library has pages of explorer deeds from today alone",
         "the six cross-stitch country samplers on the walls of The Pinecrest Inn make it feel right like home",
         "Bramwell has twenty-six colorful stoppered bottles lined up on the three-tier shelf behind the inn bar",
-    ),
-    "trail_snack": (
-        "honeyed oatcakes",
-        "smoked canyon jerky",
-        "roasted pine nuts",
-        "spiced apple rings",
-        "a wedge of valley cheese",
-        "crusty Crownwatchway bread",
-        "candied frostberries",
-        "salted river trout strips",
     ),
     "gear_note": (
         "freshly oiled boots",
@@ -350,7 +306,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "buttered root vegetables",
         "herb-roasted pheasant",
         "warm oatcakes with honey",
-        "baker_marta's sage tart",
+        "Baker Marta's sage tart",
     ),
     "trade_item": (
         "wheel of valley cheese",
@@ -398,16 +354,6 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "friendly copper wagers",
         "a lively dartboard match",
     ),
-    "travel_vibe": (
-        "the view is unbeatable",
-        "the breeze feels amazing",
-        "it's peaceful out here",
-        "there's always something hidden nearby",
-        "it beats sitting indoors",
-        "you can't beat #weather_mood#",
-        "glad I packed #gear_note#",
-        "nothing tops snacking on #trail_snack# along the trail",
-    ),
     "home_biome": (
         "Coral Cove",
         "Dwarven Mountains",
@@ -423,21 +369,7 @@ BASE_RULES: dict[str, tuple[str, ...]] = {
         "Dark Forest",
         "Crownwatch Village",
     ),
-    "room_praise": (
-        "best feather mattress north of Red-Rock Mesa",
-        "the hearth downstairs warms the whole second floor",
-        "quietest sleep I've had all week",
-        "bigger on the inside than it looks from the road",
-        "Bramwell keeps these rooms spotless",
-        "having a heavy oak door and thick window curtains makes all the difference",
-    ),
     "other_biome": tuple(_BIOME_PRETTY.values()),
-    "phase_vibe": (
-        "the sky looks incredible right now",
-        "the light across the horizon is pure magic",
-        "the air feels so crisp at this hour",
-        "this is my favorite time of day to be out on the trail",
-    ),
 }
 
 # ---------------------------------------------------------------------------
@@ -452,9 +384,7 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "Folks trek all the way from #biome# just for #tavern_drink# and a warm bed.",
         "Heard #monster# are #rumor_action# near #dungeon#—stay sharp out there.",
         "Need a dry bed? Ask me about rooms—or buy a permanent room with a stash chest for 2g 50s!",
-        "Just traded #price# for #a:trade_item# from a caravan passing through #biome#.",
         "Leave your boots by the fire, friend—no #monster# ever cross this threshold.",
-        "Travelers coming in say #zone_weather_report#.",
         "Word from the road: #faire_chatter#.",
         "Check the Notice Board by the wall if you're looking to earn extra copper between delves!",
     ),
@@ -463,20 +393,16 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "Spotted #monster# #rumor_action# outside #dungeon#!",
         "If you're heading toward #biome#, pack #a:trade_item# and watch the ridgeline.",
         "Nothing beats #tavern_drink# after scouting #biome# all day.",
-        "Paid #price# for #a:trade_item# before the trail got steep.",
         "Always down for #tavern_game# once my boots dry out.",
-        "Out on the trail today I heard #zone_weather_report#.",
         "Careful delves out there—scouts reported #dungeon_sighting#!",
         "Tip from the road: #monster_quirk#.",
         "Stopped by the crossroads earlier—#faire_chatter#.",
     ),
     "tavern_tinker": (
-        "Traded #price# for #a:trade_item# out in #biome#!",
         "Found a gleaming vein of #mineral# near #biome# #time_phrase#.",
         "If you delve into #dungeon#, bring a sharp blade and spare #mineral# rivets.",
         "Solid timber work in this inn—bet a dwarf from #biome# helped lay these beams.",
         "One more mug of #tavern_drink# and I'm heading back to #biome#.",
-        "Sold #a:trade_item# for #big_price#—drinks are almost on me!",
         "Did you know #interior_note#? Remarkable craftsmanship.",
         "Swung past the Faire pavilions—#faire_chatter#.",
         "Even #monster# think twice when you show up with well-forged steel and #gear_note#.",
@@ -489,80 +415,53 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "A mug of #tavern_drink# keeps the voice warm for the midnight chorus.",
         "Wrote a whole stanza about someone catching #a:fish# #time_phrase#.",
         "My newest verse tells of #dungeon_sighting#!",
-        "Listen close—travelers say #zone_weather_report#. Doesn't that sound like a chorus?",
         "Met #town_folk# #time_phrase# and traded a song for stories of #biome#.",
     ),
     "tavern_angler": (
         "Swear I hooked #a:fish# near #biome# #time_phrase#!",
         "Nearly landed a shiny #fish#, but it thrashed free right at the bank!",
         "Nothing beats drying your waders by the fire with #tavern_drink#.",
-        "Traded #a:fish# for #price# on my way up from #biome#.",
         "If you're patient out in #biome#, #a:fish# is worth every minute of the wait.",
         "Clearing #monster# away from the water earned me enough copper for #tavern_food#.",
-        "Fellow angler told me #zone_weather_report#—bet the fish are loving it.",
         "Watched #wildlife# while waiting on a bite #time_phrase#.",
     ),
     "tavern_forager": (
         "Gathered fresh #herb# along the ridge in #biome# #time_phrase#!",
-        "Bramwell paid me #price# for a fresh bundle of #herb# for his #tavern_drink#.",
         "You won't find finer #herb# anywhere outside #biome#.",
         "A quiet tavern corner with #tavern_food# is the best place to sort a full satchel.",
         "Saw #monster# near #dungeon# while searching for rare #herb#—turned right around!",
         "Swapped #a:trade_item# for some dried #herb# from #biome#.",
-        "Heard #zone_weather_report#—perfect weather for wild herbs to open up.",
         "Always remember when foraging: #monster_quirk#.",
     ),
     "tavern_guest": (
         "Oh! Thought you were Bramwell bringing #tavern_drink#!",
         "Come in, come in—just unpacking #a:trade_item# I picked up in #biome#.",
-        "Honestly, #room_praise#.",
         "Heading out toward #biome# #time_phrase#—needed a real roof tonight.",
-        "Don't mind my trunk—just notes on #dungeon# and #price# in loose coin.",
         "The laughter from #tavern_game# downstairs drifts right up through the floorboards!",
         "Careful shutting the door behind you—keeps the draft out while I sort my #herb#.",
-        "Spent #price# on #a:trade_item# in #biome# and still had coin for a room!",
-        "Glad I booked a room before dark—heard #zone_weather_report#.",
         "Been jotting down rumors about #dungeon_sighting# before turning in.",
     ),
     "tavern_visitor": (
         "Just hiked in from #home_biome# for #tavern_drink# and a warm fire!",
-        "Nice to take a break from #home_biome# and see everyone at The Pinecrest Inn.",
         "Heading back out toward #home_biome# once I finish this mug of #tavern_drink#.",
         "Brought back a few stories from #home_biome#—check the Notice Board if you want work!",
-        "Traded #a:trade_item# from #home_biome# for #price# and #tavern_food#!",
         "You should see #home_biome# #time_phrase#—spotted #a:fish# and fresh #herb# along the way!",
         "Thought I'd try my hand at #tavern_game# before heading back to #home_biome#.",
         "Bramwell poured me #tavern_drink# the moment I walked in from #home_biome#.",
         "Passed through the crossroads on my hike from #home_biome#—#faire_chatter#.",
-        "Along the trail from #home_biome#, folks were saying #zone_weather_report#.",
     ),
     "overworld_idle": (
-        "heard #local_fish# loves biting #time_phrase# around #biome_name#",
-        "spotted a rich vein of #local_mineral# not far from here!",
-        "looking for fresh #local_herb# along the trails in #biome_name#",
-        "traded #price# for #a:trade_item# back at #landmark#",
         "watch out—heard #monster# are #rumor_action# near #dungeon#",
-        "nothing beats #tavern_drink# at The Pinecrest Inn after roaming #biome_name#",
-        "anyone caught a shiny #local_fish# yet?",
-        "almost tripped over #a:local_mineral# seam earlier!",
-        "spotted #wildlife# while passing through #other_biome#!",
-        "glad I brought #gear_note# for #weather_mood# out here",
-        "scholars at Crownwatch Library were studying #spell_lore# earlier",
-        "if you find #a:local_herb# out here, #town_folk# will know its lore",
         "delvers coming out of the ruins talked about #dungeon_sighting#",
         "stay sharp if you're dungeon-crawling today—heard stories of #dungeon_sighting#",
         "word to the wise: #monster_quirk#",
         "funny thing you learn on the trail—#monster_quirk#",
         "if you're heading toward Crownwatch road, #faire_chatter#",
         "been saving up copper because #faire_chatter#",
-        "met a traveler bound for #other_biome# who traded #price# for #a:trade_item#",
         "thinking about hiring a mercenary from Captain Vane before tackling #dungeon#",
         "Brother Aldric's blessing saved my hide last time I ran into #monster# near #dungeon#",
-        "bet #local_herb# from #biome_name# would fetch good copper at The Pinecrest Inn",
         "anyone brave enough to ride the Sunken Bell-Shrine shaft down toward Desecrated Fane?",
-        "heard #town_folk# was asking travelers about #mineral# and #herb# from #other_biome#",
         "if your staff runs out of charges fighting #monster#, Cantor Orin at the Faire can top it off",
-        "love watching #wildlife# whenever the road quiets down #time_phrase#",
     ),
     "townsfolk_librarian": (
         "We just cataloged new field notes on #spell_lore# from #dungeon#.",
@@ -570,7 +469,6 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "If you're researching #herb# or #mineral#, check the east shelves.",
         "Every trade and journey logged at #landmark# eventually reaches our Chronicle.",
         "A courier just brought word of #dungeon_sighting#—Scribe Corvus is indexing it now.",
-        "Weather dispatches from the frontier note that #zone_weather_report#.",
     ),
 }
 
@@ -626,50 +524,20 @@ def expand_grammar(
     return _TOKEN_RE.sub(_replace, template)
 
 
-_PHASE_VIBES: dict[str, tuple[str, ...]] = {
-    "DAWN": (
-        "first light is catching the ridges",
-        "nothing beats a quiet dawn hike before the roads fill up",
-        "morning dew is still fresh along the trail",
-        "love how the horizon glows at daybreak",
-    ),
-    "DAY": (
-        "clear daylight makes spotting ore seams and wild herbs so easy",
-        "bright midday skies stretch all the way to the horizon",
-        "plenty of daylight left for one more trail loop",
-        "the afternoon breeze is keeping the trail comfortable",
-    ),
-    "SUNSET": (
-        "these golden sunset shadows hit different",
-        "twilight lanterns are starting to warm up across the realm",
-        "better keep an eye out as dusk settles over the trails",
-        "sunset colors across the sky are unreal right now",
-    ),
-    "NIGHT": (
-        "the stars are out in full force tonight",
-        "campfire glow under a starry sky is peak cozy",
-        "night critters and glowing lanterns make the dark trails magical",
-        "quiet night air carries campfire smoke for miles",
-    ),
-}
-
-
 def build_biome_context(
     biome_id: str,
     phase_name: str | None = None,
 ) -> dict[str, str | tuple[str, ...]]:
-    """Build live biome-local vocabulary slots (`biome_name`, `other_biome`, `phase_vibe`, `local_*`)."""
+    """Build live biome-local vocabulary slots (`biome_name`, `other_biome`, `local_*`)."""
     _ensure_world_vocab()
     assert _WORLD_VOCAB_CACHE is not None
     assert _BIOME_FISH_CACHE is not None
     assert _BIOME_MINERAL_CACHE is not None
     assert _BIOME_HERB_CACHE is not None
     other_biomes = tuple(v for k, v in _BIOME_PRETTY.items() if k != biome_id) or _WORLD_VOCAB_CACHE["biome"]
-    phase_key = (phase_name or "").strip().upper()
     return {
         "biome_name": _BIOME_PRETTY.get(biome_id, biome_id.title()),
         "other_biome": other_biomes,
-        "phase_vibe": _PHASE_VIBES.get(phase_key, BASE_RULES["phase_vibe"]),
         "local_fish": _BIOME_FISH_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["fish"],
         "local_mineral": _BIOME_MINERAL_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["mineral"],
         "local_herb": _BIOME_HERB_CACHE.get(biome_id) or _WORLD_VOCAB_CACHE["herb"],
@@ -706,22 +574,12 @@ def build_emergence_context(
         pair_story = pair_fn(rng=rng)
         if pair_story:
             ctx["pair_story"] = pair_story
-
-    cond_fn = getattr(emergence, "sample_biome_condition", None)
-    if callable(cond_fn):
-        b_cond = cond_fn(biome_id=biome_id, rng=rng)
-        if b_cond:
-            ctx["biome_condition"] = b_cond
-
-    other_weather_fn = getattr(emergence, "sample_other_biome_weather", None)
-    if callable(other_weather_fn):
-        ow = other_weather_fn(exclude_biome=biome_id, rng=rng)
-        if ow:
-            ctx["other_biome_weather"] = ow
+            reactive.append("Heard #pair_story#.")
 
     vis_handle = getattr(emergence, "visiting_explorer_handle", None)
     if vis_handle:
         ctx["visiting_explorer"] = str(vis_handle)
+        reactive.append("Spotted #visiting_explorer# taking a breather over at The Pinecrest Inn.")
 
     records = getattr(emergence, "records", None)
     if records is not None:
@@ -760,6 +618,24 @@ def build_emergence_context(
                 ctx["market_remark"] = own_remark
                 reactive.extend([own_remark, own_remark])
 
+    # Item market / Treasure Ledger: collector fashions and top lots mentioned in passing.
+    item_market = getattr(emergence, "item_market", None)
+    if item_market is not None:
+        fashion_fn = getattr(item_market, "current_fashion", None)
+        if callable(fashion_fn):
+            fashion = fashion_fn()
+            if fashion:
+                ctx["item_fashion"] = fashion
+                reactive.append("Collectors are chasing #item_fashion# lately—good time to sell if you've got any.")
+        top_fn = getattr(item_market, "top_lots", None)
+        holder_fn = getattr(item_market, "holder_name", None)
+        if callable(top_fn) and callable(holder_fn):
+            top = top_fn(1)
+            if top:
+                lot = top[0]
+                ctx["top_treasure"] = f"{lot.name} (held by {holder_fn(lot)})"
+                reactive.append("Word from the Treasure Ledger: #top_treasure# is fetching the highest bid in the realm.")
+
     # Alchemy: explorers pass along which herbs carry which aspects (recipe tips), never announced.
     if (rng or random).random() < 0.5:
         from assets.professions.alchemy import sample_alchemy_rumor
@@ -784,12 +660,14 @@ def build_emergence_context(
         c_rumor = ve.sample_crowd_rumor(rng=rng)
         if c_rumor:
             ctx["crowd_rumor"] = c_rumor
+            reactive.append("#cap:crowd_rumor#.")
 
     sample_fn = getattr(emergence, "sample_rumor", None)
     if callable(sample_fn):
         rumor = sample_fn(rng=rng)
         if rumor:
             ctx["recent_rumor"] = rumor
+            reactive.append("Did you hear? #recent_rumor#")
 
     # 1. NPC-to-NPC social gossip (friendships, rivalries, partnerships)
     gossip_fn = getattr(emergence, "sample_relationship_gossip", None)
@@ -806,6 +684,8 @@ def build_emergence_context(
         pulse_r = pulse_fn(rng=rng)
         if pulse_r:
             ctx["world_pulse"] = pulse_r
+            reactive.append("Word on the trail: #world_pulse#.")
+            reactive.append("Heads up if you're heading out—#world_pulse#!")
 
     if npc_id:
         # 3. NPC Personal Mini-Arc current stage
@@ -830,6 +710,7 @@ def build_emergence_context(
             mem = st.latest_memory()
             if mem:
                 ctx["npc_memory"] = mem
+                reactive.append("Still thinking about earlier—#npc_memory#.")
             if st.purse_copper < 5:
                 reactive.append("My coin purse is bone dry—only Friendly (0c) dice for me tonight!")
 
@@ -837,12 +718,13 @@ def build_emergence_context(
 
 
 def is_economy_dialogue(line: str, emergence_ctx: Mapping[str, object] | None = None) -> bool:
-    """Return True if `line` was expanded from a live market rumor or trade price remark."""
+    """Return True if `line` was expanded from a live market rumor, item-market taste, or trade price remark."""
     if not line or not emergence_ctx:
         return False
-    m_rumor = emergence_ctx.get("market_rumor")
-    if isinstance(m_rumor, str) and m_rumor and m_rumor in line:
-        return True
+    for key in ("market_rumor", "item_fashion", "top_treasure"):
+        val = emergence_ctx.get(key)
+        if isinstance(val, str) and val and val in line:
+            return True
     m_remark = emergence_ctx.get("market_remark")
     if isinstance(m_remark, str) and m_remark and line == m_remark:
         return True
