@@ -1603,65 +1603,6 @@ class WorldScene:
         # =====================================================================
         # 1. RED-ROCK MESA CANYON (South-Central: around (0, 2))
         # =====================================================================
-        buttes = [
-            (-13.5, 19.0, 6.2, 5.2, 4.8, (166, 74, 58)),
-            (14.5, 17.5, 6.6, 4.8, 4.8, (176, 82, 58)),
-            (-19.0, -9.5, 7.2, 5.4, 5.8, (168, 78, 56)),
-            (21.0, -14.0, 7.8, 5.6, 5.6, (172, 80, 56)),
-            (-28.0, 28.0, 8.2, 6.4, 6.2, (162, 72, 54)),
-            (26.0, 4.0, 7.0, 5.0, 5.4, (178, 84, 60)),
-            (0.0, -28.0, 9.5, 6.8, 6.5, (166, 76, 56)),
-        ]
-        for b_idx, (bx, bz, sx, sy, sz, col) in enumerate(buttes):
-            by = float(sample_terrain_height(bx, bz)) - 0.8
-            b_piv = Entity(
-                parent=self._static_parent(bx, bz, emissive=False),
-                position=(bx, by, bz),
-                rotation_y=12.0 + (b_idx % 3) * 6.0,
-            )
-            shale_dark = (max(28, col[0] - 54), max(20, col[1] - 32), max(18, col[2] - 24))
-            terracotta = col
-            ochre_band = (min(238, col[0] + 34), min(210, col[1] + 36), min(180, col[2] + 22))
-            buff_cap = (min(244, col[0] + 52), min(220, col[1] + 58), min(192, col[2] + 40))
-            # Flared talus base aprons & recessed dark canyon-shale core
-            self._box((0.0, 0.52, 0.0), (sx * 1.08, 1.08, sz * 1.08), shale_dark, parent=b_piv)
-            self._box((0.0, 0.44, 0.0), (sx * 1.02, 0.88, sz * 1.02), terracotta, rot_y=28.0, parent=b_piv)
-            self._box((0.0, sy * 0.52, 0.0), (sx * 0.94, sy, sz * 0.94), shale_dark, parent=b_piv)
-            # Stratified horizontal Southwest sandstone beds + staggered fractured cliff-block relief on all 4 cliff faces
-            n_strata = 5
-            y_s0 = 0.88
-            y_s1 = sy - 0.14
-            h_band = (y_s1 - y_s0) / float(n_strata)
-            strata_cols = (terracotta, ochre_band, (col[0] - 16, col[1] - 8, col[2] - 4), terracotta, ochre_band)
-            for st_i in range(n_strata):
-                t_f = st_i / float(n_strata)
-                taper = 1.0 - 0.14 * t_f
-                yb0 = y_s0 + st_i * h_band + 0.02
-                yb1 = y_s0 + (st_i + 1) * h_band - 0.02
-                wx_h = sx * 0.47 * taper
-                wz_h = sz * 0.47 * taper
-                b_rgb = strata_cols[st_i % len(strata_cols)]
-                self._box((0.0, 0.5 * (yb0 + yb1), 0.0), (wx_h * 2.0, yb1 - yb0, wz_h * 2.0), shale_dark, parent=b_piv)
-                for z_s in (-1.0, 1.0):
-                    self._add_staggered_wall_panel(
-                        b_piv, axis="z", wall_plane=z_s * wz_h, out_s=z_s,
-                        u0=-wx_h + 0.12, u1=wx_h - 0.12, y0=yb0 + 0.02, y1=yb1 - 0.02,
-                        n_rows=1, n_cols=4, base_rgb=b_rgb, seed_tag=140 + b_idx * 11 + st_i * 2 + (0 if z_s < 0 else 1),
-                        gap_u=0.045, gap_y=0.024, d_out_std=0.045, d_out_boss=0.095, tone_spread=13,
-                    )
-                for x_s in (-1.0, 1.0):
-                    self._add_staggered_wall_panel(
-                        b_piv, axis="x", wall_plane=x_s * wx_h, out_s=x_s,
-                        u0=-wz_h + 0.12, u1=wz_h - 0.12, y0=yb0 + 0.02, y1=yb1 - 0.02,
-                        n_rows=1, n_cols=4, base_rgb=b_rgb, seed_tag=145 + b_idx * 11 + st_i * 2 + (0 if x_s < 0 else 1),
-                        gap_u=0.045, gap_y=0.024, d_out_std=0.045, d_out_boss=0.095, tone_spread=13,
-                    )
-            # Weathered overhanging caprock shelf & stepped sun-baked mesa plateau crown
-            self._box((0.0, sy + 0.10, 0.0), (sx * 0.84, 0.34, sz * 0.84), ochre_band, parent=b_piv)
-            self._box((0.0, sy + 0.42, 0.0), (sx * 0.70, 0.30, sz * 0.70), buff_cap, parent=b_piv)
-            self._box((0.14 * sx * 0.2, sy + 0.66, -0.10 * sz * 0.2), (sx * 0.42, 0.18, sz * 0.40), ochre_band, rot_y=18.0, parent=b_piv)
-            self.data.add_collider(bx, bz, max(sx, sz) * 0.46)
-
         # Towering Stratified Sandstone Archway outside Sunken Sun Tomb (z = 12.0)
         # Centred over the river; each pier stands on its own dry bank (own ground height) so both
         # foundations read clearly above the terrain and boats can pass between them.
@@ -2365,12 +2306,6 @@ class WorldScene:
                 self._box((lx + 0.20, ly + 0.36, lz), (0.95, 0.08, 0.30), (232, 242, 250), rot_y=rot_l)
                 self._box((lx - 0.45, ly + 0.35, lz), (0.62, 0.07, 0.28), (58, 122, 72), rot_y=rot_l)
                 self.data.add_collider(lx, lz, 0.65)
-            else:
-                # Frost-capped mossy granite boulder
-                bsc = float(rng.uniform(0.75, 1.35))
-                self._box((lx, ly + 0.32 * bsc, lz), (1.05 * bsc, 0.66 * bsc, 0.92 * bsc), (98, 110, 122), rot_y=rot_l)
-                self._box((lx, ly + 0.66 * bsc, lz), (0.86 * bsc, 0.14 * bsc, 0.76 * bsc), (234, 244, 254), rot_y=rot_l)
-                self.data.add_collider(lx, lz, 0.56 * bsc)
 
         # Winter frostbells & snowy bushes across the Taiga floor
         for k in range(28):
@@ -3884,33 +3819,6 @@ class WorldScene:
                 self._box((sx_c, sy_c + 0.05, sz_c), (0.34, 0.08, 0.14), star_col, rot_y=float(rng.uniform(0, 180)))
                 self._box((sx_c, sy_c + 0.05, sz_c), (0.14, 0.08, 0.34), star_col, rot_y=float(rng.uniform(0, 180)))
 
-        # --- 4. EMERALD VALLEY: mossy fallen logs ---
-        vx, vz = VALLEY_CENTER
-        for k in range(54):
-            fx_v = vx + float(rng.uniform(-38.0, 38.0))
-            fz_v = vz + float(rng.uniform(-34.0, 34.0))
-            fy_v = float(sample_terrain_height(fx_v, fz_v))
-            if fy_v < float(sample_water_level(fx_v, fz_v)) + 0.18:
-                continue
-            if k % 5 == 0:
-                # Mossy fallen timber log
-                self._box((fx_v, fy_v + 0.22, fz_v), (0.44, 0.44, 2.2), (104, 72, 46), rot_y=float(rng.uniform(0, 180)))
-                self._box((fx_v, fy_v + 0.44, fz_v), (0.36, 0.08, 1.3), (74, 152, 78), rot_y=float(rng.uniform(0, 180)))
-        # --- 5. ALPINE PEAKS: Glowing frost crystals & snow-capped rock cairns ---
-        alx, alz = ALPINE_CENTER
-        for k in range(30):
-            ax_a = alx + float(rng.uniform(-36.0, 36.0))
-            az_a = alz + float(rng.uniform(-34.0, 34.0))
-            ay_a = float(sample_terrain_height(ax_a, az_a))
-            if ay_a < float(sample_water_level(ax_a, az_a)) + 0.22:
-                continue
-            if k % 2 == 0:
-                self._box((ax_a, ay_a + 0.48, az_a), (0.28, 0.96, 0.28), (118, 224, 250), rot_y=float(rng.uniform(0, 180)), emissive=True)
-                self._box((ax_a + 0.22, ay_a + 0.30, az_a - 0.12), (0.20, 0.60, 0.20), (186, 244, 255), rot_y=35.0, emissive=True)
-            else:
-                self._box((ax_a, ay_a + 0.26, az_a), (0.92, 0.52, 0.84), (116, 130, 152), rot_y=float(rng.uniform(0, 180)))
-                self._box((ax_a, ay_a + 0.54, az_a), (0.76, 0.14, 0.68), (236, 244, 255), rot_y=float(rng.uniform(0, 180)))
-
         # --- 6. BOREAL TAIGA: Snow-dusted fallen pine logs ---
         tx, tz = TAIGA_CENTER
         for k in range(36):
@@ -3968,16 +3876,6 @@ class WorldScene:
                 rz_o = (rib - 1.5) * 1.15
                 self._box((-0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=-26, parent=rpiv)
                 self._box((0.95, 0.85, rz_o), (0.28, 1.75, 0.28), (228, 220, 198), rot_z=26, parent=rpiv)
-
-        # --- 10. MUSHROOM HOLLOW: Bioluminescent glowing crystal clusters ---
-        hol_x, hol_z = HOLLOW_CENTER
-        for k in range(38):
-            hx_m = hol_x + float(rng.uniform(-34.0, 34.0))
-            hz_m = hol_z + float(rng.uniform(-32.0, 32.0))
-            hy_m = float(sample_terrain_height(hx_m, hz_m))
-            if k % 2 == 1:
-                ccol = (196, 112, 255) if k % 3 == 0 else (76, 232, 228)
-                self._box((hx_m, hy_m + 0.34, hz_m), (0.24, 0.68, 0.24), ccol, rot_y=float(rng.uniform(0, 180)), emissive=True)
 
         # --- 11. OBSIDIAN CALDERA: Orc war-totems, charred siege stakes & glowing ember geodes ---
         cal_x, cal_z = CALDERA_CENTER
