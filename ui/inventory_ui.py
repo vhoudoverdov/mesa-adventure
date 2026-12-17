@@ -9,7 +9,7 @@ from ursina import Entity, camera, color, destroy, held_keys, mouse, window
 from assets.items.sword_catalog import get_sword_visual
 from core.currency import Currency
 from core.inventory import Inventory, InventoryItem, PendingSplit, is_paper_doll_item
-from ui.character_screens import CharacterTabStrip, EquipmentPage, QuestLogPage, StatsPage
+from ui.character_screens import CHRONICLE_KEY, CharacterTabStrip, EquipmentPage, QuestLogPage, StatsPage
 from ui import theme as T
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 from ui.theme import ThemedText as Text
@@ -604,6 +604,8 @@ class InventoryUI:
             base_order=54,
             locked=True,
         )
+        # Set by the game: the World Chronicle tab-strip button calls this (opens the Chronicle of World History)
+        self.on_open_chronicle: Callable[[], None] | None = None
 
         # Character-management pages (tabs): Inventory (this grid), Equipment, Character Stats, Quest Log
         self._tab: str = "inventory"
@@ -912,6 +914,10 @@ class InventoryUI:
         mx, my = float(mouse.x) - float(self.root.x), float(mouse.y) - float(self.root.y)
         if key == "left mouse down":
             tab = self.tab_strip.tab_at(mx, my)
+            if tab == CHRONICLE_KEY:  # action button, not a page
+                if self.on_open_chronicle is not None:
+                    self.on_open_chronicle()
+                return True
             if tab is not None:
                 self.set_tab(tab)
                 return True

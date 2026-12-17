@@ -265,7 +265,9 @@ class MesaUrsinaApp:
             on_changed=self._on_stash_changed,
         )
         self.notice_board_ui = TavernNoticeBoardUI(on_select_slot=self._handle_notice_board_slot)
-        self.history_book_ui = HistoryBookUI()
+        self._history_pre_inv_open: bool = False
+        self.history_book_ui = HistoryBookUI(on_close=self._on_history_book_closed)
+        self.inventory_ui.on_open_chronicle = self._open_chronicle_from_inventory
         self.player_effects = PlayerEffectManager()
         from assets.professions.core import set_shiny_bonus_provider
 
@@ -2929,6 +2931,17 @@ class MesaUrsinaApp:
             return
         self.stash_ui.open(rm.room_number)
 
+    def _close_all_windows(self) -> None:
+        """Close every open window (modals, Catch Book, pack, mercenary bag); nothing reopens afterwards."""
+        self._history_pre_inv_open = False  # so closing the Chronicle doesn't bring the pack back
+        self.modals.close_zone_modals()
+        if self.catch_book.is_open:
+            self.catch_book.close_book()
+        if self.inventory_ui.is_open:
+            self.inventory_ui.close()
+        if self.mercenary_inv_ui.visible:
+            self.mercenary_inv_ui.hide()
+
     def fast_travel(self, biome_key: str) -> None:
         reason = self.fast_travel_blocked_reason()
         if reason is not None:
@@ -2936,6 +2949,7 @@ class MesaUrsinaApp:
             self.fast_travel_root.enabled = False
             self.set_toast(reason, 3.4)
             return
+        self._close_all_windows()
         self.fishing.cancel()
         self.mining.cancel()
         self.combat.clear_projectiles(currency=self.profile.currency)
@@ -3221,6 +3235,18 @@ class MesaUrsinaApp:
     def _on_cooking_inventory_changed(self) -> None:
         self.inventory_ui.refresh()
         self.persist()
+
+    def _open_chronicle_from_inventory(self) -> None:
+        """Globe button in the Inventory header: hide the pack, show the Chronicle on its Economy tab."""
+        self._history_pre_inv_open = True
+        self.inventory_ui.close()
+        self.history_book_ui.open(self.world_history, self.profile.emergence.item_market)
+        self.history_book_ui.set_category("economy")
+
+    def _on_history_book_closed(self) -> None:
+        if self._history_pre_inv_open:
+            self._history_pre_inv_open = False
+            self.inventory_ui.open()
 
     def _on_cooking_closed(self) -> None:
         self.inventory_ui.set_tabs_locked(False)
