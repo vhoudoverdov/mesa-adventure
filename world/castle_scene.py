@@ -524,9 +524,12 @@ class CastleScene:
             lo, hi = min(a0, a1), max(a0, a1)
             stone = CELLAR_STONE if sgn < 0 else MARKET_BRICK
             self._stair_steps(lo, hi, -2.0, 3.0, "x", a0, a1, MAIN_Y, LOWER_Y, _shade(stone, 1.2))
-            self._wall("z", -2.0, lo, hi, LOWER_Y - 0.3, MAIN_Y + 10.0, +1.0, stone)
-            self._wall("z", 3.0, lo, hi, LOWER_Y - 0.3, MAIN_Y + 10.0, -1.0, stone)
-            self._ceiling(lo, hi, -3.0, 4.0, MAIN_Y + 10.0, _shade(stone, 0.6))
+            # Side walls/ceiling run only between the hall wall's outer face (|x| = 23) and the lower
+            # room's end-wall slab (|x| = 29): overlapping either slab co-planed jambs and ceiling faces.
+            wlo, whi = (-28.97, -23.03) if sgn < 0 else (23.03, 28.97)
+            self._wall("z", -2.0, wlo, whi, LOWER_Y - 0.3, MAIN_Y + 10.0, +1.0, stone)
+            self._wall("z", 3.0, wlo, whi, LOWER_Y - 0.3, MAIN_Y + 10.0, -1.0, stone)
+            self._ceiling(wlo, whi, -3.0, 4.0, MAIN_Y + 10.0, _shade(stone, 0.6))
             self._torch(26.0 * sgn, -2.0, (0.0, 1.0), 0.0, -0.4)
 
     # ------------------------------------------------------------------------------------------------------
@@ -721,7 +724,7 @@ class CastleScene:
         self._wbox(x0, dz, n, 0.0, fy + 2.2, 0.32, 3.2, 4.2, 0.06, (72, 68, 78))
         self._wbox(x0, dz, n, 0.0, fy + 4.95, 0.20, 5.2, 0.5, 0.40, (52, 50, 56))
         for k in (-1.0, 1.0):
-            self._wbox(x0, dz, n, k * 2.35, fy + 2.4, 0.22, 0.5, 4.8, 0.44, (52, 50, 56))
+            self._wbox(x0, dz, n, k * 2.46, fy + 2.4, 0.22, 0.5, 4.8, 0.44, (52, 50, 56))
         for i in range(6):
             yy = fy + 0.8 + i * 0.6
             for k in (-1.0, 1.0):
