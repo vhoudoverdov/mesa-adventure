@@ -711,9 +711,11 @@ def build_held_shield_parts(
         )
         created.append((ent, rgb, unlit))
 
-    # Rim/trim bars: back face (-0.092) sits >=0.02u inside the plate's back (-0.070) and the front is
-    # >=0.02u proud of the plate front (-0.120), so border and inner colour never co-plane on either side.
-    BX, BT = -0.119, 0.054
+    # Plates: main plate x=-0.095 (faces -0.070/-0.120). Any extra SAME-colour plate overlapping it in Y/Z (kite
+    # lower/tip, winged wing, heater tail) is stepped to x=-0.107 / -0.083 (>=0.012u) so back (+X) faces never
+    # co-plane: the shadow-mapped lit shader self-shadows tied depths even for identical colours.
+    # Rim/trim bars (BX=-0.120, BT=0.052): back -0.094 / front -0.146 stay >=0.012u off every plate face.
+    BX, BT = -0.120, 0.052
 
     # Inner forearm strap / grip anchor
     part((-0.055, 0.02, 0.10), (0.04, 0.14, 0.16), (76, 48, 28))
@@ -731,8 +733,8 @@ def build_held_shield_parts(
         part((BX, 0.02, 0.10 - sz * 0.5 - 0.01), (BT, sz * 0.80, 0.05), a_rgb)
     elif shape == "kite":
         part((-0.095, 0.10, 0.10), (0.05, 0.44, 0.38), p_rgb)
-        part((-0.095, -0.20, 0.10), (0.05, 0.24, 0.26), p_rgb)
-        part((-0.095, -0.37, 0.10), (0.05, 0.14, 0.14), p_rgb)
+        part((-0.107, -0.20, 0.10), (0.05, 0.24, 0.26), p_rgb)
+        part((-0.083, -0.37, 0.10), (0.05, 0.14, 0.14), p_rgb)
         part((BX, 0.33, 0.10), (BT, 0.05, 0.46), a_rgb)
         part((BX, 0.121, 0.30), (BT, 0.442, 0.05), a_rgb)
         part((BX, 0.121, -0.10), (BT, 0.442, 0.05), a_rgb)
@@ -743,13 +745,13 @@ def build_held_shield_parts(
         part((BX, -0.33, 0.10), (BT, 0.05, 0.52), a_rgb)
     elif shape == "winged":
         part((-0.095, 0.00, 0.10), (0.05, 0.46, 0.38), p_rgb)
-        part((-0.095, 0.26, 0.20), (0.05, 0.20, 0.22), p_rgb)
+        part((-0.107, 0.26, 0.20), (0.05, 0.20, 0.22), p_rgb)
         part((BX, 0.196, 0.31), (BT, 0.392, 0.05), a_rgb)
         part((BX, -0.24, 0.10), (BT, 0.05, 0.46), a_rgb)
     else:
         # Heater / Strapped shield
         part((-0.095, 0.06, 0.10), (0.05, 0.44, 0.38), p_rgb)
-        part((-0.095, -0.20, 0.10), (0.05, 0.12, 0.24), p_rgb)
+        part((-0.107, -0.20, 0.10), (0.05, 0.12, 0.24), p_rgb)
         part((BX, 0.29, 0.10), (BT, 0.05, 0.46), a_rgb)
         part((BX, 0.081, 0.30), (BT, 0.442, 0.05), a_rgb)
         part((BX, 0.081, -0.10), (BT, 0.442, 0.05), a_rgb)
