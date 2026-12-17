@@ -2318,6 +2318,152 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
             src = (repo_root / rel).read_text(encoding="utf-8")
             self.assertNotIn("(Depth ", src)
 
+    def test_extensible_tomb_room_layouts_across_all_themes(self) -> None:
+        import math
+        from world.tomb_dungeon import TombDungeon, TombRoomSpec, TombRoomWorldData
+        from world.tomb_layouts import (
+            FocalFeatureSpec,
+            LAYOUT_IDS,
+            PillarSpec,
+            THEME_LAYOUT_WEIGHTS,
+            collect_layout_colliders,
+            verify_doors_connected,
+        )
+
+        all_themes = tuple(THEME_LAYOUT_WEIGHTS.keys())
+        self.assertGreaterEqual(len(all_themes), 9)
+
+        saw_toppled = False
+        saw_stump = False
+        saw_offcenter_focal = False
+        saw_twin_focal = False
+        saw_open_arena = False
+        saw_wall_sconces = False
+        saw_canal_bridge = False
+        saw_sunken_arena = False
+        saw_split_terrace = False
+
+        for idx, theme in enumerate(all_themes):
+            dungeon = TombDungeon.generate(num_rooms=25, seed=101 + idx * 7, theme=theme)
+            layout_ids = {rm.layout_id for rm in dungeon.rooms}
+            self.assertTrue(layout_ids.issubset(set(LAYOUT_IDS)))
+            self.assertGreaterEqual(
+                len(layout_ids),
+                5,
+                f"Theme {theme!r} should exhibit diverse room layouts, got {layout_ids}",
+            )
+
+            for rm in dungeon.rooms:
+                # 1. Cutaway parity: pillar_coords must match intact standing pillars only
+                intact_coords = tuple((p.x, p.z) for p in rm.pillars if p.state == "intact")
+                self.assertEqual(rm.pillar_coords, intact_coords)
+
+                # 2. Door connectivity guarantee for every generated room
+                cols = collect_layout_colliders(rm.pillars, rm.brazier_coords, rm.focal_features)
+                self.assertTrue(
+                    verify_doors_connected(rm.half_x, rm.half_z, rm.doors, cols),
+                    f"Room {rm.room_id} ({rm.layout_id}) in {theme} failed door connectivity!",
+                )
+
+                # 3. Flame budget cap (<= 6 live flames per non-sanctum room; 0 in Astral Realm)
+                live_flames = (
+                    sum(1 for p in rm.pillars if p.state == "intact" and p.has_torch)
+                    + len(rm.brazier_coords)
+                    + sum(1 for sc in rm.wall_sconces if sc.lit)
+                )
+                if theme == "astral_realm":
+                    self.assertEqual(live_flames, 0)
+                elif rm.archetype != "sun_sanctum":
+                    self.assertLessEqual(live_flames, 6)
+
+                if any(p.state == "toppled" for p in rm.pillars):
+                    saw_toppled = True
+                if any(p.state == "stump" for p in rm.pillars):
+                    saw_stump = True
+                if any(abs(ff.x) > 0.5 or abs(ff.z) > 0.5 for ff in rm.focal_features):
+                    saw_offcenter_focal = True
+                if len(rm.focal_features) >= 2:
+                    saw_twin_focal = True
+                if rm.layout_id == "open_arena" and not rm.pillars:
+                    saw_open_arena = True
+                if rm.wall_sconces:
+                    saw_wall_sconces = True
+                if rm.layout_id == "canal_bridge":
+                    saw_canal_bridge = True
+                    rm_w = TombRoomWorldData(rm)
+                    bridge = next(z for z in rm.floor_zones if z.kind == "bridge")
+                    bcx = 0.5 * (bridge.min_x + bridge.max_x)
+                    bcz = 0.5 * (bridge.min_z + bridge.max_z)
+                    by, bin_w = rm_w.sample_ground(bcx, bcz)
+                    self.assertAlmostEqual(by, 0.06, places=2)
+                    self.assertFalse(bin_w)
+                elif rm.layout_id == "sunken_arena":
+                    saw_sunken_arena = True
+                    rm_w = TombRoomWorldData(rm)
+                    py, _ = rm_w.sample_ground(0.0, 0.0)
+                    self.assertAlmostEqual(py, -0.42, places=2)
+                    # Outer doorway rim stays flush at y=0.0
+                    ry, _ = rm_w.sample_ground(rm.half_x - 1.0, 0.0)
+                    self.assertAlmostEqual(ry, 0.0, places=2)
+                elif rm.layout_id == "split_terrace":
+                    saw_split_terrace = True
+                    rm_w = TombRoomWorldData(rm)
+                    ter = next(z for z in rm.floor_zones if z.kind == "terrace")
+                    tcx = 0.5 * (ter.min_x + ter.max_x)
+                    tcz = 0.5 * (ter.min_z + ter.max_z)
+                    ty, _ = rm_w.sample_ground(tcx, tcz)
+                    self.assertAlmostEqual(ty, 0.48, places=2)
+                    for m in rm.monsters:
+                        ey, _ = rm_w.sample_ground(m.x, m.z)
+                        self.assertAlmostEqual(m.y, ey, places=2)
+
+        self.assertTrue(saw_toppled, "Expected at least one room with a toppled pillar barrier")
+        self.assertTrue(saw_stump, "Expected at least one room with a shattered pillar stump")
+        self.assertTrue(saw_offcenter_focal, "Expected at least one room with an off-center/wall-hugging focal piece")
+        self.assertTrue(saw_twin_focal, "Expected at least one room with twin flanking focal features")
+        self.assertTrue(saw_open_arena, "Expected at least one sparse open_arena room with 0 pillars")
+        self.assertTrue(saw_wall_sconces, "Expected at least one room lit by perimeter wall sconces")
+        self.assertTrue(saw_canal_bridge, "Expected at least one canal_bridge room")
+        self.assertTrue(saw_sunken_arena, "Expected at least one sunken_arena room")
+        self.assertTrue(saw_split_terrace, "Expected at least one split_terrace room")
+
+        # 4. Toppled pillar fallen-shaft collision pushes player out, while off-center pool samples water at (fx, fz)
+        fallen = PillarSpec(-4.0, -4.0, state="toppled", fall_deg=45.0, fall_len=3.8, has_torch=False)
+        pool = FocalFeatureSpec("oasis_pool", x=4.5, z=0.0, scale=0.8)
+        custom_spec = TombRoomSpec(
+            room_id=99,
+            grid_x=0,
+            grid_z=0,
+            name="Test Ruin",
+            archetype="pillared_hall",
+            depth=1,
+            half_x=10.0,
+            half_z=10.0,
+            ceil_y=17.0,
+            doors={"S": 0, "N": 1},
+            palette=((80, 60, 40), (110, 90, 65), (140, 115, 80)),
+            pillar_coords=(),
+            brazier_coords=(),
+            rubble_coords=(),
+            center_feature="oasis_pool",
+            puzzle_slot="none",
+            layout_id="split_lane_ruin",
+            pillars=(fallen,),
+            focal_features=(pool,),
+        )
+        world = TombRoomWorldData(custom_spec)
+        segs = fallen.fallen_segments()
+        self.assertGreaterEqual(len(segs), 3)
+        sx, sz, _sr = segs[1]
+        rx, rz = world.resolve_collisions(sx + 0.05, sz, player_radius=0.35)
+        self.assertGreater(math.hypot(rx - sx, rz - sz), 0.85)
+        fy_pool, in_water_pool = world.sample_ground(4.5, 0.0)
+        self.assertTrue(in_water_pool)
+        self.assertAlmostEqual(fy_pool, -0.22, places=2)
+        fy_center, in_water_center = world.sample_ground(0.0, 0.0)
+        self.assertFalse(in_water_center)
+        self.assertAlmostEqual(fy_center, 0.0, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()
