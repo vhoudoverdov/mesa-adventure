@@ -4,13 +4,15 @@ from __future__ import annotations
 import time
 from typing import Callable
 
-from ursina import Entity, Text, camera, color, destroy, held_keys, mouse, window
+from ursina import Entity, camera, color, destroy, held_keys, mouse, window
 
 from assets.items.sword_catalog import get_sword_visual
 from core.currency import Currency
 from core.inventory import Inventory, InventoryItem, PendingSplit, is_paper_doll_item
 from ui.character_screens import CharacterTabStrip, EquipmentPage, QuestLogPage, StatsPage
+from ui import theme as T
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
+from ui.theme import ThemedText as Text
 
 
 def _is_ctrl_held() -> bool:
@@ -563,13 +565,14 @@ class InventoryUI:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._PANEL_W + 0.024, self._PANEL_H + 0.024),
-                color=color.rgba32(252, 206, 76, 235),
+                color=T.rgba(T.TRIM_GOLD, 235),
                 enabled=False,
             ),
             47,
         )
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(self._PANEL_W + 0.014, self._PANEL_H + 0.014), color=color.rgba32(168, 132, 76, 236)), 48)
-        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(self._PANEL_W, self._PANEL_H), color=color.rgba32(18, 20, 28, 246)), 49)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(self._PANEL_W + 0.014, self._PANEL_H + 0.014), color=T.rgba(T.LEATHER_DEEP, 250)), 48)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(self._PANEL_W + 0.004, self._PANEL_H + 0.004), color=T.rgba(T.TRIM_BRONZE, 250)), 48)
+        _ui_layer(Entity(parent=self.root, model="quad", position=(0.0, 0.0), scale=(self._PANEL_W, self._PANEL_H), color=T.rgba(T.TAN_PAGE, 252)), 49)
 
         # Header
         self._title = _ui_layer(
@@ -578,7 +581,7 @@ class InventoryUI:
                 text="INVENTORY  (0/25)",
                 position=(-self._PANEL_W * 0.5 + 0.03, self._PANEL_H * 0.5 - 0.032),
                 scale=0.80,
-                color=color.rgb32(252, 220, 128),
+                color=T.rgb(T.GOLD_TEXT),
                 use_tags=False,
             ),
             55,
@@ -641,7 +644,7 @@ class InventoryUI:
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ + 0.008, self._SLOT_SZ + 0.008),
-                    color=color.rgba32(64, 72, 92, 220),
+                    color=T.rgba(T.SLOT_BORDER, 235),
                 ),
                 51,
             )
@@ -662,7 +665,7 @@ class InventoryUI:
                     model="quad",
                     position=(sx, sy),
                     scale=(self._SLOT_SZ, self._SLOT_SZ),
-                    color=color.rgba32(28, 32, 44, 240),
+                    color=T.rgba(T.SLOT_BG, 245),
                 ),
                 52,
             )
@@ -673,7 +676,7 @@ class InventoryUI:
                     origin=(1, -1),
                     position=(sx + self._SLOT_SZ * 0.44, sy - self._SLOT_SZ * 0.44),
                     scale=0.54,
-                    color=color.rgb32(255, 232, 148),
+                    color=T.rgb(T.QTY_TEXT),
                     use_tags=False,
                 ),
                 62,
@@ -698,14 +701,14 @@ class InventoryUI:
             self._slot_equip_badges.append(eq_badge)
 
         # Item Inspector footer box
-        _ui_layer(Entity(parent=self._inv_page, model="quad", position=(0.0, -0.236), scale=(self._PANEL_W - 0.044, 0.072), color=color.rgba32(12, 14, 22, 236)), 51)
+        _ui_layer(Entity(parent=self._inv_page, model="quad", position=(0.0, -0.236), scale=(self._PANEL_W - 0.044, 0.072), color=T.rgba(T.TAN_PANEL, 245)), 51)
         self._info_title = _ui_layer(
             Text(
                 parent=self._inv_page,
                 text="",
                 position=(-self._PANEL_W * 0.5 + 0.036, -0.212),
                 scale=0.64,
-                color=color.rgb32(255, 224, 128),
+                color=T.rgb(T.GOLD_TEXT),
                 use_tags=False,
             ),
             56,
@@ -716,7 +719,7 @@ class InventoryUI:
                 text="Click/drag to move  |  Double-click equip  |  Right-click charges",
                 position=(-self._PANEL_W * 0.5 + 0.036, -0.240),
                 scale=0.52,
-                color=color.rgb32(186, 198, 218),
+                color=T.rgb(T.CREAM_DIM),
                 use_tags=False,
             ),
             56,
@@ -724,7 +727,7 @@ class InventoryUI:
 
         # Currency Pouch Bar (Platinum / Gold / Silver / Copper — takes 0 inventory slots!)
         bar_y = -0.334
-        _ui_layer(Entity(parent=self._inv_page, model="quad", position=(0.0, bar_y), scale=(self._PANEL_W - 0.044, 0.048), color=color.rgba32(12, 15, 24, 242)), 51)
+        _ui_layer(Entity(parent=self._inv_page, model="quad", position=(0.0, bar_y), scale=(self._PANEL_W - 0.044, 0.048), color=T.rgba(T.TAN_PANEL, 245)), 51)
         self._currency_texts: dict[str, Text] = {}
         coin_specs = (
             ("platinum", -0.205, (186, 240, 255), "p"),
@@ -759,7 +762,7 @@ class InventoryUI:
                 origin=(1, -1),
                 position=(0.038, -0.038),
                 scale=0.58,
-                color=color.rgb32(255, 232, 148),
+                color=T.rgb(T.QTY_TEXT),
                 use_tags=False,
             ),
             215,
@@ -772,23 +775,23 @@ class InventoryUI:
         self._tip_h: float = 0.20
         self._tip_root = Entity(parent=camera.ui, enabled=False)
         self._tip_border = _ui_layer(
-            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(216, 174, 86, 240)),
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=T.rgba(T.TRIM_GOLD, 240)),
             74,
         )
         self._tip_bg = _ui_layer(
-            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=color.rgba32(14, 17, 26, 248)),
+            Entity(parent=self._tip_root, model="quad", position=(0.0, 0.0), scale=(self._tip_w, self._tip_h), color=T.rgba(T.TIP_BG, 250)),
             75,
         )
         self._tip_title = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(255, 224, 118), use_tags=False),
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=T.rgb(T.GOLD_TEXT), use_tags=False),
             76,
         )
         self._tip_cat = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(138, 186, 224), use_tags=False),
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=T.rgb(T.CREAM_DIM), use_tags=False),
             76,
         )
         self._tip_body = _ui_layer(
-            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=T.rgb(T.CREAM), use_tags=False),
             76,
         )
         self._tip_body_red = make_unmet_overlay(self._tip_body, 76)
@@ -799,11 +802,11 @@ class InventoryUI:
         self._cmp_h: float = 0.22
         self._cmp_root = Entity(parent=camera.ui, enabled=False)
         self._cmp_border = _ui_layer(
-            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(138, 186, 224, 240)),
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=T.rgba(T.TRIM_BRONZE, 240)),
             74,
         )
         self._cmp_bg = _ui_layer(
-            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=color.rgba32(12, 16, 26, 248)),
+            Entity(parent=self._cmp_root, model="quad", position=(0.0, 0.0), scale=(self._cmp_w, self._cmp_h), color=T.rgba(T.TIP_BG, 250)),
             75,
         )
         self._cmp_tag = _ui_layer(
@@ -811,15 +814,15 @@ class InventoryUI:
             76,
         )
         self._cmp_title = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(255, 224, 118), use_tags=False),
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=T.rgb(T.GOLD_TEXT), use_tags=False),
             76,
         )
         self._cmp_cat = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(138, 186, 224), use_tags=False),
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=T.rgb(T.CREAM_DIM), use_tags=False),
             76,
         )
         self._cmp_body = _ui_layer(
-            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(214, 232, 212), use_tags=False),
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=T.rgb(T.CREAM), use_tags=False),
             76,
         )
         self._last_cmp_key: str = ""
@@ -1170,24 +1173,24 @@ class InventoryUI:
             rar = parse_item_rarity(getattr(slot_item, "rarity", "common")) if has_item else ItemRarity.COMMON
             has_rar_outline = has_item and rar > ItemRarity.COMMON
             if is_sel:
-                self._slot_borders[idx].color = color.rgba32(252, 206, 76, 255)
-                self._slot_bgs[idx].color = color.rgba32(52, 46, 30, 245)
+                self._slot_borders[idx].color = T.rgba(T.TRIM_GOLD, 255)
+                self._slot_bgs[idx].color = color.rgba32(120, 90, 48, 250)
             elif is_hov:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 255)
-                    self._slot_bgs[idx].color = color.rgba32(42, 48, 66, 245)
+                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
                 else:
-                    self._slot_borders[idx].color = color.rgba32(142, 212, 248, 240)
-                    self._slot_bgs[idx].color = color.rgba32(38, 46, 62, 245)
+                    self._slot_borders[idx].color = T.rgba((236, 200, 120), 245)
+                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
             elif has_item:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 238)
                 else:
-                    self._slot_borders[idx].color = color.rgba32(96, 108, 134, 232)
-                self._slot_bgs[idx].color = color.rgba32(32, 38, 52, 242)
+                    self._slot_borders[idx].color = T.rgba(T.TRIM_BRONZE, 240)
+                self._slot_bgs[idx].color = T.rgba(T.SLOT_BG, 248)
             else:
-                self._slot_borders[idx].color = color.rgba32(54, 60, 76, 205)
-                self._slot_bgs[idx].color = color.rgba32(24, 28, 38, 236)
+                self._slot_borders[idx].color = T.rgba(T.SLOT_BORDER, 215)
+                self._slot_bgs[idx].color = color.rgba32(64, 46, 31, 240)
 
         # Update footer inspector text (dirty-checked)
         focus_idx = self._hovered_slot if (self._hovered_slot is not None and self._visible_item(self._hovered_slot) is not None) else self.selected_slot

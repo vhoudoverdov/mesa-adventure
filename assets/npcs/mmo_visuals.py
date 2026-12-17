@@ -8,6 +8,7 @@ import textwrap
 
 from panda3d.core import Point2, Point3
 from ui.world_plate import PlateGroup, anchor_plate, make_plate, plate_layer  # noqa: F401
+from ui.theme import ThemedText
 from ursina import Entity, Text, Vec3, camera, color, destroy, held_keys, mouse, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
@@ -624,7 +625,7 @@ class MMOVisuals:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._COMPACT_W + 0.010, self._COMPACT_H + 0.010),
-                color=color.rgba32(246, 196, 82, 220),
+                color=color.rgba32(217, 164, 65, 235),
                 enabled=False,
             ),
             11,
@@ -635,7 +636,7 @@ class MMOVisuals:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._COMPACT_W, self._COMPACT_H),
-                color=color.rgba32(12, 16, 26, 214),
+                color=color.rgba32(60, 43, 29, 232),
             ),
             12,
         )
@@ -647,19 +648,19 @@ class MMOVisuals:
                 collider="box",
                 position=(0.0, 0.0),
                 scale=(0.060, 0.028),
-                color=color.rgba32(46, 72, 108, 240),
+                color=color.rgba32(217, 164, 65, 245),
                 on_click=lambda: self.set_chat_tab("all"),
             ),
             24,
         )
         self.tab_all_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_root,
                 text="All",
                 origin=(0, 0),
                 position=(0.0, 0.0),
                 scale=0.58,
-                color=color.rgb32(255, 224, 118),
+                color=color.rgb32(42, 26, 16),
                 use_tags=False,
             ),
             30,
@@ -671,19 +672,19 @@ class MMOVisuals:
                 collider="box",
                 position=(0.0, 0.0),
                 scale=(0.104, 0.028),
-                color=color.rgba32(26, 32, 46, 220),
+                color=color.rgba32(74, 53, 36, 232),
                 on_click=lambda: self.set_chat_tab("dialogue"),
             ),
             24,
         )
         self.tab_dialogue_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_root,
                 text="Dialogue",
                 origin=(0, 0),
                 position=(0.0, 0.0),
                 scale=0.58,
-                color=color.rgb32(168, 182, 204),
+                color=color.rgb32(222, 205, 168),
                 use_tags=False,
             ),
             30,
@@ -695,19 +696,19 @@ class MMOVisuals:
                 collider="box",
                 position=(0.0, 0.0),
                 scale=(0.106, 0.028),
-                color=color.rgba32(26, 32, 46, 220),
+                color=color.rgba32(74, 53, 36, 232),
                 on_click=lambda: self.set_chat_tab("economy"),
             ),
             24,
         )
         self.tab_economy_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_root,
                 text="Economy",
                 origin=(0, 0),
                 position=(0.0, 0.0),
                 scale=0.58,
-                color=color.rgb32(168, 182, 204),
+                color=color.rgb32(222, 205, 168),
                 use_tags=False,
             ),
             30,
@@ -719,30 +720,30 @@ class MMOVisuals:
                 collider="box",
                 position=(0.0, 0.0),
                 scale=(0.094, 0.028),
-                color=color.rgba32(26, 32, 46, 220),
+                color=color.rgba32(74, 53, 36, 232),
                 on_click=lambda: self.set_chat_tab("combat"),
             ),
             24,
         )
         self.tab_combat_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_root,
                 text="Combat",
                 origin=(0, 0),
                 position=(0.0, 0.0),
                 scale=0.58,
-                color=color.rgb32(168, 182, 204),
+                color=color.rgb32(222, 205, 168),
                 use_tags=False,
             ),
             30,
         )
         self.chat_hint_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_root,
                 text="([K] Tab | [G] View)",
                 position=(0.0, 0.0),
                 scale=0.54,
-                color=color.rgb32(144, 174, 208),
+                color=color.rgb32(201, 182, 140),
                 use_tags=False,
             ),
             30,
@@ -767,12 +768,12 @@ class MMOVisuals:
         self._last_chat_state: list[tuple[str, tuple[int, int, int]]] = [("", (0, 0, 0))] * self._MAX_VISUAL_LINES
         for _ in range(self._MAX_VISUAL_LINES):
             t = _ui_layer(
-                Text(
+                ThemedText(
                     parent=self.chat_root,
                     text="",
                     position=(0.0, 0.0),
                     scale=0.62,
-                    color=color.rgb32(230, 238, 248),
+                    color=color.rgb32(241, 228, 196),
                     use_tags=False,
                 ),
                 30,
@@ -787,19 +788,19 @@ class MMOVisuals:
                 collider="box",
                 position=(0.0, 0.0),
                 scale=(self._sb_w, self._sb_btn_h),
-                color=color.rgba32(42, 54, 76, 235),
+                color=color.rgba32(98, 72, 48, 240),
                 on_click=self._on_scroll_up_click,
             ),
             24,
         )
         self.scroll_up_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_root,
                 text="^",
                 origin=(0, 0),
                 position=(0.0, 0.0),
                 scale=0.58,
-                color=color.rgb32(226, 238, 255),
+                color=color.rgb32(241, 228, 196),
                 use_tags=False,
             ),
             28,
@@ -810,7 +811,7 @@ class MMOVisuals:
                 model="quad",
                 position=(0.0, 0.0, -0.01),
                 scale=(self._sb_w * 0.86, 0.12),
-                color=color.rgba32(24, 32, 48, 224),
+                color=color.rgba32(52, 36, 24, 230),
             ),
             22,
         )
@@ -820,7 +821,7 @@ class MMOVisuals:
                 model="quad",
                 position=(0.0, 0.0, -0.02),
                 scale=(self._sb_w * 0.78, 0.06),
-                color=color.rgba32(118, 152, 206, 242),
+                color=color.rgba32(201, 160, 90, 245),
             ),
             26,
         )
@@ -831,19 +832,19 @@ class MMOVisuals:
                 collider="box",
                 position=(0.0, 0.0),
                 scale=(self._sb_w, self._sb_btn_h),
-                color=color.rgba32(42, 54, 76, 235),
+                color=color.rgba32(98, 72, 48, 240),
                 on_click=self._on_scroll_down_click,
             ),
             24,
         )
         self.scroll_down_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_root,
                 text="v",
                 origin=(0, 0),
                 position=(0.0, 0.0),
                 scale=0.54,
-                color=color.rgb32(226, 238, 255),
+                color=color.rgb32(241, 228, 196),
                 use_tags=False,
             ),
             28,
@@ -857,7 +858,7 @@ class MMOVisuals:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._COMPACT_W + 0.008, 0.044),
-                color=color.rgba32(236, 196, 84, 245),
+                color=color.rgba32(217, 164, 65, 245),
             ),
             33,
         )
@@ -867,18 +868,18 @@ class MMOVisuals:
                 model="quad",
                 position=(0.0, 0.0),
                 scale=(self._COMPACT_W, 0.036),
-                color=color.rgba32(14, 18, 28, 246),
+                color=color.rgba32(52, 36, 24, 248),
             ),
             34,
         )
         self.chat_input_txt = _ui_layer(
-            Text(
+            ThemedText(
                 parent=self.chat_input_root,
                 text="> _",
                 position=(0.0, 0.0),
                 origin=(-0.5, 0.0),
                 scale=0.64,
-                color=color.rgb32(246, 244, 232),
+                color=color.rgb32(246, 238, 214),
                 use_tags=False,
             ),
             35,
@@ -903,7 +904,7 @@ class MMOVisuals:
         header_y = hh - 0.020
 
         self.chat_bg.scale = (w, h)
-        self.chat_bg.color = color.rgba32(10, 14, 24, 236) if expanded else color.rgba32(12, 16, 26, 212)
+        self.chat_bg.color = color.rgba32(54, 38, 26, 238) if expanded else color.rgba32(60, 43, 29, 226)
         self.chat_unlock_frame.scale = (w + 0.010, h + 0.010)
         self.chat_unlock_frame.enabled = (not expanded) and (not self.chat_locked)
 
@@ -1010,14 +1011,14 @@ class MMOVisuals:
         is_dlg = self.active_tab == "dialogue"
         is_eco = self.active_tab == "economy"
         is_cbt = self.active_tab == "combat"
-        self.tab_all_bg.color = color.rgba32(46, 72, 108, 240) if is_all else color.rgba32(26, 32, 46, 220)
-        self.tab_all_txt.color = color.rgb32(255, 224, 118) if is_all else color.rgb32(168, 182, 204)
-        self.tab_dialogue_bg.color = color.rgba32(36, 94, 78, 240) if is_dlg else color.rgba32(26, 32, 46, 220)
-        self.tab_dialogue_txt.color = color.rgb32(148, 246, 204) if is_dlg else color.rgb32(168, 182, 204)
-        self.tab_economy_bg.color = color.rgba32(24, 82, 44, 240) if is_eco else color.rgba32(26, 32, 46, 220)
-        self.tab_economy_txt.color = color.rgb32(116, 224, 146) if is_eco else color.rgb32(168, 182, 204)
-        self.tab_combat_bg.color = color.rgba32(96, 40, 40, 240) if is_cbt else color.rgba32(26, 32, 46, 220)
-        self.tab_combat_txt.color = color.rgb32(255, 212, 134) if is_cbt else color.rgb32(168, 182, 204)
+        self.tab_all_bg.color = color.rgba32(217, 164, 65, 245) if is_all else color.rgba32(74, 53, 36, 232)
+        self.tab_all_txt.color = color.rgb32(42, 26, 16) if is_all else color.rgb32(222, 205, 168)
+        self.tab_dialogue_bg.color = color.rgba32(217, 164, 65, 245) if is_dlg else color.rgba32(74, 53, 36, 232)
+        self.tab_dialogue_txt.color = color.rgb32(42, 26, 16) if is_dlg else color.rgb32(222, 205, 168)
+        self.tab_economy_bg.color = color.rgba32(217, 164, 65, 245) if is_eco else color.rgba32(74, 53, 36, 232)
+        self.tab_economy_txt.color = color.rgb32(42, 26, 16) if is_eco else color.rgb32(222, 205, 168)
+        self.tab_combat_bg.color = color.rgba32(217, 164, 65, 245) if is_cbt else color.rgba32(74, 53, 36, 232)
+        self.tab_combat_txt.color = color.rgb32(42, 26, 16) if is_cbt else color.rgb32(222, 205, 168)
         self._scroll_from_bottom = 0
         self._reset_chat_lines()
         self._refresh_chat_lines()
@@ -1145,10 +1146,10 @@ class MMOVisuals:
         self.scroll_thumb.position = (self._sb_x, thumb_y, -0.02)
         can_up = self._scroll_from_bottom < max_sc
         can_dn = self._scroll_from_bottom > 0
-        self.scroll_up_bg.color = color.rgba32(48, 64, 92, 238) if can_up else color.rgba32(26, 32, 46, 195)
-        self.scroll_up_txt.color = color.rgb32(236, 246, 255) if can_up else color.rgb32(104, 114, 132)
-        self.scroll_down_bg.color = color.rgba32(48, 64, 92, 238) if can_dn else color.rgba32(26, 32, 46, 195)
-        self.scroll_down_txt.color = color.rgb32(236, 246, 255) if can_dn else color.rgb32(104, 114, 132)
+        self.scroll_up_bg.color = color.rgba32(98, 72, 48, 240) if can_up else color.rgba32(64, 46, 31, 195)
+        self.scroll_up_txt.color = color.rgb32(241, 228, 196) if can_up else color.rgb32(130, 112, 86)
+        self.scroll_down_bg.color = color.rgba32(98, 72, 48, 240) if can_dn else color.rgba32(64, 46, 31, 195)
+        self.scroll_down_txt.color = color.rgb32(241, 228, 196) if can_dn else color.rgb32(130, 112, 86)
         if self._dragging_scroll and max_sc > 0:
             self.scroll_thumb.color = color.rgba32(168, 206, 255, 252)
         elif max_sc > 0:

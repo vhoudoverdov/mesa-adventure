@@ -5,9 +5,10 @@ Every page exposes `root` (an Entity toggled by `InventoryUI`), `refresh(...)` a
 """
 from __future__ import annotations
 
-from ursina import Entity, Text, color, mouse
+from ursina import Entity, color, mouse
 
 from core.inventory import equip_slot_key, is_two_handed_item
+from ui.theme import ThemedText as Text
 
 
 def _layer(ent: Entity, order: int) -> Entity:
@@ -150,7 +151,7 @@ class CharacterTabStrip:
                 "shadow": shadow, "rgb": rgb, "label": label, "x": bx,
             }
         self._tip_root = Entity(parent=self.root, enabled=False)
-        self._tip_bg = _quad(self._tip_root, (0.0, 0.0), (0.16, 0.034), (14, 16, 26, 240), 57)
+        self._tip_bg = _quad(self._tip_root, (0.0, 0.0), (0.16, 0.034), (52, 36, 24, 245), 57)
         self._tip_txt = _txt(self._tip_root, "", (0.0, 0.0), 0.62, (255, 232, 160), 58, origin=(0, 0))
         self._apply_styles()
 
@@ -237,7 +238,7 @@ class EquipmentPage:
         self._two_hand_blocked: bool = False
         self._slots: dict[str, dict] = {}
 
-        line = (74, 82, 104, 255)
+        line = (58, 40, 27, 255)
         w = 0.010
         # Body-shaped connector lines (drawn first so tiles sit on top)
         _quad(self.root, (0.0, 0.07), (w, 0.27), line, 49)                 # head -> chest -> legs spine
@@ -246,10 +247,10 @@ class EquipmentPage:
 
         s = self.SLOT_SZ
         for key, _ek, label, (cx, cy) in EQUIP_SLOTS:
-            border = _quad(self.root, (cx, cy), (s + 0.010, s + 0.010), (64, 72, 92, 230), 51)
-            bg = _quad(self.root, (cx, cy), (s, s), (26, 30, 42, 245), 52)
-            lbl = _txt(self.root, label, (cx, cy), 0.54, (92, 104, 132), 53, origin=(0, 0))
-            overlay = _quad(self.root, (cx, cy), (s, s), (12, 14, 22, 150), 60, enabled=False)
+            border = _quad(self.root, (cx, cy), (s + 0.010, s + 0.010), (42, 26, 16, 235), 51)
+            bg = _quad(self.root, (cx, cy), (s, s), (74, 53, 36, 245), 52)
+            lbl = _txt(self.root, label, (cx, cy), 0.54, (150, 128, 96), 53, origin=(0, 0))
+            overlay = _quad(self.root, (cx, cy), (s, s), (30, 18, 10, 150), 60, enabled=False)
             tag = _txt(self.root, "2H", (cx, cy), 0.95, (255, 214, 96), 63, origin=(0, 0))
             tag.enabled = False
             self._slots[key] = {
@@ -260,7 +261,7 @@ class EquipmentPage:
         self._hint = _txt(
             self.root,
             "Double-click to unequip  |  Right-click charges",
-            (0.0, -0.262), 0.54, (150, 164, 190), 56, origin=(0, 0),
+            (0.0, -0.262), 0.54, (201, 182, 140), 56, origin=(0, 0),
         )
         self._two_hand_note = _txt(
             self.root,
@@ -345,14 +346,14 @@ class EquipmentPage:
                 if rar > ItemRarity.COMMON:
                     slot["border"].color = color.rgba32(*rar.color_rgb, 255 if hov else 238)
                 else:
-                    slot["border"].color = color.rgba32(142, 212, 248, 245) if hov else color.rgba32(96, 108, 134, 235)
-                slot["bg"].color = color.rgba32(42, 48, 66, 245) if hov else color.rgba32(32, 38, 52, 245)
+                    slot["border"].color = color.rgba32(236, 200, 120, 245) if hov else color.rgba32(150, 108, 58, 240)
+                slot["bg"].color = color.rgba32(98, 72, 48, 250) if hov else color.rgba32(74, 53, 36, 248)
             elif blocked:
                 slot["border"].color = color.rgba32(214, 164, 70, 240)
-                slot["bg"].color = color.rgba32(40, 34, 24, 245)
+                slot["bg"].color = color.rgba32(112, 84, 46, 250)
             else:
-                slot["border"].color = color.rgba32(142, 212, 248, 220) if hov else color.rgba32(54, 60, 76, 210)
-                slot["bg"].color = color.rgba32(34, 40, 54, 245) if hov else color.rgba32(24, 28, 38, 240)
+                slot["border"].color = color.rgba32(236, 200, 120, 230) if hov else color.rgba32(42, 26, 16, 215)
+                slot["bg"].color = color.rgba32(98, 72, 48, 250) if hov else color.rgba32(64, 46, 31, 240)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -373,13 +374,13 @@ class StatsPage:
         self.root = Entity(parent=parent, enabled=False)
         self._stat_keys = STAT_KEYS
         self._stat_labels = STAT_LABELS
-        gold = (252, 220, 128)
+        gold = (246, 206, 108)
 
         # Level & Experience bar
         self._level_txt = _txt(self.root, "Level 1", (-0.250, 0.292), 0.78, gold, 56)
-        self._xp_txt = _txt(self.root, "(0 / 500)", (0.250, 0.292), 0.60, (200, 224, 248), 56, origin=(0.5, 0.0))
-        _quad(self.root, (0.0, self._XP_BAR_Y), (self._XP_BAR_W + 0.008, self._XP_BAR_H + 0.008), (120, 102, 68, 240), 51)
-        _quad(self.root, (0.0, self._XP_BAR_Y), (self._XP_BAR_W, self._XP_BAR_H), (16, 20, 32, 245), 52)
+        self._xp_txt = _txt(self.root, "(0 / 500)", (0.250, 0.292), 0.60, (241, 228, 196), 56, origin=(0.5, 0.0))
+        _quad(self.root, (0.0, self._XP_BAR_Y), (self._XP_BAR_W + 0.008, self._XP_BAR_H + 0.008), (150, 108, 58, 240), 51)
+        _quad(self.root, (0.0, self._XP_BAR_Y), (self._XP_BAR_W, self._XP_BAR_H), (52, 36, 24, 245), 52)
         self._xp_bar_fill = _quad(
             self.root,
             (-self._XP_BAR_W * 0.5, self._XP_BAR_Y),
@@ -398,10 +399,10 @@ class StatsPage:
         self._rows: dict[str, dict] = {}
         for i, skey in enumerate(STAT_KEYS):
             y = 0.168 - i * 0.050
-            _quad(self.root, (0.0, y), (0.51, 0.042), (22, 26, 38, 240), 51)
-            _txt(self.root, STAT_LABELS[skey], (-0.235, y), 0.62, (200, 212, 232), 56)
-            val = _txt(self.root, "10", (-0.060, y), 0.82, (214, 224, 240), 56, origin=(0, 0))
-            brk = _txt(self.root, "", (-0.020, y), 0.48, (140, 154, 180), 56)
+            _quad(self.root, (0.0, y), (0.51, 0.042), (88, 64, 44, 240), 51)
+            _txt(self.root, STAT_LABELS[skey], (-0.235, y), 0.62, (241, 228, 196), 56)
+            val = _txt(self.root, "10", (-0.060, y), 0.82, (255, 240, 205), 56, origin=(0, 0))
+            brk = _txt(self.root, "", (-0.020, y), 0.48, (201, 182, 140), 56)
             plus_root = Entity(parent=self.root, position=(self._PLUS_X, y), enabled=False)
             plus_border = _quad(plus_root, (0.0, 0.0), (self._PLUS_SZ + 0.005, self._PLUS_SZ + 0.005), (128, 24, 24, 255), 54)
             plus_fill = _quad(plus_root, (0.0, 0.0), (self._PLUS_SZ, self._PLUS_SZ), (216, 48, 44, 255), 55)
@@ -422,12 +423,12 @@ class StatsPage:
             col, row = i % 2, i // 2
             x = -0.235 + col * 0.26
             y = -0.072 - row * 0.038
-            _txt(self.root, lbl, (x, y), 0.52, (150, 164, 190), 56)
-            self._derived.append(_txt(self.root, "", (x + 0.135, y), 0.58, (226, 236, 250), 56))
+            _txt(self.root, lbl, (x, y), 0.52, (201, 182, 140), 56)
+            self._derived.append(_txt(self.root, "", (x + 0.135, y), 0.58, (255, 240, 205), 56))
 
         _txt(self.root, "ACTIVE EFFECTS", (-0.250, -0.188), 0.64, gold, 56)
         self._empty_txt = _txt(
-            self.root, "No active buffs or debuffs", (0.0, -0.252), 0.56, (120, 134, 160), 56, origin=(0, 0)
+            self.root, "No active buffs or debuffs", (0.0, -0.252), 0.56, (170, 150, 115), 56, origin=(0, 0)
         )
 
         self._icons: list[dict] = []
@@ -451,11 +452,11 @@ class StatsPage:
             self._icons.append({"root": sr, "border": border, "bg": bg, "cv": cv, "ch": ch, "orb": orb, "clock": clock, "timer": timer})
 
         self._tip_root = Entity(parent=self.root, enabled=False)
-        self._tip_border = _quad(self._tip_root, (0.0, 0.0), (0.27, 0.100), (216, 174, 86, 240), 74)
-        self._tip_bg = _quad(self._tip_root, (0.0, 0.0), (0.262, 0.092), (14, 17, 26, 250), 75)
-        self._tip_title = _txt(self._tip_root, "", (-0.120, 0.028), 0.68, (255, 224, 118), 76)
-        self._tip_sub = _txt(self._tip_root, "", (-0.120, 0.000), 0.54, (170, 200, 230), 76)
-        self._tip_note = _txt(self._tip_root, "", (-0.120, -0.026), 0.50, (150, 164, 190), 76)
+        self._tip_border = _quad(self._tip_root, (0.0, 0.0), (0.27, 0.100), (217, 164, 65, 240), 74)
+        self._tip_bg = _quad(self._tip_root, (0.0, 0.0), (0.262, 0.092), (52, 36, 24, 250), 75)
+        self._tip_title = _txt(self._tip_root, "", (-0.120, 0.028), 0.68, (246, 206, 108), 76)
+        self._tip_sub = _txt(self._tip_root, "", (-0.120, 0.000), 0.54, (201, 182, 140), 76)
+        self._tip_note = _txt(self._tip_root, "", (-0.120, -0.026), 0.50, (201, 182, 140), 76)
         self.effects = None  # PlayerEffectManager | None (assigned by owner)
         self._stats = None
         self._profile = None
@@ -529,7 +530,7 @@ class StatsPage:
             elif v < BASE_STAT_VALUE:
                 rgb = (255, 132, 122)
             else:
-                rgb = (214, 224, 240)
+                rgb = (255, 240, 205)
             row["val"].color = color.rgb32(*rgb)
             a = int(alloc_map.get(skey, 0))
             g = int(stats.gear_bonuses.get(skey, 0))
@@ -661,7 +662,7 @@ class QuestLogPage:
 
     def __init__(self, parent: Entity) -> None:
         self.root = Entity(parent=parent, enabled=False)
-        self._header = _txt(self.root, "ACTIVE QUESTS", (-0.25, 0.292), 0.66, (252, 220, 128), 56)
+        self._header = _txt(self.root, "ACTIVE QUESTS", (-0.25, 0.292), 0.66, (246, 206, 108), 56)
         self._quest_log = None
         self._quests: list = []
         self._scroll_offset: int = 0
@@ -680,12 +681,12 @@ class QuestLogPage:
         for i in range(self.MAX_ROWS):
             yc = 0.205 - i * self.ROW_H
             r = Entity(parent=self.root, enabled=False)
-            bg = _quad(r, (-0.018, yc), (0.474, self.ROW_H - 0.012), (22, 26, 38, 242), 51)
+            bg = _quad(r, (-0.018, yc), (0.474, self.ROW_H - 0.012), (88, 64, 44, 242), 51)
             accent = _quad(r, (-0.252, yc), (0.006, self.ROW_H - 0.012), (252, 206, 76, 255), 52)
-            title = _txt(r, "", (-0.238, yc + 0.044), 0.62, (255, 224, 128), 56)
-            status = _txt(r, "", (0.212, yc + 0.044), 0.48, (138, 186, 224), 56, origin=(0.5, 0.0))
-            desc = _txt(r, "", (-0.238, yc + 0.014), 0.48, (186, 198, 218), 56)
-            objs = _txt(r, "", (-0.238, yc - 0.012), 0.50, (214, 232, 212), 56, origin=(-0.5, 0.5))
+            title = _txt(r, "", (-0.238, yc + 0.044), 0.62, (246, 206, 108), 56)
+            status = _txt(r, "", (0.212, yc + 0.044), 0.48, (201, 182, 140), 56, origin=(0.5, 0.0))
+            desc = _txt(r, "", (-0.238, yc + 0.014), 0.48, (222, 205, 168), 56)
+            objs = _txt(r, "", (-0.238, yc - 0.012), 0.50, (241, 228, 196), 56, origin=(-0.5, 0.5))
             self._rows.append(
                 {
                     "root": r,
@@ -700,20 +701,20 @@ class QuestLogPage:
 
         # Vertical Scrollbar + Directional Up/Down Arrows (shown when more quests exist than MAX_ROWS)
         self._sb_root = Entity(parent=self.root, enabled=False)
-        self.scroll_up_bg = _quad(self._sb_root, (self._SB_X, self._SB_UP_Y), (self._SB_W, self._SB_BTN_H), (42, 54, 76, 238), 54)
-        self.scroll_up_txt = _txt(self._sb_root, "^", (self._SB_X, self._SB_UP_Y - 0.001), 0.56, (226, 238, 255), 56, origin=(0, 0))
-        self.scroll_track = _quad(self._sb_root, (self._SB_X, self._sb_track_y), (self._SB_W * 0.84, self._sb_track_h), (24, 32, 48, 226), 52)
-        self.scroll_thumb = _quad(self._sb_root, (self._SB_X, self._sb_track_y), (self._SB_W * 0.76, self._sb_track_h), (118, 152, 206, 242), 55)
-        self.scroll_down_bg = _quad(self._sb_root, (self._SB_X, self._SB_DN_Y), (self._SB_W, self._SB_BTN_H), (42, 54, 76, 238), 54)
-        self.scroll_down_txt = _txt(self._sb_root, "v", (self._SB_X, self._SB_DN_Y + 0.001), 0.52, (226, 238, 255), 56, origin=(0, 0))
+        self.scroll_up_bg = _quad(self._sb_root, (self._SB_X, self._SB_UP_Y), (self._SB_W, self._SB_BTN_H), (74, 53, 36, 238), 54)
+        self.scroll_up_txt = _txt(self._sb_root, "^", (self._SB_X, self._SB_UP_Y - 0.001), 0.56, (241, 228, 196), 56, origin=(0, 0))
+        self.scroll_track = _quad(self._sb_root, (self._SB_X, self._sb_track_y), (self._SB_W * 0.84, self._sb_track_h), (52, 36, 24, 226), 52)
+        self.scroll_thumb = _quad(self._sb_root, (self._SB_X, self._sb_track_y), (self._SB_W * 0.76, self._sb_track_h), (201, 160, 90, 242), 55)
+        self.scroll_down_bg = _quad(self._sb_root, (self._SB_X, self._SB_DN_Y), (self._SB_W, self._SB_BTN_H), (74, 53, 36, 238), 54)
+        self.scroll_down_txt = _txt(self._sb_root, "v", (self._SB_X, self._SB_DN_Y + 0.001), 0.52, (241, 228, 196), 56, origin=(0, 0))
 
-        self._empty_title = _txt(self.root, "No active quests", (0.0, 0.10), 0.86, (150, 164, 190), 56, origin=(0, 0))
+        self._empty_title = _txt(self.root, "No active quests", (0.0, 0.10), 0.86, (201, 182, 140), 56, origin=(0, 0))
         self._empty_hint = _txt(
             self.root,
             "Speak with townsfolk and check notice boards for work.",
-            (0.0, 0.055), 0.54, (112, 126, 152), 56, origin=(0, 0),
+            (0.0, 0.055), 0.54, (170, 150, 115), 56, origin=(0, 0),
         )
-        self._more = _txt(self.root, "", (0.0, -0.342), 0.50, (150, 164, 190), 56, origin=(0, 0))
+        self._more = _txt(self.root, "", (0.0, -0.342), 0.50, (201, 182, 140), 56, origin=(0, 0))
 
     @property
     def scroll_offset(self) -> int:
@@ -819,12 +820,12 @@ class QuestLogPage:
 
         can_up = self._scroll_offset > 0
         can_dn = self._scroll_offset < self._max_scroll
-        self.scroll_up_bg.color = color.rgba32(48, 64, 92, 238) if can_up else color.rgba32(26, 32, 46, 195)
-        self.scroll_up_txt.color = color.rgb32(236, 246, 255) if can_up else color.rgb32(104, 114, 132)
-        self.scroll_down_bg.color = color.rgba32(48, 64, 92, 238) if can_dn else color.rgba32(26, 32, 46, 195)
-        self.scroll_down_txt.color = color.rgb32(236, 246, 255) if can_dn else color.rgb32(104, 114, 132)
+        self.scroll_up_bg.color = color.rgba32(98, 72, 48, 240) if can_up else color.rgba32(64, 46, 31, 195)
+        self.scroll_up_txt.color = color.rgb32(241, 228, 196) if can_up else color.rgb32(130, 112, 86)
+        self.scroll_down_bg.color = color.rgba32(98, 72, 48, 240) if can_dn else color.rgba32(64, 46, 31, 195)
+        self.scroll_down_txt.color = color.rgb32(241, 228, 196) if can_dn else color.rgb32(130, 112, 86)
         self.scroll_thumb.color = (
-            color.rgba32(168, 206, 255, 252) if self._dragging_scroll else color.rgba32(124, 166, 224, 244)
+            color.rgba32(232, 196, 120, 252) if self._dragging_scroll else color.rgba32(201, 160, 90, 244)
         )
 
     def _paint(self) -> None:
@@ -838,7 +839,7 @@ class QuestLogPage:
                 cat_lbl = getattr(q, "category_label", "")
                 cat_prefix = f"[{cat_lbl}] " if cat_lbl else ""
                 row["root"].enabled = True
-                row["bg"].color = color.rgba32(24, 42, 32, 244) if is_ready else color.rgba32(22, 26, 38, 242)
+                row["bg"].color = color.rgba32(70, 84, 50, 246) if is_ready else color.rgba32(88, 64, 44, 242)
                 row["accent"].color = color.rgba32(114, 236, 152, 255) if is_ready else color.rgba32(252, 206, 76, 255)
                 row["title"].text = f"{cat_prefix}{q.title}"[:34]
                 if is_ready:
@@ -846,13 +847,13 @@ class QuestLogPage:
                     row["status"].color = color.rgb32(138, 248, 162)
                 else:
                     row["status"].text = f"from {q.giver}" if q.giver else ""
-                    row["status"].color = color.rgb32(138, 186, 224)
+                    row["status"].color = color.rgb32(201, 182, 140)
                 row["desc"].text = (q.description or "")[:54]
                 lines = [f"{o.progress_label():>5}  {o.text}"[:52] for o in q.objectives[:2]]
                 if is_ready and getattr(q, "turn_in_label", ""):
                     lines.append(f"-> Return to: {q.turn_in_label}"[:52])
                 row["objs"].text = "\n".join(lines)
-                row["objs"].color = color.rgb32(178, 244, 196) if is_ready else color.rgb32(214, 232, 212)
+                row["objs"].color = color.rgb32(196, 240, 170) if is_ready else color.rgb32(241, 228, 196)
             else:
                 row["root"].enabled = False
         self._sync_scrollbar()
