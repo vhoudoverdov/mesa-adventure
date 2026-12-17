@@ -3,9 +3,22 @@ from __future__ import annotations
 
 import textwrap
 
-from ursina import Entity, Text, camera, color, mouse
+from ursina import Entity, Mesh, Text, Vec3, camera, color, mouse
 
-from core.history import HISTORY_CATEGORIES, WorldHistory
+from core.history import HISTORY_CATEGORIES, PRICE_GROUPS, WorldHistory
+from core.market import INDEX_MAX, INDEX_MIN
+
+# Economy-tab price chart (lines are one cheap `Mesh` each, rebuilt only when the tab is painted).
+_CHART_RGB: dict[str, tuple[int, int, int]] = {
+    "fish": (38, 98, 170),
+    "herbs": (42, 120, 52),
+    "food": (196, 104, 28),
+    "potions": (128, 52, 150),
+}
+_CHART_X0, _CHART_X1 = -0.50, 0.49
+_CHART_Y0, _CHART_Y1 = 0.040, 0.190          # bottom / top of the plot area
+_ECON_VISIBLE_LINES: int = 9                 # text lines left under the chart
+_ECON_TOP_Y: float = 0.012
 
 
 def _ui_layer(ent: Entity, order: int) -> Entity:
@@ -18,7 +31,7 @@ def _ui_layer(ent: Entity, order: int) -> Entity:
 class HistoryBookUI:
     """Parchment-styled scrollable World History book overlay with category filters."""
 
-    _VISIBLE_LINES: int = 18
+    _VISIBLE_LINES: int = 18   # text rows built; `self._vis` rows are shown (fewer under the economy chart)
     _WRAP_CHARS: int = 72
     _TRACK_X: float = 0.518
     _TRACK_Y: float = -0.028
@@ -33,6 +46,7 @@ class HistoryBookUI:
         self._scroll_offset: int = 0
         self._dragging_scroll: bool = False
         self._wrapped_lines: list[tuple[str, tuple[int, int, int]]] = []
+        self._vis: int = self._VISIBLE_LINES
 
         self.root = Entity(parent=camera.ui, enabled=False)
 
@@ -105,10 +119,11 @@ class HistoryBookUI:
             "inn": "Inn",
             "gathering": "Gathering",
             "world": "World",
+            "economy": "Economy",
         }
-        start_x = -0.38
+        start_x = -0.43
         for i, cat in enumerate(HISTORY_CATEGORIES):
-            tx = start_x + i * 0.165
+            tx = start_x + i * 0.16
             bg = _ui_layer(
                 Entity(
                     parent=self.root,
@@ -192,6 +207,62 @@ class HistoryBookUI:
                 142,
             )
             self._line_texts.append(t)
+
+        # Economy price chart: plot backdrop, fair-value baseline, one line mesh + legend label per series
+        self._chart_root = Entity(parent=self.root, enabled=False)
+        _ui_layer(
+            Entity(
+                parent=self._chart_root,
+                model="quad",
+                position=((_CHART_X0 + _CHART_X1) / 2, (_CHART_Y0 + _CHART_Y1) / 2, -0.235),
+                scale=(_CHART_X1 - _CHART_X0, _CHART_Y1 - _CHART_Y0),
+                color=color.rgba32(36, 28, 22, 238),
+            ),
+            137,
+        )
+        base_y = _CHART_Y0 + (1.0 - INDEX_MIN) / (INDEX_MAX - INDEX_MIN) * (_CHART_Y1 - _CHART_Y0)
+        _ui_layer(
+            Entity(
+                parent=self._chart_root,
+                model="quad",
+                position=((_CHART_X0 + _CHART_X1) / 2, base_y, -0.238),
+                scale=(_CHART_X1 - _CHART_X0, 0.0016),
+                color=color.rgba32(214, 196, 150, 150),
+            ),
+            138,
+        )
+        self._chart_lines: dict[str, Entity] = {}
+        self._chart_labels: dict[str, Text] = {}
+        for i, grp in enumerate(PRICE_GROUPS):
+            self._chart_lines[grp] = _ui_layer(
+                Entity(parent=self._chart_root, model=Mesh(vertices=[Vec3(0, 0, 0), Vec3(0, 0, 0)], mode="line", thickness=2),
+                       z=-0.245, color=color.rgb32(*_CHART_RGB[grp])),
+                139,
+            )
+            self._chart_labels[grp] = _ui_layer(
+                Text(
+                    parent=self._chart_root,
+                    text="",
+                    origin=(-0.5, 0.0),
+                    position=(_CHART_X0 + i * 0.25, _CHART_Y1 + 0.020, -0.25),
+                    scale=0.62,
+                    color=color.rgb32(*_CHART_RGB[grp]),
+                    use_tags=False,
+                ),
+                142,
+            )
+        self._chart_note = _ui_layer(
+            Text(
+                parent=self._chart_root,
+                text="",
+                origin=(0, 0),
+                position=((_CHART_X0 + _CHART_X1) / 2, (_CHART_Y0 + _CHART_Y1) / 2, -0.25),
+                scale=0.62,
+                color=color.rgb32(222, 205, 168),
+                use_tags=False,
+            ),
+            142,
+        )
 
         # Vertical Scrollbar Track & Draggable Thumb on right edge of text well
         self._scroll_track = _ui_layer(
@@ -303,13 +374,13 @@ class HistoryBookUI:
             self.refresh(scroll_to_bottom=True)
 
     def scroll(self, delta_lines: int) -> None:
-        max_off = max(0, len(self._wrapped_lines) - self._VISIBLE_LINES)
+        max_off = max(0, len(self._wrapped_lines) - self._vis)
         self._scroll_offset = max(0, min(max_off, self._scroll_offset + int(delta_lines)))
         self._paint_visible()
 
     def scroll_to_ratio(self, ratio: float) -> None:
         """Jump scroll offset to normalized `[0.0 .. 1.0]` position (0.0 = top, 1.0 = bottom)."""
-        max_off = max(0, len(self._wrapped_lines) - self._VISIBLE_LINES)
+        max_off = max(0, len(self._wrapped_lines) - self._vis)
         r = max(0.0, min(1.0, float(ratio)))
         self._scroll_offset = int(round(r * max_off))
         self._paint_visible()
@@ -350,10 +421,10 @@ class HistoryBookUI:
             self.scroll(3)
             return True
         if key == "page up":
-            self.scroll(-self._VISIBLE_LINES)
+            self.scroll(-self._vis)
             return True
         if key == "page down":
-            self.scroll(self._VISIBLE_LINES)
+            self.scroll(self._vis)
             return True
         return False
 
@@ -367,7 +438,17 @@ class HistoryBookUI:
             bg.color = color.rgba32(94, 54, 32, 248) if active else color.rgba32(198, 176, 138, 232)
             self._tab_txts[cat].color = color.rgb32(252, 236, 198) if active else color.rgb32(58, 38, 24)
 
+        econ = self._category == "economy"
+        self._vis = _ECON_VISIBLE_LINES if econ else self._VISIBLE_LINES
+        top_y = _ECON_TOP_Y if econ else 0.192
+        for i, t in enumerate(self._line_texts):
+            t.y = top_y - i * 0.0252
+        self._chart_root.enabled = econ
+        if econ:
+            self._update_chart()
+
         cat_colors = {
+            "economy": (28, 108, 58),
             "travel": (38, 78, 122),
             "inn": (128, 56, 32),
             "gathering": (42, 98, 52),
@@ -392,19 +473,43 @@ class HistoryBookUI:
                     wrapped.append((ln, rgb))
 
         self._wrapped_lines = wrapped
-        max_off = max(0, len(self._wrapped_lines) - self._VISIBLE_LINES)
+        max_off = max(0, len(self._wrapped_lines) - self._vis)
         if scroll_to_bottom:
             self._scroll_offset = max_off
         else:
             self._scroll_offset = max(0, min(max_off, self._scroll_offset))
         self._paint_visible()
 
+    def _update_chart(self) -> None:
+        """Redraw the price-index lines (1.0 = fair value) from `WorldHistory.price_series`."""
+        series = self._history.price_series if self._history is not None else {}
+        enough = any(len(v) >= 2 for v in series.values())
+        self._chart_note.text = "" if enough else "Prices are still being gathered..."
+        span = INDEX_MAX - INDEX_MIN
+        for grp, ent in self._chart_lines.items():
+            pts = series.get(grp, [])
+            n = len(pts)
+            ent.enabled = n >= 2
+            if n >= 2:
+                verts = [
+                    Vec3(
+                        _CHART_X0 + (_CHART_X1 - _CHART_X0) * i / (n - 1),
+                        _CHART_Y0 + (_CHART_Y1 - _CHART_Y0) * max(0.0, min(1.0, (v - INDEX_MIN) / span)),
+                        0,
+                    )
+                    for i, v in enumerate(pts)
+                ]
+                ent.model.vertices = verts  # reuse the Mesh built in __init__; only the vertex list changes
+                ent.model.generate()
+            cur = f"{pts[-1] * 100:.0f}%" if pts else "--"
+            self._chart_labels[grp].text = f"{grp.title()} {cur}"
+
     def _paint_visible(self) -> None:
         total = len(self._wrapped_lines)
         start = self._scroll_offset
-        end = min(total, start + self._VISIBLE_LINES)
+        end = min(total, start + self._vis)
         for i in range(self._VISIBLE_LINES):
-            idx = start + i
+            idx = start + i if i < self._vis else total
             if idx < total:
                 ln, rgb = self._wrapped_lines[idx]
                 self._line_texts[i].text = ln
@@ -412,12 +517,12 @@ class HistoryBookUI:
             else:
                 self._line_texts[i].text = ""
         # Update proportional scrollbar thumb height & vertical position
-        max_off = max(0, total - self._VISIBLE_LINES)
+        max_off = max(0, total - self._vis)
         if max_off <= 0:
             thumb_h = self._TRACK_H
             thumb_y = self._TRACK_Y
         else:
-            thumb_h = max(0.048, self._TRACK_H * (self._VISIBLE_LINES / max(1, total)))
+            thumb_h = max(0.048, self._TRACK_H * (self._vis / max(1, total)))
             travel = self._TRACK_H - thumb_h
             ratio = start / max_off
             thumb_y = (self._TRACK_Y + travel * 0.5) - ratio * travel
