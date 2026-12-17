@@ -704,6 +704,10 @@ class CastleScene:
             for line, n in ((x0, (1.0, 0.0)), (x1, (-1.0, 0.0))):
                 if line == x1 and -2.5 < z < 3.5:
                     continue
+                # The Catacombs gate (slab + jamb pillars span ~SEALED_DOOR_POS z +/- 2.7) owns this wall stretch:
+                # a pilaster here overlapped the gate's left jamb and z-fought with it.
+                if line == x0 and abs(z - SEALED_DOOR_POS[1]) < 3.6:
+                    continue
                 self._pilaster(line, 0.0, n, z, fy, top - 1.0, _shade(CELLAR_STONE, 1.15))
 
         # The sealed tomb door on the far West wall: rune-carved slab, iron chains, skull boss
@@ -721,11 +725,10 @@ class CastleScene:
         self._wbox(x0, dz, n, 0.0, fy + 3.6, 0.38, 0.6, 0.6, 0.06, (200, 196, 180))
         self._wbox(x0, dz, n, -0.14, fy + 3.64, 0.42, 0.14, 0.12, 0.02, (16, 14, 18))
         self._wbox(x0, dz, n, 0.14, fy + 3.64, 0.42, 0.14, 0.12, 0.02, (16, 14, 18))
-        for i in range(9):  # two crossed chains
-            t = i / 8.0
-            self._wbox(x0, dz, n, -1.4 + 2.8 * t, fy + 0.9 + 2.6 * t, 0.42, 0.22, 0.14, 0.06, IRON)
-            self._wbox(x0, dz, n, 1.4 - 2.8 * t, fy + 0.9 + 2.6 * t, 0.46, 0.22, 0.14, 0.06, IRON)
-        self._wbox(x0, dz, n, 0.0, fy + 2.2, 0.52, 0.5, 0.6, 0.12, (110, 96, 60))  # padlock
+        # The gate stands open: a black archway into the Crownwatch Catacombs (chains snapped, padlock gone)
+        self._wbox(x0, dz, n, 0.0, fy + 1.7, 0.36, 1.8, 3.0, 0.02, (6, 5, 8))
+        for k in (-1.0, 1.0):  # snapped chain stubs hanging from the skull boss
+            self._wbox(x0, dz, n, k * 1.0, fy + 3.1, 0.43, 0.16, 0.5, 0.04, IRON)
         self._flame_specs.append((x0 + 1.1, fy + 0.02, dz - 2.6, 3.2, 1.1))  # one guttering candle stub
         self._span(x0 + 1.0, x0 + 1.2, fy, fy + 0.02, dz - 2.7, dz - 2.5, (200, 190, 160))
 

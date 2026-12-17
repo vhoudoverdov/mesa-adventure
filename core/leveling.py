@@ -248,6 +248,8 @@ MONSTER_LEVEL_XP: dict[str, tuple[int, int]] = {
     "yeti": (12, 30),
     "petrified_golem": (13, 32),
     "arch_tesseract": (18, 65),
+    # End-game undead brute (Crownwatch Catacombs)
+    "dweller": (90, 400),
 }
 
 

@@ -80,7 +80,7 @@ from world.bell_shrine_data import (
 from world.bell_shrine_scene import BellShrineScene
 from world.fortress_data import FORTRESS_ENTRY_SPAWN, FortressWorldData
 from world.fortress_scene import FortressScene
-from world.castle_data import CASTLE_ENTRY_SPAWN, CastleWorldData
+from world.castle_data import CASTLE_ENTRY_SPAWN, CATACOMBS_RETURN_SPAWN, CastleWorldData
 from world.castle_scene import CastleScene
 from assets.tavern_dice import TavernDiceSession
 from assets.tavern_darts import TavernDartsSession
@@ -545,6 +545,7 @@ class MesaUrsinaApp:
         "astral_realm": 5000,
         "forsaken_chapel": 6000,
         "desecrated_fane": 7000,
+        "crownwatch_catacombs": 8000,
     }
 
     _ZONE_LOADING_LABELS: dict[str, str] = {
@@ -618,6 +619,10 @@ class MesaUrsinaApp:
     @property
     def fane_dungeon(self) -> TombDungeon:
         return self._get_dungeon("desecrated_fane")
+
+    @property
+    def catacombs_dungeon(self) -> TombDungeon:
+        return self._get_dungeon("crownwatch_catacombs")
 
     @property
     def tomb_scene(self) -> TombScene:
@@ -1144,6 +1149,8 @@ class MesaUrsinaApp:
             return "Too deep beneath the swamp — the resonance of the Drowned Star blocks fast travel!"
         if self.current_zone == "tomb" and self.active_dungeon_theme == "desecrated_fane":
             return "Too deep beneath the swamp — the resonance of the Drowned Star blocks fast travel!"
+        if self.current_zone == "tomb" and self.active_dungeon_theme == "crownwatch_catacombs":
+            return "Too deep beneath the castle — the stone of the dead swallows every road home!"
         return None
 
     def toggle_fast_travel(self) -> None:
@@ -1297,6 +1304,7 @@ class MesaUrsinaApp:
             "astral_realm": "hollow_astral",
             "forsaken_chapel": "dark_forest_chapel",
             "desecrated_fane": "fen_bell_shrine",
+            "crownwatch_catacombs": "crownwatch_castle",
         }.get(theme, "sun_tomb")
         if lm_key not in self.profile.discovered_landmarks:
             self.profile.discovered_landmarks.add(lm_key)
@@ -1365,6 +1373,28 @@ class MesaUrsinaApp:
             self.cam_rig.snap_to(self.player, yaw_deg=rf)
             self._sync_mercenary_to_active_zone()
             self.set_toast("Stepped back into the Sunken Undercroft", 2.8)
+            return
+
+        if self.active_dungeon_theme == "crownwatch_catacombs":
+            # Climb back into the Castle Undercroft, in front of the (now open) tomb gate
+            if self._tomb_scene is not None:
+                self._tomb_scene.unload_room()
+                self._tomb_scene.set_active(False)
+            self.tomb_minimap.set_visible(False)
+            self.current_zone = "castle"
+            self._run_with_loading_indicator(
+                self._ZONE_LOADING_LABELS.get("castle", "Loading..."),
+                lambda: self.zones.set_only_active_scene("castle"),
+            )
+            self.atmo.set_outdoor_enabled(False)
+            self.mmo_vis.set_dungeon_layout(False)
+            self.mmo_vis.set_world_visible(False)
+            self.player.world = self.castle_data
+            rx, rz, rf = CATACOMBS_RETURN_SPAWN
+            self.player.teleport(rx, rz, rf)
+            self.cam_rig.snap_to(self.player, yaw_deg=rf)
+            self._sync_mercenary_to_active_zone()
+            self.set_toast("Climbed back into the Castle Undercroft", 2.8)
             return
 
         self.current_zone = "overworld"

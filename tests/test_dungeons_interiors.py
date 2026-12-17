@@ -1426,7 +1426,8 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         ix = resolve_contextual_interaction(
             zone="castle", px=px, py=LOWER_Y, pz=pz, facing_deg=270.0, world_data=self.world, castle_data=castle
         )
-        self.assertEqual(ix.kind, "castle_sealed_door")
+        self.assertEqual(ix.kind, "enter_dungeon")
+        self.assertEqual(ix.target, "crownwatch_catacombs")
         self.assertEqual(castle.light_profile(39.0, 3.0), "warm")
         self.assertEqual(castle.light_profile(sx, sz), "stone")
         self.assertEqual(castle.sample_ground(sx, sz)[0], MAIN_Y)

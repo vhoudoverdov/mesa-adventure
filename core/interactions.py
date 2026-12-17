@@ -24,6 +24,7 @@ DUNGEON_EXIT_BIOME_LABELS: dict[str, str] = {
     "astral_realm": "Mushroom Hollow",
     "forsaken_chapel": "Dark Forest",
     "desecrated_fane": "Sunken Undercroft",
+    "crownwatch_catacombs": "Castle Undercroft",
 }
 
 
@@ -332,7 +333,13 @@ def resolve_contextual_interaction(
                 )
             return ContextualInteraction("castle_npc", lbl, tc, bc, target=near_castle_npc)
         if castle_data.is_near_sealed_door(px, pz):
-            return ContextualInteraction("castle_sealed_door", "[F] Inspect the Sealed Door", (206, 176, 255), (32, 20, 52))
+            return ContextualInteraction(
+                "enter_dungeon",
+                "[F] Enter the Crownwatch Catacombs",
+                (206, 176, 255),
+                (32, 20, 52),
+                target="crownwatch_catacombs",
+            )
         if castle_data.is_near_throne(px, pz):
             return ContextualInteraction("castle_throne", "[F] Admire the Crownwatch Throne", (255, 224, 134), (48, 32, 18))
         return None

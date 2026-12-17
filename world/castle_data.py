@@ -42,7 +42,8 @@ CASTLE_ENTRY_SPAWN: tuple[float, float, float] = (0.0, -16.2, 0.0)
 CASTLE_EXIT_POS: tuple[float, float] = (0.0, -19.0)
 
 # Interaction anchors
-SEALED_DOOR_POS: tuple[float, float] = (-47.2, -2.0)   # far West wall of the Undercroft
+SEALED_DOOR_POS: tuple[float, float] = (-47.2, -2.0)   # far West wall of the Undercroft (Catacombs gate)
+CATACOMBS_RETURN_SPAWN: tuple[float, float, float] = (-44.8, -2.0, 90.0)  # back in the Undercroft, facing East
 THRONE_POS: tuple[float, float] = (0.0, 13.6)  # centre of the shared dais (King and Queen sit either side)
 KING_THRONE_X: float = -1.8
 QUEEN_THRONE_X: float = 1.8
