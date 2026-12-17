@@ -28,6 +28,7 @@ from world.castle_data import (
     UPPER_Y,
     CastleWorldData,
 )
+from world.castle_royals import build_throne_room
 from world.door_props import emit_planked_door
 from world.mesh_utils import destroy_scene_light, release_static_mesh_buffers
 
@@ -418,14 +419,6 @@ class CastleScene:
             nx = -4.15 if side < 0 else 4.15
             self._span(nx - 0.2, nx + 0.2, MAIN_Y, GALLERY_Y + 1.2, -6.4, -6.0, TRIM)
             self._span(nx - 0.12, nx + 0.12, GALLERY_Y + 1.2, GALLERY_Y + 1.5, -6.32, -6.08, TORCH_GLOW, emissive=True)
-            # Braziers (match OBSTACLES)
-            bx = 6.0 * side
-            self._span(bx - 0.5, bx + 0.5, 0.0, 0.25, -7.8, -6.8, IRON)
-            self._span(bx - 0.14, bx + 0.14, 0.25, 0.95, -7.44, -7.16, IRON)
-            self._span(bx - 0.55, bx + 0.55, 0.95, 1.25, -7.85, -6.75, IRON)
-            self._span(bx - 0.42, bx + 0.42, 1.25, 1.36, -7.72, -6.88, (255, 140, 56), emissive=True)
-            for k in range(3):
-                self._flame_specs.append((bx - 0.22 + 0.22 * k, 1.36, -7.3 + 0.12 * (k - 1), 6.5, self._rng.uniform(0, 6.28)))
 
     def _balustrade(self, x0: float, x1: float, z0: float, z1: float, fy: float) -> None:
         """Stone balustrade: plinth, turned balusters, and top rail."""
@@ -481,25 +474,21 @@ class CastleScene:
         for x0, x1 in ((-1.6, -1.45), (1.45, 1.6)):
             self._span(x0, x1, fy + 0.03, fy + 0.04, 0.0, 12.8, CARPET_GOLD)
 
-        # Throne dais & throne (match OBSTACLES)
-        self._span(-1.8, 1.8, fy, fy + 0.2, 12.8, 15.6, TRIM)
-        self._span(-1.5, 1.5, fy + 0.2, fy + 0.4, 13.1, 15.6, _shade(TRIM, 0.9))
-        self._span(-0.9, 0.9, fy + 0.4, fy + 1.1, 13.5, 14.6, (112, 28, 40))
-        self._span(-0.95, 0.95, fy + 1.1, fy + 1.24, 13.45, 14.65, GOLD)
-        self._span(-0.9, 0.9, fy + 1.24, fy + 3.6, 14.45, 14.75, (112, 28, 40))
-        self._span(-1.05, -0.85, fy + 0.4, fy + 1.7, 13.5, 14.75, GOLD)
-        self._span(0.85, 1.05, fy + 0.4, fy + 1.7, 13.5, 14.75, GOLD)
-        for k in (-0.6, 0.0, 0.6):
-            self._span(k - 0.12, k + 0.12, fy + 3.6, fy + 4.05, 14.5, 14.7, GOLD)
+        # Throne dais: King & Queen on their thrones, two guards, flanking braziers (match OBSTACLES)
+        build_throne_room(
+            lambda *a, emissive=False: self._span(*a, emissive=emissive),
+            fy,
+            lambda x, y, z, size: self._flame_specs.append((x, y, z, size, self._rng.uniform(0, 6.28))),
+        )
 
-        # Candelabra pair beside the dais
-        for x in (-3.0, 3.0):
-            self._span(x - 0.3, x + 0.3, fy, fy + 0.12, 13.2, 13.8, IRON)
-            self._span(x - 0.05, x + 0.05, fy + 0.12, fy + 1.9, 13.45, 13.55, IRON)
-            self._span(x - 0.45, x + 0.45, fy + 1.9, fy + 1.98, 13.46, 13.54, IRON)
+        # Candelabra pair out by the pilasters
+        for x in (-6.8, 6.8):
+            self._span(x - 0.3, x + 0.3, fy, fy + 0.12, 11.7, 12.3, IRON)
+            self._span(x - 0.05, x + 0.05, fy + 0.12, fy + 1.9, 11.95, 12.05, IRON)
+            self._span(x - 0.45, x + 0.45, fy + 1.9, fy + 1.98, 11.96, 12.04, IRON)
             for dx in (-0.4, 0.0, 0.4):
-                self._span(x + dx - 0.04, x + dx + 0.04, fy + 1.98, fy + 2.22, 13.46, 13.54, (236, 226, 200))
-                self._flame_specs.append((x + dx, fy + 2.22, 13.5, 1.6, self._rng.uniform(0, 6.28)))
+                self._span(x + dx - 0.04, x + dx + 0.04, fy + 1.98, fy + 2.22, 11.96, 12.04, (236, 226, 200))
+                self._flame_specs.append((x + dx, fy + 2.22, 12.0, 1.6, self._rng.uniform(0, 6.28)))
 
     # ------------------------------------------------------------------------------------------------------
     # Stair flights and their corridors
