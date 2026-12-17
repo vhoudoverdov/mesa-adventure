@@ -269,6 +269,102 @@ def sample_floor_zones(
 
 
 @dataclass(frozen=True)
+class WallFeatureSpec:
+    """Architectural feature inset on a doorless perimeter wall (batched into its cutaway wall mesh)."""
+
+    wall_dir: str  # "N" | "S" | "E" | "W"
+    kind: str      # "burial_niches" | "wall_breach" | "crypt_grate" | "blind_arcade"
+    offset: float = 0.0
+
+
+SHAPE_PROFILES: tuple[str, ...] = (
+    "square",
+    "wide_hall",
+    "long_corridor",
+    "cramped_crypt",
+)
+
+WALL_FEATURE_KINDS: tuple[str, ...] = (
+    "burial_niches",
+    "wall_breach",
+    "crypt_grate",
+    "blind_arcade",
+)
+
+_THEME_WALL_FEATURES: dict[str, tuple[str, ...]] = {
+    "sun_tomb": ("burial_niches", "blind_arcade", "wall_breach"),
+    "echoing_caverns": ("wall_breach", "crypt_grate", "burial_niches"),
+    "the_ossuary": ("burial_niches", "wall_breach", "blind_arcade"),
+    "shattered_keep": ("wall_breach", "crypt_grate", "blind_arcade"),
+    "smugglers_grotto": ("wall_breach", "crypt_grate"),
+    "astral_realm": ("blind_arcade", "crypt_grate"),
+    "forsaken_chapel": ("blind_arcade", "burial_niches", "crypt_grate"),
+    "desecrated_fane": ("blind_arcade", "crypt_grate", "wall_breach"),
+    "crownwatch_catacombs": ("burial_niches", "crypt_grate", "wall_breach"),
+}
+
+
+def choose_room_shape(
+    *,
+    room_id: int,
+    archetype: str,
+    theme: str,
+    depth: int,
+    max_depth: int,
+    doors: dict[str, int],
+    base_hx: float,
+    base_hz: float,
+    seed: int,
+) -> tuple[float, float, str]:
+    """Choose varied room proportions `(hx, hz, shape_profile)` for any tomb room.
+
+    Preserves Room 0 (`entry_vestibule`), the final `sun_sanctum`, and `smugglers_grotto`'s
+    existing alternating corridor cadence while breaking the 10x10 square box across all
+    other tomb themes with zero runtime cost.
+    """
+    if archetype in ("entry_vestibule", "sun_sanctum") or room_id == 0:
+        return base_hx, base_hz, "square"
+    if theme == "smugglers_grotto":
+        return base_hx, base_hz, "long_corridor"
+
+    theme_hash = sum((i + 1) * ord(ch) for i, ch in enumerate(theme))
+    rng = random.Random(seed * 6151 + room_id * 197 + theme_hash * 29)
+    prog = float(depth) / max(1.0, float(max_depth))
+
+    # Deeper pre-sanctum rooms lean toward grand wide/long halls; mid-depth adds cramped crypts
+    if prog > 0.72:
+        weights = {"square": 1.2, "wide_hall": 1.8, "long_corridor": 1.5, "cramped_crypt": 0.4}
+    elif prog <= 0.34:
+        weights = {"square": 1.6, "wide_hall": 1.2, "long_corridor": 1.2, "cramped_crypt": 0.9}
+    else:
+        weights = {"square": 1.2, "wide_hall": 1.3, "long_corridor": 1.4, "cramped_crypt": 1.3}
+
+    profile = _weighted_choice(rng, weights)
+    ns_doors = ("N" in doors) or ("S" in doors)
+    ew_doors = ("E" in doors) or ("W" in doors)
+
+    if profile == "long_corridor":
+        # Align long axis with primary doors
+        if ew_doors and not ns_doors:
+            return round(rng.uniform(12.2, 13.6), 1), round(rng.uniform(7.8, 8.8), 1), profile
+        if ns_doors and not ew_doors:
+            return round(rng.uniform(7.8, 8.8), 1), round(rng.uniform(12.2, 13.6), 1), profile
+        if rng.random() < 0.5:
+            return round(rng.uniform(7.8, 8.8), 1), round(rng.uniform(12.2, 13.6), 1), profile
+        return round(rng.uniform(12.2, 13.6), 1), round(rng.uniform(7.8, 8.8), 1), profile
+
+    if profile == "wide_hall":
+        if rng.random() < 0.55:
+            return round(rng.uniform(12.4, 13.8), 1), round(rng.uniform(8.8, 10.2), 1), profile
+        return round(rng.uniform(8.8, 10.2), 1), round(rng.uniform(12.4, 13.8), 1), profile
+
+    if profile == "cramped_crypt":
+        return round(rng.uniform(7.8, 8.8), 1), round(rng.uniform(7.8, 8.8), 1), profile
+
+    return base_hx, base_hz, "square"
+
+
+@dataclass(frozen=True)
 class RoomLayoutResult:
     """Complete generated architectural layout for one tomb room."""
 
@@ -282,6 +378,8 @@ class RoomLayoutResult:
     floor_zones: tuple[FloorZoneSpec, ...] = ()
     spawn_slots: tuple[tuple[float, float], ...] = ()
     support_slot: tuple[float, float] | None = None
+    wall_features: tuple[WallFeatureSpec, ...] = ()
+    shape_profile: str = "square"
 
 
 def _door_anchor(direction: str, hx: float, hz: float) -> tuple[float, float]:
@@ -331,6 +429,10 @@ def collect_layout_colliders(
             cols.append((feat.x, feat.z, round(1.10 * sc, 2)))
         elif feat.kind == "sarcophagus":
             cols.append((feat.x, feat.z, round(1.35 * sc, 2)))
+        elif feat.kind == "fallen_statue":
+            cols.append((feat.x, feat.z, round(1.15 * sc, 2)))
+        elif feat.kind == "explorer_camp":
+            cols.append((feat.x, feat.z, round(0.82 * sc, 2)))
     return cols
 
 
@@ -545,6 +647,25 @@ def _try_topple_pillar(
     return PillarSpec(px, pz, state="stump", has_torch=False)
 
 
+def _build_wall_features(
+    theme: str,
+    doors: dict[str, int],
+    rng: random.Random,
+    max_features: int = 2,
+) -> tuple[WallFeatureSpec, ...]:
+    """Place 1-2 recessed architectural features on doorless perimeter walls."""
+    doorless = [w for w in ("N", "S", "E", "W") if w not in doors]
+    if not doorless:
+        return ()
+    rng.shuffle(doorless)
+    pool = _THEME_WALL_FEATURES.get(theme, ("burial_niches", "wall_breach", "blind_arcade"))
+    count = min(len(doorless), max_features, 1 if rng.random() < 0.45 else 2)
+    out: list[WallFeatureSpec] = []
+    for w in doorless[:count]:
+        out.append(WallFeatureSpec(wall_dir=w, kind=rng.choice(pool), offset=0.0))
+    return tuple(out)
+
+
 def generate_room_layout(
     *,
     room_id: int,
@@ -555,6 +676,9 @@ def generate_room_layout(
     doors: dict[str, int],
     default_center_feature: str,
     seed: int,
+    depth: int = 1,
+    max_depth: int = 6,
+    shape_profile: str = "square",
 ) -> RoomLayoutResult:
     """Generate a deterministic, door-reachable room layout for any tomb room.
 
@@ -614,8 +738,47 @@ def generate_room_layout(
     theme_hash = sum((i + 1) * ord(ch) for i, ch in enumerate(theme))
     rng = random.Random(seed * 7919 + room_id * 131 + theme_hash * 17)
 
-    weights = THEME_LAYOUT_WEIGHTS.get(theme, _DEFAULT_WEIGHTS)
-    layout_id = _weighted_choice(rng, weights)
+    base_weights = dict(THEME_LAYOUT_WEIGHTS.get(theme, _DEFAULT_WEIGHTS))
+
+    # Depth-based pacing across the 25-room graph (#5):
+    # shallow rooms = approachable halls; mid-depth = tactical ruins/pits; deep pre-sanctum = ceremonial
+    prog = float(depth) / max(1.0, float(max_depth))
+    if prog <= 0.34:
+        for k in ("classic_vault", "open_arena", "canal_bridge", "twin_flanks"):
+            if k in base_weights:
+                base_weights[k] *= 1.35
+        for k in ("split_lane_ruin", "sunken_arena"):
+            if k in base_weights:
+                base_weights[k] *= 0.75
+    elif prog <= 0.72:
+        for k in ("split_lane_ruin", "shattered_stumps", "sunken_arena", "canal_bridge"):
+            if k in base_weights:
+                base_weights[k] *= 1.35
+    else:
+        for k in ("colonnade_nave", "split_terrace", "rotunda_ring"):
+            if k in base_weights:
+                base_weights[k] *= 1.60
+        for k in ("open_arena", "classic_vault"):
+            if k in base_weights:
+                base_weights[k] *= 0.70
+
+    # Harmonize layout weights with room shape_profile (#1)
+    if shape_profile == "long_corridor":
+        base_weights["colonnade_nave"] = base_weights.get("colonnade_nave", 1.0) * 1.8
+        base_weights["canal_bridge"] = base_weights.get("canal_bridge", 1.0) * 1.6
+        base_weights["rotunda_ring"] = 0.0
+    elif shape_profile == "cramped_crypt":
+        base_weights["shattered_stumps"] = base_weights.get("shattered_stumps", 1.0) * 1.6
+        base_weights["split_lane_ruin"] = base_weights.get("split_lane_ruin", 1.0) * 1.4
+        base_weights["open_arena"] = base_weights.get("open_arena", 1.0) * 1.4
+        base_weights["rotunda_ring"] = 0.0
+        base_weights["sunken_arena"] = 0.0
+    elif shape_profile == "wide_hall":
+        base_weights["split_terrace"] = base_weights.get("split_terrace", 1.0) * 1.6
+        base_weights["twin_flanks"] = base_weights.get("twin_flanks", 1.0) * 1.5
+        base_weights["canal_bridge"] = base_weights.get("canal_bridge", 1.0) * 1.4
+
+    layout_id = _weighted_choice(rng, base_weights)
 
     # Choose floor zones (C: water channels + bridges, sunken arena pit, split-level terrace)
     floor_zones: list[FloorZoneSpec] = []
@@ -677,10 +840,21 @@ def generate_room_layout(
             floor_zones.append(FloorZoneSpec("stairs", pit_hx - 1.2, pit_hx + 0.15, -1.6, 1.6, ramp_axis="E", y_low=-0.42, y_high=0.0))
             floor_zones.append(FloorZoneSpec("stairs", -pit_hx - 0.15, -pit_hx + 1.2, -1.6, 1.6, ramp_axis="W", y_low=-0.42, y_high=0.0))
 
-    # Choose focal features (D: centered, wall-hugging apse, twin flanks, or open negative space)
+    # Choose focal features (D: centered, wall-hugging apse, twin flanks, vignettes, or open negative space)
     focal_features: list[FocalFeatureSpec] = []
     if layout_id == "open_arena":
-        if default_center_feature == "mosaic" and rng.random() < 0.45:
+        roll_v = rng.random()
+        if roll_v < 0.28 and not is_astral:
+            # Abandoned explorer's camp vignette tucked slightly off-center
+            cx = round(rng.choice((-2.2, 2.2)), 2)
+            cz = round(rng.choice((-1.8, 1.8)), 2)
+            if _is_clear_of_doors(cx, cz, hx, hz, doors, clearance=3.0):
+                focal_features.append(FocalFeatureSpec("explorer_camp", cx, cz, rot_deg=round(rng.uniform(-35, 35), 1)))
+        elif roll_v < 0.56 and theme in ("crownwatch_catacombs", "shattered_keep", "desecrated_fane", "smugglers_grotto"):
+            focal_features.append(FocalFeatureSpec("floor_grate", 0.0, 0.0, scale=1.0))
+        elif roll_v < 0.78:
+            focal_features.append(FocalFeatureSpec("ritual_sigil", 0.0, 0.0, scale=1.0))
+        elif default_center_feature == "mosaic":
             focal_features.append(FocalFeatureSpec("mosaic", 0.0, 0.0, scale=1.0))
     elif layout_id == "canal_bridge":
         # Keep the canal clear; optionally place a shrine/sarcophagus on a dry doorless bank
@@ -692,7 +866,12 @@ def generate_room_layout(
                 if not in_w:
                     focal_features.append(FocalFeatureSpec(default_center_feature, ax, az, rot_deg=arot, scale=0.88))
     elif layout_id == "sunken_arena":
-        if default_center_feature == "mosaic" and rng.random() < 0.65:
+        roll_sa = rng.random()
+        if roll_sa < 0.35:
+            focal_features.append(FocalFeatureSpec("ritual_sigil", 0.0, 0.0, scale=1.0))
+        elif roll_sa < 0.65 and theme in ("crownwatch_catacombs", "shattered_keep", "desecrated_fane", "smugglers_grotto"):
+            focal_features.append(FocalFeatureSpec("floor_grate", 0.0, 0.0, scale=0.95))
+        elif default_center_feature == "mosaic":
             focal_features.append(FocalFeatureSpec("mosaic", 0.0, 0.0, scale=0.92))
     elif layout_id == "split_terrace" and terrace_wall is not None:
         feat_kind = default_center_feature if default_center_feature not in ("none", "oasis_pool") else "sarcophagus"
@@ -732,8 +911,13 @@ def generate_room_layout(
             focal_features.append(FocalFeatureSpec(default_center_feature, 0.0, 0.0))
     else:
         if default_center_feature != "none":
-            # In classic_vault / shattered_stumps / rotunda_ring, occasionally drop the centerpiece for breathing room
-            if layout_id == "shattered_stumps" and rng.random() < 0.30:
+            if layout_id == "shattered_stumps" and rng.random() < 0.38:
+                focal_features.append(
+                    FocalFeatureSpec("fallen_statue", 0.0, 0.0, rot_deg=round(rng.uniform(-45, 45), 1), scale=0.95)
+                )
+            elif layout_id == "rotunda_ring" and rng.random() < 0.35:
+                focal_features.append(FocalFeatureSpec("ritual_sigil", 0.0, 0.0, scale=1.05))
+            elif layout_id == "shattered_stumps" and rng.random() < 0.30:
                 pass
             else:
                 focal_features.append(FocalFeatureSpec(default_center_feature, 0.0, 0.0))
@@ -763,7 +947,7 @@ def generate_room_layout(
     # Helper to test if a pillar coordinate overlaps any focal feature
     def _clear_of_focals(px: float, pz: float) -> bool:
         for ff in focal_features:
-            if ff.kind == "mosaic":
+            if ff.kind in ("mosaic", "ritual_sigil", "floor_grate"):
                 continue
             min_d = (3.1 if ff.kind == "oasis_pool" else 2.2) * ff.scale
             if (px - ff.x) ** 2 + (pz - ff.z) ** 2 < min_d * min_d:
@@ -1063,6 +1247,9 @@ def generate_room_layout(
             support_slot = (sx, sz)
             break
 
+    # Build doorless-wall architectural features (#2, batched into cutaway walls)
+    wall_features = _build_wall_features(theme, doors, rng, max_features=2)
+
     return RoomLayoutResult(
         layout_id=layout_id,
         pillars=tuple(pillars),
@@ -1074,4 +1261,6 @@ def generate_room_layout(
         floor_zones=tuple(floor_zones),
         spawn_slots=tuple(valid_spawns),
         support_slot=support_slot,
+        wall_features=wall_features,
+        shape_profile=shape_profile,
     )

@@ -2325,7 +2325,9 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
             FocalFeatureSpec,
             LAYOUT_IDS,
             PillarSpec,
+            SHAPE_PROFILES,
             THEME_LAYOUT_WEIGHTS,
+            WALL_FEATURE_KINDS,
             collect_layout_colliders,
             verify_doors_connected,
         )
@@ -2342,6 +2344,9 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         saw_canal_bridge = False
         saw_sunken_arena = False
         saw_split_terrace = False
+        seen_shapes: set[str] = set()
+        seen_wall_feats: set[str] = set()
+        seen_vignettes: set[str] = set()
 
         for idx, theme in enumerate(all_themes):
             dungeon = TombDungeon.generate(num_rooms=25, seed=101 + idx * 7, theme=theme)
@@ -2388,6 +2393,19 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
                     saw_open_arena = True
                 if rm.wall_sconces:
                     saw_wall_sconces = True
+                self.assertIn(rm.shape_profile, SHAPE_PROFILES)
+                seen_shapes.add(rm.shape_profile)
+                for wf in rm.wall_features:
+                    self.assertNotIn(
+                        wf.wall_dir,
+                        rm.doors,
+                        f"WallFeature {wf} must only be placed on a doorless wall!",
+                    )
+                    self.assertIn(wf.kind, WALL_FEATURE_KINDS)
+                    seen_wall_feats.add(wf.kind)
+                for ff in rm.focal_features:
+                    if ff.kind in ("fallen_statue", "explorer_camp", "ritual_sigil", "floor_grate"):
+                        seen_vignettes.add(ff.kind)
                 if rm.layout_id == "canal_bridge":
                     saw_canal_bridge = True
                     rm_w = TombRoomWorldData(rm)
@@ -2426,6 +2444,9 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertTrue(saw_canal_bridge, "Expected at least one canal_bridge room")
         self.assertTrue(saw_sunken_arena, "Expected at least one sunken_arena room")
         self.assertTrue(saw_split_terrace, "Expected at least one split_terrace room")
+        self.assertEqual(seen_shapes, set(SHAPE_PROFILES), f"Expected all room shape profiles, got {seen_shapes}")
+        self.assertEqual(seen_wall_feats, set(WALL_FEATURE_KINDS), f"Expected all wall feature kinds, got {seen_wall_feats}")
+        self.assertGreaterEqual(len(seen_vignettes), 3, f"Expected diverse static vignettes, got {seen_vignettes}")
 
         # 4. Toppled pillar fallen-shaft collision pushes player out, while off-center pool samples water at (fx, fz)
         fallen = PillarSpec(-4.0, -4.0, state="toppled", fall_deg=45.0, fall_len=3.8, has_torch=False)
