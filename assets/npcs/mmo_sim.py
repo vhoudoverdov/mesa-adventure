@@ -1030,6 +1030,12 @@ class MMOSimulator:
 
     def push_chat(self, msg: ChatMessage) -> None:
         self.chat_log.append(msg)
+        if msg.is_economy:
+            # Mirror green economy chatter into the Crownwatch Library Chronicle ("Economy" tab).
+            hist = getattr(self.emergence, "history", None)
+            if hist is not None:
+                who = f"{msg.sender} ({msg.biome})" if msg.biome else msg.sender
+                hist.record(f"{who}: {msg.text}", category="economy")
         if len(self.chat_log) > self._max_log:
             self.chat_log = self.chat_log[-self._max_log :]
 

@@ -1573,7 +1573,9 @@ class EmergenceManager:
         # never pushed into the 25-event rumor ring (NPCs mention prices in passing via `sample_market_rumor`).
         for cause in self.market.tick_hours(dt_game_hours):
             if self.history is not None:
-                self.history.record(f"Trade shock: {cause}", category="trade")
+                self.history.record(f"Trade shock: {cause}", category="economy")
+        if self.history is not None:
+            self.history.sample_prices(self.market, dt_game_hours)
 
         return new_events
 

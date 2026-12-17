@@ -185,6 +185,25 @@ class TestMarket(unittest.TestCase):
         self.assertNotIn("bobber moved", blob)
         self.assertNotIn("vibing", blob)
 
+    def test_economy_chronicle_tab_and_price_histogram(self) -> None:
+        from core.history import MAX_PRICE_SAMPLES, PRICE_GROUPS, WorldHistory
+
+        em, market = _sim(11)
+        hist = WorldHistory()
+        em.history = hist
+        for _ in range(200):
+            hist.advance_hours(1.0)
+            em.tick_game_hours(1.0)
+        self.assertEqual(set(hist.price_series), set(PRICE_GROUPS))
+        for series in hist.price_series.values():
+            self.assertGreaterEqual(len(series), 2)
+            self.assertLessEqual(len(series), MAX_PRICE_SAMPLES)
+            self.assertTrue(all(INDEX_MIN <= v <= INDEX_MAX for v in series))
+        # Economy entries (trade shocks) land in their own Chronicle tab and not under World.
+        hist.record("Trade shock: test", category="economy")
+        self.assertTrue(any("Trade shock" in e.text for e in hist.filtered("economy")))
+        self.assertFalse(any(e.category == "trade" for e in hist.entries))
+
 
 if __name__ == "__main__":
     unittest.main()

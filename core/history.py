@@ -12,7 +12,18 @@ DAYS_PER_YEAR: int = 100
 HOURS_PER_DAY: float = 24.0
 MAX_HISTORY_ENTRIES: int = 300
 
-HISTORY_CATEGORIES: tuple[str, ...] = ("all", "travel", "inn", "gathering", "world")
+HISTORY_CATEGORIES: tuple[str, ...] = ("all", "travel", "inn", "gathering", "world", "economy")
+
+# Price histogram: one point per `PRICE_SAMPLE_HOURS` game hours, newest `MAX_PRICE_SAMPLES` kept (~12 days).
+PRICE_SAMPLE_HOURS: float = 3.0
+MAX_PRICE_SAMPLES: int = 96
+# Chart series -> `core.market` goods averaged into one live price index (1.0 = fair value).
+PRICE_GROUPS: dict[str, tuple[str, ...]] = {
+    "fish": ("fish",),
+    "herbs": ("herbs",),
+    "food": ("meals",),
+    "potions": ("tonics", "elixirs"),
+}
 
 # Four equal seasons per 100-day year (25 days each): Day 0 is the first morning of spring.
 SEASONS: tuple[str, ...] = ("spring", "summer", "autumn", "winter")
@@ -95,6 +106,8 @@ class WorldHistory:
     def __init__(self, start_hour: float = 17.5) -> None:
         self.calendar = WorldCalendar(year=0, day=0, hour=float(start_hour) % HOURS_PER_DAY)
         self.entries: list[HistoryEntry] = []
+        self.price_series: dict[str, list[float]] = {g: [] for g in PRICE_GROUPS}
+        self._price_accum: float = PRICE_SAMPLE_HOURS  # sample on the first market tick
         self.record("The Chronicle of the Realm was opened at Crownwatch Library.", category="world")
 
     def advance_hours(self, dt_hours: float) -> None:
@@ -121,6 +134,19 @@ class WorldHistory:
         if len(self.entries) > MAX_HISTORY_ENTRIES:
             self.entries = self.entries[-MAX_HISTORY_ENTRIES:]
         return entry
+
+    def sample_prices(self, market: object, dt_hours: float) -> None:
+        """Append a price-index point per chart group every `PRICE_SAMPLE_HOURS` (cheap: a few floats)."""
+        self._price_accum += max(0.0, float(dt_hours))
+        if self._price_accum < PRICE_SAMPLE_HOURS:
+            return
+        self._price_accum = 0.0
+        for group, goods in PRICE_GROUPS.items():
+            vals = [float(market.index(g)) for g in goods]  # type: ignore[attr-defined]
+            series = self.price_series[group]
+            series.append(sum(vals) / len(vals))
+            if len(series) > MAX_PRICE_SAMPLES:
+                del series[0]
 
     def filtered(self, category: str = "all") -> list[HistoryEntry]:
         if category == "all" or category not in HISTORY_CATEGORIES:
