@@ -19,12 +19,59 @@ from assets.monsters.visuals.equipment import (
 )
 
 
+def _ko_weapon_pivots(vis) -> list[tuple[Entity, float, Entity | None]]:
+    """Held-weapon pivots to drop on KO as (pivot, side, arm it hangs from). Shields stay on the arm."""
+    mode = getattr(vis, "_weapon_mode", "")
+    if mode == "two_handed":
+        return [(vis.weapon_2h_piv, 1.0, None)]
+    if mode == "dual_wield":
+        return [(vis.weapon_r_piv, 1.0, vis.arm_r), (vis.weapon_l_piv, -1.0, vis.arm_l)]
+    if mode == "one_handed":
+        return [(vis.weapon_r_piv, 1.0, vis.arm_r)]
+    return []
+
+
+def _restore_merc_weapons(vis) -> None:
+    """Put dropped weapon pivots back in the hands (revival / rig reuse)."""
+    saved = getattr(vis, "_ko_weapon_saved", None)
+    if not saved:
+        return
+    for piv, (parent, pos, rot, *_rest) in saved.items():
+        piv.parent = parent
+        piv.position = pos
+        piv.rotation = rot
+    vis._ko_weapon_saved = None
+
+
+def _drop_merc_weapons(vis, style: str, elapsed: float) -> None:
+    """Let go of the held weapon(s): they leave the hands, fall and settle on the ground beside the body."""
+    from core.ko_pose import blend_ko_weapon, ko_weapon_rest
+
+    saved = getattr(vis, "_ko_weapon_saved", None)
+    if saved is None:
+        saved = {}
+        for piv, side, arm in _ko_weapon_pivots(vis):
+            start_pos = tuple(piv.get_position(vis.root))
+            arm_pitch = float(arm.rotation_x) if arm is not None else 0.0
+            start_rot = (arm_pitch + float(piv.rotation_x), 0.0, 0.0) if arm is not None else (float(piv.rotation_x), 0.0, 0.0)
+            saved[piv] = (piv.parent, tuple(piv.position), tuple(piv.rotation), start_pos, start_rot, side)
+            piv.parent = vis.root
+        vis._ko_weapon_saved = saved
+    two_handed = getattr(vis, "_weapon_mode", "") == "two_handed"
+    for piv, (_parent, _pos, _rot, start_pos, start_rot, side) in saved.items():
+        pos, rot = blend_ko_weapon(start_pos, start_rot, ko_weapon_rest(style, side, two_handed), elapsed)
+        piv.position = pos
+        piv.rotation = rot
+
+
 def _apply_merc_ko(vis, m: Monster, hip_h: float) -> None:
     """Pose a fallen mercenary rig: kneel-then-face-plant or backward-fall collapse, held while it lingers."""
     style = str(getattr(m, "ko_style", "") or "")
     if not style:
+        _drop_merc_weapons(vis, "kneel", float(m.death_timer))
         vis.body_pivot.rotation = (-90.0 * min(1.0, m.death_timer / 0.45), 0.0, 0.0)
         return
+    _drop_merc_weapons(vis, style, float(getattr(m, "ko_timer", 0.0)))
     pose = compute_ko_pose(style, float(getattr(m, "ko_timer", 0.0)), hip_h=hip_h, prone_hip_h=0.22)
     apply_ko_pose(pose, vis.body_pivot, vis.leg_l, vis.leg_r, vis.arm_l, vis.arm_r)
 
@@ -298,6 +345,8 @@ class BarbarianMercenaryVisual:
             return
 
         self._sync_equipped_gear()
+        if m.alive:
+            _restore_merc_weapons(self)
         _set_enabled(self.root, True)
         _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
@@ -677,6 +726,8 @@ class RogueMercenaryVisual:
             return
 
         self._sync_equipped_gear()
+        if m.alive:
+            _restore_merc_weapons(self)
         _set_enabled(self.root, True)
         _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)
@@ -1156,6 +1207,8 @@ class HedgeMageMercenaryVisual:
             return
 
         self._sync_equipped_gear()
+        if m.alive:
+            _restore_merc_weapons(self)
         _set_enabled(self.root, True)
         _set_enabled(self.shadow, m.alive)
         self.root.position = (m.x, m.y, m.z)

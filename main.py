@@ -4641,6 +4641,10 @@ class MesaUrsinaApp:
 
         if self.combat.is_ko:
             self._update_ko_sequence(dt)
+            # The full combat-visual update is skipped while KO'd; keep the held weapon falling to the ground.
+            self.combat_vis.update_ko_weapon(
+                self.combat, self.player, self.player.x, self.player.y, self.player.z, self.player.facing_deg
+            )
 
         self._sync_staff_charge_cursor()
 

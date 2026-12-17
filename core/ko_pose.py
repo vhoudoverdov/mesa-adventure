@@ -120,6 +120,70 @@ def compute_ko_pose(style: str, elapsed: float, hip_h: float = 0.50, prone_hip_h
     )
 
 
+# --- Dropped weapon ---------------------------------------------------------------------------------------
+# When a wielder collapses the weapon is released, falls under gravity and settles flat on the ground beside
+# or in front of the body. Positions are in the wielder's local frame (+x right, +z forward, +y up).
+KO_WEAPON_RELEASE = 0.10  # seconds into the collapse before the grip lets go
+KO_WEAPON_FALL = 0.50  # seconds the weapon takes to drop and land
+KO_WEAPON_BOUNCE = 0.22  # seconds of a small landing hop
+_WEAPON_REST_Y = 0.06
+
+
+def ko_weapon_rest(style: str, side: float = 1.0, two_handed: bool = False) -> tuple[float, float, float, float, float]:
+    """Local (x, y, z, pitch, yaw_offset_deg) where a dropped weapon comes to rest.
+
+    `side` is +1 for the right hand and -1 for the off-hand. A face-down kneel collapse stretches the body
+    forward, so the weapon lands beside it; a backward fall leaves the space in front of the feet free.
+    """
+    s = -1.0 if side < 0.0 else 1.0
+    if style == KO_STYLE_FALLBACK:
+        return (s * (0.30 if two_handed else 0.50), _WEAPON_REST_Y, 1.00, -2.0, s * (18.0 if two_handed else 32.0))
+    return (s * (0.78 if two_handed else 0.72), _WEAPON_REST_Y, 0.30, -2.0, s * (12.0 if two_handed else 28.0))
+
+
+def _lerp(a: float, b: float, t: float) -> float:
+    return a + (b - a) * t
+
+
+def _lerp_angle(a: float, b: float, t: float) -> float:
+    d = (b - a + 180.0) % 360.0 - 180.0
+    return a + d * t
+
+
+def blend_ko_weapon(
+    held_pos: tuple[float, float, float],
+    held_rot: tuple[float, float, float],
+    rest: tuple[float, float, float, float, float],
+    elapsed: float,
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """Drop animation: the weapon leaves its grip pose, falls with gravity, and lands flat with a tiny hop.
+
+    `held_*` is the pose it would have had in hand this frame (same local frame as `rest`; `held_rot` is
+    (pitch, yaw, roll) with yaw relative to the wielder's facing). Returns (position, rotation).
+    """
+    u = _clamp01((elapsed - KO_WEAPON_RELEASE) / KO_WEAPON_FALL)
+    if u <= 0.0:
+        return held_pos, held_rot
+    drift = _smooth(u)
+    fall = u * u  # accelerating: gravity
+    hop = 0.0
+    if elapsed > KO_WEAPON_RELEASE + KO_WEAPON_FALL:
+        b = _clamp01((elapsed - KO_WEAPON_RELEASE - KO_WEAPON_FALL) / KO_WEAPON_BOUNCE)
+        hop = 0.07 * math.sin(math.pi * b) * (1.0 - b)
+    rx, ry, rz, r_pitch, r_yaw = rest
+    pos = (
+        _lerp(held_pos[0], rx, drift),
+        _lerp(held_pos[1], ry, fall) + hop,
+        _lerp(held_pos[2], rz, drift),
+    )
+    rot = (
+        _lerp_angle(held_rot[0], r_pitch, drift),
+        _lerp_angle(held_rot[1], r_yaw, drift),
+        _lerp_angle(held_rot[2], 0.0, drift),
+    )
+    return pos, rot
+
+
 def rest_on_ground(root, pivot, clearance: float = 0.015, max_lift: float = 0.6) -> float:
     """Lift `pivot` so nothing under it sinks below `root`'s local ground plane (y = 0); returns the lift applied.
 

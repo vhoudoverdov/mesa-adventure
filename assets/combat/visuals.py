@@ -2020,6 +2020,67 @@ class CombatVisualManager:
             self.sword_pivot.rotation = (-18.0, facing_deg + 10.0, 0.0)
             _set_enabled(self.slash_arc, False)
 
+    def _apply_ko_weapon_drop(
+        self,
+        combat: CombatController,
+        player: object,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+    ) -> None:
+        """Knocked out: let go of the weapon(s) so they fall to the ground beside/in front of the body."""
+        from core.ko_pose import blend_ko_weapon, ko_weapon_rest
+
+        style = str(getattr(player, "ko_style", "") or "")
+        elapsed = float(getattr(player, "ko_time", 0.0))
+        rad = math.radians(facing_deg)
+        right_x, right_z = math.cos(rad), -math.sin(rad)
+        fwd_x, fwd_z = math.sin(rad), math.cos(rad)
+        two_handed = bool(getattr(combat.weapon, "two_handed", False)) and not self._is_dual_wield_visual
+        _set_enabled(self.slash_arc, False)
+        _set_enabled(self.offhand_slash_arc, False)
+        pivots = [(self.sword_pivot, 1.0)]
+        if self._is_dual_wield_visual:
+            pivots.append((self.offhand_pivot, -1.0))
+        # Remember the in-hand pose at the moment of the collapse (the normal weapon update stops while KO'd).
+        starts = getattr(self, "_ko_weapon_start", None)
+        if starts is None:
+            starts = {}
+            for piv, _side in pivots:
+                dx, dz = piv.x - px, piv.z - pz
+                starts[piv] = (
+                    (dx * right_x + dz * right_z, piv.y - py, dx * fwd_x + dz * fwd_z),
+                    (piv.rotation_x, piv.rotation_y - facing_deg, piv.rotation_z),
+                )
+            self._ko_weapon_start = starts
+        for piv, side in pivots:
+            held_pos, held_rot = starts[piv]
+            (lx, ly, lz), (pitch, yaw, roll) = blend_ko_weapon(
+                held_pos, held_rot, ko_weapon_rest(style, side, two_handed), elapsed
+            )
+            piv.position = Vec3(
+                px + right_x * lx + fwd_x * lz,
+                py + ly,
+                pz + right_z * lx + fwd_z * lz,
+            )
+            piv.rotation = (pitch, facing_deg + yaw, roll)
+
+    def update_ko_weapon(
+        self,
+        combat: CombatController,
+        player: object,
+        px: float,
+        py: float,
+        pz: float,
+        facing_deg: float,
+    ) -> None:
+        """Per-frame weapon drop while the player is knocked out (the full `update` is skipped during KO)."""
+        if not (combat.is_weapon_visibly_drawn and self._equipped_weapon_id is not None):
+            return
+        self._detach_hand_pivots_to_world()
+        self._apply_ko_weapon_drop(combat, player, px, py, pz, facing_deg)
+
     def _update_first_person_sword(
         self,
         dt: float,
@@ -2397,6 +2458,8 @@ class CombatVisualManager:
             p_dt = dt
         if player is not None and hasattr(player, "thrust_t"):
             player.thrust_t = 0.0  # re-armed each frame by `_update_third_person_sword` while a thrust plays
+        if not (player is not None and getattr(player, "ko_style", "")):
+            self._ko_weapon_start = None
         if effective_show:
             if wave_2h_stow_t is not None:
                 self._fp_swing_t = None
@@ -2417,6 +2480,8 @@ class CombatVisualManager:
                     self.offhand_pivot.parent = self.world_root
                     self._offhand_in_camera = False
                 self._update_third_person_sword(p_time_s, combat, px, py, pz, facing_deg, player=player)
+                if player is not None and getattr(player, "ko_style", ""):
+                    self._apply_ko_weapon_drop(combat, player, px, py, pz, facing_deg)
 
             if self._weapon_tip_fx is not None:
                 swing_prog = max(0.0, min(1.0, float(getattr(combat, "swing_progress", 0.0))))
