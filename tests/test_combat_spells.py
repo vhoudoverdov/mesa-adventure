@@ -793,6 +793,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
         # Next Machine Elf cast targets the player (since Rogue is already stopped)
         hostile_elf.stop_slot.cooldown_timer = 0.0
+        hostile_elf.cast_gcd = 0.0  # bypass the shared monster GCD as well
         ev2 = cc.update(0.05, 0.0, 0.0, 0.0, monsters, self.world, player_effects=pe)
         self.assertTrue(pe.is_stopped)
         self.assertEqual(pe.total_speed_multiplier(), 0.0)
@@ -850,6 +851,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         )
         cc.equip(weapon_from_inventory_item(stop_staff_item))
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         target_enemy = Skeleton("sk_freeze_target", 0.0, 5.0, seed=11)
         target_enemy.temperament = "aggressive"
         ally_near = BarbarianMercenary("merc_barb_ally", 0.2, 2.5, 0.0)
@@ -904,6 +906,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         )
         cc.equip(weapon_from_inventory_item(unwind_staff_item))
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
 
         # Fizzles without consuming a charge when room_history is empty
         fizzle_evs = cc.try_cast_staff_spell(
@@ -952,6 +955,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         cur_room.monsters.extend([merc_companion, friendly_summon, rogue_clone])
 
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         cc.last_unwind_result = None
         unwind_evs = cc.try_cast_staff_spell(
             0.0,
@@ -1265,6 +1269,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
 
         # Fire 2nd (last) bolt -> bolts reach 0 and stack slot is cleared
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         cc.try_attack(0.0, 0.0, 0.0, 0.0, [ranged_orc], rng=_rnd.Random(11), inventory=p_inv)
         self.assertEqual(p_inv.count_ammo("bolts"), 0)
         self.assertFalse(p_inv.has_item("bolts"))
@@ -1272,6 +1277,7 @@ class TestCombatAndSpells(MesaWorldTestCase):
         # 3rd attempt with 0 bolts -> nothing happens, no projectile, no melee fallback
         cc.projectiles.clear()
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         hp_after_two = ranged_orc.hp
         ranged_orc.x, ranged_orc.z = 0.0, 1.1
         evs_shot3 = cc.try_attack(0.0, 0.0, 0.0, 0.0, [ranged_orc], rng=_rnd.Random(12), inventory=p_inv)
@@ -2132,6 +2138,7 @@ class TestElements(MesaWorldTestCase):
         # Invalid targets for enemy spell -> fizzle without consuming a charge
         for bad_target in (None, "player", ally, enemy_behind, enemy_far):
             cc.cooldown_timer = 0.0
+            cc.spell_cd_timer = 0.0
             f_evs = cc.try_cast_staff_spell(
                 0.0, 0.0, 0.0, 0.0, [enemy_front, enemy_behind, enemy_far, ally], target=bad_target
             )
@@ -2143,6 +2150,7 @@ class TestElements(MesaWorldTestCase):
 
         # Valid enemy in front & in range -> casts and consumes 1 charge
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         ok_evs = cc.try_cast_staff_spell(
             0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=enemy_front
         )
@@ -2164,6 +2172,7 @@ class TestElements(MesaWorldTestCase):
         cc.equip(weapon_from_inventory_item(heal_item))
         pe = PlayerEffectManager()
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         bad_heal = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=enemy_front, player_effects=pe)
         self.assertEqual(bad_heal[0].kind, "alert")
         self.assertIn("fizzles", bad_heal[0].message.lower())
@@ -2172,6 +2181,7 @@ class TestElements(MesaWorldTestCase):
         ally.hp = max(1, ally.max_hp - 5)
         ally_hp0 = ally.hp
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         good_heal = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=ally, player_effects=pe, rng=random.Random(3))
         self.assertTrue(any(e.kind == "cast" for e in good_heal))
         self.assertGreater(ally.hp, ally_hp0)
@@ -2186,6 +2196,7 @@ class TestElements(MesaWorldTestCase):
         cc.hp = max(1, cc.max_hp - 5)
         cc_hp0 = cc.hp
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         self_heal = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target="player", player_effects=pe, rng=random.Random(4))
         self.assertTrue(any(e.kind == "cast" for e in self_heal))
         self.assertGreater(cc.hp, cc_hp0)
@@ -2218,10 +2229,12 @@ class TestElements(MesaWorldTestCase):
         )
         cc.equip(weapon_from_inventory_item(party_item))
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         bad_party = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target=enemy_front, player_effects=pe)
         self.assertEqual(bad_party[0].kind, "alert")
         self.assertEqual(party_item.charges, 3)
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         good_party = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front, ally], target="player", player_effects=pe)
         self.assertTrue(any(e.kind == "cast" for e in good_party))
         self.assertIn("archmage_haste", pe.active)
@@ -2245,6 +2258,7 @@ class TestElements(MesaWorldTestCase):
         unlocked_front = LootChest("ch_open", 0.5, 3.0, is_locked=False)
         for bad_lock in (locked_behind, unlocked_front, enemy_front, "player"):
             cc.cooldown_timer = 0.0
+            cc.spell_cd_timer = 0.0
             lf = cc.try_cast_staff_spell(
                 0.0, 0.0, 0.0, 0.0, [locked_front, locked_behind, unlocked_front, enemy_front], target=bad_lock
             )
@@ -2252,6 +2266,7 @@ class TestElements(MesaWorldTestCase):
             self.assertIn("fizzles", lf[0].message.lower())
             self.assertEqual(lock_item.charges, 3)
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         good_lock = cc.try_cast_staff_spell(
             0.0, 0.0, 0.0, 0.0, [locked_front], target=locked_front, rng=random.Random(2)
         )
@@ -2272,11 +2287,13 @@ class TestElements(MesaWorldTestCase):
         cc.equip(weapon_from_inventory_item(smite_item))
         orc_front = Orc("orc_smite", 0.0, 4.0, seed=9)
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         bad_smite = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [orc_front, enemy_front], target=orc_front)
         self.assertEqual(bad_smite[0].kind, "alert")
         self.assertIn("fizzles", bad_smite[0].message.lower())
         self.assertEqual(smite_item.charges, 3)
         cc.cooldown_timer = 0.0
+        cc.spell_cd_timer = 0.0
         good_smite = cc.try_cast_staff_spell(0.0, 0.0, 0.0, 0.0, [enemy_front], target=enemy_front, rng=random.Random(1))
         self.assertTrue(any(e.kind == "smite" for e in good_smite))
         self.assertEqual(smite_item.charges, 2)

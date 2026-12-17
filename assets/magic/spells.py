@@ -3297,6 +3297,10 @@ MAGIC_CATALOG: dict[str, MagicAttack] = {
 }
 
 
+# Minimum seconds between any two spell casts by the same hostile monster (shared across its slots).
+MONSTER_GCD_SECONDS: float = 1.2
+
+
 class SpellSlot:
     """Tracks per-spell usage charges, cast cooldown, and optional recharge for a `MagicAttack`."""
 
@@ -3312,13 +3316,30 @@ class SpellSlot:
         self.recharge_seconds: float | None = (
             attack.recharge_seconds if recharge_seconds is ... else recharge_seconds
         )
-        self.cooldown_timer: float = 0.0
+        self._cooldown_timer: float = 0.0
         self.recharge_timer: float = 0.0
         self._cast_seq: int = 0
+        # Optional caster sharing a global cooldown (`cast_gcd` attribute) across all its slots.
+        self.gcd_owner = None
+
+    @property
+    def cooldown_timer(self) -> float:
+        return self._cooldown_timer
+
+    @cooldown_timer.setter
+    def cooldown_timer(self, value: float) -> None:
+        """Setting a positive cooldown means a cast just happened: start the owner's GCD."""
+        self._cooldown_timer = value
+        owner = self.gcd_owner
+        if owner is not None and value > 0.0:
+            owner.cast_gcd = max(float(getattr(owner, "cast_gcd", 0.0)), MONSTER_GCD_SECONDS)
 
     @property
     def can_cast(self) -> bool:
-        return self.uses_remaining > 0 and self.cooldown_timer <= 0.0
+        owner = self.gcd_owner
+        if owner is not None and getattr(owner, "cast_gcd", 0.0) > 0.0:
+            return False
+        return self.uses_remaining > 0 and self._cooldown_timer <= 0.0
 
     @property
     def is_depleted(self) -> bool:
@@ -3326,8 +3347,8 @@ class SpellSlot:
 
     def tick(self, dt: float) -> None:
         dt = max(0.0, dt)
-        if self.cooldown_timer > 0.0:
-            self.cooldown_timer = max(0.0, self.cooldown_timer - dt)
+        if self._cooldown_timer > 0.0:
+            self._cooldown_timer = max(0.0, self._cooldown_timer - dt)
         if self.uses_remaining < self.max_uses and self.recharge_seconds is not None and self.recharge_seconds > 0.0:
             self.recharge_timer += dt
             while self.recharge_timer >= self.recharge_seconds and self.uses_remaining < self.max_uses:
