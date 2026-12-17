@@ -84,12 +84,6 @@ MERCENARY_CHARACTERISTICS: dict[str, tuple[MercenaryCharacteristic, ...]] = {
             ),
             value=0.31,
         ),
-        MercenaryCharacteristic(
-            id="lockpicking",
-            name="Adept's Fiddle (55%)",
-            description="Casts Fiddle on locked chests out of combat with a 55% chance to open them (failure springs any trap).",
-            value=0.55,
-        ),
     ),
 }
 
@@ -112,7 +106,7 @@ def merc_start_stats(species_id: str) -> dict[str, int]:
 
 
 # Three hireables (Torvald `merc_barbarian`, Vex `merc_rogue`, Fennick `merc_hedge_mage`); one is hired at a time and
-# their `MONSTER_LEVEL_XP` entries grant 0 XP. Locked `LootChest`s are opened only by Vex/Fennick or by `LockSpell`s
+# their `MONSTER_LEVEL_XP` entries grant 0 XP. Locked `LootChest`s are opened only by Vex (the sole lockpicking mercenary) or by `LockSpell`s
 # (`adept_fiddle`, `wizard_disengage`); every attempt springs the trap. Fennick's miscast/brilliance log lines and
 # quirk speech are deliberately sparse (`take_log_flavor()` / `_take_speech_flavor()` throttle them; mechanics unchanged).
 # Legacy hire prices; `core.economy.MERCENARY_COST_SCALE` lifts them to 2.5k/2.5k/3k (about one Magic item).
@@ -425,15 +419,7 @@ MERCENARY_DIALOGUE: dict[str, dict[str, tuple[str, ...]]] = {
             "Stand aside, I'll open it with a small, controlled, Adept-grade... never mind, the lid is open.",
         ),
         "locked_chest_blocked": (
-            "Locked. Out of combat I can Fiddle it open, usually. Ask me when nothing is chasing us.",
-        ),
-        "lockpick_success": (
-            "Fiddle, as written! You see? Flawless. I knew it by heart. Mostly.",
-            "Click! Theory and practice agree for once. Frame this moment.",
-        ),
-        "lockpick_fail": (
-            "Wrong inflection! That wasn't a trap, that was a feature I hadn't read about yet!",
-            "The lock was clearly mis-rated. Brace yourselves!",
+            "Locked. Lockpicking is Vex's department; my Fiddle is strictly a staff-and-notes affair. Mostly notes.",
         ),
         "enemy_flee": (
             "Running away? That's the intended result of a very carefully chosen spell. Yes.",

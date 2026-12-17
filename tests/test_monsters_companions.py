@@ -2242,8 +2242,8 @@ class TestHedgeMageFennick(MesaWorldTestCase):
         for sid, slot in mage.spell_slots.items():
             base = SPELL_CATALOG[sid].recharge_seconds
             self.assertGreaterEqual(slot.recharge_seconds, (base or 10.0) * 1.59, sid)  # slow to refill his pools
-        self.assertTrue(mage.can_pick_locks)
-        self.assertAlmostEqual(mage.lockpick_chance, 0.55)
+        self.assertFalse(mage.can_pick_locks)  # lockpicking is unique to Vex
+        self.assertEqual(mage.lockpick_chance, 0.0)
 
         # Hiring (3000c), save/load round trip restores the right class
         purse = Currency(total_copper=5000)
@@ -2280,7 +2280,7 @@ class TestHedgeMageFennick(MesaWorldTestCase):
             "enter_castle", "enter_tomb_general", "enter_tomb_caverns", "enter_tomb_grotto", "enter_tomb_arcane",
             "biome_crownwatch", "biome_cold", "biome_arid", "biome_hollow_fen", "biome_coast", "biome_dwarven",
             "biome_wilds", "notice_board", "notice_claimed", "loot_chest", "locked_chest_blocked",
-            "lockpick_success", "lockpick_fail", "enemy_flee", "enemy_mercy", "spot_fiend_alien",
+            "enemy_flee", "enemy_mercy", "spot_fiend_alien",
             "cast_brilliant", "cast_fizzle", "cast_fizzle_damp", "cast_forgot", "cast_wrong_rank_under",
             "cast_wrong_rank_over", "cast_wrong_element", "cast_singe", "cast_overchannel", "staff_empty",
             "melee_fallback", "staff_recharged", "low_hp_clutch",
