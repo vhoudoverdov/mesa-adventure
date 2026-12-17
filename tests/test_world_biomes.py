@@ -1060,6 +1060,31 @@ class TestWorldAndBiomes(MesaWorldTestCase):
             rx, rz = world.resolve_collisions(tvx + post_x, tvz - 4.0, pr)
             self.assertGreater(math.hypot(rx - (tvx + post_x), rz - (tvz - 3.96)), 0.4)
 
+        # Stairs, stoops, daises & boardwalks preceding doors lift the player onto their top tread
+        # instead of letting the player clip knee-deep through them.
+        rot_deck = od.BridgeDeck(10.0, 20.0, half_x=1.0, half_z=0.4, base_y=5.0, curve_amp=0.0, rot_deg=90.0)
+        self.assertAlmostEqual(rot_deck.height_at(10.0, 20.8), 5.0, places=3)
+        self.assertIsNone(rot_deck.height_at(10.8, 20.0))
+
+        lib_y = float(od.sample_terrain_height(lib_x, lib_z))
+        self.assertAlmostEqual(world.sample_ground(*stops["library"])[0], lib_y + 0.416, places=3)
+        tmp_y = float(od.sample_terrain_height(tmp_x, tmp_z))
+        self.assertAlmostEqual(world.sample_ground(*stops["temple"])[0], tmp_y + 0.38, places=3)
+        self.assertAlmostEqual(world.sample_ground(tmp_x + 3.55, tmp_z)[0], tmp_y + 0.17, places=3)
+        tomb_piv_y = float(od.sample_terrain_height(od.TOMB_EXTERIOR_CENTER[0], od.TOMB_EXTERIOR_CENTER[1] - 1.8)) - 0.12
+        self.assertAlmostEqual(world.sample_ground(*stops["tomb"])[0], tomb_piv_y + 0.388, places=3)
+        os_piv_y = float(od.sample_terrain_height(od.OSSUARY_EXTERIOR_CENTER[0], od.OSSUARY_EXTERIOR_CENTER[1] + 2.0)) - 0.15
+        self.assertAlmostEqual(world.sample_ground(*stops["ossuary"])[0], os_piv_y + 0.418, places=3)
+        kp_piv_y = float(od.sample_terrain_height(od.KEEP_EXTERIOR_CENTER[0], od.KEEP_EXTERIOR_CENTER[1] + 2.0)) - 0.15
+        self.assertAlmostEqual(world.sample_ground(*stops["keep"])[0], kp_piv_y + 0.288, places=3)
+        ch_piv_y = float(od.sample_terrain_height(ch_x, ch_z))
+        self.assertAlmostEqual(world.sample_ground(*stops["chapel"])[0], ch_piv_y + 0.51, places=3)
+        self.assertAlmostEqual(world.sample_ground(ch_x + 3.28, ch_z)[0], ch_piv_y + 0.38, places=3)
+        self.assertAlmostEqual(world.sample_ground(ch_x + 3.84, ch_z)[0], ch_piv_y + 0.17, places=3)
+        gr_x, gr_z = od.GROTTO_EXTERIOR_CENTER
+        gr_piv_y = float(od.sample_terrain_height(gr_x + 3.2, gr_z)) - 0.10
+        self.assertAlmostEqual(world.sample_ground(gr_x + 4.1, gr_z)[0], gr_piv_y + 0.124, places=3)
+
     def test_building_footprints_and_fences_block_walking_through_walls(self) -> None:
         import math
 

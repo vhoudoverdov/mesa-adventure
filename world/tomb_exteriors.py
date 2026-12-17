@@ -182,6 +182,102 @@ def exterior_solid_footprints(emit: Callable[..., None], **kwargs: Any) -> list[
     return kept
 
 
+def exterior_walkable_surfaces(
+    emit: Callable[..., None], **kwargs: Any
+) -> list[tuple[float, float, float, float, float, float]]:
+    """Walkable step/apron/platform decks `(local_x, local_z, half_x, half_z, y_top, rot_y)` from an exterior builder.
+
+    Replays `emit` and captures low horizontal slabs, stairs, daises, and boardwalk courses
+    (`0.06 <= y_top <= 0.72`, `y_bot <= 0.45`, untilted). Individual pavers/planks sitting atop a
+    backing slab bump that slab's `y_top` instead of emitting dozens of micro-decks, and adjacent
+    co-planar planks (e.g. a timber landing boardwalk on narrow stringers) merge into one deck.
+    Tiny prop bases (`max(sx, sz) < 1.2`) such as brazier/column plinths are excluded.
+    """
+    slabs: list[tuple[float, float, float, float, float, float]] = []
+    small: list[tuple[float, float, float, float, float, float]] = []
+
+    def _capture(pos, scale, rgb, *, rot_x=0.0, rot_y=0.0, rot_z=0.0, emissive=False):
+        if emissive or abs(rot_x) > 15.0 or abs(rot_z) > 15.0:
+            return None
+        x, y, z = pos
+        sx, sy, sz = scale
+        y_top = float(y) + float(sy) * 0.5
+        y_bot = float(y) - float(sy) * 0.5
+        if y_top < 0.06 or y_top > 0.72 or y_bot > 0.45:
+            return None
+        if min(sx, sz) < 0.30 or max(sx, sz) < 0.40:
+            return None
+        entry = (float(x), float(z), float(sx) * 0.5, float(sz) * 0.5, y_top, float(rot_y))
+        if max(sx, sz) >= 1.2:
+            slabs.append(entry)
+        else:
+            small.append(entry)
+        return None
+
+    emit(_capture, **kwargs)
+    slabs.sort(key=lambda b: -(b[2] * b[3]))
+
+    # Collapse small pavers sitting on top of a wider backing slab into that slab's top height.
+    loose: list[tuple[float, float, float, float, float, float]] = []
+    for bx, bz, hx, hz, yt, rot in small:
+        absorbed = False
+        for i, (kx, kz, khx, khz, kyt, krot) in enumerate(slabs):
+            if krot == rot and abs(bx - kx) + hx <= khx + 0.12 and abs(bz - kz) + hz <= khz + 0.12:
+                if yt >= kyt - 0.04 and yt <= kyt + 0.06:
+                    if yt > kyt:
+                        slabs[i] = (kx, kz, khx, khz, yt, krot)
+                    absorbed = True
+                    break
+        if not absorbed:
+            loose.append((bx, bz, hx, hz, yt, rot))
+
+    # Merge adjacent co-planar loose planks (e.g. multi-board boardwalk landings without a full backing slab).
+    clusters: list[list[float]] = []  # [min_x, max_x, min_z, max_z, max_yt, rot]
+    for bx, bz, hx, hz, yt, rot in loose:
+        b_x0, b_x1, b_z0, b_z1 = bx - hx, bx + hx, bz - hz, bz + hz
+        hit = None
+        for cl in clusters:
+            if cl[5] == rot and abs(cl[4] - yt) <= 0.03:
+                if b_x0 <= cl[1] + 0.08 and b_x1 >= cl[0] - 0.08 and b_z0 <= cl[3] + 0.08 and b_z1 >= cl[2] - 0.08:
+                    hit = cl
+                    break
+        if hit is not None:
+            hit[0] = min(hit[0], b_x0)
+            hit[1] = max(hit[1], b_x1)
+            hit[2] = min(hit[2], b_z0)
+            hit[3] = max(hit[3], b_z1)
+            hit[4] = max(hit[4], yt)
+        else:
+            clusters.append([b_x0, b_x1, b_z0, b_z1, yt, rot])
+
+    # Run one transitive merge pass in case plank rows joined out of order.
+    merged_any = True
+    while merged_any:
+        merged_any = False
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                a, b = clusters[i], clusters[j]
+                if a[5] == b[5] and abs(a[4] - b[4]) <= 0.03:
+                    if a[0] <= b[1] + 0.08 and a[1] >= b[0] - 0.08 and a[2] <= b[3] + 0.08 and a[3] >= b[2] - 0.08:
+                        a[0] = min(a[0], b[0])
+                        a[1] = max(a[1], b[1])
+                        a[2] = min(a[2], b[2])
+                        a[3] = max(a[3], b[3])
+                        a[4] = max(a[4], b[4])
+                        clusters.pop(j)
+                        merged_any = True
+                        break
+            if merged_any:
+                break
+
+    for x0, x1, z0, z1, yt, rot in clusters:
+        hx, hz = (x1 - x0) * 0.5, (z1 - z0) * 0.5
+        if max(hx, hz) >= 0.60:
+            slabs.append(((x0 + x1) * 0.5, (z0 + z1) * 0.5, hx, hz, yt, rot))
+
+    return slabs
+
+
 def emit_sun_tomb_exterior(add_box: BoxEmitter, *, include_flames: bool = True) -> None:
     """Sunken Sun Tomb: Petra / Indiana Jones carved sandstone temple facade with staggered ashlar, quoins & strata."""
     rock_shale = (108, 46, 34)
