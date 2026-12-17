@@ -27,6 +27,10 @@ class Ectoplasm(Ooze):
     The form is the discrete state (``form``); ``form_blend`` (0 = mist, 1 = core) eases toward it so the visual can
     morph smoothly. Always aggressive; it has no ranged attack.
     """
+    # Threat personality: relentless; sticks with whoever it started on.
+    threat_stubbornness = 0.35
+    threat_fickleness = 0.03
+
 
     native_biomes: tuple[str, ...] = ()
     can_cast_magic: bool = False
