@@ -69,7 +69,7 @@ class CatchBookUI:
         # so no stray PointLight competes for lit_with_shadows_shader's p3d_LightSource[0].
 
         # Rotating collector's display board pivot (beveled molded border, staggered plank relief & brass cradles)
-        self.board_pivot = Entity(parent=self.stage, position=(0.72, 0.52, 0.0))
+        self.board_pivot = Entity(parent=self.stage, position=(0.80, 0.52, 0.0), scale=0.86)
         # Plaque geometry sits under _plaque_root so Cooking can lay it flat as a hearth trivet under the pot.
         self._plaque_root = Entity(parent=self.board_pivot)
         self.board_trim = Entity(
@@ -221,23 +221,23 @@ class CatchBookUI:
         )
 
         # Left sidebar backdrop
-        ui_layer(Entity(parent=self.ui_root, model="quad", position=(-0.64, -0.01), scale=(0.46, 0.84), color=color.rgba32(16, 20, 32, 232)), 10)
+        ui_layer(Entity(parent=self.ui_root, model="quad", position=(-0.57, -0.01), scale=(0.60, 0.84), color=color.rgba32(16, 20, 32, 232)), 10)
 
         # Profession Tab Buttons: [1] Fish | [2] Mine | [3] Herb
         self._tab_buttons: dict[str, Button] = {}
         for tab_key, tab_lbl, tx in (
-            ("fishing", "[1] Fish", -0.826),
-            ("mining", "[2] Mine", -0.734),
-            ("herbalism", "[3] Herb", -0.642),
-            ("cooking", "[4] Cook", -0.550),
-            ("alchemy", "[5] Brew", -0.458),
+            ("fishing", "[1] Fish", -0.811),
+            ("mining", "[2] Mine", -0.693),
+            ("herbalism", "[3] Herb", -0.575),
+            ("cooking", "[4] Cook", -0.457),
+            ("alchemy", "[5] Brew", -0.339),
         ):
             tbtn = ui_layer(
                 Button(
                     parent=self.ui_root,
                     text=tab_lbl,
                     position=(tx, 0.378),
-                    scale=(0.108, 0.046),
+                    scale=(0.112, 0.046),
                     color=color.rgba32(36, 48, 72, 240),
                     highlight_color=color.rgba32(58, 74, 110, 250),
                     pressed_color=color.rgba32(72, 92, 132, 255),
@@ -259,8 +259,8 @@ class CatchBookUI:
                 Button(
                     parent=self.ui_root,
                     text=" ",
-                    position=(-0.64, y_cur),
-                    scale=(0.42, 0.048),
+                    position=(-0.57, y_cur),
+                    scale=(0.56, 0.048),
                     color=color.rgba32(26, 32, 48, 224),
                     highlight_color=color.rgba32(48, 60, 88, 245),
                     pressed_color=color.rgba32(62, 78, 112, 255),
@@ -277,10 +277,10 @@ class CatchBookUI:
             y_cur -= 0.056
 
         # Bottom-right Specimen Info Card
-        ui_layer(Entity(parent=self.ui_root, model="quad", position=(0.24, -0.32), scale=(1.22, 0.21), color=color.rgba32(16, 20, 32, 236)), 10)
-        self.card_title = ui_layer(Text(parent=self.ui_root, text="", position=(-0.34, -0.235), scale=1.08, color=color.white, use_tags=False), 30)
-        self.card_meta = ui_layer(Text(parent=self.ui_root, text="", position=(-0.34, -0.285), scale=0.76, color=color.rgb32(206, 218, 236), use_tags=False), 30)
-        self.card_lore = ui_layer(Text(parent=self.ui_root, text="", position=(-0.34, -0.335), scale=0.74, color=color.rgb32(166, 180, 204), use_tags=False), 30)
+        ui_layer(Entity(parent=self.ui_root, model="quad", position=(0.29, -0.32), scale=(1.12, 0.21), color=color.rgba32(16, 20, 32, 236)), 10)
+        self.card_title = ui_layer(Text(parent=self.ui_root, text="", position=(-0.25, -0.235), scale=1.08, color=color.white, use_tags=False), 30)
+        self.card_meta = ui_layer(Text(parent=self.ui_root, text="", position=(-0.25, -0.285), scale=0.76, color=color.rgb32(206, 218, 236), use_tags=False), 30)
+        self.card_lore = ui_layer(Text(parent=self.ui_root, text="", position=(-0.25, -0.335), scale=0.74, color=color.rgb32(166, 180, 204), use_tags=False), 30)
 
         # Bottom hotkey footer
         ui_layer(Entity(parent=self.ui_root, model="quad", position=(0, -0.468), scale=(2.0, 0.064), color=color.rgba32(14, 18, 28, 240)), 10)
