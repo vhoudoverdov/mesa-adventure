@@ -537,34 +537,24 @@ ROLE_GRAMMARS: dict[str, tuple[str, ...]] = {
         "Along the trail from #home_biome#, folks were saying #zone_weather_report#.",
     ),
     "overworld_idle": (
-        "#cap:travel_vibe# here in #biome_name#!",
         "heard #local_fish# loves biting #time_phrase# around #biome_name#",
         "spotted a rich vein of #local_mineral# not far from here!",
         "looking for fresh #local_herb# along the trails in #biome_name#",
         "traded #price# for #a:trade_item# back at #landmark#",
-        "might head over to #other_biome# #time_phrase# to explore",
         "watch out—heard #monster# are #rumor_action# near #dungeon#",
         "nothing beats #tavern_drink# at The Pinecrest Inn after roaming #biome_name#",
         "anyone caught a shiny #local_fish# yet?",
         "almost tripped over #a:local_mineral# seam earlier!",
-        "stopped by #landmark# #time_phrase#—#town_folk# had great stories",
         "spotted #wildlife# while passing through #other_biome#!",
         "glad I brought #gear_note# for #weather_mood# out here",
         "scholars at Crownwatch Library were studying #spell_lore# earlier",
         "if you find #a:local_herb# out here, #town_folk# will know its lore",
-        "passerby from #other_biome# mentioned #zone_weather_report#",
-        "wild how different the weather is—#zone_weather_report#",
-        "thinking of hiking to #other_biome# next, heard #weather_mood# is lovely there #time_phrase#",
         "delvers coming out of the ruins talked about #dungeon_sighting#",
         "stay sharp if you're dungeon-crawling today—heard stories of #dungeon_sighting#",
         "word to the wise: #monster_quirk#",
         "funny thing you learn on the trail—#monster_quirk#",
         "if you're heading toward Crownwatch road, #faire_chatter#",
         "been saving up copper because #faire_chatter#",
-        "ever check out the interiors? #interior_note#",
-        "still thinking about how #interior_note#",
-        "packed #trail_snack# and #gear_note# before setting out across #biome_name#",
-        "#phase_vibe#—hard to beat roaming #biome_name# right now",
         "met a traveler bound for #other_biome# who traded #price# for #a:trade_item#",
         "thinking about hiring a mercenary from Captain Vane before tackling #dungeon#",
         "Brother Aldric's blessing saved my hide last time I ran into #monster# near #dungeon#",
@@ -716,32 +706,22 @@ def build_emergence_context(
         pair_story = pair_fn(rng=rng)
         if pair_story:
             ctx["pair_story"] = pair_story
-            reactive.append("Saw #pair_story# earlier—good to see travelers looking out for each other.")
-            reactive.append("Heard #pair_story# #time_phrase#!")
-            reactive.append("Small world—someone mentioned #pair_story#.")
 
     cond_fn = getattr(emergence, "sample_biome_condition", None)
     if callable(cond_fn):
         b_cond = cond_fn(biome_id=biome_id, rng=rng)
         if b_cond:
             ctx["biome_condition"] = b_cond
-            reactive.append("Scout report says #biome_condition#.")
-            reactive.append("Out on the trails right now, #biome_condition#.")
 
     other_weather_fn = getattr(emergence, "sample_other_biome_weather", None)
     if callable(other_weather_fn):
         ow = other_weather_fn(exclude_biome=biome_id, rng=rng)
         if ow:
             ctx["other_biome_weather"] = ow
-            reactive.append("Traveler passing through said #other_biome_weather#.")
-            reactive.append("Funny how fast the weather shifts—heard #other_biome_weather#!")
-            reactive.append("If you're heading out that way, word is #other_biome_weather#.")
 
     vis_handle = getattr(emergence, "visiting_explorer_handle", None)
     if vis_handle:
         ctx["visiting_explorer"] = str(vis_handle)
-        reactive.append("Spotted #visiting_explorer# warming up at The Pinecrest Inn earlier!")
-        reactive.append("Looks like #visiting_explorer# took a break from the trails to grab a mug at The Pinecrest Inn.")
 
     records = getattr(emergence, "records", None)
     if records is not None:
@@ -804,17 +784,12 @@ def build_emergence_context(
         c_rumor = ve.sample_crowd_rumor(rng=rng)
         if c_rumor:
             ctx["crowd_rumor"] = c_rumor
-            reactive.append("Heard from the trails—#crowd_rumor#.")
-            reactive.append("Must be good coin out there; #crowd_rumor#.")
 
     sample_fn = getattr(emergence, "sample_rumor", None)
     if callable(sample_fn):
         rumor = sample_fn(rng=rng)
         if rumor:
             ctx["recent_rumor"] = rumor
-            reactive.append("Did you hear? #recent_rumor#!")
-            reactive.append("Word going around is that #recent_rumor#.")
-            reactive.append("Everyone on the road is talking about how #recent_rumor#.")
 
     # 1. NPC-to-NPC social gossip (friendships, rivalries, partnerships)
     gossip_fn = getattr(emergence, "sample_relationship_gossip", None)
@@ -831,9 +806,6 @@ def build_emergence_context(
         pulse_r = pulse_fn(rng=rng)
         if pulse_r:
             ctx["world_pulse"] = pulse_r
-            reactive.append("Heads up—travelers say #world_pulse#!")
-            reactive.append("If you're heading out soon, #world_pulse#.")
-            reactive.append("Worth knowing before you pack up camp: #world_pulse#.")
 
     if npc_id:
         # 3. NPC Personal Mini-Arc current stage
@@ -858,8 +830,6 @@ def build_emergence_context(
             mem = st.latest_memory()
             if mem:
                 ctx["npc_memory"] = mem
-                reactive.append("Feeling #npc_mood# after I #npc_memory#.")
-                reactive.append("Still thinking about how I #npc_memory#!")
             if st.purse_copper < 5:
                 reactive.append("My coin purse is bone dry—only Friendly (0c) dice for me tonight!")
 

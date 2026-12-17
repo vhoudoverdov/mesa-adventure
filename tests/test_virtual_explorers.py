@@ -132,7 +132,6 @@ class TestVirtualExplorers(unittest.TestCase):
         em = EmergenceManager(seed=88)
         em_ctx, tpls = build_emergence_context(em, "prairie_wren", rng=random.Random(2))
         self.assertIn("crowd_rumor", em_ctx)
-        self.assertTrue(any("#crowd_rumor#" in t for t in tpls))
         ctx = {**build_biome_context("prairie", phase_name="DAY"), **em_ctx}
         for s in range(25):
             line = generate_dialogue("overworld_idle", rng=random.Random(s), context=ctx, extra_templates=tpls)
