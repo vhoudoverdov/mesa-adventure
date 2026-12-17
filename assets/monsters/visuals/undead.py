@@ -259,22 +259,42 @@ class SkeletonVisual:
 
 
 class ZombieVisual:
-    """Shambling, ghoulish 3D Zombie with gray-blue rotting skin, tattered rags, and hunched gait."""
+    """Shambling, ghoulish 3D Zombie with gray-blue rotting skin, tattered rags, and hunched gait.
+
+    `DwellerVisual` reuses this rig by overriding the class-level palette / scale / eye hooks below.
+    """
+
+    PALETTE: dict[str, tuple[int, int, int]] = {
+        "skin": (118, 142, 152),
+        "skin_bruised": (86, 106, 120),
+        "rot_patch": (104, 126, 94),
+        "wound": (134, 56, 64),
+        "rag_dark": (62, 56, 52),
+        "rag_torn": (82, 74, 66),
+        "socket_dark": (22, 24, 30),
+        "tooth": (206, 198, 158),
+    }
+    BODY_SCALE: float = 1.0
+    SHADOW_SCALE: float = 0.82
+    PLATE_Y: float = 2.04
+    EYE_ANGRY: tuple[int, int, int] = (255, 72, 48)
+    EYE_CALM: tuple[int, int, int] = (176, 232, 92)
 
     def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
         self.monster = monster
         self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
-        self.body_pivot = Entity(parent=self.root)
+        self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
         self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
 
-        skin = (118, 142, 152)
-        skin_bruised = (86, 106, 120)
-        rot_patch = (104, 126, 94)
-        wound = (134, 56, 64)
-        rag_dark = (62, 56, 52)
-        rag_torn = (82, 74, 66)
-        socket_dark = (22, 24, 30)
-        tooth = (206, 198, 158)
+        pal = self.PALETTE
+        skin = pal["skin"]
+        skin_bruised = pal["skin_bruised"]
+        rot_patch = pal["rot_patch"]
+        wound = pal["wound"]
+        rag_dark = pal["rag_dark"]
+        rag_torn = pal["rag_torn"]
+        socket_dark = pal["socket_dark"]
+        tooth = pal["tooth"]
 
         def part(pos, sc, rgb=skin, par=None, emissive=False, rot=(0, 0, 0)) -> Entity:
             e = Entity(
@@ -348,14 +368,15 @@ class ZombieVisual:
         part((0.0, 0.145, 0.226), (0.06, 0.06, 0.04), socket_dark, par=self.head_pivot)
 
         # Sickly glowing eyes (toxic yellow-green when passive, fiery red-orange when aggressive)
-        eye_rgb = (255, 76, 52) if monster.temperament == "aggressive" else (176, 232, 92)
+        eye_rgb = self.EYE_ANGRY if monster.temperament == "aggressive" else self.EYE_CALM
         self.eye_l = part((-0.11, 0.25, 0.252), (0.055, 0.055, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
         self.eye_r = part((0.11, 0.245, 0.252), (0.050, 0.050, 0.024), eye_rgb, par=self.head_pivot, emissive=True)
+        self._build_extras(part)
 
         self.shadow = Entity(
             parent=world_root,
             model="cube",
-            scale=(0.82, 0.03, 0.82),
+            scale=(self.SHADOW_SCALE, 0.03, self.SHADOW_SCALE),
             color=color.rgba32(12, 14, 22, 112),
             shader=unlit_shader,
             unlit=True,
@@ -398,6 +419,9 @@ class ZombieVisual:
         self._was_flashing: bool = False
         self._was_engaged_eyes: bool = monster.temperament == "aggressive"
 
+    def _build_extras(self, part) -> None:
+        """Hook for subclasses to bolt extra boxes onto the finished Zombie rig."""
+
     def destroy_all(self) -> None:
         destroy(self.root)
         destroy(self.shadow)
@@ -432,7 +456,7 @@ class ZombieVisual:
         angry_eyes = m.temperament == "aggressive" or m.engaged
         if angry_eyes != self._was_engaged_eyes:
             self._was_engaged_eyes = angry_eyes
-            ecol = color.rgb32(255, 72, 48) if angry_eyes else color.rgb32(176, 232, 92)
+            ecol = color.rgb32(*(self.EYE_ANGRY if angry_eyes else self.EYE_CALM))
             self.eye_l.color = ecol
             self.eye_r.color = ecol
 
@@ -495,7 +519,7 @@ class ZombieVisual:
             _set_enabled(self.label_text, False)
             return
 
-        pos_ui = _world_to_plate(Vec3(m.x, m.y + 2.04, m.z))
+        pos_ui = _world_to_plate(Vec3(m.x, m.y + self.PLATE_Y, m.z))
         if pos_ui is None:
             _set_enabled(self.hp_bg, False)
             _set_enabled(self.hp_fill, False)
@@ -520,6 +544,35 @@ class ZombieVisual:
             self.label_text.text = new_lbl
         self.label_text.color = color.rgb32(255, 196, 178) if angry_eyes else color.rgb32(214, 242, 224)
         self.label_text.position = (ux, uy + 0.024)
+
+
+class DwellerVisual(ZombieVisual):
+    """Hulking end-game Dweller: the Zombie rig scaled up, green-gray skin, ripped black shirt, red eyes."""
+
+    PALETTE = {
+        "skin": (104, 126, 96),
+        "skin_bruised": (80, 90, 86),
+        "rot_patch": (84, 112, 66),
+        "wound": (122, 36, 42),
+        "rag_dark": (18, 18, 22),
+        "rag_torn": (30, 28, 34),
+        "socket_dark": (22, 24, 30),
+        "tooth": (196, 190, 150),
+    }
+    BODY_SCALE = 1.32
+    SHADOW_SCALE = 1.1
+    PLATE_Y = 2.62
+    EYE_ANGRY = (255, 24, 24)
+    EYE_CALM = (255, 24, 24)
+
+    def _build_extras(self, part) -> None:
+        shirt = (14, 14, 18)
+        shirt_edge = (36, 34, 40)
+        # Ripped black shirt: ragged tatters hanging over the lower torso (front/back panels stand >= 0.01u
+        # proud of the torso faces so nothing is coplanar). The torso rags themselves are already near-black.
+        for i, (tx, tl) in enumerate(((-0.17, 0.20), (-0.04, 0.28), (0.09, 0.16), (0.20, 0.24))):
+            part((tx, 0.64 - tl * 0.5, 0.16), (0.09, tl, 0.02), shirt if i % 2 == 0 else shirt_edge)
+        part((0.0, 0.60, -0.16), (0.44, 0.16, 0.02), shirt_edge)
 
 
 class MageVisual:

@@ -192,6 +192,24 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.exit_tomb()
             self.assertEqual(game.current_zone, "bell_shrine")
             self.assertEqual(game.bell_shrine_data.level, "lower")
+            # Crownwatch Catacombs: enter from the castle Undercroft gate, render a Dweller room, climb back out
+            game.exit_interior("bell_shrine")
+            game.enter_castle()
+            game.enter_tomb(theme="crownwatch_catacombs")
+            self.assertEqual(game.current_zone, "tomb")
+            self.assertIsNotNone(game.fast_travel_blocked_reason())
+            dweller_room = next(
+                (rm.room_id for rm in game.tomb_dungeon.rooms if any(m.species_id == "dweller" for m in rm.monsters)), 1
+            )
+            game._transition_tomb_room(dweller_room, entry_dir="S")
+            game.update()
+            game.exit_tomb()
+            self.assertEqual(game.current_zone, "castle")
+            game.update()
+            game.exit_interior("castle")
+            game.enter_interior("bell_shrine")
+            game.bell_shrine_data.level = "lower"
+            game.current_zone = "bell_shrine"
             # Back in Upper Belfry, fast travel cleanly unwinds to the chosen overworld biome!
             from world.overworld_data import FAST_TRAVEL_SPOTS
 

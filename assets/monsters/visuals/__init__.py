@@ -47,6 +47,7 @@ from assets.monsters.visuals import undead as _mod_undead
 from assets.monsters.visuals.undead import (
     SkeletonVisual,
     ZombieVisual,
+    DwellerVisual,
     ZombieDwarfVisual,
     MageVisual,
     UndeadClericVisual,
@@ -129,6 +130,7 @@ from assets.monsters.visuals.critters import (
 MONSTER_VISUAL_BUILDERS = {
     "skeleton": SkeletonVisual,
     "zombie": ZombieVisual,
+    "dweller": DwellerVisual,
     "mummy": MummyVisual,
     "ghost": GhostVisual,
     "mage": MageVisual,

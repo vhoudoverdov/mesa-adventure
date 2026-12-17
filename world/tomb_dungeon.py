@@ -152,6 +152,59 @@ _FANE_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     ),
 }
 
+# Crownwatch Catacombs palettes: cold soot-black royal crypt masonry with a faint verdigris sickness
+_CATACOMB_PALETTES: tuple[tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]], ...] = (
+    ((30, 32, 34), (48, 52, 54), (70, 76, 76)),   # soot-blackened royal ashlar
+    ((26, 30, 32), (44, 50, 52), (66, 74, 74)),   # damp verdigris-streaked granite
+    ((34, 34, 36), (52, 54, 58), (76, 78, 82)),   # cold ossuary slate
+    ((28, 34, 30), (44, 54, 48), (64, 76, 68)),   # moss-choked burial stone
+)
+
+_CATACOMB_TITLE_PARTS: dict[str, tuple[str, ...]] = {
+    "entry_vestibule": ("Gate of the Sealed Dead",),
+    "sun_sanctum": ("Throne of the Last Dweller",),
+    "pillared_hall": (
+        "Hall of Forgotten Kings",
+        "Gallery of Black Banners",
+        "Colonnade of Dust",
+        "Procession of the Unburied",
+        "Vigil of Broken Crowns",
+        "Nave of Hollow Heirs",
+    ),
+    "sunken_mosaic": (
+        "Mourners' Rotunda",
+        "Crossing of Ashen Seals",
+        "Court of the Fallen Line",
+        "Rotunda of Lost Vows",
+        "Sigil Floor of the Crown",
+        "Pit of Unquiet Lineage",
+    ),
+    "obelisk_chamber": (
+        "Chamber of the Grey Obelisk",
+        "Spire of Royal Ash",
+        "Monolith of Names",
+        "Vault of the Cold Sceptre",
+        "Pillar of Last Rites",
+        "Tower of Entombed Oaths",
+    ),
+    "catacomb_vault": (
+        "Royal Sarcophagus Vault",
+        "Reliquary of Silent Guards",
+        "Crypt of the Crownless",
+        "Burial Niche of Tyrants",
+        "Hollow Heir Crypt",
+        "Bone-Laden Ossuary Cell",
+    ),
+    "oasis_grotto": (
+        "Black Cistern of the Dead",
+        "Weeping Well of Kings",
+        "Stagnant Funeral Basin",
+        "Drowned Offering Pool",
+        "Pool of Grey Reflections",
+        "Seeping Catacomb Sump",
+    ),
+}
+
 _CHAPEL_TITLE_PARTS: dict[str, tuple[str, ...]] = {
     "entry_vestibule": ("Forsaken Narthex",),
     "sun_sanctum": ("Desecrated High Altar",),
@@ -757,6 +810,8 @@ class TombDungeon:
             return "Forsaken Chapel"
         if self.theme == "desecrated_fane":
             return "Desecrated Fane"
+        if self.theme == "crownwatch_catacombs":
+            return "Crownwatch Catacombs"
         return "Sunken Sun Tomb"
 
     def obtain_compass(self) -> bool:
@@ -949,6 +1004,10 @@ class TombDungeon:
                 title_table = _FANE_TITLE_PARTS
                 palette_table = _FANE_PALETTES
                 cy = max(cy, 9.2)
+            elif theme == "crownwatch_catacombs":
+                title_table = _CATACOMB_TITLE_PARTS
+                palette_table = _CATACOMB_PALETTES
+                cy = max(cy, 8.0)
             else:
                 title_table = _TITLE_PARTS
                 palette_table = _TOMB_PALETTES
@@ -1266,6 +1325,37 @@ class TombDungeon:
                                         seed=seed + rid * 71 + mi * 13,
                                     )
                                 )
+                elif theme == "crownwatch_catacombs":
+                    # Crownwatch Catacombs: end-game Dwellers are the common enemy, in groups of 1-5.
+                    if archetype == "sun_sanctum":
+                        n_dwellers = rng.randint(3, 5)
+                    else:
+                        n_dwellers = rng.choices([1, 2, 3, 4, 5], weights=[0.30, 0.28, 0.22, 0.12, 0.08], k=1)[0]
+                    dweller_slots = list(spawn_slots) + [
+                        (-hx * 0.64, -hz * 0.04),
+                        (hx * 0.64, hz * 0.04),
+                        (hx * 0.04, hz * 0.64),
+                        (-hx * 0.04, -hz * 0.64),
+                    ]
+                    placed = 0
+                    for mx, mz in dweller_slots:
+                        if placed >= n_dwellers:
+                            break
+                        if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
+                            continue
+                        rm_monsters.append(
+                            spawn_monster(
+                                species_id="dweller",
+                                monster_id=f"{theme}_r{rid:02d}_dweller_{placed}",
+                                x=round(mx, 2),
+                                z=round(mz, 2),
+                                y=0.0,
+                                temperament="aggressive",
+                                facing_deg=round(rng.uniform(-180.0, 180.0), 1),
+                                seed=seed + rid * 47 + placed,
+                            )
+                        )
+                        placed += 1
                 elif theme == "desecrated_fane":
                     # Desecrated Fane: eerie drowned belfry haunted by elusive geometric Machine Elves
                     clear_slots = [

@@ -1382,6 +1382,39 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             self.assertFalse(b_vis.bubble_bg.enabled)
             self.assertFalse(r_vis.bubble_bg.enabled)
 
+    def test_dweller_is_end_game_zombie_variant_and_fills_crownwatch_catacombs(self) -> None:
+        from assets.monsters import MONSTER_TYPES, spawn_monster
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from core.leveling import MONSTER_LEVEL_XP
+        from world.tomb_dungeon import TombDungeon
+
+        self.assertIn("dweller", MONSTER_TYPES)
+        self.assertIn("dweller", MONSTER_VISUAL_BUILDERS)
+        self.assertGreaterEqual(MONSTER_LEVEL_XP["dweller"][0], 90)
+        dw = spawn_monster(species_id="dweller", monster_id="t_dw", x=0.0, z=0.0, temperament="passive")
+        zb = Zombie("t_zb", 0.0, 0.0)
+        self.assertIsInstance(dw, Undead)
+        self.assertEqual(dw.temperament, "aggressive")  # locked, like the Zombie
+        self.assertLess(dw.move_speed, zb.move_speed)  # slower
+        self.assertGreater(dw.max_hp, zb.max_hp * 10)  # sturdier
+        self.assertGreaterEqual(dw.attack_damage, 40)  # one-shots fresh explorers
+        self.assertGreater(dw.attack_cooldown, zb.attack_cooldown)
+
+        for seed in (3, 11, 42):
+            cat = TombDungeon.generate(num_rooms=25, seed=seed, theme="crownwatch_catacombs")
+            self.assertEqual(cat.display_name, "Crownwatch Catacombs")
+            sizes: set[int] = set()
+            for rm in cat.rooms:
+                mobs = [m for m in rm.monsters if m.species_id != "loot_chest"]
+                if rm.room_id == 0:
+                    self.assertEqual(len(mobs), 0)
+                    continue
+                self.assertLessEqual({m.species_id for m in mobs}, {"dweller"})
+                self.assertLessEqual(len(mobs), 5)
+                sizes.add(len(mobs))
+            self.assertTrue(sizes - {0}, "catacombs rooms should hold dwellers")
+            self.assertTrue(any(sum(m.species_id == "dweller" for m in rm.monsters) >= 2 for rm in cat.rooms), "dwellers appear in groups")
+
     def test_monster_models_have_no_coplanar_z_fighting_faces(self) -> None:
         import json
         from pathlib import Path
@@ -1397,7 +1430,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
-            "sara", "petrified_golem",
+            "sara", "petrified_golem", "dweller",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars
@@ -2591,21 +2624,36 @@ class TestTorvaldScrounge(unittest.TestCase):
         return cc, torv, foe
 
     def test_scrounge_after_combat_finds_loot(self):
+        from assets.monsters.mercenary import BarbarianMercenary
+
+        self.assertAlmostEqual(BarbarianMercenary.SCROUNGE_TRIGGER_CHANCE, 0.10)
+        self.assertFalse(hasattr(BarbarianMercenary, "SCROUNGE_FIND_CHANCE"))
+
+        # Single 10% roll: 0.08 (< 0.10) succeeds without a second find roll (0.99 skips only the bonus potion)
         cc, torv, foe = self._setup()
         ev = []
         cc._update_torvald_scrounge(0.1, [foe], [torv], True, ev, rng=self._Rng([]))
-        cc._update_torvald_scrounge(0.1, [], [torv], False, ev, rng=self._Rng([0.01, 0.01, 0.1, 0.1]))
+        cc._update_torvald_scrounge(0.1, [], [torv], False, ev, rng=self._Rng([0.08, 0.99]))
         self.assertTrue(cc.coin_drops)
-        self.assertTrue(cc.item_drops)
+        self.assertFalse(cc.item_drops)
         self.assertTrue(any("scrounged" in e.message for e in ev))
+
+        # When the bonus potion roll (< 0.5) also passes, both coins and potion drop
+        cc2, torv2, foe2 = self._setup()
+        ev2 = []
+        cc2._update_torvald_scrounge(0.1, [foe2], [torv2], True, ev2, rng=self._Rng([]))
+        cc2._update_torvald_scrounge(0.1, [], [torv2], False, ev2, rng=self._Rng([0.05, 0.1, 0.1]))
+        self.assertTrue(cc2.coin_drops)
+        self.assertTrue(cc2.item_drops)
+        self.assertTrue(any("scrounged" in e.message for e in ev2))
 
     def test_scrounge_no_trigger_or_still_in_combat(self):
         cc, torv, foe = self._setup()
         ev = []
         cc._update_torvald_scrounge(0.1, [foe], [torv], True, ev, rng=self._Rng([]))
-        cc._update_torvald_scrounge(0.1, [], [torv], True, ev, rng=self._Rng([0.01, 0.01]))
+        cc._update_torvald_scrounge(0.1, [], [torv], True, ev, rng=self._Rng([0.01]))
         self.assertFalse(cc.coin_drops)
-        cc._update_torvald_scrounge(0.1, [], [torv], False, ev, rng=self._Rng([0.5]))
+        cc._update_torvald_scrounge(0.1, [], [torv], False, ev, rng=self._Rng([0.12]))
         self.assertFalse(cc.coin_drops)
         self.assertFalse(ev)
 
