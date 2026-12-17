@@ -56,7 +56,7 @@ class CatchBookUI:
             parent=self.stage,
             model="cube",
             position=(0.0, 0.0, 4.5),
-            scale=(24.0, 14.0, 0.5),
+            scale=(28.0, 26.0, 0.5),
             color=color.rgb32(18, 22, 34),
             shader=unlit_shader,
             unlit=True,
@@ -67,8 +67,10 @@ class CatchBookUI:
 
         # Rotating collector's display board pivot (beveled molded border, staggered plank relief & brass cradles)
         self.board_pivot = Entity(parent=self.stage, position=(0.72, 0.52, 0.0))
+        # Plaque geometry sits under _plaque_root so Cooking can lay it flat as a hearth trivet under the pot.
+        self._plaque_root = Entity(parent=self.board_pivot)
         self.board_trim = Entity(
-            parent=self.board_pivot,
+            parent=self._plaque_root,
             model="cube",
             position=(0.0, 0.0, 0.30),
             scale=(2.82, 1.60, 0.10),
@@ -77,7 +79,7 @@ class CatchBookUI:
         )
         self._board_border_rails: list[Entity] = [
             Entity(
-                parent=self.board_pivot,
+                parent=self._plaque_root,
                 model="cube",
                 position=(0.0, sy_r * 0.72, 0.21),
                 scale=(2.78, 0.14, 0.12),
@@ -87,7 +89,7 @@ class CatchBookUI:
             for sy_r in (-1.0, 1.0)
         ] + [
             Entity(
-                parent=self.board_pivot,
+                parent=self._plaque_root,
                 model="cube",
                 position=(sx_r * 1.32, 0.0, 0.21),
                 scale=(0.14, 1.28, 0.12),
@@ -99,7 +101,7 @@ class CatchBookUI:
         for sx_c in (-1.31, 1.31):
             for sy_c in (-0.71, 0.71):
                 Entity(
-                    parent=self.board_pivot,
+                    parent=self._plaque_root,
                     model="cube",
                     position=(sx_c, sy_c, 0.135),
                     scale=(0.075, 0.075, 0.04),
@@ -108,7 +110,7 @@ class CatchBookUI:
                 )
         # Recessed shadow backing (`self.board_face`) + 4 running-bond staggered plank/tile courses
         self.board_face = Entity(
-            parent=self.board_pivot,
+            parent=self._plaque_root,
             model="cube",
             position=(0.0, 0.0, 0.235),
             scale=(2.48, 1.28, 0.06),
@@ -129,7 +131,7 @@ class CatchBookUI:
                 sh_off = (-10, 10, -4, 6)[(r_i * 3 + c_i * 5) % 4]
                 dz_b = 0.185 if ((r_i + c_i) % 3 == 1) else 0.193
                 pl = Entity(
-                    parent=self.board_pivot,
+                    parent=self._plaque_root,
                     model="cube",
                     position=(xc_b, py_b, dz_b),
                     scale=(sw_b - 0.024, 0.276, 0.036),
@@ -141,7 +143,7 @@ class CatchBookUI:
         self._fish_brackets: list[Entity] = []
         for bx_m in (-0.42, 0.42):
             br_base = Entity(
-                parent=self.board_pivot,
+                parent=self._plaque_root,
                 model="cube",
                 position=(bx_m, 0.04, 0.145),
                 scale=(0.14, 0.18, 0.05),
@@ -149,7 +151,7 @@ class CatchBookUI:
                 shader=lit_with_shadows_shader,
             )
             br_arm = Entity(
-                parent=self.board_pivot,
+                parent=self._plaque_root,
                 model="cube",
                 position=(bx_m, 0.04, 0.01),
                 scale=(0.08, 0.10, 0.24),
@@ -158,7 +160,7 @@ class CatchBookUI:
             )
             self._fish_brackets.extend([br_base, br_arm])
         self._nameplate_frame = Entity(
-            parent=self.board_pivot,
+            parent=self._plaque_root,
             model="cube",
             position=(0.0, -0.49, 0.145),
             scale=(1.26, 0.22, 0.04),
@@ -166,7 +168,7 @@ class CatchBookUI:
             shader=lit_with_shadows_shader,
         )
         self.nameplate = Entity(
-            parent=self.board_pivot,
+            parent=self._plaque_root,
             model="cube",
             position=(0.0, -0.49, 0.115),
             scale=(1.16, 0.16, 0.03),
@@ -377,6 +379,10 @@ class CatchBookUI:
             self.nameplate.color = color.rgb32(246, 212, 96) if discovered else color.rgb32(88, 96, 114)
             self._nameplate_frame.color = color.rgb32(118, 92, 40) if discovered else color.rgb32(48, 54, 68)
 
+        # Reset plaque orientation (upright wall board for Fish/Mine/Herb; flat hearth trivet for Cooking)
+        self._plaque_root.position = Vec3(0.0, 0.0, 0.0)
+        self._plaque_root.rotation = Vec3(0.0, 0.0, 0.0)
+
         if self.active_tab == "fishing":
             assert isinstance(entry, FishSpecies)
             _paint_plaque(
@@ -417,7 +423,7 @@ class CatchBookUI:
             self._specimen_root.position = Vec3(0.0, -0.08, -0.44)
         elif self.active_tab == "cooking":
             assert isinstance(entry, DishSpec)
-            # Smoky hearth-brick frame for Cooking (golden trim for Masterwork)
+            # Smoky hearth-brick serving trivet laid flat under the pot (golden trim for Masterwork)
             _paint_plaque(
                 (246, 198, 78) if display_shiny else (130, 70, 44),
                 (84, 52, 40) if discovered else (46, 40, 42),
@@ -426,14 +432,21 @@ class CatchBookUI:
             for br in self._fish_brackets:
                 br.enabled = False
 
+            # Lay the plaque horizontally with its front face (-Z) pointing straight up (+Y)
+            # and its bottom nameplate (-Y) toward the camera (-Z): rotation_x = +90 deg maps
+            # (0, -1, 0) -> (0, 0, -1) and (0, 0, -1) -> (0, +1, 0) in Ursina's left-handed frame.
+            self._plaque_root.rotation = Vec3(90.0, 0.0, 0.0)
+            self._plaque_root.position = Vec3(0.0, -0.05, 0.0)
+
             self._specimen_root, self._shiny_parts = create_dish_entity(
                 entry,
                 parent=self.board_pivot,
-                scale=1.05,
+                scale=1.24,
                 is_shiny=display_shiny,
                 silhouette=not discovered,
             )
-            self._specimen_root.position = Vec3(0.0, -0.30, -0.44)
+            # Rest the pot cleanly on top of the flat hearth bricks, behind the brass nameplate.
+            self._specimen_root.position = Vec3(0.0, -0.215, 0.14)
         else:
             assert isinstance(entry, HerbSpec)
             # Botanical sage-green pressed-specimen frame for Herbalism!
@@ -634,8 +647,14 @@ class CatchBookUI:
             return
 
         camera.fov = 52
-        camera.position = STUDIO_ORIGIN + Vec3(0.0, 0.22, -4.85)
-        camera.rotation = (0.0, 0.0, 0.0)
+        if self.active_tab == "cooking":
+            # High downward culinary angle (46 deg) looking into the dish contents
+            # while framing the entire flat hearth trivet cleanly in the showcase pane.
+            camera.position = STUDIO_ORIGIN + Vec3(0.08, 4.08, -3.72)
+            camera.rotation = (46.0, 0.0, 0.0)
+        else:
+            camera.position = STUDIO_ORIGIN + Vec3(0.0, 0.22, -4.85)
+            camera.rotation = (0.0, 0.0, 0.0)
 
         spin_in = (1.0 if (held_keys["right arrow"] or held_keys["e"]) else 0.0) - (
             1.0 if (held_keys["left arrow"] or held_keys["q"]) else 0.0
@@ -678,8 +697,15 @@ class CatchBookUI:
                     part.color = shimmer
             for i, spk in enumerate(self._sparkles):
                 ang = time_s * 2.4 + i * (math.pi / 3.0)
-                spk.position = Vec3(
-                    math.cos(ang) * 1.24,
-                    0.08 + math.sin(ang * 1.5) * 0.58,
-                    -0.36 - 0.22 * math.sin(ang),
-                )
+                if isinstance(entry, DishSpec):
+                    spk.position = Vec3(
+                        math.cos(ang) * 0.92,
+                        0.36 + math.sin(ang * 1.5) * 0.24,
+                        0.08 + math.sin(ang) * 0.62,
+                    )
+                else:
+                    spk.position = Vec3(
+                        math.cos(ang) * 1.24,
+                        0.08 + math.sin(ang * 1.5) * 0.58,
+                        -0.36 - 0.22 * math.sin(ang),
+                    )
