@@ -1269,6 +1269,54 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
             rx, rz = lib.resolve_collisions(npc.x + 0.05, npc.z, player_radius=0.36)
             self.assertGreaterEqual(((rx - npc.x) ** 2 + (rz - npc.z) ** 2) ** 0.5, 0.70)
 
+    def test_crownwatch_throne_room_royals_have_no_z_fighting(self) -> None:
+        """King, Queen, guards, thrones, dais and braziers: no coplanar same-facing overlapping faces."""
+        from world.castle_data import BRAZIER_SPOTS, GUARD_SPOTS, KING_THRONE_X, OBSTACLES, QUEEN_THRONE_X
+        from world.castle_royals import build_throne_room
+
+        boxes: list[tuple[float, float, float, float, float, float, tuple[int, int, int]]] = []
+        flames: list[tuple[float, float, float, float]] = []
+
+        def span(x0, x1, y0, y1, z0, z1, rgb, emissive=False):
+            self.assertLess(x0, x1)
+            self.assertLess(y0, y1)
+            self.assertLess(z0, z1)
+            boxes.append((x0, x1, y0, y1, z0, z1, rgb))
+
+        build_throne_room(span, 2.0, lambda x, y, z, size: flames.append((x, y, z, size)))
+        self.assertGreater(len(boxes), 150)
+        self.assertEqual(len(flames), 3 * len(BRAZIER_SPOTS))
+        self.assertEqual(len(GUARD_SPOTS), 2)
+        self.assertLess(KING_THRONE_X, 0.0)
+        self.assertGreater(QUEEN_THRONE_X, 0.0)
+        # Distinct colour stories: gold/crimson king, silver/violet queen
+        cols = {b[6] for b in boxes}
+        self.assertIn((226, 184, 72), cols)
+        self.assertIn((168, 174, 190), cols)
+
+        tol = 0.012  # closer than this reads as Z-fighting at the isometric camera distance
+        for axis in range(3):
+            lo_i, hi_i = axis * 2, axis * 2 + 1
+            others = [i for i in range(3) if i != axis]
+            for sign in (0, 1):  # 0: min face (faces -axis), 1: max face (faces +axis)
+                faces = [(b[lo_i + sign], [(b[o * 2], b[o * 2 + 1]) for o in others], n) for n, b in enumerate(boxes)]
+                if axis == 1 and sign == 0:
+                    continue  # downward faces are never visible from the isometric camera
+                for i in range(len(faces)):
+                    for j in range(i + 1, len(faces)):
+                        if abs(faces[i][0] - faces[j][0]) >= tol:
+                            continue
+                        ov = 1.0
+                        for (a0, a1), (c0, c1) in zip(faces[i][1], faces[j][1]):
+                            ov *= max(0.0, min(a1, c1) - max(a0, c0))
+                        self.assertLess(ov, 1e-6, f"coplanar overlap axis={axis} sign={sign}: {boxes[i]} vs {boxes[j]}")
+
+        # Footprints in OBSTACLES cover the dais, both braziers and both guards
+        for bx, bz in BRAZIER_SPOTS:
+            self.assertTrue(any(a < bx < b and c < bz < d for a, b, c, d, _fy in OBSTACLES))
+        for gx, gz, _inward in GUARD_SPOTS:
+            self.assertTrue(any(a < gx < b and c < gz < d for a, b, c, d, _fy in OBSTACLES))
+
     def test_crownwatch_castle_split_level_interior(self) -> None:
         from core.interactions import resolve_contextual_interaction
         from world.castle_data import (

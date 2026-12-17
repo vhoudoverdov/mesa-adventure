@@ -3541,7 +3541,7 @@ class MesaUrsinaApp:
                 4.6,
             )
         elif k == "castle_throne":
-            self.set_toast("The Crownwatch Throne stands empty; the lord rides the border marches.", 3.2)
+            self.set_toast("The King and Queen regard you in silence from their thrones; the guards do not stir.", 3.2)
         elif k == "bell_shrine_ring":
             direction = self.bell_shrine_data.start_elevator(
                 player=self.player,

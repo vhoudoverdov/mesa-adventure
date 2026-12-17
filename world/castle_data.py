@@ -43,7 +43,14 @@ CASTLE_EXIT_POS: tuple[float, float] = (0.0, -19.0)
 
 # Interaction anchors
 SEALED_DOOR_POS: tuple[float, float] = (-47.2, -2.0)   # far West wall of the Undercroft
-THRONE_POS: tuple[float, float] = (0.0, 13.6)
+THRONE_POS: tuple[float, float] = (0.0, 13.6)  # centre of the shared dais (King and Queen sit either side)
+KING_THRONE_X: float = -1.8
+QUEEN_THRONE_X: float = 1.8
+THRONE_DAIS_HALF_X: float = 3.4
+# Palace guards at the far sides of the dais: (x, z, inward_sign) - they face the hall (-Z)
+GUARD_SPOTS: tuple[tuple[float, float, float], ...] = ((-5.4, 14.0, 1.0), (5.4, 14.0, -1.0))
+# Braziers flanking the front of the dais
+BRAZIER_SPOTS: tuple[tuple[float, float], ...] = ((-4.2, 12.0), (4.2, 12.0))
 BAR_TAPS: tuple[tuple[str, float, float], ...] = (
     # (drink_id, x, z) along the front of the tavern bar counter
     ("pale_ale", 13.5, 27.4),
@@ -177,13 +184,13 @@ OBSTACLES: tuple[tuple[float, float, float, float, float], ...] = (
     # Entry hall pillars flanking the carpet
     (-9.0, -8.0, -17.0, -16.0, MAIN_Y), (8.0, 9.0, -17.0, -16.0, MAIN_Y),
     (-9.0, -8.0, -11.0, -10.0, MAIN_Y), (8.0, 9.0, -11.0, -10.0, MAIN_Y),
-    # Braziers flanking the foot of the grand stair
-    (-6.6, -5.4, -7.9, -6.7, MAIN_Y), (5.4, 6.6, -7.9, -6.7, MAIN_Y),
     # Terrace balustrades: front edge over the hall and inner edge over the stair well
     (-8.0, -4.0, -6.0, -5.75, GALLERY_Y), (4.0, 8.0, -6.0, -5.75, GALLERY_Y),
     (-4.25, -4.0, -6.0, 0.0, GALLERY_Y), (4.0, 4.25, -6.0, 0.0, GALLERY_Y),
-    # Throne dais & throne
-    (-1.8, 1.8, 12.8, 15.6, GALLERY_Y),
+    # Throne dais (King & Queen), flanking braziers and the two palace guards
+    (-THRONE_DAIS_HALF_X, THRONE_DAIS_HALF_X, 12.8, 15.6, GALLERY_Y),
+    (-4.8, -3.6, 11.4, 12.6, GALLERY_Y), (3.6, 4.8, 11.4, 12.6, GALLERY_Y),
+    (-5.9, -4.9, 13.65, 14.35, GALLERY_Y), (4.9, 5.9, 13.65, 14.35, GALLERY_Y),
     # Barracks: bunk rows along the North wall, weapon racks, officer's desk, practice dummies, targets
     (-35.0, -33.0, 26.0, 33.4, UPPER_Y),
     (-31.0, -29.0, 26.0, 33.4, UPPER_Y),
@@ -319,7 +326,7 @@ def make_castle_npcs() -> list[TownsfolkNPC]:
             hair_style="parted",
             dialogue_lines=(
                 "Barracks are up these stairs. The cellar's down the west passage; mind the dark.",
-                "Market's under the east wing, tavern's above it. Throne's straight ahead, but the lord's away.",
+                "Market's under the east wing, tavern's above it. Up the stair the King and Queen hold court; speak softly before the throne.",
             ),
         ),
     ]
