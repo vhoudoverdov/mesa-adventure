@@ -575,6 +575,185 @@ class DwellerVisual(ZombieVisual):
         part((0.0, 0.60, -0.16), (0.44, 0.16, 0.02), shirt_edge)
 
 
+class GravestepperVisual(ZombieVisual):
+    """End-game Gravestepper: a lean, hooded undead ninja (Vex-style silhouette) with decaying blue-green skin,
+    glowing yellow eyes, a dark wrapped outfit and poison-tipped throwing stars. Reuses the Zombie rig's
+    bookkeeping/UI/death handling (`update`) but builds its own slim body and re-poses it each frame."""
+
+    PALETTE = {
+        "skin": (70, 126, 114),
+        "skin_dark": (46, 88, 96),
+        "rot": (96, 126, 72),
+        "cloth": (20, 26, 36),
+        "cloth_mid": (32, 42, 56),
+        "sash": (66, 34, 58),
+        "steel": (148, 158, 170),
+        "poison": (120, 255, 84),
+    }
+    BODY_SCALE = 1.0
+    SHADOW_SCALE = 0.7
+    PLATE_Y = 2.0
+    EYE_ANGRY = (255, 226, 40)
+    EYE_CALM = (255, 226, 40)
+
+    def __init__(self, monster: Monster, world_root: Entity, ui_root: Entity) -> None:
+        self.monster = monster
+        self.root = Entity(parent=world_root, position=(monster.x, monster.y, monster.z))
+        self.body_pivot = Entity(parent=self.root, scale=self.BODY_SCALE)
+        self._tint_parts: list[tuple[Entity, tuple[int, int, int]]] = []
+        self._sway: list[tuple[Entity, float, float]] = []
+
+        pal = self.PALETTE
+        skin, skin_dark, rot = pal["skin"], pal["skin_dark"], pal["rot"]
+        cloth, cloth_mid, sash = pal["cloth"], pal["cloth_mid"], pal["sash"]
+        steel, poison = pal["steel"], pal["poison"]
+
+        def part(pos, sc, rgb=cloth, par=None, emissive=False, rot_=(0, 0, 0)) -> Entity:
+            e = Entity(
+                parent=par or self.body_pivot,
+                model="cube",
+                position=pos,
+                scale=sc,
+                rotation=rot_,
+                color=color.rgb32(*rgb),
+                shader=unlit_shader if emissive else lit_with_shadows_shader,
+                unlit=emissive,
+            )
+            if not emissive:
+                self._tint_parts.append((e, rgb))
+            return e
+
+        def strip(pos, sc, rgb, rx, par=None) -> Entity:
+            e = part(pos, sc, rgb, par=par, rot_=(rx, 0, 0))
+            self._sway.append((e, rx, (abs(pos[0]) * 5.0 + pos[1] * 2.0) % 6.28))
+            return e
+
+        # Legs: dark wrapped trousers, proud shin wraps and split-toe tabi
+        self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.56, 0.0))
+        part((0.0, -0.20, 0.0), (0.19, 0.36, 0.20), cloth, par=self.leg_l)
+        part((0.0, -0.42, 0.0), (0.215, 0.18, 0.225), cloth_mid, par=self.leg_l)
+        part((0.0, -0.56, 0.06), (0.19, 0.08, 0.30), cloth, par=self.leg_l)
+        self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.56, 0.0))
+        part((0.0, -0.20, 0.0), (0.19, 0.36, 0.20), cloth, par=self.leg_r)
+        part((0.0, -0.42, 0.0), (0.215, 0.18, 0.225), cloth_mid, par=self.leg_r)
+        part((0.0, -0.56, 0.06), (0.19, 0.08, 0.30), cloth, par=self.leg_r)
+
+        # Slim torso, rotting chest showing through the wrap, obi sash with a hanging tail, star pouch
+        part((0.0, 0.90, 0.0), (0.40, 0.50, 0.24), cloth)
+        part((0.0, 0.98, 0.128), (0.14, 0.22, 0.02), skin)
+        part((0.05, 0.86, 0.136), (0.08, 0.10, 0.02), rot)
+        part((-0.07, 1.04, -0.128), (0.16, 0.18, 0.02), skin_dark)
+        part((0.0, 0.68, 0.0), (0.44, 0.09, 0.28), sash)
+        strip((0.17, 0.46, -0.16), (0.08, 0.34, 0.03), sash, 8.0)
+        part((0.17, 0.58, 0.18), (0.12, 0.12, 0.06), cloth_mid)
+        for i, px_ in enumerate((-0.03, 0.03)):  # star points peeking out of the pouch
+            part((0.17 + px_, 0.655, 0.18), (0.035, 0.03, 0.035), steel)
+
+        # Arms: wrapped sleeves, bracers, bare rotting forearms and hands
+        self.arm_l = Entity(parent=self.body_pivot, position=(-0.30, 1.10, 0.0))
+        part((0.0, -0.13, 0.0), (0.15, 0.26, 0.15), cloth, par=self.arm_l)
+        part((0.0, -0.33, 0.0), (0.11, 0.18, 0.11), skin_dark, par=self.arm_l)
+        part((0.0, -0.36, 0.0), (0.14, 0.10, 0.14), cloth_mid, par=self.arm_l)
+        part((0.0, -0.52, 0.0), (0.10, 0.10, 0.10), skin, par=self.arm_l)
+        self.arm_r = Entity(parent=self.body_pivot, position=(0.30, 1.10, 0.0))
+        part((0.0, -0.13, 0.0), (0.15, 0.26, 0.15), cloth, par=self.arm_r)
+        part((0.0, -0.33, 0.0), (0.11, 0.18, 0.11), skin, par=self.arm_r)
+        part((0.0, -0.36, 0.0), (0.14, 0.10, 0.14), cloth_mid, par=self.arm_r)
+        part((0.0, -0.52, 0.0), (0.10, 0.10, 0.10), skin_dark, par=self.arm_r)
+        part((-0.078, -0.32, 0.0), (0.02, 0.08, 0.06), rot, par=self.arm_r)
+
+        # Poison-tipped throwing star held in the right hand: crossed steel blades with glowing green tips
+        self.hand_star = Entity(parent=self.arm_r, position=(0.0, -0.62, 0.09))
+        part((0.0, 0.0, 0.0), (0.22, 0.018, 0.05), steel, par=self.hand_star)
+        part((0.0, 0.0, 0.0), (0.05, 0.024, 0.22), steel, par=self.hand_star)
+        for tx_ in (0.11, -0.11):
+            part((tx_, 0.0, 0.0), (0.05, 0.04, 0.07), poison, par=self.hand_star, emissive=True)
+        for tz_ in (0.11, -0.11):
+            part((0.0, 0.0, tz_), (0.07, 0.04, 0.05), poison, par=self.hand_star, emissive=True)
+
+        # Head: wrapped hood, rotting eye-slit band, forehead plate, yellow eyes and trailing headband knots
+        self.head_pivot = Entity(parent=self.body_pivot, position=(0.0, 1.15, 0.02))
+        part((0.0, 0.20, 0.0), (0.34, 0.36, 0.34), cloth, par=self.head_pivot)
+        part((0.0, 0.10, 0.0), (0.36, 0.14, 0.36), cloth_mid, par=self.head_pivot)
+        part((0.0, 0.24, 0.178), (0.30, 0.12, 0.02), skin_dark, par=self.head_pivot)
+        part((-0.178, 0.20, 0.05), (0.02, 0.10, 0.10), rot, par=self.head_pivot)
+        part((0.0, 0.345, 0.182), (0.22, 0.07, 0.02), steel, par=self.head_pivot)
+        self.eye_l = part((-0.075, 0.245, 0.206), (0.07, 0.045, 0.024), self.EYE_ANGRY, par=self.head_pivot, emissive=True)
+        self.eye_r = part((0.075, 0.245, 0.206), (0.07, 0.045, 0.024), self.EYE_ANGRY, par=self.head_pivot, emissive=True)
+        strip((-0.06, 0.18, -0.21), (0.07, 0.32, 0.03), sash, 24.0, par=self.head_pivot)
+        strip((0.07, 0.12, -0.22), (0.07, 0.26, 0.03), cloth_mid, 16.0, par=self.head_pivot)
+        strip((0.0, 0.98, -0.16), (0.12, 0.46, 0.03), cloth_mid, 10.0)  # scarf streaming off the shoulders
+
+        self.shadow = Entity(
+            parent=world_root,
+            model="cube",
+            scale=(self.SHADOW_SCALE, 0.03, self.SHADOW_SCALE),
+            color=color.rgba32(8, 12, 20, 120),
+            shader=unlit_shader,
+            unlit=True,
+        )
+        self._pop_bits = [
+            Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.12, 0.09, 0.09),
+                color=color.rgb32(*(skin if i % 2 == 0 else cloth_mid)),
+                shader=lit_with_shadows_shader,
+                enabled=False,
+            )
+            for i in range(6)
+        ]
+        self.hp_bg = _plate_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.15, 0.015), color=color.rgba32(14, 16, 24, 210), enabled=False),
+            6,
+        )
+        self.hp_fill = _plate_layer(
+            Entity(parent=ui_root, model="quad", scale=(0.14, 0.010), color=color.rgb32(236, 78, 66), enabled=False),
+            7,
+        )
+        self.label_text = _plate_layer(
+            Text(parent=ui_root, text="", origin=(0, 0), scale=0.60, color=color.rgb32(246, 238, 222), use_tags=False, enabled=False),
+            8,
+        )
+        self._last_label: str = ""
+        self._was_flashing: bool = False
+        self._was_engaged_eyes: bool = True
+
+    def update(self, time_s: float, px: float, pz: float, show_ui: bool) -> None:
+        super().update(time_s, px, pz, show_ui)  # position, flash, death fall, name plate
+        m = self.monster
+        if m.removed or not m.alive:
+            return
+        phase = (m.home_x * 1.3 + m.home_z * 0.9) % 6.28
+        stride = math.sin(m.walk_phase) * m.speed_ratio
+        # Low, light-footed stalker's crouch instead of the zombie lurch
+        self.body_pivot.rotation_x = 5.0 + abs(stride) * 3.0
+        self.body_pivot.rotation_z = stride * 2.5
+        self.leg_l.rotation_x = stride * 34.0
+        self.leg_r.rotation_x = -stride * 34.0
+        self.head_pivot.rotation_z = 0.0
+        self.head_pivot.rotation_x = -5.0
+        for ent, base_rx, ph in self._sway:
+            ent.rotation_x = base_rx + math.sin(time_s * 2.6 + phase + ph) * 8.0 + abs(stride) * 10.0
+
+        t = float(getattr(m, "throw_anim_timer", 0.0))
+        throwing = t > 0.0
+        self.arm_l.rotation_x = -30.0 + math.sin(time_s * 1.8 + phase) * 4.0 - stride * 20.0
+        if throwing:
+            p = min(1.0, max(0.0, 1.0 - t / 0.4))
+            if p < 0.5:  # draw the star back over the shoulder
+                self.arm_r.rotation_x = -20.0 - 150.0 * (p / 0.5)
+            else:  # snap forward and release
+                self.arm_r.rotation_x = -170.0 + 120.0 * ((p - 0.5) / 0.5)
+            self.body_pivot.rotation_x = 5.0 - 8.0 * math.sin(p * math.pi)
+        else:
+            self.arm_r.rotation_x = -22.0 + math.sin(time_s * 1.8 + phase + 1.0) * 4.0 + stride * 20.0
+        # The star leaves the hand at the release point and is re-armed once the throw ends
+        self.hand_star.enabled = (not throwing) or (1.0 - t / 0.4) < 0.5
+        if self.hand_star.enabled:
+            self.hand_star.rotation_y = time_s * 90.0
+
+
 class MageVisual:
     """Skeletal 3D Mage wearing a gleaming jeweled gold crown and flowing purple cape, casting arcane bolts."""
 

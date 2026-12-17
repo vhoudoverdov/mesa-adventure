@@ -72,6 +72,7 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     "zombie_dwarf": {Element.FIRE: WEAK},
     "mummy": {Element.FIRE: VERY_WEAK},  # dry linen wrappings
     "embalmed": {Element.FIRE: WEAK, Element.NATURE: RESIST},  # reagent-soaked wrappings, steeped in its own acids
+    "gravestepper": {Element.NATURE: RESIST, Element.FIRE: WEAK},  # steeped in its own poisons; dry, rotting shroud
     "skeleton": {Element.NATURE: RESIST},
     "ghost": {Element.LIGHTNING: RESIST, Element.TIME: WEAK},
     "dread_skull": {Element.HOLY: VERY_WEAK, Element.SHADOW: IMMUNE},

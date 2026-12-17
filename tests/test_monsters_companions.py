@@ -1409,11 +1409,11 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
                 if rm.room_id == 0:
                     self.assertEqual(len(mobs), 0)
                     continue
-                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed"})
+                self.assertLessEqual({m.species_id for m in mobs}, {"dweller", "embalmed", "gravestepper"})
                 self.assertLessEqual(len(mobs), 5)
                 sizes.add(len(mobs))
             self.assertTrue(sizes - {0}, "catacombs rooms should hold dwellers")
-            self.assertTrue(any(sum(m.species_id in ("dweller", "embalmed") for m in rm.monsters) >= 2 for rm in cat.rooms), "end-game undead appear in groups")
+            self.assertTrue(any(sum(m.species_id in ("dweller", "embalmed", "gravestepper") for m in rm.monsters) >= 2 for rm in cat.rooms), "end-game undead appear in groups")
 
     def test_embalmed_throws_acid_vials_and_shares_the_catacombs_with_dwellers(self) -> None:
         from assets.magic import MagicProjectile
@@ -1458,6 +1458,61 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             self.assertIn("embalmed", kinds)
             self.assertIn("dweller", kinds)
 
+    def test_gravestepper_snipes_with_poison_stars_from_afar_and_backs_away(self) -> None:
+        from assets.magic import MagicProjectile
+        from assets.monsters import MONSTER_TYPES, spawn_monster
+        from assets.monsters.visuals import MONSTER_VISUAL_BUILDERS
+        from core.leveling import MONSTER_LEVEL_XP
+        from world.tomb_dungeon import TombDungeon
+
+        self.assertIn("gravestepper", MONSTER_TYPES)
+        self.assertIn("gravestepper", MONSTER_VISUAL_BUILDERS)
+        self.assertGreaterEqual(MONSTER_LEVEL_XP["gravestepper"][0], 90)
+        gs = spawn_monster(species_id="gravestepper", monster_id="t_gs", x=0.0, z=0.0, temperament="passive")
+        mummy = spawn_monster(species_id="mummy", monster_id="t_mu2", x=0.0, z=0.0)
+        self.assertIsInstance(gs, Undead)
+        self.assertEqual(gs.temperament, "aggressive")
+        self.assertGreater(gs.max_hp, mummy.max_hp * 10)
+        self.assertEqual(gs.STAR_COOLDOWN, 2.0)
+        self.assertLess(gs.attack_damage, gs.STAR_DAMAGE)  # the stars are the real threat
+
+        self.assertEqual(gs.try_ranged_attack(0.05, 9.0, 0.0, 0.0), [])  # not engaged
+        gs.engaged = True
+        gs.star_cooldown_timer = 0.0
+        self.assertEqual(gs.try_ranged_attack(0.05, 3.0, 0.0, 0.0), [])  # too close to throw
+        self.assertEqual(gs.try_ranged_attack(0.05, gs.STAR_MAX_RANGE + 2.0, 0.0, 0.0), [])  # too far
+        shots = gs.try_ranged_attack(0.05, 9.0, 0.0, 0.0)
+        self.assertEqual(len(shots), 1)
+        self.assertIsInstance(shots[0], MagicProjectile)
+        self.assertEqual(shots[0].spell_id, "gravestepper_star")
+        self.assertEqual(shots[0].damage_type, "nature")  # poison stand-in
+        self.assertEqual(shots[0].gravity, 0.0)  # flies straight
+        self.assertGreater(shots[0].vx, 0.0)
+        self.assertEqual(gs.try_ranged_attack(0.05, 9.0, 0.0, 0.0), [])  # ~2 s cooldown
+        self.assertAlmostEqual(gs.star_cooldown_timer, 2.0)
+
+        class _Open:
+            def resolve_collisions(self, x, z, player_radius=0.0):
+                return x, z
+
+            def sample_ground(self, x, z):
+                return 0.0, False
+
+        world = _Open()
+        gs.engaged = True
+        gs._los_ok = True
+        gs._los_timer = 99.0
+        d0 = abs(gs.x - 3.0)
+        for _ in range(20):
+            gs.update_ai(0.05, 3.0, 0.0, world)
+        self.assertGreater(abs(gs.x - 3.0), d0 + 1.0, "backs away from a target inside throwing range")
+        self.assertLess(gs.x, 0.0)
+
+        for seed in (3, 11, 42):
+            cat = TombDungeon.generate(num_rooms=25, seed=seed, theme="crownwatch_catacombs")
+            kinds = {m.species_id for rm in cat.rooms for m in rm.monsters}
+            self.assertIn("gravestepper", kinds)
+
     def test_monster_models_have_no_coplanar_z_fighting_faces(self) -> None:
         import json
         from pathlib import Path
@@ -1473,7 +1528,7 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
             "dwarven_miner", "zombie_dwarf", "pirate", "forestman", "crownwatch_guard",
             "acolyte", "hierophant", "censer_bearer", "sea_hag", "keep_sapper", "banner_shaman",
             "merc_barbarian", "merc_rogue", "merc_hedge_mage", "loot_chest",
-            "sara", "petrified_golem", "dweller", "embalmed",
+            "sara", "petrified_golem", "dweller", "embalmed", "gravestepper",
         )
 
         # Quicksilver (#162): pure faceless liquid-mercury dome — zero spheres, eyes, tears, or zig-zag mouth bars

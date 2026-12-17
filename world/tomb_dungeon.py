@@ -1326,7 +1326,8 @@ class TombDungeon:
                                     )
                                 )
                 elif theme == "crownwatch_catacombs":
-                    # Crownwatch Catacombs: end-game Dwellers and acid-vial-throwing Embalmed are the common enemies, in mixed groups of 1-5.
+                    # Crownwatch Catacombs: end-game Dwellers, acid-vial-throwing Embalmed and star-sniping Gravesteppers
+                    # are the common enemies, in mixed groups of 1-5.
                     if archetype == "sun_sanctum":
                         n_dwellers = rng.randint(3, 5)
                     else:
@@ -1340,19 +1341,19 @@ class TombDungeon:
                     placed = 0
                     # Separate RNG so the Dweller/Embalmed split never perturbs the dungeon layout rolls.
                     mix_rng = random.Random(seed * 7919 + rid * 131)
-                    # Rooms are Dweller-only, Embalmed-only or mixed: the two end-game mobs spawn independently.
-                    room_mix = mix_rng.choices(["dweller", "embalmed", "mixed"], weights=[0.40, 0.25, 0.35], k=1)[0]
+                    # Rooms hold one end-game species or a mix: the three mobs spawn independently.
+                    room_mix = mix_rng.choices(
+                        ["dweller", "embalmed", "gravestepper", "mixed"], weights=[0.28, 0.20, 0.20, 0.32], k=1
+                    )[0]
                     for mx, mz in dweller_slots:
                         if placed >= n_dwellers:
                             break
                         if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
                             continue
-                        if room_mix == "dweller":
-                            species = "dweller"
-                        elif room_mix == "embalmed":
-                            species = "embalmed"
+                        if room_mix != "mixed":
+                            species = room_mix
                         else:
-                            species = "embalmed" if mix_rng.random() < 0.5 else "dweller"
+                            species = mix_rng.choice(("dweller", "embalmed", "gravestepper"))
                         rm_monsters.append(
                             spawn_monster(
                                 species_id=species,
