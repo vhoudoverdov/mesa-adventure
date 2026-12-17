@@ -596,6 +596,8 @@ class MMOVisuals:
         self._drag_offset: tuple[float, float] = (0.0, 0.0)
         self._custom_pos_set: bool = False
         self._compact_pos: tuple[float, float] = self._DEFAULT_POS
+        self._expanded_custom_pos_set: bool = False
+        self._expanded_pos: tuple[float, float] = self._EXPANDED_POS
         self._in_dungeon: bool = False
         self._scroll_from_bottom: int = 0
         self._max_scroll: int = 0
@@ -906,11 +908,14 @@ class MMOVisuals:
         self.chat_bg.scale = (w, h)
         self.chat_bg.color = color.rgba32(54, 38, 26, 238) if expanded else color.rgba32(60, 43, 29, 226)
         self.chat_unlock_frame.scale = (w + 0.010, h + 0.010)
-        self.chat_unlock_frame.enabled = (not expanded) and (not self.chat_locked)
+        self.chat_unlock_frame.enabled = not self.chat_locked
 
+        self._dragging_chat = False
         if expanded:
-            self._dragging_chat = False
-            self.chat_root.position = self._EXPANDED_POS
+            if self._expanded_custom_pos_set:
+                self.chat_root.position = self._expanded_pos
+            else:
+                self.chat_root.position = self._EXPANDED_POS
         else:
             if self._custom_pos_set:
                 self.chat_root.position = self._compact_pos
@@ -937,7 +942,7 @@ class MMOVisuals:
         lock_x = hw - 0.056
         self.lock_btn.root.position = (lock_x, header_y, 0.0)
         self.close_btn.root.position = (hw - 0.024, header_y, 0.0)
-        self.lock_btn.set_enabled(not expanded)
+        self.lock_btn.set_enabled(True)
 
         left_x = -hw + (0.022 if expanded else 0.018)
         top_y = hh - (0.050 if expanded else 0.046)
@@ -1029,13 +1034,13 @@ class MMOVisuals:
         return self.set_chat_tab(self._TAB_ORDER[(idx + 1) % len(self._TAB_ORDER)])
 
     def toggle_chat_lock(self) -> bool:
-        """Toggle whether the compact chat box is locked in place or unlocked for dragging."""
+        """Toggle whether the chat box is locked in place or unlocked for dragging."""
         self.chat_locked = not self.chat_locked
         if self.chat_locked:
             self._dragging_chat = False
             self.chat_unlock_frame.enabled = False
         else:
-            self.chat_unlock_frame.enabled = self.chat_mode == "compact"
+            self.chat_unlock_frame.enabled = self.chat_mode != "off"
         self.lock_btn.set_locked(self.chat_locked)
         return self.chat_locked
 
@@ -1158,7 +1163,7 @@ class MMOVisuals:
             self.scroll_thumb.color = color.rgba32(76, 94, 124, 210)
 
     def _update_drag(self) -> None:
-        if self.chat_locked or self.chat_mode != "compact" or not self.chat_root.enabled:
+        if self.chat_locked or self.chat_mode == "off" or not self.chat_root.enabled:
             self._dragging_chat = False
             return
         if mouse.left:
@@ -1176,8 +1181,12 @@ class MMOVisuals:
                 )
                 self.chat_root.x = nx
                 self.chat_root.y = ny
-                self._compact_pos = (nx, ny)
-                self._custom_pos_set = True
+                if self.chat_mode == "expanded":
+                    self._expanded_pos = (nx, ny)
+                    self._expanded_custom_pos_set = True
+                else:
+                    self._compact_pos = (nx, ny)
+                    self._custom_pos_set = True
         else:
             self._dragging_chat = False
 

@@ -48,6 +48,13 @@ _SPELL_PROJECTILE_PALETTES: dict[str, tuple[tuple[int, int, int], tuple[int, int
     "archmage_nova": ((255, 246, 214), (244, 168, 86), (186, 94, 244)),
     "sapper_bomb": ((255, 224, 96), (246, 102, 28), (58, 56, 62)),
     "spore_bolt": ((255, 252, 212), (255, 216, 54), (232, 168, 28)),
+    # Embalmed acid vials: (glass, fume aura, drip trail) per liquid colour
+    "embalmed_vial_green": ((120, 255, 96), (70, 200, 60), (40, 130, 36)),
+    "embalmed_vial_red": ((255, 86, 80), (214, 40, 44), (140, 22, 28)),
+    "embalmed_vial_blue": ((110, 164, 255), (56, 108, 240), (30, 66, 170)),
+    "embalmed_vial_yellow": ((255, 242, 96), (236, 206, 40), (170, 140, 20)),
+    "embalmed_vial_violet": ((204, 120, 255), (150, 70, 226), (96, 40, 150)),
+    "embalmed_vial_orange": ((255, 176, 70), (240, 120, 24), (170, 76, 14)),
 }
 
 
@@ -279,6 +286,42 @@ class _MagicProjectileVisual:
                 shader=unlit_shader,
                 unlit=True,
             )
+        elif proj.spell_id.startswith("embalmed_vial_"):
+            # Tumbling glass vial of caustic liquid with a cork stopper and a dripping fume trail
+            self.core = Entity(
+                parent=self.root,
+                model="cube",
+                scale=(0.20, 0.30, 0.20),
+                color=color.rgb32(*core_rgb),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.aura = Entity(
+                parent=self.core,
+                model="cube",
+                position=(0.0, 0.66, 0.0),
+                scale=(0.45, 0.28, 0.45),
+                color=color.rgb32(150, 112, 70),
+                shader=lit_with_shadows_shader,
+            )
+            self.tail1 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, 0.0, -0.30),
+                scale=(0.22, 0.22, 0.34),
+                color=color.rgba32(aura_rgb[0], aura_rgb[1], aura_rgb[2], 150),
+                shader=unlit_shader,
+                unlit=True,
+            )
+            self.tail2 = Entity(
+                parent=self.root,
+                model="cube",
+                position=(0.0, -0.06, -0.66),
+                scale=(0.14, 0.14, 0.30),
+                color=color.rgba32(tail_rgb[0], tail_rgb[1], tail_rgb[2], 110),
+                shader=unlit_shader,
+                unlit=True,
+            )
         else:
             self.core = Entity(
                 parent=self.root,
@@ -347,6 +390,10 @@ class _MagicProjectileVisual:
                 self.root.rotation = (time_s * 360.0, yaw, time_s * 240.0)
             else:
                 self.root.rotation = (pitch, yaw, 0.0)
+        elif self.spell_id.startswith("embalmed_vial_"):
+            # Trail follows the flight direction; only the glass tumbles end over end
+            self.root.rotation_y = math.degrees(math.atan2(proj.vx, proj.vz))
+            self.core.rotation = (time_s * 520.0, 0.0, time_s * 90.0)
         else:
             yaw = math.degrees(math.atan2(proj.vx, proj.vz))
             self.root.rotation_y = yaw

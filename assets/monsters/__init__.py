@@ -86,6 +86,7 @@ from assets.monsters.sconce_crawler import SconceCrawler
 from assets.monsters.sea_hag import SeaHag
 from assets.monsters.yeti import Yeti
 from assets.monsters.dweller import Dweller
+from assets.monsters.embalmed import Embalmed
 from assets.monsters.zombie import Zombie
 from assets.monsters.zombie_dwarf import ZombieDwarf
 
@@ -93,6 +94,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "skeleton": Skeleton,
     "zombie": Zombie,
     "dweller": Dweller,
+    "embalmed": Embalmed,
     "mummy": Mummy,
     "ghost": Ghost,
     "mage": Mage,
@@ -198,6 +200,7 @@ __all__ = [
     "Skeleton",
     "Zombie",
     "Dweller",
+    "Embalmed",
     "Mummy",
     "Ghost",
     "Mage",
