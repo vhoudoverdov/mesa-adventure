@@ -1505,6 +1505,7 @@ class MesaUrsinaApp:
             return
         self.ko_root.enabled = False
         self.player.clear_ko_pose()
+        self.player.trigger_respawn_halo(3.0)
         self.combat.respawn(self.active_monsters)
         self.combat_vis.clear_projectiles()
         self.player_effects.dispel_all()
