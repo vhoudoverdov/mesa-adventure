@@ -878,6 +878,27 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         self.assertTrue(rogue.removed)
         self.assertEqual(len(cc.item_drops), 3)
 
+    def test_ko_dropped_weapon_falls_to_ground_beside_body(self) -> None:
+        """A fallen wielder lets go: the weapon stays in hand at first, then falls and lies flat on the ground."""
+        from core.ko_pose import KO_STYLES, blend_ko_weapon, ko_weapon_rest
+
+        held_pos, held_rot = (0.42, 0.76, 0.18), (-18.0, 10.0, 0.0)
+        for style in KO_STYLES:
+            rest = ko_weapon_rest(style, 1.0)
+            self.assertEqual(blend_ko_weapon(held_pos, held_rot, rest, 0.0), (held_pos, held_rot))
+            prev_y = held_pos[1]
+            for i in range(1, 60):
+                (x, y, z), _rot = blend_ko_weapon(held_pos, held_rot, rest, i * 0.02)
+                self.assertLessEqual(y, prev_y + 0.08)  # only falls (plus a small landing hop)
+                prev_y = y
+            (x, y, z), (pitch, yaw, roll) = blend_ko_weapon(held_pos, held_rot, rest, 5.0)
+            for got, want in zip((x, y, z), rest[:3]):
+                self.assertAlmostEqual(got, want)
+            self.assertLess(y, 0.1)
+            self.assertAlmostEqual(abs(pitch), 2.0)
+            # Off-hand weapon lands on the opposite side
+            self.assertLess(ko_weapon_rest(style, -1.0)[0], 0.0)
+
     def test_ko_collapse_poses_for_player_mercenaries_and_summon_shrink(self) -> None:
         """Both KO variations are smooth and end flat; the respawn prompt waits for them; summons shrink instead."""
         from assets.combat import CombatController
