@@ -4660,6 +4660,9 @@ class MesaUrsinaApp:
         sky = self.atmo.update(self.time_of_day, self.elapsed, Vec3(self.player.x, self.player.y, self.player.z), dt=dt)
         if self.current_zone == "tomb":
             self.tomb_scene.update(self.elapsed, self.atmo.sun_light, self.atmo.ambient_light, mining_session=self.mining)
+            self.tomb_scene.update_cutaway(
+                self.cam_rig.yaw_deg, (camera.x, camera.z), (self.player.x, self.player.z), dt=dt
+            )
             self.mmo_vis.update_chat_only(
                 show_chat=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open)
             )
