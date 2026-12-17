@@ -19,6 +19,15 @@ from assets.monsters import DEFAULT_LOCKED_CHEST_TRAP, LootChest, Monster, spawn
 from assets.professions.mining import OreDeposit
 from world.indoor_cutaway import CUTAWAY_MARGIN
 from world.overworld_data import CircleCollider
+from world.tomb_layouts import (
+    FloorZoneSpec,
+    FocalFeatureSpec,
+    PillarSpec,
+    WallSconceSpec,
+    collect_layout_colliders,
+    generate_room_layout,
+    sample_floor_zones,
+)
 
 
 OVERWORLD_EXIT_ID = -1
@@ -587,12 +596,26 @@ class TombRoomSpec:
     return_portal_pos: tuple[float, float] | None = None
     visited: bool = False
     theme: str = "sun_tomb"
+    layout_id: str = "classic_vault"
+    pillars: tuple[PillarSpec, ...] = ()
+    wall_sconces: tuple[WallSconceSpec, ...] = ()
+    focal_features: tuple[FocalFeatureSpec, ...] = ()
+    floor_zones: tuple[FloorZoneSpec, ...] = ()
+    lighting_style: str = "standard"
+    light_mult: float = 1.0
     _initial_monster_spawns: list[tuple[str, str, float, float, float, str, float, int, dict]] = field(
         default_factory=list,
         repr=False,
     )
 
     def __post_init__(self) -> None:
+        if not self.pillars and self.pillar_coords:
+            self.pillars = tuple(
+                PillarSpec(px, pz, "intact", has_torch=(self.theme != "astral_realm"))
+                for px, pz in self.pillar_coords
+            )
+        if not self.focal_features and self.center_feature != "none" and self.layout_id == "classic_vault":
+            self.focal_features = (FocalFeatureSpec(self.center_feature, 0.0, 0.0),)
         if not self._initial_monster_spawns:
             self._initial_monster_spawns = [
                 (
@@ -1016,40 +1039,24 @@ class TombDungeon:
             title = base_name if name_counts[base_name] == 1 else f"{base_name} {name_counts[base_name]}"
             palette = palette_table[rid % len(palette_table)]
 
-            # Symmetrical fluted sandstone pillars safely clear of all door walkways
-            pillars: list[tuple[float, float]] = []
-            if archetype == "sun_sanctum":
-                # Keep N/S/E/W axes around the Golden Sun Idol wide open for the Loot Chest & Return Portal!
-                for px in (-6.8, 6.8):
-                    for pz in (-5.8, 5.8):
-                        if _is_clear_of_doors(px, pz, hx, hz, rm_doors, clearance=3.1):
-                            pillars.append((round(px, 2), round(pz, 2)))
-            elif archetype in ("entry_vestibule", "pillared_hall"):
-                px_off = min(5.4, hx - 4.4)
-                pz_vals = (-4.4, 4.4) if hz < 11.0 else (-4.8, 0.0, 4.8)
-                for px in (-px_off, px_off):
-                    for pz in pz_vals:
-                        if _is_clear_of_doors(px, pz, hx, hz, rm_doors, clearance=3.1):
-                            pillars.append((round(px, 2), round(pz, 2)))
-            else:
-                px_off = min(5.2, hx - 4.0)
-                pz_off = min(5.2, hz - 4.0)
-                for px in (-px_off, px_off):
-                    for pz in (-pz_off, pz_off):
-                        if _is_clear_of_doors(px, pz, hx, hz, rm_doors, clearance=3.1):
-                            pillars.append((round(px, 2), round(pz, 2)))
-
-            # Warm glowing corner / flanking braziers
-            braziers: list[tuple[float, float]] = []
-            if archetype == "sun_sanctum":
-                braziers = [(-3.0, 2.8), (3.0, 2.8), (-3.0, -2.8), (3.0, -2.8)]
-            else:
-                bx_off = min(3.4, hx - 5.6)
-                bz_off = min(3.4, hz - 5.6)
-                b_candidates = [(-bx_off, -bz_off), (bx_off, bz_off)] if rid % 2 == 0 else [(-bx_off, bz_off), (bx_off, -bz_off)]
-                for bx, bz in b_candidates:
-                    if _is_clear_of_doors(bx, bz, hx, hz, rm_doors, clearance=3.0):
-                        braziers.append((round(bx, 2), round(bz, 2)))
+            # Extensible per-room architectural layout (pillars, toppled barriers, focal placement, lighting)
+            layout = generate_room_layout(
+                room_id=rid,
+                archetype=archetype,
+                theme=theme,
+                hx=hx,
+                hz=hz,
+                doors=rm_doors,
+                default_center_feature=center_feat,
+                seed=seed,
+            )
+            # Standing ("intact") pillar coords are kept in `pillar_coords` for camera cutaway & legacy callers
+            pillars: list[tuple[float, float]] = [
+                (p.x, p.z) for p in layout.pillars if p.state == "intact"
+            ]
+            braziers: list[tuple[float, float]] = list(layout.braziers)
+            center_feat = layout.focal_features[0].kind if layout.focal_features else "none"
+            layout_colliders = collect_layout_colliders(layout.pillars, braziers, layout.focal_features)
 
             # No ore deposits inside the Sunken Sun Tomb (mining veins live in rocky overworld biomes!)
             corner_slots = [
@@ -1071,12 +1078,15 @@ class TombDungeon:
             # Spawn room Monsters (Room 0 is a safe entry vestibule)
             rm_monsters: list[Monster] = []
             if rid != 0:
-                spawn_slots = [
-                    (-hx * 0.42, hz * 0.36),
-                    (hx * 0.42, -hz * 0.36),
-                    (hx * 0.36, hz * 0.40),
-                    (-hx * 0.36, -hz * 0.40),
-                ]
+                if layout.spawn_slots:
+                    spawn_slots = list(layout.spawn_slots)
+                else:
+                    spawn_slots = [
+                        (-hx * 0.42, hz * 0.36),
+                        (hx * 0.42, -hz * 0.36),
+                        (hx * 0.36, hz * 0.40),
+                        (-hx * 0.36, -hz * 0.40),
+                    ]
                 rng.shuffle(spawn_slots)
                 if theme == "shattered_keep":
                     # Volcanic Shattered Keep holds cohesive Orc & Goblin warbands: Banner Shamans, Sappers, Orcs & Goblins!
@@ -1573,6 +1583,8 @@ class TombDungeon:
                         (-hx + 2.5, 0.0),
                     ]
                     locked_rng.shuffle(cand_spots)
+                    if layout.support_slot is not None:
+                        cand_spots.insert(0, layout.support_slot)
                     for sx, sz in cand_spots:
                         if not _is_clear_of_doors(sx, sz, hx, hz, rm_doors, clearance=3.2):
                             continue
@@ -1603,6 +1615,29 @@ class TombDungeon:
                         )
                         break
 
+            # Gently push any monster spawn clear of toppled pillars or off-center focal colliders
+            for m in rm_monsters:
+                mx, mz = float(m.x), float(m.z)
+                mrad = float(getattr(m, "collision_radius", 0.55)) + 0.15
+                for _ in range(2):
+                    for ox, oz, orad in layout_colliders:
+                        dx = mx - ox
+                        dz = mz - oz
+                        min_d = orad + mrad
+                        d2 = dx * dx + dz * dz
+                        if d2 < min_d * min_d:
+                            d = math.sqrt(d2) if d2 > 1e-6 else 1e-4
+                            push = min_d - d
+                            mx += (dx / d) * push
+                            mz += (dz / d) * push
+                    mx = max(-hx + mrad + 0.35, min(hx - mrad - 0.35, mx))
+                    mz = max(-hz + mrad + 0.35, min(hz - mrad - 0.35, mz))
+                m.x = round(mx, 2)
+                m.z = round(mz, 2)
+                m.y = round(sample_floor_zones(m.x, m.z, layout.floor_zones)[0], 3)
+                m.home_x = m.x
+                m.home_z = m.z
+
             gx, gz = coords[rid]
             rooms.append(
                 TombRoomSpec(
@@ -1627,6 +1662,13 @@ class TombDungeon:
                     monsters=rm_monsters,
                     return_portal_pos=return_portal_pos,
                     visited=(rid == 0),
+                    layout_id=layout.layout_id,
+                    pillars=layout.pillars,
+                    wall_sconces=layout.wall_sconces,
+                    focal_features=layout.focal_features,
+                    floor_zones=layout.floor_zones,
+                    lighting_style=layout.lighting_style,
+                    light_mult=layout.light_mult,
                 )
             )
 
@@ -1681,33 +1723,28 @@ class TombRoomWorldData:
 
     def _build_colliders(self) -> None:
         s = self.spec
-        for px, pz in s.pillar_coords:
-            self.colliders.append(CircleCollider(px, pz, 0.88))
-        for bx, bz in s.brazier_coords:
-            self.colliders.append(CircleCollider(bx, bz, 0.55))
+        for ox, oz, orad in collect_layout_colliders(s.pillars, s.brazier_coords, s.focal_features):
+            self.colliders.append(CircleCollider(ox, oz, orad))
         for dep in s.ore_deposits:
             self.colliders.append(CircleCollider(dep.x, dep.z, 0.82 * dep.scale))
-        if s.center_feature == "obelisk":
-            self.colliders.append(CircleCollider(0.0, 0.0, 1.25))
-        elif s.center_feature == "idol_altar":
-            self.colliders.append(CircleCollider(0.0, 0.0, 1.10))
-        elif s.center_feature == "sarcophagus":
-            self.colliders.append(CircleCollider(0.0, 0.0, 1.35))
 
     def sample_ground(self, x: float, z: float) -> tuple[float, bool]:
         """Return (floor_y, is_in_water) inside the active room (including Smuggler's Grotto rising tidewater)."""
-        feat = self.spec.center_feature
-        floor_y = 0.0
-        in_water = False
-        if feat == "idol_altar":
-            if abs(x) <= 2.3 and abs(z) <= 2.3:
-                floor_y = 0.56
-            elif abs(x) <= 3.3 and abs(z) <= 3.3:
-                floor_y = 0.28
-        elif feat == "oasis_pool":
-            if x * x + z * z <= 2.4 * 2.4:
-                floor_y = -0.22
-                in_water = True
+        floor_y, in_water = sample_floor_zones(x, z, self.spec.floor_zones)
+        for feat in self.spec.focal_features:
+            dx = x - feat.x
+            dz = z - feat.z
+            sc = float(feat.scale)
+            if feat.kind == "idol_altar":
+                if abs(dx) <= 2.3 * sc and abs(dz) <= 2.3 * sc:
+                    floor_y = max(floor_y, 0.56)
+                elif abs(dx) <= 3.3 * sc and abs(dz) <= 3.3 * sc:
+                    floor_y = max(floor_y, 0.28)
+            elif feat.kind == "oasis_pool":
+                r = 2.4 * sc
+                if dx * dx + dz * dz <= r * r:
+                    floor_y = min(floor_y, -0.22)
+                    in_water = True
         if self.spec.theme == "smugglers_grotto" and self.tide_level > floor_y + self.TIDE_WADE_THRESHOLD:
             in_water = True
         return floor_y, in_water
