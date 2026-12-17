@@ -9,6 +9,37 @@ from ursina.shaders import lit_with_shadows_shader, unlit_shader
 from assets.professions.fishing import FishSpecies, FishingSession
 
 
+def make_line_segments(parent: Entity, count: int = 8, width: float = 0.022, entity_cls=None) -> list[Entity]:
+    """Thin cube segments that, stretched end to end, read as one continuous fishing line."""
+    ent = entity_cls or Entity
+    return [
+        ent(parent=parent, model="cube", scale=(width, width, 0.1), color=color.rgb32(236, 244, 252), shader=unlit_shader, unlit=True)
+        for _ in range(count)
+    ]
+
+
+def layout_line_segments(segs: list[Entity], start: Vec3, end: Vec3, sag: float = 0.24) -> None:
+    """Stretch/orient each segment along a gently sagging curve from ``start`` (rod tip) to ``end`` (bobber)."""
+    n = len(segs)
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        pts.append(Vec3(
+            start.x + (end.x - start.x) * t,
+            start.y + (end.y - start.y) * t - sag * t * (1.0 - t),
+            start.z + (end.z - start.z) * t,
+        ))
+    for k, seg in enumerate(segs):
+        a, b = pts[k], pts[k + 1]
+        d = b - a
+        length = d.length()
+        if length < 1e-4:
+            seg.enabled = False
+            continue
+        seg.position = (a + b) * 0.5
+        seg.look_at(b)
+        seg.scale_z = length + 0.012  # slight overlap hides joints between segments
+
 def create_fish_entity(
     species: FishSpecies,
     parent: Entity | None = None,
@@ -415,10 +446,7 @@ class FishingVisuals:
         )
         self.rod_segs = [rod_grip, rod_ferrule, rod_reel, rod_shaft, rod_tip, self.rod_eyelet]
         # Arching fishing line segments
-        self.line_dots = [
-            Entity(parent=self.root, model="cube", scale=0.05, color=color.rgb32(236, 244, 252), shader=unlit_shader, unlit=True)
-            for _ in range(7)
-        ]
+        self.line_dots = make_line_segments(self.root, 8)
 
         # Iconic red-top / white-bottom blocky bobber
         self.bobber_piv = Entity(parent=self.root)
@@ -497,14 +525,7 @@ class FishingVisuals:
             self.bobber_piv.position = bpos
             self.bite_alert.position = Vec3(session.bobber_x, session.bobber_y, session.bobber_z)
 
-            for k, dot in enumerate(self.line_dots):
-                t = (k + 1) / (len(self.line_dots) + 1)
-                sag = -0.24 * t * (1.0 - t)
-                dot.position = Vec3(
-                    tip.x + (bpos.x - tip.x) * t,
-                    tip.y + (bpos.y - tip.y) * t + sag,
-                    tip.z + (bpos.z - tip.z) * t,
-                )
+            layout_line_segments(self.line_dots, tip, bpos, 0.24)
 
             if session.state == FishingSession.BITE:
                 for i, rp in enumerate(self.ripples):

@@ -12,7 +12,7 @@ from ui.theme import ThemedText
 from ursina import Entity, Text, Vec3, camera, color, destroy, held_keys, mouse, scene, window
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
-from assets.professions.fishing_visuals import create_fish_entity
+from assets.professions.fishing_visuals import create_fish_entity, layout_line_segments, make_line_segments
 from assets.npcs.mmo_sim import (
     MMOSimulator,
     SimulatedPlayer,
@@ -286,10 +286,7 @@ class WandererVisual:
             shader=lit_with_shadows_shader,
         )
         self.rod_segs = [m_grip, m_ferrule, m_shaft, m_tip, self.rod_eyelet]
-        self.line_dots = [
-            Entity(parent=self.fish_root, model="cube", scale=0.045, color=color.rgb32(232, 240, 250), shader=unlit_shader, unlit=True)
-            for _ in range(5)
-        ]
+        self.line_dots = make_line_segments(self.fish_root, 7, entity_cls=Entity)
         self.bobber = Entity(parent=self.fish_root)
         Entity(parent=self.bobber, model="cube", position=(0, 0.06, 0), scale=(0.16, 0.11, 0.16), color=color.rgb32(242, 66, 66), shader=unlit_shader, unlit=True)
         Entity(parent=self.bobber, model="cube", position=(0, -0.04, 0), scale=(0.16, 0.09, 0.16), color=color.rgb32(244, 246, 250), shader=unlit_shader, unlit=True)
@@ -494,13 +491,7 @@ class WandererVisual:
                 bpos = Vec3(sp.bobber_x, sp.bobber_y + 0.07 + dip, sp.bobber_z)
                 self.bobber.position = bpos
                 self.bite_bang.position = Vec3(sp.bobber_x, sp.bobber_y, sp.bobber_z)
-                for k, dot in enumerate(self.line_dots):
-                    t = (k + 1) / (len(self.line_dots) + 1)
-                    dot.position = Vec3(
-                        tip.x + (bpos.x - tip.x) * t,
-                        tip.y + (bpos.y - tip.y) * t - 0.20 * t * (1.0 - t),
-                        tip.z + (bpos.z - tip.z) * t,
-                    )
+                layout_line_segments(self.line_dots, tip, bpos, 0.20)
             elif sp.state == "fish_caught" and sp.last_catch is not None:
                 species, size_cm, is_shiny = sp.last_catch
                 if self._caught_fish_id != id(sp.last_catch):
