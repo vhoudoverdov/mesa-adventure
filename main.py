@@ -5073,6 +5073,10 @@ def main(argv: list[str] | None = None) -> int:
 
     app.input_hold = _filtered_input_hold
     app.accept("buttonHold", _filtered_input_hold)
+    # Ursina also binds `raw-<key>-repeat` -> the ORIGINAL input_hold in its constructor, which the
+    # wrapper above never intercepts; drop those for modifiers so a held Shift/Ctrl stays free.
+    for _mod_key in _ignored_hold_keys:
+        app.ignore(f"raw-{_mod_key}-repeat")
     window.exit_button.visible = False
     window.fps_counter.enabled = False
     window.entity_counter.enabled = False
