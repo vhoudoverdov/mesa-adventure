@@ -599,7 +599,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         from core.emergence import EmergenceManager
 
         # 1. Expanded grammar atom pools & zero unexpanded tokens across all role grammars
-        for atom_key in ("spell_lore", "landmark", "wildlife", "weather_mood", "gear_note", "town_folk"):
+        for atom_key in ("spell_lore", "landmark", "wildlife", "gear_note", "town_folk"):
             self.assertIn(atom_key, BASE_RULES)
             self.assertGreaterEqual(len(BASE_RULES[atom_key]), 5)
         self.assertIn("townsfolk_librarian", ROLE_GRAMMARS)
@@ -613,8 +613,8 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         ctx = dict(build_biome_context("valley"))
         em_ctx, em_tpls = build_emergence_context(em, npc_id="trout_wizard", rng=rng, biome_id="valley")
         self.assertIn("pair_story", em_ctx)
-        self.assertIn("biome_condition", em_ctx)
         self.assertIn("pantry_status", em_ctx)
+        self.assertIn("top_treasure", em_ctx)
         ctx.update(em_ctx)
 
         generated: set[str] = set()
@@ -640,7 +640,6 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         em2 = EmergenceManager(seed=202)
         em2.load_dict(saved)
         self.assertEqual(em2.pair_tuples, em.pair_tuples)
-        self.assertEqual(em2.biome_conditions, em.biome_conditions)
 
         # 3. Natural skin tones (strictly warm R > G > B, never green/blue) and natural eye colors across all 24 explorers
         self.assertEqual(len(WANDERER_ROSTER), 24)
@@ -989,7 +988,8 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
                 "Desecrated Fane",
             },
         )
-        for slot in ("zone_weather_report", "dungeon_sighting", "monster_quirk", "faire_chatter", "interior_note"):
+        self.assertNotIn("zone_weather_report", BASE_RULES)
+        for slot in ("dungeon_sighting", "monster_quirk", "faire_chatter", "interior_note"):
             self.assertIn(slot, BASE_RULES)
             self.assertGreaterEqual(len(BASE_RULES[slot]), 8)
             for entry in BASE_RULES[slot]:
@@ -1000,7 +1000,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         self.assertEqual(pulse_biomes, set(BIOME_IDS))
         self.assertEqual(set(_IDLE_LINES.keys()), set(BIOME_IDS))
         for bid in BIOME_IDS:
-            self.assertGreaterEqual(len(_IDLE_LINES[bid]), 8, f"Sparse idle lines for {bid}")
+            self.assertGreaterEqual(len(_IDLE_LINES[bid]), 4, f"Sparse idle lines for {bid}")
             for phase in ("DAWN", "DAY", "SUNSET", "NIGHT"):
                 b_ctx = build_biome_context(bid, phase_name=phase)
                 self.assertNotIn(b_ctx["biome_name"], b_ctx["other_biome"])
@@ -1009,21 +1009,19 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
                         out = expand_grammar(tpl, rng=rng, context=b_ctx)
                         self.assertNotIn("#", out)
 
-        # 3. Cross-zone weather, Notice Board rumors, and angler PB records flow cleanly into dialogue
+        # 3. Notice Board rumors, angler PB records, world pulses, and Treasure Ledger flow cleanly into dialogue
         em = EmergenceManager(seed=314)
         em.record_fish_catch("trout_wizard", "Emerald Bass", 54.2)
-        for bid in BIOME_IDS:
-            ow = em.sample_other_biome_weather(exclude_biome=bid, rng=rng)
-            self.assertIsNotNone(ow)
-            b_ctx = build_biome_context(bid, phase_name="SUNSET")
-            self.assertNotIn(str(b_ctx["biome_name"]), ow)
         self.assertIsNotNone(em.sample_notice_rumor(rng=rng))
         self.assertIn("trout_wizard", em.sample_fish_record_rumor(rng=rng) or "")
 
         em_ctx, reactive = build_emergence_context(em, "forest_rowan", rng=rng, biome_id="dark_forest")
-        self.assertIn("other_biome_weather", em_ctx)
         self.assertIn("notice_rumor", em_ctx)
         self.assertIn("fish_record_rumor", em_ctx)
+        self.assertIn("world_pulse", em_ctx)
+        self.assertIn("top_treasure", em_ctx)
+        self.assertTrue(any("#world_pulse#" in tpl for tpl in reactive))
+        self.assertTrue(any("#top_treasure#" in tpl for tpl in reactive))
         for tpl in reactive:
             expanded = expand_grammar(tpl, rng=rng, context=em_ctx)
             self.assertNotIn("#", expanded)

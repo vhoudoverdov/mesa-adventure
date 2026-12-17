@@ -62,25 +62,6 @@ _BIOME_PRETTY_NAMES: dict[str, str] = {
     "crownwatch": "Crownwatch Village",
 }
 
-BIOME_CONDITION_TUPLES: tuple[tuple[str, str], ...] = (
-    ("calm_waters", "the water is glass-smooth for casting"),
-    ("rich_veins", "fresh ore seams are glinting along the outer ridges"),
-    ("lush_bloom", "wild herbs are sprouting thick along the trail"),
-    ("quiet_trails", "the trails are unusually peaceful today"),
-    ("crisp_air", "the air is crisp and visibility stretches for miles"),
-    ("lively_wildlife", "critters and woodland beasts are especially active out there"),
-    ("low_mist", "cool silver mist is drifting low across the hollows"),
-    ("golden_sun", "warm sunshine is baking the stones and drying the mud"),
-    ("gusty_ridge", "brisk gusts are whistling across the upper ridgelines"),
-    ("lantern_haze", "soft twilight haze has every lantern glowing like an ember"),
-    ("starlit_clear", "cloudless skies are promising bright starlight tonight"),
-    ("dappled_breeze", "a gentle breeze is carrying pine and wildflower scent down the road"),
-    ("dewy_banks", "heavy dew along the banks has frogs and fireflies stirring early"),
-    ("warm_updrafts", "warm updrafts are rising off the rocks and keeping the chill away"),
-    ("passing_flurries", "light passing clouds are dappling the slopes in shifting shadow"),
-    ("restless_ruins", "scouts spotted fresh monster tracks circling the old dungeon stones"),
-)
-
 
 @dataclass(frozen=True)
 class MonsterReactionRule:
@@ -795,7 +776,6 @@ class EmergenceManager:
         }
         self.active_pulses: list[WorldPulseCondition] = []
         self.pair_tuples: list[tuple[str, str, str, str]] = list(DEFAULT_PAIR_TUPLES)
-        self.biome_conditions: dict[str, tuple[str, str]] = {}
         self.visiting_explorer_handle: str | None = None
         self.visitor_version: int = 0
         self.notices: list[Quest] = []
@@ -814,18 +794,8 @@ class EmergenceManager:
         self._eco_sync_accum: float = 0.0
 
         self._roll_world_pulses()
-        self._roll_biome_conditions()
         self._rotate_visiting_explorer(initial=True)
         self.ensure_notices()
-
-    def _roll_biome_conditions(self) -> None:
-        """Assign a lightweight tuple `(condition_tag, flavor_hint)` to each major biome."""
-        biomes = (
-            "mesa", "prairie", "valley", "alpine", "taiga", "dwarven",
-            "fen", "badlands", "coast", "hollow", "caldera", "dark_forest", "crownwatch",
-        )
-        for bid in biomes:
-            self.biome_conditions[bid] = self.rng.choice(BIOME_CONDITION_TUPLES)
 
     def record_pair_tuple(self, actor_a: str, actor_b: str, verb: str, place: str) -> None:
         """Record a relational `(actor_a, actor_b, verb, place)` emergence tuple for dialogue."""
@@ -844,38 +814,6 @@ class EmergenceManager:
         r = rng or self.rng
         a, b, verb, place = r.choice(self.pair_tuples)
         return f"{a} {verb} {b} out in {place}"
-
-    def sample_biome_condition(
-        self,
-        biome_id: str | None = None,
-        rng: random.Random | None = None,
-    ) -> str | None:
-        if not self.biome_conditions:
-            return None
-        if biome_id and biome_id in self.biome_conditions:
-            return self.biome_conditions[biome_id][1]
-        r = rng or self.rng
-        return r.choice(list(self.biome_conditions.values()))[1]
-
-    def sample_other_biome_weather(
-        self,
-        exclude_biome: str | None = None,
-        rng: random.Random | None = None,
-    ) -> str | None:
-        """Sample a named cross-zone weather/condition report from a biome other than `exclude_biome`."""
-        if not self.biome_conditions:
-            return None
-        r = rng or self.rng
-        candidates = [
-            (bid, cond[1])
-            for bid, cond in self.biome_conditions.items()
-            if bid != exclude_biome
-        ]
-        if not candidates:
-            candidates = [(bid, cond[1]) for bid, cond in self.biome_conditions.items()]
-        bid, phrase = r.choice(candidates)
-        b_pretty = _BIOME_PRETTY_NAMES.get(bid, bid.replace("_", " ").title())
-        return f"over in {b_pretty}, {phrase}"
 
     def sample_notice_rumor(self, rng: random.Random | None = None) -> str | None:
         """Summarize an available Tavern Notice Board quest for passing explorer chatter."""
@@ -1526,12 +1464,11 @@ class EmergenceManager:
                     self.record_event(ev)
                     new_events.append(ev)
 
-        # 5. Rotate Regional World Pulse & biome conditions every ~10 in-game hours
+        # 5. Rotate Regional World Pulse every ~10 in-game hours
         self._pulse_hours_accum += dt_game_hours
         if self._pulse_hours_accum >= 10.0:
             self._pulse_hours_accum = 0.0
             self._roll_world_pulses()
-            self._roll_biome_conditions()
             if self.active_pulses:
                 ev = f"Regional shift: {self.active_pulses[0].rumor}"
                 self.record_event(ev)
@@ -1813,7 +1750,6 @@ class EmergenceManager:
             "arc_stages": {k: a.stage_idx for k, a in self.mini_arcs.items()},
             "active_pulse_ids": [p.pulse_id for p in self.active_pulses],
             "pair_tuples": [list(t) for t in self.pair_tuples[-MAX_PAIR_TUPLES:]],
-            "biome_conditions": {k: list(v) for k, v in self.biome_conditions.items()},
             "visiting_explorer_handle": self.visiting_explorer_handle,
             "notices": [n.to_dict() for n in self.notices],
             "notice_ages": {str(k): round(max(0.0, float(v)), 2) for k, v in self.notice_ages.items()},
@@ -1870,12 +1806,6 @@ class EmergenceManager:
             ]
             if parsed:
                 self.pair_tuples = parsed[-MAX_PAIR_TUPLES:]
-
-        raw_conds = data.get("biome_conditions")
-        if isinstance(raw_conds, dict) and raw_conds:
-            for bk, bv in raw_conds.items():
-                if isinstance(bv, (list, tuple)) and len(bv) == 2:
-                    self.biome_conditions[str(bk)] = (str(bv[0]), str(bv[1]))
 
         if "visiting_explorer_handle" in data:
             vh = data.get("visiting_explorer_handle")
