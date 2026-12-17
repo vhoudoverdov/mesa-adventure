@@ -1340,12 +1340,19 @@ class TombDungeon:
                     placed = 0
                     # Separate RNG so the Dweller/Embalmed split never perturbs the dungeon layout rolls.
                     mix_rng = random.Random(seed * 7919 + rid * 131)
+                    # Rooms are Dweller-only, Embalmed-only or mixed: the two end-game mobs spawn independently.
+                    room_mix = mix_rng.choices(["dweller", "embalmed", "mixed"], weights=[0.40, 0.25, 0.35], k=1)[0]
                     for mx, mz in dweller_slots:
                         if placed >= n_dwellers:
                             break
                         if not _is_clear_of_doors(mx, mz, hx, hz, rm_doors, clearance=3.0):
                             continue
-                        species = "embalmed" if mix_rng.random() < 0.45 else "dweller"
+                        if room_mix == "dweller":
+                            species = "dweller"
+                        elif room_mix == "embalmed":
+                            species = "embalmed"
+                        else:
+                            species = "embalmed" if mix_rng.random() < 0.5 else "dweller"
                         rm_monsters.append(
                             spawn_monster(
                                 species_id=species,
