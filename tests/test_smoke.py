@@ -371,6 +371,25 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             self.assertFalse(game.show_exit_confirm)
             self.assertFalse(game.exit_confirm_root.enabled)
 
+            # 6b. Dropping a pack item into the world asks "Throw away?"; Yes destroys it, No keeps it
+            from core.inventory import InventoryItem as _InvItem
+
+            inv = game.profile.inventory
+            probe = _InvItem(item_id="discard_probe", name="Discard Probe", icon_key="generic")
+            if True:
+                slot = inv.add_item(probe)
+                self.assertIsNotNone(slot)
+                self.assertTrue(game._request_discard(inv, slot))
+                self.assertTrue(game.discard_modal.is_open)
+                game.update()
+                game.handle_input("n")
+                self.assertFalse(game.discard_modal.is_open)
+                self.assertIs(inv.get_slot(slot), probe)
+                self.assertTrue(game._request_discard(inv, slot))
+                game.handle_input("y")
+                self.assertFalse(game.discard_modal.is_open)
+                self.assertIsNone(inv.get_slot(slot))
+
             # 7. Exercise vendor bulk-purchase quantity UI (#146),
             #    animated /sit (auto-sheath) + /bow + /wave emotes (#161), and Pinecrest Inn / Temple interiors (#160, #162)
             mireille = next(n for n in game.world_data.overworld_npcs if n.npc_id == "merchant_mireille")

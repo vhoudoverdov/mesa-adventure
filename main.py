@@ -30,6 +30,7 @@ from assets.professions.herbalism import find_nearby_herb, gather_herb_node, tic
 from ui.padlock_widget import close_click_recent
 from ui.map_ui import FullMapOverlay, OverworldMiniMap, TombBlockMiniMap, cycle_overworld_map_mode
 from ui.inventory_ui import InventoryUI
+from ui.discard_confirm_modal import DiscardConfirmModal
 from ui.split_stack_modal import StackSplitModal
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
@@ -41,7 +42,7 @@ from ui.modal_manager import ModalManager
 from ui.game_cursor import GameCursorController
 from ui.thought_bubble import ProfessionThoughtBubble
 from core.currency import format_copper, format_copper_long
-from core.inventory import Inventory, PendingSplit, split_stack_to_slot
+from core.inventory import Inventory, InventoryItem, PendingSplit, split_stack_to_slot
 from core.spell_targeting import (
     PendingSpellTarget,
     apply_beneficial_spell_to_monster,
@@ -477,6 +478,12 @@ class MesaUrsinaApp:
             on_cancel=self._on_split_modal_cancel,
         )
         self.modals.register("split_stack", self.split_modal, close_on_zone_change=True)
+        self.discard_modal = DiscardConfirmModal(
+            on_confirm=self._on_discard_confirm,
+            on_cancel=self._on_discard_cancel,
+        )
+        self.modals.register("discard_confirm", self.discard_modal, close_on_zone_change=True)
+        self.mercenary_inv_ui.on_drop_outside = self._on_merc_drop_outside
         self.inventory_ui.on_shift_click_slot = self._open_player_split_modal
         self.inventory_ui.on_split_cancel = self._cancel_pending_split
         self.mercenary_inv_ui.on_shift_click_slot = self._open_merc_split_modal
@@ -839,6 +846,8 @@ class MesaUrsinaApp:
         if self.mercenary_inv_ui.visible:
             if self.split_modal.is_open:
                 self.split_modal.close()
+            if self.discard_modal.is_open:
+                self.discard_modal.close()
             if self.pending_split is not None and self.pending_split.source_inv is merc.inventory:
                 self._cancel_pending_split()
             self.mercenary_inv_ui.hide()
@@ -2374,7 +2383,59 @@ class MesaUrsinaApp:
         if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.is_pointer_over():
             # Dragging a pack item onto the mercenary window transfers it like a right-click.
             return bool(self.mercenary_inv_ui.receive_from_player_slot(slot_idx))
-        return False
+        if self._pointer_over_any_item_window():
+            return False
+        # Dropped into the open game world: ask whether to throw the item away.
+        return self._request_discard(self.profile.inventory, slot_idx)
+
+    def _pointer_over_any_item_window(self) -> bool:
+        return bool(
+            self.inventory_ui.is_pointer_over()
+            or self.mercenary_inv_ui.is_pointer_over()
+            or (self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over())
+            or (self.cooking_ui.is_open and self.cooking_ui.is_pointer_over())
+        )
+
+    def _on_merc_drop_outside(self, slot_idx: int, _pos: tuple[float, float]) -> bool:
+        merc = self.active_mercenary
+        if merc is None or not merc.alive or self._pointer_over_any_item_window():
+            return False
+        return self._request_discard(merc.inventory, slot_idx, owner=merc.name)
+
+    def _request_discard(self, inv: Inventory, slot_idx: int, owner: str = "") -> bool:
+        """Open the 'Throw away?' dialog for the item in `inv[slot_idx]` (player or mercenary bag)."""
+        item = inv.get_slot(slot_idx)
+        if item is None or self.discard_modal.is_open or self.split_modal.is_open:
+            return False
+        if inv is self.profile.inventory and self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.2)
+            return False
+        self._cancel_pending_split()
+        self.discard_modal.open(inv, slot_idx, item, owner=owner)
+        return True
+
+    def _on_discard_cancel(self) -> None:
+        self._split_click_suppress_until = time.monotonic() + 0.08
+        self.mercenary_inv_ui._suppress_click_until = self._split_click_suppress_until
+
+    def _on_discard_confirm(self, inv: Inventory, slot_idx: int, item: InventoryItem) -> None:
+        """Destroy `item` for good (no ground drop) if it is still in the slot it was dragged from."""
+        self._on_discard_cancel()
+        if inv.get_slot(slot_idx) is not item:
+            self.set_toast("That item is no longer there.", 2.0)
+            return
+        inv.remove_slot(slot_idx)
+        qty = int(getattr(item, "quantity", 1))
+        msg = f"Threw away {item.name}" + (f" x{qty}." if qty > 1 else ".")
+        merc = self.active_mercenary
+        if merc is not None and inv is merc.inventory:
+            merc.sync_gear_stats()
+            self.mercenary_inv_ui.refresh()
+        else:
+            self._sync_equipped_gear()
+        self.inventory_ui.refresh()
+        self.persist()
+        self.set_toast(msg, 2.2)
 
     def _set_pending_split(self, pending: PendingSplit | None) -> None:
         self.pending_split = pending
@@ -3948,8 +4009,22 @@ class MesaUrsinaApp:
                 self._submit_chat_input(submitted)
             return
 
+        if self.discard_modal.is_open:
+            self.discard_modal.handle_input(key)
+            return
+
         if self.split_modal.is_open:
             self.split_modal.handle_input(key)
+            return
+
+        if (
+            key in ("left mouse down", "double click")
+            and self.mercenary_inv_ui.selected_slot is not None
+            and self.pending_split is None
+            and not self.mercenary_inv_ui.is_pointer_over()
+        ):
+            # A merc item is picked up on the cursor: clicking the world drops (discards) it.
+            self.mercenary_inv_ui.drop_selected_outside()
             return
 
         if self._pending_spell_target is not None:
@@ -5094,9 +5169,12 @@ class MesaUrsinaApp:
                 self.inventory_ui.selected_slot is not None
                 or self.inventory_ui._drag_started
                 or self.split_modal.is_open
+                or self.discard_modal.is_open
+                or self.mercenary_inv_ui.selected_slot is not None
                 or self.pending_split is not None
             )
             self.split_modal.update(dt)
+            self.discard_modal.update(dt)
             self.inventory_ui.update(dt)
             self.cooking_ui.update(dt)
             self.mercenary_inv_ui.update(dt)
