@@ -2292,21 +2292,6 @@ class WorldScene:
             is_snowy = (k % 9) < 5
             self._add_pine(px_t, pz_t, sc=sc, snow=is_snowy, palette_idx=k, tall_tiers=(sc > 1.24))
 
-        # Snow-dusted fallen timber logs, tree stumps & frosted granite boulders
-        for k in range(22):
-            lx = tx + float(rng.uniform(-24.0, 24.0))
-            lz = tz + float(rng.uniform(-24.0, 24.0))
-            ly = float(sample_terrain_height(lx, lz))
-            if ly < float(sample_water_level(lx, lz)) + 0.18:
-                continue
-            rot_l = float(rng.uniform(-180.0, 180.0))
-            if k % 2 == 0:
-                # Fallen mossy & snow-dusted log
-                self._box((lx, ly + 0.18, lz), (1.85, 0.34, 0.38), (88, 56, 38), rot_y=rot_l)
-                self._box((lx + 0.20, ly + 0.36, lz), (0.95, 0.08, 0.30), (232, 242, 250), rot_y=rot_l)
-                self._box((lx - 0.45, ly + 0.35, lz), (0.62, 0.07, 0.28), (58, 122, 72), rot_y=rot_l)
-                self.data.add_collider(lx, lz, 0.65)
-
         # Winter frostbells & snowy bushes across the Taiga floor
         for k in range(28):
             fx = tx + float(rng.uniform(-24.0, 24.0))
@@ -3676,12 +3661,6 @@ class WorldScene:
             self._box((sx, sy + h_sf * 0.5, sz), (0.10, h_sf, 0.10), (74, 136, 56))
             self._box((sx, sy + h_sf + 0.08, sz), (0.44, 0.44, 0.12), (252, 212, 46), rot_y=float(rng.uniform(-35, 35)))
             self._box((sx, sy + h_sf + 0.08, sz), (0.20, 0.20, 0.15), (96, 58, 30), rot_y=float(rng.uniform(-35, 35)))
-        for hx_o, hz_o, hrot in ((-5.8, -4.2, 18.0), (-4.4, -4.8, -12.0), (5.6, 5.2, 34.0)):
-            hbx, hbz = prx + hx_o, prz + hz_o
-            hby = float(sample_terrain_height(hbx, hbz))
-            self._box((hbx, hby + 0.42, hbz), (1.18, 0.84, 0.84), (218, 184, 82), rot_y=hrot)
-            self._box((hbx, hby + 0.42, hbz), (1.20, 0.14, 0.86), (176, 138, 54), rot_y=hrot)
-
         # --- 3. CORAL COVE: Pirate-looted ships, floating crates/barrels/boxes, boats, palms & beach items ---
         coa_x, coa_z = COAST_CENTER
         gr_x, gr_z = GROTTO_EXTERIOR_CENTER
@@ -3792,61 +3771,6 @@ class WorldScene:
             self._box((0.68 * cr_sc, 0.32 * cr_sc, 0.36 * cr_sc), (0.66 * cr_sc, 0.44 * cr_sc, 0.56 * cr_sc), lime_base, rot_y=34.0, rot_z=-12.0, parent=rp_c)
             if cr_idx % 2 == 0:
                 self._box((-0.56 * cr_sc, 0.36 * cr_sc, -0.34 * cr_sc), (0.26 * cr_sc, 0.18 * cr_sc, 0.26 * cr_sc), (212, 206, 184), parent=rp_c)
-
-        # Coastal limestone hill boulders, driftwood, ship-ribs, starfish & conch shells
-        for k in range(58):
-            sx_c = coa_x + float(rng.uniform(-42.0, 38.0))
-            sz_c = coa_z + float(rng.uniform(-10.0, 24.0))
-            if math.hypot(sx_c - gr_x, sz_c - gr_z) < 8.5:
-                continue
-            sy_c = float(sample_terrain_height(sx_c, sz_c))
-            if sy_c < WATER_LEVEL_COAST + 0.06:
-                continue
-            if k % 7 == 0:
-                # Half-buried curved wooden shipwreck rib-timber jutting out of the sand
-                self._box((sx_c, sy_c + 0.42, sz_c), (0.18, 1.05, 0.18), (116, 84, 54), rot_x=24.0, rot_y=float(rng.uniform(0, 180)))
-            elif k % 5 == 0:
-                # Sun-bleached driftwood log
-                self._box((sx_c, sy_c + 0.16, sz_c), (0.34, 0.30, 1.95), (168, 146, 118), rot_y=float(rng.uniform(0, 180)))
-            elif k % 3 == 0:
-                # Spiral conch / sea shell
-                sh_col = (248, 224, 186) if k % 6 == 0 else (242, 164, 146)
-                self._box((sx_c, sy_c + 0.10, sz_c), (0.26, 0.18, 0.34), sh_col, rot_y=float(rng.uniform(0, 180)))
-                self._box((sx_c, sy_c + 0.14, sz_c), (0.14, 0.12, 0.22), (218, 118, 114), rot_y=float(rng.uniform(0, 180)))
-            else:
-                # Vibrant beach starfish
-                star_col = (242, 92, 72) if k % 2 == 0 else (246, 174, 68)
-                self._box((sx_c, sy_c + 0.05, sz_c), (0.34, 0.08, 0.14), star_col, rot_y=float(rng.uniform(0, 180)))
-                self._box((sx_c, sy_c + 0.05, sz_c), (0.14, 0.08, 0.34), star_col, rot_y=float(rng.uniform(0, 180)))
-
-        # --- 6. BOREAL TAIGA: Snow-dusted fallen pine logs ---
-        tx, tz = TAIGA_CENTER
-        for k in range(36):
-            tx_t = tx + float(rng.uniform(-38.0, 38.0))
-            tz_t = tz + float(rng.uniform(-36.0, 36.0))
-            ty_t = float(sample_terrain_height(tx_t, tz_t))
-            if ty_t < float(sample_water_level(tx_t, tz_t)) + 0.20:
-                continue
-            if k % 3 == 0:
-                rot_l = float(rng.uniform(0, 180))
-                self._box((tx_t, ty_t + 0.22, tz_t), (0.44, 0.44, 2.35), (96, 66, 44), rot_y=rot_l)
-                self._box((tx_t, ty_t + 0.44, tz_t), (0.34, 0.10, 2.15), (226, 236, 244), rot_y=rot_l)
-        # --- 7. DWARVEN MOUNTAINS: Stacked supply crates, timber barrels & rune stones ---
-        dx, dz = DWARVEN_CENTER
-        for k in range(26):
-            dx_d = dx + float(rng.uniform(-44.0, 44.0))
-            dz_d = dz + float(rng.uniform(-36.0, 36.0))
-            dy_d = float(sample_terrain_height(dx_d, dz_d))
-            if dy_d < float(sample_water_level(dx_d, dz_d)) + 0.25:
-                continue
-            if k % 3 == 0:
-                # Chiseled dwarven trail rune-stone
-                self._box((dx_d, dy_d + 0.68, dz_d), (0.66, 1.36, 0.42), (96, 104, 118), rot_y=float(rng.uniform(0, 180)))
-                self._box((dx_d, dy_d + 0.84, dz_d), (0.30, 0.28, 0.46), (242, 188, 72), rot_y=float(rng.uniform(0, 180)), emissive=True)
-            else:
-                # Wooden mining supply crate / barrel cluster
-                self._box((dx_d, dy_d + 0.34, dz_d), (0.68, 0.68, 0.68), (132, 88, 52), rot_y=float(rng.uniform(0, 90)))
-                self._box((dx_d + 0.52, dy_d + 0.28, dz_d + 0.24), (0.48, 0.56, 0.48), (112, 74, 44), rot_y=20.0)
 
         # --- 8. LANTERN FEN: Cattail reed clusters & extra blooming lily pads ---
         fen_x, fen_z = FEN_CENTER
