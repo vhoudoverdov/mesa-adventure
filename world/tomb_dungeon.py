@@ -1326,8 +1326,8 @@ class TombDungeon:
                                     )
                                 )
                 elif theme == "crownwatch_catacombs":
-                    # Crownwatch Catacombs: end-game Dwellers, acid-vial-throwing Embalmed and star-sniping Gravesteppers
-                    # are the common enemies, in mixed groups of 1-5.
+                    # Crownwatch Catacombs: end-game Dwellers, acid-vial-throwing Embalmed, star-sniping Gravesteppers
+                    # and form-shifting Ectoplasm oozes are the common enemies, in mixed groups of 1-5.
                     if archetype == "sun_sanctum":
                         n_dwellers = rng.randint(3, 5)
                     else:
@@ -1343,7 +1343,9 @@ class TombDungeon:
                     mix_rng = random.Random(seed * 7919 + rid * 131)
                     # Rooms hold one end-game species or a mix: the three mobs spawn independently.
                     room_mix = mix_rng.choices(
-                        ["dweller", "embalmed", "gravestepper", "mixed"], weights=[0.28, 0.20, 0.20, 0.32], k=1
+                        ["dweller", "embalmed", "gravestepper", "ectoplasm", "mixed"],
+                        weights=[0.22, 0.16, 0.16, 0.16, 0.30],
+                        k=1,
                     )[0]
                     for mx, mz in dweller_slots:
                         if placed >= n_dwellers:
@@ -1353,7 +1355,7 @@ class TombDungeon:
                         if room_mix != "mixed":
                             species = room_mix
                         else:
-                            species = mix_rng.choice(("dweller", "embalmed", "gravestepper"))
+                            species = mix_rng.choice(("dweller", "embalmed", "gravestepper", "ectoplasm"))
                         rm_monsters.append(
                             spawn_monster(
                                 species_id=species,

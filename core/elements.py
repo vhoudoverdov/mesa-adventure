@@ -90,6 +90,7 @@ SPECIES_AFFINITY: dict[str, dict[Element, float]] = {
     # --- Oozes (variety on top of the family's lightning weakness) ---
     "ozone": {Element.LIGHTNING: RESIST, Element.WATER: WEAK},  # already charged gas
     "ink_blot": {Element.FIRE: WEAK, Element.SHADOW: RESIST},
+    "ectoplasm": {Element.HOLY: WEAK, Element.LIGHTNING: 1.0, Element.SHADOW: RESIST, Element.NATURE: RESIST},  # ghostly ooze
     "quicksilver": {Element.LIGHTNING: VERY_WEAK},  # liquid metal conducts superbly
     "cosmic_tear": {Element.LIGHTNING: 1.0, Element.TIME: WEAK, Element.ARCANE: RESIST},
     "seaweed": {Element.FIRE: VERY_WEAK, Element.NATURE: RESIST, Element.WATER: RESIST},
@@ -215,8 +216,12 @@ def apply_elemental_hit(
     """
     dmg = int(damage)
     el = element_of(damage_type)
+    hook_note = ""
+    response = getattr(monster, "magic_hit_response", None)  # form-shifters (Ectoplasm) react to magic by form
+    if response is not None and getattr(monster, "alive", True):
+        dmg, hook_note = response(dmg, damage_type)
     if el is None or monster is None or not getattr(monster, "alive", True):
-        return ElementalHit(dmg)
+        return ElementalHit(dmg, 1.0, hook_note)
     mult = float(monster_affinity(monster).get(el, 1.0))
     scaled = max(1, int(round(dmg * mult))) if mult != 1.0 else dmg
     name = str(getattr(monster, "name", "the foe"))
@@ -235,6 +240,8 @@ def apply_elemental_hit(
         elif fam == "fiend" and mult > 1.0 and not getattr(monster, "is_player_ally", False):
             _banish(monster)
             notes.append(f"{name} is Banished: its enchantments are stripped and it staggers!")
+    if hook_note:
+        notes.insert(0, hook_note)
     return ElementalHit(scaled, mult, " ".join(notes))
 
 
