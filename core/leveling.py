@@ -253,6 +253,7 @@ MONSTER_LEVEL_XP: dict[str, tuple[int, int]] = {
     "embalmed": (90, 380),
     "gravestepper": (90, 370),
     "ectoplasm": (90, 390),
+    "congregation": (90, 420),
 }
 
 

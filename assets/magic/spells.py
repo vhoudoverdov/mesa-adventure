@@ -2445,7 +2445,7 @@ class ArchmageHaste(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("banner_shaman",)
+        return ("banner_shaman", "congregation")
 
     @property
     def description(self) -> str:
@@ -2535,7 +2535,7 @@ class ArchmageEnrage(MagicAttack):
 
     @property
     def casters(self) -> tuple[str, ...]:
-        return ("banner_shaman",)
+        return ("banner_shaman", "congregation")
 
     @property
     def description(self) -> str:

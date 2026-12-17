@@ -31,6 +31,7 @@ from assets.monsters.ghost import Ghost
 from assets.monsters.glow_moth import GlowMoth
 from assets.monsters.goblin import Goblin
 from assets.monsters.hierophant import Hierophant
+from assets.monsters.congregation import Congregation
 from assets.monsters.horse import BrownHorse, Horse
 from assets.monsters.ink_blot import InkBlot
 from assets.monsters.lizard import Lizard
@@ -105,6 +106,7 @@ MONSTER_TYPES: dict[str, type[Monster]] = {
     "undead_cleric": UndeadCleric,
     "acolyte": Acolyte,
     "hierophant": Hierophant,
+    "congregation": Congregation,
     "censer_bearer": CenserBearer,
     "brimstone_imp": BrimstoneImp,
     "cobalt_demon": CobaltDemon,
@@ -213,6 +215,7 @@ __all__ = [
     "UndeadCleric",
     "Acolyte",
     "Hierophant",
+    "Congregation",
     "CenserBearer",
     "BrimstoneImp",
     "CobaltDemon",
