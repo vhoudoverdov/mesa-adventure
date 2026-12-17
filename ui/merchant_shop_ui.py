@@ -743,6 +743,7 @@ class MerchantShopUI:
         self._slot_borders: list[Entity] = []
         self._slot_bgs: list[Entity] = []
         self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
+        self._slot_unmet: list[bool] = [False] * (self._COLS * self._ROWS)
         self._slot_price_texts: list[Text] = []
         self._slot_qty_texts: list[Text] = []
 
@@ -1237,8 +1238,9 @@ class MerchantShopUI:
 
     def refresh(self) -> None:
         from ursina import color, destroy
-        from ui.inventory_ui import _build_item_icon
+        from ui.inventory_ui import _build_item_icon, item_has_unmet_requirements
 
+        owner_state = self.player_inventory.owner_level_and_stats()
         for idx in range(self._COLS * self._ROWS):
             if self._slot_icons[idx] is not None:
                 destroy(self._slot_icons[idx])
@@ -1246,7 +1248,9 @@ class MerchantShopUI:
             item = self._item_at(idx)
             if item is not None:
                 sx, sy = self._slot_centers[idx]
-                icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=90)
+                unmet = item_has_unmet_requirements(item, self.player_inventory, owner_state=owner_state)
+                self._slot_unmet[idx] = unmet
+                icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=90, unmet=unmet)
                 icon_ent.position = (sx, sy + 0.006)
                 self._slot_icons[idx] = icon_ent
                 bundle_sz = vendor_bundle_size(item)
@@ -1258,6 +1262,7 @@ class MerchantShopUI:
                     color.rgb32(252, 218, 108) if can_buy else color.rgb32(236, 118, 112)
                 )
             else:
+                self._slot_unmet[idx] = False
                 self._slot_price_texts[idx].text = ""
                 self._slot_qty_texts[idx].text = ""
         # Sync vendor-only pagination bar
@@ -1460,30 +1465,31 @@ class MerchantShopUI:
     def _refresh_highlights(self) -> None:
         from ursina import color
         from assets.items import ItemRarity, parse_item_rarity
+        from ui.inventory_ui import UNMET_SLOT_BG_HOVER_RGBA, UNMET_SLOT_BG_RGBA, UNMET_SLOT_BG_SEL_RGBA
 
         for idx in range(self._COLS * self._ROWS):
             is_sel = idx == self.selected_slot
             is_hov = idx == self._hovered_slot and self.confirm_slot is None
             slot_item = self._item_at(idx)
             has_item = slot_item is not None
+            is_unmet = has_item and self._slot_unmet[idx]
             rar = parse_item_rarity(getattr(slot_item, "rarity", "common")) if has_item else ItemRarity.COMMON
             has_rar_outline = has_item and rar > ItemRarity.COMMON
             if is_sel and has_item:
                 self._slot_borders[idx].color = color.rgba32(217, 164, 65, 255)
-                self._slot_bgs[idx].color = color.rgba32(120, 90, 48, 250)
+                self._slot_bgs[idx].color = color.rgba32(*(UNMET_SLOT_BG_SEL_RGBA if is_unmet else (120, 90, 48, 250)))
             elif is_hov and has_item:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 255)
-                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
                 else:
                     self._slot_borders[idx].color = color.rgba32(236, 200, 120, 245)
-                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
+                self._slot_bgs[idx].color = color.rgba32(*(UNMET_SLOT_BG_HOVER_RGBA if is_unmet else (98, 72, 48, 250)))
             elif has_item:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 238)
                 else:
                     self._slot_borders[idx].color = color.rgba32(150, 108, 58, 240)
-                self._slot_bgs[idx].color = color.rgba32(74, 53, 36, 248)
+                self._slot_bgs[idx].color = color.rgba32(*(UNMET_SLOT_BG_RGBA if is_unmet else (74, 53, 36, 248)))
             else:
                 self._slot_borders[idx].color = color.rgba32(42, 26, 16, 215)
                 self._slot_bgs[idx].color = color.rgba32(64, 46, 31, 240)

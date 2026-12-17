@@ -94,6 +94,48 @@ def format_item_tooltip_lines(
 
 
 UNMET_REQ_RGB = (255, 84, 76)
+UNMET_SLOT_BG_RGBA = (114, 40, 36, 248)
+UNMET_SLOT_BG_HOVER_RGBA = (138, 52, 46, 250)
+UNMET_SLOT_BG_SEL_RGBA = (154, 62, 48, 250)
+_UNMET_BADGE_POS = (0.028, 0.027)
+
+
+def item_has_unmet_requirements(item, owner_inventory=None, *, owner_state=None) -> bool:
+    """True when `item` has level/stat requirements that `owner_inventory`'s owner does not meet.
+
+    Pass precomputed `owner_state = owner_inventory.owner_level_and_stats()` inside slot-grid refresh
+    loops so stat totals are computed once per refresh instead of once per slot.
+    """
+    if item is None:
+        return False
+    if owner_state is None:
+        if owner_inventory is None or not hasattr(owner_inventory, "owner_level_and_stats"):
+            return False
+        owner_state = owner_inventory.owner_level_and_stats()
+    if owner_state is None:
+        return False
+    from core.item_requirements import get_item_requirements, unmet_requirements
+
+    return bool(unmet_requirements(get_item_requirements(item), owner_state[0], owner_state[1]))
+
+
+def _attach_unmet_badge(root: Entity, bin_base: int) -> Entity:
+    """Attach a crisp top-right red X chip to an item icon root for unmet level/stat requirements."""
+    bx, by = _UNMET_BADGE_POS
+    badge = Entity(parent=root, name="unmet_req_badge")
+    _ui_layer(
+        Entity(parent=badge, model="quad", position=(bx, by), scale=(0.017, 0.017), color=color.rgba32(42, 14, 14, 232)),
+        bin_base + 7,
+    )
+    _ui_layer(
+        Entity(parent=badge, model="quad", position=(bx, by), scale=(0.014, 0.0034), rotation_z=45, color=color.rgb32(*UNMET_REQ_RGB)),
+        bin_base + 8,
+    )
+    _ui_layer(
+        Entity(parent=badge, model="quad", position=(bx, by), scale=(0.014, 0.0034), rotation_z=-45, color=color.rgb32(*UNMET_REQ_RGB)),
+        bin_base + 8,
+    )
+    return badge
 
 
 def split_unmet_lines(lines: list[str]) -> tuple[str, str]:
@@ -147,8 +189,16 @@ TOOLTIP_LAYER_DELTA = 120  # tooltips (~194-196) sit above shop confirm (132) an
 MODAL_LAYER_DELTA = 100  # split-stack modal (~180-186) sits above all windows
 
 
-def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58) -> Entity:
+def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58, *, unmet: bool = False) -> Entity:
     """Build a crisp blocky 2D icon inside an inventory slot (scaled for ~0.088 slot square)."""
+    root = _build_item_icon_art(parent, icon_key, bin_base=bin_base)
+    if unmet:
+        _attach_unmet_badge(root, bin_base)
+    return root
+
+
+def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> Entity:
+    """Build the item's 2D icon geometry without status badges."""
     root = Entity(parent=parent)
     from core.icon_variants import split_icon_variant, variant_family
     from ui.item_icon_variants import build_variant_icon
@@ -628,6 +678,7 @@ class InventoryUI:
         self._slot_equip_frames: list[Entity] = []
         self._slot_bgs: list[Entity] = []
         self._slot_icons: list[Entity | None] = [None] * (self._COLS * self._ROWS)
+        self._slot_unmet: list[bool] = [False] * (self._COLS * self._ROWS)
         self._slot_qty_texts: list[Text] = []
         self._slot_equip_badges: list[Text] = []
 
@@ -975,9 +1026,9 @@ class InventoryUI:
         self._ghost_qty_txt.text = ""
         self._ghost_root.enabled = False
 
-    def _set_ghost(self, icon_key: str, qty: int = 0) -> None:
+    def _set_ghost(self, icon_key: str, qty: int = 0, *, unmet: bool = False) -> None:
         self._clear_ghost()
-        self._ghost_icon = _build_item_icon(self._ghost_root, icon_key, bin_base=205)
+        self._ghost_icon = _build_item_icon(self._ghost_root, icon_key, bin_base=205, unmet=unmet)
         self._ghost_qty_txt.text = str(qty) if qty > 0 else ""
         self._ghost_root.enabled = True
 
@@ -1005,6 +1056,7 @@ class InventoryUI:
             self._title.text = {"equipment": "EQUIPMENT", "stats": "CHARACTER", "quests": "QUEST LOG"}[self._tab]
         self.equipment_page.refresh(self.inventory)
         self.quest_page.refresh(self.quest_log)
+        owner_state = self.inventory.owner_level_and_stats()
         for idx in range(self._COLS * self._ROWS):
             if self._slot_icons[idx] is not None:
                 destroy(self._slot_icons[idx])
@@ -1012,7 +1064,9 @@ class InventoryUI:
             item = self._visible_item(idx)
             if item is not None:
                 sx, sy = self._slot_centers[idx]
-                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58)
+                unmet = item_has_unmet_requirements(item, self.inventory, owner_state=owner_state)
+                self._slot_unmet[idx] = unmet
+                icon_ent = _build_item_icon(self._inv_page, item.icon_key, bin_base=58, unmet=unmet)
                 icon_ent.position = (sx, sy)
                 self._slot_icons[idx] = icon_ent
                 self._slot_qty_texts[idx].text = str(item.quantity) if item.quantity > 1 else ""
@@ -1020,6 +1074,7 @@ class InventoryUI:
                 self._slot_equip_frames[idx].enabled = is_eq
                 self._slot_equip_badges[idx].enabled = is_eq
             else:
+                self._slot_unmet[idx] = False
                 self._slot_qty_texts[idx].text = ""
                 self._slot_equip_frames[idx].enabled = False
                 self._slot_equip_badges[idx].enabled = False
@@ -1176,24 +1231,24 @@ class InventoryUI:
             is_hov = idx == self._hovered_slot
             slot_item = self._visible_item(idx)
             has_item = slot_item is not None
+            is_unmet = has_item and self._slot_unmet[idx]
             rar = parse_item_rarity(getattr(slot_item, "rarity", "common")) if has_item else ItemRarity.COMMON
             has_rar_outline = has_item and rar > ItemRarity.COMMON
             if is_sel:
                 self._slot_borders[idx].color = T.rgba(T.TRIM_GOLD, 255)
-                self._slot_bgs[idx].color = color.rgba32(120, 90, 48, 250)
+                self._slot_bgs[idx].color = color.rgba32(*(UNMET_SLOT_BG_SEL_RGBA if is_unmet else (120, 90, 48, 250)))
             elif is_hov:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 255)
-                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
                 else:
                     self._slot_borders[idx].color = T.rgba((236, 200, 120), 245)
-                    self._slot_bgs[idx].color = color.rgba32(98, 72, 48, 250)
+                self._slot_bgs[idx].color = color.rgba32(*(UNMET_SLOT_BG_HOVER_RGBA if is_unmet else (98, 72, 48, 250)))
             elif has_item:
                 if has_rar_outline:
                     self._slot_borders[idx].color = color.rgba32(*rar.color_rgb, 238)
                 else:
                     self._slot_borders[idx].color = T.rgba(T.TRIM_BRONZE, 240)
-                self._slot_bgs[idx].color = T.rgba(T.SLOT_BG, 248)
+                self._slot_bgs[idx].color = color.rgba32(*UNMET_SLOT_BG_RGBA) if is_unmet else T.rgba(T.SLOT_BG, 248)
             else:
                 self._slot_borders[idx].color = T.rgba(T.SLOT_BORDER, 215)
                 self._slot_bgs[idx].color = color.rgba32(64, 46, 31, 240)
@@ -1493,7 +1548,7 @@ class InventoryUI:
                 src_item = self._visible_item(self._drag_src)
                 if src_item is not None:
                     self._drag_started = True
-                    self._set_ghost(src_item.icon_key)
+                    self._set_ghost(src_item.icon_key, unmet=self._slot_unmet[self._drag_src])
             if self._drag_started:
                 self._ghost_root.position = (float(mouse.x), float(mouse.y))
 

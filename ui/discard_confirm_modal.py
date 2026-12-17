@@ -11,7 +11,7 @@ from typing import Callable
 from ursina import Entity, Text, camera, color, destroy, mouse
 
 from core.inventory import Inventory, InventoryItem
-from ui.inventory_ui import MODAL_LAYER_DELTA, _build_item_icon, _ui_layer, raise_ui_layers
+from ui.inventory_ui import MODAL_LAYER_DELTA, _build_item_icon, _ui_layer, item_has_unmet_requirements, raise_ui_layers
 
 
 class DiscardConfirmModal:
@@ -140,7 +140,9 @@ class DiscardConfirmModal:
         self.is_open = True
         self.root.enabled = True
         self._clear_icon()
-        self._icon_ent = _build_item_icon(self.root, item.icon_key, bin_base=85 + MODAL_LAYER_DELTA)
+        self._icon_ent = _build_item_icon(
+            self.root, item.icon_key, bin_base=85 + MODAL_LAYER_DELTA, unmet=item_has_unmet_requirements(item, inv)
+        )
         self._icon_ent.position = self._icon_slot_pos
         self._icon_ent.scale = (0.76, 0.76, 1.0)
         qty = int(getattr(item, "quantity", 1))

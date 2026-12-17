@@ -1808,6 +1808,45 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         idx2 = restored.inventory.add_item(make_inventory_item("claymore"))
         self.assertTrue(restored.inventory.equip_slot(idx2)[0])  # level 4, STR 13 <= level 5 / STR 15
 
+    def test_unmet_requirement_icon_indicator_helper(self) -> None:
+        """2D icon unmet-requirement helper detects level/stat shortfalls and clears once met."""
+        import inspect
+        from assets.items import make_inventory_item
+        from core.inventory import Inventory
+        from ui.inventory_ui import (
+            UNMET_SLOT_BG_HOVER_RGBA,
+            UNMET_SLOT_BG_RGBA,
+            UNMET_SLOT_BG_SEL_RGBA,
+            _build_item_icon,
+            item_has_unmet_requirements,
+        )
+
+        # Bare inventory (no owner provider) never flags items as unmet.
+        bare = Inventory()
+        zw = make_inventory_item("zweihander")  # Level 5, Strength 15
+        sw = make_inventory_item("short_sword")  # Level 1, no stat requirement
+        self.assertFalse(item_has_unmet_requirements(None, bare))
+        self.assertFalse(item_has_unmet_requirements(zw, bare))
+
+        # Level-1 player cannot wield Zweihander, can wield Short Sword.
+        prof = PlayerProfile()
+        self.assertFalse(item_has_unmet_requirements(sw, prof.inventory))
+        self.assertTrue(item_has_unmet_requirements(zw, prof.inventory))
+        self.assertTrue(item_has_unmet_requirements(zw, owner_state=prof.inventory.owner_level_and_stats()))
+
+        # Meeting level alone is not enough without Strength 15.
+        prof.level = 5
+        self.assertTrue(item_has_unmet_requirements(zw, prof.inventory))
+
+        # Spending stat points to reach Strength 15 clears the unmet flag.
+        prof.allocated_stats["strength"] = 5
+        self.assertFalse(item_has_unmet_requirements(zw, prof.inventory))
+        self.assertFalse(item_has_unmet_requirements(zw, owner_state=prof.inventory.owner_level_and_stats()))
+
+        # Icon builder exposes the `unmet` keyword flag and distinct crimson wash colors.
+        self.assertIn("unmet", inspect.signature(_build_item_icon).parameters)
+        self.assertEqual(len({UNMET_SLOT_BG_RGBA, UNMET_SLOT_BG_HOVER_RGBA, UNMET_SLOT_BG_SEL_RGBA}), 3)
+
 
     def test_economy_value_ladder_vendor_spread_and_services(self) -> None:
         """Value scales with rarity and rolls; vendors always profit; services sit on the same ladder."""
