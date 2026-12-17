@@ -19,6 +19,7 @@ from assets.monsters.base import (
 from assets.weapons import InventoryMaceWeapon, InventoryStaffWeapon, RangedWeapon, ShortSword, Weapon
 from core.blocking import roll_block
 from core.currency import CoinDrop, Currency, format_copper, roll_monster_currency_drop
+from core import threat as _threat
 from core.elements import apply_elemental_hit
 from core.ko_pose import KO_RESPAWN_PAUSE, MERC_CORPSE_LINGER, ko_duration, pick_ko_style
 from core.stats import CharacterStats
@@ -111,6 +112,9 @@ class ActiveChestTrapSequence:
     trap: ChestTrap
     elapsed_s: float = 0.0
     fired_indices: set[int] = field(default_factory=set)
+
+
+_THREAT_RNG = random.Random()
 
 
 class CombatController:
@@ -253,6 +257,7 @@ class CombatController:
             for om in monsters:
                 om.engaged = False
                 om.stop_timer = 0.0
+                _threat.forget(_threat.PLAYER_ID, (om,))
                 if hasattr(om, "channel_timer"):
                     om.channel_timer = 0.0
 
@@ -1593,6 +1598,7 @@ class CombatController:
                 stop_msg = f"Cast {spell.name} on {target.name} — SLOWED {pct_s}% for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
             else:
                 target.apply_stop(dur_s)
+                _threat.note_cc(target, _threat.PLAYER_ID)
                 stop_msg = f"Cast {spell.name} on {target.name} — STOPPED for {int(round(dur_s))}s! [{rem}/{max_c} charges]{depleted_note}"
             events.append(
                 CombatEvent(
@@ -1733,6 +1739,7 @@ class CombatController:
                     before = self.hp
                     self.hp = min(self.max_hp, self.hp + heal_amt)
                     gained = self.hp - before
+                    _threat.note_heal(_threat.PLAYER_ID, gained, _threat.PLAYER_ID, monsters or [])
                     if player_effects is not None:
                         player_effects.apply_spell(spell, caster_name=self.weapon.name)
                     msg = f"Cast {spell.name} (+{gained} HP) [{rem}/{max_c} charges]{depleted_note}"
@@ -1881,6 +1888,7 @@ class CombatController:
                     actual, killed = m.take_damage(
                         self._elemental_scale(m, dmg, dmg_type, px, pz, events, rng), px, pz, knockback=3.2
                     )
+                    _threat.note_damage(m, _threat.PLAYER_ID, actual)
                     if killed:
                         is_chest = m.species_id == "loot_chest"
                         if not is_chest:
@@ -2224,6 +2232,7 @@ class CombatController:
                         dmg += self._elemental_scale(m, edge_dmg, edge_el.value, px, pz, events, rng=rng)
                 kb = self.weapon.knockback * self.player_stats.knockback_multiplier
                 actual, killed = m.take_damage(dmg, px, pz, knockback=kb)
+                _threat.note_damage(m, _threat.PLAYER_ID, actual)
                 if killed:
                     is_chest = m.species_id == "loot_chest"
                     chest_drops = []
@@ -2435,6 +2444,17 @@ class CombatController:
         dt = str(damage_type or "magic").lower().strip()
         return dt in ("physical", "piercing", "slashing", "bludgeoning") or str(spell_id).startswith("ranged_")
 
+    @staticmethod
+    def apply_taunt(src_id: str, monsters: list[Monster], x: float, z: float, radius: float = 9.0) -> int:
+        """Taunt: big threat bump + forced re-evaluation (and switch-lock break) on hostiles within `radius`."""
+        hit = [
+            m for m in monsters
+            if m.alive and not m.removed and not getattr(m, "is_player_ally", False)
+            and math.hypot(m.x - x, m.z - z) <= radius
+        ]
+        _threat.taunt(hit, src_id)
+        return len(hit)
+
     def _damage_party_ally(
         self,
         ally: Monster,
@@ -2445,11 +2465,22 @@ class CombatController:
         src_z: float,
         events: list,
         verb: str = "blasted",
+        src: Monster | str | None = None,
+        hostiles: list[Monster] | None = None,
     ) -> None:
-        """Apply area/tick damage (splash, nova, hazard, beam) from a hostile source to a party ally (merc/companion/summon)."""
+        """Apply area/tick damage (splash, nova, hazard, beam) from a hostile source to a party ally (merc/companion/summon).
+
+        `src` is the attacking monster, or its id (bolts/hazards/beams only carry `owner_id`; resolved by a linear scan of
+        `hostiles` on this rare damage event). It feeds `core.threat.note_hit_on` so a monster that is blasting an ally
+        stays attached to it. Unknown/dead/player-owned sources are ignored.
+        """
         if damage <= 0 or not ally.alive or ally.removed:
             return
         actual, _ = ally.take_damage(damage, src_x, src_z, knockback=0.6)
+        if isinstance(src, str) and hostiles:
+            src = next((h for h in hostiles if h.id == src), None)
+        if src is not None and not isinstance(src, str) and getattr(src, "alive", False) and not getattr(src, "is_player_ally", False):
+            _threat.note_hit_on(src, ally.id)
         if getattr(ally, "last_hit_phased", False):
             events.append(
                 CombatEvent(kind="miss", damage=0, damage_type=damage_type, x=ally.x, y=ally.y + 1.5, z=ally.z,
@@ -2687,6 +2718,7 @@ class CombatController:
                 before = self.hp
                 self.hp = min(self.max_hp, self.hp + amt)
                 gained = self.hp - before
+                _threat.note_heal(ally.id, gained, _threat.PLAYER_ID, monsters, ally)
                 if player_effects is not None:
                     player_effects.apply_spell(sp, caster_name=ally.name)
                 events.append(
@@ -2774,12 +2806,20 @@ class CombatController:
                 if d_ally < best_dist:
                     best_dist = d_ally
                     best_enemy = e
+        if hostiles:
+            # Threat-style pick: danger/priority scored, staggered, sticky, RNG-flavoured (falls back to nearest on ties).
+            best_enemy = _threat.choose_enemy(ally, hostiles, dt, _THREAT_RNG, px, pz) or best_enemy
+            best_dist = math.hypot(best_enemy.x - ally.x, best_enemy.z - ally.z)
+        else:
+            ally._tid = None
 
         moved = False
         prev_ax, prev_az = ally.x, ally.z
         if hasattr(ally, "tick_stealth"):
             in_town_area = bool(biome_id in ("crownwatch", "tavern", "library", "temple"))
             st_reason = ally.tick_stealth(dt, target_enemy=best_enemy, in_town=in_town_area)
+            if getattr(ally, "stealth_active", False):
+                _threat.forget(ally.id, hostiles)  # stealth wipes aggro (hostiles in spot range)
             if st_reason == "lay_low":
                 events.append(
                     CombatEvent(
@@ -2822,6 +2862,7 @@ class CombatController:
                 if ww_hits:
                     for victim, ww_dmg in ww_hits:
                         actual, killed = victim.take_damage(ww_dmg, ally.x, ally.z, knockback=2.5)
+                        _threat.note_damage(victim, ally.id, actual, ally)
                         if killed:
                             self._handle_ally_kill(ally, victim, actual, "slashing", events, verb="whirlwind-cleaved")
                         else:
@@ -2852,6 +2893,7 @@ class CombatController:
                             ally.cast_anim_timer = 0.50
                         dur_st = float(getattr(sp_st, "buff_duration", 5.0))
                         best_enemy.apply_stop(dur_st)
+                        _threat.note_cc(best_enemy, ally.id)
                         events.append(
                             CombatEvent(
                                 kind="debuff",
@@ -2878,6 +2920,7 @@ class CombatController:
                             ally.attack_swing_timer = 0.38
                             dur_st = float(getattr(sp_st, "buff_duration", 5.0))
                             best_enemy.apply_stop(dur_st)
+                            _threat.note_cc(best_enemy, ally.id)
                             events.append(
                                 CombatEvent(
                                     kind="debuff",
@@ -3144,6 +3187,7 @@ class CombatController:
                         self._flush_hedge_mage_speech(ally, events)
                     dmg = max(1, int(getattr(ally, "attack_damage", 2)))
                     actual, killed = best_enemy.take_damage(dmg, ally.x, ally.z, knockback=1.8)
+                    _threat.note_damage(best_enemy, ally.id, actual, ally)
                     if killed:
                         self._handle_ally_kill(ally, best_enemy, actual, "physical", events)
                     else:
@@ -3891,6 +3935,7 @@ class CombatController:
                 if (dx_p * dx_p + dz_p * dz_p) > active_r2:
                     continue
             if m.alive and m.evaluate_combat_flee(px, pz, monsters=hostile_monsters, player_alive=(self.hp > 0)):
+                _threat.clear(m)
                 events.append(
                     CombatEvent(
                         kind="flee",
@@ -3908,15 +3953,9 @@ class CombatController:
             target_ally: Monster | None = None
             tx_ai, tz_ai = px, pz
             if m.alive and living_allies and not getattr(m, "never_engages", False) and (m.engaged or m.temperament == "aggressive"):
-                d_to_player = math.hypot(m.x - px, m.z - pz)
-                best_ad = d_to_player
-                for am in living_allies:
-                    if not am.alive or am.removed:
-                        continue
-                    da = math.hypot(m.x - am.x, m.z - am.z)
-                    if da < best_ad and da <= 10.5:
-                        best_ad = da
-                        target_ally = am
+                # Threat-driven pick (staggered, sticky, RNG-flavoured); empty table == nearest party member.
+                m._channeling = any(bm.owner_id == m.id and bm.alive for bm in self.beams) if self.beams else False
+                target_ally = _threat.choose_party_target(m, living_allies, px, pz, self.hp > 0, dt, _THREAT_RNG)
                 if target_ally is not None:
                     tx_ai, tz_ai = target_ally.x, target_ally.z
             # Party-wide targeting: ranged attacks, spells, hazards, beams and novas aim at whichever party member
@@ -4088,7 +4127,7 @@ class CombatController:
                             )
                         for am in living_allies:
                             if math.hypot(am.x - m.x, am.z - m.z) <= zone_r:
-                                self._damage_party_ally(am, nova_dmg, sp.damage_type, f"{m.name}'s Nova", m.x, m.z, events)
+                                self._damage_party_ally(am, nova_dmg, sp.damage_type, f"{m.name}'s Nova", m.x, m.z, events, src=m)
             if hasattr(m, "try_cast_archmage_war_chant") and m.alive:
                 chant_casts = m.try_cast_archmage_war_chant(dt, hostile_monsters)
                 for sp, allies in chant_casts:
@@ -4295,6 +4334,7 @@ class CombatController:
             if dmg_in > 0:
                 if target_ally is not None and target_ally.alive:
                     actual_a, killed_a = target_ally.take_damage(dmg_in, m.x, m.z, knockback=1.2)
+                    _threat.note_hit_on(m, target_ally.id)
                     if getattr(target_ally, "last_hit_phased", False):
                         events.append(
                             CombatEvent(
@@ -4430,7 +4470,7 @@ class CombatController:
                                 and math.hypot(bolt.x - am.x, bolt.z - am.z) <= splash_r
                                 and abs(ey - (am.y + 0.6)) <= 1.8
                             ):
-                                self._damage_party_ally(am, bolt.damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events)
+                                self._damage_party_ally(am, bolt.damage, bolt.damage_type, bolt.owner_name, bolt.x, bolt.z, events, src=bolt.owner_id, hostiles=hostile_monsters)
                 continue
 
             if bolt.from_player:
@@ -4517,6 +4557,9 @@ class CombatController:
                     bolt_hit_dmg = self._elemental_scale(hit_monster, bolt.damage, bolt.damage_type, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, events)
                     actual, killed = hit_monster.take_damage(bolt_hit_dmg, bolt.x - bolt.vx * 0.1, bolt.z - bolt.vz * 0.1, knockback=2.4)
                     from_ally = bolt.owner_id != "player"
+                    if not getattr(hit_monster, "is_player_ally", False):
+                        _src = next((a for a in living_allies if a.id == bolt.owner_id), None) if from_ally else None
+                        _threat.note_damage(hit_monster, bolt.owner_id or _threat.PLAYER_ID, actual, _src)
                     dmg_lbl = bolt.damage_type if is_phys_proj else "magic"
                     if killed:
                         is_chest = hit_monster.species_id == "loot_chest"
@@ -4857,7 +4900,7 @@ class CombatController:
                         math.hypot(am.x - hz.x, am.z - hz.z) <= (hz.radius + float(getattr(am, "collision_radius", 0.45)))
                         and abs(am.y - hz.y) <= 1.8
                     ):
-                        self._damage_party_ally(am, hz.damage, hz.damage_type, f"{hz.owner_name}'s Void", hz.x, hz.z, events, verb="seared")
+                        self._damage_party_ally(am, hz.damage, hz.damage_type, f"{hz.owner_name}'s Void", hz.x, hz.z, events, verb="seared", src=hz.owner_id, hostiles=hostile_monsters)
                         hit_any = True
                 ally_tick = hz.tick_interval if hit_any else 0.0
             hz.ally_tick_timer = ally_tick
@@ -4929,6 +4972,7 @@ class CombatController:
                     owner.z,
                     events,
                     verb="electrocuted",
+                    src=owner,
                 )
             elif bm.tick_timer <= 0.0 and self.hurt_grace_timer <= 0.0 and not self.is_ko:
                 bm.tick_timer = bm.tick_interval

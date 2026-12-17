@@ -20,6 +20,10 @@ class Gravestepper(Undead):
     There is no poison status effect yet: the poison is modelled as plain ``damage_type="nature"`` damage.
     Always aggressive.
     """
+    # Threat personality: a sniper that hunts squishy support/caster targets and rarely commits to one.
+    threat_bias = {"support": 1.6, "caster": 1.4, "ranged": 1.1, "melee": 0.9, "tank": 0.8}
+    threat_fickleness = 0.2
+
 
     native_biomes: tuple[str, ...] = ()
     can_cast_magic: bool = False
