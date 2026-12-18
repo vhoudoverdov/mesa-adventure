@@ -739,12 +739,12 @@ class MMOVisuals:
     _COMPACT_W: float = 0.82
     _COMPACT_H: float = 0.24
     _COMPACT_LINES: int = 7
-    _COMPACT_CHARS: int = 72
+    _COMPACT_CHARS: int = 88
 
     _EXPANDED_W: float = 1.24
     _EXPANDED_H: float = 0.66
     _EXPANDED_LINES: int = 20
-    _EXPANDED_CHARS: int = 108
+    _EXPANDED_CHARS: int = 130
 
     _MAX_VISUAL_LINES: int = 20
     _DEFAULT_POS: tuple[float, float] = (-0.465, -0.315)
