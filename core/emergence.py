@@ -17,13 +17,26 @@ import random
 from dataclasses import dataclass, field
 from typing import Any, Sequence
 
+from core.astral import AstralTidesSim
 from core.currency import Currency, format_copper
 from core.economy import scale_income
 from core.ecology import EcologySim
 from core.item_market import ItemMarket
+from core.living_dungeons import LivingDungeonsSim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
 from core.virtual_explorers import STALE_NOTICE_HOURS, VirtualExplorerSim
+from core.weather_fronts import WeatherFrontsSim
+
+TAVERN_GAMERS: tuple[tuple[str, str], ...] = (
+    ("tavern_patron_lyra", "Lyra"),
+    ("tavern_patron_doran", "Doran"),
+    ("tavern_patron_maren", "Maren"),
+    ("tavern_patron_sable", "Sable"),
+    ("tavern_patron_tomas", "Tomas"),
+    ("tavern_guest_vesper", "Vesper"),
+)
+TAVERN_MATCH_INTERVAL_HOURS: float = 4.5
 
 NOTICE_BOARD_SOURCE_ID = "pinecrest_notice_board"
 NOTICE_BOARD_TURN_IN_LABEL = "The Pinecrest Inn Notice Board"
@@ -766,6 +779,17 @@ class EmergenceManager:
         self.virtual_explorers: VirtualExplorerSim = VirtualExplorerSim(
             seed=None if seed is None else seed + 424242
         )
+        self.living_dungeons: LivingDungeonsSim = LivingDungeonsSim(
+            rng=random.Random(None if seed is None else seed + 271828)
+        )
+        self.astral: AstralTidesSim = AstralTidesSim(
+            rng=random.Random(None if seed is None else seed + 314159)
+        )
+        self.weather_fronts: WeatherFrontsSim = WeatherFrontsSim(
+            rng=random.Random(None if seed is None else seed + 161803)
+        )
+        self._patron_streaks: dict[str, int] = {}
+        self._tavern_game_accum: float = 0.0
 
         # 1. Social graph relationships, 2. NPC personal mini-arcs, 3. Regional World Pulse,
         # 4. Rotating visiting overworld explorer, 5. Dynamic Tavern Notice Board
@@ -885,23 +909,34 @@ class EmergenceManager:
         return None
 
     def fishing_wait_multiplier(self, biome_id: str) -> float:
+        mult = 1.0
         for p in self.active_pulses:
             if p.biome_id == biome_id and p.effect_kind == "fish_fast":
-                return 0.72
-        return 1.0
+                mult *= 0.72
+                break
+        bite = self.weather_fronts.fishing_bite_mult(biome_id)
+        if bite > 0.0:
+            mult /= bite
+        return max(0.55, min(1.30, mult))
 
     def herb_shiny_bonus(self, biome_id: str) -> float:
+        bonus = 0.0
         for p in self.active_pulses:
             if p.biome_id == biome_id and p.effect_kind == "herb_shiny":
-                return 0.12
-        return 0.0
+                bonus += 0.12
+                break
+        bonus += self.weather_fronts.herb_shiny_bonus(biome_id)
+        return bonus
 
     def brew_quintessence_bonus(self, biome_id: str) -> float:
-        """Extra Quintessence chance for campfire Alchemy brewed in a biome with a `brew_quint` world pulse."""
+        """Extra Quintessence chance for campfire Alchemy from biome pulses and Astral Tides."""
+        bonus = 0.0
         for p in self.active_pulses:
             if p.biome_id == biome_id and p.effect_kind == "brew_quint":
-                return 0.15
-        return 0.0
+                bonus += 0.15
+                break
+        bonus += self.astral.alchemy_quintessence_bonus()
+        return bonus
 
     def mining_chip_multiplier(self, biome_id: str) -> float:
         for p in self.active_pulses:
@@ -1387,6 +1422,141 @@ class EmergenceManager:
         recent_slice = self.world_events[-8:]
         return r.choice(recent_slice)
 
+    def _post_patron_recovery_notice(self, patron_name: str) -> Quest | None:
+        """Post an urgent personal Notice Board favor from a patron who busted out at tavern games."""
+        self._notice_seq += 1
+        qid = f"notice_patron_{self._notice_seq}"
+        qty = self.rng.randint(2, 4)
+        reward_c = scale_income(self.rng.randint(18, 30))
+        q = Quest(
+            quest_id=qid,
+            template_id=f"notice_patron_{patron_name.lower()}",
+            title=f"{patron_name}'s Tab Recovery",
+            description=(
+                f"{patron_name} lost a rough round at The Pinecrest Inn and needs {qty} wild herbs "
+                f"to settle their tab with Bramwell."
+            ),
+            category="gathering",
+            term="short",
+            source_type="notice_board",
+            source_id=NOTICE_BOARD_SOURCE_ID,
+            giver=patron_name,
+            turn_in_label=NOTICE_BOARD_TURN_IN_LABEL,
+            repeatable=True,
+            status="available",
+            reward_copper=reward_c,
+            xp_reward=35 + qty * 10,
+            objectives=[
+                QuestObjective(
+                    text="Gather wild herbs",
+                    current=0,
+                    target=qty,
+                    kind="gather_herb",
+                )
+            ],
+        )
+        if len(self.notices) >= 3:
+            oldest = max(self.notices, key=lambda n: self.notice_ages.get(n.quest_id, 0.0))
+            self.notices.remove(oldest)
+            self.notice_ages.pop(oldest.quest_id, None)
+        self.notices.append(q)
+        self.notice_ages[qid] = 0.0
+        return q
+
+    def _tick_tavern_patron_games(self, dt_game_hours: float) -> list[str]:
+        """Simulate off-screen Tavern Darts & Poker Dice matches between Pinecrest patrons + reactions."""
+        if dt_game_hours <= 0.0:
+            return []
+        events: list[str] = []
+        # Gentle passive purse mean-reversion from day jobs so regulars never stay permanently broke
+        drip = int(round(dt_game_hours * 3.0))
+        if drip > 0:
+            for pid, _pname in TAVERN_GAMERS:
+                st = self.get_npc_state(pid)
+                if 15 < st.purse_copper < 65:
+                    st.adjust_purse(min(drip, 65 - st.purse_copper))
+
+        self._tavern_game_accum += dt_game_hours
+        runs = 0
+        while self._tavern_game_accum >= TAVERN_MATCH_INTERVAL_HOURS and runs < 6:
+            self._tavern_game_accum -= TAVERN_MATCH_INTERVAL_HOURS
+            runs += 1
+            roster: list[tuple[str, str]] = list(TAVERN_GAMERS)
+            if self.visiting_explorer_handle:
+                roster.append((self.visiting_explorer_handle, self.visiting_explorer_handle))
+            (id_a, name_a), (id_b, name_b) = self.rng.sample(roster, 2)
+            st_a = self.get_npc_state(id_a)
+            st_b = self.get_npc_state(id_b)
+            # Ensure both have at least a friendly stake to play
+            if st_a.purse_copper < 10:
+                st_a.adjust_purse(15)
+            if st_b.purse_copper < 10:
+                st_b.adjust_purse(15)
+
+            game = self.rng.choice(("Poker Dice", "Tavern Darts"))
+            max_stake = min(st_a.purse_copper, st_b.purse_copper)
+            desired = self.rng.choice((20, 40, 60))
+            wager = max(10, min(desired, max_stake))
+
+            # Slight mood edge in skill/focus
+            edge_a = 0.5 + max(-0.12, min(0.12, (st_a.mood - st_b.mood) * 0.15))
+            if self.rng.random() < edge_a:
+                w_id, w_name, w_st = id_a, name_a, st_a
+                l_id, l_name, l_st = id_b, name_b, st_b
+            else:
+                w_id, w_name, w_st = id_b, name_b, st_b
+                l_id, l_name, l_st = id_a, name_a, st_a
+
+            w_st.adjust_purse(wager)
+            l_st.adjust_purse(-wager)
+            w_st.remember(f"won {wager}c off {l_name} at {game}", mood_delta=0.18)
+            l_st.remember(f"lost {wager}c to {w_name} at {game}", mood_delta=-0.16)
+            self._patron_streaks[w_id] = self._patron_streaks.get(w_id, 0) + 1
+            self._patron_streaks[l_id] = 0
+            streak = self._patron_streaks[w_id]
+
+            self.record_pair_tuple(w_name, l_name, f"beat at {game} ({wager}c) with", "The Pinecrest Inn")
+
+            # Check TavernRecords
+            if game == "Tavern Darts":
+                score = int(self.rng.randint(68, 114) + max(0, int(w_st.mood * 6)))
+                if score > self.records.darts_best_score:
+                    self.records.darts_best_score = min(120, score)
+                    self.records.darts_holder = w_name
+                    events.append(f"{w_name} beat {l_name} and set a new Pinecrest Darts record of {self.records.darts_best_score} points")
+            else:
+                if streak > self.records.dice_best_streak:
+                    self.records.dice_best_streak = min(6, streak)
+                    self.records.dice_holder = w_name
+                    events.append(f"{w_name} went on a {self.records.dice_best_streak}-win Poker Dice streak at the inn")
+
+            # Reaction 1: Hot streak -> winner buys a round for the house!
+            if streak >= 2 and w_st.purse_copper >= 95:
+                round_cost = 35
+                w_st.adjust_purse(-round_cost)
+                self.pantry.ale = max(0.0, self.pantry.ale - 4.0)
+                w_st.remember("bought a round for the tavern after a hot streak", mood_delta=0.10)
+                for pid, _pname in TAVERN_GAMERS:
+                    if pid != w_id:
+                        self.get_npc_state(pid).remember(f"had a free mug on {w_name}'s tab", mood_delta=0.12)
+                events.append(f"{w_name} hit a {streak}-win streak at {game} and bought a round for The Pinecrest Inn")
+
+            # Reaction 2: Bust-out -> loser pawns a keepsake or posts a personal Notice Board favor
+            if l_st.purse_copper <= 15:
+                if self.rng.random() < 0.50:
+                    q = self._post_patron_recovery_notice(l_name)
+                    if q is not None:
+                        l_st.remember("posted a quick favor on the Notice Board to cover losses", mood_delta=-0.05)
+                        events.append(f"{l_name} busted out at {game} and pinned a tab-recovery favor to the Notice Board")
+                else:
+                    l_st.adjust_purse(55)
+                    l_st.remember("pawned a keepsake to cover tavern losses", mood_delta=-0.08)
+                    if hasattr(self.market, "stock") and "charms" in self.market.stock:
+                        self.market.stock["charms"] = float(self.market.stock["charms"]) + 0.6
+                    events.append(f"{l_name} lost heavily to {w_name} at {game} and pawned a keepsake to settle up")
+
+        return events
+
     def tick_game_hours(self, dt_game_hours: float) -> list[str]:
         """Advance low-frequency world simulation: pantry decay, off-screen events, NPC records."""
         if dt_game_hours <= 0.0:
@@ -1430,28 +1600,10 @@ class EmergenceManager:
             place = self.rng.choice(tuple(_BIOME_PRETTY_NAMES.values()))
             self.record_pair_tuple(ea, eb, verb, place)
 
-        # 3. Occasional NPC challenge to reigning Tavern Darts / Dice records (every ~12 in-game hours)
-        self._record_hours_accum += dt_game_hours
-        if self._record_hours_accum >= 12.0:
-            self._record_hours_accum = 0.0
-            if self.rng.random() < 0.22:
-                challenger = self.rng.choice(("Maren", "Doran", "Lyra", "Tomas", "Sable"))
-                if self.rng.random() < 0.55:
-                    score = min(115, max(80, self.records.darts_best_score + self.rng.choice((5, 10))))
-                    if score > self.records.darts_best_score:
-                        self.records.darts_best_score = score
-                        self.records.darts_holder = challenger
-                        ev = f"{challenger} set a new Pinecrest Darts record of {score} points"
-                        self.record_event(ev)
-                        new_events.append(ev)
-                else:
-                    streak = min(4, self.records.dice_best_streak + 1)
-                    if streak > self.records.dice_best_streak:
-                        self.records.dice_best_streak = streak
-                        self.records.dice_holder = challenger
-                        ev = f"{challenger} went on a {streak}-win Poker Dice streak at the inn"
-                        self.record_event(ev)
-                        new_events.append(ev)
+        # 3. Off-screen Tavern Patron Darts / Poker Dice matches & social reactions (every ~4.5 in-game hours)
+        for ev in self._tick_tavern_patron_games(dt_game_hours):
+            self.record_event(ev, category="inn")
+            new_events.append(ev)
 
         # 4. Advance one NPC's personal mini-arc every ~5 in-game hours
         self._arc_hours_accum += dt_game_hours
@@ -1491,11 +1643,25 @@ class EmergenceManager:
                 ev_cat, ev_text = self._roll_emergent_chronicle_beat()
                 self.history.record(ev_text, category=ev_cat)
 
-        # 8a. Ecology first (so virtual explorers & market see this tick's season and pool levels).
+        # 8a. Weather fronts & Ecology first (so rain soak feeds herb pools, and virtual explorers & market see both).
         cal = getattr(self.history, "calendar", None)
-        for line in self.ecology.tick_hours(dt_game_hours, season=getattr(cal, "season", None)):
+        season = getattr(cal, "season", None)
+        self.weather_fronts.tick_hours(dt_game_hours, season=season, ecology=self.ecology)
+        for line in self.ecology.tick_hours(dt_game_hours, season=season):
             if self.history is not None:
                 self.history.record(line, category="world")
+
+        # 8a2. Astral Tides & Leylines (nudge collector affix heat; rare conjunctions go to chronicle only).
+        for line in self.astral.tick_hours(dt_game_hours, calendar=cal, item_market=self.item_market):
+            if self.history is not None:
+                self.history.record(line, category="world")
+
+        # 8a3. Living Dungeons & Off-Screen Delving (updates saturation/infestation & lost relics in ItemMarket).
+        for cat, line in self.living_dungeons.tick_hours(
+            dt_game_hours, item_market=self.item_market, virtual_explorers=self.virtual_explorers
+        ):
+            if self.history is not None:
+                self.history.record(line, category=cat)
 
         # 8b. Age unaccepted Pinecrest Notice Board postings & tick staggered virtual explorers (LOD 2+).
         for q in self.notices:
@@ -1757,6 +1923,10 @@ class EmergenceManager:
             "ecology": self.ecology.to_dict(),
             "item_market": self.item_market.to_dict(),
             "virtual_explorers": self.virtual_explorers.to_dict(),
+            "living_dungeons": self.living_dungeons.to_dict(),
+            "astral": self.astral.to_dict(),
+            "weather_fronts": self.weather_fronts.to_dict(),
+            "patron_streaks": {str(k): int(v) for k, v in self._patron_streaks.items() if int(v) > 0},
         }
 
     def load_dict(self, data: Any) -> None:
@@ -1816,6 +1986,19 @@ class EmergenceManager:
         self.ecology.load_dict(data.get("ecology"))
         self.item_market.load_dict(data.get("item_market"))
         self.virtual_explorers.load_dict(data.get("virtual_explorers"))
+        self.living_dungeons.load_dict(data.get("living_dungeons"))
+        self.astral.load_dict(data.get("astral"))
+        self.weather_fronts.load_dict(data.get("weather_fronts"))
+        raw_streaks = data.get("patron_streaks")
+        self._patron_streaks = {}
+        if isinstance(raw_streaks, dict):
+            for k, v in raw_streaks.items():
+                try:
+                    iv = int(v)
+                    if iv > 0:
+                        self._patron_streaks[str(k)] = iv
+                except (TypeError, ValueError):
+                    pass
 
         raw_notices = data.get("notices")
         if isinstance(raw_notices, list) and raw_notices:

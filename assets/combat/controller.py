@@ -172,6 +172,9 @@ class CombatController:
         self._scrounge_seen_ids: set[str] = set()
         self._scrounge_kills: list[tuple[float, float, float, float]] = []  # (time, x, y, z)
         self._scrounge_prev_combat: bool = False
+        self.active_dungeon_theme: str | None = None
+        self.emergence: Any = None
+        self.current_biome_id: str | None = None
 
     def _update_torvald_scrounge(
         self,
@@ -1030,16 +1033,29 @@ class CombatController:
         *,
         rng: random.Random | None = None,
         count: int | None = None,
+        dungeon_theme: str | None = None,
     ) -> list[WorldItemDrop]:
         """Roll 0-5 random items from the full `ITEM_CATALOG` and launch them with LootChest fountain physics."""
         from assets.items import ITEM_CATALOG, make_inventory_item
+        from core.living_dungeons import active_living_dungeons
 
         r = rng or random
-        n_drops = r.randint(0, 5) if count is None else max(0, int(count))
-        if n_drops <= 0 or not ITEM_CATALOG:
-            return []
-        pool_ids = list(ITEM_CATALOG.keys())
+        theme = dungeon_theme or self.active_dungeon_theme
+        ld = active_living_dungeons()
+        bonus = ld.chest_drop_bonus(theme) if (ld is not None and theme and count is None) else 0
+        n_drops = max(0, min(6, r.randint(0, 5) + bonus)) if count is None else max(0, int(count))
         spawned: list[WorldItemDrop] = []
+        if ld is not None and theme:
+            em = self.emergence
+            im = getattr(em, "item_market", None) if em is not None else None
+            relic, rec_line = ld.claim_lost_relic_for_chest(theme, im, rng=r)
+            if relic is not None:
+                spawned.append(self.spawn_ground_item(relic, x, y, z, rng=r))
+                if rec_line and em is not None:
+                    em.record_event(rec_line, category="world")
+        if n_drops <= 0 or not ITEM_CATALOG:
+            return spawned
+        pool_ids = list(ITEM_CATALOG.keys())
         for idx in range(n_drops):
             item_id = r.choice(pool_ids)
             cat_drop = ITEM_CATALOG.get(item_id)
@@ -2320,8 +2336,36 @@ class CombatController:
 
     @staticmethod
     def _elemental_scale(monster, dmg: int, damage_type: str | None, from_x: float, from_z: float, events: list, rng=None) -> int:
-        """Apply elemental weakness/resistance (and Undead Turn / Fiend Banish) to a spell hit; logs a note event."""
-        hit = apply_elemental_hit(monster, damage_type, dmg, from_x=from_x, from_z=from_z, rng=rng)
+        """Apply elemental weakness/resistance, Astral Tides, and Weather Front resonance to a spell hit."""
+        from core.astral import active_astral
+        from core.weather_fronts import active_weather_fronts
+
+        scaled_in = dmg
+        if dmg > 0 and damage_type:
+            env_mult = 1.0
+            ast = active_astral()
+            if ast is not None:
+                env_mult *= ast.element_damage_mult(damage_type)
+            wf = active_weather_fronts()
+            if wf is not None:
+                kind, s = wf.dominant_front_at(from_x, from_z)
+                if kind and s >= 0.15:
+                    el = str(damage_type).strip().lower()
+                    if kind == "storm" and el in ("water", "lightning"):
+                        env_mult *= 1.0 + 0.11 * s
+                    elif kind == "storm" and el == "fire":
+                        env_mult *= 1.0 - 0.08 * s
+                    elif kind == "heatwave" and el == "fire":
+                        env_mult *= 1.0 + 0.11 * s
+                    elif kind == "heatwave" and el == "water":
+                        env_mult *= 1.0 - 0.08 * s
+                    elif kind == "early_frost" and el == "water":
+                        env_mult *= 1.0 + 0.09 * s
+                    elif kind == "coastal_fog" and el in ("shadow", "lightning"):
+                        env_mult *= 1.0 + 0.08 * s
+            if abs(env_mult - 1.0) > 0.005:
+                scaled_in = max(1, int(round(dmg * env_mult)))
+        hit = apply_elemental_hit(monster, damage_type, scaled_in, from_x=from_x, from_z=from_z, rng=rng)
         if hit.note:
             events.append(
                 CombatEvent(

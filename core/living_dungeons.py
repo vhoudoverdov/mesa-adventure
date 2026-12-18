@@ -1,0 +1,382 @@
+"""Living Dungeons & Off-Screen Delving Pressure (zero-GPU hourly simulation).
+
+Tracks per-dungeon disturbance, loot saturation, and infestation across all roguelike dungeons,
+and simulates off-screen delving squads drawn from the explorer roster.
+
+- Untouched dungeons slowly build `loot_saturation` (extra chest drops) and `infestation`.
+- Off-screen delves either clear a dungeon (reducing loot/infestation and occasionally recovering
+  an old lost relic), retreat (generating tavern/explorer rumors), or wipe (marking a high-tier
+  `ItemMarket` lot as `lost_in = dungeon_id` so the player can find and recover that exact piece
+  from a deep `LootChest` inside that dungeon!).
+- Persisted by `EmergenceManager` under `"living_dungeons"`.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from typing import Any
+
+MAX_LOST_LOTS = 3
+NPC_RECOVERY_MIN_HOURS = 48.0
+DELVE_INTERVAL_HOURS = 5.5
+MAX_STEPS_PER_TICK = 72
+
+
+@dataclass(frozen=True)
+class DungeonSpec:
+    dungeon_id: str
+    name: str
+    adjacent_biome: str
+    tier: int  # 1 (entry) .. 5 (endgame Catacombs)
+
+
+DUNGEON_SPECS: tuple[DungeonSpec, ...] = (
+    DungeonSpec("sun_tomb", "Sunken Sun Tomb", "mesa", 1),
+    DungeonSpec("echoing_caverns", "Echoing Caverns", "dwarven", 2),
+    DungeonSpec("smugglers_grotto", "Smuggler's Grotto", "coast", 2),
+    DungeonSpec("the_ossuary", "The Ossuary", "badlands", 3),
+    DungeonSpec("forsaken_chapel", "Forsaken Chapel", "dark_forest", 3),
+    DungeonSpec("shattered_keep", "Shattered Keep", "caldera", 4),
+    DungeonSpec("desecrated_fane", "Desecrated Fane", "fen", 4),
+    DungeonSpec("astral_realm", "Astral Realm", "hollow", 4),
+    DungeonSpec("crownwatch_catacombs", "Crownwatch Catacombs", "crownwatch", 5),
+)
+
+DUNGEON_BY_ID: dict[str, DungeonSpec] = {d.dungeon_id: d for d in DUNGEON_SPECS}
+
+_DELVER_HANDLES: tuple[str, ...] = (
+    "cactus_jack", "mesa_milo", "prairie_wren", "trout_wizard", "frost_pip",
+    "taiga_tor", "taiga_astrid", "iron_bram", "coral_claire", "fen_fiona",
+    "spore_sylvie", "forest_rowan", "briar_wren", "watch_garrick",
+    "badlands_kade", "caldera_nora",
+)
+
+
+def dungeon_display_name(dungeon_id: str) -> str:
+    spec = DUNGEON_BY_ID.get(str(dungeon_id))
+    return spec.name if spec is not None else str(dungeon_id).replace("_", " ").title()
+
+
+def _clamp(v: float, lo: float, hi: float) -> float:
+    return lo if v < lo else (hi if v > hi else v)
+
+
+@dataclass
+class DungeonState:
+    dungeon_id: str
+    disturbance: float = 0.15       # 0.0 (quiet) .. 1.0 (freshly raided)
+    loot_saturation: float = 1.0    # 0.55 (picked over) .. 1.60 (brimming)
+    infestation: float = 1.0        # 0.55 (cleared) .. 1.50 (overrun)
+    last_delver: str = ""
+    last_outcome: str = ""          # "cleared" | "retreated" | "wiped" | "player" | ""
+    hours_since_delve: float = 12.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "disturbance": round(self.disturbance, 3),
+            "loot_saturation": round(self.loot_saturation, 3),
+            "infestation": round(self.infestation, 3),
+            "last_delver": self.last_delver,
+            "last_outcome": self.last_outcome,
+            "hours_since_delve": round(self.hours_since_delve, 2),
+        }
+
+    @classmethod
+    def from_dict(cls, dungeon_id: str, data: Any) -> "DungeonState":
+        if not isinstance(data, dict):
+            return cls(dungeon_id=dungeon_id)
+        return cls(
+            dungeon_id=dungeon_id,
+            disturbance=_clamp(float(data.get("disturbance", 0.15)), 0.0, 1.0),
+            loot_saturation=_clamp(float(data.get("loot_saturation", 1.0)), 0.55, 1.60),
+            infestation=_clamp(float(data.get("infestation", 1.0)), 0.55, 1.50),
+            last_delver=str(data.get("last_delver", "")),
+            last_outcome=str(data.get("last_outcome", "")),
+            hours_since_delve=max(0.0, float(data.get("hours_since_delve", 12.0))),
+        )
+
+
+# Module-level active provider (mirrors core/ecology.py `active_ecology()`).
+_ACTIVE_LIVING_DUNGEONS: "LivingDungeonsSim | None" = None
+
+
+def set_active_living_dungeons(sim: "LivingDungeonsSim | None") -> None:
+    global _ACTIVE_LIVING_DUNGEONS
+    _ACTIVE_LIVING_DUNGEONS = sim
+
+
+def active_living_dungeons() -> "LivingDungeonsSim | None":
+    return _ACTIVE_LIVING_DUNGEONS
+
+
+class LivingDungeonsSim:
+    """Hourly off-screen delving and dungeon pressure simulator."""
+
+    def __init__(self, *, rng: random.Random | None = None) -> None:
+        self.rng: random.Random = rng if rng is not None else random.Random(271828)
+        self.states: dict[str, DungeonState] = {
+            spec.dungeon_id: DungeonState(dungeon_id=spec.dungeon_id)
+            for spec in DUNGEON_SPECS
+        }
+        self._delve_accum: float = 0.0
+        self.recent_rumors: list[str] = []
+        self.total_delves: int = 0
+        self.total_wipes: int = 0
+        self.total_recoveries: int = 0
+        self._chests_opened_in_run: dict[str, int] = {}
+
+    def state(self, dungeon_id: str) -> DungeonState:
+        st = self.states.get(dungeon_id)
+        if st is None:
+            st = DungeonState(dungeon_id=dungeon_id)
+            self.states[dungeon_id] = st
+        return st
+
+    # --- Player coupling ------------------------------------------------------------------------------------
+    def note_player_enter(self, dungeon_id: str) -> None:
+        st = self.state(dungeon_id)
+        st.disturbance = _clamp(st.disturbance + 0.12, 0.0, 1.0)
+        st.hours_since_delve = 0.0
+        self._chests_opened_in_run[dungeon_id] = 0
+
+    def note_player_room_clear(self, dungeon_id: str) -> None:
+        st = self.state(dungeon_id)
+        st.disturbance = _clamp(st.disturbance + 0.08, 0.0, 1.0)
+        st.infestation = _clamp(st.infestation - 0.07, 0.55, 1.50)
+        st.last_delver = "You"
+        st.last_outcome = "player"
+        st.hours_since_delve = 0.0
+
+    def chest_drop_bonus(self, dungeon_id: str) -> int:
+        """Extra (or fewer) items rolled from a LootChest based on dungeon loot saturation."""
+        sat = self.state(dungeon_id).loot_saturation
+        if sat >= 1.25:
+            return 1
+        if sat <= 0.72:
+            return -1
+        return 0
+
+    def claim_lost_relic_for_chest(
+        self,
+        dungeon_id: str,
+        item_market: Any | None,
+        *,
+        rng: random.Random | None = None,
+    ) -> tuple[Any | None, str | None]:
+        """When the player breaks a chest in `dungeon_id`, possibly recover a lost `ItemMarket` relic.
+
+        Returns `(InventoryItem | None, chronicle_line | None)`.
+        """
+        st = self.state(dungeon_id)
+        st.loot_saturation = _clamp(st.loot_saturation - 0.06, 0.55, 1.60)
+        if item_market is None or not hasattr(item_market, "lost_lots"):
+            return None, None
+        lost = item_market.lost_lots(dungeon_id)
+        if not lost:
+            return None, None
+        opened = self._chests_opened_in_run.get(dungeon_id, 0) + 1
+        self._chests_opened_in_run[dungeon_id] = opened
+        r = rng or self.rng
+        # 55% on the first chest in the run, guaranteed by the second chest so it never feels unfair.
+        if opened < 2 and r.random() > 0.55:
+            return None, None
+        lot = lost[0]
+        inv_item = self._materialize_lost_lot(lot, rng=r)
+        if inv_item is None:
+            return None, None
+        item_market.recover_lost_lot(lot.uid, by="player")
+        self.total_recoveries += 1
+        dname = dungeon_display_name(dungeon_id)
+        line = f"Recovered the lost {lot.name} from a chest in {dname}."
+        self._push_rumor(f"someone pulled the lost {lot.name} back out of {dname}")
+        return inv_item, line
+
+    @staticmethod
+    def _materialize_lost_lot(lot: Any, *, rng: random.Random | None = None) -> Any | None:
+        """Reconstruct a concrete `InventoryItem` from a lost `Lot`."""
+        try:
+            from core.inventory import InventoryItem
+            from assets.items.catalog import make_inventory_item
+
+            payload = getattr(lot, "lost_item", None)
+            if isinstance(payload, dict) and payload.get("item_id"):
+                return InventoryItem.from_dict(payload)
+            return make_inventory_item(str(lot.item_id), rng=rng)
+        except Exception:
+            return None
+
+    def adjacent_infestation_mult(self, biome_id: str) -> float:
+        """Return a mild monster-pressure multiplier (~0.85..1.18) for a biome from its linked dungeon."""
+        for spec in DUNGEON_SPECS:
+            if spec.adjacent_biome == biome_id:
+                inf = self.state(spec.dungeon_id).infestation
+                return _clamp(0.75 + 0.25 * inf, 0.85, 1.18)
+        return 1.0
+
+    # --- Hourly simulation ----------------------------------------------------------------------------------
+    def tick_hours(
+        self,
+        dt_game_hours: float,
+        *,
+        item_market: Any | None = None,
+        virtual_explorers: Any | None = None,
+    ) -> list[tuple[str, str]]:
+        """Advance dungeon pressure and run occasional off-screen delving expeditions.
+
+        Returns `(history_category, text)` tuples for the Chronicle (never toasted).
+        """
+        if dt_game_hours <= 0.0:
+            return []
+        steps = min(MAX_STEPS_PER_TICK, max(1, int(dt_game_hours))) if dt_game_hours >= 1.0 else 0
+        # Always advance continuous accumulators smoothly
+        h = min(float(MAX_STEPS_PER_TICK), float(dt_game_hours))
+        for st in self.states.values():
+            st.hours_since_delve += h
+            st.disturbance = _clamp(st.disturbance - 0.015 * h, 0.0, 1.0)
+            # Undisturbed dungeons slowly accumulate loot and guardians
+            quiet_factor = 1.0 - 0.6 * st.disturbance
+            st.loot_saturation = _clamp(st.loot_saturation + 0.007 * quiet_factor * h, 0.55, 1.60)
+            st.infestation = _clamp(st.infestation + 0.006 * quiet_factor * h, 0.55, 1.50)
+
+        events: list[tuple[str, str]] = []
+        self._delve_accum += h
+        delve_budget = max(1, steps) if steps > 0 else 1
+        runs = 0
+        while self._delve_accum >= DELVE_INTERVAL_HOURS and runs < delve_budget:
+            self._delve_accum -= DELVE_INTERVAL_HOURS
+            runs += 1
+            ev = self._run_offscreen_delve(item_market=item_market, virtual_explorers=virtual_explorers)
+            if ev is not None:
+                events.append(ev)
+        return events
+
+    def _pick_delver_handle(self, virtual_explorers: Any | None) -> str:
+        if virtual_explorers is not None:
+            pool = getattr(virtual_explorers, "explorers", None)
+            if pool:
+                return str(self.rng.choice(pool).handle)
+        return self.rng.choice(_DELVER_HANDLES)
+
+    def _run_offscreen_delve(
+        self,
+        *,
+        item_market: Any | None = None,
+        virtual_explorers: Any | None = None,
+    ) -> tuple[str, str] | None:
+        r = self.rng
+        # Prefer dungeons with richer loot saturation and lower recent disturbance
+        weights = [
+            max(0.1, self.state(spec.dungeon_id).loot_saturation * (1.25 - 0.6 * self.state(spec.dungeon_id).disturbance))
+            for spec in DUNGEON_SPECS
+        ]
+        spec = r.choices(DUNGEON_SPECS, weights=weights, k=1)[0]
+        st = self.state(spec.dungeon_id)
+        leader = self._pick_delver_handle(virtual_explorers)
+        self.total_delves += 1
+        st.last_delver = leader
+        st.hours_since_delve = 0.0
+
+        # Higher tier & infestation increase wipe/retreat risk
+        danger = _clamp(0.14 + 0.075 * spec.tier + 0.14 * (st.infestation - 1.0), 0.12, 0.65)
+        roll = r.random()
+        if roll < danger * 0.48:
+            # Wipe!
+            st.last_outcome = "wiped"
+            st.disturbance = _clamp(st.disturbance + 0.20, 0.0, 1.0)
+            st.infestation = _clamp(st.infestation + 0.08, 0.55, 1.50)
+            self.total_wipes += 1
+            lost_lot = None
+            if item_market is not None and hasattr(item_market, "lost_lots"):
+                if len(item_market.lost_lots()) < MAX_LOST_LOTS:
+                    lost_lot = item_market.mark_lot_lost(spec.dungeon_id, rng=r)
+            if lost_lot is not None:
+                self._push_rumor(f"{leader}'s crew lost the {lost_lot.name} down in {spec.name}")
+                return (
+                    "world",
+                    f"{leader}'s delving party was routed in {spec.name}, leaving behind the {lost_lot.name}.",
+                )
+            self._push_rumor(f"{leader}'s squad barely escaped {spec.name} empty-handed")
+            return ("world", f"{leader}'s delving party was forced out of {spec.name}.")
+
+        if roll < danger:
+            # Tactical retreat
+            st.last_outcome = "retreated"
+            st.disturbance = _clamp(st.disturbance + 0.16, 0.0, 1.0)
+            self._push_rumor(f"{leader} turned back from {spec.name}—said the halls were crawling")
+            return None
+
+        # Cleared!
+        st.last_outcome = "cleared"
+        st.disturbance = _clamp(st.disturbance + 0.32, 0.0, 1.0)
+        st.loot_saturation = _clamp(st.loot_saturation - 0.24, 0.55, 1.60)
+        st.infestation = _clamp(st.infestation - 0.18, 0.55, 1.50)
+
+        # Small chance to recover an old lost lot so lost lots never stagnate forever
+        if item_market is not None and hasattr(item_market, "lost_lots"):
+            old_lost = [
+                lot for lot in item_market.lost_lots(spec.dungeon_id)
+                if getattr(lot, "lost_hours", 0.0) >= NPC_RECOVERY_MIN_HOURS
+            ]
+            if old_lost and r.random() < 0.28:
+                rec = item_market.recover_lost_lot(old_lost[0].uid, by="npc", rng=r)
+                if rec is not None:
+                    self.total_recoveries += 1
+                    holder = item_market.holder_name(rec)
+                    self._push_rumor(f"{leader} hauled the lost {rec.name} out of {spec.name} and sold it to {holder}")
+                    return (
+                        "world",
+                        f"{leader} recovered the lost {rec.name} from {spec.name} and sold it to {holder}.",
+                    )
+
+        self._push_rumor(f"{leader}'s crew raided {spec.name} and hauled out fresh salvage")
+        return ("world", f"{leader}'s delving party raided {spec.name}.")
+
+    def _push_rumor(self, text: str) -> None:
+        self.recent_rumors.append(text)
+        if len(self.recent_rumors) > 10:
+            self.recent_rumors = self.recent_rumors[-10:]
+
+    def sample_rumor(self, *, item_market: Any | None = None, rng: random.Random | None = None) -> str | None:
+        r = rng or self.rng
+        candidates: list[str] = list(self.recent_rumors)
+        if item_market is not None and hasattr(item_market, "lost_lots"):
+            for lot in item_market.lost_lots():
+                dname = dungeon_display_name(lot.lost_in)
+                candidates.append(f"the {lot.name} is still down in {dname} waiting for someone bold enough")
+        # Also mention a brimming or freshly raided dungeon
+        brimming = [s for s in DUNGEON_SPECS if self.state(s.dungeon_id).loot_saturation >= 1.28]
+        if brimming:
+            sp = r.choice(brimming)
+            candidates.append(f"nobody has touched {sp.name} in days—chests down there must be thick with dust")
+        if not candidates:
+            return None
+        return r.choice(candidates)
+
+    # --- Persistence ----------------------------------------------------------------------------------------
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "states": {did: st.to_dict() for did, st in self.states.items()},
+            "delve_accum": round(self._delve_accum, 3),
+            "recent_rumors": list(self.recent_rumors[-10:]),
+            "total_delves": self.total_delves,
+            "total_wipes": self.total_wipes,
+            "total_recoveries": self.total_recoveries,
+        }
+
+    def load_dict(self, data: Any) -> None:
+        if not isinstance(data, dict):
+            return
+        raw_states = data.get("states")
+        if isinstance(raw_states, dict):
+            for spec in DUNGEON_SPECS:
+                if spec.dungeon_id in raw_states:
+                    self.states[spec.dungeon_id] = DungeonState.from_dict(
+                        spec.dungeon_id, raw_states[spec.dungeon_id]
+                    )
+        self._delve_accum = max(0.0, float(data.get("delve_accum", 0.0)))
+        raw_rumors = data.get("recent_rumors")
+        if isinstance(raw_rumors, list):
+            self.recent_rumors = [str(x) for x in raw_rumors[-10:]]
+        self.total_delves = max(0, int(data.get("total_delves", 0)))
+        self.total_wipes = max(0, int(data.get("total_wipes", 0)))
+        self.total_recoveries = max(0, int(data.get("total_recoveries", 0)))
