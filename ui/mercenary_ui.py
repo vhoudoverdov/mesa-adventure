@@ -1263,6 +1263,19 @@ class MercenaryInventoryUI:
                 return True
         return False
 
+    def send_to_player(self, merc_slot_idx: int) -> bool:
+        """Transfer the mercenary bag item in `merc_slot_idx` into the player's backpack (drag onto the pack window)."""
+        if not self.visible or self.merc is None or not self.merc.alive:
+            return False
+        ok, msg = transfer_item_between_inventories(self.merc.inventory, self.player_inventory, merc_slot_idx)
+        self._emit_status(f"[{self.merc.name} ->] {msg}")
+        if ok:
+            self.merc.sync_gear_stats()
+            self.refresh()
+            if self._on_transfer_refresh is not None:
+                self._on_transfer_refresh()
+        return True
+
     def receive_from_player_slot(self, player_slot_idx: int) -> bool:
         """Transfer an unequipped item from the player's backpack slot into the mercenary's backpack."""
         if not self.visible or self.merc is None or not self.merc.alive:

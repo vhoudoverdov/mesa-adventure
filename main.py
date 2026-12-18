@@ -2413,7 +2413,12 @@ class MesaUrsinaApp:
 
     def _on_merc_drop_outside(self, slot_idx: int, _pos: tuple[float, float]) -> bool:
         merc = self.active_mercenary
-        if merc is None or not merc.alive or self._pointer_over_any_item_window():
+        if merc is None or not merc.alive:
+            return False
+        if self.inventory_ui.is_open and self.inventory_ui.is_pointer_over():
+            # Dragging a merc bag item onto the player's pack window transfers it (mirror of pack -> merc).
+            return bool(self.mercenary_inv_ui.send_to_player(slot_idx))
+        if self._pointer_over_any_item_window():
             return False
         return self._request_discard(merc.inventory, slot_idx, owner=merc.name)
 
