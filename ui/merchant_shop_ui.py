@@ -8,6 +8,7 @@ from typing import Callable
 from core.currency import Currency, format_copper
 from core.economy import staff_recharge_cost_per_charge, vendor_buy_unit_price, vendor_sell_unit_price
 from core.inventory import MAX_STACK_SIZE, Inventory, InventoryItem, SplitStackInput
+from ui.padlock_widget import CloseToggleButton
 
 MERCHANT_PAGE_SIZE: int = 25
 
@@ -713,30 +714,8 @@ class MerchantShopUI:
             ),
             88,
         )
-        self._close_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.044, self._PANEL_H * 0.5 - 0.038)
-        self._close_size: tuple[float, float] = (0.048, 0.032)
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                position=self._close_pos,
-                scale=self._close_size,
-                color=color.rgba32(96, 36, 40, 235),
-            ),
-            86,
-        )
-        _ui_layer(
-            Text(
-                parent=self.root,
-                text="ESC",
-                origin=(0, 0),
-                position=self._close_pos,
-                scale=0.52,
-                color=color.rgb32(246, 224, 212),
-                use_tags=False,
-            ),
-            88,
-        )
+        self._close_pos: tuple[float, float] = (self._PANEL_W * 0.5 - 0.030, self._PANEL_H * 0.5 - 0.038)
+        self._close_btn = CloseToggleButton(parent=self.root, position=self._close_pos, on_click=self.close, size=0.026, base_order=88)
 
         # 5x5 read-only merchant slot grid
         self._slot_centers: list[tuple[float, float]] = []
@@ -1700,12 +1679,9 @@ class MerchantShopUI:
                 self.click_confirm_at(mx, my)
             return
 
-        # Close button & pagination buttons click
+        # Pagination buttons click (close is the shared CloseToggleButton)
         lx = mx - float(self.root.x)
         ly = my - float(self.root.y)
-        if just_pressed and self._point_in_box(lx, ly, self._close_pos, self._close_size):
-            self.close()
-            return
         if just_pressed and self.total_pages > 1:
             if self._point_in_box(lx, ly, self._prev_btn_pos, self._page_btn_size):
                 self.set_page(self.page - 1)

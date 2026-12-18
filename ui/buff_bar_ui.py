@@ -899,7 +899,7 @@ class ClericDialogUI:
                 collider="box",
                 position=(0.0, 0.0, -0.18),
                 scale=(2.2, 1.2),
-                color=color.rgba32(8, 12, 22, 150),
+                color=color.rgba32(8, 10, 16, 148),
             ),
             130,
         )
@@ -909,7 +909,7 @@ class ClericDialogUI:
                 model="quad",
                 position=(0.0, 0.0, -0.20),
                 scale=(0.68, 0.44),
-                color=color.rgba32(24, 34, 58, 248),
+                color=color.rgba32(150, 108, 58, 245),
             ),
             132,
         )
@@ -918,8 +918,8 @@ class ClericDialogUI:
                 parent=self.root,
                 model="quad",
                 position=(0.0, 0.0, -0.21),
-                scale=(0.64, 0.40),
-                color=color.rgba32(34, 48, 82, 248),
+                scale=(0.65, 0.41),
+                color=color.rgba32(107, 79, 54, 252),
             ),
             134,
         )
@@ -929,8 +929,8 @@ class ClericDialogUI:
                 text="BROTHER ALDRIC  —  TOWN CLERIC",
                 origin=(0, 0),
                 position=(0.0, 0.145, -0.25),
-                scale=0.82,
-                color=color.rgb32(226, 240, 255),
+                scale=0.80,
+                color=color.rgb32(246, 206, 108),
                 use_tags=False,
             ),
             140,
@@ -941,8 +941,8 @@ class ClericDialogUI:
                 text="Peace be with you, traveler. How may the Temple assist you?",
                 origin=(0, 0),
                 position=(0.0, 0.088, -0.25),
-                scale=0.62,
-                color=color.rgb32(198, 220, 248),
+                scale=0.60,
+                color=color.rgb32(241, 228, 196),
                 use_tags=False,
             ),
             140,
@@ -956,7 +956,7 @@ class ClericDialogUI:
                 collider="box",
                 position=(0.0, 0.008, -0.24),
                 scale=(0.52, 0.062),
-                color=color.rgba32(48, 106, 206, 246),
+                color=color.rgba32(138, 44, 48, 246),
                 on_click=self._handle_bless,
             ),
             138,
@@ -964,11 +964,11 @@ class ClericDialogUI:
         _ui_layer(
             Text(
                 parent=self.root,
-                text="Ask for a Blessing  (Apprentice's Bless · 10 min)",
+                text="[1]  Ask for a Blessing  (Apprentice's Bless · 10 min)",
                 origin=(0, 0),
                 position=(0.0, 0.008, -0.26),
                 scale=0.66,
-                color=color.rgb32(248, 252, 255),
+                color=color.rgb32(255, 240, 204),
                 use_tags=False,
             ),
             142,
@@ -980,9 +980,9 @@ class ClericDialogUI:
                 parent=self.root,
                 model="quad",
                 collider="box",
-                position=(0.0, -0.072, -0.24),
+                position=(0.0, -0.070, -0.24),
                 scale=(0.52, 0.056),
-                color=color.rgba32(68, 86, 126, 242),
+                color=color.rgba32(74, 53, 36, 242),
                 on_click=self._handle_talk,
             ),
             138,
@@ -990,11 +990,11 @@ class ClericDialogUI:
         _ui_layer(
             Text(
                 parent=self.root,
-                text="Speak with Brother Aldric",
+                text="[2]  Speak with Brother Aldric",
                 origin=(0, 0),
-                position=(0.0, -0.072, -0.26),
-                scale=0.64,
-                color=color.rgb32(238, 244, 255),
+                position=(0.0, -0.070, -0.26),
+                scale=0.62,
+                color=color.rgb32(241, 228, 196),
                 use_tags=False,
             ),
             142,
@@ -1006,9 +1006,9 @@ class ClericDialogUI:
                 parent=self.root,
                 model="quad",
                 collider="box",
-                position=(0.0, -0.146, -0.24),
-                scale=(0.24, 0.050),
-                color=color.rgba32(128, 48, 46, 244),
+                position=(0.0, -0.144, -0.24),
+                scale=(0.30, 0.048),
+                color=color.rgba32(88, 64, 44, 235),
                 on_click=self.close,
             ),
             138,
@@ -1016,11 +1016,11 @@ class ClericDialogUI:
         _ui_layer(
             Text(
                 parent=self.root,
-                text="Close",
+                text="[Esc]  Farewell",
                 origin=(0, 0),
-                position=(0.0, -0.146, -0.26),
-                scale=0.64,
-                color=color.rgb32(252, 240, 228),
+                position=(0.0, -0.144, -0.26),
+                scale=0.58,
+                color=color.rgb32(201, 182, 140),
                 use_tags=False,
             ),
             142,
@@ -1054,4 +1054,10 @@ class ClericDialogUI:
         if key in ("escape", "f"):
             self.close()
             return True
-        return False
+        if key in ("1", "enter", "space"):
+            self._handle_bless()
+            return True
+        if key == "2":
+            self._handle_talk()
+            return True
+        return True

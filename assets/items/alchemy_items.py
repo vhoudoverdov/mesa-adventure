@@ -65,7 +65,8 @@ class ReagentItem(Item):
 
     @property
     def icon_key(self) -> str:
-        return f"alch_reagent:{_hex(self._spec.rgb)}:{self._spec.kind}"
+        motif = self._spec.id[3:] if self._spec.id.startswith("rg_") else self._spec.id
+        return f"alch_reagent:{_hex(self._spec.rgb)}:{self._spec.kind}:{motif}"
 
     @property
     def description(self) -> str:
