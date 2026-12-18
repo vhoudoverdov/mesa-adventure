@@ -12,7 +12,10 @@ from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 # The Chronicle's category tabs plus the Treasure Ledger (most valuable items; see `core/item_market.py`).
 TREASURE_TAB = "treasures"
-BOOK_TABS: tuple[str, ...] = (*HISTORY_CATEGORIES, TREASURE_TAB)
+# Guild table, current Moot and the Realm Leaders (see `core/guilds.py`).
+STANDINGS_TAB = "standings"
+BOOK_TABS: tuple[str, ...] = (*HISTORY_CATEGORIES, TREASURE_TAB, STANDINGS_TAB)
+_RANKED_TABS = (TREASURE_TAB, STANDINGS_TAB)
 _RARITY_RGB: dict[str, tuple[int, int, int]] = {
     "sacred": (150, 38, 46), "renowned": (118, 62, 150), "magic": (36, 86, 150), "common": (52, 36, 24),
 }
@@ -61,6 +64,7 @@ class HistoryBookUI:
         self.is_open: bool = False
         self._history: WorldHistory | None = None
         self._item_market = None
+        self._guilds = None
         self._category: str = "all"
         self._scroll_offset: int = 0
         self._dragging_scroll: bool = False
@@ -157,17 +161,19 @@ class HistoryBookUI:
             "world": "World",
             "economy": "Economy",
             TREASURE_TAB: "Treasures",
+            STANDINGS_TAB: "Standings",
         }
-        start_x = -0.465
+        tab_step = 0.137
+        start_x = -tab_step * (len(BOOK_TABS) - 1) / 2.0
         for i, cat in enumerate(BOOK_TABS):
-            tx = start_x + i * 0.155
+            tx = start_x + i * tab_step
             bg = _ui_layer(
                 Entity(
                     parent=self.root,
                     model="quad",
                     collider="box",
                     position=(tx, 0.252, -0.24),
-                    scale=(0.144, 0.040),
+                    scale=(0.130, 0.040),
                     color=color.rgba32(186, 162, 122, 235),
                     on_click=(lambda c=cat: self.set_category(c)),
                 ),
@@ -394,9 +400,10 @@ class HistoryBookUI:
             140,
         )
 
-    def open(self, history: WorldHistory, item_market=None) -> None:
+    def open(self, history: WorldHistory, item_market=None, guilds=None) -> None:
         self._history = history
         self._item_market = item_market
+        self._guilds = guilds
         self._auto_timer = 0.0
         self.is_open = True
         self.root.enabled = True
@@ -544,7 +551,7 @@ class HistoryBookUI:
         if self._dragging_scroll:
             return
         # Treasures is a ranked list (newest-first logic does not apply): live refresh keeps the reader's place.
-        at_bottom = self._category != TREASURE_TAB and self._scroll_offset >= max(
+        at_bottom = self._category not in _RANKED_TABS and self._scroll_offset >= max(
             0, len(self._wrapped_lines) - self._vis
         )
         self.refresh(scroll_to_bottom=at_bottom)
@@ -601,10 +608,13 @@ class HistoryBookUI:
             "world": (68, 44, 28),
         }
         treasures = self._category == TREASURE_TAB
-        entries = [] if treasures else self._history.filtered(self._category)
+        standings = self._category == STANDINGS_TAB
+        entries = [] if (treasures or standings) else self._history.filtered(self._category)
         wrapped: list[tuple[str, tuple[int, int, int]]] = []
         if treasures:
             wrapped = self._treasure_lines()
+        elif standings:
+            wrapped = self._standings_lines()
         elif not entries:
             wrapped.append(("No chronicle entries recorded in this category yet.", (112, 86, 58)))
         else:
@@ -623,13 +633,44 @@ class HistoryBookUI:
 
         self._wrapped_lines = wrapped
         max_off = max(0, len(self._wrapped_lines) - self._vis)
-        if treasures and scroll_to_bottom:
+        if (treasures or standings) and scroll_to_bottom:
             self._scroll_offset = 0  # the Treasures list is ranked: open on the most valuable piece
         elif scroll_to_bottom:
             self._scroll_offset = max_off
         else:
             self._scroll_offset = max(0, min(max_off, self._scroll_offset))
         self._paint_visible()
+
+    def _standings_lines(self) -> list[tuple[str, tuple[int, int, int]]]:
+        """Guild table for the running Moot plus the Realm Leaders (see `core/guilds.py`)."""
+        from core.guilds import GUILD_BY_ID, MOOT_HOURS
+
+        g = self._guilds
+        if g is None:
+            return [("The Moot board is not available.", (112, 86, 58))]
+        left_days = max(0.0, MOOT_HOURS - g.hours_in_moot) / 24.0
+        out: list[tuple[str, tuple[int, int, int]]] = [
+            (f"Moot {g.moot_no + 1}: the guilds of the realm, {left_days:.1f} days to the count.", (68, 36, 20)),
+            ("", (52, 36, 24)),
+        ]
+        for rank, (spec, st) in enumerate(g.ranked_guilds(), 1):
+            head = f"{rank}. {spec.name.capitalize()}  {int(st.period_points)} pts"
+            tail = f"      {g.member_count(spec.guild_id)} members, renown {st.renown}, {st.titles} Moot title{'s' if st.titles != 1 else ''}"
+            out.append((head, spec.rgb))
+            out.append((tail, (96, 70, 46)))
+        out.append(("", (52, 36, 24)))
+        out.append(("The Realm Leaders (lifetime deeds):", (68, 36, 20)))
+        for row in g.leaders():
+            spec = GUILD_BY_ID.get(row.guild_id)
+            tag = "no guild" if spec is None else spec.name
+            rgb = (150, 52, 28) if row.is_player else (52, 36, 24)
+            out.append((f"{row.rank:>2}. {row.handle}  {row.deeds} deeds  ({tag})", rgb))
+        rank = g.player_rank()
+        if rank is not None and rank > 10:
+            out.append((f"    ... you stand {rank} on the board with {int(g.player_deeds)} deeds.", (150, 52, 28)))
+        elif rank is None:
+            out.append(("    You have not yet earned a place on the board; gather and hunt to climb it.", (112, 86, 58)))
+        return out
 
     def _treasure_lines(self) -> list[tuple[str, tuple[int, int, int]]]:
         """Text rows for the Treasure Ledger: the 20 dearest pieces in the realm, two rows each."""
@@ -708,7 +749,10 @@ class HistoryBookUI:
             color.rgba32(150, 100, 60, 252) if self._dragging_scroll else color.rgba32(114, 72, 42, 248)
         )
 
-        if self._category == TREASURE_TAB:
+        if self._category == STANDINGS_TAB:
+            n_entries = len(self._wrapped_lines)
+            unit = "rows"
+        elif self._category == TREASURE_TAB:
             n_entries = min(20, len(self._item_market.lots)) if self._item_market is not None else 0
             unit = "treasures"
         else:

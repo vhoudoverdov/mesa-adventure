@@ -336,6 +336,15 @@ class QuestLog:
         self.quests: list[Quest] = []
         self.completed_ids: list[str] = []
         self.completed_counts: dict[str, int] = {}
+        # Optional `(kind, amount)` callback for the Realm Leaders (see `core/guilds.py`); never persisted.
+        self.deed_hook: Any = None
+
+    def _note_deed(self, kind: str, amount: int) -> None:
+        if self.deed_hook is not None:
+            try:
+                self.deed_hook(kind, int(amount))
+            except Exception:
+                pass
 
     def has_active(self, quest_id: str | None = None, template_id: str | None = None) -> bool:
         for q in self.active():
@@ -440,6 +449,7 @@ class QuestLog:
             "item": "gather_item",
         }
         obj_kind = kind_map.get(subkind, subkind)
+        self._note_deed("gather", amount)
         return self.record_progress(
             obj_kind,
             target_id=item_id,
@@ -457,6 +467,7 @@ class QuestLog:
         amount: int = 1,
     ) -> tuple[list[Quest], list[Quest]]:
         """Convenience dispatcher for defeating monsters."""
+        self._note_deed("kill", amount)
         return self.record_progress(
             "defeat_monster",
             target_id=species_id,

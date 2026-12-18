@@ -280,6 +280,7 @@ class MesaUrsinaApp:
 
         set_shiny_bonus_provider(self.player_effects.total_shiny_bonus)  # Alchemy luck potions
         self.quest_log = self.profile.quest_log
+        self.quest_log.deed_hook = self._on_player_deed
         self.profile.emergence.ensure_notices(self.quest_log)
         self.inventory_ui.player_effects = self.player_effects
         self.inventory_ui.quest_log = self.quest_log
@@ -3302,8 +3303,12 @@ class MesaUrsinaApp:
         """Globe button in the Inventory header: hide the pack, show the Chronicle on its Economy tab."""
         self._history_pre_inv_open = True
         self.inventory_ui.close()
-        self.history_book_ui.open(self.world_history, self.profile.emergence.item_market)
+        self.history_book_ui.open(self.world_history, self.profile.emergence.item_market, self.profile.emergence.guilds)
         self.history_book_ui.set_category("economy")
+
+    def _on_player_deed(self, kind: str, amount: int) -> None:
+        """Score gathering/hunting on the Realm Leaders board (see `core/guilds.py`)."""
+        self.profile.emergence.guilds.note_player_deed((3.0 if kind == "kill" else 2.0) * max(1, amount))
 
     def _on_history_book_closed(self) -> None:
         if self._history_pre_inv_open:
@@ -3712,7 +3717,7 @@ class MesaUrsinaApp:
         elif k == "library_exit":
             self.exit_library()
         elif k == "library_chronicle":
-            self.history_book_ui.open(self.world_history, self.profile.emergence.item_market)
+            self.history_book_ui.open(self.world_history, self.profile.emergence.item_market, self.profile.emergence.guilds)
         elif k == "library_npc":
             near_lib_npc = ix.target
             prog_q, done_msgs = self.quest_log.record_delivery(near_lib_npc.npc_id, near_lib_npc.name)
