@@ -3597,6 +3597,20 @@ class MesaUrsinaApp:
             pass
         elif k == "locked_chest":
             self._handle_locked_chest_interaction(ix.target)
+        elif k == "tomb_interactive":
+            res = self.tomb_dungeon.activate_room_interactive(
+                self.tomb_scene.current_room_id,
+                ix.target,
+                player_max_hp=self.combat.max_hp,
+            )
+            heal_amt = int(res.get("heal", 0))
+            if heal_amt > 0 and self.combat.hp > 0:
+                self.combat.hp = min(self.combat.max_hp, self.combat.hp + heal_amt)
+            msg = str(res.get("message", ""))
+            if msg:
+                self.set_toast(msg, 3.6)
+                self.mmo.push_combat(msg, rgb=(176, 242, 255))
+            self.tomb_minimap.refresh(self.tomb_dungeon, self.tomb_scene.current_room_id, facing_deg=self.player.facing_deg)
         elif k == "tavern_exit":
             self.exit_tavern()
         elif k == "tavern_door":

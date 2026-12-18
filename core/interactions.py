@@ -169,6 +169,16 @@ def resolve_contextual_interaction(
             lc_ix = _resolve_locked_chest_interaction(px, pz, tomb_monsters, active_mercenary)
             if lc_ix is not None:
                 return lc_ix
+            find_ix = getattr(tomb_active_world, "find_nearby_interactive", None)
+            near_room_ix = find_ix(px, pz) if callable(find_ix) else None
+            if near_room_ix is not None:
+                return ContextualInteraction(
+                    kind="tomb_interactive",
+                    label=f"[F] {near_room_ix.label}",
+                    text_rgb=(176, 242, 255),
+                    bg_rgb=(24, 36, 46),
+                    target=near_room_ix,
+                )
         if include_professions and find_nearby_deposit(px, pz, active_deposits, include_depleted=True) is not None:
             return ContextualInteraction(
                 kind="mine",

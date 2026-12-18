@@ -364,6 +364,17 @@ def choose_room_shape(
     return base_hx, base_hz, "square"
 
 
+@dataclass
+class RoomInteractiveSpec:
+    """Lightweight event-driven interactive prop inside a tomb room (zero per-frame cost)."""
+
+    kind: str  # "camp_journal" | "cold_shrine" | "alcove_lever"
+    x: float
+    z: float
+    label: str
+    activated: bool = False
+
+
 @dataclass(frozen=True)
 class RoomLayoutResult:
     """Complete generated architectural layout for one tomb room."""
@@ -380,6 +391,7 @@ class RoomLayoutResult:
     support_slot: tuple[float, float] | None = None
     wall_features: tuple[WallFeatureSpec, ...] = ()
     shape_profile: str = "square"
+    interactives: tuple[RoomInteractiveSpec, ...] = ()
 
 
 def _door_anchor(direction: str, hx: float, hz: float) -> tuple[float, float]:
@@ -1250,6 +1262,20 @@ def generate_room_layout(
     # Build doorless-wall architectural features (#2, batched into cutaway walls)
     wall_features = _build_wall_features(theme, doors, rng, max_features=2)
 
+    # Build at most one lightweight event-driven interactive prop per room (#1, [F]-only, 0 per-frame cost)
+    interactives: list[RoomInteractiveSpec] = []
+    camp_ff = next((ff for ff in focal_features if ff.kind == "explorer_camp"), None)
+    if camp_ff is not None:
+        interactives.append(RoomInteractiveSpec("camp_journal", camp_ff.x, camp_ff.z, "Read Explorer's Journal"))
+    elif lighting_style == "ruined_dim" and not is_astral:
+        spot = support_slot or (valid_spawns[0] if valid_spawns else None)
+        if spot is not None and _is_clear_of_doors(spot[0], spot[1], hx, hz, doors, clearance=2.8):
+            interactives.append(RoomInteractiveSpec("cold_shrine", spot[0], spot[1], "Light Cold Shrine"))
+    elif layout_id in ("split_terrace", "canal_bridge") and rng.random() < 0.55:
+        spot = support_slot or (valid_spawns[0] if valid_spawns else None)
+        if spot is not None and _is_clear_of_doors(spot[0], spot[1], hx, hz, doors, clearance=2.8):
+            interactives.append(RoomInteractiveSpec("alcove_lever", spot[0], spot[1], "Pull Stone Lever"))
+
     return RoomLayoutResult(
         layout_id=layout_id,
         pillars=tuple(pillars),
@@ -1263,4 +1289,5 @@ def generate_room_layout(
         support_slot=support_slot,
         wall_features=wall_features,
         shape_profile=shape_profile,
+        interactives=tuple(interactives),
     )

@@ -23,6 +23,7 @@ from world.tomb_layouts import (
     FloorZoneSpec,
     FocalFeatureSpec,
     PillarSpec,
+    RoomInteractiveSpec,
     WallFeatureSpec,
     WallSconceSpec,
     choose_room_shape,
@@ -605,6 +606,7 @@ class TombRoomSpec:
     floor_zones: tuple[FloorZoneSpec, ...] = ()
     wall_features: tuple[WallFeatureSpec, ...] = ()
     shape_profile: str = "square"
+    interactives: list[RoomInteractiveSpec] = field(default_factory=list)
     lighting_style: str = "standard"
     light_mult: float = 1.0
     _initial_monster_spawns: list[tuple[str, str, float, float, float, str, float, int, dict]] = field(
@@ -668,6 +670,8 @@ class TombRoomSpec:
         ]
         for p in self.puzzles:
             p.solved = False
+        for ix in self.interactives:
+            ix.activated = False
         for dep in self.ore_deposits:
             dep.depleted = False
             if hasattr(dep, "respawn_timer"):
@@ -1690,6 +1694,10 @@ class TombDungeon:
                     floor_zones=layout.floor_zones,
                     wall_features=layout.wall_features,
                     shape_profile=layout.shape_profile,
+                    interactives=[
+                        RoomInteractiveSpec(ix.kind, ix.x, ix.z, ix.label, activated=False)
+                        for ix in layout.interactives
+                    ],
                     lighting_style=layout.lighting_style,
                     light_mult=layout.light_mult,
                 )
@@ -1697,6 +1705,94 @@ class TombDungeon:
 
         # The dungeon compass is always active as a persistent HUD feature (never looted from chests).
         return cls(rooms=rooms, seed=seed, compass_room_id=None, theme=theme)
+
+    def sanctum_direction_hint(self, from_room_id: int) -> str:
+        """Return a readable compass & distance hint from `from_room_id` toward the deepest Sanctum."""
+        cur = self.get_room(from_room_id)
+        sanctum = next((r for r in self.rooms if r.archetype == "sun_sanctum"), None)
+        if sanctum is None or sanctum.room_id == cur.room_id:
+            return "The journal's final entry reads: 'We have reached the Sanctum.'"
+        dx = sanctum.grid_x - cur.grid_x
+        dz = sanctum.grid_z - cur.grid_z
+        ns = "North" if dz > 0 else ("South" if dz < 0 else "")
+        ew = "East" if dx > 0 else ("West" if dx < 0 else "")
+        cardinal = f"{ns}{ew.lower()}" if (ns and ew) else (ns or ew or "nearby")
+        dist_map: dict[int, int] = {cur.room_id: 0}
+        q = [cur.room_id]
+        qi = 0
+        while qi < len(q):
+            u = q[qi]
+            qi += 1
+            if u == sanctum.room_id:
+                break
+            for nxt in self.get_room(u).doors.values():
+                if nxt >= 0 and nxt not in dist_map:
+                    dist_map[nxt] = dist_map[u] + 1
+                    q.append(nxt)
+        hops = dist_map.get(sanctum.room_id, abs(dx) + abs(dz))
+        unit = "chamber" if hops == 1 else "chambers"
+        return f"Explorer's Journal: 'The Sanctum lies to the {cardinal} — {hops} {unit} away.'"
+
+    def activate_room_interactive(
+        self,
+        room_id: int,
+        ix: RoomInteractiveSpec,
+        *,
+        player_max_hp: int = 100,
+    ) -> dict:
+        """Trigger a room's `[F]` interactive prop (journal hint, cold shrine heal/light, or alcove lever)."""
+        rm = self.get_room(room_id)
+        if ix.kind == "camp_journal":
+            ix.activated = True
+            return {"kind": "camp_journal", "message": self.sanctum_direction_hint(room_id)}
+
+        if ix.activated:
+            return {"kind": ix.kind, "already_used": True, "message": "Already activated."}
+
+        ix.activated = True
+        if ix.kind == "cold_shrine":
+            rm.light_mult = max(float(rm.light_mult), 1.04)
+            heal_amt = max(10, int(round(player_max_hp * 0.15)))
+            return {
+                "kind": "cold_shrine",
+                "heal": heal_amt,
+                "message": f"Cold Shrine kindled — warm light fills the room (+{heal_amt} HP)!",
+            }
+
+        if ix.kind == "alcove_lever":
+            locked = next(
+                (m for m in rm.monsters if m.alive and not m.removed and getattr(m, "is_locked", False)),
+                None,
+            )
+            if locked is not None:
+                locked.is_locked = False
+                locked.was_locked = False
+                return {
+                    "kind": "alcove_lever",
+                    "unlocked_chest": locked,
+                    "message": "Stone Lever pulled — hidden bolts release the locked chest!",
+                }
+            cx = round(max(-rm.half_x + 2.0, min(rm.half_x - 2.0, ix.x * 0.72)), 2)
+            cz = round(max(-rm.half_z + 2.0, min(rm.half_z - 2.0, ix.z * 0.72)), 2)
+            cy_f = round(sample_floor_zones(cx, cz, rm.floor_zones)[0], 3)
+            bonus = spawn_monster(
+                species_id="loot_chest",
+                monster_id=f"{rm.theme}_r{rm.room_id:02d}_lever_chest",
+                x=cx,
+                z=cz,
+                y=cy_f,
+                temperament="passive",
+                facing_deg=round(math.degrees(math.atan2(-cx, -cz)), 1),
+                seed=self.seed + rm.room_id * 173,
+            )
+            rm.monsters.append(bonus)
+            return {
+                "kind": "alcove_lever",
+                "spawned_chest": bonus,
+                "message": "Stone Lever pulled — a hidden treasure cache rises from the stone!",
+            }
+
+        return {"kind": ix.kind, "message": "Nothing happens."}
 
 
 class TombRoomWorldData:
@@ -1799,6 +1895,24 @@ class TombRoomWorldData:
             if d2 <= best_d2:
                 best_d2 = d2
                 best = (direction, target_id)
+        return best
+
+    def find_nearby_interactive(
+        self,
+        px: float,
+        pz: float,
+        trigger_radius: float = 2.4,
+    ) -> RoomInteractiveSpec | None:
+        """Return the nearest available `[F]` interactive prop inside this room."""
+        best: RoomInteractiveSpec | None = None
+        best_d2 = trigger_radius * trigger_radius
+        for ix in self.spec.interactives:
+            if ix.activated and ix.kind != "camp_journal":
+                continue
+            d2 = (px - ix.x) ** 2 + (pz - ix.z) ** 2
+            if d2 <= best_d2:
+                best_d2 = d2
+                best = ix
         return best
 
     def is_near_return_portal(self, px: float, pz: float, trigger_radius: float = 2.4) -> bool:
