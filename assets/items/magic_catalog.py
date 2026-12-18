@@ -633,14 +633,14 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         165, (10, 13), "Medium", "Nimble Mail",
         "Supple steel mail leggings woven with silvered knee-rings that lighten a long march.",
         (152, 164, 184), (118, 204, 255),
-        (StatRollSpec("Stride", 4, 10, "+{v}%", 8), StatRollSpec("Max HP", 2, 4, "+{v}", 12)),
+        (StatRollSpec("Stride", 1, 2, "+{v}%", 8), StatRollSpec("Max HP", 2, 4, "+{v}", 12)),
     ),
     MagicArmorSpec(
         "strider_hinged_greaves", "Strider's Hinged Greaves", ItemRarity.MAGIC, "fighter", "legs", "fighter_legs", "hinged_greaves",
         190, (11, 14), "Medium-Heavy", "Feather-Hinged Shins",
         "Anatomical hinged steel greaves inscribed along the calves with wind-lightening runes.",
         (170, 182, 200), (226, 188, 78),
-        (StatRollSpec("Stride", 5, 12, "+{v}%", 8), StatRollSpec("Water Ward", 1, 3, "+{v}", 10)),
+        (StatRollSpec("Stride", 1, 3, "+{v}%", 8), StatRollSpec("Water Ward", 1, 3, "+{v}", 10)),
     ),
     MagicArmorSpec(
         "iron_vow_poleyn_leggings", "Iron-Vow Poleyn Leggings", ItemRarity.MAGIC, "fighter", "legs", "fighter_legs", "poleyn_legs",
@@ -663,7 +663,7 @@ MAGIC_ARMOR_SPECS: tuple[MagicArmorSpec, ...] = (
         (204, 214, 232), (242, 196, 72),
         (
             StatRollSpec("Max HP", 4, 8, "+{v}", 14),
-            StatRollSpec("Stride", 8, 16, "+{v}%", 8),
+            StatRollSpec("Stride", 2, 4, "+{v}%", 8),
             StatRollSpec("All Wards", 2, 4, "+{v}", 16),
         ),
     ),
@@ -853,7 +853,7 @@ ARCANE_FOCUS_SPECS: tuple[MagicStaffSpec, ...] = (
     _focus("Wand", "hazel_dowsing_wand", "Hazel Flicker Wand", _M, 125, (10, 18),
            (("apprentice_haste", 7.0), ("adept_slow", 5.0), ("adept_fiddle", 3.0)), 40.0,
            "Forked hazel wand tipped with a flickering amber bead, quick to bend the tempo of a fight.",
-           ((148, 112, 64), (232, 176, 66), (255, 196, 84)), (StatRollSpec("Stride", 3, 8, "+{v}%", 6),)),
+           ((148, 112, 64), (232, 176, 66), (255, 196, 84)), (StatRollSpec("Stride", 1, 2, "+{v}%", 6),)),
     _focus("Wand", "bone_whisper_wand", "Bone-Whisper Wand", _M, 150, (8, 16),
            (("apprentice_summon_skeleton", 8.0), ("apprentice_summon_zombie", 6.0), ("adept_void", 3.0)), 48.0,
            "Knucklebone wand etched with hushed names, murmuring to the restless dead.",
@@ -995,7 +995,7 @@ MAGIC_TRINKET_SPECS: tuple[MagicTrinketSpec, ...] = (
         140, "Beast-Bane Incantation", "Wolfssegen",
         "Silver-capped fang wrapped in an incised wolfssegen strip, warding travelers against wild predators and night ambush.",
         (216, 224, 236), (118, 168, 224),
-        (StatRollSpec("Beast Ward", 5, 14, "+{v}%", 6), StatRollSpec("Stride", 3, 9, "+{v}%", 8)),
+        (StatRollSpec("Beast Ward", 5, 14, "+{v}%", 6), StatRollSpec("Stride", 1, 2, "+{v}%", 8)),
     ),
     MagicTrinketSpec(
         "filigree_pomander_sphere", "Filigree Pomander Sphere", ItemRarity.MAGIC, "charm", "relic_pouch",
