@@ -318,6 +318,7 @@ class MesaUrsinaApp:
         self._was_campfire_resting: bool = False
         self.well_rested_until: float = 0.0
         self.full_map = FullMapOverlay()
+        self.full_map.on_close = self.toggle_full_map
 
         # Centralized Zone Registry & Modal Manager (lazy interior scene build + unload on exit)
         self.zones = ZoneRegistry()
@@ -4168,7 +4169,7 @@ class MesaUrsinaApp:
                 return
             if key == "left mouse down" and self.cooking_ui.handle_click():
                 return
-        if self.inventory_ui.is_open and key in ("left mouse down", "left mouse up", "double click", "scroll up", "scroll down"):
+        if self.inventory_ui.is_open and not self.full_map.is_open and key in ("left mouse down", "left mouse up", "double click", "scroll up", "scroll down"):
             if self.inventory_ui.handle_input(key):
                 return
         if self.merchant_shop_ui.is_open:

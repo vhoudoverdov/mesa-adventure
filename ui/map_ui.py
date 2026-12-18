@@ -433,7 +433,7 @@ class TombBlockMiniMap(_DraggableCornerPanel):
             base_cy=-0.255,
             panel_w=0.40,
             panel_h=0.335,
-            lock_pos=(-0.522, -0.405),
+            lock_pos=(-0.4885, -0.106),  # top-right corner (close icon; padlock sits to its left)
             lock_size=(0.092, 0.024),
         )
         self._bg = _ui_layer(
@@ -620,14 +620,40 @@ class TombBlockMiniMap(_DraggableCornerPanel):
         self.update_heading(self._last_facing_deg)
 
 
+# The Full Map is a top-level overlay: lift its draw-bin orders above every other HUD window
+# (inventory ~100-150, shops, modals ~200) so nothing underneath bleeds through.
+FULL_MAP_LAYER_BOOST = 400
+
+
+def _fm_layer(ent: Entity, order: int) -> Entity:
+    return _ui_layer(ent, order + FULL_MAP_LAYER_BOOST)
+
+
+def _boost_layers(node: Entity) -> None:
+    """Raise the 'fixed' bin order of every already-binned descendant by FULL_MAP_LAYER_BOOST."""
+    for ch in list(getattr(node, "children", ())):
+        try:
+            name = ch.getBinName()
+            if name:
+                ch.setBin(name, int(ch.getBinDrawOrder()) + FULL_MAP_LAYER_BOOST)
+        except Exception:
+            pass
+        _boost_layers(ch)
+
+
 class FullMapOverlay:
     """Toggleable [Tab] Full Map overlay for both the fog-of-war Tomb Block Map and Overworld Coordinate Map."""
 
     def __init__(self) -> None:
         self.is_open: bool = False
         self.root = Entity(parent=camera.ui, enabled=False)
+        # Set by the game: called when the close icon is clicked (the game owns HUD restore logic).
+        self.on_close = None
+        self.locked: bool = True
+        self._dragging: bool = False
+        self._drag_offset: tuple[float, float] = (0.0, 0.0)
 
-        _ui_layer(
+        _fm_layer(
             Entity(
                 parent=self.root,
                 model="quad",
@@ -637,7 +663,7 @@ class FullMapOverlay:
             ),
             50,
         )
-        self.header = _ui_layer(
+        self.header = _fm_layer(
             Text(
                 parent=self.root,
                 text="",
@@ -648,12 +674,12 @@ class FullMapOverlay:
             ),
             62,
         )
-        self.status_top_right = _ui_layer(
+        self.status_top_right = _fm_layer(
             Text(
                 parent=self.root,
                 text="",
                 origin=(0.5, 0.0),
-                position=(0.64, 0.365),
+                position=(0.60, 0.365),
                 scale=0.80,
                 color=color.rgb32(226, 238, 255),
                 use_tags=False,
@@ -661,7 +687,7 @@ class FullMapOverlay:
             62,
         )
         self._last_status_line: str = ""
-        self.coord_line = _ui_layer(
+        self.coord_line = _fm_layer(
             Text(
                 parent=self.root,
                 text="",
@@ -672,7 +698,7 @@ class FullMapOverlay:
             ),
             62,
         )
-        self.legend = _ui_layer(
+        self.legend = _fm_layer(
             Text(
                 parent=self.root,
                 text="",
@@ -687,6 +713,35 @@ class FullMapOverlay:
         self._content_holder = Entity(parent=self.root)
         self._content_entities: list[Entity] = []
 
+        # Unlock frame (gold outline shown while the map is unlocked for dragging)
+        self._unlock_frame = _fm_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0),
+                scale=(1.37, 0.81),
+                color=color.rgba32(246, 196, 82, 224),
+                enabled=False,
+            ),
+            49,
+        )
+        # Top-right lock + close icons (same layout as the other windows)
+        self._close_btn = CloseToggleButton(
+            parent=self.root,
+            position=(0.68 - 0.0185, 0.40 - 0.0185),
+            on_click=self._handle_close_click,
+            size=0.025,
+            base_order=70 + FULL_MAP_LAYER_BOOST,
+        )
+        self._lock_btn = PadlockToggleButton(
+            parent=self.root,
+            position=(0.68 - 0.0185 - 0.031, 0.40 - 0.0185),
+            on_click=self.toggle_lock,
+            size=0.025,
+            base_order=70 + FULL_MAP_LAYER_BOOST,
+            locked=True,
+        )
+
     def _clear_content(self) -> None:
         for e in self._content_entities:
             destroy(e)
@@ -697,9 +752,59 @@ class FullMapOverlay:
         if self._last_status_line != status_line:
             self._last_status_line = status_line
             self.status_top_right.text = status_line
+        self.update_drag()
+
+    def _handle_close_click(self) -> None:
+        self._dragging = False
+        if self.on_close is not None:
+            self.on_close()
+        else:
+            self.close_map()
+
+    def toggle_lock(self) -> bool:
+        """Toggle whether the Full Map is locked in place or unlocked for dragging."""
+        self.locked = not self.locked
+        if self.locked:
+            self._dragging = False
+        self._unlock_frame.enabled = not self.locked
+        self._lock_btn.set_locked(self.locked)
+        return self.locked
+
+    def is_pointer_over(self) -> bool:
+        if not self.is_open:
+            return False
+        return (
+            abs(float(mouse.x) - float(self.root.x)) <= 0.68
+            and abs(float(mouse.y) - float(self.root.y)) <= 0.40
+        )
+
+    def update_drag(self) -> None:
+        if self.locked or not self.is_open:
+            self._dragging = False
+            return
+        if mouse.left:
+            if not self._dragging:
+                if (
+                    self.is_pointer_over()
+                    and not self._lock_btn.is_pointer_over()
+                    and not self._close_btn.is_pointer_over()
+                ):
+                    self._dragging = True
+                    self._drag_offset = (float(self.root.x) - float(mouse.x), float(self.root.y) - float(mouse.y))
+            if self._dragging:
+                half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+                nx = float(mouse.x) + self._drag_offset[0]
+                ny = float(mouse.y) + self._drag_offset[1]
+                lim_x = max(0.0, half_screen_w - 0.68)
+                lim_y = max(0.0, 0.5 - 0.40)
+                self.root.x = max(-lim_x, min(lim_x, nx))
+                self.root.y = max(-lim_y, min(lim_y, ny))
+        else:
+            self._dragging = False
 
     def close_map(self) -> None:
         self.is_open = False
+        self._dragging = False
         self.root.enabled = False
         self._clear_content()
 
@@ -767,6 +872,7 @@ class FullMapOverlay:
             has_compass=has_compass,
         )
         self._content_entities.extend(blocks)
+        _boost_layers(self._content_holder)
 
     def open_overworld_map(
         self,
@@ -897,6 +1003,7 @@ class FullMapOverlay:
                 61,
             )
         )
+        _boost_layers(self._content_holder)
 
 
 def _build_overworld_map_texture(size: int = 256) -> Texture:
@@ -968,7 +1075,7 @@ class OverworldMiniMap(_DraggableCornerPanel):
             base_cy=cy,
             panel_w=0.358,
             panel_h=0.376,
-            lock_pos=(cx + 0.152, cy - 0.168),
+            lock_pos=(cx + 0.1595, cy + 0.1695),  # top-right corner (close icon; padlock sits to its left)
             lock_size=(0.028, 0.028),
         )
 

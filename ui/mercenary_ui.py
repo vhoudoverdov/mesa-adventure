@@ -28,7 +28,7 @@ from assets.monsters.mercenary import (
 from core.currency import Currency, format_copper
 from core.monster_effects import MonsterEffectsView
 from core.stats import STAT_SHORT
-from core.inventory import Inventory, InventoryItem, PendingSplit
+from core.inventory import Inventory, InventoryItem, PendingSplit, is_paper_doll_item
 from ui.inventory_ui import (
     UNMET_SLOT_BG_RGBA,
     UNMET_SLOT_BG_SEL_RGBA,
@@ -923,6 +923,16 @@ class MercenaryInventoryUI:
             return True
         return abs(mx - px) <= self._PANEL_W * 0.52 and abs(my - py) <= self._PANEL_H * 0.52
 
+    def _visible_item(self, idx: int | None):
+        """Item shown in grid slot `idx` (None for empty slots and gear living on the Equipment page)."""
+        if idx is None or self.merc is None:
+            return None
+        inv = self.merc.inventory
+        it = inv.get_slot(idx)
+        if it is not None and idx < inv.visible_capacity and not is_paper_doll_item(it):
+            return it
+        return None
+
     def _slot_at_cursor(self) -> int | None:
         mx = float(mouse.position.x) - float(self._root.x)
         my = float(mouse.position.y) - float(self._root.y)
@@ -963,7 +973,7 @@ class MercenaryInventoryUI:
         else:
             hov = self._slot_at_cursor()
             self._hovered_slot = hov
-            show_item = self.merc.inventory.get_slot(hov) if hov is not None else None
+            show_item = self._visible_item(hov) if hov is not None else None
         if show_item is None:
             self._hover_timer_slot = None
             self._hover_timer = 0.0
@@ -1156,12 +1166,12 @@ class MercenaryInventoryUI:
         left = bool(mouse.left)
         hov = self._slot_at_cursor() if self.tab == "inventory" and self.panel_locked else None
         if left and not self._was_left:
-            if hov is not None and self.merc is not None and self.merc.inventory.get_slot(hov) is not None:
+            if hov is not None and self.merc is not None and self._visible_item(hov) is not None:
                 self._drag_src = hov
                 self._drag_started = False
         elif left and self._drag_src is not None:
             if not self._drag_started and hov != self._drag_src:
-                item = self.merc.inventory.get_slot(self._drag_src) if self.merc is not None else None
+                item = self._visible_item(self._drag_src) if self.merc is not None else None
                 if item is None:
                     self._drag_src = None
                 else:
@@ -1205,7 +1215,7 @@ class MercenaryInventoryUI:
             self._suppress_click_until = now + 0.08
             self.on_split_place_slot(slot_idx)
             return
-        item = self.merc.inventory.get_slot(slot_idx)
+        item = self._visible_item(slot_idx)
         if item is not None and item.quantity > 1 and _is_shift_held() and self.on_shift_click_slot is not None:
             if self.on_shift_click_slot(slot_idx):
                 self._last_click_slot = None
@@ -1298,8 +1308,10 @@ class MercenaryInventoryUI:
             self.hide()
             return
         self.merc.sync_gear_stats()
+        if not self.merc.inventory.active_bag.paper_doll:
+            self.merc.inventory.set_paper_doll(True)
         used = self.merc.inventory.used_slots
-        cap = self.merc.inventory.capacity
+        cap = self.merc.inventory.visible_capacity
         self._title_txt.text = f"{self.merc.name.upper()}  ({used}/{cap})"
         self._effects_view.monster = self.merc
         self.stats_page.refresh_merc(self.merc)
@@ -1310,7 +1322,7 @@ class MercenaryInventoryUI:
             if self._slot_icons[idx] is not None:
                 destroy(self._slot_icons[idx])
                 self._slot_icons[idx] = None
-            item = self.merc.inventory.get_slot(idx)
+            item = self._visible_item(idx)
             sx, sy = self._slot_centers[idx]
             if item is not None:
                 is_eq = bool(getattr(item, "equipped", False))

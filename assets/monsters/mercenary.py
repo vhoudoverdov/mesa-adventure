@@ -592,6 +592,8 @@ class Mercenary(Humanoid, ABC):
         inventory: Inventory | None = None,
     ) -> None:
         self.inventory: Inventory = inventory if inventory is not None else Inventory()
+        # Like the player: gear on the Equipment page leaves the backpack grid (frees its slot).
+        self.inventory.set_paper_doll(True)
         # Own level/XP/stat points, spent automatically on the class's favoured stats.
         self.progress: CharacterProgression = CharacterProgression(focus=MERC_STAT_FOCUS.get(self.species_id, ()))
         self.progress.set_level(MERC_START_LEVEL)
