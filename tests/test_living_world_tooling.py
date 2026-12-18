@@ -1363,6 +1363,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         book._scroll_offset = 0
         book._wrapped_lines = [("x", (0, 0, 0))] * 40
         book._vis = 18
+        book.update = lambda: None  # drag handling is exercised separately
         calls: list[bool] = []
         book.refresh = lambda scroll_to_bottom=False: calls.append(scroll_to_bottom)
         book.tick(19.0)
