@@ -24,6 +24,7 @@ _CHART_RGB: dict[str, tuple[int, int, int]] = {
     "herbs": (42, 120, 52),
     "food": (196, 104, 28),
     "potions": (128, 52, 150),
+    "ore": (110, 112, 120),
 }
 _CHART_X0, _CHART_X1 = -0.50, 0.49
 _CHART_Y0, _CHART_Y1 = 0.040, 0.190          # bottom / top of the plot area
@@ -542,7 +543,10 @@ class HistoryBookUI:
         self._auto_timer = 0.0
         if self._dragging_scroll:
             return
-        at_bottom = self._scroll_offset >= max(0, len(self._wrapped_lines) - self._vis)
+        # Treasures is a ranked list (newest-first logic does not apply): live refresh keeps the reader's place.
+        at_bottom = self._category != TREASURE_TAB and self._scroll_offset >= max(
+            0, len(self._wrapped_lines) - self._vis
+        )
         self.refresh(scroll_to_bottom=at_bottom)
 
     def handle_input(self, key: str) -> bool:
@@ -619,7 +623,9 @@ class HistoryBookUI:
 
         self._wrapped_lines = wrapped
         max_off = max(0, len(self._wrapped_lines) - self._vis)
-        if scroll_to_bottom:
+        if treasures and scroll_to_bottom:
+            self._scroll_offset = 0  # the Treasures list is ranked: open on the most valuable piece
+        elif scroll_to_bottom:
             self._scroll_offset = max_off
         else:
             self._scroll_offset = max(0, min(max_off, self._scroll_offset))
