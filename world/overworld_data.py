@@ -896,7 +896,6 @@ class WorldData:
         fy = float(sample_terrain_height(6.4, 2.0))
         self.campfires.append((6.4, fy, 2.0))
         self.colliders.append(CircleCollider(6.4, 2.0, 0.55))
-        self.colliders.append(CircleCollider(8.1, 2.8, 0.48))
 
         # Sunken Sun Tomb (Indiana Jones-styled carved sandstone temple in Red-Rock Mesa!)
         tx, tz = TOMB_EXTERIOR_CENTER

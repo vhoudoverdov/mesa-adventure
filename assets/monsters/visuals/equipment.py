@@ -651,8 +651,8 @@ def build_held_weapon_parts(
         else:
             part((0.0, 0.0, bz + blen * 0.5), (bw, 0.05, blen), blade_c)
             part((0.0, 0.0, bz + blen + 0.07), (bw * 0.55, 0.04, 0.16), blade_hi)
-        if vis.glow_rgb is not None:
-            part((0.0, 0.0, bz + blen * 0.46), (bw * 0.28, 0.064, blen * 0.76), vis.glow_rgb, unlit=True)
+            if vis.glow_rgb is not None:
+                part((0.0, 0.0, bz + blen * 0.46), (bw * 0.28, 0.064, blen * 0.76), vis.glow_rgb, unlit=True)
         slash_z = bz + blen * 0.5
         slash_len = blen * 1.2 + 0.2
         slash_w = 0.56 + min(0.3, (blen - 0.7) * 0.3) + (0.08 if is_2h else 0.0)
