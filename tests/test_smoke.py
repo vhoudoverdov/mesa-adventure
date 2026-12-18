@@ -269,8 +269,16 @@ class TestOffscreenStartupSmoke(unittest.TestCase):
             game.player.x, game.player.z = cfx + 1.0, cfz
             ix_cf = game._resolve_interaction(include_professions=True)
             self.assertEqual(ix_cf.kind, "campfire")
-            add_ingredient_to_inventory(game.profile.inventory, "moonlight_carp", 1)
-            add_ingredient_to_inventory(game.profile.inventory, "desert_rosemary", 2)
+            # The starter pack can be full of gear; free room so the ingredient adds below cannot fail.
+            _inv = game.profile.inventory
+            for _i in range(_inv.active_bag.base_capacity - 1, -1, -1):
+                if sum(1 for _j in range(_inv.active_bag.base_capacity) if _inv.get_slot(_j) is None) >= 4:
+                    break
+                _it = _inv.get_slot(_i)
+                if _it is not None and not _it.equipped and not _it.item_id.startswith("ing_") and _it.item_id != "healing_potion":
+                    _inv.active_bag.remove(_i)
+            self.assertTrue(add_ingredient_to_inventory(game.profile.inventory, "moonlight_carp", 1))
+            self.assertTrue(add_ingredient_to_inventory(game.profile.inventory, "desert_rosemary", 2))
             game._handle_contextual_action()
             self.assertTrue(game.cooking_ui.is_open)
             self.assertTrue(game.inventory_ui.is_open)
