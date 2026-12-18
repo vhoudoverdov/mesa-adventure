@@ -62,6 +62,7 @@ from core.history import WorldHistory
 from core.interactions import resolve_contextual_interaction
 from core.player_effects import ActiveSpellEffect, PlayerEffectManager
 from core.quests import QuestLog
+from core.merc_errand import MercErrand, errand_fee, format_clock, is_outdoors
 from core.leveling import LevelUpResult, scaled_monster_xp
 from core.stats import CharacterStats, compute_character_stats
 from core.zone_manager import ZoneRegistry, ZoneSpec
@@ -291,6 +292,7 @@ class MesaUrsinaApp:
         self.profile.emergence.ensure_notices(self.quest_log)
         self.inventory_ui.player_effects = self.player_effects
         self.inventory_ui.quest_log = self.quest_log
+        self.inventory_ui.quest_page.on_errand = self._start_merc_errand
         self.buff_bar_ui = ActiveBuffBarUI()
         self.player_aura_vis = PlayerSpellAuraVisual()
         self._pending_spell_target: PendingSpellTarget | None = None
@@ -468,6 +470,8 @@ class MesaUrsinaApp:
         from ui.mercenary_ui import MercenaryHireUI, MercenaryInventoryUI
 
         self.active_mercenary: Mercenary | None = None
+        self._errand: MercErrand | None = None  # mercenary quest turn-in errand (core/merc_errand.py)
+        self._errand_ui_accum: float = 0.0
         self._indoor_companions: list = []
         if isinstance(self.profile.mercenary_data, dict):
             self.active_mercenary = Mercenary.from_save_dict(
@@ -477,7 +481,13 @@ class MesaUrsinaApp:
                 z=self.player.z - 1.2,
             )
             if self.active_mercenary is not None and self.active_mercenary.alive:
-                self.world_data.monsters.append(self.active_mercenary)
+                saved_errand = MercErrand.from_dict(self.profile.merc_errand, self.active_mercenary)
+                if saved_errand is not None:
+                    # Mercenary was away on an errand when the game was saved: keep it out of the world.
+                    self._errand = saved_errand
+                    self.active_mercenary = None
+                else:
+                    self.world_data.monsters.append(self.active_mercenary)
         self._last_merc_biome: str = dominant_biome(self.player.x, self.player.z)
         # Zone-entry mercenary flavor is rolled on arrival but spoken after a short delay (see _schedule_zone_remark).
         self._pending_zone_remark: tuple[float, str, dict] | None = None
@@ -856,9 +866,152 @@ class MesaUrsinaApp:
         self._pending_zone_remark = None
         self._maybe_mercenary_remark(pending[1], **pending[2])
 
+    # ------------------------------------------------------------------------------------------
+    # Mercenary quest turn-in errand (core/merc_errand.py)
+    # ------------------------------------------------------------------------------------------
+    def _errand_button_state(self) -> tuple[bool, bool, str]:
+        """(visible, enabled, label) for the Quest Log page's mercenary-errand button."""
+        merc = self.active_mercenary
+        merc_ok = merc is not None and merc.alive and not merc.removed
+        errand = self._errand
+        if not merc_ok and errand is None:
+            return False, False, ""
+        ready = self.quest_log.ready_to_turn_in()
+        if not ready:
+            return False, False, ""
+        if errand is not None:
+            nm = str(getattr(errand.merc, "name", "Mercenary")).split()[0]
+            if errand.state == "waiting":
+                return True, False, f"{nm} is waiting to return - head outdoors"
+            return True, False, f"{nm} is away on an errand ({format_clock(errand.remaining_s)})"
+        nm = str(merc.name).split()[0]
+        fee = errand_fee([q.reward_copper for q in ready])
+        n = len(ready)
+        if not is_outdoors(self.current_zone):
+            return True, False, f"Go outdoors to send {nm} ({n} ready, {format_copper(fee)})"
+        return True, True, f"Send {nm} to turn in {n} quest{'s' if n != 1 else ''} - {format_copper(fee)}"
+
+    def _sync_errand_button(self) -> None:
+        page = self.inventory_ui.quest_page
+        vis, ok, label = self._errand_button_state()
+        page.set_errand(visible=vis, enabled=ok, label=label)
+
+    def _start_merc_errand(self) -> None:
+        """Pay the fee, have the mercenary turn in every completed quest, then fade out for a while."""
+        vis, ok, _lbl = self._errand_button_state()
+        merc = self.active_mercenary
+        if not vis or not ok or merc is None or self._errand is not None:
+            self.set_toast("Your mercenary can only run errands while you are out in the world.", 2.8)
+            return
+        ready = list(self.quest_log.ready_to_turn_in())
+        fee_quote = errand_fee([q.reward_copper for q in ready])
+        if not self.profile.currency.can_afford(fee_quote):
+            self.set_toast(f"{merc.name.split()[0]} wants {format_copper(fee_quote)} for the trip - you cannot afford it.", 3.2)
+            return
+        em = self.profile.emergence
+        turned_rewards: list[int] = []
+        xp_total = 0
+        for q in ready:
+            reward = int(q.reward_copper)
+            done, _msg, _q = em.turn_in_notice(q.quest_id, self.quest_log, self.profile.currency)
+            if done:
+                turned_rewards.append(reward)
+                xp_total += int(em.last_claimed_xp)
+        if not turned_rewards:
+            self.set_toast("Nothing could be turned in right now.", 2.8)
+            return
+        fee = errand_fee(turned_rewards)
+        self.profile.currency.spend(fee)  # rewards were just paid out, so this always succeeds
+        self._award_experience(xp_total, persist=False)
+        if self.mercenary_inv_ui.visible:
+            self.toggle_mercenary_inventory()
+        self._errand = MercErrand.start(merc, len(turned_rewards), fee)
+        first = merc.name.split()[0]
+        merc.speech_text = "Be right back..."
+        merc.speech_until = self.elapsed + 4.0
+        from assets.monsters.mercenary import MERCENARY_CHAT_RGB
+
+        self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), "Be right back...", rgb=MERCENARY_CHAT_RGB)
+        n = len(turned_rewards)
+        note = f"{first} takes {n} completed quest{'s' if n != 1 else ''} to be turned in ({format_copper(fee)} fee)."
+        self.mmo.push_combat(note, rgb=(246, 206, 108))
+        self.set_toast(note, 3.6)
+        self.persist()
+        self.inventory_ui.refresh_currency()
+        self._refresh_quest_log_ui()
+        self._sync_errand_button()
+
+    def _detach_mercenary_from_world(self, merc) -> None:
+        lists = [self.world_data.monsters, self._indoor_companions]
+        for dng in self._dungeons.values():
+            for rm in getattr(dng, "rooms", ()):
+                lists.append(rm.monsters)
+        if self.current_zone == "tomb":
+            lists.append(self.tomb_scene.active_spec.monsters)
+        for lst in lists:
+            while merc in lst:
+                lst.remove(merc)
+
+    def _update_merc_errand(self, dt: float) -> None:
+        errand = self._errand
+        if self.inventory_ui.is_open:
+            self._errand_ui_accum += dt
+            if self._errand_ui_accum >= 0.25:
+                self._errand_ui_accum = 0.0
+                self._sync_errand_button()
+        if errand is None:
+            return
+        merc = errand.merc
+        if errand.merc_in_world and (merc is None or not merc.alive or merc.removed):
+            self._errand = None  # mercenary fell while fading out/in; the normal merc_died flow handles the rest
+            self.persist()
+            return
+        event = errand.tick(dt, self.current_zone)
+        if errand.merc_in_world:
+            merc.errand_fade = errand.fade_scale
+        if event == "gone":
+            merc.errand_fade = 1.0
+            self._detach_mercenary_from_world(merc)
+            if self.active_mercenary is merc:
+                self.active_mercenary = None
+            self.persist()
+            self._sync_errand_button()
+        elif event == "return":
+            merc.x = self.player.x - 1.4
+            merc.y = self.player.y
+            merc.z = self.player.z - 1.2
+            merc.vx = 0.0
+            merc.vz = 0.0
+            merc.errand_fade = errand.fade_scale
+            self.active_mercenary = merc
+            if merc not in self.world_data.monsters:
+                self.world_data.monsters.append(merc)
+            first = merc.name.split()[0]
+            self.set_toast(f"{first} is back from the errand.", 3.0)
+            self.mmo.push_combat(f"{first} returns from turning in your quests.", rgb=(142, 242, 168))
+            self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), "All squared away. Miss me?", rgb=self._merc_chat_rgb())
+            merc.speech_text = "All squared away. Miss me?"
+            merc.speech_until = self.elapsed + 4.0
+            self._sync_errand_button()
+        elif event == "back":
+            merc.errand_fade = 1.0
+            self._errand = None
+            self.persist()
+            self._sync_errand_button()
+
+    @staticmethod
+    def _merc_chat_rgb() -> tuple[int, int, int]:
+        from assets.monsters.mercenary import MERCENARY_CHAT_RGB
+
+        return MERCENARY_CHAT_RGB
+
     def _hire_mercenary_contract(self, merc_id: str) -> tuple[bool, str]:
         """Hire (or replace) a permanent mercenary via Captain Vane's recruitment ledger."""
         from ui.mercenary_ui import hire_mercenary
+
+        if self._errand is not None:
+            away = str(getattr(self._errand.merc, "name", "Your mercenary")).split()[0]
+            return False, f"{away} is away on an errand. Wait for their return before hiring."
 
         ok, msg, new_merc, overflow = hire_mercenary(
             merc_id=merc_id,
@@ -1315,10 +1468,16 @@ class MesaUrsinaApp:
 
     def persist(self) -> None:
         self._capture_hud_positions()
-        if self.active_mercenary is not None and self.active_mercenary.alive and not self.active_mercenary.removed:
-            self.profile.mercenary_data = self.active_mercenary.to_save_dict()
+        errand = getattr(self, "_errand", None)
+        if errand is not None and errand.merc is not None and errand.merc.alive:
+            self.profile.mercenary_data = errand.merc.to_save_dict()
+            self.profile.merc_errand = errand.to_dict()
         else:
-            self.profile.mercenary_data = None
+            self.profile.merc_errand = None
+            if self.active_mercenary is not None and self.active_mercenary.alive and not self.active_mercenary.removed:
+                self.profile.mercenary_data = self.active_mercenary.to_save_dict()
+            else:
+                self.profile.mercenary_data = None
         self.profile.npc_purses.update(self.profile.emergence.market.bound_purses())
         save_profile(self.profile, self.save_path)
 
@@ -4906,6 +5065,7 @@ class MesaUrsinaApp:
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
             self._update_zone_remark()
+            self._update_merc_errand(dt)
             cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else (self.active_dungeon_theme if self.current_zone == "tomb" else self.current_zone)
             if self.current_zone == "overworld" and cur_biome_upd != self._last_merc_biome:
                 self._last_merc_biome = cur_biome_upd
@@ -5325,10 +5485,11 @@ class MesaUrsinaApp:
                     self.combat.max_hp,
                     rested=(self.elapsed < self.well_rested_until),
                 )
-            self.merc_health_bar_ui.update_mercenary(
-                self.active_mercenary,
-                show_hud=(self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open),
-            )
+            _merc_hud = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
+            if self._errand is not None and self.active_mercenary is None:
+                self.merc_health_bar_ui.update_errand(self._errand, show_hud=_merc_hud)
+            else:
+                self.merc_health_bar_ui.update_mercenary(self.active_mercenary, show_hud=_merc_hud)
             _sum_hud = self.show_hud and not self.show_help and not self.catch_book.is_open and not self.full_map.is_open
             _sx, _sy = self.merc_health_bar_ui.buff_anchor
             self.summon_buff_bars_ui.update(

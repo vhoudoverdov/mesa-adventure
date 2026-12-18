@@ -184,6 +184,7 @@ class PlayerProfile:
     quest_log: QuestLog = field(default_factory=QuestLog)
     npc_purses: dict[str, int] = field(default_factory=dict)
     mercenary_data: dict[str, Any] | None = None
+    merc_errand: dict[str, Any] | None = None  # `core.merc_errand.MercErrand.to_dict()` while the merc is away
     level: int = MIN_LEVEL
     xp: int = 0
     unspent_stat_points: int = 0
@@ -316,6 +317,7 @@ class PlayerProfile:
             "npc_purses": {str(k): max(0, int(v)) for k, v in self.npc_purses.items()},
             "economy_version": ECONOMY_VERSION,
             "mercenary_data": self.mercenary_data,
+            "merc_errand": self.merc_errand,
             "level": max(MIN_LEVEL, min(MAX_LEVEL, int(self.level))),
             "xp": max(0, int(self.xp)),
             "unspent_stat_points": max(0, int(self.unspent_stat_points)),
@@ -392,6 +394,8 @@ class PlayerProfile:
             prof.npc_purses = {k: v * NPC_PURSE_SCALE for k, v in prof.npc_purses.items()}
         raw_merc = data.get("mercenary_data")
         prof.mercenary_data = dict(raw_merc) if isinstance(raw_merc, dict) else None
+        raw_errand = data.get("merc_errand")
+        prof.merc_errand = dict(raw_errand) if isinstance(raw_errand, dict) and prof.mercenary_data else None
         if "level" not in data:
             # Existing pre-leveling save file: start at level 10 with accumulated stat points.
             prof.level = LEGACY_SAVE_START_LEVEL

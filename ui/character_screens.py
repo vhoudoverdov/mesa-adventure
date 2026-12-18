@@ -6,6 +6,7 @@ Every page exposes `root` (an Entity toggled by `InventoryUI`), `refresh(...)` a
 from __future__ import annotations
 
 import math
+from typing import Callable
 
 from ursina import Entity, color, mouse
 
@@ -746,7 +747,45 @@ class QuestLogPage:
             "Speak with townsfolk and check notice boards for work.",
             (0.0, 0.055), 0.54, (170, 150, 115), 56, origin=(0, 0),
         )
-        self._more = _txt(self.root, "", (0.0, -0.342), 0.50, (201, 182, 140), 56, origin=(0, 0))
+        self._more = _txt(self.root, "", (0.0, -0.316), 0.46, (201, 182, 140), 56, origin=(0, 0))
+
+        # Mercenary errand button ("send the mercenary to turn in completed quests for a fee")
+        self.on_errand: Callable[[], None] | None = None
+        self._errand_visible: bool = False
+        self._errand_enabled: bool = False
+        self._errand_label: str = ""
+        self._errand_root = Entity(parent=self.root, enabled=False)
+        self._errand_bg = _quad(self._errand_root, (self._ERRAND_X, self._ERRAND_Y), (self._ERRAND_W, self._ERRAND_H), (74, 53, 36, 238), 54)
+        self._errand_edge = _quad(self._errand_root, (self._ERRAND_X, self._ERRAND_Y - self._ERRAND_H * 0.5 + 0.002), (self._ERRAND_W, 0.004), (252, 206, 76, 255), 55)
+        self._errand_txt = _txt(self._errand_root, "", (self._ERRAND_X, self._ERRAND_Y), 0.50, (241, 228, 196), 56, origin=(0, 0))
+
+    _ERRAND_X: float = -0.01
+    _ERRAND_Y: float = -0.350
+    _ERRAND_W: float = 0.470
+    _ERRAND_H: float = 0.032
+
+    def set_errand(self, *, visible: bool, enabled: bool, label: str) -> None:
+        """Show/enable the mercenary-errand button (state is computed by the game each frame the page is open)."""
+        if (visible, enabled, label) == (self._errand_visible, self._errand_enabled, self._errand_label):
+            return
+        self._errand_visible, self._errand_enabled, self._errand_label = visible, enabled, label
+        self._errand_root.enabled = visible
+        self._errand_txt.text = label
+        if enabled:
+            self._errand_bg.color = color.rgba32(70, 112, 62, 242)
+            self._errand_edge.color = color.rgba32(138, 248, 162, 255)
+            self._errand_txt.color = color.rgb32(236, 250, 226)
+        else:
+            self._errand_bg.color = color.rgba32(58, 44, 32, 220)
+            self._errand_edge.color = color.rgba32(120, 100, 70, 255)
+            self._errand_txt.color = color.rgb32(150, 134, 106)
+
+    def _hit_errand(self, mx: float, my: float) -> bool:
+        return (
+            self._errand_visible
+            and abs(mx - self._ERRAND_X) <= self._ERRAND_W * 0.5
+            and abs(my - self._ERRAND_Y) <= self._ERRAND_H * 0.5
+        )
 
     @property
     def scroll_offset(self) -> int:
@@ -800,6 +839,10 @@ class QuestLogPage:
             return True
         if key == "scroll down":
             self.scroll_by(1)
+            return True
+        if key == "left mouse down" and self._hit_errand(mx, my):
+            if self._errand_enabled and self.on_errand is not None:
+                self.on_errand()
             return True
         if key == "left mouse down" and self._max_scroll > 0:
             if self._hit_up_arrow(mx, my):
