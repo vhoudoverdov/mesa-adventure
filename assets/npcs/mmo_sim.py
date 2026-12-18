@@ -266,7 +266,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(142, 92, 58),
         hat_rgb=(54, 88, 148),
         role="angler",
-        waypoints=((_VX - 1.8, _VZ - 1.5), (_VX - 3.2, _VZ - 3.0), (_VX - 0.8, _VZ - 1.5)),
+        waypoints=((_VX - 1.8, _VZ - 1.5), (_VX - 3.6, _VZ - 3.5), (_VX - 0.8, _VZ - 1.5)),
         fishing_spot=(_VX - 1.2, _VZ - 1.5, 180.0),
         personality="zen",
         pants_rgb=(46, 62, 52),
@@ -339,7 +339,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(92, 174, 156),
         hat_rgb=(188, 72, 118),
         role="roamer",
-        waypoints=((_TX - 4.5, _TZ - 3.0), (_TX - 1.5, _TZ + 2.5), (_TX - 6.0, _TZ + 5.0), (_TX - 8.0, _TZ - 2.0)),
+        waypoints=((_TX - 5.5, _TZ - 0.5), (_TX - 1.5, _TZ + 2.5), (_TX - 6.0, _TZ + 5.0), (_TX - 8.0, _TZ - 2.0)),
         personality="chill",
         gender="female",
         hair_rgb=(132, 64, 48),
@@ -357,7 +357,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(112, 76, 48),
         hat_rgb=(72, 84, 96),
         role="roamer",
-        waypoints=((_TX + 6.5, _TZ - 2.5), (_TX + 8.0, _TZ + 3.5), (_TX + 5.2, _TZ + 7.0), (_TX + 4.8, _TZ - 5.0)),
+        waypoints=((_TX + 6.5, _TZ - 2.5), (_TX + 8.0, _TZ + 3.5), (_TX + 7.2, _TZ + 7.0), (_TX + 4.8, _TZ - 5.0)),
         personality="zen",
         pants_rgb=(64, 52, 42),
         hat_style="hood",
@@ -486,7 +486,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(82, 88, 96),
         hat_rgb=(118, 126, 138),
         role="roamer",
-        waypoints=((_CWX - 15.0, _CWZ + 1.0), (_CWX - 3.0, _CWZ + 1.0), (_CWX, _CWZ - 14.0), (_CWX - 1.5, _CWZ - 4.0)),
+        waypoints=((_CWX - 4.5, _CWZ + 5.0), (_CWX - 3.0, _CWZ + 1.0), (_CWX, _CWZ - 14.0), (_CWX - 1.5, _CWZ - 4.0)),
         personality="zen",
         gender="male",
         hair_rgb=(54, 46, 42),
@@ -522,7 +522,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(96, 64, 42),
         hat_rgb=(176, 56, 48),
         role="roamer",
-        waypoints=((_CWX + 4.2, _CWZ - 9.0), (_CWX + 3.0, _CWZ - 3.0), (_CWX + 5.5, _CWZ - 5.5), (_CWX + 2.0, _CWZ - 11.5)),
+        waypoints=((_CWX + 4.4, _CWZ - 6.0), (_CWX + 3.0, _CWZ - 3.0), (_CWX + 5.5, _CWZ - 5.5), (_CWX + 1.5, _CWZ - 7.0)),
         personality="chill",
         gender="male",
         hair_rgb=(42, 34, 30),
@@ -540,7 +540,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(118, 82, 52),
         hat_rgb=(44, 72, 132),
         role="roamer",
-        waypoints=((_FX - 11.5, _FZ + 1.6), (_FX - 15.2, _FZ - 2.4), (_FX - 2.2, _FZ - 1.4), (_FX + 4.5, _FZ + 2.2)),
+        waypoints=((_FX - 11.5, _FZ + 1.6), (_FX - 13.0, _FZ - 1.5), (_FX - 2.2, _FZ - 1.4), (_FX + 4.5, _FZ + 2.2)),
         personality="zen",
         gender="female",
         hair_rgb=(92, 56, 38),
@@ -616,7 +616,7 @@ _RAW_WANDERER_ROSTER: tuple[WandererProfile, ...] = (
         pack_rgb=(104, 74, 52),
         hat_rgb=(198, 212, 224),
         role="roamer",
-        waypoints=((_TX - 8.5, _TZ + 4.0), (_TX - 3.0, _TZ + 8.5), (_TX + 2.5, _TZ + 5.0), (_TX - 5.0, _TZ - 1.5)),
+        waypoints=((_TX - 8.5, _TZ + 4.0), (_TX - 3.0, _TZ + 8.5), (_TX - 1.0, _TZ + 6.5), (_TX - 7.5, _TZ + 0.5)),
         personality="zen",
         gender="female",
         hair_rgb=(218, 212, 192),
@@ -885,10 +885,25 @@ class SimulatedPlayer:
     speed_ratio: float = 0.0
     grounded: bool = True
 
-    state: str = "idle"  # "roam" | "idle" | "fish_wait" | "fish_bite" | "fish_caught" | "gather_walk" | "mine_swing" | "herb_gather"
+    state: str = "idle"  # "roam" | "idle" | "fish_walk" | "fish_wait" | "fish_bite" | "fish_caught" | "gather_walk" | "mine_swing" | "herb_gather" | "camp_walk"
     state_timer: float = 0.0
     state_duration: float = 3.0
     wp_idx: int = 0
+
+    # Lightweight obstacle-aware navigation & outdoor behavior state
+    nav_x: float = 0.0
+    nav_z: float = 0.0
+    steer_side: int = 1              # preferred wall-slide direction (+1 or -1)
+    detour_angle_deg: float = 0.0    # active detour angle offset from direct heading
+    detour_timer: float = 0.0        # seconds remaining to hold current detour heading
+    stuck_timer: float = 0.0         # accumulated time making poor progress toward nav target
+    progress_x: float = 0.0          # anchor position for stuck-progress check
+    progress_z: float = 0.0
+    progress_elapsed: float = 0.0    # seconds since last progress anchor check
+    look_target_deg: float = 0.0     # gentle idle look-around target yaw
+    look_timer: float = 0.0          # seconds until next idle glance
+    camp_fire_x: float = 0.0         # campfire coordinates when heading to sit by a fire
+    camp_fire_z: float = 0.0
 
     # Fishing state for this simulated player
     bobber_x: float = 0.0
@@ -949,17 +964,373 @@ class MMOSimulator:
             )
         )
 
+    def _snap_to_clear_ground(self, x: float, z: float, radius: float = 0.35) -> tuple[float, float]:
+        """Nudge `(x, z)` out of any solid collider and onto nearby dry ground if needed."""
+        rx, rz = self.world.resolve_collisions(x, z, player_radius=radius)
+        _, in_water = self.world.sample_ground(rx, rz)
+        if not in_water:
+            return rx, rz
+        for r in (0.8, 1.6, 2.6, 3.8):
+            for k in range(8):
+                ang = k * (math.tau / 8.0)
+                cx = rx + math.cos(ang) * r
+                cz = rz + math.sin(ang) * r
+                qx, qz = self.world.resolve_collisions(cx, cz, player_radius=radius)
+                if math.hypot(qx - cx, qz - cz) > 0.12:
+                    continue
+                _, w = self.world.sample_ground(qx, qz)
+                if not w:
+                    return qx, qz
+        return rx, rz
+
+    def _reset_nav_tracking(self, sp: SimulatedPlayer, tx: float, tz: float) -> None:
+        """Bind a fresh walk target and reset detour/stuck timers."""
+        sp.nav_x = tx
+        sp.nav_z = tz
+        sp.detour_angle_deg = 0.0
+        sp.detour_timer = 0.0
+        sp.stuck_timer = 0.0
+        sp.progress_x = sp.x
+        sp.progress_z = sp.z
+        sp.progress_elapsed = 0.0
+
+    def _pick_roam_target(self, sp: SimulatedPlayer, skip_current: bool = False) -> None:
+        """Pick the next organic roam destination (mostly patrol loop, occasional varied order + gentle jitter)."""
+        wps = sp.profile.waypoints
+        n = len(wps)
+        if n > 1:
+            if skip_current:
+                sp.wp_idx = (sp.wp_idx + 1) % n
+            elif n >= 3 and self.rng.random() < 0.25:
+                choices = [i for i in range(n) if i != sp.wp_idx]
+                sp.wp_idx = self.rng.choice(choices)
+            else:
+                sp.wp_idx = (sp.wp_idx + 1) % n
+        wx, wz = wps[sp.wp_idx]
+        # Subtle ±0.75m organic offset so patrols feel lived-in rather than marching on a rail
+        jx = wx + self.rng.uniform(-0.75, 0.75)
+        jz = wz + self.rng.uniform(-0.75, 0.75)
+        tx, tz = self._snap_to_clear_ground(jx, jz, radius=0.35)
+        sp.state = "roam"
+        sp.state_timer = 0.0
+        sp.state_duration = 18.0
+        if sp.active_emote == "sit":
+            sp.active_emote = None
+        self._reset_nav_tracking(sp, tx, tz)
+
+    def _try_start_campfire_rest(self, sp: SimulatedPlayer, phase_name: str) -> bool:
+        """Walk to a clear dry spot facing a nearby campfire to sit and warm up."""
+        find_cf = getattr(self.world, "find_nearby_campfire", None)
+        if find_cf is None:
+            return False
+        cf = find_cf(sp.x, sp.z, radius=14.0)
+        if cf is None:
+            return False
+        fx, _, fz = cf
+        # Pick a clear seat ~1.9-2.4m from the fire, favoring the explorer's current side
+        base_ang = math.atan2(sp.z - fz, sp.x - fx)
+        for off_deg in (0.0, 35.0, -35.0, 75.0, -75.0, 120.0, -120.0):
+            ang = base_ang + math.radians(off_deg)
+            dist = self.rng.uniform(1.85, 2.35)
+            cx = fx + math.cos(ang) * dist
+            cz = fz + math.sin(ang) * dist
+            qx, qz = self.world.resolve_collisions(cx, cz, player_radius=0.36)
+            if math.hypot(qx - cx, qz - cz) > 0.15:
+                continue
+            _, in_w = self.world.sample_ground(qx, qz)
+            if in_w:
+                continue
+            sp.camp_fire_x = fx
+            sp.camp_fire_z = fz
+            sp.state = "camp_walk"
+            sp.state_timer = 0.0
+            sp.state_duration = 12.0
+            if sp.active_emote == "sit":
+                sp.active_emote = None
+            self._reset_nav_tracking(sp, qx, qz)
+            return True
+        return False
+
+    def _start_idle(
+        self,
+        sp: SimulatedPlayer,
+        phase_name: str,
+        sit: bool = False,
+        face_deg: float | None = None,
+    ) -> None:
+        """Enter idle state (standing look-around or seated by a campfire)."""
+        sp.state = "idle"
+        sp.state_timer = 0.0
+        sp.speed_ratio = 0.0
+        if sit:
+            sp.active_emote = "sit"
+            sp.emote_timer = 0.0
+            sp.emote_duration = 0.0  # cleared smoothly ~1s before standing to walk
+            sp.state_duration = self.rng.uniform(8.0, 14.0) if phase_name == "NIGHT" else self.rng.uniform(5.5, 9.5)
+            if face_deg is not None:
+                sp.facing_deg = _wrap_deg(face_deg)
+                sp.look_target_deg = sp.facing_deg
+            if phase_name == "NIGHT" and self.emergence is not None and self.rng.random() < 0.30:
+                self.emergence.get_npc_state(sp.profile.handle).remember(
+                    "warmed up by the campfire under starlight",
+                    mood_delta=0.10,
+                )
+        else:
+            if sp.active_emote == "sit":
+                sp.active_emote = None
+            if phase_name == "NIGHT":
+                sp.state_duration = self.rng.uniform(4.8, 8.8)
+            else:
+                sp.state_duration = self.rng.uniform(2.4, 5.2)
+            sp.look_target_deg = _wrap_deg(sp.facing_deg + self.rng.uniform(-55.0, 55.0))
+            sp.look_timer = self.rng.uniform(1.4, 2.8)
+
+    def _try_start_fish_walk(self, sp: SimulatedPlayer) -> bool:
+        """Walk naturally to this explorer's shoreline fishing spot instead of teleporting."""
+        if sp.profile.fishing_spot is None:
+            return False
+        fx, fz, fdeg = sp.profile.fishing_spot
+        if math.hypot(fx - sp.x, fz - sp.z) <= 1.25:
+            sp.facing_deg = fdeg
+            return self._start_fishing(sp)
+        tx, tz = self._snap_to_clear_ground(fx, fz, radius=0.32)
+        sp.state = "fish_walk"
+        sp.state_timer = 0.0
+        sp.state_duration = 16.0
+        if sp.active_emote == "sit":
+            sp.active_emote = None
+        self._reset_nav_tracking(sp, tx, tz)
+        return True
+
+    def _choose_next_activity(self, sp: SimulatedPlayer, phase_name: str, from_idle: bool = False) -> None:
+        """Lightweight utility picker for the explorer's next outdoor activity (zero per-frame cost)."""
+        role = sp.profile.role
+        is_night = phase_name == "NIGHT"
+        is_evening = phase_name in ("SUNSET", "NIGHT")
+
+        # 1. Anglers favor walking back to their shoreline fishing spot
+        if sp.profile.fishing_spot is not None:
+            fish_p = 0.70 if role == "angler" else 0.35
+            if not from_idle:
+                fish_p *= 0.65
+            if self.rng.random() < fish_p and self._try_start_fish_walk(sp):
+                return
+
+        # 2. Campers (and anyone near a campfire at dusk/night) may walk over and sit by the fire
+        if not from_idle:
+            camp_p = 0.42 if (role == "camper" or is_night) else (0.22 if is_evening else 0.10)
+            if self.rng.random() < camp_p and self._try_start_campfire_rest(sp, phase_name):
+                return
+
+        # 3. Opportunistic nearby ore/herb gathering
+        gather_p = 0.32 if not is_night else 0.18
+        if self.rng.random() < gather_p and self._try_start_gather(sp):
+            return
+
+        # 4. Rest/look around when arriving from a walk, or head out to the next patrol point from idle
+        if not from_idle and self.rng.random() < (0.78 if is_night else 0.62):
+            self._start_idle(sp, phase_name, sit=False)
+            return
+
+        self._pick_roam_target(sp, skip_current=False)
+
+    def _probe_step(
+        self,
+        sp: SimulatedPlayer,
+        ang_rad: float,
+        probe_dist: float,
+        allow_water: bool,
+        strict_clearance: bool = False,
+    ) -> tuple[bool, float, float, float, float]:
+        """Test a candidate step (or multi-sample feeler ray when `strict_clearance=True`) along `ang_rad`."""
+        dx = math.sin(ang_rad)
+        dz = math.cos(ang_rad)
+        if strict_clearance and probe_dist > 0.32:
+            # Sample every <= 0.32m so a feeler ray never tunnels across a thin wooden fence
+            steps = 2 if probe_dist <= 0.64 else 3
+            last_nx, last_nz, last_gy = sp.x, sp.z, sp.y
+            for i in range(1, steps + 1):
+                frac = probe_dist * (i / steps)
+                cx = sp.x + dx * frac
+                cz = sp.z + dz * frac
+                nx, nz = self.world.resolve_collisions(cx, cz, player_radius=0.32)
+                if math.hypot(nx - cx, nz - cz) > 0.05:
+                    return False, nx, nz, last_gy, 0.0
+                ngy, in_water = self.world.sample_ground(nx, nz)
+                if ngy > sp.y + 0.85 or (in_water and not allow_water):
+                    return False, nx, nz, ngy, 0.0
+                last_nx, last_nz, last_gy = nx, nz, ngy
+            return True, last_nx, last_nz, last_gy, probe_dist
+
+        cx = sp.x + dx * probe_dist
+        cz = sp.z + dz * probe_dist
+        nx, nz = self.world.resolve_collisions(cx, cz, player_radius=0.32)
+        if strict_clearance and math.hypot(nx - cx, nz - cz) > 0.05:
+            return False, nx, nz, sp.y, 0.0
+        ngy, in_water = self.world.sample_ground(nx, nz)
+        if ngy > sp.y + 0.85:
+            return False, nx, nz, ngy, 0.0
+        if in_water and not allow_water:
+            return False, nx, nz, ngy, 0.0
+        progress = (nx - sp.x) * dx + (nz - sp.z) * dz
+        return progress >= probe_dist * 0.48, nx, nz, ngy, progress
+
+    def _step_toward(
+        self,
+        sp: SimulatedPlayer,
+        tx: float,
+        tz: float,
+        spd: float,
+        dt: float,
+        arrival_dist: float,
+        local_px: float,
+        local_pz: float,
+    ) -> str:
+        """Unified obstacle-steering walk step. Returns 'arrived', 'moving', or 'stuck'."""
+        dx = tx - sp.x
+        dz = tz - sp.z
+        dist = math.hypot(dx, dz)
+        if dist <= arrival_dist:
+            sp.speed_ratio = 0.0
+            sp.detour_angle_deg = 0.0
+            sp.detour_timer = 0.0
+            sp.stuck_timer = 0.0
+            return "arrived"
+
+        prev_x, prev_z = sp.x, sp.z
+        _, currently_in_water = self.world.sample_ground(sp.x, sp.z)
+
+        # Desired heading + gentle personal-space separation from nearby explorers & local player
+        ux = dx / dist
+        uz = dz / dist
+        if dist > arrival_dist + 0.7:
+            sep_x = 0.0
+            sep_z = 0.0
+            pdx = sp.x - local_px
+            pdz = sp.z - local_pz
+            pd = math.hypot(pdx, pdz)
+            if 1e-4 < pd < 1.15:
+                w = (1.15 - pd) / 1.15 * 0.45
+                sep_x += (pdx / pd) * w
+                sep_z += (pdz / pd) * w
+            for other in self.players:
+                if other is sp or other.in_tavern:
+                    continue
+                odx = sp.x - other.x
+                odz = sp.z - other.z
+                if abs(odx) > 1.3 or abs(odz) > 1.3:
+                    continue
+                od = math.hypot(odx, odz)
+                if 1e-4 < od < 1.25:
+                    w = (1.25 - od) / 1.25 * 0.40
+                    sep_x += (odx / od) * w
+                    sep_z += (odz / od) * w
+            if sep_x or sep_z:
+                ux += sep_x
+                uz += sep_z
+                ulen = math.hypot(ux, uz)
+                if ulen > 1e-4:
+                    ux /= ulen
+                    uz /= ulen
+
+        base_rad = math.atan2(ux, uz)
+        step_len = min(spd * dt, dist)
+
+        # If holding a brief detour, check whether direct line has opened up
+        if sp.detour_timer > 0.0:
+            sp.detour_timer = max(0.0, sp.detour_timer - dt)
+            if sp.detour_timer <= 0.30:
+                clear_direct, _, _, _, _ = self._probe_step(
+                    sp, base_rad, min(0.85, dist), currently_in_water, strict_clearance=True
+                )
+                if clear_direct:
+                    sp.detour_angle_deg = 0.0
+                    sp.detour_timer = 0.0
+
+        move_rad = base_rad + math.radians(sp.detour_angle_deg)
+        ok, nx, nz, ngy, _ = self._probe_step(sp, move_rad, step_len, currently_in_water)
+
+        # Only run feeler probes when the current step is actually blocked (zero cost in open terrain!)
+        if not ok:
+            side = sp.steer_side if sp.steer_side in (-1, 1) else 1
+            probe_len = min(0.85, max(0.50, dist))
+            chosen_deg: float | None = None
+            for cand_deg in (
+                40.0 * side,
+                75.0 * side,
+                95.0 * side,
+                122.0 * side,
+                -40.0 * side,
+                -75.0 * side,
+                -95.0 * side,
+                -122.0 * side,
+                150.0 * side,
+            ):
+                cand_rad = base_rad + math.radians(cand_deg)
+                pok, _, _, _, _ = self._probe_step(
+                    sp, cand_rad, probe_len, currently_in_water, strict_clearance=True
+                )
+                if pok:
+                    chosen_deg = cand_deg
+                    break
+            if chosen_deg is not None:
+                sp.detour_angle_deg = chosen_deg
+                sp.detour_timer = self.rng.uniform(0.55, 1.05)
+                sp.steer_side = 1 if chosen_deg >= 0.0 else -1
+                move_rad = base_rad + math.radians(chosen_deg)
+                ok, nx, nz, ngy, _ = self._probe_step(sp, move_rad, step_len, currently_in_water)
+
+        if ok:
+            sp.x, sp.z = nx, nz
+            if sp.grounded:
+                sp.y = ngy
+
+        # Drive walk animation & facing from ACTUAL displacement so NPCs never run in place into a fence!
+        actual_dx = sp.x - prev_x
+        actual_dz = sp.z - prev_z
+        actual_move = math.hypot(actual_dx, actual_dz)
+        actual_spd = actual_move / dt if dt > 1e-6 else 0.0
+        sp.speed_ratio = min(1.0, actual_spd / 4.2)
+        if actual_spd > 0.25:
+            sp.walk_phase += dt * (2.5 + actual_spd * 1.9)
+            target_deg = math.degrees(math.atan2(actual_dx, actual_dz))
+        else:
+            target_deg = math.degrees(math.atan2(dx, dz))
+        sp.facing_deg = _wrap_deg(sp.facing_deg + _wrap_deg(target_deg - sp.facing_deg) * (1.0 - math.exp(-9.0 * dt)))
+
+        # Stuck / no-progress watchdog: guarantees recovery from concave traps or newly added walls
+        sp.progress_elapsed += dt
+        if sp.progress_elapsed >= 0.65:
+            net_moved = math.hypot(sp.x - sp.progress_x, sp.z - sp.progress_z)
+            sp.progress_x = sp.x
+            sp.progress_z = sp.z
+            sp.progress_elapsed = 0.0
+            if net_moved < 0.35:
+                sp.stuck_timer += 0.65
+                sp.steer_side = -sp.steer_side
+                sp.detour_angle_deg = 0.0
+                sp.detour_timer = 0.0
+                if sp.stuck_timer >= 1.95:
+                    sp.stuck_timer = 0.0
+                    sp.speed_ratio = 0.0
+                    return "stuck"
+            else:
+                sp.stuck_timer = max(0.0, sp.stuck_timer - 0.65)
+
+        return "moving"
+
     def _spawn_roster(self) -> None:
         for idx, prof in enumerate(WANDERER_ROSTER):
             if prof.role == "angler" and prof.fishing_spot is not None:
                 sx, sz, sdeg = prof.fishing_spot
                 init_state = "fish_wait"
             else:
-                sx, sz = prof.waypoints[0]
+                sx, sz = self._snap_to_clear_ground(*prof.waypoints[0], radius=0.35)
                 sdeg = self.rng.uniform(-180.0, 180.0)
                 init_state = "roam" if prof.role == "roamer" else "idle"
 
             gy, _ = self.world.sample_ground(sx, sz)
+            init_wp = prof.waypoints[1 % len(prof.waypoints)]
             sp = SimulatedPlayer(
                 profile=prof,
                 x=sx,
@@ -971,9 +1342,18 @@ class MMOSimulator:
                 state_duration=self.rng.uniform(2.5, 6.5),
                 chat_cooldown=self.rng.uniform(14.0, 32.0) + idx * 2.8,
                 greet_cooldown=self.rng.uniform(12.0, 40.0),
+                steer_side=1 if (idx % 2 == 0) else -1,
+                nav_x=init_wp[0],
+                nav_z=init_wp[1],
+                progress_x=sx,
+                progress_z=sz,
+                look_target_deg=sdeg,
+                look_timer=self.rng.uniform(1.5, 3.2),
             )
             if init_state == "fish_wait":
                 self._start_fishing(sp)
+            elif init_state == "roam":
+                self._pick_roam_target(sp, skip_current=False)
             self.players.append(sp)
 
     def push_chat(self, msg: ChatMessage) -> None:
@@ -1311,7 +1691,10 @@ class MMOSimulator:
         sp.gather_label = lbl
         sp.state = "gather_walk"
         sp.state_timer = 0.0
-        sp.state_duration = 9.0
+        sp.state_duration = 11.0
+        if sp.active_emote == "sit":
+            sp.active_emote = None
+        self._reset_nav_tracking(sp, gx, gz)
         return True
 
     def _someone_fishing_nearby(self, x: float, z: float, local_is_fishing: bool, radius: float = 14.0) -> bool:
@@ -1381,8 +1764,7 @@ class MMOSimulator:
                     sp.state_timer = 0.0
                     sp.state_duration = 0.8
                 elif sp.state == "fish_bite" and sp.state_timer >= sp.state_duration:
-                    sp.state = "roam"
-                    sp.state_timer = 0.0
+                    self._pick_roam_target(sp, skip_current=False)
                     sp.state_duration = self.rng.uniform(4.0, 9.0)
                 continue
 
@@ -1441,87 +1823,49 @@ class MMOSimulator:
 
             # Behavior state transitions
             if sp.state == "roam":
-                tx, tz = sp.profile.waypoints[sp.wp_idx]
-                dx, dz = tx - sp.x, tz - sp.z
-                d = math.hypot(dx, dz)
-                if d < 0.55:
-                    sp.wp_idx = (sp.wp_idx + 1) % len(sp.profile.waypoints)
-                    sp.speed_ratio = 0.0
-                    # Anglers sometimes stop to fish; roamers/campers sometimes mine ore or forage herbs!
-                    if sp.profile.fishing_spot is not None and self.rng.random() < 0.45:
-                        sp.x, sp.z = sp.profile.fishing_spot[0], sp.profile.fishing_spot[1]
-                        sp.facing_deg = sp.profile.fishing_spot[2]
-                        self._start_fishing(sp)
-                    elif self.rng.random() < 0.36 and self._try_start_gather(sp):
-                        pass
-                    else:
-                        sp.state = "idle"
-                        sp.state_timer = 0.0
-                        # Daily schedule: roamers rest longer around camps at NIGHT, move briskly by DAY
-                        if phase_name == "NIGHT":
-                            sp.state_duration = self.rng.uniform(5.2, 9.5)
-                            if self.emergence is not None and self.rng.random() < 0.25:
-                                self.emergence.get_npc_state(sp.profile.handle).remember(
-                                    "warmed up by the campfire under starlight",
-                                    mood_delta=0.10,
-                                )
-                        else:
-                            sp.state_duration = self.rng.uniform(2.5, 5.5)
-                else:
-                    spd = 2.6 if sp.profile.personality == "zen" else 3.3
-                    nx = sp.x + (dx / d) * spd * dt
-                    nz = sp.z + (dz / d) * spd * dt
-                    nx, nz = self.world.resolve_collisions(nx, nz, player_radius=0.32)
-                    ngy, _ = self.world.sample_ground(nx, nz)
-                    if ngy <= sp.y + 0.85:
-                        sp.x, sp.z = nx, nz
-                        if sp.grounded:
-                            sp.y = ngy
-                    else:
-                        # Skip obstructed waypoint cleanly
-                        sp.wp_idx = (sp.wp_idx + 1) % len(sp.profile.waypoints)
-
-                    target_deg = math.degrees(math.atan2(dx, dz))
-                    sp.facing_deg = _wrap_deg(sp.facing_deg + _wrap_deg(target_deg - sp.facing_deg) * (1.0 - math.exp(-9.0 * dt)))
-                    sp.speed_ratio = min(1.0, spd / 4.2)
-                    sp.walk_phase += dt * (4.5 + spd * 1.4)
-
+                spd = 2.6 if sp.profile.personality == "zen" else 3.3
+                nav_res = self._step_toward(sp, sp.nav_x, sp.nav_z, spd, dt, 0.65, local_px, local_pz)
+                if nav_res == "arrived":
+                    self._choose_next_activity(sp, phase_name, from_idle=False)
+                elif nav_res == "stuck" or sp.state_timer >= sp.state_duration:
+                    # Cleanly abandon obstructed or unreachable waypoint and pick another
+                    self._pick_roam_target(sp, skip_current=True)
+                elif sp.grounded and sp.speed_ratio > 0.5 and self.rng.random() < 0.004:
                     # Occasional playful MMO bunny-hop while roaming!
-                    if sp.grounded and self.rng.random() < 0.004:
-                        sp.vy = 5.4
-                        sp.grounded = False
+                    sp.vy = 5.4
+                    sp.grounded = False
+
+            elif sp.state == "fish_walk":
+                spd = 2.7 if sp.profile.personality == "zen" else 3.3
+                nav_res = self._step_toward(sp, sp.nav_x, sp.nav_z, spd, dt, 1.05, local_px, local_pz)
+                if nav_res == "arrived":
+                    if sp.profile.fishing_spot is not None:
+                        sp.facing_deg = sp.profile.fishing_spot[2]
+                    if not self._start_fishing(sp):
+                        self._start_idle(sp, phase_name, sit=False)
+                elif nav_res == "stuck" or sp.state_timer >= sp.state_duration:
+                    self._pick_roam_target(sp, skip_current=False)
+
+            elif sp.state == "camp_walk":
+                spd = 2.5 if sp.profile.personality == "zen" else 3.0
+                nav_res = self._step_toward(sp, sp.nav_x, sp.nav_z, spd, dt, 0.70, local_px, local_pz)
+                if nav_res == "arrived":
+                    face_fire = math.degrees(math.atan2(sp.camp_fire_x - sp.x, sp.camp_fire_z - sp.z))
+                    self._start_idle(sp, phase_name, sit=True, face_deg=face_fire)
+                elif nav_res == "stuck" or sp.state_timer >= sp.state_duration:
+                    self._start_idle(sp, phase_name, sit=False)
 
             elif sp.state == "gather_walk":
-                dx, dz = sp.gather_x - sp.x, sp.gather_z - sp.z
-                d = math.hypot(dx, dz)
-                if d <= 1.75:
-                    sp.speed_ratio = 0.0
-                    sp.facing_deg = math.degrees(math.atan2(dx, dz))
+                spd = 2.8 if sp.profile.personality == "zen" else 3.3
+                nav_res = self._step_toward(sp, sp.gather_x, sp.gather_z, spd, dt, 1.75, local_px, local_pz)
+                if nav_res == "arrived":
+                    sp.facing_deg = math.degrees(math.atan2(sp.gather_x - sp.x, sp.gather_z - sp.z))
                     sp.state = "mine_swing" if sp.gather_kind == "mine" else "herb_gather"
                     sp.state_timer = 0.0
                     sp.state_duration = self.rng.uniform(3.4, 5.4) if sp.gather_kind == "mine" else self.rng.uniform(2.6, 4.2)
-                elif sp.state_timer >= sp.state_duration:
+                elif nav_res == "stuck" or sp.state_timer >= sp.state_duration:
                     sp.gather_kind = ""
-                    sp.state = "roam"
-                    sp.state_timer = 0.0
-                else:
-                    spd = 2.8 if sp.profile.personality == "zen" else 3.3
-                    nx = sp.x + (dx / d) * spd * dt
-                    nz = sp.z + (dz / d) * spd * dt
-                    nx, nz = self.world.resolve_collisions(nx, nz, player_radius=0.32)
-                    ngy, _ = self.world.sample_ground(nx, nz)
-                    if ngy <= sp.y + 0.85:
-                        sp.x, sp.z = nx, nz
-                        if sp.grounded:
-                            sp.y = ngy
-                    else:
-                        sp.gather_kind = ""
-                        sp.state = "roam"
-                        sp.state_timer = 0.0
-                    target_deg = math.degrees(math.atan2(dx, dz))
-                    sp.facing_deg = _wrap_deg(sp.facing_deg + _wrap_deg(target_deg - sp.facing_deg) * (1.0 - math.exp(-9.0 * dt)))
-                    sp.speed_ratio = min(1.0, spd / 4.2)
-                    sp.walk_phase += dt * (4.5 + spd * 1.4)
+                    self._pick_roam_target(sp, skip_current=False)
 
             elif sp.state == "mine_swing":
                 sp.speed_ratio = 0.0
@@ -1541,8 +1885,7 @@ class MMOSimulator:
                     if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.12:
                         self._say(sp, self._work_line(sp, _MINE_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
-                    sp.state = "roam"
-                    sp.state_timer = 0.0
+                    self._choose_next_activity(sp, phase_name, from_idle=False)
 
             elif sp.state == "herb_gather":
                 sp.speed_ratio = 0.0
@@ -1562,22 +1905,30 @@ class MMOSimulator:
                     if dist_to_local < 18.0 and self.elapsed > sp.speech_until and self.rng.random() < 0.10:
                         self._say(sp, self._work_line(sp, _HERB_DONE_LINES), duration=3.8, to_log=False)
                     sp.gather_kind = ""
-                    sp.state = "roam"
-                    sp.state_timer = 0.0
+                    self._choose_next_activity(sp, phase_name, from_idle=False)
 
             elif sp.state == "idle":
                 sp.speed_ratio *= math.exp(-6.0 * dt)
                 sp.walk_phase *= math.exp(-6.0 * dt)
-                if sp.state_timer >= sp.state_duration:
-                    if sp.profile.role == "angler" and sp.profile.fishing_spot is not None and self.rng.random() < 0.72:
-                        sp.x, sp.z = sp.profile.fishing_spot[0], sp.profile.fishing_spot[1]
-                        sp.facing_deg = sp.profile.fishing_spot[2]
-                        self._start_fishing(sp)
-                    elif self.rng.random() < 0.32 and self._try_start_gather(sp):
-                        pass
+                # Stand back up smoothly ~1s before the idle ends so sit_progress finishes cleanly
+                if sp.active_emote == "sit" and (sp.state_duration - sp.state_timer) <= 1.05:
+                    sp.active_emote = None
+                elif sp.active_emote != "sit":
+                    # Gentle idle look-around (or glance toward the local player if standing right next to them)
+                    if dist_to_local < 4.5 and dist_to_local > 0.2:
+                        sp.look_target_deg = math.degrees(math.atan2(local_px - sp.x, local_pz - sp.z))
                     else:
-                        sp.state = "roam"
-                        sp.state_timer = 0.0
+                        sp.look_timer -= dt
+                        if sp.look_timer <= 0.0:
+                            sp.look_target_deg = _wrap_deg(sp.facing_deg + self.rng.uniform(-65.0, 65.0))
+                            sp.look_timer = self.rng.uniform(1.6, 3.4)
+                    sp.facing_deg = _wrap_deg(
+                        sp.facing_deg + _wrap_deg(sp.look_target_deg - sp.facing_deg) * (1.0 - math.exp(-3.5 * dt))
+                    )
+                if sp.state_timer >= sp.state_duration:
+                    if sp.active_emote == "sit":
+                        sp.active_emote = None
+                    self._choose_next_activity(sp, phase_name, from_idle=True)
 
             elif sp.state == "fish_wait":
                 sp.speed_ratio = 0.0
@@ -1639,8 +1990,7 @@ class MMOSimulator:
                     if sp.profile.role == "angler" and self.rng.random() < 0.80:
                         self._start_fishing(sp)
                     else:
-                        sp.state = "roam"
-                        sp.state_timer = 0.0
+                        self._pick_roam_target(sp, skip_current=False)
 
             # Emergent explorer-to-explorer path crossing: record live pair tuple & occasional passing remark!
             if self._pair_chat_cooldown <= 0.0 and sp.state == "roam":
@@ -1652,10 +2002,12 @@ class MMOSimulator:
                         b_here = dominant_biome(sp.x, sp.z)
                         b_pretty = BIOME_DISPLAY_NAMES.get(b_here, b_here.title()).title()
                         if self.emergence is not None and hasattr(self.emergence, "record_pair_tuple"):
+                            last_pair = self.emergence.pair_tuples[-1] if getattr(self.emergence, "pair_tuples", None) else None
+                            verbs = [v for v in _PAIR_CROSSING_VERBS if not (last_pair and last_pair[2] == v)] or list(_PAIR_CROSSING_VERBS)
                             self.emergence.record_pair_tuple(
                                 sp.profile.handle,
                                 other.profile.handle,
-                                self.rng.choice(_PAIR_CROSSING_VERBS),
+                                self.rng.choice(verbs),
                                 b_pretty,
                             )
                         if dist_to_local < 28.0 and not quiet and self.elapsed > sp.speech_until:

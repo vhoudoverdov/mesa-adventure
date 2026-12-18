@@ -1381,6 +1381,100 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         book.tick(60.0)
         self.assertEqual(len(calls), 3)
 
+    def test_explorer_obstacle_steering_stuck_recovery_and_outdoor_behaviors(self) -> None:
+        import math
+        from world.overworld_data import WorldData
+
+        # 1. Every explorer's waypoints sit on dry, collider-free ground (no stuck spawn/patrol points)
+        sim = MMOSimulator(self.world, seed=42)
+        for sp in sim.players:
+            for i, (wx, wz) in enumerate(sp.profile.waypoints):
+                rx, rz = self.world.resolve_collisions(wx, wz, player_radius=0.35)
+                _, in_water = self.world.sample_ground(wx, wz)
+                self.assertLessEqual(
+                    math.hypot(rx - wx, rz - wz),
+                    0.05,
+                    f"{sp.profile.handle} wp[{i}] overlaps a collider",
+                )
+                self.assertFalse(in_water, f"{sp.profile.handle} wp[{i}] is in water")
+
+        # 2. smith_toren and watch_garrick patrol cleanly in Crownwatch without getting stuck on fences/buildings
+        for handle in ("smith_toren", "watch_garrick"):
+            me = next(p for p in sim.players if p.profile.handle == handle)
+            start_pos = (me.x, me.z)
+            frozen_frames = 0
+            for _ in range(300):  # 15s
+                px, pz = me.x, me.z
+                sim.update(0.05, me.x + 12.0, me.z + 12.0, "DAY")
+                if me.state in ("roam", "gather_walk", "fish_walk", "camp_walk") and math.hypot(me.x - px, me.z - pz) < 0.01:
+                    frozen_frames += 1
+                else:
+                    frozen_frames = 0
+                self.assertLess(frozen_frames, 50, f"{handle} got stuck in {me.state} at ({me.x:.1f}, {me.z:.1f})")
+            self.assertGreater(math.hypot(me.x - start_pos[0], me.z - start_pos[1]), 0.5)
+
+        # 3. Synthetic newly-added wooden fence directly across a walk path: explorer steers AROUND it cleanly
+        isolated_world = WorldData()
+        sim_fence = MMOSimulator(isolated_world, seed=17)
+        sp = next(p for p in sim_fence.players if p.profile.handle == "smith_toren")
+        sp.x, sp.z = 0.0, 10.0
+        sp.y, _ = isolated_world.sample_ground(sp.x, sp.z)
+        isolated_world.add_box_collider(0.0, 13.5, 1.6, 0.14, 0.0)
+        sim_fence._reset_nav_tracking(sp, 0.0, 16.5)
+        arrived = False
+        for _ in range(240):  # 12s
+            res = sim_fence._step_toward(sp, 0.0, 16.5, 3.3, 0.05, 0.65, 100.0, 100.0)
+            if res == "arrived":
+                arrived = True
+                break
+        self.assertTrue(arrived, f"Explorer failed to steer around wooden fence (ended at {sp.x:.2f}, {sp.z:.2f})")
+
+        # 4. Completely walled-off unreachable target triggers stuck recovery (never runs in place forever)
+        walled_world = WorldData()
+        sim_wall = MMOSimulator(walled_world, seed=23)
+        sp_w = sim_wall.players[1]
+        sp_w.x, sp_w.z = 0.0, 10.0
+        sp_w.y, _ = walled_world.sample_ground(sp_w.x, sp_w.z)
+        # Box the explorer into a tiny 1.4m pen
+        walled_world.add_box_collider(0.0, 10.8, 1.2, 0.14, 0.0)
+        walled_world.add_box_collider(0.0, 9.2, 1.2, 0.14, 0.0)
+        walled_world.add_box_collider(0.8, 10.0, 0.14, 1.2, 0.0)
+        walled_world.add_box_collider(-0.8, 10.0, 0.14, 1.2, 0.0)
+        sim_wall._reset_nav_tracking(sp_w, 0.0, 18.0)
+        got_stuck = False
+        for _ in range(120):  # 6s
+            if sim_wall._step_toward(sp_w, 0.0, 18.0, 3.3, 0.05, 0.65, 100.0, 100.0) == "stuck":
+                got_stuck = True
+                break
+        self.assertTrue(got_stuck, "Stuck watchdog should report 'stuck' when boxed in")
+        self.assertEqual(sp_w.speed_ratio, 0.0)
+
+        # 5. Anglers walk to their fishing spot ('fish_walk') instead of teleporting when away from shore
+        angler = next(p for p in sim.players if p.profile.role == "angler" and p.profile.fishing_spot is not None)
+        fx, fz, _ = angler.profile.fishing_spot
+        angler.x, angler.z = fx + 4.0, fz
+        self.assertTrue(sim._try_start_fish_walk(angler))
+        self.assertEqual(angler.state, "fish_walk")
+        self.assertGreater(math.hypot(angler.x - fx, angler.z - fz), 3.0)
+
+        # 6. Campfire rest: explorer walks to a nearby campfire ('camp_walk') and sits down ('sit')
+        cf_world = WorldData()
+        cf_sim = MMOSimulator(cf_world, seed=31)
+        camper = next(p for p in cf_sim.players if p.profile.handle == "smith_toren")
+        camper.x, camper.z = 0.0, 10.0
+        camper.y, _ = cf_world.sample_ground(camper.x, camper.z)
+        cf_y, _ = cf_world.sample_ground(3.0, 10.0)
+        cf_world.register_explorer_campfire(3.0, cf_y, 10.0)
+        self.assertTrue(cf_sim._try_start_campfire_rest(camper, "NIGHT"))
+        self.assertEqual(camper.state, "camp_walk")
+        sat_down = False
+        for _ in range(120):
+            cf_sim.update(0.05, 10.0, 10.0, "NIGHT")
+            if camper.state == "idle" and camper.active_emote == "sit":
+                sat_down = True
+                break
+        self.assertTrue(sat_down, "Explorer should walk to nearby campfire and sit down")
+
 
 if __name__ == "__main__":
     unittest.main()
