@@ -8,5 +8,6 @@ dist/
 build/
 .pytest_cache/
 *.png
+tools/economy_output/
 .DS_Store
 Thumbs.db
