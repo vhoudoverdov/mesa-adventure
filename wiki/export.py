@@ -2787,6 +2787,33 @@ def _build_item_3d_model(item_obj: Any) -> tuple[dict[str, Any], int]:
                         for fx in (-0.18, 0.0, 0.18):
                             parts.append(_diorama_part("cube", (fx, 1.14, 0.27), (0.05, 0.46, 0.04), a_rgb))
 
+        elif slot == "hands":
+            # Pair of simple mitten/gauntlet cubes with cuff bands (fighter adds knuckle plates, caster a flared cuff)
+            for sx in (-0.30, 0.30):
+                parts.extend([
+                    _diorama_part("cube", (sx, 0.62, 0.0), (0.34, 0.44, 0.30), p_rgb),
+                    _diorama_part("cube", (sx + (0.20 if sx < 0 else -0.20), 0.70, 0.0), (0.12, 0.24, 0.20), p_hi),
+                    _diorama_part("cube", (sx, 0.88, 0.0), (0.42, 0.14, 0.38), a_rgb),
+                ])
+                if acls == "fighter":
+                    parts.append(_diorama_part("cube", (sx, 0.64, 0.17), (0.26, 0.12, 0.06), a_rgb))
+                elif acls == "caster":
+                    parts.append(_diorama_part("cube", (sx, 0.97, 0.0), (0.48, 0.06, 0.44), a_rgb))
+            # Wrist lanyard joining the pair so the model reads as one hung item
+            parts.append(_diorama_part("cube", (0.0, 0.88, 0.0), (0.80, 0.07, 0.10), p_dark))
+        elif slot == "feet":
+            # Pair of simple boot cubes: shaft, foot, sole, and class trim (toe plate / cuff band)
+            for sx in (-0.26, 0.26):
+                parts.extend([
+                    _diorama_part("cube", (sx, 0.62, -0.06), (0.30, 0.52, 0.30), p_rgb),
+                    _diorama_part("cube", (sx, 0.26, 0.06), (0.32, 0.24, 0.52), p_rgb),
+                    _diorama_part("cube", (sx, 0.11, 0.06), (0.36, 0.10, 0.56), p_dark),
+                    _diorama_part("cube", (sx, 0.90, -0.06), (0.36, 0.08, 0.34), a_rgb),
+                ])
+                if acls == "fighter":
+                    parts.append(_diorama_part("cube", (sx, 0.28, 0.34), (0.20, 0.14, 0.06), a_rgb))
+            # Lace cord joining the pair so the model reads as one hung item
+            parts.append(_diorama_part("cube", (0.0, 0.88, -0.06), (0.60, 0.07, 0.10), p_dark))
         else:
             # Humanoid Leg Armor (Leather Pants & Fighter Greaves/Leg Harness)
             parts.extend([

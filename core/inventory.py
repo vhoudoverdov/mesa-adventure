@@ -87,11 +87,14 @@ def is_two_handed_item(item: InventoryItem | None) -> bool:
     return False
 
 
+ARMOR_SLOT_NAMES: tuple[str, ...] = ("head", "chest", "legs", "hands", "feet")
+
+
 def equip_slot_key(item: InventoryItem) -> str | None:
     """Return the unique equipment slot key for `item`, or None if it is not equippable.
 
     - Weapons, Trinkets, and Off-Hand/Shields each allow one equipped item per slot.
-    - Armor equips by body slot: `armor:head`, `armor:chest`, or `armor:legs`.
+    - Armor equips by body slot: `armor:head`, `armor:chest`, `armor:legs`, `armor:hands` or `armor:feet`.
     - Profession tools allow one equipped item per profession subtype (e.g. one pickaxe and one fishing rod).
     """
     cat = (item.category or "").strip().lower()
@@ -102,8 +105,12 @@ def equip_slot_key(item: InventoryItem) -> str | None:
         return "offhand"
     if cat == "armor":
         slot_stat = str(item.stats.get("Slot", "")).strip().lower()
-        if slot_stat in ("head", "chest", "legs"):
+        if slot_stat in ARMOR_SLOT_NAMES:
             return f"armor:{slot_stat}"
+        if any(k in sub for k in ("glove", "gauntlet", "mitt")):
+            return "armor:hands"
+        if any(k in sub for k in ("boot", "sabaton", "shoe", "sandal", "slipper")):
+            return "armor:feet"
         if "helm" in sub or "head" in sub or "hat" in sub or "hood" in sub or "crown" in sub:
             return "armor:head"
         if "leg" in sub or "pant" in sub or "greave" in sub or "chauss" in sub:
@@ -119,7 +126,7 @@ def equip_slot_key(item: InventoryItem) -> str | None:
 
 
 PAPER_DOLL_SLOT_KEYS: frozenset[str] = frozenset({
-    "armor:head", "armor:chest", "armor:legs", "weapon", "offhand", "trinket:necklace", "trinket:charm",
+    "armor:head", "armor:chest", "armor:legs", "armor:hands", "armor:feet", "weapon", "offhand", "trinket:necklace", "trinket:charm",
 })
 
 
@@ -579,7 +586,7 @@ class Inventory:
         sub = (subtype or "").strip().lower()
         if cat == "profession" and sub:
             target_key = f"profession:{sub}"
-        elif cat == "armor" and sub in ("head", "chest", "legs"):
+        elif cat == "armor" and sub in ARMOR_SLOT_NAMES:
             target_key = f"armor:{sub}"
         elif cat == "armor" and not sub:
             target_key = "armor:chest"

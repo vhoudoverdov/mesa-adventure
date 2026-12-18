@@ -252,6 +252,8 @@ EQUIP_SLOTS: tuple[tuple[str, str, str, tuple[float, float]], ...] = (
     ("chest", "armor:chest", "BODY", (0.0, 0.085)),
     ("offhand", "offhand", "OFF", (0.125, 0.085)),
     ("legs", "armor:legs", "LEGS", (0.0, -0.035)),
+    ("hands", "armor:hands", "HANDS", (0.125, -0.035)),
+    ("feet", "armor:feet", "FEET", (0.0, -0.155)),
     ("necklace", "trinket:necklace", "NECK", (-0.190, 0.205)),
     ("charm", "trinket:charm", "CHARM", (0.190, 0.205)),
 )
@@ -270,7 +272,8 @@ class EquipmentPage:
         line = (58, 40, 27, 255)
         w = 0.010
         # Body-shaped connector lines (drawn first so tiles sit on top)
-        _quad(self.root, (0.0, 0.07), (w, 0.27), line, 49)                 # head -> chest -> legs spine
+        _quad(self.root, (0.0, 0.025), (w, 0.36), line, 49)                # head -> chest -> legs -> feet spine
+        _quad(self.root, (0.0625, -0.035), (0.125, w), line, 49)           # legs -> hands
         _quad(self.root, (0.0, 0.085), (0.25, w), line, 49)                # shoulders (main / chest / off)
         _quad(self.root, (0.0, 0.205), (0.38, w), line, 49)                # head row -> neck / charm trinkets
 

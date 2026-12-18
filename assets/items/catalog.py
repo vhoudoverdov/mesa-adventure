@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, CatalogArmorItem
+from assets.items.handfoot_catalog import HANDFOOT_CATALOG
 from assets.items.magic_catalog import (
     MAGIC_ARMOR_CATALOG,
     MAGIC_ITEM_CATALOG,
@@ -1007,6 +1008,7 @@ ITEM_CATALOG: dict[str, Item] = {
     **SWORD_CATALOG,
     **TRINKET_CATALOG,
     **MAGIC_ITEM_CATALOG,
+    **HANDFOOT_CATALOG,
 }
 
 

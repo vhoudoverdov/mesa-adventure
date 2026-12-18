@@ -796,7 +796,7 @@ function computeStatMaxes(monsters) {
 const ITEM_FACETS = {
   armor: [
     { key: "type", label: "Type", options: [["caster", "Caster"], ["fighter", "Fighter"], ["leather", "Leather"], ["shield", "Shield"]] },
-    { key: "slot", label: "Slot", options: [["head", "Head"], ["chest", "Chest"], ["legs", "Legs"], ["offhand", "Off-Hand"]] },
+    { key: "slot", label: "Slot", options: [["head", "Head"], ["chest", "Chest"], ["legs", "Legs"], ["hands", "Hands"], ["feet", "Feet"], ["offhand", "Off-Hand"]] },
     { key: "rarity", label: "Rarity" },
   ],
   weapon: [

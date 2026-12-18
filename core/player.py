@@ -177,8 +177,9 @@ class ExplorerController:
             )
             self._sit_leg_parts.append(ent)
         # Tucked campfire boots at the crossed ankles
+        self._sit_boot_parts: list[Entity] = []
         for b_pos, b_ry in (((0.18, 0.41, 0.34), 22.0), ((-0.18, 0.44, 0.36), -22.0)):
-            Entity(
+            sit_boot = Entity(
                 parent=self._sit_legs_root,
                 model="cube",
                 position=b_pos,
@@ -187,6 +188,7 @@ class ExplorerController:
                 color=color.rgb32(68, 48, 34),
                 shader=lit_with_shadows_shader,
             )
+            self._sit_boot_parts.append(sit_boot)
 
         # Teal cloak / torso (stored so equipped Armor can re-tint & layer overlays cleanly)
         self._torso_mesh = part((0.0, 0.78, 0.0), (0.56, 0.58, 0.36), _DEFAULT_EXPLORER_TORSO_RGB)
@@ -235,10 +237,19 @@ class ExplorerController:
         self.root.enabled = vis
         self.contact_shadow.enabled = vis
 
-    def set_equipped_armor(self, armor_item=None, *, head_item=None, legs_item=None, offhand_item=None) -> None:
-        """Reflect equipped Head, Chest, Leg Armor, and Off-Hand Shield items on the 3D explorer rig."""
+    def set_equipped_armor(
+        self,
+        armor_item=None,
+        *,
+        head_item=None,
+        legs_item=None,
+        offhand_item=None,
+        hands_item=None,
+        feet_item=None,
+    ) -> None:
+        """Reflect equipped Head, Chest, Leg, Hand and Foot Armor plus the Off-Hand Shield on the 3D explorer rig."""
         from assets.items import get_item
-        from assets.monsters.visuals.equipment import build_held_shield_parts
+        from assets.monsters.visuals.equipment import build_hand_foot_overlays, build_held_shield_parts
 
         def _item_key(it) -> str:
             if it is None:
@@ -246,7 +257,7 @@ class ExplorerController:
             return f"{getattr(it, 'item_id', '')}|{getattr(it, 'subtype', '')}"
 
         self.has_offhand = offhand_item is not None
-        key = f"{_item_key(head_item)}/{_item_key(armor_item)}/{_item_key(legs_item)}/{_item_key(offhand_item)}"
+        key = f"{_item_key(head_item)}/{_item_key(armor_item)}/{_item_key(legs_item)}/{_item_key(offhand_item)}/{_item_key(hands_item)}/{_item_key(feet_item)}"
         if key == self._equipped_armor_key:
             return
         self._equipped_armor_key = key
@@ -340,7 +351,15 @@ class ExplorerController:
                 overlay((0.0, -0.22, 0.12), (0.24, 0.14, 0.06), l_acc, parent=self.leg_l_piv)
                 overlay((0.0, -0.22, 0.12), (0.24, 0.14, 0.06), l_acc, parent=self.leg_r_piv)
 
-        # 4. Off-Hand Shield (held on left arm when equipped)
+        # 4. Hand & Foot Armor (simple mitten / boot cubes tinted from the item RGB pair)
+        build_hand_foot_overlays(
+            overlay, hands_item, feet_item, (self.arm_l_piv, self.arm_r_piv), (self.leg_l_piv, self.leg_r_piv), "explorer"
+        )
+        boot_rgb = (68, 48, 34) if feet_item is None else _palette(feet_item, "tunic")[0]
+        for sb_ent in self._sit_boot_parts:
+            sb_ent.color = color.rgb32(*boot_rgb)
+
+        # 5. Off-Hand Shield (held on left arm when equipped)
         self.has_shield = offhand_item is not None
         if offhand_item is not None:
             for sh_ent, _, _ in build_held_shield_parts(self.shield_l_piv, getattr(offhand_item, "item_id", None)):

@@ -1671,9 +1671,14 @@ class MesaUrsinaApp:
         eq_head = self.profile.inventory.get_equipped("armor", "head")
         eq_chest = self.profile.inventory.get_equipped("armor", "chest")
         eq_legs = self.profile.inventory.get_equipped("armor", "legs")
+        eq_hands = self.profile.inventory.get_equipped("armor", "hands")
+        eq_feet = self.profile.inventory.get_equipped("armor", "feet")
         eq_offhand = self.profile.inventory.get_equipped("offhand")
         if getattr(self, "player", None) is not None:
-            self.player.set_equipped_armor(eq_chest, head_item=eq_head, legs_item=eq_legs, offhand_item=eq_offhand)
+            self.player.set_equipped_armor(
+                eq_chest, head_item=eq_head, legs_item=eq_legs, offhand_item=eq_offhand,
+                hands_item=eq_hands, feet_item=eq_feet,
+            )
             if self.player.wave_two_handed_sequence:
                 is_still_single_2h = bool(
                     eq_wpn is not None
