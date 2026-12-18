@@ -913,15 +913,6 @@ class WorldScene:
         )
         self.data.add_collider(tx, tz, 0.38 * sc)
 
-    def _add_cairn(self, cx: float, cz: float) -> None:
-        cy = float(sample_terrain_height(cx, cz))
-        if cy < float(sample_water_level(cx, cz)) + 0.14:
-            return
-        self._box((cx, cy + 0.24, cz), (0.85, 0.48, 0.85), (144, 134, 128), rot_y=12)
-        self._box((cx, cy + 0.66, cz), (0.58, 0.38, 0.58), (158, 148, 140), rot_y=36)
-        self._box((cx, cy + 1.00, cz), (0.34, 0.30, 0.34), (174, 166, 158), rot_y=18)
-        self.data.add_collider(cx, cz, 0.48)
-
     def _add_campfire(self, fx: float, fy: float, fz: float, phase: float, with_log: bool = True) -> None:
         piv = Entity(parent=self.root, position=(fx, fy, fz))
         for a in range(6):
@@ -1712,9 +1703,6 @@ class WorldScene:
                 self._box((bx + r_seg, bridge_y + 0.50, bz + side), (1.82, 0.065, 0.075), (186, 156, 104), rot_z=tilt_r)
                 self._box((bx + r_seg, bridge_y + 0.28, bz + side), (1.80, 0.050, 0.060), (168, 138, 90), rot_z=tilt_r)
 
-        cy_camp = float(sample_terrain_height(8.1, 2.8))
-        self._box((8.1, cy_camp + 0.32, 2.8), (0.72, 0.64, 0.72), (152, 98, 56), rot_y=20)
-
         # Monumental Indiana Jones-styled Sunken Sun Tomb facade carved into Red-Rock Mesa
         self._build_tomb_facade()
 
@@ -1738,34 +1726,9 @@ class WorldScene:
             bi = int(rng.integers(0, 3)) if rng.random() < 0.38 else -1
             self._add_cactus(cx, cz, sc=sc, rot_deg=float(rng.uniform(-60, 60)), palette_idx=k, bloom_idx=bi)
 
-        for r_idx, (rx, rz) in enumerate([
-            (4.2, 3.4), (-4.2, 5.2), (1.4, 1.2), (-6.0, -5.2), (10.5, 2.6),
-            (-9.5, 22.0), (8.5, 25.0), (19.5, 14.5), (28.0, 18.0), (-12.0, 34.0),
-        ]):
-            ry = float(sample_terrain_height(rx, rz))
-            if ry > WATER_LEVEL_MESA + 0.2:
-                rpiv = Entity(
-                    parent=self._static_parent(rx, rz, emissive=False),
-                    position=(rx, ry, rz),
-                    rotation_y=24.0 + r_idx * 31.0,
-                )
-                # Stratified multi-slab desert red-sandstone outcrop with ochre cap & scree facets
-                self._box((0.0, 0.16, 0.0), (1.22, 0.34, 1.02), (136, 64, 46), parent=rpiv)
-                self._box((-0.04, 0.36, 0.02), (1.02, 0.22, 0.84), (176, 88, 58), rot_y=14.0, parent=rpiv)
-                self._box((0.06, 0.52, -0.03), (0.74, 0.16, 0.60), (208, 114, 72), rot_y=-12.0, parent=rpiv)
-                self._box((0.46, 0.18, 0.28), (0.44, 0.30, 0.38), (156, 76, 52), rot_y=36.0, rot_z=-14.0, parent=rpiv)
-                self._box((-0.44, 0.14, -0.26), (0.38, 0.24, 0.34), (192, 102, 66), rot_y=-28.0, parent=rpiv)
-                self.data.add_collider(rx, rz, 0.56)
-
         # =====================================================================
-        # 2. SCENIC TRANSITIONAL BORDERLANDS (Cairns + Mixed Foothill Trees)
+        # 2. SCENIC TRANSITIONAL BORDERLANDS (Mixed Foothill Trees)
         # =====================================================================
-        for cx, cz in [(0.0, 22.0), (-1.5, 32.0), (-3.5, 52.0), (-4.5, 64.0)]:
-            self._add_cairn(cx, cz)
-        for cx, cz in [(20.5, 11.5), (28.0, 18.0), (54.0, 36.0), (66.0, 44.0)]:
-            self._add_cairn(cx, cz)
-        for cx, cz in [(18.0, 74.0), (38.0, 68.0), (58.0, 62.0)]:
-            self._add_cairn(cx, cz)
 
         # Transitional pines & warm autumn broadleaf trees along the Prairie -> Valley & Prairie -> Alpine foothills
         for k in range(30):
@@ -2638,7 +2601,7 @@ class WorldScene:
         for si, (sx_o, sy_o, sz_o, ssc) in enumerate(((-0.6, 1.1, 0.3, 0.9), (0.4, 2.0, -0.4, 1.15), (0.0, 3.1, 0.1, 1.35))):
             self._box((gx_b + sx_o, gy_b + sy_o, gz_b + sz_o), (ssc, ssc * 0.7, ssc), (226, 236, 242), rot_y=si * 32)
 
-        # Pale petrified tree stumps & fallen fossilized logs
+        # Fallen fossilized logs
         os_x, os_z = OSSUARY_EXTERIOR_CENTER
         for k in range(38):
             px_b = bad_x + float(rng.uniform(-34.0, 34.0))
@@ -2650,11 +2613,6 @@ class WorldScene:
             if k % 3 == 0:
                 # Fallen petrified log
                 self._box((px_b, py_b + 0.28 * sc, pz_b), (0.58 * sc, 0.56 * sc, 2.4 * sc), (186, 174, 154), rot_y=float(rng.uniform(0, 180)))
-            else:
-                # Standing fossilized stump with pale stone rings
-                self._box((px_b, py_b + 0.72 * sc, pz_b), (0.76 * sc, 1.45 * sc, 0.76 * sc), (196, 186, 166))
-                self._box((px_b, py_b + 1.46 * sc, pz_b), (0.64 * sc, 0.14 * sc, 0.64 * sc), (162, 134, 114))
-                self.data.add_collider(px_b, pz_b, 0.42 * sc)
 
         # Jagged badlands spires
         for k in range(16):
