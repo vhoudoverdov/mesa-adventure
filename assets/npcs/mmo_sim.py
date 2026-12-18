@@ -934,6 +934,9 @@ class SimulatedPlayer:
     emote_timer: float = 0.0
     emote_duration: float = 0.0
     sit_progress: float = 0.0
+    coin_purse: Any = None  # Currency purse equivalent to a vendor_purse (seeded lazily by core.explorer_trade)
+    resources: dict[str, int] | None = None  # Persistent herb/fish/reagent stash (seeded lazily by core.explorer_trade)
+    interact_hold_until: float = 0.0  # sim elapsed timestamp while player has this explorer's menu/trade open
 
 
 class MMOSimulator:
@@ -1482,6 +1485,36 @@ class MMOSimulator:
         line, _ = self._generate_explorer_chat(sp, phase_name)
         return line
 
+    def explorer_say(
+        self,
+        sp: SimulatedPlayer,
+        line: str,
+        px: float | None = None,
+        pz: float | None = None,
+        *,
+        duration: float = 4.2,
+        is_economy: bool = False,
+    ) -> None:
+        """Turn `sp` toward the player (if coordinates given) and speak `line` overhead + in chat."""
+        if px is not None and pz is not None:
+            dx, dz = px - sp.x, pz - sp.z
+            if dx * dx + dz * dz > 1e-4:
+                sp.facing_deg = math.degrees(math.atan2(dx, dz))
+        sp.speed_ratio = 0.0
+        self._say(sp, line, duration=duration, to_log=True, is_economy=is_economy)
+
+    def talk_to_explorer(
+        self,
+        sp: SimulatedPlayer,
+        px: float,
+        pz: float,
+        phase_name: str = "Day",
+    ) -> str:
+        """Have `sp` speak a line drawn from their existing casual dialogue pools."""
+        line, is_econ = self._generate_explorer_chat(sp, phase_name)
+        self.explorer_say(sp, line, px=px, pz=pz, duration=4.4, is_economy=is_econ)
+        return line
+
     def _trade_remark(self, sp: SimulatedPlayer) -> str | None:
         """A passing comment about prices in this explorer's own trade (None while the market is quiet)."""
         market = getattr(self.emergence, "market", None)
@@ -1744,6 +1777,17 @@ class MMOSimulator:
         for idx, sp in enumerate(self.players):
             sp.in_tavern = (visiting_handle is not None and sp.profile.handle == visiting_handle)
             if sp.in_tavern:
+                continue
+            if self.elapsed < sp.interact_hold_until:
+                dx, dz = local_px - sp.x, local_pz - sp.z
+                if dx * dx + dz * dz > 1e-4:
+                    sp.facing_deg = math.degrees(math.atan2(dx, dz))
+                sp.speed_ratio = 0.0
+                if sp.active_emote is not None:
+                    sp.emote_timer += dt
+                    if sp.emote_timer >= sp.emote_duration:
+                        sp.active_emote = None
+                        sp.emote_timer = 0.0
                 continue
             sp.state_timer += dt
             sp.greet_cooldown = max(0.0, sp.greet_cooldown - dt)
