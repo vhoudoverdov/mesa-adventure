@@ -2089,14 +2089,15 @@ class TestLevelingSystem(unittest.TestCase):
         self.assertLess(scaled_monster_xp(skel.xp_reward, skel.level, 10), 10)
         self.assertEqual(scaled_monster_xp(skel.xp_reward, skel.level, 25), 0)
 
-        # Ogre: level 10, 20 XP under level 20, scaled down to 0 above
+        # Ogre: Tier IV brute (level 28, full XP below level + grace, scaled down to 0 above)
         ogre = Ogre("og1", 0.0, 1.0)
-        self.assertEqual(ogre.level, 10)
-        self.assertEqual(ogre.xp_reward, 20)
-        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, 10), 20)
-        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, 19), 20)
-        self.assertLess(scaled_monster_xp(ogre.xp_reward, ogre.level, 20), 20)
-        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, 35), 0)
+        self.assertEqual(ogre.level, 28)
+        self.assertGreater(ogre.xp_reward, 40)
+        ogre_grace = max(8, min(12, 8 + ogre.level // 4))
+        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, ogre.level), ogre.xp_reward)
+        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, ogre.level + ogre_grace - 1), ogre.xp_reward)
+        self.assertLess(scaled_monster_xp(ogre.xp_reward, ogre.level, ogre.level + ogre_grace), ogre.xp_reward)
+        self.assertEqual(scaled_monster_xp(ogre.xp_reward, ogre.level, ogre.level + ogre_grace + 15), 0)
 
         # Melee kill event carries monster_species_id, monster_level, monster_xp_reward
         skel.hp = 1

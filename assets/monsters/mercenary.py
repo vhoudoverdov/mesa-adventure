@@ -576,6 +576,7 @@ class Mercenary(Humanoid, ABC):
 
     native_biomes: tuple[str, ...] = ("crownwatch",)
     indoor_allowed: bool = True
+    uses_character_progression: bool = True
     follow_leash: float = 5.5
     spot_range: float = 14.0
 
@@ -765,6 +766,10 @@ class Mercenary(Humanoid, ABC):
                     if digits:
                         total += int(digits[0])
         return total
+
+    @property
+    def level(self) -> int:
+        return self.progress.level
 
     @property
     def max_hp(self) -> int:

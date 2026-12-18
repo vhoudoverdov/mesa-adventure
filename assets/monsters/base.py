@@ -40,6 +40,50 @@ class Monster(ABC):
     flee_hp_ratio: float | None = None
     flee_when_alone: bool = False
     flee_speed_multiplier: float = 1.15
+    # Level taxonomy metadata (optional per-species overrides; defaults come from `core.leveling.MONSTER_TAXONOMY`).
+    # Subclasses that omit `max_hp` / `attack_damage` inherit formula-driven stats from `monster_stat_budget(...)`.
+    # Existing subclasses keep their hand-tuned stats as the canonical anchor at `base_level` and scale smoothly
+    # via `level_scale_factors(base_level, self.level)` whenever spawned/scaled to another level.
+    base_level: int | None = None
+    level_range: tuple[int, int] | None = None
+    combat_role: str = "standard"
+    monster_rank: str = "standard"
+    uses_character_progression: bool = False
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        if getattr(cls, "uses_character_progression", False):
+            return
+        if "max_hp" in cls.__dict__:
+            raw_hp = cls.__dict__["max_hp"]
+            if isinstance(raw_hp, property) and raw_hp.fget is not None and not getattr(raw_hp.fget, "_level_scaled", False):
+                orig_fget = raw_hp.fget
+
+                def _scaled_max_hp(self, _orig=orig_fget) -> int:
+                    base = _orig(self)
+                    scale = getattr(self, "_hp_scale", 1.0)
+                    if scale == 1.0:
+                        return base
+                    return max(1, int(round(base * scale)))
+
+                _scaled_max_hp._level_scaled = True  # type: ignore[attr-defined]
+                cls.max_hp = property(_scaled_max_hp, raw_hp.fset, raw_hp.fdel, raw_hp.__doc__)
+        if "attack_damage" in cls.__dict__:
+            raw_dmg = cls.__dict__["attack_damage"]
+            if isinstance(raw_dmg, property) and raw_dmg.fget is not None and not getattr(raw_dmg.fget, "_level_scaled", False):
+                orig_dmg_fget = raw_dmg.fget
+
+                def _scaled_attack_damage(self, _orig=orig_dmg_fget) -> int:
+                    base = _orig(self)
+                    if base <= 0:
+                        return 0
+                    scale = getattr(self, "_dmg_scale", 1.0)
+                    if scale == 1.0:
+                        return base
+                    return max(1, int(round(base * scale)))
+
+                _scaled_attack_damage._level_scaled = True  # type: ignore[attr-defined]
+                cls.attack_damage = property(_scaled_attack_damage, raw_dmg.fset, raw_dmg.fdel, raw_dmg.__doc__)
 
     def __init__(
         self,
@@ -66,6 +110,34 @@ class Monster(ABC):
         self.facing_deg: float = facing_deg
         self._initial_facing_deg: float = facing_deg
         self._spawn_seed: int = seed
+
+        # Resolve species level taxonomy once at spawn (zero per-frame overhead).
+        from core.leveling import MONSTER_TAXONOMY, monster_taxonomy_for
+
+        self._hp_scale: float = 1.0
+        self._dmg_scale: float = 1.0
+        if self.species_id in MONSTER_TAXONOMY or self.base_level is not None or self.never_engages:
+            self._level_spec = monster_taxonomy_for(
+                self.species_id,
+                never_engages=self.never_engages,
+                base_level=self.base_level,
+                level_range=self.level_range,
+                role=self.combat_role,
+                rank=self.monster_rank,
+            )
+        else:
+            # Custom unregistered subclass without `base_level`: infer from its own baseline stats.
+            self._level = 1
+            self._level_spec = monster_taxonomy_for(
+                self.species_id,
+                max_hp=self.max_hp,
+                attack_damage=self.attack_damage,
+                never_engages=self.never_engages,
+                role=self.combat_role,
+                rank=self.monster_rank,
+            )
+        self._level: int = self._level_spec.base_level
+        self._xp_reward: int = self._level_spec.base_xp
 
         self.hp: int = self.max_hp
         self.engaged: bool = False
@@ -147,9 +219,14 @@ class Monster(ABC):
         ...
 
     @property
-    @abstractmethod
     def max_hp(self) -> int:
-        ...
+        from core.leveling import monster_stat_budget
+
+        spec = getattr(self, "_level_spec", None)
+        lvl = getattr(self, "_level", self.base_level or 1)
+        role = spec.role if spec is not None else self.combat_role
+        rank = spec.rank if spec is not None else self.monster_rank
+        return monster_stat_budget(lvl, role=role, rank=rank)[0]
 
     @property
     def move_speed(self) -> float:
@@ -173,7 +250,13 @@ class Monster(ABC):
 
     @property
     def attack_damage(self) -> int:
-        return 1
+        from core.leveling import monster_stat_budget
+
+        spec = getattr(self, "_level_spec", None)
+        lvl = getattr(self, "_level", self.base_level or 1)
+        role = spec.role if spec is not None else self.combat_role
+        rank = spec.rank if spec is not None else self.monster_rank
+        return monster_stat_budget(lvl, role=role, rank=rank)[1]
 
     @property
     def attack_cooldown(self) -> float:
@@ -189,27 +272,39 @@ class Monster(ABC):
 
     @property
     def level(self) -> int:
-        from core.leveling import monster_level_and_xp
+        return self._level
 
-        lvl, _ = monster_level_and_xp(
-            self.species_id,
-            max_hp=self.max_hp,
-            attack_damage=self.attack_damage,
-            never_engages=self.never_engages,
-        )
-        return lvl
+    @property
+    def level_spec(self):
+        return self._level_spec
+
+    @property
+    def level_tier(self):
+        from core.leveling import tier_for_level
+
+        return tier_for_level(self._level, ambient=self._level_spec.is_ambient)
 
     @property
     def xp_reward(self) -> int:
-        from core.leveling import monster_level_and_xp
+        return self._xp_reward
 
-        _, xp = monster_level_and_xp(
-            self.species_id,
-            max_hp=self.max_hp,
-            attack_damage=self.attack_damage,
-            never_engages=self.never_engages,
-        )
-        return xp
+    def set_level(self, level: int, *, heal_to_full: bool = True) -> None:
+        """Scale this monster instance to `level` relative to its species' `base_level` anchor.
+
+        Setting `level == base_level` restores exact `(1.0, 1.0)` unscaled anchor stats.
+        """
+        if self.uses_character_progression:
+            return
+        from core.leveling import MAX_LEVEL, MIN_LEVEL, level_scale_factors, monster_xp_for_level
+
+        new_lvl = max(MIN_LEVEL, min(MAX_LEVEL, int(level)))
+        self._level = new_lvl
+        self._hp_scale, self._dmg_scale = level_scale_factors(self._level_spec.base_level, new_lvl)
+        self._xp_reward = monster_xp_for_level(new_lvl, self._level_spec.rank)
+        if heal_to_full:
+            self.hp = self.max_hp
+        else:
+            self.hp = min(self.hp, self.max_hp)
 
     @property
     def is_heal_flashing(self) -> bool:

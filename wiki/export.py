@@ -628,11 +628,19 @@ def _extract_monster_entry(species_id: str, cls: type, visual_builders: dict[str
     model_tree, part_count = _extract_monster_model(species_id, inst, visual_builders)
     palette = _extract_model_palette(model_tree)
 
+    spec = inst.level_spec
+    tier = inst.level_tier
     return {
         "id": species_id,
         "name": str(inst.name),
         "class_name": cls.__name__,
         "family": family,
+        "level": int(inst.level),
+        "level_range": [int(spec.level_range[0]), int(spec.level_range[1])],
+        "tier": {"index": int(tier.index), "id": tier.id, "label": tier.label},
+        "role": str(spec.role),
+        "rank": str(spec.rank),
+        "xp_reward": int(inst.xp_reward),
         "weaknesses": [
             {"element": el.value, "multiplier": mult}
             for el, mult in sorted(affinity_for(species_id, family).items(), key=lambda kv: -kv[1]) if mult > 1.0

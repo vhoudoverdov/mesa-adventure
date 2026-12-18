@@ -178,11 +178,12 @@ def spawn_monster(
     temperament: str = "aggressive",
     facing_deg: float = 0.0,
     seed: int = 0,
+    level: int | None = None,
     **kwargs,
 ) -> Monster:
-    """Factory helper to instantiate any registered monster species by id."""
+    """Factory helper to instantiate any registered monster species by id (optionally scaled to `level`)."""
     cls = MONSTER_TYPES[species_id]
-    return cls(
+    monster = cls(
         monster_id=monster_id,
         x=x,
         z=z,
@@ -192,6 +193,9 @@ def spawn_monster(
         seed=seed,
         **kwargs,
     )
+    if level is not None:
+        monster.set_level(level, heal_to_full=True)
+    return monster
 
 
 __all__ = [
