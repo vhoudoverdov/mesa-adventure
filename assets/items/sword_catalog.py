@@ -266,7 +266,7 @@ SWORD_SPECS: tuple[SwordSpec, ...] = (
         13, (("strength", 24),),
         "Wave-bladed greatsword whose ripples are said to be frozen thunderclaps; the air crackles around a swing.",
         SwordVisual(1.55, 0.16, wavy=True, guard="winged", pommel="wheel", blade_rgb=(184, 200, 232), trim_rgb=(112, 130, 190), glow_rgb=(150, 200, 255)),
-        _rolls(StatRollSpec("Stride", 4, 8, "+{v}%", 8), StatRollSpec("Strength", 2, 4, "+{v} Strength", 14)),
+        _rolls(StatRollSpec("Stride", 1, 2, "+{v}%", 8), StatRollSpec("Strength", 2, 4, "+{v} Strength", 14)),
         EdgeSpec((Element.LIGHTNING, Element.WATER), 0.50, (2, 5), (1, 3), 0.25),
         vendor_sold=False,
     ),

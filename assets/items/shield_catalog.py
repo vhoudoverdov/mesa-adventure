@@ -389,7 +389,7 @@ SHIELD_SPECS: tuple[ShieldSpec, ...] = (
         accent_rgb=(168, 198, 232),
         emblem_rgb=(112, 214, 255),
         vendor_sold=False,
-        bonus_rolls=(StatRollSpec("Stride", 4, 8, "+{v}%", 8),),
+        bonus_rolls=(StatRollSpec("Stride", 1, 2, "+{v}%", 8),),
     ),
     ShieldSpec(
         id="heraldic_azure_heater",

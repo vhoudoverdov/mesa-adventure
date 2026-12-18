@@ -35,7 +35,14 @@ BASE_MAX_HP: int = 20
 # per-point formulas below, so items always stack on top of level-up points.
 ALLOC_MAX_HP = (120.0, 100.0)            # (ceiling, k): ~+11 @10, +31 @30, +75 @98
 ALLOC_DAMAGE = (12.0, 60.0)              # melee / ranged / spell flat damage: +2 @10, +5 @30, +10 @98
-ALLOC_MOVE_SPEED = (0.08, 55.0)          # +1.3% @10, +3.5% @30, +6.7% @98
+# Movement speed is a late-game reward: Vitality is for Max HP. Spent VIT only starts adding speed
+# past `MOVE_SPEED_VIT_THRESHOLD` points (~level 40), reaching ~+3.7% at 98 points.
+ALLOC_MOVE_SPEED = (0.06, 60.0)
+MOVE_SPEED_VIT_THRESHOLD = 40
+# Gear/buff DEX nudges speed only slightly (+0.4% per point), and "Stride" affixes are small (1-4%);
+# +50% total is a theoretical, end-game ceiling.
+DEX_MOVE_SPEED_PER_POINT = 0.004
+MOVE_SPEED_CAP = 1.50
 ALLOC_ATTACK_SPEED = (0.12, 55.0)        # cooldown -2% @10, -5% @30, -10% @98
 ALLOC_CHARGE_REFRESH = (0.20, 55.0)      # staff recharge +3% @10, +9% @30, +17% @98
 
@@ -108,8 +115,9 @@ class CharacterStats:
     @property
     def move_speed_multiplier(self) -> float:
         delta = self._non_alloc_delta("dexterity")  # haste buffs / DEX gear
-        vit = self._alloc("vitality", ALLOC_MOVE_SPEED)
-        return max(0.75, min(1.50, 1.0 + delta * 0.015 + vit + self.bonus_move_speed_pct))
+        vit_pts = max(0, int(self.allocated_bonuses.get("vitality", 0)) - MOVE_SPEED_VIT_THRESHOLD)
+        vit = alloc_curve(vit_pts, ALLOC_MOVE_SPEED)
+        return max(0.75, min(MOVE_SPEED_CAP, 1.0 + delta * DEX_MOVE_SPEED_PER_POINT + vit + self.bonus_move_speed_pct))
 
     @property
     def attack_cooldown_multiplier(self) -> float:
