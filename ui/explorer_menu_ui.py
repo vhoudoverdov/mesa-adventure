@@ -10,7 +10,6 @@ from core.explorer_trade import (
     TRADE_GRID_ROWS,
     TRADE_GRID_SLOTS,
     ExplorerTradeSession,
-    item_trade_value_copper,
 )
 from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
@@ -243,6 +242,7 @@ class ExplorerTradeUI:
     def __init__(
         self,
         *,
+        player_inventory: Any | None = None,
         on_trade_changed: Callable[[], None] | None = None,
         on_status: Callable[[str], None] | None = None,
         on_trade_outcome: Callable[[Any, str, str], None] | None = None,
@@ -250,6 +250,7 @@ class ExplorerTradeUI:
     ) -> None:
         from ursina import Entity, Text, camera, color
 
+        self.player_inventory = player_inventory
         self.on_trade_changed = on_trade_changed
         self.on_status = on_status
         self.on_trade_outcome = on_trade_outcome
@@ -522,28 +523,156 @@ class ExplorerTradeUI:
             84,
         )
 
-        # Simple floating hover tooltip for offered items
-        self._tooltip_bg = _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                color=color.rgba32(46, 32, 22, 250),
-                scale=(0.28, 0.068),
-                enabled=False,
-            ),
-            98,
+        # Full RPG item tooltip (same card as the shop / inventory) + Ctrl-Compare card
+        self._tip_w: float = 0.36
+        self._tip_h: float = 0.20
+        self._tip_root = Entity(parent=camera.ui, enabled=False)
+        self._tip_border = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", scale=(self._tip_w + 0.010, self._tip_h + 0.010), color=color.rgba32(217, 164, 65, 240)),
+            104,
         )
-        self._tooltip_text = _ui_layer(
-            Text(
-                parent=self.root,
-                text="",
-                origin=(0, 0),
-                scale=0.52,
-                color=color.rgb32(248, 236, 206),
-                enabled=False,
-            ),
-            99,
+        self._tip_bg = _ui_layer(
+            Entity(parent=self._tip_root, model="quad", scale=(self._tip_w, self._tip_h), color=color.rgba32(52, 36, 24, 250)),
+            105,
         )
+        self._tip_title = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018), scale=0.68, color=color.rgb32(246, 206, 108), use_tags=False),
+            106,
+        )
+        self._tip_cat = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044), scale=0.52, color=color.rgb32(201, 182, 140), use_tags=False),
+            106,
+        )
+        self._tip_body = _ui_layer(
+            Text(parent=self._tip_root, text="", position=(-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072), scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
+            106,
+        )
+        from ui.inventory_ui import make_unmet_overlay
+
+        self._tip_body_red = make_unmet_overlay(self._tip_body, 106)
+        self._cmp_w: float = 0.36
+        self._cmp_h: float = 0.22
+        self._cmp_root = Entity(parent=camera.ui, enabled=False)
+        self._cmp_border = _ui_layer(
+            Entity(parent=self._cmp_root, model="quad", scale=(self._cmp_w + 0.010, self._cmp_h + 0.010), color=color.rgba32(150, 108, 58, 240)),
+            104,
+        )
+        self._cmp_bg = _ui_layer(
+            Entity(parent=self._cmp_root, model="quad", scale=(self._cmp_w, self._cmp_h), color=color.rgba32(52, 36, 24, 250)),
+            105,
+        )
+        self._cmp_tag = _ui_layer(
+            Text(parent=self._cmp_root, text="CURRENTLY EQUIPPED", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014), scale=0.46, color=color.rgb32(142, 224, 178), use_tags=False),
+            106,
+        )
+        self._cmp_title = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036), scale=0.66, color=color.rgb32(246, 206, 108), use_tags=False),
+            106,
+        )
+        self._cmp_cat = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062), scale=0.50, color=color.rgb32(201, 182, 140), use_tags=False),
+            106,
+        )
+        self._cmp_body = _ui_layer(
+            Text(parent=self._cmp_root, text="", position=(-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090), scale=0.54, color=color.rgb32(241, 228, 196), use_tags=False),
+            106,
+        )
+        self._last_tip_key: str = ""
+        self._last_cmp_key: str = ""
+        self._tip_layers_raised: bool = False
+
+    def _hide_tooltips(self) -> None:
+        self._tip_root.enabled = False
+        self._cmp_root.enabled = False
+
+    def _show_item_tooltip(self, show_item: Any) -> None:
+        """Render the same item card used by the shop/inventory (stats, affixes, requirements, price, Ctrl-compare)."""
+        from ursina import color, mouse, window
+        from assets.items import parse_item_rarity
+        from ui.inventory_ui import (
+            _is_ctrl_held,
+            format_item_tooltip_lines,
+            raise_tooltip_layers_once,
+            split_unmet_lines,
+        )
+
+        raise_tooltip_layers_once(self)
+        inv = self.player_inventory
+        eq_item = None
+        if inv is not None and not getattr(show_item, "equipped", False):
+            try:
+                eq_item = inv.get_equipped_for_item(show_item)
+            except Exception:
+                eq_item = None
+        ctrl_held = _is_ctrl_held()
+        rar = parse_item_rarity(getattr(show_item, "rarity", "common"))
+        lines = format_item_tooltip_lines(
+            show_item,
+            price_label="Value",
+            compare_hint=(eq_item is not None and not ctrl_held),
+            owner_inventory=inv,
+        )
+        body_s = "\n".join(lines)
+        sub_raw = getattr(show_item, "subtype", "")
+        sub_lbl = f" > {sub_raw.replace('_', ' ').title()}" if sub_raw else ""
+        cat_s = f"{rar.label} · {show_item.category.replace('_', ' ').title()}{sub_lbl}"
+        tip_key = f"{show_item.item_id}|{body_s}"
+        if self._last_tip_key != tip_key:
+            self._last_tip_key = tip_key
+            self._tip_title.text = show_item.name
+            self._tip_title.color = color.rgb32(*rar.color_rgb)
+            self._tip_border.color = color.rgba32(*rar.color_rgb, 235)
+            self._tip_cat.text = cat_s
+            self._tip_body.text, self._tip_body_red.text = split_unmet_lines(lines)
+            n_lines = max(2, len(lines))
+            self._tip_h = max(0.15, 0.088 + n_lines * 0.024)
+            self._tip_border.scale = (self._tip_w + 0.010, self._tip_h + 0.010)
+            self._tip_bg.scale = (self._tip_w, self._tip_h)
+            self._tip_title.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.018)
+            self._tip_cat.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.044)
+            self._tip_body.position = (-self._tip_w * 0.5 + 0.018, self._tip_h * 0.5 - 0.072)
+            self._tip_body_red.position = self._tip_body.position
+
+        mx, my = float(mouse.x), float(mouse.y)
+        half_screen_w = float(getattr(window, "aspect_ratio", 16.0 / 9.0)) * 0.5
+        tx = mx + self._tip_w * 0.5 + 0.026
+        if tx + self._tip_w * 0.5 > half_screen_w - 0.015:
+            tx = mx - self._tip_w * 0.5 - 0.026
+        ty = max(-0.5 + 0.06 + self._tip_h * 0.5, min(0.5 - 0.065 - self._tip_h * 0.5, my - 0.015))
+        self._tip_root.position = (tx, ty)
+        self._tip_root.enabled = True
+
+        if eq_item is not None and ctrl_held:
+            eq_rar = parse_item_rarity(getattr(eq_item, "rarity", "common"))
+            eq_lines = format_item_tooltip_lines(eq_item, price_label="Value", compare_hint=False)
+            eq_body = "\n".join(eq_lines)
+            eq_sub = getattr(eq_item, "subtype", "")
+            eq_sub_lbl = f" > {eq_sub.replace('_', ' ').title()}" if eq_sub else ""
+            eq_cat = f"{eq_rar.label} · {eq_item.category.replace('_', ' ').title()}{eq_sub_lbl} · Equipped"
+            cmp_key = f"{eq_item.item_id}|{eq_item.name}|{eq_rar.id}|{eq_cat}|{eq_body}"
+            if self._last_cmp_key != cmp_key:
+                self._last_cmp_key = cmp_key
+                self._cmp_title.text = eq_item.name
+                self._cmp_title.color = color.rgb32(*eq_rar.color_rgb)
+                self._cmp_border.color = color.rgba32(*eq_rar.color_rgb, 235)
+                self._cmp_cat.text = eq_cat
+                self._cmp_body.text = eq_body
+                self._cmp_h = max(0.17, 0.106 + max(2, len(eq_lines)) * 0.024)
+                self._cmp_border.scale = (self._cmp_w + 0.010, self._cmp_h + 0.010)
+                self._cmp_bg.scale = (self._cmp_w, self._cmp_h)
+                self._cmp_tag.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.014)
+                self._cmp_title.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.036)
+                self._cmp_cat.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.062)
+                self._cmp_body.position = (-self._cmp_w * 0.5 + 0.018, self._cmp_h * 0.5 - 0.090)
+            cx = tx + self._tip_w * 0.5 + self._cmp_w * 0.5 + 0.018
+            if cx + self._cmp_w * 0.5 > half_screen_w - 0.015:
+                cx = tx - self._tip_w * 0.5 - self._cmp_w * 0.5 - 0.018
+            cy = ty + (self._tip_h - self._cmp_h) * 0.5
+            cy = max(-0.5 + 0.06 + self._cmp_h * 0.5, min(0.5 - 0.065 - self._cmp_h * 0.5, cy))
+            self._cmp_root.position = (cx, cy)
+            self._cmp_root.enabled = True
+        else:
+            self._cmp_root.enabled = False
 
     def _build_grid(
         self,
@@ -626,8 +755,7 @@ class ExplorerTradeUI:
         self._dragging_panel = False
         self._clear_drag_offer_icon()
         self.root.enabled = False
-        self._tooltip_bg.enabled = False
-        self._tooltip_text.enabled = False
+        self._hide_tooltips()
         if self.on_close is not None:
             self.on_close()
 
@@ -774,19 +902,9 @@ class ExplorerTradeUI:
                     hovered_item = (item, sx, sy)
                     break
         if hovered_item is not None:
-            it, sx, sy = hovered_item
-            val = item_trade_value_copper(it)
-            qty = max(1, int(getattr(it, "quantity", 1)))
-            qty_s = f" x{qty}" if qty > 1 else ""
-            self._tooltip_text.text = f"{it.name}{qty_s}\nValue: {format_copper(val)}"
-            tx, ty = sx, sy + 0.072
-            self._tooltip_bg.position = (tx, ty)
-            self._tooltip_text.position = (tx, ty)
-            self._tooltip_bg.enabled = True
-            self._tooltip_text.enabled = True
+            self._show_item_tooltip(hovered_item[0])
         else:
-            self._tooltip_bg.enabled = False
-            self._tooltip_text.enabled = False
+            self._hide_tooltips()
 
     def handle_right_click(self) -> bool:
         """Right-clicking an item in Your Offer removes it back to the player's inventory."""

@@ -38,7 +38,10 @@ from core.explorer_trade import (
     EXPLORER_INTERACT_RADIUS,
     ExplorerTradeSession,
     find_nearby_explorer,
+    pester_during_cooldown,
     roll_trade_initiation,
+    start_trade_cooldown,
+    trade_cooldown_remaining,
 )
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
@@ -454,6 +457,7 @@ class MesaUrsinaApp:
             on_close=self._on_explorer_menu_closed,
         )
         self.explorer_trade_ui = ExplorerTradeUI(
+            player_inventory=self.profile.inventory,
             on_trade_changed=lambda: (
                 self.inventory_ui.refresh(),
                 self.persist(),
@@ -2810,8 +2814,15 @@ class MesaUrsinaApp:
     def _on_explorer_trade(self, sp) -> None:
         if sp is None:
             return
+        now = self.mmo.elapsed
+        if trade_cooldown_remaining(sp, now) > 0.0:
+            line = pester_during_cooldown(sp, now)
+            self.mmo.explorer_say(sp, line, px=self.player.x, pz=self.player.z, duration=4.0)
+            self.set_toast(f"{sp.profile.handle}: {line}", 3.0)
+            return
         accepted, refusal = roll_trade_initiation(sp)
         if not accepted:
+            start_trade_cooldown(sp, now)
             self.mmo.explorer_say(sp, refusal, px=self.player.x, pz=self.player.z, duration=4.0)
             self.set_toast(f"{sp.profile.handle}: {refusal}", 3.0)
             return

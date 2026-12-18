@@ -46,6 +46,19 @@ TRADE_REFUSAL_LINES: tuple[str, ...] = (
     "Thanks, but I'm saving these supplies for my next trek.",
 )
 
+# After an explorer refuses to open a trade they will not reconsider for 10-15 real minutes (sim seconds), and
+# pestering them again while it runs adds more time (capped), so camping an explorer for a lucky roll is pointless.
+TRADE_REFUSAL_COOLDOWN_RANGE: tuple[float, float] = (600.0, 900.0)
+TRADE_PESTER_EXTENSION: float = 60.0
+TRADE_COOLDOWN_MAX: float = 1200.0
+
+TRADE_COOLDOWN_LINES: tuple[str, ...] = (
+    "I told you, I'm not trading. Give me some space.",
+    "Still no. Ask me again later, friend.",
+    "Not now. Stop pestering me about it!",
+    "My answer hasn't changed. Maybe come back much later.",
+)
+
 TRADE_DECLINE_LINES: tuple[str, ...] = (
     "That's a bit light for what I'm putting up. Got anything else to add?",
     "I'd be taking a loss on that deal — care to sweeten the pot?",
@@ -144,7 +157,11 @@ def find_nearby_explorer(
 
 
 def item_trade_value_copper(item: InventoryItem) -> int:
-    """Fair trade value of a single `InventoryItem` stack in copper."""
+    """Fair trade value of an `InventoryItem` stack in copper.
+
+    Hidden metric: only used to judge offers behind the scenes. It is distinct from the sale price shown on item
+    tooltips and must never be displayed to the player.
+    """
     qty = max(1, int(getattr(item, "quantity", 1) or 1))
     unit_val = max(0, int(catalog_display_value(item)))
     if unit_val <= 0:
@@ -318,6 +335,27 @@ def roll_trade_initiation(
     if r.random() < float(accept_chance):
         return True, ""
     return False, r.choice(TRADE_REFUSAL_LINES)
+
+
+def trade_cooldown_remaining(sp: Any, now: float) -> float:
+    """Seconds left before `sp` will consider a trade again (0 when free to ask)."""
+    return max(0.0, float(getattr(sp, "trade_cooldown_until", 0.0) or 0.0) - float(now))
+
+
+def start_trade_cooldown(sp: Any, now: float, rng: random.Random | None = None) -> float:
+    """Start the post-refusal cooloff on `sp`; returns its length in seconds."""
+    r = rng if rng is not None else random.Random()
+    length = r.uniform(*TRADE_REFUSAL_COOLDOWN_RANGE)
+    sp.trade_cooldown_until = float(now) + length
+    return length
+
+
+def pester_during_cooldown(sp: Any, now: float, rng: random.Random | None = None) -> str:
+    """Player asked again mid-cooloff: extend it (capped) and return the explorer's irritated line."""
+    r = rng if rng is not None else random.Random()
+    until = float(now) + min(TRADE_COOLDOWN_MAX, trade_cooldown_remaining(sp, now) + TRADE_PESTER_EXTENSION)
+    sp.trade_cooldown_until = until
+    return r.choice(TRADE_COOLDOWN_LINES)
 
 
 class ExplorerTradeSession:
