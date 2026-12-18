@@ -159,7 +159,7 @@ class MercenaryHireUI:
                 parent=self._root,
                 model="quad",
                 scale=(2.6, 1.8),
-                color=color.rgba32(10, 10, 14, 150),
+                color=color.rgba32(6, 8, 14, 120),
             ),
             70,
         )
@@ -168,7 +168,7 @@ class MercenaryHireUI:
                 parent=self._root,
                 model="quad",
                 scale=(1.30, 0.66),
-                color=color.rgb32(198, 162, 74),
+                color=color.rgba32(150, 108, 58, 245),
             ),
             71,
         )
@@ -177,7 +177,7 @@ class MercenaryHireUI:
                 parent=self._root,
                 model="quad",
                 scale=(1.284, 0.644),
-                color=color.rgb32(30, 26, 24),
+                color=color.rgba32(107, 79, 54, 252),
             ),
             72,
         )
@@ -189,7 +189,7 @@ class MercenaryHireUI:
                 position=(0.0, 0.285),
                 origin=(0, 0),
                 scale=1.18,
-                color=color.rgb32(246, 212, 102),
+                color=color.rgb32(246, 206, 108),
             ),
             75,
         )
@@ -200,7 +200,7 @@ class MercenaryHireUI:
                 position=(-0.61, 0.235),
                 origin=(-0.5, 0),
                 scale=0.86,
-                color=color.rgb32(236, 206, 118),
+                color=color.rgb32(240, 214, 140),
             ),
             75,
         )
@@ -222,32 +222,11 @@ class MercenaryHireUI:
                 position=(0.0, -0.255),
                 origin=(0, 0),
                 scale=0.80,
-                color=color.rgb32(216, 208, 186),
+                color=color.rgb32(222, 204, 160),
             ),
             75,
         )
-        self._close_btn = _ui_layer(
-            Entity(
-                parent=self._root,
-                model="quad",
-                position=(0.60, 0.285),
-                scale=(0.06, 0.04),
-                color=color.rgb32(146, 44, 44),
-                collider="box",
-            ),
-            76,
-        )
-        self._close_btn.on_click = self.hide
-        _ui_layer(
-            Text(
-                parent=self._close_btn,
-                text="X",
-                origin=(0, 0),
-                scale=(15.0, 22.0),
-                color=color.white,
-            ),
-            77,
-        )
+        self._close_btn = CloseToggleButton(parent=self._root, position=(0.615, 0.297), on_click=self.hide, size=0.026, base_order=76)
 
     def show(self) -> None:
         self._pending_replace_id = None
@@ -329,9 +308,9 @@ class MercenaryHireUI:
             card = Entity(parent=self._root, position=(cx, 0.015))
             self._cards.append(card)
             is_current = cur is not None and cur.alive and cur.species_id == spec["species_id"]
-            border_c = color.rgb32(118, 224, 146) if is_current else color.rgb32(158, 134, 78)
+            border_c = color.rgb32(118, 224, 146) if is_current else color.rgb32(150, 108, 58)
             _ui_layer(Entity(parent=card, model="quad", scale=(0.375, 0.365), color=border_c), 73)
-            _ui_layer(Entity(parent=card, model="quad", scale=(0.363, 0.353), color=color.rgb32(42, 36, 34)), 74)
+            _ui_layer(Entity(parent=card, model="quad", scale=(0.363, 0.353), color=color.rgb32(84, 60, 40)), 74)
 
             _ui_layer(
                 Text(
@@ -340,7 +319,7 @@ class MercenaryHireUI:
                     position=(0.0, 0.145),
                     origin=(0, 0),
                     scale=0.98,
-                    color=color.rgb32(246, 218, 118),
+                    color=color.rgb32(246, 206, 108),
                 ),
                 76,
             )
@@ -351,7 +330,7 @@ class MercenaryHireUI:
                     position=(0.0, 0.108),
                     origin=(0, 0),
                     scale=0.76,
-                    color=color.rgb32(186, 198, 224),
+                    color=color.rgb32(214, 196, 158),
                 ),
                 76,
             )
@@ -392,7 +371,7 @@ class MercenaryHireUI:
                     position=(0.0, -0.024),
                     origin=(0, 0),
                     scale=0.64,
-                    color=color.rgb32(218, 212, 198),
+                    color=color.rgb32(222, 206, 172),
                 ),
                 76,
             )
@@ -413,12 +392,13 @@ class MercenaryHireUI:
                 continue
 
             can_pay = self.currency.can_afford(cost_c)
-            btn_c = color.rgb32(52, 118, 68) if can_pay else color.rgb32(82, 56, 56)
+            btn_c = color.rgb32(88, 64, 44) if can_pay else color.rgb32(62, 46, 34)
             btn_lbl = (
                 f"Replace ({format_copper(cost_c)})"
                 if (cur is not None and cur.alive)
                 else f"Hire ({format_copper(cost_c)})"
             )
+            _ui_layer(Entity(parent=card, model="quad", position=(0.0, -0.128), scale=(0.288, 0.064), color=color.rgb32(150, 108, 58)), 75)
             hire_btn = _ui_layer(
                 Entity(
                     parent=card,
@@ -438,7 +418,7 @@ class MercenaryHireUI:
                     text=btn_lbl,
                     origin=(0, 0),
                     scale=(2.9, 14.5),
-                    color=color.white,
+                    color=color.rgb32(201, 182, 140) if can_pay else color.rgb32(140, 124, 100),
                 ),
                 77,
             )
@@ -455,7 +435,7 @@ class MercenaryHireUI:
                         model="quad",
                         position=(-0.125, 0.0),
                         scale=(0.22, 0.048),
-                        color=color.rgb32(176, 86, 36),
+                        color=color.rgb32(120, 82, 44),
                         collider="box",
                     ),
                     78,
@@ -478,7 +458,7 @@ class MercenaryHireUI:
                         model="quad",
                         position=(0.125, 0.0),
                         scale=(0.16, 0.048),
-                        color=color.rgb32(78, 72, 72),
+                        color=color.rgb32(70, 52, 38),
                         collider="box",
                     ),
                     78,

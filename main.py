@@ -372,7 +372,6 @@ class MesaUrsinaApp:
                 entry_spawn=TEMPLE_ENTRY_SPAWN,
                 exit_pos_fn=self.world_data.temple_exit_pos,
                 landmark_id="crownwatch_temple",
-                enter_toast="Welcome to Crownwatch Temple — Speak with Brother Aldric for a Blessing!",
                 exit_toast="Stepped back outside into Crownwatch Village",
                 history_entry="You entered Crownwatch Temple.",
             )
