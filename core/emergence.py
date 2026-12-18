@@ -22,6 +22,7 @@ from core.currency import Currency, format_copper
 from core.economy import scale_income
 from core.ecology import EcologySim
 from core.item_market import ItemMarket
+from core.guilds import GuildSim
 from core.living_dungeons import LivingDungeonsSim
 from core.market import MarketSim
 from core.quests import Quest, QuestLog, QuestObjective
@@ -779,6 +780,9 @@ class EmergenceManager:
         self.virtual_explorers: VirtualExplorerSim = VirtualExplorerSim(
             seed=None if seed is None else seed + 424242
         )
+        # Guilds, Moots and Realm Leaders: score the virtual explorers' real activity (Chronicle + rumors only).
+        self.guilds: GuildSim = GuildSim(rng=random.Random(None if seed is None else seed + 577215))
+        self.guilds.bind(self.virtual_explorers)
         self.living_dungeons: LivingDungeonsSim = LivingDungeonsSim(
             rng=random.Random(None if seed is None else seed + 271828)
         )
@@ -1676,6 +1680,11 @@ class EmergenceManager:
             for cat, line in ve_res.history_lines:
                 self.history.record(line, category=cat)
 
+        # 8b2. Guild scoring over the same explorers (Moots, lead changes, Realm Leaders): Chronicle only.
+        for cat, line in self.guilds.tick_hours(dt_game_hours, calendar=cal):
+            if self.history is not None:
+                self.history.record(line, category=cat)
+
         # 8c. Background NPC market (gather -> craft -> trade). Shocks go to the chronicle only: never toasted,
         # never pushed into the 25-event rumor ring (NPCs mention prices in passing via `sample_market_rumor`).
         for cause in self.market.tick_hours(dt_game_hours):
@@ -1923,6 +1932,7 @@ class EmergenceManager:
             "ecology": self.ecology.to_dict(),
             "item_market": self.item_market.to_dict(),
             "virtual_explorers": self.virtual_explorers.to_dict(),
+            "guilds": self.guilds.to_dict(),
             "living_dungeons": self.living_dungeons.to_dict(),
             "astral": self.astral.to_dict(),
             "weather_fronts": self.weather_fronts.to_dict(),
@@ -1986,6 +1996,8 @@ class EmergenceManager:
         self.ecology.load_dict(data.get("ecology"))
         self.item_market.load_dict(data.get("item_market"))
         self.virtual_explorers.load_dict(data.get("virtual_explorers"))
+        self.guilds.bind(self.virtual_explorers)
+        self.guilds.load_dict(data.get("guilds"))
         self.living_dungeons.load_dict(data.get("living_dungeons"))
         self.astral.load_dict(data.get("astral"))
         self.weather_fronts.load_dict(data.get("weather_fronts"))

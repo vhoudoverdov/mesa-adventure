@@ -671,6 +671,15 @@ def build_emergence_context(
             reactive.append("Word from the delves: #delve_rumor#.")
             reactive.append("Delvers at the hearth say #delve_rumor#.")
 
+    # Guilds, Moots and the Realm Leaders: who is winning the current Moot, who tops the board.
+    gu = getattr(emergence, "guilds", None)
+    if gu is not None:
+        g_rumor = gu.sample_rumor(rng=rng)
+        if g_rumor:
+            ctx["guild_rumor"] = g_rumor
+            reactive.append("Down at the guild halls they say #guild_rumor#.")
+            reactive.append("On the Moot board: #guild_rumor#.")
+
     # Astral Tides & Leylines: lunar phases and elemental tides.
     ast = getattr(emergence, "astral", None)
     if ast is not None:
