@@ -371,6 +371,17 @@ class TombScene:
                     self._box(lit_b, (zn.max_x + 0.16, rim_y, cz), (0.32, rim_h, zd), curb_col)
                 elif zn.kind == "stairs":
                     n_steps = 4
+                    # The zone overlaps its terrace by 0.1 at the high end. Stop the treads at the
+                    # terrace edge so the top step (same height as the platform) never shares a
+                    # coplanar top face with the terrace slab (Z-fighting at the stair/platform border).
+                    trim = 0.1 if zn.y_high > 0.2 else 0.0
+                    s_lo = zn.min_x if zn.ramp_axis in ("E", "W") else zn.min_z
+                    s_hi = zn.max_x if zn.ramp_axis in ("E", "W") else zn.max_z
+                    if zn.ramp_axis in ("N", "E"):
+                        s_hi -= trim  # high end is the max side
+                    else:
+                        s_lo += trim  # high end is the min side
+                    run = s_hi - s_lo
                     for si in range(n_steps):
                         t0 = si / n_steps
                         t1 = (si + 1) / n_steps
@@ -379,18 +390,17 @@ class TombScene:
                         sy_bot = min(zn.y_low, sy_top - 0.14)
                         sh = max(0.08, sy_top - sy_bot)
                         sy_c = sy_bot + sh * 0.5
-                        if zn.ramp_axis == "N":
-                            sz_c = zn.min_z + zd * tm
-                            self._box(lit_b, (cx, sy_c, sz_c), (zw, sh, zd / n_steps + 0.02), curb_col)
-                        elif zn.ramp_axis == "S":
-                            sz_c = zn.max_z - zd * tm
-                            self._box(lit_b, (cx, sy_c, sz_c), (zw, sh, zd / n_steps + 0.02), curb_col)
-                        elif zn.ramp_axis == "E":
-                            sx_c = zn.min_x + zw * tm
-                            self._box(lit_b, (sx_c, sy_c, cz), (zw / n_steps + 0.02, sh, zd), curb_col)
+                        # Overlap deeper steps into the lower neighbour only; the last step ends flush.
+                        pad = 0.02 if si < n_steps - 1 else 0.0
+                        step_len = run / n_steps + pad
+                        if zn.ramp_axis in ("N", "E"):
+                            c = s_lo + run * tm + pad * 0.5
                         else:
-                            sx_c = zn.max_x - zw * tm
-                            self._box(lit_b, (sx_c, sy_c, cz), (zw / n_steps + 0.02, sh, zd), curb_col)
+                            c = s_hi - run * tm - pad * 0.5
+                        if zn.ramp_axis in ("N", "S"):
+                            self._box(lit_b, (cx, sy_c, c), (zw, sh, step_len), curb_col)
+                        else:
+                            self._box(lit_b, (c, sy_c, cz), (step_len, sh, zd), curb_col)
         # 1c. Layout-Driven Floor Runners & Surface Bleed (batched into static meshes — 0 extra draw calls)
         runner_col = (
             (132, 34, 38)
