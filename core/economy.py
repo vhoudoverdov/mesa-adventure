@@ -150,10 +150,14 @@ def vendor_sell_unit_price(item: Any) -> int:
 
 def staff_recharge_cost_per_charge(staff_value_copper: int, max_charges: int) -> int:
     """Per-charge refill price: a full refill costs `STAFF_RECHARGE_FRACTION` of the stave's value."""
+    from core.astral import active_astral
+
     charges = max(1, int(max_charges))
+    ast = active_astral()
+    mult = ast.recharge_cost_mult() if ast is not None else 1.0
     return max(
         STAFF_RECHARGE_MIN_PER_CHARGE,
-        int(math.ceil(max(0, int(staff_value_copper)) * STAFF_RECHARGE_FRACTION / charges)),
+        int(math.ceil(max(0, int(staff_value_copper)) * STAFF_RECHARGE_FRACTION * mult / charges)),
     )
 
 

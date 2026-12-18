@@ -662,6 +662,32 @@ def build_emergence_context(
             ctx["crowd_rumor"] = c_rumor
             reactive.append("#cap:crowd_rumor#.")
 
+    # Living Dungeons: off-screen delves, brimming tombs, and lost Treasure Ledger relics.
+    ld = getattr(emergence, "living_dungeons", None)
+    if ld is not None:
+        d_rumor = ld.sample_rumor(item_market=getattr(emergence, "item_market", None), rng=rng)
+        if d_rumor:
+            ctx["delve_rumor"] = d_rumor
+            reactive.append("Word from the delves: #delve_rumor#.")
+            reactive.append("Delvers at the hearth say #delve_rumor#.")
+
+    # Astral Tides & Leylines: lunar phases and elemental tides.
+    ast = getattr(emergence, "astral", None)
+    if ast is not None:
+        as_rumor = ast.sample_rumor(rng=rng)
+        if as_rumor:
+            ctx["astral_rumor"] = as_rumor
+            reactive.append("Casters are saying #astral_rumor#.")
+
+    # Traveling Weather Fronts: upwind warnings and post-rain herb flushes.
+    wf = getattr(emergence, "weather_fronts", None)
+    if wf is not None:
+        w_rumor = wf.sample_rumor(rng=rng)
+        if w_rumor:
+            ctx["weather_rumor"] = w_rumor
+            reactive.append("Keep an eye on the sky—#weather_rumor#.")
+            reactive.append("Travelers coming off the road say #weather_rumor#.")
+
     sample_fn = getattr(emergence, "sample_rumor", None)
     if callable(sample_fn):
         rumor = sample_fn(rng=rng)

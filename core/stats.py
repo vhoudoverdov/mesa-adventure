@@ -131,10 +131,14 @@ class CharacterStats:
 
     @property
     def charge_regen_multiplier(self) -> float:
-        """Higher Magic and innate Charge Refresh/Efficiency speed up passive staff charge refresh."""
+        """Higher Magic, innate Charge Refresh, and Astral Tides speed up passive staff charge refresh."""
+        from core.astral import active_astral
+
         delta = self._non_alloc_delta("magic")
         mag = self._alloc("magic", ALLOC_CHARGE_REFRESH)
-        return max(0.70, min(2.20, 1.0 + delta * 0.03 + mag + self.bonus_charge_refresh_pct))
+        ast = active_astral()
+        astral_mult = ast.charge_refresh_mult() if ast is not None else 1.0
+        return max(0.70, min(2.20, (1.0 + delta * 0.03 + mag + self.bonus_charge_refresh_pct) * astral_mult))
 
     @property
     def magic_resist_flat(self) -> int:

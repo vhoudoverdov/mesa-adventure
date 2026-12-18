@@ -579,6 +579,33 @@ class AtmosphereController:
                 self._bweights[bid] += (float(val) - self._bweights[bid]) * k
 
         st = sample_sky_state(time_of_day, weights_by_biome=self._bweights)
+        from core.weather_fronts import active_weather_fronts
+
+        wf = active_weather_fronts()
+        if wf is not None:
+            (fr, fg, fb), rng_sc, sun_sc = wf.atmosphere_tint(float(anchor_pos.x), float(anchor_pos.z))
+            if abs(rng_sc - 1.0) > 0.005 or abs(sun_sc - 1.0) > 0.005:
+                st = SkyState(
+                    zenith=st.zenith,
+                    mid_sky=st.mid_sky,
+                    horizon=st.horizon,
+                    sun_dir=st.sun_dir,
+                    sun_rgb=(
+                        max(0.0, min(1.2, st.sun_rgb[0] * sun_sc)),
+                        max(0.0, min(1.2, st.sun_rgb[1] * sun_sc)),
+                        max(0.0, min(1.2, st.sun_rgb[2] * sun_sc)),
+                    ),
+                    ambient_rgb=st.ambient_rgb,
+                    fog_rgb=(
+                        max(0.0, min(255.0, st.fog_rgb[0] * fr)),
+                        max(0.0, min(255.0, st.fog_rgb[1] * fg)),
+                        max(0.0, min(255.0, st.fog_rgb[2] * fb)),
+                    ),
+                    fog_range=(max(14.0, st.fog_range[0] * rng_sc), max(45.0, st.fog_range[1] * rng_sc)),
+                    star_alpha=st.star_alpha,
+                    night_amount=st.night_amount,
+                    phase_name=st.phase_name,
+                )
 
         self.sky_dome.position = anchor_pos
         self.star_pivot.position = anchor_pos

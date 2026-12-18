@@ -649,7 +649,7 @@ class HistoryBookUI:
                 out.append((ln, rgb))
             mods = ", ".join(lot.tags) if lot.tags else "no enchantments"
             sold = f"{lot.trades} sale{'s' if lot.trades != 1 else ''}"
-            tail = f"      {mods}; held by {im.holder_name(lot)}, {sold}" + (" (once yours)" if lot.player_origin else "")
+            tail = f"      {mods}; {im.status_clause(lot)}, {sold}" + (" (once yours)" if lot.player_origin else "")
             for ln in textwrap.wrap(tail, width=self._WRAP_CHARS, subsequent_indent="      ") or [tail]:
                 out.append((ln, (96, 70, 46)))
         return out

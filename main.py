@@ -234,8 +234,15 @@ class MesaUrsinaApp:
                 market.bind_purse(npc.npc_id, npc.purse)
         set_price_index_provider(self.profile.emergence.item_market.price_multiplier_for_item)
         from core.ecology import set_active_ecology
+        from core.astral import set_active_astral
+        from core.living_dungeons import set_active_living_dungeons
+        from core.weather_fronts import set_active_weather_fronts
 
         set_active_ecology(self.profile.emergence.ecology)
+        set_active_astral(self.profile.emergence.astral)
+        set_active_living_dungeons(self.profile.emergence.living_dungeons)
+        set_active_weather_fronts(self.profile.emergence.weather_fronts)
+        self.combat.emergence = self.profile.emergence
         for npc in trading_npcs:
             if npc.npc_id in self.profile.npc_purses:
                 npc.purse.total_copper = max(0, int(self.profile.npc_purses[npc.npc_id]))
@@ -1264,13 +1271,23 @@ class MesaUrsinaApp:
         save_profile(self.profile, self.save_path)
 
     def _npc_talk_line(self, npc) -> str:
-        """Townsfolk dialogue: now and then a passing remark about prices, otherwise their round-robin lines."""
-        if self.profile.emergence.market is not None and random.random() < 0.35:
-            aside = self.profile.emergence.market.npc_aside(npc.npc_id)
+        """Townsfolk dialogue: Sybil forecasts, Orin astral remarks, market/ledger asides, or round-robin lines."""
+        em = self.profile.emergence
+        if npc.npc_id == "merchant_sybil" and em.astral is not None and random.random() < 0.72:
+            return em.astral.sybil_forecast(
+                market=em.market,
+                item_market=em.item_market,
+                weather_fronts=em.weather_fronts,
+                living_dungeons=em.living_dungeons,
+            )
+        if npc.npc_id == "merchant_orin" and em.astral is not None and random.random() < 0.45:
+            return em.astral.orin_aside()
+        if em.market is not None and random.random() < 0.35:
+            aside = em.market.npc_aside(npc.npc_id)
             if aside:
                 return aside
-        if self.profile.emergence.item_market is not None and random.random() < 0.18:
-            remark = self.profile.emergence.item_market.remark(npc.npc_id)
+        if em.item_market is not None and random.random() < 0.18:
+            remark = em.item_market.remark(npc.npc_id)
             if remark:
                 return remark
         return npc.next_dialogue_line()
@@ -1297,6 +1314,8 @@ class MesaUrsinaApp:
         self.mining.cancel()
         self.current_zone = "tomb"
         self.active_dungeon_theme = theme
+        self.combat.active_dungeon_theme = theme
+        self.profile.emergence.living_dungeons.note_player_enter(theme)
 
         def _prepare_tomb() -> None:
             target_dungeon = self._get_dungeon(theme)
@@ -1364,6 +1383,7 @@ class MesaUrsinaApp:
     def exit_tomb(self) -> None:
         """Return cleanly from the active dungeon back to its exterior entrance (or Sunken Undercroft for Desecrated Fane)."""
         self.mining.cancel()
+        self.combat.active_dungeon_theme = None
         self.combat.clear_projectiles(currency=self.profile.currency)
         self.combat.room_entry_grace_timer = 0.0
         self.combat_vis.clear_projectiles()

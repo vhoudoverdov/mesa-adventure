@@ -440,16 +440,20 @@ class VirtualExplorerSim:
                 ex.chat_cooldown_hours = rng.uniform(4.0, 8.0)
 
     def _biome_abundance(self, biome: str, good: str | None, ecology: Any) -> float:
+        from core.weather_fronts import active_weather_fronts
+
+        wf = active_weather_fronts()
+        comfort = wf.biome_comfort_mult(biome) if wf is not None else 1.0
         if ecology is None or good is None:
-            return 1.0
+            return comfort
         kind = {"ore": "mineral", "herbs": "herb", "fish": "fish"}.get(good)
         if kind is None:
-            return 1.0
+            return comfort
         key = f"{kind}:{biome}"
         pool = getattr(ecology, "pools", {}).get(key)
         if pool is not None and pool.spec.cap > 0.0:
-            return pool.pop / pool.spec.cap
-        return float(ecology.kind_abundance(kind))
+            return (pool.pop / pool.spec.cap) * comfort
+        return float(ecology.kind_abundance(kind)) * comfort
 
     def _is_biome_pool_depleted(self, biome: str, good: str | None, ecology: Any) -> bool:
         if ecology is None or good is None:

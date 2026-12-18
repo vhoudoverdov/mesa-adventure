@@ -134,6 +134,9 @@ class Lot:
     peak: float = 0.0
     ref_value: float = 0.0          # value one in-game day ago (for the trend arrow)
     player_origin: bool = False     # adopted from a piece the player sold
+    lost_in: str = ""               # dungeon_id when lost in a dungeon; "" when in patron hands
+    lost_hours: float = 0.0         # in-game hours spent lost in a dungeon
+    lost_item: dict[str, Any] | None = None  # serialized InventoryItem snapshot for exact chest recovery
 
     @property
     def trend(self) -> int:
@@ -144,18 +147,26 @@ class Lot:
         return 1 if r > 1.015 else (-1 if r < 0.985 else 0)
 
     def to_list(self) -> list[Any]:
-        return [
+        row: list[Any] = [
             self.uid, self.item_id, self.name, self.rarity, self.category, self.subtype, int(self.fair),
             round(self.value, 1), self.mods, round(self.quality, 3), list(self.affix_keys), list(self.tags),
             self.holder, round(self.buzz, 3), self.trades, round(self.peak, 1), round(self.ref_value, 1),
             1 if self.player_origin else 0,
         ]
+        if self.lost_in:
+            row.extend([self.lost_in, round(self.lost_hours, 2), self.lost_item])
+        return row
 
     @staticmethod
     def from_list(row: Any) -> "Lot | None":
         try:
+            if not isinstance(row, (list, tuple)) or len(row) < 18:
+                return None
             (uid, item_id, name, rarity, category, subtype, fair, value, mods, quality, akeys, tags, holder,
-             buzz, trades, peak, ref, origin) = row
+             buzz, trades, peak, ref, origin) = row[:18]
+            lost_in = str(row[18]) if len(row) > 18 and row[18] else ""
+            lost_hours = max(0.0, float(row[19])) if len(row) > 19 and row[19] is not None else 0.0
+            lost_item = dict(row[20]) if len(row) > 20 and isinstance(row[20], dict) else None
             fair_i = max(1, int(fair))
             return Lot(
                 uid=int(uid), item_id=str(item_id), name=str(name), rarity=str(rarity), category=str(category),
@@ -167,6 +178,7 @@ class Lot:
                 holder=str(holder) if str(holder) in _PATRON_BY_ID else PATRONS[0].patron_id,
                 buzz=max(-0.3, min(0.9, float(buzz))), trades=max(0, int(trades)),
                 peak=max(0.0, float(peak)), ref_value=max(0.0, float(ref)), player_origin=bool(origin),
+                lost_in=lost_in, lost_hours=lost_hours, lost_item=lost_item,
             )
         except (TypeError, ValueError):
             return None
@@ -341,8 +353,107 @@ class ItemMarket:
 
     def _trim(self) -> None:
         while len(self.lots) > LOT_POOL:
-            worst = min(self.lots, key=lambda l: l.value)
+            evictable = [l for l in self.lots if not l.lost_in]
+            if not evictable:
+                break
+            worst = min(evictable, key=lambda l: l.value)
             self.lots.remove(worst)
+
+    def lost_lots(self, dungeon_id: str | None = None) -> list[Lot]:
+        """Return all lots currently lost in dungeons (or in a specific `dungeon_id`)."""
+        self.ensure_seeded()
+        if dungeon_id is None:
+            return [l for l in self.lots if l.lost_in]
+        return [l for l in self.lots if l.lost_in == dungeon_id]
+
+    def mark_lot_lost(
+        self,
+        dungeon_id: str,
+        *,
+        lot_uid: int | None = None,
+        item: Any | None = None,
+        rng: random.Random | None = None,
+    ) -> Lot | None:
+        """Mark an existing patron lot (or a freshly rolled item) as lost inside `dungeon_id`."""
+        self.ensure_seeded()
+        r = rng or self.rng
+        target: Lot | None = None
+        if item is not None:
+            pid = r.choice(PATRONS).patron_id
+            target = self._make_lot(item, pid, player_origin=False)
+            if hasattr(item, "to_dict"):
+                target.lost_item = item.to_dict()
+            self.lots.append(target)
+            self._trim()
+        elif lot_uid is not None:
+            for l in self.lots:
+                if l.uid == lot_uid and not l.lost_in:
+                    target = l
+                    break
+        else:
+            candidates = [l for l in self.lots if not l.lost_in and _RARITY_ORDER.get(l.rarity, 0) >= 2]
+            if not candidates:
+                candidates = [l for l in self.lots if not l.lost_in]
+            if candidates:
+                target = r.choice(candidates)
+        if target is None:
+            return None
+        target.lost_in = str(dungeon_id)
+        target.lost_hours = 0.0
+        target.buzz = _clamp(target.buzz + 0.14, -0.3, 0.9)
+        if target.lost_item is None:
+            try:
+                from assets.items.catalog import make_inventory_item
+
+                inv = make_inventory_item(target.item_id, rng=r)
+                target.lost_item = inv.to_dict()
+            except Exception:
+                target.lost_item = None
+        # Losing a piece from circulation slightly warms its kind & family
+        self.kind_heat[target.item_id] = _clamp(self.kind_heat.get(target.item_id, 1.0) + 0.04, HEAT_MIN, HEAT_MAX)
+        if target.subtype:
+            self.family_heat[target.subtype] = _clamp(
+                self.family_heat.get(target.subtype, 1.0) + 0.02, FAMILY_MIN, FAMILY_MAX
+            )
+        return target
+
+    def recover_lost_lot(
+        self,
+        lot_uid: int,
+        *,
+        by: str = "player",
+        new_holder: str | None = None,
+        rng: random.Random | None = None,
+    ) -> Lot | None:
+        """Clear a lost lot when recovered by the player or an NPC delving squad."""
+        r = rng or self.rng
+        for lot in list(self.lots):
+            if lot.uid == lot_uid and lot.lost_in:
+                lot.lost_in = ""
+                lot.lost_hours = 0.0
+                lot.lost_item = None
+                if by == "player":
+                    # Player now physically owns the piece; remove from virtual patron ledger
+                    # (if they later sell it to a vendor, `adopt_item` re-enters it with `player_origin=True`).
+                    self.lots.remove(lot)
+                    self.kind_heat[lot.item_id] = _clamp(
+                        self.kind_heat.get(lot.item_id, 1.0) + 0.05, HEAT_MIN, HEAT_MAX
+                    )
+                    return lot
+                pid = new_holder if new_holder in _PATRON_BY_ID else r.choice(PATRONS).patron_id
+                lot.holder = pid
+                lot.trades += 1
+                self.total_trades += 1
+                lot.buzz = _clamp(lot.buzz + 0.18, -0.3, 0.9)
+                lot.value = _clamp(lot.value * 1.08, lot.fair * LOT_MIN_MULT, lot.fair * LOT_MAX_MULT)
+                lot.peak = max(lot.peak, lot.value)
+                return lot
+        return None
+
+    def nudge_affix_heat(self, affix_key: str, delta: float) -> None:
+        """Gently nudge collector fashion for an affix (used by Astral Tides)."""
+        if affix_key in self.affix_heat:
+            self.affix_heat[affix_key] = _clamp(self.affix_heat[affix_key] + float(delta), AFFIX_MIN, AFFIX_MAX)
 
     def ensure_seeded(self) -> None:
         """Seed the ledger lazily on first use (cheap: ~60 rolled catalog pieces, once)."""
@@ -387,6 +498,14 @@ class ItemMarket:
     def holder_name(self, lot: Lot) -> str:
         p = _PATRON_BY_ID.get(lot.holder)
         return p.name if p is not None else "an unknown collector"
+
+    def status_clause(self, lot: Lot) -> str:
+        """Ledger provenance clause: either `lost in <Dungeon>` or `held by <Patron>`."""
+        if lot.lost_in:
+            from core.living_dungeons import dungeon_display_name
+
+            return f"lost in {dungeon_display_name(lot.lost_in)}"
+        return f"held by {self.holder_name(lot)}"
 
     # --- simulation -----------------------------------------------------------------------------------------
     def tick_hours(self, dt_game_hours: float, season: str | None = None) -> None:
@@ -466,8 +585,20 @@ class ItemMarket:
             self._trade_accum -= 1.0
             self._trade()
 
-        # 4. Lots follow fundamentals and cool off; the day-ago reference rolls forward.
+        # 4. Lots follow fundamentals and cool off; lost lots age and accrue quiet notoriety.
         for lot in self.lots:
+            if lot.lost_in:
+                lot.lost_hours += 1.0
+                lot.buzz = _clamp(lot.buzz + 0.006, -0.3, 0.85)
+                target = _clamp(
+                    lot.fair * self._demand(lot) * (1.0 + lot.buzz),
+                    lot.fair * LOT_MIN_MULT,
+                    lot.fair * LOT_MAX_MULT,
+                )
+                if target > lot.value:
+                    lot.value += (target - lot.value) * (LOT_REVERT * 0.75)
+                lot.peak = max(lot.peak, lot.value)
+                continue
             target = _clamp(lot.fair * self._demand(lot) * (1.0 + lot.buzz), lot.fair * LOT_MIN_MULT, lot.fair * LOT_MAX_MULT)
             lot.value += (target - lot.value) * LOT_REVERT
             lot.buzz *= BUZZ_DECAY
@@ -500,12 +631,13 @@ class ItemMarket:
 
     def _trade(self) -> None:
         """One virtual sale attempt: a patron bids on a lot; the price (and the tastes) move on the outcome."""
-        if not self.lots:
+        tradable = [l for l in self.lots if not l.lost_in]
+        if not tradable:
             return
         rng = self.rng
         # Hot pieces trade more; cheaper pieces are more liquid.
-        weights = [max(0.05, 1.0 + lot.buzz * 2.0) / math.sqrt(max(1.0, lot.value / 20_000.0)) for lot in self.lots]
-        lot = rng.choices(self.lots, weights)[0]
+        weights = [max(0.05, 1.0 + lot.buzz * 2.0) / math.sqrt(max(1.0, lot.value / 20_000.0)) for lot in tradable]
+        lot = rng.choices(tradable, weights)[0]
         buyers = [p for p in PATRONS if p.patron_id != lot.holder and p.wealth >= lot.value * 0.8]
         if not buyers:
             lot.buzz = max(-0.3, lot.buzz - 0.02)
@@ -556,16 +688,27 @@ class ItemMarket:
         self.ensure_seeded()
         fashion = self.current_fashion()
         if npc_id.startswith("lib_"):
+            lost = self.lost_lots()
+            if lost and r.random() < 0.45:
+                ll = r.choice(lost)
+                return (
+                    f"The treasure ledger marks the {ll.name} as {self.status_clause(ll)}—"
+                    f"last backed by {self.holder_name(ll)}."
+                )
             top = self.top_lots(1)
             if not top:
                 return None
             lot = top[0]
             line = (f"The treasure ledger ranks the {lot.name} first in the realm just now, "
-                    f"held by {self.holder_name(lot)}.")
+                    f"{self.status_clause(lot)}.")
             if fashion and r.random() < 0.5:
                 line += f" Collectors are chasing {fashion} of late."
             return line
         if npc_id.startswith("merchant_"):
+            lost = self.lost_lots()
+            if lost and r.random() < 0.25:
+                ll = r.choice(lost)
+                return f"Word is the {ll.name} is still {self.status_clause(ll)}; a fortune if anyone hauls it out."
             if fashion:
                 return r.choice((
                     f"Collectors are paying over the odds for {fashion} lately.",
