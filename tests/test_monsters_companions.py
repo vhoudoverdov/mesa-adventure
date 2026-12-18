@@ -2992,3 +2992,28 @@ class TestMercenaryStatsPageNoHudHint(__import__('unittest').TestCase):
     def test_merc_inventory_has_equipment_character_inventory_tabs(self):
         src = __import__('pathlib').Path(__file__).resolve().parents[1].joinpath("ui", "mercenary_ui.py").read_text(encoding="utf-8")
         self.assertIn('_TAB_ORDER: tuple[str, ...] = ("inventory", "equipment", "stats")', src)
+
+
+class TestMercDragToPlayerPack(unittest.TestCase):
+    def test_send_to_player_moves_item_and_refreshes(self):
+        from types import SimpleNamespace
+        from assets.items import make_inventory_item
+        from core.inventory import Inventory
+        from ui.mercenary_ui import MercenaryInventoryUI
+
+        p_inv, m_inv = Inventory(), Inventory()
+        slot = m_inv.add_item(make_inventory_item("longsword"))
+        m_inv.equip_slot(slot)
+        calls = []
+        merc = SimpleNamespace(alive=True, name="Merc", inventory=m_inv, sync_gear_stats=lambda: calls.append("sync"))
+        fake = SimpleNamespace(
+            visible=True, merc=merc, player_inventory=p_inv,
+            _emit_status=lambda m: calls.append(m),
+            refresh=lambda: calls.append("refresh"),
+            _on_transfer_refresh=lambda: calls.append("xfer"),
+        )
+        self.assertTrue(MercenaryInventoryUI.send_to_player(fake, slot))
+        self.assertIsNone(m_inv.get_slot(slot))
+        self.assertEqual(p_inv.used_slots, 1)
+        self.assertFalse(p_inv.get_slot(0).equipped)
+        self.assertIn("xfer", calls)
