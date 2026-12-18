@@ -13,6 +13,7 @@ from ursina import Entity, Text, Vec3, camera, color, destroy, held_keys, mouse,
 from ursina.shaders import lit_with_shadows_shader, unlit_shader
 
 from assets.professions.fishing_visuals import create_fish_entity, layout_line_segments, make_line_segments
+from assets.npcs.explorer_gear import armor_palette, gear_for_handle
 from assets.npcs.mmo_sim import (
     MMOSimulator,
     SimulatedPlayer,
@@ -36,6 +37,10 @@ def _world_to_ui(world_pos: Vec3) -> tuple[float, float] | None:
     return (float(p2d.x) * window.aspect_ratio * 0.5, float(p2d.y) * 0.5)
 
 
+def _dim(rgb, f: float) -> tuple[int, int, int]:
+    return tuple(max(0, min(255, int(c * f))) for c in rgb)  # type: ignore[return-value]
+
+
 def _ui_layer(ent: Entity, order: int) -> Entity:
     ent.setBin("fixed", order)
     ent.setDepthTest(False)
@@ -49,6 +54,14 @@ class WandererVisual:
     def __init__(self, sim_player: SimulatedPlayer, world_root: Entity, ui_root: Entity) -> None:
         self.sp = sim_player
         prof = sim_player.profile
+        # Real catalog gear (head/chest/legs/weapon/shield) replaces the legacy hat + outfit silhouettes.
+        self.gear = getattr(sim_player, "gear", None) or gear_for_handle(prof.handle)
+        geared = self.gear is not None
+        self._gear_parts: list = []
+        self._weapon_parts: list = []
+        self._gear_rev: int = -1
+        self._weapons_visible: bool = True
+        self._tip_fx = None
 
         self.root = Entity(parent=world_root)
         self.body_pivot = Entity(parent=self.root)
@@ -63,15 +76,19 @@ class WandererVisual:
                 shader=lit_with_shadows_shader,
             )
 
+        self._part = part
+
         # Articulated legs & arms (custom trousers/boots per explorer!)
         pants_rgb = getattr(prof, "pants_rgb", (48, 56, 78))
         boot_rgb = (max(0, pants_rgb[0] - 18), max(0, pants_rgb[1] - 18), max(0, pants_rgb[2] - 18))
+        self._pants_ents: list = []
+        self._boot_ents: list = []
         self.leg_l = Entity(parent=self.body_pivot, position=(-0.14, 0.50, 0.0))
-        part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_l)
-        part((0, -0.44, 0.02), (0.23, 0.12, 0.29), boot_rgb, par=self.leg_l)
+        self._pants_ents.append(part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_l))
+        self._boot_ents.append(part((0, -0.44, 0.02), (0.23, 0.12, 0.29), boot_rgb, par=self.leg_l))
         self.leg_r = Entity(parent=self.body_pivot, position=(0.14, 0.50, 0.0))
-        part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_r)
-        part((0, -0.44, 0.02), (0.23, 0.12, 0.29), boot_rgb, par=self.leg_r)
+        self._pants_ents.append(part((0, -0.20, 0), (0.20, 0.40, 0.22), pants_rgb, par=self.leg_r))
+        self._boot_ents.append(part((0, -0.44, 0.02), (0.23, 0.12, 0.29), boot_rgb, par=self.leg_r))
 
         # Cross-legged sitting rig for smooth 1.0s `/sit` animations on simulated explorers
         self._sit_legs_root = Entity(parent=self.body_pivot, enabled=False)
@@ -81,7 +98,7 @@ class WandererVisual:
             ((-0.03, 0.415, 0.28), (0.40, 0.16, 0.17), 22.0),
             ((0.03, 0.445, 0.30), (0.40, 0.16, 0.17), -22.0),
         ):
-            Entity(
+            self._pants_ents.append(Entity(
                 parent=self._sit_legs_root,
                 model="cube",
                 position=l_pos,
@@ -89,9 +106,9 @@ class WandererVisual:
                 rotation_y=l_ry,
                 color=color.rgb32(*pants_rgb),
                 shader=lit_with_shadows_shader,
-            )
+            ))
         for b_pos, b_ry in (((0.18, 0.41, 0.34), 22.0), ((-0.18, 0.44, 0.36), -22.0)):
-            Entity(
+            self._boot_ents.append(Entity(
                 parent=self._sit_legs_root,
                 model="cube",
                 position=b_pos,
@@ -99,7 +116,7 @@ class WandererVisual:
                 rotation_y=b_ry,
                 color=color.rgb32(*boot_rgb),
                 shader=lit_with_shadows_shader,
-            )
+            ))
 
         # Varied clothing silhouettes (tunic, cloak, vest, coat, poncho) + gender-aware framing
         is_female = getattr(prof, "gender", "male") == "female"
@@ -111,8 +128,12 @@ class WandererVisual:
         dark_col = (max(0, base_col[0] - 22), max(0, base_col[1] - 22), max(0, base_col[2] - 22))
         light_col = (min(255, base_col[0] + 24), min(255, base_col[1] + 24), min(255, base_col[2] + 24))
 
-        part((0.0, 0.78, 0.0), (torso_w, 0.58, 0.34), base_col)
-        if outfit_style == "cloak":
+        self._torso_w = torso_w
+        self._is_female = is_female
+        self._torso = part((0.0, 0.78, 0.0), (torso_w, 0.58, 0.34), base_col)
+        if geared:
+            pass  # chest/legs/head/weapon come from `_refresh_gear` (real catalog items)
+        elif outfit_style == "cloak":
             # Draped shoulder mantle + trailing back cape
             part((0.0, 1.02, 0.0), (torso_w + 0.14, 0.14, 0.40), dark_col)
             # Cape front (-0.115) is buried inside the torso and clear (>=0.015u) of every back-gear front face
@@ -134,21 +155,26 @@ class WandererVisual:
             # Belted tunic with brass buckle
             part((0.0, 0.572, 0.0), (torso_w + 0.06, 0.09, 0.40), (86, 58, 36))
             part((0.0, 0.572, 0.225), (0.10, 0.12, 0.08), (222, 184, 76))
-        if is_female and outfit_style not in ("coat", "poncho"):
+        if not geared and is_female and outfit_style not in ("coat", "poncho"):
             skirt_rgb = (max(0, base_col[0] - 14), max(0, base_col[1] - 14), max(0, base_col[2] - 14))
             part((0.0, 0.48, 0.0), (0.62, 0.24, 0.46), skirt_rgb)
 
         arm_rgb = light_col if outfit_style == "vest" else dark_col
         arm_x = 0.32 if is_female else 0.36
+        self._arm_x = arm_x
+        self._default_cols = (base_col, arm_rgb, prof.scarf_rgb, pants_rgb, boot_rgb)
         arm_w = 0.13 if is_female else 0.15
         skin_rgb = getattr(prof, "skin_rgb", (238, 202, 172))
         eye_rgb = getattr(prof, "eye_rgb", (64, 44, 30))
         self.arm_l = Entity(parent=self.body_pivot, position=(-arm_x, 0.96, 0.0))
-        part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)
+        self._sleeve_ents = [part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_l)]
         part((0, -0.44, 0.01), (arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_l)
         self.arm_r = Entity(parent=self.body_pivot, position=(arm_x, 0.96, 0.0))
-        part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r)
+        self._sleeve_ents.append(part((0, -0.20, 0), (arm_w, 0.44, 0.16), arm_rgb, par=self.arm_r))
         part((0, -0.44, 0.01), (arm_w * 0.80, 0.09, 0.11), skin_rgb, par=self.arm_r)
+        # Held-weapon pivots at each hand (built by `_refresh_gear` from the equipped catalog weapon / shield)
+        self.weapon_r_piv = Entity(parent=self.arm_r, position=(0.0, -0.44, 0.06))
+        self.weapon_l_piv = Entity(parent=self.arm_l, position=(0.0, -0.44, 0.06))
 
         # Compact 3D Pickaxe attached to right arm (visible only while explorer is mining!)
         self.pickaxe_root = Entity(parent=self.arm_r, position=(0.0, -0.36, 0.16), rotation=(28, 0, 0), enabled=False)
@@ -182,7 +208,7 @@ class WandererVisual:
         # pack_style == "none": unburdened silhouette
 
         # Scarf cleanly proud in X/Z (±0.235/±0.21) of torso, cloak mantle, and head (±0.19) while enclosing head base Y=1.16
-        part((0.0, 1.10, 0.0), (0.47, 0.14, 0.42), prof.scarf_rgb)
+        self._neck = part((0.0, 1.10, 0.0), (0.47, 0.14, 0.42), prof.scarf_rgb)
         part((0.0, 1.34, 0.0), (0.38, 0.36, 0.38), skin_rgb)
         # Natural expressive eyes (white sclera + varied natural iris color, proud of head Z=+0.190)
         part((-0.092, 1.36, 0.196), (0.075, 0.055, 0.018), (242, 240, 236))
@@ -191,18 +217,22 @@ class WandererVisual:
         part((0.090, 1.36, 0.208), (0.044, 0.030, 0.014), eye_rgb)
 
         hair_rgb = getattr(prof, "hair_rgb", (92, 62, 42))
+        self._hair_side_ents: list = []
+        self._hair_cap_ents: list = []
         if is_female:
             # Flowing blocky hair framing sides and back of head + ribbon
             part((0.0, 1.32, -0.165), (0.40, 0.44, 0.13), hair_rgb)
             if hat_style != "hood":
-                part((-0.21, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
-                part((0.21, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb)
+                self._hair_side_ents.append(part((-0.21, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb))
+                self._hair_side_ents.append(part((0.21, 1.28, -0.02), (0.08, 0.38, 0.28), hair_rgb))
             part((0.0, 1.18, -0.215), (0.26, 0.24, 0.10), hair_rgb)
-        elif hat_style in ("none", "bandana"):
-            # Short styled hair cap cleanly proud of forehead Z=+0.190
-            part((0.0, 1.50, -0.005), (0.415, 0.13, 0.415), hair_rgb)
-            part((0.0, 1.38, -0.19), (0.405, 0.26, 0.08), hair_rgb)
+        elif geared or hat_style in ("none", "bandana"):
+            # Short styled hair cap cleanly proud of forehead Z=+0.190 (hidden while a helm/cap is worn)
+            self._hair_cap_ents.append(part((0.0, 1.50, -0.005), (0.415, 0.13, 0.415), hair_rgb))
+            self._hair_cap_ents.append(part((0.0, 1.38, -0.19), (0.405, 0.26, 0.08), hair_rgb))
 
+        if geared:
+            hat_style = "geared"  # head armor from `_refresh_gear` replaces the legacy hat silhouettes
         # Varied Hat Silhouettes (wide_brim, beanie, hood, tricorn, feather_cap, bandana, none)
         hat_top = (max(0, prof.hat_rgb[0] - 18), max(0, prof.hat_rgb[1] - 18), max(0, prof.hat_rgb[2] - 18))
         if hat_style == "wide_brim":
@@ -228,9 +258,13 @@ class WandererVisual:
         elif hat_style == "bandana":
             part((0.0, 1.47, -0.005), (0.465, 0.16, 0.465), prof.hat_rgb)
             part((0.0, 1.42, -0.27), (0.14, 0.18, 0.08), prof.hat_rgb)
-        elif is_female:
+        elif is_female and not geared:
             # Bareheaded female explorers keep a neat ribbon band cleanly proud of flowing hair
             part((0.0, 1.49, -0.005), (0.465, 0.08, 0.50), prof.scarf_rgb)
+
+        self._skin_rgb = skin_rgb
+        if geared:
+            self._refresh_gear()
 
         self.shadow = Entity(
             parent=world_root,
@@ -315,7 +349,7 @@ class WandererVisual:
         self.name_text = plate_layer(
             Text(
                 parent=self.plate,
-                text=f"{prof.handle} [Lv.{prof.fishing_level}]",
+                text=f"{prof.handle} [Lv.{self.gear.char_level if geared else prof.fishing_level}]",
                 origin=(0, 0),
                 scale=0.64,
                 color=color.rgb32(234, 240, 250),
@@ -349,6 +383,141 @@ class WandererVisual:
         )
         self._last_bubble_str: str = ""
 
+    def _paint(self, ents, rgb) -> None:
+        for ent in ents:
+            ent.color = color.rgb32(*rgb)
+
+    def _set_weapons_visible(self, visible: bool) -> None:
+        if visible == self._weapons_visible:
+            return
+        self._weapons_visible = visible
+        self.weapon_r_piv.enabled = visible
+        self.weapon_l_piv.enabled = visible
+
+    def _refresh_gear(self) -> None:
+        """(Re)paint chest / legs / head armor and the held weapon + shield from the explorer's equipped catalog items."""
+        from assets.monsters.visuals.equipment import (
+            _classify_merc_weapon_mode,
+            build_held_shield_parts,
+            build_held_weapon_parts,
+        )
+
+        gear = self.gear
+        self._gear_rev = gear.revision
+        for ent in self._gear_parts:
+            ent.enabled = False
+            ent.parent = None
+            destroy(ent)
+        self._gear_parts.clear()
+        for ent, _rgb, _unlit in self._weapon_parts:
+            ent.enabled = False
+            ent.parent = None
+            destroy(ent)
+        self._weapon_parts.clear()
+
+        def overlay(pos, sc, rgb, par=None):
+            ent = self._part(pos, sc, rgb, par=par)
+            self._gear_parts.append(ent)
+            return ent
+
+        tw, ax, fem = self._torso_w, self._arm_x, self._is_female
+        base_col, arm_rgb, neck_rgb, pants_rgb, boot_rgb = self._default_cols
+
+        # --- Chest ---------------------------------------------------------------------------------------------
+        eq_chest = gear.equipped("chest")
+        if eq_chest is None:
+            self._torso.color = color.rgb32(*base_col)
+            self._paint(self._sleeve_ents, arm_rgb)
+            self._neck.color = color.rgb32(*neck_rgb)
+        else:
+            pr, acc, style = armor_palette(eq_chest)
+            self._torso.color = color.rgb32(*pr)
+            self._paint(self._sleeve_ents, _dim(pr, 0.84))
+            self._neck.color = color.rgb32(*acc)
+            if style == "robe":
+                # Floor-length cloth hem over the trousers, trim band, front panel and a shoulder mantle
+                overlay((0.0, 0.40, 0.0), (tw + 0.12, 0.36, 0.44), pr)
+                overlay((0.0, 0.235, 0.0), (tw + 0.14, 0.05, 0.48), acc)
+                overlay((0.0, 0.80, 0.20), (0.12, 0.52, 0.06), acc)
+                overlay((0.0, 1.02, 0.0), (tw + 0.14, 0.14, 0.40), _dim(pr, 0.86))
+            elif style == "plate":
+                overlay((0.0, 0.835, 0.0), (tw + 0.08, 0.45, 0.40), pr)
+                overlay((0.0, 0.545, 0.0), (tw + 0.04, 0.13, 0.42), acc)
+                overlay((0.0, 0.89, 0.21), (0.22, 0.20, 0.04), acc)
+                overlay((-ax, 1.03, 0.0), (0.24, 0.14, 0.28), _dim(pr, 0.92))
+                overlay((ax, 1.03, 0.0), (0.24, 0.14, 0.28), _dim(pr, 0.92))
+            else:  # leather: belted jerkin with shoulder pads
+                overlay((0.0, 0.80, 0.045), (tw - 0.06, 0.46, 0.36), _dim(pr, 0.88))
+                overlay((0.0, 0.572, 0.0), (tw + 0.06, 0.09, 0.40), (86, 58, 36))
+                overlay((0.0, 0.572, 0.225), (0.10, 0.12, 0.08), acc)
+                overlay((-ax, 1.02, 0.0), (0.22, 0.08, 0.24), _dim(acc, 0.85))
+                overlay((ax, 1.02, 0.0), (0.22, 0.08, 0.24), _dim(acc, 0.85))
+
+        # --- Legs ----------------------------------------------------------------------------------------------
+        eq_legs = gear.equipped("legs")
+        if eq_legs is None:
+            self._paint(self._pants_ents, pants_rgb)
+            self._paint(self._boot_ents, boot_rgb)
+        else:
+            pr, acc, style = armor_palette(eq_legs)
+            self._paint(self._pants_ents, pr)
+            self._paint(self._boot_ents, _dim(pr, 0.70))
+            for leg in (self.leg_l, self.leg_r):
+                if style == "plate":
+                    overlay((0.0, -0.14, 0.125), (0.24, 0.12, 0.04), acc, par=leg)
+                    overlay((0.0, -0.30, 0.125), (0.19, 0.16, 0.03), _dim(pr, 0.85), par=leg)
+                else:
+                    overlay((0.0, -0.06, 0.0), (0.23, 0.06, 0.25), _dim(acc, 0.85), par=leg)
+
+        # --- Head ----------------------------------------------------------------------------------------------
+        eq_head = gear.equipped("head")
+        for ent in self._hair_cap_ents:
+            ent.enabled = eq_head is None
+        h_style = "none"
+        if eq_head is not None:
+            pr, acc, h_style = armor_palette(eq_head)
+            if h_style == "plate":
+                overlay((0.0, 1.49, 0.0), (0.46, 0.14, 0.48), pr)
+                overlay((0.0, 1.36, 0.245), (0.05, 0.20, 0.03), acc)  # nasal bar
+                overlay((-0.225, 1.33, 0.0), (0.08, 0.24, 0.30), pr)  # cheek guards
+                overlay((0.225, 1.33, 0.0), (0.08, 0.24, 0.30), pr)
+                overlay((0.0, 1.31, -0.24), (0.42, 0.22, 0.10), _dim(pr, 0.88))  # neck guard
+                overlay((0.0, 1.60, 0.0), (0.08, 0.10, 0.34), acc)  # crest
+            elif h_style == "robe":
+                overlay((0.0, 1.505, 0.0), (0.45, 0.11, 0.50), pr)  # cloth cap
+                overlay((0.0, 1.46, 0.0), (0.47, 0.04, 0.52), acc)  # circlet band
+                overlay((0.0, 1.31, -0.24), (0.42, 0.40, 0.12), _dim(pr, 0.9))  # hood tail
+            else:  # leather cap / coif
+                overlay((0.0, 1.49, 0.0), (0.44, 0.14, 0.44), pr)
+                overlay((0.0, 1.425, 0.0), (0.46, 0.04, 0.48), acc)
+                overlay((-0.22, 1.34, 0.0), (0.08, 0.30, 0.30), _dim(pr, 0.9))  # coif flaps
+                overlay((0.22, 1.34, 0.0), (0.08, 0.30, 0.30), _dim(pr, 0.9))
+        for ent in self._hair_side_ents:
+            ent.enabled = h_style != "plate"
+
+        # --- Held weapon + shield --------------------------------------------------------------------------------
+        eq_wpn = gear.equipped("weapon")
+        eq_off = gear.equipped("offhand")
+        mode = _classify_merc_weapon_mode(eq_wpn)
+        wid = str(getattr(eq_wpn, "item_id", "") or "")
+        self.weapon_r_piv.rotation = (0.0, 0.0, 0.0)
+        self.weapon_l_piv.rotation = (0.0, 0.0, 0.0)
+        self._tip_fx = None
+        if wid and mode == "two_handed":
+            self._weapon_parts.extend(build_held_weapon_parts(self.weapon_r_piv, wid)[0])
+            self.weapon_r_piv.rotation = (-80.0, 0.0, 0.0)
+        elif wid and mode == "dual_wield":
+            self._weapon_parts.extend(build_held_weapon_parts(self.weapon_r_piv, wid)[0])
+            self._weapon_parts.extend(build_held_weapon_parts(self.weapon_l_piv, wid)[0])
+            self.weapon_r_piv.rotation = (-12.0, 0.0, 0.0)
+            self.weapon_l_piv.rotation = (-12.0, 0.0, 0.0)
+        elif wid:
+            self._weapon_parts.extend(build_held_weapon_parts(self.weapon_r_piv, wid)[0])
+            self.weapon_r_piv.rotation = (-32.0, 0.0, 0.0)
+        self._tip_fx = getattr(self.weapon_r_piv, "_staff_tip_fx", None)
+        if eq_off is not None and mode in ("one_handed", "unarmed"):
+            self._weapon_parts.extend(build_held_shield_parts(self.weapon_l_piv, getattr(eq_off, "item_id", None)))
+
     def _clear_fish(self) -> None:
         if self._caught_fish is not None:
             destroy(self._caught_fish)
@@ -369,6 +538,8 @@ class WandererVisual:
         if not self.root.enabled:
             self.root.enabled = True
             self.shadow.enabled = True
+        if self.gear is not None and self.gear.revision != self._gear_rev:
+            self._refresh_gear()
         self.root.position = (sp.x, sp.y, sp.z)
         self.root.rotation_y = sp.facing_deg
 
@@ -465,6 +636,12 @@ class WandererVisual:
 
         # 3D Fishing visuals
         is_fishing = sp.state in ("fish_wait", "fish_bite", "fish_caught")
+        # Rod / pickaxe take the hand while working; the sword/staff is sheathed (and out of the waving hand)
+        self._set_weapons_visible(not is_fishing and sp.state != "mine_swing" and act_emote != "wave")
+        if self._tip_fx is not None and self._weapons_visible:
+            from assets.monsters.visuals.equipment import animate_staff_tip_fx
+
+            animate_staff_tip_fx(self._tip_fx, time_s, phase=float(hash(sp.profile.handle) % 628) / 100.0)
         self.fish_root.enabled = is_fishing
         if is_fishing:
             rad = math.radians(sp.cast_deg)

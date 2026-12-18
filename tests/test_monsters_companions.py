@@ -2317,7 +2317,8 @@ class TestMonstersAndCompanions(MesaWorldTestCase):
         violations: list[str] = []
 
         # Explorers: every roster profile as male AND female (hair/hat/outfit/pack combinations)
-        with patch.multiple(mmo_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor):
+        with patch.multiple(mmo_vis, Entity=_ShimEntity, Text=_TextShim, color=_ShimColor), \
+                patch.multiple(equip_vis, Entity=_ShimEntity, color=_ShimColor):
             for prof in mmo_sim.WANDERER_ROSTER:
                 for gender in ("male", "female"):
                     sp = types.SimpleNamespace(profile=replace(prof, gender=gender))

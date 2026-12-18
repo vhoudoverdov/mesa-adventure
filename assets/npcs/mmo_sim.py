@@ -12,6 +12,7 @@ import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 
+from assets.npcs.explorer_gear import ExplorerGear, build_explorer_gear
 from assets.professions.fishing import FISH_CATALOG, FishSpecies, find_cast_target, roll_fish_catch
 from core.dialogue_grammar import (
     build_biome_context,
@@ -878,6 +879,7 @@ class SimulatedPlayer:
     x: float
     y: float
     z: float
+    gear: "ExplorerGear | None" = None  # real catalog gear + level/stats (see `assets/npcs/explorer_gear.py`)
     vy: float = 0.0
     ground_y: float = 0.0
     facing_deg: float = 0.0
@@ -1333,6 +1335,7 @@ class MMOSimulator:
             init_wp = prof.waypoints[1 % len(prof.waypoints)]
             sp = SimulatedPlayer(
                 profile=prof,
+                gear=build_explorer_gear(prof.handle),
                 x=sx,
                 y=gy,
                 z=sz,
