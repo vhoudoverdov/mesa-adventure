@@ -455,6 +455,8 @@ class MesaUrsinaApp:
             if self.active_mercenary is not None and self.active_mercenary.alive:
                 self.world_data.monsters.append(self.active_mercenary)
         self._last_merc_biome: str = dominant_biome(self.player.x, self.player.z)
+        # Zone-entry mercenary flavor is rolled on arrival but spoken after a short delay (see _schedule_zone_remark).
+        self._pending_zone_remark: tuple[float, str, dict] | None = None
         self.mercenary_hire_ui = MercenaryHireUI(
             currency=self.profile.currency,
             get_current_merc=lambda: self.active_mercenary,
@@ -804,6 +806,27 @@ class MesaUrsinaApp:
 
         self.mmo.push_dialogue(merc.name, self._mercenary_zone_label(), line, rgb=MERCENARY_CHAT_RGB)
         return line
+
+    ZONE_REMARK_DELAY_S = (3.0, 7.0)
+    ZONE_REMARK_SCALE = 0.5  # zone-entry flavor is rarer than other remarks
+
+    def _schedule_zone_remark(self, event_key: str, *, chance: float, cooldown_s: float = 30.0) -> None:
+        """Roll the (scarce) zone-entry remark now; if it passes, speak it a few seconds after arriving."""
+        if self.active_mercenary is None:
+            self._pending_zone_remark = None
+            return
+        if random.random() >= chance * self.ZONE_REMARK_SCALE:
+            self._pending_zone_remark = None
+            return
+        due = self.elapsed + random.uniform(*self.ZONE_REMARK_DELAY_S)
+        self._pending_zone_remark = (due, event_key, {"chance": 1.0, "cooldown_s": cooldown_s})
+
+    def _update_zone_remark(self) -> None:
+        pending = self._pending_zone_remark
+        if pending is None or self.elapsed < pending[0]:
+            return
+        self._pending_zone_remark = None
+        self._maybe_mercenary_remark(pending[1], **pending[2])
 
     def _hire_mercenary_contract(self, merc_id: str) -> tuple[bool, str]:
         """Hire (or replace) a permanent mercenary via Captain Vane's recruitment ledger."""
@@ -1351,12 +1374,7 @@ class MesaUrsinaApp:
             self.persist()
         from assets.monsters.mercenary import merc_dialogue_key_for_tomb
 
-        self._maybe_mercenary_remark(
-            merc_dialogue_key_for_tomb(theme),
-            chance=0.60,
-            cooldown_s=8.0,
-            ignore_cooldown=True,
-        )
+        self._schedule_zone_remark(merc_dialogue_key_for_tomb(theme), chance=0.60)
 
     def _transition_tomb_room(self, room_id: int, entry_dir: str, announce_entry: bool = False) -> None:
         """Swap active tomb chamber geometry, teleport explorer to matching doorway, and update compass HUD."""
@@ -1593,9 +1611,9 @@ class MesaUrsinaApp:
             and zone_id in ("tavern", "temple", "library", "castle")
             and random.random() < 0.25
         ):
-            self._maybe_mercenary_remark("town_lay_low", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
+            self._schedule_zone_remark("town_lay_low", chance=0.60)
         else:
-            self._maybe_mercenary_remark(f"enter_{zone_id}", chance=0.60, cooldown_s=8.0, ignore_cooldown=True)
+            self._schedule_zone_remark(f"enter_{zone_id}", chance=0.60)
 
     def exit_interior(self, zone_id: str | None = None) -> None:
         """Unified exit transition returning from a peaceful interior back to the overworld."""
@@ -3021,9 +3039,9 @@ class MesaUrsinaApp:
             and biome_key == "crownwatch"
             and random.random() < 0.45
         ):
-            self._maybe_mercenary_remark("town_lay_low", chance=0.50, cooldown_s=12.0)
+            self._schedule_zone_remark("town_lay_low", chance=0.50)
         else:
-            self._maybe_mercenary_remark(merc_dialogue_key_for_biome(biome_key), chance=0.42, cooldown_s=12.0)
+            self._schedule_zone_remark(merc_dialogue_key_for_biome(biome_key), chance=0.42)
 
     def _on_tomb_minimap_closed(self) -> None:
         """Close button on the Tomb minimap: stay hidden until [M] is pressed again."""
@@ -4753,6 +4771,7 @@ class MesaUrsinaApp:
             self.fishing_vis.update(self.fishing, self.player.x, self.player.y, self.player.z, self.elapsed)
             self.mining_vis.update(self.mining, self.player.x, self.player.y, self.player.z, self.elapsed)
 
+            self._update_zone_remark()
             cur_biome_upd = dominant_biome(self.player.x, self.player.z) if self.current_zone == "overworld" else (self.active_dungeon_theme if self.current_zone == "tomb" else self.current_zone)
             if self.current_zone == "overworld" and cur_biome_upd != self._last_merc_biome:
                 self._last_merc_biome = cur_biome_upd
@@ -4764,9 +4783,9 @@ class MesaUrsinaApp:
                     and cur_biome_upd == "crownwatch"
                     and random.random() < 0.45
                 ):
-                    self._maybe_mercenary_remark("town_lay_low", chance=0.45, cooldown_s=16.0)
+                    self._schedule_zone_remark("town_lay_low", chance=0.45)
                 else:
-                    self._maybe_mercenary_remark(merc_dialogue_key_for_biome(cur_biome_upd), chance=0.38, cooldown_s=18.0)
+                    self._schedule_zone_remark(merc_dialogue_key_for_biome(cur_biome_upd), chance=0.38)
             resting_near_campfire = (
                 self.current_zone == "overworld"
                 and math.hypot(self.player.vx, self.player.vz) <= 0.35
