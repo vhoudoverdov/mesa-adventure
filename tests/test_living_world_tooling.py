@@ -1363,6 +1363,7 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         book._scroll_offset = 0
         book._wrapped_lines = [("x", (0, 0, 0))] * 40
         book._vis = 18
+        book._category = "world"
         book.update = lambda: None  # drag handling is exercised separately
         calls: list[bool] = []
         book.refresh = lambda scroll_to_bottom=False: calls.append(scroll_to_bottom)
@@ -1373,9 +1374,12 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         book._scroll_offset = 22
         book.tick(20.0)
         self.assertEqual(calls, [False, True])  # at bottom: follows
+        book._category = "treasures"  # ranked list: never follows the bottom, keeps the reader's place
+        book.tick(20.0)
+        self.assertEqual(calls, [False, True, False])
         book.is_open = False
         book.tick(60.0)
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 3)
 
 
 if __name__ == "__main__":

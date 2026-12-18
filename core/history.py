@@ -23,6 +23,7 @@ PRICE_GROUPS: dict[str, tuple[str, ...]] = {
     "herbs": ("herbs",),
     "food": ("meals",),
     "potions": ("tonics", "elixirs"),
+    "ore": ("ore",),
 }
 
 # Four equal seasons per 100-day year (25 days each): Day 0 is the first morning of spring.
