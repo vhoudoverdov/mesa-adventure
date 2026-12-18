@@ -2485,6 +2485,67 @@ class TestDungeonsAndInteriors(MesaWorldTestCase):
         self.assertFalse(in_water_center)
         self.assertAlmostEqual(fy_center, 0.0, places=2)
 
+    def test_tomb_room_interactives_and_minimap_landmarks(self) -> None:
+        from core.interactions import resolve_contextual_interaction
+        from ui.map_ui import tomb_room_landmark_tags
+        from world.tomb_dungeon import TombDungeon, TombRoomWorldData
+        from world.tomb_layouts import RoomInteractiveSpec
+
+        dungeon = TombDungeon.generate(num_rooms=25, seed=202, theme="sun_tomb")
+        sanctum = next(r for r in dungeon.rooms if r.archetype == "sun_sanctum")
+        self.assertIn("portal", tomb_room_landmark_tags(sanctum))
+        self.assertIn("chest", tomb_room_landmark_tags(sanctum))
+
+        # Test all three interactive kinds deterministically on a room
+        rm = dungeon.get_room(1)
+        rm.light_mult = 0.78
+        journal = RoomInteractiveSpec("camp_journal", 2.0, 2.0, "Read Explorer's Journal")
+        shrine = RoomInteractiveSpec("cold_shrine", -3.0, 0.0, "Light Cold Shrine")
+        lever = RoomInteractiveSpec("alcove_lever", 0.0, -3.0, "Pull Stone Lever")
+        rm.interactives = [journal, shrine, lever]
+        self.assertIn("interactive", tomb_room_landmark_tags(rm))
+
+        rm_w = TombRoomWorldData(rm)
+        ctx = resolve_contextual_interaction(
+            zone="tomb",
+            px=-3.0,
+            py=0.0,
+            pz=0.0,
+            facing_deg=0.0,
+            world_data=None,
+            tomb_active_world=rm_w,
+            tomb_dungeon=dungeon,
+            include_professions=False,
+        )
+        self.assertIsNotNone(ctx)
+        self.assertEqual(ctx.kind, "tomb_interactive")
+        self.assertIs(ctx.target, shrine)
+
+        # 1. Cold shrine brightens room and heals
+        res_s = dungeon.activate_room_interactive(rm.room_id, shrine, player_max_hp=120)
+        self.assertGreaterEqual(rm.light_mult, 1.04)
+        self.assertGreater(res_s.get("heal", 0), 0)
+        self.assertTrue(shrine.activated)
+
+        # 2. Camp journal returns Sanctum direction & chamber count
+        res_j = dungeon.activate_room_interactive(rm.room_id, journal)
+        self.assertIn("Sanctum", res_j["message"])
+        self.assertTrue(journal.activated)
+
+        # 3. Alcove lever either unlocks a locked chest or raises a bonus loot_chest
+        before_chests = sum(1 for m in rm.monsters if m.species_id == "loot_chest")
+        res_l = dungeon.activate_room_interactive(rm.room_id, lever)
+        self.assertTrue(lever.activated)
+        after_chests = sum(1 for m in rm.monsters if m.species_id == "loot_chest")
+        self.assertTrue(bool(res_l.get("unlocked_chest")) or after_chests == before_chests + 1)
+
+        # Once all interactives are activated, minimap landmark clears "interactive"
+        self.assertNotIn("interactive", tomb_room_landmark_tags(rm))
+
+        # reset_room restores interactives to unactivated
+        rm.reset_room()
+        self.assertTrue(all(not ix.activated for ix in rm.interactives))
+
 
 if __name__ == "__main__":
     unittest.main()

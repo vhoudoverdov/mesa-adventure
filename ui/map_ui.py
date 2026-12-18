@@ -91,6 +91,21 @@ def format_tomb_coords(spec: TombRoomSpec, x: float, y: float, z: float, seed: i
     )
 
 
+def tomb_room_landmark_tags(rm: TombRoomSpec) -> tuple[str, ...]:
+    """Return active minimap landmark tags (`portal`, `chest`, `interactive`) for an explored room."""
+    tags: list[str] = []
+    if rm.return_portal_pos is not None:
+        tags.append("portal")
+    if any(
+        getattr(m, "species_id", "") == "loot_chest" and getattr(m, "alive", False) and not getattr(m, "removed", False)
+        for m in getattr(rm, "monsters", ())
+    ):
+        tags.append("chest")
+    if any(not getattr(ix, "activated", False) for ix in getattr(rm, "interactives", ())):
+        tags.append("interactive")
+    return tuple(tags)
+
+
 def _render_tomb_grid_blocks(
     parent: Entity,
     dungeon: TombDungeon,
@@ -219,6 +234,30 @@ def _render_tomb_grid_blocks(
             bin_base + 2,
         )
         created.append(blk)
+
+        # Compact landmark corner pips (portal = gold TR, chest = amber TL, interactive = cyan BR)
+        lm_tags = tomb_room_landmark_tags(rm)
+        if lm_tags:
+            pip_s = cell_sz * 0.24
+            pip_off = cell_sz * 0.34
+            for tag in lm_tags:
+                if tag == "portal":
+                    px_l, py_l, pcol = rx + pip_off, ry + pip_off, color.rgb32(255, 224, 96)
+                elif tag == "chest":
+                    px_l, py_l, pcol = rx - pip_off, ry + pip_off, color.rgb32(255, 166, 62)
+                else:
+                    px_l, py_l, pcol = rx + pip_off, ry - pip_off, color.rgb32(118, 242, 255)
+                lm_pip = _ui_layer(
+                    Entity(
+                        parent=parent,
+                        model="quad",
+                        position=(px_l, py_l),
+                        scale=(pip_s, pip_s),
+                        color=pcol,
+                    ),
+                    bin_base + 7,
+                )
+                created.append(lm_pip)
 
         if is_cur:
             if has_compass:

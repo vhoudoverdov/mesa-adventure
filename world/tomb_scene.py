@@ -226,6 +226,7 @@ class TombScene:
         is_astral = spec.theme == "astral_realm"
         is_chapel = spec.theme == "forsaken_chapel"
         is_fane = spec.theme == "desecrated_fane"
+        is_catacombs = spec.theme == "crownwatch_catacombs"
         sand_dark, sand_mid, sand_warm = spec.palette
         sand_trim = (
             min(255, sand_warm[0] + (14 if is_keep else (26 if is_ossuary else (16 if is_cavern else 24)))),
@@ -390,6 +391,81 @@ class TombScene:
                         else:
                             sx_c = zn.max_x - zw * tm
                             self._box(lit_b, (sx_c, sy_c, cz), (zw / n_steps + 0.02, sh, zd), curb_col)
+        # 1c. Layout-Driven Floor Runners & Surface Bleed (batched into static meshes — 0 extra draw calls)
+        runner_col = (
+            (132, 34, 38)
+            if (is_keep or is_catacombs)
+            else (
+                (96, 44, 134)
+                if (is_chapel or is_fane)
+                else (
+                    (156, 108, 42)
+                    if is_ossuary
+                    else (
+                        (54, 104, 124)
+                        if (is_cavern or is_grotto)
+                        else ((58, 92, 118) if is_astral else (142, 48, 36))
+                    )
+                )
+            )
+        )
+        runner_trim = (84, 242, 255) if is_astral else (ossuary_amber if is_ossuary else gold_inlay)
+        if spec.layout_id == "colonnade_nave" and not spec.floor_zones:
+            ew_runner = (("E" in spec.doors or "W" in spec.doors) and not ("N" in spec.doors and "S" in spec.doors)) or (hx > hz + 1.2)
+            if ew_runner:
+                rlen = max(4.0, hx * 1.65)
+                self._box(self._ground_b, (0.0, 0.032, 0.0), (rlen, 0.018, 2.35), runner_col)
+                self._box(self._ground_b, (0.0, 0.036, -1.04), (rlen - 0.1, 0.014, 0.14), runner_trim)
+                self._box(self._ground_b, (0.0, 0.036, 1.04), (rlen - 0.1, 0.014, 0.14), runner_trim)
+            else:
+                rlen = max(4.0, hz * 1.65)
+                self._box(self._ground_b, (0.0, 0.032, 0.0), (2.35, 0.018, rlen), runner_col)
+                self._box(self._ground_b, (-1.04, 0.036, 0.0), (0.14, 0.014, rlen - 0.1), runner_trim)
+                self._box(self._ground_b, (1.04, 0.036, 0.0), (0.14, 0.014, rlen - 0.1), runner_trim)
+        elif spec.layout_id == "split_terrace":
+            stair_zn = next((z for z in spec.floor_zones if z.kind == "stairs"), None)
+            if stair_zn is not None:
+                if stair_zn.ramp_axis == "N":
+                    rlen = max(2.0, stair_zn.min_z - (-hz + 1.4))
+                    rcz = -hz + 1.4 + rlen * 0.5
+                    self._box(self._ground_b, (0.0, 0.032, rcz), (2.2, 0.018, rlen), runner_col)
+                    self._box(self._ground_b, (-0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                    self._box(self._ground_b, (0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                elif stair_zn.ramp_axis == "S":
+                    rlen = max(2.0, (hz - 1.4) - stair_zn.max_z)
+                    rcz = stair_zn.max_z + rlen * 0.5
+                    self._box(self._ground_b, (0.0, 0.032, rcz), (2.2, 0.018, rlen), runner_col)
+                    self._box(self._ground_b, (-0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                    self._box(self._ground_b, (0.98, 0.036, rcz), (0.14, 0.014, rlen - 0.1), runner_trim)
+                elif stair_zn.ramp_axis == "E":
+                    rlen = max(2.0, stair_zn.min_x - (-hx + 1.4))
+                    rcx = -hx + 1.4 + rlen * 0.5
+                    self._box(self._ground_b, (rcx, 0.032, 0.0), (rlen, 0.018, 2.2), runner_col)
+                    self._box(self._ground_b, (rcx, 0.036, -0.98), (rlen - 0.1, 0.014, 0.14), runner_trim)
+                    self._box(self._ground_b, (rcx, 0.036, 0.98), (rlen - 0.1, 0.014, 0.14), runner_trim)
+                elif stair_zn.ramp_axis == "W":
+                    rlen = max(2.0, (hx - 1.4) - stair_zn.max_x)
+                    rcx = stair_zn.max_x + rlen * 0.5
+                    self._box(self._ground_b, (rcx, 0.032, 0.0), (rlen, 0.018, 2.2), runner_col)
+                    self._box(self._ground_b, (rcx, 0.036, -0.98), (rlen - 0.1, 0.014, 0.14), runner_trim)
+                    self._box(self._ground_b, (rcx, 0.036, 0.98), (rlen - 0.1, 0.014, 0.14), runner_trim)
+
+        bleed_col = (
+            (36, 54, 48)
+            if (is_fane or is_grotto or is_chapel)
+            else ((38, 48, 58) if is_cavern else (max(20, sand_dark[0] - 12), max(20, sand_dark[1] - 10), max(20, sand_dark[2] - 8)))
+        )
+        for wf in spec.wall_features:
+            if wf.kind == "wall_breach":
+                if wf.wall_dir == "N":
+                    self._box(self._ground_b, (0.0, 0.028, hz - 1.15), (2.6, 0.016, 1.4), bleed_col)
+                elif wf.wall_dir == "S":
+                    self._box(self._ground_b, (0.0, 0.028, -hz + 1.15), (2.6, 0.016, 1.4), bleed_col)
+                elif wf.wall_dir == "E":
+                    self._box(self._ground_b, (hx - 1.15, 0.028, 0.0), (1.4, 0.016, 2.6), bleed_col)
+                else:
+                    self._box(self._ground_b, (-hx + 1.15, 0.028, 0.0), (1.4, 0.016, 2.6), bleed_col)
+
         if is_ossuary:
             # Recessed glowing amber fossil-resin veins inlaid along the cardinal stone walkways
             self._box(unlit_b, (0.0, 0.035, 0.0), (0.18, 0.02, hz * 1.85), ossuary_amber, emissive=True)
@@ -466,21 +542,39 @@ class TombScene:
                 self._box(lit_b, (1.68, door_h * 0.5, frame_c), (0.58, door_h, 0.84), frame_rgb)
                 self._box(lit_b, (0.0, door_h + 0.30, frame_c), (4.1, 0.62, 0.96), frame_rgb)
                 self._box(unlit_b, (0.0, door_h + 0.86, frame_c + inward * 0.12), (0.86, 0.42, 0.24), glyph_rgb, emissive=True)
-                if is_keep:
-                    # Rusted half-raised iron portcullis teeth under the castle arch lintel
+                if is_sanctum:
+                    # Grand Boss-Threshold Archway framing the entrance to the deepest Sanctum
+                    self._box(lit_b, (-2.18, door_h * 0.54, frame_c + inward * 0.06), (0.42, door_h + 0.45, 0.96), sand_dark)
+                    self._box(lit_b, (2.18, door_h * 0.54, frame_c + inward * 0.06), (0.42, door_h + 0.45, 0.96), sand_dark)
+                    self._box(lit_b, (0.0, door_h + 0.72, frame_c + inward * 0.06), (4.85, 0.34, 1.06), gold_inlay if not is_astral else (44, 48, 66))
+                    self._box(unlit_b, (-2.18, door_h * 0.52, frame_c + inward * 0.52), (0.14, door_h * 0.68, 0.08), glyph_rgb, emissive=True)
+                    self._box(unlit_b, (2.18, door_h * 0.52, frame_c + inward * 0.52), (0.14, door_h * 0.68, 0.08), glyph_rgb, emissive=True)
+                elif is_keep or ((is_catacombs or is_fane) and spec.layout_id in ("split_lane_ruin", "shattered_stumps")):
+                    # Rusted half-raised iron portcullis teeth under the ruined arch lintel
                     for tx in (-1.0, -0.35, 0.35, 1.0):
                         self._box(lit_b, (tx, door_h - 0.32, frame_c), (0.12, 0.68, 0.14), keep_iron)
                     self._box(lit_b, (0.0, door_h - 0.18, frame_c), (2.75, 0.12, 0.16), keep_iron)
+                elif spec.layout_id in ("split_lane_ruin", "shattered_stumps") and not is_exit and not is_astral:
+                    # Tilted cracked keystone on ruined room archways
+                    self._box(lit_b, (0.0, door_h + 0.38, frame_c + inward * 0.10), (0.72, 0.78, 1.04), sand_dark, rot=(0, 0, 9))
             else:
                 self._box(unlit_b, (portal_c, door_h * 0.5, 0.0), (0.24, door_h, door_w), portal_rgb, emissive=True)
                 self._box(lit_b, (frame_c, door_h * 0.5, -1.68), (0.84, door_h, 0.58), frame_rgb)
                 self._box(lit_b, (frame_c, door_h * 0.5, 1.68), (0.84, door_h, 0.58), frame_rgb)
                 self._box(lit_b, (frame_c, door_h + 0.30, 0.0), (0.96, 0.62, 4.1), frame_rgb)
                 self._box(unlit_b, (frame_c + inward * 0.12, door_h + 0.86, 0.0), (0.24, 0.42, 0.86), glyph_rgb, emissive=True)
-                if is_keep:
+                if is_sanctum:
+                    self._box(lit_b, (frame_c + inward * 0.06, door_h * 0.54, -2.18), (0.96, door_h + 0.45, 0.42), sand_dark)
+                    self._box(lit_b, (frame_c + inward * 0.06, door_h * 0.54, 2.18), (0.96, door_h + 0.45, 0.42), sand_dark)
+                    self._box(lit_b, (frame_c + inward * 0.06, door_h + 0.72, 0.0), (1.06, 0.34, 4.85), gold_inlay if not is_astral else (44, 48, 66))
+                    self._box(unlit_b, (frame_c + inward * 0.52, door_h * 0.52, -2.18), (0.08, door_h * 0.68, 0.14), glyph_rgb, emissive=True)
+                    self._box(unlit_b, (frame_c + inward * 0.52, door_h * 0.52, 2.18), (0.08, door_h * 0.68, 0.14), glyph_rgb, emissive=True)
+                elif is_keep or ((is_catacombs or is_fane) and spec.layout_id in ("split_lane_ruin", "shattered_stumps")):
                     for tz in (-1.0, -0.35, 0.35, 1.0):
                         self._box(lit_b, (frame_c, door_h - 0.32, tz), (0.14, 0.68, 0.12), keep_iron)
                     self._box(lit_b, (frame_c, door_h - 0.18, 0.0), (0.16, 0.12, 2.75), keep_iron)
+                elif spec.layout_id in ("split_lane_ruin", "shattered_stumps") and not is_exit and not is_astral:
+                    self._box(lit_b, (frame_c + inward * 0.10, door_h + 0.38, 0.0), (1.04, 0.78, 0.72), sand_dark, rot=(9, 0, 0))
 
             # Exaggerated swirling smoky-gray fog-gate sealing doorways to unexplored rooms until solved!
             if self.dungeon.is_door_blocked(spec.room_id, direction):
@@ -956,6 +1050,21 @@ class TombScene:
         self._build_centerpiece(spec, lit_b, unlit_b, sand_dark, sand_warm, sand_trim, gold_inlay)
         if spec.return_portal_pos is not None:
             self._build_return_portal(spec.return_portal_pos, lit_b, unlit_b, sand_dark, sand_trim, gold_inlay)
+
+        # 5b. Event-driven interactive room props (cold_shrine / alcove_lever — batched static meshes)
+        for ix_spec in spec.interactives:
+            iy = sample_floor_zones(ix_spec.x, ix_spec.z, spec.floor_zones)[0]
+            if ix_spec.kind == "cold_shrine":
+                self._box(lit_b, (ix_spec.x, iy + 0.34, ix_spec.z), (0.92, 0.68, 0.92), sand_dark)
+                self._box(lit_b, (ix_spec.x, iy + 0.78, ix_spec.z), (1.12, 0.22, 1.12), sand_trim)
+                core_col = (248, 178, 56) if ix_spec.activated else (48, 44, 48)
+                self._box(unlit_b if ix_spec.activated else lit_b, (ix_spec.x, iy + 0.94, ix_spec.z), (0.58, 0.14, 0.58), core_col, emissive=ix_spec.activated)
+            elif ix_spec.kind == "alcove_lever":
+                self._box(lit_b, (ix_spec.x, iy + 0.32, ix_spec.z), (0.64, 0.64, 0.64), sand_dark)
+                self._box(lit_b, (ix_spec.x, iy + 0.68, ix_spec.z), (0.74, 0.12, 0.74), sand_trim)
+                arm_tilt = -28 if ix_spec.activated else 28
+                self._box(lit_b, (ix_spec.x, iy + 0.96, ix_spec.z), (0.10, 0.62, 0.10), keep_iron, rot=(arm_tilt, 0, 0))
+                self._box(unlit_b, (ix_spec.x, iy + 1.24, ix_spec.z + (-0.14 if ix_spec.activated else 0.14)), (0.18, 0.18, 0.18), gold_inlay, emissive=True)
 
         # 6. Weathered corner debris & hanging vines/tendrils
         for rx, rz, rsc, rrot in spec.rubble_coords:
