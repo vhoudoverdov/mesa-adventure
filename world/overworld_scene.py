@@ -3684,16 +3684,6 @@ class WorldScene:
         ):
             self._add_coastal_palm(coa_x + px_o, coa_z + pz_o, sc=psc, lean_deg=plean, yaw_deg=pyaw)
 
-        # Beach smuggler cargo clusters, lobster/crab traps with red/white buoys, and driftwood signal brazier
-        for tx_o, tz_o, trot in ((0.5, -2.2, 18.0), (14.0, 2.8, -26.0), (-21.0, 4.2, 34.0)):
-            tx_c, tz_c = coa_x + tx_o, coa_z + tz_o
-            ty_c = float(sample_terrain_height(tx_c, tz_c))
-            if ty_c >= WATER_LEVEL_COAST + 0.05:
-                # Slatted wooden crab/lobster trap + bright red/white painted float buoy
-                self._box((tx_c, ty_c + 0.24, tz_c), (0.92, 0.46, 0.62), (138, 102, 62), rot_y=trot)
-                self._box((tx_c, ty_c + 0.24, tz_c), (0.96, 0.12, 0.66), (92, 66, 40), rot_y=trot)
-                self._box((tx_c + 0.68, ty_c + 0.16, tz_c + 0.22), (0.24, 0.28, 0.24), (218, 56, 48))
-                self._box((tx_c + 0.68, ty_c + 0.28, tz_c + 0.22), (0.25, 0.10, 0.25), (242, 240, 232))
         # Warm crackling beach driftwood firepit near the beached smuggler skiff
         bfx, bfz = coa_x - 16.2, coa_z + 4.4
         bfy = float(sample_terrain_height(bfx, bfz))
@@ -3704,31 +3694,6 @@ class WorldScene:
         self._box((bfx, bfy + 0.16, bfz), (0.85, 0.18, 0.20), (104, 70, 42), rot_y=-34.0)
         self._box((bfx, bfy + 0.44, bfz), (0.36, 0.56, 0.36), (255, 146, 42), emissive=True)
         self._box((bfx, bfy + 0.50, bfz), (0.20, 0.36, 0.20), (255, 232, 126), emissive=True)
-
-        # Stratified warm coastal limestone outcrops & tide-washed sea stacks along Coral Cove bluffs & shoreline
-        for cr_idx, (cr_dx, cr_dz, cr_sc, cr_yaw) in enumerate((
-            (9.2, 4.2, 1.25, 24.0),
-            (16.8, -1.8, 1.40, -32.0),
-            (-6.2, 5.8, 1.15, 48.0),
-            (-24.5, -1.5, 1.45, 18.0),
-            (27.5, -4.5, 1.35, -46.0),
-            (-15.5, -11.5, 1.55, 62.0),
-            (14.5, -11.0, 1.50, -18.0),
-        )):
-            rx_c, rz_c = coa_x + cr_dx, coa_z + cr_dz
-            ry_c = max(WATER_LEVEL_COAST - 0.25, float(sample_terrain_height(rx_c, rz_c)) - 0.12)
-            rp_c = Entity(parent=self._static_parent(rx_c, rz_c, emissive=False), position=(rx_c, ry_c, rz_c), rotation_y=cr_yaw)
-            lime_wet = (72, 84, 86)
-            lime_base = (156, 142, 116)
-            lime_mid = (184, 168, 138)
-            lime_hi = (210, 196, 166)
-            self._box((0.0, 0.18 * cr_sc, 0.0), (1.76 * cr_sc, 0.38 * cr_sc, 1.44 * cr_sc), lime_wet, parent=rp_c)
-            self._box((-0.06 * cr_sc, 0.48 * cr_sc, 0.04 * cr_sc), (1.48 * cr_sc, 0.32 * cr_sc, 1.20 * cr_sc), lime_base, rot_y=14.0, parent=rp_c)
-            self._box((0.08 * cr_sc, 0.76 * cr_sc, -0.04 * cr_sc), (1.14 * cr_sc, 0.28 * cr_sc, 0.92 * cr_sc), lime_mid, rot_y=-12.0, parent=rp_c)
-            self._box((-0.04 * cr_sc, 0.98 * cr_sc, 0.02 * cr_sc), (0.76 * cr_sc, 0.20 * cr_sc, 0.64 * cr_sc), lime_hi, rot_y=22.0, parent=rp_c)
-            self._box((0.68 * cr_sc, 0.32 * cr_sc, 0.36 * cr_sc), (0.66 * cr_sc, 0.44 * cr_sc, 0.56 * cr_sc), lime_base, rot_y=34.0, rot_z=-12.0, parent=rp_c)
-            if cr_idx % 2 == 0:
-                self._box((-0.56 * cr_sc, 0.36 * cr_sc, -0.34 * cr_sc), (0.26 * cr_sc, 0.18 * cr_sc, 0.26 * cr_sc), (212, 206, 184), parent=rp_c)
 
         # --- 8. LANTERN FEN: Cattail reed clusters & extra blooming lily pads ---
         fen_x, fen_z = FEN_CENTER

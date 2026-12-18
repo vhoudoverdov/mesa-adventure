@@ -937,6 +937,7 @@ class SimulatedPlayer:
     coin_purse: Any = None  # Currency purse equivalent to a vendor_purse (seeded lazily by core.explorer_trade)
     resources: dict[str, int] | None = None  # Persistent herb/fish/reagent stash (seeded lazily by core.explorer_trade)
     interact_hold_until: float = 0.0  # sim elapsed timestamp while player has this explorer's menu/trade open
+    trade_cooldown_until: float = 0.0  # sim elapsed timestamp until which this explorer refuses to open a trade
 
 
 class MMOSimulator:

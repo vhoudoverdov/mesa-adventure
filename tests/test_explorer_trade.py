@@ -23,7 +23,12 @@ from core.explorer_trade import (
     ensure_explorer_resources,
     find_nearby_explorer,
     item_trade_value_copper,
+    TRADE_COOLDOWN_MAX,
+    TRADE_REFUSAL_COOLDOWN_RANGE,
+    pester_during_cooldown,
     roll_trade_initiation,
+    start_trade_cooldown,
+    trade_cooldown_remaining,
 )
 from core.inventory import Inventory, InventoryItem
 
@@ -83,6 +88,21 @@ class TestExplorerTrade(unittest.TestCase):
         ok_no, ref = roll_trade_initiation(sp, rng=random.Random(1), accept_chance=0.0)
         self.assertFalse(ok_no)
         self.assertIn(ref, TRADE_REFUSAL_LINES)
+
+    def test_refusal_cooldown_blocks_and_pestering_extends_it(self) -> None:
+        sp = _DummyExplorer("smith_toren")
+        self.assertEqual(trade_cooldown_remaining(sp, 100.0), 0.0)
+        length = start_trade_cooldown(sp, 100.0, rng=random.Random(3))
+        lo, hi = TRADE_REFUSAL_COOLDOWN_RANGE
+        self.assertTrue(lo <= length <= hi)
+        self.assertAlmostEqual(trade_cooldown_remaining(sp, 100.0), length)
+        before = trade_cooldown_remaining(sp, 200.0)
+        pester_during_cooldown(sp, 200.0, rng=random.Random(3))
+        self.assertGreater(trade_cooldown_remaining(sp, 200.0), before)
+        for _ in range(100):
+            pester_during_cooldown(sp, 200.0, rng=random.Random(3))
+        self.assertLessEqual(trade_cooldown_remaining(sp, 200.0), TRADE_COOLDOWN_MAX)
+        self.assertEqual(trade_cooldown_remaining(sp, 100.0 + length + TRADE_COOLDOWN_MAX + 1), 0.0)
 
     def test_trade_requires_both_sides_to_offer_before_confirm(self) -> None:
         sp = _DummyExplorer("smith_toren")
