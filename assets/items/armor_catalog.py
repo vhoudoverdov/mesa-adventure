@@ -17,6 +17,14 @@ from dataclasses import dataclass
 from assets.items.base import ArmorItem, ItemRarity
 
 
+ARMOR_SLOT_LABELS: dict[str, str] = {
+    "head": "Head", "chest": "Chest", "legs": "Legs", "hands": "Hands", "feet": "Feet",
+}
+ARMOR_CLASS_LABELS: dict[str, str] = {
+    "caster": "Caster (Cloth)", "leather": "Leather", "fighter": "Fighter (Metal)",
+}
+
+
 @dataclass(frozen=True)
 class ArmorSpec:
     """Compact data specification for a foundational Common-rarity armor piece."""
@@ -78,7 +86,7 @@ class CatalogArmorItem(ArmorItem):
 
     @property
     def stats(self) -> dict[str, str]:
-        slot_lbl = {"head": "Head", "chest": "Chest", "legs": "Legs"}.get(self._spec.armor_slot, "Armor")
+        slot_lbl = ARMOR_SLOT_LABELS.get(self._spec.armor_slot, "Armor")
         cls_lbl = {"caster": "Caster (Cloth)", "leather": "Leather", "fighter": "Fighter (Metal)"}.get(
             self._spec.armor_class, self._spec.armor_class.title()
         )

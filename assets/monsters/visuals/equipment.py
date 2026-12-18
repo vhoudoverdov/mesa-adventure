@@ -806,11 +806,78 @@ def resolve_armor_visual_palette(
     return ARMOR_VISUAL_STYLES.get(iid, ARMOR_VISUAL_STYLES.get(sub, ARMOR_VISUAL_STYLES[fallback_style]))
 
 
-def _merc_equip_snapshot(monster: Monster) -> tuple[str, str, str, str, str]:
-    """Return a fast cache key `(weapon, offhand, head, chest, legs)` for a mercenary's equipped gear."""
+#: `(local_pos, scale)` of the mitten / boot cube overlaid on each hand / foot pivot, per rig. Every box is >= 0.02 proud
+#: of the baked default hand/boot geometry on all four sides (and ends flush with the ground) so nothing Z-fights.
+HAND_FOOT_BOXES: dict[str, dict[str, tuple[tuple[float, float, float], tuple[float, float, float]]]] = {
+    "barbarian": {
+        "hand": ((0.0, -0.46, 0.0), (0.27, 0.17, 0.30)),
+        "foot": ((0.0, -0.435, 0.03), (0.31, 0.21, 0.36)),
+    },
+    "rogue": {
+        "hand": ((0.0, -0.46, 0.03), (0.24, 0.17, 0.32)),
+        "foot": ((0.0, -0.45, 0.03), (0.26, 0.22, 0.34)),
+    },
+    "mage": {
+        "hand": ((0.0, -0.46, 0.03), (0.24, 0.17, 0.32)),
+        "foot": ((0.0, -0.45, 0.03), (0.26, 0.22, 0.34)),
+    },
+    "explorer": {
+        "hand": ((0.0, -0.37, 0.0), (0.21, 0.16, 0.25)),
+        "foot": ((0.0, -0.42, 0.03), (0.26, 0.16, 0.32)),
+    },
+}
+
+
+def build_hand_foot_overlays(
+    overlay,
+    eq_hands,
+    eq_feet,
+    arm_pivots,
+    leg_pivots,
+    rig: str,
+) -> None:
+    """Add simple mitten (hands) and boot (feet) cubes to each arm / leg pivot from the equipped item's RGB pair.
+
+    `overlay(pos, scale, rgb, parent)` is the rig's own overlay factory (it tracks the entity for cleanup). Caster
+    pieces get a bright cuff / ankle band, leather pieces a dark sole, fighter ("plate") pieces a knuckle / toe plate.
+    """
+    boxes = HAND_FOOT_BOXES[rig]
+    for item, pivots, key, is_foot in ((eq_hands, arm_pivots, "hand", False), (eq_feet, leg_pivots, "foot", True)):
+        if item is None:
+            continue
+        rgb, _, acc, style = resolve_armor_visual_palette(item, "tunic")
+        (px, py, pz), (sx, sy, sz) = boxes[key]
+        for piv in pivots:
+            if is_foot:
+                # Boot body starts 0.02u above the ground; the sole is 0.02u wider on every side and flush with it
+                overlay((px, py + 0.01, pz), (sx, sy - 0.02, sz), rgb, piv)
+                overlay((px, py - sy / 2.0 + 0.02, pz), (sx + 0.04, 0.04, sz + 0.04), _dim(acc, 0.72), piv)
+            else:
+                overlay((px, py, pz), (sx, sy, sz), rgb, piv)
+            if style == "robe":
+                top = py + sy / 2.0 - 0.005
+                overlay((px, top, pz), (sx + 0.03, 0.04, sz + 0.03), acc, piv)  # cuff / ankle band
+            elif style == "plate":
+                front = pz + sz / 2.0 + 0.01
+                if is_foot:
+                    overlay((px, py - 0.02, front), (sx * 0.55, 0.07, 0.04), acc, piv)  # toe plate
+                else:
+                    overlay((px, py + 0.01, front), (sx * 0.6, 0.05, 0.04), acc, piv)  # knuckle plate
+            elif is_foot:
+                overlay((px, py + sy / 2.0 - 0.01, pz), (sx + 0.03, 0.05, sz + 0.03), acc, piv)  # boot cuff
+            else:
+                overlay((px, py + sy / 2.0 - 0.005, pz), (sx + 0.03, 0.04, sz + 0.03), acc, piv)  # wrist strap
+
+
+def _dim(rgb, f: float) -> tuple[int, int, int]:
+    return tuple(max(12, int(c * f)) for c in rgb)  # type: ignore[return-value]
+
+
+def _merc_equip_snapshot(monster: Monster) -> tuple[str, ...]:
+    """Return a fast cache key `(weapon, offhand, head, chest, legs, hands, feet)` for a mercenary's equipped gear."""
     inv = getattr(monster, "inventory", None)
     if inv is None:
-        return ("", "", "", "", "")
+        return ("", "", "", "", "", "", "")
 
     def _k(it) -> str:
         if it is None:
@@ -823,6 +890,8 @@ def _merc_equip_snapshot(monster: Monster) -> tuple[str, str, str, str, str]:
         _k(inv.get_equipped("armor", "head")),
         _k(inv.get_equipped("armor", "chest")),
         _k(inv.get_equipped("armor", "legs")),
+        _k(inv.get_equipped("armor", "hands")),
+        _k(inv.get_equipped("armor", "feet")),
     )
 
 

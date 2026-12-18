@@ -16,7 +16,7 @@ from abc import ABC, abstractmethod
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from core.icon_variants import with_icon_variant
+from core.icon_variants import with_icon_pinned_variant, with_icon_variant
 
 if TYPE_CHECKING:
     from core.inventory import InventoryItem
@@ -162,7 +162,11 @@ class Item(ABC):
             subtype=self.subtype,
             rarity=self.rarity.id,
             value_copper=raw_value,
-            icon_key=with_icon_variant(self.icon_key, self.id),
+            icon_key=(
+                with_icon_pinned_variant(self.icon_key, self.icon_variant, getattr(self, "icon_tint", None))
+                if getattr(self, "icon_variant", None) is not None
+                else with_icon_variant(self.icon_key, self.id)
+            ),
             description=self.description,
             quantity=max(1, int(quantity)) if self.stackable else 1,
             stackable=self.stackable,
@@ -398,8 +402,9 @@ class ArmorItem(Item, ABC):
 
     category: str = "armor"
     subtype: str = "armor"
-    armor_slot: str = "chest"      # "head" | "chest" | "legs"
+    armor_slot: str = "chest"      # "head" | "chest" | "legs" | "hands" | "feet"
     armor_class: str = "caster"    # "caster" | "leather" | "fighter"
+    icon_variant: int | None = None  # pin a specific 2D icon variant (0..19); None = hash of the item id
     visual_shape: str = "robe"
     primary_rgb: tuple[int, int, int] = (72, 92, 148)
     accent_rgb: tuple[int, int, int] = (212, 174, 76)
@@ -436,6 +441,20 @@ class LegArmorItem(ArmorItem, ABC):
 
     subtype: str = "leg_armor"
     armor_slot: str = "legs"
+
+
+class HandArmorItem(ArmorItem, ABC):
+    """Item > Armor > Hand Armor (cloth mitts, leather gloves, Fighter gauntlets)."""
+
+    subtype: str = "hand_armor"
+    armor_slot: str = "hands"
+
+
+class FootArmorItem(ArmorItem, ABC):
+    """Item > Armor > Foot Armor (slippers, leather boots, Fighter sabatons)."""
+
+    subtype: str = "foot_armor"
+    armor_slot: str = "feet"
 
 
 class ShieldItem(Item, ABC):

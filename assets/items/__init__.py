@@ -31,6 +31,11 @@ from assets.items.base import (
     parse_item_rarity,
 )
 from assets.items.armor_catalog import ARMOR_CATALOG, ARMOR_SPECS, ArmorSpec, CatalogArmorItem
+from assets.items.handfoot_catalog import (
+    HANDFOOT_CATALOG,
+    HANDFOOT_COMMON_SPECS,
+    HANDFOOT_MAGIC_SPECS,
+)
 from assets.items.magic_catalog import (
     MAGIC_ARMOR_CATALOG,
     MAGIC_ITEM_CATALOG,
@@ -122,6 +127,9 @@ __all__ = [
     "CatalogArmorItem",
     "ARMOR_SPECS",
     "ARMOR_CATALOG",
+    "HANDFOOT_CATALOG",
+    "HANDFOOT_COMMON_SPECS",
+    "HANDFOOT_MAGIC_SPECS",
     "ShieldItem",
     "ShieldSpec",
     "CatalogShieldItem",

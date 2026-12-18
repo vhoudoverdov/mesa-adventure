@@ -391,6 +391,157 @@ def _legs(p: _Pen, cls: str, sil: int, deco: int, m, a) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Armor: hands (gloves / mitts / gauntlets) - primitive quads tinted by the item's own RGB pair
+# ---------------------------------------------------------------------------
+_FINGER_LEN = (0.018, 0.024, 0.025, 0.020)
+
+
+def _glove(p: _Pen, x: float, s: float, m, a, l, *, fingers: int = 4, mitten: bool = False,
+           cuff_h: float = 0.012, cuff_w: float = 0.034, stubs: bool = False) -> None:
+    """One glove silhouette centred on `x` (scale `s`): palm + fingers/mitten cap + thumb + cuff."""
+    p.r(x, -0.004 * s, 0.030 * s, 0.028 * s, m, 0)
+    if mitten:
+        p.c(x, 0.016 * s, 0.032 * s, 0.030 * s, m, 0)
+    else:
+        for i in range(fingers):
+            fx = x + (i - (fingers - 1) / 2.0) * 0.0073 * s
+            ln = (0.010 if stubs else _FINGER_LEN[i % 4]) * s
+            p.r(fx, 0.010 * s + ln / 2.0, 0.0068 * s, ln, m if i % 2 == 0 else l, 0)
+    p.r(x - 0.0190 * s, 0.002 * s, 0.010 * s, 0.020 * s, m, 0, 28)
+    p.r(x, -0.0245 * s, cuff_w * s, cuff_h * s, a, 1)
+
+
+def _hands(p: _Pen, cls: str, sil: int, deco: int, m, a) -> None:
+    d, l = _dk(m), _lt(m)
+    if cls == "caster":
+        if sil == 0:  # twin soft mittens
+            _glove(p, -0.016, 0.78, m, a, l, mitten=True); _glove(p, 0.017, 0.78, m, a, l, mitten=True)
+        elif sil == 1:  # long silk gloves with flared cuff
+            _glove(p, 0.0, 1.0, m, a, l, cuff_h=0.022, cuff_w=0.040); p.r(0, -0.0365, 0.046, 0.005, a, 2)
+        elif sil == 2:  # fingerless wraps
+            _glove(p, 0.0, 1.0, m, a, l, stubs=True)
+            for yy in (-0.012, -0.002):
+                p.r(0, yy, 0.032, 0.004, a, 2)
+        elif sil == 3:  # big embroidered mitten
+            _glove(p, 0.0, 1.05, m, a, l, mitten=True); p.c(0, 0.004, 0.010, 0.010, a, 2)
+        else:  # pair of slim gloves
+            _glove(p, -0.014, 0.80, m, a, l); _glove(p, 0.016, 0.80, m, a, l, cuff_h=0.016)
+    elif cls == "leather":
+        if sil == 0:  # five-finger work glove
+            _glove(p, 0.0, 1.0, m, a, l, fingers=4)
+        elif sil == 1:  # fingerless with strap
+            _glove(p, 0.0, 1.0, m, a, l, stubs=True); p.r(0, -0.004, 0.032, 0.005, d, 2)
+        elif sil == 2:  # long flared gauntlet cuff
+            _glove(p, 0.0, 0.95, m, a, l, cuff_h=0.020, cuff_w=0.046); p.r(0, -0.030, 0.050, 0.005, d, 2)
+        elif sil == 3:  # pair of gloves
+            _glove(p, -0.015, 0.80, m, a, l); _glove(p, 0.017, 0.80, m, a, l)
+        else:  # studded glove
+            _glove(p, 0.0, 1.0, m, a, l)
+            for sx in (-0.008, 0.0, 0.008):
+                p.c(sx, -0.004, 0.005, 0.005, a, 3)
+    else:  # fighter
+        if sil == 0:  # mail mitt
+            _glove(p, 0.0, 1.0, m, a, l, mitten=True)
+            for yy in (0.022, 0.012, 0.002):
+                p.c(-0.006, yy, 0.004, 0.004, d, 3); p.c(0.006, yy - 0.004, 0.004, 0.004, d, 3)
+        elif sil == 1:  # plate gauntlet with finger lames
+            _glove(p, 0.0, 1.0, m, a, l, cuff_h=0.016)
+            for yy in (0.012, 0.022):
+                p.r(0, yy, 0.032, 0.002, d, 3)
+        elif sil == 2:  # big flared steel cuff
+            _glove(p, 0.0, 0.95, m, a, l, mitten=True, cuff_h=0.024, cuff_w=0.048)
+            p.r(0, -0.0125, 0.050, 0.004, l, 3)
+        elif sil == 3:  # knuckle spikes
+            _glove(p, 0.0, 1.0, m, a, l)
+            for sx in (-0.011, 0.0, 0.011):
+                p.r(sx, 0.036, 0.004, 0.008, a, 3)
+        else:  # pair of lobster-plate gauntlets
+            _glove(p, -0.015, 0.80, m, a, l, cuff_h=0.014); _glove(p, 0.017, 0.80, m, a, l, cuff_h=0.014)
+    if deco == 1:  # bright cuff stripe
+        p.r(0, -0.0245, 0.030, 0.003, l, 3)
+    elif deco == 2:  # gem on the back of the hand
+        p.c(0, -0.002, 0.008, 0.008, a, 4); p.c(0, -0.002, 0.004, 0.004, l, 5)
+    elif deco == 3:  # trim rivets on the cuff
+        for sx in (-0.012, 0.0, 0.012):
+            p.c(sx, -0.0245, 0.004, 0.004, d, 3)
+
+
+# ---------------------------------------------------------------------------
+# Armor: feet (slippers / boots / sabatons) - side-on boot built from quads
+# ---------------------------------------------------------------------------
+def _boot(p: _Pen, shaft_h: float, m, a, d, l, *, toe: float = 0.0, cuff: bool = True) -> None:
+    """Side-on boot facing +x: sole, foot, rounded toe cap, heel and an optional shaft with an accent cuff."""
+    p.r(0.006, -0.020, 0.050, 0.016, m, 0)
+    p.c(0.031 + toe * 0.5, -0.020, 0.016 + toe, 0.016, m, 0)
+    p.r(0.006, -0.0295, 0.054, 0.004, a, 1)
+    p.r(-0.014, -0.0305, 0.012, 0.006, d, 1)
+    if shaft_h > 0.0:
+        p.r(-0.008, -0.012 + shaft_h / 2.0, 0.022, shaft_h, m, 0)
+        if cuff:
+            p.r(-0.008, -0.012 + shaft_h, 0.026, 0.006, a, 1)
+
+
+def _feet(p: _Pen, cls: str, sil: int, deco: int, m, a) -> None:
+    d, l = _dk(m), _lt(m)
+    top = 0.012
+    if cls == "caster":
+        if sil == 0:  # slipper with curled toe
+            _boot(p, 0.008, m, a, d, l); p.r(0.040, -0.011, 0.006, 0.012, a, 2)
+        elif sil == 1:  # sandal with crossed straps
+            p.r(0.006, -0.027, 0.054, 0.006, d, 0)
+            for sx in (-0.004, 0.008, 0.020):
+                p.r(sx, -0.019, 0.005, 0.016, a, 1)
+            p.r(-0.014, -0.010, 0.010, 0.016, m, 0); top = 0.006
+        elif sil == 2:  # soft ankle shoe
+            _boot(p, 0.016, m, a, d, l)
+        elif sil == 3:  # felt boot with fold-down
+            _boot(p, 0.032, m, a, d, l, cuff=False); p.r(-0.008, 0.014, 0.028, 0.008, l, 1); top = 0.024
+        else:  # long poulaine toe
+            _boot(p, 0.014, m, a, d, l, toe=0.016); p.r(0.056, -0.019, 0.012, 0.007, m, 0); top = 0.008
+    elif cls == "leather":
+        if sil == 0:  # ankle boot
+            _boot(p, 0.020, m, a, d, l)
+        elif sil == 1:  # tall riding boot
+            _boot(p, 0.042, m, a, d, l); p.r(-0.008, 0.002, 0.024, 0.004, d, 2); top = 0.032
+        elif sil == 2:  # laced boot
+            _boot(p, 0.030, m, a, d, l)
+            for yy in (-0.004, 0.004, 0.012):
+                p.r(-0.002, yy, 0.008, 0.002, a, 3)
+            top = 0.024
+        elif sil == 3:  # moccasin with fur trim
+            _boot(p, 0.012, m, a, d, l, cuff=False); p.r(-0.008, 0.001, 0.026, 0.006, l, 1)
+        else:  # buckled strap boot
+            _boot(p, 0.030, m, a, d, l); p.r(-0.008, 0.002, 0.024, 0.005, d, 2); p.c(-0.008, 0.002, 0.007, 0.007, a, 3)
+            top = 0.024
+    else:  # fighter
+        if sil == 0:  # segmented sabaton
+            p.r(-0.014, -0.0305, 0.012, 0.006, d, 1); p.r(0.006, -0.0295, 0.054, 0.004, a, 1)
+            for i in range(5):
+                p.r(-0.012 + i * 0.0105, -0.020, 0.0095, 0.016 + (0.004 if i < 2 else 0.0), m if i % 2 == 0 else l, 0)
+            p.c(0.040, -0.020, 0.014, 0.014, m, 0); top = 0.002
+        elif sil == 1:  # mail boot-hose
+            _boot(p, 0.030, m, a, d, l)
+            for yy in (-0.006, 0.002, 0.010):
+                p.c(-0.012, yy, 0.004, 0.004, d, 3); p.c(-0.004, yy - 0.003, 0.004, 0.004, d, 3)
+            top = 0.024
+        elif sil == 2:  # tall plated boot with bands
+            _boot(p, 0.042, m, a, d, l); p.r(-0.008, 0.000, 0.024, 0.004, a, 2); p.r(-0.008, 0.012, 0.024, 0.004, a, 2); top = 0.032
+        elif sil == 3:  # pointed spiked sabaton
+            _boot(p, 0.020, m, a, d, l); p.r(0.044, -0.020, 0.016, 0.006, a, 2); p.r(0.052, -0.020, 0.008, 0.003, a, 2)
+        else:  # hobnailed heavy boot
+            _boot(p, 0.026, m, a, d, l)
+            for sx in (-0.012, -0.004, 0.004, 0.012, 0.020):
+                p.c(sx, -0.0300, 0.004, 0.004, d, 3)
+            top = 0.020
+    if deco == 1:  # bright bands
+        p.r(0.006, -0.0255, 0.050, 0.003, l, 3)
+    elif deco == 2:  # gem on the instep
+        p.c(0.014, -0.019, 0.007, 0.007, a, 4); p.c(0.014, -0.019, 0.003, 0.003, l, 5)
+    elif deco == 3:  # side buckle
+        p.r(-0.006, -0.018, 0.012, 0.004, d, 3); p.r(0.004, -0.018, 0.004, 0.008, a, 4)
+
+
+# ---------------------------------------------------------------------------
 # Staves (drawn along local +x then rotated -45 degrees like the legacy art)
 # ---------------------------------------------------------------------------
 _STAFF_LEN = 0.066   # shaft length of staves, distaffs, divining rods and blasting rods
@@ -584,19 +735,23 @@ def _fit_to_box(inner: Entity, box=None, allow_shrink: bool = True) -> None:
     inner.scale = (s, s)
     inner.position = (dx, dy)
 
-def build_variant_icon(root: Entity, base_key: str, variant: int, bin_base: int) -> bool:
-    """Draw variant `variant` (1..19) of a shared-family icon onto `root`. Returns False if not applicable."""
+def build_variant_icon(root: Entity, base_key: str, variant: int, bin_base: int, tint=None) -> bool:
+    """Draw variant `variant` (1..19) of a shared-family icon onto `root`. Returns False if not applicable.
+
+    `tint` is an optional `(main_rgb, accent_rgb)` pair (see `core.icon_variants.split_icon_tint`) that overrides the
+    variant's palette so a catalog item's 2D icon matches its own 3D colors (hands/feet armor use this).
+    """
     v = int(variant) % 20
     is_mace = base_key == "mace" or base_key.startswith("mace_")
-    if v == 0 and not base_key.endswith(("_staff", "_stave")) and not is_mace:
+    if v == 0 and not base_key.endswith(("_staff", "_stave")) and not is_mace and tint is None:
         return False
-    drawn = _draw_variant(Entity(parent=root), base_key, v, bin_base)
+    drawn = _draw_variant(Entity(parent=root), base_key, v, bin_base, tint)
     return drawn
 
 
-def _draw_variant(root: Entity, base_key: str, v: int, bin_base: int) -> bool:
+def _draw_variant(root: Entity, base_key: str, v: int, bin_base: int, tint=None) -> bool:
     _RECTS.clear()
-    ok = _draw_variant_inner(root, base_key, v, bin_base)
+    ok = _draw_variant_inner(root, base_key, v, bin_base, tint)
     if ok:
         # Diagonal staves & maces keep full length: slide them into the wider box (shrink only as a last resort).
         use_diag_box = base_key.endswith(("_staff", "_stave")) or base_key == "mace" or base_key.startswith("mace_")
@@ -604,13 +759,13 @@ def _draw_variant(root: Entity, base_key: str, v: int, bin_base: int) -> bool:
     return ok
 
 
-def _draw_variant_inner(root: Entity, base_key: str, v: int, bin_base: int) -> bool:
+def _draw_variant_inner(root: Entity, base_key: str, v: int, bin_base: int, tint=None) -> bool:
     if base_key.startswith("armor_") and len(base_key.split("_")) == 3:
         _, cls, slot = base_key.split("_")
         pal = {"caster": _CASTER_PAL, "leather": _LEATHER_PAL, "fighter": _FIGHTER_PAL}.get(cls, _FIGHTER_PAL)
-        m, a = pal[v % 20]
+        m, a = tint if tint is not None else pal[v % 20]
         p = _Pen(root, bin_base)
-        fn = _head if slot == "head" else (_chest if slot == "chest" else _legs)
+        fn = {"head": _head, "chest": _chest, "hands": _hands, "feet": _feet}.get(slot, _legs)
         fn(p, cls, v % 5, v // 5, m, a)
         return True
     if base_key.endswith(("_staff", "_stave")):

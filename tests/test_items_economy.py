@@ -452,9 +452,9 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         root = Path(__file__).resolve().parent.parent
         wiki_data = json.loads((root / "wiki" / "data.json").read_text(encoding="utf-8"))
         self.assertEqual(len(wiki_data["items"]), len(ITEM_CATALOG))
-        self.assertEqual(len(wiki_data["items"]), 269)
+        self.assertEqual(len(wiki_data["items"]), 319)
         armor_wiki = [it for it in wiki_data["items"] if it["category"] == "armor" and it["subtype"] != "shield"]
-        self.assertEqual(len(armor_wiki), 105)
+        self.assertEqual(len(armor_wiki), 155)
         for it in armor_wiki:
             self.assertGreaterEqual(it["part_count"], 5, f"Armor {it['id']} missing 3D model parts!")
 
@@ -486,19 +486,19 @@ class TestItemsAndEconomy(MesaWorldTestCase):
         self.assertIs(ix_toren.target, toren)
 
         armor_stock = get_merchant_stock("faire_armor")
-        self.assertEqual(len(armor_stock), 110)
+        self.assertEqual(len(armor_stock), 160)
         self.assertTrue(set(ARMOR_CATALOG.keys()).issubset({it.item_id for it in armor_stock}))
         self.assertEqual(len(get_merchant_stock("faire_weapons")), 42)
 
-        # Pagination slices 110 items into 5 pages: 25, 25, 25, 25, 10 (with clamping)
+        # Pagination slices 160 items into 7 pages: 25 x 6, 10 (with clamping)
         p0, c0, tot = paginate_merchant_stock(armor_stock, 0)
         p1, c1, _ = paginate_merchant_stock(armor_stock, 1)
         p2, c2, _ = paginate_merchant_stock(armor_stock, 2)
         p3, c3, _ = paginate_merchant_stock(armor_stock, 3)
         p4, c4, _ = paginate_merchant_stock(armor_stock, 4)
         p_over, c_over, _ = paginate_merchant_stock(armor_stock, 99)
-        self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (5, 0, 1, 2, 3, 4, 4))
-        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 10, 10])
+        self.assertEqual((tot, c0, c1, c2, c3, c4, c_over), (7, 0, 1, 2, 3, 4, 6))
+        self.assertEqual([len(p0), len(p1), len(p2), len(p3), len(p4), len(p_over)], [25, 25, 25, 25, 25, 10])
         # Weapon stock (42 items) spans two pages
         _, _, w_tot = paginate_merchant_stock(get_merchant_stock("faire_weapons"), 0)
         self.assertEqual(w_tot, 2)
@@ -524,6 +524,66 @@ class TestItemsAndEconomy(MesaWorldTestCase):
             self.assertIn(fh.coat_variant, HORSE_COAT_PALETTES)
         self.assertEqual(len({fh.coat_variant for fh in faire_horses}), 3)
         self.assertEqual(len({HORSE_COAT_PALETTES[fh.coat_variant][4] for fh in faire_horses}), 3)
+
+    def test_hands_and_feet_armor_slots(self) -> None:
+        from collections import Counter
+
+        from assets.items import HANDFOOT_CATALOG, ITEM_CATALOG, ItemRarity, make_inventory_item
+        from core.icon_variants import split_icon_tint, split_icon_variant
+        from core.inventory import default_starter_inventory, equip_slot_key
+        from core.item_requirements import get_item_requirements
+
+        # 25 pieces per slot across all three classes, every class+slot group mixes rarities and has unique art
+        self.assertEqual(len(HANDFOOT_CATALOG), 50)
+        by_slot = Counter(it.armor_slot for it in HANDFOOT_CATALOG.values())
+        self.assertEqual((by_slot["hands"], by_slot["feet"]), (25, 25))
+        groups: dict[tuple[str, str], list] = {}
+        for it in HANDFOOT_CATALOG.values():
+            self.assertIs(ITEM_CATALOG[it.id], it)
+            self.assertEqual(it.category, "armor")
+            self.assertIn("Slot", it.stats)
+            groups.setdefault((it.armor_class, it.armor_slot), []).append(it)
+        self.assertEqual(set(c for c, _ in groups), {"caster", "leather", "fighter"})
+        for (cls, slot), grp in groups.items():
+            self.assertGreaterEqual(len(grp), 8, (cls, slot))
+            self.assertEqual(len({it.name for it in grp}), len(grp))
+            inv_items = [it.to_inventory_item() for it in grp]
+            variants = [split_icon_variant(ii.icon_key)[1] for ii in inv_items]
+            self.assertEqual(len(set(variants)), len(variants), f"{cls} {slot} icon variants must be distinct")
+            self.assertTrue(all(v > 0 for v in variants))
+            for it, ii in zip(grp, inv_items):
+                self.assertEqual(split_icon_tint(ii.icon_key), (tuple(it.primary_rgb), tuple(it.accent_rgb)))
+                self.assertEqual(equip_slot_key(ii), f"armor:{slot}")
+            self.assertTrue({ItemRarity.COMMON, ItemRarity.MAGIC, ItemRarity.RENOWNED} <= {it.rarity for it in grp})
+
+        # Equip slots are independent of head/chest/legs and swap within their own slot only
+        inv = default_starter_inventory()
+        i_h1 = inv.add_item(make_inventory_item("linen_mitts"))
+        i_h2 = inv.add_item(make_inventory_item("riveted_gauntlets"))
+        i_f1 = inv.add_item(make_inventory_item("hobnailed_marching_boots"))
+        i_c = inv.add_item(make_inventory_item("padded_gambeson"))
+        for idx in (i_h1, i_f1, i_c):
+            inv.equip_slot(idx)
+        self.assertEqual(inv.get_equipped("armor", "hands").item_id, "linen_mitts")
+        self.assertEqual(inv.get_equipped("armor", "feet").item_id, "hobnailed_marching_boots")
+        inv.equip_slot(i_h2)
+        self.assertEqual(inv.get_equipped("armor", "hands").item_id, "riveted_gauntlets")
+        self.assertFalse(inv.get_slot(i_h1).equipped)
+        self.assertEqual(inv.get_equipped("armor", "feet").item_id, "hobnailed_marching_boots")
+        self.assertEqual(inv.get_equipped("armor", "chest").item_id, "padded_gambeson")
+
+        # Requirements follow the class (STR / DEX / MAG) and Magic+ pieces roll their stats
+        self.assertIn("strength", get_item_requirements(make_inventory_item("riveted_gauntlets")).stat_requirements())
+        self.assertIn("dexterity", get_item_requirements(make_inventory_item("deerskin_gloves")).stat_requirements())
+        self.assertIn("magic", get_item_requirements(make_inventory_item("silk_prayer_gloves")).stat_requirements())
+        rolled = [make_inventory_item("ward_etched_gauntlets") for _ in range(12)]
+        self.assertGreater(len({ii.stats["Armor"] for ii in rolled} | {ii.value_copper for ii in rolled}), 1)
+
+        # Equipment-page tiles exist for both new slots
+        from ui.character_screens import EQUIP_SLOTS
+
+        keys = {ek for _k, ek, _l, _c in EQUIP_SLOTS}
+        self.assertTrue({"armor:hands", "armor:feet"} <= keys)
 
     def test_trinket_vendor_necklaces_and_charms(self) -> None:
         import json

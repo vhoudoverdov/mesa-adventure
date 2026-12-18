@@ -19,6 +19,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 
+from assets.items.armor_catalog import ARMOR_CLASS_LABELS, ARMOR_SLOT_LABELS
 from assets.items.base import ArmorItem, ItemRarity, StaffItem, SwordItem, TrinketItem
 from assets.items.rolls import (
     SpellPoolEntry,
@@ -96,8 +97,8 @@ class MagicArmorItem(ArmorItem):
 
     @property
     def stats(self) -> dict[str, str]:
-        slot_lbl = {"head": "Head", "chest": "Chest", "legs": "Legs"}.get(self._spec.armor_slot, "Armor")
-        cls_lbl = "Caster (Cloth)" if self._spec.armor_class == "caster" else "Fighter (Metal)"
+        slot_lbl = ARMOR_SLOT_LABELS.get(self._spec.armor_slot, "Armor")
+        cls_lbl = ARMOR_CLASS_LABELS.get(self._spec.armor_class, "Fighter (Metal)")
         lo, hi = self._spec.defense_range
         out: dict[str, str] = {
             "Slot": slot_lbl,

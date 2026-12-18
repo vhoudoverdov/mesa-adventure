@@ -200,7 +200,7 @@ def _build_item_icon(parent: Entity, icon_key: str, bin_base: int = 58, *, unmet
 def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> Entity:
     """Build the item's 2D icon geometry without status badges."""
     root = Entity(parent=parent)
-    from core.icon_variants import split_icon_variant, variant_family
+    from core.icon_variants import split_icon_tint, split_icon_variant, variant_family
     from ui.item_icon_variants import build_variant_icon
 
     if icon_key.startswith("alch_"):
@@ -214,9 +214,14 @@ def _build_item_icon_art(parent: Entity, icon_key: str, bin_base: int = 58) -> E
         if build_ingredient_icon(root, icon_key, bin_base):
             return root
         icon_key = icon_key.partition(":")[0]
+    _icon_tint = split_icon_tint(icon_key)
     icon_key, _icon_variant = split_icon_variant(icon_key)
-    if (_icon_variant or variant_family(icon_key) in ("staff", "mace")) and build_variant_icon(root, icon_key, _icon_variant, bin_base):
+    if (_icon_variant or _icon_tint is not None or variant_family(icon_key) in ("staff", "mace")) and build_variant_icon(
+        root, icon_key, _icon_variant, bin_base, _icon_tint
+    ):
         return root
+    if icon_key.startswith("armor_") and icon_key.endswith(("_hands", "_feet")) and build_variant_icon(root, icon_key, 1, bin_base):
+        return root  # un-varianted gloves/boots (legacy flat art has no hand/foot silhouette)
     if icon_key == "short_sword":
         # Angled steel blade + bright edge + gold crossguard + brown leather hilt
         _ui_layer(Entity(parent=root, model="quad", position=(0.008, 0.008), scale=(0.052, 0.011), rotation_z=-45, color=color.rgb32(188, 202, 222)), bin_base)

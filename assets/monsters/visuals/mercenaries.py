@@ -12,6 +12,7 @@ from assets.monsters.visuals._common import _set_enabled, _plate_layer, _world_t
 from assets.monsters.visuals.equipment import (
     _classify_merc_weapon_mode,
     _merc_equip_snapshot,
+    build_hand_foot_overlays,
     animate_staff_tip_fx,
     build_held_shield_parts,
     build_held_weapon_parts,
@@ -89,7 +90,7 @@ class BarbarianMercenaryVisual:
         self._phase = (abs(hash(monster.id)) % 100) * 0.17
         self._parts: list[list] = []
         self._equip_parts: list[tuple[Entity, tuple[int, int, int], bool]] = []
-        self._equipped_key: tuple[str, str, str, str, str] | None = None
+        self._equipped_key: tuple[str, ...] | None = None
         self._weapon_mode: str = "two_handed"
         self._weapon_tip_fx = None
         self._was_flashing: bool | None = False
@@ -232,6 +233,8 @@ class BarbarianMercenaryVisual:
         eq_head = inv.get_equipped("armor", "head") if inv is not None else None
         eq_chest = inv.get_equipped("armor", "chest") if inv is not None else None
         eq_legs = inv.get_equipped("armor", "legs") if inv is not None else None
+        eq_hands = inv.get_equipped("armor", "hands") if inv is not None else None
+        eq_feet = inv.get_equipped("armor", "feet") if inv is not None else None
 
         def overlay(pos, sc, rgb, parent=None) -> Entity:
             ent = Entity(
@@ -334,6 +337,9 @@ class BarbarianMercenaryVisual:
             if l_style == "plate":
                 overlay((0.0, -0.20, 0.142), (0.24, 0.14, 0.036), l_acc, parent=self.leg_l)
                 overlay((0.0, -0.20, 0.142), (0.24, 0.14, 0.036), l_acc, parent=self.leg_r)
+
+        # 5. Hand & Foot Armor (simple mitten / boot cubes tinted from the item RGB pair)
+        build_hand_foot_overlays(overlay, eq_hands, eq_feet, (self.arm_l, self.arm_r), (self.leg_l, self.leg_r), "barbarian")
 
         self._was_flashing = None
 
@@ -477,7 +483,7 @@ class RogueMercenaryVisual:
         self._phase = (abs(hash(monster.id)) % 100) * 0.21
         self._parts: list[list] = []
         self._equip_parts: list[tuple[Entity, tuple[int, int, int], bool]] = []
-        self._equipped_key: tuple[str, str, str, str, str] | None = None
+        self._equipped_key: tuple[str, ...] | None = None
         self._weapon_mode: str = "dual_wield"
         self._weapon_tip_fx = None
         self._was_flashing = False
@@ -613,6 +619,8 @@ class RogueMercenaryVisual:
         eq_head = inv.get_equipped("armor", "head") if inv is not None else None
         eq_chest = inv.get_equipped("armor", "chest") if inv is not None else None
         eq_legs = inv.get_equipped("armor", "legs") if inv is not None else None
+        eq_hands = inv.get_equipped("armor", "hands") if inv is not None else None
+        eq_feet = inv.get_equipped("armor", "feet") if inv is not None else None
 
         def overlay(pos, sc, rgb, parent=None) -> Entity:
             ent = Entity(
@@ -715,6 +723,9 @@ class RogueMercenaryVisual:
             if l_style == "plate":
                 overlay((0.0, -0.20, 0.132), (0.22, 0.13, 0.032), l_acc, parent=self.leg_l)
                 overlay((0.0, -0.20, 0.132), (0.22, 0.13, 0.032), l_acc, parent=self.leg_r)
+
+        # 5. Hand & Foot Armor (simple mitten / boot cubes tinted from the item RGB pair)
+        build_hand_foot_overlays(overlay, eq_hands, eq_feet, (self.arm_l, self.arm_r), (self.leg_l, self.leg_r), "rogue")
 
         self._last_visual_mode = None
 
@@ -870,7 +881,7 @@ class HedgeMageMercenaryVisual:
         self._phase = (abs(hash(monster.id)) % 100) * 0.19
         self._parts: list[list] = []
         self._equip_parts: list[tuple[Entity, tuple[int, int, int], bool]] = []
-        self._equipped_key: tuple[str, str, str, str, str] | None = None
+        self._equipped_key: tuple[str, ...] | None = None
         self._weapon_mode: str = "one_handed"
         self._custom_staff: bool = False
         self._weapon_tip_fx = None
@@ -1094,6 +1105,8 @@ class HedgeMageMercenaryVisual:
         eq_head = inv.get_equipped("armor", "head") if inv is not None else None
         eq_chest = inv.get_equipped("armor", "chest") if inv is not None else None
         eq_legs = inv.get_equipped("armor", "legs") if inv is not None else None
+        eq_hands = inv.get_equipped("armor", "hands") if inv is not None else None
+        eq_feet = inv.get_equipped("armor", "feet") if inv is not None else None
 
         def overlay(pos, sc, rgb, parent=None) -> Entity:
             ent = Entity(
@@ -1196,6 +1209,9 @@ class HedgeMageMercenaryVisual:
             if l_style == "plate":
                 overlay((0.0, -0.20, 0.132), (0.22, 0.13, 0.032), l_acc, parent=self.leg_l)
                 overlay((0.0, -0.20, 0.132), (0.22, 0.13, 0.032), l_acc, parent=self.leg_r)
+
+        # 5. Hand & Foot Armor (simple mitten / boot cubes tinted from the item RGB pair)
+        build_hand_foot_overlays(overlay, eq_hands, eq_feet, (self.arm_l, self.arm_r), (self.leg_l, self.leg_r), "mage")
 
         self._last_visual_mode = None
 
