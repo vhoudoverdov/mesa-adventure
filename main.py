@@ -33,6 +33,13 @@ from ui.inventory_ui import InventoryUI
 from ui.discard_confirm_modal import DiscardConfirmModal
 from ui.split_stack_modal import StackSplitModal
 from ui.merchant_shop_ui import MerchantDialogUI, MerchantShopUI
+from ui.explorer_menu_ui import ExplorerContextMenuUI, ExplorerTradeUI
+from core.explorer_trade import (
+    EXPLORER_INTERACT_RADIUS,
+    ExplorerTradeSession,
+    find_nearby_explorer,
+    roll_trade_initiation,
+)
 from ui.tavern_lodging_ui import InnLodgingUI, PersonalStashUI, TavernNoticeBoardUI
 from assets.magic import ApprenticeBless
 from ui.buff_bar_ui import ActiveBuffBarUI, ClericDialogUI, MercenaryHealthBarUI, PlayerHealthBarUI, PlayerSpellAuraVisual, SummonBuffBarsUI
@@ -130,7 +137,7 @@ HELP_TEXT = """MESA-ADVENTURE — Controls (Crisp HD Edition)
   M / Tab                Cycle Map (Overworld: Full -> Top-Left Minimap -> Off; Tomb: Full Map)
   C                      Open Catch Book (3D Fishing, Mining & Herbalism journal)
   I                      Open / close Inventory (25-slot grid; click or drag items)
-  Y / G                  Wave to nearby explorers / Cycle Chat (Compact -> Expanded -> Off)
+  G                      Cycle Chat (Compact -> Expanded -> Off)
   Left / Right / RMB     Orbit camera (or spin 3D preview in Catch Book)
   Up / Down              Tilt camera pitch (or browse Catch Book)
   + / - / Scroll Wheel   Zoom camera in / out
@@ -438,6 +445,23 @@ class MesaUrsinaApp:
         self.modals.register("merchant_shop", self.merchant_shop_ui, close_on_zone_change=True)
         self.modals.register("fortress_notes", self.fortress_notes_ui, close_on_zone_change=True)
         self.modals.register("forestman_toll", self.forestman_toll_ui, close_on_zone_change=True)
+        self.explorer_menu_ui = ExplorerContextMenuUI(
+            on_talk=self._on_explorer_talk,
+            on_trade=self._on_explorer_trade,
+            on_wave=self._on_explorer_wave,
+            on_close=self._on_explorer_menu_closed,
+        )
+        self.explorer_trade_ui = ExplorerTradeUI(
+            on_trade_changed=lambda: (
+                self.inventory_ui.refresh(),
+                self.persist(),
+            ),
+            on_status=lambda msg: self.set_toast(msg, 2.8),
+            on_trade_outcome=self._on_explorer_trade_outcome,
+            on_close=self._on_explorer_trade_closed,
+        )
+        self._inv_pre_trade_state: tuple[bool, float, float] | None = None
+        self.modals.register("explorer_trade", self.explorer_trade_ui, close_on_zone_change=True)
 
         # Permanent Hireable Mercenary + Recruitment & Companion Inventory UIs
         from assets.monsters.mercenary import Mercenary
@@ -473,12 +497,16 @@ class MesaUrsinaApp:
             on_status=lambda msg: self.set_toast(msg, 2.4),
         )
         self.inventory_ui.on_right_click_transfer = (
-            lambda slot_idx: self.cooking_ui.receive_from_player_slot(slot_idx)
-            if self.cooking_ui.is_open
+            lambda slot_idx: self.explorer_trade_ui.receive_from_player_slot(slot_idx)
+            if self.explorer_trade_ui.is_open
             else (
-                self.mercenary_inv_ui.receive_from_player_slot(slot_idx)
-                if self.mercenary_inv_ui.visible
-                else False
+                self.cooking_ui.receive_from_player_slot(slot_idx)
+                if self.cooking_ui.is_open
+                else (
+                    self.mercenary_inv_ui.receive_from_player_slot(slot_idx)
+                    if self.mercenary_inv_ui.visible
+                    else False
+                )
             )
         )
         self.pending_split: PendingSplit | None = None
@@ -2434,6 +2462,8 @@ class MesaUrsinaApp:
         self.set_toast(toast_msg, 2.4)
 
     def _on_inventory_drop_outside(self, slot_idx: int, pos: tuple[float, float]) -> bool:
+        if self.explorer_trade_ui.is_open and self.explorer_trade_ui.is_pointer_over(pos):
+            return self.explorer_trade_ui.receive_from_player_slot(slot_idx)
         if self.cooking_ui.is_open and self.cooking_ui.is_pointer_over():
             return self.cooking_ui.receive_from_player_slot(slot_idx)
         if self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over(pos):
@@ -2452,6 +2482,7 @@ class MesaUrsinaApp:
             self.inventory_ui.is_pointer_over()
             or self.mercenary_inv_ui.is_pointer_over()
             or (self.merchant_shop_ui.is_open and self.merchant_shop_ui.is_pointer_over())
+            or (self.explorer_trade_ui.is_open and self.explorer_trade_ui.is_pointer_over())
             or (self.cooking_ui.is_open and self.cooking_ui.is_pointer_over())
         )
 
@@ -2601,10 +2632,104 @@ class MesaUrsinaApp:
         return self._place_split_in_inventory(merc.inventory, slot_idx)
 
     def _on_inventory_double_click_override(self, slot_idx: int) -> bool:
+        if self.explorer_trade_ui.is_open:
+            return self.explorer_trade_ui.receive_from_player_slot(slot_idx)
         if self.merchant_shop_ui.is_open:
             self.merchant_shop_ui.sell_player_slot(slot_idx)
             return True
         return False
+
+    def _on_explorer_menu_closed(self) -> None:
+        pass
+
+    def _on_explorer_talk(self, sp) -> None:
+        if sp is None:
+            return
+        phase_name = "Night" if (self.time_of_day < 6.0 or self.time_of_day >= 20.0) else "Day"
+        self.mmo.talk_to_explorer(sp, self.player.x, self.player.z, phase_name=phase_name)
+
+    def _on_explorer_trade(self, sp) -> None:
+        if sp is None:
+            return
+        accepted, refusal = roll_trade_initiation(sp)
+        if not accepted:
+            self.mmo.explorer_say(sp, refusal, px=self.player.x, pz=self.player.z, duration=4.0)
+            self.set_toast(f"{sp.profile.handle}: {refusal}", 3.0)
+            return
+        session = ExplorerTradeSession(
+            sp,
+            self.profile.inventory,
+            self.profile.currency,
+        )
+        sp.interact_hold_until = self.mmo.elapsed + 60.0
+        self._inv_pre_trade_state = (
+            self.inventory_ui.is_open,
+            float(self.inventory_ui.root.x),
+            float(self.inventory_ui.root.y),
+        )
+        self.inventory_ui.root.x = 0.34
+        self.inventory_ui.root.y = 0.02
+        self.inventory_ui.set_tabs_locked(True)
+        if not self.inventory_ui.is_open:
+            self.inventory_ui.open()
+        else:
+            self.inventory_ui.refresh()
+        self.explorer_trade_ui.open(session)
+
+    def _on_explorer_trade_outcome(self, sp, outcome: str, msg: str) -> None:
+        if sp is not None and outcome in ("completed", "declined"):
+            self.mmo.explorer_say(sp, msg, px=self.player.x, pz=self.player.z, duration=4.2)
+
+    def _on_explorer_trade_closed(self) -> None:
+        self.inventory_ui.set_tabs_locked(False)
+        if self._inv_pre_trade_state is not None:
+            was_open, old_x, old_y = self._inv_pre_trade_state
+            self._inv_pre_trade_state = None
+            self.inventory_ui.root.x = old_x
+            self.inventory_ui.root.y = old_y
+            if not was_open and self.inventory_ui.is_open:
+                self.inventory_ui.close()
+
+    def _perform_wave_emote(self) -> None:
+        """Execute the shared `/wave` emote sequence and notify nearby explorers."""
+        from assets.npcs.mmo_sim import ChatMessage
+
+        if self.player_effects.is_stopped:
+            self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
+            return
+        self.fishing.cancel()
+        self.mining.cancel()
+        if (
+            self.combat.is_weapon_visibly_drawn
+            and bool(getattr(self.combat.weapon, "two_handed", False))
+            and not bool(getattr(self.combat.weapon, "dual_wield", False))
+        ):
+            self.combat.sheath_weapon()
+            self._sync_player_weapon_grip()
+            self.player.set_emote(
+                "wave",
+                two_handed_wave=True,
+                on_wave_unsheath=self.combat.unsheath_weapon,
+            )
+        else:
+            if self.player.wave_two_handed_sequence or self.player.bow_sheath_sequence:
+                self.player.clear_emote(restore_weapon=True)
+            self._sync_player_weapon_grip()
+            self.player.set_emote("wave")
+        self.mmo.push_chat(
+            ChatMessage(
+                sender="",
+                biome="Emote",
+                text="You wave cheerfully.",
+                rgb=(248, 214, 134),
+                is_system=True,
+                channel="general",
+            )
+        )
+        self.mmo.notify_local_player_emote("wave", self.player.x, self.player.z)
+
+    def _on_explorer_wave(self, _sp) -> None:
+        self._perform_wave_emote()
 
     def _open_active_merchant_shop(self) -> None:
         npc = self._active_merchant
@@ -3631,6 +3756,11 @@ class MesaUrsinaApp:
 
         ix = self._resolve_interaction(include_professions=True)
         if ix is None:
+            if self.current_zone == "overworld" and not self.modals.blocks_movement():
+                near_exp = find_nearby_explorer(self.player.x, self.player.z, self.mmo.players, radius=EXPLORER_INTERACT_RADIUS)
+                if near_exp is not None:
+                    near_exp.interact_hold_until = self.mmo.elapsed + 12.0
+                    self.explorer_menu_ui.open(near_exp)
             return
 
         k = ix.kind
@@ -4170,6 +4300,22 @@ class MesaUrsinaApp:
         if key in ("left mouse down", "left mouse up", "double click") and time.monotonic() < self._split_click_suppress_until:
             return
 
+        if self.explorer_menu_ui.is_open:
+            if key == "escape":
+                self.explorer_menu_ui.close()
+                return
+            if key == "left mouse down":
+                if self.explorer_menu_ui.handle_click():
+                    return
+
+        if self.explorer_trade_ui.is_open:
+            if key == "escape":
+                self.explorer_trade_ui.close()
+                return
+            if key == "left mouse down" and self.explorer_trade_ui.is_pointer_over():
+                if self.explorer_trade_ui.handle_click():
+                    return
+
         if self.history_book_ui.is_open:
             self.history_book_ui.handle_input(key)
             return
@@ -4392,6 +4538,8 @@ class MesaUrsinaApp:
             return
 
         if key == "right mouse down":
+            if self.explorer_trade_ui.is_open and self.explorer_trade_ui.handle_right_click():
+                return
             if self.cooking_ui.is_open and self.cooking_ui.handle_right_click():
                 return
             if self.mercenary_inv_ui.visible and self.mercenary_inv_ui.handle_right_click():
@@ -4482,30 +4630,8 @@ class MesaUrsinaApp:
             self._handle_attack_button()
         elif key == "b":
             self.try_pitch_camp()
-        elif key in ("y", "z", "space") and self.player_effects.is_stopped:
+        elif key in ("z", "space") and self.player_effects.is_stopped:
             self.set_toast("Frozen in time by Archmage's Stop!", 2.0)
-        elif key == "y":
-            if self.current_zone == "tomb":
-                self.set_toast("Your echo rings softly through the ancient sandstone hall...", 2.2)
-            elif self.current_zone == "tavern":
-                wave_msg, replies = self.tavern_data.wave_at_npcs(
-                    self.player.x, self.player.y, self.player.z, self.elapsed
-                )
-                for npc, line in replies:
-                    is_econ = npc.role == "visitor" and bool(getattr(npc, "last_line_is_economy", False))
-                    self.mmo.push_dialogue(
-                        npc.name,
-                        "Tavern",
-                        line,
-                        rgb=None if is_econ else (255, 228, 152),
-                        is_economy=is_econ,
-                    )
-                self.set_toast(wave_msg, 2.6)
-            else:
-                wave_msg = self.mmo.notify_local_player_wave(self.player.x, self.player.z)
-                if not self.is_profession_busy and self.player.grounded:
-                    self.player.update_physics(0.0, 0.0, 0.0, self.cam_rig.yaw_deg, False, True)
-                self.set_toast(wave_msg, 2.2)
         elif key == "z":
             if not self.combat.has_weapon_equipped:
                 self.set_toast("No weapon equipped.", 1.6)
@@ -4592,6 +4718,10 @@ class MesaUrsinaApp:
             return f"[F] Pick Up {near_drop.item.name}", rar.color_rgb, (22, 24, 36)
         ix = self._resolve_interaction(include_professions=False)
         if ix is None or not ix.show_hint:
+            if self.current_zone == "overworld" and not self.explorer_menu_ui.is_open and not self.explorer_trade_ui.is_open:
+                near_exp = find_nearby_explorer(self.player.x, self.player.z, self.mmo.players, radius=EXPLORER_INTERACT_RADIUS)
+                if near_exp is not None:
+                    return f"[F] Interact with {near_exp.profile.handle}", (248, 226, 156), (22, 26, 38)
             return None
         return ix.label, ix.text_rgb, ix.bg_rgb
 
@@ -5291,6 +5421,21 @@ class MesaUrsinaApp:
             self.cooking_ui.update(dt)
             self.mercenary_inv_ui.update(dt)
             self.merchant_shop_ui.update(dt, block_buy_clicks=had_inv_sel)
+            if self.explorer_menu_ui.is_open:
+                sp = self.explorer_menu_ui.target
+                if (
+                    self.current_zone != "overworld"
+                    or sp is None
+                    or math.hypot(sp.x - self.player.x, sp.z - self.player.z) > EXPLORER_INTERACT_RADIUS + 2.0
+                ):
+                    self.explorer_menu_ui.close()
+                else:
+                    self.explorer_menu_ui.update_anchor()
+            if self.explorer_trade_ui.is_open:
+                self.explorer_trade_ui.update()
+                sess = self.explorer_trade_ui.session
+                if sess is not None and sess.explorer is not None:
+                    sess.explorer.interact_hold_until = self.mmo.elapsed + 2.0
             if self.current_zone != "overworld":
                 self.world_scene.set_npc_ui_enabled(False)
 
