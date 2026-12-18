@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import textwrap
 
-from ursina import Entity, Mesh, Text, Vec3, camera, color, mouse
+from ursina import Entity, Mesh, Text, Vec3, camera, color, mouse, window
 
 from core.history import HISTORY_CATEGORIES, PRICE_GROUPS, WorldHistory
 from core.currency import format_copper
 from core.market import INDEX_MAX, INDEX_MIN
+from ui.padlock_widget import CloseToggleButton, PadlockToggleButton
 
 # The Chronicle's category tabs plus the Treasure Ledger (most valuable items; see `core/item_market.py`).
 TREASURE_TAB = "treasures"
@@ -42,10 +43,15 @@ class HistoryBookUI:
 
     _VISIBLE_LINES: int = 18   # text rows built; `self._vis` rows are shown (fewer under the economy chart)
     _WRAP_CHARS: int = 72
+    _PANEL_W: float = 1.22     # leather cover size; the window is dragged as one unit (backdrop stays put)
+    _PANEL_H: float = 0.84
     _TRACK_X: float = 0.518
-    _TRACK_Y: float = -0.028
-    _TRACK_H: float = 0.460
+    _TRACK_Y: float = -0.030
+    _TRACK_H: float = 0.421
     _TRACK_W: float = 0.026
+    _ARROW_H: float = 0.026
+    _ARROW_UP_Y: float = 0.2035
+    _ARROW_DN_Y: float = -0.2635
     AUTO_REFRESH_SECONDS: float = 20.0
 
     def __init__(self, on_close=None) -> None:
@@ -57,15 +63,21 @@ class HistoryBookUI:
         self._category: str = "all"
         self._scroll_offset: int = 0
         self._dragging_scroll: bool = False
+        self._scroll_drag_offset_y: float = 0.0
+        self.panel_locked: bool = True
+        self._dragging_panel: bool = False
+        self._panel_drag_offset: tuple[float, float] = (0.0, 0.0)
         self._wrapped_lines: list[tuple[str, tuple[int, int, int]]] = []
         self._vis: int = self._VISIBLE_LINES
 
         self.root = Entity(parent=camera.ui, enabled=False)
+        # The backdrop lives outside `root` so dragging the book never moves the dimmed screen cover.
+        self._backdrop_root = Entity(parent=camera.ui, enabled=False)
 
         # Dimmed backdrop (blocks clicks behind modal)
         _ui_layer(
             Entity(
-                parent=self.root,
+                parent=self._backdrop_root,
                 model="quad",
                 collider="box",
                 position=(0.0, 0.0, -0.18),
@@ -75,6 +87,17 @@ class HistoryBookUI:
             130,
         )
         # Leather outer cover & warm parchment inner page
+        self._unlock_frame = _ui_layer(
+            Entity(
+                parent=self.root,
+                model="quad",
+                position=(0.0, 0.0, -0.19),
+                scale=(self._PANEL_W + 0.024, self._PANEL_H + 0.024),
+                color=color.rgba32(252, 206, 76, 235),
+                enabled=False,
+            ),
+            131,
+        )
         _ui_layer(
             Entity(
                 parent=self.root,
@@ -164,30 +187,13 @@ class HistoryBookUI:
             self._tab_bgs[cat] = bg
             self._tab_txts[cat] = txt
 
-        # Close button (top-right of parchment)
-        _ui_layer(
-            Entity(
-                parent=self.root,
-                model="quad",
-                collider="box",
-                position=(0.495, 0.340, -0.24),
-                scale=(0.115, 0.044),
-                color=color.rgba32(132, 46, 42, 244),
-                on_click=self.close,
-            ),
-            138,
+        # Shared window chrome: padlock (unlock to drag) + close, on the far top-right edge like other windows
+        hw, hh = self._PANEL_W * 0.5, self._PANEL_H * 0.5
+        self._close_btn = CloseToggleButton(
+            parent=self.root, position=(hw - 0.036, hh - 0.044, -0.27), on_click=self.close, size=0.026, base_order=150
         )
-        _ui_layer(
-            Text(
-                parent=self.root,
-                text="Close",
-                origin=(0, 0),
-                position=(0.495, 0.340, -0.26),
-                scale=0.68,
-                color=color.rgb32(252, 240, 224),
-                use_tags=False,
-            ),
-            142,
+        self._lock_btn = PadlockToggleButton(
+            parent=self.root, position=(hw - 0.068, hh - 0.044, -0.27), on_click=self.toggle_lock, size=0.026, base_order=150, locked=True
         )
 
         # Subtle parchment ink well behind scrollable lines
@@ -277,28 +283,49 @@ class HistoryBookUI:
             142,
         )
 
-        # Vertical Scrollbar Track & Draggable Thumb on right edge of text well
+        # Vertical scrollbar (same hit-test/drag model as the quest log: arrows, track, draggable thumb)
+        for ay, glyph in ((self._ARROW_UP_Y, "^"), (self._ARROW_DN_Y, "v")):
+            _ui_layer(
+                Entity(
+                    parent=self.root,
+                    model="quad",
+                    position=(self._TRACK_X, ay, -0.24),
+                    scale=(self._TRACK_W, self._ARROW_H),
+                    color=color.rgba32(118, 84, 52, 240),
+                ),
+                138,
+            )
+            _ui_layer(
+                Text(
+                    parent=self.root,
+                    text=glyph,
+                    origin=(0, 0),
+                    position=(self._TRACK_X, ay, -0.26),
+                    scale=0.62,
+                    color=color.rgb32(250, 240, 220),
+                    use_tags=False,
+                ),
+                142,
+            )
         self._scroll_track = _ui_layer(
             Entity(
                 parent=self.root,
                 model="quad",
-                collider="box",
                 position=(self._TRACK_X, self._TRACK_Y, -0.24),
                 scale=(self._TRACK_W, self._TRACK_H),
                 color=color.rgba32(182, 160, 122, 235),
-                on_click=self._on_track_click,
             ),
             138,
         )
+        self._thumb_h: float = self._TRACK_H
+        self._thumb_y: float = self._TRACK_Y
         self._scroll_thumb = _ui_layer(
             Entity(
                 parent=self.root,
                 model="quad",
-                collider="box",
                 position=(self._TRACK_X, self._TRACK_Y, -0.25),
                 scale=(self._TRACK_W * 0.84, self._TRACK_H),
                 color=color.rgba32(114, 72, 42, 248),
-                on_click=self._start_thumb_drag,
             ),
             140,
         )
@@ -372,14 +399,17 @@ class HistoryBookUI:
         self._auto_timer = 0.0
         self.is_open = True
         self.root.enabled = True
+        self._backdrop_root.enabled = True
         self.refresh(scroll_to_bottom=True)
 
     def close(self) -> None:
         if not self.is_open:
             return
         self._dragging_scroll = False
+        self._dragging_panel = False
         self.is_open = False
         self.root.enabled = False
+        self._backdrop_root.enabled = False
         if self._on_close is not None:
             self._on_close()
 
@@ -400,28 +430,100 @@ class HistoryBookUI:
         self._scroll_offset = int(round(r * max_off))
         self._paint_visible()
 
-    def _ratio_from_mouse_y(self, my: float) -> float:
-        top_y = self._TRACK_Y + self._TRACK_H * 0.5
-        bot_y = self._TRACK_Y - self._TRACK_H * 0.5
-        if top_y <= bot_y:
+    def toggle_lock(self) -> bool:
+        """Toggle whether the window is locked in place or draggable."""
+        self.panel_locked = not self.panel_locked
+        self._unlock_frame.enabled = not self.panel_locked
+        if self.panel_locked:
+            self._dragging_panel = False
+        self._lock_btn.set_locked(self.panel_locked)
+        return self.panel_locked
+
+    def is_pointer_over(self) -> bool:
+        if not self.root.enabled:
+            return False
+        return (
+            abs(float(mouse.x) - float(self.root.x)) <= self._PANEL_W * 0.5
+            and abs(float(mouse.y) - float(self.root.y)) <= self._PANEL_H * 0.5
+        )
+
+    def _local_mouse(self) -> tuple[float, float]:
+        return float(mouse.x) - float(self.root.x), float(mouse.y) - float(self.root.y)
+
+    def _ratio_from_center_y(self, center_y: float) -> float:
+        travel = max(0.0, self._TRACK_H - self._thumb_h)
+        if travel <= 1e-5:
             return 0.0
-        return max(0.0, min(1.0, (top_y - my) / (top_y - bot_y)))
+        top_center = self._TRACK_Y + travel * 0.5
+        return max(0.0, min(1.0, (top_center - center_y) / travel))
 
-    def _on_track_click(self) -> None:
-        self._dragging_scroll = True
-        self.scroll_to_ratio(self._ratio_from_mouse_y(float(mouse.y)))
+    def _hit_arrow(self, mx: float, my: float, arrow_y: float) -> bool:
+        return abs(mx - self._TRACK_X) <= self._TRACK_W * 0.70 and abs(my - arrow_y) <= self._ARROW_H * 0.65
 
-    def _start_thumb_drag(self) -> None:
-        self._dragging_scroll = True
+    def _hit_track(self, mx: float, my: float) -> bool:
+        return (
+            abs(mx - self._TRACK_X) <= self._TRACK_W * 0.85
+            and abs(my - self._TRACK_Y) <= self._TRACK_H * 0.5
+        )
+
+    def _handle_scrollbar_press(self) -> bool:
+        mx, my = self._local_mouse()
+        if self._hit_arrow(mx, my, self._ARROW_UP_Y):
+            self.scroll(-1)
+            return True
+        if self._hit_arrow(mx, my, self._ARROW_DN_Y):
+            self.scroll(1)
+            return True
+        if self._hit_track(mx, my) and len(self._wrapped_lines) > self._vis:
+            self._dragging_scroll = True
+            if abs(my - self._thumb_y) <= self._thumb_h * 0.5 + 0.004:
+                self._scroll_drag_offset_y = self._thumb_y - my
+            else:
+                self._scroll_drag_offset_y = 0.0
+                self.scroll_to_ratio(self._ratio_from_center_y(my))
+            return True
+        return False
 
     def update(self) -> None:
-        """Smoothly drag the Chronicle scrollbar thumb while left mouse is held."""
-        if not self.is_open or not self._dragging_scroll:
-            return
-        if not mouse.left:
+        """Per-frame: drag the scrollbar thumb and (when unlocked) the whole window while left mouse is held."""
+        if not self.is_open:
             self._dragging_scroll = False
+            self._dragging_panel = False
             return
-        self.scroll_to_ratio(self._ratio_from_mouse_y(float(mouse.y)))
+        if self._dragging_scroll:
+            if not mouse.left:
+                self._dragging_scroll = False
+            else:
+                _, my = self._local_mouse()
+                self.scroll_to_ratio(self._ratio_from_center_y(my + self._scroll_drag_offset_y))
+        self._update_panel_drag()
+
+    def _update_panel_drag(self) -> None:
+        if self.panel_locked or not mouse.left or self._dragging_scroll:
+            self._dragging_panel = False
+            return
+        mx, my = float(mouse.x), float(mouse.y)
+        if not self._dragging_panel:
+            if (
+                self.is_pointer_over()
+                and not (self._close_btn.is_pointer_over() or self._lock_btn.is_pointer_over())
+                and not self._pointer_over_interactive()
+            ):
+                self._dragging_panel = True
+                self._panel_drag_offset = (float(self.root.x) - mx, float(self.root.y) - my)
+        if self._dragging_panel:
+            ar = float(getattr(window, "aspect_ratio", 16.0 / 9.0) or (16.0 / 9.0))
+            max_x = max(0.25, ar * 0.5 - self._PANEL_W * 0.5 - 0.02)
+            max_y = max(0.02, 0.5 - self._PANEL_H * 0.5 - 0.02)
+            self.root.x = max(-max_x, min(max_x, mx + self._panel_drag_offset[0]))
+            self.root.y = max(-max_y, min(max_y, my + self._panel_drag_offset[1]))
+
+    def _pointer_over_interactive(self) -> bool:
+        """Scrollbar / tab strip / Top-Latest buttons must not start a window drag."""
+        mx, my = self._local_mouse()
+        if abs(mx - self._TRACK_X) <= self._TRACK_W and -0.29 <= my <= 0.22:
+            return True
+        return abs(my - 0.252) <= 0.024 or (abs(my + 0.325) <= 0.024 and -0.52 <= mx <= -0.27)
 
     def tick(self, dt: float) -> None:
         """Gentle live refresh while open (every `AUTO_REFRESH_SECONDS`), as if the book were re-opened.
@@ -433,6 +535,7 @@ class HistoryBookUI:
         if not self.is_open:
             self._auto_timer = 0.0
             return
+        self.update()  # always driven from here: the book also opens outside the library zone
         self._auto_timer += dt
         if self._auto_timer < self.AUTO_REFRESH_SECONDS:
             return
@@ -447,6 +550,11 @@ class HistoryBookUI:
             return False
         if key in ("escape", "f"):
             self.close()
+            return True
+        if key == "left mouse down":
+            return self._handle_scrollbar_press()
+        if key == "left mouse up" and self._dragging_scroll:
+            self._dragging_scroll = False
             return True
         if key in ("scroll up", "up arrow", "w"):
             self.scroll(-3)
@@ -586,8 +694,13 @@ class HistoryBookUI:
             travel = self._TRACK_H - thumb_h
             ratio = start / max_off
             thumb_y = (self._TRACK_Y + travel * 0.5) - ratio * travel
+        self._thumb_h = thumb_h
+        self._thumb_y = thumb_y
         self._scroll_thumb.scale_y = thumb_h
         self._scroll_thumb.y = thumb_y
+        self._scroll_thumb.color = (
+            color.rgba32(150, 100, 60, 252) if self._dragging_scroll else color.rgba32(114, 72, 42, 248)
+        )
 
         if self._category == TREASURE_TAB:
             n_entries = min(20, len(self._item_market.lots)) if self._item_market is not None else 0
