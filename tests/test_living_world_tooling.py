@@ -586,6 +586,69 @@ class TestLivingWorldAndTooling(MesaWorldTestCase):
         self.assertLess(clamped_x, 10.0)
         self.assertLess(clamped_z, 16.0)
 
+    def test_explorers_wear_real_bucketed_gear_with_levels_and_stats(self) -> None:
+        from assets.items import get_item
+        from assets.npcs.explorer_gear import EXPLORER_LOADOUTS, build_explorer_gear, gear_for_handle
+        from assets.npcs.mmo_sim import WANDERER_ROSTER
+        from core.item_requirements import get_item_requirements
+        from core.stats import compute_character_stats
+
+        handles = {p.handle for p in WANDERER_ROSTER}
+        self.assertEqual(set(EXPLORER_LOADOUTS), handles)
+        buckets = [EXPLORER_LOADOUTS[h].bucket for h in sorted(handles)]
+        for b in ("caster", "leather", "fighter"):
+            self.assertEqual(buckets.count(b), 8, b)
+
+        weapon_ok = {
+            "caster": {"staff", "slingshot"},
+            "leather": {"dagger", "crossbow", "sword"},
+            "fighter": {"sword", "mace"},
+        }
+        for handle in sorted(handles):
+            lo = EXPLORER_LOADOUTS[handle]
+            gear = build_explorer_gear(handle)
+            self.assertIsNotNone(gear, handle)
+            # Everything in the loadout is a real catalog item that is actually equipped (no silent drops)
+            want = (lo.weapon, lo.offhand, lo.head, lo.chest, lo.legs)
+            self.assertEqual(gear.snapshot(), want, handle)
+            for slot in ("head", "chest", "legs"):
+                iid = getattr(lo, slot)
+                if not iid:
+                    self.assertEqual(lo.bucket, "caster", f"{handle} missing {slot}")  # catalog has no Caster legs
+                    continue
+                cat = get_item(iid)
+                self.assertIsNotNone(cat, iid)
+                self.assertEqual(cat.armor_class, lo.bucket, f"{handle} {slot}")
+                self.assertEqual(cat.armor_slot, slot, iid)
+            wpn = get_item(lo.weapon)
+            self.assertIn(wpn.subtype, weapon_ok[lo.bucket], f"{handle} {lo.weapon}")
+            if lo.offhand:
+                self.assertEqual(lo.bucket, "fighter")
+                self.assertEqual(get_item(lo.offhand).category, "shield")
+            # Level was raised just enough to wear it all; stats are mercenary-style (allocated + gear)
+            totals = gear.stat_totals()
+            for it in gear.inventory.active_bag.slots:
+                if it is not None and it.equipped:
+                    req = get_item_requirements(it)
+                    self.assertGreaterEqual(gear.char_level, req.level, (handle, it.item_id))
+                    for k, v in req.stat_requirements().items():
+                        self.assertGreaterEqual(totals[k], v, (handle, it.item_id, k))
+            expect = compute_character_stats(gear.inventory, None, allocated_stats=gear.progress.allocated_stats).as_dict()
+            self.assertEqual(totals, expect)
+            self.assertEqual(sum(gear.progress.allocated_stats.values()), gear.char_level - 1)
+        # Deterministic, shared default + "finding gear" path: a too-weak explorer cannot wear a renowned helm,
+        # but equips it after levelling and the rig revision ticks so the visual repaints.
+        pip = build_explorer_gear("frost_pip")
+        rev = pip.revision
+        self.assertFalse(pip.equip_item_id("armet_of_unbroken_valor"))
+        self.assertEqual(pip.snapshot()[2], "woolen_chaperon")
+        pip.progress.focus = ("strength", "vitality")  # retrains as a fighter, then levels up
+        pip.set_char_level(40)
+        self.assertTrue(pip.equip_item_id("armet_of_unbroken_valor"))
+        self.assertEqual(pip.snapshot()[2], "armet_of_unbroken_valor")
+        self.assertGreater(pip.revision, rev)
+        self.assertIs(gear_for_handle("trout_wizard"), gear_for_handle("trout_wizard"))
+
     def test_expanded_dialogue_grammar_relational_tuples_and_natural_features(self) -> None:
         import random
         from assets.npcs.mmo_sim import NATURAL_EYE_COLORS, NATURAL_SKIN_TONES, WANDERER_ROSTER
